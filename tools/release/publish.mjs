@@ -311,11 +311,14 @@ for (const [name, path] of uploads) {
   const url = `${origin}/${key}`;
   const type = contentTypeFor(name);
 
+  if (dryRun) {
+    console.log(
+      `$ ${r2S3 ? `r2-s3 put ${r2S3.bucket}` : "r2 put pibot-releases"}/${key} (${(size / (1024 * 1024)).toFixed(1)} MiB)`,
+    );
+    continue;
+  }
+
   if (r2S3) {
-    if (dryRun) {
-      console.log(`$ r2-s3 put ${r2S3.bucket}/${key} (${(size / (1024 * 1024)).toFixed(1)} MiB)`);
-      continue;
-    }
     if (reuseLargeUploads) {
       const existing = await verifyPublicObject({ filePath: path, url, size }).catch(() => ({
         ok: false,
