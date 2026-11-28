@@ -187,10 +187,10 @@ Section "$(SecMain)" SEC_MAIN
   RMDir /r "$INSTDIR\resources"
   Delete "$INSTDIR\pibot.cmd"
 !endif
-  File /r "${PIBOT_SOURCE}/*"
+  File /r "${PIBOT_SOURCE}\*"
   File /oname=pibot-runner.ico "${PIBOT_ICON}"
   ; 登录自启和开始菜单均进托盘，不经 cmd，不显示黑窗。
-  File /oname=pibot-start.vbs "${__FILEDIR__}/pibot-start.vbs"
+  File /oname=pibot-start.vbs "${__FILEDIR__}\pibot-start.vbs"
   ; 清除旧版黑窗入口；SEA 文件名由打包装配显式提供。
   Delete "$INSTDIR\pibot-pair.cmd"
 !ifdef PIBOT_SEA_EXECUTABLE
@@ -201,7 +201,7 @@ Section "$(SecMain)" SEC_MAIN
   Delete "$INSTDIR\pibot-entry.txt"
 !endif
   ; 卸载选「删除配对数据」时用它删凭据管理器里的设备种子。
-  File /oname=uninstall-credentials.mjs "${__FILEDIR__}/uninstall-credentials.mjs"
+  File /oname=uninstall-credentials.mjs "${__FILEDIR__}\uninstall-credentials.mjs"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
