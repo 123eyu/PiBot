@@ -14,10 +14,12 @@ import { STANDARD_LIBRARIES } from "../../../../packages/execution/src/semantic/
 export function verifySemanticLibraries(archive: string, files: readonly string[]) {
   const present = new Set(files);
   for (const [name, sha256] of Object.entries(STANDARD_LIBRARIES)) {
-    const path = `out/main/typescript-lib/${name}.txt`;
-    assert(present.has(`/${path}`), `Missing TypeScript library: ${name}`);
+    const posixPath = `out/main/typescript-lib/${name}.txt`;
+    assert(present.has(`/${posixPath}`), `Missing TypeScript library: ${name}`);
     assert.equal(
-      createHash("sha256").update(extractFile(archive, path)).digest("hex"),
+      createHash("sha256")
+        .update(extractFile(archive, join("out", "main", "typescript-lib", `${name}.txt`)))
+        .digest("hex"),
       sha256,
       `TypeScript library changed: ${name}`,
     );

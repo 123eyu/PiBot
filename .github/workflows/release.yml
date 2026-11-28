@@ -163,7 +163,7 @@ jobs:
   build-mac-arm64:
     name: Build macOS arm64
     needs: [prepare, check]
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -332,8 +332,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
+      - name: Accept preinstalled Android SDK licenses
+        run: |
+          SDKMANAGER="$(ls -d "${ANDROID_HOME}/cmdline-tools/"*/bin/sdkmanager | sort -V | tail -n 1)"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
       - run: pnpm install --frozen-lockfile
       - name: Prepare optional Firebase config
         env:
@@ -396,8 +399,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - uses: android-actions/setup-android@v3
-        if: needs.build-android.result == 'success'
       - run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@v4
         with:
@@ -522,8 +523,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - uses: android-actions/setup-android@v3
-        if: needs.build-android.result == 'success'
       - run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@v4
         with:
