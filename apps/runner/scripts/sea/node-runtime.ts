@@ -32,7 +32,9 @@ export async function nodeRuntime(target: Target, directory: string, version: st
     if (process.version !== `v${version}`)
       throw new Error(`Packaging requires Node v${version}; current runtime is ${process.version}`);
     await cp(process.execPath, destination);
-    await cp(join(dirname(dirname(process.execPath)), "LICENSE"), join(runtimeDir, "LICENSE"));
+    const licenseDir =
+      target.platform === "win32" ? dirname(process.execPath) : dirname(dirname(process.execPath));
+    await cp(join(licenseDir, "LICENSE"), join(runtimeDir, "LICENSE"));
   } else {
     const officialPlatform = target.platform === "win32" ? "win" : target.platform;
     const extension = target.platform === "win32" ? "zip" : "tar.gz";

@@ -44,7 +44,9 @@ export async function copyVcruntime(directory: string) {
   const zip = await archive(signal);
   const extracted = join(directory, ".vcruntime-extract");
   await mkdir(extracted, { recursive: true });
-  await command("/usr/bin/unzip", ["-q", "-o", zip, "vcruntime140.dll", "-d", extracted]);
+  if (process.platform === "win32")
+    await command("tar.exe", ["-xf", zip, "-C", extracted, "vcruntime140.dll"]);
+  else await command("/usr/bin/unzip", ["-q", "-o", zip, "vcruntime140.dll", "-d", extracted]);
   const dll = await readFile(join(extracted, "vcruntime140.dll"));
   if (sha256(dll) !== DLL_SHA256) throw new Error("vcruntime digest mismatch");
   await writeFile(join(directory, "vcruntime140.dll"), dll);

@@ -1,11 +1,24 @@
 import { spawn } from "node:child_process";
 
 export async function packageCommand(program: string, args: string[], cwd?: string) {
+  let command = program;
+  let commandArgs = args;
+  let shell = false;
+  if (process.platform === "win32" && program === "pnpm") {
+    const execPath = process.env.npm_execpath;
+    if (execPath && /\.(?:c|m)?js$/iu.test(execPath)) {
+      command = process.execPath;
+      commandArgs = [execPath, ...args];
+    } else {
+      command = "pnpm.cmd";
+      shell = true;
+    }
+  }
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(program, args, {
+    const child = spawn(command, commandArgs, {
       cwd,
       stdio: "inherit",
-      shell: false,
+      shell,
       signal: AbortSignal.timeout(600_000),
     });
     child.once("error", reject);
