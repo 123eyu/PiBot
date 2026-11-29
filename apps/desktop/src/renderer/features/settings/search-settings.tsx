@@ -2,6 +2,7 @@ import type { SearchConfig } from "@pibot/protocol";
 import {
   layoutStyles,
   SettingsLine,
+  SettingsLinkRow,
   SettingsRow,
   SettingsSection,
   useRpc,
@@ -27,6 +28,57 @@ const PROVIDERS = [
 const keyFree = (provider: SearchProvider): provider is "keyless" | "duckduckgo" | "bing" =>
   provider === "keyless" || provider === "duckduckgo" || provider === "bing";
 
+/** One compact link row on Settings › Models; opens the second-level search provider page. */
+export function SearchSettingsEntry({ onOpen }: { onOpen(button: HTMLElement): void }) {
+  const { peer } = useRpc();
+  const t = useT();
+  const [config, setConfig] = useState<SearchConfig | null>(null);
+  const scope = useRef({ peer, active: true });
+  useEffect(() => {
+    let active = true;
+    const current = { peer, active: true };
+    scope.current = current;
+    void peer
+      ?.call("search.getConfig", undefined)
+      .then((cfg) => {
+        if (active) setConfig(cfg);
+      })
+      .catch(() => {
+        /* Disconnected state falls back to the default label until reconnect. */
+      });
+    return () => {
+      active = false;
+      current.active = false;
+    };
+  }, [peer]);
+  useRpcEvent("providers.changed", () => {
+    void peer
+      ?.call("search.getConfig", undefined)
+      .then((value) => {
+        if (scope.current.active && scope.current.peer === peer) setConfig(value);
+      })
+      .catch(() => {
+        /* A reconnect reloads authoritative config. */
+      });
+  });
+  const current = config?.provider ?? "keyless";
+  const note =
+    current === "searxng" && config?.provider === "searxng" && config.baseUrl
+      ? `${t("search.searxng")} · ${config.baseUrl}`
+      : t(`search.${current}`);
+  return (
+    <SettingsSection title={t("search.title")}>
+      <SettingsLinkRow
+        icon="search"
+        tone="green"
+        label={t("search.provider")}
+        note={note}
+        onClick={(event) => onOpen(event.currentTarget)}
+      />
+    </SettingsSection>
+  );
+}
+
 /**
  * Choosing a service saves it. Services that need a key or an address save when that field
  * loses focus (or on Enter); there is no separate save button.
@@ -35,7 +87,7 @@ const keyFree = (provider: SearchProvider): provider is "keyless" | "duckduckgo"
  * (the search terms) and to whom, so choosing it is the consent: a service that needs a key or an
  * address is disclosed in the same step that saves it, like the remote STUN setting.
  */
-export function SearchSettings() {
+export function SearchSettings({ embedded = false }: { embedded?: boolean } = {}) {
   const { peer } = useRpc();
   const t = useT();
   const task = useTask();
@@ -131,8 +183,8 @@ export function SearchSettings() {
     if (value && !(config?.provider === "searxng" && config.baseUrl === value))
       save("searxng", { baseUrl: value });
   };
-  return (
-    <SettingsSection title={t("search.title")}>
+  const content = (
+    <>
       <SettingsRow
         icon="search"
         tone="green"
@@ -240,6 +292,11 @@ export function SearchSettings() {
           {task.error}
         </SettingsLine>
       )}
-    </SettingsSection>
+    </>
+  );
+  return embedded ? (
+    <div className={layoutStyles.card}>{content}</div>
+  ) : (
+    <SettingsSection title={t("search.title")}>{content}</SettingsSection>
   );
 }

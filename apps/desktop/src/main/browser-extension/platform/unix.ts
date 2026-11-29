@@ -27,14 +27,11 @@ export function unixBrowserExtensionPlatform(): BrowserExtensionPlatform {
       } as const;
       return run(commands[browser], [], signal);
     },
-    async createLauncher({ dataDir, executable, entry }) {
+    async createLauncher({ dataDir, executable, entry, args: extraArgs }) {
       const path = join(dataDir, "browser-extension", "native-host.sh");
       await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-      const args = [
-        shell(executable),
-        ...(entry ? [shell(entry)] : []),
-        "--pibot-browser-native-host",
-      ];
+      const flags = extraArgs ?? ["--pibot-browser-native-host"];
+      const args = [shell(executable), ...(entry ? [shell(entry)] : []), ...flags.map(shell)];
       await writeFile(
         path,
         `#!/bin/sh\nPIBOT_DATA_DIR=${shell(dataDir)} exec ${args.join(" ")} "$@"\n`,

@@ -4,8 +4,11 @@
  * that do not need the lifecycle are next to this file: `host-services.ts` (browsers, storage,
  * capabilities), `login-item-runtime.ts`, `background-control.ts`, `host-options.ts`.
  */
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { rulesGuard, type UserBrowser } from "@pibot/browser/host";
 import { inboxTotal } from "@pibot/client-core";
+import { childNodeRuntime, unpackedPath } from "@pibot/execution";
 import { matchesFileIdentity } from "@pibot/execution/file-identity";
 import { createTranslator, resolveLanguage } from "@pibot/i18n";
 import { detectKnowledge, openKnowledgeNote } from "@pibot/plugins/host";
@@ -116,6 +119,17 @@ export function startBrainHost(options: BrainHostOptions) {
   } = createHostServices(options, { requirePeer, locale: () => language });
   // The user's own browser lives as long as this process, across brain restarts. Created in
   // the background so startup never waits on it; until then nothing is routed to it.
+  // Run the native-messaging bridge on the bundled console Node runtime (unpacked from app.asar)
+  // rather than Pi Bot's GUI-subsystem Electron executable so binary stdio pipes work on Windows.
+  const nativeHost = (() => {
+    try {
+      const entry = unpackedPath(join(options.outputDir, "browser-native-host.js"));
+      if (existsSync(entry)) return { executable: childNodeRuntime().executable, entry, args: [] };
+    } catch {
+      // Unpackaged tests without a built helper fall back to Electron's executable.
+    }
+    return { executable: process.execPath };
+  })();
   let userBrowser: Awaited<ReturnType<typeof createUserBrowser>> | undefined;
   const userBrowserReady = createUserBrowser({
     dataDir: options.dataDir,
@@ -123,7 +137,7 @@ export function startBrainHost(options: BrainHostOptions) {
       dev: options.dev,
       env: options.originalEnv,
     }),
-    executable: process.execPath,
+    ...nativeHost,
     logger: options.logger,
     fallback: (botId, runId) =>
       void mainPeer?.call("browserExtension.fallback", { botId, runId }).catch(() => undefined),

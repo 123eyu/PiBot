@@ -36,6 +36,8 @@ export function desktopMainInputs(root: string, includeLocalGmail = false) {
     "plugin-image-inspiration-server": join(root, "../plugins/image-inspiration/server/index.ts"),
     // The relay an external agent starts as its `pibot` MCP server (helper Node, sandboxed).
     "pibot-mcp-bridge": join(root, "../../packages/external-agents/src/bridge/pibot-mcp-bridge.ts"),
+    // Browser extension native-messaging host (helper Node, binary stdio <-> local endpoint).
+    "browser-native-host": join(root, "src/main/browser-extension/browser-native-cli.ts"),
   } as Record<string, string>;
   if (includeLocalGmail)
     inputs["plugin-gmail-server"] = join(root, "../plugins/gmail/server/index.ts");

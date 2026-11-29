@@ -18,7 +18,7 @@ import dialogStyles from "./dialog.module.css";
 import { GeneralSettings } from "./general.tsx";
 import { PermissionsSettings } from "./permissions/permissions.tsx";
 import { ScheduleSettings } from "./ScheduleSettings.tsx";
-import { SearchSettings } from "./search-settings.tsx";
+import { SearchSettings, SearchSettingsEntry } from "./search-settings.tsx";
 
 /** Each settings page has its own colour and mark. */
 /** The one-line lead under a page title (settings-lively.html); pages without one keep theirs. */
@@ -148,7 +148,8 @@ export function SettingsScreen({
                 <div hidden={section !== "models"}>
                   <ModelsSettings
                     active={section === "models"}
-                    searchSettings={<SearchSettings />}
+                    searchEntry={(open) => <SearchSettingsEntry onOpen={open} />}
+                    searchSettings={<SearchSettings embedded />}
                     target={section === "models" && target === "pi-model" ? target : undefined}
                     onDirtyChange={setDirty}
                   />

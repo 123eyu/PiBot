@@ -11,8 +11,10 @@ export interface BrowserExtensionPlatform {
   createLauncher(options: {
     dataDir: string;
     executable: string;
-    /** Development only: Electron needs the app's entry before our flag. */
+    /** Script passed to the runtime (bundled helper-Node entry, or app entry in dev). */
     entry?: string;
+    /** Extra flags before the browser's own arguments; defaults to `--pibot-browser-native-host`. */
+    args?: readonly string[];
   }): Promise<string>;
   removeLauncher(path: string): Promise<void>;
 }

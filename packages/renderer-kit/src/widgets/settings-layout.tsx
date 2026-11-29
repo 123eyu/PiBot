@@ -1,5 +1,5 @@
 import { Icon, type IconName, IconTile, type Tone as TileTone } from "@pibot/ui";
-import { type ReactNode, useId, useState } from "react";
+import { type MouseEvent, type ReactNode, useId, useState } from "react";
 import { useT } from "../settings/context.ts";
 import styles from "./settings-layout.module.css";
 
@@ -117,7 +117,7 @@ export function SettingsLinkRow({
   tone?: TileTone;
   /** Chips before the chevron (status, warnings). */
   trailing?: ReactNode;
-  onClick(): void;
+  onClick(event: MouseEvent<HTMLButtonElement>): void;
   disabled?: boolean;
 }) {
   return (

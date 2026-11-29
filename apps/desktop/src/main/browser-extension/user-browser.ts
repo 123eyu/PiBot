@@ -35,6 +35,8 @@ export async function createUserBrowser(options: {
   dataDir: string;
   registrationSkipReason: DesktopRegistrationSkipReason | undefined;
   executable: string;
+  entry?: string;
+  args?: readonly string[];
   logger: { info(message: string): void; warn(message: string): void };
   /** Tell brain about a fallback (one grey line in the run's topic). */
   fallback(botId: string, runId: string): void;
@@ -170,6 +172,8 @@ export async function createUserBrowser(options: {
     ownLauncher ??= await platform.createLauncher({
       dataDir: options.dataDir,
       executable: options.executable,
+      entry: options.entry,
+      args: options.args,
     });
     if (!enabled) {
       await revokeOwn("preference_off");

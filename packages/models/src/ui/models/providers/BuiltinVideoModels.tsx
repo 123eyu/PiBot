@@ -3,12 +3,19 @@ import {
   type MethodResults,
   suggestedOpenRouterVideo,
 } from "@pibot/models-contract/full";
-import { setupStyles as styles, useRpc, useRpcEvent, useT } from "@pibot/renderer-kit";
+import {
+  layoutStyles,
+  SettingsLine,
+  SettingsRow,
+  SettingsSection,
+  useRpc,
+  useRpcEvent,
+  useT,
+} from "@pibot/renderer-kit";
 import { Button, Chip, Switch } from "@pibot/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { requirePeer } from "../../setup/operations.ts";
-import { EnableVideoModel, VideoModelPrice } from "./EnableVideoModel.tsx";
-import detailStyles from "./provider-detail.module.css";
+import { VideoModelPrice } from "./EnableVideoModel.tsx";
 import type { Task } from "./provider-form.tsx";
 
 export function BuiltinVideoModels({
@@ -61,82 +68,84 @@ export function BuiltinVideoModels({
     };
   }, [refresh]);
 
+  const providerNote =
+    providerId === "google"
+      ? t("video.builtinGoogleNote")
+      : providerId === "openrouter"
+        ? t("video.builtinOpenRouterNote")
+        : undefined;
+  const retryButton = (
+    <Button
+      variant="secondary"
+      className={layoutStyles.small}
+      disabled={!peer || task.busy}
+      onClick={() => refresh(true)}
+    >
+      {t("setup.retry")}
+    </Button>
+  );
+
   return (
-    <div className={styles.stack}>
-      {name && <strong>{name}</strong>}
-      {!catalog && !failed && <p role="status">{t("common.loading")}</p>}
+    <SettingsSection title={name ?? t("video.models")}>
+      {providerNote && <SettingsLine>{providerNote}</SettingsLine>}
+      {!catalog && !failed && <SettingsLine role="status">{t("common.loading")}</SettingsLine>}
       {(failed || catalog?.unavailable) && (
-        <div role="alert" className={styles.wrap}>
-          <span>
-            {t(
-              catalog?.models.some(({ cachedPricing }) => cachedPricing)
-                ? "video.catalogCached"
-                : "setup.failed",
-            )}
-          </span>
-          <Button variant="secondary" disabled={!peer || task.busy} onClick={() => refresh(true)}>
-            {t("setup.retry")}
-          </Button>
-        </div>
-      )}
-      {providerId === "google" && <p className={styles.note}>{t("video.builtinGoogleNote")}</p>}
-      {providerId === "openrouter" && (
-        <p className={styles.note}>{t("video.builtinOpenRouterNote")}</p>
+        <SettingsLine role="alert" tone="danger" dot="danger" action={retryButton}>
+          {t(
+            catalog?.models.some(({ cachedPricing }) => cachedPricing)
+              ? "video.catalogCached"
+              : "setup.failed",
+          )}
+        </SettingsLine>
       )}
       {catalog?.fallback && (
-        <div className={styles.wrap}>
-          <p className={styles.note}>
-            {t(
-              providerId === "openrouter"
-                ? "video.builtinOpenRouterFallback"
-                : "video.builtinFallback",
-            )}
-          </p>
-          {!failed && !catalog.unavailable && (
-            <Button variant="secondary" disabled={!peer || task.busy} onClick={() => refresh(true)}>
-              {t("setup.retry")}
-            </Button>
+        <SettingsLine
+          tone="warn"
+          dot="warn"
+          action={!failed && !catalog.unavailable ? retryButton : undefined}
+        >
+          {t(
+            providerId === "openrouter"
+              ? "video.builtinOpenRouterFallback"
+              : "video.builtinFallback",
           )}
-        </div>
+        </SettingsLine>
       )}
       {catalog && !catalog.unavailable && !catalog.models.length && (
-        <p className={styles.note}>{t("video.builtinEmpty")}</p>
+        <SettingsLine>{t("video.builtinEmpty")}</SettingsLine>
       )}
-      {!!catalog?.models.length && (
-        <div className={detailStyles.switchCard}>
-          {catalog.models.map((model) => {
-            const { id, enabled } = model;
-            return enabled ? (
-              <div className={detailStyles.switchRow} key={id}>
-                <span>
-                  {id}
-                  <br />
-                  <VideoModelPrice model={model} />
-                </span>
+      {catalog?.models.map((model) => {
+        const { id, enabled } = model;
+        return (
+          <SettingsRow
+            key={id}
+            label={
+              <>
+                <span className={layoutStyles.mono}>{id}</span>
                 {providerId === "openrouter" && suggestedOpenRouterVideo(id) && (
-                  <Chip>{t("video.recommended")}</Chip>
+                  <Chip tone="violet">{t("video.recommended")}</Chip>
                 )}
-                <Switch
-                  label={id}
-                  checked
-                  disabled={!peer || task.busy}
-                  onCheckedChange={() =>
-                    void task.run(async () => {
-                      await requirePeer(peer).call("providers.setVideoModel", {
-                        providerId,
-                        modelId: id,
-                        enabled: false,
-                      });
-                    })
-                  }
-                />
-              </div>
-            ) : (
-              <EnableVideoModel providerId={providerId} model={model} key={id} />
-            );
-          })}
-        </div>
-      )}
-    </div>
+              </>
+            }
+            note={<VideoModelPrice model={model} />}
+          >
+            <Switch
+              label={id}
+              checked={enabled}
+              disabled={!peer || task.busy}
+              onCheckedChange={(checked) =>
+                void task.run(async () => {
+                  await requirePeer(peer).call("providers.setVideoModel", {
+                    providerId,
+                    modelId: id,
+                    enabled: checked,
+                  });
+                })
+              }
+            />
+          </SettingsRow>
+        );
+      })}
+    </SettingsSection>
   );
 }

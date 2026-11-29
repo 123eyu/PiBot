@@ -41,6 +41,7 @@ const CHILD_NODE_ENTRIES = [
   ...(includeLocalGmail ? ["plugin-gmail-server"] : []),
   "linux-sandbox-check",
   "pibot-mcp-bridge",
+  "browser-native-host",
 ];
 
 const mainCjsShim = `

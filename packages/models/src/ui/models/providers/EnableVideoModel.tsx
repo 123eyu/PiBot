@@ -27,13 +27,13 @@ export function VideoModelPrice({ model }: { model: BuiltinVideoCatalogModel }) 
               .join(" · ")
           : undefined;
   return (
-    <small className={styles.note}>
+    <span>
       {price === undefined
         ? t("video.catalogPriceUnknown")
         : model.cachedPricing
           ? t("video.catalogPriceCached", { price })
           : price}
-    </small>
+    </span>
   );
 }
 
@@ -55,7 +55,9 @@ export function EnableVideoModel({
         <span>
           {model.id}
           <br />
-          <VideoModelPrice model={model} />
+          <small className={styles.note}>
+            <VideoModelPrice model={model} />
+          </small>
         </span>
         <Button
           variant="secondary"
