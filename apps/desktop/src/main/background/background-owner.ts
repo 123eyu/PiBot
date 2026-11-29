@@ -369,11 +369,13 @@ export async function startBackgroundOwner(options: {
   const islandOpen = createIslandOpen({
     launch: (id) => launchGui(islandOpenArgument(id)),
     alive: processAlive,
-    grantForeground: (pid, signal) =>
+    grantForeground: (pid, signal, hwnd) =>
       grantIslandForeground(
         options.originalEnv.SystemRoot ?? options.originalEnv.SYSTEMROOT,
         pid,
         signal,
+        hwnd,
+        options.logger,
       ),
     notify: (client, id) => server?.openIsland(client, id),
     failed: (reason) =>
@@ -721,7 +723,7 @@ export async function startBackgroundOwner(options: {
             case "attach":
               if (!current || !cycle) throw new Error("background_not_ready");
               await cycle.desktopClient(true, () => clients.attach(client));
-              if (control.island) islandOpen.attach(client, pid);
+              if (control.island) islandOpen.attach(client, pid, control.hwnd);
               // After the attach reply: the window answers on this same socket, whose messages
               // wait behind this handler, so awaiting it here deadlocked every window start.
               setImmediate(() => {

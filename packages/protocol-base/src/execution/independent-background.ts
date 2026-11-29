@@ -222,7 +222,15 @@ export type AcpChannel = z.infer<typeof AcpChannelSchema>;
 
 export const BackgroundControlSchema = z.discriminatedUnion("type", [
   /** `island` marks the Windows desktop window that acknowledges a live island click. */
-  z.strictObject({ type: z.literal("attach"), island: z.literal(true).optional() }),
+  z.strictObject({
+    type: z.literal("attach"),
+    island: z.literal(true).optional(),
+    /** Native Windows HWND as an unsigned decimal integer, used by the owner to raise the window. */
+    hwnd: z
+      .string()
+      .regex(/^[1-9][0-9]{0,18}$/)
+      .optional(),
+  }),
   z.strictObject({ type: z.literal("acp-attach"), client: AcpClientSchema }),
   z.strictObject({ type: z.literal("acp-detach") }),
   z.strictObject({ type: z.literal("detach"), stop: z.boolean().optional() }),

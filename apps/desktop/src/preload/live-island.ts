@@ -30,6 +30,8 @@ const mac = process.platform === "darwin";
 let state: IslandState | undefined;
 let currentKey: string | undefined;
 let hovering = false;
+let pointerDown = false;
+let pendingRender = false;
 let wheel = 0;
 let lastFlip = -Infinity;
 let lastWheel = -Infinity;
@@ -245,6 +247,12 @@ function report(host: HTMLElement) {
 function render() {
   const host = document.getElementById("host");
   if (!host || !state) return;
+  if (pointerDown) {
+    // Replacing `.pill` between pointerdown and pointerup causes Chromium to drop the click event.
+    pendingRender = true;
+    return;
+  }
+  pendingRender = false;
   document.documentElement.dataset.theme = state.theme;
   const rows = state.mode === "avatars" && !hovering ? avatarsRow(state) : fullRow(state);
   host.replaceChildren(...rows);
@@ -261,6 +269,8 @@ ipcRenderer.on(LIVE_ISLAND_STATE, (_event, raw: unknown) => {
   if (raw === null) {
     state = undefined;
     hovering = false;
+    pointerDown = false;
+    pendingRender = false;
     wheel = 0;
     clearInterval(ticker);
     ticker = undefined;
@@ -276,6 +286,17 @@ ipcRenderer.on(LIVE_ISLAND_STATE, (_event, raw: unknown) => {
 
 window.addEventListener("DOMContentLoaded", () => {
   const host = document.getElementById("host");
+  const releasePointer = () => {
+    if (!pointerDown) return;
+    pointerDown = false;
+    if (pendingRender) queueMicrotask(render);
+  };
+  host?.addEventListener("pointerdown", (event) => {
+    if (event.button === 0) pointerDown = true;
+  });
+  window.addEventListener("pointerup", releasePointer);
+  window.addEventListener("pointercancel", releasePointer);
+  window.addEventListener("blur", releasePointer);
   // Resizing or showing a window under a stationary cursor can synthesize mouseenter.
   host?.addEventListener("pointermove", () => {
     if (hovering || state?.mode !== "avatars") return;

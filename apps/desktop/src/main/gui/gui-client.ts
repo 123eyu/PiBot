@@ -261,12 +261,31 @@ async function runGuiClient(
     if (window.isDestroyed() || quitting) return;
     if (window.isMinimized()) window.restore();
     window.show();
+    if (window.isMinimized()) window.restore();
+    window.moveTop();
     window.focus();
     if (initialized && disconnected && !quitting)
       void repair().catch(() => options.logger.warn("GUI reconnect unavailable"));
   };
   const islandOpens = options.islandOpens;
-  const attach = { type: "attach", island: islandOpens ? true : undefined } as const;
+  const readWindowHandle = (): string | undefined => {
+    if (!islandOpens || process.platform !== "win32" || window.isDestroyed()) return undefined;
+    try {
+      const handle = window.getNativeWindowHandle();
+      const value = handle.length >= 8 ? handle.readBigUInt64LE(0) : BigInt(handle.readUInt32LE(0));
+      return value > 0n ? value.toString() : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const attachControl = () => {
+    const hwnd = readWindowHandle();
+    return {
+      type: "attach" as const,
+      ...(islandOpens ? { island: true as const } : {}),
+      ...(hwnd ? { hwnd } : {}),
+    };
+  };
   let islandFocusTimer: ReturnType<typeof setTimeout> | undefined;
   const acknowledgeIslandOpen = () => {
     void islandOpens
@@ -286,9 +305,12 @@ async function runGuiClient(
     // normal activation still hasn't worked, and keep the click pending for real input focus.
     islandFocusTimer = setTimeout(() => {
       if (quitting || window.isDestroyed() || foreground.isFocused()) return;
+      if (window.isMinimized()) window.restore();
+      if (!window.isVisible()) window.show();
       const topmost = window.isAlwaysOnTop();
       if (!topmost) window.setAlwaysOnTop(true);
       try {
+        window.moveTop();
         window.focus();
       } finally {
         if (!topmost) window.setAlwaysOnTop(false);
@@ -515,7 +537,7 @@ async function runGuiClient(
       }
       try {
         connection = candidate;
-        await candidate.control(attach, deadline);
+        await candidate.control(attachControl(), deadline);
         accepted = true;
         disconnected = false;
         status = "ready";
@@ -610,7 +632,7 @@ async function runGuiClient(
         timing.lifecycles[state.lifecycle] ??= sinceStart();
         if (state.lifecycle === "ready") {
           timing.launchPhases.attach_requested ??= Math.round(performance.now());
-          await connection.control(attach, signal);
+          await connection.control(attachControl(), signal);
           timing.launchPhases.attach_received = Math.round(performance.now());
           attached = true;
           status = "ready";

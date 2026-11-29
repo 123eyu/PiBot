@@ -2,13 +2,13 @@ import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { UiNavigation } from "@pibot/protocol";
 
-type Gui = { client: string; pid: number };
+type Gui = { client: string; pid: number; hwnd?: string };
 const EXIT_GRACE_MS = 1500;
 
 export function createIslandOpen(options: {
   launch(id: string): ChildProcess;
   alive(pid: number): boolean;
-  grantForeground(pid: number, signal: AbortSignal): Promise<void>;
+  grantForeground(pid: number, signal: AbortSignal, hwnd?: string): Promise<void>;
   notify(client: string, id: string): void;
   failed(reason: string): void;
 }) {
@@ -37,8 +37,10 @@ export function createIslandOpen(options: {
       request.foreground = foreground;
       // Never ask Electron's singleton to notify a connected GUI. The singleton can
       // terminate an unresponsive hidden window before the user's draft is saved.
-      void options
-        .grantForeground(attached.pid, foreground.signal)
+      const grant = attached.hwnd
+        ? options.grantForeground(attached.pid, foreground.signal, attached.hwnd)
+        : options.grantForeground(attached.pid, foreground.signal);
+      void grant
         .catch(() => {})
         .then(() => {
           if (!foreground.signal.aborted && pending === request && gui === attached)
@@ -55,6 +57,11 @@ export function createIslandOpen(options: {
       // An unverified PID can belong to another process after exit. Do not poll it indefinitely.
       departed = undefined;
       const child = options.launch(request.id);
+      if (child.pid && child.pid > 0) {
+        const foreground = new AbortController();
+        request.foreground = foreground;
+        void options.grantForeground(child.pid, foreground.signal).catch(() => {});
+      }
       const exited = () => {
         request.releaseLaunch = undefined;
         // The child may have notified a primary GUI that is still starting. Give it time
@@ -93,8 +100,8 @@ export function createIslandOpen(options: {
         dispatch();
       });
     },
-    attach(client: string, pid: number) {
-      gui = { client, pid };
+    attach(client: string, pid: number, hwnd?: string) {
+      gui = hwnd ? { client, pid, hwnd } : { client, pid };
       departed = undefined;
       if (!pending) return;
       clearTimeout(pending.retry);

@@ -59,8 +59,9 @@ html,body{margin:0;background:transparent;overflow:hidden;font-family:var(--font
 </style></head><body><div id="host" role="status" aria-live="polite"></div></body></html>`;
 
 /**
- * The live island window shows without taking focus. An explicit Windows open click briefly
- * activates it to hand foreground permission to the GUI.
+ * The live island window shows without taking focus (`showInactive`). On Windows it stays
+ * focusable (without `WS_EX_NOACTIVATE`) so a real click transfers OS foreground rights to the
+ * owner process before handing activation to the GUI or its launcher.
  */
 export function createIslandWindow(options: {
   outputDir: string;
@@ -70,7 +71,6 @@ export function createIslandWindow(options: {
   let window: BrowserWindow | undefined;
   let ready = false;
   let canShow = false;
-  let openRevision = 0;
   let latest: IslandPresentation["view"] | undefined;
   let size = INITIAL;
   const report = (event: "create" | "show" | "failed", reason: string) => {
@@ -115,29 +115,11 @@ export function createIslandWindow(options: {
     }
   };
   const open = async (clicked: BrowserWindow, key: string) => {
-    const revision = ++openRevision;
-    const resetFocus = () => {
-      if (!clicked.isDestroyed() && clicked.isFocusable()) clicked.setFocusable(false);
-    };
-    try {
-      if (process.platform === "win32") {
-        // Electron's non-focusable windows use WS_EX_NOACTIVATE. Activate only for an
-        // open click so the foreground privilege can pass to the GUI or its launcher.
-        if (!clicked.isFocusable()) {
-          clicked.setFocusable(true);
-          clicked.setSkipTaskbar(true);
-        }
-        clicked.once("blur", resetFocus);
-        clicked.focus();
-      }
-      await options.open(key);
-    } finally {
-      if (process.platform === "win32" && !clicked.isDestroyed()) {
-        clicked.off("blur", resetFocus);
-        // The island may still own focus when the GUI cannot activate or launch.
-        if (revision === openRevision) resetFocus();
-      }
+    if (process.platform === "win32" && !clicked.isDestroyed() && !clicked.isFocused()) {
+      // A click on a focusable window already activates the owner; reinforce if focus slipped.
+      clicked.focus();
     }
+    await options.open(key);
   };
   const onAction = (event: Electron.IpcMainEvent, raw: unknown) => {
     if (!latest || !fromWindow(event)) return;
@@ -187,7 +169,9 @@ export function createIslandWindow(options: {
       maximizable: false,
       fullscreenable: false,
       skipTaskbar: true,
-      focusable: false,
+      // Windows blocks SetForegroundWindow after clicking a WS_EX_NOACTIVATE window when another
+      // app holds foreground lock; showing with showInactive() still keeps display non-activating.
+      focusable: process.platform === "win32",
       alwaysOnTop: true,
       hasShadow: false,
       title,
