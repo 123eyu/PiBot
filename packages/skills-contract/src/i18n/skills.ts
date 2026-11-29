@@ -6,7 +6,10 @@ import {
 } from "@pibot/protocol-base";
 
 // Limits live in protocol-base; taking them from there keeps the copy from outliving a change.
-const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
+const mb = (bytes: number) =>
+  bytes >= 1024 * 1024 * 1024 && bytes % (1024 * 1024 * 1024) === 0
+    ? `${bytes / (1024 * 1024 * 1024)} GB`
+    : `${Math.round(bytes / (1024 * 1024))} MB`;
 const zhFiles = `${SKILL_IMPORT_MAX_FILES / 10_000} 万`;
 const enFiles = SKILL_IMPORT_MAX_FILES.toLocaleString("en-US");
 

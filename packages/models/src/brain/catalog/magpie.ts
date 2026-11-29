@@ -51,6 +51,35 @@ export interface MagpieCatalog {
   videoModels: CustomVideoModel[];
 }
 
+const CHAT_ENDPOINTS = new Set([
+  "chat",
+  "chat-completions",
+  "responses",
+  "messages",
+  "openai",
+  "anthropic",
+  "gemini",
+]);
+
+function magpieModelKind(entry: z.infer<typeof entrySchema>): "chat" | "image" | "video" | "other" {
+  const explicit = entry.kind?.trim().toLowerCase();
+  if (explicit === "image" || explicit === "video" || explicit === "chat") return explicit;
+  if (explicit) return "other";
+  const endpoints = entry.supported_endpoint_types?.map((type) => type.trim().toLowerCase()) ?? [];
+  if (endpoints.length && !endpoints.some((type) => CHAT_ENDPOINTS.has(type))) {
+    if (endpoints.some((type) => type === "image-generation" || type === "image-edit"))
+      return "image";
+    if (endpoints.some((type) => type === "video-generation" || type === "video")) return "video";
+  }
+  const outputs = entry.modalities?.output?.map((type) => type.trim().toLowerCase()) ?? [];
+  if (outputs.length && !outputs.includes("text")) {
+    if (outputs.includes("image")) return "image";
+    if (outputs.includes("video")) return "video";
+    return "other";
+  }
+  return "chat";
+}
+
 function imageModes(entry: z.infer<typeof entrySchema>): ImageMode[] {
   const endpoints = entry.supported_endpoint_types;
   if (endpoints?.length) {
@@ -112,7 +141,8 @@ export async function fetchMagpieCatalog(
     const images = new Map<string, CustomImageModel>();
     const videos = new Map<string, CustomVideoModel>();
     for (const model of data) {
-      if (model.kind === "image") {
+      const kind = magpieModelKind(model);
+      if (kind === "image") {
         if (images.size >= 200 || images.has(model.id)) continue;
         const parsed = CustomImageModelSchema.safeParse({
           id: model.id,
@@ -122,13 +152,13 @@ export async function fetchMagpieCatalog(
         if (parsed.success) images.set(parsed.data.id, parsed.data);
         continue;
       }
-      if (model.kind === "video") {
+      if (kind === "video") {
         if (videos.size >= 200 || videos.has(model.id)) continue;
         const parsed = CustomVideoModelSchema.safeParse({ id: model.id });
         if (parsed.success) videos.set(parsed.data.id, parsed.data);
         continue;
       }
-      if (model.kind && model.kind !== "chat") continue;
+      if (kind !== "chat") continue;
       if (chat.has(model.id)) continue;
       const contextWindow = model.context_window ?? model.context_length;
       chat.set(model.id, {

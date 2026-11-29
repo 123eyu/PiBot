@@ -7,7 +7,8 @@ import { useConnectorAction, useConnectorPage } from "../../shell/remote.ts";
 import { ConnectorFeedback, ConnectorPagination } from "../ConnectorFeedback.tsx";
 import { ConnectorPanel } from "../ConnectorPanel.tsx";
 import styles from "./connections.module.css";
-import { FacePicker, Faces, GroupFace, letterTone, monogram } from "./Faces.tsx";
+import { Faces, GroupFace, letterTone, monogram } from "./Faces.tsx";
+import { WhoCanUse } from "./WhoCanUse.tsx";
 import type { SkillEditorSlot, SkillExtrasSlot } from "./WriteSkillPanel.tsx";
 
 const SEARCH_AFTER = 8;
@@ -181,8 +182,30 @@ function SkillPanel({
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  // Only what the person wrote themselves; built-in, team and imported skills stay as they came.
-  const editable = item.origin === "taught" && !item.originTool;
+  // Built-in methods stay read-only; user-created, imported, brought-over and team skills can be edited.
+  const editable = item.origin !== "builtin";
+  const allBotsOn = bots.length > 0 && bots.every((bot) => item.bots.includes(bot.id));
+  const toggleAllBots = (on: boolean) => {
+    const targets = bots.filter((bot) => item.bots.includes(bot.id) !== on);
+    if (!targets.length) return;
+    void action.run(async (peer, signal) => {
+      for (const bot of targets) {
+        await peer.call(
+          "skills.catalogAssign",
+          {
+            skillId: item.skillId,
+            ...(item.groupId ? { groupId: item.groupId } : {}),
+            botId: bot.id,
+            enabled: on,
+          },
+          // Assigning a large skill copies thousands of files (minutes);
+          // the default 30 s aborted it and left the toggle half-applied.
+          { signal, timeoutMs: 30 * 60_000 },
+        );
+      }
+      return { ok: true as const };
+    });
+  };
   if (editing)
     return (
       <ConnectorPanel
@@ -238,33 +261,36 @@ function SkillPanel({
         botId: item.botId,
         name: label.name,
       })}
-      <section className={styles.section}>
-        <h3>{t("connections.panel.who")}</h3>
-        <FacePicker
-          bots={bots}
-          groups={[]}
-          isOn={(_kind, id) => item.bots.includes(id)}
-          toggle={(_kind, botId) =>
-            void action.run((peer, signal) =>
-              peer.call(
-                "skills.catalogAssign",
-                {
-                  skillId: item.skillId,
-                  ...(item.groupId ? { groupId: item.groupId } : {}),
-                  botId,
-                  enabled: !item.bots.includes(botId),
-                },
-                // Assigning a large skill copies thousands of files (minutes);
-                // the default 30 s aborted it and left the toggle half-applied.
-                { signal, timeoutMs: 30 * 60_000 },
-              ),
-            )
-          }
-          disabled={action.disabled}
-        />
-        <p className={styles.note}>{t("connections.skill.note")}</p>
+      <WhoCanUse
+        bots={bots}
+        groups={[]}
+        all={{
+          on: allBotsOn,
+          disabled: action.disabled || bots.length === 0,
+          toggle: toggleAllBots,
+        }}
+        isOn={(_kind, id) => item.bots.includes(id)}
+        toggle={(_kind, botId) =>
+          void action.run((peer, signal) =>
+            peer.call(
+              "skills.catalogAssign",
+              {
+                skillId: item.skillId,
+                ...(item.groupId ? { groupId: item.groupId } : {}),
+                botId,
+                enabled: !item.bots.includes(botId),
+              },
+              // Assigning a large skill copies thousands of files (minutes);
+              // the default 30 s aborted it and left the toggle half-applied.
+              { signal, timeoutMs: 30 * 60_000 },
+            ),
+          )
+        }
+        disabled={action.disabled}
+      >
         <ConnectorFeedback loading={false} error={action.error} retry={changed} />
-      </section>
+      </WhoCanUse>
+      <p className={styles.note}>{t("connections.skill.note")}</p>
       {usedBy.length > 0 && (
         <section className={styles.section}>
           <p className={styles.note}>{t("connections.skill.groups")}</p>

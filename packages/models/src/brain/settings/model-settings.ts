@@ -38,7 +38,20 @@ export class ModelSettings {
             ? previous.models.map((model) => [model.id, model])
             : [],
         );
-        config = { ...config, models: config.models.map((model) => byId.get(model.id) ?? model) };
+        config = {
+          ...config,
+          models: config.models.map((model) => {
+            const existing = byId.get(model.id);
+            if (!existing) return model;
+            const merged = { ...existing, ...model };
+            if (
+              existing.limitsSource === "provider" &&
+              (model.contextWindow !== undefined || model.maxTokens !== undefined)
+            )
+              delete merged.limitsSource;
+            return merged;
+          }),
+        };
       }
       const models = await agent.resolveCustomModels(config.models);
       signal?.throwIfAborted();

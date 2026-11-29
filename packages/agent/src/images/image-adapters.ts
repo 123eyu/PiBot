@@ -273,6 +273,10 @@ export function imageAdapter(
         });
       } else {
         url = `${base}/images/${images.length ? "edits" : "generations"}`;
+        // OpenAI's gpt-image models accept auto quality/size and output_format; Magpie and
+        // other OpenAI-compatible gateways route across heterogeneous image backends that may
+        // reject those gpt-image-specific fields with HTTP 400.
+        const openAiNative = model.provider === "openai";
         if (images.length) {
           headers.delete("Content-Type");
           const form = new FormData();
@@ -280,17 +284,18 @@ export function imageAdapter(
             model: model.id,
             prompt,
             n: "1",
-            quality: "auto",
-            size: "auto",
-            output_format: "png",
+            ...(openAiNative ? { quality: "auto", size: "auto", output_format: "png" } : {}),
           }))
             form.set(key, value);
+          const field = !openAiNative && images.length === 1 ? "image" : "image[]";
           for (const [index, image] of images.entries()) {
             const bytes = Uint8Array.from(Buffer.from(image.data, "base64"));
+            const ext =
+              image.mimeType === "image/jpeg" ? "jpg" : image.mimeType.split("/")[1] || "png";
             form.append(
-              "image[]",
+              field,
               new Blob([bytes], { type: image.mimeType }),
-              `reference-${index}`,
+              openAiNative ? `reference-${index}` : `reference-${index}.${ext}`,
             );
           }
           body = form;
@@ -300,9 +305,7 @@ export function imageAdapter(
             model: model.id,
             prompt,
             n: 1,
-            quality: "auto",
-            size: "auto",
-            output_format: "png",
+            ...(openAiNative ? { quality: "auto", size: "auto", output_format: "png" } : {}),
           });
         }
       }

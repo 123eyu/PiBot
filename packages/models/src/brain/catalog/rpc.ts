@@ -2,6 +2,7 @@
 import type { CapabilityContext } from "@pibot/brain/kit";
 import {
   canonicalImageModelId,
+  importedMagpieRoute,
   isChatGPTPlanProvider,
   MAGPIE_PROVIDER,
   type MethodParams,
@@ -223,18 +224,23 @@ export function registerModelProviderRpc(
   });
   handle("customProviders.get", async ({ providerId }) => providers.info(providerId));
   handle("customProviders.fetchSavedModels", async ({ providerId }, { signal }) => {
-    if (providerId === MAGPIE_PROVIDER.id) {
-      const port = magpiePort(providers.get(providerId).baseUrl);
-      if (port === undefined) throw new RpcError(-32602, "magpie_port_invalid");
+    const saved = providers.get(providerId);
+    const localMagpiePort =
+      providerId === MAGPIE_PROVIDER.id || importedMagpieRoute(saved)
+        ? magpiePort(saved.baseUrl.replace(/\/$/, ""))
+        : undefined;
+    if (providerId === MAGPIE_PROVIDER.id && localMagpiePort === undefined)
+      throw new RpcError(-32602, "magpie_port_invalid");
+    if (localMagpiePort !== undefined) {
       return {
         models: await fetchMagpieModels(
-          port,
+          localMagpiePort,
           AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
         ),
       };
     }
     await providers.requireCredentials(providerId);
-    const { baseUrl, api, headers, videoApi } = providers.get(providerId);
+    const { baseUrl, api, headers, videoApi } = saved;
     const apiKey = await providers.secrets.get(providerScope(providerId), "apiKey");
     return {
       models: await agent.fetchCustomModels({

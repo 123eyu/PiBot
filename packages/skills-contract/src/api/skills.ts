@@ -3,9 +3,9 @@ import {
   IdSchema,
   PageSchema,
   SecretNameSchema,
-  SKILL_IMPORT_FILE_MAX_BYTES,
   SKILL_IMPORT_MAX_BYTES,
   SKILL_IMPORT_MAX_FILES,
+  SKILL_TEXT_FILE_MAX_BYTES,
   SkillBuiltinKeySchema,
   SkillCompatibilityReportSchema,
   SkillDescriptionSchema,
@@ -159,7 +159,7 @@ const ok = z.strictObject({ ok: z.literal(true) });
 export const SkillFileChangeSchema = z.union([
   z.strictObject({
     path: SkillPackageWritePathSchema,
-    text: z.string().max(SKILL_IMPORT_FILE_MAX_BYTES),
+    text: z.string().max(SKILL_TEXT_FILE_MAX_BYTES),
   }),
   z.strictObject({
     path: SkillPackageWritePathSchema,
@@ -295,7 +295,7 @@ export const SkillMethods = {
     ]),
     result: z.strictObject({
       path: SkillPackagePathSchema,
-      text: z.string().max(SKILL_IMPORT_FILE_MAX_BYTES).nullable(),
+      text: z.string().max(SKILL_TEXT_FILE_MAX_BYTES).nullable(),
     }),
   },
   /**

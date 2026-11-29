@@ -37,6 +37,7 @@ const JUNK_DIRS = new Set([
   ".venv",
   "venv",
   "node_modules",
+  ".cache",
   ".mypy_cache",
   ".pytest_cache",
   ".ruff_cache",

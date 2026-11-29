@@ -57,6 +57,59 @@ import { createPageExtractOperation } from "./runtime-parts/runtime-page-extract
 import { createPortableOperations } from "./runtime-parts/runtime-portable.ts";
 import { createSessionOperations } from "./runtime-parts/runtime-session.ts";
 import { customConfigSchema, literalAuth } from "./runtime-parts/runtime-shared.ts";
+
+const CHAT_MODEL_ENDPOINTS = new Set([
+  "chat",
+  "chat-completions",
+  "responses",
+  "messages",
+  "openai",
+  "anthropic",
+  "gemini",
+]);
+const NON_CHAT_MODEL_ENDPOINTS = new Set([
+  "image-generation",
+  "image-edit",
+  "video-generation",
+  "video",
+  "audio",
+  "embeddings",
+  "embedding",
+  "tts",
+  "stt",
+]);
+
+function isNonChatModelEntry(entry: Record<string, unknown>): boolean {
+  if (typeof entry.kind === "string") {
+    const kind = entry.kind.trim().toLowerCase();
+    if (kind && kind !== "chat") return true;
+  }
+  if (Array.isArray(entry.supported_endpoint_types) && entry.supported_endpoint_types.length) {
+    const endpoints = entry.supported_endpoint_types
+      .filter((item): item is string => typeof item === "string")
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean);
+    if (
+      endpoints.length &&
+      !endpoints.some((type) => CHAT_MODEL_ENDPOINTS.has(type)) &&
+      endpoints.some((type) => NON_CHAT_MODEL_ENDPOINTS.has(type))
+    )
+      return true;
+  }
+  const modalities =
+    entry.modalities && typeof entry.modalities === "object"
+      ? (entry.modalities as { output?: unknown })
+      : undefined;
+  if (Array.isArray(modalities?.output) && modalities.output.length) {
+    const outputs = modalities.output
+      .filter((item): item is string => typeof item === "string")
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean);
+    if (outputs.length && !outputs.includes("text")) return true;
+  }
+  return false;
+}
+
 export function createRuntimeContext(deps: AgentRuntimeDeps) {
   const dataDir = resolve(deps.dataDir);
   const checkpointCache = new CheckpointCache();
@@ -336,7 +389,9 @@ export function createRuntimeContext(deps: AgentRuntimeDeps) {
               () =>
                 deps.hasApiKey(config.id) ||
                 (config.id.startsWith(IMPORTED_MAGPIE_PREFIX) && importedMagpieRoute(config)),
-              !!config.models.length || !imageApiRequiresKey(config.imageApi),
+              config.id === MAGPIE_PROVIDER.id ||
+                !!config.models.length ||
+                !imageApiRequiresKey(config.imageApi),
               config.id === MAGPIE_PROVIDER.id
                 ? { authorization: `Bearer ${MAGPIE_PROVIDER.attribution}` }
                 : config.headers,
@@ -382,12 +437,13 @@ export function createRuntimeContext(deps: AgentRuntimeDeps) {
       const record = body as { data?: unknown; models?: unknown };
       const models = input.api === "google-generative-ai" ? record.models : record.data;
       if (!Array.isArray(models)) throw new AgentError("provider_error");
-      const ids = models.map((model: unknown) => {
+      const ids = models.flatMap((model: unknown) => {
         if (!model || typeof model !== "object") throw new AgentError("provider_error");
-        const entry = model as { id?: unknown; name?: unknown };
+        const entry = model as Record<string, unknown>;
         const id = input.api === "google-generative-ai" ? entry.name : entry.id;
         if (typeof id !== "string" || !id) throw new AgentError("provider_error");
-        return input.api === "google-generative-ai" ? id.replace(/^models\//, "") : id;
+        if (input.api !== "google-generative-ai" && isNonChatModelEntry(entry)) return [];
+        return [input.api === "google-generative-ai" ? id.replace(/^models\//, "") : id];
       });
       return [...new Set(ids)].map((id) => ({ id }));
     } catch (error) {

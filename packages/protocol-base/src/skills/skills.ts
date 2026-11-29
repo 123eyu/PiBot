@@ -14,12 +14,14 @@ const RESERVED_KEYS = ["__proto__", "constructor", "prototype"];
 export const SkillNameSchema = z.string().trim().min(1).max(80).refine(plainText);
 // Agent Skills caps descriptions at 1024 characters; it is one line in the system prompt.
 export const SkillDescriptionSchema = z.string().trim().min(1).max(1024).refine(plainText);
-export const SKILL_BODY_MAX_BYTES = 256 * 1024;
+export const SKILL_BODY_MAX_BYTES = 512 * 1024;
 /** A whole skill package (zip or folder, uncompressed): SKILL.md plus scripts and resources. */
-export const SKILL_IMPORT_MAX_BYTES = 500 * 1024 * 1024;
-export const SKILL_IMPORT_MAX_FILES = 20_000;
-/** One file in a package; also the largest text one preview file view carries. */
-export const SKILL_IMPORT_FILE_MAX_BYTES = 50 * 1024 * 1024;
+export const SKILL_IMPORT_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+export const SKILL_IMPORT_MAX_FILES = 50_000;
+/** One file in a package (streamed on disk, so media/asset skills are not blocked). */
+export const SKILL_IMPORT_FILE_MAX_BYTES = 1024 * 1024 * 1024;
+/** Largest single supporting text file read or edited in memory over RPC. */
+export const SKILL_TEXT_FILE_MAX_BYTES = 50 * 1024 * 1024;
 export const SkillBodySchema = z
   .string()
   .min(1)

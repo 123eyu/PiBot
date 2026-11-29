@@ -15,6 +15,7 @@ import {
   SKILL_BODY_MAX_BYTES,
   SKILL_IMPORT_FILE_MAX_BYTES,
   SKILL_IMPORT_MAX_FILES,
+  SKILL_TEXT_FILE_MAX_BYTES,
   SkillDirSchema,
   type SkillPackageFile,
 } from "@pibot/skills-contract/full";
@@ -289,7 +290,7 @@ export async function readSupportingFile(
   );
   try {
     const stat = await file.stat();
-    if (!stat.isFile() || stat.size > SKILL_IMPORT_FILE_MAX_BYTES)
+    if (!stat.isFile() || stat.size > SKILL_TEXT_FILE_MAX_BYTES)
       throw new Error("skill_file_invalid");
     const data = await file.readFile({ signal });
     return name.toLowerCase() === ".env.example"
@@ -343,7 +344,7 @@ export async function listSkillFiles(
             path: name,
             bytes: Math.min(size, SKILL_IMPORT_FILE_MAX_BYTES),
             script: scriptLike(name, read),
-            text: size <= SKILL_IMPORT_FILE_MAX_BYTES && looksText(read, bytesRead >= size),
+            text: size <= SKILL_TEXT_FILE_MAX_BYTES && looksText(read, bytesRead >= size),
           });
         } finally {
           await file.close();
@@ -409,7 +410,7 @@ export async function writeSkillAttachment(
   const folder = skillFolder(dataDir, botId, dir);
   await assertRealFolder(folder);
   const previous = old
-    ? await readScannedFile(old, signal, SKILL_IMPORT_FILE_MAX_BYTES, touch)
+    ? await readScannedFile(old, signal, SKILL_TEXT_FILE_MAX_BYTES, touch)
     : undefined;
   const save = async (name: string, data: Buffer) => {
     const parts = packagePath(name).split("/");
