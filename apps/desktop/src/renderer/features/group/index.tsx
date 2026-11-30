@@ -344,8 +344,7 @@ export function GroupChat({
             <ModelOverrideControl
               key={isDraft ? draftId : group.conversationId}
               peer={peer}
-              kind="topic"
-              category={coordinator.category ?? "chat"}
+              kind="groupTopic"
               override={isDraft ? draftOptions?.modelOverride : group.topicModelOverride}
               disabled={!data.identityReady}
               save={async (override) => {
@@ -648,6 +647,7 @@ export function GroupChat({
                     selectedExecutionTask={selectedExecutionTask}
                     peer={peer}
                     data={data}
+                    models={catalog.models}
                     task={thread.task}
                     threadId={threadId}
                     threadError={thread.error}
