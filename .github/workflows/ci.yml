@@ -4,30 +4,12 @@
 # machine before merge: it starts Electron windows and needs a desktop session.
 name: CI
 
-# Changes that touch only the user guide, its images and assets, the READMEs or the license files
-# skip the platform checks (they ran 15–30 min on three runners for text). Prompt markdown and
-# AGENTS.md are code inputs that `pnpm lint` checks, so they are not ignored. The DCO sign-off
-# lives in dco.yml so documentation-only pull requests are still checked.
+# Public hygiene and DCO also run on documentation-only changes. Platform checks skip those
+# changes. Prompt markdown and AGENTS.md still require the platform checks.
 on:
   pull_request:
-    paths-ignore:
-      - "docs/**"
-      - "README.md"
-      - "README.*.md"
-      - "CONTRIBUTING.md"
-      - "SECURITY.md"
-      - "LICENSE"
-      - "NOTICE"
   push:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "README.md"
-      - "README.*.md"
-      - "CONTRIBUTING.md"
-      - "SECURITY.md"
-      - "LICENSE"
-      - "NOTICE"
 
 permissions:
   contents: read
@@ -37,8 +19,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  public-hygiene:
+    name: public hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      run-platform-checks: ${{ steps.scope.outputs.run-platform-checks }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Scan public paths and credentials
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TIP: ${{ github.sha }}
+        shell: bash
+        run: |
+          if [[ -z "$BASE" || "$BASE" == 0000000000000000000000000000000000000000 ]]; then
+            BASE=cd8b8b4cb2838601cf61bd52ff05860195078068
+          fi
+          scanner=tools/dev/check-public-hygiene.mjs
+          # Once installed on the base, use that copy to check proposed changes to the scanner.
+          if git cat-file -e "$BASE:$scanner" 2>/dev/null; then
+            git show "$BASE:$scanner" > "$RUNNER_TEMP/public-hygiene.mjs"
+            scanner="$RUNNER_TEMP/public-hygiene.mjs"
+          fi
+          node "$scanner" --range "$BASE" "$TIP"
+          changes=0
+          git diff --quiet "$BASE" "$TIP" -- . ':(exclude)docs/**' \
+            ':(exclude)README.md' ':(exclude)README.*.md' ':(exclude)CONTRIBUTING.md' \
+            ':(exclude)SECURITY.md' ':(exclude)LICENSE' ':(exclude)NOTICE' || changes=$?
+          case "$changes" in
+            0) echo 'run-platform-checks=false' >> "$GITHUB_OUTPUT" ;;
+            1) echo 'run-platform-checks=true' >> "$GITHUB_OUTPUT" ;;
+            *) exit "$changes" ;;
+          esac
+
   check:
     name: check (${{ matrix.os }})
+    needs: public-hygiene
+    if: needs.public-hygiene.outputs.run-platform-checks == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -57,6 +82,8 @@ jobs:
 
   build-smoke:
     name: build & smoke (linux)
+    needs: public-hygiene
+    if: needs.public-hygiene.outputs.run-platform-checks == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
