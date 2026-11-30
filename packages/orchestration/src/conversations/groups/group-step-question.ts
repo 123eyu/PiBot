@@ -148,9 +148,11 @@ export async function answerStepQuestion(
         childRunId: run.id,
       },
     });
-    return { run, input, groupId: plan.groupId };
+    return { run, input, groupId: plan.groupId, taskId: task.id };
   });
   service.deps.chat.queue.publish(admitted.run, admitted.input);
+  const task = service.tasks.get(admitted.taskId);
+  if (task) service.taskChanged(task);
   service.changed(admitted.groupId, "updated");
   return true;
 }

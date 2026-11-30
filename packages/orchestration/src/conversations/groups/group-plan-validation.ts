@@ -9,6 +9,7 @@ import type { z } from "zod";
 import { planFieldHint } from "./group-plan-error-hints.ts";
 import { repairGroupPlan } from "./group-plan-repairs.ts";
 import { verdictOwnerIssues } from "./group-plan-verdict-owner.ts";
+import { groupWorkflowBriefPrompts } from "./prompts/group-workflow-brief.ts";
 
 export interface PlanIssue {
   code: string;
@@ -167,7 +168,10 @@ export interface GroupPlanMethodOwner {
  * might ship. A removed member, a group-local skill store or a disabled skill therefore never leaves
  * the prompt naming a method nobody can run; the program still validates each key against its owner.
  */
-export function groupPlanInstruction(owners: readonly GroupPlanMethodOwner[]): string {
+export function groupPlanInstruction(
+  owners: readonly GroupPlanMethodOwner[],
+  language?: "zh" | "en",
+): string {
   const listed = owners.map((owner) => {
     const label = owner.roleId ?? owner.name;
     return `${owner.keys.join(", ")} (${label})`;
@@ -187,7 +191,15 @@ export function groupPlanInstruction(owners: readonly GroupPlanMethodOwner[]): s
     // real input relation, not a habit of listing the previous step.
     "步骤之间只写真实的输入关系：下一步用不到上一步的交付物就不要写 dependsOn（除审查 / 测试 / 汇总类步骤），否则它们本来可以同时进行。程序会自动去掉这类不需要的依赖。 / Declare only real input relations: unless the step is a review, test or summary, do not add dependsOn for a step it never reads from — those steps can run in parallel. The program removes such unnecessary dependencies itself.",
     GROUP_SHARED_WORK_INSTRUCTION,
-  ].join("\n");
+    groupWorkflowBriefPrompts.developmentPlanning,
+    language === "zh"
+      ? "界面语言为中文。研发交接说明和报告默认使用中文文件名、标题和正文，每项交付一份。保留用户指定的名称和语言以及已约定的文件名。"
+      : language === "en"
+        ? "The interface language is English. By default, give development handoff notes and reports English filenames, headings, and prose. Produce one file per deliverable. Follow the user's filename or language requirements and preserve existing plan filenames."
+        : undefined,
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 /** No skills port (or a group with no methods): the same instruction without invented keys. */

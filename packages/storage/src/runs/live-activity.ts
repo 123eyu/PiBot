@@ -11,33 +11,42 @@ const MAX_TITLE = 200;
 // The avatar image lives in settings (see BotsRepo); everything else is a bots column.
 const BOT = `b.name AS botName,b.avatar_shape AS shape,b.avatar_color AS color,b.avatar_eyes AS eyes,
   (SELECT value FROM settings WHERE key='avatar:bot:' || b.id) AS image`;
-const PLACE = `c.kind AS placeKind,c.group_id AS placeGroupId,c.bot_id AS placeBotId,c.routine_id AS routineId`;
+const PLACE = `COALESCE(source.kind,c.kind) AS placeKind,
+  COALESCE(source.group_id,c.group_id) AS placeGroupId,c.bot_id AS placeBotId,c.routine_id AS routineId`;
+const GROUP_CHILD = `LEFT JOIN task_instances child ON child.id=c.internal_task_id AND child.run_id=r.id
+  AND child.archived_at IS NULL AND child.deleted_at IS NULL
+  LEFT JOIN conversations source ON source.id=child.source_conversation_id AND source.archived_at IS NULL
+  AND source.kind IN ('group','thread') AND source.group_id=json_extract(child.authority_json,'$.source.groupId')`;
 const RUNNER = `LEFT JOIN remote_devices d ON d.id=r.runner_device_id
   AND d.kind='runner' AND d.revoked_at IS NULL`;
 
 // The IN list repeats the runs_unfinished partial-index predicate so SQLite uses it (as
 // RunsRepo.activeCount does); queued runs have not started any work yet.
-const RUNS = `SELECT r.id AS runId,r.bot_id AS botId,r.conversation_id AS conversationId,r.group_id AS groupId,
+const RUNS = `SELECT r.id AS runId,r.bot_id AS botId,COALESCE(source.id,r.conversation_id) AS conversationId,
+  COALESCE(source.group_id,r.group_id) AS groupId,source.id IS NOT NULL AS groupChild,
   r.kind,COALESCE(r.started_at,r.created_at) AS startedAt,${BOT},${PLACE},d.name AS runnerName,
-  (SELECT t.title FROM group_tasks t WHERE t.id=r.task_id) AS taskTitle,
+  COALESCE(child.title,(SELECT t.title FROM group_tasks t WHERE t.id=r.task_id)) AS taskTitle,
   (SELECT rr.trigger_message_id FROM routine_runs rr WHERE rr.run_id=r.id) AS routineMessageId,
   (SELECT ro.name FROM routine_runs rr JOIN routines ro ON ro.id=rr.routine_id WHERE rr.run_id=r.id) AS routineName,
   (SELECT e.plan_json FROM execution_todo e WHERE e.bot_id=r.bot_id AND e.conversation_id=r.conversation_id) AS plan
   FROM runs r JOIN bots b ON b.id=r.bot_id AND b.archived_at IS NULL
   LEFT JOIN conversations c ON c.id=r.conversation_id
+  ${GROUP_CHILD}
   ${RUNNER}
   WHERE r.status IN ('queued','running','waiting') AND r.status != 'queued'
-  AND (c.id IS NULL OR (c.archived_at IS NULL AND c.internal_task_id IS NULL))
+  AND (c.id IS NULL OR (c.archived_at IS NULL
+    AND (c.internal_task_id IS NULL OR (source.id IS NOT NULL AND child.status IN ('running','stopping')))))
   ORDER BY startedAt,r.id LIMIT 100`;
 
 const APPROVALS = `SELECT a.id,a.bot_id AS botId,a.run_id AS runId,a.message_id AS messageId,a.created_at AS startedAt,
-  COALESCE(a.conversation_id,r.conversation_id) AS conversationId,${BOT},${PLACE},d.name AS runnerName,
+  COALESCE(source.id,a.conversation_id,r.conversation_id) AS conversationId,${BOT},${PLACE},d.name AS runnerName,
   json_extract(a.request,'$.title') AS title,
   json_extract(a.request,'$.localized.zh.title') AS titleZh,
   json_extract(a.request,'$.localized.en.title') AS titleEn
   FROM approvals a JOIN bots b ON b.id=a.bot_id AND b.archived_at IS NULL
   LEFT JOIN runs r ON r.id=a.run_id
   LEFT JOIN conversations c ON c.id=COALESCE(a.conversation_id,r.conversation_id)
+  ${GROUP_CHILD}
   ${RUNNER}
   WHERE a.status='pending' ORDER BY a.created_at,a.id LIMIT ${MAX_ITEMS}`;
 
@@ -137,15 +146,18 @@ export class LiveActivityRepo {
       waitingRuns.add(String(row.runId));
       if (row.conversationId) waitingPlaces.add(`${botId}:${String(row.conversationId)}`);
     }
-    const seen = new Set<string>();
+    const byPlace = new Map<string, Row>();
     for (const row of this.db.prepare(RUNS).all()) {
+      const place = `${String(row.botId)}:${String(row.conversationId)}`;
+      const current = byPlace.get(place);
+      // A group child returns to its public task thread. Show its active work before the
+      // owning turn's waiting state, without counting the same Bot twice in that thread.
+      if (!current || (row.groupChild === 1 && current.groupChild !== 1)) byPlace.set(place, row);
+    }
+    for (const [place, row] of byPlace) {
       if (items.length >= MAX_ITEMS) break;
       const botId = String(row.botId);
-      const place = `${botId}:${String(row.conversationId)}`;
-      // The approval card already stands for this work; a Bot's child runs share its topic.
-      if (waitingRuns.has(String(row.runId)) || waitingPlaces.has(place) || seen.has(place))
-        continue;
-      seen.add(place);
+      if (waitingRuns.has(String(row.runId)) || waitingPlaces.has(place)) continue;
       const routine = row.kind === "routine" || row.routineId != null;
       const group = !routine && row.groupId != null;
       const runnerName = short(row.runnerName);

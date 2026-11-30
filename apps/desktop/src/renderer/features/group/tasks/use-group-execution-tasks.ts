@@ -2,6 +2,8 @@ import type { ChatPeer } from "@pibot/client-core";
 import type { Group, MethodResults } from "@pibot/protocol";
 import { useEffect, useState } from "react";
 
+export type GroupExecutionTask = MethodResults["groups.execution.tasks"]["items"][number];
+
 export function useGroupExecutionTasks(peer: ChatPeer, group: Group | undefined, revision: number) {
   const [limit, setLimit] = useState(50);
   const [state, setState] = useState<{

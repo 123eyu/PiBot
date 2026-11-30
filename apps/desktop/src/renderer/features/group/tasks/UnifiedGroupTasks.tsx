@@ -2,7 +2,7 @@ import type { ChatPeer } from "@pibot/client-core";
 import type { GroupTask } from "@pibot/protocol";
 import { BotAvatar, botAvatarLook, useT } from "@pibot/renderer-kit";
 import { Button, Icon } from "@pibot/ui";
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { CollectionActions } from "../../execution/CollectionActions.tsx";
 import { RunApprovals } from "../../execution/RunApprovals.tsx";
 import { TaskDetails } from "../../execution/TaskDetails.tsx";
@@ -12,7 +12,7 @@ import { type GroupTaskNode, groupTaskNodeActive, groupTaskTree } from "./group-
 import { HandoffState } from "./TaskHandoff.tsx";
 import { TaskRecovery } from "./TaskRecovery.tsx";
 import { TaskStatus } from "./TaskStatus.tsx";
-import { useGroupExecutionTasks } from "./use-group-execution-tasks.ts";
+import type { useGroupExecutionTasks } from "./use-group-execution-tasks.ts";
 import { useTaskList } from "./use-task-list.ts";
 import type { useTaskSummary } from "./use-task-summary.ts";
 
@@ -20,11 +20,13 @@ export function UnifiedGroupTasks({
   peer,
   data,
   taskSummary,
+  execution,
   open,
 }: {
   peer: ChatPeer;
   data: GroupSnapshot;
   taskSummary: ReturnType<typeof useTaskSummary>;
+  execution: ReturnType<typeof useGroupExecutionTasks>;
   open(task: GroupTask): void;
 }) {
   const t = useT(),
@@ -33,18 +35,6 @@ export function UnifiedGroupTasks({
     [revision, refresh] = useState(0);
   const group = data.group;
   const list = useTaskList(peer, group?.id ?? "", "all", closed, taskSummary.revision + revision);
-  const execution = useGroupExecutionTasks(peer, group, taskSummary.revision + revision);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const off = peer.on("execution.task.changed", () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => refresh((v) => v + 1), 250);
-    });
-    return () => {
-      clearTimeout(timer);
-      off();
-    };
-  }, [peer]);
   const nodes = groupTaskTree(
     [...list.open, ...list.closed],
     execution.page?.items ?? [],

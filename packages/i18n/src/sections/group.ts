@@ -108,7 +108,8 @@ export const groupZh = {
   "group.plan.run.ended": "已停止（{reason}）",
   "group.plan.step.passed": "已通过",
   "group.plan.step.running": "进行中",
-  "group.plan.step.ready": "等待中",
+  "group.plan.step.background": "等待后台命令或自动接续",
+  "group.plan.step.ready": "排队中",
   "group.plan.step.waiting": "等待中",
   "group.plan.step.blocked": "等你处理",
   "group.plan.step.failed": "未通过",
@@ -177,7 +178,7 @@ export const groupZh = {
   "group.taskCollaborationLine": "{target} · 协作任务 · {status}",
   "group.taskSupplementFailed": "补充说明未发送，请重试。",
   "group.sharedRunLimitsHint":
-    "群内所有成员共用这套下次运行上限；每次运行分别计量，不影响单聊或正在运行的任务。",
+    "群成员的新运行共用这套上限。本轮累计模型请求、活跃时长和费用也受此设置约束。",
   "group.groupUsageRoots": "本轮 {count} 次独立运行的合计用量",
   "group.taskOpenDetails": "查看任务：{title}",
   "group.taskViewDetails": "查看任务",
@@ -318,6 +319,10 @@ export const groupZh = {
   "group.workflow.resolved.reassign": "→「{title}」已改派给 {name}",
   "group.workflow.chooseOwner": "选择新的负责人…",
   "group.workflow.interruptedHelp": "执行被中断。请核对已有产物，再选择重试、跳过或改派。",
+  "group.workflow.sleepInterruptedHelp":
+    "这一步在电脑睡眠前后中断。请核对已有产物，再决定是否接续。",
+  "group.workflow.sleepUncertainHelp":
+    "电脑睡眠后，程序无法确认上次执行已安全结束。请先核对改动、命令或审批记录，再接续。",
   "group.workflow.blockedHelp": "这一步暂时无法继续。请核对运行情况，再选择重试、跳过或改派。",
   "group.workflow.cycleReplacedHelp": "本轮已被新的请求替代。请核对任务后选择下一步。",
   "group.workflow.taskIncompleteHelp":
@@ -334,6 +339,12 @@ export const groupZh = {
     "这一步已用完修复轮次，协调者也没能处置。请核对上面的固定事实，再选择重试、跳过、改派或确认通过。",
   "group.workflow.attempt": "第 {count} 次尝试",
   "group.workflow.retry": "重试",
+  "group.workflow.retryMerge": "重新合并修订",
+  "group.workflow.mergeRetryRequested": "已请求重新合并「{title}」的修订",
+  "group.workflow.mergeConflictHelp":
+    "修订已保留。解决冲突后可重新合并这份修订，下游步骤会继续等待。",
+  "group.workflow.coordinatorInterruptedHelp":
+    "协调回合中断，这一步等待你处置。请核对已有交付后选择下一步。",
   "group.workflow.contextFullHelp":
     "上下文装不下：正在读 {files}。一次读入的内容太多，同样重试还会停在这里。缩小范围重试时，会提醒成员大文件先搜索、只读需要的片段。",
   "group.workflow.contextFullFiles": "大文件和工具结果",
@@ -348,6 +359,8 @@ export const groupZh = {
   "group.workflow.skip": "跳过",
   "group.workflow.reassign": "改派",
   "group.workflow.decisionError": "没有完成处置，请刷新后重试。",
+  "group.workflow.stepActive": "已有执行在处理这一步。请在任务详情查看进度。",
+  "group.workflow.workspaceChangedHelp": "无法确认上次的独立工作区。请核对任务工作目录，再接续。",
   "group.workflow.membersError": "群成员加载失败；仍可重试或跳过，改派请刷新后再试。",
   "group.limited": "Bot 之间已自动来回 {rounds} 次，停下来等你。发新消息后重新计数。",
   "group.pause": "暂停自动对话",
@@ -363,6 +376,7 @@ export const groupZh = {
   "group.bar.pausedAuto": "Bot 只在你发消息或 @ 它时回答",
   "group.bar.pause": "暂停",
   "group.bar.continue": "继续",
+  "group.bar.resumeSubmitting": "正在提交继续请求…",
   "group.bar.separator": "、",
   "group.bar.andMore": "{names} 等 {count} 位",
   "group.resume": "继续自动对话",
@@ -483,9 +497,10 @@ export const groupZh = {
   "group.brief.inputReady": "已备好",
   "group.brief.inputWaiting": "还没备好",
   "group.brief.deliver": "要交付",
-  "group.brief.deliveredCount": "{done} / {total} 已交",
+  "group.brief.deliveredCount": "{done} / {total} 已写入",
   "group.brief.delivered": "已交",
   "group.brief.deliveredAt": "已交 · {time}",
+  "group.brief.writtenPending": "已写入 · 待验收",
   "group.brief.notYet": "还没交",
   "group.brief.open": "打开 {path}",
   "group.brief.openAction": "打开",
@@ -630,7 +645,8 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.plan.run.ended": "Stopped ({reason})",
   "group.plan.step.passed": "Passed",
   "group.plan.step.running": "Running",
-  "group.plan.step.ready": "Waiting",
+  "group.plan.step.background": "Waiting for a background command or automatic continuation",
+  "group.plan.step.ready": "Queued",
   "group.plan.step.waiting": "Waiting",
   "group.plan.step.blocked": "Needs you",
   "group.plan.step.failed": "Failed",
@@ -704,7 +720,7 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.taskCollaborationLine": "{target} · Collaboration task · {status}",
   "group.taskSupplementFailed": "Task instructions were not sent. Retry to send them.",
   "group.sharedRunLimitsHint":
-    "All group members use these limits for future runs. Each run is metered separately; direct chats and active runs stay unchanged.",
+    "New runs by group members share these limits. These settings also cap total model requests, active time, and cost for the current cycle.",
   "group.groupUsageRoots": "Total usage across {count} independent runs in this round",
   "group.taskOpenDetails": "View task: {title}",
   "group.taskViewDetails": "View task",
@@ -858,6 +874,10 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.workflow.chooseOwner": "Choose a new owner…",
   "group.workflow.interruptedHelp":
     "Execution was interrupted. Check the existing outputs, then retry, skip, or reassign.",
+  "group.workflow.sleepInterruptedHelp":
+    "This step was interrupted around system sleep. Check its existing outputs before resuming.",
+  "group.workflow.sleepUncertainHelp":
+    "After system sleep, Pi Bot could not confirm that the previous execution ended safely. Check changes, commands, or approvals before resuming.",
   "group.workflow.blockedHelp":
     "This step cannot continue yet. Check its run, then retry, skip, or reassign.",
   "group.workflow.cycleReplacedHelp":
@@ -883,6 +903,12 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
     "This step used up its fix rounds and the coordinator could not dispose of it. Review the fixed facts above, then retry, skip, reassign, or accept.",
   "group.workflow.attempt": "Attempt {count}",
   "group.workflow.retry": "Retry",
+  "group.workflow.retryMerge": "Retry merge",
+  "group.workflow.mergeRetryRequested": "Requested another merge of the changes from “{title}”",
+  "group.workflow.mergeConflictHelp":
+    "The changes are preserved. Resolve the conflict, then retry merging those changes. Downstream steps will wait.",
+  "group.workflow.coordinatorInterruptedHelp":
+    "The coordinator was interrupted. Review the existing work and choose how this step should proceed.",
   "group.workflow.contextFullHelp":
     "Context full: it was reading {files}. It read too much at once, so the same retry would stop here again. A narrower retry tells the member to search large files first and read only the parts it needs.",
   "group.workflow.contextFullFiles": "large files and tool results",
@@ -897,6 +923,10 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.workflow.skip": "Skip",
   "group.workflow.reassign": "Reassign",
   "group.workflow.decisionError": "The decision was not saved. Refresh and try again.",
+  "group.workflow.stepActive":
+    "This step already has an active run. Open the task details to see its progress.",
+  "group.workflow.workspaceChangedHelp":
+    "Pi Bot could not verify the previous workspace. Check the task's working folder before retrying.",
   "group.workflow.membersError":
     "Group members could not be loaded. Retry or skip is still available; refresh before reassigning.",
   "group.limited":
@@ -914,6 +944,7 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.bar.pausedAuto": "Bots answer only when you send a message or mention them",
   "group.bar.pause": "Pause",
   "group.bar.continue": "Continue",
+  "group.bar.resumeSubmitting": "Requesting continuation…",
   "group.bar.separator": ", ",
   "group.bar.andMore": "{names} and {count} in all",
   "group.resume": "Resume automatic conversation",
@@ -1048,9 +1079,10 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.brief.inputReady": "Ready",
   "group.brief.inputWaiting": "Not ready yet",
   "group.brief.deliver": "Deliverables",
-  "group.brief.deliveredCount": "{done} / {total} in",
+  "group.brief.deliveredCount": "{done} / {total} written",
   "group.brief.delivered": "Delivered",
   "group.brief.deliveredAt": "Delivered · {time}",
+  "group.brief.writtenPending": "Written · Pending checks",
   "group.brief.notYet": "Not yet",
   "group.brief.open": "Open {path}",
   "group.brief.openAction": "Open",

@@ -46,10 +46,8 @@ export function openDatabase(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
   try {
     db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
-    if (privateFiles) {
-      privateDatabaseFile(`${path}-wal`, false);
-      privateDatabaseFile(`${path}-shm`, false);
-    }
+    // SQLite creates new sidecars from the main file's mode. Once SQLite has opened a sidecar,
+    // closing an independent descriptor on the same inode can release this process's POSIX locks.
     return db;
   } catch (error) {
     db.close();

@@ -341,6 +341,7 @@ export class GroupData {
               groupId: this.groupId,
               before: this.state.tasks.at(-1)?.id,
               limit: 50,
+              includeBackgroundStatus: true,
             },
             { signal },
           ),

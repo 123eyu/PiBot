@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BotCategorySchema, ImageModeSchema } from "../chat/media.ts";
 import { IdSchema } from "../core/ids.ts";
+import { GroupAutoRoundLimitSchema } from "../groups/group.ts";
 import { CategorySchema, type PermissionOverridesSchema } from "../permissions/settings.ts";
 
 /**
@@ -112,7 +113,7 @@ export const BuiltinGroupViewSchema = z.strictObject({
   announcement: text(8000),
   welcome: text(4000),
   quickStarts: z.array(text(300)).max(6),
-  autoRoundLimit: z.number().int().min(1).max(10),
+  autoRoundLimit: GroupAutoRoundLimitSchema,
 });
 export const BuiltinProfessionViewSchema = z.strictObject({
   id: BuiltinIdSchema,

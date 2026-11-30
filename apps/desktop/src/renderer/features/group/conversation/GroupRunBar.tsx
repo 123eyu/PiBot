@@ -63,7 +63,7 @@ export function GroupRunBar({
         }
         const value = await peer.call(
           "groups.plan.progress",
-          { groupId: group.id, workflowRunId: entry.card.id },
+          { groupId: group.id, workflowRunId: entry.card.id, includeBackgroundStatus: true },
           options,
         );
         if (!controller.signal.aborted) setProgress(value);
@@ -102,7 +102,7 @@ export function GroupRunBar({
   if (group.paused) {
     const held = progress?.steps.filter((step) => step.paused) ?? [];
     const first = held[0];
-    lead = t("group.bar.pausedLead");
+    lead = t(busy ? "group.bar.resumeSubmitting" : "group.bar.pausedLead");
     detail =
       held.length === 1 && first
         ? t("group.bar.pausedOne", {
@@ -122,7 +122,9 @@ export function GroupRunBar({
     const first = running[0];
     // A plan waiting for the user's choice on its card is not running anything.
     lead = t(progress.choice ? "group.plan.choice.title" : "group.bar.runningLead");
-    if (running.length === 1 && first)
+    if (running.length && running.every((step) => step.waitingForBackground))
+      detail = t("group.plan.step.background");
+    else if (running.length === 1 && first)
       detail = t("group.bar.runningOne", {
         index: indexOf(first.stepId),
         total,
@@ -168,7 +170,13 @@ export function GroupRunBar({
         onClick={toggle}
       >
         <Icon name={group.paused ? "play" : "pause"} size={13} />
-        {t(group.paused ? "group.bar.continue" : "group.bar.pause")}
+        {t(
+          group.paused
+            ? busy
+              ? "group.bar.resumeSubmitting"
+              : "group.bar.continue"
+            : "group.bar.pause",
+        )}
       </button>
     </div>
   );

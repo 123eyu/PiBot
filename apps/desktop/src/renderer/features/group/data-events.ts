@@ -61,6 +61,17 @@ export function subscribeGroupData(
       changed("tasks");
       changed("cycle");
     }),
+    peer.on("approval.requested", (approval) => {
+      if (getSnapshot().runs.some((run) => run.id === approval.runId)) changed("tasks");
+    }),
+    peer.on("approval.resolved", () => {
+      // The resolution event has only the approval id. Re-read waiting tasks in this group
+      // instead of clearing a task that could still have another live approval.
+      if (
+        getSnapshot().tasks.some((task) => task.status === "open" && task.activity?.waitingForUser)
+      )
+        changed("tasks");
+    }),
     peer.on("execution.task.changed", (task) => {
       const data = getSnapshot();
       if (
@@ -73,6 +84,17 @@ export function subscribeGroupData(
         )
       )
         changed("tasks");
+    }),
+    peer.on("backgroundCommands.changed", (event) => {
+      if (event.groupId !== groupId) return;
+      const activity = getSnapshot().tasks.find(
+        (task) =>
+          task.status === "open" &&
+          task.threadConversationId === event.conversationId &&
+          task.assigneeBotId === event.botId,
+      )?.activity;
+      // Chat events cover entry into the wait. Output updates must not reload the task list.
+      if (event.status !== "running" && activity?.waitingForBackground) changed("tasks");
     }),
     peer.on("chat.status", (e) => {
       if (e.groupId !== groupId || !e.runId) return;

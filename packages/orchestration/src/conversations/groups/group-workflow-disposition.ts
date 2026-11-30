@@ -16,7 +16,7 @@ import type { GroupService } from "./group-service.ts";
 import { workflowOf } from "./group-workflow-snapshot.ts";
 
 /** Two ways the user takes a stuck step over: the coordinator said so, or it ran out of turns. */
-export type DispositionKind = "handed_over" | "exhausted";
+export type DispositionKind = "handed_over" | "exhausted" | "interrupted";
 
 /** What the coordinator may see about a stuck step: fixed facts, never the member's output. */
 export interface DispositionFacts {
@@ -252,16 +252,23 @@ export function dispositionNote(
         ? `已修 ${item.fixRounds}/${item.maxFixRounds} 轮`
         : `${item.fixRounds}/${item.maxFixRounds} fix rounds used`;
       const lead =
-        kind === "exhausted"
+        kind === "interrupted"
           ? zh
-            ? "协调者处置次数已用完"
-            : "coordinator dispositions exhausted"
-          : zh
-            ? "协调者交给你决定"
-            : "handed to you by the coordinator";
+            ? "协调回合未能完成处置"
+            : "coordinator could not resolve the conflict"
+          : kind === "exhausted"
+            ? zh
+              ? "协调者处置次数已用完"
+              : "coordinator dispositions exhausted"
+            : zh
+              ? "协调者交给你决定"
+              : "handed to you by the coordinator";
+      const conflict = item.mergeConflict?.files.length
+        ? ` · ${item.mergeConflict.files.slice(0, 5).join(", ")}`
+        : "";
       return zh
-        ? `${lead}：${item.title}（${item.owner}），${rounds}${checks ? `，未过 ${checks}` : ""}`
-        : `${lead}: ${item.title} (${item.owner}), ${rounds}${checks ? `, failed ${checks}` : ""}`;
+        ? `${lead}：${item.title}（${item.owner}），${rounds}${checks ? `，未过 ${checks}` : ""}${conflict}`
+        : `${lead}: ${item.title} (${item.owner}), ${rounds}${checks ? `, failed ${checks}` : ""}${conflict}`;
     })
     .join("\n")
     .slice(0, 500);

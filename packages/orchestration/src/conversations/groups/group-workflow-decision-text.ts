@@ -19,7 +19,14 @@ export function decisionText(decision: GroupWorkflowDecision, language: "zh" | "
   if (decision.state === "resolved") {
     const text = {
       accept: zh ? `你确认了${title}` : `You confirmed ${title}`,
-      retry: zh ? `你要求重试${title}` : `You requested a retry of ${title}`,
+      retry:
+        decision.reasonCode === "merge_conflict"
+          ? zh
+            ? `你要求重新合并步骤${title}的修订。`
+            : `You requested another merge of the changes from step ${title}.`
+          : zh
+            ? `你要求重试${title}`
+            : `You requested a retry of ${title}`,
       skip: zh ? `你跳过了${title}` : `You skipped ${title}`,
       reassign: zh
         ? `${title}已改派给 ${decision.reassignedTo ?? "群成员"}`
@@ -43,6 +50,13 @@ export function decisionText(decision: GroupWorkflowDecision, language: "zh" | "
     return zh
       ? `步骤${title}上下文装不下，已停下${decision.reading ? `：正在读 ${decision.reading}` : ""}。可以缩小范围重试。`
       : `Step ${title} stopped: its context was full${decision.reading ? ` while reading ${decision.reading}` : ""}. You can retry with a narrower scope.`;
+  if (decision.reasonCode === "merge_conflict")
+    return [
+      zh
+        ? `步骤${title}的修订已保留，等待处理合并冲突。`
+        : `The changes from step ${title} are preserved while the merge conflict awaits resolution.`,
+      ...(decision.note ? [decision.note] : []),
+    ].join("\n");
   // The note is the program's fixed facts about what the coordinator saw and chose.
   if (
     decision.reasonCode === "coordinator_handed_over" ||
@@ -63,6 +77,10 @@ export function decisionText(decision: GroupWorkflowDecision, language: "zh" | "
     decision.reasonCode === "restart_interrupted"
   )
     return zh ? `步骤${title}的执行被中断。` : `Execution of step ${title} was interrupted.`;
+  if (decision.reasonCode === "sleep_interrupted" || decision.reasonCode === "sleep_uncertain")
+    return zh
+      ? `步骤${title}在电脑睡眠前后中断。`
+      : `Step ${title} was interrupted around system sleep.`;
   return zh
     ? `步骤${title}需要你决定下一步。`
     : `Step ${title} needs your decision on what to do next.`;

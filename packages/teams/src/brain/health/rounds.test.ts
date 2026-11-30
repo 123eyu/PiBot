@@ -26,7 +26,11 @@ it("offers confirmed reset or raise for a round stop and rejects the old repair 
     const lead = bots.ensureMainBot();
     const member = bots.create({ ...lead, name: "Helper", isMain: false });
     const groups = new GroupsRepo(db);
-    const group = groups.create({ name: "Round limit fixture", botIds: [lead.id, member.id] });
+    const group = groups.create({
+      name: "Round limit fixture",
+      botIds: [lead.id, member.id],
+      autoRoundLimit: 8,
+    });
     const cycles = new GroupCyclesRepo(db);
     const cycleId = cycles.reset(group.id);
     const dm = new ConversationsRepo(db).ensureDm(lead.id);
@@ -108,10 +112,10 @@ it("offers confirmed reset or raise for a round stop and rejects the old repair 
       text: expect.stringContaining("state changed"),
     });
     expect(continueRounds).toHaveBeenCalledOnce();
-    groups.update(group.id, { autoRoundLimit: 10 });
-    for (let n = 0; n <= 10; n++) cycles.consume(group.id, cycleId);
+    groups.update(group.id, { autoRoundLimit: 30 });
+    for (let n = 0; n <= 30; n++) cycles.consume(group.id, cycleId);
     expect(healthPage(ctx, scope).items[0]).toMatchObject({
-      roundLimit: 10,
+      roundLimit: 30,
       actions: ["rounds_reset"],
     });
     cycles.limit(group.id, cycleId);

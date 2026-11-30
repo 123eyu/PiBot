@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
-  DEFAULT_EXECUTION_LIMITS,
+  DEFAULT_GROUP_EXECUTION_LIMITS,
   type ExecutionLimits,
   type ExecutionMode,
   GroupExecutionSettingsSchema,
@@ -23,9 +23,7 @@ export class GroupExecutionLimitsRepo {
     return GroupExecutionSettingsSchema.parse({
       groupId,
       mode: row?.mode ?? "execute",
-      limits: row
-        ? JSON.parse(String(row.limits_json))
-        : { ...DEFAULT_EXECUTION_LIMITS, modelRequests: 160, costUsd: null, activeSeconds: 3_600 },
+      limits: row ? JSON.parse(String(row.limits_json)) : DEFAULT_GROUP_EXECUTION_LIMITS,
       version: row ? Number(row.version) : 0,
       updatedAt: row ? String(row.updated_at) : null,
     });

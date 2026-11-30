@@ -329,9 +329,10 @@ export function startBrainHost(options: BrainHostOptions) {
       mainPeer.on(event, () => toolbars.notifyAll());
     const owner = ++epoch;
     mainPeer.on("inbox.changed", () => options.onInboxChanged?.());
-    mainPeer.on("runtime.activeRuns", ({ count }) => {
+    mainPeer.on("runtime.activeRuns", ({ count, groupWork }) => {
       if (stopped || replacing || owner !== epoch || state === "failed") return;
       activeRunCount = count;
+      options.routines?.groupWork(owner, groupWork === true);
       if (state === "ready") options.onActiveRuns?.(count);
     });
     mainPeer.on("runtime.liveActivity", (value) => {

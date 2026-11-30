@@ -412,6 +412,8 @@ export interface LocalToolCall {
 export interface LocalToolResult {
   /** Program-owned provenance, independent of command success; never permission authority. */
   untrustedContent?: boolean;
+  /** End this tool turn so a registered background completion can resume the task. */
+  terminate?: boolean;
   text: string;
   images?: ImageContent[];
   summary?: string;

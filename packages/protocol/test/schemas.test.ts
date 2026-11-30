@@ -1537,9 +1537,9 @@ const methodCases = {
     badResult: { unexpected: true },
   },
   "groups.rounds.continue": {
-    params: { groupId: id, roundLimitId: id, expectedLimit: 8, autoRoundLimit: 9 },
+    params: { groupId: id, roundLimitId: id, expectedLimit: 29, autoRoundLimit: 30 },
     result: { ok: true },
-    badParams: { groupId: id, roundLimitId: id, expectedLimit: 8, autoRoundLimit: 11 },
+    badParams: { groupId: id, roundLimitId: id, expectedLimit: 30, autoRoundLimit: 31 },
     badResult: { ok: false },
   },
   "chat.topicModel.set": {

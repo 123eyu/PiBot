@@ -215,7 +215,7 @@ export function UserQuestionCard({
           }
           onClick={() => void submit()}
         >
-          {t("execution.questionContinue")}
+          {t(busy ? "execution.questionSubmitting" : "execution.questionContinue")}
         </Button>
       </div>
     </section>

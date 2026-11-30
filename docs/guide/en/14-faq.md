@@ -22,6 +22,9 @@ Configure Ollama on the same computer to keep model requests on that machine. Fe
 
 ## Download and installation
 
+**What if the main window is blank or stops responding?**
+Choose **Window → Reload Window**, or press Command+Shift+R on macOS or Ctrl+Shift+R on Windows and Linux. This reloads the main window while background tasks keep running.
+
 **Which installer should I choose?**
 Choose an installer from the [download page](https://pibot.space/en/download/). On a Mac, use Apple menu → About This Mac to check whether it uses Apple silicon or Intel. Choose EXE for Windows, DEB for Debian or Ubuntu (AppImage for other Linux distributions), and APK for Android. Install a runner on a computer that will only execute delegated work.
 

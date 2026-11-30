@@ -33,7 +33,8 @@ export function createRoutineHost(options: {
 }) {
   let supply: PowerSupply = "unknown";
   let closed = false,
-    active = false;
+    active = false,
+    suspended = false;
   let epoch = 0;
   let lastActivity: string | undefined;
   let lastActivitySent = -Infinity;
@@ -48,6 +49,13 @@ export function createRoutineHost(options: {
     },
     warn: () => options.logger.warn("power blocker request unavailable"),
   });
+  const groupPower = createPowerLease({
+    blocker: options.blocker,
+    changed: (status) =>
+      options.logger.info(JSON.stringify({ module: "group-power", event: "lease", status })),
+    warn: () => options.logger.warn("group power blocker request unavailable"),
+  });
+  const groupLeaseId = randomUUID();
   const snapshot = (): RoutineControl => ({
     type: "power-snapshot",
     supply,
@@ -59,10 +67,19 @@ export function createRoutineHost(options: {
   ) {
     if (closed) return;
     if (kind === "on-ac" || kind === "on-battery") setSupply(kind === "on-ac" ? "ac" : "battery");
-    if (kind === "suspend") power.end();
-    if (kind === "resume" && active) {
-      power.begin(epoch);
-      power.supply(supply);
+    if (kind === "suspend") {
+      suspended = true;
+      power.end();
+      groupPower.end();
+    }
+    if (kind === "resume") {
+      suspended = false;
+      if (active) {
+        power.begin(epoch);
+        power.supply(supply);
+        groupPower.begin(epoch);
+        groupPower.supply(supply);
+      }
     }
     options.send(
       RoutineControlSchema.parse({
@@ -75,6 +92,7 @@ export function createRoutineHost(options: {
   function setSupply(next: PowerSupply) {
     supply = next;
     power.supply(next);
+    groupPower.supply(next);
   }
   function focused(at = new Date().toISOString()) {
     if (closed) return;
@@ -139,6 +157,10 @@ export function createRoutineHost(options: {
       power.begin(owner);
       power.waitingLimit(1_800_000);
       power.supply(supply);
+      if (!suspended) {
+        groupPower.begin(owner);
+        groupPower.supply(supply);
+      }
       active = true;
     },
     ready() {
@@ -152,7 +174,17 @@ export function createRoutineHost(options: {
     end() {
       active = false;
       power.end();
+      groupPower.end();
       options.tray(null);
+    },
+    groupWork(owner: number, running: boolean) {
+      if (closed || suspended || !active || owner !== epoch) return;
+      groupPower.request(owner, {
+        mode: running ? "on_ac" : "never",
+        reason: running ? "running" : "none",
+        leaseId: groupLeaseId,
+        leaseMs: 75_000,
+      });
     },
     keepAwake(owner: number, params: HostParams["host.keepAwake"]) {
       if (closed || !active || owner !== epoch)
@@ -179,6 +211,7 @@ export function createRoutineHost(options: {
       active = false;
       shutdown.abort();
       power.end();
+      groupPower.end();
       clearTimeout(pollTimer);
       options.window?.off("focus", windowFocus);
       for (const [kind, listener] of listeners) options.monitor.off(kind, listener);

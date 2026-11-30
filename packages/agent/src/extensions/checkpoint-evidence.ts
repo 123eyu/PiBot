@@ -40,9 +40,13 @@ export function successfulWrites(messages: Message[]) {
         const exportPath = officeRenderOutputPath(part.name, part.arguments);
         if (exportPath !== undefined) calls.set(part.id, [exportPath]);
         else if (WRITE_TOOLS.has(part.name)) calls.set(part.id, targets(part.name, part.arguments));
+        else calls.delete(part.id);
       }
-    if (message.role !== "toolResult" || message.isError) continue;
-    for (const path of calls.get(message.toolCallId) ?? []) {
+    if (message.role !== "toolResult") continue;
+    const paths = calls.get(message.toolCallId);
+    calls.delete(message.toolCallId);
+    if (message.isError || !paths) continue;
+    for (const path of paths) {
       if (!path) continue;
       // Re-insert so the bounded list keeps the most recent writes.
       found.delete(path);

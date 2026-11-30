@@ -117,7 +117,7 @@ async function runGuiClient(
       rendererUrl: options.originalEnv.ELECTRON_RENDERER_URL,
       logger: options.logger,
     });
-  const window = earlyWindow.window;
+  const { window, reloadWindow } = earlyWindow;
   const foreground = earlyWindow.foreground;
   const saved = earlyWindow.saved;
   const documentLoad = earlyWindow.documentLoad;
@@ -341,7 +341,7 @@ async function runGuiClient(
       .control({ type: "navigate", target })
       .catch(() => options.logger.warn("GUI menu navigation unavailable"));
   };
-  installAppMenu(language, menuNavigation, options.dev, initialized);
+  installAppMenu(language, menuNavigation, reloadWindow, options.dev, initialized);
   // Every handler the document may call before attach now exists (the old load point).
   adoptWindow();
   const ownerWake = createStartupWake();
@@ -363,7 +363,7 @@ async function runGuiClient(
         if (!parsed.success) return;
         nativeTheme.themeSource = parsed.data.theme;
         language = resolveLanguage(parsed.data.language, systemLocale);
-        installAppMenu(language, menuNavigation, options.dev, initialized);
+        installAppMenu(language, menuNavigation, reloadWindow, options.dev, initialized);
         saved.state.closeToTrayHintShown ||= parsed.data.closeToTrayHintShown;
         saved.state.openAtLogin = parsed.data.openAtLogin;
         saved.save();
@@ -678,7 +678,7 @@ async function runGuiClient(
     return { open };
   }
   initialized = true;
-  installAppMenu(language, menuNavigation, options.dev, initialized);
+  installAppMenu(language, menuNavigation, reloadWindow, options.dev, initialized);
   options.logger.info(startupLine("gui_attached"));
   business = createGuiBusiness({
     window,

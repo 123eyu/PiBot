@@ -16,6 +16,8 @@ files:
   - out/third-party-dependencies.json
   - resources/tray*.png
   - package.json
+  # Workspace dependencies are linked to their sources during packaging.
+  - "!node_modules/@pibot/**/.cache{,/**}"
   # Direct builder runs also exclude the other CPU's esbuild and Windows SRT binaries.
   # package.ts adds the full target OS/CPU exclusions from package-options.ts.
   - "!node_modules/@esbuild/*-!(${arch})/**/*"

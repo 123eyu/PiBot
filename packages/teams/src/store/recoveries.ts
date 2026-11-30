@@ -1,5 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
-import { IdSchema, LevelSchema, SkillDocumentSchema, ThinkingLevelSchema } from "@pibot/protocol";
+import {
+  GroupAutoRoundLimitSchema,
+  IdSchema,
+  LevelSchema,
+  SkillDocumentSchema,
+  ThinkingLevelSchema,
+} from "@pibot/protocol";
 import { z } from "zod";
 
 const language = z.enum(["zh", "en"]);
@@ -35,7 +41,7 @@ export const GroupRecoverySchema = z.strictObject({
   kind: z.literal("group"),
   language,
   announcement: z.string().max(20000),
-  autoRoundLimit: z.number().int().min(1).max(10),
+  autoRoundLimit: GroupAutoRoundLimitSchema,
 });
 export type BotRecovery = z.infer<typeof BotRecoverySchema>;
 export type GroupRecovery = z.infer<typeof GroupRecoverySchema>;

@@ -98,7 +98,7 @@ export async function startEmbeddedDesktop(options: {
   });
   let language = resolveLanguage("system", systemLocale);
   if (quitting) return;
-  const { window, takeSkillDrop } = createWindow({
+  const { window, takeSkillDrop, reloadWindow } = createWindow({
     systemLocale: process.platform === "win32" ? systemLocale : undefined,
     bounds: saved.state.bounds,
     outputDir,
@@ -185,7 +185,7 @@ export async function startEmbeddedDesktop(options: {
     openWindow?.();
     brain?.navigate(target);
   };
-  installAppMenu(language, menuNavigation, options.dev);
+  installAppMenu(language, menuNavigation, reloadWindow, options.dev);
   tray = createTray(trayOptions());
   tray.updateBackground(trayBackground);
   const trayWindow = () => tray?.refresh();
@@ -271,7 +271,7 @@ export async function startEmbeddedDesktop(options: {
     onSettings: (settings) => {
       nativeTheme.themeSource = settings.theme;
       const nextLanguage = resolveLanguage(settings.language, systemLocale);
-      installAppMenu(nextLanguage, menuNavigation, options.dev);
+      installAppMenu(nextLanguage, menuNavigation, reloadWindow, options.dev);
       if (language !== nextLanguage || trayVisible !== settings.showTrayIcon) {
         language = nextLanguage;
         trayVisible = settings.showTrayIcon;

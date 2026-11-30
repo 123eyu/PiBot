@@ -24,6 +24,7 @@ export function stepInstructions(
   plan: GroupExecutionPlan & { folder: string },
   step: WorkflowStep,
   spec: HandoffSpec,
+  language: "zh" | "en",
   dependencyContext: string,
   previous: HandoffRecord | undefined,
   redact: (value: string) => string,
@@ -35,13 +36,13 @@ export function stepInstructions(
   /** Maintainers 2026-11-14: the member writes in its own workspace; paths are relative to it. */
   ownWorkspace = false,
   /**
-   * Maintainers 2026-11-21: the rerun of a step the group's pause stopped. Fixed lines at the end,
-   * so every other brief keeps its text; `lost` when its unmerged workspace could not be kept, and
-   * Pi Bot's record of the stopped run last, shortened to fit (the task itself is never cut).
+   * A step resumed after a pause or a full context uses the last run's records, shortened
+   * to fit. A paused step whose workspace could not be kept also reports that fact.
    */
-  continued?: { lost: boolean; summary?: ResumeSummary },
+  continued?: { lost: boolean; interruption?: "restart" | "wake"; summary?: ResumeSummary },
   /** The retry of a step whose last run stopped with a full context: one fixed line at the end. */
   narrower = false,
+  upstreamChecks?: string,
 ): string | undefined {
   const failed = previous?.result?.items.filter((item) => item.status === "fail") ?? [];
   const text = redact(
@@ -52,15 +53,21 @@ export function stepInstructions(
       ownWorkspace
         ? "你在自己的独立工作区里写，上面的路径相对于你的工作文件夹；通过检查后由 Pi Bot 合并回群文件夹。 / You write in your own workspace; the paths above are relative to your working folder. Pi Bot merges your work into the group folder once it passes its checks."
         : "你和其他成员在群文件夹里轮流写；上面的路径相对于群文件夹。 / You and the other members take turns writing in the group folder; the paths above are relative to that folder.",
-      handoffBrief(spec, plan.folder, "zh"),
+      handoffBrief(spec, plan.folder, language),
       `交付合同 / Delivery contract:\n${JSON.stringify({ deliverables: step.deliverables, acceptance: step.acceptance })}`,
       dependencyContext ? `依赖上下文 / Dependency context:\n${dependencyContext}` : "",
-      failed.length ? deliveryCorrectionText(failed, plan.folder, "zh") : "",
+      failed.length ? deliveryCorrectionText(failed, plan.folder, language) : "",
       step.acceptance.some((item) => item.check === "verdict")
-        ? "报告必须有独立结论行「结论：通过」或「结论：不通过」（Verdict: PASS / Verdict: FAIL）；不通过项逐条列在结论之后。请如实报告，不要为通过交付检查而改结论。 / Include a standalone Verdict: PASS or Verdict: FAIL line and list failures below it. Report actual findings; never change a verdict just to satisfy delivery checks."
+        ? groupWorkflowBriefPrompts.verification
         : "",
       review ?? "",
-      continued ? groupWorkflowBriefPrompts.resumed : "",
+      continued?.interruption === "wake"
+        ? groupWorkflowBriefPrompts.resumedAfterWake
+        : continued?.interruption === "restart"
+          ? groupWorkflowBriefPrompts.resumedAfterRestart
+          : continued && !narrower
+            ? groupWorkflowBriefPrompts.resumed
+            : "",
       continued?.lost ? groupWorkflowBriefPrompts.resumedLost : "",
       narrower ? groupWorkflowBriefPrompts.contextFull : "",
     ]
@@ -71,7 +78,23 @@ export function stepInstructions(
   const summary = continued?.summary
     ? resumeSummaryText(continued.summary, BRIEF_CHARS - text.length - 2, continued.lost)
     : "";
-  return summary ? `${text}\n\n${summary}` : text;
+  const brief = summary ? `${text}\n\n${summary}` : text;
+  const handoff = groupWorkflowBriefPrompts.deliveryLanguage[language];
+  const localized =
+    step.deliverables.length > 0 && brief.length + 2 + handoff.length <= BRIEF_CHARS
+      ? `${brief}\n\n${handoff}`
+      : brief;
+  const evidence = upstreamChecks
+    ? redact(`上游后台检查记录 / Recorded upstream background checks:\n${upstreamChecks}`)
+    : "";
+  const withEvidence =
+    evidence && localized.length + 2 + evidence.length <= BRIEF_CHARS
+      ? `${localized}\n\n${evidence}`
+      : localized;
+  const children = groupWorkflowBriefPrompts.executionChildren;
+  return plan.source.kind === "dynamic" && withEvidence.length + 2 + children.length <= BRIEF_CHARS
+    ? `${withEvidence}\n\n${children}`
+    : withEvidence;
 }
 
 /** Defer only declared human checks; missing evidence and unreadable program checks still stop. */

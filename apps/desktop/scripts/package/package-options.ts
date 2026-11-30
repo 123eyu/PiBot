@@ -88,7 +88,11 @@ export const APP_FILES = [
 
 /** The full file list for one target: the app's files minus other targets' native prebuilds. */
 export function packageFiles(platform: PackagePlatform, arch: PackageArch) {
-  return [...APP_FILES, ...foreignNativeFiles(platform, arch)];
+  return [
+    ...APP_FILES,
+    "!node_modules/@pibot/**/.cache{,/**}",
+    ...foreignNativeFiles(platform, arch),
+  ];
 }
 
 /**
@@ -100,6 +104,8 @@ export function assertApplicationFiles(files: readonly string[]) {
   const outputs = /^out\/(main|preload|renderer|builtin|migrations)(\/|$)/;
   for (const raw of files) {
     const file = raw.replaceAll("\\", "/").replace(/^\//, "");
+    if (/^node_modules\/@pibot\/[^/]+\/(?:.*\/)?\.cache(?:\/|$)/.test(file))
+      throw new Error("Packaged workspace dependency contains a development cache");
     if (
       file === "out" ||
       outputs.test(file) ||

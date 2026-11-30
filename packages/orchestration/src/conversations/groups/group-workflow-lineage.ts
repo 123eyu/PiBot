@@ -6,6 +6,10 @@ import { workflowOf } from "./group-workflow-snapshot.ts";
 
 const invalid = () => new RpcError(-32602, "group_workflow_lineage_unavailable");
 const PREFIX = "group-replan:";
+const WAKE_RETRY = ":wake";
+
+export const replanTrigger = (workflowId: string, wakeRetry = false) =>
+  `${PREFIX}${workflowId}${wakeRetry ? WAKE_RETRY : ""}`;
 
 /** Admission leaves both ends of each replacement edge durable; a shared budget is not an edge. */
 export function planReplacementChain(service: GroupService, record: GroupWorkflowRunRecord) {
@@ -18,7 +22,12 @@ export function planReplacementChain(service: GroupService, record: GroupWorkflo
     if (source.kind !== "dynamic") return chain;
     const origin = service.runs.get(source.originRunId);
     if (!origin?.triggerKey?.startsWith(PREFIX)) return chain;
-    const previous = service.workflows.repo.get(origin.triggerKey.slice(PREFIX.length));
+    const previous = service.workflows.repo.get(
+      origin.triggerKey.slice(
+        PREFIX.length,
+        origin.triggerKey.endsWith(WAKE_RETRY) ? -WAKE_RETRY.length : undefined,
+      ),
+    );
     if (
       chain.length >= 3 ||
       !previous ||

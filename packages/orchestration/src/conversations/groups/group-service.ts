@@ -801,8 +801,9 @@ export class GroupService implements CollaborationPort {
    * rather than listed as able to run something.
    */
   private async planInstruction(group: Group, signal: AbortSignal): Promise<string> {
+    const language = this.deps.chat.currentLanguage();
     const skills = this.deps.local.skills;
-    if (!skills) return groupPlanInstruction([]);
+    if (!skills) return groupPlanInstruction([], language);
     const bots = new BotsRepo(this.deps.db);
     const owners: GroupPlanMethodOwner[] = [];
     for (const member of group.members) {
@@ -813,7 +814,7 @@ export class GroupService implements CollaborationPort {
         .sort();
       if (keys.length) owners.push({ name: bot.name, roleId: bot.role?.id, keys });
     }
-    return groupPlanInstruction(owners);
+    return groupPlanInstruction(owners, language);
   }
   async refresh(
     context: ToolRunContext,

@@ -50,7 +50,7 @@ function ending(row: BackgroundCommandRecord, botName: string, t: T) {
         : reason === "bot"
           ? botName
           : t("backgroundLog.by.system"),
-    reason: t(`backgroundLog.reason.${reason}` as TranslationKey),
+    reason: t(`backgroundLog.reason.${reason}`),
   };
 }
 

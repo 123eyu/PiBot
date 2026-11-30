@@ -1,5 +1,15 @@
-import { createHash } from "node:crypto";
-import { lstat, mkdir, opendir, readFile, rm, rmdir, unlink, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  lstat,
+  mkdir,
+  opendir,
+  readFile,
+  realpath,
+  rm,
+  rmdir,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import { ExecError, type ExecOptions } from "../core/types.ts";
@@ -9,21 +19,24 @@ import { gitHardening } from "../git/git-program.ts";
 /**
  * Group plans on a folder that is not a usable Git repository (maintainers 2026-11-14): Pi Bot keeps
  * its own repository under `<folder>/.pibot/managed-git/<id>` so plan steps can branch managed
- * worktrees from it. The folder itself never gets a `.git` and Git never runs in it; files move
- * between the folder and this repository by plain, bounded copies checked against a manifest of
+ * worktrees from it. Git only lists source files when the folder is already a Git working tree.
+ * Files move between the folder and this repository by bounded copies checked against a manifest of
  * what each side last agreed on, so a file someone else changed is a conflict, never overwritten.
  */
 const CONTAINER = [".pibot", "managed-git"] as const;
 const MANIFEST = "pibot-folder.json";
 const MAX_FILES = 5_000;
+const MAX_GIT_FILES = 15_000;
 const MAX_BYTES = 200 * 1024 * 1024;
 /** Bigger files stay only in the folder: members can still read them there. */
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const GIT_CONTENT_FLAGS = ["--cached", "--others", "--exclude-standard"];
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Never copied: Pi Bot's own metadata, other repositories, dependency trees and secrets. */
 const SKIP_DIRS = new Set([
   ".pibot",
   ".git",
+  ".git-internal",
   "node_modules",
   ".venv",
   "venv",
@@ -33,9 +46,18 @@ const SKIP_DIRS = new Set([
   ".gnupg",
   ".Trash",
 ]);
-const SKIP_FILES = new Set([".DS_Store", ".netrc", ".npmrc", ".git-credentials", ".gitconfig"]);
+const SKIP_FILES = new Set([
+  ".DS_Store",
+  ".git",
+  ".git-internal",
+  ".netrc",
+  ".npmrc",
+  ".git-credentials",
+  ".gitconfig",
+]);
 const ManifestSchema = z.strictObject({
   version: z.literal(1),
+  gitSource: z.literal(true).optional(),
   files: z.record(z.string(), z.string().regex(/^[0-9a-f]{64}$/)),
 });
 type Manifest = z.infer<typeof ManifestSchema>;
@@ -79,29 +101,46 @@ function skipped(name: string) {
 }
 
 /** Regular files only (no links, devices or hard-linked files), bounded by count and size. */
-async function walk(root: string, exclude: readonly string[], signal: AbortSignal) {
+async function walk(
+  root: string,
+  exclude: readonly string[],
+  signal: AbortSignal,
+  git?: { paths: ReadonlySet<string> },
+) {
   const files: Tree = new Map();
+  const directories = new Set<string>();
+  for (const file of git?.paths ?? []) {
+    for (let i = file.indexOf("/"); i !== -1; i = file.indexOf("/", i + 1))
+      directories.add(file.slice(0, i));
+  }
+  const maxFiles = git ? MAX_GIT_FILES : MAX_FILES;
   let bytes = 0;
   const visit = async (directory: string) => {
     const handle = await opendir(directory);
     for await (const entry of handle) {
       signal.throwIfAborted();
       const path = join(directory, entry.name);
+      const name = relative(root, path).split(sep).join("/");
       if (entry.isDirectory()) {
-        if (SKIP_DIRS.has(entry.name) || exclude.some((item) => item === path)) continue;
+        if (
+          SKIP_DIRS.has(entry.name) ||
+          exclude.some((item) => item === path) ||
+          (git && !directories.has(name))
+        )
+          continue;
         await visit(path);
         continue;
       }
-      if (!entry.isFile() || skipped(entry.name)) continue;
+      if (!entry.isFile() || skipped(entry.name) || (git && !git.paths.has(name))) continue;
       const info = await lstat(path);
       if (!info.isFile() || info.nlink !== 1 || info.size > MAX_FILE_BYTES) continue;
       bytes += info.size;
-      if (files.size >= MAX_FILES || bytes > MAX_BYTES)
+      if (files.size >= maxFiles || bytes > MAX_BYTES)
         throw new ManagedFolderError("managed_folder_too_large");
       const hash = createHash("sha256")
         .update(await readFile(path))
         .digest("hex");
-      files.set(relative(root, path).split(sep).join("/"), { hash, size: info.size });
+      files.set(name, { hash, size: info.size });
     }
   };
   await visit(root);
@@ -214,8 +253,41 @@ export function createManagedFolders(
   }
   const save = (repository: string, value: Manifest) =>
     writeFile(join(repository, ".git", MANIFEST), JSON.stringify(value), { mode: 0o600 });
-  async function commit(repository: string, message: string, signal: AbortSignal, first = false) {
+  async function gitPaths(repository: string, flags: string[], signal: AbortSignal) {
+    return new Set(
+      (await git(repository, ["ls-files", "-z", ...flags, "--", "."], signal))
+        .split("\0")
+        .filter(Boolean),
+    );
+  }
+  async function commit(
+    repository: string,
+    message: string,
+    signal: AbortSignal,
+    first: boolean,
+    force: string[],
+  ) {
     await git(repository, ["add", "-A", "--", "."], signal);
+    if (force.length) {
+      // A tracked input can also match .gitignore. Admit just those exact paths.
+      const pathspec = join(repository, ".git", `pibot-paths-${randomUUID()}`);
+      await writeFile(pathspec, `${force.join("\0")}\0`, { flag: "wx", mode: 0o600 });
+      try {
+        await git(
+          repository,
+          [
+            "--literal-pathspecs",
+            "add",
+            "-f",
+            `--pathspec-from-file=${pathspec}`,
+            "--pathspec-file-nul",
+          ],
+          signal,
+        );
+      } finally {
+        await unlink(pathspec);
+      }
+    }
     // The first commit exists even for an empty folder: worktrees branch from a real HEAD.
     if (!first && !(await git(repository, ["status", "--porcelain", "-z"], signal))) return false;
     await git(
@@ -236,6 +308,7 @@ export function createManagedFolders(
       repository: string;
       exclude: readonly string[];
       signal: AbortSignal;
+      gitSource?: true;
     }) {
       const { folder, repository, signal } = input;
       if (!isManagedFolderRepository(folder, repository))
@@ -248,14 +321,38 @@ export function createManagedFolders(
         await writeFile(join(repository, ".git", "info", "exclude"), ".pibot\n");
       }
       const known = await manifest(repository);
-      const source = await walk(folder, [...input.exclude, join(folder, CONTAINER[0])], signal);
-      const copy = await walk(repository, [], signal);
+      if (input.gitSource) known.gitSource = true;
+      if (known.gitSource) {
+        const root = (await git(folder, ["rev-parse", "--show-toplevel"], signal)).replace(
+          /\r?\n$/u,
+          "",
+        );
+        if (!root || (await realpath(root)) !== (await realpath(folder)))
+          throw new ManagedFolderError("managed_folder_unsafe");
+      }
+      const source = await walk(
+        folder,
+        [...input.exclude, join(folder, CONTAINER[0])],
+        signal,
+        known.gitSource ? { paths: await gitPaths(folder, GIT_CONTENT_FLAGS, signal) } : undefined,
+      );
+      const copy = await walk(
+        repository,
+        [],
+        signal,
+        known.gitSource
+          ? { paths: await gitPaths(repository, GIT_CONTENT_FLAGS, signal) }
+          : undefined,
+      );
       for (const [path, file] of source) {
         if (known.files[path] === file.hash) continue;
         if (copy.get(path)?.hash !== file.hash) {
           const target = inside(repository, path);
           await realParents(repository, target);
-          await writeFile(target, await readFile(inside(folder, path)));
+          const content = await readFile(inside(folder, path));
+          if (known.gitSource && createHash("sha256").update(content).digest("hex") !== file.hash)
+            throw new ExecError("file_conflict");
+          await writeFile(target, content);
         }
         known.files[path] = file.hash;
       }
@@ -264,7 +361,11 @@ export function createManagedFolders(
         if (copy.get(path)?.hash === hash) await unlink(inside(repository, path));
         delete known.files[path];
       }
-      const changed = await commit(repository, fresh ? "base" : "sync", signal, fresh);
+      const ignored = known.gitSource
+        ? await gitPaths(folder, ["--cached", "--ignored", "--exclude-standard"], signal)
+        : [];
+      const force = [...ignored].filter((path) => source.has(path));
+      const changed = await commit(repository, fresh ? "base" : "sync", signal, fresh, force);
       await save(repository, known);
       return { changed };
     },
@@ -282,7 +383,12 @@ export function createManagedFolders(
       if (!isManagedFolderRepository(folder, repository))
         throw new ManagedFolderError("managed_folder_unsafe");
       const known = await manifest(repository);
-      const merged = await walk(repository, [], signal);
+      const merged = await walk(
+        repository,
+        [],
+        signal,
+        known.gitSource ? { paths: await gitPaths(repository, ["--cached"], signal) } : undefined,
+      );
       const writes: string[] = [],
         removals: string[] = [],
         conflicts: string[] = [];

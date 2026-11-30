@@ -51,9 +51,34 @@ export class RunsRepo {
         .get()?.n ?? 0,
     );
   }
+  /** Keep the host awake for work happening on it. A parked approval or queued run needs no lease. */
+  hasLocalGroupWork(): boolean {
+    return !!this.db
+      .prepare(`
+      SELECT 1 FROM runs r WHERE r.status IN ('queued','running','waiting') AND r.status='running'
+        AND r.group_id IS NOT NULL AND r.runner_device_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.run_id=r.id AND a.status='pending')
+      UNION ALL
+      SELECT 1 FROM background_commands b JOIN runs r ON r.id=b.run_id
+        JOIN group_workflow_steps s ON s.task_id=r.task_id AND s.status='running'
+      WHERE b.status='running' AND b.group_id IS NOT NULL AND r.runner_device_id IS NULL
+      LIMIT 1`)
+      .get();
+  }
   get(id: string): Run | undefined {
     const row = this.db.prepare(`SELECT ${columns} FROM runs WHERE id=?`).get(id);
     return row ? parse(row) : undefined;
+  }
+  runsLocally(id: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM runs WHERE id=? AND runner_device_id IS NULL").get(id);
+  }
+  stopCause(id: string): RunStopCause | undefined {
+    const row = this.db
+      .prepare("SELECT payload FROM run_events WHERE run_id=? AND kind='run.stopped' LIMIT 1")
+      .get(id);
+    return row
+      ? RunStopCauseSchema.safeParse(JSON.parse(String(row.payload)).cause).data
+      : undefined;
   }
   trigger(key: string): Run | undefined {
     const row = this.db.prepare(`SELECT ${columns} FROM runs WHERE trigger_key=?`).get(key);

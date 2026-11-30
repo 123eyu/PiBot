@@ -8,6 +8,7 @@ import { groupPlanText } from "@pibot/teams-contract/i18n";
 import { stepWorkspaces } from "./group-plan-progress.ts";
 import { planMarkdownText, planStepLines, planStepNames } from "./group-plan-summary.ts";
 import type { GroupService } from "./group-service.ts";
+import { stepQueued } from "./group-workflow-execution.ts";
 import { progressOf } from "./group-workflow-progress.ts";
 import { workflowOf } from "./group-workflow-snapshot.ts";
 
@@ -120,14 +121,9 @@ export class GroupWorkflowStatus {
   private text(record: GroupWorkflowRunRecord) {
     const steps = this.repo.steps(record.id);
     const workspaces = stepWorkspaces(this.service, record, steps);
-    const visible = steps.map((step) => {
-      const waiting =
-        step.status === "running" &&
-        workspaces.get(step.stepId) === "shared" &&
-        step.taskId &&
-        this.service.memberWorktrees.waitingTurn(step.taskId);
-      return waiting ? { ...step, status: "ready" as const } : step;
-    });
+    const visible = steps.map((step) =>
+      stepQueued(this.service, record, step) ? { ...step, status: "ready" as const } : step,
+    );
     return workflowStatusText(
       record,
       visible,

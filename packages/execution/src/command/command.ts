@@ -37,7 +37,6 @@ export function createExec(options: ExecOptions) {
   // The SDK uses these settings from its actual host environment; removing them only from a
   // snapshot would leave debug output or the TMPDIR override active.
   UnsafeSandboxEnvironmentError.assertSafe(options.env);
-  const sandbox = createSandboxProfiles(options);
   const temps = createCommandTemps(options.tempDir);
   const violations = createViolationMonitor(options.platform, options.helperArgs?.violations);
   const lifetime = new AbortController();
@@ -49,13 +48,19 @@ export function createExec(options: ExecOptions) {
     platform: options.platform,
     env: toolEnv,
     redactor: options.redactor,
-    ...(options.onBackgroundDrain ? { onDrain: options.onBackgroundDrain } : {}),
+    onDrain(event) {
+      if (event.phase === "recovered") sandbox.confirmProbeCleanup();
+      options.onBackgroundDrain?.(event);
+    },
     onMonitorFailure: (id) =>
       commandFailure(
         options,
         { runId: id, stage: "dispatch", readonlyRoots: 0 },
         new ExecError("command_failed", "listener_check_failed"),
       ),
+  });
+  const sandbox = createSandboxProfiles(options, (error) => {
+    background.failDrain(error, undefined, cleanupRecord(error));
   });
   const active = new Map<Promise<unknown>, string | undefined>();
   /** Commands whose cleanup is still unconfirmed after their caller gave up. */
@@ -181,13 +186,7 @@ export function createExec(options: ExecOptions) {
     }),
     async isolationStatus(signal?: AbortSignal) {
       available();
-      try {
-        return await sandbox.isolationStatus(signal);
-      } catch (error) {
-        if (error instanceof ExecError && error.reason === "cleanup_failed")
-          background.failDrain(error);
-        throw error;
-      }
+      return sandbox.isolationStatus(signal);
     },
     runCommand(input: RunCommandOptions & { gitInitialization?: GitInitialization }) {
       available(input.runId);

@@ -4,6 +4,7 @@ import { CONNECTOR_NETWORK_SITE_MAX_LENGTH } from "../connectors/network.ts";
 import { IdSchema } from "../core/ids.ts";
 import { BotPageSchema } from "../core/page.ts";
 import { SandboxBlockKindSchema } from "../execution/sandbox-block.ts";
+import { GroupAutoRoundLimitSchema } from "../groups/group.ts";
 import { DispatchModelSwitchSchema } from "../providers/dispatch-model.ts";
 import { ThinkingLevelSchema } from "../providers/providers.ts";
 import { PhoneRunnerReceiptSchema } from "../runner/offline-receipt.ts";
@@ -358,7 +359,7 @@ export const AuditDetailSchema = z.strictObject({
   target: text.max(200).optional(),
   reasonCode: text.max(80).optional(),
   groupRoundLimit: z
-    .strictObject({ before: count.min(1).max(10), after: count.min(1).max(10) })
+    .strictObject({ before: GroupAutoRoundLimitSchema, after: GroupAutoRoundLimitSchema })
     .optional(),
   policySteps: z
     .array(z.string().regex(/^[a-z0-9_]{1,64}$/))

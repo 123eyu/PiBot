@@ -1,13 +1,15 @@
 import type { ChatPeer } from "@pibot/client-core";
-import type { Message } from "@pibot/protocol";
+import type { GroupTask, Message } from "@pibot/protocol";
 import { BotAvatar, botAvatarLook, useT, waitRpc } from "@pibot/renderer-kit";
 import { Button, Icon } from "@pibot/ui";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import type { GroupSnapshot, PublicRun } from "../data.ts";
 import styles from "../group.module.css";
+import { ExecutionTaskTree } from "../tasks/ExecutionTaskTree.tsx";
 import { groupTaskIsChild } from "../tasks/group-task-tree.ts";
 import { TaskRecovery } from "../tasks/TaskRecovery.tsx";
 import { TaskStatus } from "../tasks/TaskStatus.tsx";
+import type { GroupExecutionTask } from "../tasks/use-group-execution-tasks.ts";
 
 export function GroupRunStop({
   peer,
@@ -107,6 +109,7 @@ export function GroupRuns({
   openTask,
   openApproval,
   pendingByRun,
+  executionTasks = [],
 }: {
   peer: ChatPeer;
   data: GroupSnapshot;
@@ -116,113 +119,152 @@ export function GroupRuns({
   openTask?(threadId: string): void;
   openApproval(id: string): void;
   pendingByRun: ReadonlyMap<string, string>;
+  executionTasks?: readonly GroupExecutionTask[];
 }) {
   const t = useT();
+  const main = conversationId === data.group?.conversationId;
   const visible = new Set(messages.map((message) => message.runId));
   const tasks = new Map(data.tasks.map((task) => [task.id, task]));
+  const bots = new Map(data.bots.map((bot) => [bot.id, bot]));
   const active = data.runs.filter(
-    (r) =>
-      (r.conversationId === conversationId || conversationId === data.group?.conversationId) &&
-      (r.status === "queued" || r.status === "running") &&
-      !visible.has(r.id),
+    (run) =>
+      (main || run.conversationId === conversationId) &&
+      (run.status === "queued" || run.status === "running" || run.status === "waiting") &&
+      !visible.has(run.id),
   );
-  // A task can have a running turn and a queued wake at once; the user sees one task, one card.
-  const primary = new Map<string, PublicRun>();
-  const siblings = new Map<string, PublicRun[]>();
+  const runRank = { running: 3, waiting: 2, queued: 1, done: 0, error: 0, aborted: 0 };
+  // A parked turn and its queued wake belong to the same task.
+  const taskRuns = new Map<string, PublicRun[]>();
+  const otherRuns: PublicRun[] = [];
   for (const run of active) {
-    if (!run.taskId) continue;
-    const current = primary.get(run.taskId);
-    if (!current || (current.status !== "running" && run.status === "running"))
-      primary.set(run.taskId, run);
+    if (!run.taskId || run.conversationId === data.group?.conversationId) {
+      if (run.status !== "waiting") otherRuns.push(run);
+      continue;
+    }
+    const siblings = taskRuns.get(run.taskId) ?? [];
+    siblings.push(run);
+    taskRuns.set(run.taskId, siblings);
   }
-  for (const run of active)
-    if (run.taskId && primary.get(run.taskId) !== run)
-      siblings.set(run.taskId, [...(siblings.get(run.taskId) ?? []), run]);
+  const activeChildren = new Map<string, GroupExecutionTask[]>();
+  const standalone: GroupExecutionTask[] = [];
+  for (const child of executionTasks) {
+    if (!["queued", "running", "stopping"].includes(child.status)) continue;
+    if (!main && child.conversationId !== conversationId) continue;
+    const parent = child.groupTaskId ? tasks.get(child.groupTaskId) : undefined;
+    if (parent?.status !== "open") {
+      standalone.push(child);
+      continue;
+    }
+    const children = activeChildren.get(parent.id) ?? [];
+    children.push(child);
+    activeChildren.set(parent.id, children);
+  }
+  const cardIds = new Set(taskRuns.keys());
+  for (const task of tasks.values()) {
+    if ((!main && task.threadConversationId !== conversationId) || task.status !== "open") continue;
+    const activity = task.activity;
+    if (
+      activeChildren.has(task.id) ||
+      activity?.waitingForChildren ||
+      activity?.waitingForBackground ||
+      activity?.waitingForTasks ||
+      activity?.waitingForBotId ||
+      activity?.waitingForUser
+    )
+      cardIds.add(task.id);
+  }
+  const card = (taskId: string, task: GroupTask | undefined) => {
+    const runs = taskRuns.get(taskId) ?? [];
+    const run = runs.reduce<PublicRun | undefined>(
+      (best, next) => (!best || runRank[next.status] > runRank[best.status] ? next : best),
+      undefined,
+    );
+    const bot = bots.get(task?.assigneeBotId ?? run?.botId ?? "");
+    const name = bot?.name ?? t("group.member");
+    const approval = runs.map((entry) => pendingByRun.get(entry.id)).find(Boolean);
+    const threadId = task?.threadConversationId ?? run?.conversationId;
+    const children = activeChildren.get(taskId);
+    return (
+      <div key={taskId}>
+        <div className={styles.taskRun}>
+          <button
+            type="button"
+            className={styles.task}
+            onClick={() => {
+              if (approval) openApproval(approval);
+              else if (threadId) openTask?.(threadId);
+            }}
+          >
+            <span className={styles.taskText}>
+              <b>{task?.title ?? t("group.taskViewDetails")}</b>
+              <strong>{name}</strong>
+            </span>
+            {approval ? (
+              <span className={styles.taskStatus} data-status="waiting">
+                {t("group.taskWaitingUser")}
+              </span>
+            ) : task ? (
+              <TaskStatus task={task} data={data} />
+            ) : (
+              <span className={styles.taskStatus}>
+                {t(
+                  run?.status === "running" ? "group.taskState.running" : "group.taskState.waiting",
+                )}
+              </span>
+            )}
+            <Icon name="chevronRight" size={12} />
+          </button>
+          {run && run.status !== "waiting" && (
+            <GroupRunStop
+              peer={peer}
+              run={run}
+              name={name}
+              bot={bot}
+              refresh={refresh}
+              task
+              showLabel={false}
+              siblings={runs.filter((entry) => entry !== run)}
+            />
+          )}
+        </div>
+        {!!children?.length && <ExecutionTaskTree tasks={children} />}
+      </div>
+    );
+  };
   return (
     <div className={styles.runs}>
-      {active
-        .filter((r) => !r.taskId || primary.get(r.taskId) === r)
-        .map((run) =>
-          run.taskId && run.conversationId !== data.group?.conversationId ? (
-            <div key={run.id} className={styles.taskRun}>
-              <button
-                type="button"
-                className={styles.task}
-                onClick={() => {
-                  const approval = pendingByRun.get(run.id);
-                  if (approval) openApproval(approval);
-                  else
-                    openTask?.(
-                      tasks.get(run.taskId as string)?.threadConversationId ?? run.conversationId,
-                    );
-                }}
-              >
-                <span className={styles.taskText}>
-                  <b>{tasks.get(run.taskId as string)?.title ?? t("group.taskViewDetails")}</b>
-                  <strong>
-                    {data.bots.find((bot) => bot.id === run.botId)?.name ?? t("group.member")}
-                  </strong>
-                </span>
-                {pendingByRun.has(run.id) ? (
-                  <span className={styles.taskStatus} data-status="waiting">
-                    {t("group.taskWaitingUser")}
-                  </span>
-                ) : tasks.has(run.taskId as string) ? (
-                  <TaskStatus
-                    task={
-                      tasks.get(run.taskId as string) as NonNullable<ReturnType<typeof tasks.get>>
-                    }
-                    data={data}
-                  />
-                ) : (
-                  <span className={styles.taskStatus}>
-                    {t(
-                      run.status === "queued"
-                        ? "group.taskState.waiting"
-                        : "group.taskState.running",
-                    )}
-                  </span>
-                )}
-                <Icon name="chevronRight" size={12} />
-              </button>
+      {otherRuns.map((run) => {
+        const bot = bots.get(run.botId);
+        const name = bot?.name ?? t("group.member");
+        return (
+          <div key={run.id} className={styles.workingMessage}>
+            <BotAvatar
+              bot={bot}
+              unknown
+              state={run.status === "running" ? "working" : "idle"}
+              label={name}
+              size={28}
+            />
+            <div>
               <GroupRunStop
                 peer={peer}
                 run={run}
-                name={data.bots.find((bot) => bot.id === run.botId)?.name ?? t("group.member")}
-                bot={data.bots.find((bot) => bot.id === run.botId)}
+                task={run.conversationId !== data.group?.conversationId}
+                name={name}
+                bot={bot}
                 refresh={refresh}
-                task
-                showLabel={false}
-                siblings={siblings.get(run.taskId as string)}
               />
+              {openTask && run.conversationId !== data.group?.conversationId && (
+                <Button variant="ghost" onClick={() => openTask(run.conversationId)}>
+                  {t("group.taskViewDetails")}
+                </Button>
+              )}
             </div>
-          ) : (
-            <div key={run.id} className={styles.workingMessage}>
-              <BotAvatar
-                bot={data.bots.find((bot) => bot.id === run.botId)}
-                unknown
-                state={run.status === "running" ? "working" : "idle"}
-                label={data.bots.find((bot) => bot.id === run.botId)?.name ?? t("group.member")}
-                size={28}
-              />
-              <div>
-                <GroupRunStop
-                  peer={peer}
-                  run={run}
-                  task={run.conversationId !== data.group?.conversationId}
-                  name={data.bots.find((b) => b.id === run.botId)?.name ?? t("group.member")}
-                  bot={data.bots.find((b) => b.id === run.botId)}
-                  refresh={refresh}
-                />
-                {openTask && run.conversationId !== data.group?.conversationId && (
-                  <Button variant="ghost" onClick={() => openTask(run.conversationId)}>
-                    {t("group.taskViewDetails")}
-                  </Button>
-                )}
-              </div>
-            </div>
-          ),
-        )}
+          </div>
+        );
+      })}
+      {[...cardIds].map((id) => card(id, tasks.get(id)))}
+      {!!standalone.length && <ExecutionTaskTree tasks={standalone} />}
       {conversationId === data.group?.conversationId &&
         data.tasks
           .filter((task) => groupTaskIsChild(task, data.group?.coordinatorBotId ?? ""))

@@ -1,6 +1,19 @@
 import { z } from "zod";
 import { IdSchema } from "../core/ids.ts";
-import { ExecutionLimitsSchema, ExecutionModeSchema } from "../execution/modes.ts";
+import {
+  DEFAULT_EXECUTION_LIMITS,
+  type ExecutionLimits,
+  ExecutionLimitsSchema,
+  ExecutionModeSchema,
+} from "../execution/modes.ts";
+
+export const DEFAULT_GROUP_EXECUTION_LIMITS: ExecutionLimits = {
+  ...DEFAULT_EXECUTION_LIMITS,
+  activeSeconds: 14_400,
+  modelRequests: 800,
+  toolCalls: 4_000,
+  tokens: 50_000_000,
+};
 
 export const GroupExecutionSettingsSchema = z.strictObject({
   groupId: IdSchema,

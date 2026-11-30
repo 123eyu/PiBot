@@ -90,6 +90,8 @@ export interface BackgroundOutputView {
 export interface ToolResult {
   /** The producer returned external content, including failed or timed-out command output. */
   untrustedContent?: boolean;
+  /** The current turn can yield because a registered background completion will resume it. */
+  terminate?: boolean;
   text: string;
   images?: ImageContent[];
   summary?: string;

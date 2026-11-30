@@ -1,5 +1,5 @@
 import { skillFingerprint, textFingerprint } from "@pibot/brain/kit";
-import { LevelSchema, ThinkingLevelSchema } from "@pibot/protocol";
+import { GroupAutoRoundLimitSchema, LevelSchema, ThinkingLevelSchema } from "@pibot/protocol";
 import { z } from "zod";
 import type { ResolvedTeam } from "../teams/team-archive.ts";
 
@@ -25,7 +25,7 @@ export const GroupFingerprintSchema = z.strictObject({
   members: z.array(id).max(6),
   announcement: pair,
   quickStarts: pair,
-  autoRoundLimit: z.number().int().min(1).max(10),
+  autoRoundLimit: GroupAutoRoundLimitSchema,
 });
 // Several variants per version: content that changed before anyone bumped the version.
 const versions = <T extends z.ZodType>(item: T) =>

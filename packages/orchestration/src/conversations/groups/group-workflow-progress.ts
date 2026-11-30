@@ -116,9 +116,9 @@ const Progress = z.strictObject({
     .refine((items) => Object.keys(items).length <= 20)
     .optional(),
   /**
-   * Maintainers 2026-11-21: steps the group's continue released, with the stopped run and attempt.
-   * Their rerun is told files may have changed and goes on in the workspace it had; a user's
-   * retry (a new attempt) or any later run starts fresh as before.
+   * Steps continuing after a pause or after the user retries an interrupted run.
+   * Their rerun is told files may have changed and goes on in the workspace it had.
+   * A narrower retry uses the separate contextFull marker.
    */
   resumed: z
     .record(
@@ -126,6 +126,7 @@ const Progress = z.strictObject({
       z.strictObject({
         runId: z.string().max(64),
         attempt: z.number().int().nonnegative(),
+        reason: z.enum(["restart", "wake"]).optional(),
         /** When the stopped run ended and when the group continued: the rerun's summary window. */
         pausedAt: z.iso.datetime().optional(),
         continuedAt: z.iso.datetime().optional(),
@@ -138,6 +139,11 @@ const Progress = z.strictObject({
    * loop. A second loop goes to the user as before.
    */
   loopRetried: z
+    .record(z.string(), z.literal(true))
+    .refine((items) => Object.keys(items).length <= 50)
+    .optional(),
+  /** A system sleep can redispatch each step once without spending its acceptance retries. */
+  wakeRetried: z
     .record(z.string(), z.literal(true))
     .refine((items) => Object.keys(items).length <= 50)
     .optional(),

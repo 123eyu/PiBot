@@ -1,5 +1,10 @@
 import type { ChatPeer } from "@pibot/client-core";
-import type { ExecutionSettings, Group, MethodResults } from "@pibot/protocol";
+import {
+  DEFAULT_GROUP_EXECUTION_LIMITS,
+  type ExecutionSettings,
+  type Group,
+  type MethodResults,
+} from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import { Button, Chip } from "@pibot/ui";
 import { useEffect, useState } from "react";
@@ -89,6 +94,7 @@ export function GroupLimits({ peer, group }: { peer: ChatPeer; group: Group }) {
           key={group.id}
           settings={editor}
           hint={t("group.sharedRunLimitsHint")}
+          defaults={DEFAULT_GROUP_EXECUTION_LIMITS}
           accept={() => {
             setSaved(true);
             refresh((v) => v + 1);

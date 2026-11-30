@@ -2,6 +2,7 @@ import { type UserMessageDisplay, userMessageUsage } from "@pibot/brain/orchestr
 import type { Group, KernelMethodParams, KernelMethodResults } from "@pibot/protocol-base";
 import { MessagesRepo, transaction } from "@pibot/storage";
 import type { GroupService } from "./group-service.ts";
+import { stepWaitingForBackground } from "./group-workflow-execution.ts";
 
 export type ChatControl = "pause" | "resume";
 
@@ -52,7 +53,7 @@ export function chatControlIntent(text: string): ChatControl | undefined {
 export function postProgramNotice(
   service: GroupService,
   group: Pick<Group, "id" | "conversationId" | "coordinatorBotId">,
-  kind: ChatControl,
+  kind: ChatControl | "background_wait",
   stepTitles?: readonly string[],
 ) {
   const zh = service.deps.chat.currentLanguage() === "zh";
@@ -61,13 +62,17 @@ export function postProgramNotice(
       ? zh
         ? "已暂停：正在做的步骤已停下，进度保留。说「继续」或点「继续」恢复。"
         : 'Paused: the running step stopped and progress is kept. Say "continue" or tap Continue to resume.'
-      : stepTitles?.length
+      : kind === "background_wait"
         ? zh
-          ? `已继续，从「${stepTitles.join("」「")}」接着做。`
-          : `Resumed from "${stepTitles.join('", "')}".`
-        : zh
-          ? "已继续。"
-          : "Resumed.";
+          ? "这一步正在等后台命令或接续队列。你可以在任务详情查看命令和输出，Pi Bot 会接着处理结果。"
+          : "This step is waiting for a background command or its continuation. Open the task details to see the command and its output. Pi Bot will pick up the result."
+        : stepTitles?.length
+          ? zh
+            ? `已继续，从「${stepTitles.join("」「")}」接着做。`
+            : `Resumed from "${stepTitles.join('", "')}".`
+          : zh
+            ? "已继续。"
+            : "Resumed.";
   const message = new MessagesRepo(service.deps.db).create({
     conversationId: group.conversationId,
     botId: group.coordinatorBotId,
@@ -82,8 +87,7 @@ export function postProgramNotice(
 
 /**
  * The pause / continue words of a group's main chat, handled by the program. Returns undefined
- * when the message is not one of them, or when today's handling applies (a pause with nothing
- * running, a continue while not paused); the caller then sends it to the Bots as usual.
+ * when there is no applicable program action or status to report; ordinary chat still goes to the Bots.
  */
 export async function chatControl(
   service: GroupService,
@@ -112,7 +116,21 @@ export async function chatControl(
     });
     return receipt(service, group, userId, notice.id);
   }
-  if (!group.paused) return undefined;
+  if (!group.paused) {
+    const messages = new MessagesRepo(service.deps.db);
+    const waiting = plans.some(
+      (plan) =>
+        !!plan.sourceMessageId &&
+        messages.get(plan.sourceMessageId)?.conversationId === group.conversationId &&
+        service.workflows.repo
+          .steps(plan.id)
+          .some((step) => stepWaitingForBackground(service, plan, step)),
+    );
+    if (!waiting) return undefined;
+    const user = storeUserMessage(service, group.conversationId, params.text, display);
+    const notice = postProgramNotice(service, group, "background_wait");
+    return receipt(service, group, user.id, notice.id);
+  }
   let userId = "";
   const { notice } = await resumeGroupNow(service, group, "chat_resume", () => {
     userId = storeUserMessage(service, group.conversationId, params.text, display).id;

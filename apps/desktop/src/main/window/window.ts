@@ -3,6 +3,10 @@ import { join } from "node:path";
 import type { Logger } from "@pibot/observability";
 import { SKILL_DROP_CHANNEL, SkillDropPathsSchema } from "@pibot/protocol-base/desktop-bridge";
 import { app, BrowserWindow, ipcMain, nativeTheme, shell } from "electron";
+import {
+  RENDERER_RECOVERY_CHANNEL,
+  RendererRecoveryActionSchema,
+} from "../../shared/renderer-recovery.ts";
 import { pickStartupLabels } from "../../shared/startup-labels.ts";
 import { STARTUP_SNAPSHOT_CHANNEL } from "../../shared/startup-snapshot.ts";
 import { parseSystemProxy, SYSTEM_PROXY_CHANNEL } from "../../shared/system-proxy.ts";
@@ -276,11 +280,55 @@ export function createWindow(options: {
   // its document. Business ports are reset on a committed navigation only (did-navigate), so a
   // refused reload no longer cuts the live document off.
   window.webContents.on("will-navigate", (event) => event.preventDefault());
-  // A crashed renderer would otherwise stay blank until the app restarts. A browser-initiated
-  // reload brings back a fresh document, which asks for a new business port. Bounded so a
-  // document that crashes while loading cannot loop.
+  // A fresh document asks for a new business port. Reload this window from main because page
+  // navigation is blocked and a blank renderer may be unable to act. The owner stays attached.
   const crashes: number[] = [];
   let reloadTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastReloadAt = -Infinity;
+  let faultReported = false;
+  const reload = (source: "menu" | "recovery" | "crash") => {
+    if (window.isDestroyed() || options.isQuitting()) return;
+    const now = performance.now();
+    if (source !== "crash" && now - lastReloadAt < 1_000) return;
+    lastReloadAt = now;
+    clearTimeout(reloadTimer);
+    options.logger.info(JSON.stringify({ module: "main-window", event: "reload", source }));
+    window.webContents.reload();
+  };
+  const onRecovery = (event: Electron.IpcMainEvent, value: unknown) => {
+    if (
+      window.isDestroyed() ||
+      options.isQuitting() ||
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame
+    )
+      return;
+    const action = RendererRecoveryActionSchema.safeParse(value);
+    if (!action.success) return;
+    if (action.data === "reload") {
+      if (faultReported) reload("recovery");
+    } else if (!faultReported) {
+      faultReported = true;
+      options.logger.error(
+        JSON.stringify({ module: "main-window", event: "renderer_fault", reason: action.data }),
+      );
+    }
+  };
+  ipcMain.on(RENDERER_RECOVERY_CHANNEL, onRecovery);
+  window.webContents.on("did-navigate", () => {
+    faultReported = false;
+  });
+  window.webContents.on("did-fail-load", (_event, code, _description, _url, isMainFrame) => {
+    // -3 (ERR_ABORTED) also arrives during an intentional navigation or reload.
+    if (isMainFrame && code !== -3 && !options.isQuitting())
+      options.logger.warn(JSON.stringify({ module: "main-window", event: "load_failed", code }));
+  });
+  window.on("unresponsive", () =>
+    options.logger.warn(JSON.stringify({ module: "main-window", event: "unresponsive" })),
+  );
+  window.on("responsive", () =>
+    options.logger.info(JSON.stringify({ module: "main-window", event: "responsive" })),
+  );
   window.webContents.on("render-process-gone", (_event, details) => {
     if (details.reason === "clean-exit" || options.isQuitting()) return;
     const now = Date.now();
@@ -292,14 +340,13 @@ export function createWindow(options: {
     crashes.push(now);
     options.logger.warn(`Renderer gone (${details.reason}); reloading`);
     clearTimeout(reloadTimer);
-    reloadTimer = setTimeout(() => {
-      if (!window.isDestroyed() && !options.isQuitting()) window.webContents.reload();
-    }, 500);
+    reloadTimer = setTimeout(() => reload("crash"), 500);
   });
   window.once("closed", () => {
     ipcMain.removeHandler(STARTUP_SNAPSHOT_CHANNEL);
     ipcMain.removeHandler(SYSTEM_PROXY_CHANNEL);
     ipcMain.removeHandler(SKILL_DROP_CHANNEL);
+    ipcMain.off(RENDERER_RECOVERY_CHANNEL, onRecovery);
     skillDrops.clear();
     ipcMain.off("pibot:startup-timing", requestTiming);
     ipcMain.off("pibot:first-screen-ready", firstScreenReady);
@@ -319,7 +366,7 @@ export function createWindow(options: {
       );
     }
   });
-  return { window, takeSkillDrop };
+  return { window, takeSkillDrop, reloadWindow: () => reload("menu") };
 }
 
 /**

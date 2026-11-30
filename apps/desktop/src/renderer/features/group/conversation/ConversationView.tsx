@@ -29,6 +29,7 @@ import { ContinuationPrompt } from "../../runtime/ContinuationPrompt.tsx";
 import { useGroupSessionCache } from "../../workspace/data.tsx";
 import type { GroupSnapshot } from "../data.ts";
 import styles from "../group.module.css";
+import type { GroupExecutionTask } from "../tasks/use-group-execution-tasks.ts";
 import { useTaskBatches } from "../tasks/use-task-list.ts";
 import { GroupComposer } from "./Composer.tsx";
 import { groupFocusController } from "./focus.ts";
@@ -54,6 +55,7 @@ export function GroupConversationView({
   linkedHistory = false,
   draftFolders,
   statusBar,
+  executionTasks,
 }: {
   peer: ChatPeer;
   target: GroupTarget;
@@ -73,6 +75,7 @@ export function GroupConversationView({
   linkedHistory?: boolean;
   draftFolders?: ReactNode;
   statusBar?: ReactNode;
+  executionTasks?: readonly GroupExecutionTask[];
 }) {
   const t = useT();
   const { openSettings, view, consumeChatFocus, navigate } = useNavigation();
@@ -439,6 +442,7 @@ export function GroupConversationView({
                 openTask={openTask}
                 openApproval={openApproval}
                 pendingByRun={pendingByRun}
+                executionTasks={executionTasks}
               />
             )}
           </div>

@@ -293,7 +293,10 @@ export function renderChatComposer(screen: ChatScreenModel) {
         className={styles.composer}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!sendingBlocked) void send(text);
+          if (!sendingBlocked) {
+            textarea.current?.focus({ preventScroll: true });
+            void send(text);
+          }
         }}
       >
         <AttachmentButton
@@ -312,10 +315,9 @@ export function renderChatComposer(screen: ChatScreenModel) {
             aria-describedby={["chat-input-hint", nextReply.id].filter(Boolean).join(" ")}
             placeholder={nextReply.text ? "" : t("chat.placeholder", { name })}
             value={text}
-            disabled={disconnected || state.pending || state.loading}
-            // Disabling a focused textarea drops its focus, so after a pasted image finished
-            // reading Enter went nowhere; read-only keeps focus while send() still waits for it.
-            readOnly={attachments.reading}
+            disabled={disconnected || state.loading}
+            // Keep focus while the send receipt or pasted attachments are being read.
+            readOnly={state.pending || attachments.reading}
             aria-busy={attachments.reading}
             aria-autocomplete="list"
             aria-controls={skillCommands.open ? skillCommands.id : undefined}
@@ -325,6 +327,7 @@ export function renderChatComposer(screen: ChatScreenModel) {
               editText(event.currentTarget.value);
             }}
             onPaste={(event) => {
+              if (state.pending || attachments.reading) return;
               const files = Array.from(event.clipboardData.files);
               if (files.length) {
                 event.preventDefault();
@@ -340,6 +343,7 @@ export function renderChatComposer(screen: ChatScreenModel) {
               nextReply.composition(false);
             }}
             onKeyDown={(event) => {
+              if (state.pending || attachments.reading) return;
               if (skillCommands.onKeyDown(event, composing.current)) return;
               if (nextReply.onKeyDown(event, composing.current)) return;
               if (browseInputHistory(event, composing.current)) return;
@@ -364,7 +368,10 @@ export function renderChatComposer(screen: ChatScreenModel) {
             (!text.trim() && !attachments.drafts.length && !retryDraft.attachments.length) ||
             sendingBlocked
               ? undefined
-              : (mode) => void send(text, undefined, mode)
+              : (mode) => {
+                  textarea.current?.focus({ preventScroll: true });
+                  void send(text, undefined, mode);
+                }
           }
         />
         {state.appendUncertain ? (
@@ -376,6 +383,7 @@ export function renderChatComposer(screen: ChatScreenModel) {
             onClick={(event) => {
               // A fast receipt can turn this reused button into Send before its default action.
               event.preventDefault();
+              textarea.current?.focus({ preventScroll: true });
               void controller.confirmAppend().then((confirmedText) => {
                 if (confirmedText === undefined) return;
                 resetInputHistory();

@@ -7,6 +7,7 @@ import { choosePlan, planProgress, stopPlan } from "./group-plan-progress.ts";
 import { planTemplateDocument } from "./group-plan-template.ts";
 import type { GroupService } from "./group-service.ts";
 import { taskBrief } from "./group-task-brief.ts";
+import { taskWithBackgroundState } from "./group-workflow-execution.ts";
 
 export function registerGroupRpc(handle: KernelRegisterRpc, groups: GroupService, runs: RunsRepo) {
   handle("groups.taskModel.set", ({ taskId, override }, { signal }) =>
@@ -127,10 +128,15 @@ export function registerGroupRpc(handle: KernelRegisterRpc, groups: GroupService
     groups.folders.present((await groups.restore(groupId)) as import("@pibot/protocol-base").Group),
   );
   handle("groups.delete", ({ groupId }) => groups.remove(groupId));
-  handle("groups.tasks", async ({ groupId, status, before, limit, origin, section }) => {
-    get(groupId);
-    return groups.tasks.list(groupId, { before, limit }, status, { origin, section });
-  });
+  handle(
+    "groups.tasks",
+    async ({ groupId, status, before, limit, origin, section, includeBackgroundStatus }) => {
+      get(groupId);
+      return groups.tasks
+        .list(groupId, { before, limit }, status, { origin, section })
+        .map((task) => taskWithBackgroundState(groups, task, includeBackgroundStatus));
+    },
+  );
   handle("groups.execution.tasks", async (params) => {
     get(params.groupId);
     return new GroupTaskExecutionRepo(groups.deps.db).groupPage(params);

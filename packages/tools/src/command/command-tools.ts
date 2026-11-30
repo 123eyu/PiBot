@@ -411,10 +411,20 @@ export async function executeBackgroundCommand(
         )
       : runtime.backgroundOutput(row.id, args.maxChars ?? 4000);
   const ended = value.row.status !== "running";
+  // The wait reached its time limit. A fresh model request would just poll the same job again.
+  // Re-read continuation after waitBackgroundOutput releases its waiter, and yield only to a job
+  // that the runtime can actually use to resume this very run.
+  const willResume =
+    !ended &&
+    args.action === "wait" &&
+    args.until === "end" &&
+    value.row.runId === runtime.context.runId &&
+    runtime.getBackgroundCommand(row.id)?.continuation === "automatic";
   const idle =
     !ended &&
     runtime.observeBackground?.(row.id, JSON.stringify([value.row.outputLines, value.output]));
   return {
+    ...(willResume ? { terminate: true } : {}),
     details: {
       backgroundWaiting: !ended,
       backgroundJobId: value.row.id,
@@ -431,7 +441,7 @@ export async function executeBackgroundCommand(
         logPath: value.logPath,
       }) +
       (args.action === "wait" ? `\n${language === "zh" ? "是否已结束" : "Ended"}: ${ended}` : "") +
-      (idle
+      (idle || willResume
         ? language === "zh"
           ? "\n后台命令仍在运行，没有新输出。请结束这一轮，命令结束后会自动接着做。"
           : "\nThe background command is still running with no new output. End this turn; completion will automatically continue the task."

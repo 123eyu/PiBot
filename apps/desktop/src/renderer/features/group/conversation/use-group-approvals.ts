@@ -50,7 +50,23 @@ export function useGroupApprovals(
       clearTimeout(timer);
       timer = setTimeout(() => void load(), 100);
     };
-    const off = [peer.on("approval.requested", changed), peer.on("approval.resolved", changed)];
+    const off = [
+      peer.on("approval.requested", changed),
+      peer.on("approval.resolved", ({ id, status, superseded }) => {
+        // The same model run can resume without another chat.status event.
+        setSnapshot((current) =>
+          current?.peer === peer && current.topicId === topicId && current.approvals
+            ? {
+                ...current,
+                approvals: current.approvals.map((approval) =>
+                  approval.id === id ? { ...approval, status, superseded } : approval,
+                ),
+              }
+            : current,
+        );
+        changed();
+      }),
+    ];
     reload.current = load;
     void load();
     return () => {

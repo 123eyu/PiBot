@@ -1,5 +1,5 @@
 import type { ChatPeer } from "@pibot/client-core";
-import type { Group, MethodParams } from "@pibot/protocol";
+import { type Group, MAX_GROUP_AUTO_ROUNDS, type MethodParams } from "@pibot/protocol";
 import {
   AppSelect,
   botPanelStyles as panelStyles,
@@ -18,7 +18,7 @@ import { GroupLimits } from "./GroupLimits.tsx";
 import styles from "./group.module.css";
 
 type Patch = Omit<MethodParams["groups.update"], "groupId">;
-const roundLimits = Array.from({ length: 10 }, (_, index) => index + 1);
+const roundLimits = Array.from({ length: MAX_GROUP_AUTO_ROUNDS }, (_, index) => index + 1);
 
 /**
  * Group panel「群设置」: every field saves on its own (selects on change, text when the

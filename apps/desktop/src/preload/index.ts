@@ -19,6 +19,10 @@ import {
 import { DesktopBackgroundMethods } from "@pibot/routines-contract/desktop-bridge";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { liveIslandSupport } from "../shared/live-island.ts";
+import {
+  RENDERER_RECOVERY_CHANNEL,
+  type RendererRecoveryFault,
+} from "../shared/renderer-recovery.ts";
 import { parseStartupLabels } from "../shared/startup-labels.ts";
 import {
   STARTUP_PROGRESS_CHANNEL,
@@ -52,6 +56,12 @@ contextBridge.exposeInMainWorld(
     /** Resolves once the GUI client has registered the handlers the live App calls. */
     async ready() {
       await ipcRenderer.invoke(STARTUP_SNAPSHOT_CHANNEL, "ready");
+    },
+    reportFault(fault: RendererRecoveryFault) {
+      ipcRenderer.send(RENDERER_RECOVERY_CHANNEL, fault);
+    },
+    reloadWindow() {
+      ipcRenderer.send(RENDERER_RECOVERY_CHANNEL, "reload");
     },
     async read() {
       const value: unknown = await ipcRenderer.invoke(STARTUP_SNAPSHOT_CHANNEL, "read");

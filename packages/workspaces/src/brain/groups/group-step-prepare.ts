@@ -119,7 +119,8 @@ export async function prepareStepWorktree(
   // commands beside one, so other platforms take turns after Git availability is established.
   if (!remote && local.deps.platform !== "darwin") return turns("readonly_commands_unsupported");
   owner.stage(context.runId, "probe");
-  const repository = (await host.isRepository(primary, signal).catch(() => false))
+  const gitFolder = await host.isRepository(primary, signal).catch(() => false);
+  const repository = gitFolder
     ? await host.inspect(primary, signal).catch(() => undefined)
     : undefined;
   const usable =
@@ -157,6 +158,7 @@ export async function prepareStepWorktree(
           repository: managed,
           exclude: [local.deps.dataDir],
           signal,
+          ...(gitFolder && { gitSource: true }),
         });
       });
     } catch (error) {

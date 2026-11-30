@@ -241,6 +241,7 @@ export function GroupComposer({
   };
   const send = async (mode: ChatAdditionMode = "steer") => {
     if (disabled || attachments.reading || (!text.trim() && !attachments.drafts.length)) return;
+    textarea.current?.focus({ preventScroll: true });
     const value = text;
     let target: ReturnType<typeof recipient>;
     try {
@@ -394,7 +395,8 @@ export function GroupComposer({
               ref={textarea}
               className={chatStyles.input}
               rows={1}
-              disabled={disabled}
+              // A send locks editing until its receipt arrives but must keep keyboard focus.
+              readOnly={disabled || attachments.reading}
               value={text}
               placeholder={
                 nextReply.text ? "" : t(thread ? "group.threadPlaceholder" : "group.placeholder")
@@ -422,6 +424,7 @@ export function GroupComposer({
               onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
               onBlur={() => setDismissed(true)}
               onPaste={(e) => {
+                if (disabled || attachments.reading) return;
                 const files = [...e.clipboardData.files];
                 if (files.length) {
                   e.preventDefault();
@@ -439,6 +442,7 @@ export function GroupComposer({
                 setDismissed(false);
               }}
               onKeyDown={(e) => {
+                if (disabled || attachments.reading) return;
                 if (composing.current || e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (skillCommands.onKeyDown(e, composing.current)) return;
                 if (nextReply.onKeyDown(e, composing.current)) return;
@@ -492,15 +496,16 @@ export function GroupComposer({
               className={chatStyles.composerButton}
               label={t("chat.appendConfirm")}
               disabled={controller.getSnapshot().sending}
-              onClick={() =>
+              onClick={() => {
+                textarea.current?.focus({ preventScroll: true });
                 void controller.confirmAppend().then((confirmedText) => {
                   if (typeof confirmedText === "string") {
                     history.reset();
                     attachments.clear();
                     setText((current) => (current === confirmedText ? "" : current));
                   }
-                })
-              }
+                });
+              }}
             >
               <Icon name="check" />
             </IconButton>

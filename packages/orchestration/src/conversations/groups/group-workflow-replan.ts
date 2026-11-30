@@ -11,6 +11,8 @@ import {
   type GroupWorkflowRunRecord,
   type GroupWorkflowsRepo,
   MessagesRepo,
+  PowerEventsRepo,
+  RunEventsRepo,
   transaction,
 } from "@pibot/storage";
 import { assertPlanWorkplace } from "./group-plan-workplace.ts";
@@ -25,6 +27,7 @@ import {
   stuckSteps,
 } from "./group-workflow-disposition.ts";
 import { holdForReplanLimit } from "./group-workflow-hold.ts";
+import { replanTrigger } from "./group-workflow-lineage.ts";
 import { type GroupWorkflowProgress, progressOf } from "./group-workflow-progress.ts";
 import { workflowOf } from "./group-workflow-snapshot.ts";
 import {
@@ -33,6 +36,7 @@ import {
   verdictRepairReady,
   verdictReplanText,
 } from "./group-workflow-verdicts.ts";
+import { groupWakeRecovery } from "./group-workflow-wake.ts";
 
 /** Replanning: queue the coordinator's replan wake and vet the replacement it submits. */
 export class GroupWorkflowReplanner {
@@ -46,6 +50,7 @@ export class GroupWorkflowReplanner {
   async replan(record: GroupWorkflowRunRecord, signal: AbortSignal) {
     assertPlanWorkplace(this.service, record.id);
     const progress = progressOf(this.repo.get(record.id) ?? record);
+    let wakeRetryOf: string | undefined;
     if (progress.replanRunId) {
       // The program's limit card owns the next move; a finished planning turn is not abandonment.
       const attempts = this.service.plans?.repo.attemptState?.(record.groupId, record.cycleId);
@@ -75,7 +80,8 @@ export class GroupWorkflowReplanner {
         run.groupId === record.groupId &&
         run.cycleId === record.cycleId &&
         run.conversationId === group?.conversationId &&
-        run.triggerKey === `group-replan:${record.id}` &&
+        (run.triggerKey === replanTrigger(record.id) ||
+          run.triggerKey === replanTrigger(record.id, true)) &&
         run.parentRunId === record.budgetRootRunId &&
         run.userMessageId === record.sourceMessageId;
       const message =
@@ -91,14 +97,32 @@ export class GroupWorkflowReplanner {
           ? dispositionChoice(message.content)
           : undefined;
       if (choice && this.service.workflows.handOver(record, "handed_over", choice.reason)) return;
-      // No readable choice: the wake failed or ended without disposing. Neither is the user's
-      // business as a "coordinator handed over" card, so the plan stops with the real reason.
-      return this.progress.stop(
-        record,
-        !belongs || run.status !== "done" || run.errorCode || run.stopReason !== "stop"
-          ? "disposition_wake_failed"
-          : "replan_not_submitted",
+      const failed =
+        !belongs || run.status !== "done" || run.errorCode || run.stopReason !== "stop";
+      const conflict = stuckSteps(this.repo, record).some(
+        ({ state }) => progress.merges?.[state.stepId]?.code === "merge_conflict",
       );
+      if (conflict) {
+        if (
+          failed &&
+          belongs &&
+          run.triggerKey === replanTrigger(record.id) &&
+          this.service.runs.runsLocally(run.id) &&
+          !this.service.runs.hasNewUserRunAfter(run.id) &&
+          !new RunEventsRepo(this.service.deps.db).hasToolCalls(run.id) &&
+          !this.progress.hardLimit(record, true)
+        ) {
+          const recovery = groupWakeRecovery(this.service, run);
+          if (recovery === "wait") return;
+          if (recovery === "ready") wakeRetryOf = run.id;
+        }
+        if (!wakeRetryOf && this.service.workflows.handOver(record, "interrupted")) return;
+      }
+      if (!wakeRetryOf)
+        return this.progress.stop(
+          record,
+          failed ? "disposition_wake_failed" : "replan_not_submitted",
+        );
     }
     if (this.repo.steps(record.id).some((step) => step.status === "running")) return;
     if (
@@ -107,15 +131,24 @@ export class GroupWorkflowReplanner {
       return;
     const limit = this.progress.hardLimit(record, true);
     // Running out of dispositions hands the stuck steps to the user, not the plan's end.
-    if (!limit && progress.replans >= 2 && this.service.workflows.handOver(record, "exhausted"))
+    if (
+      !wakeRetryOf &&
+      !limit &&
+      progress.replans >= 2 &&
+      this.service.workflows.handOver(record, "exhausted")
+    )
       return;
     if (limit) return this.progress.stop(record, limit);
     // Out of replans is not out of work: the remaining steps wait for the user's choice.
-    if (progress.replans >= 2) return holdForReplanLimit(this.service, record);
+    if (!wakeRetryOf && progress.replans >= 2) return holdForReplanLimit(this.service, record);
     const group = this.service.active(record.groupId, record.coordinatorBotId);
     if (group.paused) return;
     try {
-      if (appendVerdictRepairs(this.service, this.repo.get(record.id) ?? record, signal)) return;
+      if (
+        !wakeRetryOf &&
+        appendVerdictRepairs(this.service, this.repo.get(record.id) ?? record, signal)
+      )
+        return;
     } catch (error) {
       if (!(error instanceof RpcError)) throw error;
       // A limit ends the plan with its real reason; a repair the program could not build (no
@@ -135,12 +168,20 @@ export class GroupWorkflowReplanner {
       );
     }
     const bot = new BotsRepo(this.service.deps.db).get(record.coordinatorBotId);
-    if (!bot || bot.archivedAt) return this.progress.stop(record, "coordinator_unavailable");
-    this.service.deps.chat.queue.capacity([bot.id]);
-    await this.service.model(bot.id, signal, undefined, {
-      groupId: record.groupId,
-      conversationId: group.conversationId,
-    });
+    if (!bot || bot.archivedAt) {
+      if (wakeRetryOf && this.service.workflows.handOver(record, "interrupted")) return;
+      return this.progress.stop(record, "coordinator_unavailable");
+    }
+    try {
+      this.service.deps.chat.queue.capacity([bot.id]);
+      await this.service.model(bot.id, signal, undefined, {
+        groupId: record.groupId,
+        conversationId: group.conversationId,
+      });
+    } catch (error) {
+      if (wakeRetryOf && this.service.workflows.handOver(record, "interrupted")) return;
+      throw error;
+    }
     signal.throwIfAborted();
     const facts = this.repo.steps(record.id).map((step) => ({
       id: step.stepId,
@@ -187,13 +228,25 @@ export class GroupWorkflowReplanner {
       assertPlanWorkplace(this.service, record.id);
       this.service.active(record.groupId, bot.id, group.conversationId);
       const latest = this.repo.get(record.id);
-      if (!latest || progressOf(latest).replanRunId) return;
+      if (
+        !latest ||
+        !["running", "waiting"].includes(latest.status) ||
+        progressOf(latest).replanRunId !== wakeRetryOf
+      )
+        return;
+      if (
+        wakeRetryOf &&
+        (this.service.pausedFor(record.groupId) ||
+          new PowerEventsRepo(this.service.deps.db).contextBefore(new Date().toISOString())
+            .state === "suspended")
+      )
+        return;
       const limit = this.progress.hardLimit(latest, true);
       if (limit) {
         this.progress.stop(latest, limit);
         return;
       }
-      const round = this.service.cycles.consume(group.id, record.cycleId);
+      const round = wakeRetryOf ? "ok" : this.service.cycles.consume(group.id, record.cycleId);
       if (round !== "ok") {
         if (round === "limit") this.progress.stop(latest, "round_limit");
         return;
@@ -202,8 +255,11 @@ export class GroupWorkflowReplanner {
         conversationId: group.conversationId,
         botId: bot.id,
         role: "assistant",
-        content:
-          this.service.deps.chat.currentLanguage() === "zh"
+        content: wakeRetryOf
+          ? this.service.deps.chat.currentLanguage() === "zh"
+            ? "电脑已唤醒，正在接续协调回合以处理合并冲突。"
+            : "The computer woke up. Resuming the coordinator to handle the merge conflict."
+          : this.service.deps.chat.currentLanguage() === "zh"
             ? `步骤未能继续，正在重新规划（${progress.replans + 1}/2）。已完成的步骤和产物会保留。`
             : `Replanning (${progress.replans + 1}/2); completed steps and outputs will be retained.`,
         status: "done",
@@ -220,7 +276,7 @@ export class GroupWorkflowReplanner {
         automatic: true,
         budgetRootRunId: record.budgetRootRunId ?? undefined,
         parentRunId: record.budgetRootRunId ?? undefined,
-        triggerKey: `group-replan:${record.id}`,
+        triggerKey: replanTrigger(record.id, !!wakeRetryOf),
         ancestry: [],
         enforceBudgetCost: true,
       };
@@ -228,7 +284,7 @@ export class GroupWorkflowReplanner {
       this.progress.save(latest, {
         ...progressOf(latest),
         requested: true,
-        replans: progress.replans + 1,
+        replans: progress.replans + (wakeRetryOf ? 0 : 1),
         replanRunId: run.id,
       });
       this.repo.updateRun(record.id, "waiting");

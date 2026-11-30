@@ -5,6 +5,7 @@ import { BotAvatar, botAvatarLook, useNavigation, useT } from "@pibot/renderer-k
 import { Button, Icon } from "@pibot/ui";
 import { type CSSProperties, useEffect, useState } from "react";
 import { ModelOverrideControl } from "../../chat/topics/ModelOverrideControl.tsx";
+import { BackgroundCommands } from "../../execution/BackgroundCommands.tsx";
 import { RunApprovals } from "../../execution/RunApprovals.tsx";
 import { TaskCheckpoint } from "../../execution/TaskCheckpoint.tsx";
 import { GroupRunStop } from "../conversation/RunList.tsx";
@@ -140,6 +141,7 @@ export function GroupTaskDetails({
           </Button>
         )}
       </div>
+      <BackgroundCommands botId={task.assigneeBotId} conversationId={task.threadConversationId} />
       {task.status === "open" && (
         <RunApprovals
           botId={task.assigneeBotId}

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { Writable } from "node:stream";
+import { commandFailure } from "../command/command-diagnostics.ts";
 import { commandEnvironment } from "../command/environment.ts";
 import { executeHostedCommand } from "../command/foreground-host.ts";
 import { withDeadline } from "../core/deadline.ts";
@@ -20,12 +21,18 @@ import type { BotReadContext } from "./sensitive-paths.ts";
 import { allowedSandboxSystemService } from "./system-services.ts";
 
 /** Builds profiles without touching the parent process's SRT singleton, including status probes. */
-export function createSandboxProfiles(options: ExecOptions) {
+export function createSandboxProfiles(
+  options: ExecOptions,
+  onProbeDrainFailure: (error: ExecError) => void,
+) {
   const builder = createSandboxConfig(options);
   const lifetime = new AbortController();
   let pending: Promise<IsolationStatus> | undefined;
   let retryAt: number | undefined;
   let proxy: string | undefined;
+  let failedProbe:
+    | { error: ExecError; runId: string; cleanup: (() => Promise<void>)[] }
+    | undefined;
   const active = new Set<Promise<unknown>>();
   // Leftovers of a killed earlier sandbox go before this process starts its first one: deleting
   // a mount point under a running bwrap would detach that sandbox's deny rule.
@@ -38,6 +45,7 @@ export function createSandboxProfiles(options: ExecOptions) {
       return { available: false, reason: "platform_unsupported" };
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(20_000)]);
     let dir: string | undefined;
+    let hostCleanup: (() => Promise<void>) | undefined;
     let drained = true;
     let output = "";
     let stage: IsolationProbeStage = "dependencies";
@@ -74,6 +82,9 @@ export function createSandboxProfiles(options: ExecOptions) {
           onProbeStage: (current) => {
             stage = current;
           },
+          onCleanupUnconfirmed: (cleanup) => {
+            hostCleanup = cleanup;
+          },
           cwd: dir,
           env: {
             ...commandEnvironment(options.platform, options.env, options.systemHome, dir),
@@ -92,6 +103,16 @@ export function createSandboxProfiles(options: ExecOptions) {
     } catch (error) {
       if (error instanceof ExecError && error.reason === "cleanup_failed") {
         drained = false;
+        const folder = dir;
+        failedProbe = {
+          error,
+          runId: probeId,
+          cleanup: [
+            ...(hostCleanup ? [hostCleanup] : []),
+            ...(folder ? [() => rm(folder, { recursive: true, force: true })] : []),
+          ],
+        };
+        onProbeDrainFailure(error);
         throw error;
       }
       if (lifetime.signal.aborted) return { available: false, reason: "exec_closed" };
@@ -120,15 +141,20 @@ export function createSandboxProfiles(options: ExecOptions) {
       if (dir && drained) await rm(dir, { recursive: true, force: true });
     }
   }
-  const isolationStatus = (signal?: AbortSignal) => {
+  const isolationStatus = (signal?: AbortSignal): Promise<IsolationStatus> => {
     if (lifetime.signal.aborted)
       return Promise.resolve({ available: false, reason: "exec_closed" });
-    if (
-      !pending ||
-      proxy !== options.proxy?.()?.url ||
-      (retryAt !== undefined && performance.now() >= retryAt)
-    ) {
-      proxy = options.proxy?.()?.url;
+    if (failedProbe) return Promise.reject(failedProbe.error);
+    const proxyUrl = options.proxy?.()?.url;
+    if (pending && active.has(pending) && proxy !== proxyUrl) {
+      // Wait for this process tree before running a new probe with the changed proxy.
+      const next = pending.then(() => isolationStatus(signal));
+      return signal
+        ? withDeadline(next, 25_000, new ExecError("isolation_unavailable"), signal)
+        : next;
+    }
+    if (!pending || proxy !== proxyUrl || (retryAt !== undefined && performance.now() >= retryAt)) {
+      proxy = proxyUrl;
       retryAt = undefined;
       const work = probe();
       pending = work;
@@ -155,6 +181,25 @@ export function createSandboxProfiles(options: ExecOptions) {
   };
   return {
     isolationStatus,
+    confirmProbeCleanup() {
+      if (!failedProbe) return;
+      const { runId, cleanup } = failedProbe;
+      failedProbe = undefined;
+      // Recheck the capabilities with a fresh probe, once the old process tree is proven gone.
+      pending = undefined;
+      retryAt = undefined;
+      const work = Promise.all(
+        cleanup.map(async (clean) => {
+          try {
+            await clean();
+          } catch (error) {
+            commandFailure(options, { runId, stage: "isolation", readonlyRoots: 0 }, error);
+          }
+        }),
+      );
+      active.add(work);
+      void work.then(() => active.delete(work));
+    },
     async config(
       roots: string[],
       network: NetworkSettings,

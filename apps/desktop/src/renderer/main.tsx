@@ -2,8 +2,13 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import "@pibot/ui/tokens.css";
 import "./window-titlebar.css";
+import { RendererBoundary, RendererRecovery } from "./app/renderer-recovery.tsx";
 import { readStartupDisplay } from "./app/startup-read.ts";
-import { CachedStartupScreen, StartupPlaceholder } from "./app/startup-screen.tsx";
+import {
+  CachedStartupScreen,
+  resolveStartupLanguage,
+  StartupPlaceholder,
+} from "./app/startup-screen.tsx";
 import { hasTitleStrip, WindowTitleBar } from "./features/window-titlebar/WindowTitleBar.tsx";
 
 const element = document.getElementById("root");
@@ -18,10 +23,10 @@ if (takeover) {
   if (strip) document.documentElement.dataset.titleStrip = "";
   flushSync(() =>
     root.render(
-      <>
+      <RendererBoundary language={resolveStartupLanguage("system", navigator.language)}>
         {strip && <WindowTitleBar />}
         <StartupPlaceholder systemLocale={navigator.language} labels={null} />
-      </>,
+      </RendererBoundary>,
     ),
   );
   // Main serves these before it evaluates its role graph, so the deadline only bounds a
@@ -32,30 +37,36 @@ if (takeover) {
     navigator.language,
     1500,
   );
+  const language = resolveStartupLanguage(snapshot?.language ?? "system", systemLocale);
   // Only the bounded initial read supplies this display; late IPC replies cannot replace App.
   flushSync(() =>
     root.render(
-      <>
+      <RendererBoundary language={language}>
         {strip && <WindowTitleBar />}
         {snapshot && labels ? (
           <CachedStartupScreen snapshot={snapshot} labels={labels} systemLocale={systemLocale} />
         ) : (
           <StartupPlaceholder systemLocale={systemLocale} labels={labels} />
         )}
-      </>,
+      </RendererBoundary>,
     ),
   );
   // The App graph is evaluated after the cached frame so it cannot delay it. It renders only once
   // the GUI main process has registered the handlers it calls; an older or
   // test main without that gate answers with an error, which only means "already ready".
-  const [{ App }] = await Promise.all([
+  const app = await Promise.all([
     import("./app/App.tsx"),
     window.pibotStartup?.ready().catch(() => {}),
-  ]);
+  ]).catch(() => null);
+  const App = app?.[0].App;
   root.render(
-    <>
+    <RendererBoundary language={language}>
       {strip && <WindowTitleBar />}
-      <App snapshot={snapshot} systemLocale={systemLocale} />
-    </>,
+      {App ? (
+        <App snapshot={snapshot} systemLocale={systemLocale} />
+      ) : (
+        <RendererRecovery language={language} fault="bootstrap_error" />
+      )}
+    </RendererBoundary>,
   );
 }

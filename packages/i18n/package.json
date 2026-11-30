@@ -6,7 +6,10 @@
   "pibot": {
     "layer": "L5"
   },
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./renderer-recovery": "./src/renderer-recovery.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },

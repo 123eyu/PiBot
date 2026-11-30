@@ -145,7 +145,7 @@ function ContextFullRecovery({
 }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"decisionError" | "stepActive">();
   const lifetime = useRef(new AbortController());
   useEffect(() => {
     lifetime.current = new AbortController();
@@ -156,7 +156,7 @@ function ContextFullRecovery({
     if (!workflowRunId || !stepId || busy) return;
     const signal = lifetime.current.signal;
     setBusy(true);
-    setError(false);
+    setError(undefined);
     try {
       await peer.call(
         "groups.workflow.resolve",
@@ -164,9 +164,13 @@ function ContextFullRecovery({
         { signal, timeoutMs: 30_000 },
       );
       if (!signal.aborted) await refresh();
-    } catch {
+    } catch (cause) {
       if (!signal.aborted) {
-        setError(true);
+        setError(
+          cause instanceof RpcError && cause.message === "group_workflow_step_active"
+            ? "stepActive"
+            : "decisionError",
+        );
         void refresh();
       }
     } finally {
@@ -195,7 +199,7 @@ function ContextFullRecovery({
       )}
       {error && (
         <p role="alert" className={styles.error}>
-          {t("group.workflow.decisionError")}
+          {t(`group.workflow.${error}`)}
         </p>
       )}
     </section>

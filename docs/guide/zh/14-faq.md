@@ -22,6 +22,9 @@ Pi Bot 是一款在自己电脑上运行的多 Bot 协作桌面应用，支持 m
 
 ## 下载与安装
 
+**桌面主窗口白屏或无法操作怎么办？**
+在「窗口」菜单选择「重新加载窗口」，也可以按 macOS 的 Command+Shift+R，或 Windows、Linux 的 Ctrl+Shift+R。这个操作只重新加载主窗口，后台任务会继续运行。
+
 **我该下载哪个版本？**
 在[下载页](https://pibot.space/cn/download/)按设备选择安装包。Mac 上可在苹果菜单「关于本机」查看是 Apple 芯片还是 Intel。Windows 选 EXE，Debian 或 Ubuntu 选 DEB（其他 Linux 发行版选 AppImage），安卓手机选 APK。另一台电脑只负责执行时，下载「执行端」。
 

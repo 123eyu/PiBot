@@ -17,7 +17,10 @@ import { useStartupTheme } from "./startup-theme.ts";
 
 type Language = "zh" | "en";
 /** Same rule as @pibot/i18n resolveLanguage, kept local for the reason above. */
-function resolveLanguage(setting: "system" | Language, systemLocale: string): Language {
+export function resolveStartupLanguage(
+  setting: "system" | Language,
+  systemLocale: string,
+): Language {
   return setting === "system"
     ? systemLocale.toLowerCase().startsWith("zh")
       ? "zh"
@@ -94,7 +97,7 @@ export function CachedStartupScreen({
   systemLocale?: string;
 }) {
   const theme = useStartupTheme(snapshot.theme);
-  const language = resolveLanguage(snapshot.language, systemLocale ?? navigator.language);
+  const language = resolveStartupLanguage(snapshot.language, systemLocale ?? navigator.language);
   const t = startupTranslator(labels[language]);
   const phase = useStartupPhase();
   useEffect(() => {
@@ -141,7 +144,9 @@ export function StartupPlaceholder({
 }) {
   const theme = useStartupTheme("system");
   const phase = useStartupPhase();
-  const t = labels ? startupTranslator(labels[resolveLanguage("system", systemLocale)]) : null;
+  const t = labels
+    ? startupTranslator(labels[resolveStartupLanguage("system", systemLocale)])
+    : null;
   return (
     <main className={styles.starting} style={theme}>
       <div className={styles.startingCard}>

@@ -52,7 +52,7 @@ export function completionNotice(
       0,
       Math.round((Date.parse(row.endedAt ?? row.startedAt) - Date.parse(row.startedAt)) / 1000),
     );
-    return `${row.id}: ${zh ? "退出码" : "exit code"} ${row.exitCode ?? "?"}; ${zh ? "停止原因" : "stop reason"} ${row.stopReason ?? "-"}; ${seconds}s; ${zh ? `已输出 ${outputLines ?? "未知"} 行` : `${outputLines ?? "unknown"} output lines`}`;
+    return `${row.id}: ${zh ? "进程退出码" : "process exit code"} ${row.exitCode ?? "?"}; ${zh ? "停止原因" : "stop reason"} ${row.stopReason ?? "-"}; ${seconds}s; ${zh ? `已输出 ${outputLines ?? "未知"} 行` : `${outputLines ?? "unknown"} output lines`}`;
   });
   const text = [
     zh
@@ -60,8 +60,8 @@ export function completionNotice(
       : "Background commands finished. Continue the original task using their results.",
     ...metadata,
     zh
-      ? "输出不完整，完整日志用 background_command output 读取。"
-      : "Output is incomplete; read the full log with background_command output.",
+      ? "退出码属于整个命令。若用脚本或管道包装了检查，先从输出核实检查本身的结果；无法确认时单独重跑该检查。完整日志用 background_command output 读取。"
+      : "The exit code is for the whole command. If a script or pipeline wrapped the check, verify the check's own result in the output. If unclear, rerun the check directly. Read the full log with background_command output.",
   ].join("\n");
   return { text, reference: references.join("\n\n") };
 }

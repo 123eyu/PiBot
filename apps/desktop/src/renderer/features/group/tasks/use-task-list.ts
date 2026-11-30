@@ -45,6 +45,7 @@ export function useTaskList(
               section,
               before,
               limit: Math.min(50, maximum - tasks.length),
+              includeBackgroundStatus: true,
             }),
           signal,
         );

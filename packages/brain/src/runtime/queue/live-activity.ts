@@ -81,6 +81,7 @@ export function createLiveActivity(
     "approval.requested",
     "approval.resolved",
     "execution.todo.changed",
+    "execution.task.changed",
     "group.task",
     "groups.plan.changed",
     "bots.changed",

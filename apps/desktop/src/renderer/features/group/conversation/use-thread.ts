@@ -52,7 +52,13 @@ export function useThread(
       let before: string | undefined;
       for (let index = 0; index < 25; index++) {
         const page = await waitRpc(
-          () => peer.call("groups.tasks", { groupId, before, limit: 200 }),
+          () =>
+            peer.call("groups.tasks", {
+              groupId,
+              before,
+              limit: 200,
+              includeBackgroundStatus: true,
+            }),
           signal,
         );
         signal.throwIfAborted();

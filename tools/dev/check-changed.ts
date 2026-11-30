@@ -82,26 +82,7 @@ if (recorded && (recorded.head !== head || recorded.base !== base)) {
 writeTscCacheState(repo, { head, base });
 const affected = affectedWorkspaceProjects(loadWorkspaceProjects(repo), changed, repo);
 const checks: Step[] = [
-  ...(affected.length
-    ? [
-        {
-          label: "typecheck",
-          command: "node",
-          args: [
-            "tools/dev/tsc-build.ts",
-            ...affected.flatMap((project) => ["--project", project.root]),
-          ],
-        } satisfies Step,
-        {
-          label: "typecheck-extras",
-          command: "node",
-          args: [
-            "tools/dev/typecheck-extras.ts",
-            ...affected.flatMap((project) => ["--project", project.root]),
-          ],
-        } satisfies Step,
-      ]
-    : []),
+  // Reject cheap formatting errors before compiling the affected dependency graph.
   // An empty path list would make Biome check the whole repository.
   ...(lintable.length
     ? [
@@ -122,6 +103,26 @@ const checks: Step[] = [
                   "--files-ignore-unknown=true",
                   ...lintable,
                 ],
+        } satisfies Step,
+      ]
+    : []),
+  ...(affected.length
+    ? [
+        {
+          label: "typecheck",
+          command: "node",
+          args: [
+            "tools/dev/tsc-build.ts",
+            ...affected.flatMap((project) => ["--project", project.root]),
+          ],
+        } satisfies Step,
+        {
+          label: "typecheck-extras",
+          command: "node",
+          args: [
+            "tools/dev/typecheck-extras.ts",
+            ...affected.flatMap((project) => ["--project", project.root]),
+          ],
         } satisfies Step,
       ]
     : []),

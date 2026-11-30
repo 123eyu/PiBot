@@ -4,7 +4,7 @@ import { stepMerged, stepTaskId } from "./group-plan-step-workspaces.ts";
 import { planStepTitles } from "./group-plan-summary.ts";
 import type { GroupService } from "./group-service.ts";
 import { progressOf } from "./group-workflow-progress.ts";
-import { type WorkflowEngine, workflowOf } from "./group-workflow-snapshot.ts";
+import { decisionOf, type WorkflowEngine, workflowOf } from "./group-workflow-snapshot.ts";
 
 /**
  * A passed step usually waits only for its run's last bookkeeping (resources drained, workspace
@@ -134,7 +134,11 @@ export class GroupPlanMerges {
       const state = this.engine.repo.steps(record.id).find((item) => item.stepId === stepId);
       if (!latest || !["running", "waiting"].includes(latest.status) || state?.status !== "passed")
         return undefined;
-      this.engine.repo.updateStep(record.id, stepId, { status: "blocked" });
+      const userRetried = this.userRetriedMerge(state.decisionMessageId);
+      this.engine.repo.updateStep(record.id, stepId, {
+        status: "blocked",
+        ...(userRetried ? { decisionMessageId: null } : {}),
+      });
       this.engine.repo.updateRun(record.id, "waiting");
       const progress = progressOf(latest);
       this.engine.progress.save(latest, {
@@ -150,15 +154,25 @@ export class GroupPlanMerges {
         "Group workflow step blocked / 群工作流步骤已阻塞",
         { actor: "system", stepId, taskId, reasonCode: reason, reason },
       );
-      return state;
+      return { state, userRetried };
     });
     if (!blocked) return;
     // A static workflow has no coordinator disposition: its stuck steps are the user's to decide.
-    if (workflow.source.kind !== "dynamic")
-      this.engine.createDecision(record, definition, blocked.attempt, reason);
+    if (workflow.source.kind !== "dynamic" || blocked.userRetried)
+      this.engine.createDecision(record, definition, blocked.state.attempt, reason);
     this.engine.announce(this.engine.repo.get(record.id) ?? record);
     this.service.changed(record.groupId, "updated");
     this.engine.schedule(record.id);
+  }
+
+  private userRetriedMerge(messageId: string | null) {
+    if (!messageId) return false;
+    const decision = decisionOf(new MessagesRepo(this.service.deps.db).get(messageId)?.usage);
+    return (
+      decision?.state === "resolved" &&
+      decision.reasonCode === "merge_conflict" &&
+      decision.resolution === "retry"
+    );
   }
 
   private retry(workflowRunId: string, stepId: string) {
@@ -214,7 +228,11 @@ export class GroupPlanMerges {
           plans.set(record.budgetRootRunId, primaryOf(workspace.integrationPath));
         continue;
       }
-      if (owner.status === "passed" && workspace.state !== "conflict" && latest)
+      if (
+        owner.status === "passed" &&
+        (workspace.state !== "conflict" || this.userRetriedMerge(owner.decisionMessageId)) &&
+        latest
+      )
         this.request(latest.id, owner.stepId);
     }
     if (startup)

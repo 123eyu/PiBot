@@ -41,7 +41,7 @@ export function createEarlyWindow(options: {
     resolveFirstFrame = resolve;
   });
   const createdAtMs = Math.round(performance.now());
-  const { window, takeSkillDrop } = createWindow({
+  const { window, takeSkillDrop, reloadWindow } = createWindow({
     systemLocale: options.systemLocale,
     bounds: saved.state.bounds,
     outputDir: options.outputDir,
@@ -76,6 +76,7 @@ export function createEarlyWindow(options: {
   return {
     window,
     takeSkillDrop,
+    reloadWindow,
     foreground,
     saved,
     documentLoad,

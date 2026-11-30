@@ -3,6 +3,7 @@ import { MessagesRepo, RunRecoveryRepo } from "@pibot/storage";
 import { assertPlanWorkplace } from "./group-plan-workplace.ts";
 import type { GroupService } from "./group-service.ts";
 import { decisionText } from "./group-workflow-decision-text.ts";
+import { stepExecution } from "./group-workflow-execution.ts";
 import { progressOf } from "./group-workflow-progress.ts";
 import { decisionOf, workflowOf } from "./group-workflow-snapshot.ts";
 
@@ -52,8 +53,12 @@ export function planStepRetried(service: GroupService, failedRunId: string, newR
       !["cost", "model_requests", "active_seconds"].includes(progress.stoppedReason))
   )
     throw new RpcError(-32602, "group_plan_retry_stale");
+  // The task card reports the latest failed background continuation. The step keeps its
+  // original execution as a lineage anchor until the handoff or the user's retry settles.
+  const execution = stepExecution(service, plan, step);
   if (
-    step.executionRunId !== failedRunId ||
+    execution?.waiting ||
+    execution?.run?.id !== failedRunId ||
     !["running", "blocked"].includes(step.status) ||
     next.taskId !== failed.taskId ||
     next.groupId !== plan.groupId ||

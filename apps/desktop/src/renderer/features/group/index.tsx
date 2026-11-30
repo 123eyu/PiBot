@@ -41,6 +41,7 @@ import { GroupPanel, type GroupTab } from "./Panel.tsx";
 import { useGroupWorkplaces } from "./resources/use-group-workplaces.ts";
 import { GroupTaskWorkspace } from "./tasks/GroupTaskWorkspace.tsx";
 import { groupTaskIsChild } from "./tasks/group-task-tree.ts";
+import { useGroupExecutionTasks } from "./tasks/use-group-execution-tasks.ts";
 import { useTaskSummary } from "./tasks/use-task-summary.ts";
 import { GroupTopics } from "./topics/GroupTopics.tsx";
 import { useGroupTopicDraft } from "./topics/use-group-topic-draft.ts";
@@ -86,6 +87,7 @@ export function GroupChat({
   });
   const [panel, setPanel] = useState<GroupTab>();
   const taskSummary = useTaskSummary(peer, groupId, "all", data.group?.conversationId);
+  const groupExecution = useGroupExecutionTasks(peer, data.group, taskSummary.revision);
   useEffect(() => {
     if (groupId) {
       setPanel(undefined);
@@ -566,6 +568,7 @@ export function GroupChat({
               readonly={readonly}
               linkedHistory={linkedHistory}
               data={data}
+              executionTasks={groupExecution.page?.items}
               images={images}
               refresh={controller.refresh}
               openTask={readonly ? undefined : openThread}
@@ -602,6 +605,7 @@ export function GroupChat({
                     openThread={openThread}
                     refresh={controller.refresh}
                     taskSummary={taskSummary}
+                    execution={groupExecution}
                   >
                     <TasksPane
                       selected={selectedExecutionTask}

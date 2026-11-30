@@ -14,6 +14,7 @@ export class GroupFileBrowser {
   private lifetime = new AbortController();
   private active = false;
   private generation = 0;
+  private initialLoad?: Promise<void>;
   constructor(
     readonly peer: ChatPeer,
     readonly groupId: string,
@@ -41,7 +42,7 @@ export class GroupFileBrowser {
     this.generation++;
     this.lifetime = new AbortController();
     this.snapshot = { entries: [], rootToken: "", truncated: false, busy: false };
-    void this.load(true);
+    this.initialLoad = this.load(true);
     return () => {
       this.active = false;
       this.generation++;
@@ -108,6 +109,24 @@ export class GroupFileBrowser {
       !this.snapshot.entries.some((entry) => entry.path === path && entry.kind === "file")
     )
       return;
+    await this.openPath(path);
+  };
+
+  /** A task brief already supplies the group-relative file. The listing supplies its root token. */
+  async openDeliverable(path: string) {
+    const generation = this.generation;
+    await this.initialLoad;
+    if (
+      generation !== this.generation ||
+      this.snapshot.error === "load" ||
+      !this.snapshot.rootToken
+    )
+      return false;
+    // The server checks the file within the signed group root, including files after the first page.
+    return this.openPath(path);
+  }
+
+  private async openPath(path: string) {
     const result = await this.run("open", (requestId) =>
       this.peer.call("groups.files.open", {
         groupId: this.groupId,
@@ -119,5 +138,6 @@ export class GroupFileBrowser {
     );
     if (result?.preview && this.active)
       this.preview?.(path.split("/").at(-1) ?? path, result.preview);
-  };
+    return !!result;
+  }
 }

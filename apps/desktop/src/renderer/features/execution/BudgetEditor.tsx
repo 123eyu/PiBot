@@ -29,11 +29,13 @@ export function BudgetEditor({
   accept,
   persist,
   hint,
+  defaults = DEFAULT_EXECUTION_LIMITS,
 }: {
   settings: ExecutionSettings;
   accept(value: ExecutionSettings): void;
   persist?(limits: ExecutionLimits, signal: AbortSignal): Promise<ExecutionSettings>;
   hint?: string;
+  defaults?: ExecutionLimits;
 }) {
   const { peer } = useRpc(),
     t = useT(),
@@ -173,9 +175,9 @@ export function BudgetEditor({
               className={styles.budgetReset}
               disabled={saving}
               onClick={() => {
-                setValues(budgetValues(DEFAULT_EXECUTION_LIMITS));
-                setCost(costText(DEFAULT_EXECUTION_LIMITS));
-                void save(DEFAULT_EXECUTION_LIMITS);
+                setValues(budgetValues(defaults));
+                setCost(costText(defaults));
+                void save(defaults);
               }}
             >
               <Icon name="undo" size={13} />

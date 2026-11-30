@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IdSchema } from "../core/ids.ts";
+import { GroupAutoRoundLimitSchema } from "../groups/group.ts";
 import { GroupVerificationRulesSchema } from "../groups/verification.ts";
 import { BotPermissionOverridesSchema, CategorySchema } from "../permissions/settings.ts";
 import { ModelPreferenceSchema, ThinkingLevelSchema } from "../providers/providers.ts";
@@ -101,7 +102,7 @@ export const TeamGroupSchema = z.strictObject({
     .refine((v) => new Set(v).size === v.length),
   coordinator: label,
   announcement: z.string().max(8000),
-  autoRoundLimit: z.number().int().min(1).max(10),
+  autoRoundLimit: GroupAutoRoundLimitSchema,
   // Version 3: built-in group templates; `welcome` is the coordinator's fixed first message.
   template: z
     .strictObject({ id: RoleIdSchema, version: z.number().int().min(1).max(100000) })

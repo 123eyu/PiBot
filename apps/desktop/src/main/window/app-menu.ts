@@ -1,11 +1,13 @@
 import { createTranslator, type Language } from "@pibot/i18n";
+import { rendererRecoveryText } from "@pibot/i18n/renderer-recovery";
 import type { UiNavigation } from "@pibot/protocol";
 import { Menu } from "electron";
 
-/** Explicit labels follow the UI; no Electron default View menu or reload accelerator. */
+/** The reload action targets our main window even when the application content has stopped. */
 export function installAppMenu(
   language: Language,
   navigate: (target: UiNavigation) => void,
+  reloadWindow: () => void,
   dev: boolean,
   navigationReady = true,
 ) {
@@ -62,6 +64,11 @@ export function installAppMenu(
       submenu: [
         role("minimize", "nativeMenu.minimize"),
         role("zoom", "nativeMenu.zoom"),
+        {
+          label: rendererRecoveryText[language].reload,
+          accelerator: "CmdOrCtrl+Shift+R",
+          click: reloadWindow,
+        },
         role("close", "nativeMenu.close"),
       ],
     },

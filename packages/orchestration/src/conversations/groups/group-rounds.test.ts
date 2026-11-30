@@ -114,7 +114,7 @@ describe("resuming a group after its automatic round limit", () => {
     const f = fixture();
     try {
       const { db, leader, member, group, cycles, cycleId, repo, tasks } = f;
-      expect(group.autoRoundLimit).toBe(8);
+      expect(group.autoRoundLimit).toBe(20);
       const original = new MessagesRepo(db).create({
         conversationId: group.conversationId,
         role: "user",
@@ -171,13 +171,13 @@ describe("resuming a group after its automatic round limit", () => {
         roundHold: { limitId: roundLimitId, status: "running" },
       });
       expect(repo.steps(plan.id)).toEqual(steps);
-      const repair = { groupId: group.id, roundLimitId, expectedLimit: 8, autoRoundLimit: 9 };
-      await expect(f.call({ ...repair, expectedLimit: 7 })).rejects.toThrow("group_rounds_stale");
+      const repair = { groupId: group.id, roundLimitId, expectedLimit: 20, autoRoundLimit: 21 };
+      await expect(f.call({ ...repair, expectedLimit: 19 })).rejects.toThrow("group_rounds_stale");
       f.preparing.set(group.id, new AbortController());
       await expect(f.call(repair)).rejects.toThrow("group_rounds_stale");
       f.preparing.delete(group.id);
       await expect(f.call(repair)).resolves.toEqual({ ok: true });
-      expect(f.groups.get(group.id)?.autoRoundLimit).toBe(9);
+      expect(f.groups.get(group.id)?.autoRoundLimit).toBe(21);
       expect(cycles.get(group.id)).toEqual({
         cycleId,
         rounds: 0,
@@ -202,18 +202,18 @@ describe("resuming a group after its automatic round limit", () => {
       expect(JSON.parse(String(audit[0]?.detail))).toMatchObject({
         actor: "user",
         reasonCode: "round_limit_raise",
-        groupRoundLimit: { before: 8, after: 9 },
+        groupRoundLimit: { before: 20, after: 21 },
       });
     } finally {
       f.db.close();
     }
   });
 
-  it("allows a reset at 10 but never interprets a cancellation at the same count as recoverable", () => {
-    const f = fixture(10);
+  it("allows a reset at the maximum but keeps a cancellation at that count terminal", () => {
+    const f = fixture(30);
     try {
-      const old = { groupId: f.group.id, roundLimitId: f.exhaust(), expectedLimit: 10 };
-      expect(() => continueGroupRounds(f.owner, { ...old, autoRoundLimit: 11 })).toThrow(
+      const old = { groupId: f.group.id, roundLimitId: f.exhaust(), expectedLimit: 30 };
+      expect(() => continueGroupRounds(f.owner, { ...old, autoRoundLimit: 31 })).toThrow(
         "group_rounds_stale",
       );
       expect(continueGroupRounds(f.owner, old)).toEqual({ ok: true });
@@ -222,7 +222,7 @@ describe("resuming a group after its automatic round limit", () => {
       expect(() => continueGroupRounds(f.owner, old)).toThrow("group_rounds_stale");
       f.cycles.limit(f.group.id, f.cycleId);
       expect(f.cycles.get(f.group.id)).toMatchObject({
-        rounds: 10,
+        rounds: 30,
         limited: true,
         roundLimitId: undefined,
       });

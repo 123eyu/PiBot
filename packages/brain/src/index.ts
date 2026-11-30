@@ -778,8 +778,8 @@ export async function startBrain(opts: {
         },
       },
     );
-    const activeRuns = createActiveRunStatus(new RunsRepo(db), (count) =>
-      rpcPeer.emit("runtime.activeRuns", { count }),
+    const activeRuns = createActiveRunStatus(new RunsRepo(db), (value) =>
+      rpcPeer.emit("runtime.activeRuns", value),
     );
     const liveActivity = createLiveActivity(
       new LiveActivityRepo(db),

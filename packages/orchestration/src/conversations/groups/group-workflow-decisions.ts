@@ -2,6 +2,7 @@ import {
   type GroupWorkflowDecision,
   type KernelMethodParams,
   RpcError,
+  RpcErrorCodes,
   type WorkflowStep,
 } from "@pibot/protocol-base";
 import {
@@ -22,6 +23,7 @@ import {
   dispositionNote,
   stuckSteps,
 } from "./group-workflow-disposition.ts";
+import { stepExecution } from "./group-workflow-execution.ts";
 import { GroupWorkflowManualReview } from "./group-workflow-manual.ts";
 import { progressOf } from "./group-workflow-progress.ts";
 import {
@@ -53,10 +55,35 @@ export class GroupWorkflowDecisions {
       !record ||
       !["running", "waiting"].includes(record.status) ||
       record.groupId !== params.groupId ||
-      !current ||
-      current.status !== "blocked"
+      !current
     )
       throw new RpcError(-32602, "group_workflow_decision_unavailable");
+    if (
+      params.action === "retry" &&
+      (current.status === "running" || current.status === "blocked")
+    ) {
+      const execution = stepExecution(service, record, current);
+      if (
+        execution?.waiting ||
+        (execution?.run &&
+          ["queued", "running", "waiting", "stopping"].includes(execution.run.status))
+      )
+        throw new RpcError(RpcErrorCodes.busy, "group_workflow_step_active");
+    }
+    if (current.status !== "blocked")
+      throw new RpcError(-32602, "group_workflow_decision_unavailable");
+    const mergeConflict =
+      current.decisionMessageId &&
+      decisionOf(new MessagesRepo(service.deps.db).get(current.decisionMessageId)?.usage)
+        ?.reasonCode === "merge_conflict";
+    const retryMerge = mergeConflict && params.action === "retry";
+    if (
+      retryMerge &&
+      (!current.taskId || service.memberWorktrees.workspace(current.taskId)?.state !== "conflict")
+    )
+      throw new RpcError(-32602, "group_workspace_changed");
+    if (mergeConflict && params.action === "accept")
+      throw new RpcError(-32602, "group_workflow_confirmation_unavailable");
     const group = service.active(record.groupId);
     const handoff = current.taskId ? service.handoffs.repo.get(current.taskId) : undefined;
     const child = current.executionRunId ? service.runs.get(current.executionRunId) : undefined;
@@ -81,15 +108,53 @@ export class GroupWorkflowDecisions {
       const latest = repo.steps(record.id).find((step) => step.stepId === params.stepId);
       if (latest?.status !== "blocked")
         throw new RpcError(-32011, "group_workflow_decision_changed");
+      const messages = new MessagesRepo(service.deps.db);
+      const message = latest.decisionMessageId ? messages.get(latest.decisionMessageId) : undefined;
+      const decision = decisionOf(message?.usage);
+      const ledger = progressOf(repo.get(record.id) ?? record);
+      if (ledger.merges?.[latest.stepId]) {
+        const { [latest.stepId]: _resolved, ...merges } = ledger.merges;
+        this.engine.progress.save(record, { ...ledger, merges });
+      }
+      const interruption =
+        decision?.reasonCode === "restart_interrupted"
+          ? "restart"
+          : decision?.reasonCode === "sleep_interrupted" ||
+              decision?.reasonCode === "sleep_uncertain"
+            ? "wake"
+            : undefined;
+      if (
+        params.action === "retry" &&
+        decision?.state === "pending" &&
+        interruption &&
+        latest.taskId &&
+        latest.executionRunId
+      ) {
+        this.engine.progress.save(record, {
+          ...progressOf(repo.get(record.id) ?? record),
+          resumed: {
+            ...ledger.resumed,
+            [latest.stepId]: {
+              runId: latest.executionRunId,
+              attempt: latest.attempt + 1,
+              reason: interruption,
+            },
+          },
+        });
+      }
       repo.updateStep(record.id, params.stepId, {
         status:
-          params.action === "accept" ? "passed" : params.action === "skip" ? "skipped" : "ready",
+          params.action === "accept" || retryMerge
+            ? "passed"
+            : params.action === "skip"
+              ? "skipped"
+              : "ready",
         attempt:
-          params.action === "skip" || params.action === "accept"
+          params.action === "skip" || params.action === "accept" || retryMerge
             ? latest.attempt
             : latest.attempt + 1,
         ownerBotId: owner,
-        taskId: params.action === "accept" ? latest.taskId : null,
+        taskId: params.action === "accept" || retryMerge ? latest.taskId : null,
         ...(params.action === "accept" && definition
           ? {
               deliverables: stepDeliverables(
@@ -102,7 +167,9 @@ export class GroupWorkflowDecisions {
         // Retry/reassign may fail again. The resolved card remains in message history, while a
         // later block must be able to attach a new pending decision to the step.
         decisionMessageId:
-          params.action === "skip" || params.action === "accept" ? latest.decisionMessageId : null,
+          params.action === "skip" || params.action === "accept" || retryMerge
+            ? latest.decisionMessageId
+            : null,
       });
       if (
         params.action === "skip" &&
@@ -143,33 +210,28 @@ export class GroupWorkflowDecisions {
         service.cycles.get(group.id).cycleId ?? service.cycles.reset(group.id),
       );
       repo.updateRun(record.id, held.length ? "waiting" : "running");
-      if (latest.decisionMessageId) {
-        const messages = new MessagesRepo(service.deps.db);
-        const message = messages.get(latest.decisionMessageId);
-        const decision = decisionOf(message?.usage);
-        if (message && decision) {
-          const resolved: GroupWorkflowDecision = {
-            ...decision,
-            state: "resolved",
-            resolution: params.action,
-            ...(params.action === "reassign"
-              ? {
-                  reassignedTo: service.deps.redactor.redact(
-                    new BotsRepo(service.deps.db).get(owner)?.name ?? owner,
-                  ),
-                }
-              : {}),
-          };
-          messages.update(message.id, {
-            content: service.deps.redactor.redact(
-              decisionText(resolved, service.deps.chat.currentLanguage()),
-            ),
-            usage: {
-              ...(message.usage as Record<string, unknown>),
-              groupWorkflowDecision: resolved,
-            },
-          });
-        }
+      if (message && decision) {
+        const resolved: GroupWorkflowDecision = {
+          ...decision,
+          state: "resolved",
+          resolution: params.action,
+          ...(params.action === "reassign"
+            ? {
+                reassignedTo: service.deps.redactor.redact(
+                  new BotsRepo(service.deps.db).get(owner)?.name ?? owner,
+                ),
+              }
+            : {}),
+        };
+        messages.update(message.id, {
+          content: service.deps.redactor.redact(
+            decisionText(resolved, service.deps.chat.currentLanguage()),
+          ),
+          usage: {
+            ...(message.usage as Record<string, unknown>),
+            groupWorkflowDecision: resolved,
+          },
+        });
       }
       this.engine.audit(
         record,
@@ -204,6 +266,7 @@ export class GroupWorkflowDecisions {
         "user",
       );
     if (current.decisionMessageId) this.engine.refreshStatus(record, current.decisionMessageId);
+    if (retryMerge) this.engine.requestMerge(record.id, params.stepId);
     service.changed(record.groupId, "updated");
     // A step the ledger had parked for the cancelled replan now needs its own disposition card.
     if (replanCancelled) {
@@ -347,7 +410,7 @@ export class GroupWorkflowDecisions {
         attempt,
         state: "pending",
         reasonCode: code,
-        confirmationRequired: this.canConfirm(current),
+        confirmationRequired: code !== "merge_conflict" && this.canConfirm(current),
         ...(note ? { note } : {}),
         ...(reading ? { reading } : {}),
       };
@@ -367,7 +430,8 @@ export class GroupWorkflowDecisions {
           return false;
         const refreshed = {
           ...previous,
-          confirmationRequired: decision.confirmationRequired === true,
+          confirmationRequired:
+            previous.reasonCode !== "merge_conflict" && decision.confirmationRequired === true,
           ...(note ? { note } : {}),
         };
         const content = service.deps.redactor.redact(
@@ -431,11 +495,21 @@ export class GroupWorkflowDecisions {
       .join("\n")
       .slice(0, 500);
     const ledger = progressOf(latest);
-    if (ledger.requested || ledger.replanRunId)
-      progress.save(latest, { ...ledger, requested: false, replanRunId: undefined });
-    const reasonCode = kind === "exhausted" ? "dispositions_exhausted" : "coordinator_handed_over";
-    for (const { state, definition } of stuck)
-      this.createDecision(latest, definition, state.attempt, reasonCode, note);
+    const reasonCode =
+      kind === "exhausted"
+        ? "dispositions_exhausted"
+        : kind === "interrupted"
+          ? "disposition_wake_failed"
+          : "coordinator_handed_over";
+    transaction(service.deps.db, () => {
+      if (ledger.requested || ledger.replanRunId)
+        progress.save(latest, { ...ledger, requested: false, replanRunId: undefined });
+      for (const { state, definition } of stuck) {
+        const code =
+          ledger.merges?.[state.stepId]?.code === "merge_conflict" ? "merge_conflict" : reasonCode;
+        this.createDecision(latest, definition, state.attempt, code, note);
+      }
+    });
     this.engine.audit(
       latest,
       "group.workflow.disposition",

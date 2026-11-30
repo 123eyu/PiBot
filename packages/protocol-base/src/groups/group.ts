@@ -16,10 +16,12 @@ export const GroupRunnerFolderSchema = z
 
 const label = z.string().trim().min(1).max(200);
 const time = z.iso.datetime();
-const MAX_AUTO_ROUNDS = 10;
+export const DEFAULT_GROUP_AUTO_ROUNDS = 20;
+export const MAX_GROUP_AUTO_ROUNDS = 30;
+export const GroupAutoRoundLimitSchema = z.number().int().min(1).max(MAX_GROUP_AUTO_ROUNDS);
 
 export function nextGroupRoundLimit(limit: number) {
-  return limit < MAX_AUTO_ROUNDS ? limit + 1 : undefined;
+  return limit < MAX_GROUP_AUTO_ROUNDS ? limit + 1 : undefined;
 }
 
 export const GroupQuickStartsSchema = z.array(z.string().trim().min(1).max(300)).min(1).max(6);
@@ -71,7 +73,7 @@ export const GroupSchema = z.strictObject({
   archivedAt: time.nullable().optional(),
   coordinatorBotId: IdSchema,
   announcement: z.string().max(8000),
-  autoRoundLimit: z.number().int().min(1).max(MAX_AUTO_ROUNDS),
+  autoRoundLimit: GroupAutoRoundLimitSchema,
   externalAgentStepContext: z.boolean().default(true),
   paused: z.boolean(),
   workplace: GroupWorkplaceSchema,
@@ -125,6 +127,7 @@ export const GroupTaskSchema = z.strictObject({
       waitingForUser: z.boolean().optional(),
       waitingForChildren: z.boolean().optional(),
       waitingForTasks: z.boolean().optional(),
+      waitingForBackground: z.literal(true).optional(),
       failure: z.strictObject({ runId: IdSchema, code: AgentErrorCodeSchema }).optional(),
       /**
        * The latest run stopped because what it read no longer fit its context: `reading` names

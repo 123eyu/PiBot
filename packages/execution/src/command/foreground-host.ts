@@ -24,6 +24,7 @@ export async function executeHostedCommand(input: {
   onProcess?: (control: ProcessControl) => void;
   onExit?: (code: number | null) => void;
   onProbeStage?: (stage: IsolationProbeStage) => void;
+  onCleanupUnconfirmed?: (cleanup: () => Promise<void>) => void;
   prepared(record: ProcessControl["record"] | undefined): Promise<void>;
   dispatch?(): void;
 }) {
@@ -71,6 +72,7 @@ export async function executeHostedCommand(input: {
     });
   } catch (error) {
     drained = !(error instanceof ExecError && error.reason === "cleanup_failed");
+    if (!drained) input.onCleanupUnconfirmed?.(host.cleanup);
     throw error;
   } finally {
     if (drained) await host.cleanup();

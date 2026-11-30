@@ -126,7 +126,7 @@ function stepLook(
     return state.verdict?.verdict === "fail" || state.attempt > 0
       ? { mark: "running", label: "gpStepChecking" }
       : { mark: "running", label: "gpStepRunning" };
-  return { mark: "waiting", label: "gpStepWaiting" };
+  return { mark: "waiting", label: state.status === "ready" ? "gpStepQueued" : "gpStepWaiting" };
 }
 const live = (progress?: GroupPlanProgress) =>
   !!progress && (progress.status === "running" || progress.status === "waiting");

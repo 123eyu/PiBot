@@ -82,6 +82,7 @@ export function planStepLines(
       ];
     if (step.status === "ready" && progress.paused?.[step.stepId])
       return ["⏸", t("group.plan.stepLine.paused")];
+    if (step.status === "ready") return ["⏳", t("group.plan.stepLine.queued")];
     if (step.status === "running") return ["⏳", t("group.plan.stepLine.running")];
     return ["⏳", t("group.plan.stepLine.waiting")];
   };

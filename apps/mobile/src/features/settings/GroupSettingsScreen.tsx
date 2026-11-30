@@ -1,3 +1,4 @@
+import { MAX_GROUP_AUTO_ROUNDS } from "@pibot/protocol";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
@@ -76,7 +77,7 @@ function GroupOverview({
             pick: () => void state.update({ coordinatorBotId: botId }),
           }))
         : picker === "rounds"
-          ? Array.from({ length: 10 }, (_, index) => index + 1).map((count) => ({
+          ? Array.from({ length: MAX_GROUP_AUTO_ROUNDS }, (_, index) => index + 1).map((count) => ({
               key: String(count),
               title: t("rounds", { count }),
               on: group.autoRoundLimit === count,

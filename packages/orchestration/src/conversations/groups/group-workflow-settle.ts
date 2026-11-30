@@ -165,7 +165,7 @@ export class GroupWorkflowSettlement {
           executionRunId: finishedRunId,
         });
         repo.updateRun(record.id, "waiting");
-        if (workflow.source.kind === "dynamic") progress.request(latestRun);
+        // Let independent work dispatch before asking the coordinator to dispose of this block.
       }
       this.engine.audit(
         record,
@@ -196,44 +196,44 @@ export class GroupWorkflowSettlement {
   }
 
   recover(record: GroupWorkflowRunRecord) {
-    const { service, repo, progress } = this.engine;
+    const { service, repo } = this.engine;
     const interrupted: { state: GroupWorkflowStepRecord; definition: WorkflowStep }[] = [];
-    let disposed = false;
     const workflow = workflowOf(record);
     transaction(service.deps.db, () => {
       for (const state of repo.steps(record.id)) {
         const definition = workflow.contract.steps?.find((step) => step.id === state.stepId);
         if (state.status === "blocked" && !state.decisionMessageId && definition) {
-          // A stuck dynamic step is the coordinator's to dispose of first. Restoring the
-          // pending disposition keeps that channel open; a user card built here would then block
-          // every later replan (`replan()` returns once a blocked step owns a card).
           if (workflow.source.kind === "dynamic") {
-            disposed = true;
+            // The scheduler can run independent steps before requesting disposition. Recovery
+            // preserves requests already in the ledger, including one awaiting the coordinator.
+            repo.updateRun(record.id, "waiting");
             continue;
           }
           this.engine.createDecision(record, definition, state.attempt);
           continue;
         }
         if (state.status !== "running") continue;
-        const run = state.executionRunId ? service.runs.get(state.executionRunId) : undefined;
+        const execution = stepExecution(service, record, state);
+        if (execution?.waiting) continue;
+        const run = execution?.run;
         if (pendingStepQuestion(service, run)) continue;
-        // A terminal child may have finished just before the process died but before its handoff
-        // gate committed. Never guess that result on recovery: surface the same explicit user
-        // disposition as every other interrupted step.
         if (run && ["queued", "running", "waiting", "stopping"].includes(run.status)) continue;
+        // Let reconciliation settle an already persisted handoff through the normal gates.
+        // An ended run without that evidence may have been interrupted before its final writes.
+        if (
+          run?.status === "done" &&
+          state.taskId &&
+          service.tasks.get(state.taskId)?.status === "done" &&
+          service.handoffs.repo.get(state.taskId)?.result &&
+          service.cycles.get(record.groupId).cycleId === record.cycleId
+        )
+          continue;
         if (!definition) continue;
         repo.updateStep(record.id, state.stepId, { status: "blocked" });
         repo.updateRun(record.id, "waiting");
         interrupted.push({ state, definition });
       }
-      if (disposed) repo.updateRun(record.id, "waiting");
     });
-    if (disposed) {
-      const latest = repo.get(record.id) ?? record;
-      const ledger = progressOf(latest);
-      // Keep the durable wake identity: even a terminal run must be classified by the replanner.
-      progress.save(latest, { ...ledger, requested: true });
-    }
     for (const { state, definition } of interrupted) {
       this.engine.createDecision(record, definition, state.attempt, "restart_interrupted");
       this.engine.audit(

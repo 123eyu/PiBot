@@ -79,7 +79,7 @@ export function GroupPlanProgressView({
     void peer
       .call(
         "groups.plan.progress",
-        { groupId: card.groupId, workflowRunId: card.id },
+        { groupId: card.groupId, workflowRunId: card.id, includeBackgroundStatus: true },
         { signal: controller.signal, timeoutMs: 10_000 },
       )
       .then(
@@ -195,7 +195,7 @@ export function GroupPlanProgressView({
                       ? "failed"
                       : stoppedHere(step)
                         ? "stopped"
-                        : step.paused
+                        : step.paused || step.waitingForBackground
                           ? "waiting"
                           : dots[step.status]
               }
@@ -224,8 +224,10 @@ export function GroupPlanProgressView({
                     ? t("group.plan.step.stopped")
                     : step.paused
                       ? t("group.plan.step.paused")
-                      : t(`group.plan.step.${step.status}`)}
-              {step.status === "running" && step.attempt > 0
+                      : step.waitingForBackground
+                        ? t("group.plan.step.background")
+                        : t(`group.plan.step.${step.status}`)}
+              {step.status === "running" && !step.waitingForBackground && step.attempt > 0
                 ? ` · ${t("group.plan.attempt", { n: step.attempt + 1 })}`
                 : ""}
               {step.workspace && (

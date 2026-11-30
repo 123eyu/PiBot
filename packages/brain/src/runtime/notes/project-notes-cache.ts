@@ -2,11 +2,12 @@ import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { fileIdentityKey } from "@pibot/execution";
 import { abortable } from "../../core/abort.ts";
+import type { ProjectNotes } from "./project-notes.ts";
 
 interface CachedNotes {
   version: string;
   path: string;
-  prompt: string;
+  notes: ProjectNotes;
 }
 /** Text is already redacted; entries are data, never authorization receipts. */
 export class ProjectNotesCache {

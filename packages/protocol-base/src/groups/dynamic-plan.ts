@@ -271,6 +271,7 @@ export const GroupPlanProgressSchema = z.strictObject({
         conflictFiles: z.array(z.string().max(500)).max(20).optional(),
         /** Maintainers 2026-11-20: the group's pause stopped this step; it runs again on continue. */
         paused: z.literal(true).optional(),
+        waitingForBackground: z.literal(true).optional(),
       }),
     )
     .max(GROUP_PLAN_MAX_STEPS),
@@ -299,7 +300,11 @@ export const GroupPlanMethods = {
    * replacement of the same budget root, so an earlier card keeps showing the live plan.
    */
   "groups.plan.progress": {
-    params: z.strictObject({ groupId: IdSchema, workflowRunId: IdSchema }),
+    params: z.strictObject({
+      groupId: IdSchema,
+      workflowRunId: IdSchema,
+      includeBackgroundStatus: z.literal(true).optional(),
+    }),
     result: GroupPlanProgressSchema,
   },
   /**

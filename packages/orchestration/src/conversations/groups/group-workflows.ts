@@ -31,7 +31,7 @@ import {
   supplementConclusion,
 } from "./group-workflow-delivery-review.ts";
 import { GroupWorkflowDispatcher } from "./group-workflow-dispatch.ts";
-import { stuckSteps } from "./group-workflow-disposition.ts";
+import { type DispositionKind, stuckSteps } from "./group-workflow-disposition.ts";
 import { GroupWorkflowManualReview } from "./group-workflow-manual.ts";
 import { GroupWorkflowPause } from "./group-workflow-pause.ts";
 import { GroupWorkflowProgress, progressOf } from "./group-workflow-progress.ts";
@@ -51,6 +51,7 @@ import {
   verdictDependencyReady,
   verdictRepairReady,
 } from "./group-workflow-verdicts.ts";
+import { reconcileGroupWake } from "./group-workflow-wake.ts";
 
 const DISPATCH_MS = 30_000;
 
@@ -106,6 +107,7 @@ export class GroupWorkflowScheduler implements WorkflowEngine {
       (id) => this.schedule(id),
       (record, state) => this.pause.park(record, state),
       (record, state) => this.pause.retryAfterLoop(record, state),
+      (record, state, run) => reconcileGroupWake(this, record, state, run),
     );
   }
 
@@ -228,6 +230,11 @@ export class GroupWorkflowScheduler implements WorkflowEngine {
 
   private scheduleFailure(id: string, error: unknown) {
     if (this.stopped || this.service.signal.aborted) return;
+    const record = this.repo.get(id);
+    if (!record || !["running", "waiting"].includes(record.status)) return;
+    // Client admission or a user pause can change while a dispatch is awaiting preflight.
+    // The reconciliation scan will try again when interactive work can run.
+    if (!this.service.interactive || this.service.pausedFor(record.groupId)) return;
     this.service.deps.logger.warn(
       JSON.stringify({
         module: "group-workflow",
@@ -236,8 +243,6 @@ export class GroupWorkflowScheduler implements WorkflowEngine {
         error: error instanceof RpcError ? error.message : "internal",
       }),
     );
-    const record = this.repo.get(id);
-    if (!record || !["running", "waiting"].includes(record.status)) return;
     if (progressOf(record).requested) {
       this.progress.stop(record, "replan_unavailable");
       return;
@@ -283,6 +288,9 @@ export class GroupWorkflowScheduler implements WorkflowEngine {
       if (record && !this.stopped) this.merges.ended(record);
       return;
     }
+    // Headless startup recovers rows before the window attaches. A paused plan also waits
+    // for the user's Continue, including when the coordinator owes a disposition.
+    if (!this.service.interactive || this.service.pausedFor(record.groupId)) return;
     const workflow = workflowOf(record);
     const held = progressOf(record);
     if (held.stoppedReason === "round_limit") {
@@ -391,9 +399,11 @@ export class GroupWorkflowScheduler implements WorkflowEngine {
       return;
     }
     for (const item of this.repo.steps(id).filter((step) => step.status === "ready")) {
+      if (!this.service.interactive || this.service.pausedFor(record.groupId)) return;
       const definition = definitions.get(item.stepId);
       if (definition) await this.dispatcher.dispatch(record, workflow, definition, item);
     }
+    if (!this.service.interactive || this.service.pausedFor(record.groupId)) return;
     const states = this.repo.steps(id);
     const latest = this.repo.get(id);
     if (!latest || !["running", "waiting"].includes(latest.status)) return;
@@ -623,7 +633,7 @@ export class GroupWorkflowScheduler implements WorkflowEngine {
   }
 
   /** A disposition turn that produced no replacement ends with the user's card. */
-  handOver(record: GroupWorkflowRunRecord, kind: "handed_over" | "exhausted", reason?: string) {
+  handOver(record: GroupWorkflowRunRecord, kind: DispositionKind, reason?: string) {
     return this.decisions.handOver(record, kind, reason);
   }
 

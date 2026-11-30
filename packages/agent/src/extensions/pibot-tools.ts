@@ -100,6 +100,7 @@ export function toolsExtension(
             ],
             details: result.details,
             isError: result.isError,
+            ...(result.terminate ? { terminate: true } : {}),
           };
         },
       });

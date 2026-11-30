@@ -8,6 +8,7 @@ import type { GroupService } from "./group-service.ts";
 import { stepFailureReason } from "./group-step-failure.ts";
 import { pendingStepQuestion } from "./group-step-question.ts";
 import { stepExecution } from "./group-workflow-execution.ts";
+import type { reconcileGroupWake } from "./group-workflow-wake.ts";
 
 /** Queue notifications are a fast path; paged reconciliation also covers queued cancellation
  * and handoff checks which finish after a chat cycle has been replaced. Owned by the scheduler. */
@@ -30,6 +31,11 @@ export class GroupWorkflowReconciler {
       record: GroupWorkflowRunRecord,
       step: GroupWorkflowStepRecord,
     ) => boolean,
+    private readonly wake: (
+      record: GroupWorkflowRunRecord,
+      step: GroupWorkflowStepRecord,
+      run: Run,
+    ) => ReturnType<typeof reconcileGroupWake>,
   ) {}
 
   start() {
@@ -97,7 +103,9 @@ export class GroupWorkflowReconciler {
       }
       const reason = stepFailureReason(this.service, run, "execution_interrupted");
       if (reason === "repeated_operation" && this.retryAfterLoop(record, step)) return;
-      this.block(record, step, reason);
+      const wake = run ? this.wake(record, step, run) : undefined;
+      if (wake === "wait" || wake === "retried") return;
+      this.block(record, step, wake ?? reason);
       return;
     }
     if (this.service.cycles.get(record.groupId).cycleId !== record.cycleId) {

@@ -117,6 +117,18 @@ function objectPayload(value: unknown): Record<string, unknown> {
 export class RunEventsRepo {
   constructor(private readonly db: DatabaseSync) {}
 
+  isSealed(runId: string): boolean {
+    return !!this.db
+      .prepare("SELECT 1 FROM run_events WHERE run_id=? AND kind='run.sealed' LIMIT 1")
+      .get(runId);
+  }
+
+  hasToolCalls(runId: string): boolean {
+    return !!this.db
+      .prepare("SELECT 1 FROM run_events WHERE run_id=? AND kind='tool.called' LIMIT 1")
+      .get(runId);
+  }
+
   append(input: AppendRunEvent): RunEvent {
     if (!input.runId || !input.conversationId) throw new TypeError("Run event identity required");
     return this.insert(input.runId, input.conversationId, input.kind, input.payload ?? {}, input);

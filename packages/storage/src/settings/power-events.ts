@@ -62,6 +62,15 @@ export class PowerEventsRepo {
       event,
     };
   }
+  nextTransition(after: string) {
+    CanonicalTimeSchema.parse(after);
+    const row = this.db
+      .prepare(
+        "SELECT id,kind,at FROM power_events WHERE at>? AND kind IN ('suspend','resume','start') ORDER BY at,id LIMIT 1",
+      )
+      .get(after);
+    return row ? PowerEventSchema.parse(row) : undefined;
+  }
   prune(now = new Date().toISOString()) {
     CanonicalTimeSchema.parse(now);
     return Number(

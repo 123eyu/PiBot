@@ -12,6 +12,7 @@ import {
 } from "@pibot/storage";
 import { stepTaskId, workspaceSteps } from "./group-plan-step-workspaces.ts";
 import type { GroupService } from "./group-service.ts";
+import { stepQueued, stepWaitingForBackground } from "./group-workflow-execution.ts";
 import { resolvePlanHold } from "./group-workflow-hold.ts";
 import { GroupWorkflowPause } from "./group-workflow-pause.ts";
 import { progressOf } from "./group-workflow-progress.ts";
@@ -63,7 +64,11 @@ export function stepWorkspaces(
   return new Map(states.map((state) => [state.stepId, workspaceOf(service, state, own)]));
 }
 
-function facts(service: GroupService, record: GroupWorkflowRunRecord): GroupPlanProgress {
+function facts(
+  service: GroupService,
+  record: GroupWorkflowRunRecord,
+  includeBackgroundStatus?: true,
+): GroupPlanProgress {
   const states = service.workflows.repo.steps(record.id);
   const own = workspaceSteps(record, workflowOf(record), states);
   const merges = progressOf(record).merges ?? {};
@@ -71,15 +76,16 @@ function facts(service: GroupService, record: GroupWorkflowRunRecord): GroupPlan
   const steps = states.map((step) => {
     const workspace = workspaceOf(service, step, own);
     const files = workspace === "conflict" ? merges[step.stepId]?.files : undefined;
-    const taskId =
-      step.status === "running" && own.has(step.stepId) ? stepTaskId(service, step) : undefined;
-    // A step waiting for its turn in the shared folder has not started: it reads as waiting, so
-    // the bar never counts it among the steps running at once.
-    const waiting = !!taskId && service.memberWorktrees.waitingTurn(taskId);
+    const queued = stepQueued(service, record, step);
+    const background = !queued && stepWaitingForBackground(service, record, step);
     return {
       stepId: step.stepId,
       executionRunId: step.executionRunId,
-      status: waiting ? ("ready" as const) : step.status,
+      status: queued
+        ? ("ready" as const)
+        : background && !includeBackgroundStatus
+          ? ("waiting" as const)
+          : step.status,
       attempt: step.attempt,
       verdictResolution: verdictResolution(progressOf(record), step.stepId),
       ...(progressOf(record).verdicts[step.stepId]
@@ -88,6 +94,7 @@ function facts(service: GroupService, record: GroupWorkflowRunRecord): GroupPlan
       ...(workspace ? { workspace } : {}),
       ...(files?.length ? { conflictFiles: files } : {}),
       ...(step.status === "ready" && held.has(step.stepId) ? { paused: true as const } : {}),
+      ...(background && includeBackgroundStatus ? { waitingForBackground: true as const } : {}),
     };
   });
   const ledger = record.budgetRootRunId
@@ -139,7 +146,11 @@ export function planProgress(
   service: GroupService,
   params: KernelMethodParams["groups.plan.progress"],
 ): GroupPlanProgress {
-  return facts(service, current(service, params.groupId, params.workflowRunId));
+  return facts(
+    service,
+    current(service, params.groupId, params.workflowRunId),
+    params.includeBackgroundStatus,
+  );
 }
 
 /**

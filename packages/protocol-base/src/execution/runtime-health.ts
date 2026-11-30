@@ -43,7 +43,10 @@ export const RuntimeMethods = {
 } as const;
 export const RuntimeEvents = {
   /** Authoritative snapshot, including parked approvals, deduplicated by run ID. */
-  "runtime.activeRuns": z.strictObject({ count: z.number().int().nonnegative().safe() }),
+  "runtime.activeRuns": z.strictObject({
+    count: z.number().int().nonnegative().safe(),
+    groupWork: z.boolean().optional(),
+  }),
   /** Busy Bots for the live island: a full snapshot, throttled and sent only when it changed. */
   "runtime.liveActivity": LiveActivitySchema,
   // A drain failure is sticky; `botIds` names the Bots whose sessions stayed open.

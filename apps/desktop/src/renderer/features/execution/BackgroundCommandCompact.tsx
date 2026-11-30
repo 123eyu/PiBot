@@ -51,9 +51,11 @@ export function BackgroundCommandCompact({
   if (event)
     return (
       <div className={styles.backgroundEvent}>
-        <span aria-hidden="true" className={warning ? styles.commandWarning : undefined}>
-          {warning ? "!" : "✓"}
-        </span>
+        {warning && (
+          <span aria-hidden="true" className={styles.commandWarning}>
+            !
+          </span>
+        )}
         <span>{t("background.finished")}</span>
         <span aria-hidden="true">·</span>
         {command}

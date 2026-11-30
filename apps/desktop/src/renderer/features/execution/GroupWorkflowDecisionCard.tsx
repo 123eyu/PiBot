@@ -2,6 +2,7 @@ import {
   type GroupWorkflowDecision,
   GroupWorkflowDecisionSchema,
   type Message,
+  RpcError,
 } from "@pibot/protocol";
 import { useRpc, useT } from "@pibot/renderer-kit";
 import { Button, IconTile } from "@pibot/ui";
@@ -13,12 +14,15 @@ const reasonHelp = {
   permission_denied: "errors.permission_denied",
   execution_interrupted: "group.workflow.interruptedHelp",
   restart_interrupted: "group.workflow.interruptedHelp",
+  sleep_interrupted: "group.workflow.sleepInterruptedHelp",
+  sleep_uncertain: "group.workflow.sleepUncertainHelp",
   acceptance_failed: "group.workflow.decisionHelp",
   cycle_replaced: "group.workflow.cycleReplacedHelp",
   task_not_completed: "group.workflow.taskIncompleteHelp",
   owner_unavailable: "group.workflow.ownerUnavailableHelp",
   model_price_unknown: "group.workflow.priceUnknownHelp",
   dependency_context_too_large: "group.workflow.inputTooLargeHelp",
+  group_workspace_changed: "group.workflow.workspaceChangedHelp",
   step_input_too_large: "group.workflow.inputTooLargeHelp",
   skill_unavailable: "group.workflow.methodUnavailableHelp",
   precheck_failed: "group.workflow.precheckFailedHelp",
@@ -32,6 +36,8 @@ const reasonHelp = {
   agent_model_unavailable: "errors.agent_model_unavailable",
   coordinator_handed_over: "group.workflow.handedOverHelp",
   dispositions_exhausted: "group.workflow.handedOverHelp",
+  merge_conflict: "group.workflow.mergeConflictHelp",
+  disposition_wake_failed: "group.workflow.coordinatorInterruptedHelp",
 } as const;
 
 export function GroupWorkflowDecisionCard({
@@ -56,7 +62,7 @@ export function GroupWorkflowDecisionCard({
   const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
   const [owner, setOwner] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"decisionError" | "stepActive">();
   const [membersError, setMembersError] = useState(false);
   const [resolved, setResolved] = useState<{
     action: GroupWorkflowDecision["resolution"];
@@ -104,12 +110,15 @@ export function GroupWorkflowDecisionCard({
   if (!decision) return null;
   if (decision.state === "resolved" || resolved) {
     const action = decision.resolution ?? resolved?.action;
-    const summary = action
-      ? t(`group.workflow.resolved.${action}`, {
-          title: decision.title,
-          name: decision.reassignedTo ?? resolved?.owner ?? t("group.member"),
-        })
-      : t("group.workflow.decisionResolved", { title: decision.title });
+    const summary =
+      action === "retry" && decision.reasonCode === "merge_conflict"
+        ? t("group.workflow.mergeRetryRequested", { title: decision.title })
+        : action
+          ? t(`group.workflow.resolved.${action}`, {
+              title: decision.title,
+              name: decision.reassignedTo ?? resolved?.owner ?? t("group.member"),
+            })
+          : t("group.workflow.decisionResolved", { title: decision.title });
     const note = decision.note ?? (action === "accept" ? t("group.workflow.accept") : undefined);
     return (
       <section
@@ -139,7 +148,7 @@ export function GroupWorkflowDecisionCard({
     const signal = lifetime.current?.signal;
     if (!peer || !signal || signal.aborted || busy || (action === "reassign" && !owner)) return;
     setBusy(true);
-    setError(false);
+    setError(undefined);
     try {
       await peer.call(
         "groups.workflow.resolve",
@@ -154,8 +163,13 @@ export function GroupWorkflowDecisionCard({
         { signal, timeoutMs: 30_000 },
       );
       if (!signal.aborted) setResolved({ action, owner: labels.get(owner) });
-    } catch {
-      if (!signal.aborted) setError(true);
+    } catch (cause) {
+      if (!signal.aborted)
+        setError(
+          cause instanceof RpcError && cause.message === "group_workflow_step_active"
+            ? "stepActive"
+            : "decisionError",
+        );
     } finally {
       if (!signal.aborted) setBusy(false);
     }
@@ -218,7 +232,13 @@ export function GroupWorkflowDecisionCard({
         {!decision.reviewSteps && (
           <>
             <Button variant="secondary" disabled={busy} onClick={() => void submit("retry")}>
-              {t(contextFull ? "group.workflow.retryNarrower" : "group.workflow.retry")}
+              {t(
+                decision.reasonCode === "merge_conflict"
+                  ? "group.workflow.retryMerge"
+                  : contextFull
+                    ? "group.workflow.retryNarrower"
+                    : "group.workflow.retry",
+              )}
             </Button>
             <Button variant="secondary" disabled={busy} onClick={() => void submit("skip")}>
               {t("group.workflow.skip")}
@@ -246,7 +266,7 @@ export function GroupWorkflowDecisionCard({
           </>
         )}
       </div>
-      {error && <p role="alert">{t("group.workflow.decisionError")}</p>}
+      {error && <p role="alert">{t(`group.workflow.${error}`)}</p>}
       {membersError && <p role="alert">{t("group.workflow.membersError")}</p>}
     </section>
   );

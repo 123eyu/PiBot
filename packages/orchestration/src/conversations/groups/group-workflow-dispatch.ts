@@ -16,11 +16,13 @@ import {
   type WorkflowStep,
 } from "@pibot/protocol-base";
 import {
+  BackgroundCommandsRepo,
   BotsRepo,
   DispatchModelRoutesRepo,
   type GroupWorkflowRunRecord,
   type GroupWorkflowStepRecord,
   MessagesRepo,
+  PowerEventsRepo,
   transaction,
 } from "@pibot/storage";
 import { checkMethodInputs } from "./group-method-inputs.ts";
@@ -30,6 +32,7 @@ import type { GroupService } from "./group-service.ts";
 import { resumeSummary, resumeSummaryCounts } from "./group-step-resume-summary.ts";
 import { stepHandoff, stepInstructions } from "./group-workflow-brief.ts";
 import { reviewPrompt, reviewRequirements, summaryStep } from "./group-workflow-delivery-review.ts";
+import { stepExecution } from "./group-workflow-execution.ts";
 import { progressOf } from "./group-workflow-progress.ts";
 import type { StoredWorkflow, WorkflowEngine } from "./group-workflow-snapshot.ts";
 
@@ -38,6 +41,8 @@ const STEP_CONTEXT_CHARS = 7_000;
 const DEPENDENCY_REFERENCES_CHARS = 4_500;
 const CAPACITY_RETRIES = 6;
 const CAPACITY_RETRY_MS = 250;
+// A wrapper's exit status cannot speak for the check inside it.
+const REPOSITORY_CHECK = /^pnpm(?: run)? (?:check:changed(?: [A-Za-z0-9][\w./-]{0,127})?|verify)$/u;
 
 /**
  * One run per step attempt. A step the group's pause stopped runs again at the same attempt (a
@@ -83,7 +88,13 @@ export class GroupWorkflowDispatcher {
       await this.dispatchReady(record, workflow, definition, state);
       this.clearRetry(record.id, definition.id);
     } catch (error) {
-      if (this.engine.closed || service.signal.aborted) return;
+      if (
+        this.engine.closed ||
+        service.signal.aborted ||
+        !service.interactive ||
+        service.pausedFor(record.groupId)
+      )
+        return;
       if (error instanceof RpcError && error.code === RpcErrorCodes.busy) {
         this.retryDispatch(record, definition, state);
         return;
@@ -155,7 +166,46 @@ export class GroupWorkflowDispatcher {
       .map((dependency) => all.get(dependency)?.executionRunId)
       .filter((value): value is string => !!value)
       .at(-1);
-    return { dependencies, inputs, afterRunId };
+    return { dependencies, inputs, afterRunId, steps: all };
+  }
+
+  private recordedChecks(
+    record: GroupWorkflowRunRecord,
+    dependencies: readonly string[],
+    states: ReadonlyMap<string, GroupWorkflowStepRecord>,
+  ) {
+    const { service } = this.engine;
+    const commands = new BackgroundCommandsRepo(service.deps.db);
+    const checks = [];
+    for (const stepId of dependencies) {
+      const state = states.get(stepId);
+      if (state?.status !== "passed" || !state.executionRunId) continue;
+      const run = service.runs.get(state.executionRunId);
+      if (run?.groupId !== record.groupId || !run.taskId || !run.finishedAt) continue;
+      // The terminal turn may be a continuation. Earlier commands in its task thread count,
+      // including on a carried-over step, but commands in other tasks do not.
+      for (const command of commands.list(run.botId, 15, run.conversationId)) {
+        const text = command.command.trim();
+        if (
+          !REPOSITORY_CHECK.test(text) ||
+          command.groupId !== record.groupId ||
+          command.status !== "exited" ||
+          command.exitCode === null ||
+          !command.endedAt ||
+          command.endedAt > run.finishedAt ||
+          service.runs.get(command.runId)?.taskId !== run.taskId
+        )
+          continue;
+        checks.push({
+          stepId,
+          command: text,
+          exitCode: command.exitCode,
+          endedAt: command.endedAt,
+        });
+        break;
+      }
+    }
+    return checks.sort((left, right) => right.endedAt.localeCompare(left.endedAt)).slice(0, 4);
   }
 
   private async dispatchReady(
@@ -167,7 +217,7 @@ export class GroupWorkflowDispatcher {
     const { service, repo } = this.engine;
     // Maintainers 2026-11-20: a paused group starts no step; ready steps wait for continue. Without this
     // the queue guard refused the automatic run and the step was blocked as a dispatch error.
-    if (service.pausedFor(record.groupId)) return;
+    if (!service.interactive || service.pausedFor(record.groupId)) return;
     const states = repo.steps(record.id);
     const ledger = progressOf(repo.get(record.id) ?? record);
     const isSummary = summaryStep(record, workflow, states) === definition.id;
@@ -255,13 +305,20 @@ export class GroupWorkflowDispatcher {
       )
         return this.engine.block(record, definition, state, "model_price_unknown");
     }
-    const { dependencies, inputs, afterRunId } = this.dependencies(record, workflow, definition);
+    const { dependencies, inputs, afterRunId, steps } = this.dependencies(
+      record,
+      workflow,
+      definition,
+    );
     const requiredContext = dependencies.map(({ summary: _summary, ...dependency }) => dependency);
     if (JSON.stringify(requiredContext).length > DEPENDENCY_REFERENCES_CHARS)
       return this.engine.block(record, definition, state, "dependency_context_too_large");
     const contextText = JSON.stringify({ dependencies, inputs });
     if (contextText.length > STEP_CONTEXT_CHARS)
       return this.engine.block(record, definition, state, "dependency_context_too_large");
+    const upstreamChecks = definition.dependsOn.length
+      ? this.recordedChecks(record, definition.dependsOn, steps)
+      : [];
     let memberWorkflow: WorkflowRun | undefined;
     if (typeof definition.task !== "string") {
       const skills = service.deps.local.skills;
@@ -311,28 +368,54 @@ export class GroupWorkflowDispatcher {
     const ownFolder = workspaceSteps(record, workflow, states).has(definition.id)
       ? workspaceFolder(workflow, definition)
       : undefined;
-    // Maintainers 2026-11-21: the rerun of a step the group's pause stopped (not a user's retry,
-    // which is a new attempt) is told files may have changed and goes on in the workspace it had.
+    // A pause or interrupted retry can retain its worktree. Ordinary repair retries start fresh.
     const marker = ledger.resumed?.[definition.id];
     const continued =
-      !!marker && marker.runId === state.executionRunId && marker.attempt === state.attempt;
+      !!marker &&
+      sameOwner &&
+      marker.runId === state.executionRunId &&
+      marker.attempt === state.attempt;
+    if (marker?.reason === "wake" && !continued)
+      return this.engine.block(record, definition, state, "sleep_uncertain");
+    const interruption = continued ? marker.reason : undefined;
+    const narrower = !!ledger.contextFull?.[definition.id];
+    const contextRun =
+      narrower && sameOwner && state.executionRunId
+        ? (stepExecution(service, record, { ...state, taskId: previousTaskId ?? null })?.run ??
+          service.runs.get(state.executionRunId))
+        : undefined;
+    const contextResume =
+      contextRun?.finishedAt && contextRun.taskId === previousTaskId
+        ? { runId: contextRun.id }
+        : undefined;
     const keep =
-      continued && previousTaskId
+      (continued || contextResume) && previousTaskId
         ? await service.memberWorktrees.keepStep(previousTaskId, bot.id, signal)
         : undefined;
     const kept = keep?.state === "kept" && ownFolder ? keep : undefined;
     const lost = keep?.state === "lost" || (keep?.state === "kept" && !ownFolder);
-    // Read before the transaction and before the old workspace is discarded (its root names it).
-    // Every rerun but a kept workspace's starts from the group folder, so edits there matter.
-    const summary =
-      continued && marker
-        ? await this.resumeSummary(marker, place.cwd, previousTaskId, !kept, access, signal)
-        : undefined;
+    if (
+      ((contextResume || interruption) && lost) ||
+      (interruption === "wake" && ownFolder && !kept)
+    )
+      return this.engine.block(record, definition, state, "group_workspace_changed");
+    // Read while the previous task still owns the worktree and its records.
+    const summarySource = continued ? marker : contextResume;
+    const summary = summarySource
+      ? await this.resumeSummary(
+          summarySource,
+          place.cwd,
+          previousTaskId,
+          continued && !kept,
+          access,
+          signal,
+        )
+      : undefined;
     // Retest 2026-11-21: the command the pause cut off was journaled "unknown", and the plan shares
     // one journal root, so the rerun's identical command was refused as possibly-already-run and
     // the step looped asking the user. The person stopped it; its brief says so. Only commands,
     // so a rerun re-runs them under the same policy and approvals.
-    if (continued && marker) settleStoppedCommands(service, marker.runId);
+    if (continued && marker && !interruption) settleStoppedCommands(service, marker.runId);
     // A redone step starts from the latest merged base; its earlier workspace is never merged
     // (a kept one is the new task's from the transaction below).
     if (previousTaskId) {
@@ -363,13 +446,17 @@ export class GroupWorkflowDispatcher {
         { ...workflow, folder: displayFolder },
         definition,
         spec,
+        service.deps.chat.currentLanguage(),
         contextText,
         previousTaskId ? service.handoffs.repo.get(previousTaskId) : undefined,
         (value) => service.deps.redactor.redact(value),
         text,
         !!ownFolder,
-        continued ? { lost, ...(summary ? { summary } : {}) } : undefined,
-        !!ledger.contextFull?.[definition.id],
+        continued || contextResume
+          ? { lost, interruption, ...(summary ? { summary } : {}) }
+          : undefined,
+        narrower,
+        upstreamChecks.length ? JSON.stringify(upstreamChecks) : undefined,
       );
     const reviewText =
       review && reviewPrompt(service, review, workflow.contract.steps ?? [], states);
@@ -399,7 +486,20 @@ export class GroupWorkflowDispatcher {
       }
       const latest = repo.steps(record.id).find((item) => item.stepId === state.stepId);
       if (workflow.source.kind === "dynamic" && progressOf(active).hold) return undefined;
-      if (latest?.status !== "ready" || service.pausedFor(record.groupId)) return undefined;
+      if (latest?.status !== "ready" || !service.interactive || service.pausedFor(record.groupId))
+        return undefined;
+      if (interruption === "wake") {
+        const saved = progressOf(active).resumed?.[definition.id];
+        if (
+          saved?.reason !== "wake" ||
+          saved.runId !== latest.executionRunId ||
+          saved.attempt !== latest.attempt ||
+          latest.ownerBotId !== bot.id ||
+          new PowerEventsRepo(service.deps.db).contextBefore(new Date().toISOString()).state ===
+            "suspended"
+        )
+          return undefined;
+      }
       if (review && isSummary) this.engine.progress.save(active, { ...progressOf(active), review });
       if (marker) {
         // Whatever run this dispatch starts consumes the continue; a later one starts fresh.
@@ -410,8 +510,8 @@ export class GroupWorkflowDispatcher {
           resumed: Object.keys(rest).length ? rest : undefined,
         });
       }
-      if (ledger.contextFull?.[definition.id]) {
-        // This attempt's brief carries the narrower-scope line; a later attempt starts plain.
+      if (narrower) {
+        // This attempt carries the narrower brief; a later attempt starts plain.
         const current = progressOf(repo.get(record.id) ?? active);
         const { [definition.id]: _consumed, ...rest } = current.contextFull ?? {};
         this.engine.progress.save(active, {
@@ -522,7 +622,8 @@ export class GroupWorkflowDispatcher {
     if (!task) return;
     service.deps.chat.queue.publish(task.queued, task.input);
     service.taskChanged(task.task);
-    if (continued)
+    this.engine.announce(record);
+    if (continued || contextResume)
       service.deps.logger.info(
         JSON.stringify({
           module: "group-workflow",
@@ -549,7 +650,7 @@ export class GroupWorkflowDispatcher {
 
   /** Auxiliary context: a failure leaves the rerun's brief without it, never the step blocked. */
   private async resumeSummary(
-    marker: NonNullable<ReturnType<typeof progressOf>["resumed"]>[string],
+    marker: { runId: string; pausedAt?: string; continuedAt?: string },
     cwd: string,
     previousTaskId: string | null | undefined,
     shared: boolean,

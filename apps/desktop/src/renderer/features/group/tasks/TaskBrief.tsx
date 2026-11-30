@@ -3,7 +3,7 @@ import type { TranslationKey } from "@pibot/i18n";
 import type { Bot, GroupTask, GroupTaskBrief, GroupTaskBriefStep } from "@pibot/protocol";
 import { BotAvatar, useSettings } from "@pibot/renderer-kit";
 import { Icon, type IconName, IconTile, type Tone } from "@pibot/ui";
-import { type ReactNode, useContext, useState } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Markdown } from "../../chat/messages/Markdown.tsx";
 import { OfficePreviewContext } from "../../office/preview-context.tsx";
 import { inboxAge } from "../../workspace/inbox/InboxOriginCard.tsx";
@@ -143,9 +143,19 @@ export function TaskBriefFlow({ brief, bots }: { brief: GroupTaskBrief; bots: Bo
 function useOpenFile(peer: ChatPeer, groupId: string) {
   const preview = useContext(OfficePreviewContext);
   const [busy, setBusy] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  const pending = useRef<(() => void) | undefined>(undefined);
+  useEffect(
+    () => () => {
+      pending.current?.();
+      pending.current = undefined;
+    },
+    [],
+  );
   const open = async (target: { folderId: string; path: string }) => {
-    if (busy) return;
+    if (pending.current) return;
     setBusy(target.path);
+    setFailed(false);
     const parent = target.path.split("/").slice(0, -1).join("/");
     const browser = new GroupFileBrowser(
       peer,
@@ -155,23 +165,19 @@ function useOpenFile(peer: ChatPeer, groupId: string) {
       (name, groupFile) => preview?.({ name, source: { groupFile } }),
     );
     const stop = browser.start();
+    pending.current = stop;
     try {
-      // The browser opens only a path its own listing returned, with that listing's root token.
-      if (browser.getSnapshot().busy)
-        await new Promise<void>((resolve) => {
-          const off = browser.subscribe(() => {
-            if (browser.getSnapshot().busy) return;
-            off();
-            resolve();
-          });
-        });
-      await browser.open(target.path);
+      const opened = await browser.openDeliverable(target.path);
+      if (pending.current === stop) setFailed(!opened);
     } finally {
-      stop();
-      setBusy(undefined);
+      if (pending.current === stop) {
+        stop();
+        pending.current = undefined;
+        setBusy(undefined);
+      }
     }
   };
-  return { open, busy };
+  return { open, busy, failed };
 }
 
 export function TaskBriefCards({
@@ -262,11 +268,13 @@ export function TaskBriefCards({
           <ul className={styles.briefRows}>
             {brief.deliverables.map((item) => {
               const status = item.delivered
-                ? item.deliveredAt
-                  ? t("group.brief.deliveredAt", {
-                      time: inboxAge(item.deliveredAt, language, t("workspace.inboxJustNow")),
-                    })
-                  : t("group.brief.delivered")
+                ? task.handoff?.state === "pending"
+                  ? t("group.brief.writtenPending")
+                  : item.deliveredAt
+                    ? t("group.brief.deliveredAt", {
+                        time: inboxAge(item.deliveredAt, language, t("workspace.inboxJustNow")),
+                      })
+                    : t("group.brief.delivered")
                 : t("group.brief.notYet");
               const content = (
                 <>
@@ -302,6 +310,11 @@ export function TaskBriefCards({
               );
             })}
           </ul>
+          {files.failed && (
+            <p className={styles.briefNote} role="alert">
+              {t("group.openFailed")}
+            </p>
+          )}
         </Card>
       )}
       {brief.acceptance.length > 0 && (

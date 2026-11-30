@@ -1,7 +1,10 @@
 import type { RunsRepo } from "@pibot/storage";
 
 /** Project committed lifecycle facts, including routine parks and chat approval pauses. */
-export function createActiveRunStatus(repo: RunsRepo, emit: (count: number) => void) {
+export function createActiveRunStatus(
+  repo: RunsRepo,
+  emit: (value: { count: number; groupWork: boolean }) => void,
+) {
   const changes = new Set([
     "chat.status",
     "chat.done",
@@ -10,16 +13,31 @@ export function createActiveRunStatus(repo: RunsRepo, emit: (count: number) => v
     "routines.changed",
     "approval.requested",
     "approval.resolved",
+    "backgroundCommands.changed",
+    "groups.changed",
+    "power.state",
   ]);
   let disposed = false;
   let scheduled = false;
-  let previous: number | undefined;
-  const refresh = () => {
+  let previous: { count: number; groupWork: boolean } | undefined;
+  let heartbeat: ReturnType<typeof setTimeout> | undefined;
+  const refresh = (renew = false) => {
     if (disposed) return;
     const count = repo.activeCount();
-    if (count === previous) return;
-    previous = count;
-    emit(count);
+    const groupWork = repo.hasLocalGroupWork();
+    if (!groupWork) {
+      clearTimeout(heartbeat);
+      heartbeat = undefined;
+    } else if (!heartbeat) {
+      heartbeat = setTimeout(() => {
+        heartbeat = undefined;
+        refresh(true);
+      }, 30_000);
+      heartbeat.unref();
+    }
+    if (!renew && count === previous?.count && groupWork === previous.groupWork) return;
+    previous = { count, groupWork };
+    emit(previous);
   };
   return {
     refresh,
@@ -30,11 +48,12 @@ export function createActiveRunStatus(repo: RunsRepo, emit: (count: number) => v
       // synchronous work has committed (or rolled back), without polling or reading deltas.
       queueMicrotask(() => {
         scheduled = false;
-        refresh();
+        refresh(method === "power.state");
       });
     },
     dispose() {
       disposed = true;
+      clearTimeout(heartbeat);
     },
   };
 }

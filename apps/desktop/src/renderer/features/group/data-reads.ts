@@ -33,7 +33,12 @@ export async function readGroupTasks(
   const cursors = new Set<string>();
   do {
     const page = await waitRpc(
-      () => peer.call("groups.tasks", { groupId, before, limit: 50 }, { signal }),
+      () =>
+        peer.call(
+          "groups.tasks",
+          { groupId, before, limit: 50, includeBackgroundStatus: true },
+          { signal },
+        ),
       signal,
     );
     signal.throwIfAborted();

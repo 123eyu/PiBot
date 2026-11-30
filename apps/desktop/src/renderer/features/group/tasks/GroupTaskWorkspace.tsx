@@ -10,6 +10,7 @@ import { GroupBudget } from "./GroupBudget.tsx";
 import { GroupPlanHistory } from "./GroupPlanHistory.tsx";
 import { GroupTaskDetails } from "./GroupTaskDetails.tsx";
 import { UnifiedGroupTasks } from "./UnifiedGroupTasks.tsx";
+import type { useGroupExecutionTasks } from "./use-group-execution-tasks.ts";
 import type { useTaskSummary } from "./use-task-summary.ts";
 
 export function GroupTaskWorkspace({
@@ -22,6 +23,7 @@ export function GroupTaskWorkspace({
   openThread,
   refresh,
   taskSummary,
+  execution,
   selectedExecutionTask,
   children,
 }: {
@@ -34,6 +36,7 @@ export function GroupTaskWorkspace({
   openThread(id?: string): void;
   refresh(): Promise<void>;
   taskSummary: ReturnType<typeof useTaskSummary>;
+  execution: ReturnType<typeof useGroupExecutionTasks>;
   selectedExecutionTask?: { botId: string; taskId: string };
   children?: ReactNode;
 }) {
@@ -80,6 +83,7 @@ export function GroupTaskWorkspace({
         peer={peer}
         data={data}
         taskSummary={taskSummary}
+        execution={execution}
         open={(task) => openThread(task.threadConversationId)}
       />
       {data.group && <GroupBudget peer={peer} group={data.group} cycleId={data.cycle?.cycleId} />}

@@ -22,6 +22,7 @@ import { ModelOverrideSchema } from "../providers/providers.ts";
 import { GroupPlanCardSchema } from "./dynamic-plan.ts";
 import { GroupFolderSelectionSchema } from "./files.ts";
 import {
+  DEFAULT_GROUP_AUTO_ROUNDS,
   GroupPatchSchema,
   GroupRunnerFolderSchema,
   GroupSchema,
@@ -51,7 +52,7 @@ export const GroupMethods = {
         .refine((v) => new Set(v).size === v.length),
       coordinatorBotId: IdSchema.optional(),
       announcement: GroupSchema.shape.announcement.optional(),
-      autoRoundLimit: GroupSchema.shape.autoRoundLimit.default(8),
+      autoRoundLimit: GroupSchema.shape.autoRoundLimit.default(DEFAULT_GROUP_AUTO_ROUNDS),
       // Leave omissions intact through the phone gateway. Group creation applies the default.
       externalAgentStepContext: z.boolean().optional(),
       workplace: GroupWorkplaceSchema.optional(),
@@ -112,6 +113,7 @@ export const GroupMethods = {
       status: GroupTaskSchema.shape.status.optional(),
       origin: z.enum(["user", "coordinator"]).optional(),
       section: z.enum(["open", "closed"]).optional(),
+      includeBackgroundStatus: z.literal(true).optional(),
     }),
     result: z.array(GroupTaskSchema).max(200),
   },

@@ -1,5 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
-import { IdSchema, LevelSchema, ThinkingLevelSchema } from "@pibot/protocol";
+import {
+  GroupAutoRoundLimitSchema,
+  IdSchema,
+  LevelSchema,
+  ThinkingLevelSchema,
+} from "@pibot/protocol";
 import { z } from "zod";
 
 const hash = z.string().regex(/^[a-f0-9]{16}$/);
@@ -33,7 +38,7 @@ export const GroupBaselineSchema = z.strictObject({
   language,
   coordinatorBotId: IdSchema.optional(),
   announcement: hash,
-  autoRoundLimit: z.number().int().min(1).max(10),
+  autoRoundLimit: GroupAutoRoundLimitSchema,
   members: z.array(roleId).max(6),
   quickStarts: hash,
 });
