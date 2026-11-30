@@ -1,6 +1,7 @@
 import type { LocalToolCall } from "@pibot/agent";
 import { rememberableSystemService } from "@pibot/execution";
 import {
+  ACP_CREATE_CONFIRM,
   createGrantScope,
   explainPolicyResult,
   OUTSIDE_SANDBOX_REASON,
@@ -110,8 +111,8 @@ export class ApprovalService {
   ) => Promise<{ ok: true; superseded?: true }>;
   deniedOnResume(context: ToolRunContext, call: LocalToolCall): boolean {
     return (
-      new ApprovalPausesRepo(this.deps.db).consume(context.runId, approvalCallHash(call)) ===
-      "denied"
+      new ApprovalPausesRepo(this.deps.db).consume(context.runId, approvalCallHash(call))
+        ?.status === "denied"
     );
   }
   /** Specialized cards must persist their choices after the timeout has established the pause. */
@@ -276,6 +277,7 @@ export class ApprovalService {
       requested(approval: Approval): void;
       resolved(approval: Approval, by: ResolvedBy): void;
       resuming?(choice: unknown): void;
+      resumedApproval?(id: string): void;
     },
     consent?: { available: boolean; allow(approval: Approval): void },
     // The "operate your computer" card carries its own payload and title; the
@@ -313,12 +315,13 @@ export class ApprovalService {
     const resumed =
       !card?.connectorNetworkSite &&
       transaction(deps.db, () => {
-        const status = pauseRepo.consume(context.runId, callHash, factsHash, call.id);
-        if (status === "allowed") {
+        const answer = pauseRepo.consume(context.runId, callHash, factsHash, call.id);
+        if (answer?.status === "allowed") {
           if (lifecycle?.resuming) lifecycle.resuming(pauseRepo.takeChoice(context.runId, call.id));
           onAllowed?.();
+          if (result.reason === ACP_CREATE_CONFIRM) lifecycle?.resumedApproval?.(answer.approvalId);
         }
-        return status;
+        return answer?.status;
       });
     if (resumed) return Promise.resolve(resumed);
     const taskWebScope =
@@ -509,7 +512,10 @@ export class ApprovalService {
     const auditFields = {
       ...auditToolFields(call, deps.redactor, result, deps.capabilityTools),
       botName: auditText(this.bots.get(context.botId)?.name ?? "Bot", deps.redactor),
-      source: context.routineSource ?? context.auditSource ?? ("chat" as const),
+      source:
+        result.reason === ACP_CREATE_CONFIRM
+          ? ("acp" as const)
+          : (context.routineSource ?? context.auditSource ?? ("chat" as const)),
       ...(context.routineRunId ? { routineRunId: context.routineRunId } : {}),
     };
     const input = {
@@ -545,6 +551,7 @@ export class ApprovalService {
         : {}),
       ...(taskWebScope ? { taskWebRead: true as const } : {}),
       ...(editorSessionShape ? { editorSession: true as const } : {}),
+      ...(result.reason === ACP_CREATE_CONFIRM ? { pibotConfirmation: true as const } : {}),
       ...(card?.computer ? { computer: card.computer } : {}),
       ...(card?.login ? { login: card.login } : {}),
       ...(card?.connectorNetworkSite ? { connectorNetworkSite: card.connectorNetworkSite } : {}),
@@ -662,6 +669,11 @@ export class ApprovalService {
       };
       const pause = () => {
         if (finished) return;
+        // An ACP creation belongs to the live editor turn, not a detached continuation.
+        if (approval.pibotConfirmation) {
+          automatic("expired");
+          return;
+        }
         if (!context.pauseForApproval || context.routineRunId) {
           automatic(
             context.routineRunId || result.category === "settings_change"
@@ -1043,6 +1055,10 @@ export class ApprovalService {
     rememberDirectRun = false,
   ): Promise<{ ok: true; superseded?: true }> {
     const waiter = this.waiting.get(id);
+    if (by !== "user" && (waiter?.approval ?? this.repo.get(id))?.pibotConfirmation) {
+      if (by === "yolo") return { ok: true as const };
+      throw new RpcError(-32602, "acp_create_requires_pibot_confirmation");
+    }
     if (
       rememberDirectRun &&
       (!waiter?.approval.directRunRemember ||

@@ -3,9 +3,6 @@ import { useAction, useNavigation, useRpc, useWorkspace } from "@pibot/renderer-
 import { useState } from "react";
 import { useCatalog } from "../profile/catalog.ts";
 
-/** Groups take 2–6 Bots; the brain rechecks the limit, the dialog keeps the picker honest. */
-export const MAX_GROUP_MEMBERS = 6;
-
 /** "New group chat": pick members, name the group, choose who coordinates. */
 export function useNewGroup() {
   const { peer } = useRpc();
@@ -40,13 +37,11 @@ export function useNewGroup() {
     setPickedBots((previous) =>
       previous.some((member) => member.id === bot.id)
         ? previous.filter((member) => member.id !== bot.id)
-        : previous.length < MAX_GROUP_MEMBERS
-          ? [...previous, bot]
-          : previous,
+        : [...previous, bot],
     );
   };
   const createGroup = () => {
-    if (!peer || picked.length < 2 || picked.length > MAX_GROUP_MEMBERS || uncertain) return;
+    if (!peer || picked.length < 2 || uncertain) return;
     if (selectedBots.length !== picked.length || !coordinatorId) return;
     void task
       .run(() =>

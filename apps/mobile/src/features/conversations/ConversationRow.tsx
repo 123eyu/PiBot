@@ -20,7 +20,9 @@ export function ConversationAvatar({
 }) {
   const t = useText();
   const look = row.looks[0];
-  if (row.kind === "group") return <GroupAvatar members={row.looks} size={size} />;
+  if (row.kind === "group") {
+    return <GroupAvatar members={row.looks} memberCount={row.memberIds?.length} size={size} />;
+  }
   return look ? (
     <View>
       <BotAvatar bot={look} size={size} state={state} />

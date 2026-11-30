@@ -6,6 +6,7 @@ import type { EvaluationInput, PolicyResult } from "./types.ts";
 
 /** A destructive repair: its card shows whatever Pi's level or the conversation's YOLO say. */
 export const PI_REPAIR_CONFIRM = "pi_repair_confirm";
+export const ACP_CREATE_CONFIRM = "acp_create_confirm";
 
 /**
  * The default Pi manages Bots and groups and hands work to them (owner decision 2026-11-24), and
@@ -39,14 +40,18 @@ export function piManagerPolicy(input: EvaluationInput, trace: PolicyTrace): Pol
       request.category === "pi_repair" ||
       request.category === "settings_change") &&
     request.mainDirect === true;
+  const acpCreate =
+    request.category === "bot_management" &&
+    request.operation === "change" &&
+    request.acpCreate === true;
   if (
     request.category === "settings_change" &&
     request.operation === "security" &&
     request.unattended
   )
     return deny(result, "settings_security_unattended", trace, "boundary");
-  trace.step("boundary", "pi_manager_main_direct", mainDirect ? "info" : "deny");
-  if (!mainDirect) return deny(result, "pi_manager_main_only", trace, "boundary");
+  if (!acpCreate) trace.step("boundary", "pi_manager_main_direct", mainDirect ? "info" : "deny");
+  if (!mainDirect && !acpCreate) return deny(result, "pi_manager_main_only", trace, "boundary");
   if (request.category === "bot_management" && request.operation === "list") {
     result.decision = "allow";
     result.reason = "pi_manager_list";
@@ -75,6 +80,11 @@ export function piManagerPolicy(input: EvaluationInput, trace: PolicyTrace): Pol
   });
   // "Never" refuses every settings change; only "always" is ignored for the security tier.
   if (level === "never") return deny(result, "permission_never", trace, "level");
+  if (acpCreate) {
+    result.canRemember = false;
+    result.reason = ACP_CREATE_CONFIRM;
+    return trace.result(result, "boundary");
+  }
   if (request.category === "settings_change" && request.operation === "security") {
     result.canRemember = false;
     result.reason = SETTINGS_SECURITY_CONFIRM;

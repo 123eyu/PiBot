@@ -215,10 +215,18 @@ export function BotAvatar({
  * Desktop GroupAvatar: members at 59% in the corners (two on the diagonal, three as two up and
  * one centred); more than four show three and a "+N" disc. No tile behind them.
  */
-export function GroupAvatar({ members, size = 44 }: { members: AvatarLook[]; size?: number }) {
+export function GroupAvatar({
+  members,
+  memberCount = members.length,
+  size = 44,
+}: {
+  members: AvatarLook[];
+  memberCount?: number;
+  size?: number;
+}) {
   const colors = useColors();
-  const count = Math.min(members.length, 4);
-  const shown = members.slice(0, members.length > 4 ? 3 : 4);
+  const count = Math.min(memberCount, 4);
+  const shown = members.slice(0, memberCount > 4 ? 3 : 4);
   const cell = count === 1 ? size : Math.round(size * 0.59);
   const corner = (slot: number) => {
     if (slot === 0) return { top: 0, left: 0 };
@@ -240,7 +248,7 @@ export function GroupAvatar({ members, size = 44 }: { members: AvatarLook[]; siz
             <BotAvatar bot={member} size={cell} />
           </View>
         ))}
-      {members.length > 4 && (
+      {memberCount > 4 && (
         <View
           style={{
             position: "absolute",
@@ -262,7 +270,7 @@ export function GroupAvatar({ members, size = 44 }: { members: AvatarLook[]; siz
               color: colors.text2,
             }}
           >
-            +{members.length - shown.length}
+            +{memberCount - shown.length}
           </Text>
         </View>
       )}

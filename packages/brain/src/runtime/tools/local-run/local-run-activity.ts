@@ -7,6 +7,7 @@ import {
 import type { ToolStatus } from "@pibot/protocol-base";
 import { transaction } from "@pibot/storage";
 import { auditToolFields } from "../../../core/audit-fields.ts";
+import { mainAcpCreationRun } from "../../../core/main-direct.ts";
 import { codeAnalysisOf } from "../../review/code-analysis.ts";
 import { observeDelivery } from "../../review/delivery-observer.ts";
 import { observeWorkQuality } from "../../review/work-quality-run.ts";
@@ -296,6 +297,12 @@ export function activityStep(this: LocalRunOperations, event: LocalToolActivity)
       ...(details?.exitCode != null ? { exitCode: details.exitCode } : {}),
       durationMs: measured.durationMs,
       ...(executionCheck ? { denialReason: executionCheck } : {}),
+      // ACP creation needs the persisted name and ID, not just the activity status.
+      ...(status === "done" &&
+      state.result?.text &&
+      mainAcpCreationRun(this.local, this.context, state.call.tool, state.call.input)
+        ? { output: this.local.deps.redactor.redact(state.result.text) }
+        : {}),
     });
   }
 }

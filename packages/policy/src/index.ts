@@ -118,6 +118,7 @@ export {
   OUTSIDE_WRITE_REASON,
   PROTECTED_PATH_REASON,
 } from "./core/outside-write.ts";
+export { ACP_CREATE_CONFIRM } from "./core/pi-manager.ts";
 export { pinnedScriptFile, scriptPinnedScope } from "./core/script-consent.ts";
 export type * from "./core/types.ts";
 export { applyWindowsCommandConsent, applyYolo, YOLO_REASON } from "./core/yolo.ts";

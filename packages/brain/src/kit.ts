@@ -70,7 +70,7 @@ export { endpoint } from "./core/endpoint.ts";
 export { activeGroup, requireGroupMember, visibleGroupMessage } from "./core/group-access.ts";
 export type { HostCall } from "./core/host-call.ts";
 export type { CollaborationPort, PreparedTool, ToolRunContext } from "./core/local-types.ts";
-export { mainDirectRun, mainDirectTopic } from "./core/main-direct.ts";
+export { mainAcpCreationRun, mainDirectRun, mainDirectTopic } from "./core/main-direct.ts";
 export type {
   ExecutionCleanupPort,
   ExecutionPort,

@@ -1,5 +1,6 @@
 // The default Pi checks for and repairs stuck Bots and groups: permission row, list card, cards.
 export const piHealthZh = {
+  "policy.reason.acp_create_confirm": "ACP 发起的新建申请每次都要在 Pi Bot 内确认",
   "permissions.category.pi_repair": "检查和修复卡住的状态",
   "permissions.note.pi_repair":
     "查出卡住的审批、运行、话题、计划、任务、连接和后台命令，按你的确认修好；停止还在跑的运行、结束计划、关闭任务每次都会问",
@@ -68,6 +69,7 @@ export const piHealthZh = {
 } as const;
 
 export const piHealthEn = {
+  "policy.reason.acp_create_confirm": "Every creation request from ACP must be confirmed in Pi Bot",
   "permissions.category.pi_repair": "Check and repair stuck state",
   "permissions.note.pi_repair":
     "Find stuck approvals, runs, topics, plans, tasks, connections and background commands and fix them once you confirm; stopping a live run, ending a plan and closing a task always ask",

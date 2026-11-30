@@ -59,6 +59,12 @@ export function planSupplement(
       budgetRootRunId: card.budgetRootRunId,
       note: `计划尚未登记执行。按失败原因核对输入后，可重新提交 group_plan，保持原预算；不要另行分派 / The plan has not been admitted. Check the failure and resubmit group_plan under the original budget; do not assign independently.\n${JSON.stringify(card.startFailure)}`,
     };
+  if (card?.status === "modify")
+    return {
+      cycleId: cycle.cycleId,
+      budgetRootRunId: card.budgetRootRunId,
+      note: "用户选择了修改。根据本条建议提交修订方案并等待新卡，不要启动原卡或另行派工。 / The user chose Modify. Submit a revised plan based on this feedback and wait for the new card; do not start the old card or dispatch separately.",
+    };
   if (!card || !HELD.has(card.status)) return undefined;
   return {
     cycleId: cycle.cycleId,

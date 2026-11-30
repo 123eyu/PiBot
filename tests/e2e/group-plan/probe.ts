@@ -139,6 +139,118 @@ async function approve(f: Fixture) {
     await f.client.call("approvals.resolve", { id: card.id, decision: "allow", remember: false });
 }
 
+async function revisionConcurrentStart(
+  f: Fixture,
+  groupId: string,
+  feedback: string,
+  initialRunId: string,
+) {
+  async function cards() {
+    const messages = await f.client.call("chat.history", { groupId, limit: 100 });
+    return messages.flatMap((message) => {
+      const card = (message.usage as { groupPlan?: GroupPlanCard } | null)?.groupPlan;
+      return card ? [{ messageId: message.id, card }] : [];
+    });
+  }
+  const first = await until("original pending card", cards, (items) =>
+    items.some((item) => item.card.status === "pending"),
+  );
+  assert.equal(first.length, 1);
+  const [original] = first;
+  assert(original);
+  await groupSettled(f, groupId);
+  const resolve = (messageId: string, decision: "start" | "modify") =>
+    f.client.call("groups.plan.resolve", { groupId, messageId, decision });
+  assert.equal((await resolve(original.messageId, "modify")).status, "modify");
+  await assert.rejects(() => resolve(original.messageId, "start"), /group_plan_stale/);
+  const feedbackReply = await f.client.call("chat.send", {
+    groupId,
+    text: feedback,
+    mentions: [f.main.id],
+  });
+  await until("revised pending card", cards, (items) =>
+    items.some((item) => item.messageId !== original.messageId && item.card.status === "pending"),
+  );
+  await groupSettled(f, groupId);
+  const revisions = await cards();
+  assert.equal(revisions.length, 2, "exactly one new card for the submitted feedback");
+  const revised = revisions.find((item) => item.messageId !== original.messageId);
+  assert(revised);
+  assert.equal(revised.card.plan.name, "修改后的调研报告");
+  assert.equal(revised.card.cycleId, original.card.cycleId);
+  assert.equal(revised.card.status, "pending");
+  await assert.rejects(() => resolve(original.messageId, "start"), /group_plan_stale/);
+  // Main-chat sends also create task rows. Exclude only the tasks bound to these two
+  // coordinator replies, so an unexpected dispatch still shows up before or after Start.
+  const dispatches = () =>
+    dbRead(f, (db) =>
+      db
+        .prepare(`SELECT t.id, COUNT(r.id) AS run_count,
+          COUNT(CASE WHEN r.kind='group_task' AND r.after_run_id IS NULL THEN 1 END) AS initial_runs,
+          MAX(r.id) AS run_id FROM group_tasks t
+          LEFT JOIN runs r ON r.task_id=t.id
+          WHERE t.group_id=? AND NOT EXISTS (
+            SELECT 1 FROM runs reply WHERE reply.task_id=t.id AND reply.id IN (?,?)
+          ) GROUP BY t.id`)
+        .all(groupId, initialRunId, feedbackReply.runId),
+    );
+  const storedStatuses = () =>
+    dbRead(f, (db) =>
+      db
+        .prepare(`SELECT json_extract(usage,'$.groupPlan.status') AS status
+          FROM messages WHERE id IN (?,?) ORDER BY rowid`)
+        .all(original.messageId, revised.messageId)
+        .map((row) => row.status),
+    );
+  const beforeStart = {
+    cardStatuses: storedStatuses(),
+    admissions: records(f).length,
+    steps: stepRows(f).length,
+    tasks: dispatches().length,
+  };
+  assert.deepEqual(beforeStart, {
+    cardStatuses: ["modify", "pending"],
+    admissions: 0,
+    steps: 0,
+    tasks: 0,
+  });
+  // Start both requests before waiting for either response: this is not a sequential retry.
+  const results = await Promise.all([
+    resolve(revised.messageId, "start"),
+    resolve(revised.messageId, "start"),
+  ]);
+  for (const card of results) {
+    assert.equal(card.id, revised.card.id);
+    assert.equal(card.status, "started");
+  }
+  const rows = await until("one-step revised plan completes", async () => {
+    await approve(f);
+    return records(f);
+  }, (items) => items.some((item) => item.status === "passed"));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.id, revised.card.id);
+  const tasks = dispatches();
+  const steps = stepRows(f);
+  assert.equal(steps.length, 1);
+  assert.equal(tasks.length, 1);
+  assert.equal(tasks[0]?.id, steps[0]?.task_id);
+  assert.equal(tasks[0]?.run_count, 1);
+  assert.equal(tasks[0]?.initial_runs, 1);
+  assert.equal(tasks[0]?.run_id, steps[0]?.execution_run_id);
+  const cardStatuses = storedStatuses();
+  assert.deepEqual(cardStatuses, ["modify", "started"]);
+  return {
+    beforeStart,
+    cardStatuses,
+    oldStartRejected: true,
+    feedbackPreserved: true,
+    responses: results.map((card) => card.status),
+    admissions: rows.length,
+    tasks: tasks.length,
+    initialRuns: tasks[0]?.initial_runs,
+  };
+}
+
 /** The card's 「停止计划」 mid-step: running step aborted, passed outputs kept, nothing queued. */
 async function userStop(f: Fixture, groupId: string) {
   const rows = await until(
@@ -460,6 +572,7 @@ async function scenario(root: string, kind: Kind) {
   let lastFolder: string | undefined;
   let lastContract: string | undefined;
   const verificationOutputs = new Set<string>();
+  const revisionFeedback = "请把计划改名为修改后的调研报告，再提交给我确认。";
   // parallel-writers: the topic's Git repository, the fixture once built, and what was observed.
   let repo: string | undefined;
   let current: Fixture | undefined;
@@ -538,6 +651,10 @@ async function scenario(root: string, kind: Kind) {
                 ),
               };
             call.arguments.plan = structuredClone(plan);
+            if (kind === "revision-concurrent-start" && proposals > 1) {
+              assert(text.includes(revisionFeedback), "the coordinator received the user's feedback");
+              call.arguments.plan = { ...plan, name: "修改后的调研报告" };
+            }
             // A real coordinator copies the executed plan it is shown, including reassignments.
             if (kind === "reassign-replan" && proposals > 1 && facts >= 0) {
               const executed = JSON.parse(
@@ -669,6 +786,10 @@ async function scenario(root: string, kind: Kind) {
     )
       plan.steps = [step("data", f.researcher.id), step("report", f.writer.id, ["data"])];
     if (kind === "execution-child") plan.steps = [step("data", f.researcher.id)];
+    if (kind === "revision-concurrent-start") {
+      plan.requiresConfirmation = true;
+      plan.steps = [step("data", f.researcher.id)];
+    }
     if (kind === "replan-limit")
       // Isolate the two-disposition cap before the separate shared repair/replan budget stops it.
       plan.steps = plan.steps.map((item) =>
@@ -689,10 +810,13 @@ async function scenario(root: string, kind: Kind) {
         limits: { ...settings.limits, modelRequests: 4 },
       });
     }
-    await f.client.call("chat.send", {
+    const initialReply = await f.client.call("chat.send", {
       groupId: group.id,
       text: "按研究小组方法完成调研报告，先提交动态计划。",
     });
+    if (kind === "revision-concurrent-start") {
+      return await revisionConcurrentStart(f, group.id, revisionFeedback, initialReply.runId);
+    }
     if (kind === "confirmation") {
       const card = await until(
         "complex confirmation",

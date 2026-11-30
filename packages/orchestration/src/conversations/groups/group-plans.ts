@@ -223,12 +223,12 @@ export class GroupDynamicPlans {
     signal.throwIfAborted();
     const existing = this.repo.forCycle(group.conversationId, cycleId);
     const replacing = this.service.workflows.repo.replanning(context.runId);
-    const failed = existing?.card.status === "modify" && !!existing.card.startFailure;
+    const needsRevision = existing?.card.status === "modify";
     if (existing?.card.status === "starting") {
       const recovered = await this.start(existing.message.id, signal);
       return { text: JSON.stringify({ status: recovered.status, planId: recovered.id }) };
     }
-    if (existing && !failed && (!replacing || existing.card.originRunId === context.runId)) {
+    if (existing && !needsRevision && (!replacing || existing.card.originRunId === context.runId)) {
       if (existing.card.originRunId !== context.runId) return this.unchanged(run, existing.card);
       return {
         text: JSON.stringify({
@@ -354,7 +354,10 @@ export class GroupDynamicPlans {
     const corrections = [...retained.notes, ...raw.corrections].map((note) =>
       this.service.deps.redactor.redact(note),
     );
-    if (planConfirmationRequired(this.service, context.runId, context.currentReplyText?.()))
+    if (
+      needsRevision ||
+      planConfirmationRequired(this.service, context.runId, context.currentReplyText?.())
+    )
       checked.plan.requiresConfirmation = true;
     const filenames = planFilenameIssues(
       checked.plan,
@@ -362,7 +365,7 @@ export class GroupDynamicPlans {
     );
     if (filenames.length) return reject(filenames);
     const root = this.service.deps.local.budgets.root(context);
-    if (failed && existing.card.budgetRootRunId !== root)
+    if (needsRevision && existing.card.budgetRootRunId !== root)
       throw new RpcError(-32602, "group_plan_stale");
     const budgetUsd = this.budget(group.id, root);
     const parsedCard = GroupPlanCardSchema.safeParse({
@@ -412,7 +415,10 @@ export class GroupDynamicPlans {
       signal.throwIfAborted();
       this.service.planAttempts.guard(context, "group_plan");
       const latest = this.repo.forCycle(group.conversationId, cycleId);
-      if (latest?.message.id !== existing?.message.id)
+      if (
+        latest?.message.id !== existing?.message.id ||
+        latest?.card.status !== existing?.card.status
+      )
         throw new RpcError(RpcErrorCodes.busy, "group_plan_busy");
       const saved = this.repo.create(group.conversationId, context.botId, card);
       this.audit(card, actor === "user" ? "proposed_from_template" : "proposed", actor);
@@ -612,7 +618,8 @@ export class GroupDynamicPlans {
       entry.card.groupId !== group.id ||
       entry.message.conversationId !== group.conversationId ||
       entry.message.botId !== group.coordinatorBotId ||
-      entry.card.cycleId !== this.service.cycles.get(group.id).cycleId
+      entry.card.cycleId !== this.service.cycles.get(group.id).cycleId ||
+      this.repo.forCycle(group.conversationId, entry.card.cycleId)?.message.id !== entry.message.id
     )
       throw new RpcError(-32602, "group_plan_stale");
     this.assertCardGate(entry.card);

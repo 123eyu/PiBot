@@ -189,7 +189,7 @@ export function groupPlanInstruction(
     "群里由你统筹时，只要需要别的成员参与，第一步就先提交 group_plan；一个人自己能做完的事（包括自己连着做几步）可以直接做，不必建计划，拿不准按需要计划处理。 / When you coordinate a group, submit group_plan first whenever another member is involved; work one person can finish alone, including several steps you do yourself, is done directly without a plan, and when in doubt plan.",
     // Coordinators read the engine's parallelism and still chain steps; a dependency is a
     // real input relation, not a habit of listing the previous step.
-    "步骤之间只写真实的输入关系：下一步用不到上一步的交付物就不要写 dependsOn（除审查 / 测试 / 汇总类步骤），否则它们本来可以同时进行。程序会自动去掉这类不需要的依赖。 / Declare only real input relations: unless the step is a review, test or summary, do not add dependsOn for a step it never reads from — those steps can run in parallel. The program removes such unnecessary dependencies itself.",
+    "每条 dependsOn 都要对应实际输入或同一工作区的写入先后。独立验收只等待自己要验的实现；只有检查整合快照的步骤才等待所有相关实现。 / Each dependsOn edge must supply an input or order overlapping writes. Independent verification waits for its own implementation. Only checks of the integrated snapshot wait for all relevant implementations.",
     GROUP_SHARED_WORK_INSTRUCTION,
     groupWorkflowBriefPrompts.developmentPlanning,
     language === "zh"

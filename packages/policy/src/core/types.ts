@@ -80,7 +80,12 @@ export type PolicyRequest =
    * the kernel, never by the capability or the model: true only in Pi's own direct chat typed by
    * the person on this computer. Absent or false is refused.
    */
-  | { category: "bot_management"; operation: "list" | "change"; mainDirect?: boolean }
+  | {
+      category: "bot_management";
+      operation: "list" | "change";
+      mainDirect?: boolean;
+      acpCreate?: boolean;
+    }
   /** The default Pi sends a message or task to another Bot or a group (`mainDirect` as above). */
   | { category: "work_dispatch"; mainDirect?: boolean }
   /**

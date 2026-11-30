@@ -2,7 +2,12 @@
 // services the person's own buttons use. Policy already decided the call (and showed the card);
 // here every request is checked again against what Pi may never do.
 import type { LocalToolResult } from "@pibot/agent";
-import { type CapabilityContext, fallbackPersona, type ToolRunContext } from "@pibot/brain/kit";
+import {
+  type CapabilityContext,
+  fallbackPersona,
+  mainAcpCreationRun,
+  type ToolRunContext,
+} from "@pibot/brain/kit";
 import type { Bot } from "@pibot/protocol";
 import { SettingsRepo } from "@pibot/storage";
 import { piManagerTools } from "@pibot/teams-contract";
@@ -84,6 +89,14 @@ function appendManaged(
       // The person approved it (card or Pi's own "always"); Pi carried it out.
       actor: "automatic",
       reasonCode: code,
+      ...(mainAcpCreationRun(
+        ctx.local,
+        context,
+        code === "bot_created" ? "bot_manage" : code === "group_created" ? "group_manage" : "",
+        { action: "create" },
+      )
+        ? { source: "acp" }
+        : {}),
       target: ctx.redactor.redact(target).slice(0, 200),
       ...(extra.fields?.length ? { fields: extra.fields } : {}),
       ...(extra.groupId ? { groupId: extra.groupId } : {}),
@@ -215,15 +228,19 @@ export async function botManage(
           say(language, `${existing.name} 已存在`, `${existing.name} already exists`),
         );
       let bot: Bot;
+      signal?.throwIfAborted();
       try {
-        bot = await ctx.bots.create({
-          name: a.name,
-          description: a.role,
-          category: "chat",
-          ...(a.persona ? { systemPrompt: a.persona } : {}),
-          ...(model ? { model } : {}),
-          ...(a.color ? { avatarColor: a.color } : {}),
-        });
+        bot = await ctx.bots.create(
+          {
+            name: a.name,
+            description: a.role,
+            category: "chat",
+            ...(a.persona ? { systemPrompt: a.persona } : {}),
+            ...(model ? { model } : {}),
+            ...(a.color ? { avatarColor: a.color } : {}),
+          },
+          signal,
+        );
       } catch (error) {
         // Honest outcome: a failure after the Bot was committed (a notice, a follow-up write)
         // still means the Bot exists, and Pi must say so.
@@ -364,7 +381,11 @@ export async function groupManage(
         );
       if (!a.name || members.length < 2)
         return refusal(
-          say(language, "建群需要 name 和 2–6 个成员", "create needs a name and 2–6 members"),
+          say(
+            language,
+            "建群需要群名和至少两个成员",
+            "Create needs a name and at least two members",
+          ),
         );
       if (coordinatorNotMember)
         return refusal(
@@ -388,6 +409,7 @@ export async function groupManage(
           say(language, `${existing.name} 已存在`, `${existing.name} already exists`),
         );
       let group: { id: string; name: string };
+      context.signal.throwIfAborted();
       try {
         group = ctx.groups.create({
           name: a.name,

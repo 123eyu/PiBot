@@ -245,9 +245,9 @@ export class GroupsRepo {
       const g = this.required(groupId);
       this.activeBot(botId);
       if (g.members.some((m) => m.botId === botId)) return g;
-      if (g.members.length >= 6) throw new TypeError("Group is full");
       const used = new Set(g.members.map((m) => m.position));
-      const position = [0, 1, 2, 3, 4, 5].find((n) => !used.has(n)) as number;
+      let position = 0;
+      while (used.has(position)) position++;
       this.db
         .prepare(
           "INSERT INTO group_members(group_id,bot_id,position,joined_at) VALUES (?,?,?,?) ON CONFLICT(group_id,bot_id) DO UPDATE SET position=excluded.position,joined_at=excluded.joined_at,left_at=NULL",

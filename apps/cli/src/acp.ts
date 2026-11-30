@@ -30,6 +30,7 @@ export async function runAcp(options: AcpOptions): Promise<number> {
       process.stderr.write(`${JSON.stringify({ level: "warn", module: "acp", ...warning })}\n`),
   });
   const owner = createHeadless(options.dataDir, {
+    requestSource: "acp",
     pickFolder: picker.host,
     executionTarget: execution.target,
     executionLocation: execution.location,

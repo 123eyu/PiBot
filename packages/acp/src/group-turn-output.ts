@@ -1,4 +1,4 @@
-import { bridgeApproval } from "./approval.ts";
+import { bridgeApproval, pibotConfirmationUpdate } from "./approval.ts";
 import { createApprovalRequests } from "./approval-requests.ts";
 import type { PromptTurnContext, PromptTurnResult } from "./prompt-turn.ts";
 import { waitForResponse } from "./request-wait.ts";
@@ -68,6 +68,15 @@ export function groupTurnOutput(
         signal,
       );
     } else if (event.method === "approval.requested") {
+      const toolCallId = `${event.payload.runId}:${event.payload.toolCallId}`;
+      if (event.payload.pibotConfirmation) {
+        await context.notify(
+          context.state.id,
+          pibotConfirmationUpdate(toolCallId, context.locale()),
+          signal,
+        );
+        return;
+      }
       await bridgeApproval(
         {
           clientPort: context.clientPort(),
@@ -77,7 +86,7 @@ export function groupTurnOutput(
           locale: context.locale(),
           turnSignal: signal,
         },
-        { ...event.payload, toolCallId: `${event.payload.runId}:${event.payload.toolCallId}` },
+        { ...event.payload, toolCallId },
       );
     } else if (event.method === "chat.done" && !ended.has(payload.runId)) {
       ended.add(payload.runId);

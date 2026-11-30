@@ -306,15 +306,7 @@ export async function dispatchWork(
       ),
     );
   if (args.folder !== undefined && !folder)
-    ctx.logger.info(
-      JSON.stringify({
-        module: "pi_manager",
-        event: "dispatch_folder_ignored",
-        reason: "not_person_supplied",
-        botId: context.botId,
-        runId: context.runId,
-      }),
-    );
+    return managerFailure(ctx, language, new Error("dispatch_folder_invalid"), "dispatch_folder");
   const models = approved?.models;
   if (args.modelRequested) {
     const problem = dispatchModelError(models, language);

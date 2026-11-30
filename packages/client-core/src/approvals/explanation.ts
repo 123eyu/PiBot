@@ -40,6 +40,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   category_unavailable: "policy.reason.category_unavailable",
   pi_manager_main_only: "policy.reason.pi_manager_main_only",
   pi_repair_confirm: "policy.reason.pi_repair_confirm",
+  acp_create_confirm: "policy.reason.acp_create_confirm",
   settings_security_confirm: "policy.reason.settings_security_confirm",
   settings_security_unattended: "policy.reason.settings_security_unattended",
   connector_metadata: "policy.reason.connector_metadata",

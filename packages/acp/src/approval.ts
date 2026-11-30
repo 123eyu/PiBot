@@ -3,7 +3,7 @@
  * editor's answer (only the options this card offered) becomes the approval decision. Kept apart
  * from the turn bookkeeping because it is the one place a person's choice enters the run.
  */
-import { methods } from "@agentclientprotocol/sdk";
+import { methods, type SessionUpdate } from "@agentclientprotocol/sdk";
 import type { createApprovalRequests } from "./approval-requests.ts";
 import { approvalText } from "./messages.ts";
 import { permissionOutcome } from "./schemas.ts";
@@ -18,7 +18,17 @@ export interface ApprovalBridge {
   turnSignal: AbortSignal;
 }
 
+export function pibotConfirmationUpdate(toolCallId: string, locale: "zh" | "en"): SessionUpdate {
+  return {
+    sessionUpdate: "tool_call_update",
+    toolCallId,
+    status: "in_progress",
+    title: locale === "zh" ? "等待在 Pi Bot 内确认" : "Waiting for confirmation in Pi Bot",
+  };
+}
+
 export async function bridgeApproval(bridge: ApprovalBridge, approval: AcpApproval) {
+  if (approval.pibotConfirmation) return;
   if (!bridge.clientPort) throw new Error("ACP client is not initialized");
   const client = bridge.clientPort;
   const { permissions, locale, turnSignal } = bridge;

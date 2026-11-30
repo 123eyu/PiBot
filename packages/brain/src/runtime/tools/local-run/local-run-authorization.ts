@@ -1,6 +1,7 @@
 import type { LocalToolCall } from "@pibot/agent";
 import { ExecError, type ExecutionTarget } from "@pibot/execution";
 import {
+  ACP_CREATE_CONFIRM,
   applyEditorTerminal,
   applyWindowsCommandConsent,
   applyYolo,
@@ -23,12 +24,14 @@ import {
 import { BrowserNetworkConsentText, RpcError } from "@pibot/protocol-base";
 import { BotsRepo, ChatNoticesRepo, SettingsRepo } from "@pibot/storage";
 import { BROWSER_RESOURCE_BUSY, loginChoiceText } from "@pibot/tools/browser";
+import { approvalCallHash } from "../../../core/approval-pause.ts";
 import type { ConnectorCardDisplay } from "../../../core/approvals.ts";
 import { collaborationRefusal } from "../../../core/assignment-refusal.ts";
 import { auditProviderName, auditText, auditToolFields } from "../../../core/audit-fields.ts";
 import { allowFolderForRun, auditAutoAllow, isAutoAllowed } from "../../../core/auto-allow.ts";
 import { GroupToolError } from "../../../core/collaboration-tool-error.ts";
 import type { PreparedTool } from "../../../core/local-types.ts";
+import { mainAcpCreationRun } from "../../../core/main-direct.ts";
 import { allowedByYolo, runYolo } from "../../../core/yolo.ts";
 import {
   acceptSearch,
@@ -126,11 +129,14 @@ export async function authorizeStep(
     };
     return { allow: false, reason };
   };
-  if (this.local.approvals.deniedOnResume(this.context, call))
+  if (this.local.approvals.deniedOnResume(this.context, call)) {
+    if (mainAcpCreationRun(this.local, this.context, call.tool, call.input))
+      this.requestedAcpCreations.add(approvalCallHash(call));
     return refuse(
       "approval_user_denied",
       "用户拒绝了暂停的这一步，请换办法 / The user denied this paused operation; use another approach",
     );
+  }
   let failedRecheck: { check: string; text: string } | undefined;
   const recheckRefusal = (result: PolicyResult, error: ExecError): PolicyResult => {
     const check = error.check;
@@ -588,6 +594,17 @@ export async function authorizeStep(
       this.local.deps.platform === "win32" && original.boundary?.location?.target === "local"
         ? await approvalPathFacts(original, signal)
         : undefined;
+    if (original.result.reason === ACP_CREATE_CONFIRM) {
+      const key = approvalCallHash(call);
+      if (this.requestedAcpCreations.has(key))
+        return refuse(
+          "acp_creation_already_requested",
+          "本轮已提交相同的新建请求，不会重复请求审批 / This creation was already requested in this turn; no duplicate approval will be requested",
+        );
+      // Reserve before waiting so concurrent calls cannot show a second card. A new user turn
+      // has a new LocalRun and still requires explicit approval.
+      this.requestedAcpCreations.add(key);
+    }
     const status = await this.local.approvals.request(
       // Settings recheck the live diff; an interrupted card must be proposed again.
       approvalContext(
@@ -659,6 +676,10 @@ export async function authorizeStep(
           : undefined,
       {
         ...lifecycle,
+        resumedApproval: (id) => {
+          // The existing must-ask checks below still re-prepare before confirming this call.
+          approvalId = id;
+        },
         requested: (approval) => {
           lifecycle?.requested(approval);
           linkSandboxApproval(this.local, this.context, original, approval);

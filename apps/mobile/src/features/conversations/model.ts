@@ -24,7 +24,7 @@ export const ConversationSchema = z.object({
   name: z.string().max(200),
   looks: z.array(LookSchema).max(6),
   /** Group: member Bot IDs in group order, for the composer's @ list. */
-  memberIds: z.array(z.uuid()).max(6).optional(),
+  memberIds: z.array(z.uuid()).optional(),
   /** Group: the current topic's conversation; a DM topic comes from topics.list. */
   topicId: z.uuid().optional(),
   modelId: z.string().max(200).nullable().optional(),
@@ -74,20 +74,21 @@ export function botRow(bot: Bot): Conversation {
   };
 }
 export function groupRow(group: Group, bots: Map<string, Bot>): Conversation {
-  const members = [...group.members]
-    .sort((a, b) => a.position - b.position)
-    .flatMap((member) => {
-      const bot = bots.get(member.botId);
-      return bot ? [bot] : [];
-    });
-  const looks = members.map(botLook);
+  const memberIds = [...group.members].sort((a, b) => a.position - b.position).map((m) => m.botId);
+  // The Bot directory is paginated. Keep the roster even when not all avatar records are loaded.
+  const looks: AvatarLook[] = [];
+  for (const id of memberIds) {
+    const bot = bots.get(id);
+    if (bot) looks.push(botLook(bot));
+    if (looks.length === 4) break;
+  }
   return {
     key: conversationKey("group", group.id),
     kind: "group",
     id: group.id,
     name: group.name,
     looks,
-    memberIds: members.map((bot) => bot.id),
+    memberIds,
     topicId: group.conversationId,
     updatedAt: group.updatedAt,
   };

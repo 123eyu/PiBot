@@ -113,7 +113,7 @@ export async function registerCapabilities(ctx: StartupContext) {
       bots: {
         introduce: (botId) => ctx.botBusiness.introduce(botId),
         update: (params) => ctx.botBusiness.update(params),
-        create: (params) => ctx.botBusiness.create(params),
+        create: (params, signal) => ctx.botBusiness.create(params, signal),
         archive: (botId) => ctx.botBusiness.archive(botId),
         restore: (botId) => ctx.botBusiness.restore(botId),
         newTopic: (botId) => ctx.botBusiness.newTopic(botId),

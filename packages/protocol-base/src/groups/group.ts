@@ -35,7 +35,7 @@ export const GroupWorkplaceSchema = z.discriminatedUnion("kind", [
 ]);
 export const GroupMemberSchema = z.strictObject({
   botId: IdSchema,
-  position: z.number().int().min(0).max(5),
+  position: z.number().int().min(0),
   joinedAt: time,
 });
 export const GroupFolderSchema = z.strictObject({
@@ -81,7 +81,7 @@ export const GroupSchema = z.strictObject({
   primaryFolderId: IdSchema.nullable().optional(),
   workspaceRevision: z.number().int().nonnegative().safe().optional(),
   memberWorkspaces: z.array(GroupMemberWorkspaceSchema).max(50).optional(),
-  members: z.array(GroupMemberSchema).min(2).max(6),
+  members: z.array(GroupMemberSchema).min(2),
   conversationId: IdSchema,
   topicModelOverride: ModelOverrideSchema.optional(),
   topicTitle: z.string().optional(),

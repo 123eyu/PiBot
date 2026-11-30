@@ -40,6 +40,21 @@ export function dispatchPolicy(
     args.data.folder === undefined
       ? undefined
       : personSuppliedFolder(ctx, context, args.data.folder);
+  if (args.data.folder !== undefined && !folderInput)
+    return {
+      requests: [],
+      async inspect() {
+        return {
+          refusal: "dispatch_folder_invalid",
+          refusalText: managerFailure(
+            ctx,
+            context.language,
+            new Error("dispatch_folder_invalid"),
+            "dispatch_folder",
+          ).text,
+        };
+      },
+    };
   const choices = dispatchModelChoices(ctx, args.data);
   if (!folderInput && !choices.choices.length && !choices.error) return { requests: [] };
   return {

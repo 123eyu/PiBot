@@ -101,8 +101,8 @@ const REASONS: { match: RegExp; code: string; zh: string; en: string }[] = [
   {
     match: /Unknown group|Invalid group operation/i,
     code: "group_invalid",
-    zh: "群组不存在，或这个改动不被允许（成员 2–6 个，名字不能重复）",
-    en: "The group does not exist or the change is not allowed (2–6 members, unique name)",
+    zh: "群组不存在，或这个改动不被允许（至少两个成员，名字不能重复）",
+    en: "The group does not exist or the change is not allowed (at least two members, unique name)",
   },
   {
     match: /Brain stopping|closed/i,

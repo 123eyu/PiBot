@@ -176,7 +176,7 @@ export class ApprovalPausesRepo {
     callHash: string,
     factsHash?: string,
     callId?: string,
-  ): "allowed" | "denied" | undefined {
+  ): { approvalId: string; status: "allowed" | "denied" } | undefined {
     const row = this.db
       .prepare(`SELECT p.approval_id AS id,a.status FROM chat_approval_pauses p
       JOIN approvals a ON a.id=p.approval_id WHERE p.resumed_run_id=? AND p.consumed=0
@@ -184,11 +184,12 @@ export class ApprovalPausesRepo {
       AND (a.status='denied' OR p.facts_hash=?) LIMIT 1`)
       .get(runId, callHash, factsHash ?? "");
     if (!row) return;
-    this.db
+    const approvalId = String(row.id);
+    const changed = this.db
       .prepare(
         "UPDATE chat_approval_pauses SET consumed=1,resumed_call_id=? WHERE approval_id=? AND consumed=0",
       )
-      .run(callId ?? null, String(row.id));
-    return row.status === "allowed" ? "allowed" : "denied";
+      .run(callId ?? null, approvalId).changes;
+    if (changed) return { approvalId, status: row.status === "allowed" ? "allowed" : "denied" };
   }
 }

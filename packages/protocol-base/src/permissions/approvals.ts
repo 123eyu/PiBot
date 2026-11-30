@@ -81,6 +81,8 @@ export const ApprovalSchema = z
     taskWebRead: z.literal(true).optional(),
     /** ACP editor terminal: the card may be answered "allow for this session" (never a grant). */
     editorSession: z.literal(true).optional(),
+    /** The ACP client may show status, but must not offer a permission decision. */
+    pibotConfirmation: z.literal(true).optional(),
     searchDisclosure: z
       .strictObject({
         provider: z.enum(["duckduckgo", "bing", "keyless"]),

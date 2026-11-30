@@ -406,7 +406,7 @@ export const AuditDetailSchema = z.strictObject({
   routineRunId: IdSchema.optional(),
   preauthId: IdSchema.optional(),
   // "external_agent" marks what an external agent did through Pi Bot.
-  source: z.enum(["chat", "routine", "trial", "external_agent"]).optional(),
+  source: z.enum(["chat", "routine", "trial", "external_agent", "acp"]).optional(),
   answeredVia: z.literal("acp").optional(),
   acpClient: z.strictObject({ name: z.string().max(120), version: z.string().max(100) }).optional(),
   acpFolders: z.array(z.string().max(32768)).max(21).optional(),

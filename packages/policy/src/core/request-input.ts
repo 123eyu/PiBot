@@ -95,6 +95,7 @@ const requestSchema = z.discriminatedUnion("category", [
     category: z.literal("bot_management"),
     operation: z.enum(["list", "change"]),
     mainDirect: z.boolean().optional(),
+    acpCreate: z.boolean().optional(),
   }),
   z.strictObject({
     category: z.literal("work_dispatch"),

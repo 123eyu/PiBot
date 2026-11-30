@@ -135,12 +135,17 @@ export class BotService {
     new SidebarRepo(this.deps.db).open(`dm:${botId}`);
     this.deps.chat.openConversation(topic.id);
   }
-  async create(params: KernelMethodParams["bots.create"]) {
+  async create(params: KernelMethodParams["bots.create"], callerSignal?: AbortSignal) {
     this.shutdown.signal.throwIfAborted();
+    callerSignal?.throwIfAborted();
     checkAvatar(params);
     if (this.creating >= 8) throw new RpcError(-32011, "Bot creation busy");
     this.creating++;
-    const signal = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(25_000)]);
+    const signal = AbortSignal.any([
+      this.shutdown.signal,
+      AbortSignal.timeout(25_000),
+      ...(callerSignal ? [callerSignal] : []),
+    ]);
     const language = this.language();
     let persona: ReturnType<typeof fallbackPersona> | undefined;
     try {
@@ -233,7 +238,7 @@ export class BotService {
           this.deps.logger.warn("Bot persona generation failed; using safe fallback");
         }
       }
-      this.shutdown.signal.throwIfAborted();
+      signal.throwIfAborted();
       const preference =
         params.thinkingLevel ??
         (!params.model && defaults

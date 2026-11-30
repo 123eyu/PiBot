@@ -35,7 +35,7 @@ export const messageActionsZh = {
   "messages.attachments": "包含 {count} 个附件",
   "messages.search": "搜索 Bot 或群聊",
   "messages.loadMore": "加载更多会话",
-  "messages.groupMembers": "选择 2–6 个 Bot，原会话的 Bot 已默认加入。",
+  "messages.groupMembers": "选择至少 2 个 Bot，原会话的 Bot 已默认加入。",
   "messages.groupName": "群名称（可选）",
   "messages.coordinator": "统筹 Bot",
   "messages.note": "补充背景与处理要求（可选）",
@@ -109,7 +109,7 @@ export const messageActionsEn: Record<keyof typeof messageActionsZh, string> = {
   "messages.search": "Search Bots or groups",
   "messages.loadMore": "Load more conversations",
   "messages.groupMembers":
-    "Choose 2–6 Bots. Bots from the source conversation are already included.",
+    "Choose at least 2 Bots. Bots from the source conversation are already included.",
   "messages.groupName": "Group name (optional)",
   "messages.coordinator": "Coordinator",
   "messages.note": "Background and instructions (optional)",

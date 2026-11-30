@@ -87,7 +87,7 @@ export function TransferRecipients({
               <input
                 type={createGroup ? "checkbox" : "radio"}
                 name="message-recipient"
-                disabled={busy || (createGroup && !picked.includes(bot.id) && picked.length >= 6)}
+                disabled={busy}
                 checked={createGroup ? picked.includes(bot.id) : target === `bot:${bot.id}`}
                 onChange={() =>
                   createGroup

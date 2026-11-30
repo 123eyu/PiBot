@@ -4,7 +4,7 @@
  * bookkeeping; the connection itself (sessions, modes, lifetime) stays in `server.ts`.
  */
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
-import { bridgeApproval } from "./approval.ts";
+import { bridgeApproval, pibotConfirmationUpdate } from "./approval.ts";
 import { createApprovalRequests } from "./approval-requests.ts";
 import { runGroupPromptTurn } from "./group-prompt-turn.ts";
 import { stopReason } from "./messages.ts";
@@ -154,6 +154,14 @@ export async function runPromptTurn(context: PromptTurnContext): Promise<PromptT
           turnSignal,
         );
     } else if (event.method === "approval.requested") {
+      if (event.payload.pibotConfirmation) {
+        await notify(
+          state.id,
+          pibotConfirmationUpdate(event.payload.toolCallId, locale()),
+          turnSignal,
+        );
+        return;
+      }
       await bridgeApproval(
         {
           clientPort: clientPort(),

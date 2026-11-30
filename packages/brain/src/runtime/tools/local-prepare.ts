@@ -45,7 +45,7 @@ import { messageScope } from "../../conversations/chat/read-messages.ts";
 import { abortable } from "../../core/abort.ts";
 import { auditText } from "../../core/audit-fields.ts";
 import type { PreparedTool, ToolRunContext } from "../../core/local-types.ts";
-import { mainDirectRun } from "../../core/main-direct.ts";
+import { mainAcpCreationRun, mainDirectRun } from "../../core/main-direct.ts";
 import {
   explainRunScope,
   runPermissionScope,
@@ -1420,6 +1420,12 @@ function withMainDirect(
     };
   if (request.category !== "bot_management" && request.category !== "work_dispatch")
     throw new Error("Main-only tool without a Pi manager category");
+  if (request.category === "bot_management")
+    return {
+      ...request,
+      mainDirect: mainDirectRun(local, context),
+      acpCreate: request.operation === "change" && mainAcpCreationRun(local, context, tool, input),
+    };
   return { ...request, mainDirect: mainDirectRun(local, context) };
 }
 

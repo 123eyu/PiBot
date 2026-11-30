@@ -9,6 +9,7 @@ export const KINDS = [
   "replan",
   "budget",
   "confirmation",
+  "revision-concurrent-start",
   "replan-limit",
   "round-limit",
   "progress",

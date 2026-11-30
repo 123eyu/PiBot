@@ -30,6 +30,7 @@ import { stepMerged, workspaceFolder, workspaceSteps } from "./group-plan-step-w
 import { assertPlanWorkplace } from "./group-plan-workplace.ts";
 import type { GroupService } from "./group-service.ts";
 import { resumeSummary, resumeSummaryCounts } from "./group-step-resume-summary.ts";
+import { changedCodeFiles } from "./group-verification-facts.ts";
 import { stepHandoff, stepInstructions } from "./group-workflow-brief.ts";
 import { reviewPrompt, reviewRequirements, summaryStep } from "./group-workflow-delivery-review.ts";
 import { stepExecution } from "./group-workflow-execution.ts";
@@ -208,6 +209,37 @@ export class GroupWorkflowDispatcher {
     return checks.sort((left, right) => right.endedAt.localeCompare(left.endedAt)).slice(0, 4);
   }
 
+  private recordedFiles(
+    record: GroupWorkflowRunRecord,
+    dependencies: readonly string[],
+    states: ReadonlyMap<string, GroupWorkflowStepRecord>,
+    root: string,
+    paths: ReturnType<typeof workspaceFiles>["paths"],
+  ) {
+    const { service } = this.engine;
+    const changes = service.deps.local.workspaceServices?.changes.turn.repo;
+    if (!changes) return [];
+    return dependencies.slice(0, 4).flatMap((stepId) => {
+      const step = states.get(stepId);
+      const run = step?.executionRunId ? service.runs.get(step.executionRunId) : undefined;
+      if (step?.status !== "passed" || run?.groupId !== record.groupId || !run.taskId) return [];
+      const isolated = service.memberWorktrees.isolated(run.taskId);
+      const files = new Set(
+        service.runs
+          .taskRunIds(run.taskId, 3)
+          .flatMap((runId) =>
+            changedCodeFiles(changes.summarize(runId), paths, root, isolated).filter(
+              (file) =>
+                file.length <= 160 &&
+                !/[\p{Cc}\p{Cf}]/u.test(file) &&
+                file.split("/").every((part) => !part.startsWith(".") && part !== "node_modules"),
+            ),
+          ),
+      );
+      return files.size ? [{ stepId, files: [...files].slice(0, 8) }] : [];
+    });
+  }
+
   private async dispatchReady(
     record: GroupWorkflowRunRecord,
     workflow: StoredWorkflow,
@@ -318,6 +350,9 @@ export class GroupWorkflowDispatcher {
       return this.engine.block(record, definition, state, "dependency_context_too_large");
     const upstreamChecks = definition.dependsOn.length
       ? this.recordedChecks(record, definition.dependsOn, steps)
+      : [];
+    const upstreamFiles = definition.acceptance.some((item) => item.check === "verdict")
+      ? this.recordedFiles(record, definition.dependsOn, steps, place.cwd, access.paths)
       : [];
     let memberWorkflow: WorkflowRun | undefined;
     if (typeof definition.task !== "string") {
@@ -457,6 +492,7 @@ export class GroupWorkflowDispatcher {
           : undefined,
         narrower,
         upstreamChecks.length ? JSON.stringify(upstreamChecks) : undefined,
+        upstreamFiles.length ? JSON.stringify(upstreamFiles) : undefined,
       );
     const reviewText =
       review && reviewPrompt(service, review, workflow.contract.steps ?? [], states);

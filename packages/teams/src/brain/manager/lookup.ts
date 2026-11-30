@@ -45,7 +45,7 @@ export function groupCreation(db: DatabaseSync, refs: readonly string[] = [], re
     !eligible(coordinator)
   ) {
     coordinator = members.find(eligible);
-    if (!coordinator && members.length < 6) {
+    if (!coordinator) {
       const pi = new BotsRepo(db).getMain();
       if (eligible(pi)) {
         coordinator = pi;
@@ -62,11 +62,7 @@ export function groupCreation(db: DatabaseSync, refs: readonly string[] = [], re
 }
 
 export function groupCoordinatorRequired(language: Language) {
-  return say(
-    language,
-    "请选一位能统筹的 Pi Bot 成员。群组最多六位成员。",
-    "Choose a Pi Bot member to coordinate. The group can have up to six members.",
-  );
+  return say(language, "请选一位能统筹的 Pi Bot 成员。", "Choose a Pi Bot member to coordinate.");
 }
 
 export function allGroups(db: DatabaseSync, includeArchived: boolean): Group[] {

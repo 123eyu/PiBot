@@ -2,8 +2,10 @@
 import type { LocalToolResult } from "@pibot/agent";
 import {
   type CapabilityContext,
+  mainAcpCreationRun,
   mainDirectRun,
   type RegisterRpc,
+  type ToolCardDescriber,
   type ToolExecutor,
 } from "@pibot/brain/kit";
 import { PiDispatchesRepo } from "../../store/pi-dispatches.ts";
@@ -33,7 +35,8 @@ export function registerPiManager(
       ) => LocalToolResult | Promise<LocalToolResult>,
     ): ToolExecutor =>
     async (context, call, signal, authorization) =>
-      mainDirectRun(ctx.local, context)
+      mainDirectRun(ctx.local, context) ||
+      (authorization?.confirmedNow && mainAcpCreationRun(ctx.local, context, call.tool, call.input))
         ? run(context, call, signal, authorization)
         : {
             text: say(
@@ -43,6 +46,20 @@ export function registerPiManager(
             ),
             isError: true,
           };
+  const withAcpSource =
+    (tool: string, describe: ToolCardDescriber): ToolCardDescriber =>
+    (context, input, language, prepared) => {
+      const card = describe(context, input, language, prepared);
+      if (!mainAcpCreationRun(ctx.local, context, tool, input)) return card;
+      return {
+        ...card,
+        lead: say(
+          language,
+          "这项申请来自 ACP 会话。请核对下方对象，再在 Pi Bot 内确认。",
+          "This request came from an ACP session. Review the details below and confirm in Pi Bot.",
+        ),
+      };
+    };
   const releases = [
     ctx.tools.executor(
       "team_list",
@@ -96,8 +113,8 @@ export function registerPiManager(
         ctx.tools.card(tool, sendCard(ctx, kind)),
       ];
     }),
-    ctx.tools.card("bot_manage", botCard(ctx.db)),
-    ctx.tools.card("group_manage", groupCard(ctx.db)),
+    ctx.tools.card("bot_manage", withAcpSource("bot_manage", botCard(ctx.db))),
+    ctx.tools.card("group_manage", withAcpSource("group_manage", groupCard(ctx.db))),
   ];
   const repo = new PiDispatchesRepo(ctx.db);
   handle("teams.dispatches", ({ messageId }: { messageId: string }) => repo.forMessage(messageId));

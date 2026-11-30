@@ -1,10 +1,10 @@
 // Exercises the real SQLite migration and repository contracts in temporary data directories.
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { BotSchema, MessageSchema } from "@pibot/protocol-base";
+import { BotSchema, GroupSchema, MessageSchema } from "@pibot/protocol-base";
 import { createRedactor, type SecretCipher } from "@pibot/secrets";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProvidersRepo } from "../../models/src/store/index.ts";
@@ -43,6 +43,56 @@ afterEach(() => {
   db.close();
   rmSync(dir, { recursive: true, force: true });
 });
+
+it.each([false, true])(
+  "persists a group roster with more than six members (upgrade=%s)",
+  (upgrade) => {
+    if (upgrade) {
+      const previousMigrations = join(dir, "previous-migrations");
+      cpSync(new URL("../migrations/", import.meta.url), previousMigrations, {
+        recursive: true,
+        filter: (path) => !path.endsWith("0216_group_member_positions.sql"),
+      });
+      runMigrations(db, previousMigrations);
+    } else runMigrations(db);
+    const bots = new BotsRepo(db);
+    const coordinator = bots.ensureMainBot();
+    const members = Array.from({ length: 7 }, (_, index) =>
+      bots.create({
+        name: `Roster member ${index + 1}`,
+        isMain: false,
+        avatarShape: "blob",
+        avatarColor: "orange",
+        avatarEyes: "marks",
+        modelProvider: null,
+        modelId: null,
+        thinkingLevel: "off",
+        systemPrompt: "",
+      }),
+    );
+    const ids = [coordinator.id, ...members.map(({ id }) => id)];
+    const groups = new GroupsRepo(db);
+    if (upgrade) {
+      const existing = groups.create({ name: "Existing roster", botIds: ids.slice(0, 6) });
+      expect(() => groups.addMember(existing.id, ids[6] ?? "missing")).toThrow(/CHECK/);
+      runMigrations(db);
+      expect(groups.get(existing.id)?.members).toEqual(existing.members);
+      groups.addMember(existing.id, ids[6] ?? "missing");
+      expect(groups.get(existing.id)?.members).toHaveLength(7);
+      expect(() => groups.removeMember(existing.id, coordinator.id)).toThrow();
+    }
+    const group = groups.create({ name: "Extended roster", botIds: ids.slice(0, 7) });
+    const eighth = ids[7];
+    if (!eighth) throw new Error("Missing eighth member fixture");
+    groups.addMember(group.id, eighth);
+    using reopened = openDatabase(join(dir, "pibot.db"));
+    const stored = GroupSchema.parse(new GroupsRepo(reopened).get(group.id));
+    expect(stored.members.map(({ botId }) => botId)).toEqual(ids);
+    expect(stored.members.map(({ position }) => position)).toEqual(ids.map((_, index) => index));
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+  },
+  30_000,
+);
 
 describe("resolveDataDir", () => {
   it.each([
@@ -296,7 +346,7 @@ describe("database and migrations", () => {
       "worktree_allocations",
     ]);
     const versions = db.prepare("SELECT * FROM schema_migrations").all();
-    expect(versions).toHaveLength(206);
+    expect(versions).toHaveLength(207);
     expect(versions.at(-1)?.version).toBe(217);
     expect(versions[0]?.version).toBe(1);
     expect(String(versions[0]?.applied_at)).toMatch(/Z$/);

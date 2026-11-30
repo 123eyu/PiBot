@@ -179,7 +179,7 @@ export function GroupMembers({
                 : "group.noCandidates",
           )}
           value={candidates.some((bot) => bot.id === selected) ? selected : ""}
-          disabled={action.busy || group.members.length >= 6 || !candidates.length || data.error}
+          disabled={action.busy || !candidates.length || data.error}
           change={setSelected}
           options={candidates.map((bot) => ({ value: bot.id, label: bot.name }))}
         />
@@ -187,12 +187,7 @@ export function GroupMembers({
           type="submit"
           variant="pill"
           className={styles.memberJoin}
-          disabled={
-            !candidates.some((b) => b.id === selected) ||
-            action.busy ||
-            group.members.length >= 6 ||
-            data.error
-          }
+          disabled={!candidates.some((b) => b.id === selected) || action.busy || data.error}
         >
           {t("group.join")}
         </Button>

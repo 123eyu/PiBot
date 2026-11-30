@@ -36,6 +36,8 @@ export interface ResumePlan {
   note: string;
   text: string;
   workflow?: WorkflowRun;
+  /** Only approval continuations can retain the original ACP user turn. */
+  preserveAcpUserTurn?: true;
   /**
    * Raises the root's cost cap, inside the transaction that inserts the new run (so a
    * refused insert spends no raise). Undefined result: the ledger moved on, and the insert fails.
@@ -427,6 +429,9 @@ export async function retryDmRun(
         ...(failed.groupId ? { groupId: failed.groupId, cycleId } : {}),
         ...(failed.taskId ? { taskId: failed.taskId } : {}),
         kind: failed.kind,
+        ...(resume?.preserveAcpUserTurn && failed.userMessageId
+          ? { userMessageId: failed.userMessageId }
+          : {}),
         ...(failed.parentRunId ? { parentRunId: failed.parentRunId } : {}),
         ancestry: failed.ancestry,
         text: resume ? resume.text : modelRetryPrompt(goalContext),

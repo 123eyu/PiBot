@@ -135,6 +135,7 @@ async function resume(
         ),
       text: `继续暂停的审批步骤。用户现在${decision === "allow" ? "允许" : "拒绝"}了该操作；暂停了 ${Math.floor(durationMs / 1000)} 秒。重新请求该步骤，由程序重新核对权限。不要重复已完成或结果不明的操作。 / Resume the paused approval step. The user has now ${decision === "allow" ? "allowed" : "denied"} it after ${Math.floor(durationMs / 1000)} seconds. Request that operation again for current authorization; never replay completed or uncertain effects.`,
       ...(workflow ? { workflow } : {}),
+      ...(approval.pibotConfirmation ? { preserveAcpUserTurn: true as const } : {}),
       inserted: (runId) => {
         if (local.approvals.repo.get(id)?.status !== "pending")
           throw new RpcError(-32602, "Approval already answered");

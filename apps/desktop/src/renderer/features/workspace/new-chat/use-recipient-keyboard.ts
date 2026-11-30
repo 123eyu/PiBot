@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type RefObject, useLayoutEffect, useState } from "react";
-import { MAX_GROUP_MEMBERS, type NewGroupState } from "./use-new-group.ts";
+import type { NewGroupState } from "./use-new-group.ts";
 
 /** ↑↓ move through the member list from the search field or a row; Enter in the field toggles. */
 export function useRecipientKeyboard(
@@ -10,15 +10,13 @@ export function useRecipientKeyboard(
   const [activeKey, setActiveKey] = useState<string>();
   const rows = state.filtered.map((bot) => bot.id);
   const optionId = (key: string) => `${id}-${key}`;
-  const disabled = (key: string) =>
-    state.task.busy || (state.picked.length >= MAX_GROUP_MEMBERS && !state.picked.includes(key));
-  const active =
-    rows.find((row) => row === activeKey && !disabled(row)) ?? rows.find((row) => !disabled(row));
+  const disabled = state.task.busy;
+  const active = disabled ? undefined : (rows.find((row) => row === activeKey) ?? rows[0]);
   useLayoutEffect(() => {
     if (active) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: "nearest" });
   }, [active, id]);
   const choose = (key: string) => {
-    if (disabled(key)) return;
+    if (disabled) return;
     const bot = state.filtered.find((bot) => bot.id === key);
     if (bot) state.toggle(bot);
   };
@@ -40,7 +38,7 @@ export function useRecipientKeyboard(
     if (event.target !== input.current && !inOption) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      const enabled = rows.filter((key) => !disabled(key));
+      const enabled = disabled ? [] : rows;
       const index = active ? enabled.indexOf(active) : -1;
       const next =
         enabled[

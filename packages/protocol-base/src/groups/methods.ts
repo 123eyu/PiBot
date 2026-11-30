@@ -48,7 +48,6 @@ export const GroupMethods = {
       botIds: z
         .array(IdSchema)
         .min(2)
-        .max(6)
         .refine((v) => new Set(v).size === v.length),
       coordinatorBotId: IdSchema.optional(),
       announcement: GroupSchema.shape.announcement.optional(),

@@ -61,6 +61,8 @@ export interface Headless {
 export function createHeadless(
   dataDir: string,
   options?: {
+    /** Set only by the dedicated stdio ACP entry; callers cannot set this via RPC. */
+    requestSource?: "acp";
     pickFolder?: ReturnType<typeof cliHost>["pickFolder"];
     modelRequest?: Parameters<typeof startBrain>[0]["modelRequest"];
     executionTarget?: ExecutionTarget;
@@ -84,6 +86,7 @@ export function createHeadless(
     if (closing) return;
     brain = await startBrain({
       port: brainPort,
+      requestSource: options?.requestSource ? () => options.requestSource : undefined,
       modelRequest: options?.modelRequest,
       host: cliHost({ pickFolder: options?.pickFolder }),
       executionTarget: options?.executionTarget,

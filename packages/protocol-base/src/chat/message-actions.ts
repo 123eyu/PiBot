@@ -16,11 +16,7 @@ export const MessageDestinationSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("newGroup"),
     name: z.string().trim().min(1).max(200),
-    botIds: z
-      .array(IdSchema)
-      .min(2)
-      .max(6)
-      .refine((ids) => new Set(ids).size === ids.length),
+    botIds: z.array(IdSchema).min(2).refine((ids) => new Set(ids).size === ids.length),
     coordinatorBotId: IdSchema,
   }),
 ]);
@@ -47,7 +43,8 @@ export const MessageActionMethods = {
       count: z.number().int().min(1).max(50),
       preview: z.string().max(4000),
       previewForward: MessageForwardSchema.optional(),
-      defaultBotIds: z.array(IdSchema).max(6),
+      // At most one author per selected message (selection is capped at 50).
+      defaultBotIds: z.array(IdSchema).max(50),
       attachmentCount: z.number().int().min(0).max(10),
     }),
   },

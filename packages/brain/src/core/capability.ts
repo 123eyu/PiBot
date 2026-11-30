@@ -88,7 +88,7 @@ export interface CapabilityContext {
      */
     update(params: KernelMethodParams["bots.update"]): Promise<Bot>;
     /** The same as the `bots.create`, `bots.archive` and `bots.restore` RPCs. */
-    create(params: KernelMethodParams["bots.create"]): Promise<Bot>;
+    create(params: KernelMethodParams["bots.create"], signal?: AbortSignal): Promise<Bot>;
     archive(botId: string): Promise<{ ok: true }>;
     restore(botId: string): Promise<Bot>;
     /** The same as the `topics.create` RPC (new private topic, made current). */

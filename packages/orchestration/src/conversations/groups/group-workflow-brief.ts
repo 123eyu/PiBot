@@ -43,6 +43,7 @@ export function stepInstructions(
   /** The retry of a step whose last run stopped with a full context: one fixed line at the end. */
   narrower = false,
   upstreamChecks?: string,
+  upstreamFiles?: string,
 ): string | undefined {
   const failed = previous?.result?.items.filter((item) => item.status === "fail") ?? [];
   const text = redact(
@@ -91,10 +92,17 @@ export function stepInstructions(
     evidence && localized.length + 2 + evidence.length <= BRIEF_CHARS
       ? `${localized}\n\n${evidence}`
       : localized;
+  const files = upstreamFiles
+    ? redact(`上游记录的部分代码改动 / Sample of recorded upstream code changes:\n${upstreamFiles}`)
+    : "";
+  const withFiles =
+    files && withEvidence.length + 2 + files.length <= BRIEF_CHARS
+      ? `${withEvidence}\n\n${files}`
+      : withEvidence;
   const children = groupWorkflowBriefPrompts.executionChildren;
-  return plan.source.kind === "dynamic" && withEvidence.length + 2 + children.length <= BRIEF_CHARS
-    ? `${withEvidence}\n\n${children}`
-    : withEvidence;
+  return plan.source.kind === "dynamic" && withFiles.length + 2 + children.length <= BRIEF_CHARS
+    ? `${withFiles}\n\n${children}`
+    : withFiles;
 }
 
 /** Defer only declared human checks; missing evidence and unreadable program checks still stop. */

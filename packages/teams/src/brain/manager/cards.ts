@@ -224,8 +224,8 @@ export function groupCard(db: DatabaseSync): ToolCardDescriber {
           ? invalid(
               language,
               "pi_group_shape",
-              "建群需要群名和 2–6 个成员",
-              "A group needs a name and 2–6 members",
+              "建群需要群名和至少两个成员",
+              "A group needs a name and at least two members",
             )
           : coordinatorNotMember
             ? invalid(
@@ -249,7 +249,7 @@ export function groupCard(db: DatabaseSync): ToolCardDescriber {
         ...(createProblem ? { invalid: createProblem } : {}),
         facts: [
           row(label("群名", "Name"), a.name ?? ""),
-          row(label("成员", "Members"), roster.join(label("、", ", "))),
+          ...roster.map((name, index) => row(`${label("成员", "Member")} ${index + 1}`, name)),
           ...(a.rules ? [row(label("群规", "Rules"), oneLine(a.rules, 200))] : []),
           row(
             label("工作位置", "Work folder"),

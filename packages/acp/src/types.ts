@@ -72,6 +72,7 @@ export interface AcpApproval {
   facts: { kind: string; value: string; risk?: "normal" | "danger" }[];
   /** Brain allows answering this card for the rest of this ACP session (never persisted). */
   editorSession?: true;
+  pibotConfirmation?: true;
   localized?: {
     zh: { title: string; facts: { kind: string; value: string; risk?: "normal" | "danger" }[] };
     en: { title: string; facts: { kind: string; value: string; risk?: "normal" | "danger" }[] };

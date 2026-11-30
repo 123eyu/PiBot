@@ -91,7 +91,7 @@ export function MemberPicker({ state }: { state: NewGroupState }) {
                   data-active={keyboard.active === bot.id || undefined}
                   data-picked={picked || undefined}
                   tabIndex={keyboard.active === bot.id ? 0 : -1}
-                  disabled={keyboard.disabled(bot.id)}
+                  disabled={keyboard.disabled}
                   className={styles.option}
                   style={{ "--row-c": `var(--avatar-${color})` } as CSSProperties}
                   onFocus={() => keyboard.setActiveKey(bot.id)}

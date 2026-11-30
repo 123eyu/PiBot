@@ -307,7 +307,6 @@ export class GroupService implements CollaborationPort {
           "Unknown group",
           "Unknown active Bot",
           "Coordinator must be a member",
-          "Group is full",
           "Cannot remove required member",
           "Cancel member tasks first",
           "Invalid group workplace",
