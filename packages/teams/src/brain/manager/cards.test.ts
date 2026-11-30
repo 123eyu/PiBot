@@ -63,7 +63,9 @@ it("shows and persists the complete deduplicated roster without creating a secon
   const last = roster.at(-1);
   if (!group || !last) throw new Error("Missing large-group fixture");
   groups.removeMember(group.id, last.id);
-  expect(new GroupsRepo(db).list()[0]?.members.map(({ botId }) => botId)).toEqual(botIds.slice(0, 7));
+  expect(new GroupsRepo(db).list()[0]?.members.map(({ botId }) => botId)).toEqual(
+    botIds.slice(0, 7),
+  );
   groups.addMember(group.id, last.id);
   expect(new GroupsRepo(db).list()[0]?.members.map(({ botId }) => botId)).toEqual(botIds);
 }, 30_000);

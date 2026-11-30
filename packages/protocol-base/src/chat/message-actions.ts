@@ -16,7 +16,10 @@ export const MessageDestinationSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("newGroup"),
     name: z.string().trim().min(1).max(200),
-    botIds: z.array(IdSchema).min(2).refine((ids) => new Set(ids).size === ids.length),
+    botIds: z
+      .array(IdSchema)
+      .min(2)
+      .refine((ids) => new Set(ids).size === ids.length),
     coordinatorBotId: IdSchema,
   }),
 ]);

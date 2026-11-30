@@ -65,7 +65,9 @@ it("submits all eight members after manual and keyboard selection", async () => 
     return (
       <>
         <MemberPicker state={state} />
-        <button type="button" onClick={state.createGroup}>Create test group</button>
+        <button type="button" onClick={state.createGroup}>
+          Create test group
+        </button>
       </>
     );
   }
@@ -76,15 +78,24 @@ it("submits all eight members after manual and keyboard selection", async () => 
     const options = [...container.querySelectorAll<HTMLButtonElement>("button[role=option]")];
     for (const option of options.slice(0, 6)) await act(async () => option.click());
     const keydown = async (key: string) => {
-      const event = Object.assign(new window.Event("keydown", { bubbles: true, cancelable: true }), { key });
-      await act(async () => { search.dispatchEvent(event); });
+      const event = Object.assign(
+        new window.Event("keydown", { bubbles: true, cancelable: true }),
+        { key },
+      );
+      await act(async () => {
+        search.dispatchEvent(event);
+      });
     };
     for (let i = 0; i < 6; i++) await keydown("ArrowDown");
     await keydown("Enter");
     await keydown("ArrowDown");
     await keydown("Enter");
-    expect(options.map((option) => option.getAttribute("aria-selected"))).toEqual(Array(8).fill("true"));
-    const create = [...container.querySelectorAll("button")].find((b) => b.textContent === "Create test group");
+    expect(options.map((option) => option.getAttribute("aria-selected"))).toEqual(
+      Array(8).fill("true"),
+    );
+    const create = [...container.querySelectorAll("button")].find(
+      (b) => b.textContent === "Create test group",
+    );
     assert(create);
     await act(async () => create.click());
     expect(call).toHaveBeenCalledWith("groups.create", expect.objectContaining({ botIds: ids }));
@@ -94,7 +105,11 @@ it("submits all eight members after manual and keyboard selection", async () => 
 it("validates eight default transfer authors and keeps seventh and eighth recipients selectable", async () => {
   const selectionHash = "a".repeat(64);
   const { defaultBotIds } = Methods["messages.selection"].result.parse({
-    hash: selectionHash, count: 8, preview: "Eight authors", defaultBotIds: ids, attachmentCount: 0,
+    hash: selectionHash,
+    count: 8,
+    preview: "Eight authors",
+    defaultBotIds: ids,
+    attachmentCount: 0,
   });
   const setPicked = vi.fn();
   const picker = (picked: string[]) => (
@@ -121,8 +136,24 @@ it("validates eight default transfer authors and keeps seventh and eighth recipi
       [false, false],
     ]);
   });
-  const destination = { kind: "newGroup", name: "Forwarded", botIds: defaultBotIds, coordinatorBotId: ids[0] };
-  const request = { conversationId: ids[0], messageIds: ids, requestId: ids[1], selectionHash, destination };
+  const destination = {
+    kind: "newGroup",
+    name: "Forwarded",
+    botIds: defaultBotIds,
+    coordinatorBotId: ids[0],
+  };
+  const request = {
+    conversationId: ids[0],
+    messageIds: ids,
+    requestId: ids[1],
+    selectionHash,
+    destination,
+  };
   expect(Methods["messages.transfer"].params.parse(request).destination).toEqual(destination);
-  expect(Methods["messages.transfer"].params.safeParse({ ...request, destination: { ...destination, botIds: [...ids, ids[0]] } }).success).toBe(false);
+  expect(
+    Methods["messages.transfer"].params.safeParse({
+      ...request,
+      destination: { ...destination, botIds: [...ids, ids[0]] },
+    }).success,
+  ).toBe(false);
 });
