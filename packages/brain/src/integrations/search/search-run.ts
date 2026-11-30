@@ -50,9 +50,28 @@ function keenableStatus(status: number) {
     `Keenable search failed (HTTP ${status}). Try again, or switch the search service in settings`,
   );
 }
+/** You.com HTTP errors, including a clear quota message; never a silent empty result. */
+function youComStatus(status: number) {
+  if (status === 429)
+    return new SearchRunError(
+      "You.com 搜索额度已用完（429）。免费接口大约每天 100 次。请稍后再试，在设置里填写 API Key，或换一个搜索服务",
+      "You.com search quota was reached (429). The free endpoint allows about 100 requests per day. Try again later, add an API key in settings, or switch the search service",
+    );
+  if (status === 401 || status === 403)
+    return new SearchRunError(
+      `You.com 拒绝了这次请求（${status}）。请在设置里检查或清除 API Key，或换一个搜索服务`,
+      `You.com rejected this request (${status}). Check or clear the API key in settings, or switch the search service`,
+    );
+  return new SearchRunError(
+    `You.com 搜索失败（HTTP ${status}），请稍后再试，或在设置里换一个搜索服务`,
+    `You.com search failed (HTTP ${status}). Try again, or switch the search service in settings`,
+  );
+}
 export function failure(error: unknown, provider: string, receipt?: PreparedTool) {
   if (provider === "Keenable" && error instanceof SearchStatusError)
     return keenableStatus(error.status);
+  if (provider === "You.com" && error instanceof SearchStatusError)
+    return youComStatus(error.status);
   const reason =
     error instanceof DuckDuckGoError || error instanceof BingError ? error.reason : "other";
   return reason === "unavailable"

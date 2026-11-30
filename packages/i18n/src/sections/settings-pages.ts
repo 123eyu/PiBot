@@ -23,6 +23,8 @@ export const settingsPagesZh = {
   "search.sends.tavily": "查询词发给 Tavily（api.tavily.com），用你的 API Key。",
   "search.sends.keenable":
     "查询词发给 Keenable（api.keenable.ai），用你的 API Key。Keenable 在默认数据政策下会记录搜索请求；填 Key 不会关闭记录。",
+  "search.sends.you":
+    "查询词发给 You.com。没有 Key 时发到 api.you.com（免费额度大约每天 100 次）；保存 API Key 后发到 ydc-index.io。",
   "search.sends.searxng": "查询词只发给你填的 SearXNG 服务地址。",
   "search.rechoose": "查询词会发给 {provider}；再点一次上面选中的这项即同意并启用。",
   "search.detail.keyless": "先试 DuckDuckGo，不通时换 Bing。",
@@ -31,6 +33,8 @@ export const settingsPagesZh = {
   "search.detail.brave": "填好 API Key，离开输入框就保存。",
   "search.detail.tavily": "填好 API Key，离开输入框就保存。",
   "search.detail.keenable": "填好 API Key，离开输入框就保存。",
+  "search.detail.you":
+    "不用 Key 也可以用，免费额度大约每天 100 次。要更高额度再填 API Key，离开输入框就保存。",
   "search.detail.searxng": "填好服务地址，离开输入框就保存；只放行这一个地址。",
   "permissions.isolationOn": "命令在隔离环境里运行（已开启）",
   "permissions.advanced": "高级",
@@ -108,6 +112,8 @@ export const settingsPagesEn = {
   "search.sends.tavily": "Search terms go to Tavily (api.tavily.com) with your API key.",
   "search.sends.keenable":
     "Search terms go to Keenable (api.keenable.ai) with your API key. Keenable logs search requests under its default data policy; adding a key does not turn logging off.",
+  "search.sends.you":
+    "Search terms go to You.com. Without a key they go to api.you.com (about 100 free requests per day); with a saved API key they go to ydc-index.io.",
   "search.sends.searxng": "Search terms go only to the SearXNG address you enter.",
   "search.rechoose":
     "Search terms will go to {provider}; click the selected option above again to agree and turn it on.",
@@ -117,6 +123,8 @@ export const settingsPagesEn = {
   "search.detail.brave": "Enter an API key; it saves when you leave the field.",
   "search.detail.tavily": "Enter an API key; it saves when you leave the field.",
   "search.detail.keenable": "Enter an API key; it saves when you leave the field.",
+  "search.detail.you":
+    "No API key needed; about 100 free searches a day. Enter a key for a higher limit; it saves when you leave the field.",
   "search.detail.searxng":
     "Enter the service address; it saves when you leave the field. Only that address is allowed.",
   "permissions.isolationOn": "Commands run in an isolated environment (on)",

@@ -47,7 +47,7 @@ export const SearchMethods = {
     params: z.union([
       z.strictObject({ provider: z.enum(["keyless", "duckduckgo", "bing"]) }),
       z.strictObject({
-        provider: z.enum(["brave", "tavily", "keenable"]),
+        provider: z.enum(["brave", "tavily", "keenable", "you"]),
         apiKey: SafeSecretSchema.optional(),
       }),
       z.strictObject({ provider: z.literal("searxng"), baseUrl: WebUrlSchema }),
@@ -56,7 +56,7 @@ export const SearchMethods = {
   },
   "search.disclose": {
     params: z.strictObject({
-      provider: z.enum(["brave", "tavily", "keenable", "searxng", "duckduckgo", "bing"]),
+      provider: z.enum(["brave", "tavily", "keenable", "you", "searxng", "duckduckgo", "bing"]),
       expectedEndpoint: WebUrlSchema.optional(),
     }),
     result: ok,

@@ -23,6 +23,7 @@ const PROVIDERS = [
   "brave",
   "tavily",
   "keenable",
+  "you",
   "searxng",
 ] as const;
 const keyFree = (provider: SearchProvider): provider is "keyless" | "duckduckgo" | "bing" =>
@@ -212,7 +213,10 @@ export function SearchSettings({ embedded = false }: { embedded?: boolean } = {}
           ))}
         </fieldset>
       </SettingsRow>
-      {(provider === "brave" || provider === "tavily" || provider === "keenable") && (
+      {(provider === "brave" ||
+        provider === "tavily" ||
+        provider === "keenable" ||
+        provider === "you") && (
         <form
           className={layoutStyles.row}
           onSubmit={(event) => {

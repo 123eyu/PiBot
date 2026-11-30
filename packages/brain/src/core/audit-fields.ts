@@ -79,6 +79,7 @@ export function auditProviderName(id: string): string | undefined {
       brave: "Brave",
       tavily: "Tavily",
       keenable: "Keenable",
+      you: "You.com",
       searxng: "SearXNG",
       duckduckgo: "DuckDuckGo",
       bing: "Microsoft Bing",
