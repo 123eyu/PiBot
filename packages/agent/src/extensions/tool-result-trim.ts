@@ -25,6 +25,9 @@ const NEWEST_RESULTS = 2;
  * 72% of a slow Bot's history was 23 web pages, so a one-line reply re-sent 111k tokens.
  */
 const EARLY_TRIM_TOKENS = 24_000;
+const GROUP_REFERENCE_TRIM_TOKENS = 12_000;
+const GROUP_LATEST_REFERENCE_CHARS = 4_000;
+const GROUP_OLDER_REFERENCE_CHARS = 1_000;
 const REFERENCE_TOOLS = new Set([
   "web_fetch",
   "web_search",
@@ -217,7 +220,44 @@ function earlyReferenceTrim(messages: Message[], total: number): Message[] | und
   return trimmed;
 }
 
-export function registerToolResultTrim(pi: ExtensionAPI, state?: { collapseRecent?: boolean }) {
+/** Keep recent evidence usable during a long group turn without repeating whole searches. */
+export function trimGroupReferenceResults(messages: Message[], contextWindow: number) {
+  const threshold = Math.min(
+    GROUP_REFERENCE_TRIM_TOKENS,
+    Math.max(1, Math.floor(contextBudget(contextWindow).triggerTokens / 4)),
+  );
+  if (messages.reduce((total, message) => total + estimateTokens(message), 0) <= threshold)
+    return undefined;
+  let newest = true;
+  let result: Message[] | undefined;
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (message?.role !== "toolResult" || !REFERENCE_TOOLS.has(message.toolName) || message.isError)
+      continue;
+    const cap = newest ? GROUP_LATEST_REFERENCE_CHARS : GROUP_OLDER_REFERENCE_CHARS;
+    newest = false;
+    if (!message.content.some((part) => part.type === "text" && part.text.length > cap)) continue;
+    result ??= messages.slice();
+    result[index] = {
+      ...message,
+      content: message.content.map((part) =>
+        part.type === "text" && part.text.length > cap
+          ? {
+              ...part,
+              text: `${head(part.text, cap - 400)}\n…[较长输出已截短；需要时读取具体片段 / long output shortened; request a specific excerpt]…\n${tail(part.text, part.text.length - 220)}`,
+            }
+          : part,
+      ),
+    };
+  }
+  return result;
+}
+
+export function registerToolResultTrim(
+  pi: ExtensionAPI,
+  state?: { collapseRecent?: boolean },
+  groupRun?: () => boolean,
+) {
   // Registered before the group context hook, so its byte budget sees the shortened results.
   // pi hands context handlers a structured clone; the session JSONL and the messages pi
   // estimates from keep full text. pi's next threshold check uses the provider's usage for
@@ -228,11 +268,15 @@ export function registerToolResultTrim(pi: ExtensionAPI, state?: { collapseRecen
   pi.on("context_with_system", (event, ctx) => {
     if (!ctx.model) return;
     const conversation = event.messages.filter((m) => m.role !== "system");
-    const trimmed = trimOlderToolResults(
+    const older = trimOlderToolResults(
       conversation,
       ctx.model.contextWindow,
       state?.collapseRecent,
     );
+    const group = groupRun?.()
+      ? trimGroupReferenceResults(older ?? conversation, ctx.model.contextWindow)
+      : undefined;
+    const trimmed = group ?? older;
     if (!trimmed) return;
     let next = 0;
     const messages = event.messages.map((m) =>

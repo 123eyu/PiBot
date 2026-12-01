@@ -18,7 +18,10 @@ export function TaskStatus({ task, data }: { task: GroupTask; data: GroupSnapsho
       ? data.bots.find((bot) => bot.id === task.activity?.waitingForBotId)?.name
       : undefined;
   return (
-    <span className={styles.taskStatus} data-status={status}>
+    <span
+      className={styles.taskStatus}
+      data-status={task.handoff?.state === "unmet" ? "error" : status}
+    >
       {task.handoff?.state === "unmet"
         ? t("group.handoff.state.unmet")
         : task.status === "open" && task.activity?.stop?.code === "context_full"

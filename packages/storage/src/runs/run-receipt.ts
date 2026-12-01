@@ -133,7 +133,10 @@ export class RunReceiptRepo {
     return this.db
       .prepare(
         `SELECT t.tool AS tool, t.status AS status, t.code_analysis AS codeAnalysisJson, SUM(t.yolo_risk IS NOT NULL) AS yolo,
-        COUNT(*) AS n FROM tool_calls t JOIN messages m ON m.id=t.message_id
+        COUNT(*) AS n,
+        SUM(d.error_code IN ('execution_isolation_scan_limit','isolation_scan_limit')) AS sandboxScanBlocked
+        FROM tool_calls t JOIN messages m ON m.id=t.message_id
+        LEFT JOIN tool_diagnostics d ON d.tool_record_id=t.id
         WHERE m.run_id=? GROUP BY t.tool, t.status, t.code_analysis`,
       )
       .all(IdSchema.parse(runId))
@@ -144,6 +147,7 @@ export class RunReceiptRepo {
           ...(codeAnalysis ? { codeAnalysis } : {}),
           status: String(row.status),
           yolo: count(row, "yolo"),
+          sandboxScanBlocked: count(row, "sandboxScanBlocked"),
           count: count(row),
         };
       });

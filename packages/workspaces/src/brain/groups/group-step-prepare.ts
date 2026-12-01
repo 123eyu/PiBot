@@ -133,32 +133,33 @@ export async function prepareStepWorktree(
     // Pi Bot's own repository is a desktop facility; a runner folder must already be Git.
     if (remote) return turns(repository ? "runner_folder_dirty" : "runner_folder_not_git");
     const managed = managedFolderRepository(primary, step.planKey);
-    owner.stage(context.runId, "managed_folder");
-    let authority: Awaited<ReturnType<typeof groupWorktreeAuthority>>;
     try {
-      authority = await groupWorktreeAuthority(
-        local,
-        context,
-        baseline.boundary,
-        [managed],
-        signal,
-        "create",
-        { planStep: true },
-      );
-    } catch (error) {
-      // Windows retest 2026-11-21: the policy check's own 10 s limit fired right after a brain
-      // stall and interrupted the step; setupFailed still rethrows stops and the person's answers.
-      return setupFailed(error);
-    }
-    try {
-      await owner.exclusive(`folder:${managed}`, context.botId, [managed], signal, async () => {
-        authority.assertAuthorized();
-        await owner.folders.sync({
-          folder: primary,
-          repository: managed,
-          exclude: [local.deps.dataDir],
+      owner.stage(context.runId, "managed_snapshot");
+      await owner.serial(`managed-init:${managed}`, signal, async () => {
+        // An existing snapshot needs no folder-wide write lock. A sibling can hold a write
+        // lock in its own nested worktree for the duration of a command.
+        if (await owner.folders.hasSnapshot(primary, managed, signal)) return;
+        owner.stage(context.runId, "managed_authority");
+        const authority = await groupWorktreeAuthority(
+          local,
+          context,
+          baseline.boundary,
+          [managed],
           signal,
-          ...(gitFolder && { gitSource: true }),
+          "create",
+          { planStep: true },
+        );
+        owner.stage(context.runId, "managed_lock");
+        await owner.exclusive(`folder:${managed}`, context.botId, [managed], signal, async () => {
+          authority.assertAuthorized();
+          owner.stage(context.runId, "managed_sync");
+          await owner.folders.sync({
+            folder: primary,
+            repository: managed,
+            exclude: [local.deps.dataDir],
+            signal,
+            ...(gitFolder && { gitSource: true }),
+          });
         });
       });
     } catch (error) {

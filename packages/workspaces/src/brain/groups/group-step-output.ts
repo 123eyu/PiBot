@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstat, mkdir, opendir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, opendir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { WorkspaceLocal as LocalService } from "@pibot/brain/kit";
 import { RpcError, type WorkspaceSnapshot } from "@pibot/workspaces-contract/full";
@@ -32,6 +32,7 @@ interface OutputDisk {
 const localDisk: OutputDisk = {
   paths: path,
   async list(root, signal) {
+    if (!(await outputDirectory(root, signal))) return [];
     const files: string[] = [];
     const visit = async (directory: string) => {
       let handle: Awaited<ReturnType<typeof opendir>>;
@@ -52,25 +53,47 @@ const localDisk: OutputDisk = {
     await visit(root);
     return files;
   },
-  async read(file) {
+  async read(file, signal) {
+    if (!(await outputDirectory(path.dirname(file), signal))) return undefined;
     try {
       const info = await lstat(file);
       if (!info.isFile() || info.nlink !== 1) return Buffer.from("\0foreign");
       if (info.size > MAX_FILE_BYTES) throw new RpcError(-32602, "group_step_output_too_large");
-      return await readFile(file);
+      return await readFile(file, { signal });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
       throw error;
     }
   },
-  async write(file, data, replace) {
-    // Parents of an output file are real directories created here; a link is refused below.
-    await mkdir(path.dirname(file), { recursive: true });
-    const parent = await lstat(path.dirname(file));
-    if (!parent.isDirectory()) throw new RpcError(-32602, "group_step_output_unsafe");
-    await writeFile(file, data, { flag: replace ? "w" : "wx" });
+  async write(file, data, replace, signal) {
+    if (!(await outputDirectory(path.dirname(file), signal, true)))
+      throw new RpcError(-32602, "group_step_output_unsafe");
+    await writeFile(file, data, { flag: replace ? "w" : "wx", signal });
   },
 };
+
+/** A linked ancestor would take the write outside the directory whose policy and lock we hold. */
+async function outputDirectory(
+  directory: string,
+  signal: AbortSignal,
+  create = false,
+): Promise<boolean> {
+  signal.throwIfAborted();
+  try {
+    if (path.relative(directory, await realpath(directory)))
+      throw new RpcError(-32602, "group_step_output_unsafe");
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  if (!create || path.dirname(directory) === directory) return false;
+  if (!(await outputDirectory(path.dirname(directory), signal, true))) return false;
+  signal.throwIfAborted();
+  await mkdir(directory).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error;
+  });
+  return outputDirectory(directory, signal);
+}
 
 function remoteDisk(local: LocalService, boundary: WorkspaceSnapshot): OutputDisk {
   const files = local.runtime.files(boundary);
@@ -161,6 +184,19 @@ export interface OutputWrite {
   data: Buffer;
   replace: boolean;
 }
+
+export async function stepOutputRoot(
+  local: LocalService,
+  boundary: WorkspaceSnapshot,
+  taskId: string,
+) {
+  const seed = await readSeed(local, taskId);
+  return join(disk(local, boundary).paths, boundary.primaryPath, seed.relative);
+}
+
+async function readSeed(local: LocalService, taskId: string) {
+  return SeedSchema.parse(JSON.parse(await readFile(seedFile(local, taskId), "utf8")));
+}
 /**
  * What the step added or changed in its output folder, checked against the real folder now.
  * Conflicts name the files relative to the output folder; nothing has been written yet.
@@ -171,7 +207,7 @@ export async function stepOutputChanges(
   input: { taskId: string; primary: string; workspace: string },
   signal: AbortSignal,
 ) {
-  const seed = SeedSchema.parse(JSON.parse(await readFile(seedFile(local, input.taskId), "utf8")));
+  const seed = await readSeed(local, input.taskId);
   const io = disk(local, boundary);
   const writes: OutputWrite[] = [],
     conflicts: string[] = [];

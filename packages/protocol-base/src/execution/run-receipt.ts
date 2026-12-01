@@ -220,6 +220,8 @@ export const RunReceiptSchema = z.strictObject({
   actions: z.strictObject({
     commands: count,
     failedCommands: count,
+    /** Commands stopped before spawn because protection scanning could not finish. */
+    sandboxScanBlocked: count.optional(),
     /** Connector drafts actually sent out. */
     sentDrafts: count,
     /** Tasks handed to other Bots in a group. */

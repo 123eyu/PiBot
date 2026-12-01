@@ -26,7 +26,7 @@ export function activityExtension(
 ): ExtensionFactory {
   return (pi) => {
     additions?.register(pi);
-    registerToolResultTrim(pi, compaction);
+    registerToolResultTrim(pi, compaction, () => !!promptState?.current?.group);
     registerPromptContext(pi, promptState);
     registerCompaction(pi, compaction);
     if (compaction) registerCompactionScheduler(pi, compaction, promptState);

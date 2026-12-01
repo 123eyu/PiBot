@@ -130,6 +130,8 @@ export type RunnerBrowse = z.infer<typeof RunnerBrowseSchema>;
 /** A run's resolved workplace; pure contract used by collaboration and capability ports. */
 export interface ResolvedWorkplace {
   value: Workplaces;
+  /** Verified Git facts from the managed worktree inspection that resolved this workplace. */
+  worktree?: { branch: string; head: string };
   /** Display spellings for roots that the policy workplace keeps separately, such as group folders. */
   displayFolders?: readonly { path: string; displayPath?: string }[];
   cwd: string;

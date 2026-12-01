@@ -160,8 +160,8 @@ async function fileHash(path: string) {
   }
 }
 
-/** Parents are created as real directories only; a link anywhere on the way is refused. */
-async function realParents(root: string, path: string) {
+/** Walk only real directories, optionally creating the ones that are missing. */
+async function realParents(root: string, path: string, create = true) {
   let current = root;
   for (const part of relative(root, dirname(path)).split(sep).filter(Boolean)) {
     current = join(current, part);
@@ -170,6 +170,7 @@ async function realParents(root: string, path: string) {
       if (!info.isDirectory()) throw new ManagedFolderError("managed_folder_unsafe");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if (!create) return false;
       await mkdir(current).catch((failure: NodeJS.ErrnoException) => {
         if (failure.code !== "EEXIST") throw failure;
       });
@@ -177,6 +178,7 @@ async function realParents(root: string, path: string) {
         throw new ManagedFolderError("managed_folder_unsafe");
     }
   }
+  return true;
 }
 
 function inside(root: string, relativePath: string) {
@@ -298,6 +300,21 @@ export function createManagedFolders(
     return true;
   }
   const ops = {
+    async hasSnapshot(folder: string, repository: string, signal: AbortSignal) {
+      signal.throwIfAborted();
+      if (!isManagedFolderRepository(folder, repository))
+        throw new ManagedFolderError("managed_folder_unsafe");
+      const head = join(repository, ".git", "HEAD");
+      if (!(await realParents(folder, head, false))) return false;
+      const marker = join(repository, ".git", MANIFEST);
+      const [headHash, markerHash] = await Promise.all([fileHash(head), fileHash(marker)]);
+      if (headHash === "foreign" || markerHash === "foreign")
+        throw new ManagedFolderError("managed_folder_unsafe");
+      if (!headHash || !markerHash) return false;
+      await manifest(repository);
+      signal.throwIfAborted();
+      return true;
+    },
     /**
      * Brings the folder's current files into the repository (first call creates it with a base
      * commit). The folder side wins only where it changed since the last agreement, so merged
@@ -450,6 +467,8 @@ export function createManagedFolders(
     },
   };
   return {
+    hasSnapshot: (folder: string, repository: string, signal: AbortSignal) =>
+      serial(repository, () => ops.hasSnapshot(folder, repository, signal)),
     sync: (input: Parameters<typeof ops.sync>[0]) =>
       serial(input.repository, () => ops.sync(input)),
     export: (input: Parameters<typeof ops.export>[0]) =>

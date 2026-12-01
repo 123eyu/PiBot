@@ -4,7 +4,12 @@ import { SettingsRepo } from "@pibot/storage";
 import { RpcError } from "@pibot/workspaces-contract/full";
 import { groupWorkplace } from "../runtime.ts";
 import type { GroupMemberWorktrees } from "./group-member-worktrees.ts";
-import { forgetStepOutput, stepOutputChanges, writeStepOutput } from "./group-step-output.ts";
+import {
+  forgetStepOutput,
+  stepOutputChanges,
+  stepOutputRoot,
+  writeStepOutput,
+} from "./group-step-output.ts";
 import { integrateMemberWorktree } from "./group-worktree-integrate.ts";
 
 /** Failures that mean "the same files changed on both sides", as opposed to a broken setup. */
@@ -16,6 +21,8 @@ const CONFLICTS = new Set([
 ]);
 function code(error: unknown) {
   if (error instanceof RpcError) return error.message;
+  if (error instanceof DOMException && error.name === "TimeoutError")
+    return "group_workspace_merge_timeout";
   const value = (error as { code?: unknown }).code;
   return typeof value === "string" && /^[a-z0-9_]{1,60}$/.test(value) ? value : "internal";
 }
@@ -114,15 +121,20 @@ export async function mergeStep(
         if (current?.state === "integrated") return;
         if (!current || current.worktreeId !== tree.id || current.state === "removed")
           throw new RpcError(-32602, "group_workspace_changed");
-        // Checked before anything merges: an output file someone else changed stops it cleanly.
-        const outputs = await stepOutputChanges(
-          local,
-          baseline.boundary,
-          { taskId, primary, workspace: tree.path },
-          signal,
-        );
-        if (outputs.conflicts.length) throw new MergeConflict(outputs.conflicts);
+        const outputRoot = await stepOutputRoot(local, baseline.boundary, taskId);
+        let outputs: Awaited<ReturnType<typeof stepOutputChanges>> | undefined;
         await integrateMemberWorktree(owner, { context, member: current, tree }, signal, {
+          outputRoot,
+          async checkOutputs(inner) {
+            outputs = await stepOutputChanges(
+              local,
+              baseline.boundary,
+              { taskId, primary, workspace: tree.path },
+              inner,
+            );
+            // A destination someone changed since the step started stops the merge before writes.
+            if (outputs.conflicts.length) throw new MergeConflict(outputs.conflicts);
+          },
           beforeMerge: managed
             ? async (inner) => {
                 // The user's own edits since the last step enter Pi Bot's repository first, so a
@@ -135,8 +147,8 @@ export async function mergeStep(
                 });
               }
             : undefined,
-          afterMerge: async ({ targetHead, signal: inner }) => {
-            if (managed) {
+          afterMerge: async ({ targetHead, sourceChanged, signal: inner }) => {
+            if (managed && sourceChanged) {
               const exported = await owner.folders.export({
                 folder: primary,
                 repository: member.integrationPath,
@@ -153,7 +165,7 @@ export async function mergeStep(
                 throw new MergeConflict(exported.conflicts.slice(0, 20));
               }
             }
-            await writeStepOutput(outputs, inner);
+            if (outputs) await writeStepOutput(outputs, inner);
           },
         });
       },

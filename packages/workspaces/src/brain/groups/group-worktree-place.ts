@@ -58,7 +58,8 @@ export async function resolveMemberWorkplace(
   const remote = baseline.boundary.location && baseline.boundary.location.target !== "local";
   if ((member.executionLocation ?? null) !== (remote ? baseline.boundary.location?.target : null))
     fail("group_workspace_changed");
-  await owner.verify(tree, parent, owner.host(baseline.boundary));
+  const actual = await owner.verify(tree, parent, owner.host(baseline.boundary));
+  const worktree = { branch: tree.branch, head: actual.head };
   if (remote) {
     // The worktree is a full checkout on the same runner: it alone is the member's workplace.
     // Adding the group folder as a read root would contain it and leave no write root.
@@ -80,7 +81,7 @@ export async function resolveMemberWorkplace(
       parent,
     );
     if (place?.boundary.conflict !== "none") fail("group_workspace_readonly");
-    return place;
+    return { ...place, worktree };
   }
   // A plan step on a non-Git folder branches from Pi Bot's repository inside that folder: the
   // repository is the one read-only source around the tree, so the folder itself (which also
@@ -109,6 +110,7 @@ export async function resolveMemberWorkplace(
   if (boundary.conflict !== "none") fail("group_workspace_readonly");
   return {
     ...baseline,
+    worktree,
     cwd: tree.path,
     roots: boundary.readRoots,
     boundary,

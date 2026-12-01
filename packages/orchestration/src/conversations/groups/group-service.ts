@@ -893,12 +893,14 @@ export class GroupService implements CollaborationPort {
     const current = this.active(context.groupId as string, context.botId, context.conversationId);
     const group = this.workplaceGroup(context) ?? current;
     const frozen = this.deps.local.tasks.hasAuthority(context);
+    let workspaceFallback: string | undefined;
     // A parallel task on a runner folder uses the runner's managed Git; an older runner
     // stops with runner_update_required (GroupMemberWorktrees.host), never plain commands.
     if (!frozen) {
       const step = this.planStep(context);
       const prepared = await this.memberWorktrees.prepare(context, group, signal, step);
       if (prepared?.fallback && step) {
+        workspaceFallback = prepared.fallback;
         this.workflows.merges.tookTurns(context, prepared.fallback);
         // Taking turns means the run starts only after the sibling ahead of it in the folder.
         await this.memberWorktrees.waitTurn(context, signal);
@@ -930,10 +932,18 @@ export class GroupService implements CollaborationPort {
       instruction,
     );
     if (value.group)
-      value.group.workplace = this.describeWorkplace(workplace, !!source.groupMemberWorktreeId);
+      value.group.workplace = this.describeWorkplace(
+        workplace,
+        !!source.groupMemberWorktreeId,
+        workspaceFallback,
+      );
     return value;
   }
-  private describeWorkplace(workplace: ResolvedWorkplace, memberWorktree: boolean) {
+  private describeWorkplace(
+    workplace: ResolvedWorkplace,
+    memberWorktree: boolean,
+    fallback?: string,
+  ) {
     const folders = workplace.displayFolders ?? workplace.value.folders;
     const display = (path: string) =>
       this.deps.local.deps.platform === "win32" && workplace.boundary.location?.target === "local"
@@ -945,6 +955,12 @@ export class GroupService implements CollaborationPort {
         .filter((r) => r.role === "readonly")
         .map((r) => display(r.canonicalPath)),
       memberWorktree,
+      ...(workplace.worktree && {
+        branch: workplace.worktree.branch,
+        head: workplace.worktree.head,
+        writable: workplace.boundary.writeRoots.map(display),
+      }),
+      ...(fallback && { isolationFallback: fallback }),
     });
   }
   /** `kind` picks the counter: structured hand-offs do not spend automatic rounds. */

@@ -16,9 +16,16 @@ function fail(code: string): never {
  * refusal there throws, the tree stays for the coordinator, and nothing is half applied.
  */
 export interface IntegrateHooks {
+  /** A clean step can publish its output without taking the integration checkout's write lock. */
+  outputRoot?: string;
+  checkOutputs?(signal: AbortSignal): Promise<void>;
   /** Before the merge: the integration target as it is now (a managed folder syncs first). */
   beforeMerge?(signal: AbortSignal): Promise<void>;
-  afterMerge?(input: { targetHead: string; signal: AbortSignal }): Promise<void>;
+  afterMerge?(input: {
+    targetHead: string;
+    sourceChanged: boolean;
+    signal: AbortSignal;
+  }): Promise<void>;
 }
 export async function integrateMemberWorktree(
   owner: WorkspaceOperations,
@@ -50,35 +57,55 @@ export async function integrateMemberWorktree(
   )
     fail("group_workspace_changed");
   const { join } = host.paths;
+  const reportOnly =
+    hooks.outputRoot && !host.remote
+      ? await owner
+          .verify(tree, signal, host)
+          .then((source) =>
+            source.clean && source.head === tree.baseHead ? hooks.outputRoot : undefined,
+          )
+      : undefined;
+  const scope = [
+    tree.path,
+    tree.commonDir,
+    ...new Set([
+      reportOnly ?? member.integrationPath,
+      ...(hooks.outputRoot ? [hooks.outputRoot] : []),
+    ]),
+  ];
   const authority = await groupWorktreeAuthority(
     local,
     context,
     baseline.boundary,
-    [tree.path, tree.commonDir, member.integrationPath, join(tree.sourcePath, ".pibot", "wt")],
+    [...scope, join(tree.sourcePath, ".pibot", "wt")],
     signal,
     "integrate",
   );
   await owner.exclusive(
     `integrate:${tree.id}`,
     context.botId,
-    [tree.path, tree.commonDir, member.integrationPath],
+    scope,
     signal,
     async () => {
       owner.current(context, member);
       owner.state(member, "integrating");
       owner.audit(context, "integrate", "started", tree.id);
-      await hooks.beforeMerge?.(signal);
       let source = await owner.verify(tree, signal, host);
+      const sourceChanged = source.head !== tree.baseHead || !source.clean;
+      if (reportOnly && sourceChanged) fail("group_workspace_changed");
+      await hooks.checkOutputs?.(signal);
+      if (sourceChanged) await hooks.beforeMerge?.(signal);
       const target = await host.inspect(member.integrationPath, signal);
-      if (!target.clean || target.common.path !== source.common.path)
+      if ((!reportOnly && !target.clean) || target.common.path !== source.common.path)
         fail("group_workspace_integration_dirty");
-      source = await host.commit(source, {
-        ...authority,
-        home: baseline.home,
-        dataDir: local.deps.dataDir,
-        signal,
-      });
-      if (source.head !== target.head)
+      if (!reportOnly)
+        source = await host.commit(source, {
+          ...authority,
+          home: baseline.home,
+          dataDir: local.deps.dataDir,
+          signal,
+        });
+      if (sourceChanged && source.head !== target.head)
         await groupWorktreeOperation(
           owner,
           host,
@@ -94,7 +121,7 @@ export async function integrateMemberWorktree(
           { ...authority, home: baseline.home, dataDir: local.deps.dataDir, signal },
         );
       authority.assertAuthorized();
-      await hooks.afterMerge?.({ targetHead: target.head, signal });
+      await hooks.afterMerge?.({ targetHead: target.head, sourceChanged, signal });
       owner.audit(context, "integrate", "done", tree.id);
       // Removal needs an ancestry witness in the actual group integration tree, not original main.
       const original = await host.inspect(tree.sourcePath, signal);

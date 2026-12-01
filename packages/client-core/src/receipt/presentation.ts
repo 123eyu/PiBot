@@ -450,6 +450,9 @@ export function receiptSections(
   actions.push(...count("receipt.outputs.attachments", r.outputs.attachments));
   actions.push(...count("receipt.actions.delegated", r.actions.delegated));
   actions.push(...count("receipt.actions.blocked", r.actions.blocked, "warn"));
+  actions.push(
+    ...count("receipt.actions.sandboxScanBlocked", r.actions.sandboxScanBlocked ?? 0, "warn"),
+  );
   if (r.childTasks.total)
     actions.push({
       label: t("receipt.actions.children"),

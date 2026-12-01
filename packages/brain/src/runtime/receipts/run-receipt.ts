@@ -66,6 +66,10 @@ export class RunReceiptService {
     const totals = tallyAudit(auditRows);
     const turn = await this.turn(run.id, signal);
     const tools = repo.tools(run.id);
+    const sandboxScanBlocked = tools.reduce(
+      (total, tool) => total + (tool.tool === "run_command" ? tool.sandboxScanBlocked : 0),
+      0,
+    );
     const codeAnalysis = tools.find((tool) => tool.codeAnalysis)?.codeAnalysis;
     const approvals = repo.approvals(run.id);
     const approvalCount = (...statuses: string[]) =>
@@ -158,6 +162,7 @@ export class RunReceiptService {
       actions: {
         commands: totals.commands,
         failedCommands: totals.failedCommands,
+        ...(sandboxScanBlocked ? { sandboxScanBlocked } : {}),
         sentDrafts: totals.sentDrafts,
         delegated: totals.delegated,
         blocked: totals.blocked,

@@ -8,6 +8,9 @@ import type { SemanticFailure } from "@pibot/execution/semantic";
 import { EXECUTION_PAUSED } from "./execution-paused.ts";
 import { patchFormatMessage } from "./patch-format-message.ts";
 
+const isolationScanLimit =
+  "只读保护扫描达到上限，进程尚未启动。换命令写法、换解释器或只改 cwd 不会缩小同一个工作区的扫描范围。需要执行时改用范围更小的独立测试工作区；没有这样的工作区就记录环境受阻，并继续可用文件工具完成的检查。 / The read-only protection scan reached its limit before the process started. Rewriting the command, changing interpreters, or changing only cwd does not shrink the scan of the same workspace. Run in a smaller isolated test workspace, or record an environment blocker and continue checks that can use file tools.";
+
 // Brain's tool response is bilingual; the renderer looks up the same fixed code in i18n.
 const executionChecks: Partial<Record<ExecError["check"], string>> = {
   path_canonicalization_failed:
@@ -37,8 +40,7 @@ const executionChecks: Partial<Record<ExecError["check"], string>> = {
     "执行端无法确认所需的命令隔离 / The execution target could not confirm the required command isolation",
   windows_proxy_credentials:
     "Windows 上命令不隔离，带用户名和密码的代理不能交给命令使用；在 设置 › 网络 改用不需要登录的代理（如本机代理软件的端口）或关闭代理后再试 / Windows runs commands unisolated, so a proxy with a username and password cannot be passed to them; in Settings › Network use a proxy without sign-in (such as a local proxy app's port) or turn the proxy off, then retry",
-  execution_isolation_scan_limit:
-    "执行端只读保护扫描达到上限 / The execution target reached the read-only protection scan limit",
+  execution_isolation_scan_limit: isolationScanLimit,
   execution_authorization_changed:
     "执行端授权或路径状态已变化 / The execution target authorization or path state changed",
   execution_timeout: "执行端检查超时 / The execution target check timed out",
@@ -219,8 +221,7 @@ export function readableError(error: ExecError, tool: string, platform?: NodeJS.
       "Docker 端点已变化，请重新申请本次命令审批 / Docker endpoint changed; request fresh approval",
     isolation_unavailable:
       "系统保护未能启动，命令没有运行。请查看运行该命令的电脑上的保护设置，再试一次。 / System protection could not start, so the command did not run. Check the protection settings on the computer running the command, then try again.",
-    isolation_scan_limit:
-      "只读目录保护扫描超过文件数或时间上限，命令尚未执行；不是 PATH 或审批问题。请缩小可写工作目录范围后重试 / Read-only protection scanning exceeded its entry or time limit; the command did not run. This is not a PATH or approval failure. Retry with a smaller writable workspace",
+    isolation_scan_limit: isolationScanLimit,
     web_blocked:
       "网站被阻止：仅允许公开 HTTP(S) 文本网页，且每一跳都必须获授权 / Website blocked: only public HTTP(S) text pages with authorization for every redirect are allowed",
     invalid_input: "工具参数无效 / Invalid tool arguments",
