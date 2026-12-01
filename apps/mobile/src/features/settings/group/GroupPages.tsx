@@ -11,8 +11,7 @@ import { Group, Note, SettingsPage } from "../fields.tsx";
 import type { GroupSettingsState } from "../use-group-settings.ts";
 
 type Props = { state: GroupSettingsState };
-const MIN_MEMBERS = 2,
-  MAX_MEMBERS = 6;
+const MIN_MEMBERS = 2;
 
 export function MembersPage({ state }: Props) {
   const t = useText(),
@@ -77,7 +76,7 @@ export function MembersPage({ state }: Props) {
                     <Button
                       icon="plus"
                       title={t("addMember")}
-                      disabled={!state.editable || inGroup.length >= MAX_MEMBERS}
+                      disabled={!state.editable}
                       onPress={() => void state.setMember(bot.id, true)}
                     />,
                   )}

@@ -35,7 +35,7 @@ function ContactRow({ row, onPress }: { row: Conversation; onPress: () => void }
         </Text>
         {row.kind === "group" && (
           <Text style={[type.caption, { color: colors.text2 }]}>
-            {t("membersCount", { count: row.looks.length })}
+            {t("membersCount", { count: row.memberIds?.length ?? row.looks.length })}
           </Text>
         )}
       </View>
