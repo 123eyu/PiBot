@@ -45,9 +45,22 @@ export class TopicFoldersRepo {
   initial(botId: string, exclude?: string): FolderSelection {
     const current = this.db.prepare("SELECT value FROM settings WHERE key=?").get(`topic:${botId}`);
     const currentId = current ? (JSON.parse(String(current.value)) as unknown) : undefined;
+    let preferredId = typeof currentId === "string" ? currentId : null;
+    if (preferredId) {
+      const row = this.db
+        .prepare("SELECT dispatch_workplace AS dispatchWorkplace FROM conversations WHERE id=?")
+        .get(preferredId);
+      if (row?.dispatchWorkplace === 1) {
+        const prior = this.db
+          .prepare("SELECT value FROM settings WHERE key=?")
+          .get(`dispatch_workplace_prior:${botId}`);
+        const parsed = prior ? (JSON.parse(String(prior.value)) as unknown) : undefined;
+        preferredId = typeof parsed === "string" ? parsed : null;
+      }
+    }
     const candidate = this.db
       .prepare(
-        `SELECT c.id FROM conversations c WHERE c.kind='dm' AND c.bot_id=? AND c.archived_at IS NULL AND c.routine_id IS NULL AND c.internal_task_id IS NULL AND c.acp_session=0 AND c.import_id IS NULL
+        `SELECT c.id FROM conversations c WHERE c.kind='dm' AND c.bot_id=? AND c.archived_at IS NULL AND c.routine_id IS NULL AND c.internal_task_id IS NULL AND c.acp_session=0 AND c.dispatch_workplace=0 AND c.import_id IS NULL
          AND id IS NOT ?
          AND NOT EXISTS (
            SELECT 1 FROM working_folders sf
@@ -58,7 +71,7 @@ export class TopicFoldersRepo {
          )
          ORDER BY (id=?) DESC, updated_at DESC, id DESC LIMIT 1`,
       )
-      .get(botId, exclude ?? null, typeof currentId === "string" ? currentId : null);
+      .get(botId, exclude ?? null, preferredId);
     if (candidate) return this.selection(String(candidate.id));
     const legacy = this.db
       .prepare("SELECT current_folder_id FROM bot_workplace WHERE bot_id=?")
@@ -149,9 +162,18 @@ export class TopicFoldersRepo {
       if (JSON.stringify(before) === JSON.stringify(selection)) return marked;
       this.db
         .prepare(
-          "UPDATE conversations SET workplace_folder_id=?, workplace_revision=workplace_revision+1 WHERE id=? AND bot_id=? AND kind='dm'",
+          "UPDATE conversations SET workplace_folder_id=?, workplace_revision=workplace_revision+1, dispatch_workplace=CASE WHEN ? THEN dispatch_workplace ELSE 0 END WHERE id=? AND bot_id=? AND kind='dm'",
         )
-        .run(selection.primary, topicId, botId);
+        .run(selection.primary, options?.acpSession ? 1 : 0, topicId, botId);
+      if (!options?.acpSession) {
+        const current = this.db
+          .prepare("SELECT value FROM settings WHERE key=?")
+          .get(`topic:${botId}`);
+        if (current && JSON.parse(String(current.value)) === topicId)
+          this.db
+            .prepare("DELETE FROM settings WHERE key=?")
+            .run(`dispatch_workplace_prior:${botId}`);
+      }
       this.db.prepare("DELETE FROM topic_folders WHERE conversation_id=?").run(topicId);
       this.insertReadonly(botId, topicId, selection.readonly);
       this.insertWritable(botId, topicId, selection.writable ?? []);

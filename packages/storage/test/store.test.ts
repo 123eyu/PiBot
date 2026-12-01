@@ -213,6 +213,7 @@ describe("database and migrations", () => {
       "group_computer_app_names",
       "group_current_topics",
       "group_cycles",
+      "group_dispatch_workplace_baseline",
       "group_execution_limits",
       "group_folders",
       "group_member_skills",
@@ -346,8 +347,8 @@ describe("database and migrations", () => {
       "worktree_allocations",
     ]);
     const versions = db.prepare("SELECT * FROM schema_migrations").all();
-    expect(versions).toHaveLength(207);
-    expect(versions.at(-1)?.version).toBe(217);
+    expect(versions).toHaveLength(208);
+    expect(versions.at(-1)?.version).toBe(218);
     expect(versions[0]?.version).toBe(1);
     expect(String(versions[0]?.applied_at)).toMatch(/Z$/);
     const bot = new BotsRepo(db).ensureMainBot();

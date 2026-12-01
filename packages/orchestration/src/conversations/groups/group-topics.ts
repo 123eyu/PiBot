@@ -114,6 +114,8 @@ export class GroupTopicsService {
             throw new RpcError(-32602, "group_topic_unavailable");
           this.repo.snapshot(groupId, previous.conversationId);
           this.repo.activate(groupId, topicId);
+          if (!this.repo.isDispatchWorkplace(groupId, topicId))
+            this.repo.clearDispatchBaseline(groupId);
           this.service.cycles.reset(groupId);
           this.bind(groupId, binding);
           this.audit(groupId, topicId, "group.topic.switched");
@@ -265,6 +267,11 @@ export class GroupTopicsService {
         },
       ];
     }
+    const previousIsDispatch = this.repo.isDispatchWorkplace(groupId, previous.conversationId);
+    const baseline =
+      !selectionFolders && !choice && params.inheritWorkspace !== false && previousIsDispatch
+        ? this.repo.dispatchBaseline(groupId)
+        : undefined;
     const finalFolders =
       selectionFolders ??
       (choice
@@ -278,14 +285,18 @@ export class GroupTopicsService {
           ]
         : params.inheritWorkspace === false
           ? []
-          : (previous.folders ?? []));
+          : baseline
+            ? baseline.folders
+            : (previous.folders ?? []));
     const finalPrimary = selectionFolders
       ? primary
       : choice
         ? (choiceId as string)
         : params.inheritWorkspace === false
           ? null
-          : (previous.primaryFolderId ?? null);
+          : baseline
+            ? baseline.primaryFolderId
+            : (previous.primaryFolderId ?? null);
     await this.validateRemote(previous, finalFolders, finalPrimary, signal);
     const binding = await this.binding(previous, finalFolders, finalPrimary);
     if (dispatch?.folder)
@@ -305,10 +316,26 @@ export class GroupTopicsService {
           dispatch?.assertCurrent();
           signal.throwIfAborted();
           this.repo.snapshot(groupId, previous.conversationId);
-          if (selectionFolders || choice)
+          if (dispatch?.folder) {
+            if (!previousIsDispatch)
+              this.repo.saveDispatchBaseline(
+                groupId,
+                previous.folders ?? [],
+                previous.primaryFolderId ?? null,
+              );
             this.repo.setWorkspace(groupId, finalFolders, finalPrimary);
-          else if (choice || params.inheritWorkspace === false) this.repo.resetWorkspace(groupId);
-          const topic = new ConversationsRepo(this.service.deps.db).createGroup(groupId);
+          } else if (selectionFolders || choice || baseline) {
+            this.repo.setWorkspace(groupId, finalFolders, finalPrimary);
+            this.repo.clearDispatchBaseline(groupId);
+          } else if (params.inheritWorkspace === false) {
+            this.repo.resetWorkspace(groupId);
+            this.repo.clearDispatchBaseline(groupId);
+          }
+          const topic = new ConversationsRepo(this.service.deps.db).createGroup(
+            groupId,
+            undefined,
+            dispatch?.folder ? { dispatchWorkplace: true } : undefined,
+          );
           if (dispatch) {
             this.repo.rename(groupId, topic.id, dispatch.title);
             dispatch.recordWorkplace?.(topic.id);

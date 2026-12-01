@@ -122,6 +122,7 @@ export class ConversationsRepo {
     botId: string;
     piSessionFile?: string | null;
     workplace?: FolderSelection;
+    dispatchWorkplace?: boolean;
   }): DmConversation {
     IdSchema.parse(input.botId);
     const now = new Date().toISOString();
@@ -147,11 +148,39 @@ export class ConversationsRepo {
         : folders.initial(value.botId);
       folders.validate(value.botId, selection);
       value.workplaceFolderId = selection.primary;
+      if (input.dispatchWorkplace) {
+        const current = this.db
+          .prepare("SELECT value FROM settings WHERE key=?")
+          .get(`topic:${value.botId}`);
+        const currentId = current ? (JSON.parse(String(current.value)) as unknown) : undefined;
+        if (typeof currentId === "string") {
+          const row = this.db
+            .prepare(
+              "SELECT dispatch_workplace AS dispatchWorkplace FROM conversations WHERE id=? AND bot_id=? AND kind='dm' AND archived_at IS NULL",
+            )
+            .get(currentId, value.botId);
+          // Preserve the pre-override selection across consecutive temporary dispatches.
+          if (row && row.dispatchWorkplace === 0)
+            this.db
+              .prepare(
+                "INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+              )
+              .run(`dispatch_workplace_prior:${value.botId}`, JSON.stringify(currentId));
+        }
+      }
       this.db
         .prepare(
-          "INSERT INTO conversations(id,kind,bot_id,pi_session_file,created_at,updated_at,workplace_folder_id) VALUES (?,'dm',?,?,?,?,?)",
+          "INSERT INTO conversations(id,kind,bot_id,pi_session_file,created_at,updated_at,workplace_folder_id,dispatch_workplace) VALUES (?,'dm',?,?,?,?,?,?)",
         )
-        .run(value.id, value.botId, value.piSessionFile, now, now, selection.primary);
+        .run(
+          value.id,
+          value.botId,
+          value.piSessionFile,
+          now,
+          now,
+          selection.primary,
+          input.dispatchWorkplace ? 1 : 0,
+        );
       folders.insertReadonly(value.botId, value.id, selection.readonly);
       folders.insertWritable(value.botId, value.id, selection.writable ?? []);
       if (value.piSessionFile)
@@ -164,7 +193,11 @@ export class ConversationsRepo {
       return value;
     });
   }
-  createGroup(groupId: string, threadOf?: string): Conversation {
+  createGroup(
+    groupId: string,
+    threadOf?: string,
+    options?: { dispatchWorkplace?: boolean },
+  ): Conversation {
     IdSchema.parse(groupId);
     if (threadOf) {
       const parent = this.get(threadOf);
@@ -175,9 +208,17 @@ export class ConversationsRepo {
       id = randomUUID();
     this.db
       .prepare(
-        "INSERT INTO conversations(id,kind,group_id,thread_of,created_at,updated_at) VALUES (?,?,?,?,?,?)",
+        "INSERT INTO conversations(id,kind,group_id,thread_of,created_at,updated_at,dispatch_workplace) VALUES (?,?,?,?,?,?,?)",
       )
-      .run(id, threadOf ? "thread" : "group", groupId, threadOf ?? null, now, now);
+      .run(
+        id,
+        threadOf ? "thread" : "group",
+        groupId,
+        threadOf ?? null,
+        now,
+        now,
+        !threadOf && options?.dispatchWorkplace ? 1 : 0,
+      );
     if (!threadOf)
       this.db
         .prepare(
@@ -214,6 +255,11 @@ export class ConversationsRepo {
         "INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
       )
       .run(`topic:${botId}`, JSON.stringify(topicId));
+    const row = this.db
+      .prepare("SELECT dispatch_workplace AS dispatchWorkplace FROM conversations WHERE id=?")
+      .get(topicId);
+    if (row?.dispatchWorkplace === 0)
+      this.db.prepare("DELETE FROM settings WHERE key=?").run(`dispatch_workplace_prior:${botId}`);
     return topic as DmConversation;
   }
   currentDmIfPresent(botId: string): DmConversation | undefined {

@@ -6,6 +6,7 @@ import { type Group, type KernelMethodParams, RpcError } from "@pibot/protocol-b
 import {
   AuditRepo,
   GroupFoldersRepo,
+  GroupTopicsRepo,
   GroupWorkflowsRepo,
   type ManagedRecord,
   ManagedWorktreesRepo,
@@ -149,6 +150,10 @@ export class GroupFoldersService {
             repo.setPrimary(id, saved.id);
           }
           this.reconcile(id, group.primaryFolderId ?? null);
+          new GroupTopicsRepo(this.service.deps.db).clearDispatchWorkplace(
+            id,
+            group.conversationId,
+          );
         });
         return this.service.groups.get(id) as Group;
       },
@@ -183,6 +188,10 @@ export class GroupFoldersService {
             this.audit(group, folder.path, "removed");
           }
           this.reconcile(id, group.primaryFolderId ?? null);
+          new GroupTopicsRepo(this.service.deps.db).clearDispatchWorkplace(
+            id,
+            group.conversationId,
+          );
         });
         const changed = this.service.groups.get(id);
         if (!changed) throw new RpcError(-32602, "Unknown group");
@@ -220,6 +229,10 @@ export class GroupFoldersService {
           new GroupFoldersRepo(this.service.deps.db).setPrimary(id, folderId);
           if (folderId === null) new GroupWorkflowsRepo(this.service.deps.db).revokeWorkplaces(id);
           this.reconcile(id, group.primaryFolderId ?? null);
+          new GroupTopicsRepo(this.service.deps.db).clearDispatchWorkplace(
+            id,
+            group.conversationId,
+          );
         });
         const changed = this.service.groups.get(id);
         if (!changed) throw new RpcError(-32602, "Unknown group");
@@ -283,6 +296,10 @@ export class GroupFoldersService {
               new GroupWorkflowsRepo(this.service.deps.db).revokeWorkplaces(id, previous.id);
           }
           this.reconcile(id, group.primaryFolderId ?? null);
+          new GroupTopicsRepo(this.service.deps.db).clearDispatchWorkplace(
+            id,
+            group.conversationId,
+          );
           recordReference();
         });
         const changed = this.service.groups.get(id);

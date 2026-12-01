@@ -370,6 +370,7 @@ export class BotsRepo {
       this.db.prepare("DELETE FROM working_folders WHERE bot_id=?").run(id);
       this.db.prepare("DELETE FROM sidebar_entries WHERE bot_id=?").run(id);
       this.db.prepare("DELETE FROM settings WHERE key=?").run(`topic:${id}`);
+      this.db.prepare("DELETE FROM settings WHERE key=?").run(`dispatch_workplace_prior:${id}`);
       this.saveAvatar(id, null);
       this.db.prepare("DELETE FROM bots WHERE id=?").run(id);
       return cleanup;

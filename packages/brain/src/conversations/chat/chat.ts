@@ -747,7 +747,11 @@ export class ChatService {
         const selection = registered ? { primary: registered.id, readonly: [] } : workplace;
         if (selection) this.validateFolders(botId, selection);
         const conversation = newTopic
-          ? this.conversations.create({ botId, ...(selection ? { workplace: selection } : {}) })
+          ? this.conversations.create({
+              botId,
+              ...(selection ? { workplace: selection } : {}),
+              ...(dispatchFolder ? { dispatchWorkplace: true } : {}),
+            })
           : selected && this.conversations.get(selected.id);
         if (!conversation || conversation.archivedAt) throw new RpcError(-32602, "Unknown topic");
         if (JSON.stringify(conversation.modelOverride) !== JSON.stringify(selected?.modelOverride))

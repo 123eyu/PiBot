@@ -38,6 +38,61 @@ export class GroupTopicsRepo {
       )
       .get(topicId, groupId);
   }
+  isDispatchWorkplace(groupId: string, topicId: string) {
+    return !!this.db
+      .prepare(
+        "SELECT 1 FROM conversations WHERE id=? AND group_id=? AND kind='group' AND dispatch_workplace=1",
+      )
+      .get(topicId, groupId);
+  }
+  dispatchBaseline(groupId: string):
+    | {
+        folders: Pick<
+          NonNullable<Group["folders"]>[number],
+          "id" | "path" | "location" | "displayPath"
+        >[];
+        primaryFolderId: string | null;
+      }
+    | undefined {
+    const row = this.db
+      .prepare(
+        "SELECT folders, primary_folder_id AS primaryFolderId FROM group_dispatch_workplace_baseline WHERE group_id=?",
+      )
+      .get(groupId);
+    if (!row) return undefined;
+    return {
+      folders: JSON.parse(String(row.folders)) as Pick<
+        NonNullable<Group["folders"]>[number],
+        "id" | "path" | "location" | "displayPath"
+      >[],
+      primaryFolderId: row.primaryFolderId == null ? null : String(row.primaryFolderId),
+    };
+  }
+  saveDispatchBaseline(
+    groupId: string,
+    folders: Pick<
+      NonNullable<Group["folders"]>[number],
+      "id" | "path" | "location" | "displayPath"
+    >[],
+    primaryFolderId: string | null,
+  ) {
+    this.db
+      .prepare(
+        "INSERT INTO group_dispatch_workplace_baseline(group_id,folders,primary_folder_id) VALUES (?,?,?) ON CONFLICT(group_id) DO UPDATE SET folders=excluded.folders,primary_folder_id=excluded.primary_folder_id",
+      )
+      .run(groupId, JSON.stringify(folders), primaryFolderId);
+  }
+  clearDispatchBaseline(groupId: string) {
+    this.db.prepare("DELETE FROM group_dispatch_workplace_baseline WHERE group_id=?").run(groupId);
+  }
+  clearDispatchWorkplace(groupId: string, topicId: string) {
+    this.db
+      .prepare(
+        "UPDATE conversations SET dispatch_workplace=0 WHERE id=? AND group_id=? AND kind='group'",
+      )
+      .run(topicId, groupId);
+    this.clearDispatchBaseline(groupId);
+  }
   markAcp(groupId: string, topicId: string) {
     if (
       !this.db
