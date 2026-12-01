@@ -761,10 +761,12 @@ async function runGuiClient(
         const result = await connection.control(
           name === "background.serviceState"
             ? { type: "state" }
-            : {
-                type: "preferences",
-                patch: params as { exitBehavior?: "stop" | "continue"; startAtLogin?: boolean },
-              },
+            : name === "background.resetLiveIslandPosition"
+              ? { type: "island-reset-position" }
+              : {
+                  type: "preferences",
+                  patch: params as { exitBehavior?: "stop" | "continue"; startAtLogin?: boolean },
+                },
         );
         return { ok: true, result: schema.result.parse(result) };
       }

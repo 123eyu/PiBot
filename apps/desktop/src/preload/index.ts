@@ -135,6 +135,7 @@ contextBridge.executeInMainWorld({
       value: Object.freeze({
         platform,
         liveIsland,
+        resetLiveIslandPosition: () => background("background.resetLiveIslandPosition"),
         restartApp: () => background("app.restart", { action: "restart" }),
         resolveProviderImport: (decision: unknown) =>
           background("desktop.providerImport.resolve", decision),

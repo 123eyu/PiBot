@@ -697,6 +697,10 @@ export async function startBackgroundOwner(options: {
                 at: new Date().toISOString(),
               }),
           );
+        if (control.type === "island-reset-position") {
+          island?.resetPosition();
+          return Promise.resolve({ ok: true });
+        }
         hostWork++;
         const wake =
           control.type === "detach" ||
@@ -939,6 +943,7 @@ export async function startBackgroundOwner(options: {
     lifetime.own(() => capabilities?.dispose());
     // Lives with the brain, like the run indicator, so it also shows with no desktop window.
     const ownedIsland = createLiveIsland({
+      dataDir: options.dataDir,
       outputDir: options.outputDir,
       logger: options.logger,
       platform: process.platform,

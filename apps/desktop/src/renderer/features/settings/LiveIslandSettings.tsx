@@ -1,7 +1,10 @@
 import {
+  DEFAULT_LIVE_ISLAND_OPACITY,
   LIVE_ISLAND_KINDS,
   LiveIslandContentSchema,
   type LiveIslandKind,
+  MAX_LIVE_ISLAND_OPACITY,
+  MIN_LIVE_ISLAND_OPACITY,
   type Settings,
 } from "@pibot/protocol";
 import {
@@ -11,7 +14,10 @@ import {
   setupStyles,
   useSettings,
 } from "@pibot/renderer-kit";
-import { SegmentedControl, Switch } from "@pibot/ui";
+import { Button, SegmentedControl, Switch } from "@pibot/ui";
+import { useEffect, useRef, useState } from "react";
+
+const OPACITY_COMMIT_MS = 80;
 
 /**
  * Settings › General, first section: the always-on-top pill with the busy Bots. Desktop only;
@@ -32,6 +38,66 @@ export function LiveIslandSettings({
   const on = !unsupported && (settings?.liveIsland ?? true);
   const off = disabled || !on;
   const kinds = new Set<LiveIslandKind>(settings?.liveIslandKinds ?? LIVE_ISLAND_KINDS);
+  const savedOpacity = settings?.liveIslandOpacity ?? DEFAULT_LIVE_ISLAND_OPACITY;
+  const [opacity, setOpacity] = useState(savedOpacity);
+  const [resetting, setResetting] = useState(false);
+  const [resetDone, setResetDone] = useState(false);
+  const pendingOpacity = useRef<number | undefined>(undefined);
+  const commitTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    if (pendingOpacity.current === undefined) setOpacity(savedOpacity);
+  }, [savedOpacity]);
+
+  useEffect(
+    () => () => {
+      if (commitTimer.current !== undefined) clearTimeout(commitTimer.current);
+      if (resetTimer.current !== undefined) clearTimeout(resetTimer.current);
+    },
+    [],
+  );
+
+  const flushOpacity = () => {
+    if (commitTimer.current !== undefined) {
+      clearTimeout(commitTimer.current);
+      commitTimer.current = undefined;
+    }
+    if (pendingOpacity.current === undefined) return;
+    const next = pendingOpacity.current;
+    pendingOpacity.current = undefined;
+    if (next !== savedOpacity) change({ liveIslandOpacity: next });
+  };
+
+  const onOpacityInput = (next: number) => {
+    setOpacity(next);
+    pendingOpacity.current = next;
+    if (commitTimer.current !== undefined) clearTimeout(commitTimer.current);
+    commitTimer.current = setTimeout(flushOpacity, OPACITY_COMMIT_MS);
+  };
+
+  const resetPosition = () => {
+    const action =
+      typeof window === "undefined" ? undefined : window.pibot?.resetLiveIslandPosition;
+    if (!action || resetting) return;
+    setResetting(true);
+    void action()
+      .then(() => {
+        setResetDone(true);
+        if (resetTimer.current !== undefined) clearTimeout(resetTimer.current);
+        resetTimer.current = setTimeout(() => {
+          setResetDone(false);
+          resetTimer.current = undefined;
+        }, 2000);
+      })
+      .catch(() => {
+        // Bridge unavailable (e.g. embedded mode); leave button ready to retry.
+      })
+      .finally(() => {
+        setResetting(false);
+      });
+  };
+
   const toggle = (kind: LiveIslandKind, checked: boolean) => {
     const next = new Set(kinds);
     if (checked) next.add(kind);
@@ -107,6 +173,62 @@ export function LiveIslandSettings({
             </label>
           ))}
         </fieldset>
+      </SettingsRow>
+      <SettingsRow
+        icon="palette"
+        tone="violet"
+        label={t("liveIsland.opacity")}
+        note={t("liveIsland.opacityNote")}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            minWidth: 160,
+          }}
+        >
+          <input
+            type="range"
+            min={MIN_LIVE_ISLAND_OPACITY}
+            max={MAX_LIVE_ISLAND_OPACITY}
+            step={5}
+            value={opacity}
+            disabled={off}
+            aria-label={t("liveIsland.opacity")}
+            aria-valuetext={`${opacity}%`}
+            onChange={(event) => onOpacityInput(Number(event.currentTarget.value))}
+            onPointerUp={flushOpacity}
+            onKeyUp={flushOpacity}
+            onBlur={flushOpacity}
+            style={{
+              width: 120,
+              accentColor: "var(--brand)",
+              cursor: off ? "not-allowed" : "pointer",
+            }}
+          />
+          <span
+            style={{
+              fontVariantNumeric: "tabular-nums",
+              minWidth: "3.2em",
+              textAlign: "right",
+              fontSize: 13,
+              color: "var(--text2)",
+            }}
+          >
+            {opacity}%
+          </span>
+        </div>
+      </SettingsRow>
+      <SettingsRow
+        icon="pin"
+        tone="violet"
+        label={t("liveIsland.position")}
+        note={t("liveIsland.positionNote")}
+      >
+        <Button variant="secondary" disabled={off || resetting} onClick={resetPosition}>
+          {resetDone ? t("liveIsland.positionReset") : t("liveIsland.resetPosition")}
+        </Button>
       </SettingsRow>
     </SettingsSection>
   );

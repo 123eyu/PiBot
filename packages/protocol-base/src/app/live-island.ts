@@ -9,6 +9,19 @@ export type LiveIslandKind = z.infer<typeof LiveIslandKindSchema>;
 export const LIVE_ISLAND_KINDS = LiveIslandKindSchema.options;
 /** `full`: avatar, name and task; `avatars`: only the avatars and a count. */
 export const LiveIslandContentSchema = z.enum(["full", "avatars"]);
+export const DEFAULT_LIVE_ISLAND_OPACITY = 100;
+export const MIN_LIVE_ISLAND_OPACITY = 30;
+export const MAX_LIVE_ISLAND_OPACITY = 100;
+export const LiveIslandOpacitySchema = z
+  .number()
+  .int()
+  .min(MIN_LIVE_ISLAND_OPACITY)
+  .max(MAX_LIVE_ISLAND_OPACITY);
+export const LiveIslandPositionSchema = z.strictObject({
+  x: z.number().int().min(-32768).max(32768),
+  y: z.number().int().min(-32768).max(32768),
+});
+export type LiveIslandPosition = z.infer<typeof LiveIslandPositionSchema>;
 
 const label = z.string().min(1).max(64);
 /**

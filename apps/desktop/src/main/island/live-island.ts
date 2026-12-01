@@ -2,6 +2,7 @@ import { activeToolLabel, toolTarget } from "@pibot/client-core";
 import { createTranslator, type Language } from "@pibot/i18n";
 import type { Logger } from "@pibot/observability";
 import {
+  DEFAULT_LIVE_ISLAND_OPACITY,
   LIVE_ISLAND_KINDS,
   type LiveActivity,
   type LiveActivityItem,
@@ -9,6 +10,7 @@ import {
   type UiNavigation,
 } from "@pibot/protocol";
 import { type IslandPresentation, liveIslandSupport } from "../../shared/live-island.ts";
+import { writeIslandPosition } from "./island-state.ts";
 import { createIslandWindow } from "./island-window.ts";
 
 type Translate = ReturnType<typeof createTranslator>;
@@ -47,6 +49,7 @@ function statusText(item: LiveActivityItem, language: Language, t: Translate) {
  * while the GUI is closed. Wayland cannot place the window and has no presenter.
  */
 export function createLiveIsland(options: {
+  dataDir?: string;
   outputDir: string;
   logger: Logger;
   platform: NodeJS.Platform;
@@ -101,6 +104,7 @@ export function createLiveIsland(options: {
     const t = createTranslator(language);
     const view: IslandPresentation["view"] = {
       mode: settings?.liveIslandContent ?? "full",
+      opacity: settings?.liveIslandOpacity ?? DEFAULT_LIVE_ISLAND_OPACITY,
       labels: {
         previous: t("liveIsland.previous"),
         next: t("liveIsland.next"),
@@ -122,6 +126,7 @@ export function createLiveIsland(options: {
     };
     const presentation = { title: t("liveIsland.windowTitle"), view };
     window ??= createIslandWindow({
+      dataDir: options.dataDir,
       outputDir: options.outputDir,
       logger: options.logger,
       open: (key) => {
@@ -152,6 +157,11 @@ export function createLiveIsland(options: {
       if (guardVisible === value) return;
       guardVisible = value;
       render();
+    },
+    resetPosition() {
+      if (disposed) return;
+      if (window) window.resetPosition();
+      else if (options.dataDir) writeIslandPosition(options.dataDir, null, options.logger);
     },
     dispose() {
       disposed = true;

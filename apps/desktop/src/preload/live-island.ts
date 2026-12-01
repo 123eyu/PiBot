@@ -25,6 +25,7 @@ const WHEEL_STEP = 40;
 const FLIP_GAP_MS = 320;
 const TRACKPAD_STEP = 16;
 const WHEEL_IDLE_MS = 180;
+const DRAG_THRESHOLD = 4;
 const mac = process.platform === "darwin";
 
 let state: IslandState | undefined;
@@ -32,6 +33,10 @@ let currentKey: string | undefined;
 let hovering = false;
 let pointerDown = false;
 let pendingRender = false;
+let dragState: { pointerId: number; startX: number; startY: number; dragging: boolean } | undefined;
+let dragRaf: number | undefined;
+let suppressClick = false;
+let suppressTimer: ReturnType<typeof setTimeout> | undefined;
 let wheel = 0;
 let lastFlip = -Infinity;
 let lastWheel = -Infinity;
@@ -134,7 +139,13 @@ function statusTooltip(row: HTMLElement, label: string, ...parts: HTMLElement[])
   let tooltip: HTMLElement | undefined;
   row.addEventListener("pointermove", () => {
     const host = document.getElementById("host");
-    if (!host || tooltip || !parts.some((part) => part.scrollWidth > part.clientWidth)) return;
+    if (
+      !host ||
+      tooltip?.isConnected ||
+      dragState?.dragging ||
+      !parts.some((part) => part.scrollWidth > part.clientWidth)
+    )
+      return;
     // A DOM tooltip leaves with its row, even when the pointer stays still during a flip.
     tooltip = document.createElement("div");
     tooltip.className = "tooltip";
@@ -161,7 +172,13 @@ function fullRow(current: IslandState) {
   pill.className = "pill full";
   pill.setAttribute("role", "button");
   pill.setAttribute("aria-label", item.open);
-  pill.addEventListener("click", () => send({ kind: "open", key: item.key }));
+  pill.addEventListener("click", () => {
+    if (suppressClick) {
+      suppressClick = false;
+      return;
+    }
+    send({ kind: "open", key: item.key });
+  });
   const details = document.createElement("span");
   details.className = flipped ? "details flip" : "details";
   const text = document.createElement("span");
@@ -222,7 +239,13 @@ function avatarsRow(current: IslandState) {
   if (item) {
     pill.setAttribute("role", "button");
     pill.setAttribute("aria-label", item.open);
-    pill.addEventListener("click", () => send({ kind: "open", key: item.key }));
+    pill.addEventListener("click", () => {
+      if (suppressClick) {
+        suppressClick = false;
+        return;
+      }
+      send({ kind: "open", key: item.key });
+    });
   }
   for (const item of current.items) pill.append(face(item.avatar));
   const dot = document.createElement("span");
@@ -244,16 +267,38 @@ function report(host: HTMLElement) {
   send({ kind: "size", width, height });
 }
 
+function resetDrag(host?: HTMLElement | null) {
+  if (dragRaf !== undefined) {
+    cancelAnimationFrame(dragRaf);
+    dragRaf = undefined;
+  }
+  if (suppressTimer !== undefined) {
+    clearTimeout(suppressTimer);
+    suppressTimer = undefined;
+  }
+  if (dragState?.dragging && host) {
+    try {
+      host.releasePointerCapture(dragState.pointerId);
+    } catch {
+      // Capture may already have been released when the pointer left or the window hid.
+    }
+  }
+  dragState = undefined;
+  suppressClick = false;
+  delete document.body.dataset.dragging;
+}
+
 function render() {
   const host = document.getElementById("host");
   if (!host || !state) return;
+  document.documentElement.dataset.theme = state.theme;
+  document.documentElement.style.setProperty("--island-opacity", String(state.opacity / 100));
   if (pointerDown) {
     // Replacing `.pill` between pointerdown and pointerup causes Chromium to drop the click event.
     pendingRender = true;
     return;
   }
   pendingRender = false;
-  document.documentElement.dataset.theme = state.theme;
   const rows = state.mode === "avatars" && !hovering ? avatarsRow(state) : fullRow(state);
   host.replaceChildren(...rows);
   flipped = false;
@@ -271,6 +316,7 @@ ipcRenderer.on(LIVE_ISLAND_STATE, (_event, raw: unknown) => {
     hovering = false;
     pointerDown = false;
     pendingRender = false;
+    resetDrag(document.getElementById("host"));
     wheel = 0;
     clearInterval(ticker);
     ticker = undefined;
@@ -287,23 +333,88 @@ ipcRenderer.on(LIVE_ISLAND_STATE, (_event, raw: unknown) => {
 window.addEventListener("DOMContentLoaded", () => {
   const host = document.getElementById("host");
   const releasePointer = () => {
+    const active = dragState;
+    dragState = undefined;
+    if (dragRaf !== undefined) {
+      cancelAnimationFrame(dragRaf);
+      dragRaf = undefined;
+    }
+    if (active?.dragging) {
+      send({ kind: "drag", phase: "end" });
+      if (host) {
+        try {
+          host.releasePointerCapture(active.pointerId);
+        } catch {
+          // Capture may already have been released by the browser.
+        }
+      }
+      delete document.body.dataset.dragging;
+      if (host) report(host);
+      if (suppressTimer !== undefined) clearTimeout(suppressTimer);
+      suppressTimer = setTimeout(() => {
+        suppressClick = false;
+        suppressTimer = undefined;
+      }, 0);
+    }
     if (!pointerDown) return;
     pointerDown = false;
     if (pendingRender) queueMicrotask(render);
   };
   host?.addEventListener("pointerdown", (event) => {
-    if (event.button === 0) pointerDown = true;
+    if (event.button !== 0) return;
+    pointerDown = true;
+    if (
+      event.target instanceof Element &&
+      event.target.closest(".pill") &&
+      !event.target.closest(".nav, .arrow")
+    ) {
+      dragState = {
+        pointerId: event.pointerId,
+        startX: event.screenX,
+        startY: event.screenY,
+        dragging: false,
+      };
+    }
+  });
+  window.addEventListener("pointermove", (event) => {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+    if (!dragState.dragging) {
+      if (
+        Math.hypot(event.screenX - dragState.startX, event.screenY - dragState.startY) <
+        DRAG_THRESHOLD
+      )
+        return;
+      dragState.dragging = true;
+      suppressClick = true;
+      if (host) {
+        try {
+          host.setPointerCapture(dragState.pointerId);
+        } catch {
+          // Pointer may have ended before capture could attach.
+        }
+      }
+      document.body.dataset.dragging = "true";
+      for (const tip of document.querySelectorAll(".tooltip")) tip.remove();
+      send({ kind: "drag", phase: "start" });
+    }
+    if (dragRaf === undefined) {
+      dragRaf = requestAnimationFrame(() => {
+        dragRaf = undefined;
+        if (dragState?.dragging) send({ kind: "drag", phase: "move" });
+      });
+    }
   });
   window.addEventListener("pointerup", releasePointer);
   window.addEventListener("pointercancel", releasePointer);
   window.addEventListener("blur", releasePointer);
   // Resizing or showing a window under a stationary cursor can synthesize mouseenter.
   host?.addEventListener("pointermove", () => {
-    if (hovering || state?.mode !== "avatars") return;
+    if (hovering || dragState?.dragging || state?.mode !== "avatars") return;
     hovering = true;
     render();
   });
   host?.addEventListener("mouseleave", () => {
+    if (dragState?.dragging) return;
     hovering = false;
     wheel = 0;
     lastWheel = -Infinity;
@@ -313,12 +424,13 @@ window.addEventListener("DOMContentLoaded", () => {
   ipcRenderer.send(LIVE_ISLAND_READY);
 });
 window.addEventListener("pagehide", () => {
+  resetDrag(document.getElementById("host"));
   if (ticker) clearInterval(ticker);
   ticker = undefined;
 });
 
 function onWheel(event: WheelEvent) {
-  if (event.ctrlKey || !state || state.items.length < 2) return;
+  if (event.ctrlKey || dragState?.dragging || !state || state.items.length < 2) return;
   const mode = event.deltaMode;
   const delta =
     mac && Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;

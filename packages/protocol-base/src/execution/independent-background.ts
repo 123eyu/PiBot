@@ -147,6 +147,10 @@ export const IndependentBackgroundMethods = {
     params: empty,
     result: z.strictObject({ status: z.literal("requested") }),
   },
+  "background.resetLiveIslandPosition": {
+    params: empty,
+    result: z.strictObject({ ok: z.literal(true) }),
+  },
 } as const;
 
 // Trusted main/owner channel, never registered in renderer Methods or model tools.
@@ -240,6 +244,7 @@ export const BackgroundControlSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("diagnostics") }),
   z.strictObject({ type: z.literal("ui-ready") }),
   z.strictObject({ type: z.literal("island-opened"), id: z.uuid() }),
+  z.strictObject({ type: z.literal("island-reset-position") }),
   z.strictObject({ type: z.literal("navigate"), target: UiNavigationSchema }),
   z.strictObject({ type: z.literal("provider-import"), intent: ProviderImportIntentSchema }),
   z.strictObject({

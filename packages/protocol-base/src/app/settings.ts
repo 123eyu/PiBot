@@ -7,7 +7,11 @@ import {
   OutsideCommandPatternsSchema,
 } from "../execution/sandbox-block.ts";
 import { DefaultModelSchema } from "../providers/providers.ts";
-import { LiveIslandContentSchema, LiveIslandKindSchema } from "./live-island.ts";
+import {
+  LiveIslandContentSchema,
+  LiveIslandKindSchema,
+  LiveIslandOpacitySchema,
+} from "./live-island.ts";
 
 export { DesktopStateSchema } from "./desktop-state.ts";
 
@@ -66,6 +70,8 @@ export const SettingsSchema = z.strictObject({
     .max(4)
     .refine((kinds) => new Set(kinds).size === kinds.length)
     .optional(),
+  /** Percentage opacity of the live island pill (30–100). */
+  liveIslandOpacity: LiveIslandOpacitySchema.optional(),
   onboardingCompleted: z.boolean(),
   openAtLogin: z.boolean(),
   showTrayIcon: z.boolean(),

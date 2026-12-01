@@ -30,6 +30,8 @@ declare global {
       readonly platform: NodeJS.Platform;
       /** Whether this desktop session can show the live island (Wayland cannot place it). */
       readonly liveIsland?: import("../shared/live-island.ts").IslandSupport;
+      /** Reset the live island window back to its default top-center position. */
+      resetLiveIslandPosition?(): Promise<{ ok: true }>;
       restartApp(): Promise<{ status: "requested" }>;
       resolveProviderImport(decision: ProviderImportDecision): Promise<{ ok: true }>;
       readonly background: {

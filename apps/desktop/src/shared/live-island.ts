@@ -32,6 +32,7 @@ export const IslandItemSchema = z.strictObject({
 });
 const IslandViewSchema = z.strictObject({
   mode: z.enum(["full", "avatars"]),
+  opacity: z.number().int().min(30).max(100),
   labels: z.strictObject({
     previous: line,
     next: line,
@@ -53,6 +54,10 @@ export const IslandActionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("size"),
     width: z.number().int().min(1).max(1200),
     height: z.number().int().min(1).max(200),
+  }),
+  z.strictObject({
+    kind: z.literal("drag"),
+    phase: z.enum(["start", "move", "end"]),
   }),
 ]);
 export type IslandSupport = "supported" | "wayland" | "no_display";

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { Logger } from "@pibot/observability";
+import type { LiveIslandPosition } from "@pibot/protocol";
 import tokens from "@pibot/ui/tokens.css?raw";
 import { BrowserWindow, ipcMain, nativeTheme, screen, session } from "electron";
 import {
@@ -9,6 +10,7 @@ import {
   LIVE_ISLAND_READY,
   LIVE_ISLAND_STATE,
 } from "../../shared/live-island.ts";
+import { islandState } from "./island-state.ts";
 
 const PARTITION = "pibot-island";
 // The first frame before the preload reports the pill's laid-out size.
@@ -24,10 +26,12 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
 <style>${tokens}
 html,body{margin:0;background:transparent;overflow:hidden;font-family:var(--font-sans);user-select:none;cursor:default}
-#host{display:inline-flex;flex-direction:column;align-items:center;padding:4px 12px 12px}
+#host{display:inline-flex;flex-direction:column;align-items:center;padding:4px 12px 12px;
+  opacity:var(--island-opacity,1);transition:opacity 120ms ease}
 .pill{display:flex;align-items:center;gap:10px;height:44px;box-sizing:border-box;padding:0 8px 0 9px;
   border-radius:var(--radius-pill);background:var(--prim);color:var(--bg);box-shadow:var(--shadow);
-  font-size:13px;position:relative;z-index:1;cursor:pointer;white-space:nowrap}
+  font-size:13px;position:relative;z-index:1;cursor:grab;white-space:nowrap}
+body[data-dragging="true"] .pill{cursor:grabbing}
 .pill.full{width:520px}
 .pill.avatars{gap:6px;padding:0 12px 0 9px}
 .face{width:26px;height:26px;flex:none;display:inline-flex;border-radius:50%;background:var(--bg);overflow:hidden}
@@ -55,7 +59,7 @@ html,body{margin:0;background:transparent;overflow:hidden;font-family:var(--font
 .details.flip{animation:flip 180ms ease-out}
 @keyframes pulse{50%{opacity:.35}}
 @keyframes flip{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.dot,.details.flip{animation:none!important}}
+@media (prefers-reduced-motion:reduce){#host{transition:none}.dot,.details.flip{animation:none!important}}
 </style></head><body><div id="host" role="status" aria-live="polite"></div></body></html>`;
 
 /**
@@ -64,15 +68,20 @@ html,body{margin:0;background:transparent;overflow:hidden;font-family:var(--font
  * owner process before handing activation to the GUI or its launcher.
  */
 export function createIslandWindow(options: {
+  dataDir?: string;
   outputDir: string;
   logger: Logger;
   open(key: string): void | Promise<void>;
 }) {
+  const persisted = options.dataDir ? islandState(options.dataDir, options.logger) : undefined;
   let window: BrowserWindow | undefined;
   let ready = false;
   let canShow = false;
   let latest: IslandPresentation["view"] | undefined;
   let size = INITIAL;
+  let customPosition: LiveIslandPosition | null = persisted?.position ?? null;
+  let anchorWidth: number | undefined;
+  let drag: { cursor: Electron.Point; origin: Electron.Rectangle } | undefined;
   const report = (event: "create" | "show" | "failed", reason: string) => {
     const line = JSON.stringify({
       module: "live-island",
@@ -83,7 +92,36 @@ export function createIslandWindow(options: {
     if (event === "failed") options.logger.warn(line);
     else options.logger.info(line);
   };
+  const clampToDisplay = (
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    refPoint: { x: number; y: number },
+  ) => {
+    const area = screen.getDisplayNearestPoint(refPoint).workArea;
+    const clampedWidth = Math.max(1, Math.min(width, area.width));
+    const clampedHeight = Math.max(1, Math.min(height, area.height));
+    return {
+      x: Math.round(
+        Math.min(Math.max(x, area.x), Math.max(area.x, area.x + area.width - clampedWidth)),
+      ),
+      y: Math.round(
+        Math.min(Math.max(y, area.y), Math.max(area.y, area.y + area.height - clampedHeight)),
+      ),
+      width: clampedWidth,
+      height: clampedHeight,
+    };
+  };
   const bounds = () => {
+    if (customPosition) {
+      const refWidth = anchorWidth ?? size.width;
+      const x = customPosition.x + Math.round((refWidth - size.width) / 2);
+      return clampToDisplay(x, customPosition.y, size.width, size.height, {
+        x: customPosition.x + Math.round(refWidth / 2),
+        y: customPosition.y + Math.round(size.height / 2),
+      });
+    }
     const area = screen.getPrimaryDisplay().workArea;
     const gap = Math.min(TOP_GAP, Math.max(0, area.height - 1));
     const width = Math.max(1, Math.min(size.width, area.width));
@@ -127,7 +165,35 @@ export function createIslandWindow(options: {
     if (!parsed.success) return;
     if (parsed.data.kind === "size") {
       size = { width: parsed.data.width, height: parsed.data.height };
-      if (window && !window.isDestroyed()) window.setBounds(bounds());
+      if (customPosition && anchorWidth === undefined) anchorWidth = size.width;
+      if (!drag && window && !window.isDestroyed()) window.setBounds(bounds());
+      return;
+    }
+    if (parsed.data.kind === "drag") {
+      if (!window || window.isDestroyed()) {
+        drag = undefined;
+        return;
+      }
+      if (parsed.data.phase === "start") {
+        drag = { cursor: screen.getCursorScreenPoint(), origin: window.getBounds() };
+        return;
+      }
+      if (!drag) return;
+      const cursor = screen.getCursorScreenPoint();
+      const next = clampToDisplay(
+        drag.origin.x + (cursor.x - drag.cursor.x),
+        drag.origin.y + (cursor.y - drag.cursor.y),
+        drag.origin.width,
+        drag.origin.height,
+        cursor,
+      );
+      window.setBounds(next);
+      if (parsed.data.phase === "end") {
+        drag = undefined;
+        customPosition = { x: next.x, y: next.y };
+        anchorWidth = next.width;
+        persisted?.save(customPosition);
+      }
       return;
     }
     const { key } = parsed.data;
@@ -136,7 +202,7 @@ export function createIslandWindow(options: {
   };
   // The work area moves with the menu bar, Dock, taskbar and display changes.
   const onDisplay = () => {
-    if (window && !window.isDestroyed()) window.setBounds(bounds());
+    if (!drag && window && !window.isDestroyed()) window.setBounds(bounds());
   };
   ipcMain.on(LIVE_ISLAND_READY, onReady);
   ipcMain.on(LIVE_ISLAND_ACTION, onAction);
@@ -212,6 +278,7 @@ export function createIslandWindow(options: {
           window = undefined;
           ready = false;
           canShow = false;
+          drag = undefined;
         }
       });
       const showWhenReady = () => {
@@ -254,6 +321,7 @@ export function createIslandWindow(options: {
       send();
     },
     hide() {
+      drag = undefined;
       if (!latest) return;
       latest = undefined;
       // Opacity and click-through do not necessarily dispatch pointerleave to the document.
@@ -269,7 +337,15 @@ export function createIslandWindow(options: {
       window.setOpacity(0);
       window.setIgnoreMouseEvents(true);
     },
+    resetPosition() {
+      drag = undefined;
+      customPosition = null;
+      anchorWidth = undefined;
+      persisted?.save(null);
+      if (window && !window.isDestroyed()) window.setBounds(bounds());
+    },
     destroy() {
+      drag = undefined;
       ipcMain.off(LIVE_ISLAND_READY, onReady);
       ipcMain.off(LIVE_ISLAND_ACTION, onAction);
       nativeTheme.off("updated", send);

@@ -4,7 +4,7 @@ export const liveIslandZh = {
   "liveIsland.windowTitle": "Pi Bot 灵动岛",
   "liveIsland.show": "显示灵动岛",
   "liveIsland.showNote":
-    "Pi Bot 窗口不在前面时，Bot 干活会在屏幕顶部显示它的头像和正在做的事；几个 Bot 同时干活时可以上下翻，点一下打开那个对话。操作电脑时让位给顶部的操作提示。",
+    "Pi Bot 窗口不在前面时，Bot 干活会显示它的头像和正在做的事，可以拖到屏幕任意位置；几个 Bot 同时干活时可以上下翻，点一下打开那个对话。操作电脑时让位给顶部的操作提示。",
   "liveIsland.content": "显示内容",
   "liveIsland.contentNote": "只显示头像时更小，鼠标移上去再展开。",
   "liveIsland.content.full": "头像和在做的事",
@@ -15,6 +15,12 @@ export const liveIslandZh = {
   "liveIsland.kind.group": "群任务步骤",
   "liveIsland.kind.routine": "例行任务",
   "liveIsland.kind.waiting": "等你处理",
+  "liveIsland.opacity": "透明度",
+  "liveIsland.opacityNote": "调低透明度可减少遮挡，悬停或拖拽时依然可以操作。",
+  "liveIsland.position": "位置",
+  "liveIsland.positionNote": "按住灵动岛可以拖到屏幕任意位置；点这里恢复到顶部居中。",
+  "liveIsland.resetPosition": "恢复默认位置",
+  "liveIsland.positionReset": "已恢复到顶部居中",
   "liveIsland.unsupported":
     "这个桌面环境（Wayland）不能把小窗固定在屏幕顶部，灵动岛暂时用不了。换成 X11 会话后可以使用。",
   "liveIsland.status.chat": "处理中",
@@ -39,7 +45,7 @@ export const liveIslandEn = {
   "liveIsland.windowTitle": "Pi Bot live island",
   "liveIsland.show": "Show the live island",
   "liveIsland.showNote":
-    "When Pi Bot is not in front, show each busy Bot's avatar and what it is doing at the top of the screen; swipe up or down when several are busy, click to open that chat. It steps aside for the computer-use bar.",
+    "When Pi Bot is not in front, show each busy Bot's avatar and what it is doing, and drag it anywhere on screen; swipe up or down when several are busy, click to open that chat. It steps aside for the computer-use bar.",
   "liveIsland.content": "Display",
   "liveIsland.contentNote": "Avatars only is smaller and expands when you point at it.",
   "liveIsland.content.full": "Avatar and task",
@@ -50,6 +56,13 @@ export const liveIslandEn = {
   "liveIsland.kind.group": "Group task steps",
   "liveIsland.kind.routine": "Routines",
   "liveIsland.kind.waiting": "Waiting for you",
+  "liveIsland.opacity": "Opacity",
+  "liveIsland.opacityNote":
+    "Lower opacity keeps the island out of your way while staying clickable and draggable.",
+  "liveIsland.position": "Position",
+  "liveIsland.positionNote": "Drag the live island anywhere on screen, or reset it to top center.",
+  "liveIsland.resetPosition": "Reset to top center",
+  "liveIsland.positionReset": "Reset to top center",
   "liveIsland.unsupported":
     "This desktop session (Wayland) can't keep a small window at the top of the screen, so the live island isn't available. It works in an X11 session.",
   "liveIsland.status.chat": "Working",

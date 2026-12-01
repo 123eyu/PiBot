@@ -52,6 +52,12 @@ export const ordinaryFields = {
       values: "liveIsland.kind",
       fallback: ["chat", "group", "routine", "waiting"],
     },
+    // Adjust the transparency of the live island.
+    liveIslandOpacity: {
+      source: "app",
+      label: "liveIsland.opacity",
+      fallback: 100,
+    },
     // Schedule idle Dream maintenance.
     memoryDreamEnabled: { source: "app", label: "memorySettings.dream.automatic", fallback: false },
     // Run Dream only with a local model.

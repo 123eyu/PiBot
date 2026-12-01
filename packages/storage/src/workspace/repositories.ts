@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
   attachmentContinuationOf,
+  DEFAULT_LIVE_ISLAND_OPACITY,
   ImageDeliverySchema,
   imageGenerationResults,
   type KernelMethodResults,
@@ -46,6 +47,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   liveIsland: true,
   liveIslandContent: "full",
   liveIslandKinds: [...LIVE_ISLAND_KINDS],
+  liveIslandOpacity: DEFAULT_LIVE_ISLAND_OPACITY,
   onboardingCompleted: false,
   browserExtensionPreference: DEFAULT_BROWSER_EXTENSION_PREFERENCE,
   openAtLogin: false,
