@@ -117,6 +117,18 @@ The agent kernel is [pi](https://github.com/earendil-works/pi), pinned as an npm
 used only in `packages/agent`. The brain does not depend on Electron, so the same code runs
 headless.
 
+## Sponsors
+
+<p>
+  <a href="https://modelgo.ai" target="_blank" rel="noopener noreferrer">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/sponsors/modelgo-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="docs/assets/sponsors/modelgo-light.svg" />
+      <img src="docs/assets/sponsors/modelgo-light.svg" alt="ModelGo" height="36" />
+    </picture>
+  </a>
+</p>
+
 ## Community
 
 Join the Pi Bot Telegram group to ask questions, share what your Bots are doing and hear about new releases first: [t.me/+zzEe3q-8QflkOTJl](https://t.me/+zzEe3q-8QflkOTJl)

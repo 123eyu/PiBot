@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
+import { SPONSOR_PROVIDERS } from "@pibot/protocol-base/provider-catalog";
 import { providerEnvNames } from "../models/catalog.ts";
 
 // The public mapping omits cloud credentials and request configuration. Keep the source-audited
@@ -62,6 +63,7 @@ export const BRAIN_AUTH_ENV_NAMES: readonly string[] = Object.freeze(
   [
     ...new Set([
       ...builtinProviders().flatMap((provider) => providerEnvNames(provider.id)),
+      ...SPONSOR_PROVIDERS.map((provider) => provider.envVarName),
       ...auditedNames,
     ]),
   ].sort(),

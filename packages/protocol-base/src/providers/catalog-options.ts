@@ -6,6 +6,36 @@ export const MAGPIE_PROVIDER = {
   attribution: "magpie-pibot",
 } as const;
 
+export const MODELGO_PROVIDER = {
+  id: "modelgo",
+  name: "ModelGo",
+  baseUrl: "https://api.modelgo.ai/v1",
+  envVarName: "MODELGO_API_KEY",
+  websiteUrl: "https://modelgo.ai",
+  consoleUrl: "https://console.modelgo.ai",
+  docsUrl: "https://modelgo.ai/docs/quickstart/overview",
+} as const;
+
+export interface SponsorProvider {
+  readonly id: string;
+  readonly name: string;
+  readonly baseUrl: string;
+  readonly envVarName: string;
+  readonly websiteUrl: string;
+  readonly consoleUrl: string;
+  readonly docsUrl: string;
+}
+
+export const SPONSOR_PROVIDERS: readonly SponsorProvider[] = [MODELGO_PROVIDER];
+
+export function sponsorProvider(id: string): SponsorProvider | undefined {
+  return SPONSOR_PROVIDERS.find((provider) => provider.id === id);
+}
+
+export function isSponsorProvider(id: string): boolean {
+  return sponsorProvider(id) !== undefined;
+}
+
 export function magpieBaseUrl(port: number): string {
   return `http://127.0.0.1:${port}/v1`;
 }

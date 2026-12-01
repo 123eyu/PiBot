@@ -114,6 +114,12 @@
   padding: 0;
   border: 0;
 }
+.routeCategory {
+  padding: 0 0 7px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+}
 .route {
   display: flex;
   align-items: flex-start;

@@ -62,7 +62,7 @@ Pi Bot 自己的服务器只走 HTTPS 或 WSS。STUN 是一次很小的 UDP 查�
 
 ### 模型厂商
 
-- **接收方：** 你在 设置 › 模型与密钥 里配置的厂商：OpenAI、Anthropic、Google、DeepSeek、OpenRouter、云平台（Amazon Bedrock、Azure、Google Vertex AI、Cloudflare）、自定义网关等。每个 Bot 可以用不同的厂商。
+- **接收方：** 你在 设置 › 模型与密钥 里配置的厂商：OpenAI、Anthropic、Google、DeepSeek、OpenRouter、ModelGo（`api.modelgo.ai`）、云平台（Amazon Bedrock、Azure、Google Vertex AI、Cloudflare）、自定义网关等。每个 Bot 可以用不同的厂商。ModelGo 默认关闭，只有你配置后才会连接。
 - **发什么：** 模型回复需要的内容：对话、Bot 的人设和指令、用到的记忆、Bot 读到的文件片段和网页内容、工具结果，以及你附上的图片。API Key 只发给对应的厂商。请求里会注明应用名「Pi Bot」（和网址 pibot.space），供厂商做应用归属统计，不加任何用户标识。对支持的厂商，Pi Bot 会请求延长提示缓存（部分 OpenAI 模型最长 24 小时，Anthropic 1 小时），让回复更快、更省钱；这部分缓存按厂商自己的条款处理。
 - **辅助模型：** 整理上下文、交接、翻译、写人设草稿、提炼网页时，相关内容会发给辅助模型的厂商。默认跟随主模型。
 - **记忆维护：** 从对话提炼记忆、整理归位和 Dream 会将相关片段或记忆发给已配置的辅助模型。未设置辅助模型时，使用默认文字模型。如果厂商持续繁忙，Pi Bot 可能将同一份内容发给另一家已配置的模型厂商。Dream 可设为只在本机整理。

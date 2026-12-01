@@ -193,6 +193,10 @@
 .configuredTile .tileNote {
   font-size: 12px;
 }
+.sponsorBadge {
+  margin-inline-start: 6px;
+  vertical-align: middle;
+}
 .monogram {
   display: flex;
   align-items: center;

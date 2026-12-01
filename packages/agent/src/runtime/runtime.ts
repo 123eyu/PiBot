@@ -14,6 +14,7 @@ import {
   CHATGPT_PLAN_PROVIDERS,
   isChatGPTPlanProvider,
   MAGPIE_PROVIDER,
+  MODELGO_PROVIDER,
   magpiePort,
 } from "@pibot/protocol-base/provider-catalog";
 import { assertSafeSecretValue } from "@pibot/secrets";
@@ -45,6 +46,7 @@ import { listProviderCatalog } from "../models/catalog.ts";
 import { identifyProvider } from "../models/client-identity.ts";
 import { createCustomModelResolver } from "../models/custom-models.ts";
 import { createModelCatalogCache } from "../models/model-catalog-cache.ts";
+import { modelgoModels } from "../models/modelgo.ts";
 import { type CatalogSnapshot, withOpenRouterCatalog } from "../models/openrouter-catalog.ts";
 import { createAuxiliaryModelSelector } from "./auxiliary-model.ts";
 import { CacheDiagnosticsMemory } from "./cache-diagnostic.ts";
@@ -344,6 +346,23 @@ export function createRuntimeContext(deps: AgentRuntimeDeps) {
       settleAuth = async () => {
         await Promise.all([chatgpt?.settled(), codexSignIn?.settled()]);
       };
+    runtime.registerProvider(MODELGO_PROVIDER.id, {
+      name: MODELGO_PROVIDER.name,
+      baseUrl: MODELGO_PROVIDER.baseUrl,
+      api: "openai-completions",
+      models: modelgoModels(),
+    });
+    const modelgo = runtime.getProvider(MODELGO_PROVIDER.id);
+    if (!modelgo) throw new AgentError("internal");
+    registerNativeProvider({
+      ...modelgo,
+      refreshModels: undefined,
+      auth: {
+        apiKey: literalAuth(deps.auth?.mode(MODELGO_PROVIDER.id) !== "oauth", () =>
+          deps.hasApiKey(MODELGO_PROVIDER.id),
+        ),
+      },
+    });
     for (const config of custom) {
       const endpoint = customProviderEndpoints(config);
       const headers =

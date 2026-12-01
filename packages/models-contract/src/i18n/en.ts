@@ -318,4 +318,10 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
   "models.thinking.low": "Low",
   "models.thinking.medium": "Medium",
   "models.thinking.high": "High",
+  "models.sponsor.label": "Sponsor",
+  "models.sponsor.section": "Sponsors",
+  "models.sponsor.note":
+    "Requests go to this provider when you select its models. The provider manages pricing and quotas.",
+  "models.sponsor.docs": "Documentation",
+  "models.sponsor.getKey": "Get API key",
 };

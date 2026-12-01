@@ -27,6 +27,7 @@ const initials: Record<string, string> = {
   ollama: "Ol",
   lmstudio: "LM",
   vllm: "vL",
+  modelgo: "MG",
   "new-custom": "+",
 };
 
