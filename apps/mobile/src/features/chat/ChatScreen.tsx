@@ -91,7 +91,9 @@ function subtitle(
     : page.chat.runId
       ? t("replying")
       : page.kind === "group"
-        ? t("groupMembers", { count: page.entry?.looks.length ?? 0 })
+        ? t("groupMembers", {
+            count: page.entry?.memberIds?.length ?? page.entry?.looks.length ?? 0,
+          })
         : t("idle");
   const source = ImportSourceSchema.safeParse(page.topics.importSource);
   const imported = source.success

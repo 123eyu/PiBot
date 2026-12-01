@@ -15,9 +15,8 @@ import { botLook } from "../conversations/model.ts";
 import { createGroup, listBots } from "./calls.ts";
 import { Note, SettingsPage } from "./fields.tsx";
 
-const MIN = 2,
-  MAX = 6;
-/** New group: a name and 2 to 6 existing Bots; folders and budgets are chosen on the computer. */
+const MIN = 2;
+/** Folders and budgets are chosen on the computer. */
 export function CreateGroupScreen() {
   const t = useText(),
     colors = useColors(),
@@ -34,11 +33,7 @@ export function CreateGroupScreen() {
   const [chosen, setChosen] = useState<string[]>([]);
   const toggle = (bot: Bot) =>
     setChosen((ids) =>
-      ids.includes(bot.id)
-        ? ids.filter((id) => id !== bot.id)
-        : ids.length < MAX
-          ? [...ids, bot.id]
-          : ids,
+      ids.includes(bot.id) ? ids.filter((id) => id !== bot.id) : [...ids, bot.id],
     );
   const ready = !!name.trim() && chosen.length >= MIN && bots.online && !action.busy;
   const create = () =>
