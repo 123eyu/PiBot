@@ -112,7 +112,7 @@ export function ModelStep({
   const { language } = useSettings();
   const route = RECOMMENDED_ROUTES[language];
   const recommendedValue = JSON.stringify([route.provider, route.model]);
-  const [mode, setMode] = useState<Mode>("recommended");
+  const [mode, setMode] = useState<Mode | undefined>(undefined);
   const [selection, setSelection] = useState<{ epoch: number; identity: string }>();
   const [model, setModel] = useState("");
   // A failed probe belongs to the selection that produced it.
@@ -194,22 +194,24 @@ export function ModelStep({
               (entry) => providerIdentity(entry) === selection.identity && entry.available,
             )
           : undefined;
-  const models = configuredTextModels(providers, current?.models ?? []).filter(
-    (entry) =>
-      (entry.provider !== MAGPIE_PROVIDER.id || magpieDetected || magpieSelected) &&
-      (mode === "sponsor"
-        ? entry.provider === chosen?.id
-        : mode === "local"
-          ? entry.provider === "ollama"
-          : mode === "magpie"
-            ? entry.provider === MAGPIE_PROVIDER.id
-            : mode === "recommended"
-              ? entry.provider === route.provider
-              : mode === "chatgpt"
-                ? // Only plan models: an OpenAI API key is the 「API Key」 route, not this one.
-                  onPlan && entry.provider === CHATGPT_PLAN_PROVIDER
-                : true),
-  );
+  const models = mode
+    ? configuredTextModels(providers, current?.models ?? []).filter(
+        (entry) =>
+          (entry.provider !== MAGPIE_PROVIDER.id || magpieDetected || magpieSelected) &&
+          (mode === "sponsor"
+            ? entry.provider === chosen?.id
+            : mode === "local"
+              ? entry.provider === "ollama"
+              : mode === "magpie"
+                ? entry.provider === MAGPIE_PROVIDER.id
+                : mode === "recommended"
+                  ? entry.provider === route.provider
+                  : mode === "chatgpt"
+                    ? // Only plan models: an OpenAI API key is the 「API Key」 route, not this one.
+                      onPlan && entry.provider === CHATGPT_PLAN_PROVIDER
+                    : true),
+      )
+    : [];
   const grouped = groupedProviderCatalog(catalog);
   const chosenTile =
     chosen &&
@@ -256,7 +258,7 @@ export function ModelStep({
     setDirty(false);
     setPending(undefined);
     setSelection(undefined);
-    setMode("recommended");
+    setMode(undefined);
     setModel("");
   }, [directory.current]);
   useLayoutEffect(() => setLocalModel(ollama?.models[0]?.id ?? ""), [ollama]);
@@ -471,171 +473,181 @@ export function ModelStep({
           })}
         </fieldset>
       )}
-      <div className={styles.routeBody}>
-        {mode === "sponsor" && chosen && (
-          <ProviderForm
-            key={`${epoch}:${providerIdentity(chosen)}`}
-            provider={chosen}
-            task={formTask}
-            refresh={refreshForm}
-            onDirtyChange={onDirtyChange}
-            compact
-            saved={modelPicker}
-          />
-        )}
-        {mode === "magpie" && magpieProvider && (
-          <>
+      {mode && (
+        <div className={styles.routeBody}>
+          {mode === "sponsor" && chosen && (
             <ProviderForm
-              key={`${epoch}:${providerIdentity(magpieProvider)}`}
-              provider={magpieProvider}
+              key={`${epoch}:${providerIdentity(chosen)}`}
+              provider={chosen}
               task={formTask}
               refresh={refreshForm}
               onDirtyChange={onDirtyChange}
               compact
+              saved={modelPicker}
             />
-            {modelPicker}
-          </>
-        )}
-        {mode === "recommended" && (
-          <RecommendedSetup
-            route={route}
-            provider={recommended}
-            epoch={epoch}
-            task={formTask}
-            refresh={refreshForm}
-            onDirtyChange={onDirtyChange}
-            selected={selected}
-            value={modelValue}
-            options={options}
-            disabled={busy || loading || failed || dirty || !!pending}
-            change={setModel}
-          />
-        )}
-        {mode === "chatgpt" && plan && (
-          <>
-            <ChatGPTSignIn
-              provider={plan}
-              refresh={refreshForm}
-              lead={
-                <>
-                  <p className={shared.note}>{t("welcome.model.chatgptBody")}</p>
-                  <ul className={styles.plans} aria-label={t("welcome.model.chatgptPlans")}>
-                    {CHATGPT_PLANS.map((plan) => (
-                      <li key={plan}>
-                        <Chip tone="violet">{t(plan)}</Chip>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              }
-            />
-            {onPlan ? (
-              modelPicker
-            ) : (
-              <p className={shared.note}>{t("welcome.model.chatgptAfter")}</p>
-            )}
-          </>
-        )}
-        {mode === "local" && (
-          <>
-            <OllamaSetup
-              result={ollama}
-              selected={localModel}
-              busy={busy || !!pending}
-              detecting={detecting}
-              change={(value) => {
-                setLocalModel(value);
-                setModel("");
-              }}
-              detect={() => void detect()}
-              configure={() => {
-                if (!ollama?.running || !localModel || isBusy() || pending || !directory.current())
-                  return;
-                void task.run(async () => {
-                  const signal = directory.signal();
-                  await configureOllama(requirePeer(peer), ollama.baseUrl, localModel, signal);
-                  const fresh = await refresh();
-                  signal.throwIfAborted();
-                  if (
-                    !configuredTextModels(fresh.providers, fresh.models).some(
-                      (entry) => entry.provider === "ollama" && entry.id === localModel,
-                    )
-                  )
-                    throw new SetupError("setup.noModels");
-                  setModel(JSON.stringify(["ollama", localModel]));
-                });
-              }}
-            />
-            {!!ollama?.models.length && !models.length && (
-              <p className={shared.note}>{t("models.noConfigured")}</p>
-            )}
-          </>
-        )}
-        {mode === "provider" && (
-          <>
-            <Combobox
-              {...comboboxText}
-              label={t("models.provider")}
-              placeholder={t("setup.chooseProvider")}
-              options={providerOptions}
-              value={chosenTile ? providerIdentity(chosenTile) : ""}
-              disabled={busy || loading || failed || !!pending}
-              onValueChange={(identity) => {
-                if (
-                  !catalog.some((entry) => providerIdentity(entry) === identity && entry.available)
-                )
-                  return;
-                if (
-                  identity === selection?.identity ||
-                  (chosenTile && identity === providerIdentity(chosenTile))
-                )
-                  return;
-                request(() => {
-                  setDirty(false);
-                  setModel("");
-                  setSelection({ epoch, identity });
-                });
-              }}
-            />
-            {chosen && (
-              <ProviderRegion
-                provider={chosen}
-                providers={catalog}
-                disabled={locked || dirty}
-                change={(region) =>
-                  request(() => {
-                    setDirty(false);
-                    setModel("");
-                    setSelection({ epoch, identity: providerIdentity(region) });
-                  })
-                }
-              />
-            )}
-            {chosen && (
+          )}
+          {mode === "magpie" && magpieProvider && (
+            <>
               <ProviderForm
-                key={`${epoch}:${providerIdentity(chosen)}`}
-                provider={chosen}
+                key={`${epoch}:${providerIdentity(magpieProvider)}`}
+                provider={magpieProvider}
                 task={formTask}
                 refresh={refreshForm}
                 onDirtyChange={onDirtyChange}
-                // The combobox above already names the provider and the step shows the task status.
                 compact
-                // A key provider swaps its save row for the picker once stored; the other auth
-                // forms keep their own actions, so the picker follows them below.
-                saved={chosen.auth === "apiKey" ? modelPicker : undefined}
               />
-            )}
-            {chosen?.auth !== "apiKey" && (
-              <>
-                <p className={shared.note}>{t("setup.onboardingProviderNote")}</p>
-                {chosen && modelPicker}
-              </>
-            )}
-          </>
-        )}
-      </div>
+              {modelPicker}
+            </>
+          )}
+          {mode === "recommended" && (
+            <RecommendedSetup
+              route={route}
+              provider={recommended}
+              epoch={epoch}
+              task={formTask}
+              refresh={refreshForm}
+              onDirtyChange={onDirtyChange}
+              selected={selected}
+              value={modelValue}
+              options={options}
+              disabled={busy || loading || failed || dirty || !!pending}
+              change={setModel}
+            />
+          )}
+          {mode === "chatgpt" && plan && (
+            <>
+              <ChatGPTSignIn
+                provider={plan}
+                refresh={refreshForm}
+                lead={
+                  <>
+                    <p className={shared.note}>{t("welcome.model.chatgptBody")}</p>
+                    <ul className={styles.plans} aria-label={t("welcome.model.chatgptPlans")}>
+                      {CHATGPT_PLANS.map((plan) => (
+                        <li key={plan}>
+                          <Chip tone="violet">{t(plan)}</Chip>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                }
+              />
+              {onPlan ? (
+                modelPicker
+              ) : (
+                <p className={shared.note}>{t("welcome.model.chatgptAfter")}</p>
+              )}
+            </>
+          )}
+          {mode === "local" && (
+            <>
+              <OllamaSetup
+                result={ollama}
+                selected={localModel}
+                busy={busy || !!pending}
+                detecting={detecting}
+                change={(value) => {
+                  setLocalModel(value);
+                  setModel("");
+                }}
+                detect={() => void detect()}
+                configure={() => {
+                  if (
+                    !ollama?.running ||
+                    !localModel ||
+                    isBusy() ||
+                    pending ||
+                    !directory.current()
+                  )
+                    return;
+                  void task.run(async () => {
+                    const signal = directory.signal();
+                    await configureOllama(requirePeer(peer), ollama.baseUrl, localModel, signal);
+                    const fresh = await refresh();
+                    signal.throwIfAborted();
+                    if (
+                      !configuredTextModels(fresh.providers, fresh.models).some(
+                        (entry) => entry.provider === "ollama" && entry.id === localModel,
+                      )
+                    )
+                      throw new SetupError("setup.noModels");
+                    setModel(JSON.stringify(["ollama", localModel]));
+                  });
+                }}
+              />
+              {!!ollama?.models.length && !models.length && (
+                <p className={shared.note}>{t("models.noConfigured")}</p>
+              )}
+            </>
+          )}
+          {mode === "provider" && (
+            <>
+              <Combobox
+                {...comboboxText}
+                label={t("models.provider")}
+                placeholder={t("setup.chooseProvider")}
+                options={providerOptions}
+                value={chosenTile ? providerIdentity(chosenTile) : ""}
+                disabled={busy || loading || failed || !!pending}
+                onValueChange={(identity) => {
+                  if (
+                    !catalog.some(
+                      (entry) => providerIdentity(entry) === identity && entry.available,
+                    )
+                  )
+                    return;
+                  if (
+                    identity === selection?.identity ||
+                    (chosenTile && identity === providerIdentity(chosenTile))
+                  )
+                    return;
+                  request(() => {
+                    setDirty(false);
+                    setModel("");
+                    setSelection({ epoch, identity });
+                  });
+                }}
+              />
+              {chosen && (
+                <ProviderRegion
+                  provider={chosen}
+                  providers={catalog}
+                  disabled={locked || dirty}
+                  change={(region) =>
+                    request(() => {
+                      setDirty(false);
+                      setModel("");
+                      setSelection({ epoch, identity: providerIdentity(region) });
+                    })
+                  }
+                />
+              )}
+              {chosen && (
+                <ProviderForm
+                  key={`${epoch}:${providerIdentity(chosen)}`}
+                  provider={chosen}
+                  task={formTask}
+                  refresh={refreshForm}
+                  onDirtyChange={onDirtyChange}
+                  // The combobox above already names the provider and the step shows the task status.
+                  compact
+                  // A key provider swaps its save row for the picker once stored; the other auth
+                  // forms keep their own actions, so the picker follows them below.
+                  saved={chosen.auth === "apiKey" ? modelPicker : undefined}
+                />
+              )}
+              {chosen?.auth !== "apiKey" && (
+                <>
+                  <p className={shared.note}>{t("setup.onboardingProviderNote")}</p>
+                  {chosen && modelPicker}
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
       {/* Online routes can need this proxy; Magpie owns its upstream connection itself. */}
-      {mode !== "local" && !magpieSelected && (
+      {mode && mode !== "local" && !magpieSelected && (
         <ProxyEntry
           failure={
             [task, confirmation].find(

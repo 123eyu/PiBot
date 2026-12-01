@@ -120,6 +120,12 @@ it("lets onboarding continue after switching away from a failed provider test", 
         />,
       );
     });
+    await act(async () => {
+      const recommended = container.querySelector<HTMLInputElement>('input[value="recommended"]');
+      assert(recommended);
+      recommended.checked = true;
+      recommended.click();
+    });
     await click("Test provider");
     expect(container.textContent).toContain(error);
     expect(status?.ready).toBe(false);
