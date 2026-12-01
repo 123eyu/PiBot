@@ -259,14 +259,13 @@ export function createAcpExecutionTarget(options: {
       return value;
     },
     async canonicalizePath(path, cwd, signal) {
-      const checked = await checkedPath(path, cwd, signal);
-      const canonical = await realpath(checked.path).catch((error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") return checked.path;
-        throw error;
-      });
+      signal.throwIfAborted();
+      // Policy canonicalizes protected, home, and command roots outside the session; file and
+      // command execution methods still enforce session root boundaries via checkedPath/sessionFor.
+      const canonical = await canonicalPath(path, cwd);
       const stat = await lstat(canonical, { bigint: true }).catch(
         (error: NodeJS.ErrnoException) => {
-          if (error.code === "ENOENT") return undefined;
+          if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
           throw error;
         },
       );
