@@ -63,14 +63,28 @@ for (const page of pages) {
 if (logins.size === 0) throw new Error("No linked GitHub contributors found");
 // GitHub serves cached contributor data for hours after a merge; a name already listed (added by
 // hand right after a merge, or by an earlier run) is never removed by a stale response.
-for (const match of readme.slice(from + start.length, to).matchAll(/^- \[@([^\]]+)\]/gm)) {
-  const login = match[1];
-  if (login && githubLogin.test(login) && !logins.has(login.toLowerCase()))
-    logins.set(login.toLowerCase(), login);
+const existingSection = readme.slice(from + start.length, to);
+for (const pattern of [/href="https:\/\/github\.com\/([^"/]+)"/g, /^- \[@([^\]]+)\]/gm]) {
+  for (const match of existingSection.matchAll(pattern)) {
+    const login = match[1];
+    if (login && githubLogin.test(login) && !logins.has(login.toLowerCase()))
+      logins.set(login.toLowerCase(), login);
+  }
 }
 
-const list = [...logins.values()]
-  .map((login) => `- [@${login}](https://github.com/${login})`)
-  .join("\n");
+const columns = 6;
+const entries = [...logins.values()];
+const rows: string[] = [];
+for (let index = 0; index < entries.length; index += columns) {
+  const cells = entries
+    .slice(index, index + columns)
+    .map(
+      (login) =>
+        `      <td align="center" valign="top"><a href="https://github.com/${login}"><img src="https://github.com/${login}.png?size=96" width="64" height="64" alt="@${login}" /><br /><sub><b>@${login}</b></sub></a></td>`,
+    )
+    .join("\n");
+  rows.push(`    <tr>\n${cells}\n    </tr>`);
+}
+const list = `<table>\n  <tbody>\n${rows.join("\n")}\n  </tbody>\n</table>`;
 const updated = readme.slice(0, from + start.length) + list + readme.slice(to);
 if (updated !== readme) writeFileSync(path, updated);
