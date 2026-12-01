@@ -232,48 +232,55 @@ const runnerFiles = desktopOnly
         `PiBot-Runner-${version}-linux-x64.deb`,
       ],
     ];
-const prebuiltRunnerMacZip = join(runnerDist, `PiBot-Runner-${version}-mac-x64.zip`);
-const runnerApp = join(runnerDist, "darwin-x64", "Pi Bot Runner.app");
-const runnerAppVersion = () => {
-  const plist = join(runnerApp, "Contents", "Info.plist");
-  if (!existsSync(plist)) return undefined;
-  if (process.platform !== "darwin") return undefined;
-  const read = spawnSync(
-    "/usr/libexec/PlistBuddy",
-    ["-c", "Print :CFBundleShortVersionString", plist],
-    { encoding: "utf8" },
-  );
-  return read.status === 0 ? read.stdout.trim() : undefined;
-};
-if (!desktopOnly && existsSync(prebuiltRunnerMacZip)) {
-  runnerFiles.push(["runner-mac", prebuiltRunnerMacZip, `PiBot-Runner-${version}-mac-x64.zip`]);
-} else {
-  const runnerAppCurrent = !desktopOnly && existsSync(runnerApp) && runnerAppVersion() === version;
-  if (!desktopOnly && existsSync(runnerApp) && !runnerAppCurrent)
-    console.warn(
-      `The runner-mac build is ${runnerAppVersion() ?? "of unknown version"}, not ${version}; its download stays as it is.`,
+const runnerMacVariants = [
+  ["runner-mac-arm64", "arm64", "执行端 · macOS (Apple 芯片)"],
+  ["runner-mac", "x64", "执行端 · macOS (Intel 芯片)"],
+];
+for (const [button, arch, label] of runnerMacVariants) {
+  const zipName = `PiBot-Runner-${version}-mac-${arch}.zip`;
+  const prebuiltZip = join(runnerDist, zipName);
+  const runnerApp = join(runnerDist, `darwin-${arch}`, "Pi Bot Runner.app");
+  const runnerAppVersion = () => {
+    const plist = join(runnerApp, "Contents", "Info.plist");
+    if (!existsSync(plist)) return undefined;
+    if (process.platform !== "darwin") return undefined;
+    const read = spawnSync(
+      "/usr/libexec/PlistBuddy",
+      ["-c", "Print :CFBundleShortVersionString", plist],
+      { encoding: "utf8" },
     );
-  if (runnerAppCurrent) {
-    if (!dryRun || !existsSync(prebuiltRunnerMacZip)) {
-      // ditto keeps the bundle's symlinks and signature; a plain zip would break the app.
-      const result = spawnSync(
-        "/usr/bin/ditto",
-        ["-c", "-k", "--keepParent", runnerApp, prebuiltRunnerMacZip],
-        { stdio: "inherit" },
+    return read.status === 0 ? read.stdout.trim() : undefined;
+  };
+  if (!desktopOnly && existsSync(prebuiltZip)) {
+    runnerFiles.push([button, prebuiltZip, zipName, label]);
+  } else {
+    const runnerAppCurrent = !desktopOnly && existsSync(runnerApp) && runnerAppVersion() === version;
+    if (!desktopOnly && existsSync(runnerApp) && !runnerAppCurrent)
+      console.warn(
+        `The ${button} build is ${runnerAppVersion() ?? "of unknown version"}, not ${version}; its download stays as it is.`,
       );
-      if (result.status !== 0) throw new Error(`zipping ${runnerApp} failed`);
+    if (runnerAppCurrent) {
+      if (!dryRun || !existsSync(prebuiltZip)) {
+        // ditto keeps the bundle's symlinks and signature; a plain zip would break the app.
+        const result = spawnSync(
+          "/usr/bin/ditto",
+          ["-c", "-k", "--keepParent", runnerApp, prebuiltZip],
+          { stdio: "inherit" },
+        );
+        if (result.status !== 0) throw new Error(`zipping ${runnerApp} failed`);
+      }
+      runnerFiles.push([button, prebuiltZip, zipName, label]);
     }
-    runnerFiles.push(["runner-mac", prebuiltRunnerMacZip, `PiBot-Runner-${version}-mac-x64.zip`]);
   }
 }
 const runners = [];
-for (const [button, path, name] of runnerFiles) {
+for (const [button, path, name, label] of runnerFiles) {
   if (!existsSync(path)) {
     console.warn(`No ${button} build for ${version} (${path}); its download stays as it is.`);
     continue;
   }
   uploads.set(name, path);
-  runners.push({ button, name });
+  runners.push({ button, name, label });
 }
 
 const origin = DOWNLOAD_ORIGIN;
@@ -399,6 +406,7 @@ for (const artifact of artifacts) {
 }
 for (const runner of runners) {
   platformEntries[runner.button] = {
+    ...(runner.label ? { label: runner.label } : {}),
     url: `${origin}/${downloadFolder}/${runner.name}`,
     detail: `v${version}`,
     version,

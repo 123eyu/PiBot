@@ -161,7 +161,7 @@ jobs:
       - run: pnpm check
 
   build-mac-arm64:
-    name: Build macOS arm64
+    name: Build macOS arm64 (+ Runner)
     needs: [prepare, check]
     runs-on: macos-latest
     timeout-minutes: 60
@@ -177,6 +177,13 @@ jobs:
         env:
           PIBOT_SIGN_IDENTITY: adhoc
         run: pnpm --filter @pibot/desktop package -- --release --mac --arm64 --dmg
+      - name: Package macOS arm64 Runner
+        if: needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.skip_runner != 'true'
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          pnpm runner:package --platform darwin --arch arm64
+          /usr/bin/ditto -c -k --keepParent "dist/runner/darwin-arm64/Pi Bot Runner.app" "dist/runner/PiBot-Runner-${VERSION}-mac-arm64.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-mac-arm64
@@ -187,6 +194,12 @@ jobs:
             apps/desktop/dist/release/mac-arm64/PiBot-*.zip.blockmap
             apps/desktop/dist/release/mac-arm64/latest-mac.yml
             apps/desktop/dist/release/mac-arm64/release-package.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.skip_runner != 'true'
+        with:
+          name: runner-mac-arm64
+          path: dist/runner/PiBot-Runner-*-mac-arm64.zip
           if-no-files-found: error
 
   build-mac-x64:
@@ -419,6 +432,11 @@ jobs:
       - uses: actions/download-artifact@v4
         if: needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.skip_runner != 'true'
         with:
+          name: runner-mac-arm64
+          path: dist/runner
+      - uses: actions/download-artifact@v4
+        if: needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.skip_runner != 'true'
+        with:
           name: runner-mac-x64
           path: dist/runner
       - uses: actions/download-artifact@v4
@@ -464,6 +482,7 @@ jobs:
           cp apps/desktop/dist/release/win-x64/PiBot-*.exe release-assets/
           cp apps/desktop/dist/release/linux-x64/PiBot-*.AppImage release-assets/
           cp apps/desktop/dist/release/linux-x64/PiBot-*.deb release-assets/
+          [ -f "dist/runner/PiBot-Runner-${VERSION}-mac-arm64.zip" ] && cp "dist/runner/PiBot-Runner-${VERSION}-mac-arm64.zip" release-assets/
           [ -f "dist/runner/PiBot-Runner-${VERSION}-mac-x64.zip" ] && cp "dist/runner/PiBot-Runner-${VERSION}-mac-x64.zip" release-assets/
           [ -f "dist/runner/installer/Pi Bot Runner Setup ${VERSION}.exe" ] && cp "dist/runner/installer/Pi Bot Runner Setup ${VERSION}.exe" "release-assets/PiBot-Runner-${VERSION}-win-x64.exe"
           [ -f "dist/runner/installer/pibot-runner_${VERSION}_amd64.deb" ] && cp "dist/runner/installer/pibot-runner_${VERSION}_amd64.deb" "release-assets/PiBot-Runner-${VERSION}-linux-x64.deb"
@@ -540,6 +559,11 @@ jobs:
         with:
           name: desktop-linux-x64
           path: apps/desktop/dist/release/linux-x64
+      - uses: actions/download-artifact@v4
+        if: needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.skip_runner != 'true'
+        with:
+          name: runner-mac-arm64
+          path: dist/runner
       - uses: actions/download-artifact@v4
         if: needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.skip_runner != 'true'
         with:
