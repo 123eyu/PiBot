@@ -61,6 +61,23 @@ for (const page of pages) {
   }
 }
 if (logins.size === 0) throw new Error("No linked GitHub contributors found");
+// GitHub's /contributors REST API omits Co-authored-by trailers even though the repository
+// sidebar lists them; include GitHub noreply co-authors from git history so they are not missed.
+try {
+  const trailers = execFileSync("git", ["log", "--grep=Co-authored-by:", "--format=%b"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: 30_000,
+  });
+  for (const match of trailers.matchAll(
+    /^Co-authored-by:\s*[^<]+<(?:(\d+)\+)?([a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38})@users\.noreply\.github\.com>/gim,
+  )) {
+    const login = match[2];
+    if (login && !logins.has(login.toLowerCase())) logins.set(login.toLowerCase(), login);
+  }
+} catch {
+  // Safe to skip when running outside a git checkout; API + existing section still apply.
+}
 // GitHub serves cached contributor data for hours after a merge; a name already listed (added by
 // hand right after a merge, or by an earlier run) is never removed by a stale response.
 const existingSection = readme.slice(from + start.length, to);
