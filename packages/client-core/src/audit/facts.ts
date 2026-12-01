@@ -257,6 +257,7 @@ export function auditProvider(detail: AuditDetail, t: AuditT) {
     brave: "Brave",
     tavily: "Tavily",
     keenable: "Keenable",
+    you: "You.com",
     searxng: "SearXNG",
   };
   return (

@@ -125,6 +125,7 @@ export const SearchConfigSchema = z.discriminatedUnion("provider", [
     provider: z.literal("you"),
     configured: z.boolean(),
     disclosed: z.boolean(),
+    hasApiKey: z.boolean().default(false),
   }),
   z.strictObject({
     provider: z.literal("searxng"),

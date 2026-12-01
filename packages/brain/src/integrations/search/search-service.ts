@@ -20,7 +20,7 @@ import { SearchCircuit } from "./search-circuit.ts";
 const KEENABLE_SEARCH_URL = "https://api.keenable.ai/v1/search";
 const YOUCOM_KEYLESS_URL = "https://api.you.com/v1/agents/search";
 const YOUCOM_KEYED_URL = "https://ydc-index.io/v1/search";
-const YOUCOM_USER_AGENT = "youdotcom-integration/w01fb0ss-PiBot";
+const YOUCOM_USER_AGENT = "youdotcom-integration/w01fb0ss-pibot";
 // Providers that take an API key (stored like the Brave and Tavily keys).
 const keyedProviders = ["brave", "tavily", "keenable"] as const;
 // You.com can also store an optional key, but it stays configured without one.
@@ -33,22 +33,30 @@ const row = z.object({
   content: z.string().max(65536).optional(),
   // Keenable returns the page text in `snippet`; its `description` is always empty.
   snippet: z.string().max(65536).optional(),
+  snippets: z.array(z.string().max(65536)).optional(),
 });
+const youComResponse = z.union([
+  z.object({ results: z.object({ web: z.array(row).max(1000) }).passthrough() }),
+  z.object({ results: z.array(row).max(1000) }),
+  z.object({ web: z.array(row).max(1000) }),
+]);
 function youComRows(data: unknown) {
-  const root = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
-  const results = root.results;
-  const web =
-    results && typeof results === "object" && !Array.isArray(results)
-      ? (results as { web?: unknown }).web
-      : undefined;
-  const list = Array.isArray(web)
-    ? web
-    : Array.isArray(results)
-      ? results
-      : Array.isArray(root.web)
-        ? root.web
-        : [];
-  return z.array(row).max(1000).parse(list);
+  const parsed = youComResponse.parse(data);
+  if (Array.isArray(parsed.results)) return parsed.results;
+  if ("results" in parsed) return parsed.results.web;
+  return parsed.web;
+}
+function youComEndpoint(key: string | undefined) {
+  return key ? YOUCOM_KEYED_URL : YOUCOM_KEYLESS_URL;
+}
+function rowSnippet(r: z.infer<typeof row>) {
+  return (
+    r.snippet ||
+    r.description ||
+    r.content ||
+    r.snippets?.filter(Boolean).join(" ") ||
+    ""
+  ).slice(0, 2000);
 }
 export type SearchRecipient = Exclude<SearchConfig["provider"], "keyless">;
 export interface SearchResult {
@@ -90,17 +98,19 @@ export class SearchService {
   }
   get(): SearchConfig | null {
     const value = this.repo.get();
-    const config = value
-      ? {
-          ...value,
-          configured:
-            value.provider === "searxng" ||
-            value.provider === "you" ||
-            ["keyless", "duckduckgo", "bing"].includes(value.provider) ||
-            this.secrets.has(`search:${value.provider}`, "apiKey"),
-        }
-      : null;
-    return config?.configured ? config : this.repo.keyless();
+    if (!value) return this.repo.keyless();
+    if (value.provider === "you") {
+      const hasApiKey = this.secrets.has("search:you", "apiKey");
+      return { ...value, configured: true, hasApiKey };
+    }
+    const config = {
+      ...value,
+      configured:
+        value.provider === "searxng" ||
+        ["keyless", "duckduckgo", "bing"].includes(value.provider) ||
+        this.secrets.has(`search:${value.provider}`, "apiKey"),
+    };
+    return config.configured ? config : this.repo.keyless();
   }
   snapshot() {
     return JSON.stringify([this.generation, this.get()]);
@@ -145,6 +155,7 @@ export class SearchService {
                   provider: input.provider,
                   configured: true,
                   disclosed: false,
+                  hasApiKey: false,
                 }
               : {
                   provider: input.provider,
@@ -153,7 +164,9 @@ export class SearchService {
                     this.secrets.has(`search:${input.provider}`, "apiKey"),
                   disclosed: false,
                 };
-      if (
+      if (input.provider === "you" && "clearApiKey" in input && input.clearApiKey)
+        this.secrets.remove("search:you", "apiKey");
+      else if (
         (secretProviders as readonly string[]).includes(input.provider) &&
         "apiKey" in input &&
         input.apiKey
@@ -328,7 +341,6 @@ export class SearchService {
         throw error;
       }
     }
-    const url = new URL(this.target());
     const key =
       config.provider === "searxng"
         ? undefined
@@ -336,6 +348,7 @@ export class SearchService {
     if (expected !== this.snapshot()) throw new RpcError(-32602, "search_service_changed");
     // Reading a provider key can yield to a configuration or conversation-mode change.
     assertAuthorized();
+    const url = new URL(config.provider === "you" ? youComEndpoint(key) : this.target());
     const headers: Record<string, string> = { accept: "application/json" };
     let body: string | undefined;
     if (config.provider === "brave") {
@@ -397,7 +410,7 @@ export class SearchService {
             title: r.title.slice(0, 500),
             url: url.href,
             proxy: this.proxy(),
-            snippet: (r.snippet || r.description || r.content || "").slice(0, 2000),
+            snippet: rowSnippet(r),
           },
         ];
       } catch {

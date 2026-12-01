@@ -42,7 +42,12 @@ describe("You.com search provider", () => {
     expect(search.get()?.provider).toBe("keyless");
     await search.set({ provider: "you" });
     expect(search.get()).toEqual(
-      expect.objectContaining({ provider: "you", configured: true, disclosed: false }),
+      expect.objectContaining({
+        provider: "you",
+        configured: true,
+        disclosed: false,
+        hasApiKey: false,
+      }),
     );
     expect(never).not.toHaveBeenCalled();
   });
@@ -78,7 +83,7 @@ describe("You.com search provider", () => {
     expect(call?.body).toBeUndefined();
     expect(call?.headers).toEqual({
       accept: "application/json",
-      "User-Agent": "youdotcom-integration/w01fb0ss-PiBot",
+      "User-Agent": "youdotcom-integration/w01fb0ss-pibot",
     });
   });
 
@@ -96,7 +101,7 @@ describe("You.com search provider", () => {
     expect(call?.method).toBe("POST");
     expect(call?.headers).toEqual({
       accept: "application/json",
-      "User-Agent": "youdotcom-integration/w01fb0ss-PiBot",
+      "User-Agent": "youdotcom-integration/w01fb0ss-pibot",
       "Content-Type": "application/json",
       "X-API-Key": KEY,
     });
@@ -119,9 +124,73 @@ describe("You.com search provider", () => {
     const search = service(never);
     await search.set({ provider: "you", apiKey: KEY });
     expect(search.secrets.has("search:you", "apiKey")).toBe(true);
+    expect(search.get()).toEqual(expect.objectContaining({ hasApiKey: true, configured: true }));
     search.remove();
     expect(search.secrets.has("search:you", "apiKey")).toBe(false);
     expect(search.get()?.provider).toBe("keyless");
+  });
+
+  it("clears a saved key while staying on You.com", async () => {
+    const search = service(never);
+    await search.set({ provider: "you", apiKey: KEY });
+    search.disclose("you");
+    await search.set({ provider: "you", clearApiKey: true });
+    expect(search.secrets.has("search:you", "apiKey")).toBe(false);
+    expect(search.get()).toEqual(
+      expect.objectContaining({
+        provider: "you",
+        configured: true,
+        disclosed: true,
+        hasApiKey: false,
+      }),
+    );
+  });
+
+  it("maps snippets when a result has no snippet or description", async () => {
+    const http = vi.fn(async () => ({
+      results: {
+        web: [
+          {
+            title: "Only snippets",
+            url: "https://example.com/snippets",
+            snippets: ["First excerpt", "Second excerpt"],
+          },
+        ],
+      },
+    }));
+    const search = service(http as unknown as typeof searchJson);
+    await search.set({ provider: "you" });
+    search.disclose("you");
+    const results = await search.query("q", 3, new AbortController().signal);
+    expect(results).toEqual([
+      {
+        title: "Only snippets",
+        url: "https://example.com/snippets",
+        snippet: "First excerpt Second excerpt",
+      },
+    ]);
+  });
+
+  it("throws on an unexpected You.com JSON payload instead of returning an empty list", async () => {
+    const http = vi.fn(async () => ({ unexpected: true }));
+    const search = service(http as unknown as typeof searchJson);
+    await search.set({ provider: "you" });
+    search.disclose("you");
+    const error = await search.query("q", 3, new AbortController().signal).catch((e) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(failure(error, "You.com").en).toMatch(/unexpected search response/);
+  });
+
+  it("sends a keyed request from the fetched key, not a separate has() check", async () => {
+    const http = vi.fn(async () => ({
+      results: [{ title: "Keyed", url: "https://example.com/keyed", snippet: "ok" }],
+    }));
+    const search = service(http as unknown as typeof searchJson);
+    await search.set({ provider: "you", apiKey: KEY });
+    search.disclose("you");
+    await search.query("q", 5, new AbortController().signal);
+    expect(http.mock.calls[0]?.[0]?.url).toBe("https://ydc-index.io/v1/search");
+    expect(http.mock.calls[0]?.[0]?.method).toBe("POST");
   });
 });
 
@@ -131,6 +200,12 @@ describe("You.com search errors", () => {
   it("explains the free quota on a 429", () => {
     expect(text(429)).toMatch(/quota was reached.*100 requests per day/);
     expect(failure(new SearchStatusError(429), "You.com").zh).toContain("429");
+  });
+  it("does not tell a keyed user to add an API key on a 429", () => {
+    const keyed = failure(new SearchStatusError(429), "You.com", undefined, true);
+    expect(keyed.en).toMatch(/rate limiting searches \(429\)/);
+    expect(keyed.en).not.toMatch(/add an API key/);
+    expect(keyed.zh).toContain("限流");
   });
   it("asks the user to check or clear the key on 401 and 403", () => {
     expect(text(401)).toMatch(/rejected this request \(401\).*API key in settings/);
