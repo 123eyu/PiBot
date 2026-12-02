@@ -121,8 +121,10 @@ export async function createUserBrowser(options: {
     // ego lite runs the Chrome Web Store build, which says hello as "chrome", and reads Chrome's
     // native messaging hosts: when it is the default browser, start it rather than Chrome.
     const egoDefault = value.kind === "supported" && value.browser === "ego" && !!seen.chrome;
+    const connectedDefault =
+      value.kind === "supported" && value.browser !== "ego" && candidates.includes(value.browser);
     const browser =
-      value.kind === "supported" && (candidates.includes(value.browser) || egoDefault)
+      value.kind === "supported" && (connectedDefault || egoDefault)
         ? value.browser
         : candidates.sort((a, b) => (seen[b] ?? 0) - (seen[a] ?? 0))[0];
     if (!browser) return false;
