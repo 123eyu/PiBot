@@ -1,5 +1,7 @@
 import { type Credential, credentialSiteLabel } from "@pibot/credentials-contract/full";
 import {
+  isKeychainError,
+  KeychainErrorCard,
   layoutStyles,
   SettingsEmpty,
   SettingsLine,
@@ -58,7 +60,7 @@ export function PasswordSettings({
 }) {
   const { peer } = useRpc();
   const { t, language } = useSettings();
-  const status = useCredentialStatus();
+  const { status, loading: statusLoading, reload: reloadStatus } = useCredentialStatus();
   const bots = useBrowserBots();
   const list = useCredentialList();
   const [draft, setDraft] = useState<Draft>();
@@ -162,18 +164,24 @@ export function PasswordSettings({
         }
       >
         {status && !status.storage && (
-          <SettingsLine role="alert" tone="danger">
-            {t("credentials.storageUnavailable")}
-          </SettingsLine>
+          <div className={layoutStyles.inset}>
+            <KeychainErrorCard onRetry={() => void reloadStatus()} busy={statusLoading} />
+          </div>
         )}
         {status?.storage && !status.reveal && !noAccounts && (
           <SettingsLine>{t("credentials.revealUnsupported")}</SettingsLine>
         )}
-        {error && !draft && (
-          <SettingsLine role="alert" tone="danger" dot="danger">
-            {t(error)}
-          </SettingsLine>
-        )}
+        {error &&
+          !draft &&
+          (error === "credentials.error.storage" ? (
+            <div className={layoutStyles.inset}>
+              <KeychainErrorCard onRetry={() => void reloadStatus()} busy={statusLoading} />
+            </div>
+          ) : (
+            <SettingsLine role="alert" tone="danger" dot="danger">
+              {t(error)}
+            </SettingsLine>
+          ))}
         {notice && (
           <SettingsLine role="status" dot="ok">
             {t(notice)}
@@ -301,18 +309,24 @@ export function PasswordSettings({
             }
           />
         )}
-        {list.error && (
-          <SettingsLine
-            role="alert"
-            tone="danger"
-            action={
-              <Button variant="ghost" onClick={() => void list.load()}>
-                {t("common.retry")}
-              </Button>
-            }
-          >
-            {t("credentials.loadError")}
-          </SettingsLine>
+        {list.error === "keychain" ? (
+          <div className={layoutStyles.inset}>
+            <KeychainErrorCard onRetry={() => void list.load()} busy={list.loading} />
+          </div>
+        ) : (
+          list.error && (
+            <SettingsLine
+              role="alert"
+              tone="danger"
+              action={
+                <Button variant="ghost" onClick={() => void list.load()}>
+                  {t("common.retry")}
+                </Button>
+              }
+            >
+              {t("credentials.loadError")}
+            </SettingsLine>
+          )
         )}
         {list.loading && <SettingsLine role="status">{t("common.loading")}</SettingsLine>}
         {list.hasMore && (
@@ -357,7 +371,7 @@ function CredentialForm({
   const [showTyped, setShowTyped] = useState(false);
   const [missing, setMissing] = useState<("site" | "username" | "password")[]>([]);
   const [revealed, setRevealed] = useState<{ username: string; password: string }>();
-  const [revealState, setRevealState] = useState<"busy" | "failed">();
+  const [revealState, setRevealState] = useState<"busy" | "failed" | "keychain">();
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -383,8 +397,8 @@ function CredentialForm({
       if (!alive.current) return;
       setRevealed({ username: value.username, password: String.fromCharCode(...value.password) });
       setRevealState(undefined);
-    } catch {
-      if (alive.current) setRevealState("failed");
+    } catch (failure) {
+      if (alive.current) setRevealState(isKeychainError(failure) ? "keychain" : "failed");
     }
   };
   const editing = !!draft.id;
@@ -452,6 +466,8 @@ function CredentialForm({
                 {t("credentials.hide")}
               </Button>
             </>
+          ) : revealState === "keychain" ? (
+            <KeychainErrorCard onRetry={() => void reveal()} />
           ) : (
             <>
               <p className={styles.hint}>
@@ -549,11 +565,14 @@ function CredentialForm({
           })}
         </p>
       )}
-      {error && (
-        <p role="alert" className={setupStyles.error}>
-          {t(error)}
-        </p>
-      )}
+      {error &&
+        (error === "credentials.error.storage" ? (
+          <KeychainErrorCard onRetry={onSave} busy={busy} />
+        ) : (
+          <p role="alert" className={setupStyles.error}>
+            {t(error)}
+          </p>
+        ))}
       <div className={setupStyles.row}>
         <Button type="submit" loading={busy} disabled={!peer || !canSave}>
           {t("credentials.save")}

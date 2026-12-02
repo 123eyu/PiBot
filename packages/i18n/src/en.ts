@@ -47,6 +47,7 @@ import { filePreviewEn } from "./sections/file-preview.ts";
 import { foldersEn } from "./sections/folders.ts";
 import { groupEn } from "./sections/group.ts";
 import { independentBackgroundEn } from "./sections/independent-background.ts";
+import { keychainEn } from "./sections/keychain.ts";
 import { linuxStartupEn } from "./sections/linux-startup.ts";
 import { liveIslandEn } from "./sections/live-island.ts";
 import { memorySettingsEn } from "./sections/memory-settings.ts";
@@ -355,6 +356,8 @@ const common = {
   "errors.import_format_claude": "The Claude export format was not recognized.",
   "errors.no_model":
     "No model is available. Configure a provider in Settings and choose a model for this Bot first.",
+  "errors.secrets_unavailable":
+    "Couldn’t access credentials in the system secret store (re-approval may be needed after an app update). Retry and approve any system prompt, or quit Pi Bot completely and reopen it.",
   "errors.subscription_unsupported":
     "Subscription sign-in is temporarily unavailable. Use an API key instead.",
   "errors.claude_subscription_unsupported":
@@ -430,6 +433,7 @@ export const enSections = {
   botHooksEn,
   foldersEn,
   independentBackgroundEn,
+  keychainEn,
   toolFoldEn,
   mediaEn,
   videoEn,

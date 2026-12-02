@@ -1,5 +1,5 @@
 import { attachmentContinuationOf } from "@pibot/protocol";
-import { FolderPicker } from "@pibot/renderer-kit";
+import { FolderPicker, KeychainErrorCard } from "@pibot/renderer-kit";
 import { Button, Card, IconButton } from "@pibot/ui";
 import { ExecutionPanel } from "../../execution/ExecutionPanel.tsx";
 import { MemoryNoticesStatus } from "../../workspace/memory/MemoryNotices.tsx";
@@ -150,44 +150,56 @@ export function renderChatComposer(screen: ChatScreenModel) {
             </Button>
           </div>
         )}
-      {requestKey && (
-        <Card className={styles.error} role="alert">
-          <p>{t(requestKey, { name })}</p>
-          <div className={styles.actions}>
-            {state.retryText !== undefined &&
-              !state.appendUncertain &&
-              !state.requestError?.startsWith("append_") && (
-                <Button
-                  variant="secondary"
-                  disabled={
-                    busy ||
-                    state.retryText === undefined ||
-                    (state.requestError === "uncertain" && state.historyError)
+      {requestKey &&
+        (state.requestError === "secrets_unavailable" ? (
+          <KeychainErrorCard
+            onRetry={
+              state.retryText !== undefined
+                ? () => {
+                    if (state.retryText !== undefined) void send(state.retryText);
                   }
-                  onClick={() => state.retryText !== undefined && void send(state.retryText)}
-                >
+                : undefined
+            }
+            busy={busy}
+          />
+        ) : (
+          <Card className={styles.error} role="alert">
+            <p>{t(requestKey, { name })}</p>
+            <div className={styles.actions}>
+              {state.retryText !== undefined &&
+                !state.appendUncertain &&
+                !state.requestError?.startsWith("append_") && (
+                  <Button
+                    variant="secondary"
+                    disabled={
+                      busy ||
+                      state.retryText === undefined ||
+                      (state.requestError === "uncertain" && state.historyError)
+                    }
+                    onClick={() => state.retryText !== undefined && void send(state.retryText)}
+                  >
+                    {t(
+                      state.requestError === "quota_exhausted"
+                        ? "chat.retryAfterQuota"
+                        : "common.retry",
+                    )}
+                  </Button>
+                )}
+              {(state.requestError === "no_model" ||
+                state.requestError === "quota_exhausted" ||
+                state.requestError === "image_unsupported" ||
+                state.requestError === "scanned_pdf_unsupported") && (
+                <Button variant="ghost" onClick={modelsSettings}>
                   {t(
                     state.requestError === "quota_exhausted"
-                      ? "chat.retryAfterQuota"
-                      : "common.retry",
+                      ? "chat.changeModel"
+                      : "chat.goToSettings",
                   )}
                 </Button>
               )}
-            {(state.requestError === "no_model" ||
-              state.requestError === "quota_exhausted" ||
-              state.requestError === "image_unsupported" ||
-              state.requestError === "scanned_pdf_unsupported") && (
-              <Button variant="ghost" onClick={modelsSettings}>
-                {t(
-                  state.requestError === "quota_exhausted"
-                    ? "chat.changeModel"
-                    : "chat.goToSettings",
-                )}
-              </Button>
-            )}
-          </div>
-        </Card>
-      )}
+            </div>
+          </Card>
+        ))}
       {state.stopError && (
         <p role="alert" className={styles.band} data-tone="danger">
           {t("chat.stopError")}

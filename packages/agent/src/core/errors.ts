@@ -1,5 +1,16 @@
+import { RpcErrorCodes } from "@pibot/protocol-base";
 import { readProviderError } from "./provider-response-error.ts";
 import type { AgentErrorCode } from "./types.ts";
+
+const SECRETS_UNAVAILABLE_MESSAGES = new Set([
+  "secrets_unavailable",
+  "secure_storage_timeout",
+  "secure_storage_session_pending",
+  "secure_storage_busy",
+  "secure_storage_closed",
+  "secure_storage_insecure_backend",
+  "remote_identity_unavailable",
+]);
 
 export class AgentError extends Error {
   constructor(
@@ -100,13 +111,16 @@ export function mapAgentError(err: unknown, responseStatus?: number): AgentError
     const item = value as {
       status?: number;
       statusCode?: number;
-      code?: string;
+      code?: string | number;
       name?: string;
       message?: string;
       cause?: unknown;
     };
     const status = responseStatus ?? agentHttpStatus(item);
     const message = typeof item.message === "string" ? item.message : "";
+    if (item.code === RpcErrorCodes.secretsUnavailable || SECRETS_UNAVAILABLE_MESSAGES.has(message))
+      return "secrets_unavailable";
+    const stringCode = typeof item.code === "string" ? item.code : "";
     if (message === "subscription_unsupported") return "subscription_unsupported";
     if (message.includes("claude_subscription_unsupported"))
       return "claude_subscription_unsupported";
@@ -148,10 +162,10 @@ export function mapAgentError(err: unknown, responseStatus?: number): AgentError
       /\b(?:insufficient_quota|usage_limit_reached|quota_exceeded|quota_exhausted|billing_hard_limit_reached|credits_exhausted|subscription_sharing_usage_limit_exceeded|subscription_sharing_workplace_individual_usage_limit_exceeded|GoUsageLimitError|FreeUsageLimitError)\b/i;
     const quotaMessage =
       /\b(?:usage limit|quota|credits?) (?:has been |is )?(?:reached|exceeded|exhausted|used up)\b|\b(?:you(?: have|'ve)|account has) (?:reached|exceeded|exhausted) (?:your |the )?(?:usage limit|quota|credits?)\b/i;
-    if (quotaCode.test(item.code ?? "") || quotaCode.test(message) || quotaMessage.test(message))
+    if (quotaCode.test(stringCode) || quotaCode.test(message) || quotaMessage.test(message))
       return "quota_exhausted";
     const caused = item.cause ? classify(item.cause) : "internal";
-    if (caused === "quota_exhausted") return caused;
+    if (caused === "quota_exhausted" || caused === "secrets_unavailable") return caused;
     if (status === 429 || /rate.?limit|too many requests/i.test(message)) return "rate_limited";
     if (/context.*(?:length|window|exceed|overflow)|maximum.*tokens/i.test(message))
       return "context_overflow";
@@ -166,7 +180,7 @@ export function mapAgentError(err: unknown, responseStatus?: number): AgentError
     if (status === 400 || status === 404 || status === 422) return "provider_rejected";
     if (
       /^(?:E(?:CONNREFUSED|CONNRESET|NETUNREACH|HOSTUNREACH|NOTFOUND|AI_AGAIN|TIMEDOUT)|UND_ERR_(?:CONNECT_TIMEOUT|SOCKET))$/.test(
-        item.code ?? "",
+        stringCode,
       ) ||
       item.name === "TimeoutError" ||
       /fetch failed|network|connection|socket|timed? ?out|TransferEncodingError|premature close|other side closed|\bterminated\b|\b(?:ECONNREFUSED|ECONNRESET|ENETUNREACH|EHOSTUNREACH|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)\b/i.test(

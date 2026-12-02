@@ -49,7 +49,7 @@ export async function saveKey(peer: Peer, providerId: string, apiKey: string) {
 }
 
 export async function testProvider(peer: Peer, providerId: string, modelId?: string) {
-  const result = await peer.call("providers.test", { providerId, modelId });
+  const result = await writeCredential(() => peer.call("providers.test", { providerId, modelId }));
   if (!result.ok && result.keyPlanMismatch) {
     const plan = providerPlan(providerId);
     if (plan)

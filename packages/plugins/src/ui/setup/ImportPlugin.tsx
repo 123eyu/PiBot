@@ -4,7 +4,14 @@ import {
   ConnectorEnvNameSchema,
   missingPluginConfigValue,
 } from "@pibot/plugins-contract/full";
-import { useRpc, useRpcEvent, useSettings, useWorkspace } from "@pibot/renderer-kit";
+import {
+  isKeychainErrorKey,
+  KeychainErrorCard,
+  useRpc,
+  useRpcEvent,
+  useSettings,
+  useWorkspace,
+} from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import { useEffect, useId, useRef, useState } from "react";
 import { ConnectorPanel } from "../page/ConnectorPanel.tsx";
@@ -671,31 +678,37 @@ export function ImportPlugin({
           )}
         </div>
       )}
-      {error && (
-        <div role="alert" className={styles.error}>
-          <p>
-            {error === "connectors.importSymlink" && symlinkItem
-              ? t("connectors.importSymlinkNamed", { item: symlinkItem })
-              : t(error)}
-          </p>
-          {preview && error === "connectors.importSymlink" && !busy && !uncertain && (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                void retire();
-                setPreview(undefined);
-                setConfig({});
-                setConfigurationReviewed(true);
-                setSettingsError(undefined);
-                setError(undefined);
-                setSymlinkItem(undefined);
-              }}
-            >
-              {t("connectors.chooseAnotherPackage")}
-            </Button>
-          )}
-        </div>
-      )}
+      {error &&
+        (isKeychainErrorKey(error) ? (
+          <KeychainErrorCard
+            onRetry={preview ? () => void install(true) : undefined}
+            busy={!!busy}
+          />
+        ) : (
+          <div role="alert" className={styles.error}>
+            <p>
+              {error === "connectors.importSymlink" && symlinkItem
+                ? t("connectors.importSymlinkNamed", { item: symlinkItem })
+                : t(error)}
+            </p>
+            {preview && error === "connectors.importSymlink" && !busy && !uncertain && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  void retire();
+                  setPreview(undefined);
+                  setConfig({});
+                  setConfigurationReviewed(true);
+                  setSettingsError(undefined);
+                  setError(undefined);
+                  setSymlinkItem(undefined);
+                }}
+              >
+                {t("connectors.chooseAnotherPackage")}
+              </Button>
+            )}
+          </div>
+        ))}
       {cancelError && (
         <p role="alert" className={styles.error}>
           {t("connectors.failed")}

@@ -432,10 +432,15 @@ export class RemoteService {
       try {
         await this.applyPower(value);
         await this.refresh();
-      } catch {
-        this.failure = "connection_failed";
+      } catch (error) {
+        this.failure =
+          error instanceof RpcError && error.code === RpcErrorCodes.secretsUnavailable
+            ? "secrets_unavailable"
+            : "connection_failed";
         this.retrySetup();
         this.changed();
+        if (error instanceof RpcError && error.code === RpcErrorCodes.secretsUnavailable)
+          throw error;
         throw new RpcError(RpcErrorCodes.unsupported, "remote_apply_incomplete");
       }
       this.changed();

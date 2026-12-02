@@ -7,7 +7,7 @@ import type {
   RemoteState,
 } from "@pibot/remote-contract";
 import { RelayUrlSchema } from "@pibot/remote-contract";
-import { type Peer, useRpc } from "@pibot/renderer-kit";
+import { isKeychainError, type Peer, useRpc } from "@pibot/renderer-kit";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export function useRemoteSettings() {
@@ -18,10 +18,11 @@ export function useRemoteSettings() {
   const [devices, setDevices] = useState<DeviceView[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [pair, setPair] = useState<PairStatus & { payload?: string; kind?: "runner" }>();
-  const [error, setError] = useState<"failed" | "stale" | undefined>();
+  const [error, setError] = useState<"failed" | "stale" | "secretsUnavailable" | undefined>();
   const [actionError, setActionError] = useState<
     | "failed"
     | "stale"
+    | "secretsUnavailable"
     | "pairUnavailable"
     | "pairFailed"
     | "phonePairFailed"
@@ -41,6 +42,7 @@ export function useRemoteSettings() {
   const reading = useRef<AbortController | undefined>(undefined);
   const pending = useRef<AbortController | undefined>(undefined);
   const activePair = useRef<string | undefined>(undefined);
+  const lastRetry = useRef<(() => Promise<boolean>) | undefined>(undefined);
   const load = useCallback(
     async (after?: string) => {
       if (!peer) return;
@@ -74,8 +76,9 @@ export function useRemoteSettings() {
           after ? [...new Map([...old, ...visible].map((d) => [d.id, d])).values()] : visible,
         );
         setError(undefined);
-      } catch {
-        if (!controller.signal.aborted && !lifetime.current.signal.aborted) setError("failed");
+      } catch (cause) {
+        if (!controller.signal.aborted && !lifetime.current.signal.aborted)
+          setError(isKeychainError(cause) ? "secretsUnavailable" : "failed");
       } finally {
         if (reading.current === controller) setLoading(false);
       }
@@ -88,6 +91,7 @@ export function useRemoteSettings() {
     setBusy(false);
     setError(undefined);
     setActionError(undefined);
+    lastRetry.current = undefined;
     setDevices([]);
     setPair(undefined);
     setLoading(true);
@@ -169,11 +173,18 @@ export function useRemoteSettings() {
     try {
       await action(peer, signal);
       signal.throwIfAborted();
+      lastRetry.current = undefined;
       await load();
       return true;
     } catch (cause) {
       if (!owner.signal.aborted) {
         setErrorScope(scope);
+        if (isKeychainError(cause)) {
+          lastRetry.current = () => perform(action, pairFailed, timeoutMs, scope);
+          setActionError("secretsUnavailable");
+          return false;
+        }
+        lastRetry.current = undefined;
         const reasons = {
           remote_settings_stale: "stale",
           remote_pair_unavailable: "pairUnavailable",
@@ -209,8 +220,16 @@ export function useRemoteSettings() {
     loading: loading || loadedPeer !== peer,
     error: actionError ?? error,
     errorScope: actionError ? errorScope : undefined,
-    clearActionError: () => setActionError(undefined),
+    clearActionError: () => {
+      lastRetry.current = undefined;
+      setActionError(undefined);
+    },
+    retryLastAction: () => {
+      const retry = lastRetry.current;
+      return retry ? retry() : load();
+    },
     reload: () => {
+      lastRetry.current = undefined;
       setActionError(undefined);
       return load();
     },

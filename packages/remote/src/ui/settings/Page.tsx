@@ -1,5 +1,6 @@
 import { OFFICIAL_RELAY_URL, RelayUrlSchema, type RemoteSettings } from "@pibot/remote-contract";
 import {
+  KeychainErrorCard,
   layoutStyles,
   SettingsBack,
   SettingsEmpty,
@@ -104,21 +105,25 @@ export function RemoteSettingsPage() {
   if (remote.loading || !draft)
     return (
       <SettingsPage>
-        <SettingsLine
-          role={remote.error ? "alert" : "status"}
-          action={
-            <Button
-              variant="secondary"
-              onClick={() => {
-                void remote.reload();
-              }}
-            >
-              {t("remote.retry")}
-            </Button>
-          }
-        >
-          {t(remote.error ? "remote.failed" : "remote.loading")}
-        </SettingsLine>
+        {remote.error === "secretsUnavailable" ? (
+          <KeychainErrorCard onRetry={() => void remote.reload()} busy={remote.busy} />
+        ) : (
+          <SettingsLine
+            role={remote.error ? "alert" : "status"}
+            action={
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  void remote.reload();
+                }}
+              >
+                {t("remote.retry")}
+              </Button>
+            }
+          >
+            {t(remote.error ? "remote.failed" : "remote.loading")}
+          </SettingsLine>
+        )}
       </SettingsPage>
     );
   const validRelay = RelayUrlSchema.safeParse(draft.relayUrl).success;
@@ -181,24 +186,28 @@ export function RemoteSettingsPage() {
   const phones = remote.devices.filter((device) => device.kind === "phone");
   const runners = remote.devices.filter((device) => device.kind === "runner");
   const errorLine = (retry: () => void, label = t("remote.retry")) =>
-    remote.error && (
-      <SettingsLine
-        role="alert"
-        tone="danger"
-        action={
-          <Button variant="secondary" disabled={remote.busy} onClick={retry}>
-            {label}
-          </Button>
-        }
-      >
-        {t(
-          remote.error === "stale"
-            ? "remote.stale"
-            : remote.error === "failed"
-              ? "remote.failed"
-              : `remote.error.${remote.error}`,
-        )}
-      </SettingsLine>
+    remote.error === "secretsUnavailable" ? (
+      <KeychainErrorCard onRetry={() => void remote.retryLastAction()} busy={remote.busy} />
+    ) : (
+      remote.error && (
+        <SettingsLine
+          role="alert"
+          tone="danger"
+          action={
+            <Button variant="secondary" disabled={remote.busy} onClick={retry}>
+              {label}
+            </Button>
+          }
+        >
+          {t(
+            remote.error === "stale"
+              ? "remote.stale"
+              : remote.error === "failed"
+                ? "remote.failed"
+                : `remote.error.${remote.error}`,
+          )}
+        </SettingsLine>
+      )
     );
   if (selected) {
     // The device card, then its details one tab at a time.
@@ -299,6 +308,9 @@ export function RemoteSettingsPage() {
           () => (remote.errorScope === "phone" ? void remote.add() : void remote.reload()),
           remote.errorScope === "phone" ? t("remote.tryAgain") : undefined,
         )}
+      {remote.status?.reason === "secrets_unavailable" && remote.error !== "secretsUnavailable" && (
+        <KeychainErrorCard onRetry={() => commit({ enabled: true })} busy={remote.busy} />
+      )}
       <SettingsHero
         icon="laptop"
         title={draft.desktopName}

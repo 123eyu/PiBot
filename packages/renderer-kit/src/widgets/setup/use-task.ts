@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useRpc } from "../../rpc/context.ts";
 import { useT } from "../../settings/context.ts";
+import { isKeychainError, isKeychainErrorKey } from "../keychain-error.ts";
 import { SetupError } from "./setup-error.ts";
 
 export function useTask(scope?: unknown) {
@@ -15,14 +16,17 @@ export function useTask(scope?: unknown) {
   const [error, setError] = useState<Parameters<typeof t>[0]>();
   const [blocked, setBlocked] = useState(false);
   const [success, setSuccess] = useState<string>();
+  const lastAction = useRef<(() => Promise<void>) | undefined>(undefined);
   useLayoutEffect(() => {
     owner.active = true;
+    lastAction.current = undefined;
     setBusy(false);
     setError(undefined);
     setSuccess(undefined);
     setBlocked(false);
     return () => {
       owner.active = false;
+      lastAction.current = undefined;
     };
   }, [owner]);
   async function run(action: () => Promise<void>) {
@@ -33,15 +37,30 @@ export function useTask(scope?: unknown) {
     setSuccess(undefined);
     try {
       await action();
+      lastAction.current = undefined;
+      if (current()) setBlocked(false);
     } catch (failure) {
       if (!current()) return;
-      const key = failure instanceof SetupError ? failure.key : "setup.failed";
+      const key =
+        failure instanceof SetupError
+          ? failure.key
+          : isKeychainError(failure)
+            ? "models.secretStoreTemporary"
+            : "setup.failed";
+      // Only retain the action for one-click retry when a keychain failure interrupted it;
+      // release it immediately on success, another run, or unmount.
+      lastAction.current = isKeychainErrorKey(key) ? action : undefined;
       setError(key);
-      if (key === "models.noSecretStore") setBlocked(true);
     } finally {
       owner.locked = false;
       if (current()) setBusy(false);
     }
+  }
+  function retry() {
+    const action = lastAction.current;
+    if (!action) return;
+    setBlocked(false);
+    void run(action);
   }
   return {
     busy,
@@ -55,5 +74,6 @@ export function useTask(scope?: unknown) {
       if (current()) setSuccess(value);
     },
     run,
+    ...(lastAction.current ? { retry } : {}),
   };
 }

@@ -136,17 +136,19 @@ export async function send(
         imageError ??
         (code === RpcErrorCodes.noModel
           ? "no_model"
-          : code === RpcErrorCodes.busy
-            ? "busy"
-            : code === RpcErrorCodes.imageUnsupported
-              ? "image_unsupported"
-              : code === RpcErrorCodes.attachmentInvalid
-                ? "attachment_invalid"
-                : code === RpcErrorCodes.scannedPdfUnsupported
-                  ? "scanned_pdf_unsupported"
-                  : code === RpcErrorCodes.attachmentConversion
-                    ? "attachment_conversion"
-                    : "uncertain"),
+          : code === RpcErrorCodes.secretsUnavailable
+            ? "secrets_unavailable"
+            : code === RpcErrorCodes.busy
+              ? "busy"
+              : code === RpcErrorCodes.imageUnsupported
+                ? "image_unsupported"
+                : code === RpcErrorCodes.attachmentInvalid
+                  ? "attachment_invalid"
+                  : code === RpcErrorCodes.scannedPdfUnsupported
+                    ? "scanned_pdf_unsupported"
+                    : code === RpcErrorCodes.attachmentConversion
+                      ? "attachment_conversion"
+                      : "uncertain"),
       retryText: text,
     });
     // An RPC timeout can still have accepted the request. Recover before allowing a retry.

@@ -1,6 +1,6 @@
 import type { Credential, CredentialStatus, MethodResults } from "@pibot/credentials-contract/full";
-import { RpcError, RpcErrorCodes } from "@pibot/credentials-contract/full";
-import { useRpc, useRpcEvent } from "@pibot/renderer-kit";
+import { RpcError } from "@pibot/credentials-contract/full";
+import { isKeychainError, useRpc, useRpcEvent } from "@pibot/renderer-kit";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type Bot = MethodResults["bots.list"][number];
@@ -25,14 +25,28 @@ export function useBrowserBots() {
 export function useCredentialStatus() {
   const { peer } = useRpc();
   const [status, setStatus] = useState<CredentialStatus>();
-  const load = useCallback(async () => {
+  const [loading, setLoading] = useState(false);
+  const version = useRef(0);
+  const reload = useCallback(async () => {
     if (!peer) return;
-    setStatus(await peer.call("credentials.status", undefined));
+    const mine = ++version.current;
+    setLoading(true);
+    try {
+      const next = await peer.call("credentials.status", undefined);
+      if (mine === version.current) setStatus(next);
+    } catch {
+      if (mine === version.current) setStatus({ storage: false, reveal: false });
+    } finally {
+      if (mine === version.current) setLoading(false);
+    }
   }, [peer]);
   useEffect(() => {
-    void load().catch(() => setStatus({ storage: false, reveal: false }));
-  }, [load]);
-  return status;
+    void reload();
+    return () => {
+      version.current++;
+    };
+  }, [reload]);
+  return { status, loading, reload };
 }
 
 /**
@@ -44,7 +58,7 @@ export function useCredentialList(botId?: string) {
   const [items, setItems] = useState<Credential[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<false | "failed" | "keychain">(false);
   const version = useRef(0);
   const shown = useRef(PAGE);
   const load = useCallback(
@@ -66,8 +80,8 @@ export function useCredentialList(botId?: string) {
         shown.current = next.length;
         setItems(next);
         setHasMore(page.length === limit);
-      } catch {
-        if (mine === version.current) setError(true);
+      } catch (failure) {
+        if (mine === version.current) setError(isKeychainError(failure) ? "keychain" : "failed");
       } finally {
         if (mine === version.current) setLoading(false);
       }
@@ -85,8 +99,8 @@ export function useCredentialList(botId?: string) {
 }
 
 export function errorKey(error: unknown) {
+  if (isKeychainError(error)) return "credentials.error.storage";
   if (error instanceof RpcError) {
-    if (error.code === RpcErrorCodes.secretsUnavailable) return "credentials.error.storage";
     if (error.message === "credential_totp_invalid") return "credentials.error.totp";
     if (error.message === "credential_site_invalid") return "credentials.error.site";
     if (error.message === "credential_secret_required") return "credentials.error.secret";

@@ -101,6 +101,8 @@ export const providersZh = {
   "chatgpt.error.timeout": "登录超时，请重试。",
   "chatgpt.error.network": "连不上 OpenAI，请检查网络后重试。",
   "chatgpt.error.auth_failed": "OpenAI 没有完成这次授权，请重试。",
+  "chatgpt.error.secrets_unavailable":
+    "登录凭据暂时无法保存到系统密钥库（更新应用后可能需要重新授权）。请重试并在系统弹窗中选择允许。",
   "chatgpt.error.internal": "登录失败，请重试。",
   "auth.method": "认证方式",
   "auth.active": "当前使用",

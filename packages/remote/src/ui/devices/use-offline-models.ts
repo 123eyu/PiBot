@@ -1,15 +1,16 @@
 import type { MethodParams } from "@pibot/protocol";
 import type { OfflineDeviceView } from "@pibot/remote-contract";
-import { useRpc, useRpcEvent } from "@pibot/renderer-kit";
+import { isKeychainError, useRpc, useRpcEvent } from "@pibot/renderer-kit";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /** One phone's offline models and Bots on the computer's Devices page. */
 export function useOfflineModels(deviceId: string) {
   const { peer } = useRpc();
   const [view, setView] = useState<OfflineDeviceView>();
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<false | "failed" | "keychain">(false);
   const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState<false | "failed" | "keychain">(false);
+  const lastWrite = useRef<MethodParams["remote.offline.set"] | undefined>(undefined);
   const lifetime = useRef<AbortController>(undefined);
   const read = useRef<AbortController>(undefined);
   const load = useCallback(async () => {
@@ -29,13 +30,15 @@ export function useOfflineModels(deviceId: string) {
       if (read.current !== controller) return;
       setView(next);
       setFailed(false);
-    } catch {
-      if (read.current === controller && !owner.signal.aborted) setFailed(true);
+    } catch (error) {
+      if (read.current === controller && !owner.signal.aborted)
+        setFailed(isKeychainError(error) ? "keychain" : "failed");
     }
   }, [peer, deviceId]);
   useEffect(() => {
     const owner = new AbortController();
     lifetime.current = owner;
+    lastWrite.current = undefined;
     setView(undefined);
     void load();
     return () => owner.abort();
@@ -51,11 +54,16 @@ export function useOfflineModels(deviceId: string) {
     setSaveFailed(false);
     try {
       const next = await peer.call("remote.offline.set", params, { signal: owner.signal });
-      if (!owner.signal.aborted) setView(next);
-      return true;
-    } catch {
       if (!owner.signal.aborted) {
-        setSaveFailed(true);
+        lastWrite.current = undefined;
+        setView(next);
+      }
+      return true;
+    } catch (error) {
+      if (!owner.signal.aborted) {
+        const keychain = isKeychainError(error);
+        lastWrite.current = keychain ? params : undefined;
+        setSaveFailed(keychain ? "keychain" : "failed");
         void load();
       }
       return false;
@@ -69,6 +77,10 @@ export function useOfflineModels(deviceId: string) {
     saving,
     saveFailed,
     reload: load,
+    retrySave: () => {
+      const params = lastWrite.current;
+      return params ? write(params) : load();
+    },
     setBot: (botId: string, offline: boolean) => write({ deviceId, bot: { botId, offline } }),
   };
 }

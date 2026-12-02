@@ -3,7 +3,7 @@ import { AddedModelIdSchema, type ModelInfo, type Provider } from "@pibot/models
 import { setupStyles as styles, useRpc, useT } from "@pibot/renderer-kit";
 import { Button, Chip, TextField } from "@pibot/ui";
 import { useState } from "react";
-import { requirePeer } from "../../setup/operations.ts";
+import { requirePeer, SetupError, writeCredential } from "../../setup/operations.ts";
 import detailStyles from "./provider-detail.module.css";
 import type { Task } from "./provider-form.tsx";
 
@@ -54,7 +54,11 @@ export function AddedModels({
       setDraft("");
       await refresh();
       // One real request to the provider's own endpoint says whether it knows this id.
-      const result = await rpc.call("providers.test", { providerId: provider.id, modelId: id });
+      const result = await writeCredential(() =>
+        rpc.call("providers.test", { providerId: provider.id, modelId: id }),
+      );
+      if (!result.ok && result.error === "secrets_unavailable")
+        throw new SetupError("errors.secrets_unavailable");
       setStatus(
         result.ok
           ? { tone: "ok", key: "models.addModel.works", id }

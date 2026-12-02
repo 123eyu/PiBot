@@ -89,6 +89,7 @@ export const ProviderAuthStateSchema = z.strictObject({
       "cancelled",
       "timeout",
       "auth_failed",
+      "secrets_unavailable",
       "network",
       "internal",
       // Sign in with ChatGPT: another account than the one registered here, or an ID token

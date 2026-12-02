@@ -4,6 +4,8 @@ import {
   newConnectionDefaults,
 } from "@pibot/plugins-contract/full";
 import {
+  isKeychainErrorKey,
+  KeychainErrorCard,
   SettingsFold,
   SettingsLine,
   SettingsRow,
@@ -250,11 +252,17 @@ export function AppSetup({
             note={t("connections.drawer.chip.builtin")}
           />
         </SettingsFold>
-        {action.error && (
-          <SettingsLine tone="danger" dot="danger" role="alert">
-            {t(action.error)}
-          </SettingsLine>
-        )}
+        {action.error &&
+          (isKeychainErrorKey(action.error) ? (
+            <KeychainErrorCard
+              onRetry={action.retry ?? (() => void connect())}
+              busy={action.busy}
+            />
+          ) : (
+            <SettingsLine tone="danger" dot="danger" role="alert">
+              {t(action.error)}
+            </SettingsLine>
+          ))}
       </div>
     </ConnectorPanel>
   );

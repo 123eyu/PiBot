@@ -13,6 +13,7 @@ import {
   type MethodParams,
   type ProviderAuthState,
   RpcError,
+  RpcErrorCodes,
 } from "@pibot/models-contract/full";
 import type { Redactor, SecretCipher } from "@pibot/secrets";
 import { z } from "zod";
@@ -40,10 +41,14 @@ export interface ProviderAuthHooks {
 }
 
 function failureState(error: unknown): NonNullable<ProviderAuthState["error"]> {
+  if (error instanceof RpcError && error.code === RpcErrorCodes.secretsUnavailable)
+    return "secrets_unavailable";
   const failure = chatGPTSignInFailure(error);
   if (failure === "account_mismatch" || failure === "verification_failed") return failure;
   if (failure === "authorization_denied") return "cancelled";
-  return mapAgentError(error) === "network" ? "network" : "auth_failed";
+  const mapped = mapAgentError(error);
+  if (mapped === "secrets_unavailable") return "secrets_unavailable";
+  return mapped === "network" ? "network" : "auth_failed";
 }
 
 export class ProviderAuth {

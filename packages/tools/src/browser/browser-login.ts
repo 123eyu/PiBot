@@ -3,6 +3,7 @@ import {
   type LoginFieldReason,
   type LoginFillResult,
   RpcError,
+  RpcErrorCodes,
 } from "@pibot/protocol-base";
 import type { PreparedToolView, ToolResult, ToolRuntime } from "../runtime/tool-runtime.ts";
 import { BROWSER_TAKEOVER_STOP, browserDelay } from "./browser-execute.ts";
@@ -169,7 +170,8 @@ export async function executeBrowserLogin(
           ? text.takeover
           : error.message === "browser_pages_closed_open_again"
             ? text.noPage
-            : error.message === "secrets_unavailable"
+            : error.code === RpcErrorCodes.secretsUnavailable ||
+                error.message === "secrets_unavailable"
               ? text.secrets
               : error.message === "credential_not_allowed" ||
                   error.message === "credential_site_mismatch"

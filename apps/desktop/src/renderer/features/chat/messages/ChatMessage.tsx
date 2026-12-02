@@ -21,7 +21,14 @@ import {
   PI_DISPATCH_TOOLS,
   PI_HEALTH_CHECK_TOOL,
 } from "@pibot/protocol";
-import { BotAvatar, botAvatarLook, useNavigation, useSettings, useT } from "@pibot/renderer-kit";
+import {
+  BotAvatar,
+  botAvatarLook,
+  keychainShortKey,
+  useNavigation,
+  useSettings,
+  useT,
+} from "@pibot/renderer-kit";
 import { MessageRoutineProposals } from "@pibot/routines/ui";
 import { MessageSkillProposals, TeachTrialReturn } from "@pibot/skills/ui";
 import { Button, Card, Icon } from "@pibot/ui";
@@ -495,7 +502,9 @@ export const ChatMessage = memo(function ChatMessage({
             <p>
               {permissionFailure
                 ? chatPermissionFailureText(message.usage, !!agentFacts, t)
-                : t(`errors.${failureCode ?? "internal"}`)}
+                : failureCode === "secrets_unavailable"
+                  ? t(keychainShortKey())
+                  : t(`errors.${failureCode ?? "internal"}`)}
             </p>
             {(providerFailure || agentFacts?.errorDetail) && (
               <details className={styles.errorDetails}>

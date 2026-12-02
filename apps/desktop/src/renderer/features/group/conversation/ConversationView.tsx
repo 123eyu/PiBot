@@ -1,6 +1,6 @@
 import type { ChatPeer } from "@pibot/client-core";
 import { GroupConversation, type GroupTarget, groupTimeline, replyCards } from "@pibot/client-core";
-import { useNavigation, useT } from "@pibot/renderer-kit";
+import { KeychainErrorCard, useNavigation, useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import {
   Fragment,
@@ -448,29 +448,34 @@ export function GroupConversationView({
           </div>
         </div>
       </div>
-      {state.requestError && (
-        <p role="alert" className={chatStyles.composerNotice}>
-          {t(
-            state.appendUncertain
-              ? "chat.appendUncertain"
-              : state.requestError === "append_target_required"
-                ? "chat.groupAdditionTarget"
-                : state.requestError === "append_unavailable"
-                  ? "chat.appendUnavailable"
-                  : state.requestError === "append_full"
-                    ? "chat.appendFull"
-                    : state.requestError === "append_duplicate"
-                      ? "chat.appendDuplicate"
-                      : state.requestError === "busy"
-                        ? "group.sendBusy"
-                        : state.requestError === "uncertain"
-                          ? "group.uncertain"
-                          : state.requestError === "quote_unavailable"
-                            ? "chat.quoteUnavailable"
-                            : `errors.${state.requestError}`,
-          )}
-        </p>
-      )}
+      {state.requestError &&
+        (state.requestError === "secrets_unavailable" ? (
+          <div className={chatStyles.composerNotice}>
+            <KeychainErrorCard />
+          </div>
+        ) : (
+          <p role="alert" className={chatStyles.composerNotice}>
+            {t(
+              state.appendUncertain
+                ? "chat.appendUncertain"
+                : state.requestError === "append_target_required"
+                  ? "chat.groupAdditionTarget"
+                  : state.requestError === "append_unavailable"
+                    ? "chat.appendUnavailable"
+                    : state.requestError === "append_full"
+                      ? "chat.appendFull"
+                      : state.requestError === "append_duplicate"
+                        ? "chat.appendDuplicate"
+                        : state.requestError === "busy"
+                          ? "group.sendBusy"
+                          : state.requestError === "uncertain"
+                            ? "group.uncertain"
+                            : state.requestError === "quote_unavailable"
+                              ? "chat.quoteUnavailable"
+                              : `errors.${state.requestError}`,
+            )}
+          </p>
+        ))}
       {(activities.error || groupApprovals.error) && (
         <p role="alert" className={chatStyles.composerNotice}>
           {t("approval.loadError")}{" "}

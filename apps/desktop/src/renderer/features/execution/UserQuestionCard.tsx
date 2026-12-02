@@ -1,5 +1,5 @@
 import type { Message, UserQuestionPauseSchema } from "@pibot/protocol";
-import { useRpc, useT } from "@pibot/renderer-kit";
+import { KeychainErrorCard, useRpc, useT } from "@pibot/renderer-kit";
 import { Button, IconTile } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import cards from "./chat-cards.module.css";
@@ -189,11 +189,14 @@ export function UserQuestionCard({
         {permissionRelated && (
           <p className={styles.hint}>{t("execution.questionPermissionNote")}</p>
         )}
-        {error && (
-          <p role="alert" className={styles.error}>
-            {t(error)}
-          </p>
-        )}
+        {error &&
+          (error === "execution.questionSecrets" ? (
+            <KeychainErrorCard onRetry={() => void submit()} busy={busy} />
+          ) : (
+            <p role="alert" className={styles.error}>
+              {t(error)}
+            </p>
+          ))}
         {oldQuestion && (
           <Button
             variant="ghost"

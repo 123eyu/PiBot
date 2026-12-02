@@ -4,6 +4,7 @@ import type { RequestError } from "../chat/types.ts";
 const known = new Map<number, RequestError>([
   [RpcErrorCodes.busy, "busy"],
   [RpcErrorCodes.noModel, "no_model"],
+  [RpcErrorCodes.secretsUnavailable, "secrets_unavailable"],
   [RpcErrorCodes.invalidParams, "internal"],
   [RpcErrorCodes.imageUnsupported, "image_unsupported"],
   [RpcErrorCodes.attachmentInvalid, "attachment_invalid"],

@@ -1,7 +1,13 @@
 // 高级 → 设置: an installed package's plain settings, edited with the connect drawer's fields.
 // Secret settings never come here (the brain does not list them); keys keep their own 更换 row.
 import type { MethodResults } from "@pibot/plugins-contract/full";
-import { type Peer, SettingsLine, useSettings } from "@pibot/renderer-kit";
+import {
+  isKeychainErrorKey,
+  KeychainErrorCard,
+  type Peer,
+  SettingsLine,
+  useSettings,
+} from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import { useCallback, useEffect, useId, useState } from "react";
 import { useConnectorAction, useConnectorRead } from "../../shell/remote.ts";
@@ -101,9 +107,13 @@ export function PluginSettingsFields({
       {(dirty || action.error || done) && (
         <div className={styles.stackedControl}>
           {action.error ? (
-            <span role="alert" className={styles.fieldError}>
-              {t(action.error)}
-            </span>
+            isKeychainErrorKey(action.error) ? (
+              <KeychainErrorCard onRetry={action.retry} busy={action.busy} />
+            ) : (
+              <span role="alert" className={styles.fieldError}>
+                {t(action.error)}
+              </span>
+            )
           ) : dirty && !missing ? null : (
             // The restart is already said by the note under the card; only a missing field or a
             // finished save needs a line here.

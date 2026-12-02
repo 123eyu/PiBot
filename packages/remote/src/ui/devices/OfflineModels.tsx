@@ -1,4 +1,4 @@
-import { SettingsLine, SettingsRow, useT } from "@pibot/renderer-kit";
+import { KeychainErrorCard, SettingsLine, SettingsRow, useT } from "@pibot/renderer-kit";
 import { Button, Switch } from "@pibot/ui";
 import styles from "../settings/remote.module.css";
 import { useOfflineModels } from "./use-offline-models.ts";
@@ -17,23 +17,31 @@ export function OfflineModels({ deviceId, disabled }: { deviceId: string; disabl
     <div className={styles.endpointCard}>
       <h3>{t("remote.offline.title")}</h3>
       <SettingsLine>{t("remote.offline.note")}</SettingsLine>
-      {data.failed && (
-        <SettingsLine
-          role="alert"
-          tone="danger"
-          action={
-            <Button variant="secondary" onClick={() => void data.reload()}>
-              {t("remote.retry")}
-            </Button>
-          }
-        >
-          {t("remote.cap.loadFailed")}
-        </SettingsLine>
+      {data.failed === "keychain" ? (
+        <KeychainErrorCard onRetry={() => void data.reload()} busy={data.saving} />
+      ) : (
+        data.failed && (
+          <SettingsLine
+            role="alert"
+            tone="danger"
+            action={
+              <Button variant="secondary" onClick={() => void data.reload()}>
+                {t("remote.retry")}
+              </Button>
+            }
+          >
+            {t("remote.cap.loadFailed")}
+          </SettingsLine>
+        )
       )}
-      {data.saveFailed && (
-        <SettingsLine role="alert" tone="danger">
-          {t("remote.cap.saveFailed")}
-        </SettingsLine>
+      {data.saveFailed === "keychain" ? (
+        <KeychainErrorCard onRetry={() => void data.retrySave()} busy={data.saving} />
+      ) : (
+        data.saveFailed && (
+          <SettingsLine role="alert" tone="danger">
+            {t("remote.cap.saveFailed")}
+          </SettingsLine>
+        )
       )}
       {!view && !data.failed && <SettingsLine role="status">{t("remote.loading")}</SettingsLine>}
       {view && !view.models.length && <SettingsLine>{t("remote.offline.noModels")}</SettingsLine>}

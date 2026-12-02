@@ -1,5 +1,12 @@
 import { CHATGPT_CODEX_PROVIDER, type Provider } from "@pibot/models-contract/full";
-import { setupStyles as styles, TaskStatus, useRpc, useT, useTask } from "@pibot/renderer-kit";
+import {
+  KeychainErrorCard,
+  setupStyles as styles,
+  TaskStatus,
+  useRpc,
+  useT,
+  useTask,
+} from "@pibot/renderer-kit";
 import { Button, Chip, IconTile, TextField } from "@pibot/ui";
 import { type ReactNode, useState } from "react";
 import { requirePeer, writeCredential } from "../../setup/operations.ts";
@@ -102,11 +109,14 @@ export function ChatGPTSignIn({
               {t("chatgpt.reauth")}
             </p>
           )}
-          {state === "error" && (
-            <p className={css.band} data-tone="danger" role="alert">
-              {t(`chatgpt.error.${error ?? "internal"}`)}
-            </p>
-          )}
+          {state === "error" &&
+            (error === "secrets_unavailable" ? (
+              <KeychainErrorCard onRetry={start} busy={task.busy} />
+            ) : (
+              <p className={css.band} data-tone="danger" role="alert">
+                {t(`chatgpt.error.${error ?? "internal"}`)}
+              </p>
+            ))}
           {connected && (
             <div className={css.account}>
               <IconTile icon="check" tone="green" size="sm" />

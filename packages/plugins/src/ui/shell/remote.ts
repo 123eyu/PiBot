@@ -1,6 +1,6 @@
 import type { TranslationKey } from "@pibot/i18n";
 import { looksLikeCredentialValue, RpcError, RpcErrorCodes } from "@pibot/plugins-contract/full";
-import { type Peer, useRpc } from "@pibot/renderer-kit";
+import { isKeychainError, isKeychainErrorKey, type Peer, useRpc } from "@pibot/renderer-kit";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export type ErrorText = (error: unknown) => TranslationKey;
 
 export function connectorError(error: unknown) {
+  if (isKeychainError(error)) return "connectors.keychainUnavailable" as const;
   if (error instanceof RpcError) {
     if (error.message === "connector_confirmation_ended" && error.code === RpcErrorCodes.timeout)
       return "connectors.nativeConfirmationTimedOut" as const;
@@ -184,13 +185,18 @@ export function useConnectorAction(changed: () => void, mapError: ErrorText = co
   const [error, setError] = useState<TranslationKey>();
   const owner = useRef(new AbortController());
   const locked = useRef(false);
+  const lastRetry = useRef<(() => Promise<unknown>) | undefined>(undefined);
   // biome-ignore lint/correctness/useExhaustiveDependencies: A different transport retires local waiters, not the remote operation.
   useEffect(() => {
     owner.current = new AbortController();
     locked.current = false;
+    lastRetry.current = undefined;
     setBusy(false);
     setError(undefined);
-    return () => owner.current.abort();
+    return () => {
+      lastRetry.current = undefined;
+      owner.current.abort();
+    };
   }, [peer]);
   async function run<T>(
     operation: (peer: Peer, signal: AbortSignal) => Promise<T>,
@@ -206,9 +212,14 @@ export function useConnectorAction(changed: () => void, mapError: ErrorText = co
         peer,
         AbortSignal.any([lifetime.signal, AbortSignal.timeout(timeoutMs)]),
       );
+      lastRetry.current = undefined;
       return lifetime.signal.aborted ? undefined : value;
     } catch (failure) {
-      if (!lifetime.signal.aborted) setError(mapError(failure));
+      if (!lifetime.signal.aborted) {
+        const key = mapError(failure);
+        lastRetry.current = isKeychainErrorKey(key) ? () => run(operation, timeoutMs) : undefined;
+        setError(key);
+      }
       return undefined;
     } finally {
       if (!lifetime.signal.aborted) {
@@ -219,5 +230,14 @@ export function useConnectorAction(changed: () => void, mapError: ErrorText = co
       }
     }
   }
-  return { run, busy, error, disabled: busy || !peer };
+  const retry = () => {
+    void lastRetry.current?.();
+  };
+  return {
+    run,
+    busy,
+    error,
+    disabled: busy || !peer,
+    ...(lastRetry.current ? { retry } : {}),
+  };
 }

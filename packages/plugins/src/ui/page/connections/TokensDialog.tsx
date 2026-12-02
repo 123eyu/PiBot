@@ -1,5 +1,15 @@
 import type { ConnectionToken } from "@pibot/plugins-contract/full";
-import { Overlay, type Peer, useNavigation, useRpc, useRpcEvent, useT } from "@pibot/renderer-kit";
+import {
+  isKeychainError,
+  isKeychainErrorKey,
+  KeychainErrorCard,
+  Overlay,
+  type Peer,
+  useNavigation,
+  useRpc,
+  useRpcEvent,
+  useT,
+} from "@pibot/renderer-kit";
 import { Button, IconTile } from "@pibot/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useConnectorRead } from "../../shell/remote.ts";
@@ -99,7 +109,12 @@ export function TokensDialog({
                   ))}
                 </div>
               )}
-              {tokens.error && <p className={styles.error}>{t(tokens.error)}</p>}
+              {tokens.error &&
+                (isKeychainErrorKey(tokens.error) ? (
+                  <KeychainErrorCard onRetry={tokens.refresh} busy={tokens.loading} />
+                ) : (
+                  <p className={styles.error}>{t(tokens.error)}</p>
+                ))}
               {items.some((token) => token.hasValue) && (
                 <div className={styles.softCard}>
                   {items
@@ -157,13 +172,13 @@ function ReplaceToken({ token, close }: { token: ConnectionToken; close(): void 
   const { peer } = useRpc();
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"save" | "keychain">();
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
   const save = async () => {
     if (!peer || busy || !value.trim()) return;
     setBusy(true);
-    setError(false);
+    setError(undefined);
     try {
       await peer.call(
         "connectors.authorize",
@@ -177,9 +192,9 @@ function ReplaceToken({ token, close }: { token: ConnectionToken; close(): void 
       );
       setValue("");
       close();
-    } catch {
+    } catch (failure) {
       // The details panel shows the connection's own failure reason; here a retry is enough.
-      setError(true);
+      setError(isKeychainError(failure) ? "keychain" : "save");
     } finally {
       setBusy(false);
     }
@@ -221,7 +236,11 @@ function ReplaceToken({ token, close }: { token: ConnectionToken; close(): void 
           }}
         />
       </label>
-      {error && <p className={styles.error}>{t("connectors.secrets.error.save")}</p>}
+      {error === "keychain" ? (
+        <KeychainErrorCard onRetry={() => void save()} busy={busy} />
+      ) : (
+        error && <p className={styles.error}>{t("connectors.secrets.error.save")}</p>
+      )}
       <div className={styles.dialogFoot}>
         <span />
         <Button variant="secondary" disabled={busy} onClick={close}>

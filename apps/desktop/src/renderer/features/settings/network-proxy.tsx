@@ -1,5 +1,7 @@
 import { type MethodResults, ProxyAddressSchema } from "@pibot/protocol";
 import {
+  isKeychainErrorKey,
+  KeychainErrorCard,
   layoutStyles,
   SettingsLine,
   SettingsRow,
@@ -186,22 +188,39 @@ export function NetworkProxySettings({ focus = false }: { focus?: boolean } = {}
           </Button>
         </SettingsRow>
       )}
-      {(task.error || testTask.error) && (
-        <SettingsLine role="alert" tone="danger" dot="danger">
-          {task.error ?? testTask.error}
-        </SettingsLine>
-      )}
-      {testResult && (
-        <SettingsLine
-          role={testResult.ok ? "status" : "alert"}
-          dot={testResult.ok ? "ok" : "danger"}
-        >
-          {t(`network.${testResult.reason}`, {
-            address: testResult.address ?? t("network.unknown"),
-          })}{" "}
-          {t("network.localBypass")}
-        </SettingsLine>
-      )}
+      {(task.error || testTask.error) &&
+        (isKeychainErrorKey(task.errorKey) ? (
+          <div className={layoutStyles.inset}>
+            <KeychainErrorCard onRetry={task.retry} busy={task.busy} />
+          </div>
+        ) : isKeychainErrorKey(testTask.errorKey) ? (
+          <div className={layoutStyles.inset}>
+            <KeychainErrorCard onRetry={testTask.retry} busy={testTask.busy} />
+          </div>
+        ) : (
+          <SettingsLine role="alert" tone="danger" dot="danger">
+            {task.error ?? testTask.error}
+          </SettingsLine>
+        ))}
+      {testResult &&
+        (!testResult.ok && testResult.reason === "credentials_unavailable" ? (
+          <div className={layoutStyles.inset}>
+            <KeychainErrorCard
+              onRetry={() => save({ enabled: network?.enabled ?? true })}
+              busy={task.busy}
+            />
+          </div>
+        ) : (
+          <SettingsLine
+            role={testResult.ok ? "status" : "alert"}
+            dot={testResult.ok ? "ok" : "danger"}
+          >
+            {t(`network.${testResult.reason}`, {
+              address: testResult.address ?? t("network.unknown"),
+            })}{" "}
+            {t("network.localBypass")}
+          </SettingsLine>
+        ))}
     </SettingsSection>
   );
 }

@@ -110,6 +110,8 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
   "chatgpt.error.timeout": "Sign-in timed out. Try again.",
   "chatgpt.error.network": "Couldn't reach OpenAI. Check your network and try again.",
   "chatgpt.error.auth_failed": "OpenAI did not complete the authorization. Try again.",
+  "chatgpt.error.secrets_unavailable":
+    "Could not save sign-in credentials to system secret storage (re-approval may be needed after an app update). Retry and approve any system prompt.",
   "chatgpt.error.internal": "Sign-in failed. Try again.",
   "auth.method": "Authentication",
   "auth.active": "Currently selected",

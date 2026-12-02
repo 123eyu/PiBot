@@ -5,7 +5,15 @@ import {
   type UserSecretMeta,
 } from "@pibot/credentials-contract/full";
 import type { TranslationKey } from "@pibot/i18n";
-import { type Peer, useRpc, useRpcEvent, useSettings, useT } from "@pibot/renderer-kit";
+import {
+  isKeychainError,
+  KeychainErrorCard,
+  type Peer,
+  useRpc,
+  useRpcEvent,
+  useSettings,
+  useT,
+} from "@pibot/renderer-kit";
 import { Button, type IconName, IconTile, type Tone } from "@pibot/ui";
 import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { SecretFeedback, SecretPagination } from "./feedback.tsx";
@@ -42,16 +50,11 @@ function nameProblem(
   return undefined;
 }
 
-function isSecretsUnavailable(error: unknown) {
-  return error instanceof RpcError && error.code === RpcErrorCodes.secretsUnavailable;
-}
-
 function secretWriteError(error: unknown, fallback: TranslationKey): TranslationKey {
+  if (isKeychainError(error)) return "connectors.secrets.error.unavailable";
   if (error instanceof RpcError) {
     if (error.code === RpcErrorCodes.secretExists) return "connectors.secrets.error.exists";
     if (error.code === RpcErrorCodes.secretStale) return "connectors.secrets.error.stale";
-    if (error.code === RpcErrorCodes.secretsUnavailable)
-      return "connectors.secrets.error.unavailable";
     if (error.code === RpcErrorCodes.invalidParams) return "connectors.secrets.error.invalid";
     if (error.code === RpcErrorCodes.closed) return "connectors.offline";
   }
@@ -157,7 +160,7 @@ export function SecretsPage({
       setLoading(false);
     } catch (failure) {
       if (version !== generation.current) return;
-      setError(isSecretsUnavailable(failure) ? "unavailable" : "loadError");
+      setError(isKeychainError(failure) ? "unavailable" : "loadError");
       setLoading(false);
     }
   }, [peer, cursor, initialSecret]);
@@ -256,11 +259,7 @@ export function SecretsPage({
     );
   return (
     <div className={styles.content}>
-      {unavailable && (
-        <p role="alert" className={styles.warn}>
-          {t("connectors.secrets.unavailable")}
-        </p>
-      )}
+      {unavailable && <KeychainErrorCard onRetry={() => void load()} busy={loading} />}
       {missingTarget && !unavailable && (
         <div role="status" className={styles.warn}>
           <p>{t("connectors.secrets.missingTarget", { name: missingTarget })}</p>
@@ -636,11 +635,14 @@ function SecretPanel({
           {t("connectors.secrets.selectBot")}
         </p>
       )}
-      {error && (
-        <p role="alert" className={styles.error}>
-          {t(error)}
-        </p>
-      )}
+      {error &&
+        (error === "connectors.secrets.error.unavailable" ? (
+          <KeychainErrorCard onRetry={() => void save()} busy={busy} />
+        ) : (
+          <p role="alert" className={styles.error}>
+            {t(error)}
+          </p>
+        ))}
       <div className={styles.formFoot}>
         <Button variant="secondary" disabled={busy} onClick={close}>
           {t("connectors.secrets.cancel")}
@@ -710,11 +712,14 @@ function DeleteSecretPanel({
   return (
     <SecretPanelShell title={t("connectors.secrets.delete")} close={close} busy={busy}>
       <p>{t("connectors.secrets.deleteConfirm", { name: secret.name })}</p>
-      {error && (
-        <p role="alert" className={styles.error}>
-          {t(error)}
-        </p>
-      )}
+      {error &&
+        (error === "connectors.secrets.error.unavailable" ? (
+          <KeychainErrorCard onRetry={() => void remove()} busy={busy} />
+        ) : (
+          <p role="alert" className={styles.error}>
+            {t(error)}
+          </p>
+        ))}
       <div className={styles.formFoot}>
         <Button variant="secondary" disabled={busy} onClick={close}>
           {t("connectors.secrets.cancel")}

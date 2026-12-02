@@ -1,5 +1,5 @@
 import type { TranslationKey } from "@pibot/i18n";
-import { useT } from "@pibot/renderer-kit";
+import { isKeychainErrorKey, KeychainErrorCard, useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import { type OperationRow, operationPending } from "../shell/operations.ts";
 import { connectionFailureCode } from "./connection-state.ts";
@@ -22,17 +22,22 @@ export function ConnectorFeedback({
           {t("common.loading")}
         </p>
       )}
-      {error && (
-        <div
-          role={error === "connectors.nativeConfirmationWaiting" ? "status" : "alert"}
-          className={error === "connectors.nativeConfirmationWaiting" ? styles.note : styles.error}
-        >
-          {t(error)}{" "}
-          <Button variant="secondary" onClick={retry}>
-            {t("common.retry")}
-          </Button>
-        </div>
-      )}
+      {error &&
+        (isKeychainErrorKey(error) ? (
+          <KeychainErrorCard onRetry={retry} />
+        ) : (
+          <div
+            role={error === "connectors.nativeConfirmationWaiting" ? "status" : "alert"}
+            className={
+              error === "connectors.nativeConfirmationWaiting" ? styles.note : styles.error
+            }
+          >
+            {t(error)}{" "}
+            <Button variant="secondary" onClick={retry}>
+              {t("common.retry")}
+            </Button>
+          </div>
+        ))}
     </>
   );
 }

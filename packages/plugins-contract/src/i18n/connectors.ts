@@ -375,6 +375,8 @@ export const connectorsZh = {
   "connectors.failure.unsupported_format": "不支持此配置格式",
   "connectors.failure.unsafe_path": "配置包含不安全的路径",
   "connectors.failure.secret_required": "缺少所需密钥",
+  "connectors.keychainUnavailable":
+    "暂时无法访问系统密钥库（更新应用后可能需要重新授权）。请重试并在系统弹窗中选择允许；若仍失败，请完全退出 Pi Bot 后重新打开。",
   "connectors.failure.secret_reconfiguration_required":
     "旧插件的密钥引用无法安全升级，请重新导入并配置此插件。",
   "connectors.failure.auth_required": "需要登录授权才能使用",
@@ -903,6 +905,8 @@ export const connectorsEn: Record<keyof typeof connectorsZh, string> = {
   "connectors.failure.unsupported_format": "Unsupported configuration format",
   "connectors.failure.unsafe_path": "Configuration contains an unsafe path",
   "connectors.failure.secret_required": "Required secret is missing",
+  "connectors.keychainUnavailable":
+    "Could not access system secret storage (re-approval may be needed after an app update). Retry and approve any system prompt, or quit Pi Bot completely and reopen it.",
   "connectors.failure.secret_reconfiguration_required":
     "The legacy plugin's secret references could not be upgraded safely. Re-import and configure this plugin.",
   "connectors.failure.auth_required": "Sign in and authorize this connection to use it.",

@@ -1,5 +1,11 @@
 import type { ConnectorDiagnostics } from "@pibot/plugins-contract/full";
-import { hostPlatform, SettingsLine, useSettings } from "@pibot/renderer-kit";
+import {
+  hostPlatform,
+  isKeychainErrorKey,
+  KeychainErrorCard,
+  SettingsLine,
+  useSettings,
+} from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import { useState } from "react";
 import { useConnectorAction } from "../shell/remote.ts";
@@ -136,7 +142,12 @@ export function ConnectorRecovery({
             </Button>
           </div>
         )}
-        {action.error && <p role="alert">{t(action.error)}</p>}
+        {action.error &&
+          (isKeychainErrorKey(action.error) ? (
+            <KeychainErrorCard onRetry={action.retry ?? retry} busy={action.busy} />
+          ) : (
+            <p role="alert">{t(action.error)}</p>
+          ))}
       </div>
     );
   if (reason === "timeout" && retryWithMoreTime)

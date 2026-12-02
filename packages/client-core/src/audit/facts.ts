@@ -281,6 +281,7 @@ const imageReasonKeys: Record<string, TranslationKey> = {
   image_unsupported: "errors.image_unsupported",
   image_url_unavailable: "errors.image_url_unavailable",
   no_model: "errors.no_model",
+  secrets_unavailable: "errors.secrets_unavailable",
   auth_failed: "errors.auth_failed",
   billing: "errors.billing",
   network: "errors.network",

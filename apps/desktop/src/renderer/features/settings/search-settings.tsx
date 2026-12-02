@@ -1,5 +1,7 @@
 import type { SearchConfig } from "@pibot/protocol";
 import {
+  isKeychainErrorKey,
+  KeychainErrorCard,
   layoutStyles,
   SettingsLine,
   SettingsLinkRow,
@@ -287,11 +289,16 @@ export function SearchSettings({ embedded = false }: { embedded?: boolean } = {}
           })}
         </SettingsLine>
       )}
-      {task.error && (
-        <SettingsLine role="alert" tone="danger" dot="danger">
-          {task.error}
-        </SettingsLine>
-      )}
+      {task.error &&
+        (isKeychainErrorKey(task.errorKey) ? (
+          <div className={layoutStyles.inset}>
+            <KeychainErrorCard onRetry={task.retry} busy={task.busy} />
+          </div>
+        ) : (
+          <SettingsLine role="alert" tone="danger" dot="danger">
+            {task.error}
+          </SettingsLine>
+        ))}
     </>
   );
   return embedded ? (

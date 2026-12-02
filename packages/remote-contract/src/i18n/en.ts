@@ -264,7 +264,7 @@ export const remoteEn = {
   "remote.status.relay_unavailable":
     "No connection service is set up. Choose a service in Advanced.",
   "remote.status.secrets_unavailable":
-    "This computer could not open its protected key storage. Unlock it and try again.",
+    "System secret storage needs permission re-granted. Click Retry below.",
   "remote.status.connection_failed": "Connection failed. Waiting to reconnect.",
   "remote.status.keep_awake_unsupported":
     "Keeping this computer awake for remote access is unsupported.",

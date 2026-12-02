@@ -1,6 +1,12 @@
 import { ConnectorDetails, useConnectorAction, useConnectorOperations } from "@pibot/plugins/ui";
 import type { InboxItem } from "@pibot/protocol";
-import { useNavigation, useRpcEvent, useT } from "@pibot/renderer-kit";
+import {
+  isKeychainErrorKey,
+  KeychainErrorCard,
+  useNavigation,
+  useRpcEvent,
+  useT,
+} from "@pibot/renderer-kit";
 import { Button, Icon } from "@pibot/ui";
 import { useCallback, useState } from "react";
 import styles from "./inbox.module.css";
@@ -54,11 +60,14 @@ export function ConnectorAuthInbox({
           {t("connectors.authorizing")}
         </p>
       )}
-      {action.error && (
-        <p role="alert" className={styles.error}>
-          {t(action.error)}
-        </p>
-      )}
+      {action.error &&
+        (isKeychainErrorKey(action.error) ? (
+          <KeychainErrorCard onRetry={() => void authorize()} busy={action.busy} />
+        ) : (
+          <p role="alert" className={styles.error}>
+            {t(action.error)}
+          </p>
+        ))}
       <div className={styles.links}>
         {authorization ? (
           <Button

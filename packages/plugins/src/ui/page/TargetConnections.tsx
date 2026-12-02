@@ -6,6 +6,8 @@ import {
   type ConnectorAccess,
 } from "@pibot/plugins-contract/full";
 import {
+  isKeychainErrorKey,
+  KeychainErrorCard,
   type Peer,
   botPanelStyles as styles,
   useNavigation,
@@ -169,11 +171,14 @@ export function TargetConnections({ target }: { target: ConnectionTarget }) {
         <p className={styles.note}>{t("connectors.target.empty")}</p>
       )}
       <ConnectorFeedback loading={rows.loading} error={rows.error} retry={rows.refresh} />
-      {failure && (
-        <p role="alert" className={styles.error}>
-          {t(failure)}
-        </p>
-      )}
+      {failure &&
+        (isKeychainErrorKey(failure) ? (
+          <KeychainErrorCard onRetry={rows.refresh} busy={rows.loading} />
+        ) : (
+          <p role="alert" className={styles.error}>
+            {t(failure)}
+          </p>
+        ))}
       <ConnectorPagination
         previous={rows.previous}
         next={rows.next}

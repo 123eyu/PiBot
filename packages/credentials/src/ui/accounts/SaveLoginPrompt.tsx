@@ -1,5 +1,5 @@
 import { type CredentialCapture, credentialSiteLabel } from "@pibot/credentials-contract/full";
-import { useRpc, useRpcEvent, useT } from "@pibot/renderer-kit";
+import { isKeychainError, KeychainErrorCard, useRpc, useRpcEvent, useT } from "@pibot/renderer-kit";
 import { Button, IconTile } from "@pibot/ui";
 import { useEffect, useState } from "react";
 import styles from "./credentials.module.css";
@@ -16,11 +16,11 @@ export function SaveLoginPrompt({ botId }: { botId: string }) {
   const { peer } = useRpc();
   const t = useT();
   const bots = useBrowserBots();
-  const status = useCredentialStatus();
+  const { status, loading: statusLoading, reload: reloadStatus } = useCredentialStatus();
   const [capture, setCapture] = useState<CredentialCapture | null>(null);
   const [botIds, setBotIds] = useState<string[]>([botId]);
   const [busy, setBusy] = useState<"save" | "dismiss">();
-  const [result, setResult] = useState<"saved" | "failed">();
+  const [result, setResult] = useState<"saved" | "failed" | "keychain">();
   useEffect(() => {
     if (!peer) return;
     let alive = true;
@@ -62,8 +62,8 @@ export function SaveLoginPrompt({ botId }: { botId: string }) {
       );
       setCapture(null);
       setResult(save ? "saved" : undefined);
-    } catch {
-      setResult("failed");
+    } catch (failure) {
+      setResult(isKeychainError(failure) ? "keychain" : "failed");
     } finally {
       setBusy(undefined);
     }
@@ -105,10 +105,9 @@ export function SaveLoginPrompt({ botId }: { botId: string }) {
           ))}
         </fieldset>
       )}
-      {!canSave && (
-        <p role="alert" className={styles.hint}>
-          {t("credentials.storageUnavailable")}
-        </p>
+      {!canSave && <KeychainErrorCard onRetry={() => void reloadStatus()} busy={statusLoading} />}
+      {result === "keychain" && (
+        <KeychainErrorCard onRetry={() => void answer(true)} busy={busy === "save"} />
       )}
       {result === "failed" && <p role="alert">{t("credentials.capture.failed")}</p>}
       <div className={styles.promptActions}>

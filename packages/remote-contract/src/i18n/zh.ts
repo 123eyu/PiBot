@@ -243,7 +243,7 @@ export const remoteZh = {
   "remote.status.link_unavailable": "此版本暂时不支持设备连接。",
   "remote.status.rpc_unavailable": "此版本暂时无法接收其他设备的连接。",
   "remote.status.relay_unavailable": "还没有设置转发服务。请在「高级」中选择服务。",
-  "remote.status.secrets_unavailable": "电脑打不开安全凭据存储。请解锁后重试。",
+  "remote.status.secrets_unavailable": "需要重新授权系统密钥库，请点击下方「重试」。",
   "remote.status.connection_failed": "连接失败，正在等待重新连接。",
   "remote.status.keep_awake_unsupported": "当前环境不支持远控保持唤醒。",
   "remote.offline.notUsed": "没有开启离线的 Bot 在用",

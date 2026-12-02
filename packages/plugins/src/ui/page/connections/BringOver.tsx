@@ -7,7 +7,13 @@ import type {
   Connector,
   Group,
 } from "@pibot/plugins-contract/full";
-import { Overlay, useRpc, useSettings } from "@pibot/renderer-kit";
+import {
+  isKeychainErrorKey,
+  KeychainErrorCard,
+  Overlay,
+  useRpc,
+  useSettings,
+} from "@pibot/renderer-kit";
 import type { SkillImportDetails } from "@pibot/skills-contract";
 import { Button } from "@pibot/ui";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
@@ -750,26 +756,41 @@ export function BringOverDialog({
               {t("connections.dialog.batchLimit", { limit: MAX_BATCH_PER_KIND })}
             </p>
           )}
-          {setupError && (
-            <div role="alert" className={styles.setupRow}>
-              <span>{t(setupError)}</span>
-              <Button
-                variant="secondary"
-                disabled={discovery.busy || discovery.loading}
-                onClick={() => {
+          {setupError &&
+            (isKeychainErrorKey(setupError) ? (
+              <KeychainErrorCard
+                onRetry={() => {
                   clearSetupError?.();
                   void discovery.load();
                 }}
-              >
-                {t("connections.dialog.rescan")}
-              </Button>
-            </div>
-          )}
-          {discovery.error && (
-            <p role="alert" className={styles.error}>
-              {t(discovery.error)}
-            </p>
-          )}
+                busy={discovery.busy || discovery.loading}
+              />
+            ) : (
+              <div role="alert" className={styles.setupRow}>
+                <span>{t(setupError)}</span>
+                <Button
+                  variant="secondary"
+                  disabled={discovery.busy || discovery.loading}
+                  onClick={() => {
+                    clearSetupError?.();
+                    void discovery.load();
+                  }}
+                >
+                  {t("connections.dialog.rescan")}
+                </Button>
+              </div>
+            ))}
+          {discovery.error &&
+            (isKeychainErrorKey(discovery.error) ? (
+              <KeychainErrorCard
+                onRetry={() => void discovery.load()}
+                busy={discovery.busy || discovery.loading}
+              />
+            ) : (
+              <p role="alert" className={styles.error}>
+                {t(discovery.error)}
+              </p>
+            ))}
           <div className={styles.dialogFoot}>
             <span>{t("connections.dialog.footer")}</span>
             {consent && (
@@ -1080,11 +1101,14 @@ export function BringOverSummary({
           </div>
         );
       })}
-      {setupError && (
-        <p role="alert" className={styles.error}>
-          {t(setupError)}
-        </p>
-      )}
+      {setupError &&
+        (isKeychainErrorKey(setupError) ? (
+          <KeychainErrorCard />
+        ) : (
+          <p role="alert" className={styles.error}>
+            {t(setupError)}
+          </p>
+        ))}
       {needsSetup.map((result) => {
         const name = rows.find((row) => row.key === result.key)?.name ?? result.name ?? "";
         return setupPlugin ? (

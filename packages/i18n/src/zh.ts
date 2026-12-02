@@ -47,6 +47,7 @@ import { filePreviewZh } from "./sections/file-preview.ts";
 import { foldersZh } from "./sections/folders.ts";
 import { groupZh } from "./sections/group.ts";
 import { independentBackgroundZh } from "./sections/independent-background.ts";
+import { keychainZh } from "./sections/keychain.ts";
 import { linuxStartupZh } from "./sections/linux-startup.ts";
 import { liveIslandZh } from "./sections/live-island.ts";
 import { memorySettingsZh } from "./sections/memory-settings.ts";
@@ -332,6 +333,8 @@ const common = {
   "errors.import_format_chatgpt": "无法识别 ChatGPT 导出文件的格式。",
   "errors.import_format_claude": "无法识别 Claude 导出文件的格式。",
   "errors.no_model": "还没有可用的模型。请先在设置里配置厂商并为这个 Bot 选择模型。",
+  "errors.secrets_unavailable":
+    "暂时无法读取系统密钥库里的凭据（更新应用后可能需要重新授权）。请重试并在系统弹窗中选择允许；如仍失败，请完全退出 Pi Bot 后重新打开。",
   "errors.subscription_unsupported": "订阅登录暂不支持，请改用 API Key。",
   "errors.claude_subscription_unsupported": "Claude 订阅登录已停止支持，请改用 API Key。",
   "errors.chatgpt_reconnect_required": "订阅登录暂不支持，请改用 API Key。",
@@ -395,6 +398,7 @@ export const zhSections = {
   botHooksZh,
   foldersZh,
   independentBackgroundZh,
+  keychainZh,
   toolFoldZh,
   mediaZh,
   videoZh,
