@@ -109,7 +109,7 @@ export function LiveIslandSettings({
     <SettingsSection title={t("liveIsland.title")}>
       <SettingsRow
         icon="island"
-        tone="violet"
+        tone="blue"
         label={t("liveIsland.show")}
         note={t("liveIsland.showNote")}
       >
@@ -127,7 +127,7 @@ export function LiveIslandSettings({
       )}
       <SettingsRow
         icon="eye"
-        tone="violet"
+        tone="teal"
         label={t("liveIsland.content")}
         note={t("liveIsland.contentNote")}
       >
@@ -144,7 +144,7 @@ export function LiveIslandSettings({
       </SettingsRow>
       <SettingsRow
         icon="check"
-        tone="violet"
+        tone="green"
         label={t("liveIsland.kinds")}
         note={t("liveIsland.kindsNote")}
       >
@@ -176,7 +176,7 @@ export function LiveIslandSettings({
       </SettingsRow>
       <SettingsRow
         icon="palette"
-        tone="violet"
+        tone="pink"
         label={t("liveIsland.opacity")}
         note={t("liveIsland.opacityNote")}
       >
@@ -222,7 +222,7 @@ export function LiveIslandSettings({
       </SettingsRow>
       <SettingsRow
         icon="pin"
-        tone="violet"
+        tone="orange"
         label={t("liveIsland.position")}
         note={t("liveIsland.positionNote")}
       >
