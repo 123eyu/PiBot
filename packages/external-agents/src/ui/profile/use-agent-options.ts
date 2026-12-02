@@ -2,7 +2,13 @@ import type { AgentAccountStatus, AgentSessionOptions } from "@pibot/external-ag
 import { useRpc, useRpcEvent } from "@pibot/renderer-kit";
 import { useCallback, useEffect, useState } from "react";
 
-export type Change = { kind: "mode" | "model" | "config"; configId?: string; value: string };
+export type Change = {
+  kind: "mode" | "model" | "config";
+  configId?: string;
+  value: string;
+  /** The user confirmed a mode in which the agent acts without asking. */
+  confirmed?: true;
+};
 
 const prewarmAt = new Map<string, number>();
 const PREWARM_INTERVAL_MS = 10 * 60_000;

@@ -128,6 +128,17 @@ export const externalAgentsZh = {
   "externalAgents.session.botHint": "新话题默认用这些；已经开始的话题保留各自的选择。",
   "externalAgents.session.none": "{name} 还没告诉 Pi Bot 它有哪些设置，第一次对话后这里会列出来。",
   "externalAgents.session.failed": "没改成，稍后再试一次。",
+  "externalAgents.noAskMode.title": "切到「{mode}」模式？",
+  "externalAgents.noAskMode.body":
+    "在这个模式下，{name} 改文件、运行命令前不会再逐条问 Pi Bot，Pi Bot 的权限规则和审批卡就拦不到这些操作了。它做过的命令和改动仍会记在审计里。",
+  "externalAgents.noAskMode.sandbox":
+    "它仍在 Pi Bot 的沙箱里：只能写放行的文件夹、只能连放行的网站。",
+  "externalAgents.noAskMode.windows":
+    "Windows 上没有沙箱：它会以你的身份直接动这台电脑上的文件和程序，没有任何东西替你拦。",
+  "externalAgents.noAskMode.undo": "随时可以在这里把模式切回来。",
+  "externalAgents.noAskMode.confirm": "我了解，切换",
+  "externalAgents.noAskMode.reset":
+    "之前给 {name} 选的不逐条询问的模式需要重新确认，现在先用默认模式。想继续用就在上面重新选一次。",
   "externalAgents.session.search": "在 {count} 个里搜索",
   "externalAgents.session.customModel": "其他模型 ID",
   "externalAgents.session.customModelHint":
@@ -357,6 +368,17 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.session.none":
     "{name} has not told Pi Bot its settings yet; they appear here after the first turn.",
   "externalAgents.session.failed": "That did not change. Try again in a moment.",
+  "externalAgents.noAskMode.title": "Switch to {mode}?",
+  "externalAgents.noAskMode.body":
+    "In this mode {name} edits files and runs commands without asking Pi Bot first, so Pi Bot's permission rules and approval cards no longer stop them. Its commands and edits are still recorded in the audit log.",
+  "externalAgents.noAskMode.sandbox":
+    "It still runs in Pi Bot's sandbox: it can write only the folders allowed and reach only the sites allowed.",
+  "externalAgents.noAskMode.windows":
+    "Windows has no sandbox: it works directly on this computer's files and programs as you, and nothing stops it.",
+  "externalAgents.noAskMode.undo": "You can switch the mode back here at any time.",
+  "externalAgents.noAskMode.confirm": "I understand, switch",
+  "externalAgents.noAskMode.reset":
+    "The no-ask mode chosen earlier for {name} needs confirming again; the default mode is used for now. Choose it again above to keep using it.",
   "externalAgents.session.search": "Search {count}",
   "externalAgents.session.customModel": "Other model ID",
   "externalAgents.session.customModelHint":

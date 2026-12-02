@@ -112,7 +112,9 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
               // A new default can make the open topic differ: look at it again.
               change: (value) => defaults.change(value).finally(topic.refresh),
             }}
+            agentId={bot.agentId}
             botName={bot.name}
+            needsConfirmation={defaults.notices.includes("no_ask_mode_reset")}
           />
         </div>
       </SettingsSection>
@@ -124,8 +126,10 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
                 ...topic,
                 change: (value) => topic.change(value).finally(defaults.refresh),
               }}
+              agentId={bot.agentId}
               botName={bot.name}
               topic
+              needsConfirmation={topic.notices.includes("no_ask_mode_reset")}
             />
           </div>
         </SettingsSection>

@@ -192,7 +192,8 @@ export const ExternalAgentMethods = {
     result: AgentSessionOptionsSchema.extend({
       /** What Pi Bot tells the user about this agent here (Codex: no per-command asking). */
       notices: z
-        .array(z.enum(["no_per_command_ask"]))
+        // no_ask_mode_reset: a no-ask mode saved before confirmations existed is not applied.
+        .array(z.enum(["no_per_command_ask", "no_ask_mode_reset"]))
         .max(4)
         .default([]),
     }),
@@ -211,6 +212,11 @@ export const ExternalAgentMethods = {
         /** Required for `config`: which of the agent's settings. */
         configId: z.string().min(1).max(200).optional(),
         value: z.string().min(1).max(600),
+        /**
+         * The user confirmed a mode in which the agent acts without asking (`isNoAskMode`); the
+         * brain refuses such a mode without it (`agent_mode_needs_confirmation`).
+         */
+        confirmed: z.literal(true).optional(),
       })
       .refine((p) => (p.kind === "config") === !!p.configId, "configId goes with config"),
     result: AgentSessionOptionsSchema,

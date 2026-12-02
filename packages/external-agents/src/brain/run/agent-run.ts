@@ -539,7 +539,7 @@ export async function runExternalAgent(
     // The program's own name for its startup warnings ("Codex"), not the Bot's name the user chose.
     const programName =
       record.agentId === "custom" ? record.custom?.name : agentDescriptor(record.agentId).name;
-    const turn = new TurnTranslator(local, context, replies, programName);
+    const turn = new TurnTranslator(local, context, replies, programName, record.agentId);
     translator = turn;
     const permissionCalls = new TurnPermissionCalls();
     process.turn = {

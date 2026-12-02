@@ -28,6 +28,8 @@ const PreferencesSchema = z.strictObject({
   shareUserMemory: z.boolean().optional(),
   mode: z.string().max(200).optional(),
   model: z.string().max(600).optional(),
+  /** The no-ask mode the user confirmed (`isNoAskMode`); a saved one without it is not applied. */
+  modeConfirmed: z.string().max(200).optional(),
   /** The agent's other settings by config id (reasoning effort, speed, …). */
   config: z
     .record(z.string().max(200), z.string().max(600))

@@ -9,6 +9,7 @@ import {
   type LocalService,
   type ToolRunContext,
 } from "@pibot/brain/kit";
+import type { ExternalAgentId } from "@pibot/external-agents-contract";
 import { ChatNoticesRepo } from "@pibot/storage";
 import { z } from "zod";
 import { maskAccount } from "../privacy/account-mask.ts";
@@ -134,6 +135,8 @@ export class TurnTranslator {
     private readonly replies: ChatReplies,
     /** The agent program's display name ("Codex"), for its startup warnings' label. */
     private readonly agentName?: string,
+    /** Which agent, for the audit rows of the commands and edits it ran without asking. */
+    private readonly agentId?: ExternalAgentId,
   ) {}
 
   /**
@@ -486,6 +489,54 @@ export class TurnTranslator {
       ...refusal,
       ...(step.exitCode !== undefined ? { exitCode: step.exitCode } : {}),
     });
+    // A refused step is already audited with Pi Bot's decision (external_agent.permission).
+    if (status !== "blocked") this.auditStep(step, status, durationMs);
     this.replies.event({ type: "activity", activity: { phase: "waiting_model" } });
+  }
+
+  /**
+   * Commands and edits the agent ran, asked or not, are evidence like a Bot's own commands. The
+   * kind is exec.finished with the agent as source and no toolCallId, so a run receipt does not
+   * count them twice and an older phone still reads the row. Command text redacted and capped,
+   * paths only; never output or file contents.
+   */
+  private auditStep(step: Step, status: FinishedStatus, durationMs: number) {
+    if (step.tool !== "run_command" && step.tool !== "write_file") return;
+    const detail = this.details.find((item) => item.toolCallId === step.toolCallId);
+    const command = step.tool === "run_command" ? (detail?.input ?? step.summary) : undefined;
+    const path = step.tool === "write_file" ? (detail?.locations?.[0] ?? detail?.input) : undefined;
+    const program = command?.split(/\s+/, 1)[0]?.slice(0, 200);
+    try {
+      this.local.approvals.audit.append({
+        botId: this.context.botId,
+        runId: this.context.runId,
+        kind: "exec.finished",
+        summary:
+          step.tool === "run_command"
+            ? "External agent ran a command / 外部 Agent 运行了命令"
+            : "External agent edited a file / 外部 Agent 改了文件",
+        detail: {
+          toolName: step.tool,
+          source: "external_agent",
+          ...(this.agentId ? { externalAgent: { agentId: this.agentId } } : {}),
+          ...(command ? { command: command.slice(0, 300) } : {}),
+          ...(program ? { target: program } : {}),
+          ...(path ? { path: path.slice(0, 300) } : {}),
+          ...(step.exitCode !== undefined ? { exitCode: step.exitCode } : {}),
+          ...(status === "aborted" ? { stopped: true } : {}),
+          durationMs,
+        },
+      });
+    } catch {
+      // The row is evidence, not the turn: a failed append is logged without content.
+      this.local.deps.logger.warn(
+        JSON.stringify({
+          module: "external-agent",
+          event: "step_audit_failed",
+          botId: this.context.botId,
+          runId: this.context.runId,
+        }),
+      );
+    }
   }
 }

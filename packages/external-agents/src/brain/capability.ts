@@ -17,6 +17,7 @@ import {
   type ExternalAgentId,
   type ExternalAgentMethodParams,
   type ExternalAgentMethodResults,
+  isNoAskMode,
   RpcError,
 } from "@pibot/external-agents-contract/full";
 import { agentLaunchPolicy } from "@pibot/policy";
@@ -323,22 +324,49 @@ export function externalAgentsCapability(): BrainCapability {
           record.agentId === "custom" ? undefined : agentDescriptor(record.agentId);
         return {
           ...service.options(botId, conversationId),
-          notices:
-            descriptor?.noPerCommandAsk && local.deps.platform !== "win32"
+          notices: [
+            ...(descriptor?.noPerCommandAsk && local.deps.platform !== "win32"
               ? ["no_per_command_ask" as const]
-              : [],
+              : []),
+            ...(service.modeNeedsConfirmation(botId, conversationId)
+              ? ["no_ask_mode_reset" as const]
+              : []),
+          ],
         };
       });
       handle(
         "externalAgents.setOption",
-        async ({ botId, conversationId, kind, configId, value }, { signal }) => {
-          bound(botId);
-          return service.setOption(
+        async ({ botId, conversationId, kind, configId, value, confirmed }, { signal }) => {
+          const record = bound(botId);
+          const before = kind === "mode" ? service.options(botId, conversationId).mode : null;
+          const result = await service.setOption(
             botId,
             conversationId,
-            { kind, value, ...(configId ? { configId } : {}) },
+            { kind, value, ...(configId ? { configId } : {}), ...(confirmed ? { confirmed } : {}) },
             signal,
           );
+          // A mode decides whether the agent still asks Pi Bot before acting: every switch is
+          // evidence. Mode ids and the confirmation only; existing kind and fields, so an older
+          // phone still reads the audit list.
+          if (kind === "mode" && before?.current !== value) {
+            const noAsk = isNoAskMode(record.agentId, value);
+            local.approvals.audit.append({
+              botId,
+              kind: "permissions.changed",
+              summary: noAsk
+                ? "External agent no-ask mode confirmed / 外部 Agent 切到不逐条询问的模式（已确认）"
+                : "External agent mode changed / 外部 Agent 切换了模式",
+              detail: {
+                toolName: "external_agent",
+                externalAgent: { agentId: record.agentId, actionKind: "mode" },
+                target: `${(before?.current ?? "").slice(0, 90)} → ${value.slice(0, 90)}`,
+                reasonCode: noAsk ? "no_ask_mode_confirmed" : "mode_changed",
+                actor: "user",
+                ...(conversationId ? { conversationId } : {}),
+              },
+            });
+          }
+          return result;
         },
       );
       // Maintainers 2026-11-14: detection runs once in the background after start, so New Bot's

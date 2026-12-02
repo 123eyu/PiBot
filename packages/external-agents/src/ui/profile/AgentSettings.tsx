@@ -1,8 +1,14 @@
-import type { AgentSessionOptions, AgentSetting } from "@pibot/external-agents-contract";
+import {
+  type AgentSessionOptions,
+  type AgentSetting,
+  type ExternalAgentId,
+  isNoAskMode,
+} from "@pibot/external-agents-contract";
 import { useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import { useId, useState } from "react";
 import styles from "../agents/agents.module.css";
+import { ConfirmNoAskModeDialog } from "./ConfirmNoAskModeDialog.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { SelectRow } from "./SelectRow.tsx";
 import type { AgentOptionsState } from "./use-agent-options.ts";
@@ -58,15 +64,21 @@ function CustomModel({ onApply }: { onApply(value: string): Promise<boolean> }) 
  */
 export function AgentSettingsForm({
   state,
+  agentId,
   botName,
   topic = false,
+  needsConfirmation = false,
 }: {
   state: AgentOptionsState;
+  agentId: ExternalAgentId;
   botName: string;
   topic?: boolean;
+  /** A no-ask mode saved before Pi Bot asked for confirmation was not applied. */
+  needsConfirmation?: boolean;
 }) {
   const t = useT();
   const { options, change, failed } = state;
+  const [confirming, setConfirming] = useState<{ id: string; name: string }>();
   const settingLabel = (item: AgentSetting) =>
     item.kind === "effort"
       ? t("externalAgents.session.effort")
@@ -100,7 +112,23 @@ export function AgentSettingsForm({
         <SelectRow
           label={t("externalAgents.session.mode")}
           list={options.mode}
-          onChange={(value) => void change({ kind: "mode", value })}
+          onChange={(value) => {
+            const option = options.mode?.options.find((item) => item.id === value);
+            // The brain refuses it without the confirmation; the select snaps back meanwhile.
+            if (option && isNoAskMode(agentId, option)) setConfirming(option);
+            else void change({ kind: "mode", value });
+          }}
+        />
+      )}
+      {needsConfirmation && (
+        <p className={styles.note}>{t("externalAgents.noAskMode.reset", { name: botName })}</p>
+      )}
+      {confirming && (
+        <ConfirmNoAskModeDialog
+          botName={botName}
+          modeName={confirming.name}
+          onClose={() => setConfirming(undefined)}
+          onConfirm={() => change({ kind: "mode", value: confirming.id, confirmed: true })}
         />
       )}
       {options?.settings.map((item) => (

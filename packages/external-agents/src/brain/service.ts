@@ -13,6 +13,7 @@ import {
   type CustomAgent,
   type DetectedAgent,
   type ExternalAgentId,
+  isNoAskMode,
   type KnownAgentId,
 } from "@pibot/external-agents-contract";
 import { type Bot, RpcError } from "@pibot/external-agents-contract/full";
@@ -50,16 +51,32 @@ import {
 } from "./detect/detect.ts";
 import { AgentRunError } from "./run/agent-run.ts";
 
-/** A Codex mode saved before Pi Bot hid the ones that cannot run in its sandbox is not applied. */
+/** A saved no-ask mode the user never confirmed (saved before 0.1.3 asked) is not applied. */
+function unconfirmedMode(agentId: ExternalAgentId, preferences: AgentPreferences) {
+  return (
+    !!preferences.mode &&
+    isNoAskMode(agentId, preferences.mode) &&
+    preferences.modeConfirmed !== preferences.mode
+  );
+}
+
+/**
+ * The preferences a session opens with: without an unconfirmed no-ask mode, and without a Codex
+ * mode saved before Pi Bot hid the ones that cannot run in its sandbox.
+ */
 function workingPreferences(
-  agentId: string,
+  agentId: ExternalAgentId,
   platform: NodeJS.Platform,
   preferences: AgentPreferences,
 ): AgentPreferences {
-  if (agentId !== "codex" || platform === "win32" || !preferences.mode) return preferences;
-  if (preferences.mode === CODEX_PROFILE_MODE || preferences.mode === "agent-full-access")
-    return preferences;
-  const { mode: _hidden, ...rest } = preferences;
+  if (!preferences.mode) return preferences;
+  const hiddenCodexMode =
+    agentId === "codex" &&
+    platform !== "win32" &&
+    preferences.mode !== CODEX_PROFILE_MODE &&
+    preferences.mode !== "agent-full-access";
+  if (!hiddenCodexMode && !unconfirmedMode(agentId, preferences)) return preferences;
+  const { mode: _hidden, modeConfirmed: _confirmed, ...rest } = preferences;
   return rest;
 }
 
@@ -628,14 +645,30 @@ export class ExternalAgentsService {
   private rawOptions(botId: string, conversationId?: string): AgentSessionOptions {
     const empty = { mode: null, model: null, settings: [], commands: [], refusedModel: null };
     const defaults = this.bots.defaults(botId);
-    if (!conversationId) return withPreferences(defaults.options ?? empty, defaults.preferences);
+    const agentId = this.bots.get(botId)?.agentId;
+    // What a session would open with, so an unconfirmed no-ask mode is not shown as current.
+    const working = (preferences: AgentPreferences) =>
+      agentId ? workingPreferences(agentId, this.deps.platform, preferences) : preferences;
+    if (!conversationId)
+      return withPreferences(defaults.options ?? empty, working(defaults.preferences));
     const live = this.sessions.get({ botId, conversationId })?.options;
     if (live) return live;
     const stored = this.sessionsRepo.get(botId, conversationId);
     return withPreferences(
       stored?.options ?? defaults.options ?? empty,
-      mergePreferences(defaults.preferences, stored?.preferences ?? {}),
+      working(mergePreferences(defaults.preferences, stored?.preferences ?? {})),
     );
+  }
+
+  /** A no-ask mode saved without a confirmation (before 0.1.3 asked), which Pi Bot does not apply. */
+  modeNeedsConfirmation(botId: string, conversationId?: string): boolean {
+    const agentId = this.bots.get(botId)?.agentId;
+    if (!agentId) return false;
+    const defaults = this.bots.defaults(botId).preferences;
+    const preferences = conversationId
+      ? mergePreferences(defaults, this.sessionsRepo.get(botId, conversationId)?.preferences ?? {})
+      : defaults;
+    return unconfirmedMode(agentId, preferences);
   }
 
   /**
@@ -672,13 +705,33 @@ export class ExternalAgentsService {
   async setOption(
     botId: string,
     conversationId: string | undefined,
-    change: { kind: "mode" | "model" | "config"; configId?: string; value: string },
+    change: {
+      kind: "mode" | "model" | "config";
+      configId?: string;
+      value: string;
+      confirmed?: true;
+    },
     signal: AbortSignal,
   ) {
+    const agentId = this.bots.get(botId)?.agentId;
+    const noAsk =
+      change.kind === "mode" &&
+      !!agentId &&
+      isNoAskMode(agentId, {
+        id: change.value,
+        name: this.rawOptions(botId, conversationId).mode?.options.find(
+          (item) => item.id === change.value,
+        )?.name,
+      });
+    // Checked here, not only in the window: any caller (a phone, an old window) gets the refusal.
+    if (noAsk && !change.confirmed) throw new RpcError(-32602, "agent_mode_needs_confirmation");
     const patch: AgentPreferences =
       change.kind === "config" && change.configId
         ? { config: { [change.configId]: change.value } }
-        : { [change.kind]: change.value };
+        : change.kind === "mode"
+          ? // Any other mode clears an earlier confirmation, so it never covers a later pick.
+            { mode: change.value, modeConfirmed: noAsk ? change.value : undefined }
+          : { [change.kind]: change.value };
     // The topic's own session, idle: another topic's turn on the same process does not matter,
     // the change names this session only.
     const session = conversationId ? this.sessions.get({ botId, conversationId }) : undefined;
