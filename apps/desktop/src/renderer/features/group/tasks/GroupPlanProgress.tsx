@@ -33,12 +33,14 @@ export function GroupPlanProgressView({
   card,
   titles,
   bots,
+  highlighted = false,
   fillComposer,
   onProgress,
 }: {
   card: GroupPlanCard;
   titles: ReadonlyMap<string, string>;
   bots?: ReadonlyMap<string, GroupSnapshot["bots"][number]>;
+  highlighted?: boolean;
   /** 「新开计划」 puts the old plan's request in the group's input (editable, never sent here). */
   fillComposer?(text: string): void;
   /** The card's header badge follows the plan's live state (finished, stopped, waiting). */
@@ -262,6 +264,7 @@ export function GroupPlanProgressView({
           groupId={card.groupId}
           progress={{ ...progress, choice }}
           titles={titles}
+          highlighted={highlighted}
           changed={({ newPlanGoal, ...value }, chosen) => {
             setProgress(value);
             if (chosen !== "new_plan") return;

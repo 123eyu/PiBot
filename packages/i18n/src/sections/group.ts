@@ -379,6 +379,8 @@ export const groupZh = {
   "group.bar.resumeSubmitting": "正在提交继续请求…",
   "group.bar.separator": "、",
   "group.bar.andMore": "{names} 等 {count} 位",
+  "group.bar.jumpToChoice": "跳到「等你选择」卡片",
+  "group.bar.jumpToPlan": "跳到计划卡片",
   "group.resume": "继续自动对话",
   "group.paused": "已暂停群里的自动对话 · Bot 只在你发消息或 @ 它时回答",
   "group.usage": "群聊更费用量：每条消息会由几个 Bot 分别处理。大多数事情和单个 Bot 聊就够了。",
@@ -947,6 +949,8 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.bar.resumeSubmitting": "Requesting continuation…",
   "group.bar.separator": ", ",
   "group.bar.andMore": "{names} and {count} in all",
+  "group.bar.jumpToChoice": "Jump to the choice card",
+  "group.bar.jumpToPlan": "Jump to the plan card",
   "group.resume": "Resume automatic conversation",
   "group.paused":
     "Automatic conversation paused · Bots answer only when you send a message or mention them",

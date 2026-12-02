@@ -323,7 +323,12 @@ export function GroupConversationView({
       )}
       <div className={chatStyles.scrollViewport}>
         <JumpLatest {...messageScroll} />
-        <div ref={scroll} className={chatStyles.scroll} onScroll={messageScroll.onScroll}>
+        <div
+          ref={scroll}
+          data-chat-scroll=""
+          className={chatStyles.scroll}
+          onScroll={messageScroll.onScroll}
+        >
           <div
             ref={messageContent}
             className={target.threadId ? styles.threadMessages : chatStyles.messages}

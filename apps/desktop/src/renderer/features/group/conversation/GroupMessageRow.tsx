@@ -216,6 +216,7 @@ export const GroupMessageRow = memo(function GroupMessageRow({
               <GroupPlanCard
                 message={message}
                 bots={bots}
+                highlighted={highlighted}
                 sendChanges={sendPlanChanges}
                 fillComposer={fillComposer}
               />

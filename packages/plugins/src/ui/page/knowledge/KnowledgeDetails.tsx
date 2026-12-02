@@ -558,7 +558,8 @@ export function KnowledgeDetails({
                   </small>
                 </span>
                 <Switch
-                  checked={source.writable || confirmingNotionWrite !== undefined}
+                  // Reflect persisted state only; stay OFF while Notion write consent is pending.
+                  checked={source.writable}
                   label={t("knowledge.writable")}
                   disabled={action.disabled || (notionWriteBlocked && !source.writable)}
                   onCheckedChange={(writable) => {

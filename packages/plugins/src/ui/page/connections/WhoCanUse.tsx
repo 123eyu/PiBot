@@ -14,7 +14,7 @@ export function WhoCanUse({
   ...picker
 }: ComponentProps<typeof FacePicker> & {
   children?: ReactNode;
-  all?: { on: boolean; disabled: boolean; toggle(on: boolean): void };
+  all?: { on: boolean; disabled: boolean; toggle(on: boolean): void; note?: string };
 }) {
   const t = useT();
   return (
@@ -27,7 +27,7 @@ export function WhoCanUse({
           icon="user"
           tone="violet"
           label={t("connections.drawer.allBots")}
-          note={t("connections.drawer.allBotsNote")}
+          note={all.note ?? t("connections.drawer.allBotsNote")}
         >
           <Switch
             checked={all.on}

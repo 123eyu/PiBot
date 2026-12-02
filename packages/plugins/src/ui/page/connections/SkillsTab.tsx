@@ -268,6 +268,7 @@ function SkillPanel({
           on: allBotsOn,
           disabled: action.disabled || bots.length === 0,
           toggle: toggleAllBots,
+          note: t("connections.skill.allBotsNote"),
         }}
         isOn={(_kind, id) => item.bots.includes(id)}
         toggle={(_kind, botId) =>

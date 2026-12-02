@@ -165,9 +165,14 @@ export function useMessageFocus({
             (element) => element.dataset.toolCallId === target.toolCallId,
           )
         : undefined;
+    // Tall plan cards keep their pending choice controls at the bottom; center those when active.
+    const choice =
+      !target.toolCallId && message
+        ? (message.querySelector<HTMLElement>("[data-plan-choice]") ?? undefined)
+        : undefined;
     anchor.current = undefined;
     if (result.outcome === "found" && message) {
-      const element = step || message;
+      const element = step || choice || message;
       const bounds = element.getBoundingClientRect();
       container.scrollTop =
         container.scrollTop +

@@ -123,15 +123,24 @@ export function GitInstallCard({
   if (!status)
     return error || context === "command" ? (
       <section className={styles.failed} aria-label={t("changes.git.title")}>
-        {context === "command" && <p>{t("changes.git.whyCommand")}</p>}
-        {error && <p role="alert">{t("changes.git.checkError")}</p>}
-        <Button
-          variant="secondary"
-          disabled={!peer || busy}
-          onClick={() => void act("changes.gitStatus")}
-        >
-          {t("changes.git.recheck")}
-        </Button>
+        {context === "command" && (
+          <p className={styles.failedBody}>{t("changes.git.whyCommand")}</p>
+        )}
+        {error && (
+          <p role="alert" className={styles.error}>
+            {t("changes.git.checkError")}
+          </p>
+        )}
+        <div className={styles.failedActions}>
+          <Button
+            variant="secondary"
+            className={styles.recheck}
+            disabled={!peer || busy}
+            onClick={() => void act("changes.gitStatus")}
+          >
+            {t("changes.git.recheck")}
+          </Button>
+        </div>
       </section>
     ) : null;
   if (status.state === "unsupported")
@@ -139,11 +148,17 @@ export function GitInstallCard({
       <section className={styles.failed} aria-label={t("changes.repo.noGit")}>
         <p className={styles.failedBody}>{t("changes.repo.noGitBody")}</p>
         <div className={styles.failedActions}>
-          <a href="https://git-scm.com/downloads" target="_blank" rel="noreferrer">
+          <a
+            className={styles.link}
+            href="https://git-scm.com/downloads"
+            target="_blank"
+            rel="noreferrer"
+          >
             {t("changes.repo.installGit")}
           </a>
           <Button
             variant="secondary"
+            className={styles.recheck}
             loading={busy}
             disabled={!peer || busy}
             onClick={() => {
@@ -154,7 +169,11 @@ export function GitInstallCard({
             {t("changes.git.recheck")}
           </Button>
         </div>
-        {error && <p role="alert">{t("changes.git.checkError")}</p>}
+        {error && (
+          <p role="alert" className={styles.error}>
+            {t("changes.git.checkError")}
+          </p>
+        )}
       </section>
     ) : null;
   const parallel = context === "parallel";
@@ -163,8 +182,10 @@ export function GitInstallCard({
     if (context === "command")
       return (
         <section className={styles.failed} aria-label={t("changes.git.title")}>
-          <p role="status">{t("changes.git.commandAvailable")}</p>
-          <p>{t("changes.git.commandRepairMac")}</p>
+          <p role="status" className={styles.failedBody}>
+            {t("changes.git.commandAvailable")}
+          </p>
+          <p className={styles.failedBody}>{t("changes.git.commandRepairMac")}</p>
         </section>
       );
     if (!parallel && !watched.current) return null;
@@ -216,13 +237,15 @@ export function GitInstallCard({
               : t("changes.git.notInstalled")}
         </p>
         {!manual && <p className={styles.failedBody}>{t("changes.git.failedGeneric")}</p>}
-        {status.installer === "xcode" && <p>{t("changes.git.commandRepairMac")}</p>}
+        {status.installer === "xcode" && (
+          <p className={styles.failedBody}>{t("changes.git.commandRepairMac")}</p>
+        )}
         {status.manualCommand && (
-          <details>
+          <details className={styles.advanced}>
             <summary>{t("changes.git.advanced")}</summary>
-            <p>
+            <p className={styles.advancedBody}>
               {manual ? (
-                <code>{status.manualCommand}</code>
+                <code className={styles.code}>{status.manualCommand}</code>
               ) : (
                 <WithCommand
                   text={t("changes.git.failed", { command: MARK })}
@@ -233,7 +256,7 @@ export function GitInstallCard({
           </details>
         )}
         {error && (
-          <p role="alert" className={approvalStyles.risk}>
+          <p role="alert" className={`${approvalStyles.risk} ${styles.error}`}>
             {t("changes.git.error")}
           </p>
         )}
@@ -241,6 +264,7 @@ export function GitInstallCard({
           {status.manualCommand && (
             <Button
               variant="secondary"
+              className={styles.recheck}
               onClick={() => {
                 const command = status.manualCommand;
                 if (!command) return;
@@ -254,7 +278,12 @@ export function GitInstallCard({
             </Button>
           )}
           {manual && !status.manualCommand && (
-            <a href="https://git-scm.com/downloads/linux" target="_blank" rel="noreferrer">
+            <a
+              className={styles.link}
+              href="https://git-scm.com/downloads/linux"
+              target="_blank"
+              rel="noreferrer"
+            >
               {t("changes.repo.installGit")}
             </a>
           )}
@@ -267,7 +296,7 @@ export function GitInstallCard({
             {t("changes.git.recheck")}
           </Button>
           {copied && (
-            <span role="status">
+            <span role="status" className={styles.copyStatus}>
               {t(copied === "copied" ? "commandProtection.copied" : "messages.copyFailed")}
             </span>
           )}
@@ -300,7 +329,7 @@ export function GitInstallCard({
         </span>
         <strong>{t("changes.git.title")}</strong>
       </header>
-      <dl className={approvalStyles.facts}>
+      <dl className={`${approvalStyles.facts} ${styles.facts}`}>
         <div>
           <dt>{t("changes.git.why")}</dt>
           <dd>
@@ -324,17 +353,17 @@ export function GitInstallCard({
       </dl>
       <p className={approvalStyles.warning}>{t("changes.git.note")}</p>
       {context === "command" && status.installer === "xcode" && (
-        <p>{t("changes.git.commandRepairMac")}</p>
+        <p className={styles.cardNote}>{t("changes.git.commandRepairMac")}</p>
       )}
       {status.installer === "package" && status.command && (
-        <details>
+        <details className={styles.cardAdvanced}>
           <summary>{t("changes.git.advanced")}</summary>
-          <code>{status.command}</code>
+          <code className={styles.codeBlock}>{status.command}</code>
         </details>
       )}
       <footer>
         {error && (
-          <p role="alert" className={approvalStyles.risk}>
+          <p role="alert" className={`${approvalStyles.risk} ${styles.error}`}>
             {t("changes.git.error")}
           </p>
         )}

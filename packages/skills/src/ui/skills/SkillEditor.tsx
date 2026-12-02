@@ -167,12 +167,15 @@ export function SkillEditor({
                 void pack.drop(Array.from(event.dataTransfer.files));
             }}
           >
-            <SkillFileList
-              files={source !== undefined ? rows : pack.files}
-              label={t("skills.editor.attachments")}
-              selected={file ? selected : SKILL_FILE}
-              onSelect={select}
-            />
+            <span className={styles.filesHead}>{t("skills.editor.attachments")}</span>
+            {(source !== undefined || pack.files.length > 0) && (
+              <SkillFileList
+                files={source !== undefined ? rows : pack.files}
+                label={t("skills.editor.attachments")}
+                selected={file ? selected : SKILL_FILE}
+                onSelect={select}
+              />
+            )}
             <p className={styles.note}>{t("skills.editor.dropFiles")}</p>
             {file && source === undefined && (
               <Button variant="pill" onClick={() => setSelected(SKILL_FILE)}>
@@ -252,7 +255,7 @@ function SkillFields({
       params: document.params.map((param, i) => (i === index ? { ...param, ...patch } : param)),
     });
   return (
-    <div className={styles.editorPane}>
+    <div className={styles.editorFields}>
       <label className={styles.field}>
         {t("skills.editor.name")}
         <input
@@ -280,60 +283,63 @@ function SkillFields({
           onChange={(event) => change({ ...document, body: event.currentTarget.value })}
         />
       </label>
-      <details open={document.params.length ? true : undefined}>
+      <details className={styles.params} open={document.params.length ? true : undefined}>
         <summary>{t("skills.editor.params")}</summary>
-        <p className={styles.note}>{t("skills.editor.paramHint")}</p>
-        {document.params.map((param, index) => (
-          // Rows are edited in place and only appended or removed.
-          // biome-ignore lint/suspicious/noArrayIndexKey: Editing a name must retain input focus.
-          <div key={index} className={styles.paramRow}>
-            <input
-              aria-label={t("skills.editor.paramName")}
-              placeholder={t("skills.editor.paramName")}
-              maxLength={40}
-              value={param.name}
-              disabled={disabled}
-              onChange={(event) => setParam(index, { name: event.currentTarget.value })}
-            />
-            <input
-              aria-label={t("skills.editor.paramDefault")}
-              placeholder={t("skills.editor.paramDefault")}
-              maxLength={1000}
-              value={param.default ?? ""}
-              disabled={disabled}
-              onChange={(event) =>
-                setParam(index, { default: event.currentTarget.value || undefined })
-              }
-            />
-            <Button
-              variant="ghost"
-              disabled={disabled}
-              aria-label={t("skills.editor.removeParam")}
-              onClick={() =>
-                change({ ...document, params: document.params.filter((_, i) => i !== index) })
-              }
-            >
-              <Icon name="trash" size={13} />
-            </Button>
-            <input
-              aria-label={t("skills.editor.paramDescription")}
-              placeholder={t("skills.editor.paramDescription")}
-              maxLength={200}
-              value={param.description ?? ""}
-              disabled={disabled}
-              onChange={(event) =>
-                setParam(index, { description: event.currentTarget.value || undefined })
-              }
-            />
-          </div>
-        ))}
-        <Button
-          variant="pill"
-          disabled={disabled || document.params.length >= 20}
-          onClick={() => change({ ...document, params: [...document.params, { name: "" }] })}
-        >
-          {t("skills.editor.addParam")}
-        </Button>
+        <div className={styles.paramsBody}>
+          <p className={styles.note}>{t("skills.editor.paramHint")}</p>
+          {document.params.map((param, index) => (
+            // Rows are edited in place and only appended or removed.
+            // biome-ignore lint/suspicious/noArrayIndexKey: Editing a name must retain input focus.
+            <div key={index} className={styles.paramRow}>
+              <input
+                aria-label={t("skills.editor.paramName")}
+                placeholder={t("skills.editor.paramName")}
+                maxLength={40}
+                value={param.name}
+                disabled={disabled}
+                onChange={(event) => setParam(index, { name: event.currentTarget.value })}
+              />
+              <input
+                aria-label={t("skills.editor.paramDefault")}
+                placeholder={t("skills.editor.paramDefault")}
+                maxLength={1000}
+                value={param.default ?? ""}
+                disabled={disabled}
+                onChange={(event) =>
+                  setParam(index, { default: event.currentTarget.value || undefined })
+                }
+              />
+              <Button
+                variant="ghost"
+                className={styles.paramRemove}
+                disabled={disabled}
+                aria-label={t("skills.editor.removeParam")}
+                onClick={() =>
+                  change({ ...document, params: document.params.filter((_, i) => i !== index) })
+                }
+              >
+                <Icon name="trash" size={13} />
+              </Button>
+              <input
+                aria-label={t("skills.editor.paramDescription")}
+                placeholder={t("skills.editor.paramDescription")}
+                maxLength={200}
+                value={param.description ?? ""}
+                disabled={disabled}
+                onChange={(event) =>
+                  setParam(index, { description: event.currentTarget.value || undefined })
+                }
+              />
+            </div>
+          ))}
+          <Button
+            variant="pill"
+            disabled={disabled || document.params.length >= 20}
+            onClick={() => change({ ...document, params: [...document.params, { name: "" }] })}
+          >
+            {t("skills.editor.addParam")}
+          </Button>
+        </div>
       </details>
     </div>
   );

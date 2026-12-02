@@ -128,6 +128,7 @@ export const connectionsZh = {
   "connections.skill.imported": "导入的",
   "connections.skill.from": "从 {tool} 带过来",
   "connections.skill.note": "给 Bot 用就是复制一份到它的技能里；取消只是关掉它那份，不删除。",
+  "connections.skill.allBotsNote": "仅对现有 Bot 生效；以后新建的 Bot 不会自动获得",
   "connections.skill.groups": "群里的技能在群资料里管：",
   "connections.skill.deleteMenu": "删除…",
   "connections.kind.pluginMcp": "插件 · MCP",
@@ -278,6 +279,8 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.skill.from": "Brought over from {tool}",
   "connections.skill.note":
     "Giving it to a Bot copies it into that Bot's skills; taking it away only turns that copy off.",
+  "connections.skill.allBotsNote":
+    "Existing Bots only; Bots you add later won't receive it automatically",
   "connections.skill.groups": "Group skills are managed in the group's profile:",
   "connections.skill.deleteMenu": "Delete…",
   "connections.kind.pluginMcp": "Plugin · MCP",

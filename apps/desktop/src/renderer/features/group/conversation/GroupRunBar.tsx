@@ -1,5 +1,5 @@
 import type { Bot, Group, MethodResults } from "@pibot/protocol";
-import { useRpc, useT } from "@pibot/renderer-kit";
+import { useNavigation, useRpc, useT } from "@pibot/renderer-kit";
 import { Icon } from "@pibot/ui";
 import { useEffect, useState } from "react";
 import type { PublicRun } from "../data.ts";
@@ -31,6 +31,7 @@ export function GroupRunBar({
 }) {
   const t = useT();
   const { peer } = useRpc();
+  const { navigate } = useNavigation();
   const [current, setCurrent] = useState<Current>(null);
   const [progress, setProgress] = useState<Progress>();
   const [revision, setRevision] = useState(0);
@@ -152,17 +153,48 @@ export function GroupRunBar({
     }
   }
   if (!lead) return null;
+  const waitingChoice = !group.paused && planLive && !!progress?.choice;
+  const planMessageId = planLive ? current?.messageId : undefined;
+  const jumpToPlan = () => {
+    if (!planMessageId) return;
+    // Focus the plan's message so useMessageFocus pages in history if needed and centers the choice.
+    navigate({ name: "chat", groupId: group.id, focus: { messageId: planMessageId } });
+  };
+  const indicator = group.paused ? (
+    <Icon name="pause" size={14} className={styles.runBarIcon} />
+  ) : (
+    <span className={styles.runBarDot} aria-hidden="true" />
+  );
+  const label = (
+    <span className={styles.runBarText}>
+      <b>{lead}</b>
+      {detail && ` · ${detail}`}
+    </span>
+  );
   return (
-    <div className={styles.runBar} data-paused={group.paused || undefined} role="status">
-      {group.paused ? (
-        <Icon name="pause" size={14} className={styles.runBarIcon} />
+    <div
+      className={styles.runBar}
+      data-paused={group.paused || undefined}
+      data-choice={waitingChoice || undefined}
+      role="status"
+    >
+      {planMessageId ? (
+        <button
+          type="button"
+          className={styles.runBarJump}
+          title={t(waitingChoice ? "group.bar.jumpToChoice" : "group.bar.jumpToPlan")}
+          onClick={jumpToPlan}
+        >
+          {indicator}
+          {label}
+          <Icon name="chevronRight" size={14} className={styles.runBarChevron} />
+        </button>
       ) : (
-        <span className={styles.runBarDot} aria-hidden="true" />
+        <>
+          {indicator}
+          {label}
+        </>
       )}
-      <span className={styles.runBarText}>
-        <b>{lead}</b>
-        {detail && ` · ${detail}`}
-      </span>
       <button
         type="button"
         className={group.paused ? styles.runBarContinue : styles.runBarPause}

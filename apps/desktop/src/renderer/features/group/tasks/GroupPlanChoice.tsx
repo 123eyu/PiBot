@@ -1,7 +1,7 @@
 import type { MethodParams, MethodResults, GroupPlanProgress as Progress } from "@pibot/protocol";
 import { useRpc, useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import styles from "./group-plan.module.css";
 
 type Choice = MethodParams["groups.plan.choose"]["choice"];
@@ -14,11 +14,13 @@ export function GroupPlanChoice({
   groupId,
   progress,
   titles,
+  highlighted = false,
   changed,
 }: {
   groupId: string;
   progress: Progress & { choice: NonNullable<Progress["choice"]> };
   titles: ReadonlyMap<string, string>;
+  highlighted?: boolean;
   changed(value: MethodResults["groups.plan.choose"], choice: Choice): void;
 }) {
   const t = useT();
@@ -26,6 +28,23 @@ export function GroupPlanChoice({
   const [busy, setBusy] = useState<Choice>();
   const [failed, setFailed] = useState(false);
   const request = useRef<AbortController | undefined>(undefined);
+  const sectionRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!highlighted) return;
+    const node = sectionRef.current;
+    const scroller = node?.closest<HTMLElement>("[data-chat-scroll]");
+    if (!node || !scroller) return;
+    const bounds = node.getBoundingClientRect();
+    const scrollerBounds = scroller.getBoundingClientRect();
+    // If progress loaded after paging in an older plan card, bring the choice controls into view.
+    if (bounds.top < scrollerBounds.top || bounds.bottom > scrollerBounds.bottom) {
+      scroller.scrollTop =
+        scroller.scrollTop +
+        bounds.top -
+        scrollerBounds.top -
+        (scroller.clientHeight - bounds.height) / 2;
+    }
+  }, [highlighted]);
   useEffect(
     () => () => {
       request.current?.abort();
@@ -70,7 +89,12 @@ export function GroupPlanChoice({
           { choice: "stop", label: t("group.plan.stop") },
         ];
   return (
-    <section className={styles.modify} aria-label={t("group.plan.choice.title")}>
+    <section
+      ref={sectionRef}
+      data-plan-choice=""
+      className={styles.modify}
+      aria-label={t("group.plan.choice.title")}
+    >
       <p>
         {progress.choice.kind === "replan_limit"
           ? t("group.plan.choice.replanLimit")

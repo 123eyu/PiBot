@@ -1689,7 +1689,8 @@ button.taskSource:focus-visible,
   font-size: 13px;
   color: var(--text);
 }
-.runBar[data-paused] {
+.runBar[data-paused],
+.runBar[data-choice] {
   background: color-mix(in srgb, var(--warn) 12%, var(--card));
 }
 .runBarDot {
@@ -1700,9 +1701,40 @@ button.taskSource:focus-visible,
   background: var(--ok);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 18%, transparent);
 }
+.runBar[data-choice] .runBarDot {
+  background: var(--warn);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 18%, transparent);
+}
 .runBarIcon {
   flex: none;
   color: var(--warn);
+}
+.runBarJump {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -4px 0 -4px -10px;
+  padding: 4px 8px 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.runBarJump:hover {
+  background: var(--hover);
+}
+.runBarJump:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.runBarChevron {
+  flex: none;
+  color: var(--text2);
 }
 .runBarText {
   flex: 1;
@@ -1747,10 +1779,18 @@ button.taskSource:focus-visible,
   .runBarDot {
     animation: runBarPulse 1.6s ease-in-out infinite;
   }
+  .runBar[data-choice] .runBarDot {
+    animation: runBarChoicePulse 1.6s ease-in-out infinite;
+  }
 }
 @keyframes runBarPulse {
   50% {
     box-shadow: 0 0 0 7px color-mix(in srgb, var(--ok) 6%, transparent);
+  }
+}
+@keyframes runBarChoicePulse {
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--warn) 6%, transparent);
   }
 }
 

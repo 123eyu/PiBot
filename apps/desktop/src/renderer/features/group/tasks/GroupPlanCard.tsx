@@ -136,12 +136,15 @@ function RunChip({ run }: { run: Pick<GroupPlanProgress, "status" | "choice"> })
 export function GroupPlanCard({
   message,
   bots,
+  highlighted = false,
   sendChanges,
   fillComposer,
   embedded = false,
 }: {
   message: Pick<Message, "id"> & { usage?: unknown };
   bots: GroupSnapshot["bots"];
+  /** True while message navigation is highlighting this card, so an async choice still scrolls into view. */
+  highlighted?: boolean;
   /** Inside another card (the inbox): no frame or tinted surface of its own. */
   embedded?: boolean;
   /** GroupSession owns send cancellation; the card only guards its local form updates. */
@@ -312,6 +315,7 @@ export function GroupPlanCard({
           card={card}
           titles={titles}
           bots={byId}
+          highlighted={highlighted}
           fillComposer={fillComposer}
           onProgress={(value) =>
             setRun((old) =>
