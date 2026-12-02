@@ -375,6 +375,9 @@ export const skillsZh = {
   "skills.error.skill_import_unsafe":
     "技能包里有链接、特殊文件或不安全的文件名（如 ..、绝对路径、Windows 不允许的名字、只差大小写的重名），不能导入。",
   "skills.error.skill_import_unreadable": "读不了这个文件或文件夹。",
+  "skills.error.skill_import_permission":
+    "Pi Bot 没有权限读写这个位置的文件。把技能文件夹移到主目录下的普通文件夹再导入；在 Mac 上也可以到 系统设置 › 隐私与安全性 › 文件与文件夹 里允许 Pi Bot。",
+  "skills.error.skill_import_disk_full": "磁盘空间不够，技能没有导入。清理一些空间后再试。",
   "skills.error.skill_import_cancelled": "已取消导入，没有保存任何文件。",
   "skills.error.skill_import_timeout":
     "导入长时间没有进展，已停止；文件太慢（如网络盘）或已被其他程序占用。",
@@ -914,6 +917,9 @@ export const skillsEn: { [K in keyof typeof skillsZh]: string } = {
   "skills.error.skill_import_unsafe":
     "The skill package contains links, special files or unsafe file names (such as .., absolute paths, names Windows does not allow, or names differing only in case), so it cannot be imported.",
   "skills.error.skill_import_unreadable": "This file or folder could not be read.",
+  "skills.error.skill_import_permission":
+    "Pi Bot can't read or write files in this location. Move the skill folder to an ordinary folder in your home folder and import it again; on a Mac you can also allow Pi Bot under System Settings › Privacy & Security › Files and Folders.",
+  "skills.error.skill_import_disk_full": "The disk is full, so the skill wasn't imported. Free up some space and try again.",
   "skills.error.skill_import_cancelled": "Import cancelled; nothing was saved.",
   "skills.error.skill_import_timeout":
     "The import stopped after making no progress; the files are slow (a network drive, for example) or in use.",

@@ -24,6 +24,8 @@ const known = new Set([
   "skill_import_too_many_files",
   "skill_import_unsafe",
   "skill_import_unreadable",
+  "skill_import_permission",
+  "skill_import_disk_full",
   "skill_import_cancelled",
   "skill_import_timeout",
   "skill_preview_expired",

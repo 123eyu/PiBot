@@ -65,6 +65,13 @@ export function importError(error: unknown): never {
         : "skill_import_unsafe",
     );
   if (reason === "no_skill" || error instanceof ZipError) throw invalid("skill_import_invalid");
+  // A file-system failure was shown as "internal error, please retry" (a user's 0.1.2 log had four
+  // in a row): name the fix instead. Retrying never helps with these.
+  const code = (error as { code?: unknown } | null)?.code;
+  if (code === "EACCES" || code === "EPERM") throw invalid("skill_import_permission");
+  if (code === "ENOSPC" || code === "EDQUOT") throw invalid("skill_import_disk_full");
+  if (code === "ENOENT" || code === "ENOTDIR" || code === "EISDIR" || code === "ELOOP")
+    throw invalid("skill_import_unreadable");
   throw error;
 }
 /** Shared by interactive import and other-tool discovery; never retains resource buffers. */
@@ -429,6 +436,15 @@ export class SkillImports {
             !timedOut &&
             (entry.abort.signal.aborted || this.stopped.signal.aborted || signal.aborted);
           emit(cancelled ? "cancelled" : "failed");
+          // The error code only (never a path or message), so an exported log says what failed.
+          if (!cancelled && !(error instanceof RpcError))
+            this.skills.deps.logger.warn(
+              JSON.stringify({
+                module: "skills",
+                event: "import_failed",
+                code: String((error as { code?: unknown } | null)?.code ?? (error instanceof Error ? error.name : typeof error)).slice(0, 40),
+              }),
+            );
           this.throwIfStopped(deadline, signal, entry);
           importError(error);
         },
