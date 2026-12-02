@@ -77,7 +77,7 @@ Additional dependencies bundled with pi 1.6.0
 Bundled binaries and assets
 -------------------------------------------------------------------------------
 
-7. Cua Driver 0.38.0 and its Node runtime (bundled unmodified in the desktop app)
+7. Cua Driver 0.71.1 and its Node runtime (bundled unmodified in the desktop app)
    License: MIT (Cua Driver, Copyright (c) Cua AI, Inc.) and MPL-2.0 (the N-API
    runtime from uniffi-bindgen-react-native); MPL-2.0 applies to those files
    only. Details, sources and the MPL-2.0 text:

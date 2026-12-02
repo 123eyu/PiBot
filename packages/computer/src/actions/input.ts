@@ -59,7 +59,7 @@ function snapshotted(
  * the model's read and its click used to click the neighbour. The fresh read
  * re-identifies the element by role, label and ancestors and returns the token it holds now; an
  * element that is gone or cannot be told apart stops the action instead of guessing, which is
- * also how the driver-side check is done (Cua 0.38.0 action receipts carry no
+ * also how the driver-side check is done (Cua 0.71.1 action receipts carry no
  * element facts, so the comparison has to happen against a read).
  *
  * The read runs through `readWindow`, so the password-field marks and the secure-scan state the

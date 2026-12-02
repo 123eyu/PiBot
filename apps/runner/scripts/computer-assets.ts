@@ -35,7 +35,7 @@ export async function copyRunnerComputerAssets(options: {
       throw new Error("runner_computer_resource_outside_deployment");
     const manifest = JSON.parse(await readFile(join(directory, "package.json"), "utf8"));
     const expected = name.startsWith("@trycua/")
-      ? "0.38.0"
+      ? "0.71.1"
       : name.startsWith("@ubjs/")
         ? "0.31.0-3"
         : "1.16.0";

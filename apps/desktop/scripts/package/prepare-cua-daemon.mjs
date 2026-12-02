@@ -15,16 +15,16 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { verifyTargetBinary } from "./verify-target-binary.ts";
 
-export const CUA_DAEMON_VERSION = "0.38.0";
-// Official cua-driver-rs-v0.38.0 GitHub release asset digests, pinned at review time.
+export const CUA_DAEMON_VERSION = "0.71.1";
+// Official cua-driver-rs-v0.71.1 GitHub release asset digests, pinned at review time.
 export const CUA_DAEMON_ASSETS = {
   arm64: {
     cpu: "arm64",
-    sha256: "5f71191c082ca07c9dfc13b7c9a6eec60a82818c245a93534cc0eb7911471d72",
+    sha256: "bcfc6b0033ae6201105c63f85cacf847184b956feec6ac67c091b90edce2f19d",
   },
   x64: {
     cpu: "x86_64",
-    sha256: "68721a916f2d9b20233a14623e0f663caf6130ba9018465a57a178120d96bc4e",
+    sha256: "0b1f0dfa57d7fb6c6c22a5e3371ee8191a6b1cf675e4ec8a7b64eb60dccc891f",
   },
 };
 export function verifyCuaArchive(bytes, arch) {

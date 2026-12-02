@@ -4,9 +4,9 @@ Pi Bot bundles the following unmodified files to operate apps on this computer.
 
 | Files | License | Source |
 |---|---|---|
-| `Contents/Resources/cua-driver` 0.38.0 (macOS daemon, re-signed with the application) | MIT | https://github.com/trycua/cua/releases/tag/cua-driver-rs-v0.38.0 |
-| `@trycua/cua-driver` 0.38.0 (JavaScript) and `@trycua/cua-driver-<platform>` 0.38.0 `libcua_driver_sdk.{dylib,so,dll}` | MIT | https://github.com/trycua/cua (release tag of Cua Driver 0.38.0, directory `libs/cua-driver`) |
-| `@trycua/cua-driver-<platform>` 0.38.0 `cua_driver_node_runtime.node` | MPL-2.0 | Derived from the N-API runtime of uniffi-bindgen-react-native 0.31.0-3 by `scripts/build-node-runtime.mjs` in the Cua repository at the same tag; upstream https://github.com/jhugman/uniffi-bindgen-react-native |
+| `Contents/Resources/cua-driver` 0.71.1 (macOS daemon, re-signed with the application) | MIT | https://github.com/trycua/cua/releases/tag/cua-driver-rs-v0.71.1 |
+| `@trycua/cua-driver` 0.71.1 (JavaScript) and `@trycua/cua-driver-<platform>` 0.71.1 `libcua_driver_sdk.{dylib,so,dll}` | MIT | https://github.com/trycua/cua (release tag of Cua Driver 0.71.1, directory `libs/cua-driver`) |
+| `@trycua/cua-driver-<platform>` 0.71.1 `cua_driver_node_runtime.node` | MPL-2.0 | Derived from the N-API runtime of uniffi-bindgen-react-native 0.31.0-3 by `scripts/build-node-runtime.mjs` in the Cua repository at the same tag; upstream https://github.com/jhugman/uniffi-bindgen-react-native |
 | `@ubjs/core` 0.31.0-3, `@ubjs/node` 0.31.0-3, `@ubjs/node-<platform>` 0.31.0-3 | MPL-2.0 | https://github.com/jhugman/uniffi-bindgen-react-native (`runtimes/napi`), npm packages of the same version |
 
 The MPL-2.0 files are distributed unmodified; their source code is available at the
