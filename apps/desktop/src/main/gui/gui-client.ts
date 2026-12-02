@@ -222,6 +222,7 @@ async function runGuiClient(
   const updates = startAppUpdates({
     window,
     logger: options.logger,
+    dataDir: options.dataDir,
     appImage: options.originalEnv.APPIMAGE,
     channel: options.originalEnv.PIBOT_UPDATE_CHANNEL === "rc" ? "rc" : "stable",
     shutdown: shutdownForUpdate,

@@ -120,6 +120,7 @@ export async function startEmbeddedDesktop(options: {
   const updates = startAppUpdates({
     window,
     logger,
+    dataDir,
     appImage: undefined,
     channel: originalEnv.PIBOT_UPDATE_CHANNEL === "rc" ? "rc" : "stable",
     shutdown: async () => {

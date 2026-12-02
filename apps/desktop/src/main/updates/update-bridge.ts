@@ -7,6 +7,7 @@ import {
 } from "@pibot/protocol";
 import { app, type BrowserWindow, ipcMain, autoUpdater as nativeUpdater } from "electron";
 import { type AppUpdater, createAppUpdater, type UpdateChannel } from "./app-updater.ts";
+import { dailyCheck } from "./daily-check.ts";
 import { createUpdateProxy } from "./update-proxy.ts";
 import { updateBlocker } from "./update-support.ts";
 
@@ -17,6 +18,8 @@ import { updateBlocker } from "./update-support.ts";
 export function startAppUpdates(options: {
   window: BrowserWindow;
   logger: Logger;
+  /** Keeps the last day the first-today update check was counted. */
+  dataDir: string;
   /** The AppImage runtime's APPIMAGE variable, read by the entry point. */
   appImage: string | undefined;
   /** Optional update channel override (PIBOT_UPDATE_CHANNEL=rc for release-candidate tests). */
@@ -49,6 +52,7 @@ export function startAppUpdates(options: {
       currentVersion: app.getVersion(),
       channel: options.channel,
       blocker,
+      daily: dailyCheck(options.dataDir),
       load: () => import("electron-updater").then(commonJs),
       ...(process.platform === "darwin" ? { nativeUpdater } : {}),
       shutdown: options.shutdown,

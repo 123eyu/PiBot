@@ -10,6 +10,7 @@ import {
   updateUserAgent,
 } from "@pibot/protocol";
 import type { AppUpdater as ElectronUpdater, ProgressInfo } from "electron-updater";
+import type { DailyCheck } from "./daily-check.ts";
 
 type UpdaterModule = typeof import("electron-updater");
 type CancellationToken = InstanceType<UpdaterModule["CancellationToken"]>;
@@ -53,7 +54,12 @@ export interface AppUpdaterOptions {
   shutdown(): Promise<boolean>;
   /** Last resort when the installer did not take over after shutdown: restart the old version. */
   relaunch(): void;
+  /** Marks the first automatic check of each UTC day (daily active installs, no identifier). */
+  daily?: DailyCheck;
 }
+
+/** The one fact a day's first automatic check adds; the update server counts it per day. */
+const DAILY_HEADER = "x-pibot-daily";
 
 export function createAppUpdater(options: AppUpdaterOptions) {
   const { logger } = options;
@@ -65,6 +71,10 @@ export function createAppUpdater(options: AppUpdaterOptions) {
     notice: false,
   };
   const listeners = new Set<(state: DesktopUpdateState) => void>();
+  const baseHeaders = {
+    "User-Agent": updateUserAgent(options.currentVersion, options.platform, process.arch),
+    "x-user-staging-id": ANONYMOUS_STAGING_ID,
+  };
   // 「稍后」 on the first prompt holds for this launch only.
   const dismissed = new Set<string>();
   let token: CancellationToken | undefined;
@@ -121,10 +131,7 @@ export function createAppUpdater(options: AppUpdaterOptions) {
     // Electron-updater adds a persistent random `x-user-staging-id` to every check (staged
     // rollouts, which Pi Bot does not use); request headers override it with a constant, and the
     // User-Agent carries only version and platform so the update server can count checks.
-    instance.requestHeaders = {
-      "User-Agent": updateUserAgent(options.currentVersion, options.platform, process.arch),
-      "x-user-staging-id": ANONYMOUS_STAGING_ID,
-    };
+    instance.requestHeaders = baseHeaders;
     const progress = (info: ProgressInfo) => {
       const percent = Math.max(0, Math.min(100, Math.floor(info.percent)));
       if (state.phase === "downloading" && percent !== state.percent) set({ percent });
@@ -178,10 +185,24 @@ export function createAppUpdater(options: AppUpdaterOptions) {
     }
     const previous = state;
     set({ phase: "checking", error: undefined });
+    const day = new Date().toISOString().slice(0, 10);
+    const daily = automatic && (await options.daily?.due(day).catch(() => false)) === true;
     try {
       await options.prepare?.(instance);
       if (disposed) return;
-      const result = await instance.checkForUpdates();
+      instance.requestHeaders = daily ? { ...baseHeaders, [DAILY_HEADER]: "1" } : baseHeaders;
+      let result: Awaited<ReturnType<typeof instance.checkForUpdates>>;
+      try {
+        result = await instance.checkForUpdates();
+      } finally {
+        // Only the check carries it; a later download sends the plain headers.
+        instance.requestHeaders = baseHeaders;
+      }
+      if (daily)
+        void options.daily?.done(day).catch(() => {
+          // Unsaved: at worst the next check today is counted again.
+          logger.warn("Update daily mark not saved");
+        });
       const version = ReleaseVersionSchema.safeParse(result?.updateInfo.version);
       if (!result?.isUpdateAvailable) {
         set({
