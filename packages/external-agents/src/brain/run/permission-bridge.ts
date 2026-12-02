@@ -64,6 +64,14 @@ function pathsOf(toolCall: Requested): string[] {
 export const PIBOT_BRIDGE_GATED = "pibot_bridge_gated";
 const CHANGES = new Set<ToolKind>(["execute", "edit", "delete", "move"]);
 const PIBOT_TITLE = /^mcp(?:\.|__)pibot(?:\.|__)([a-z_]{1,64})$/;
+/**
+ * Antigravity names MCP tools `mcp_<server>_<tool>` and titles the ask `Run mcp_pibot_<tool>` or
+ * `Run <tool> from MCP server pibot`, also when it reports the kind as a command. Taking such an
+ * ask for a bridge call is safe either way: the title is one bare word (no arguments a command
+ * could carry), the name must be a bridge tool, and the call itself still passes Pi Bot's gate.
+ */
+const PIBOT_RUN_TITLE =
+  /^(?:Run )?(?:mcp_pibot_([a-z_]{1,64})|([a-z_]{1,64}) from MCP server pibot)$/;
 
 /**
  * The Pi Bot bridge tool an agent's step is a call of, as agents name their MCP calls
@@ -78,11 +86,14 @@ function pibotTool(toolCall: Requested) {
   // Codex reports every MCP call as kind "execute"; its adapter marks them in `_meta`, which the
   // model cannot write. Without that marker the title and rawInput are the only clues, so a step
   // that is a command or file change is never taken for a bridge call (it keeps its own card).
+  const run = PIBOT_RUN_TITLE.exec(toolCall.title ?? "");
   const named = mcpMarked(toolCall._meta, "is_mcp_tool_call")
     ? fromRaw
-    : toolCall.kind && CHANGES.has(toolCall.kind)
-      ? undefined
-      : (fromRaw ?? PIBOT_TITLE.exec(toolCall.title ?? "")?.[1]);
+    : run
+      ? (run[1] ?? run[2])
+      : toolCall.kind && CHANGES.has(toolCall.kind)
+        ? undefined
+        : (fromRaw ?? PIBOT_TITLE.exec(toolCall.title ?? "")?.[1]);
   return named && BRIDGE_TOOLS.has(named) ? named : undefined;
 }
 
