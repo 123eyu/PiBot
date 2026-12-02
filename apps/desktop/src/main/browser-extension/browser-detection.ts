@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 
-export type SupportedBrowser = "chrome" | "edge" | "brave" | "chromium" | "firefox";
+export type SupportedBrowser = "chrome" | "edge" | "brave" | "chromium" | "firefox" | "ego";
 export type BrowserDetection =
   | { kind: "supported"; browser: SupportedBrowser }
   | { kind: "unsupported"; reason: string; browser?: "safari" | "other" };
@@ -21,6 +21,8 @@ function command(file: string, args: string[], signal?: AbortSignal): Promise<st
 
 const fromId = (value: string): BrowserDetection => {
   const id = value.toLowerCase();
+  // ego lite (Citro Labs), a Chromium browser: its macOS bundle id is com.citrolabs.ego.lite.
+  if (id.includes("citrolabs.ego")) return { kind: "supported", browser: "ego" };
   if (id.includes("firefox")) return { kind: "supported", browser: "firefox" };
   if (id.includes("edge")) return { kind: "supported", browser: "edge" };
   if (id.includes("brave")) return { kind: "supported", browser: "brave" };

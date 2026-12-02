@@ -15,9 +15,12 @@ export function unixBrowserExtensionPlatform(): BrowserExtensionPlatform {
           brave: "com.brave.Browser",
           chromium: "org.chromium.Chromium",
           firefox: "org.mozilla.firefox",
+          ego: "com.citrolabs.ego.lite",
         } as const;
         return run("open", ["-g", "-b", bundles[browser]], signal);
       }
+      // ego lite has no Linux build.
+      if (browser === "ego") return Promise.reject(new Error("browser_unsupported"));
       const commands = {
         chrome: "google-chrome",
         edge: "microsoft-edge",

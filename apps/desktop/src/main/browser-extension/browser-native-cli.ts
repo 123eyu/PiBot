@@ -7,10 +7,9 @@ void startBrowserNativeEntry({
   env: process.env,
   dev: typeof __PIBOT_DEV_BUILD__ !== "undefined" && __PIBOT_DEV_BUILD__,
 }).then(
-  (code) => {
-    process.exitCode = code;
-  },
-  () => {
-    process.exitCode = 1;
-  },
+  // Exit explicitly: the browser keeps stdin open, so a host whose Pi Bot quit or restarted would
+  // otherwise stay alive, and the extension, which reconnects only when the host exits, would stay
+  // attached to it until the browser restarts.
+  (code) => process.exit(code),
+  () => process.exit(1),
 );

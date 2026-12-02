@@ -160,7 +160,7 @@ export const BrowserPageSchema = z.strictObject({
 export const BrowserExtensionStatusSchema = z.strictObject({
   defaultBrowser: z
     .strictObject({
-      id: z.enum(["chrome", "edge", "brave", "chromium", "firefox", "safari", "other"]),
+      id: z.enum(["chrome", "edge", "brave", "chromium", "firefox", "ego", "safari", "other"]),
       name: z.string().max(100),
     })
     .nullable(),

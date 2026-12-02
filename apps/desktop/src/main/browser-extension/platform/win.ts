@@ -9,6 +9,8 @@ const batchEnv = (value: string) => value.replaceAll('"', "").replaceAll("%", "%
 export function windowsBrowserExtensionPlatform(): BrowserExtensionPlatform {
   return {
     launch(browser, signal) {
+      // Not detected on Windows yet, so never the browser to start there.
+      if (browser === "ego") return Promise.reject(new Error("browser_unsupported"));
       const names = {
         chrome: "chrome.exe",
         edge: "msedge.exe",

@@ -1,7 +1,7 @@
 /** Platform-specific launcher the browser starts as Pi Bot's native host. */
 export interface BrowserExtensionPlatform {
   launch(
-    browser: "chrome" | "edge" | "brave" | "chromium" | "firefox",
+    browser: "chrome" | "edge" | "brave" | "chromium" | "firefox" | "ego",
     signal?: AbortSignal,
   ): Promise<void>;
   /**

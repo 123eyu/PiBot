@@ -11,5 +11,6 @@ export const browserExtensionStores: Partial<Record<BrowserId, string>> = {
   edge: CHROME_STORE,
   brave: CHROME_STORE,
   chromium: CHROME_STORE,
+  ego: CHROME_STORE,
   firefox: "https://addons.mozilla.org/firefox/addon/pibot-browser/",
 };
