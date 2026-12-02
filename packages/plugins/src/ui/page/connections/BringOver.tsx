@@ -263,6 +263,8 @@ export function BringOverDialog({
   const { peer } = useRpc();
   const rows = discovery.rows().filter((row) => !tab || offeredIn(row, tab));
   const [choices, setChoices] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  /** The last 全选 stopped at the batch cap; cleared by the next change. */
+  const [capped, setCapped] = useState(false);
   const selected = addReadyBounded(rows, choices);
   const sources = discovery.result?.sources ?? [];
   const consent = discovery.result?.consent === true;
@@ -277,8 +279,62 @@ export function BringOverDialog({
   const overBatchLimit =
     selectedSkillCount > MAX_BATCH_PER_KIND || selectedOtherCount > MAX_BATCH_PER_KIND;
   const count = selectedRows.length;
-  const toggle = (row: DiscoveredRow) =>
+  const toggle = (row: DiscoveredRow) => {
+    setCapped(false);
     setChoices((current) => new Map(current).set(row.key, !selected.has(row.key)));
+  };
+  // Ticks or unticks every selectable row of `target` (one tool, or the whole list); ticking stops
+  // at the per-kind batch cap, counting what stays ticked outside `target`.
+  const setAll = (target: readonly DiscoveredRow[], value: boolean) => {
+    const keys = new Set(
+      target.filter((row) => row.conflict !== "imported" && !row.needsSetup).map((row) => row.key),
+    );
+    const next = new Map(choices);
+    for (const key of keys) next.set(key, false);
+    let full = false;
+    if (value) {
+      const kept = selectedRows.filter((row) => !keys.has(row.key));
+      let skills = kept.filter((row) => row.kind === "skill").length;
+      let others = kept.length - skills;
+      for (const row of selectableRows) {
+        if (!keys.has(row.key)) continue;
+        if ((row.kind === "skill" ? skills : others) >= MAX_BATCH_PER_KIND) {
+          full = true;
+          continue;
+        }
+        next.set(row.key, true);
+        if (row.kind === "skill") skills += 1;
+        else others += 1;
+      }
+    }
+    setCapped(full);
+    setChoices(next);
+  };
+  const selectLinks = (target: readonly DiscoveredRow[]) => {
+    const ready = target.filter((row) => row.conflict !== "imported" && !row.needsSetup);
+    if (!ready.length) return null;
+    const ticked = ready.filter((row) => selected.has(row.key)).length;
+    return (
+      <span className={styles.selectLinks}>
+        <button
+          type="button"
+          className={styles.selectLink}
+          disabled={discovery.busy || ticked === ready.length}
+          onClick={() => setAll(target, true)}
+        >
+          {t("connections.dialog.selectAll")}
+        </button>
+        <button
+          type="button"
+          className={styles.selectLink}
+          disabled={discovery.busy || ticked === 0}
+          onClick={() => setAll(target, false)}
+        >
+          {t("connections.dialog.selectNone")}
+        </button>
+      </span>
+    );
+  };
   const detail = (row: DiscoveredRow) =>
     row.conflict === "imported"
       ? t("connections.dialog.imported")
@@ -657,6 +713,19 @@ export function BringOverDialog({
           ) : (
             <div className={styles.dialogList}>
               {discovery.loading && <p className={styles.status}>{t("connections.looking")}</p>}
+              {selectableRows.length > 1 && (
+                <div className={styles.selectBar}>
+                  <span>
+                    {capped
+                      ? t("connections.dialog.selectAllCapped", { max: MAX_BATCH_PER_KIND })
+                      : t("connections.dialog.selectedCount", {
+                          count,
+                          total: selectableRows.length,
+                        })}
+                  </span>
+                  {selectLinks(rows)}
+                </div>
+              )}
               {sources.map((source) => {
                 const items = rows.filter((row) => row.sourceId === source.id);
                 return (
@@ -666,6 +735,7 @@ export function BringOverDialog({
                         {sourceMark[source.id]}
                       </span>
                       {source.name}
+                      {items.length > 1 && selectLinks(items)}
                       {!items.length && (
                         <span className={styles.note}>
                           {t(

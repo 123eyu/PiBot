@@ -83,6 +83,10 @@ export const connectionsZh = {
   "connections.dialog.none": "没有发现",
   "connections.dialog.footer": "连接导入后默认停用且未分配。单独带过来的技能会在预览里显示交给谁。",
   "connections.dialog.submit": "带过来 {count} 样",
+  "connections.dialog.selectAll": "全选",
+  "connections.dialog.selectNone": "取消全选",
+  "connections.dialog.selectedCount": "已选 {count} / {total}",
+  "connections.dialog.selectAllCapped": "一次最多带 {max} 个技能和 {max} 个 MCP，超出的没有勾上",
   "connections.preview.title": "带过来之前先看一眼",
   "connections.preview.note": "确认后才会导入；来源工具的文件保持只读，不会改动。",
   "connections.preview.failed": "「{name}」没法预览：{reason}",
@@ -229,6 +233,11 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.dialog.footer":
     "Connections start turned off and unassigned. Standalone skill previews show who gets the skill.",
   "connections.dialog.submit": "Bring over {count}",
+  "connections.dialog.selectAll": "Select all",
+  "connections.dialog.selectNone": "Deselect all",
+  "connections.dialog.selectedCount": "{count} of {total} selected",
+  "connections.dialog.selectAllCapped":
+    "Up to {max} skills and {max} MCP servers come over at a time; the rest were left unticked",
   "connections.preview.title": "A look before it comes over",
   "connections.preview.note":
     "Nothing is imported until you confirm; the source tool's files stay read-only.",
