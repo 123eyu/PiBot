@@ -558,7 +558,13 @@ export function createRunnerNetwork(options: {
                     await admitted.selected();
                     published = true;
                     attemptStop.signal.removeEventListener("abort", cancelOpen);
-                    publishPunch?.({ ...admitted, path: "relay", period: nextPeriod });
+                    publishPunch?.({
+                      ...admitted,
+                      latency: openedRoom.latency,
+                      onLatency: openedRoom.onLatency,
+                      path: "relay",
+                      period: nextPeriod,
+                    });
                   } catch (error) {
                     wireStop.abort();
                     nextPort?.dispose?.();
