@@ -30,6 +30,11 @@ model provider you choose sees the prompts you send.
 
 Website and downloads: <https://pibot.space> · User guide: [docs/guide](docs/guide/README.md) · Online docs: <https://pibot.space/en/guides/>
 
+<p><strong>Sponsors:</strong>
+  <a href="https://modelgo.ai/?utm_source=pibot&amp;utm_medium=sponsorship&amp;utm_content=website&amp;campaign_id=pibot&amp;ad_group_id=website" target="_blank" rel="noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/sponsors/modelgo-dark.svg" /><img src="docs/assets/sponsors/modelgo-light.svg" alt="ModelGo" height="20" align="absmiddle" /></picture></a>
+  One API key, every model.
+</p>
+
 ## What's new in v0.1.0
 
 Pi Bot's first public beta brings conversation import, task assignment, group collaboration and
@@ -116,18 +121,6 @@ Set `PIBOT_DATA_DIR` to keep development data apart from an installed Pi Bot. Ot
 The agent kernel is [pi](https://github.com/earendil-works/pi), pinned as an npm dependency and
 used only in `packages/agent`. The brain does not depend on Electron, so the same code runs
 headless.
-
-## Sponsors
-
-<p>
-  <a href="https://modelgo.ai" target="_blank" rel="noopener noreferrer">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/sponsors/modelgo-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/assets/sponsors/modelgo-light.svg" />
-      <img src="docs/assets/sponsors/modelgo-light.svg" alt="ModelGo" height="36" />
-    </picture>
-  </a>
-</p>
 
 ## Community
 
