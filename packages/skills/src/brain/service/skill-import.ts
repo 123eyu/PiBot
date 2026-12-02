@@ -72,7 +72,25 @@ export function importError(error: unknown): never {
   if (code === "ENOSPC" || code === "EDQUOT") throw invalid("skill_import_disk_full");
   if (code === "ENOENT" || code === "ENOTDIR" || code === "EISDIR" || code === "ELOOP")
     throw invalid("skill_import_unreadable");
+  // The copy and seal steps refuse with fixed internal codes (a link, a special file, metadata the
+  // store cannot keep); they were "internal error" too.
+  const internal = error instanceof Error && !code ? error.message : "";
+  if (/^skill_(?:package|folder|path)_unsafe$/.test(internal)) throw invalid("skill_import_unsafe");
+  if (internal === "skill_metadata_invalid" || internal === "skill_file_invalid")
+    throw invalid("skill_import_invalid");
   throw error;
+}
+
+/**
+ * What an exported log may say about a failed import: the errno code or one of our fixed
+ * snake_case codes, never a message that could carry a path.
+ */
+export function importFailureCode(error: unknown) {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === "string" && /^[A-Z][A-Z0-9_]{1,31}$/.test(code)) return code;
+  const message = error instanceof Error ? error.message : "";
+  if (/^[a-z][a-z_]{2,47}$/.test(message)) return message;
+  return error instanceof Error ? error.name.slice(0, 40) : typeof error;
 }
 /** Shared by interactive import and other-tool discovery; never retains resource buffers. */
 export async function readImportSource(
@@ -442,7 +460,7 @@ export class SkillImports {
               JSON.stringify({
                 module: "skills",
                 event: "import_failed",
-                code: String((error as { code?: unknown } | null)?.code ?? (error instanceof Error ? error.name : typeof error)).slice(0, 40),
+                code: importFailureCode(error),
               }),
             );
           this.throwIfStopped(deadline, signal, entry);
