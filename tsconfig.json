@@ -210,6 +210,9 @@
     },
     {
       "path": "./packages/workspaces-contract"
+    },
+    {
+      "path": "./apps/pi-package"
     }
   ],
   "exclude": ["**/*.test.ts", "**/*.test.tsx", "test/**"]

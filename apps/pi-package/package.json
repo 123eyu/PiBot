@@ -1,0 +1,39 @@
+{
+  "name": "pibot-desktop",
+  "version": "0.1.3",
+  "description": "Open Pi Bot, the desktop app where a team of named Bots built on pi works on your own computer, from pi with /pibot.",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "pibot",
+    "desktop",
+    "multi-agent"
+  ],
+  "license": "Apache-2.0",
+  "homepage": "https://pibot.space",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/w01fb0ss/PiBot.git"
+  },
+  "bugs": "https://github.com/w01fb0ss/PiBot/issues",
+  "type": "module",
+  "files": [
+    "extensions/index.ts",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "extensions": [
+      "./extensions/index.ts"
+    ],
+    "image": "https://pibot.space/assets/og.jpg",
+    "video": "https://pibot.space/assets/video/pibot-v003-60s-web.mp4"
+  },
+  "pibot": {
+    "layer": "L5"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}
