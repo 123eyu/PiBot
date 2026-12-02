@@ -30,6 +30,8 @@ const mac = process.platform === "darwin";
 
 let state: IslandState | undefined;
 let currentKey: string | undefined;
+/** Items already brought forward for an approval, so the user can still flip away from one. */
+let announcedWaiting = new Set<string>();
 let hovering = false;
 let pointerDown = false;
 let pendingRender = false;
@@ -299,7 +301,10 @@ function render() {
     return;
   }
   pendingRender = false;
-  const rows = state.mode === "avatars" && !hovering ? avatarsRow(state) : fullRow(state);
+  // Avatars only, unless someone waits for the user: then who and what, without a hover.
+  const waiting = state.items.some((item) => item.waiting);
+  const rows =
+    state.mode === "avatars" && !hovering && !waiting ? avatarsRow(state) : fullRow(state);
   host.replaceChildren(...rows);
   flipped = false;
   report(host);
@@ -327,6 +332,11 @@ ipcRenderer.on(LIVE_ISLAND_STATE, (_event, raw: unknown) => {
   if (!parsed.success) return;
   if (state?.mode !== parsed.data.mode) hovering = false;
   state = parsed.data;
+  // A new approval comes to the front once; flipping to another item afterwards is kept.
+  const waiting = state.items.filter((item) => item.waiting).map((item) => item.key);
+  const fresh = waiting.find((key) => !announcedWaiting.has(key));
+  if (fresh) currentKey = fresh;
+  announcedWaiting = new Set(waiting);
   render();
 });
 

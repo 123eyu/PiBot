@@ -122,6 +122,7 @@ export function createLiveIsland(options: {
         open: t("liveIsland.open", { bot: item.botName }),
         avatar: item.avatar,
         startedAt: Math.max(0, Date.parse(item.startedAt) || 0),
+        ...(item.kind === "waiting" ? { waiting: true } : {}),
       })),
     };
     const presentation = { title: t("liveIsland.windowTitle"), view };

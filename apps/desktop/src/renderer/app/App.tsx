@@ -159,7 +159,10 @@ function Routes() {
           if (!owner.signal.aborted) {
             closeSettings();
             navigate(view);
-            openBotPanel(navigation.botId, navigation.tab, true);
+            // The live island and a forked topic point at the conversation itself: the chat is
+            // the destination, and an extra Bot panel over it only hides it. Other tabs (an
+            // approval's permissions) still open beside the chat.
+            if (navigation.tab !== "topics") openBotPanel(navigation.botId, navigation.tab, true);
             consumeNavigation(navigation);
           }
         })

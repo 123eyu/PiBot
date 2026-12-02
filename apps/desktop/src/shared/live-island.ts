@@ -29,6 +29,8 @@ export const IslandItemSchema = z.strictObject({
       .nullable(),
   }),
   startedAt: z.number().int().nonnegative(),
+  /** Waiting for the user (an approval): the avatars-only island shows who and what. */
+  waiting: z.boolean().optional(),
 });
 const IslandViewSchema = z.strictObject({
   mode: z.enum(["full", "avatars"]),
