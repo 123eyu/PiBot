@@ -64,7 +64,10 @@ export async function authorizeDelegatedAction(
     const result = await judgeOnce();
     // "Allow this round" for the category, with YOLO's exceptions (the conversation's own YOLO
     // was already applied while preparing).
-    if (result.decision !== "ask" || !local.approvals.runAllows(context, result.category))
+    if (
+      result.decision !== "ask" ||
+      !local.approvals.runAllows(context, local.approvals.cardCategory(call, result))
+    )
       return result;
     const applied = applyYolo(result, true);
     return applied.decision === "allow" ? applied : result;

@@ -47,9 +47,13 @@ export function applyRunYolo(
   local: LocalService,
   context: ToolRunContext,
   result: PolicyResult,
+  call: Pick<LocalToolCall, "tool">,
 ): PolicyResult {
   if (runYolo(local, context)) return applyYolo(result, true);
-  if (result.decision !== "ask" || !local.approvals.runAllows(context, result.category))
+  if (
+    result.decision !== "ask" ||
+    !local.approvals.runAllows(context, local.approvals.cardCategory(call, result))
+  )
     return applyYolo(result, false);
   const applied = applyYolo(result, true);
   return applied.decision === "allow" ? applied : result;

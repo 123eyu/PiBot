@@ -172,8 +172,25 @@ export class ApprovalService {
   runAllows(context: ToolRunContext, category: string | undefined): boolean {
     return !!category && !!this.runCategories.get(context.runId)?.has(category);
   }
+  /**
+   * The category a card shows and "allow this round" records. Most policy results (commands
+   * among them) leave it to the tool, so reading `result.category` alone never offered the
+   * round consent on a command card.
+   */
+  cardCategory(call: Pick<LocalToolCall, "tool">, result: Pick<PolicyResult, "category">) {
+    return call.tool.startsWith("memory_")
+      ? ("memory" as const)
+      : (result.category ??
+          toolPermissionCategory(call.tool, this.deps.capabilityTools) ??
+          call.tool);
+  }
   /** Whether a card may offer "allow this round": an ordinary chat run, a category YOLO answers. */
-  private runAllowable(context: ToolRunContext, result: PolicyResult, plain: boolean): boolean {
+  private runAllowable(
+    context: ToolRunContext,
+    result: PolicyResult,
+    plain: boolean,
+    category: string,
+  ): boolean {
     return (
       plain &&
       !context.routineRunId &&
@@ -181,7 +198,7 @@ export class ApprovalService {
       !context.executionTaskId &&
       result.decision === "ask" &&
       result.risk === "normal" &&
-      !!result.category &&
+      !!category &&
       // An external agent's unmapped request has no policy to judge later calls by.
       result.reason !== "external_agent_request" &&
       !result.secretUses?.length &&
@@ -558,11 +575,7 @@ export class ApprovalService {
       runId: context.runId,
       messageId: context.messageId,
       toolCallId: call.id,
-      category: call.tool.startsWith("memory_")
-        ? ("memory" as const)
-        : (result.category ??
-          toolPermissionCategory(call.tool, this.deps.capabilityTools) ??
-          call.tool),
+      category: this.cardCategory(call, result),
       risk: result.risk,
       title: shown,
       localized: {
@@ -611,6 +624,7 @@ export class ApprovalService {
           !card?.connectorNetworkSite &&
           !connector &&
           !card?.modelOptions?.length,
+        this.cardCategory(call, result),
       )
         ? [...(result.explanation ?? []), { axis: "grant", code: RUN_ALLOWABLE, effect: "info" }]
         : result.explanation,
@@ -1329,8 +1343,8 @@ export class ApprovalService {
       throw new RpcError(-32602, "Session command consent changed");
     if (
       allowRun &&
-      (result.category !== waiter.approval.category ||
-        !this.runAllowable(waiter.context, result, true))
+      ((result.category ?? waiter.approval.category) !== waiter.approval.category ||
+        !this.runAllowable(waiter.context, result, true, waiter.approval.category))
     )
       throw new RpcError(-32602, "Round consent changed");
     if (by === "task" && (result.decision !== "allow" || result.reason !== "task_web_read"))
@@ -1395,13 +1409,13 @@ export class ApprovalService {
         allowRun,
       );
       selection?.commit();
-      if (allowRun && result.category) {
+      if (allowRun) {
         const runId = waiter.context.runId;
         const oldest = this.runCategories.keys().next().value;
         if (!this.runCategories.has(runId) && this.runCategories.size >= 512 && oldest)
           this.runCategories.delete(oldest);
         const categories = this.runCategories.get(runId) ?? new Set<string>();
-        categories.add(result.category);
+        categories.add(waiter.approval.category);
         this.runCategories.set(runId, categories);
       }
       const sessionKey = allowSession ? this.webScope(waiter.context) : undefined;
