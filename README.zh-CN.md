@@ -1,7 +1,12 @@
 # Pi Bot
 
-**开源、本地优先的桌面 AI 智能体团队。** 一群有名字的 AI Bot 在你自己的电脑上干活：私聊或拉群，它们会做计划、跑命令、改文件、上网、操作电脑，
-有风险的步骤都等你批准。支持 macOS、Windows、Linux，另有安卓 App。agent 内核是 [pi](https://github.com/earendil-works/pi)。
+**告诉 Pi 你要什么，一群 AI Bot 就在你自己的电脑上分工做完；有风险的步骤都等你点头，人在外面也能用手机批准。**
+开源、本地优先，支持 macOS、Windows、Linux，另有安卓 App。agent 内核是 [pi](https://github.com/earendil-works/pi)。
+
+- **默认安全**：命令在沙箱里跑，每次工具调用都经过同一个策略引擎，每处改动都列出来给你审查；macOS 上能从自动检查点回滚。
+- **随时随地批准**：安卓 App 和电脑之间端到端加密连接。在手机上点一下批准，Bot 做完把结果发回来。
+- **带上你的编程 agent**：Claude Code、Codex、Cursor、OpenCode、Antigravity 作为 Bot 加入，能私聊也能进群，同样经过审批。
+- **数据是你的**：Apache-2.0 开源，没有遥测，可以用 Ollama 本地模型或自己的 API Key。
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
@@ -37,6 +42,22 @@ Pi Bot 是一个桌面应用：一群有名字的 Bot 在你自己的电脑上�
 
 一个 API key，调用全球大模型
 
+## 最近更新
+
+**v0.1.2**
+- 灵动岛可以拖到屏幕任意位置并记住位置，在设置里调透明度。
+- 桌面和安卓都放开了 6 人建群上限。
+- 参数格式更复杂的第三方 MCP 工具（比如邮箱）能正常用了；群计划的恢复和执行回执更稳。
+
+**v0.1.1**
+- 本机 Magpie 网关支持图片和视频模型；联网搜索新增 Keenable。
+- 技能导入上限放宽、技能可一键给「所有 Bot」，修复 Windows 上灵动岛和浏览器扩展的问题。
+
+**v0.1.0**，第一个公开 Beta：导入 ChatGPT、Claude、Gemini 的导出记录，或 Claude Code、Codex、Cursor、OpenCode、Antigravity
+的会话；Pi 把任务派给 Bot 和群；灵动岛和 Pi Bot 浏览器扩展；生图、生视频和媒体工作台。
+
+[全部版本](https://github.com/w01fb0ss/PiBot/releases) · [官网更新说明](https://pibot.space/cn/releases/)
+
 ## 能做什么
 
 - **Bot 与角色**：给 Bot 起名字、选角色（开发、研究、写作、翻译……），各自的模型、技能、权限和记忆。
@@ -55,6 +76,15 @@ Pi Bot 支持 macOS 13 Ventura 及以上、Windows 10 / 11 和 64 位 Linux。�
 ## 安装
 
 从 <https://pibot.space> 下载桌面版，然后看[安装与第一次使用](docs/guide/zh/01-getting-started.md)。
+
+安装包暂时没有 Apple 开发者签名和 Windows 代码签名证书：
+
+- **macOS 第一次打开**：如果提示「无法验证」，到「系统设置 › 隐私与安全性」点一次「仍要打开」。
+- **macOS 更新**：下载新的 DMG，把 Pi Bot 拖进「应用程序」替换，数据都在。之后如果系统问是否允许 Pi Bot 使用钥匙串，请选「始终允许」，
+  否则保存的密钥和手机连接会读不到。
+- **Windows**：出现 SmartScreen 时点「更多信息 › 仍要运行」。Windows 和 Linux（AppImage）可以在应用里直接更新。
+
+所有安装包都由 GitHub Actions 从本仓库构建，附 `SHA256SUMS` 可以校验。
 
 ## 从源码构建
 
