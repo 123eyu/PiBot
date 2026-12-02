@@ -93,7 +93,23 @@ export function createCustomModelResolver() {
           ? { inferredFrom: { provider: FAMILY_ESTIMATE, id: guessed.family } }
           : {}),
     };
-    return { effective, resolved: { ...model, capabilities } satisfies ResolvedCustomModel };
+    // A relay serving a catalogued Claude model must send the same thinking shape as Anthropic's
+    // own API: newer Claude models reject budget thinking and sampling parameters with a 400
+    // (GitHub #42). Only these request-shape flags are taken; beta features stay off for relays.
+    const known = inferred?.api === "anthropic-messages" ? inferred.compat : undefined;
+    const anthropicCompat =
+      known && typeof known === "object"
+        ? Object.fromEntries(
+            Object.entries(known).filter(
+              ([key]) => key === "forceAdaptiveThinking" || key === "supportsTemperature",
+            ),
+          )
+        : undefined;
+    return {
+      effective,
+      anthropicCompat,
+      resolved: { ...model, capabilities } satisfies ResolvedCustomModel,
+    };
   }
   return { resolve };
 }

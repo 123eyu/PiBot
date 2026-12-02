@@ -378,10 +378,17 @@ export function createRuntimeContext(deps: AgentRuntimeDeps) {
         baseUrl: endpoint.sdkBaseUrl,
         api: config.api,
         headers,
-        models: config.models.map((model) => ({
-          ...customModels.resolve(model).effective,
-          compat: customCompat(config),
-        })),
+        models: config.models.map((model) => {
+          const resolved = customModels.resolve(model);
+          const compat = customCompat(config);
+          return {
+            ...resolved.effective,
+            compat:
+              config.api === "anthropic-messages" && resolved.anthropicCompat
+                ? { ...resolved.anthropicCompat, ...compat }
+                : compat,
+          };
+        }),
       });
       const provider = runtime.getProvider(config.id);
       if (!provider) throw new AgentError("internal");
