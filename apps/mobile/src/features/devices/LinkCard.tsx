@@ -1,7 +1,8 @@
-import type { DirectFailure } from "@pibot/link";
+import type { RelayReason } from "@pibot/protocol";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, Text, View } from "react-native";
 import Svg, { Line } from "react-native-svg";
+import type { MobileKey } from "../../i18n/messages.ts";
 import { useText } from "../../runtime/context.tsx";
 import { useReducedMotion } from "../../theme/motion.ts";
 import { radius, type } from "../../theme/scale.ts";
@@ -95,6 +96,24 @@ function StatusDot({ color, live }: { color: string; live: boolean }) {
   );
 }
 const connectionErrors = ["room_empty", "session_timeout", "relay_unavailable", "handshake_failed"];
+const relayReasonShort: Record<RelayReason, MobileKey> = {
+  lan_only: "relayReasonShortLanOnly",
+  local_tun_proxy: "relayReasonShortLocalTunProxy",
+  peer_vpn_active: "relayReasonShortPeerVpnActive",
+  stun_failed: "relayReasonShortStunFailed",
+  different_subnet: "relayReasonShortDifferentSubnet",
+  local_mdns_only: "relayReasonShortLocalMdnsOnly",
+  path_mtu: "relayReasonShortPathMtu",
+};
+const relayReasonDetail: Record<RelayReason, MobileKey> = {
+  lan_only: "relayReasonDetailLanOnly",
+  local_tun_proxy: "relayReasonDetailLocalTunProxy",
+  peer_vpn_active: "relayReasonDetailPeerVpnActive",
+  stun_failed: "relayReasonDetailStunFailed",
+  different_subnet: "relayReasonDetailDifferentSubnet",
+  local_mdns_only: "relayReasonDetailLocalMdnsOnly",
+  path_mtu: "relayReasonDetailPathMtu",
+};
 /**
  * 「手机 ⟷ 电脑」: the two devices joined by a wire that flows while connected (green dot
  * breathing), grey when offline; how they are linked, the computer, and the safety code.
@@ -105,7 +124,7 @@ export function LinkCard({
   reconnecting,
   path,
   pathKind,
-  directFailure,
+  relayReason,
   error,
   lastSeen,
   reconnect,
@@ -116,7 +135,7 @@ export function LinkCard({
   reconnecting?: boolean;
   path?: "direct" | "relay" | "lan";
   pathKind?: "lan" | "punched";
-  directFailure?: DirectFailure;
+  relayReason?: RelayReason;
   error?: string;
   lastSeen?: number;
   reconnect(): void;
@@ -177,7 +196,15 @@ export function LinkCard({
       <View
         style={{ flexDirection: "row", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 6,
+            flexWrap: "wrap",
+            flexShrink: 1,
+          }}
+        >
           <StatusDot color={online ? colors.ok : colors.warn} live={online} />
           <Text
             style={[type.caption, { color: online ? colors.ok : colors.warn, fontWeight: "600" }]}
@@ -185,14 +212,17 @@ export function LinkCard({
             {state}
           </Text>
           {viaRelay ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: showConnection }}
-              hitSlop={8}
-              onPress={() => setShowConnection(!showConnection)}
-            >
-              <Text style={[...line, { textDecorationLine: "underline" }]}>{how}</Text>
-            </Pressable>
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showConnection }}
+                hitSlop={8}
+                onPress={() => setShowConnection(!showConnection)}
+              >
+                <Text style={[...line, { textDecorationLine: "underline" }]}>{how}</Text>
+              </Pressable>
+              {relayReason && <Text style={line}>{`· ${t(relayReasonShort[relayReason])}`}</Text>}
+            </>
           ) : (
             !!how && <Text style={line}>{`· ${how}`}</Text>
           )}
@@ -202,12 +232,24 @@ export function LinkCard({
         </Text>
       </View>
       {online && !viaRelay && <Text style={line}>{t("pathDirectHint")}</Text>}
-      {viaRelay && showConnection && (
-        <Text style={line}>
-          {t("pathRelayHint")}
-          {directFailure ? ` ${t("directFallback")}` : ""}
+      {viaRelay && relayReason && (
+        <Text
+          style={[
+            type.caption,
+            {
+              color:
+                relayReason === "lan_only" ||
+                relayReason === "local_tun_proxy" ||
+                relayReason === "peer_vpn_active"
+                  ? colors.warn
+                  : colors.text2,
+            },
+          ]}
+        >
+          {t(relayReasonDetail[relayReason])}
         </Text>
       )}
+      {viaRelay && showConnection && <Text style={line}>{t("pathRelayHint")}</Text>}
       {away && <Text style={line}>{t("linkRetryQuiet")}</Text>}
       {connectionError && (
         <Text accessibilityRole="alert" style={[type.caption, { color: colors.warn }]}>

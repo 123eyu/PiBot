@@ -84,6 +84,7 @@ export interface LinkConnection {
     id: string;
     name: string;
     lanAddresses?: string[];
+    directMode?: "lan" | "stun";
     interactive?: "available" | "quit";
     /**
      * The desktop's event stream for this phone (newer desktops): it outlives this connection,
@@ -102,6 +103,8 @@ export interface LinkConnection {
    * (remote-control service) must still get pushes, which the computer skips for a foreground app.
    */
   reportForeground?(foreground: boolean, language: "zh" | "en", signal: AbortSignal): Promise<void>;
+  /** Reports a concrete reason this phone skipped direct upgrade (only on desktops that support it). */
+  reportDirectSkip?(reason: "lan_only" | null, signal: AbortSignal): Promise<void>;
   /** null asks the computer to forget this phone's push token (notifications turned off). */
   setPushToken(
     token: string | null,

@@ -118,6 +118,8 @@ export interface NegotiateDirectOptions {
   failureHint?(
     remoteHosts: readonly string[],
   ): "peer_vpn_active" | "local_tun_proxy" | "different_subnet" | undefined;
+  /** True when STUN public-address lookup was enabled for this attempt. */
+  stunEnabled?: boolean;
   port: Port;
   signaling?: DirectSignalingOptions;
   createPeer: RtcPeerFactory;
@@ -294,7 +296,31 @@ export async function negotiateDirect(options: NegotiateDirectOptions): Promise<
   const fail = () => {
     if (settled) return;
     const localHint = options.failureHint?.([...remoteHosts]);
-    const reason = localHint ?? peerHint ?? diagnostics.reason(timeout.signal.aborted, stage);
+    // Read before close: the adapter's answer describes this attempt's gathering.
+    let retrySoon = false;
+    try {
+      retrySoon = peer.missingReflexive?.() === true;
+    } catch {
+      /* A diagnostic read cannot change how the attempt ends. */
+    }
+    const proxyOrVpnHint =
+      localHint === "local_tun_proxy" || localHint === "peer_vpn_active"
+        ? localHint
+        : peerHint === "local_tun_proxy" || peerHint === "peer_vpn_active"
+          ? peerHint
+          : undefined;
+    const iceProgressed = stage === "channel" || stage === "ready" || stage === "candidate";
+    const stunFailed =
+      iceProgressed &&
+      !diagnostics.isMdnsOnly() &&
+      ((retrySoon && diagnostics.iceOrGatherEnded(timeout.signal.aborted)) ||
+        (options.stunEnabled === true && diagnostics.missingReflexive(timeout.signal.aborted)));
+    const reason =
+      proxyOrVpnHint ??
+      (stunFailed ? ("stun_failed" as const) : undefined) ??
+      localHint ??
+      peerHint ??
+      diagnostics.reason(timeout.signal.aborted, stage);
     if (localHint && !options.signal.aborted) {
       try {
         post("link.direct.hint", localHint);
@@ -306,13 +332,6 @@ export async function negotiateDirect(options: NegotiateDirectOptions): Promise<
     settled = true;
     cleanupNegotiation();
     signal.removeEventListener("abort", fail);
-    // Read before close: the adapter's answer describes this attempt's gathering.
-    let retrySoon = false;
-    try {
-      retrySoon = peer.missingReflexive?.() === true;
-    } catch {
-      /* A diagnostic read cannot change how the attempt ends. */
-    }
     closePeer(peer);
     diagnostics.finish();
     rejectResult(new DirectConnectionError(reason, retrySoon));

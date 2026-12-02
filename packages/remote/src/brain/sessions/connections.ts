@@ -12,6 +12,7 @@ import {
   type PhoneDataState,
   phoneCapabilityForMethod,
   RemoteSessionUpdateSchema,
+  relayReasonFromFailure,
 } from "@pibot/remote-contract";
 import { transaction } from "@pibot/storage";
 import { PhoneBrowser } from "../browser/phone-browser.ts";
@@ -143,7 +144,11 @@ export class RemoteConnections {
   }
   directFailure(id: string) {
     const entry = this.entries.get(id);
-    return entry?.online && entry.path === "relay" ? entry.directFailure : undefined;
+    if (entry) return entry.online && entry.path === "relay" ? entry.directFailure : undefined;
+    return this.runners.directFailure(id);
+  }
+  relayReason(id: string) {
+    return relayReasonFromFailure(this.directFailure(id), this.r.settings.get().direct.mode);
   }
   foreground(id: string) {
     const e = this.entries.get(id);
@@ -376,6 +381,7 @@ export class RemoteConnections {
               })(),
               lanAddresses: link.lanAddresses?.(roomSecret) ?? [],
               ...(session.keepalive ? { linkKeepalive: 1 as const } : {}),
+              relayReason: 1 as const,
               eventStream: { id: buffer.id, seq: buffer.seq },
               interactive: this.interactive(),
             }),
@@ -569,6 +575,13 @@ export class RemoteConnections {
     signal.throwIfAborted();
     this.r.devices.active(id);
     entry.foreground = input.foreground;
+    if (input.directSkip !== undefined) {
+      const next = input.directSkip ?? undefined;
+      if (entry.directFailure !== next) {
+        entry.directFailure = next;
+        this.r.changed();
+      }
+    }
     const pending = (entry.pushUpdate ?? Promise.resolve()).then(() =>
       this.updatePush(id, input.pushToken, input.language, input.wake, signal),
     );

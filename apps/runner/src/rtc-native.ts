@@ -6,6 +6,7 @@ import {
   type RtcPeerFactory,
   type RtcPeerLike,
   RtcStateSchema,
+  rtcCandidateType,
 } from "@pibot/link";
 import type { DataChannel, PeerConnection } from "node-datachannel";
 
@@ -125,6 +126,7 @@ class RunnerRtcPeer implements RtcPeerLike {
   private count = 0;
   private bytes = 0;
   private allowStun: boolean;
+  private reflexive = false;
   constructor(
     private readonly peer: PeerConnection,
     private readonly options: Parameters<RtcPeerFactory>[0],
@@ -133,7 +135,11 @@ class RunnerRtcPeer implements RtcPeerLike {
     this.allowStun = !!options.stunUrl;
     peer.onLocalDescription((sdp) => {
       try {
-        this.description?.resolve(dataOnlyRtcSdp(sdp, this.allowStun));
+        const checked = dataOnlyRtcSdp(sdp, this.allowStun);
+        for (const line of checked.split(/\r?\n/))
+          if (line.startsWith("a=candidate:") && rtcCandidateType(line.slice(2)) === "srflx")
+            this.reflexive = true;
+        this.description?.resolve(checked);
       } catch {
         this.close();
       }
@@ -142,7 +148,8 @@ class RunnerRtcPeer implements RtcPeerLike {
     peer.onLocalCandidate((candidate, mid) => {
       try {
         const value = JSON.stringify({ candidate, sdpMid: mid });
-        parseRtcCandidate(value, this.allowStun);
+        const parsed = parseRtcCandidate(value, this.allowStun);
+        if (parsed && rtcCandidateType(parsed.candidate) === "srflx") this.reflexive = true;
         this.count++;
         this.bytes += value.length;
         if (this.count > 256 || this.bytes > 512 * 1024) return this.close();
@@ -226,6 +233,9 @@ class RunnerRtcPeer implements RtcPeerLike {
     return () => {
       this.candidates.delete(listener);
     };
+  }
+  missingReflexive() {
+    return this.allowStun && !this.reflexive;
   }
   close() {
     if (this.closed) return;

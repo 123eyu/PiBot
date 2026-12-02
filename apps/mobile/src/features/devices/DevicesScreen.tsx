@@ -118,7 +118,7 @@ export function DevicesScreen() {
             status={current.id === devices.selectedId ? devices.status : "offline"}
             path={devices.path}
             pathKind={devices.pathKind}
-            directFailure={devices.directFailure}
+            relayReason={devices.relayReason}
             error={devices.error}
             reconnect={() => void devices.reconnect(current.id)}
             busy={devices.action.busy}

@@ -7,7 +7,12 @@ import { PathSignaling } from "./path-signaling.ts";
 import { encryptedPort } from "./port.ts";
 import type { DirectDiagnosticSink } from "./rtc-diagnostics.ts";
 import { admitRunnerPort } from "./runner-direct.ts";
-import { establishDirectNoise, negotiateDirect, type RtcPeerFactory } from "./upgrade.ts";
+import {
+  establishDirectNoise,
+  type NegotiateDirectOptions,
+  negotiateDirect,
+  type RtcPeerFactory,
+} from "./upgrade.ts";
 
 export const RunnerPunchRequestSchema = z.strictObject({
   jsonrpc: z.literal("2.0"),
@@ -48,6 +53,7 @@ export async function connectRunnerPunch(options: {
   signal: AbortSignal;
   random: RandomBytes;
   createPeer: RtcPeerFactory;
+  failureHint?: NegotiateDirectOptions["failureHint"];
   onDiagnostic?: DirectDiagnosticSink;
 }) {
   const signaling = new PathSignaling({
@@ -93,6 +99,8 @@ export async function connectRunnerPunch(options: {
   };
   try {
     const data = await negotiateDirect({
+      ...(options.failureHint ? { failureHint: options.failureHint } : {}),
+      stunEnabled: true,
       port: signaling.port(raw),
       role: options.role,
       signal,

@@ -537,9 +537,9 @@ export class PathSession {
       this.failed(undefined);
     } catch (error) {
       if (error instanceof DirectSkipped) {
-        // Decided before any offer went out: nothing to retire on either side, and a warning
-        // from an earlier network would describe a path nobody wants now.
-        this.failed(undefined);
+        // Decided before any offer went out: nothing to retire on either side. Keep an explicit
+        // skip reason (such as LAN-only mode) or clear any warning from an earlier network.
+        this.failed(error.reason);
         attempt.abort();
         return;
       }

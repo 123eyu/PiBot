@@ -357,6 +357,7 @@ export function createRemoteLink(
               let ice: string | undefined;
               const data = await negotiateDirect({
                 failureHint: desktopNetworkHint,
+                stunEnabled: input.stunUrl !== undefined,
                 onDiagnostic: (event) => {
                   if (
                     (event.event === "ice" || event.event === "connection") &&
@@ -446,6 +447,7 @@ export function createRemoteLink(
           role: "responder",
           random: randomBytes,
           createPeer,
+          failureHint: desktopNetworkHint,
           onDiagnostic: network.onDirectDiagnostic,
         });
         void pending.catch(() => {});

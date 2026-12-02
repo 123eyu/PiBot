@@ -20,6 +20,27 @@ export const devicesZh = {
   pathTunnel: "直连 · 跨网络",
   pathDirectHint: "设备之间直接传输，只有这些设备能解读内容。",
   pathRelayHint: "已通过中继连接。中继负责转发加密数据，只有你的设备能解读内容。",
+  relayReasonShortLanOnly: "仅局域网",
+  relayReasonShortLocalTunProxy: "电脑开启了代理或 VPN",
+  relayReasonShortPeerVpnActive: "手机开启了 VPN",
+  relayReasonShortStunFailed: "未能获取公网地址",
+  relayReasonShortDifferentSubnet: "不在同一网络",
+  relayReasonShortLocalMdnsOnly: "本地地址受限",
+  relayReasonShortPathMtu: "大包传输受阻",
+  relayReasonDetailLanOnly:
+    "电脑上的直连方式设为「仅同一网络直连」，跨网络时不会尝试直连。可在电脑端「设置 › 设备 › 高级」中允许跨网络直连。",
+  relayReasonDetailLocalTunProxy:
+    "检测到电脑开启了本地代理或 VPN（虚拟网卡），可能拦截了设备直连。可在电脑的代理或 VPN 中将 Pi Bot 设为直连或绕过。",
+  relayReasonDetailPeerVpnActive:
+    "检测到这台手机开启了 VPN 或代理，可能拦截了设备直连。可在手机的 VPN 中绕过 Pi Bot 或局域网。",
+  relayReasonDetailStunFailed:
+    "未能获取公网地址，当前网络可能拦截了地址发现。目前通过加密中继正常使用，直连会自动继续重试。",
+  relayReasonDetailDifferentSubnet:
+    "手机和电脑当前不在同一网络，直连暂未打通。目前通过加密中继正常使用，直连会自动继续重试。",
+  relayReasonDetailLocalMdnsOnly:
+    "设备仅暴露了隐藏的本地地址，无法建立局域网直连。目前通过加密中继正常使用。",
+  relayReasonDetailPathMtu:
+    "直连通道传输较大数据时发生丢包（常见于 VPN 或代理隧道限制），已保持经中继传输以确保稳定。",
   room_empty: "电脑还没连上。请检查电脑上的 Pi Bot 是否打开。",
   session_timeout: "连接等待超时，请检查电脑上的 Pi Bot。",
   relay_unavailable: "连不上设备所用的转发服务。请检查手机能否上网。",
@@ -151,6 +172,27 @@ export const devicesEn: Record<keyof typeof devicesZh, string> = {
   pathDirectHint: "Sent directly between devices with end-to-end encryption.",
   pathRelayHint:
     "Connected through a relay that forwards encrypted data. Only your devices can read the contents.",
+  relayReasonShortLanOnly: "LAN only",
+  relayReasonShortLocalTunProxy: "Computer VPN or proxy",
+  relayReasonShortPeerVpnActive: "Phone VPN active",
+  relayReasonShortStunFailed: "Public address unavailable",
+  relayReasonShortDifferentSubnet: "Different networks",
+  relayReasonShortLocalMdnsOnly: "Local addresses hidden",
+  relayReasonShortPathMtu: "Large packets blocked",
+  relayReasonDetailLanOnly:
+    "Direct connection on your computer is set to same network only. Enable cross-network direct in Settings › Devices › Advanced on your computer.",
+  relayReasonDetailLocalTunProxy:
+    "A local VPN or proxy tunnel was detected on your computer and may be blocking direct connections. Exempt Pi Bot in your computer's VPN or proxy settings.",
+  relayReasonDetailPeerVpnActive:
+    "A VPN or proxy is active on this phone and may be blocking direct connections. Bypass Pi Bot or local networks in your VPN settings.",
+  relayReasonDetailStunFailed:
+    "Unable to determine a public address. Your network may be blocking discovery. Encrypted relay works normally, and direct connection will keep retrying automatically.",
+  relayReasonDetailDifferentSubnet:
+    "Your phone and computer are on different networks and direct connection hasn't gone through yet. Encrypted relay works normally, and direct connection will keep retrying automatically.",
+  relayReasonDetailLocalMdnsOnly:
+    "A device only exposed hidden local addresses, so a direct LAN connection couldn't be established. Encrypted traffic continues over the relay.",
+  relayReasonDetailPathMtu:
+    "The direct path dropped larger packets (often due to VPN or proxy tunnel limits), so Pi Bot is staying on the encrypted relay for stability.",
   room_empty: "The computer hasn’t connected. Check that Pi Bot is open on the computer.",
   session_timeout: "The connection timed out. Check Pi Bot on the computer.",
   relay_unavailable:

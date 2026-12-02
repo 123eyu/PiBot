@@ -1,5 +1,13 @@
 import type { DirectFailure, PathByeReason } from "@pibot/link";
-import { createPeer, Events, type MethodResults, RpcError, RpcErrorCodes } from "@pibot/protocol";
+import {
+  createPeer,
+  Events,
+  type MethodResults,
+  type RelayReason,
+  RpcError,
+  RpcErrorCodes,
+  relayReasonFromFailure,
+} from "@pibot/protocol";
 import { z } from "zod";
 import type { MobileStorage } from "../storage/state.ts";
 import { readCredential, sanitizeLanAddresses, withLanAddresses } from "./credential.ts";
@@ -19,6 +27,8 @@ export interface SessionState {
   peer: MobilePeer | null;
   error?: string;
   directFailure?: DirectFailure;
+  /** Concrete reason the session is on relay; absent when direct, probing, or unknown. */
+  relayReason?: RelayReason;
   /** A link that was online dropped and is coming back: "reconnecting", not "offline". */
   reconnecting?: boolean;
   /** When the selected computer was last reachable (epoch ms), shown while it is offline. */
@@ -88,6 +98,7 @@ const SelfSchema = z.object({
   id: z.uuid(),
   name: z.string().max(200),
   lanAddresses: z.unknown().optional(),
+  directMode: z.enum(["lan", "stun"]).optional(),
   interactive: z.enum(["available", "quit"]).optional(),
   eventStream: z
     .object({ id: z.string().min(16).max(64), seq: z.number().int().nonnegative().safe() })
@@ -173,6 +184,7 @@ export class MobileSession {
       ...state,
       pathKind: state.pathKind,
       directFailure: state.directFailure,
+      relayReason: state.relayReason,
       reconnecting: state.reconnecting,
       lastSeen: this.lastSeen,
       resync: this.resyncs,
@@ -594,6 +606,8 @@ export class MobileSession {
       offInteractive?.();
       offInteractive = undefined;
     };
+    let directMode: "lan" | "stun" | undefined;
+    let reportedSkip: "lan_only" | null = null;
     const bind = async (next: LinkConnection) => {
       retire();
       connection = next;
@@ -620,6 +634,7 @@ export class MobileSession {
       void missed?.catch(() => undefined);
       const self = SelfSchema.parse(await identity);
       if (self.id !== computer.id) throw new Error("credential_identity_changed");
+      if (self.directMode) directMode = self.directMode;
       reportLinkEvent("connect_stage", { stage: "identity_ready", ms: Date.now() - admissionAt });
       const replayAt = Date.now();
       const hints = sanitizeLanAddresses([
@@ -678,13 +693,19 @@ export class MobileSession {
         this.away = true;
         this.savePresence();
       } else this.reachable();
+      const nextDirectFailure =
+        next.path === "direct" || next.path === "lan" ? undefined : this.state.directFailure;
+      const nextRelayReason =
+        next.path === "direct" || next.path === "lan"
+          ? undefined
+          : relayReasonFromFailure(nextDirectFailure, directMode);
       this.publish({
         status: self.interactive === "quit" ? "offline" : "online",
         path: next.path ?? "relay",
         ...(next.pathKind ? { pathKind: next.pathKind } : {}),
         peer: bound,
-        directFailure:
-          next.path === "direct" || next.path === "lan" ? undefined : this.state.directFailure,
+        directFailure: nextDirectFailure,
+        relayReason: nextRelayReason,
       });
       this.usable("reconnected", next.path ?? "relay");
     };
@@ -700,7 +721,19 @@ export class MobileSession {
         connectMs: openedAt - started,
       });
       offFailure = owner.onDirectFailure?.((directFailure) => {
-        if (!active.aborted) this.publish({ ...this.state, directFailure });
+        if (active.aborted) return;
+        const relayReason =
+          this.state.path === "direct" || this.state.path === "lan"
+            ? undefined
+            : relayReasonFromFailure(directFailure, directMode);
+        this.publish({ ...this.state, directFailure, relayReason });
+        const nextSkip = directFailure === "lan_only" ? "lan_only" : null;
+        if (nextSkip !== reportedSkip) {
+          reportedSkip = nextSkip;
+          void connection.reportDirectSkip?.(nextSkip, active).catch(() => {
+            /* Diagnostic hint only; older or closing sessions ignore it. */
+          });
+        }
       });
       offPath = owner.onPath?.(bind);
       // Rejects when the session ends, for whatever reason; that is the normal way out.

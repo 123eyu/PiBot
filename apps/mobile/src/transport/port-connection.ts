@@ -32,6 +32,9 @@ export function portConnection(input: {
   onInteractive?(state: "available" | "quit"): void;
 }): LinkConnection {
   let modern = false;
+  let supportsRelayReason = false;
+  let lastSession: { foreground: boolean; language: "zh" | "en" } | undefined;
+  let pendingDirectSkip: "lan_only" | null | undefined;
   // Set once on unpair: no phone read on this connection may be admitted again, whatever
   // manifest or endpoint.enabled answer arrives late. Only a new pairing session reopens.
   let revoked = false;
@@ -138,6 +141,7 @@ export function portConnection(input: {
           return metadata.call("devices.self", undefined, options);
         });
       modern = value.endpointCapabilities === 1;
+      supportsRelayReason = value.relayReason === 1;
       input.onDirectSettings?.(value.direct);
       if (value.linkKeepalive === 1) input.onKeepalive?.();
       notifyInteractive(value.interactive ?? "available");
@@ -145,6 +149,7 @@ export function portConnection(input: {
         id: value.desktopId,
         name: value.desktopName,
         lanAddresses: value.lanAddresses,
+        directMode: value.direct.mode,
         ...(value.eventStream ? { eventStream: value.eventStream } : {}),
       };
     },
@@ -184,9 +189,25 @@ export function portConnection(input: {
       }
     },
     async reportForeground(foreground, language, requestSignal) {
+      lastSession = { foreground, language };
+      const directSkip = supportsRelayReason ? pendingDirectSkip : undefined;
+      pendingDirectSkip = undefined;
       await metadata.call(
         "remote.session.update",
-        { foreground, language },
+        { foreground, language, ...(directSkip !== undefined ? { directSkip } : {}) },
+        { signal: signal(requestSignal), timeoutMs: 10_000 },
+      );
+    },
+    async reportDirectSkip(reason, requestSignal) {
+      if (!supportsRelayReason) return;
+      if (!lastSession) {
+        pendingDirectSkip = reason;
+        return;
+      }
+      pendingDirectSkip = undefined;
+      await metadata.call(
+        "remote.session.update",
+        { foreground: lastSession.foreground, language: lastSession.language, directSkip: reason },
         { signal: signal(requestSignal), timeoutMs: 10_000 },
       );
     },

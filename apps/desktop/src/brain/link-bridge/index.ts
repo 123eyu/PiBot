@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { PathStatsSchema, type RtcPeerFactory, type RtcPeerLike, type RtcState } from "@pibot/link";
+import {
+  PathStatsSchema,
+  type RtcPeerFactory,
+  type RtcPeerLike,
+  type RtcState,
+  rtcCandidateType,
+} from "@pibot/link";
 import {
   BRIDGE_PEERS,
   BRIDGE_REQUESTS,
@@ -19,6 +25,7 @@ export function createDesktopRtcBridge(port: BridgePort) {
       channel: BridgeDataChannel;
       candidates: Set<(candidate: string) => void>;
       diagnostic?: (event: RtcState) => void;
+      onReflexive?(): void;
       close(failed: boolean, notify?: boolean): void;
     }
   >();
@@ -73,6 +80,18 @@ export function createDesktopRtcBridge(port: BridgePort) {
         entry.close(true);
       }
     } else if (value.kind === "candidate") {
+      if (value.value) {
+        try {
+          const parsed = JSON.parse(value.value) as { candidate?: unknown };
+          if (
+            typeof parsed.candidate === "string" &&
+            rtcCandidateType(parsed.candidate) === "srflx"
+          )
+            entry.onReflexive?.();
+        } catch {
+          /* Candidate wire validation belongs to the RTC adapter; ignore parse errors here. */
+        }
+      }
       for (const listener of [...entry.candidates]) {
         try {
           listener(value.value);
@@ -88,6 +107,13 @@ export function createDesktopRtcBridge(port: BridgePort) {
     if (disposed || peers.size >= BRIDGE_PEERS) throw new Error("link_bridge_capacity");
     const id = randomUUID();
     const candidates = new Set<(candidate: string) => void>();
+    const allowStun = stunUrl !== undefined;
+    let reflexive = false;
+    const markReflexiveFromSdp = (sdp: string) => {
+      for (const line of sdp.split(/\r?\n/))
+        if (line.startsWith("a=candidate:") && rtcCandidateType(line.slice(2)) === "srflx")
+          reflexive = true;
+    };
     let closed = false;
     const close = (failed: boolean, notify = true) => {
       if (closed) return;
@@ -112,7 +138,15 @@ export function createDesktopRtcBridge(port: BridgePort) {
     };
     const abort = () => close(false);
     const channel = new BridgeDataChannel(id, post, close);
-    peers.set(id, { channel, candidates, close, diagnostic: onDiagnostic });
+    peers.set(id, {
+      channel,
+      candidates,
+      close,
+      diagnostic: onDiagnostic,
+      onReflexive: () => {
+        reflexive = true;
+      },
+    });
     signal.addEventListener("abort", abort, { once: true });
     try {
       await request(id, { type: "create", role, stunUrl });
@@ -136,8 +170,16 @@ export function createDesktopRtcBridge(port: BridgePort) {
           if (channel.readyState !== "open") throw new Error("link_bridge_closed");
           return channel;
         },
-        createOffer: () => describe({ type: "offer" }),
-        acceptOffer: (sdp) => describe({ type: "acceptOffer", sdp }),
+        createOffer: async () => {
+          const sdp = await describe({ type: "offer" });
+          markReflexiveFromSdp(sdp);
+          return sdp;
+        },
+        acceptOffer: async (sdp) => {
+          const answer = await describe({ type: "acceptOffer", sdp });
+          markReflexiveFromSdp(answer);
+          return answer;
+        },
         acceptAnswer: async (sdp) => {
           await request(id, { type: "acceptAnswer", sdp });
         },
@@ -161,6 +203,7 @@ export function createDesktopRtcBridge(port: BridgePort) {
             return { kind: "unknown" as const, pairs: 0, checking: 0 };
           }
         },
+        missingReflexive: () => allowStun && !reflexive,
         close: () => close(false),
       };
       return peer;

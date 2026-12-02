@@ -42,8 +42,10 @@ export const defaultRemoteDirect = () => ({ mode: "stun" as const, stunUrl: DEFA
 export type RemoteDirect = z.infer<typeof RemoteDirectSchema>;
 // Keep the wire projection independent of the link implementation (contract is a leaf package).
 export const DirectFailureSchema = z.enum([
+  "lan_only",
   "peer_vpn_active",
   "local_tun_proxy",
+  "stun_failed",
   "different_subnet",
   "local_mdns_only",
   "ice_timeout",
@@ -59,6 +61,40 @@ export const DirectFailureSchema = z.enum([
   "probe_failed",
   "path_mtu",
 ]);
+export type DirectFailureCode = z.infer<typeof DirectFailureSchema>;
+
+/** Concrete, user-actionable or confirmed reasons a live session is using the relay. */
+export const RelayReasonSchema = z.enum([
+  "lan_only",
+  "local_tun_proxy",
+  "peer_vpn_active",
+  "stun_failed",
+  "different_subnet",
+  "local_mdns_only",
+  "path_mtu",
+]);
+export type RelayReason = z.infer<typeof RelayReasonSchema>;
+
+/**
+ * Projects a raw transport failure into a concrete relay reason for UI display.
+ * Generic/unknown failures return undefined so the UI never fabricates an explanation.
+ */
+export function relayReasonFromFailure(
+  failure: DirectFailureCode | undefined,
+  directMode?: RemoteDirect["mode"],
+): RelayReason | undefined {
+  if (!failure) return undefined;
+  if (failure === "lan_only") return "lan_only";
+  if (failure === "local_tun_proxy") return "local_tun_proxy";
+  if (failure === "peer_vpn_active") return "peer_vpn_active";
+  if (failure === "stun_failed") return "stun_failed";
+  if (failure === "different_subnet") {
+    return directMode === "lan" ? "lan_only" : "different_subnet";
+  }
+  if (failure === "local_mdns_only") return "local_mdns_only";
+  if (failure === "path_mtu") return "path_mtu";
+  return undefined;
+}
 
 /** Configuration inventory for the privacy ledger; never evidence of an actual network request. */
 export function remoteStunConnection(

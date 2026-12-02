@@ -166,7 +166,7 @@ async function connect(
             : undefined;
       if (skip) {
         reportLinkEvent("direct_skipped", { reason: skip });
-        throw new DirectSkipped();
+        throw new DirectSkipped(skip === "no_stun" ? "lan_only" : undefined);
       }
       reportLinkEvent("direct_attempt", {
         network: net?.kind ?? "unknown",
@@ -196,6 +196,7 @@ async function connect(
     };
     const data = await negotiateDirect({
       failureHint: () => hint,
+      stunEnabled: stunUrl !== undefined,
       onDiagnostic,
       port,
       createPeer: (rtc) => (options.createRtcPeer ?? createMobileRtcPeer)({ ...rtc, stunUrl }),

@@ -219,6 +219,29 @@ export const remoteZh = {
   "remote.path.ipv6": "IPv6",
   "remote.path.directHint": "设备之间直接传输，只有这些设备能解读内容。",
   "remote.path.relayHint": "已通过中继连接。中继负责转发加密数据，只有你的设备能解读内容。",
+  "remote.relayReason.short.lan_only": "仅局域网",
+  "remote.relayReason.short.local_tun_proxy": "检测到代理或 VPN",
+  "remote.relayReason.short.peer_vpn_active": "手机开启了 VPN",
+  "remote.relayReason.short.stun_failed": "未能获取公网地址",
+  "remote.relayReason.short.different_subnet": "不在同一网络",
+  "remote.relayReason.short.local_mdns_only": "本地地址受限",
+  "remote.relayReason.short.path_mtu": "大包传输受阻",
+  "remote.relayReason.detail.lan_only":
+    "当前直连方式设为「仅同一网络直连」，跨网络时不会尝试直连。允许打洞后会向公网地址查询服务（STUN）查询公网地址（不经手聊天或文件），并自动重试直连。",
+  "remote.relayReason.detail.local_tun_proxy":
+    "检测到这台电脑开启了本地代理或 VPN（虚拟网卡），可能拦截了设备直连。可在代理或 VPN 中将 Pi Bot 设为直连或绕过，目前仍通过加密中继正常使用。",
+  "remote.relayReason.detail.peer_vpn_active":
+    "手机端开启了 VPN 或代理，可能拦截了设备直连。可在手机的 VPN 中绕过 Pi Bot 或局域网，目前仍通过加密中继正常使用。",
+  "remote.relayReason.detail.stun_failed":
+    "未能获取公网地址，当前网络可能拦截了地址发现。设备仍可照常使用，直连会自动继续重试。",
+  "remote.relayReason.detail.different_subnet":
+    "两台设备当前不在同一网络，直连暂未打通。设备仍可照常使用，直连会自动继续重试。",
+  "remote.relayReason.detail.local_mdns_only":
+    "设备仅暴露了隐藏的本地地址，无法建立局域网直连。目前通过加密中继正常使用。",
+  "remote.relayReason.detail.path_mtu":
+    "直连通道传输较大数据时发生丢包（常见于 VPN 或代理隧道限制），已保持经中继传输以确保稳定。",
+  "remote.relayReason.action.allowHolePunching": "允许打洞",
+  "remote.relayReason.action.openProxySettings": "打开代理设置",
   "remote.phoneData": "手机已开放给电脑：{list}",
   "remote.phoneData.none": "手机未开放任何数据给电脑",
   "remote.phoneData.media": "照片和视频",

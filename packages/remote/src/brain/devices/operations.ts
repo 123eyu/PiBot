@@ -50,6 +50,7 @@ export class RemoteDeviceOperations {
   private view(d: DeviceRecord, desktopKey?: Uint8Array) {
     const id = d.id;
     const phoneData = this.connections.phoneData(id);
+    const relayReason = !d.revokedAt ? this.connections.relayReason(id) : undefined;
     return {
       ...(phoneData ? { phoneData } : {}),
       id: d.id,
@@ -81,6 +82,7 @@ export class RemoteDeviceOperations {
       path: this.connections.path(id),
       ...(this.connections.pathIpv6(id) ? { pathIpv6: true as const } : {}),
       directFailure: this.connections.directFailure(id),
+      ...(relayReason ? { relayReason } : {}),
     };
   }
   list(params: Parameters<RemoteResources["devices"]["page"]>[0]) {

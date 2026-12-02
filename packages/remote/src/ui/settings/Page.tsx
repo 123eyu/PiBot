@@ -1,7 +1,14 @@
-import { OFFICIAL_RELAY_URL, RelayUrlSchema, type RemoteSettings } from "@pibot/remote-contract";
+import {
+  DEFAULT_STUN_URL,
+  OFFICIAL_RELAY_URL,
+  RelayUrlSchema,
+  type RemoteSettings,
+  StunUrlSchema,
+} from "@pibot/remote-contract";
 import {
   KeychainErrorCard,
   layoutStyles,
+  NavigationContext,
   SettingsBack,
   SettingsEmpty,
   SettingsFold,
@@ -13,7 +20,7 @@ import {
   useSettings,
 } from "@pibot/renderer-kit";
 import { Button, Chip, IconTile, SegmentedControl, Switch, TextField } from "@pibot/ui";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { DeviceRow } from "../devices/DeviceRow.tsx";
 import { EndpointCapabilities } from "../devices/EndpointCapabilities.tsx";
 import { OfflineModels } from "../devices/OfflineModels.tsx";
@@ -32,6 +39,7 @@ const RUNNER_DOWNLOAD = {
 
 export function RemoteSettingsPage() {
   const { t, language } = useSettings();
+  const navigation = useContext(NavigationContext);
   const remote = useRemoteSettings();
   const [draft, setDraft] = useState<RemoteSettings>();
   const [selectedId, setSelectedId] = useState<string>();
@@ -130,9 +138,12 @@ export function RemoteSettingsPage() {
   const relayError = draft.relay === "custom" && relayEdited && !validRelay;
   const pairingAvailable = remote.status?.pairingAvailable;
   const selected = remote.devices.find((device) => device.id === selectedId);
-  const pathLabel = (device: (typeof remote.devices)[number]) => {
+  const devicePath = (device: (typeof remote.devices)[number]) => {
     const connection = device.kind === "runner" ? device.runnerConnection : undefined;
-    const path = typeof connection === "object" ? connection.path : device.path;
+    return typeof connection === "object" ? connection.path : device.path;
+  };
+  const pathLabel = (device: (typeof remote.devices)[number]) => {
+    const path = devicePath(device);
     return t(
       path === "lan"
         ? "remote.runner.path.lan"
@@ -165,7 +176,17 @@ export function RemoteSettingsPage() {
         <strong>{device.name}</strong>
         <span>
           <i className={device.online ? styles.onlineDot : styles.offlineDot} />
-          {device.online ? `${t("remote.online")} · ${pathLabel(device)}` : t("remote.offline")}
+          {device.online
+            ? [
+                t("remote.online"),
+                pathLabel(device),
+                devicePath(device) === "relay" && device.relayReason
+                  ? t(`remote.relayReason.short.${device.relayReason}`)
+                  : undefined,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : t("remote.offline")}
         </span>
       </span>
       {device.kind === "runner" && device.isolation && !device.isolation.available && (
@@ -226,6 +247,23 @@ export function RemoteSettingsPage() {
             busy={remote.busy}
             rename={(id, name) => void remote.rename(id, name)}
             revoke={remote.revoke}
+            onAllowHolePunching={
+              draft.direct.mode !== "stun"
+                ? () =>
+                    commit({
+                      direct: {
+                        ...draft.direct,
+                        mode: "stun",
+                        stunUrl: StunUrlSchema.safeParse(draft.direct.stunUrl).success
+                          ? draft.direct.stunUrl
+                          : DEFAULT_STUN_URL,
+                      },
+                    })
+                : undefined
+            }
+            onOpenProxySettings={
+              navigation ? () => navigation.openSettings("general", "network-proxy") : undefined
+            }
           />
         </div>
         <SegmentedControl

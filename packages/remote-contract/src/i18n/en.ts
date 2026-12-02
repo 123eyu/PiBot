@@ -237,6 +237,29 @@ export const remoteEn = {
   "remote.path.directHint": "Sent directly between devices with end-to-end encryption.",
   "remote.path.relayHint":
     "Connected through a relay that forwards encrypted data. Only your devices can read the contents.",
+  "remote.relayReason.short.lan_only": "LAN only",
+  "remote.relayReason.short.local_tun_proxy": "Local VPN or proxy",
+  "remote.relayReason.short.peer_vpn_active": "Phone VPN active",
+  "remote.relayReason.short.stun_failed": "Public address unavailable",
+  "remote.relayReason.short.different_subnet": "Different networks",
+  "remote.relayReason.short.local_mdns_only": "Local addresses hidden",
+  "remote.relayReason.short.path_mtu": "Large packets blocked",
+  "remote.relayReason.detail.lan_only":
+    "Direct connection is set to same network only, so cross-network direct isn't attempted. Allowing hole punching looks up your public address via STUN (without carrying chats or files) and retries direct automatically.",
+  "remote.relayReason.detail.local_tun_proxy":
+    "A local VPN or proxy tunnel was detected on this computer and may be blocking direct connections. You can exempt Pi Bot in your proxy or VPN settings; encrypted traffic continues over the relay.",
+  "remote.relayReason.detail.peer_vpn_active":
+    "A VPN or proxy is active on the phone and may be blocking direct connections. Bypass Pi Bot or local networks in the phone's VPN; encrypted traffic continues over the relay.",
+  "remote.relayReason.detail.stun_failed":
+    "Unable to determine a public address. Your network may be blocking discovery. Devices continue working normally over the relay, and direct connection will keep retrying automatically.",
+  "remote.relayReason.detail.different_subnet":
+    "Your devices are on different networks and direct connection hasn't gone through yet. They continue working normally over the relay, and direct connection will keep retrying automatically.",
+  "remote.relayReason.detail.local_mdns_only":
+    "A device only exposed hidden local addresses, so a direct LAN connection couldn't be established. Encrypted traffic continues over the relay.",
+  "remote.relayReason.detail.path_mtu":
+    "The direct path dropped larger packets (often due to VPN or proxy tunnel limits), so Pi Bot is staying on the encrypted relay for stability.",
+  "remote.relayReason.action.allowHolePunching": "Allow hole punching",
+  "remote.relayReason.action.openProxySettings": "Proxy settings",
   "remote.phoneData": "The phone shares with this computer: {list}",
   "remote.phoneData.none": "The phone shares no data with this computer",
   "remote.phoneData.media": "Photos and videos",

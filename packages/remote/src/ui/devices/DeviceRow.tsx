@@ -10,11 +10,15 @@ export function DeviceRow({
   busy,
   rename,
   revoke,
+  onAllowHolePunching,
+  onOpenProxySettings,
 }: {
   device: DeviceView;
   busy: boolean;
   rename(id: string, name: string): void;
   revoke(id: string, removeAnyway?: true): Promise<boolean>;
+  onAllowHolePunching?: () => void;
+  onOpenProxySettings?: () => void;
 }) {
   const t = useT();
   const [name, setName] = useState(device.name);
@@ -29,6 +33,7 @@ export function DeviceRow({
       ? runnerConnection.path
       : undefined;
   const direct = runnerPath ? runnerPath !== "relay" : device.path !== "relay";
+  const relayReason = device.online && !direct ? device.relayReason : undefined;
   const pathText = runnerPath
     ? t(`remote.runner.path.${runnerPath}`)
     : device.path === "lan" || device.path === "punched"
@@ -109,11 +114,42 @@ export function DeviceRow({
         </Chip>
       </div>
       {device.online && !direct && (
-        <details className={styles.deviceDetails}>
-          <summary>{pathLabel}</summary>
-          <p>{t("remote.path.relayHint")}</p>
-          {device.directFailure && <p>{t("remote.direct.fallback")}</p>}
-        </details>
+        <div className={styles.relaySection}>
+          <details className={styles.deviceDetails}>
+            <summary>
+              {relayReason
+                ? `${pathLabel} · ${t(`remote.relayReason.short.${relayReason}`)}`
+                : pathLabel}
+            </summary>
+            <p>{t("remote.path.relayHint")}</p>
+            {/* Without a concrete reason the generic fallback note still says direct failed. */}
+            {device.directFailure && !relayReason && <p>{t("remote.direct.fallback")}</p>}
+          </details>
+          {relayReason && (
+            <SettingsLine
+              tone={
+                relayReason === "lan_only" ||
+                relayReason === "local_tun_proxy" ||
+                relayReason === "peer_vpn_active"
+                  ? "warn"
+                  : undefined
+              }
+              action={
+                relayReason === "lan_only" && onAllowHolePunching ? (
+                  <Button variant="secondary" disabled={busy} onClick={onAllowHolePunching}>
+                    {t("remote.relayReason.action.allowHolePunching")}
+                  </Button>
+                ) : relayReason === "local_tun_proxy" && onOpenProxySettings ? (
+                  <Button variant="secondary" disabled={busy} onClick={onOpenProxySettings}>
+                    {t("remote.relayReason.action.openProxySettings")}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {t(`remote.relayReason.detail.${relayReason}`)}
+            </SettingsLine>
+          )}
+        </div>
       )}
       {device.securityCode && (
         <details className={styles.deviceDetails}>

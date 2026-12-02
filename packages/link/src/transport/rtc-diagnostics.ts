@@ -3,8 +3,10 @@ import { z } from "zod";
 import { base64url, LinkError, utf8 } from "../core/bytes.ts";
 
 export const DirectFailureSchema = z.enum([
+  "lan_only",
   "peer_vpn_active",
   "local_tun_proxy",
+  "stun_failed",
   "different_subnet",
   "local_mdns_only",
   "ice_timeout",
@@ -120,10 +122,11 @@ export class DirectConnectionError extends LinkError {
 /**
  * The initiator decided before negotiating that no direct path can exist right now (the phone has
  * no network, or is on cellular with neither STUN nor a VPN, so not even a candidate could pair).
- * Not a failure: nothing was offered, nothing is retired, and no fallback warning is shown.
+ * Not a negotiation failure: nothing was offered or retired. An optional `reason` names a concrete
+ * setting/environment cause (such as `lan_only`) when known.
  */
 export class DirectSkipped extends LinkError {
-  constructor() {
+  constructor(readonly reason?: DirectFailure) {
     super("direct_skipped");
   }
 }
@@ -145,7 +148,8 @@ export function directDiagnostics(sink?: DirectDiagnosticSink) {
   let iceFailed = false,
     channelFailed = false,
     // ICE started checking pairs but never got one through (seen with a VPN TUN on either side).
-    iceStuck = false;
+    iceStuck = false,
+    gatheringComplete = false;
   let states = 0;
   const emit = (event: DirectDiagnostic) => {
     emitDirectDiagnostic(sink, event);
@@ -185,10 +189,28 @@ export function directDiagnostics(sink?: DirectDiagnosticSink) {
         iceStuck = false;
       if (event.event === "channel" && (event.state === "error" || event.state === "closed"))
         channelFailed = true;
+      if (event.event === "gathering" && event.state === "complete") gatheringComplete = true;
       // A flapping native implementation must not turn local diagnostics into an unbounded log.
       if (states++ >= 64) return;
       emit(event);
       if (event.event === "gathering" && event.state === "complete") snapshot();
+    },
+    isMdnsOnly() {
+      const mdnsOnly = (value: typeof local) =>
+        value.mdns > 0 && value.host === 0 && value.srflx === 0 && value.prflx === 0;
+      return mdnsOnly(local) || mdnsOnly(remote);
+    },
+    iceOrGatherEnded(timeout: boolean) {
+      return timeout || iceFailed || iceStuck || gatheringComplete;
+    },
+    missingReflexive(timeout: boolean) {
+      if (!timeout && !iceFailed && !iceStuck && !gatheringComplete) return false;
+      const mdnsOnly = (value: typeof local) =>
+        value.mdns > 0 && value.host === 0 && value.srflx === 0 && value.prflx === 0;
+      if (mdnsOnly(local) || mdnsOnly(remote)) return false;
+      const localAny = local.host + local.mdns + local.srflx + local.prflx > 0;
+      const remoteAny = remote.host + remote.mdns + remote.srflx + remote.prflx > 0;
+      return (localAny && local.srflx === 0) || (remoteAny && remote.srflx === 0);
     },
     reason(timeout: boolean, stage: z.infer<typeof DirectStageSchema>): DirectFailure {
       if (stage === "setup") return "rtc_unavailable";

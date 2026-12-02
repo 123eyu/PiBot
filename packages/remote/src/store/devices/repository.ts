@@ -4,7 +4,7 @@ import { DeviceNameSchema, type DeviceView, DeviceViewSchema } from "@pibot/remo
 import { z } from "zod";
 
 export interface DeviceRecord
-  extends Omit<DeviceView, "online" | "path" | "directFailure" | "isolation"> {
+  extends Omit<DeviceView, "online" | "path" | "directFailure" | "relayReason" | "isolation"> {
   publicKey: string | null;
   room: string | null;
   pushToken: string | null;
@@ -30,6 +30,7 @@ function record(row: Record<string, unknown>): DeviceRecord {
     path: _path,
     online: _online,
     directFailure: _failure,
+    relayReason: _relayReason,
     isolation: _isolation,
     ...persistent
   } = view;

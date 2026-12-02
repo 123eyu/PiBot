@@ -259,6 +259,10 @@
   overflow-wrap: anywhere;
 }
 
+.relaySection {
+  display: grid;
+  gap: 2px;
+}
 .deviceDetails {
   padding: 4px 16px 8px;
   color: var(--text2);

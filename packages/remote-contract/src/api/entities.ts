@@ -1,6 +1,11 @@
 import { IdSchema } from "@pibot/protocol-base";
 import { z } from "zod";
-import { DirectFailureSchema, defaultRemoteDirect, RemoteDirectSchema } from "./direct.ts";
+import {
+  DirectFailureSchema,
+  defaultRemoteDirect,
+  RelayReasonSchema,
+  RemoteDirectSchema,
+} from "./direct.ts";
 import { PhoneDataStateSchema } from "./phone-data.ts";
 
 export const DeviceNameSchema = z
@@ -84,6 +89,8 @@ export const DeviceViewSchema = z.strictObject({
   securityCode: SecurityCodeSchema.optional(),
   runnerConnection: RunnerConnectionSchema.optional(),
   directFailure: DirectFailureSchema.optional(),
+  /** Concrete reason the session is currently on relay; absent when direct, probing, or unknown. */
+  relayReason: RelayReasonSchema.optional(),
   /** Last selected path; displayed only while online. Old records start on relay. */
   path: z.enum(["direct", "relay", "lan", "punched"]).default("relay"),
   /** The direct path runs over IPv6 (no NAT traversal needed); absent on IPv4 or relay. */
@@ -118,6 +125,8 @@ export const RemoteSessionUpdateSchema = z.strictObject({
     .nullable()
     .optional(),
   language: z.enum(["zh", "en"]),
+  /** Concrete reason the phone skipped offering a direct path on this session (optional for older phones). */
+  directSkip: z.enum(["lan_only"]).nullable().optional(),
 });
 export const InteractiveClientSchema = z.enum(["available", "quit"]);
 export type RemoteSettings = z.infer<typeof RemoteSettingsSchema>;

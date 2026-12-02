@@ -1,6 +1,8 @@
 import type { IsolationStatus } from "@pibot/execution";
 import {
   createRunnerDrain,
+  DirectConnectionError,
+  type DirectFailure,
   isRunnerPunchMessage,
   RunnerDrainError,
   type RunnerLinkStage,
@@ -18,6 +20,7 @@ import { createRemoteExecutionTarget } from "@pibot/runner/remote-target";
 import { transaction } from "@pibot/storage";
 import { z } from "zod";
 import { roomScope } from "../link/identity.ts";
+import { desktopNetworkHint } from "../link/network-hint.ts";
 import type { EndpointIdentity, LinkSession, RemoteLinkPort } from "../link/port.ts";
 import type { RemoteResources } from "../runtime/context.ts";
 
@@ -48,6 +51,8 @@ interface Entry {
   interrupt?: AbortController;
   /** Last probe the runner reported in this session; cleared once it disconnects. */
   isolation?: IsolationStatus;
+  /** Last direct-upgrade failure on this relay session; cleared on direct upgrade or disconnect. */
+  directFailure?: DirectFailure;
   /** Failed tries since the last session; bounds how often a failure is logged. */
   failures: number;
 }
@@ -86,6 +91,10 @@ export class RunnerConnections {
   }
   isolation(id: string) {
     return this.entries.get(id)?.isolation;
+  }
+  directFailure(id: string) {
+    const entry = this.entries.get(id);
+    return entry?.online && entry.path === "relay" ? entry.directFailure : undefined;
   }
   count() {
     return [...this.entries.values()].filter((entry) => entry.online).length;
@@ -471,20 +480,28 @@ export class RunnerConnections {
             if (active.aborted) break;
             const attempt = new AbortController();
             const timer = setTimeout(() => attempt.abort(), 10_000);
+            const directMode = this.r.settings.get().direct.mode;
+            let punchFailure: DirectFailure | undefined;
             try {
               pending = await connectDirect({
                 ...input,
                 addresses: entry.addresses ?? [],
                 ...(this.r.stunUrl() && connectPunch
                   ? {
-                      punch: (candidateSignal: AbortSignal) =>
-                        connectPunch({
-                          identity,
-                          publicKey: input.publicKey,
-                          port: wire,
-                          stunUrl: this.r.stunUrl() as string,
-                          signal: candidateSignal,
-                        }),
+                      punch: async (candidateSignal: AbortSignal) => {
+                        try {
+                          return await connectPunch({
+                            identity,
+                            publicKey: input.publicKey,
+                            port: wire,
+                            stunUrl: this.r.stunUrl() as string,
+                            signal: candidateSignal,
+                          });
+                        } catch (error) {
+                          if (error instanceof DirectConnectionError) punchFailure = error.reason;
+                          throw error;
+                        }
+                      },
                     }
                   : {}),
                 signal: AbortSignal.any([signal, attempt.signal]),
@@ -507,6 +524,15 @@ export class RunnerConnections {
               break;
             } catch (error) {
               if (error instanceof RunnerDrainError) throw error;
+              const nextFailure: DirectFailure | undefined =
+                punchFailure ??
+                (directMode === "lan"
+                  ? (desktopNetworkHint([]) ?? "lan_only")
+                  : desktopNetworkHint([]));
+              if (entry.directFailure !== nextFailure) {
+                entry.directFailure = nextFailure;
+                this.r.changed();
+              }
               // An unavailable candidate does not retire the healthy relay generation.
               this.r.ctx.logger.info(
                 JSON.stringify({
@@ -556,6 +582,7 @@ export class RunnerConnections {
         entry.target = undefined;
         if (entry.state !== "revoke_pending") entry.state = "reconnecting";
         entry.isolation = undefined;
+        entry.directFailure = undefined;
         // Close admission and publish offline before waiting for potentially slow socket drain.
         unregister?.();
         this.r.changed();

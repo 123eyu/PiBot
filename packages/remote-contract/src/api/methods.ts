@@ -120,6 +120,8 @@ export const RemoteMethods = {
       endpointCapabilities: z.literal(1).optional(),
       // Phone-link keepalive (link.keepalive on every path); older phones strip it unread.
       linkKeepalive: z.literal(1).optional(),
+      // Desktop accepts optional `directSkip` in remote.session.update; older phones strip it unread.
+      relayReason: z.literal(1).optional(),
       // This phone's event stream on this desktop: one per paired phone and brain lifetime, so a
       // phone that reconnects resumes from its last sequence instead of reloading every screen.
       // `seq` is the stream's last sequence when this answer was made. Older phones strip it.
