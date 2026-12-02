@@ -60,7 +60,9 @@ export function botSystemPrompt(
     direct.has("ask_user") ? userDecisionRule(language) : "",
     direct.has("personal_todo") ? botPrompts.personalTodo[language] : "",
     workQualityPrompt(bot, language, available.has("write_file") || available.has("edit_file")),
-    [...direct].some((name) => name.startsWith("memory_")) ? memoryRule(language) : "",
+    // Memory tools sit in a deferred load group for most Bots, so the rule follows what the Bot may
+    // use, not what is loaded up front; otherwise it never reached them and nothing was saved.
+    [...available].some((name) => name.startsWith("memory_")) ? memoryRule(language) : "",
     capabilities.group ? groupResultRule(language) : "",
     knowledge.length > 0 ? knowledgeRule(language, knowledge) : "",
     // Capability tool groups bring their own rule, e.g. routines' proposal etiquette.
