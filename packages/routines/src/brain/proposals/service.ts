@@ -189,7 +189,10 @@ export class RoutineProposalService {
     if (!old)
       for (const key of ["name", "instructions", "triggers"] as const)
         if (!draft[key]) missing.add(key);
-    if (runYolo(this.s.deps.local, context))
+    // An external agent's proposal always waits for the user's card, even with auto-approve on:
+    // its routine later runs the agent on its own, outside this conversation (owner 2026-12-02).
+    const agentBot = new BotsRepo(this.s.deps.db).get(context.botId)?.kind === "agent";
+    if (!agentBot && runYolo(this.s.deps.local, context))
       return saveYoloRoutine(
         this,
         context,
@@ -224,7 +227,7 @@ export class RoutineProposalService {
     });
     this.changed(proposal);
     this.s.deps.local.yolo.onRunEnabled(context, async () => {
-      if (this.repo.get(proposal.id)?.status !== "open") return;
+      if (agentBot || this.repo.get(proposal.id)?.status !== "open") return;
       const result = await saveYoloRoutine(this, context, call, old, proposal.payload, stop);
       if (result.isError && runYolo(this.s.deps.local, context)) {
         transaction(this.s.deps.db, () => {

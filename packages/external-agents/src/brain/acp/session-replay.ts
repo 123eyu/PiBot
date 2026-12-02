@@ -29,6 +29,7 @@ import {
 import { CODEX_PROFILE_MODE, codexLauncher } from "../adapters/codex-launch.ts";
 import { findAgentProgram } from "../detect/detect.ts";
 import { AcpClosedError, AcpConnection, AcpRemoteError } from "./acp-connection.ts";
+import { CLAUDE_SESSION_OPTIONS } from "./claude-options.ts";
 import { type LaunchDeps, type LaunchInput, launchAgent } from "./launch.ts";
 import { AUTH_REQUIRED } from "./session-open.ts";
 
@@ -352,7 +353,7 @@ export function createExternalAgentReplayPort(deps: SessionReplayDeps): External
           agentId === "claude"
             ? {
                 claudeCode: {
-                  options: { sandbox: { enabled: false }, allowDangerouslySkipPermissions: false },
+                  options: CLAUDE_SESSION_OPTIONS,
                 },
               }
             : undefined;

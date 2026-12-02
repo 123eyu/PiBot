@@ -36,6 +36,7 @@ import {
   applyModel,
   type OpenInput,
 } from "./acp/agent-sessions.ts";
+import { CLAUDE_SESSION_OPTIONS } from "./acp/claude-options.ts";
 import type { LaunchDeps } from "./acp/launch.ts";
 import { withMode, withPreferences, withSetting } from "./acp/session-options.ts";
 import { type AdapterAgent, AdapterStore, isAdapterAgent } from "./adapters/adapter-install.ts";
@@ -483,7 +484,7 @@ export class ExternalAgentsService {
               // Claude's own sandbox cannot nest in Pi Bot's; bypass mode stays unavailable.
               sessionMeta: {
                 claudeCode: {
-                  options: { sandbox: { enabled: false }, allowDangerouslySkipPermissions: false },
+                  options: CLAUDE_SESSION_OPTIONS,
                 },
               },
               // "default" asks before edits and commands, so Pi Bot's policy decides them.
@@ -612,7 +613,7 @@ export class ExternalAgentsService {
           ? {
               sessionMeta: {
                 claudeCode: {
-                  options: { sandbox: { enabled: false }, allowDangerouslySkipPermissions: false },
+                  options: CLAUDE_SESSION_OPTIONS,
                 },
               },
             }

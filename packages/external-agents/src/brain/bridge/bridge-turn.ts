@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import type { LocalService, ToolRunContext } from "@pibot/brain/kit";
 import type { StreamToolResult } from "@pibot/plugin-sdk";
-import { BRIDGE_TOOLS } from "./bridge-tools.ts";
+import { bridgeToolOffered } from "./bridge-tools.ts";
 
 type BridgeCallResult = StreamToolResult;
 
@@ -126,7 +126,7 @@ export class BridgeTurn {
 
   private async dispatch(tool: string, input: Record<string, unknown>): Promise<BridgeCallResult> {
     if (!this.live) return refused(OUTSIDE_TURN);
-    if (!BRIDGE_TOOLS.has(tool)) return refused(`Unknown tool / 未知工具`);
+    if (!bridgeToolOffered(this.local, tool)) return refused(`Unknown tool / 未知工具`);
     const started = performance.now();
     // Created on the first call: a turn whose agent never calls Pi Bot costs nothing.
     this.run ??= this.toolRun();

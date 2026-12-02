@@ -218,12 +218,12 @@ function publishAgentSandboxNotices(
  */
 const OUTPUTS_NOTE = {
   bridge: {
-    zh: "（Pi Bot 会把你这一轮新建的文件直接显示给用户。要打开和查看网页或其他结果，用 pibot 工具里的 Bot 浏览器（browser_open、browser_screenshot 等），不要用系统浏览器、open 命令或其他应用；连接（应用、MCP、知识库）先用 pibot 的 connector_discover，再用 connector_call；要把文件发给用户，用 pibot 的 send_file。）",
-    en: "(Pi Bot shows the files you create in this turn to the user itself. To open and check a page or other result, use the Bot browser in the pibot tools (browser_open, browser_screenshot, ...), not the system browser, the open command or other apps; for connections (apps, MCP and knowledge bases), use pibot's connector_discover, then connector_call; to send a file to the user, use pibot's send_file.)",
+    zh: "（Pi Bot 会把你这一轮新建的文件直接显示给用户。要打开和查看网页或其他结果，用 pibot 工具里的 Bot 浏览器（browser_open、browser_screenshot 等），不要用系统浏览器、open 命令或其他应用；连接（应用、MCP、知识库）先用 pibot 的 connector_discover，再用 connector_call；要把文件发给用户，用 pibot 的 send_file。提醒、定时或定期要做的事，只能用 pibot 的 routine_propose 建 Pi Bot 的例行任务：用户在卡片上确认后才生效，拿到保存结果之前不要说已经建好；不要用你自带的定时器、cron 或系统计划任务。记忆、待办、知识库、文档、日历、手机等，也用 pibot 里对应的工具。）",
+    en: "(Pi Bot shows the files you create in this turn to the user itself. To open and check a page or other result, use the Bot browser in the pibot tools (browser_open, browser_screenshot, ...), not the system browser, the open command or other apps; for connections (apps, MCP and knowledge bases), use pibot's connector_discover, then connector_call; to send a file to the user, use pibot's send_file. For reminders, schedules or recurring work, only use pibot's routine_propose to create a Pi Bot routine: it takes effect after the user confirms the card, so do not say it is set up before you get the saved result, and never use your own timers, cron or the system's scheduled tasks. For memory, to-dos, knowledge bases, documents, calendar and the phone, use the matching pibot tools too.)",
   },
   none: {
-    zh: "（Pi Bot 会把你这一轮新建的文件直接显示给用户，你不需要也无法打开浏览器或其他应用。）",
-    en: "(Pi Bot shows the files you create in this turn to the user itself; you do not need to, and cannot, open a browser or other apps.)",
+    zh: "（Pi Bot 会把你这一轮新建的文件直接显示给用户，你不需要也无法打开浏览器或其他应用。提醒、定时或定期要做的事，请用户在 Pi Bot 的例行任务里建，不要用你自带的定时器、cron 或系统计划任务。）",
+    en: "(Pi Bot shows the files you create in this turn to the user itself; you do not need to, and cannot, open a browser or other apps. For reminders, schedules or recurring work, ask the user to create a Pi Bot routine; never use your own timers, cron or the system's scheduled tasks.)",
   },
 } as const;
 export class AgentRunError extends Error {
