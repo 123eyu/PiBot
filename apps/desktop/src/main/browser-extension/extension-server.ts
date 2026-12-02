@@ -16,14 +16,17 @@ export const ExtensionEndpointSchema = z.strictObject({
 /**
  * The background end of the user's browser. The browser starts our native host, which
  * connects here (a Unix socket inside the data folder's 0700 runtime directory; loopback TCP on
- * Windows) and must present the token from the endpoint file first. One extension is served at a
- * time; a newer connection replaces the older one.
+ * Windows) and must present the token from the endpoint file first. Every connected browser stays
+ * connected: with ego lite and Chrome both open, Bots use the one `preferred` names (the default
+ * browser), and otherwise the newest.
  */
 export async function startExtensionServer(options: {
   dataDir: string;
   logger: { info(message: string): void; warn(message: string): void };
   onChange(): void;
   onStop(params: { botId: string; tab?: string }): void;
+  /** The browser to use when several are connected, by the id `ExtensionHost.id` reports. */
+  preferred?(): string | undefined;
 }) {
   const runtime = join(await realpath(options.dataDir), "background-runtime");
   await mkdir(runtime, { recursive: true, mode: 0o700 });
@@ -31,7 +34,8 @@ export async function startExtensionServer(options: {
   const windows = process.platform === "win32";
   const socketPath = join(runtime, "browser.sock");
   if (!windows) await rm(socketPath, { force: true });
-  let current: { socket: Socket; host: ExtensionHost } | undefined;
+  // Insertion order is connection order: the last live one is the newest.
+  const connections = new Map<Socket, ExtensionHost>();
   const log = (event: string, extra: Record<string, unknown> = {}) =>
     options.logger.info(JSON.stringify({ module: "browser-extension", event, ...extra }));
 
@@ -76,18 +80,15 @@ export async function startExtensionServer(options: {
           }
           authed = true;
           clearTimeout(authTimer);
-          host = new ExtensionHost(send, options.onStop);
-          if (current) {
-            current.host.close();
-            current.socket.destroy();
-          }
-          current = { socket, host };
+          const app = typeof message.app === "string" ? message.app.slice(0, 200) : undefined;
+          host = new ExtensionHost(send, options.onStop, app);
+          connections.set(socket, host);
           continue;
         }
         try {
           if (message.event === "hello") {
             host?.hello(message.payload);
-            log("connected", { browser: host?.browser ?? "unknown" });
+            log("connected", { browser: host?.id ?? "unknown", open: connections.size });
             options.onChange();
           } else if (message.event === "stop") host?.stop(message.payload);
           else if (typeof message.id === "string") host?.response(message);
@@ -100,9 +101,8 @@ export async function startExtensionServer(options: {
     const closed = () => {
       clearTimeout(authTimer);
       host?.close();
-      if (current?.socket === socket) {
-        current = undefined;
-        log("disconnected");
+      if (connections.delete(socket)) {
+        log("disconnected", { open: connections.size });
         options.onChange();
       }
     };
@@ -125,11 +125,16 @@ export async function startExtensionServer(options: {
   return {
     /** The live extension, if one said hello. */
     get host() {
-      return current?.host.connected ? current.host : undefined;
+      const live = [...connections.values()].filter((host) => host.connected);
+      const preferred = live.length > 1 ? options.preferred?.() : undefined;
+      return (preferred && live.findLast((host) => host.id === preferred)) || live.at(-1);
     },
     async close() {
-      current?.host.close();
-      current?.socket.destroy();
+      for (const [socket, host] of connections) {
+        host.close();
+        socket.destroy();
+      }
+      connections.clear();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await rm(file, { force: true });
       if (!windows) await rm(socketPath, { force: true });

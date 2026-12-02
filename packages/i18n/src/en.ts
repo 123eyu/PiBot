@@ -262,6 +262,8 @@ const common = {
   "settings.browserUnknown": "Unknown",
   "settings.browserExtension": "Pi Bot browser extension",
   "settings.browserExtensionStatus.connected": "Connected",
+  "settings.browserExtensionActive":
+    "Bots are using {name}: the extension in your default browser isn't connected",
   "settings.browserExtensionStatus.installed": "Disconnected (previously connected)",
   "settings.browserExtensionStatus.not_installed": "Extension not detected yet",
   "settings.browserExtensionStatus.unsupported": "Uses built-in Bot browser",

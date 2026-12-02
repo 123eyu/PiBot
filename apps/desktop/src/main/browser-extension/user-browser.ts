@@ -80,6 +80,8 @@ export async function createUserBrowser(options: {
     },
     // The toolbar's stop: the Bot's next page action ends with a clear "stopped in your browser".
     onStop: ({ botId }) => stops.add(botId),
+    // With several browsers connected (say ego lite and Chrome), Bots work in the default one.
+    preferred: () => (detected?.value.kind === "supported" ? detected.value.browser : undefined),
   });
   const navigation = createNavigationCheck(botBrowserPlatform().address);
   let detected: { at: number; value: BrowserDetection } | undefined;
@@ -255,10 +257,14 @@ export async function createUserBrowser(options: {
     async status() {
       const value = await detect();
       const id = value.kind === "supported" ? value.browser : (value.browser ?? null);
+      const active = server?.host?.id as keyof typeof NAMES | undefined;
       return {
         defaultBrowser: id ? { id, name: NAMES[id] } : null,
         supported: value.kind === "supported",
         ...(registration && !server?.host ? { registration } : {}),
+        ...(active && active !== id && NAMES[active]
+          ? { activeBrowser: { name: NAMES[active] } }
+          : {}),
         extension: server?.host
           ? "connected"
           : registered && Object.keys(seen).length > 0

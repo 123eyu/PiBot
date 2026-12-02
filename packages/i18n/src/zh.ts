@@ -245,6 +245,7 @@ const common = {
   "settings.browserUnknown": "未知",
   "settings.browserExtension": "Pi Bot 浏览器扩展",
   "settings.browserExtensionStatus.connected": "已连接",
+  "settings.browserExtensionActive": "Bot 正在用 {name}：默认浏览器里的扩展没连上",
   "settings.browserExtensionStatus.installed": "未连接（以前连接过）",
   "settings.browserExtensionStatus.not_installed": "尚未检测到扩展",
   "settings.browserExtensionStatus.unsupported": "使用 Bot 自带浏览器",

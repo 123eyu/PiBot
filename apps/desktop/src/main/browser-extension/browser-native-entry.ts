@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { createConnection, type Socket } from "node:net";
 import { homedir } from "node:os";
@@ -33,7 +34,8 @@ export async function startBrowserNativeEntry(options: {
     socket.once("connect", resolve);
     socket.once("error", reject);
   });
-  socket.write(`${JSON.stringify({ auth: token })}\n`);
+  const app = await launchingApp();
+  socket.write(`${JSON.stringify({ auth: token, ...(app ? { app } : {}) })}\n`);
   let buffer = "";
   socket.setEncoding("utf8");
   socket.on("data", (chunk: string) => {
@@ -57,5 +59,35 @@ export async function startBrowserNativeEntry(options: {
     return 1;
   } finally {
     socket.destroy();
+  }
+}
+
+const output = (file: string, args: string[]) =>
+  new Promise<string>((resolve, reject) =>
+    execFile(file, args, { timeout: 2000, maxBuffer: 64 * 1024 }, (error, stdout) =>
+      error ? reject(error) : resolve(stdout.trim()),
+    ),
+  );
+
+/**
+ * The bundle id of the browser that started this host (the launcher execs us, so our parent is
+ * the browser). ego lite runs Chrome's extension and reads Chrome's host manifest, so this is the
+ * only way Pi Bot can tell the two apart when both are open. Only macOS has ego lite.
+ */
+async function launchingApp(): Promise<string | undefined> {
+  if (process.platform !== "darwin") return undefined;
+  try {
+    const path = await output("/bin/ps", ["-o", "comm=", "-p", String(process.ppid)]);
+    const app = /^(\/.+?\.app)\/Contents\/MacOS\//.exec(path)?.[1];
+    if (!app) return undefined;
+    const id = await output("/usr/bin/defaults", [
+      "read",
+      join(app, "Contents", "Info"),
+      "CFBundleIdentifier",
+    ]);
+    return /^[\w.-]{1,200}$/.test(id) ? id : undefined;
+  } catch {
+    // Unknown launcher: the extension's own hello still names it, as before.
+    return undefined;
   }
 }

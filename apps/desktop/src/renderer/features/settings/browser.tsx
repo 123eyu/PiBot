@@ -108,6 +108,8 @@ export function BrowserSettings() {
             status && (
               <>
                 {extensionLabel}
+                {status.activeBrowser &&
+                  ` · ${t("settings.browserExtensionActive", { name: status.activeBrowser.name })}`}
                 {browser?.id === "edge" &&
                   store &&
                   extension === "not_installed" &&

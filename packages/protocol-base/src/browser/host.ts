@@ -174,6 +174,8 @@ export const BrowserExtensionStatusSchema = z.strictObject({
     .nullable(),
   supported: z.boolean(),
   extension: z.enum(["connected", "installed", "not_installed", "unsupported"]),
+  /** The connected browser Bots use, when it is not the default one (its extension is not connected). */
+  activeBrowser: z.strictObject({ name: z.string().max(100) }).optional(),
   preference: z.enum(["user", "bot"]),
   /**
    * Why this instance did not register the extension's native host: it runs on a separate data

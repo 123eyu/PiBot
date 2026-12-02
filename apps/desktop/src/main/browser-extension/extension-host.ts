@@ -19,7 +19,17 @@ export class ExtensionHost {
   constructor(
     private readonly send: (message: unknown) => Promise<void>,
     private readonly onStop: (params: { botId: string; tab?: string }) => void,
+    /** Bundle id of the app that started the native host, when the host could tell (macOS). */
+    private readonly app?: string,
   ) {}
+
+  /**
+   * The browser as Pi Bot names it. ego lite runs the Chrome Web Store build, which says hello as
+   * "chrome"; only the launching app tells them apart.
+   */
+  get id() {
+    return this.app?.toLowerCase().includes("citrolabs.ego") ? "ego" : this.browser;
+  }
 
   get connected() {
     return !this.closed && this.browser !== undefined;
