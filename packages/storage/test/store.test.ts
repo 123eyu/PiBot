@@ -316,6 +316,7 @@ describe("database and migrations", () => {
       "run_recovery",
       "runs",
       "schema_migrations",
+      "schema_migrations_compatible",
       "scoped_memories",
       "scoped_memory_proposals",
       "secret_revision_sequence",
@@ -347,8 +348,8 @@ describe("database and migrations", () => {
       "worktree_allocations",
     ]);
     const versions = db.prepare("SELECT * FROM schema_migrations").all();
-    expect(versions).toHaveLength(210);
-    expect(versions.at(-1)?.version).toBe(220);
+    expect(versions).toHaveLength(209);
+    expect(versions.at(-1)?.version).toBe(219);
     expect(versions[0]?.version).toBe(1);
     expect(String(versions[0]?.applied_at)).toMatch(/Z$/);
     const bot = new BotsRepo(db).ensureMainBot();

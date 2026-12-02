@@ -58,6 +58,33 @@ export function openDatabase(path: string): DatabaseSync {
 /** Runs every migration file in `dir`; the entry's `runMigrations` supplies the bundled directory. */
 type Migration = { file: string; version: number };
 
+/**
+ * Additive migrations (nullable columns, indexes, triggers) that a build without them can keep
+ * using are marked `-- pibot:compatible` in their leading comments and recorded here instead of
+ * in `schema_migrations`. Every released build refuses a database whose `schema_migrations`
+ * holds a version it does not know (`database_newer_than_app`); keeping these versions out of
+ * that ledger lets someone go back to the previous release without losing access to their data
+ * (from 0.1.3 on; earlier releases had no such ledger). Compatible also means the previous release
+ * can still parse every value written afterwards: a widened enum, for example, is not compatible
+ * while that release reads the column with a strict schema.
+ */
+const COMPATIBLE_LEDGER = "schema_migrations_compatible";
+
+function isCompatible(sql: string): boolean {
+  for (const line of sql.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    if (!line.startsWith("--")) return false;
+    if (/^-- pibot:compatible\s*$/.test(line)) return true;
+  }
+  return false;
+}
+
+function isApplied(db: DatabaseSync, version: number): boolean {
+  return (
+    !!db.prepare("SELECT version FROM schema_migrations WHERE version = ?").get(version) ||
+    !!db.prepare(`SELECT version FROM ${COMPATIBLE_LEDGER} WHERE version = ?`).get(version)
+  );
+}
+
 /** Versions to consider, validated; creates the ledger table. Shared by both apply paths. */
 function planMigrations(db: DatabaseSync, dir: string): Migration[] {
   const migrations = readdirSync(dir)
@@ -84,6 +111,10 @@ function planMigrations(db: DatabaseSync, dir: string): Migration[] {
   db.exec(
     "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)",
   );
+  // Compatible versions this build does not know are left alone: they were made to be ignored.
+  db.exec(
+    `CREATE TABLE IF NOT EXISTS ${COMPATIBLE_LEDGER} (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`,
+  );
   return migrations;
 }
 
@@ -93,6 +124,9 @@ function applyMigration(db: DatabaseSync, dir: string, { file, version }: Migrat
   const stepName = /^\uFEFF?-- pibot:step ([a-z0-9-]+)\r?\n/.exec(sql)?.[1];
   const step = stepName === undefined ? undefined : migrationSteps[stepName];
   if (stepName !== undefined && !step) throw new Error("Unknown migration step");
+  const compatible = isCompatible(sql);
+  // A table rebuild changes what older builds read and write; it can never be compatible.
+  if (compatible && rebuild) throw new Error("A table rebuild cannot be a compatible migration");
   // SQLite's DROP of a referenced table leaves deferred violations even when IDs are restored.
   // Disable only this connection, outside BEGIN; the write lock and explicit FK check protect the rebuild.
   if (rebuild && db.isTransaction)
@@ -102,8 +136,7 @@ function applyMigration(db: DatabaseSync, dir: string, { file, version }: Migrat
   try {
     transaction(db, () => {
       // Check under the write lock so simultaneous startup cannot apply a version twice.
-      if (db.prepare("SELECT version FROM schema_migrations WHERE version = ?").get(version))
-        return;
+      if (isApplied(db, version)) return;
       db.exec(sql);
       // Seed only with the initial schema, atomically: upgrades must retain the old missing-key default.
       if (file === "0001_init.sql")
@@ -111,10 +144,9 @@ function applyMigration(db: DatabaseSync, dir: string, { file, version }: Migrat
       step?.(db);
       if (rebuild && db.prepare("PRAGMA foreign_key_check").get())
         throw new Error("Migration would leave invalid foreign keys");
-      db.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(
-        version,
-        new Date().toISOString(),
-      );
+      db.prepare(
+        `INSERT INTO ${compatible ? COMPATIBLE_LEDGER : "schema_migrations"} (version, applied_at) VALUES (?, ?)`,
+      ).run(version, new Date().toISOString());
     });
   } finally {
     if (rebuild) db.exec(foreignKeys ? "PRAGMA foreign_keys = ON" : "PRAGMA foreign_keys = OFF");
