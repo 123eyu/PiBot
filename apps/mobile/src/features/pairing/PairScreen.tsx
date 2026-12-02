@@ -39,19 +39,21 @@ function Finder({ pair }: { pair: ReturnType<typeof usePairing> }) {
     </View>
   );
 }
-function Steps() {
+function Steps({ canScan }: { canScan: boolean }) {
   const colors = useColors(),
     t = useText();
   return (
     <View style={{ gap: 6, width: "100%", maxWidth: 300 }}>
-      {(["pairStep1", "pairStep2", "pairStep3"] as const).map((key, index) => (
-        <View key={key} style={{ flexDirection: "row", gap: 6 }}>
-          <Text style={{ width: 20, fontSize: 13, fontWeight: "600", color: colors.text }}>
-            {index + 1}
-          </Text>
-          <Text style={{ flex: 1, fontSize: 13, color: colors.text2 }}>{t(key)}</Text>
-        </View>
-      ))}
+      {([canScan ? "pairStep1" : "pairCodeStep1", "pairStep2", "pairStep3"] as const).map(
+        (key, index) => (
+          <View key={key} style={{ flexDirection: "row", gap: 6 }}>
+            <Text style={{ width: 20, fontSize: 13, fontWeight: "600", color: colors.text }}>
+              {index + 1}
+            </Text>
+            <Text style={{ flex: 1, fontSize: 13, color: colors.text2 }}>{t(key)}</Text>
+          </View>
+        ),
+      )}
     </View>
   );
 }
@@ -94,7 +96,7 @@ export function PairScreen() {
     router = useRouter(),
     pair = usePairing();
   const permission = pair.permission;
-  const denied = permission && !permission.granted && !permission.canAskAgain;
+  const denied = pair.canScan && permission && !permission.granted && !permission.canAskAgain;
   const title = {
     fontSize: 22,
     lineHeight: 28,
@@ -136,16 +138,16 @@ export function PairScreen() {
             <Text accessibilityRole="header" style={title}>
               {t("pairTitle")}
             </Text>
-            <Text style={body}>{t("pairHint")}</Text>
-            <Finder pair={pair} />
+            <Text style={body}>{t(pair.canScan ? "pairHint" : "pairPasteHint")}</Text>
+            {pair.canScan && <Finder pair={pair} />}
             {denied && <Text style={{ ...body, color: colors.warn }}>{t("cameraDenied")}</Text>}
-            <Steps />
+            <Steps canScan={pair.canScan} />
             <ErrorLine text={pair.action.error && t(pair.action.error)} />
 
             <View style={{ flex: 1 }} />
             <View style={{ width: "100%", gap: 8 }}>
               {pair.action.busy && <Text style={body}>{t("pairing")}</Text>}
-              {!permission?.granted && !denied && (
+              {pair.canScan && !permission?.granted && !denied && (
                 <Button
                   size="lg"
                   variant="prim"
@@ -190,7 +192,7 @@ export function PairScreen() {
               ) : (
                 <Button size="lg" title={t("pasteCode")} onPress={() => pair.setPasting(true)} />
               )}
-              {permission?.granted && (pair.pasting || pair.action.error) && (
+              {pair.canScan && permission?.granted && (pair.pasting || pair.action.error) && (
                 <Button
                   size="lg"
                   title={t("pairScan")}
