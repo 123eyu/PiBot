@@ -496,8 +496,12 @@ export function BringOverDialog({
         if (!alive.current || controller.signal.aborted) return;
         // The hook can return undefined after a local abort or transport failure. Only a result
         // from the owner (or a successful stop receipt) releases this batch's identity.
-        if (!results) {
-          setStopUnconfirmed(true);
+        if (!Array.isArray(results)) {
+          // Refused by the brain: nothing is running, so say why and let the person try again.
+          if (results) {
+            if (batch.current === batchId) batch.current = undefined;
+            setNote({ key: results.refused });
+          } else setStopUnconfirmed(true);
           return;
         }
         if (batch.current === batchId) batch.current = undefined;
@@ -614,8 +618,11 @@ export function BringOverDialog({
         batch.current = batchId;
         const rest = await discovery.bringOver(pending.otherKeys, controller.signal, batchId);
         if (!alive.current || controller.signal.aborted) return;
-        if (!rest) {
-          setStopUnconfirmed(true);
+        if (!Array.isArray(rest)) {
+          if (rest) {
+            if (batch.current === batchId) batch.current = undefined;
+            setNote({ key: rest.refused });
+          } else setStopUnconfirmed(true);
           return;
         }
         if (batch.current === batchId) batch.current = undefined;
@@ -850,6 +857,11 @@ export function BringOverDialog({
                 </Button>
               </div>
             ))}
+          {note && (
+            <p role="alert" className={styles.error}>
+              {t(note.key, note.vars)}
+            </p>
+          )}
           {discovery.error &&
             (isKeychainErrorKey(discovery.error) ? (
               <KeychainErrorCard

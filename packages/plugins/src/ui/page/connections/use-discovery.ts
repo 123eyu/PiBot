@@ -1,14 +1,30 @@
+import type { TranslationKey } from "@pibot/i18n";
 import type {
   BringOverResult,
   DiscoveredItem,
   DiscoveredItemKind,
   DiscoveryResult,
 } from "@pibot/plugins-contract/full";
+import { RpcError, RpcErrorCodes } from "@pibot/plugins-contract/full";
 import { useRpc } from "@pibot/renderer-kit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { connectorError } from "../../shell/remote.ts";
 
 export type DiscoveredRow = DiscoveredItem & { sourceId: string; sourceName: string };
+
+/**
+ * The brain answered the bring-over with an error, so nothing of the batch is still running there
+ * and the dialog can show why instead of waiting for a stop it never asked for.
+ */
+export interface BringOverRefused {
+  refused: TranslationKey;
+}
+
+const UNANSWERED = new Set<number>([
+  RpcErrorCodes.timeout,
+  RpcErrorCodes.closed,
+  RpcErrorCodes.resumeUnavailable,
+]);
 
 /**
  * Reads what other AI tools have. Opening the page asks the brain, which reads nothing until the
@@ -78,7 +94,7 @@ export function useDiscovery(changed: () => void) {
       keys: string[],
       signal?: AbortSignal,
       batchId?: string,
-    ): Promise<BringOverResult[] | undefined> => {
+    ): Promise<BringOverResult[] | BringOverRefused | undefined> => {
       if (!peer || !keys.length) return undefined;
       setBusy(true);
       setError(undefined);
@@ -92,8 +108,12 @@ export function useDiscovery(changed: () => void) {
       } catch (failure) {
         // A stop request rejects here as soon as the frame is sent, which says nothing about the
         // brain having stopped: the dialog waits for its own receipt and closes from there.
-        if (!signal?.aborted) setError(connectorError(failure));
-        return undefined;
+        if (signal?.aborted) return undefined;
+        const text = connectorError(failure);
+        setError(text);
+        return failure instanceof RpcError && !UNANSWERED.has(failure.code)
+          ? { refused: text }
+          : undefined;
       } finally {
         setBusy(false);
         changed();
