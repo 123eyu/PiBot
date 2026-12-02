@@ -377,6 +377,11 @@ const AppMethods = {
     }),
   },
   "app.openDataDir": { params: noParams, result: z.null() },
+  /**
+   * The user pressed retry on a keychain error: the next secret access asks the system again
+   * instead of waiting out the background back-off (which stays for automatic access).
+   */
+  "app.retryKeychain": { params: noParams, result: z.null() },
   "app.storageInfo": {
     params: noParams,
     result: z.strictObject({

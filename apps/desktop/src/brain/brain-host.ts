@@ -389,6 +389,11 @@ export function createBrainHost(
           return false;
         }
       },
+      // Only a user's retry ends the back-off; background access keeps it, so a denied keychain is
+      // not probed again and again (macOS shows a prompt each time).
+      retryAccess: () => {
+        unavailableUntil = 0;
+      },
       encrypt: (plain) =>
         secret("host.secrets.encrypt", () => peer.call("host.secrets.encrypt", { plain })),
       decrypt: (cipher) =>

@@ -90,6 +90,18 @@ export function registerAppRpc(ctx: StartupContext) {
     });
     return null;
   });
+  ctx.handle("app.retryKeychain", async () => {
+    ctx.opts.host.secrets.retryAccess?.();
+    const botId = ctx.bots.getMain()?.id;
+    if (botId)
+      ctx.audit.append({
+        botId,
+        kind: "secret.changed",
+        summary: "Keychain access retried / 已重试钥匙串访问",
+        detail: { actor: "user", reasonCode: "keychain_retry" },
+      });
+    return null;
+  });
   ctx.handle("app.openLink", async ({ url }) => {
     if (!ctx.opts.host.openExternal)
       throw new RpcError(RpcErrorCodes.unsupported, "browser_unavailable");

@@ -8,6 +8,11 @@ export interface SecretCipher {
   isAvailable(): Promise<boolean>;
   encrypt(plain: string): Promise<Uint8Array>;
   decrypt(cipher: Uint8Array): Promise<string>;
+  /**
+   * Ends the back-off after a denied or failed access, because the user asked to retry. Hosts
+   * without a back-off leave it out.
+   */
+  retryAccess?(): void;
 }
 
 export { type SecretStorageReason, secretStorageReason } from "./availability/storage-errors.ts";
