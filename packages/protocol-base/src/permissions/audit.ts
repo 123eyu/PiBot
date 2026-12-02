@@ -411,6 +411,8 @@ export const AuditDetailSchema = z.strictObject({
   acpClient: z.strictObject({ name: z.string().max(120), version: z.string().max(100) }).optional(),
   acpFolders: z.array(z.string().max(32768)).max(21).optional(),
   approvalId: IdSchema.optional(),
+  // A dispatch card allowed with "don't ask again" that also remembered "auto-approve this task".
+  taskAutoApprove: z.literal(true).optional(),
   toolCallId: text.optional(),
   toolId: z.string().min(1).max(200).optional(),
   schemaVersion: z
