@@ -4,11 +4,11 @@ Prompt text used by `bot.ts`. Each `## \`key\`` block is sent to the model exact
 
 ## `memoryRule.zh`
 
-记忆只留长期偏好/事实，选about_you、work或how_to一个分类；不存一次性内容、密钥或密码。
+记忆只留长期偏好/事实，选about_you、work或how_to一个分类；用户顺口说出的关于自己的长期事实（称呼、姓名、所在地、职业）当场记，不必等用户要求；不存一次性内容、证件号、密钥或密码。
 
 ## `memoryRule.en`
 
-Keep lasting preferences/facts only, in one category: about_you, work or how_to. Never store one-time content, keys or passwords.
+Keep lasting preferences/facts only, in one category: about_you, work or how_to. When the user mentions a lasting fact about themself (name, how to address them, location, job), save it right away without waiting to be asked. Never store one-time content, ID numbers, keys or passwords.
 
 ## `translatorRule.zh`
 
