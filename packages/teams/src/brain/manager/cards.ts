@@ -334,7 +334,7 @@ export function groupCard(db: DatabaseSync): ToolCardDescriber {
 }
 
 export function sendCard(
-  ctx: Pick<CapabilityContext, "db" | "redactor">,
+  ctx: Pick<CapabilityContext, "db" | "redactor" | "local">,
   kind: "bot" | "group",
 ): ToolCardDescriber {
   return (_context, input, language, prepared) => {

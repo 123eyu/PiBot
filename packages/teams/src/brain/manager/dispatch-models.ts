@@ -164,7 +164,7 @@ export function dispatchCost(model: DispatchModel, task: string) {
 }
 
 export function dispatchModelFacts(
-  ctx: Pick<CapabilityContext, "redactor">,
+  ctx: Pick<CapabilityContext, "redactor" | "local">,
   prepared: PreparedDispatchModels | undefined,
   language: "zh" | "en",
   task: string,
@@ -193,7 +193,11 @@ export function dispatchModelFacts(
     return [
       row(
         prefix + label("模型", "Model"),
-        clean(`${model.provider}/${model.id} · ${catalogModel?.name ?? model.id}`),
+        // Acceptance 2026-12-02: a custom provider showed as its UUID ("<uuid>/model · model");
+        // people know the model by its name and the service by the name they gave it.
+        clean(
+          `${catalogModel?.name ?? model.id} · ${ctx.local.models?.providerName(model.provider) ?? model.provider}`,
+        ),
       ),
       row(prefix + label("思考等级", "Thinking"), t(`models.thinking.${selected}`)),
       ...(reason ? [row(prefix + label("难度与模型", "Difficulty and model"), clean(reason))] : []),
