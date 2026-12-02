@@ -265,6 +265,8 @@ export const ApprovalMethods = {
       allowTaskWeb: z.boolean().optional(),
       /** ACP "allow for this session": this command shape, in this ACP session only. */
       allowSession: z.boolean().optional(),
+      /** "Allow this kind for the rest of this round": the card's category, this run only. */
+      allowRun: z.literal(true).optional(),
       conversationId: IdSchema.optional(),
       connectorConsent: z.enum(["once", "bot", "all"]).optional(),
       modelOptionId: ApprovalModelOptionSchema.shape.id.optional(),

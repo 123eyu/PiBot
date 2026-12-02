@@ -79,6 +79,7 @@ export const policyExplanationZh = {
   "policy.reason.permission_never": "此类操作设为不允许",
   "policy.reason.permission_ask": "此类操作需要逐次确认",
   "policy.reason.yolo_not_covered": "自动批准不管这一类，仍要你确认",
+  "policy.reason.run_allowable": "这一类可以在这一轮里一次放行",
   "policy.reason.permission_always": "此类操作设为总是允许",
   "policy.reason.group_output_write":
     "写入本群自己的输出目录（群计划步骤自己的输出目录也在这里），不需要逐次确认",
@@ -404,6 +405,7 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.permission_never": "This operation is set to Never",
   "policy.reason.permission_ask": "This operation requires approval",
   "policy.reason.yolo_not_covered": "Auto-approve does not cover this kind; it still needs you",
+  "policy.reason.run_allowable": "This kind can be allowed for the rest of this round",
   "policy.reason.permission_always": "This operation is set to Always allow",
   "policy.reason.group_output_write":
     "Writes into this group's own output folder (which also holds each plan step's own output folder) do not need a per-file approval",

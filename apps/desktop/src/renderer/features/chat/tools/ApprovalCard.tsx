@@ -233,6 +233,7 @@ function StandardApprovalCard({
     always = false,
     allowConversation = false,
     rememberSecrets = false,
+    allowRound = false,
   ) => {
     if (
       !peer ||
@@ -252,6 +253,16 @@ function StandardApprovalCard({
           remember: false,
           rememberDirectRun: true,
           conversationId: approval.conversationId ?? conversationId,
+        });
+      } else if (allowRound && decision === "allow") {
+        await peer.call("approvals.resolve", {
+          id: approval.id,
+          decision,
+          remember: false,
+          allowRun: true,
+          ...((approval.conversationId ?? conversationId)
+            ? { conversationId: approval.conversationId ?? conversationId }
+            : {}),
         });
       } else if (modelOption && decision === "allow") {
         await peer.call("approvals.resolve", {
@@ -815,6 +826,16 @@ function StandardApprovalCard({
                   ? "approval.allowTokenAlways"
                   : "approval.allowTokensAlways",
               )}
+            </Button>
+          )}
+          {!paused && approval.explanation?.some((step) => step.code === "run_allowable") && (
+            <Button
+              variant="secondary"
+              title={t("approval.allowRoundHint")}
+              disabled={!peer || busy || expired}
+              onClick={() => void resolve("allow", false, false, false, true)}
+            >
+              {t("approval.allowRound")}
             </Button>
           )}
           {!paused && (approval.conversationWebDomain || approval.taskWebRead) && (

@@ -41,6 +41,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   pi_manager_main_only: "policy.reason.pi_manager_main_only",
   pi_repair_confirm: "policy.reason.pi_repair_confirm",
   yolo_not_covered: "policy.reason.yolo_not_covered",
+  run_allowable: "policy.reason.run_allowable",
   acp_create_confirm: "policy.reason.acp_create_confirm",
   settings_security_confirm: "policy.reason.settings_security_confirm",
   settings_security_unattended: "policy.reason.settings_security_unattended",

@@ -200,6 +200,9 @@ export const permissionsZh = {
   "approval.dangerReview": "危险操作，请仔细检查。",
   "approval.deny": "拒绝",
   "approval.allowOnce": "本次允许",
+  "approval.allowRound": "这一轮都允许",
+  "approval.allowRoundHint":
+    "这一轮里同一类操作不再问你；危险、花钱、以你名义发送的仍会问。这一轮结束就恢复，不会记住。",
   "approval.allowAlways": "一直允许",
   "approval.alwaysHint": "「一直允许」：{scope}；可在这个 Bot 资料面板的「权限」里撤销",
   "approval.sandboxRememberHint":
@@ -837,6 +840,9 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.dangerReview": "Dangerous operation. Review carefully.",
   "approval.deny": "Deny",
   "approval.allowOnce": "Allow this time",
+  "approval.allowRound": "Allow for this round",
+  "approval.allowRoundHint":
+    "Don't ask again about this kind of action until this round ends. Risky, paid and sent-as-you steps still ask. Nothing is remembered.",
   "approval.allowAlways": "Always allow",
   "approval.alwaysHint":
     "“Always allow”: {scope}. You can revoke it on this Bot’s Permissions tab.",

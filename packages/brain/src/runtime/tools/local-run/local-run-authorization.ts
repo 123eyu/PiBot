@@ -32,7 +32,7 @@ import { allowFolderForRun, auditAutoAllow, isAutoAllowed } from "../../../core/
 import { GroupToolError } from "../../../core/collaboration-tool-error.ts";
 import type { PreparedTool } from "../../../core/local-types.ts";
 import { mainAcpCreationRun } from "../../../core/main-direct.ts";
-import { allowedByYolo, runYolo } from "../../../core/yolo.ts";
+import { allowedByYolo, applyRunYolo, runYolo } from "../../../core/yolo.ts";
 import {
   acceptSearch,
   confirmSearch,
@@ -426,7 +426,7 @@ export async function authorizeStep(
       "browser_login_choose",
       loginChoiceText(prepared.login?.accounts.map((account) => account.label) ?? []),
     );
-  prepared.result = applyYolo(prepared.result, runYolo(this.local, this.context));
+  prepared.result = applyRunYolo(this.local, this.context, prepared.result);
   // A capability tool served by a connection asks about the connection first. Secrets the
   // connection's own configuration references ride on that answer (`secret_connector_config`).
   if (
@@ -649,7 +649,7 @@ export async function authorizeStep(
         }
         if (!currentIsolation.available)
           applyExplicitUnisolatedTarget.call(this, current, currentIsolation.reason);
-        current.result = applyYolo(current.result, runYolo(this.local, this.context));
+        current.result = applyRunYolo(this.local, this.context, current.result);
         if (
           fingerprint(current) !== approvedFingerprint ||
           currentIsolation.available !== isolation.available ||
@@ -767,7 +767,7 @@ export async function authorizeStep(
       prepared = await this.prepare(original.call, signal, recipient);
       if (!isolation.available)
         applyExplicitUnisolatedTarget.call(this, prepared, isolation.reason);
-      prepared.result = applyYolo(prepared.result, runYolo(this.local, this.context));
+      prepared.result = applyRunYolo(this.local, this.context, prepared.result);
       if (
         prepared.result.decision === "deny" ||
         (windowsYoloCard && !allowedByYolo(prepared.result)) ||
@@ -804,7 +804,7 @@ export async function authorizeStep(
   // binding the value used by the final side-effect dispatch; otherwise the same safe transform
   // would look like a permission change at execution time.
   if (!isolation.available) applyExplicitUnisolatedTarget.call(this, prepared, isolation.reason);
-  prepared.result = applyYolo(prepared.result, runYolo(this.local, this.context));
+  prepared.result = applyRunYolo(this.local, this.context, prepared.result);
   signal.throwIfAborted();
   if (this.context.routineRunId)
     this.local.unattendedAuthorization.allowed(this.context, prepared, isolation.available);

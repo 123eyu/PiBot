@@ -2,6 +2,7 @@ import type { LocalToolCall } from "@pibot/agent";
 import { rememberableSystemService } from "@pibot/execution";
 import {
   ACP_CREATE_CONFIRM,
+  applyYolo,
   createGrantScope,
   explainPolicyResult,
   OUTSIDE_SANDBOX_REASON,
@@ -84,6 +85,7 @@ interface Waiting {
     allowSession?: boolean,
     modelOption?: ApprovalModelOption,
     rememberDirectRun?: boolean,
+    allowRun?: boolean,
   ): void;
 }
 /** The connection tool a card asks about, taken from the resolved call rather than model text. */
@@ -96,6 +98,9 @@ export interface ConnectorCardDisplay {
 }
 /** Who answered a card: the user, or YOLO turned on in its conversation. */
 export type ResolvedBy = "user" | "yolo" | "task" | "acp";
+/** Explanation step of a card that offers "allow this kind for the rest of this round". */
+export const RUN_ALLOWABLE = "run_allowable";
+
 export class ApprovalService {
   /** Tells clients a Bot's permission levels changed (set by the kernel after startup). */
   levelChanged?: (botId: string) => void;
@@ -158,7 +163,33 @@ export class ApprovalService {
     const key = this.webScope(context);
     return (key && this.editorSessions.get(key)) || new Set();
   }
+  /**
+   * "Allow this kind for the rest of this round" (owner 2026-12-02): categories per run, in memory
+   * only, so they end with the run (a run id is never reused). Answered like YOLO for that one
+   * category, with YOLO's exceptions (danger, sending, paying, mandatory confirmations).
+   */
+  private readonly runCategories = new Map<string, Set<string>>();
+  runAllows(context: ToolRunContext, category: string | undefined): boolean {
+    return !!category && !!this.runCategories.get(context.runId)?.has(category);
+  }
+  /** Whether a card may offer "allow this round": an ordinary chat run, a category YOLO answers. */
+  private runAllowable(context: ToolRunContext, result: PolicyResult, plain: boolean): boolean {
+    return (
+      plain &&
+      !context.routineRunId &&
+      !context.routineSource &&
+      !context.executionTaskId &&
+      result.decision === "ask" &&
+      result.risk === "normal" &&
+      !!result.category &&
+      // An external agent's unmapped request has no policy to judge later calls by.
+      result.reason !== "external_agent_request" &&
+      !result.secretUses?.length &&
+      applyYolo(result, true).decision === "allow"
+    );
+  }
   clearWebDomains() {
+    this.runCategories.clear();
     this.conversationSites.clear();
     this.taskWebScopes.clear();
     this.editorSessions.clear();
@@ -572,7 +603,17 @@ export class ApprovalService {
       facts,
       ...(result.videoModel ? { videoModel: result.videoModel } : {}),
       ...(card?.modelOptions ? { modelOptions: card.modelOptions } : {}),
-      explanation: result.explanation,
+      explanation: this.runAllowable(
+        context,
+        result,
+        !card?.computer &&
+          !card?.login &&
+          !card?.connectorNetworkSite &&
+          !connector &&
+          !card?.modelOptions?.length,
+      )
+        ? [...(result.explanation ?? []), { axis: "grant", code: RUN_ALLOWABLE, effect: "info" }]
+        : result.explanation,
       ...(result.canRemember && result.grantScope ? { grantScope: result.grantScope } : {}),
       ...(result.canRemember &&
       result.grantScope?.kind === "paid_image" &&
@@ -734,6 +775,7 @@ export class ApprovalService {
         allowSession = false,
         modelOption?: ApprovalModelOption,
         rememberDirectRun = false,
+        allowRun = false,
       ) => {
         if (finished) return;
         const checked = current?.explanation ?? result.explanation;
@@ -917,6 +959,7 @@ export class ApprovalService {
               ...(rememberDirectRun ? { reasonCode: "sandbox_outside_remember_requested" } : {}),
               ...(allowConversation ? { reasonCode: "conversation_web_read" } : {}),
               ...(allowSession ? { reasonCode: "editor_session_command" } : {}),
+              ...(allowRun ? { reasonCode: RUN_ALLOWABLE } : {}),
               ...(allowTaskWeb || by === "task"
                 ? { reasonCode: "task_web_read", target: taskWebScope, groupId: context.groupId }
                 : {}),
@@ -1057,8 +1100,25 @@ export class ApprovalService {
     allowSession = false,
     modelOptionId?: string,
     rememberDirectRun = false,
+    allowRun = false,
   ): Promise<{ ok: true; superseded?: true }> {
     const waiter = this.waiting.get(id);
+    if (
+      allowRun &&
+      (!waiter?.approval.explanation?.some((step) => step.code === RUN_ALLOWABLE) ||
+        by !== "user" ||
+        decision !== "allow" ||
+        remember ||
+        rememberDirectRun ||
+        preauthorize ||
+        rememberSecrets.length ||
+        connectorConsent ||
+        allowConversation ||
+        allowTaskWeb ||
+        allowSession ||
+        modelOptionId)
+    )
+      throw new RpcError(-32602, "Invalid round consent");
     if (by !== "user" && (waiter?.approval ?? this.repo.get(id))?.pibotConfirmation) {
       if (by === "yolo") return { ok: true as const };
       throw new RpcError(-32602, "acp_create_requires_pibot_confirmation");
@@ -1106,6 +1166,7 @@ export class ApprovalService {
         allowConversation ||
         allowTaskWeb ||
         allowSession ||
+        allowRun ||
         (by !== "user" && by !== "acp")
       )
         throw new RpcError(-32602, "Paused approval requires a one-time user decision");
@@ -1266,6 +1327,12 @@ export class ApprovalService {
       (result.risk !== "normal" || result.editorSessionShape !== waiter.editorSessionShape)
     )
       throw new RpcError(-32602, "Session command consent changed");
+    if (
+      allowRun &&
+      (result.category !== waiter.approval.category ||
+        !this.runAllowable(waiter.context, result, true))
+    )
+      throw new RpcError(-32602, "Round consent changed");
     if (by === "task" && (result.decision !== "allow" || result.reason !== "task_web_read"))
       return { ok: true as const };
     // Automatic release is not a user answer. Leave mandatory confirmation pending,
@@ -1325,8 +1392,18 @@ export class ApprovalService {
         allowSession,
         modelOption,
         rememberDirectRun,
+        allowRun,
       );
       selection?.commit();
+      if (allowRun && result.category) {
+        const runId = waiter.context.runId;
+        const oldest = this.runCategories.keys().next().value;
+        if (!this.runCategories.has(runId) && this.runCategories.size >= 512 && oldest)
+          this.runCategories.delete(oldest);
+        const categories = this.runCategories.get(runId) ?? new Set<string>();
+        categories.add(result.category);
+        this.runCategories.set(runId, categories);
+      }
       const sessionKey = allowSession ? this.webScope(waiter.context) : undefined;
       if (sessionKey && waiter.editorSessionShape) {
         // Bounded like the website consent above; eviction narrows authority and asks again.

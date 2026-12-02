@@ -1,6 +1,11 @@
 // Own conversation YOLO, Windows consent, and the release of waiting approvals.
 import type { LocalToolCall } from "@pibot/agent";
-import { type PolicyResult, SETTINGS_SECURITY_CONFIRM, YOLO_REASON } from "@pibot/policy";
+import {
+  applyYolo,
+  type PolicyResult,
+  SETTINGS_SECURITY_CONFIRM,
+  YOLO_REASON,
+} from "@pibot/policy";
 import {
   type ConversationYolo,
   type ConversationYoloState,
@@ -33,6 +38,23 @@ export function runYolo(local: LocalService, context: ToolRunContext): boolean {
   return new ConversationYoloRepo(local.deps.db).active(context.conversationId, context.groupId);
 }
 
+/**
+ * YOLO for one decision: the conversation's switch, or the user's "allow this kind for the rest
+ * of this round" for the decision's category, with YOLO's exceptions. A round consent that does
+ * not cover the decision leaves it untouched, so its card never claims auto-approve is on.
+ */
+export function applyRunYolo(
+  local: LocalService,
+  context: ToolRunContext,
+  result: PolicyResult,
+): PolicyResult {
+  if (runYolo(local, context)) return applyYolo(result, true);
+  if (result.decision !== "ask" || !local.approvals.runAllows(context, result.category))
+    return applyYolo(result, false);
+  const applied = applyYolo(result, true);
+  return applied.decision === "allow" ? applied : result;
+}
+
 export function allowedByYolo(result: PolicyResult): boolean {
   return result.decision === "allow" && result.reason === YOLO_REASON;
 }
@@ -48,11 +70,15 @@ export function auditYolo(
   result: PolicyResult,
 ) {
   const { redactor } = local.deps;
+  // Not the conversation's switch: the user allowed this kind for the rest of the round.
+  const round = !runYolo(local, context);
   local.approvals.audit.append({
     botId: context.botId,
     runId: context.runId,
     kind: "approval.resolved",
-    summary: "Allowed by YOLO / YOLO 自动允许",
+    summary: round
+      ? "Allowed for this round / 本轮已允许同类操作"
+      : "Allowed by YOLO / YOLO 自动允许",
     detail: {
       ...auditToolFields(call, redactor, result, local.deps.capabilityTools),
       botName: auditText(new BotsRepo(local.deps.db).get(context.botId)?.name ?? "Bot", redactor),
@@ -61,7 +87,7 @@ export function auditYolo(
       decision: "allow",
       remember: false,
       actor: "automatic",
-      reasonCode: YOLO_REASON,
+      reasonCode: round ? "run_allowable" : YOLO_REASON,
       risk: result.risk,
       ...(context.groupId ? { groupId: context.groupId } : {}),
     },

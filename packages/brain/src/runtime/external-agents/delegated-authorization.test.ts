@@ -15,7 +15,7 @@ it("carries Windows isolation risk to the approval in the delegating topic", asy
   const approval = vi.fn().mockResolvedValue("denied");
   const local = {
     deps: { platform: "win32" },
-    approvals: { request: approval },
+    approvals: { request: approval, runAllows: () => false },
   } as unknown as Parameters<typeof authorizeDelegatedAction>[0];
   prepare.mockResolvedValue({
     result: {
@@ -45,7 +45,7 @@ it("requires explicit confirmation and disclosure for a Windows command without 
   const approval = vi.fn().mockResolvedValue("denied");
   const local = {
     deps: { platform: "win32" },
-    approvals: { request: approval },
+    approvals: { request: approval, runAllows: () => false },
   } as unknown as Parameters<typeof askForUnmappedAction>[0];
   await askForUnmappedAction(
     local,
