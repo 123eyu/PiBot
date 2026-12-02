@@ -43,6 +43,8 @@ export const piManagerZh = {
   "tool.send_to_group": "给群组派活",
   "approval.piRemember.bot_management": "以后不再问（把 Pi 的「管理 Bot 和群组」改成总是允许）",
   "approval.piRemember.work_dispatch": "以后不再问（把 Pi 的「给 Bot 和群组派活」改成总是允许）",
+  "approval.taskAutoApprove":
+    "这次任务自动批准（接手的 Bot 在这个任务里的操作不再逐个问你；提权、改 Pi Bot 自身数据等仍会拦下，可在任务话题标题栏随时关掉）",
   "approval.allow": "允许",
   "chat.fromPi": "来自 {name} · 你让 {name} 派的",
   "dispatch.title.working": "{target} 正在做 {pi} 派的任务",
@@ -125,6 +127,8 @@ export const piManagerEn = {
   "approval.piRemember.bot_management":
     "Don't ask again (set Pi's 'Manage Bots and groups' to always)",
   "approval.piRemember.work_dispatch": "Don't ask again (set Pi's 'Assign work' to always)",
+  "approval.taskAutoApprove":
+    "Auto-approve this task (the Bot that takes it won't ask you step by step in this task; raising privileges and changing Pi Bot's own data are still blocked; turn it off any time in the task topic's header)",
   "approval.allow": "Allow",
   "chat.fromPi": "From {name} · {name} sent it on your request",
   "dispatch.title.working": "{target} is working on the task from {pi}",

@@ -40,6 +40,8 @@ export function useApprovalsState() {
     [hasMore, setHasMore] = useState(false),
     [total, setTotal] = useState<number>();
   const [remember, setRemember] = useState<Record<string, boolean>>({});
+  // Dispatch cards' "auto-approve this task" starts ticked (owner 2026-12-02); this holds the unticks.
+  const [autoTaskOff, setAutoTaskOff] = useState<Record<string, boolean>>({});
   const [unsent, setUnsent] = useState<{
     approval: Approval;
     decision: "allow" | "deny";
@@ -197,6 +199,12 @@ export function useApprovalsState() {
               canRemember(approval) &&
               rememberChoice,
             ...(rememberDirectRun ? { rememberDirectRun: true } : {}),
+            ...(decision === "allow" &&
+            approval.taskAutoApprove &&
+            !expired &&
+            !autoTaskOff[approval.id]
+              ? { autoApproveTask: true as const }
+              : {}),
             ...(allowConversation
               ? approval.taskWebRead
                 ? { allowTaskWeb: true }
@@ -232,6 +240,8 @@ export function useApprovalsState() {
     action,
     remember,
     setRemember,
+    autoTaskOff,
+    setAutoTaskOff,
     /** The answer the link lost, shown on its card with a retry. */
     unsent,
     retryUnsent: () =>

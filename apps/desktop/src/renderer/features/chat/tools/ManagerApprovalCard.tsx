@@ -6,7 +6,7 @@ import {
   yoloNotCoveredText,
 } from "@pibot/client-core";
 import { type Approval, isPiManagerCategory } from "@pibot/protocol";
-import { approvalStyles as styles, useSettings } from "@pibot/renderer-kit";
+import { approvalStyles as styles, useRpc, useSettings } from "@pibot/renderer-kit";
 import { Button, Icon } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import lively from "./lively.module.css";
@@ -38,7 +38,10 @@ export function ManagerApprovalCard({
   const { t, language } = useSettings();
   const text = approvalText(approval, language);
   const lead = "lead" in text ? text.lead : undefined;
+  const { peer } = useRpc();
   const [always, setAlways] = useState(false);
+  // Owner 2026-12-02: ticked by default; unticking keeps the task's own topic asking as before.
+  const [autoTask, setAutoTask] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [now, setNow] = useState(Date.now);
@@ -64,7 +67,16 @@ export function ManagerApprovalCard({
     setBusy(true);
     setError(false);
     try {
-      await decide(approval.id, decision, decision === "allow" && canRemember && always);
+      if (decision === "allow" && approval.taskAutoApprove && autoTask && peer) {
+        const remember = canRemember && always && approval.risk !== "danger";
+        await peer.call("approvals.resolve", {
+          id: approval.id,
+          decision,
+          remember,
+          autoApproveTask: true,
+          ...(approval.conversationId ? { conversationId: approval.conversationId } : {}),
+        });
+      } else await decide(approval.id, decision, decision === "allow" && canRemember && always);
       await refresh();
     } catch {
       if (active.current) setError(true);
@@ -124,6 +136,17 @@ export function ManagerApprovalCard({
               onChange={(event) => setAlways(event.currentTarget.checked)}
             />
             {t(`approval.piRemember.${rememberCategory}`)}
+          </label>
+        )}
+        {approval.taskAutoApprove && remaining > 0 && (
+          <label className={`${styles.check} ${own.check}`}>
+            <input
+              type="checkbox"
+              checked={autoTask}
+              disabled={busy}
+              onChange={(event) => setAutoTask(event.currentTarget.checked)}
+            />
+            {t("approval.taskAutoApprove")}
           </label>
         )}
         {error && (

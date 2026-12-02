@@ -393,6 +393,8 @@ export function sendCard(
             ? { invalid: { code: "pi_dispatch_model_unavailable", text: redactor.redact(problem) } }
             : {}),
       title: label(`${pi} 想给 ${name} 派一个任务`, `${pi} wants to send ${name} a task`),
+      // The person may let the task's own topic run under YOLO (owner 2026-12-02).
+      taskAutoApprove: true as const,
       lead:
         kind === "bot"
           ? label(

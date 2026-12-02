@@ -433,6 +433,25 @@ export async function dispatchWork(
     return refusal(say(language, "对方没有开出新话题", "No topic was opened"));
   }
   repo.started(id, conversationId, sent.runId, folderName);
+  // The person ticked "auto-approve this task" on this dispatch card: YOLO for that topic only,
+  // switched on (and audited) like the topic header does. A card the receiver already shows is
+  // released by the switch itself.
+  if (
+    authorization?.approvalId &&
+    ctx.local.approvals.takeTaskAutoApprove(authorization.approvalId)
+  ) {
+    try {
+      await ctx.local.yolo.set(conversationId, true);
+    } catch (error) {
+      ctx.logger.warn(
+        JSON.stringify({
+          module: "pi_manager",
+          event: "task_auto_approve_failed",
+          reason: error instanceof Error ? error.message.slice(0, 80) : typeof error,
+        }),
+      );
+    }
+  }
   ctx.peer.emit("teams.dispatch.changed", { messageId: context.messageId });
   follower.start();
   // The work has left: a failed audit write is logged, never reported as a failed hand-off.

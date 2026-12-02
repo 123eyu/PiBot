@@ -169,6 +169,8 @@ export class ApprovalService {
    * category, with YOLO's exceptions (danger, sending, paying, mandatory confirmations).
    */
   private readonly runCategories = new Map<string, Set<string>>();
+  /** Dispatch cards the person allowed with "auto-approve this task"; taken once by the dispatch. */
+  private readonly taskAutoApproved = new Set<string>();
   runAllows(context: ToolRunContext, category: string | undefined): boolean {
     return !!category && !!this.runCategories.get(context.runId)?.has(category);
   }
@@ -340,7 +342,12 @@ export class ApprovalService {
       facts?: ApprovalFact[];
       title?(language: "zh" | "en"): string;
       /** A capability's own card text (labelled rows, one lead sentence) in each language. */
-      text?(language: "zh" | "en"): { title: string; lead?: string; facts: ApprovalFact[] };
+      text?(language: "zh" | "en"): {
+        title: string;
+        lead?: string;
+        facts: ApprovalFact[];
+        taskAutoApprove?: true;
+      };
       modelOptions?: ApprovalModelOption[];
       evaluateModel?: Waiting["evaluateModel"];
       pauseBinding?: string;
@@ -600,6 +607,10 @@ export class ApprovalService {
       ...(taskWebScope ? { taskWebRead: true as const } : {}),
       ...(editorSessionShape ? { editorSession: true as const } : {}),
       ...(result.reason === ACP_CREATE_CONFIRM ? { pibotConfirmation: true as const } : {}),
+      // Routines run unattended in their own topic, which never takes YOLO.
+      ...(card?.text?.("en").taskAutoApprove && !context.routineRunId
+        ? { taskAutoApprove: true as const }
+        : {}),
       ...(card?.computer ? { computer: card.computer } : {}),
       ...(card?.login ? { login: card.login } : {}),
       ...(card?.connectorNetworkSite ? { connectorNetworkSite: card.connectorNetworkSite } : {}),
@@ -1101,6 +1112,10 @@ export class ApprovalService {
       .filter((waiter) => match(waiter.context))
       .map((waiter) => waiter.approval);
   }
+  /** Whether the person allowed this dispatch card with "auto-approve this task" (once). */
+  takeTaskAutoApprove(approvalId: string) {
+    return this.taskAutoApproved.delete(approvalId);
+  }
   async resolve(
     id: string,
     decision: "allow" | "deny",
@@ -1115,8 +1130,21 @@ export class ApprovalService {
     modelOptionId?: string,
     rememberDirectRun = false,
     allowRun = false,
+    autoApproveTask = false,
   ): Promise<{ ok: true; superseded?: true }> {
     const waiter = this.waiting.get(id);
+    if (autoApproveTask) {
+      if (
+        !(waiter?.approval ?? this.repo.get(id))?.taskAutoApprove ||
+        by !== "user" ||
+        decision !== "allow"
+      )
+        throw new RpcError(-32602, "Invalid task auto-approval");
+      // Recorded before the answer so a parked card's resumed run finds it as well.
+      const oldest = this.taskAutoApproved.values().next().value;
+      if (this.taskAutoApproved.size >= 512 && oldest) this.taskAutoApproved.delete(oldest);
+      this.taskAutoApproved.add(id);
+    }
     if (
       allowRun &&
       (!waiter?.approval.explanation?.some((step) => step.code === RUN_ALLOWABLE) ||

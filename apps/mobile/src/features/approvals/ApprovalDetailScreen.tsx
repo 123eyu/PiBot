@@ -275,6 +275,38 @@ function Detail({ approval }: { approval: Approval }) {
                     )}
                     <Facts approval={approval} />
                     <Why approval={approval} />
+                    {approval.taskAutoApprove && !deadline.expired && !desktop && (
+                      <Pressable
+                        accessibilityRole="checkbox"
+                        accessibilityState={{
+                          checked: !approvals.autoTaskOff[approval.id],
+                          disabled,
+                        }}
+                        disabled={disabled}
+                        onPress={() =>
+                          approvals.setAutoTaskOff((rows) => ({
+                            ...rows,
+                            [approval.id]: !rows[approval.id],
+                          }))
+                        }
+                        style={({ pressed }) => ({
+                          flexDirection: "row",
+                          alignItems: "flex-start",
+                          gap: 10,
+                          paddingVertical: 12,
+                          paddingHorizontal: 16,
+                          borderTopWidth: 1,
+                          borderTopColor: colors.b1,
+                          backgroundColor: pressed ? colors.hover : "transparent",
+                          opacity: disabled ? 0.5 : 1,
+                        })}
+                      >
+                        <CheckMark on={!approvals.autoTaskOff[approval.id]} />
+                        <Text style={{ flex: 1, fontSize: 14, lineHeight: 21, color: colors.text }}>
+                          {shared("approval.taskAutoApprove")}
+                        </Text>
+                      </Pressable>
+                    )}
                     {canRemember(approval) && !deadline.paused && !desktop ? (
                       <Pressable
                         accessibilityRole="checkbox"

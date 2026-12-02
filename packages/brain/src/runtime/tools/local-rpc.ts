@@ -207,6 +207,7 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         allowTaskWeb,
         allowSession,
         allowRun,
+        autoApproveTask,
         conversationId,
       },
       { source, phone },
@@ -239,6 +240,7 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         modelOptionId,
         rememberDirectRun,
         allowRun === true,
+        autoApproveTask === true,
       );
     },
   );

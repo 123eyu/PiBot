@@ -146,6 +146,11 @@ export const ApprovalSchema = z
       .union([z.strictObject({ folder: text.max(4096), program: text.max(256) }), z.literal(false)])
       .optional(),
     canAddWritableFolder: z.boolean().optional(),
+    /**
+     * A dispatch card that can also switch YOLO on for the topic the task opens: the person
+     * chooses on the card ("auto-approve this task"), answered with `autoApproveTask`.
+     */
+    taskAutoApprove: z.literal(true).optional(),
     expiresAt: time,
     isolation: IsolationSchema,
     status: ApprovalStatusSchema,
@@ -267,6 +272,8 @@ export const ApprovalMethods = {
       allowSession: z.boolean().optional(),
       /** "Allow this kind for the rest of this round": the card's category, this run only. */
       allowRun: z.literal(true).optional(),
+      /** Dispatch card: turn YOLO on in the topic the dispatched task opens. */
+      autoApproveTask: z.literal(true).optional(),
       conversationId: IdSchema.optional(),
       connectorConsent: z.enum(["once", "bot", "all"]).optional(),
       modelOptionId: ApprovalModelOptionSchema.shape.id.optional(),
