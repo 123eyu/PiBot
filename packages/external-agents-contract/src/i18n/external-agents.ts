@@ -230,6 +230,11 @@ export const externalAgentsZh = {
   "errors.agent_failed":
     "外部 Agent 意外停止了。可以再发一次；如果反复出现，请检查它在终端里能否正常运行。",
   "errors.agent_steer_unsupported": "外部 Agent 不支持中途补充，请等这一轮结束后再发。",
+  "errors.adapter_network":
+    "连接组件没下载下来（连不上 npm）。检查网络，或在设置的「网络代理」里设好代理后再试一次。",
+  "errors.adapter_checksum": "下载的连接组件校验没通过，已丢弃。请再试一次。",
+  "errors.adapter_archive": "下载的连接组件解不开，已丢弃。请再试一次。",
+  "errors.adapter_unsupported": "这台电脑的系统或芯片暂时不支持这个 Agent 的连接组件。",
   "externalAgents.startupNotice": "{agent} 启动提示：{text}",
 } as const;
 
@@ -478,5 +483,13 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
     "The external agent stopped unexpectedly. You can send again; if it keeps happening, check that it runs in a terminal.",
   "errors.agent_steer_unsupported":
     "External agents cannot take additions mid-turn; send again when this turn ends.",
+  "errors.adapter_network":
+    "The connector didn't download (npm couldn't be reached). Check your network, or set a proxy under Network proxy in Settings, then try again.",
+  "errors.adapter_checksum":
+    "The downloaded connector failed its check and was discarded. Please try again.",
+  "errors.adapter_archive":
+    "The downloaded connector couldn't be unpacked and was discarded. Please try again.",
+  "errors.adapter_unsupported":
+    "This agent's connector doesn't support this computer's system or chip yet.",
   "externalAgents.startupNotice": "{agent} startup notice: {text}",
 };
