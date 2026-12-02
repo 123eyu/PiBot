@@ -1,4 +1,5 @@
 import type { McpServer, SessionNotification } from "@agentclientprotocol/sdk";
+import type { ThinkingLevel } from "@pibot/protocol-base/thinking";
 
 export interface AcpBot {
   id: string;
@@ -10,7 +11,7 @@ export interface AcpBot {
   thinkingLevel?: AcpThinkingLevel;
 }
 
-export type AcpThinkingLevel = "off" | "low" | "medium" | "high";
+export type AcpThinkingLevel = ThinkingLevel;
 export interface AcpModel {
   provider: string;
   id: string;

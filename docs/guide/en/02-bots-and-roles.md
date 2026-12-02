@@ -55,7 +55,7 @@ Click the Bot's name or avatar at the top of the chat to open its profile on the
 ![Profile](../images/en/bot-profile.png)
 
 - **Name, Its job**: shown in the sidebar and in chats.
-- **Model, Thinking level**: a new Bot starts with the default model in Settings › Models & API keys. Each Bot can use its own model. The available levels are Off, Low, Medium and High, depending on the model.
+- **Model, Thinking level**: a new Bot starts with the default model in Settings › Models & API keys. Each Bot can use its own model. The available levels are Off, Low, Medium, High, Extra high and Max, depending on the model.
 - **From role**: Bots created from a role show the role and its version.
 - **Code review**: **Default reviewer** decides which Bot handles "Ask … to review" in the changes panel (automatic recommendation looks for a Code Reviewer Bot first, then a Bot on a different model). **Ask for a review after changing code** only applies to turns that changed files; reviews are read-only.
 - **Automatic actions**: run formatting after writing (still approved per your permissions); notify on completion (no chat text in the notification).

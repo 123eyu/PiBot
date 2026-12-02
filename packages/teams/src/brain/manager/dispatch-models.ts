@@ -1,5 +1,6 @@
 import type { CapabilityContext } from "@pibot/brain/kit";
 import { dispatchModelProblem, dispatchThinkingLevel } from "@pibot/brain/kit";
+import { createTranslator } from "@pibot/i18n";
 import type {
   ApprovalFact,
   Bot,
@@ -169,6 +170,7 @@ export function dispatchModelFacts(
   task: string,
   defaultReason?: string,
 ) {
+  const t = createTranslator(language);
   const label = (zh: string, en: string) => say(language, zh, en);
   const clean = (text: string) => oneLine(ctx.redactor.redact(text), 200) || "—";
   const row = (label: string, value: string): ApprovalFact => ({
@@ -179,12 +181,6 @@ export function dispatchModelFacts(
   return (prepared?.choices ?? []).flatMap(({ bot, stepId, model, catalogModel, modelReason }) => {
     const prefix = stepId ? `${stepId} · ${clean(bot.name).slice(0, 14)} · ` : "";
     const selected = catalogModel ? dispatchThinkingLevel(bot, model, catalogModel) : "off";
-    const level = {
-      off: label("关闭", "Off"),
-      low: label("低", "Low"),
-      medium: label("中", "Medium"),
-      high: label("高", "High"),
-    }[selected];
     const reason = modelReason ?? defaultReason;
     const imagePrice = bot.category === "image" ? catalogModel?.imagePrice : undefined;
     const cost = imagePrice
@@ -199,7 +195,7 @@ export function dispatchModelFacts(
         prefix + label("模型", "Model"),
         clean(`${model.provider}/${model.id} · ${catalogModel?.name ?? model.id}`),
       ),
-      row(prefix + label("思考等级", "Thinking"), level),
+      row(prefix + label("思考等级", "Thinking"), t(`models.thinking.${selected}`)),
       ...(reason ? [row(prefix + label("难度与模型", "Difficulty and model"), clean(reason))] : []),
       ...(cost ? [row(prefix + label("首轮费用估算", "First-turn cost estimate"), cost)] : []),
     ];

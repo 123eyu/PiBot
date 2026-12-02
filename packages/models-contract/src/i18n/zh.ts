@@ -294,6 +294,8 @@ export const providersZh = {
   "models.thinking.low": "低",
   "models.thinking.medium": "中",
   "models.thinking.high": "高",
+  "models.thinking.xhigh": "极高",
+  "models.thinking.max": "最大",
   "models.sponsor.label": "赞助商",
   "models.sponsor.section": "赞助商",
   "models.sponsor.note": "选择此服务商的模型后，请求会发送给该服务商。费用与额度由服务商提供。",

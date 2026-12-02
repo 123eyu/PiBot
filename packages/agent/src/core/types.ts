@@ -12,6 +12,7 @@ import type {
   ModelInfo,
   PermissionLevels,
   ResolvedCustomModel,
+  ThinkingLevel,
 } from "@pibot/protocol-base";
 import type { AgentNetwork } from "../network/network.ts";
 
@@ -52,7 +53,7 @@ export interface OpenSessionOptions {
   sessionDir: string;
   sessionFile?: string;
   model: { provider: string; id: string };
-  thinkingLevel: "off" | "low" | "medium" | "high";
+  thinkingLevel: ThinkingLevel;
   /** Dispatch approval can pin the custom provider's origin before any request is sent. */
   assertModelRecipient?(provider: string, configuredBaseUrl?: string): void;
   // Resolve runtime identity from the same model snapshot used for this session.

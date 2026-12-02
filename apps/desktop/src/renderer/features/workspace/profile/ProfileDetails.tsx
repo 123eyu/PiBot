@@ -1,4 +1,9 @@
-import { type Bot, canonicalImageModelId } from "@pibot/protocol";
+import {
+  type Bot,
+  canonicalImageModelId,
+  resolveThinkingLevel,
+  thinkingLevelsForModel,
+} from "@pibot/protocol";
 import {
   botPanelStyles as styles,
   useComboboxText,
@@ -126,9 +131,17 @@ export function ProfileDetails({
   const model = catalog.models.find(
     (model) => model.provider === bot.modelProvider && model.id === bot.modelId,
   );
-  const levels: readonly Bot["thinkingLevel"][] = model?.reasoning
-    ? (model.thinkingLevels ?? (["off", "low", "medium", "high"] as const))
-    : (["off"] as const);
+  const levels = thinkingLevelsForModel(model);
+  const thinkingControl = {
+    label: t("workspace.thinking"),
+    options: levels.map((value) => ({ value, label: t(`models.thinking.${value}`) })),
+    value: resolveThinkingLevel(model, bot.thinkingLevel),
+    disabled: busy || !model?.reasoning,
+    onValueChange(value: string) {
+      const thinkingLevel = levels.find((level) => level === value);
+      if (thinkingLevel) void save({ thinkingLevel });
+    },
+  };
   const settingsLink = (
     <button type="button" className={styles.link} onClick={() => openSettings("models")}>
       {t("settings.models")} <Icon name="arrow" size={13} />
@@ -224,15 +237,17 @@ export function ProfileDetails({
           <div className={styles.row}>
             <IconTile icon="bolt" tone="amber" size="lg" />
             <span className={styles.rowLabel}>{t("workspace.thinking")}</span>
-            {/* The levels are a short fixed list (off / low / medium / high at most). */}
-            <SegmentedControl<Bot["thinkingLevel"]>
-              label={t("workspace.thinking")}
-              className={styles.segSmall}
-              options={levels.map((value) => ({ value, label: t(`models.thinking.${value}`) }))}
-              value={levels.includes(bot.thinkingLevel) ? bot.thinkingLevel : (levels[0] ?? "off")}
-              disabled={busy || !model?.reasoning}
-              onValueChange={(value) => void save({ thinkingLevel: value })}
-            />
+            {levels.length > 4 ? (
+              <Combobox
+                {...text}
+                variant="pill"
+                hideLabel
+                placeholder={t("workspace.thinking")}
+                {...thinkingControl}
+              />
+            ) : (
+              <SegmentedControl className={styles.segSmall} {...thinkingControl} />
+            )}
           </div>
           {!catalog.models.length && <p className={styles.note}>{t("models.noConfigured")}</p>}
           {settingsLink}

@@ -34,6 +34,7 @@ let fixtureMtime = 0;
 let pi: typeof import("@earendil-works/pi-coding-agent");
 let keys = new Map<string, string>();
 let custom: CustomProviderConfig[] = [];
+let added: Record<string, string[]> = {};
 let runtime: AgentRuntime;
 const sessions: BotSession[] = [];
 const captured: ModelRuntime[] = [];
@@ -183,6 +184,7 @@ beforeAll(async () => {
     hasApiKey: (id) => keys.has(id),
     getApiKey: async (id) => keys.get(id),
     customProviders: () => custom,
+    addedModels: () => added,
   });
   pi = await import("@earendil-works/pi-coding-agent");
   const create = pi.ModelRuntime.create.bind(pi.ModelRuntime);
@@ -202,6 +204,7 @@ beforeAll(async () => {
 beforeEach(() => {
   keys = new Map();
   custom = [];
+  added = {};
   captured.length = 0;
 });
 afterEach(() => {
@@ -270,6 +273,43 @@ describe("real pi SDK isolation", () => {
     await open(options({ provider: "ollama", id: "fake-model" }));
     expect((await captured.at(-1)?.getAuth("ollama"))?.auth.apiKey).toBe("$literal-key");
   });
+  it("exposes each SDK model's levels for built-in, custom and added models", async () => {
+    const models = [{ id: "gpt-5" }, { id: "gpt-5.5" }, { id: "gpt-6.2-sol" }];
+    custom = [{ ...local, models }];
+    added = { openai: ["gpt-6.2-sol-fixture"] };
+    const catalog = await runtime.listModels();
+    const capabilities = await runtime.resolveCustomModels(models);
+    const expected = [
+      ["low", "medium", "high"],
+      ["off", "low", "medium", "high", "xhigh"],
+      ["low", "medium", "high", "xhigh", "max"],
+    ];
+    expect(capabilities.map((model) => model.capabilities.thinkingLevels)).toEqual(expected);
+    for (const provider of ["openai", "ollama"]) {
+      expect(
+        models.map(
+          ({ id }) =>
+            catalog.find((model) => model.provider === provider && model.id === id)?.thinkingLevels,
+        ),
+      ).toEqual(expected);
+    }
+    expect(catalog.find((model) => model.id === "gpt-6.2-sol-fixture")?.thinkingLevels).toEqual(
+      expected[2],
+    );
+  });
+
+  it.each(["xhigh", "max"] as const)(
+    "passes %s from a Bot session to the SDK request",
+    async (level) => {
+      const id = "gpt-6.2-sol";
+      custom = [{ ...local, models: [{ id }] }];
+      const stream = fakeStream();
+      const session = await open({ ...options({ provider: local.id, id }), thinkingLevel: level });
+      await session.prompt("hello", () => {});
+      expect(stream.mock.calls.at(-1)?.[2]?.reasoning).toBe(level);
+    },
+  );
+
   it("rejects command keys, headers and builtin shadowing before execution", async () => {
     keys.set("openai", "!never-run");
     await expect(open(options({ provider: "openai", id: "gpt-4o" }))).rejects.toEqual(

@@ -3,10 +3,11 @@ import { CustomImageModelSchema, ImageApiSchema } from "../chat/media.ts";
 import { CustomVideoApiSchema, CustomVideoModelSchema } from "../chat/video-models.ts";
 import { SafeSecretSchema, WebUrlSchema } from "../core/values.ts";
 import { MAGPIE_PROVIDER } from "./catalog-options.ts";
+import { thinkingLevelOrder } from "./thinking.ts";
 
 const name = z.string().min(1);
 const count = z.number().int().nonnegative().safe();
-export const ThinkingLevelSchema = z.enum(["off", "low", "medium", "high"]);
+export const ThinkingLevelSchema = z.enum(thinkingLevelOrder);
 export const ModelOverrideSchema = z.strictObject({
   provider: name.max(200),
   id: name.max(200),

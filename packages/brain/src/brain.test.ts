@@ -743,6 +743,38 @@ describe("T8 brain", () => {
     expect(JSON.stringify(await history())).not.toContain(testKey);
   });
 
+  it.each(["xhigh", "max"] as const)(
+    "restores the Bot's %s preference after switching models",
+    async (preference) => {
+      vi.mocked(runtime.listModels).mockResolvedValue([
+        {
+          ...model,
+          id: "extended",
+          reasoning: true,
+          thinkingLevels: ["low", "high", "xhigh", "max"],
+        },
+        { ...model, id: "limited", reasoning: true, thinkingLevels: ["medium", "high"] },
+        { ...model, id: "legacy", reasoning: true },
+        model,
+      ]);
+      const select = (modelId: string) =>
+        peer.call("bots.update", { botId, modelProvider: model.provider, modelId });
+      await select("extended");
+      await peer.call("bots.update", { botId, thinkingLevel: preference });
+      for (const [id, level] of [
+        ["limited", "high"],
+        ["legacy", "high"],
+        [model.id, "off"],
+        ["extended", preference],
+      ] as const) {
+        expect(await select(id)).toMatchObject({
+          thinkingLevel: level,
+          thinkingPreference: preference,
+        });
+      }
+    },
+  );
+
   it("routes the remaining methods and never calls real fetch", async () => {
     expect(await peer.call("app.getInfo", undefined)).toEqual({
       version: "0.0.0",

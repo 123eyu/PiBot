@@ -48,7 +48,7 @@ const child = spawn(
     "--base-url",
     `${llm.url}/v1`,
     "--model",
-    "fake-model",
+    "gpt-6.2-sol",
     "--timeout",
     "60",
   ],
@@ -111,6 +111,23 @@ try {
     mcpServers: [],
   });
   assert(created.modes?.availableModes.length);
+  for (const value of ["xhigh", "max"]) {
+    const changed = await connection.agent.request(acpMethods.agent.session.setConfigOption, {
+      sessionId: created.sessionId,
+      configId: "thought_level",
+      value,
+    });
+    const thinking = changed.configOptions.find((option) => option.id === "thought_level");
+    assert.equal(thinking?.currentValue, value);
+  }
+  // The fixture model accepts both extended levels and cannot disable thinking.
+  await assert.rejects(
+    connection.agent.request(acpMethods.agent.session.setConfigOption, {
+      sessionId: created.sessionId,
+      configId: "thought_level",
+      value: "off",
+    }),
+  );
   const completed = await connection.agent.request(acpMethods.agent.session.prompt, {
     sessionId: created.sessionId,
     prompt: [{ type: "text", text: "执行一次命令" }],

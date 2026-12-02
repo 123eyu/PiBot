@@ -1,5 +1,10 @@
 import type { TranslationKey } from "@pibot/i18n";
-import { type BuiltinChange, type BuiltinUpdatePreview, RpcError } from "@pibot/protocol";
+import {
+  type BuiltinChange,
+  type BuiltinUpdatePreview,
+  RpcError,
+  ThinkingLevelSchema,
+} from "@pibot/protocol";
 import { useRpc, useRpcEvent, useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -14,9 +19,8 @@ function level(t: T, value: string | undefined) {
   return t("builtin.update.default");
 }
 function thinking(t: T, value: string | undefined) {
-  return value === "off" || value === "low" || value === "medium" || value === "high"
-    ? t(`models.thinking.${value}`)
-    : (value ?? "");
+  const parsed = ThinkingLevelSchema.safeParse(value);
+  return parsed.success ? t(`models.thinking.${parsed.data}`) : (value ?? "");
 }
 
 /** One preview line in the UI language; names come from the files, never free text. */

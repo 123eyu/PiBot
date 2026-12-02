@@ -1,4 +1,4 @@
-import type { Bot, ModelInfo } from "@pibot/protocol";
+import { resolveThinkingLevel, thinkingLevelsForModel } from "@pibot/protocol-base/thinking";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { usedOfflineModels } from "../../../offline/engine.ts";
@@ -207,10 +207,6 @@ export function PersonaPage({ state }: Props) {
   );
 }
 
-type ThinkingLevel = Bot["thinkingLevel"];
-const allLevels: ThinkingLevel[] = ["off", "low", "medium", "high"];
-const levelsOf = (model?: ModelInfo): ThinkingLevel[] =>
-  !model?.reasoning ? ["off"] : (model.thinkingLevels ?? allLevels);
 export function ModelPage({ state }: Props) {
   const t = useText(),
     shared = useSharedText();
@@ -229,6 +225,8 @@ export function ModelPage({ state }: Props) {
     return () => clearTimeout(timer);
   }, [conflict, bot, offlineEngine]);
   const current = models.find((m) => m.provider === bot?.modelProvider && m.id === bot?.modelId);
+  const levels = thinkingLevelsForModel(current);
+  const thinking = resolveThinkingLevel(current, bot?.thinkingLevel);
   return (
     <SettingsPage title={t("model")} state={state} footer={t("modelNote")}>
       {bot && (
@@ -287,17 +285,34 @@ export function ModelPage({ state }: Props) {
           </Group>
           {current && (
             <Group title={t("thinking")}>
-              <View style={{ padding: 12 }}>
-                <Segmented
-                  options={levelsOf(current).map((level) => ({
-                    value: level,
-                    label: shared(`models.thinking.${level}`),
-                  }))}
-                  value={bot.thinkingLevel}
-                  disabled={!state.editable}
-                  onChange={(level) => void state.update({ thinkingLevel: level })}
-                />
-              </View>
+              {levels.length > 4 ? (
+                levels.map((level, index) => (
+                  <View key={level}>
+                    {index > 0 && <Separator />}
+                    <OptionRow
+                      title={shared(`models.thinking.${level}`)}
+                      selected={level === thinking}
+                      right={<Radio on={level === thinking} />}
+                      disabled={!state.editable}
+                      onPress={() => {
+                        if (level !== thinking) void state.update({ thinkingLevel: level });
+                      }}
+                    />
+                  </View>
+                ))
+              ) : (
+                <View style={{ padding: 12 }}>
+                  <Segmented
+                    options={levels.map((level) => ({
+                      value: level,
+                      label: shared(`models.thinking.${level}`),
+                    }))}
+                    value={thinking}
+                    disabled={!state.editable}
+                    onChange={(level) => void state.update({ thinkingLevel: level })}
+                  />
+                </View>
+              )}
             </Group>
           )}
         </>

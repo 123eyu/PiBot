@@ -17,12 +17,13 @@ import { acpCancelled, acpFailure } from "./errors.ts";
 import { language, mcpScope } from "./messages.ts";
 import {
   DEFAULT_MODEL_CONFIG_ID,
-  defaultThinking,
+  defaultModelChoice,
   extraConfig,
   MODEL_CONFIG_ID,
   modelConfig,
   modelOptions,
   THINKING_CONFIG_ID,
+  thinkingLevels,
 } from "./model-config.ts";
 import { runPromptTurn } from "./prompt-turn.ts";
 import { waitForResponse } from "./request-wait.ts";
@@ -649,9 +650,18 @@ export function createAcpAgent(options: AcpAgentOptions): {
         const offered = await modelOptions(options.runtime, signal);
         if (input.configId === THINKING_CONFIG_ID) {
           // Only a level the list offered for this Bot's model; the brain normalizes again.
-          const level = (["off", "low", "medium", "high"] as const).find(
-            (candidate) => candidate === input.value,
+          const [currentBots, settings] = await Promise.all([
+            options.runtime.bots(signal),
+            options.runtime.settings(signal),
+          ]);
+          const bot = currentBots.find(
+            (candidate) => candidate.id === state.botId && !candidate.archivedAt,
           );
+          const level =
+            bot &&
+            thinkingLevels(bot, offered, settings.defaultModel)?.find(
+              (candidate) => candidate === input.value,
+            );
           if (!level || !options.runtime.setBotThinking)
             throw new Error("Unknown ACP thinking level");
           await options.runtime.setBotThinking(
@@ -663,11 +673,7 @@ export function createAcpAgent(options: AcpAgentOptions): {
           if (!choice || !options.runtime.setDefaultModel) throw new Error("Unknown ACP model");
           const settings = await options.runtime.settings(signal);
           await options.runtime.setDefaultModel(
-            {
-              provider: choice.provider,
-              id: choice.id,
-              thinkingLevel: defaultThinking(choice, settings.defaultModel?.thinkingLevel),
-            },
+            defaultModelChoice(choice, settings.defaultModel),
             signal,
           );
         } else {

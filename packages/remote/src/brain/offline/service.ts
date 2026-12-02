@@ -191,7 +191,13 @@ export class RemoteOfflineService {
     this.notify(deviceId, { clear: true });
   }
   /** Phone gateway entry; the gateway already checked the session and allowlist. */
-  async handle(deviceId: string, method: OfflinePhoneMethod, input: unknown, signal: AbortSignal) {
+  async handle(
+    deviceId: string,
+    method: OfflinePhoneMethod,
+    input: unknown,
+    signal: AbortSignal,
+    extendedThinking: boolean,
+  ) {
     this.phone(deviceId);
     if (method === "remote.runnerControl.pull") {
       const { RunnerControlMethods } = await import("@pibot/remote-contract");
@@ -208,7 +214,7 @@ export class RemoteOfflineService {
       return this.importer.upload(deviceId, OfflineMethods[method].params.parse(input), signal);
     const params = OfflineMethods[method].params.parse(input);
     await this.syncGrants(deviceId);
-    const manifest = await this.snapshots.manifest(deviceId, signal);
+    const manifest = await this.snapshots.manifest(deviceId, signal, extendedThinking);
     const held = new Map(params.keys.map((key) => [key.grantId, key.digest]));
     const keys: { grantId: string; key: string; digest: string }[] = [];
     const sent = new Set<string>();

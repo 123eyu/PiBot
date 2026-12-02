@@ -300,7 +300,7 @@ export function createPeer<M extends MethodTable, E extends EventTable>(
     methods: M;
     events: E;
     timeoutMs?: number;
-    eventBuffer?: EventBuffer<E>;
+    eventBuffer?: Pick<EventBuffer<E>, "append" | "resume">;
     /** Opt-in codec; callers remain responsible for negotiating with strict older peers. */
     errorDataSchema?: z.ZodType;
     onError?(info: PeerErrorInfo): void;

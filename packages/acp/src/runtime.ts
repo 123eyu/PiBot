@@ -1,4 +1,5 @@
 import type { McpServer } from "@agentclientprotocol/sdk";
+import { thinkingLevelsForModel } from "@pibot/protocol-base/thinking";
 import { groupRuntime } from "./runtime-group.ts";
 import type { AcpFolderStaging, AcpRpcPort } from "./runtime-rpc.ts";
 import type { AcpMcpPreview, AcpRuntimePort } from "./types.ts";
@@ -147,7 +148,7 @@ export function createAcpRuntime(options: {
         provider,
         id,
         name,
-        thinkingLevels: reasoning ? (thinkingLevels ?? ["off", "low", "medium", "high"]) : ["off"],
+        thinkingLevels: thinkingLevelsForModel({ reasoning: !!reasoning, thinkingLevels }),
       }));
     },
     async providers(signal) {
@@ -174,22 +175,7 @@ export function createAcpRuntime(options: {
     },
     async setDefaultModel(input, signal) {
       await options.ready(signal);
-      // The same write as Settings › Models: a new default keeps the person's saved preference.
-      const current = await options.rpc.call("settings.get", {}, { signal: bounded(signal) });
-      await options.rpc.call(
-        "settings.set",
-        {
-          defaultModel: {
-            provider: input.provider,
-            id: input.id,
-            thinkingLevel: input.thinkingLevel,
-            ...(current.defaultModel?.thinkingPreference !== undefined
-              ? { thinkingPreference: current.defaultModel.thinkingPreference }
-              : {}),
-          },
-        },
-        { signal: bounded(signal) },
-      );
+      await options.rpc.call("settings.set", { defaultModel: input }, { signal: bounded(signal) });
     },
     async sendPrompt(input, signal) {
       await options.ready(signal);

@@ -27,6 +27,7 @@ import {
   SettingsRepo,
 } from "@pibot/storage";
 import type { OfflineGrantRecord, RemoteOfflineRepo } from "../../store/index.ts";
+import { legacyThinkingLevel } from "../rpc/thinking-compat.ts";
 import type { RemoteResources } from "../runtime/context.ts";
 import { digest, type OfflineModels } from "./models.ts";
 import { hasRunners, type RunnerNote, runnerName, runnerNoteText } from "./runner-note.ts";
@@ -241,7 +242,7 @@ export class OfflineSnapshots {
     };
     return { ...body, version: digest(JSON.stringify(body)) };
   }
-  async manifest(deviceId: string, signal: AbortSignal) {
+  async manifest(deviceId: string, signal: AbortSignal, extendedThinking: boolean) {
     const bots = this.activeBots();
     const offline = this.enabled(deviceId);
     const models = await this.usableModels(this.repo.grants(deviceId), bots);
@@ -273,6 +274,9 @@ export class OfflineSnapshots {
         name: group.name.slice(0, 200),
         memberIds: group.members.map((member) => member.botId).slice(0, OFFLINE_MAX_BOTS),
       }));
+    // The content digest must change when an upgraded phone first receives the real levels.
+    if (!extendedThinking)
+      for (const model of models) model.thinkingLevel = legacyThinkingLevel(model.thinkingLevel);
     const body = { language: this.language(), models, bots: entries, groups };
     return { ...body, version: digest(JSON.stringify(body)) } satisfies OfflineManifest;
   }

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  type BufferedEvent,
   createPeer,
   type EventBuffer,
   Events,
@@ -27,6 +28,7 @@ import { previewChunks } from "./preview-chunks.ts";
 import { clampRecordParams, clampRecordResult, isRecordMethod } from "./records-limits.ts";
 import { PHONE_UNLOCK_KEY } from "./settings-allowlist.ts";
 import { shareUploads } from "./share-uploads.ts";
+import { legacyThinkingEvent, projectLegacyResult } from "./thinking-compat.ts";
 
 const MAX_BYTES = 900_000;
 // Longer than a send that converts several attachments; the receipt settles either way.
@@ -61,7 +63,12 @@ interface GatewayOptions {
   phoneData?(state: MethodParams["remote.phoneData.state"]): unknown;
   phoneCapabilityAllowed?(method: string): boolean;
   /** This phone's offline manifest, snapshots and upload (the remote capability answers). */
-  offline?(method: OfflinePhoneMethod, params: unknown, signal: AbortSignal): Promise<unknown>;
+  offline?(
+    method: OfflinePhoneMethod,
+    params: unknown,
+    signal: AbortSignal,
+    extendedThinking: boolean,
+  ): Promise<unknown>;
   phoneCapabilitySignal?(): AbortSignal;
   authorize?(method: string, params: unknown): void;
   /** Settings checks against current state (unlock mark, narrowing); returns what to dispatch. */
@@ -75,6 +82,14 @@ interface GatewayOptions {
 }
 const messageKey = (id: unknown) => JSON.stringify([typeof id, id]);
 export function phoneGateway(options: GatewayOptions) {
+  let extendedThinking = false;
+  const forPhone = (event: BufferedEvent) =>
+    extendedThinking ? event : legacyThinkingEvent(event);
+  // Keep canonical events across reconnects. Project each delivery for the phone on this path.
+  const eventBuffer = {
+    append: (method: string, payload: unknown) => forPhone(options.buffer.append(method, payload)),
+    resume: (seq: number) => options.buffer.resume(seq).map(forPhone),
+  };
   const pending = new Map<string, string>();
   const tasks = new Set<Promise<unknown>>();
   const previews = previewChunks((method, params, signal) =>
@@ -113,7 +128,7 @@ export function phoneGateway(options: GatewayOptions) {
     if (!behind || delivered === undefined || options.signal.aborted) return;
     behind = false;
     try {
-      for (const event of options.buffer.resume(delivered)) {
+      for (const event of eventBuffer.resume(delivered)) {
         options.port.post(event);
         sent(event.params.seq);
       }
@@ -195,7 +210,7 @@ export function phoneGateway(options: GatewayOptions) {
     {
       methods,
       events: Events,
-      eventBuffer: options.buffer,
+      eventBuffer,
       onError({ method, stage }) {
         if (stage === "params" || stage === "result") options.audit(method, "failed");
       },
@@ -206,7 +221,10 @@ export function phoneGateway(options: GatewayOptions) {
     requestSignal.throwIfAborted();
     options.active();
     options.authorize?.(method, input);
-    if (method === "devices.self") return options.self();
+    if (method === "devices.self") {
+      extendedThinking = (input as MethodParams["devices.self"])?.extendedThinking === 1;
+      return options.self();
+    }
     if (method === "remote.session.update") return options.update(input);
     if (method === "remote.preview.read")
       return previews.read(input as MethodParams["remote.preview.read"], requestSignal);
@@ -218,7 +236,7 @@ export function phoneGateway(options: GatewayOptions) {
     }
     if (isOfflinePhoneMethod(method)) {
       if (!options.offline) throw new RpcError(RpcErrorCodes.unsupported, "offline_unavailable");
-      return options.offline(method, input, requestSignal);
+      return options.offline(method, input, requestSignal, extendedThinking);
     }
     if (method === "remote.phoneData.state") {
       return (
@@ -307,6 +325,7 @@ export function phoneGateway(options: GatewayOptions) {
       tasks.add(work);
       try {
         const value = Methods[method].result.parse(await work);
+        if (!extendedThinking) projectLegacyResult(method, value);
         if (!quiet(method)) options.audit(method, "allowed", params);
         return value as never;
       } catch (error) {

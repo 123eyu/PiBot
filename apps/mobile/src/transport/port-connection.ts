@@ -128,10 +128,15 @@ export function portConnection(input: {
       await input.close(reason);
     },
     async self(requestSignal) {
-      const value = await metadata.call("devices.self", undefined, {
-        signal: signal(requestSignal),
-        timeoutMs: 10_000,
-      });
+      const options = { signal: signal(requestSignal), timeoutMs: 10_000 };
+      // Older desktops strictly validate the empty identity request. Only retry that rejection.
+      const value = await metadata
+        .call("devices.self", { extendedThinking: 1 }, options)
+        .catch((error) => {
+          if (!(error instanceof RpcError) || error.code !== RpcErrorCodes.invalidParams)
+            throw error;
+          return metadata.call("devices.self", undefined, options);
+        });
       modern = value.endpointCapabilities === 1;
       input.onDirectSettings?.(value.direct);
       if (value.linkKeepalive === 1) input.onKeepalive?.();

@@ -1,11 +1,6 @@
 import type { SessionConfigOption } from "@agentclientprotocol/sdk";
-import type {
-  AcpBot,
-  AcpDefaultModel,
-  AcpModel,
-  AcpRuntimePort,
-  AcpThinkingLevel,
-} from "./types.ts";
+import { resolveThinkingLevel } from "@pibot/protocol-base/thinking";
+import type { AcpBot, AcpDefaultModel, AcpRuntimePort, AcpThinkingLevel } from "./types.ts";
 
 /*
  * ACP session config option "model" (category model): which model the session's Bot runs on.
@@ -26,6 +21,8 @@ const THINKING_NAMES: Record<AcpThinkingLevel, string> = {
   low: "Low",
   medium: "Medium",
   high: "High",
+  xhigh: "Extra high",
+  max: "Max",
 };
 /** Values are matched against the offered list, never parsed: model ids may contain "/". */
 const value = (provider: string, id: string) => `${provider}/${id}`;
@@ -48,7 +45,7 @@ export async function modelOptions(runtime: AcpRuntimePort, signal: AbortSignal)
 type Offered = Awaited<ReturnType<typeof modelOptions>>;
 
 /** The levels the Bot's effective model takes: its own model, else the app default. */
-function thinkingLevels(bot: AcpBot, options: Offered, defaults?: AcpDefaultModel | null) {
+export function thinkingLevels(bot: AcpBot, options: Offered, defaults?: AcpDefaultModel | null) {
   const provider = bot.modelProvider ?? defaults?.provider;
   const id = bot.modelId ?? defaults?.id;
   return options.find((option) => option.provider === provider && option.id === id)?.thinkingLevels;
@@ -65,14 +62,16 @@ export function extraConfig(
   const levels = thinkingLevels(bot, options, defaults);
   // A model that only runs without thinking has nothing to choose.
   if (supports.thinking && levels && levels.length > 1) {
-    const current =
-      bot.thinkingLevel && levels.includes(bot.thinkingLevel) ? bot.thinkingLevel : levels[0];
+    const current = resolveThinkingLevel(
+      { reasoning: true, thinkingLevels: levels },
+      bot.thinkingLevel ?? levels[0],
+    );
     extra.push({
       id: THINKING_CONFIG_ID,
       name: "Thinking",
       category: "thought_level",
       type: "select",
-      currentValue: current as string,
+      currentValue: current,
       options: levels.map((level) => ({ value: level, name: THINKING_NAMES[level] })),
     });
   }
@@ -93,11 +92,24 @@ export function extraConfig(
   return extra;
 }
 
-/** A level the chosen default model accepts: the current one if it still fits, else the nearest. */
-export function defaultThinking(model: Offered[number], current?: AcpThinkingLevel) {
-  const levels = model.thinkingLevels;
-  if (current && levels.includes(current)) return current;
-  return levels.includes("medium") ? "medium" : (levels.at(-1) as AcpThinkingLevel);
+/** Keep the saved preference when switching to a default model with fewer levels. */
+export function defaultModelChoice(
+  model: Offered[number],
+  current?: AcpDefaultModel | null,
+): AcpDefaultModel {
+  const preference =
+    current?.thinkingPreference === undefined
+      ? (current?.thinkingLevel ?? null)
+      : current.thinkingPreference;
+  return {
+    provider: model.provider,
+    id: model.id,
+    thinkingPreference: preference,
+    thinkingLevel: resolveThinkingLevel(
+      { reasoning: true, thinkingLevels: model.thinkingLevels },
+      preference,
+    ),
+  };
 }
 
 export function modelConfig(

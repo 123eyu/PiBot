@@ -613,13 +613,12 @@ export class MobileSession {
         prior && (prior.epoch.startsWith("stream:") || (!!next.epoch && prior.epoch === next.epoch))
           ? prior
           : undefined;
-      let missed: Promise<MissedEvents> | undefined;
-      if (guess) {
-        guess.port.attach(next.port, attach);
-        missed = this.missed(guess, guess.port.seq(), active);
-        void missed.catch(() => undefined);
-      }
-      const self = SelfSchema.parse(await next.self(active));
+      if (guess) guess.port.attach(next.port, attach);
+      // Send the identity request first so a concurrent replay gets this phone's wire format.
+      const identity = next.self(active);
+      const missed = guess ? this.missed(guess, guess.port.seq(), active) : undefined;
+      void missed?.catch(() => undefined);
+      const self = SelfSchema.parse(await identity);
       if (self.id !== computer.id) throw new Error("credential_identity_changed");
       reportLinkEvent("connect_stage", { stage: "identity_ready", ms: Date.now() - admissionAt });
       const replayAt = Date.now();

@@ -376,8 +376,15 @@ export class RemoteConnections {
                     method: Parameters<RemoteOfflineService["handle"]>[1],
                     input: unknown,
                     requestSignal: AbortSignal,
+                    extendedThinking: boolean,
                   ) =>
-                    (this.offline as RemoteOfflineService).handle(id, method, input, requestSignal),
+                    (this.offline as RemoteOfflineService).handle(
+                      id,
+                      method,
+                      input,
+                      requestSignal,
+                      extendedThinking,
+                    ),
                 }
               : {}),
             browser: entry.browser,

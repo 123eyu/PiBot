@@ -318,6 +318,8 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
   "models.thinking.low": "Low",
   "models.thinking.medium": "Medium",
   "models.thinking.high": "High",
+  "models.thinking.xhigh": "Extra high",
+  "models.thinking.max": "Max",
   "models.sponsor.label": "Sponsor",
   "models.sponsor.section": "Sponsors",
   "models.sponsor.note":

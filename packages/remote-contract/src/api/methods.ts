@@ -100,7 +100,8 @@ export const RemoteMethods = {
   },
   "devices.revoke": { params: id.extend({ removeAnyway: z.literal(true).optional() }), result: ok },
   "devices.self": {
-    params: empty,
+    // A missing flag (including an empty request from an older phone) selects the legacy wire format.
+    params: z.strictObject({ extendedThinking: z.literal(1).optional() }).optional(),
     result: z.strictObject({
       desktopId: IdSchema,
       desktopName: DeviceNameSchema,

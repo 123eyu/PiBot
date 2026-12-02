@@ -1,4 +1,10 @@
-import type { Bot, ModelInfo, Provider, Settings } from "@pibot/models-contract/full";
+import {
+  type Bot,
+  type ModelInfo,
+  type Provider,
+  type Settings,
+  thinkingLevelsForModel,
+} from "@pibot/models-contract/full";
 import {
   layoutStyles,
   normalizedThinking,
@@ -77,9 +83,7 @@ export function DefaultModelSettings({
         ]
       : availableOptions;
   const comboboxText = useComboboxText();
-  const levels: readonly Bot["thinkingLevel"][] = selected?.reasoning
-    ? (selected.thinkingLevels ?? ["off", "low", "medium", "high"])
-    : ["off"];
+  const levels = thinkingLevelsForModel(selected);
   const thinking = selected ? normalizedThinking(selected, preference) : "off";
   useEffect(() => {
     if (!target) return;

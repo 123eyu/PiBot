@@ -174,7 +174,9 @@ const model = {
   input: ["text", "image"] as ("text" | "image")[],
   reasoning: true,
   maxTokens: 100,
-  thinkingLevels: ["off", "low", "medium", "high"] as z.infer<typeof ThinkingLevelSchema>[],
+  thinkingLevels: ["off", "low", "medium", "high", "xhigh", "max"] as z.infer<
+    typeof ThinkingLevelSchema
+  >[],
   cost: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 },
 };
 const bot = {
@@ -1545,11 +1547,11 @@ const methodCases = {
   "chat.topicModel.set": {
     params: {
       conversationId: id,
-      override: { provider: "openai", id: "gpt-5.5", thinkingLevel: "high" },
+      override: { provider: "openai", id: "gpt-5.5", thinkingLevel: "xhigh" },
     },
     result: {
       ...conversation,
-      modelOverride: { provider: "openai", id: "gpt-5.5", thinkingLevel: "high" },
+      modelOverride: { provider: "openai", id: "gpt-5.5", thinkingLevel: "xhigh" },
     },
     badParams: { conversationId: id },
     badResult: {
@@ -1797,7 +1799,7 @@ const methodCases = {
     result: task,
     badParams: {
       taskId: id,
-      override: { provider: "openai", id: "gpt-5.5", thinkingLevel: "max" },
+      override: { provider: "openai", id: "gpt-5.5", thinkingLevel: "maximum" },
     },
     badResult: { ...task, modelOverride: null },
   },
@@ -2848,7 +2850,7 @@ const methodCases = {
     badResult: [{ ...bot, id: "pi" }],
   },
   "bots.update": {
-    params: { botId: id, modelProvider: "openai", modelId: "model", thinkingLevel: "high" },
+    params: { botId: id, modelProvider: "openai", modelId: "model", thinkingLevel: "max" },
     result: bot,
     badParams: { botId: id, thinkingLevel: "maximum" },
     badResult: { ...bot, createdAt: "yesterday" },
@@ -4547,7 +4549,7 @@ describe("shared schemas and boundary cases", () => {
     ["Id", IdSchema, id, "bad"],
     ["Sequence", SequenceSchema, 0, 1.5],
     ["AgentErrorCode", AgentErrorCodeSchema, "internal", "oops"],
-    ["ThinkingLevel", ThinkingLevelSchema, "medium", "maximum"],
+    ["ThinkingLevel", ThinkingLevelSchema, "max", "maximum"],
     ["Settings", SettingsSchema, settings, { ...settings, unknown: true }],
     ["SafeSecret", SafeSecretSchema, "fake-key", "!command"],
     ["WebUrl", WebUrlSchema, custom.baseUrl, "file:///tmp/model"],

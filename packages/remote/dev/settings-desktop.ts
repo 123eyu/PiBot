@@ -74,6 +74,14 @@ export async function startSettingsDesktop() {
     desktop.on(method, () => desktopEvents.push(method));
   const main = (await desktop.call("bots.list", {})).find((bot) => bot.isMain);
   if (!main) throw new Error("settings_probe_main_bot_missing");
+  // Use the SDK catalog's real effort maps; the probe never sends a model request.
+  await desktop.call("customProviders.upsert", {
+    id: "settings-probe",
+    name: "Settings probe",
+    api: "openai-completions",
+    baseUrl: "http://127.0.0.1:1/v1",
+    models: [{ id: "gpt-5.5" }, { id: "gpt-6.2-sol" }],
+  });
   // Two more Bots, so the phone can create a group and change its members.
   const helpers = [
     await desktop.call("bots.create", { name: "Probe helper", description: "Probe helper" }),

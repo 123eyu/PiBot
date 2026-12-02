@@ -18,6 +18,9 @@
     },
     {
       "path": "../execution"
+    },
+    {
+      "path": "../protocol-base"
     }
   ],
   "exclude": ["**/*.test.ts", "**/*.test.tsx", "test/**"]

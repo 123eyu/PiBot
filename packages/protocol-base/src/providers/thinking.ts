@@ -1,25 +1,32 @@
 import type { ModelInfo } from "./providers.ts";
 
-export type ThinkingLevel = "off" | "low" | "medium" | "high";
-const order: readonly ThinkingLevel[] = ["off", "low", "medium", "high"];
+export const thinkingLevelOrder = ["off", "low", "medium", "high", "xhigh", "max"] as const;
+export type ThinkingLevel = (typeof thinkingLevelOrder)[number];
+
+export function thinkingLevelsForModel(
+  model?: Pick<ModelInfo, "reasoning" | "thinkingLevels">,
+): ThinkingLevel[] {
+  if (!model?.reasoning) return ["off"];
+  // Catalogs predating per-model levels only advertised the original four choices.
+  return model.thinkingLevels ?? ["off", "low", "medium", "high"];
+}
 
 /** Keep the requested preference separate: an incapable model must not erase it. */
 export function resolveThinkingLevel(
-  model: Pick<ModelInfo, "reasoning" | "thinkingLevels">,
+  model: Pick<ModelInfo, "reasoning" | "thinkingLevels"> | undefined,
   requested: ThinkingLevel | null | undefined = "medium",
 ): ThinkingLevel {
-  if (!model.reasoning) return "off";
-  const target = requested ?? "medium";
-  const levels = model.thinkingLevels ?? order;
+  const target = thinkingLevelOrder.indexOf(requested ?? "medium");
+  const levels = thinkingLevelsForModel(model);
   let nearest: ThinkingLevel | undefined;
-  for (const level of order) {
+  let distance = Infinity;
+  for (const [index, level] of thinkingLevelOrder.entries()) {
     if (!levels.includes(level)) continue;
-    if (
-      nearest === undefined ||
-      Math.abs(order.indexOf(level) - order.indexOf(target)) <
-        Math.abs(order.indexOf(nearest) - order.indexOf(target))
-    )
+    const difference = Math.abs(index - target);
+    if (difference < distance) {
       nearest = level;
+      distance = difference;
+    }
   }
   return nearest ?? "off";
 }

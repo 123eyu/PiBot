@@ -8,6 +8,7 @@ import {
   MAGPIE_PROVIDER,
   type ModelInfo,
   magpiePort,
+  thinkingLevelsForModel,
 } from "@pibot/models-contract/full";
 import { BotsRepo, SettingsRepo } from "@pibot/storage";
 import { recentModelOutcomes } from "../../store/providers/model-health.ts";
@@ -47,9 +48,15 @@ export function dispatchTier({
 }
 
 export async function dispatchModels(
-  { db, agent }: Pick<CapabilityContext, "db" | "agent">,
+  {
+    db,
+    agent,
+  }: {
+    db: CapabilityContext["db"];
+    agent: Pick<CapabilityContext["agent"], "listModels" | "listImageModels">;
+  },
   providers: ProviderStore,
-  auth: ProviderAuth,
+  auth: Pick<ProviderAuth, "chatgpt" | "getState">,
   signal: AbortSignal,
 ): Promise<DispatchModel[]> {
   const [text, available, images] = await Promise.all([
@@ -173,9 +180,7 @@ export async function dispatchModels(
         imageInput: model.input.includes("image"),
         imageOutput: false,
         video: false,
-        reasoning: model.reasoning
-          ? (model.thinkingLevels ?? ["off", "low", "medium", "high"])
-          : [],
+        reasoning: model.reasoning ? thinkingLevelsForModel(model) : [],
       },
       available: reason === "ready",
       reason,

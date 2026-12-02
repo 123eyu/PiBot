@@ -1,4 +1,4 @@
-import { type Port, RpcError } from "@pibot/protocol";
+import { createPeer, Events, Methods, type Port, RpcError } from "@pibot/protocol";
 import {
   addMember,
   createGroup,
@@ -14,6 +14,7 @@ import { memoryBlobFiles } from "../storage/file-cache.ts";
 import { MobileStorage } from "../storage/state.ts";
 import type { LocalData, SecretData } from "../storage/types.ts";
 import type { Computer, MobileLink } from "../transport/link-port.ts";
+import { portConnection } from "../transport/port-connection.ts";
 
 /**
  * The desktop side the dev probe injects (packages/remote/dev/settings-desktop.ts): a real brain
@@ -70,31 +71,12 @@ function gatewayLink(desktop: SettingsDesktop): MobileLink {
     },
     async connect(_computer, _credential, signal) {
       signal.throwIfAborted();
-      const port = desktop.connect();
-      const listeners = new Set<() => void>();
-      return {
-        port,
-        onClose(fn) {
-          listeners.add(fn);
-          return () => listeners.delete(fn);
-        },
-        async close() {
-          for (const fn of listeners) fn();
-          listeners.clear();
-        },
-        async self() {
-          return { id: computer.id, name: computer.name };
-        },
-        send: async () => {
-          throw new Error("settings_probe_no_chat");
-        },
-        setPushToken: async () => undefined,
-        uploadChunk: async () => {
-          throw new Error("settings_probe_no_share");
-        },
-        reportPhoneData: async () => undefined,
-        serve: () => () => undefined,
-      };
+      const closed = new AbortController();
+      return portConnection({
+        port: desktop.connect(),
+        closed: closed.signal,
+        close: async () => closed.abort(),
+      });
     },
   };
 }
@@ -155,6 +137,54 @@ export async function runSettingsScenario(desktop: SettingsDesktop) {
     check(renamed.name === "Phone renamed", "renamed");
     await waitFor(() => phoneEvents.includes("bots.changed"), "phone_bots_changed");
     await waitFor(() => desktop.desktopEvents.includes("bots.changed"), "desktop_bots_changed");
+    const { models } = await readBotSettings(runtime, botId, undefined, "model");
+    const catalog = models?.filter((model) => model.provider === "settings-probe");
+    const full = catalog?.find((model) => model.id === "gpt-6.2-sol");
+    const limited = catalog?.find((model) => model.id === "gpt-5.5");
+    check(full?.thinkingLevels?.includes("max"), "max_offered");
+    check(
+      limited?.thinkingLevels?.includes("xhigh") && !limited.thinkingLevels.includes("max"),
+      "xhigh_offered",
+    );
+    const selected = await updateBot(runtime, botId, {
+      modelProvider: "settings-probe",
+      modelId: "gpt-6.2-sol",
+      thinkingLevel: "max",
+    });
+    check(selected.thinkingLevel === "max", "max_selected");
+    const switched = await updateBot(runtime, botId, { modelId: "gpt-5.5" });
+    check(
+      switched.thinkingLevel === "xhigh" && switched.thinkingPreference === "max",
+      "max_preserved",
+    );
+    // A 0.1.2 phone connects concurrently and never advertises extended thinking.
+    const legacy = createPeer(desktop.connect(), { methods: Methods, events: Events });
+    try {
+      await legacy.call("devices.self", undefined);
+      const listed = (await legacy.call("bots.list", {})).find((bot) => bot.id === botId);
+      const { bot } = await legacy.call("bots.profile", { botId });
+      check(
+        listed?.thinkingLevel === "high" && bot.thinkingPreference === "high",
+        "legacy_bot_visible",
+      );
+      const models = await legacy.call("models.list", { availableOnly: true });
+      const levels = models.find(
+        (model) => model.provider === "settings-probe" && model.id === "gpt-6.2-sol",
+      )?.thinkingLevels;
+      check(
+        levels?.includes("high") &&
+          levels.join(",") ===
+            full?.thinkingLevels?.filter((level) => level !== "xhigh" && level !== "max").join(","),
+        "legacy_model_levels",
+      );
+      const current = await runtime.call("bots.profile", { botId });
+      check(
+        current.bot.thinkingLevel === "xhigh" && current.bot.thinkingPreference === "max",
+        "concurrent_modern_session",
+      );
+    } finally {
+      legacy.dispose();
+    }
     const toggled = await setSkillEnabled(runtime, skillId, false);
     check(!toggled.enabled, "skill_disabled");
     await waitFor(() => phoneEvents.includes("skills.changed"), "phone_skills_changed");

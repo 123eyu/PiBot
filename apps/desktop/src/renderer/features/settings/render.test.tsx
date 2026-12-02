@@ -1,11 +1,12 @@
 // Checks the desktop welcome and settings surfaces in both UI languages.
 import { createTranslator, type Language } from "@pibot/i18n";
 import { ProviderForm, type Task } from "@pibot/models/ui";
-import type { Provider, Settings } from "@pibot/protocol";
+import type { ModelInfo, Provider, Settings, ThinkingLevel } from "@pibot/protocol";
 import { ThemeProvider } from "@pibot/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WelcomeFlow } from "../welcome/index.tsx";
+import { ModelFields } from "../workspace/profile/ModelFields.tsx";
 import { AppearanceControls } from "./appearance.tsx";
 import { SettingsScreen } from "./index.tsx";
 
@@ -121,6 +122,42 @@ describe("welcome and settings static rendering", () => {
       expect(html.match(/role="switch"/g)).toHaveLength(3);
     },
   );
+  it.each(["zh", "en"] as const)("renders long thinking lists as a picker in %s", (language) => {
+    context.language = language;
+    const renderLevels = (thinkingLevels: ThinkingLevel[], thinking: ThinkingLevel) => {
+      const model: ModelInfo = {
+        provider: provider.id,
+        id: "test",
+        name: "Test",
+        reasoning: true,
+        thinkingLevels,
+        contextWindow: 8192,
+        input: ["text"],
+        cost: { input: null, output: null, cacheRead: null, cacheWrite: null },
+      };
+      return render(
+        <ModelFields
+          creation
+          models={[model]}
+          providers={[provider]}
+          value={JSON.stringify([model.provider, model.id])}
+          thinking={thinking}
+          disabled={false}
+          change={() => {}}
+        />,
+      );
+    };
+    const levels: ThinkingLevel[] = ["off", "low", "medium", "high"];
+    expect(renderLevels(levels, "high").match(/type="radio"/g)).toHaveLength(4);
+    for (const level of ["xhigh", "max"] as const) {
+      levels.push(level);
+      const html = renderLevels(levels, level);
+      expect(html.match(/role="combobox"/g)).toHaveLength(2);
+      expect(html).not.toContain('type="radio"');
+      expect(html).toContain(createTranslator(language)(`models.thinking.${level}`));
+    }
+  });
+
   it("keeps previews in the UI palettes independent of the document theme", () => {
     const html = render(<AppearanceControls previews disabled={false} onChange={() => {}} />);
     expect(html).toContain('data-setup-preview="light"');

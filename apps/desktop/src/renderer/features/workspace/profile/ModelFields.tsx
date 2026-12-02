@@ -1,4 +1,10 @@
-import type { Bot, ModelInfo, Provider } from "@pibot/protocol";
+import {
+  type Bot,
+  type ModelInfo,
+  type Provider,
+  resolveThinkingLevel,
+  thinkingLevelsForModel,
+} from "@pibot/protocol";
 import { useComboboxText, useModelOptions, useNavigation, useT } from "@pibot/renderer-kit";
 import { Button, Combobox, SegmentedControl } from "@pibot/ui";
 import styles from "../workspace.module.css";
@@ -27,9 +33,8 @@ export function ModelFields({
   const options = useModelOptions(models, providers, true);
   const text = useComboboxText();
   const model = models.find((m) => JSON.stringify([m.provider, m.id]) === value);
-  const levels: readonly Bot["thinkingLevel"][] = model?.reasoning
-    ? (model.thinkingLevels ?? (["off", "low", "medium", "high"] as const))
-    : (["off"] as const);
+  const levels = thinkingLevelsForModel(model);
+  const selected = resolveThinkingLevel(model, thinking);
   return (
     <div className={styles.grid}>
       <Combobox
@@ -44,7 +49,7 @@ export function ModelFields({
           if (next) change(value);
         }}
       />
-      {creation ? (
+      {creation && levels.length <= 4 ? (
         model?.reasoning &&
         levels.length > 0 && (
           <div>
@@ -55,7 +60,7 @@ export function ModelFields({
                 value: level,
                 label: t(`models.thinking.${level}`),
               }))}
-              value={levels.includes(thinking) ? thinking : (levels[0] ?? "off")}
+              value={selected}
               disabled={disabled}
               onValueChange={(level) => change(value, level)}
             />
@@ -67,7 +72,7 @@ export function ModelFields({
           label={t("workspace.thinking")}
           placeholder={t("workspace.thinking")}
           options={levels.map((level) => ({ value: level, label: t(`models.thinking.${level}`) }))}
-          value={levels.includes(thinking) ? thinking : (levels[0] ?? "off")}
+          value={selected}
           disabled={disabled || !model?.reasoning}
           onValueChange={(level) => change(value, level as Bot["thinkingLevel"])}
         />

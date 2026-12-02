@@ -11,6 +11,7 @@
     "./office-content": "./src/office/content.ts",
     "./office-ooxml": "./src/office/ooxml.ts",
     "./background": "./src/subpaths/background.ts",
+    "./thinking": "./src/providers/thinking.ts",
     "./provider-catalog": "./src/providers/catalog-options.ts",
     "./values": "./src/core/values.ts",
     "./peer": "./src/core/peer.ts",

@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { BotSchema, GroupSchema, MessageSchema } from "@pibot/protocol-base";
 import { createRedactor, type SecretCipher } from "@pibot/secrets";
@@ -347,8 +347,8 @@ describe("database and migrations", () => {
       "worktree_allocations",
     ]);
     const versions = db.prepare("SELECT * FROM schema_migrations").all();
-    expect(versions).toHaveLength(208);
-    expect(versions.at(-1)?.version).toBe(218);
+    expect(versions).toHaveLength(209);
+    expect(versions.at(-1)?.version).toBe(219);
     expect(versions[0]?.version).toBe(1);
     expect(String(versions[0]?.applied_at)).toMatch(/Z$/);
     const bot = new BotsRepo(db).ensureMainBot();
@@ -358,6 +358,63 @@ describe("database and migrations", () => {
     db = openDatabase(join(dir, "pibot.db"));
     runMigrations(db);
     expect(new BotsRepo(db).get(bot.id)).toEqual(bot);
+  }, 20_000);
+
+  it("upgrades existing Bots and their references before storing extended thinking preferences", () => {
+    const migrations = join(dir, "through-0218");
+    cpSync(new URL("../migrations/", import.meta.url), migrations, {
+      recursive: true,
+      filter: (path) => !path.endsWith(".sql") || basename(path) < "0219_",
+    });
+    runMigrations(db, migrations);
+    const bots = new BotsRepo(db);
+    const main = bots.ensureMainBot();
+    const worker = bots.create({
+      ...main,
+      isMain: false,
+      name: "Worker",
+      thinkingLevel: "low",
+      thinkingPreference: "high",
+    });
+    db.prepare("UPDATE bots SET rowid=99 WHERE id=?").run(worker.id);
+    const conversations = new ConversationsRepo(db);
+    const topic = conversations.ensureDm(worker.id);
+    const savedTopic = conversations.get(topic.id);
+    const rows = () => db.prepare("SELECT rowid, * FROM bots ORDER BY rowid").all();
+    const before = rows();
+    const triggersAndIndexes = () =>
+      db
+        .prepare(
+          "SELECT name, sql FROM sqlite_schema WHERE tbl_name='bots' AND type IN ('trigger','index') ORDER BY name",
+        )
+        .all();
+    const priorSchema = triggersAndIndexes();
+    const writePreference = db.prepare("UPDATE bots SET thinking_preference=? WHERE id=?");
+    expect(() => writePreference.run("xhigh", worker.id)).toThrow(/CHECK/);
+
+    runMigrations(db);
+    expect(triggersAndIndexes()).toEqual(priorSchema);
+    expect(rows()).toEqual(before);
+    expect(conversations.get(topic.id)).toEqual(savedTopic);
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    expect(db.prepare("PRAGMA foreign_keys").get()?.foreign_keys).toBe(1);
+    expect(() => writePreference.run("unknown", worker.id)).toThrow(/CHECK/);
+
+    const created = bots.create({
+      ...worker,
+      name: "New",
+      thinkingLevel: "xhigh",
+      thinkingPreference: "max",
+    });
+    expect(bots.get(created.id)).toMatchObject({
+      thinkingLevel: "xhigh",
+      thinkingPreference: "max",
+    });
+    bots.update(worker.id, { thinkingLevel: "max", thinkingPreference: "xhigh" });
+    expect(bots.get(worker.id)).toMatchObject({
+      thinkingLevel: "max",
+      thinkingPreference: "xhigh",
+    });
   }, 20_000);
 
   it("executes versions numerically and rolls back a failed migration", () => {

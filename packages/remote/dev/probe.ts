@@ -264,6 +264,45 @@ async function main() {
       audits.some((a) => a.method === "approvals.resolve" && a.outcome === "allowed"),
       true,
     );
+    // Replay the same canonical task over both wire formats, including foreground catch-up.
+    const task = {
+      id,
+      groupId: id,
+      threadConversationId: id,
+      assigneeBotId: id,
+      createdByBotId: id,
+      title: "max",
+      instructions: "xhigh",
+      status: "open" as const,
+      summary: null,
+      createdAt: new Date().toISOString(),
+      finishedAt: null,
+      modelOverride: { provider: "test", id: "max", thinkingLevel: "xhigh" as const },
+    };
+    const delivered: string[] = [];
+    const offTasks = client.on("group.task", ({ task }) => {
+      assert.equal(task.modelOverride?.id, "max");
+      assert.equal(task.instructions, "xhigh");
+      delivered.push(task.modelOverride?.thinkingLevel ?? "missing");
+    });
+    const cursor = buffer.seq;
+    gateway.emit("group.task", { task }, true);
+    gateway.emit("group.task", { task }, false);
+    gateway.catchUp();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.deepEqual(delivered, ["high", "high"]);
+    for (const expected of ["high", "xhigh"] as const) {
+      if (expected === "xhigh") await client.call("devices.self", { extendedThinking: 1 });
+      const events = await client.call("events.resume", { afterSeq: cursor });
+      assert.deepEqual(
+        events.map(
+          (event) =>
+            event.method === "group.task" && event.params.payload.task.modelOverride?.thinkingLevel,
+        ),
+        [expected, expected],
+      );
+    }
+    offTasks();
     const bounded = new PhoneEventBuffer();
     for (let i = 0; i < 60; i++)
       bounded.append("chat.delta", {
