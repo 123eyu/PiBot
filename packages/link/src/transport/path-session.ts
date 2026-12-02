@@ -1,7 +1,20 @@
 import type { Port } from "@pibot/protocol-base";
 import { LinkError } from "../core/bytes.ts";
+import {
+  ROOM_PERIOD_MS,
+  ROOM_PREJOIN_MS,
+  ROOM_ROTATION_WINDOW_MS,
+  roomPeriod,
+} from "../room/ticket.ts";
 import { NoiseHandshakeError } from "./handshake.ts";
-import { type PathControl, pathClosed, pathDelay, waitFor } from "./path-control.ts";
+import {
+  type PathControl,
+  pathClosed,
+  pathDelay,
+  type RelayRotateControl,
+  RelayRotateControlSchema,
+  waitFor,
+} from "./path-control.ts";
 import { type LinkWire, PathEndpoint } from "./path-endpoint.ts";
 import {
   KEEPALIVE_DEAD_MS,
@@ -65,11 +78,24 @@ export interface PathSessionOptions {
   relay: LinkWire;
   signal: AbortSignal;
   role: DirectRole;
-  reconnect(signal: AbortSignal): Promise<LinkWire>;
+  reconnect(signal: AbortSignal, period?: number): Promise<LinkWire>;
   direct?(port: Port, signal: AbortSignal): Promise<LinkWire>;
   onDiagnostic?: DirectDiagnosticSink;
   /** Fixed-code path lifecycle for the owner's log; never addresses or payloads. */
   onEvent?(event: PathEvent): void;
+  /** Clock source for rotation scheduling; defaults to Date.now. */
+  now?(): number;
+  /** Override prejoin lead / grace window timings (defaults to ROOM_PREJOIN_MS / ROOM_ROTATION_WINDOW_MS). */
+  rotation?: { prejoinMs?: number; windowMs?: number };
+}
+interface RotatingRelay {
+  id: number;
+  endpoint?: PathEndpoint;
+  opened: boolean;
+  prepared: boolean;
+  ready: boolean;
+  committed: boolean;
+  ack: boolean;
 }
 /** Owns physical paths; applications own one new business Peer per selected generation. */
 export class PathSession {
@@ -109,8 +135,25 @@ export class PathSession {
   private reported = new WeakSet<PathEndpoint>();
   private recovering?: Promise<void>;
   private pendingRecovery?: "wake" | "network_change";
+  /** Peer advertised make-before-break UTC relay rotation via link.keepalive. */
+  private peerRotates = false;
+  private rotateTimer?: ReturnType<typeof setTimeout>;
+  private expireTimer?: ReturnType<typeof setTimeout>;
+  private rotateAt?: number;
+  private expireAt?: number;
+  private rotateId = 0;
+  private rotateAttempt?: AbortController;
+  private rotatingRelay?: RotatingRelay;
+  private rotatingCommitted = false;
+  private rotateRetries = 0;
+  private readonly now: () => number;
+  private readonly prejoinMs: number;
+  private readonly rotationWindowMs: number;
 
   constructor(private readonly options: PathSessionOptions) {
+    this.now = options.now ?? (() => Date.now());
+    this.prejoinMs = options.rotation?.prejoinMs ?? ROOM_PREJOIN_MS;
+    this.rotationWindowMs = options.rotation?.windowMs ?? ROOM_ROTATION_WINDOW_MS;
     this.stop = () => this.lifetime.abort();
     this.signals = new PathSignaling({
       enabled: () => !!options.direct && !this.direct,
@@ -143,8 +186,11 @@ export class PathSession {
       () => {
         this.endCode ??= "closed";
         clearTimeout(this.retry);
+        clearTimeout(this.rotateTimer);
+        clearTimeout(this.expireTimer);
         clearInterval(this.keepalive);
         this.attempt?.abort();
+        this.rotateAttempt?.abort();
         this.relayAttempt.abort();
         this.generation.abort();
         this.probes.dispose();
@@ -152,6 +198,7 @@ export class PathSession {
       { once: true },
     );
     if (options.signal.aborted) this.stop();
+    this.scheduleRotation();
     this.own(this.relayLoop().catch(() => this.end("relay_loop_failed")));
   }
 
@@ -183,7 +230,7 @@ export class PathSession {
       endpoint.wire.port.post({
         jsonrpc: "2.0",
         method: "link.keepalive",
-        ...(params ? { params } : {}),
+        params: { ...params, rotate: 1 },
       });
     } catch {
       /* A wire that cannot send is retired by its own close handling or the next tick. */
@@ -218,6 +265,7 @@ export class PathSession {
       if (now - endpoint.heard > KEEPALIVE_DEAD_MS) this.lose(endpoint, "heartbeat_timeout");
       else this.sendKeepalive(endpoint);
     }
+    this.checkRotationTimers();
   }
   /** A selected direct path ends: what crossed it since the switch (path-keepalive.ts). */
   private traffic(endpoint: PathEndpoint, reason: string, stats?: PathStats) {
@@ -266,6 +314,10 @@ export class PathSession {
   private receiveKeepalive(endpoint: PathEndpoint, message: Record<string, unknown>) {
     const parsed = KeepaliveSchema.safeParse(message);
     if (!parsed.success) return;
+    if (parsed.data.params?.rotate === 1 && !this.peerRotates) {
+      this.peerRotates = true;
+      this.scheduleRotation();
+    }
     this.enableKeepalive();
     if (parsed.data.params?.probe) this.sendKeepalive(endpoint);
     if (parsed.data.params?.retryDirect) this.retryDirectNow();
@@ -350,7 +402,15 @@ export class PathSession {
         this.receiveKeepalive(endpoint, message);
         return true;
       }
-      if (relay) return this.signals.receive(message);
+      if (relay && typeof message.method === "string" && message.method.startsWith("link.relay.")) {
+        this.receiveRelayRotate(endpoint, message);
+        return true;
+      }
+      if (relay) {
+        // Only the active relay drives direct signaling; standby/retired relay wires never do.
+        if (endpoint !== this.relay) return true;
+        return this.signals.receive(message);
+      }
       if (this.probes.receive(endpoint, message)) return true;
       if (typeof message.method === "string" && message.method.startsWith("link.")) {
         this.end("invalid_control");
@@ -476,6 +536,7 @@ export class PathSession {
     if (
       this.closed.aborted ||
       this.attempt ||
+      this.rotateAttempt ||
       this.falling ||
       this.direct ||
       !this.options.direct ||
@@ -676,6 +737,7 @@ export class PathSession {
     // Invalidate waits and queued activations before retiring or clearing their target.
     this.attempt?.abort();
     this.directAttempt?.abort();
+    if (!this.rotatingCommitted) this.rotateAttempt?.abort();
     void work
       .finally(() => {
         if (this.falling === work) this.falling = undefined;
@@ -742,11 +804,372 @@ export class PathSession {
   private relayReason(relay: PathEndpoint) {
     return relay.lost ?? relay.wire.reason?.() ?? "relay_lost";
   }
+  private postRelay(endpoint: PathEndpoint, message: RelayRotateControl) {
+    try {
+      endpoint.wire.port.post(message);
+    } catch {
+      /* A wire that cannot send is retired by its own close handling or attempt timeout. */
+    }
+  }
+  private scheduleRotation(retryDelayMs?: number) {
+    clearTimeout(this.rotateTimer);
+    clearTimeout(this.expireTimer);
+    this.rotateTimer = undefined;
+    this.expireTimer = undefined;
+    this.rotateAt = undefined;
+    this.expireAt = undefined;
+    if (this.closed.aborted) return;
+    const period = this.relay.wire.period;
+    if (period === undefined) return;
+    const now = this.now();
+    const midnight = (period + 1) * ROOM_PERIOD_MS;
+    // Backstop expiry: legacy peers rotate right at midnight; rotation-capable peers get the
+    // full relay grace interval, minus a short safety margin, before falling back to a hard close.
+    const margin = Math.min(10_000, Math.floor(this.rotationWindowMs / 4));
+    const expireAt = this.peerRotates ? midnight + this.rotationWindowMs - margin : midnight + 20;
+    this.expireAt = expireAt;
+    this.expireTimer = setTimeout(() => this.checkRotationTimers(), Math.max(0, expireAt - now));
+    if (!this.peerRotates) return;
+    const leadMs =
+      this.options.role === "initiator" ? this.prejoinMs : Math.floor(this.prejoinMs / 2);
+    let rotateAt = retryDelayMs !== undefined ? now + retryDelayMs : midnight - leadMs;
+    // On an older relay that rejects pre-join before midnight, clamp the retry right past midnight
+    // so rotation triggers promptly instead of waiting past the day boundary.
+    if (retryDelayMs !== undefined && now < midnight + 20 && rotateAt > midnight + 20)
+      rotateAt = midnight + 20;
+    this.rotateAt = rotateAt;
+    this.rotateTimer = setTimeout(() => this.checkRotationTimers(), Math.max(0, rotateAt - now));
+  }
+  private checkRotationTimers() {
+    if (this.closed.aborted) return;
+    const relay = this.relay;
+    const period = relay.wire.period;
+    if (period === undefined) return;
+    const now = this.now();
+    if (this.expireAt !== undefined && now >= this.expireAt) {
+      this.expireAt = undefined;
+      clearTimeout(this.expireTimer);
+      this.expireTimer = undefined;
+      this.lose(relay, "room_rotated");
+      return;
+    }
+    if (this.peerRotates && this.rotateAt !== undefined && now >= this.rotateAt) {
+      this.rotateAt = undefined;
+      clearTimeout(this.rotateTimer);
+      this.rotateTimer = undefined;
+      const nextPeriod = Math.max(period + 1, roomPeriod(now));
+      if (this.options.role === "initiator") {
+        this.own(this.rotateRelay(nextPeriod));
+      } else if (!this.rotateAttempt) {
+        // Nudge initiator in case its local clock trails ours across midnight.
+        this.postRelay(relay, {
+          jsonrpc: "2.0",
+          method: "link.relay.hint",
+          params: { period: nextPeriod },
+        });
+        this.scheduleRotation(30_000);
+      }
+    }
+  }
+  private receiveRelayRotate(endpoint: PathEndpoint, raw: Record<string, unknown>) {
+    const parsed = RelayRotateControlSchema.safeParse(raw);
+    if (!parsed.success || !this.peerRotates) return;
+    const message = parsed.data;
+    if (message.method === "link.relay.hint") {
+      if (this.options.role !== "initiator" || endpoint !== this.relay) return;
+      const current = this.relay.wire.period;
+      if (current === undefined || message.params.period <= current) return;
+      if (message.params.period > roomPeriod(this.now()) + 2) return;
+      this.own(this.rotateRelay(message.params.period));
+      return;
+    }
+    if (message.method === "link.relay.open") {
+      if (this.options.role !== "responder" || endpoint !== this.relay) return;
+      this.own(this.acceptRelayRotate(message.params.id, message.params.period));
+      return;
+    }
+    const state = this.rotatingRelay;
+    if (!state || state.id !== message.params.id) return;
+    if (message.method === "link.relay.opened") {
+      if (this.options.role === "initiator" && endpoint === this.relay) state.opened = true;
+      return;
+    }
+    if (endpoint !== state.endpoint) return;
+    if (message.method === "link.relay.prepare" && this.options.role === "responder")
+      state.prepared = true;
+    else if (message.method === "link.relay.ready" && this.options.role === "initiator")
+      state.ready = true;
+    else if (message.method === "link.relay.commit" && this.options.role === "responder")
+      state.committed = true;
+    else if (message.method === "link.relay.ack" && this.options.role === "initiator")
+      state.ack = true;
+  }
+  private async rotateRelay(nextPeriod: number) {
+    if (this.closed.aborted || !this.peerRotates || this.rotateAttempt) return;
+    const oldRelay = this.relay;
+    if (oldRelay.wire.closed.aborted || oldRelay.lost) return;
+    if (oldRelay.wire.period !== undefined && nextPeriod <= oldRelay.wire.period) return;
+    if (this.attempt || this.preparing || this.falling) {
+      this.scheduleRotation(2_000);
+      return;
+    }
+    const attempt = new AbortController();
+    this.rotateAttempt = attempt;
+    const id = ++this.rotateId;
+    const started = this.now();
+    const deadline = setTimeout(() => attempt.abort(), 25_000);
+    const signal = AbortSignal.any([this.closed, oldRelay.wire.closed, attempt.signal]);
+    const state: RotatingRelay = {
+      id,
+      opened: false,
+      prepared: false,
+      ready: false,
+      committed: false,
+      ack: false,
+    };
+    this.rotatingRelay = state;
+    let nextEndpoint: PathEndpoint | undefined;
+    let swapped = false;
+    let ownsPreparing = false;
+    let frozeOld = false;
+    // The new wire must outlive oldRelay and the attempt deadline once swapped; only abort on failure.
+    const wireLifetime = new AbortController();
+    const cancelWire = () => {
+      if (!swapped) wireLifetime.abort();
+    };
+    signal.addEventListener("abort", cancelWire, { once: true });
+    try {
+      this.postRelay(oldRelay, {
+        jsonrpc: "2.0",
+        method: "link.relay.open",
+        params: { id, period: nextPeriod },
+      });
+      const wire = await this.options.reconnect(
+        AbortSignal.any([this.closed, wireLifetime.signal]),
+        nextPeriod,
+      );
+      if (signal.aborted || this.relay !== oldRelay) {
+        wireLifetime.abort();
+        await wire.close().catch(() => {});
+        return;
+      }
+      nextEndpoint = this.endpoint(wire, true);
+      state.endpoint = nextEndpoint;
+      const switchSignal = AbortSignal.any([signal, wire.closed]);
+      // Wait until responder has attached its listener on nextEndpoint before sending on it.
+      await waitFor(switchSignal, () => state.opened);
+      switchSignal.throwIfAborted();
+      if (this.relay !== oldRelay || this.attempt || this.preparing || this.falling)
+        throw new LinkError("path_closed");
+      const active = this.selected === oldRelay;
+      this.preparing = true;
+      ownsPreparing = true;
+      if (active) {
+        oldRelay.frozen = true;
+        frozeOld = true;
+      }
+      this.postRelay(nextEndpoint, {
+        jsonrpc: "2.0",
+        method: "link.relay.prepare",
+        params: { id },
+      });
+      await waitFor(switchSignal, () => state.ready && (!active || oldRelay.idle()));
+      switchSignal.throwIfAborted();
+      if (this.relay !== oldRelay) throw new LinkError("path_closed");
+      // Point of no return: fallback must not cancel the 1-RTT commit -> ack completion.
+      this.rotatingCommitted = true;
+      this.postRelay(nextEndpoint, {
+        jsonrpc: "2.0",
+        method: "link.relay.commit",
+        params: { id },
+      });
+      const commitSignal = AbortSignal.any([this.closed, wire.closed]);
+      await waitFor(commitSignal, () => state.ack);
+      commitSignal.throwIfAborted();
+      if (this.relay !== oldRelay) throw new LinkError("path_closed");
+      this.relay = nextEndpoint;
+      swapped = true;
+      this.rotatingRelay = undefined;
+      this.rotateRetries = 0;
+      this.signals.reset();
+      if (active) {
+        const bound = await this.activate(nextEndpoint, this.closed).then(
+          () => true,
+          () => false,
+        );
+        this.preparing = false;
+        ownsPreparing = false;
+        if (!bound) return;
+      } else {
+        this.preparing = false;
+        ownsPreparing = false;
+      }
+      this.event({
+        event: "relay_rotated",
+        ms: this.now() - started,
+        mode: active ? "active" : "standby",
+      });
+      if (this.keepalive !== undefined) this.sendKeepalive(nextEndpoint);
+      // Initiator closes oldRelay after swapping and activating; responder retires on its close.
+      this.own(this.retire(oldRelay).catch(() => {}));
+      this.scheduleRotation();
+      if (!this.direct) this.schedule();
+    } catch {
+      if (frozeOld && !swapped) oldRelay.frozen = false;
+      if (ownsPreparing && !swapped) this.preparing = false;
+      if (!swapped) {
+        wireLifetime.abort();
+        if (nextEndpoint) await nextEndpoint.close().catch(() => {});
+        if (!this.closed.aborted && this.relay === oldRelay && !oldRelay.wire.closed.aborted) {
+          const delay = [15_000, 30_000, 60_000][Math.min(this.rotateRetries++, 2)] as number;
+          this.scheduleRotation(delay);
+        }
+      }
+    } finally {
+      clearTimeout(deadline);
+      signal.removeEventListener("abort", cancelWire);
+      if (!swapped) wireLifetime.abort();
+      this.rotatingCommitted = false;
+      if (this.rotatingRelay === state) this.rotatingRelay = undefined;
+      if (this.rotateAttempt === attempt) this.rotateAttempt = undefined;
+    }
+  }
+  private async acceptRelayRotate(id: number, nextPeriod: number) {
+    if (this.closed.aborted || this.options.role !== "responder") return;
+    const oldRelay = this.relay;
+    if (oldRelay.wire.closed.aborted || oldRelay.lost) return;
+    if (oldRelay.wire.period !== undefined && nextPeriod <= oldRelay.wire.period) return;
+    if (nextPeriod > roomPeriod(this.now()) + 2) return;
+    this.rotateAttempt?.abort();
+    const attempt = new AbortController();
+    this.rotateAttempt = attempt;
+    const started = this.now();
+    const deadline = setTimeout(() => attempt.abort(), 25_000);
+    const signal = AbortSignal.any([this.closed, oldRelay.wire.closed, attempt.signal]);
+    let nextEndpoint: PathEndpoint | undefined;
+    let state: RotatingRelay | undefined;
+    let swapped = false;
+    let ownsPreparing = false;
+    let frozeOld = false;
+    const wireLifetime = new AbortController();
+    const cancelWire = () => {
+      if (!swapped) wireLifetime.abort();
+    };
+    signal.addEventListener("abort", cancelWire, { once: true });
+    try {
+      const wire = await this.options.reconnect(
+        AbortSignal.any([this.closed, wireLifetime.signal]),
+        nextPeriod,
+      );
+      if (signal.aborted || this.relay !== oldRelay) {
+        wireLifetime.abort();
+        await wire.close().catch(() => {});
+        return;
+      }
+      nextEndpoint = this.endpoint(wire, true);
+      state = {
+        id,
+        endpoint: nextEndpoint,
+        opened: true,
+        prepared: false,
+        ready: false,
+        committed: false,
+        ack: false,
+      };
+      this.rotatingRelay = state;
+      const switchSignal = AbortSignal.any([signal, wire.closed]);
+      // Announce listener readiness on oldRelay so initiator can safely send prepare on nextEndpoint.
+      this.postRelay(oldRelay, {
+        jsonrpc: "2.0",
+        method: "link.relay.opened",
+        params: { id },
+      });
+      const currentState = state;
+      await waitFor(switchSignal, () => currentState.prepared);
+      switchSignal.throwIfAborted();
+      if (this.relay !== oldRelay || this.attempt || this.preparing || this.falling)
+        throw new LinkError("path_closed");
+      const active = this.selected === oldRelay;
+      this.preparing = true;
+      ownsPreparing = true;
+      if (active) {
+        oldRelay.frozen = true;
+        frozeOld = true;
+      }
+      await waitFor(switchSignal, () => !active || oldRelay.idle());
+      switchSignal.throwIfAborted();
+      if (this.relay !== oldRelay) throw new LinkError("path_closed");
+      this.postRelay(nextEndpoint, {
+        jsonrpc: "2.0",
+        method: "link.relay.ready",
+        params: { id },
+      });
+      await waitFor(switchSignal, () => currentState.committed);
+      switchSignal.throwIfAborted();
+      if (this.relay !== oldRelay || (active && !oldRelay.idle()))
+        throw new LinkError("path_closed");
+      this.relay = nextEndpoint;
+      swapped = true;
+      this.rotatingRelay = undefined;
+      this.signals.reset();
+      if (active) {
+        const bound = await this.activate(nextEndpoint, this.closed).then(
+          () => true,
+          () => false,
+        );
+        this.preparing = false;
+        ownsPreparing = false;
+        if (!bound) return;
+      } else {
+        this.preparing = false;
+        ownsPreparing = false;
+      }
+      this.postRelay(nextEndpoint, {
+        jsonrpc: "2.0",
+        method: "link.relay.ack",
+        params: { id },
+      });
+      this.event({
+        event: "relay_rotated",
+        ms: this.now() - started,
+        mode: active ? "active" : "standby",
+      });
+      if (this.keepalive !== undefined) this.sendKeepalive(nextEndpoint);
+      this.scheduleRotation();
+      this.own(this.retireOldRelayAfterAck(oldRelay));
+    } catch {
+      if (frozeOld && !swapped) oldRelay.frozen = false;
+      if (ownsPreparing && !swapped) this.preparing = false;
+      if (!swapped) {
+        wireLifetime.abort();
+        if (nextEndpoint) await nextEndpoint.close().catch(() => {});
+      }
+    } finally {
+      clearTimeout(deadline);
+      signal.removeEventListener("abort", cancelWire);
+      if (!swapped) wireLifetime.abort();
+      if (state && this.rotatingRelay === state) this.rotatingRelay = undefined;
+      if (this.rotateAttempt === attempt) this.rotateAttempt = undefined;
+    }
+  }
+  private async retireOldRelayAfterAck(oldRelay: PathEndpoint) {
+    // Wait briefly for initiator to close oldRelay first so its close event never races our ack.
+    const wait = new AbortController();
+    const timer = setTimeout(() => wait.abort(), 5_000);
+    try {
+      await pathClosed(AbortSignal.any([this.closed, oldRelay.wire.closed, wait.signal]));
+    } finally {
+      clearTimeout(timer);
+    }
+    await this.retire(oldRelay).catch(() => {});
+  }
   private async relayLoop() {
     while (!this.closed.aborted) {
       const relay = this.relay;
       await pathClosed(AbortSignal.any([this.closed, relay.wire.closed]));
       if (this.closed.aborted) break;
+      // Seamless rotation already replaced this relay with the next period's wire.
+      if (this.relay !== relay) continue;
       // A negotiation is not a business path until both sides commit it.
       if (!this.direct || this.direct.wire.closed.aborted || this.selected !== this.direct) {
         this.end(this.relayReason(relay));
@@ -767,6 +1190,8 @@ export class PathSession {
           }
           this.relay = this.endpoint(wire, true);
           this.signals.reset();
+          this.rotateRetries = 0;
+          this.scheduleRotation();
           this.schedule(0);
         } catch {
           await pathDelay(AbortSignal.any([this.closed, this.relayAttempt.signal]), delay);
@@ -888,6 +1313,7 @@ export class PathSession {
         this.relay,
         ...this.retired,
         ...(this.direct ? [this.direct] : []),
+        ...(this.rotatingRelay?.endpoint ? [this.rotatingRelay.endpoint] : []),
       ]);
       const results = await Promise.allSettled([...endpoints].map((endpoint) => endpoint.close()));
       this.listeners.clear();

@@ -42,8 +42,11 @@ export {
 export {
   credentialMatches,
   deriveRoomKey,
+  isRoomPeriodValid,
   openPushRoute,
   ROOM_PERIOD_MS,
+  ROOM_PREJOIN_MS,
+  ROOM_ROTATION_WINDOW_MS,
   type RoomTicket,
   roomPeriod,
   roomTicket,

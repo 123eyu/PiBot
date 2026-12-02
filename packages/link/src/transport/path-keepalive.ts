@@ -4,6 +4,7 @@ export type PathKind = "lan" | "punched" | "relay" | "unknown";
 export type PathEvent =
   | { event: "path_selected"; path: "direct" | "relay"; kind?: PathKind; ipv6?: 1 }
   | { event: "path_lost"; path: "direct" | "relay"; reason: string }
+  | { event: "relay_rotated"; ms: number; mode: "active" | "standby" }
   | { event: "keepalive_on" }
   /** A direct path is ready to switch: `ms` since the attempt began (the offer, on a responder). */
   | { event: "direct_ready"; ms: number; kind?: PathKind }
@@ -49,6 +50,8 @@ export const KeepaliveSchema = z.object({
       probe: z.literal(true).optional(),
       retryDirect: z.literal(true).optional(),
       bye: z.string().max(32).optional(),
+      /** Advertises make-before-break UTC room rotation; older peers strip unknown fields. */
+      rotate: z.literal(1).optional(),
     })
     .optional(),
 });

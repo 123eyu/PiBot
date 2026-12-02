@@ -10,6 +10,8 @@ export interface LinkWire {
   probe?(timeoutMs?: number): Promise<boolean>;
   /** Diagnostics: a fixed code for why the wire ended (relay_close_1006, peer_left, ...). */
   reason?(): string | undefined;
+  /** UTC day period of a relay wire; enables make-before-break room rotation. */
+  period?: number;
   pathKind?: "lan" | "punched" | "relay" | "unknown";
   /** The direct wire runs over IPv6 (rtc-stats.ts). */
   pathIpv6?: true;

@@ -14,6 +14,36 @@ export const PathControlSchema = z.strictObject({
 });
 export type PathControl = z.output<typeof PathControlSchema>;
 
+export const RelayRotateControlSchema = z.discriminatedUnion("method", [
+  z.strictObject({
+    jsonrpc: z.literal("2.0"),
+    method: z.literal("link.relay.open"),
+    params: z.strictObject({
+      id: z.number().int().positive().safe(),
+      period: z.number().int().nonnegative().safe(),
+    }),
+  }),
+  z.strictObject({
+    jsonrpc: z.literal("2.0"),
+    method: z.literal("link.relay.hint"),
+    params: z.strictObject({
+      period: z.number().int().nonnegative().safe(),
+    }),
+  }),
+  z.strictObject({
+    jsonrpc: z.literal("2.0"),
+    method: z.enum([
+      "link.relay.opened",
+      "link.relay.prepare",
+      "link.relay.ready",
+      "link.relay.commit",
+      "link.relay.ack",
+    ]),
+    params: z.strictObject({ id: z.number().int().positive().safe() }),
+  }),
+]);
+export type RelayRotateControl = z.output<typeof RelayRotateControlSchema>;
+
 export function waitFor(signal: AbortSignal, predicate: () => boolean, timeoutMs = 10_000) {
   return new Promise<void>((resolve, reject) => {
     const end = Date.now() + timeoutMs;

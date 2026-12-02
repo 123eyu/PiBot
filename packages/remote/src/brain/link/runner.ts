@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
+  admitRunnerPort,
   base64url,
   connectRunnerSession,
   createRunnerDrain,
@@ -9,6 +10,8 @@ import {
   endpointKeys,
   openRunnerRelay,
   pairRunnerSession,
+  ROOM_PERIOD_MS,
+  ROOM_ROTATION_WINDOW_MS,
   RunnerDrainError,
   resumeRunnerDrain,
   roomTicket,
@@ -111,17 +114,25 @@ export async function connectPairedRunner(
   const signal = AbortSignal.any([input.signal, lifetime.signal]);
   let room: Awaited<ReturnType<typeof openRunnerRelay>> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let period: number;
   try {
     const key = runnerRoomKey(identity, input.publicKey, input.room);
     try {
-      const ticket = roomTicket(key);
-      timer = setTimeout(() => lifetime.abort(), 86_400_000 - (Date.now() % 86_400_000));
+      const ticket = roomTicket(key, input.period);
+      period = ticket.period;
+      // Backstop expiry near the end of the relay overlap window; make-before-break rotation
+      // replaces the room before midnight without cutting off in-flight runner work.
+      const expireMs = Math.max(
+        1000,
+        (ticket.period + 1) * ROOM_PERIOD_MS + ROOM_ROTATION_WINDOW_MS - 10_000 - Date.now(),
+      );
+      timer = setTimeout(() => lifetime.abort(), expireMs);
       room = await openRunnerRelay({
         WebSocket: sockets.WebSocket,
         relay: input.relayUrl,
         ticket,
         role: "desktop",
-        peerTimeoutMs: 5000,
+        peerTimeoutMs: input.admit ? 10_000 : 5000,
         slot: runnerDeviceId(unbase64(ticket.roomId, 32)),
         signal,
       });
@@ -143,22 +154,35 @@ export async function connectPairedRunner(
       () => {},
     );
     const opened = room;
+    const close = async () => {
+      clearTimeout(timer);
+      lifetime.abort();
+      await drain();
+    };
+    const onPresence = (fn: (online: boolean) => void) => {
+      fn(!active.aborted);
+      const end = () => fn(false);
+      active.addEventListener("abort", end, { once: true });
+      return () => active.removeEventListener("abort", end);
+    };
+    if (input.admit) {
+      const admitted = admitRunnerPort(port, active, close, "responder");
+      return {
+        ...admitted,
+        runnerPath: "relay" as const,
+        period,
+        ended: () => opened.ended(),
+        onPresence,
+      };
+    }
     return {
       port,
+      period,
       signal: active,
       probe: opened.probe,
       ended: () => opened.ended(),
-      onPresence(fn: (online: boolean) => void) {
-        fn(!active.aborted);
-        const end = () => fn(false);
-        active.addEventListener("abort", end, { once: true });
-        return () => active.removeEventListener("abort", end);
-      },
-      async close() {
-        clearTimeout(timer);
-        lifetime.abort();
-        await drain();
-      },
+      onPresence,
+      close,
     };
   } catch (error) {
     clearTimeout(timer);

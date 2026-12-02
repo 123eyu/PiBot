@@ -204,10 +204,11 @@ export function createRemoteLink(
       let timer: ReturnType<typeof setTimeout> | undefined;
       let unwatch: (() => void) | undefined;
       try {
+        const ticket = roomTicket(value.bytes, input.period);
         room = await openRoom(
           network,
           input.relayUrl,
-          roomTicket(value.bytes),
+          ticket,
           "desktop",
           AbortSignal.any([input.signal, lifetime.signal]),
           input.onPhase,
@@ -217,11 +218,14 @@ export function createRemoteLink(
         // Wait in the room for as long as it takes the phone to show up; only the handshake itself
         // is bounded. A 20 s wait plus growing backoff on both ends made the two sides miss
         // each other for minutes even though both were online.
-        // The room ID is per UTC day: stop waiting at the boundary and rejoin the new room.
-        timer = setTimeout(
-          () => lifetime.abort(),
-          ROOM_PERIOD_MS - (Date.now() % ROOM_PERIOD_MS) + 20,
-        );
+        // An idle room for the current day still rolls over at UTC midnight so arriving phones
+        // find the desktop in the new day's room; explicit pre-join periods rely on input.signal.
+        if (input.period === undefined) {
+          timer = setTimeout(
+            () => lifetime.abort(),
+            Math.max(0, (ticket.period + 1) * ROOM_PERIOD_MS - Date.now() + 20),
+          );
+        }
         input.onRelayProbe?.(room.probe);
         await room.waitPresence();
         const current = room;
@@ -256,12 +260,10 @@ export function createRemoteLink(
         unwatch = room.watchPresence((online) => {
           if (!online) end("peer_left");
         });
-        timer = setTimeout(
-          () => end("room_rotated"),
-          ROOM_PERIOD_MS - (Date.now() % ROOM_PERIOD_MS) + 20,
-        );
+        // Active phone sessions rotate make-before-break inside PathSession using `period`.
         return {
           port,
+          period: ticket.period,
           signal: room.signal,
           probe: current.probe,
           endReason: () => ended ?? current.reason(),
@@ -337,11 +339,12 @@ export function createRemoteLink(
    * reconnect, the end-to-end keepalive and the close reasons. Direct upgrades need the RTC host.
    */
   const connectPhone: RemoteLinkPort["connect"] = async (input) => {
-    const open = async (signal: AbortSignal, initial = false) => {
+    const open = async (signal: AbortSignal, initial = false, period?: number) => {
       const session = await relayLink.connect({
         ...input,
         signal,
         ...(initial ? {} : { onRelayProbe: undefined }),
+        ...(period !== undefined ? { period } : {}),
       });
       return {
         port: session.port,
@@ -349,6 +352,7 @@ export function createRemoteLink(
         close: () => session.close(),
         ...(session.probe ? { probe: session.probe } : {}),
         reason: () => session.endReason?.(),
+        ...(session.period !== undefined ? { period: session.period } : {}),
       };
     };
     const relay = await open(input.signal, true);
@@ -356,7 +360,7 @@ export function createRemoteLink(
       onDiagnostic: network.onDirectDiagnostic,
       ...(input.onEvent ? { onEvent: input.onEvent } : {}),
       relay,
-      reconnect: (signal) => open(signal, false),
+      reconnect: (signal, period) => open(signal, false, period),
       role: "responder",
       signal: input.signal,
       ...(createPeer

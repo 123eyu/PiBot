@@ -4,9 +4,12 @@ import {
   DirectConnectionError,
   type DirectFailure,
   isRunnerPunchMessage,
+  ROOM_PERIOD_MS,
+  ROOM_PREJOIN_MS,
   RunnerDrainError,
   type RunnerLinkStage,
   resumeRunnerDrain,
+  roomPeriod,
   runnerDeviceId,
   runnerLinkFailure,
   runnerRetryDelay,
@@ -550,86 +553,166 @@ export class RunnerConnections {
           entry.interrupt.signal,
           ...(session.signal ? [session.signal] : []),
         ]);
-        if (entry.path !== "relay" || !connectDirect) {
+        if (entry.path !== "relay") {
           await waitRunnerRetry(2_147_483_647, active);
-          directEnded = !signal.aborted && entry.path !== "relay";
+          directEnded = !signal.aborted;
         } else {
-          let firstUpgrade = true;
-          while (!active.aborted) {
-            if (!firstUpgrade) {
-              const upgradeWake = new AbortController();
-              entry.upgradeWake = upgradeWake;
-              await waitRunnerRetry(60_000, AbortSignal.any([active, upgradeWake.signal]));
-              if (entry.upgradeWake === upgradeWake) entry.upgradeWake = undefined;
+          const switchStop = new AbortController();
+          const switchActive = AbortSignal.any([active, switchStop.signal]);
+          let switchedBy: "direct_upgrade" | "room_rotated" | undefined;
+          const trySelect = async (
+            candidate: LinkSession,
+            reason: "direct_upgrade" | "room_rotated",
+          ) => {
+            if (switchActive.aborted || pending || this.r.devices.require(id).revokedAt) {
+              await candidate.close();
+              return false;
             }
-            firstUpgrade = false;
-            if (active.aborted) break;
-            const attempt = new AbortController();
-            const timer = setTimeout(() => attempt.abort(), 10_000);
-            const directMode = this.r.settings.get().direct.mode;
-            let punchFailure: DirectFailure | undefined;
-            try {
-              pending = await connectDirect({
-                ...input,
-                addresses: entry.addresses ?? [],
-                ...(this.r.stunUrl() && connectPunch
-                  ? {
-                      punch: async (candidateSignal: AbortSignal) => {
-                        try {
-                          return await connectPunch({
-                            identity,
-                            publicKey: input.publicKey,
-                            port: wire,
-                            stunUrl: this.r.stunUrl() as string,
-                            signal: candidateSignal,
-                          });
-                        } catch (error) {
-                          if (error instanceof DirectConnectionError) punchFailure = error.reason;
-                          throw error;
-                        }
-                      },
-                    }
-                  : {}),
-                signal: AbortSignal.any([signal, attempt.signal]),
-              });
-              if (active.aborted || this.r.devices.require(id).revokedAt) {
-                await pending.close();
-                pending = undefined;
-                break;
-              }
-              if (!admission.idle()) {
-                await pending.close();
-                pending = undefined;
-                continue;
-              }
-              // No await between proving idle, closing target admission and committing selection.
-              admission.freeze();
-              unregister?.();
-              unregister = undefined;
-              pending.select?.();
-              break;
-            } catch (error) {
-              if (error instanceof RunnerDrainError) throw error;
-              const nextFailure: DirectFailure | undefined =
-                punchFailure ??
-                (directMode === "lan"
-                  ? (desktopNetworkHint([]) ?? "lan_only")
-                  : desktopNetworkHint([]));
-              if (entry.directFailure !== nextFailure) {
-                entry.directFailure = nextFailure;
-                this.r.changed();
-              }
-              // An unavailable candidate does not retire the healthy relay generation.
-              this.r.ctx.logger.info(
-                JSON.stringify({
-                  module: "runner-path",
-                  path: "relay",
-                  stage: "upgrade_unavailable",
-                }),
-              );
-            } finally {
-              clearTimeout(timer);
+            if (!admission.idle()) {
+              await candidate.close();
+              return false;
             }
+            // No await between proving idle, closing target admission and committing selection.
+            admission.freeze();
+            unregister?.();
+            unregister = undefined;
+            candidate.select?.();
+            pending = candidate;
+            switchedBy = reason;
+            switchStop.abort();
+            return true;
+          };
+          const directUpgrade = async () => {
+            if (!connectDirect) {
+              await waitRunnerRetry(2_147_483_647, switchActive);
+              return;
+            }
+            let firstUpgrade = true;
+            while (!switchActive.aborted) {
+              if (!firstUpgrade) {
+                const upgradeWake = new AbortController();
+                entry.upgradeWake = upgradeWake;
+                await waitRunnerRetry(60_000, AbortSignal.any([switchActive, upgradeWake.signal]));
+                if (entry.upgradeWake === upgradeWake) entry.upgradeWake = undefined;
+              }
+              firstUpgrade = false;
+              if (switchActive.aborted) break;
+              const attempt = new AbortController();
+              const timer = setTimeout(() => attempt.abort(), 10_000);
+              const directMode = this.r.settings.get().direct.mode;
+              let punchFailure: DirectFailure | undefined;
+              let selected = false;
+              const cancel = () => {
+                if (!selected) attempt.abort();
+              };
+              switchActive.addEventListener("abort", cancel, { once: true });
+              try {
+                const candidate = await connectDirect({
+                  ...input,
+                  addresses: entry.addresses ?? [],
+                  ...(this.r.stunUrl() && connectPunch
+                    ? {
+                        punch: async (candidateSignal: AbortSignal) => {
+                          try {
+                            return await connectPunch({
+                              identity,
+                              publicKey: input.publicKey,
+                              port: wire,
+                              stunUrl: this.r.stunUrl() as string,
+                              signal: candidateSignal,
+                            });
+                          } catch (error) {
+                            if (error instanceof DirectConnectionError) punchFailure = error.reason;
+                            throw error;
+                          }
+                        },
+                      }
+                    : {}),
+                  signal: AbortSignal.any([signal, attempt.signal]),
+                });
+                selected = await trySelect(candidate, "direct_upgrade");
+                if (selected) break;
+              } catch (error) {
+                if (error instanceof RunnerDrainError) throw error;
+                if (switchActive.aborted) break;
+                const nextFailure: DirectFailure | undefined =
+                  punchFailure ??
+                  (directMode === "lan"
+                    ? (desktopNetworkHint([]) ?? "lan_only")
+                    : desktopNetworkHint([]));
+                if (entry.directFailure !== nextFailure) {
+                  entry.directFailure = nextFailure;
+                  this.r.changed();
+                }
+                // An unavailable candidate does not retire the healthy relay generation.
+                this.r.ctx.logger.info(
+                  JSON.stringify({
+                    module: "runner-path",
+                    path: "relay",
+                    stage: "upgrade_unavailable",
+                  }),
+                );
+              } finally {
+                clearTimeout(timer);
+                switchActive.removeEventListener("abort", cancel);
+              }
+            }
+          };
+          const relayRotate = async () => {
+            const currentPeriod = session?.period;
+            if (currentPeriod === undefined) return;
+            const rotateAt = (currentPeriod + 1) * ROOM_PERIOD_MS - ROOM_PREJOIN_MS;
+            const initialWait = Math.max(0, rotateAt - Date.now());
+            if (initialWait > 0) await waitRunnerRetry(initialWait, switchActive);
+            let retries = 0;
+            while (!switchActive.aborted) {
+              // Wait until no execution command or transfer is active before opening the replacement
+              // room, so admitRunnerPort's 30 s selection deadline is never hit mid-command.
+              while (!switchActive.aborted && !admission.idle())
+                await waitRunnerRetry(500, switchActive);
+              if (switchActive.aborted) break;
+              const nextPeriod = Math.max(currentPeriod + 1, roomPeriod());
+              const attempt = new AbortController();
+              const timer = setTimeout(() => attempt.abort(), 15_000);
+              let selected = false;
+              const cancel = () => {
+                if (!selected) attempt.abort();
+              };
+              switchActive.addEventListener("abort", cancel, { once: true });
+              try {
+                wire.post({
+                  jsonrpc: "2.0",
+                  method: "link.runner.rotate",
+                  params: { period: nextPeriod },
+                });
+                const candidate = await link.connect({
+                  ...input,
+                  period: nextPeriod,
+                  admit: true,
+                  signal: AbortSignal.any([signal, attempt.signal]),
+                });
+                selected = await trySelect(candidate, "room_rotated");
+                if (selected) break;
+              } catch (error) {
+                if (error instanceof RunnerDrainError) throw error;
+                if (switchActive.aborted) break;
+              } finally {
+                clearTimeout(timer);
+                switchActive.removeEventListener("abort", cancel);
+              }
+              const delay = [30_000, 60_000][Math.min(retries++, 1)] as number;
+              await waitRunnerRetry(delay, switchActive);
+            }
+          };
+          const rotateTask = relayRotate();
+          try {
+            await directUpgrade();
+          } finally {
+            switchStop.abort();
+            await rotateTask.catch(() => {});
+          }
+          if (switchedBy === "room_rotated") {
+            this.log("info", "relay_rotated", { path: "relay" });
           }
         }
       } catch (error) {

@@ -1,4 +1,4 @@
-import { roomPeriod } from "@pibot/link/room";
+import { isRoomPeriodValid } from "@pibot/link/room";
 export interface Connection {
   role: "desktop" | "phone" | "runner";
   kind?: "phone" | "runner";
@@ -19,7 +19,8 @@ export function connection(ws: WebSocket): Connection | undefined {
       (typeof v.peer !== "string" || !/^[a-f0-9]{64}$/.test(v.peer))) ||
     typeof v.roomId !== "string" ||
     !/^[\w-]{43}$/.test(v.roomId) ||
-    v.period !== roomPeriod()
+    typeof v.period !== "number" ||
+    !isRoomPeriodValid(v.period)
   )
     return;
   return {

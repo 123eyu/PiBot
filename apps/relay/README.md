@@ -13,7 +13,7 @@ Cloudflare Worker + SQLite类型Durable Object（仅用于免费版DO注册，�
 - `POST /push`，JSON严格仅 `{room:{roomId,credential,period},expoToken,kind,route}`，最多4096字节；kind为approval/run_done/run_failed，route是link生成的加密路由。成功接受Expo返回202，Expo回报DeviceNotRegistered时返回410（桌面据此清除该token），输入400、限流429、上游失败502/请求超时503、未配置secret503。
 - Expo上游固定 `https://exp.host/--/api/v2/push/send`，只发通用双语通知和加密route/kind；禁止自定义正文/上游地址。请求10秒期限，EXPO_ACCESS_TOKEN只从Worker secret读取。workerd的fetch只支持manual/follow；使用manual并拒绝非2xx，不向重定向目标转发token。Expo成功接收不等于APNs/FCM送达。
 
-撤销由桌面执行：轮换该手机房间密钥/票据、不再加入旧房间、IK拒绝已撤销公钥。旧手机可占据没有桌面的旧房间，受限流约束；中继不声称拒绝旧房间凭证。每天UTC周期切换由客户端重连；当前周期以外的attachment不再转发。
+撤销由桌面执行：轮换该手机房间密钥/票据、不再加入旧房间、IK拒绝已撤销公钥。旧手机可占据没有桌面的旧房间，受限流约束；中继不声称拒绝旧房间凭证。每天UTC周期切换在午夜前后各5分钟窗口内同时接受相邻日票据（供客户端先建后断无缝轮换）；超出窗口的attachment不再转发。
 
 ## 官方与自建部署
 

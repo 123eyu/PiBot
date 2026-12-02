@@ -11,6 +11,14 @@ import {
   utf8,
 } from "../core/bytes.ts";
 export const ROOM_PERIOD_MS = 86_400_000;
+/**
+ * Bounded overlap on each side of UTC midnight where adjacent day tickets remain valid.
+ * Gives active sessions time for make-before-break rotation and absorbs modest clock skew
+ * without weakening ticket binding or permitting replay outside the grace interval.
+ */
+export const ROOM_ROTATION_WINDOW_MS = 5 * 60_000;
+/** How early before UTC midnight rotation-capable clients pre-join the next day's room. */
+export const ROOM_PREJOIN_MS = 2 * 60_000;
 export interface RoomTicket {
   roomId: string;
   credential: string;
@@ -19,6 +27,15 @@ export interface RoomTicket {
 export function roomPeriod(now = Date.now()) {
   if (!Number.isSafeInteger(now) || now < 0) throw new LinkError("invalid_period");
   return Math.floor(now / ROOM_PERIOD_MS);
+}
+export function isRoomPeriodValid(period: number, now = Date.now()): boolean {
+  const current = roomPeriod(now);
+  if (!Number.isSafeInteger(period) || period < 0) return false;
+  if (period === current) return true;
+  const offset = now % ROOM_PERIOD_MS;
+  if (period === current + 1 && offset >= ROOM_PERIOD_MS - ROOM_ROTATION_WINDOW_MS) return true;
+  if (period === current - 1 && offset < ROOM_ROTATION_WINDOW_MS) return true;
+  return false;
 }
 // Both endpoints retain the rotation salt; replacing it retires this phone's room key.
 export function deriveRoomKey(shared: Uint8Array, rotation: Uint8Array) {
@@ -52,7 +69,7 @@ export function validateRoomTicket(value: unknown, now = Date.now()): RoomTicket
   )
     throw new LinkError("invalid_room_ticket");
   if (
-    p.period !== roomPeriod(now) ||
+    !isRoomPeriodValid(p.period, now) ||
     !equal(
       unbase64(p.roomId, 32),
       sha256(

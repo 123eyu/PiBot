@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
+  admitRunnerPort,
   connectRunnerPunch,
   connectRunnerSession,
   connectRunnerSocket,
@@ -8,11 +9,14 @@ import {
   isRunnerPunchMessage,
   openRunnerRelay,
   pairRunnerSession,
+  ROOM_PERIOD_MS,
+  ROOM_ROTATION_WINDOW_MS,
   RunnerDrainError,
   type RunnerLinkStage,
   RunnerPunchRequestSchema,
   relayAddress,
   resumeRunnerDrain,
+  roomPeriod,
   roomTicket,
   runnerDeviceId,
   runnerLinkFailure,
@@ -58,6 +62,26 @@ function connectAddresses(
   )
     return { success: false };
   return { success: true, data: { params: { addresses: list as string[] } } };
+}
+function runnerRotate(
+  message: unknown,
+): { success: true; data: { params: { period: number } } } | { success: false } {
+  if (!message || typeof message !== "object" || Array.isArray(message)) return { success: false };
+  const value = message as Record<string, unknown>;
+  const params = value.params as Record<string, unknown> | undefined;
+  const period = params && typeof params === "object" ? params.period : undefined;
+  if (
+    Object.keys(value).sort().join(",") !== "jsonrpc,method,params" ||
+    value.jsonrpc !== "2.0" ||
+    value.method !== "link.runner.rotate" ||
+    !params ||
+    Object.keys(params).join(",") !== "period" ||
+    typeof period !== "number" ||
+    !Number.isSafeInteger(period) ||
+    period < 0
+  )
+    return { success: false };
+  return { success: true, data: { params: { period } } };
 }
 
 export function createRunnerNetwork(options: {
@@ -252,7 +276,8 @@ export function createRunnerNetwork(options: {
       options.rtc ??
       createRunnerRtcFactory((code) => options.logger.write("warn", "runner.rtc_close", { code }));
     type Direct = Awaited<ReturnType<typeof connectRunnerSocket>> & {
-      path: "lan" | "address" | "punched";
+      path: "lan" | "address" | "punched" | "relay";
+      period?: number;
     };
     const discoveryStop = new AbortController();
     const discoverySignal = AbortSignal.any([signal, discoveryStop.signal]);
@@ -261,6 +286,8 @@ export function createRunnerNetwork(options: {
     let nextDirect: Promise<Direct> | undefined;
     let punchStop: AbortController | undefined;
     let punchWork: Promise<void> | undefined;
+    let rotateStop: AbortController | undefined;
+    let rotateWork: Promise<void> | undefined;
     let lastPunchAt = 0;
     let publishPunch: ((value: Direct) => void) | undefined;
     let socketStop: AbortController | undefined;
@@ -323,7 +350,7 @@ export function createRunnerNetwork(options: {
       })();
       nextDirect = Promise.race([sockets, punched]).then(async (value) => {
         candidate = value;
-        if (value.path === "punched") {
+        if (value.path === "punched" || value.path === "relay") {
           socketStop?.abort();
           await Promise.allSettled([sockets]);
         }
@@ -363,9 +390,15 @@ export function createRunnerNetwork(options: {
         let onlineAt: number | undefined;
         const started = Date.now();
         tries++;
+        let relayPeriod: number | undefined;
         const generation = AbortSignal.any([
           signal,
-          AbortSignal.timeout(86_400_000 - (Date.now() % 86_400_000) + 20),
+          AbortSignal.timeout(
+            Math.max(
+              1000,
+              ROOM_PERIOD_MS - (Date.now() % ROOM_PERIOD_MS) + ROOM_ROTATION_WINDOW_MS - 10_000,
+            ),
+          ),
         ]);
         try {
           const relayStop = new AbortController();
@@ -374,6 +407,7 @@ export function createRunnerNetwork(options: {
             const key = runnerRoomKey(options.identity.keys, paired.publicKey, paired.rotation);
             try {
               const ticket = roomTicket(key);
+              relayPeriod = ticket.period;
               room = await openRunnerRelay({
                 WebSocket: RelaySocketClass,
                 relay,
@@ -410,6 +444,7 @@ export function createRunnerNetwork(options: {
           ]);
           if ("direct" in chosen) {
             selectedDirect = chosen.direct;
+            if (selectedDirect.path === "relay") relayPeriod = selectedDirect.period;
             relayStop.abort();
             // Opening relay may still be pending. Close its transport and await the owner before attach.
             await room?.close();
@@ -424,6 +459,7 @@ export function createRunnerNetwork(options: {
             current = chosen.relay.port;
             active = chosen.relay.signal;
           }
+          const isRelay = !selectedDirect || selectedDirect.path === "relay";
           stage = "session_admission";
           options.logger.write("info", "runner.path", {
             path: selectedDirect?.path ?? "relay",
@@ -453,20 +489,95 @@ export function createRunnerNetwork(options: {
               const next = addresses.data.params.addresses;
               const changed = next.join("\n") !== computerAddresses.join("\n");
               computerAddresses = next;
-              if (changed && !selectedDirect) {
+              if (changed && isRelay) {
                 socketStop?.abort();
                 nextDirect = undefined;
                 void startDirect().catch(() => {});
               }
               return;
             }
+            const rotate = runnerRotate(message);
+            if (isRelay && rotate.success && !rotateWork) {
+              const nextPeriod = rotate.data.params.period;
+              if (
+                (relayPeriod === undefined || nextPeriod > relayPeriod) &&
+                nextPeriod <= roomPeriod() + 2
+              ) {
+                const attemptStop = new AbortController();
+                rotateStop = attemptStop;
+                const wireStop = new AbortController();
+                let published = false;
+                const cancelOpen = () => {
+                  if (!published) wireStop.abort();
+                };
+                attemptStop.signal.addEventListener("abort", cancelOpen, { once: true });
+                const rotateSignal = AbortSignal.any([discoverySignal, wireStop.signal]);
+                rotateWork = (async () => {
+                  const key = runnerRoomKey(
+                    options.identity.keys,
+                    paired.publicKey,
+                    paired.rotation,
+                  );
+                  let nextRoom: Awaited<ReturnType<typeof openRunnerRelay>> | undefined;
+                  try {
+                    const ticket = roomTicket(key, nextPeriod);
+                    nextRoom = await openRunnerRelay({
+                      WebSocket: RelaySocketClass,
+                      relay,
+                      ticket,
+                      role: "runner",
+                      peerTimeoutMs: 15_000,
+                      slot: runnerDeviceId(unbase64(ticket.roomId, 32)),
+                      signal: rotateSignal,
+                    });
+                  } finally {
+                    key.fill(0);
+                  }
+                  const openedRoom = nextRoom;
+                  const nextSignal = AbortSignal.any([discoverySignal, openedRoom.signal]);
+                  let nextPort: Port | undefined;
+                  try {
+                    nextPort = await connectRunnerSession({
+                      transport: openedRoom.transport,
+                      keys: options.identity.keys,
+                      publicKey: paired.publicKey,
+                      role: "initiator",
+                      random: randomBytes,
+                      signal: AbortSignal.any([rotateSignal, openedRoom.signal]),
+                    });
+                    const admitted = admitRunnerPort(
+                      nextPort,
+                      nextSignal,
+                      async () => {
+                        wireStop.abort();
+                        nextPort?.dispose?.();
+                        await openedRoom.close();
+                      },
+                      "initiator",
+                    );
+                    await admitted.selected();
+                    published = true;
+                    attemptStop.signal.removeEventListener("abort", cancelOpen);
+                    publishPunch?.({ ...admitted, path: "relay", period: nextPeriod });
+                  } catch (error) {
+                    wireStop.abort();
+                    nextPort?.dispose?.();
+                    await openedRoom.close().catch(() => {});
+                    throw error;
+                  }
+                })()
+                  .catch(() => {
+                    /* Failed pre-join leaves the active relay intact; desktop retries or falls back. */
+                  })
+                  .finally(() => {
+                    attemptStop.signal.removeEventListener("abort", cancelOpen);
+                    rotateWork = undefined;
+                  });
+              }
+              return;
+            }
             const request = RunnerPunchRequestSchema.safeParse(message);
-            if (
-              !selectedDirect &&
-              request.success &&
-              !punchWork &&
-              Date.now() - lastPunchAt >= 60_000
-            ) {
+            if (isRelay && request.success && !punchWork && Date.now() - lastPunchAt >= 60_000) {
               lastPunchAt = Date.now();
               punchStop = new AbortController();
               const punchSignal = AbortSignal.any([discoverySignal, punchStop.signal]);
@@ -527,7 +638,12 @@ export function createRunnerNetwork(options: {
             ...wire,
             onMessage: (fn) =>
               wire.onMessage((value) => {
-                if (!isRunnerRevocation(value) && !isRunnerPunchMessage(value)) fn(value);
+                if (
+                  !isRunnerRevocation(value) &&
+                  !isRunnerPunchMessage(value) &&
+                  !runnerRotate(value).success
+                )
+                  fn(value);
               }),
           };
           session = await options.runtime.attach(port);
@@ -537,13 +653,18 @@ export function createRunnerNetwork(options: {
           attempt = 0;
           stage = "session";
           onlineAt = Date.now();
-          if (selectedDirect) {
-            await waitRunnerRetry(86_400_000 - (Date.now() % 86_400_000), active);
+          if (!isRelay) {
+            // Direct connections do not depend on a UTC-day relay room.
+            await waitRunnerRetry(2_147_483_647, active);
           } else {
-            await Promise.race([
-              waitRunnerRetry(86_400_000 - (Date.now() % 86_400_000), active),
-              startDirect(),
-            ]);
+            const relayExpireMs = Math.max(
+              1000,
+              ((relayPeriod ?? roomPeriod()) + 1) * ROOM_PERIOD_MS +
+                ROOM_ROTATION_WINDOW_MS -
+                10_000 -
+                Date.now(),
+            );
+            await Promise.race([waitRunnerRetry(relayExpireMs, active), startDirect()]);
           }
           if (!signal.aborted)
             (() => {
@@ -581,6 +702,10 @@ export function createRunnerNetwork(options: {
             punchStop?.abort();
             await punchWork;
           }
+          if (candidate?.path !== "relay") {
+            rotateStop?.abort();
+            await rotateWork;
+          }
           const wire = current;
           current = undefined;
           await drainConnection([
@@ -604,8 +729,10 @@ export function createRunnerNetwork(options: {
     } finally {
       discoveryStop.abort();
       punchStop?.abort();
+      rotateStop?.abort();
       socketStop?.abort();
       await punchWork;
+      await rotateWork;
       await candidate?.close();
       await direct.close();
       await Promise.allSettled(nextDirect ? [nextDirect] : []);

@@ -23,6 +23,8 @@ export interface LinkSession {
   signal?: AbortSignal;
   /** Runner relay sessions: fixed codes for why the session ended, once it has. */
   ended?(): { stage: string; reason: string } | undefined;
+  /** Relay sessions: UTC day period this room ticket belongs to. */
+  period?: number;
   /** Phone sessions: fixed code for why the session ended (peer_left, heartbeat_timeout, ...). */
   endReason?(): string | undefined;
   /** Phone sessions: speaks the end-to-end link keepalive (advertised in devices.self). */
@@ -93,6 +95,10 @@ export interface RemoteLinkPort {
   connect(input: {
     stunUrl?: string;
     kind?: "phone" | "runner";
+    /** Explicit UTC day period for make-before-break room rotation (defaults to current day). */
+    period?: number;
+    /** Runner make-before-break rotation: wrap the replacement wire with explicit admission. */
+    admit?: boolean;
     identity: EndpointIdentity;
     publicKey: string;
     room: string;

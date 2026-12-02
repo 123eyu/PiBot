@@ -13,7 +13,6 @@ import {
   PathSession,
   type PathSessionOptions,
   type RandomBytes,
-  ROOM_PERIOD_MS,
   type RtcPeerFactory,
   roomTicket,
   type SocketConstructor,
@@ -73,6 +72,8 @@ async function relayWire(
   timeoutMs: number,
   /** See openPhoneRoom: resumes fail over after 5 s; the first session after pairing waits. */
   presenceMs?: number,
+  /** Explicit UTC day period for make-before-break rotation (defaults to current day). */
+  period?: number,
 ): Promise<LinkWire> {
   const seed = unbase64(credential.seed, 32);
   const keys = endpointKeys(seed);
@@ -80,9 +81,8 @@ async function relayWire(
   const key = unbase64(credential.roomKey, 32);
   let room: Awaited<ReturnType<typeof openPhoneRoom>> | undefined;
   let port: ReturnType<typeof encryptedPort> | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const ticket = roomTicket(key);
+    const ticket = roomTicket(key, period);
     room = await openPhoneRoom(
       options.WebSocket,
       credential.relay,
@@ -108,25 +108,20 @@ async function relayWire(
     let closing: Promise<void> | undefined;
     const close = (reason?: string) => {
       closing ??= (async () => {
-        clearTimeout(timer);
         activePort.dispose?.();
         await current.close(reason);
       })();
       return closing;
     };
-    current.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
-    // A day boundary changes the ticket. Retire this Peer before rejoining the new room.
-    timer = setTimeout(
-      () => {
-        void close("room_rotated").catch(() => {
-          /* The owner still awaits the same rejected drain receipt before reconnecting. */
-        });
-      },
-      (ticket.period + 1) * ROOM_PERIOD_MS - Date.now() + 20,
-    );
-    return { port, closed: current.signal, close: () => close(), reason: current.reason };
+    // PathSession owns make-before-break UTC room rotation and the legacy backstop timer.
+    return {
+      port,
+      period: ticket.period,
+      closed: current.signal,
+      close: () => close(),
+      reason: current.reason,
+    };
   } catch (error) {
-    clearTimeout(timer);
     port?.dispose?.();
     await room?.close();
     throw error;
@@ -148,8 +143,17 @@ async function connect(
   const epoch = `link:${base64url(options.random(16))}`;
   // Initial self/resume completes before onChange allows an upgrade; legacy metadata stays LAN-only.
   let stunUrl: string | undefined;
-  // Rejoins inside an established session keep the short presence wait (fail over fast).
-  const reconnect = (active: AbortSignal) => relayWire(options, credential, active, timeoutMs);
+  // Rejoins inside an established session keep the short presence wait (fail over fast);
+  // coordinated room rotations allow extra time for the desktop to join the next day's room.
+  const reconnect = (active: AbortSignal, period?: number) =>
+    relayWire(
+      options,
+      credential,
+      active,
+      timeoutMs,
+      period !== undefined ? Math.min(timeoutMs, 15_000) : undefined,
+      period,
+    );
   // Without a factory the session never offers an upgrade; the computer only ever answers one.
   // PathSession retries a failed attempt with a growing delay for as long as the relay carries
   // the session (maintainers 2026-11-13 / 2026-11-15: direct first on any network, VPN or not).

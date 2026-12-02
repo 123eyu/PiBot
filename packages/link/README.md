@@ -11,7 +11,7 @@
 - `NoiseChannel.seal/open/dispose`：线帧为 LE64 序号 + ChaCha20-Poly1305 密文/tag；序号同时作 AAD，发送/接收独立 nonce，严格顺序。线帧最多1 MiB，明文最多 `MAX_PLAINTEXT = 1 MiB - 24`。任何认证/序号错误使 channel 永久退役，每次重连重新握手。
 - `identityProof(keys,channel,name)` / `acceptIdentity(value,channel,expectedSigning?)`：握手完成后，通过加密通道交换签名证明（签名绑定握手 hash、名称），复验 Ed25519/X25519 对应。手机同时传 QR 中的 expectedSigning；桌面验手机后才登记长期公钥和接业务 RPC。
 - `pairingLease(psk,expiresAt)`：claim 只允许一次并行尝试，commit 在加密的身份确认后消费；任何失败 dispose 并新建 QR。调用者负责期限 timer、信号和持久登记事务，函数不创建后台任务；不得在 IKpsk2 第一消息就认为 PSK 已确认。
-- `deriveRoomKey(shared,rotation32)` / `roomTicket(key,period?)`：HKDF-SHA256 派生每手机房间密钥，每 UTC 日 HMAC 派生凭证。roomId 是有域分离的周期/凭证 SHA256 承诺，中继可在不持有房间密钥时验证；`validateRoomTicket` 严格校验当前周期，拒改周期和凭证。rotation 随配对经加密会话交换，撤销时不复用旧 rotation/key。
+- `deriveRoomKey(shared,rotation32)` / `roomTicket(key,period?)`：HKDF-SHA256 派生每手机房间密钥，每 UTC 日 HMAC 派生凭证。roomId 是有域分离的周期/凭证 SHA256 承诺，中继可在不持有房间密钥时验证；`validateRoomTicket` 严格校验周期与承诺，并在 UTC 午夜前后各 5 分钟（`ROOM_ROTATION_WINDOW_MS`）接受相邻日票据，支持先建后断（make-before-break）房间轮换并吸收轻度时钟偏移，拒改周期和凭证。rotation 随配对经加密会话交换，撤销时不复用旧 rotation/key。
 - `BinaryTransport`：`kind` 标明 relay / direct，`closed` 只表示这条 transport 自身存活，`bufferedAmount()` 供 owner 判断背压；`send` 仍是同步方法。
 - `connectRelay({WebSocket,url,signal,onConnect,onPresence,...})`：WebSocket 构造器注入，url 工厂每轮取当前日 ticket，退避1/2/4/.../60秒。onConnect 给新的 relay `BinaryTransport` 和连接信号；调用者重建握手/Peer，不重发 mutation。`confirm()` 在握手完成时重置退避，原始 WebSocket open 不代表设备认证成功。
 - `dataChannelTransport(channel,{signal,...})`：注入最小 `DataChannelLike`，每个 message（含 8-byte header）不超过 64 KiB，按 frame id / seq 重组且保持完整帧顺序；逻辑帧仍不超过 1 MiB，待重组总量有界；发送前按 relay 同类规则抽样检查 `bufferedAmount`，不是发送过程中持续保持 2 MiB 硬上限。关闭 / 出错通过 `closed` 传播。
