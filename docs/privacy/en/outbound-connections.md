@@ -165,12 +165,12 @@ The Gmail plugin has two sign-in methods:
 
 ### Direct connection (STUN)
 
-- **Receiver:** a STUN service. While the address is left at the default, the computer asks both Cloudflare's (`stun:stun.cloudflare.com:3478`) and Bilibili's (`stun:stun.chat.bilibili.com:3478`) public STUN once on each network, compares which answered faster, and from then on the computer, phone and runners use only the faster one (compared again every 6 hours on the same network). A custom address is used on its own.
+- **Receiver:** the service chosen under **Public address lookup (STUN)**. With **Auto** (the default for new installs), the computer asks both Cloudflare's (`stun:stun.cloudflare.com:3478`) and Bilibili's (`stun:stun.chat.bilibili.com:3478`) public STUN once on each network, compares which answered faster, and from then on the computer, phone and runners use only the faster one (compared again every 6 hours on the same network). With **Cloudflare** (the earlier default, kept after upgrading), **Bilibili** or a **Custom** address, only that one is asked. **Test speed** sends one query from the computer to each service.
 - **What is sent:** a small STUN query from your computer and from the phone or runner, so each learns its public IP address and port and they can try connecting directly. STUN sees only that public address; it never carries chats, files or other data.
 - **On your local network:** devices find each other with mDNS (**Local network discovery**) and connect directly; that traffic never leaves your network. A runner started with `--listen` can also be reached at that address.
 - **When:** while remote access is on and devices connect.
-- **Default:** **Direct connection** is **Allow NAT traversal**; the text you accept before pairing a phone mentions it.
-- **To stop it:** set **Direct connection** to **LAN only** (Settings › Devices › Advanced); devices then connect directly only on the same network and use the relay otherwise. You can also enter your own STUN address. **Local network discovery** can be turned off there too.
+- **Default:** **Direct connection** is **Across networks (automatic)**; the text you accept before pairing a phone mentions it.
+- **To stop it:** set **Direct connection** to **Same network only** (Settings › Devices › Advanced); devices then connect directly only on the same network, use the relay otherwise, and contact no STUN service. You can also pick a single service or enter your own STUN address. **Local network discovery** can be turned off there too.
 
 ### Phone notifications
 

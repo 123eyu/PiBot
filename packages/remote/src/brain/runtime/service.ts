@@ -7,6 +7,7 @@ import { transaction } from "@pibot/storage";
 import { RemoteDeviceOperations } from "../devices/operations.ts";
 import { remoteIdentity, roomScope } from "../link/identity.ts";
 import type { EndpointIdentity, RemoteLinkPort } from "../link/port.ts";
+import { measureStun } from "../link/stun-choice.ts";
 import { RemoteOfflineService } from "../offline/service.ts";
 import { PairingManager } from "../pairing/manager.ts";
 import { RemoteNotifications } from "../push/notifications.ts";
@@ -236,6 +237,7 @@ export class RemoteService {
         !!this.relay() &&
         !this.failure,
       keepAwake: this.options.host ? this.awake : "unsupported",
+      stunAuto: this.r.settings.stunAuto() === true,
     };
   }
   changed() {
@@ -439,6 +441,26 @@ export class RemoteService {
       this.changed();
       return value;
     });
+  }
+  /** 「自动」 on or off; the next connection attempt uses it, nothing reconnects. */
+  setStunAuto(auto: boolean) {
+    transaction(this.r.ctx.db, () => {
+      this.r.settings.setStunAuto(auto);
+      this.r.audit(undefined, "remote.stun.set", auto ? "auto" : "fixed");
+    });
+    this.changed();
+    return { ok: true as const };
+  }
+  /** The settings page's 「测速」: one STUN round trip per address, only when the person asks. */
+  async measureStun(urls: readonly string[], signal: AbortSignal) {
+    this.r.audit(undefined, "remote.stun.measure", `${urls.length}`);
+    const results = await Promise.all(
+      urls.map(async (url) => {
+        const ms = await measureStun(url, signal);
+        return { url, ms: ms === undefined ? null : Math.round(ms) };
+      }),
+    );
+    return { results };
   }
   pairStart(kind?: "runner") {
     return this.mutate(async () => {

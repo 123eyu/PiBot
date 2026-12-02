@@ -38,15 +38,15 @@ If your version has no in-app update option, you can download the new APK from t
 
 The text below the switch explains what the relay sees: IP addresses, connection times, frame sizes and presence. It only forwards end-to-end encrypted data and stores no chats; the official relay only counts connections per day, without room IDs or IP addresses. Push notifications pass through the relay to Expo and contain no chat or approval content.
 
-**Advanced** lets you switch to a self-hosted relay, set the computer name, choose the direct connection mode (LAN only / Allow NAT traversal), keep the computer awake while remote access is on, and turn local network discovery on or off:
+**Advanced** lets you switch to a self-hosted relay, set the computer name, choose the direct connection mode (Same network only / Across networks (automatic)), keep the computer awake while remote access is on, and turn local network discovery on or off:
 
 ![Devices · Advanced](../images/en/devices-advanced.png)
 
-**Direct connection** defaults to **Allow NAT traversal**: on the same local network the devices connect directly over the LAN; on different networks both ends ask a STUN service for their public address and try a direct connection through NAT; only when neither works does traffic go through the relay. STUN only sees the public IP and never handles data; chats and files stay end-to-end encrypted.
+**Direct connection** defaults to **Across networks (automatic)**: on the same local network the devices connect directly over the LAN; on different networks both ends ask a STUN service for their public address and try a direct connection through NAT; only when neither works does traffic go through the relay. STUN only sees the public IP and never handles data; chats and files stay end-to-end encrypted.
 
-- **Use another STUN service**: Settings › Devices › Advanced › **STUN address**. Enter `stun:host[:port]`, for example `stun:stun.example.com:3478`, without a user name, password, path or query; TURN is not supported. The default address is Cloudflare's `stun:stun.cloudflare.com:3478`. While it is left at the default, Pi Bot compares Cloudflare and Bilibili's public STUN (`stun:stun.chat.bilibili.com:3478`) once on each network and then uses whichever answered faster, usually Bilibili in mainland China. Any other address is used on its own.
+- **Choose the STUN service**: Settings › Devices › Advanced › **Public address lookup (STUN)** has four choices. **Auto** (the default for new installs) compares Cloudflare's (`stun:stun.cloudflare.com:3478`) and Bilibili's (`stun:stun.chat.bilibili.com:3478`) public STUN once on each network and then uses whichever answered faster, usually Bilibili from mainland China. **Cloudflare** (the earlier default, kept after upgrading) and **Bilibili** ask only that service. **Custom** takes `stun:host[:port]`, for example `stun:stun.example.com:3478`, without a user name, password, path or query; TURN is not supported. **Test speed** sends one lookup to each service and shows the response times; nothing is measured until you press it. Phones and runners use the service this computer chose.
   The Docker self-hosting image includes a coturn STUN endpoint; use its `stun:` address.
-- **Send no STUN requests at all**: set Direct connection to **LAN only**. Devices then connect directly only on the same local network and use the relay otherwise.
+- **Send no STUN requests at all**: set Direct connection to **Same network only**. Devices then connect directly only on the same local network and use the relay otherwise.
 - Runners (chapter 10) follow the same direct-connection rules.
 
 ## Pair

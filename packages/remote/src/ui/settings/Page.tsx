@@ -563,9 +563,14 @@ export function RemoteSettingsPage() {
         </SettingsRow>
         <DirectSettings
           value={draft.direct}
+          auto={remote.status?.stunAuto === true}
           busy={remote.busy}
-          edit={(direct) => edit({ direct })}
           commit={(direct) => commit({ direct })}
+          choose={(auto, direct) => {
+            edit({ direct });
+            void remote.chooseStun(auto, direct);
+          }}
+          measure={remote.measureStun}
         />
         <SettingsRow
           icon="moon"
@@ -603,7 +608,9 @@ export function RemoteSettingsPage() {
             onCheckedChange={(lanDiscovery) => commit({ lanDiscovery })}
           />
         </SettingsRow>
-        {remote.settings && <StunPrivacy settings={remote.settings} />}
+        {remote.settings && (
+          <StunPrivacy settings={remote.settings} compare={remote.status?.stunAuto === true} />
+        )}
       </SettingsFold>
     </SettingsPage>
   );

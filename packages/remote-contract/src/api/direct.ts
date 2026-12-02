@@ -61,11 +61,15 @@ export const DirectFailureSchema = z.enum([
 ]);
 
 /** Configuration inventory for the privacy ledger; never evidence of an actual network request. */
-export function remoteStunConnection(settings: { enabled: boolean; direct: RemoteDirect }) {
+export function remoteStunConnection(
+  settings: { enabled: boolean; direct: RemoteDirect },
+  /** The person allowed the default address to compare every listed service. */
+  compare: boolean,
+) {
   return {
     kind: "stun" as const,
     addresses:
-      settings.direct.stunUrl === DEFAULT_STUN_URL
+      settings.direct.stunUrl === DEFAULT_STUN_URL && compare
         ? [...AUTO_STUN_URLS]
         : [settings.direct.stunUrl],
     enabled: settings.enabled && settings.direct.mode === "stun",

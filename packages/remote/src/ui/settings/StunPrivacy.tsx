@@ -3,9 +3,9 @@ import { SettingsRow, useT } from "@pibot/renderer-kit";
 import { Chip } from "@pibot/ui";
 
 /** Rows inside the Devices 高级 fold (it used to be a section of its own there). */
-export function StunPrivacy({ settings }: { settings: RemoteSettings }) {
+export function StunPrivacy({ settings, compare }: { settings: RemoteSettings; compare: boolean }) {
   const t = useT();
-  const entry = remoteStunConnection(settings);
+  const entry = remoteStunConnection(settings, compare);
   return (
     <SettingsRow
       icon="shield"

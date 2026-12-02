@@ -64,7 +64,7 @@ export const remoteEn = {
   "remote.runner.creating": "Creating a pairing code…",
   "remote.privacyDetails": "Privacy details",
   "remote.disclosureDetails":
-    "The connection service (relay) sees IP addresses, connection times, message sizes and online status. It forwards encrypted data and does not store chats. The official service runs on Cloudflare and counts connections by day and device type without storing room IDs or IP addresses in those counts. If phone notifications are on, Expo and Android’s Google delivery service deliver short notices and encrypted references without chat or approval contents. For direct connections across networks, devices check their public address with a lookup service (STUN): by default Pi Bot compares Cloudflare's and Bilibili's public STUN services and uses whichever answers faster on the current network. These services see the public address and do not carry chats or files.",
+    "The connection service (relay) sees IP addresses, connection times, message sizes and online status. It forwards encrypted data and does not store chats. The official service runs on Cloudflare and counts connections by day and device type without storing room IDs or IP addresses in those counts. If phone notifications are on, Expo and Android’s Google delivery service deliver short notices and encrypted references without chat or approval contents. For direct connections across networks, devices check their public address with a lookup service (STUN). Choose it under Advanced · Public address lookup: Auto (asks Cloudflare and Bilibili and uses whichever is faster on the current network; the default for new installs), Cloudflare only (the earlier default), Bilibili only, or a custom address. Phones and runners use the service this computer chose. Test speed sends one lookup to each service. These services see only the public address and do not carry chats or files. Same network only connects to no STUN service.",
   "remote.direct.fallback":
     "A direct connection was unavailable. Your devices are connected and you can use them normally.",
   "remote.verifyCode": "Compare safety code",
@@ -180,7 +180,15 @@ export const remoteEn = {
     "Pi Bot tries a direct connection automatically. Choose whether this can also happen when your devices use different networks.",
   "remote.stun.address": "Public address lookup (STUN)",
   "remote.stun.disclosure":
-    "With the default address, Pi Bot compares Cloudflare's and Bilibili's public STUN services and uses whichever answers faster on the current network; any other address is used on its own. The lookup service sees your public network address. It does not carry chats or files.",
+    "Before hole punching, devices ask a public STUN service for their public address. Auto asks both Cloudflare and Bilibili and uses whichever is faster on the current network; choosing one service or a custom address asks only that one. Test speed runs only when you press it, with one lookup per service. Lookup services see only your public address, never chats or files.",
+  "remote.stun.auto": "Auto (faster one)",
+  "remote.stun.bilibili": "Bilibili",
+  "remote.stun.custom": "Custom",
+  "remote.stun.customAddress": "Custom STUN address",
+  "remote.stun.measure": "Test speed",
+  "remote.stun.measuring": "Testing…",
+  "remote.stun.ms": "{ms} ms",
+  "remote.stun.noAnswer": "No answer",
   "remote.stun.invalid": "Enter stun:host[:port] without credentials, paths or query parameters.",
   "remote.stun.privacy": "Privacy ledger · Outbound connections",
   "remote.stun.inventory":

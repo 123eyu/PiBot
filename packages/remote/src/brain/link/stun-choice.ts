@@ -7,7 +7,8 @@ import { AUTO_STUN_URLS, DEFAULT_STUN_URL, type RemoteDirect } from "@pibot/remo
 /**
  * With the default STUN address, Pi Bot asks every listed lookup service once per network and then
  * uses the one that answered fastest (maintainers 2026-12-02): Cloudflare took 200–330 ms from
- * mainland China while a domestic service answered in about 20 ms. A custom address is used as is.
+ * mainland China while a domestic service answered in about 20 ms. Only with the choice 「自动」;
+ * otherwise the chosen address is used as is.
  */
 const RESULT_MS = 6 * 60 * 60_000;
 const FAILED_MS = 5 * 60_000;
@@ -128,9 +129,9 @@ export function createStunChoice(log: StunChoiceLog, measure = measureStun) {
      * The address to hand to WebRTC now. Never waits: until the first comparison on this network
      * finishes, the default is used and the comparison runs in the background.
      */
-    url(direct: RemoteDirect): string | undefined {
+    url(direct: RemoteDirect, compare: boolean): string | undefined {
       if (direct.mode !== "stun") return undefined;
-      if (direct.stunUrl !== DEFAULT_STUN_URL) return direct.stunUrl;
+      if (direct.stunUrl !== DEFAULT_STUN_URL || !compare) return direct.stunUrl;
       const network = networkKey();
       const fresh = chosen && chosen.network === network && chosen.until > Date.now();
       if (!fresh) refresh(network);

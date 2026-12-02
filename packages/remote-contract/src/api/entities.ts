@@ -54,6 +54,8 @@ export const RemoteStateSchema = z.strictObject({
   onlineDevices: z.number().int().min(0).max(32),
   pairingAvailable: z.boolean(),
   keepAwake: z.enum(["off", "requested", "unsupported"]),
+  /** The STUN choice 「自动」 (desktop settings only). */
+  stunAuto: z.boolean().optional(),
 });
 export const RunnerConnectionStateSchema = z.enum([
   "connecting",

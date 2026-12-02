@@ -64,6 +64,10 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
       ctx.rpc.handle("remote.settings.set", ({ expectedVersion, patch, disclosureAccepted }) =>
         service.setSettings(expectedVersion, patch, disclosureAccepted),
       );
+      ctx.rpc.handle("remote.stun.set", ({ auto }) => service.setStunAuto(auto));
+      ctx.rpc.handle("remote.stun.measure", ({ urls }, { signal }) =>
+        service.measureStun(urls, signal),
+      );
       ctx.rpc.handle("remote.runnerControl.get", ({ phoneId, after, runnerDeviceId }) =>
         service.phoneAuthorizations.view(phoneId, after, runnerDeviceId),
       );

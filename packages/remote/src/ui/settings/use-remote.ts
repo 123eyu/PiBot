@@ -1,5 +1,11 @@
 import { RpcError } from "@pibot/protocol";
-import type { DeviceView, PairStatus, RemoteSettings, RemoteState } from "@pibot/remote-contract";
+import type {
+  DeviceView,
+  PairStatus,
+  RemoteDirect,
+  RemoteSettings,
+  RemoteState,
+} from "@pibot/remote-contract";
 import { RelayUrlSchema } from "@pibot/remote-contract";
 import { type Peer, useRpc } from "@pibot/renderer-kit";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -225,6 +231,30 @@ export function useRemoteSettings() {
           { signal },
         );
       }),
+    /** One STUN choice: 「自动」 rides on the default address, every other choice turns it off. */
+    chooseStun: (auto: boolean, direct: RemoteDirect) =>
+      perform(async (p, signal) => {
+        if (!settings) return;
+        // The flag first, so the reconnect that saving the address causes already uses it.
+        if ((status?.stunAuto === true) !== auto)
+          await p.call("remote.stun.set", { auto }, { signal });
+        if (settings.direct.mode !== direct.mode || settings.direct.stunUrl !== direct.stunUrl)
+          await p.call(
+            "remote.settings.set",
+            // Picking a service on the row that names what it sees is the consent.
+            { expectedVersion: settings.version, patch: { direct }, disclosureAccepted: true },
+            { signal },
+          );
+      }),
+    /** Only when the person presses 「测速」; undefined when it could not run. */
+    measureStun: async (urls: string[]) => {
+      if (!peer || loadedPeer !== peer) return undefined;
+      return peer.call("remote.stun.measure", { urls }, { timeoutMs: 10_000 }).then(
+        (value) => value.results,
+        // The row keeps its labels without timings; nothing else depends on the measurement.
+        () => undefined,
+      );
+    },
     add: (kind?: "runner") =>
       perform(
         async (p, signal) => {

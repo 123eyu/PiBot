@@ -14,7 +14,7 @@ export function remoteResources(ctx: RemoteContext) {
     devices: new RemoteDevicesRepo(ctx.db),
     settings,
     /** The STUN address to use now, or undefined when hole punching is off. */
-    stunUrl: () => stun.url(settings.get().direct),
+    stunUrl: () => stun.url(settings.get().direct, settings.stunAuto() === true),
     disposeStun: () => stun.dispose(),
     receipts: new RemoteReceiptsRepo(ctx.db),
     secrets: ctx.secrets,

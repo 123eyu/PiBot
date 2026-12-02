@@ -110,6 +110,18 @@ export const remoteMethodCases = {
     badResult: {},
   },
   "remote.status": { params: undefined, result: state, badParams: { extra: true }, badResult: {} },
+  "remote.stun.set": {
+    params: { auto: true },
+    result: { ok: true },
+    badParams: { auto: "yes" },
+    badResult: {},
+  },
+  "remote.stun.measure": {
+    params: { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.chat.bilibili.com:3478"] },
+    result: { results: [{ url: "stun:stun.cloudflare.com:3478", ms: 32 }] },
+    badParams: { urls: ["turn:example.com"] },
+    badResult: { results: [{ url: "stun:x", ms: -1 }] },
+  },
   "devices.pairStart": {
     params: undefined,
     result: { id, payload: "fixture", expiresAt },

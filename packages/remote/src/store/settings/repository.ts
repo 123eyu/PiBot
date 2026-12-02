@@ -6,9 +6,16 @@ import {
   type RemoteSettings,
   RemoteSettingsSchema,
 } from "@pibot/remote-contract";
+
+/**
+ * The STUN choice 「自动」: compare the services in AUTO_STUN_URLS and use the faster one. The
+ * address itself stays the default, and the flag is its own key rather than part of the settings
+ * JSON, which older versions parse strictly: a downgrade keeps working with Cloudflare alone.
+ */
+const STUN_AUTO_KEY = "remote.stunAuto";
 export class RemoteSettingsRepo {
   constructor(private readonly db: DatabaseSync) {
-    this.db
+    const created = this.db
       .prepare("INSERT OR IGNORE INTO remote_settings(singleton,desktop_id,settings) VALUES(1,?,?)")
       .run(
         randomUUID(),
@@ -23,10 +30,25 @@ export class RemoteSettingsRepo {
           version: 0,
         }),
       );
+    // New installs start on 「自动」; their phone-link disclosure names both services. Installs
+    // from before keep the Cloudflare-only setting they agreed to until the person picks again.
+    if (created.changes === 1 && this.stunAuto() === undefined) this.setStunAuto(true);
   }
   get(): RemoteSettings {
     const row = this.db.prepare("SELECT settings FROM remote_settings WHERE singleton = 1").get();
     return RemoteSettingsSchema.parse(JSON.parse(String(row?.settings)));
+  }
+  /** undefined: an install from before the choice existed (treated as off). */
+  stunAuto(): boolean | undefined {
+    const row = this.db.prepare("SELECT value FROM settings WHERE key=?").get(STUN_AUTO_KEY);
+    return row ? row.value === "true" : undefined;
+  }
+  setStunAuto(allowed: boolean) {
+    this.db
+      .prepare(
+        "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      )
+      .run(STUN_AUTO_KEY, String(allowed));
   }
   desktopId(): string {
     return String(

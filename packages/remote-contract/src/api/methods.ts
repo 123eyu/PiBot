@@ -1,7 +1,7 @@
 import { CapabilityManifestSchema, EndpointSessionEvents, IdSchema } from "@pibot/protocol-base";
 import { z } from "zod";
 import { RemoteBrowserMethods } from "./browser.ts";
-import { defaultRemoteDirect, RemoteDirectSchema } from "./direct.ts";
+import { defaultRemoteDirect, RemoteDirectSchema, StunUrlSchema } from "./direct.ts";
 import {
   DeviceNameSchema,
   DeviceViewSchema,
@@ -39,6 +39,16 @@ export const RemoteMethods = {
     result: RemoteSettingsSchema,
   },
   "remote.status": { params: empty, result: RemoteStateSchema },
+  "remote.stun.set": { params: z.strictObject({ auto: z.boolean() }), result: ok },
+  "remote.stun.measure": {
+    timeoutMs: 10_000,
+    params: z.strictObject({ urls: z.array(StunUrlSchema).min(1).max(3) }),
+    result: z.strictObject({
+      results: z.array(
+        z.strictObject({ url: z.string(), ms: z.number().int().nonnegative().nullable() }),
+      ),
+    }),
+  },
   "devices.pairStart": {
     // The brain retries the pairing room for up to 60 s on slow networks before failing.
     timeoutMs: 65_000,
