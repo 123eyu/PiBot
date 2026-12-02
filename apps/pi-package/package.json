@@ -1,7 +1,7 @@
 {
   "name": "pibot-desktop",
-  "version": "0.1.3",
-  "description": "Open Pi Bot, the desktop app where a team of named Bots built on pi works on your own computer, from pi with /pibot.",
+  "version": "0.1.4",
+  "description": "Open Pi Bot from pi with /pibot: an open-source desktop app where a team of named Bots built on pi works on your own computer, with group chats, readable approvals and an Android app.",
   "keywords": [
     "pi-package",
     "pi-extension",
