@@ -6,6 +6,7 @@ import {
   type HostParams,
   type HostResults,
   type Peer,
+  type RemoteWakeReason,
   type RoutineControlSchema,
   RpcError,
   RpcErrorCodes,
@@ -70,6 +71,7 @@ export function createBrainHost(
   logger: Pick<Logger, "warn">,
   controls?: ControlSource,
   devControls?: ReturnType<typeof createControlSource<import("@pibot/protocol").RoutineDevControl>>,
+  onRemoteWake?: (listener: (reason: RemoteWakeReason) => void) => () => void,
 ): DesktopBrainHost {
   let unavailableUntil = 0;
   // One handle per click whose note the host is checking. The host asks back through the
@@ -228,6 +230,7 @@ export function createBrainHost(
     remote: {
       keepAwake: (enabled, signal) =>
         peer.call("host.remote.keepAwake", { enabled }, { signal, timeoutMs: 20_000 }),
+      ...(onRemoteWake ? { onWake: onRemoteWake } : {}),
     },
     routines: {
       keepAwake: (params, signal) => cancellable(() => peer.call("host.keepAwake", params), signal),

@@ -47,6 +47,7 @@ export const KeepaliveSchema = z.object({
   params: z
     .object({
       probe: z.literal(true).optional(),
+      retryDirect: z.literal(true).optional(),
       bye: z.string().max(32).optional(),
     })
     .optional(),

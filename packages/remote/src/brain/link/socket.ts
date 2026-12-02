@@ -222,6 +222,7 @@ export async function openRoom(
       signal: connection.signal,
       waitPresence,
       watchPresence,
+      probe: (timeoutMs?: number) => client?.probe(timeoutMs) ?? Promise.resolve(false),
       close,
       reason: () => (connection.signal.aborted ? (ended ?? "relay_closed") : undefined),
     };

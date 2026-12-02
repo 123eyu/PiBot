@@ -146,6 +146,7 @@ export async function connectPairedRunner(
     return {
       port,
       signal: active,
+      probe: opened.probe,
       ended: () => opened.ended(),
       onPresence(fn: (online: boolean) => void) {
         fn(!active.aborted);

@@ -37,7 +37,7 @@ export async function connectRunnerSocket(
     await createRunnerDrain([() => wire.close()], options.signal, () => {})();
     throw new Error("runner_transport_closed");
   }
-  return admitRunnerPort(raw, wire.transport.closed, () => wire.close(), options.role);
+  return admitRunnerPort(raw, wire.transport.closed, () => wire.close(), options.role, wire.probe);
 }
 
 export function admitRunnerPort(
@@ -45,6 +45,7 @@ export function admitRunnerPort(
   closedSignal: AbortSignal,
   close: () => Promise<void>,
   role: "initiator" | "responder",
+  probe?: (timeoutMs?: number) => Promise<boolean>,
 ) {
   let selected = false;
   let selectedResolve!: () => void;
@@ -145,6 +146,7 @@ export function admitRunnerPort(
   return {
     port,
     signal: closedSignal,
+    ...(probe ? { probe } : {}),
     selected: () => selection,
     select() {
       if (role !== "responder") throw new Error("runner_selection_role");

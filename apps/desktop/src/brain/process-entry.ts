@@ -13,6 +13,7 @@ import {
   createPeer,
   HostMethods,
   type Port,
+  type RemoteWakeReason,
   RoutineControlSchema,
   RpcError,
 } from "@pibot/protocol";
@@ -113,6 +114,13 @@ export function startBrainProcess(
       value.type === "ui-active" || value.type === "power-snapshot" ? value.type : undefined,
     () => failControl(),
   );
+  const remoteWakeListeners = new Set<(reason: RemoteWakeReason) => void>();
+  const subscribeRemoteWake = (listener: (reason: RemoteWakeReason) => void) => {
+    remoteWakeListeners.add(listener);
+    return () => {
+      remoteWakeListeners.delete(listener);
+    };
+  };
   const source = new AsyncLocalStorage<"acp" | "desktop-main" | undefined>();
   const acp = createDesktopAcp(
     utilityPort(acpPort),
@@ -158,6 +166,7 @@ export function startBrainProcess(
       if (stopping) return;
       stopping = true;
       clearTimeout(cacheTimer);
+      remoteWakeListeners.clear();
       startup.abort();
       parent.off("message", receive);
       // Every step runs even after an earlier one failed; the failures name their step so a
@@ -272,6 +281,18 @@ export function startBrainProcess(
           logger.warn("invalid brain control message");
           return;
         }
+        // Remote link wake/network recovery is safe to ignore while paused and must not
+        // interrupt a brain preparing to enter standby sleep.
+        if (control.data.type === "remote-wake") {
+          for (const listener of [...remoteWakeListeners]) {
+            try {
+              listener(control.data.reason);
+            } catch {
+              logger.warn("remote wake listener failed");
+            }
+          }
+          return;
+        }
         if (control.data.type !== "stop" && brain && !brain.backgroundActivity()) return;
         const routine = RoutineControlSchema.safeParse(control.data);
         if (routine.success) {
@@ -342,7 +363,7 @@ export function startBrainProcess(
         routines: routineHost,
         remote: remoteHost,
         ...host
-      } = createBrainHost(hostPeer, logger, controls, development?.source);
+      } = createBrainHost(hostPeer, logger, controls, development?.source, subscribeRemoteWake);
       return startDesktopBrain({
         startupProgress: reportStartupProgress,
         // Electron's archive view is useful for code loading, but not physical inode scans.

@@ -35,6 +35,8 @@ export type RemoteTarget = ExecutionTarget & {
     grants: import("@pibot/protocol-base").PhoneControlGrant[],
     signal: AbortSignal,
   ): Promise<void>;
+  /** End-to-end liveness probe for transports without a socket-level ping (e.g. WebRTC punch). */
+  probe(timeoutMs?: number): Promise<boolean>;
   readonly platform: "darwin" | "win32" | "linux";
   reconcile(
     key: IssuedKey,

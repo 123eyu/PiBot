@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { type RtcPeerFactory, RunnerDrainError } from "@pibot/link";
 import { RpcError, RpcErrorCodes } from "@pibot/protocol";
-import type { RemoteSettings, RemoteState } from "@pibot/remote-contract";
+import type { RemoteSettings, RemoteState, RemoteWakeReason } from "@pibot/remote-contract";
 import { RelayUrlSchema } from "@pibot/remote-contract";
 import { transaction } from "@pibot/storage";
 import { RemoteDeviceOperations } from "../devices/operations.ts";
@@ -68,6 +68,9 @@ export class RemoteService {
   private tail: Promise<unknown> = Promise.resolve();
   private queued = 0;
   private off?: () => void;
+  private offWake?: () => void;
+  private wakeRecovery?: Promise<void>;
+  private pendingWake?: RemoteWakeReason;
   private powerTimer: ReturnType<typeof setTimeout> | undefined;
   private awake: RemoteState["keepAwake"] = "off";
   private failure?: RemoteState["reason"];
@@ -88,7 +91,7 @@ export class RemoteService {
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
   }
-  private retrySetup() {
+  private retrySetup(delayMs?: number) {
     if (
       this.retryTimer ||
       this.stopping ||
@@ -101,6 +104,7 @@ export class RemoteService {
     )
       return;
     const active = this.active;
+    const wait = delayMs ?? this.retryMs;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = undefined;
       void this.mutate(async () => {
@@ -121,9 +125,46 @@ export class RemoteService {
         // Queue admission can fail during another mutation; retry only the setup, never its RPC.
         if (active === this.active) this.retrySetup();
       });
-    }, this.retryMs);
-    this.retryMs = Math.min(60_000, this.retryMs * 2);
+    }, wait);
+    if (delayMs === undefined) this.retryMs = Math.min(60_000, this.retryMs * 2);
     this.retryTimer.unref?.();
+  }
+  private handleWake(reason: RemoteWakeReason) {
+    if (this.stopping || this.paused || !this.r.settings.get().enabled) return;
+    if (this.retryTimer) {
+      this.clearRetry();
+      this.retryMs = 1000;
+      this.retrySetup(0);
+    }
+    if (this.wakeRecovery) {
+      this.pendingWake =
+        this.pendingWake === "network_change" || reason === "network_change"
+          ? "network_change"
+          : "wake";
+      return;
+    }
+    const work = (async () => {
+      let next: RemoteWakeReason | undefined = reason;
+      while (next && !this.stopping && !this.paused && this.r.settings.get().enabled) {
+        const current = next;
+        this.pendingWake = undefined;
+        this.r.ctx.logger.info(
+          JSON.stringify({ module: "remote", event: "host_wake", reason: current }),
+        );
+        try {
+          await this.options.link?.refreshLan?.();
+        } catch {
+          /* LAN refresh logs its own warning; relay and direct recovery still proceed. */
+        }
+        if (this.stopping || this.paused || !this.r.settings.get().enabled) break;
+        this.connections.recover(current);
+        next = this.pendingWake;
+      }
+    })().finally(() => {
+      if (this.wakeRecovery === work) this.wakeRecovery = undefined;
+      this.pendingWake = undefined;
+    });
+    this.wakeRecovery = work;
   }
   constructor(
     readonly r: RemoteResources,
@@ -304,6 +345,7 @@ export class RemoteService {
   async start() {
     this.authorizationTimer = setInterval(() => this.refreshAuthorizations(), 60_000);
     this.authorizationTimer.unref?.();
+    this.offWake = this.options.host?.onWake?.((reason) => this.handleWake(reason));
     this.off = this.options.kernel?.subscribe((event) => {
       if (this.stopping || this.paused || !this.r.settings.get().enabled) return;
       try {
@@ -644,10 +686,13 @@ export class RemoteService {
   async stop() {
     this.stopping = true;
     clearInterval(this.authorizationTimer);
+    this.offWake?.();
+    this.offWake = undefined;
     this.off?.();
     this.off = undefined;
     this.lifetime.abort();
     this.r.disposeStun();
+    await this.wakeRecovery;
     await this.disconnect();
     await this.tail;
     // A cancelled in-flight runner pairing can hand back its drain owner after disconnect.

@@ -222,6 +222,7 @@ export function createRemoteLink(
           () => lifetime.abort(),
           ROOM_PERIOD_MS - (Date.now() % ROOM_PERIOD_MS) + 20,
         );
+        input.onRelayProbe?.(room.probe);
         await room.waitPresence();
         const current = room;
         let ended: string | undefined;
@@ -262,6 +263,7 @@ export function createRemoteLink(
         return {
           port,
           signal: room.signal,
+          probe: current.probe,
           endReason: () => ended ?? current.reason(),
           onPresence(fn) {
             fn(!room?.signal.aborted);
@@ -274,6 +276,7 @@ export function createRemoteLink(
             unwatch?.();
             ended ??= "local_close";
             lifetime.abort();
+            input.onRelayProbe?.(undefined);
             port.dispose?.();
             await room?.close();
           },
@@ -282,6 +285,7 @@ export function createRemoteLink(
         clearTimeout(timer);
         unwatch?.();
         lifetime.abort();
+        input.onRelayProbe?.(undefined);
         await room?.close();
         throw error;
       } finally {
@@ -333,21 +337,26 @@ export function createRemoteLink(
    * reconnect, the end-to-end keepalive and the close reasons. Direct upgrades need the RTC host.
    */
   const connectPhone: RemoteLinkPort["connect"] = async (input) => {
-    const open = async (signal: AbortSignal) => {
-      const session = await relayLink.connect({ ...input, signal });
+    const open = async (signal: AbortSignal, initial = false) => {
+      const session = await relayLink.connect({
+        ...input,
+        signal,
+        ...(initial ? {} : { onRelayProbe: undefined }),
+      });
       return {
         port: session.port,
         closed: session.signal as AbortSignal,
         close: () => session.close(),
+        ...(session.probe ? { probe: session.probe } : {}),
         reason: () => session.endReason?.(),
       };
     };
-    const relay = await open(input.signal);
+    const relay = await open(input.signal, true);
     const session = new PathSession({
       onDiagnostic: network.onDirectDiagnostic,
       ...(input.onEvent ? { onEvent: input.onEvent } : {}),
       relay,
-      reconnect: open,
+      reconnect: (signal) => open(signal, false),
       role: "responder",
       signal: input.signal,
       ...(createPeer
@@ -413,6 +422,8 @@ export function createRemoteLink(
       },
       signal: session.closed,
       keepalive: true,
+      probe: (timeoutMs) => session.probe(timeoutMs),
+      recover: (reason) => session.recover(reason),
       endReason: () => session.endReason(),
       currentPath: () => session.current(),
       onPath: (listener) => session.onChange(listener),

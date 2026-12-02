@@ -6,6 +6,8 @@ export interface LinkWire {
   port: Port;
   closed: AbortSignal;
   close(): Promise<void>;
+  /** Transport-level liveness probe (e.g. relay/LAN ping) without emitting path control frames. */
+  probe?(timeoutMs?: number): Promise<boolean>;
   /** Diagnostics: a fixed code for why the wire ended (relay_close_1006, peer_left, ...). */
   reason?(): string | undefined;
   pathKind?: "lan" | "punched" | "relay" | "unknown";

@@ -201,6 +201,7 @@ export async function openRunnerRelay(options: {
     return {
       transport,
       signal,
+      probe: (timeoutMs?: number) => client?.probe(timeoutMs) ?? Promise.resolve(false),
       close,
       /** Fixed codes for why this room ended, once it has; undefined while it is open. */
       ended: () =>

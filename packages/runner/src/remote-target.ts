@@ -256,6 +256,19 @@ export async function createRemoteExecutionTarget(
     async syncPhoneAuthorizations(grants, signal) {
       await call("runner.phoneAuthorizations.set", { grants }, { signal, timeoutMs: 10_000 });
     },
+    async probe(timeoutMs = 3000) {
+      if (retired || disconnected || link.aborted) return false;
+      try {
+        await call(
+          "runner.info",
+          {},
+          { signal: callSignal(AbortSignal.timeout(timeoutMs)), timeoutMs },
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    },
     // The protocol carries the id as a plain string; RemoteTarget narrows it to `runner:<id>` and
     // the runner builds it that way (`host.ts`). Assert that one field instead of casting the
     // whole target, which used to hide it.

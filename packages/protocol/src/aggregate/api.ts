@@ -148,6 +148,7 @@ import {
   RemoteEvents,
   RemoteHostMethods,
   RemoteMethods,
+  RemoteWakeControlSchema,
 } from "@pibot/remote-contract";
 import {
   RoutineControlSchema,
@@ -765,6 +766,7 @@ export type EventEnvelope = z.infer<typeof EventEnvelopeSchema>;
  */
 export const BrainControlSchema = z.discriminatedUnion("type", [
   ...RoutineControlSchema.options,
+  RemoteWakeControlSchema,
   z.strictObject({ type: z.literal("stop") }),
   z.strictObject({ type: z.literal("close-hint-shown") }),
   z.strictObject({ type: z.literal("login-item-state"), openAtLogin: z.boolean() }),

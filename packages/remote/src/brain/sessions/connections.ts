@@ -13,6 +13,7 @@ import {
   phoneCapabilityForMethod,
   RemoteSessionUpdateSchema,
   relayReasonFromFailure,
+  type RemoteWakeReason,
 } from "@pibot/remote-contract";
 import { transaction } from "@pibot/storage";
 import { PhoneBrowser } from "../browser/phone-browser.ts";
@@ -50,6 +51,13 @@ interface Entry {
   connectingSince?: number;
   connectAttempt?: AbortController;
   connectPhase?: "socket_open" | "waiting_presence" | "handshake" | "closed";
+  /** Liveness probe for an open waiting-presence relay socket before connect() resolves. */
+  relayProbe?: (timeoutMs?: number) => Promise<boolean>;
+  probingRelay?: Promise<void>;
+  /** Breaks reconnect backoff sleep on wake or network change. */
+  retryWake?: AbortController;
+  /** Resets reconnect backoff after a wake/network-change abort or probe timeout. */
+  wakeReset?: boolean;
   /** Set by close(): this side is draining, not the phone or the network. */
   draining?: boolean;
 
@@ -275,6 +283,9 @@ export class RemoteConnections {
             entry.connectPhase = phase;
             this.r.ctx.logger.info(`remote.session_${phase}`);
           },
+          onRelayProbe: (probe) => {
+            if (entry.connectAttempt === connectAttempt) entry.relayProbe = probe;
+          },
           onEvent: (event) => {
             if (connectSignal.aborted || entry.connectAttempt !== connectAttempt) return;
             this.pathEvent(event);
@@ -284,6 +295,7 @@ export class RemoteConnections {
             }
           },
         });
+        entry.relayProbe = undefined;
         const connectMs = Date.now() - (entry.connectingSince ?? Date.now());
         entry.connectingSince = undefined;
         entry.session = session;
@@ -520,7 +532,7 @@ export class RemoteConnections {
           entry.connectPhase === "waiting_presence" &&
           Date.now() - (entry.connectingSince ?? Date.now()) >= 30_000;
         if (idleWait) backoff = 1000;
-        if (!signal.aborted && !idleWait) {
+        if (!signal.aborted && !idleWait && !entry.wakeReset) {
           entry.failed = true;
           // Own error codes only (snake_case); anything else may carry addresses or keys.
           const message = error instanceof Error ? error.message : "";
@@ -540,6 +552,7 @@ export class RemoteConnections {
       entry.connectingSince = undefined;
       entry.connectAttempt = undefined;
       entry.connectPhase = undefined;
+      entry.relayProbe = undefined;
 
       entry.retireEndpoint?.();
       entry.retireEndpoint = undefined;
@@ -565,8 +578,21 @@ export class RemoteConnections {
       entry.directFailure = undefined;
       this.changed();
       if (!signal.aborted) {
-        await delay(backoff, signal);
-        backoff = Math.min(60_000, backoff * 2);
+        if (entry.wakeReset) {
+          entry.wakeReset = false;
+          backoff = 1000;
+        } else {
+          const retryWake = new AbortController();
+          entry.retryWake = retryWake;
+          await delay(backoff, AbortSignal.any([signal, retryWake.signal]));
+          if (entry.retryWake === retryWake) entry.retryWake = undefined;
+          if (entry.wakeReset) {
+            entry.wakeReset = false;
+            backoff = 1000;
+          } else {
+            backoff = Math.min(60_000, backoff * 2);
+          }
+        }
       }
     }
   }
@@ -685,6 +711,62 @@ export class RemoteConnections {
     }
     if (id) this.buffers.delete(id);
     this.r.changed();
+  }
+  /**
+   * Host wake or network change: recovers both paired phones and paired runners by probing live
+   * paths, nudging direct upgrades, probing waiting relay rooms, and clearing reconnect backoffs.
+   */
+  recover(reason: RemoteWakeReason) {
+    this.runners.recover(reason);
+    for (const entry of this.entries.values()) {
+      if (entry.draining || entry.controller.signal.aborted) continue;
+      if (entry.session) {
+        if (entry.session.recover) {
+          void entry.session.recover(reason).catch(() => {
+            /* Individual session recovery errors are handled by the session lifecycle. */
+          });
+        } else if (entry.session.probe) {
+          void entry.session.probe(3000).catch(() => {
+            /* Probe failures close or retire the path inside the transport layer. */
+          });
+        }
+        continue;
+      }
+      if (entry.connectAttempt && !entry.connectAttempt.signal.aborted) {
+        const probe = entry.relayProbe;
+        if (probe) {
+          if (entry.probingRelay) continue;
+          const attempt = entry.connectAttempt;
+          const work = probe(3000)
+            .then((alive) => {
+              if (!alive && entry.connectAttempt === attempt && !entry.controller.signal.aborted) {
+                entry.wakeReset = true;
+                this.log("warn", "wake_probe_failed", { path: "relay", reason });
+              }
+            })
+            .catch(() => {
+              /* A dead socket closes itself and triggers the connect loop's retry. */
+            })
+            .finally(() => {
+              if (entry.probingRelay === work) entry.probingRelay = undefined;
+            });
+          entry.probingRelay = work;
+        } else if (
+          reason === "network_change" ||
+          (entry.connectingSince !== undefined && Date.now() - entry.connectingSince > 3000)
+        ) {
+          entry.wakeReset = true;
+          entry.connectAttempt.abort();
+        }
+        continue;
+      }
+      if (entry.retryWake) {
+        entry.wakeReset = true;
+        const wake = entry.retryWake;
+        entry.retryWake = undefined;
+        wake.abort();
+      }
+    }
   }
   clearBuffers() {
     this.buffers.clear();

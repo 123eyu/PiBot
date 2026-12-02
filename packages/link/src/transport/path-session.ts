@@ -107,6 +107,8 @@ export class PathSession {
   private probes = new PathProbes();
   /** Selected direct endpoints whose direct_traffic line was already written. */
   private reported = new WeakSet<PathEndpoint>();
+  private recovering?: Promise<void>;
+  private pendingRecovery?: "wake" | "network_change";
 
   constructor(private readonly options: PathSessionOptions) {
     this.stop = () => this.lifetime.abort();
@@ -173,7 +175,10 @@ export class PathSession {
       (endpoint) => !endpoint.wire.closed.aborted && !endpoint.lost,
     );
   }
-  private sendKeepalive(endpoint: PathEndpoint, params?: { probe?: true; bye?: PathByeReason }) {
+  private sendKeepalive(
+    endpoint: PathEndpoint,
+    params?: { probe?: true; retryDirect?: true; bye?: PathByeReason },
+  ) {
     try {
       endpoint.wire.port.post({
         jsonrpc: "2.0",
@@ -263,6 +268,7 @@ export class PathSession {
     if (!parsed.success) return;
     this.enableKeepalive();
     if (parsed.data.params?.probe) this.sendKeepalive(endpoint);
+    if (parsed.data.params?.retryDirect) this.retryDirectNow();
     const bye = parsed.data.params?.bye;
     if (bye !== undefined)
       this.end(`peer_${(PATH_BYE_REASONS as readonly string[]).includes(bye) ? bye : "closed"}`);
@@ -274,8 +280,13 @@ export class PathSession {
    */
   async probe(timeoutMs = 3000) {
     if (this.closed.aborted) return false;
-    if (this.keepalive === undefined) return true;
     const endpoint = this.selected;
+    if (this.keepalive === undefined) {
+      if (!endpoint.wire.probe) return true;
+      const alive = await endpoint.wire.probe(timeoutMs);
+      if (!alive && !this.closed.aborted) this.lose(endpoint, "probe_timeout");
+      return alive;
+    }
     const before = endpoint.received;
     this.sendKeepalive(endpoint, { probe: true });
     try {
@@ -770,10 +781,84 @@ export class PathSession {
    * next attempt starts now. A running attempt or a direct path in use is left alone.
    */
   retryDirectNow() {
-    if (this.closed.aborted || this.direct || this.attempt) return;
+    if (this.closed.aborted) return;
+    if (this.falling) {
+      // Fallback may still be retiring the old direct path when retryDirect arrives right behind
+      // link.path.fallback; run the immediate retry once fallback finishes draining.
+      this.own(this.falling.finally(() => this.retryDirectNow()));
+      return;
+    }
+    if (this.direct || this.attempt) return;
     this.retries = 0;
     this.quickRetries = 0;
     this.schedule(0);
+  }
+  /**
+   * Host wake or network change: immediately verify the selected path (and any standby relay wire)
+   * so a dead direct path falls back without waiting 30 s, reset upgrade backoff, and trigger a
+   * fresh direct attempt (locally on the initiator, or by nudging the peer from the responder).
+   * Concurrent calls coalesce so bursts never overlap probes or create a reconnect storm.
+   */
+  recover(reason: "wake" | "network_change", timeoutMs = 3000): Promise<void> {
+    if (this.closed.aborted) return Promise.resolve();
+    if (this.recovering) {
+      this.pendingRecovery =
+        this.pendingRecovery === "network_change" || reason === "network_change"
+          ? "network_change"
+          : "wake";
+      return this.recovering;
+    }
+    const work = this.own(
+      (async () => {
+        let next: "wake" | "network_change" | undefined = reason;
+        while (next && !this.closed.aborted) {
+          const currentReason = next;
+          this.pendingRecovery = undefined;
+          const wasDirect = this.selected !== this.relay;
+          const standbyRelay = wasDirect ? this.relay : undefined;
+          const [selectedAlive, standbyAlive] = await Promise.all([
+            this.probe(timeoutMs),
+            // Transport-level ping only on standby relay: LAN signaling wires reject link.keepalive.
+            standbyRelay?.wire.probe ? standbyRelay.wire.probe(timeoutMs) : Promise.resolve(true),
+          ]);
+          if (standbyRelay && !standbyAlive && !this.closed.aborted)
+            this.lose(standbyRelay, "probe_timeout");
+          if (!selectedAlive && this.falling) await this.falling.catch(() => {});
+          if (this.closed.aborted) break;
+          if (
+            wasDirect &&
+            !selectedAlive &&
+            this.selected === this.relay &&
+            !standbyRelay?.wire.probe
+          ) {
+            await this.probe(timeoutMs);
+            if (this.closed.aborted) break;
+          }
+          if (this.selected === this.relay && !this.relay.wire.closed.aborted) {
+            if (currentReason === "network_change") {
+              this.directBroken = false;
+              this.rebindFailures = 0;
+              if (!this.direct && this.attempt) {
+                this.attempt.abort();
+                await this.falling?.catch(() => {});
+                if (this.closed.aborted) break;
+              }
+            }
+            this.retries = 0;
+            this.quickRetries = 0;
+            if (this.options.role === "initiator") this.retryDirectNow();
+            else if (this.keepalive !== undefined && !this.direct && !this.attempt)
+              this.sendKeepalive(this.relay, { retryDirect: true });
+          }
+          next = this.pendingRecovery;
+        }
+      })().finally(() => {
+        if (this.recovering === work) this.recovering = undefined;
+        this.pendingRecovery = undefined;
+      }),
+    );
+    this.recovering = work;
+    return work;
   }
   async networkChanged() {
     this.retries = 0;

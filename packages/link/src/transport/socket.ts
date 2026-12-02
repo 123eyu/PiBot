@@ -95,6 +95,7 @@ export function connectRelay(options: SocketOptions) {
     stopped = false,
     generation = 0;
   let retire = () => {};
+  let probeCurrent: (timeoutMs?: number) => Promise<boolean> = () => Promise.resolve(false);
   const state = (value: Parameters<NonNullable<SocketOptions["onState"]>>[0]) => {
     try {
       options.onState?.(value);
@@ -126,9 +127,15 @@ export function connectRelay(options: SocketOptions) {
     let opened = false;
     let stepTimer: ReturnType<typeof setInterval> | undefined;
     const listeners = new Set<(frame: Uint8Array) => void>();
+    const probeWaiters = new Set<(alive: boolean) => void>();
+    let activeProbe: Promise<boolean> | undefined;
+    const settleProbes = (alive: boolean) => {
+      for (const finish of [...probeWaiters]) finish(alive);
+    };
     const close = (reason = "closed") => {
       if (closed) return;
       closed = true;
+      settleProbes(false);
       clearTimeout(deadline);
       clearInterval(stepTimer);
       clearInterval(heartbeat);
@@ -189,6 +196,7 @@ export function connectRelay(options: SocketOptions) {
     const receive = (event: SocketEvent) => {
       if (closed || id !== generation) return;
       heard = Date.now();
+      settleProbes(true);
       try {
         if (typeof event.data === "string") {
           if (event.data === "pibot:pong") return;
@@ -292,6 +300,38 @@ export function connectRelay(options: SocketOptions) {
       ],
     ];
     retire = () => close("stopped");
+    probeCurrent = (timeoutMs = 3000) => {
+      if (stopped || closed || id !== generation || !opened || current?.readyState !== 1)
+        return Promise.resolve(false);
+      activeProbe ??= new Promise<boolean>((resolve) => {
+        let done = false;
+        let probeTimer: ReturnType<typeof setTimeout> | undefined;
+        const finish = (alive: boolean) => {
+          if (done) return;
+          done = true;
+          clearTimeout(probeTimer);
+          probeWaiters.delete(finish);
+          resolve(alive);
+        };
+        probeWaiters.add(finish);
+        probeTimer = setTimeout(() => {
+          finish(false);
+          if (!closed && id === generation) {
+            report("relay_probe_timeout");
+            close("probe_timeout");
+          }
+        }, timeoutMs);
+        try {
+          current?.send("pibot:ping");
+        } catch {
+          finish(false);
+          if (!closed && id === generation) close("send_failed");
+        }
+      }).finally(() => {
+        activeProbe = undefined;
+      });
+      return activeProbe;
+    };
     state("connecting");
     if (stopped) return;
     try {
@@ -325,5 +365,9 @@ export function connectRelay(options: SocketOptions) {
     options.signal.addEventListener("abort", stop, { once: true });
     start();
   }
-  return { stop };
+  return {
+    stop,
+    /** Sends an immediate relay ping and retires a silent socket within `timeoutMs`. */
+    probe: (timeoutMs = 3000) => probeCurrent(timeoutMs),
+  };
 }

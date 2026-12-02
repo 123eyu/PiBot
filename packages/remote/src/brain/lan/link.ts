@@ -98,6 +98,15 @@ function upgradeable(selected: LinkSession, entry: Waiting, fallback: LinkPath["
     },
     onPresence: (listener) => selected.onPresence(listener),
     onDirectFailure: (listener) => selected.onDirectFailure?.(listener) ?? (() => {}),
+    probe: (timeoutMs) => active.current.probe?.(timeoutMs) ?? Promise.resolve(true),
+    async recover(reason) {
+      if (closed) return;
+      if (upgraded && active.current === upgraded) {
+        await Promise.allSettled([upgraded.recover?.(reason), selected.recover?.(reason)]);
+        return;
+      }
+      await selected.recover?.(reason);
+    },
     endReason: () => active.current.endReason?.() ?? selected.ended?.()?.reason,
     close: async (reason) => {
       if (closed) return;
@@ -276,6 +285,12 @@ export function createLanRemoteLink(
           }, 5000)
         : undefined;
       // A deliberate settings change can retry a previously failed bind.
+      failed = false;
+      await refresh();
+    },
+    async refreshLan() {
+      if (!enabled) return;
+      // A wake or network switch can clear a transient bind failure on the old interfaces.
       failed = false;
       await refresh();
     },

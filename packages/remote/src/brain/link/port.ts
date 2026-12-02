@@ -1,5 +1,6 @@
 import type { DirectFailure, LinkPath, PathByeReason, PathEvent } from "@pibot/link";
 import type { Port } from "@pibot/protocol-base";
+import type { RemoteWakeReason } from "@pibot/remote-contract";
 
 export interface EndpointIdentity {
   publicKey: string;
@@ -26,6 +27,10 @@ export interface LinkSession {
   endReason?(): string | undefined;
   /** Phone sessions: speaks the end-to-end link keepalive (advertised in devices.self). */
   keepalive?: true;
+  /** Transport-level liveness probe; returns false if the underlying path did not answer. */
+  probe?(timeoutMs?: number): Promise<boolean>;
+  /** Probes active/standby paths after wake or network change and triggers direct retry. */
+  recover?(reason: RemoteWakeReason): Promise<void>;
   /** Phone sessions announce `reason` to a phone that understands it before closing. */
   close(reason?: PathByeReason): Promise<void>;
   onPresence(listener: (online: boolean) => void): () => void;
@@ -43,6 +48,8 @@ export interface RemoteLinkPort {
   readonly officialRelayUrl?: string;
   /** Disables and drains every LAN listener before settings/power teardown continues. */
   configureLan?(enabled: boolean): Promise<void>;
+  /** Immediately re-scans private network interfaces after wake or network change. */
+  refreshLan?(): Promise<void>;
   connectRunnerPunch?(input: {
     identity: EndpointIdentity;
     publicKey: string;
@@ -93,6 +100,8 @@ export interface RemoteLinkPort {
     relayUrl: string;
     signal: AbortSignal;
     onPhase?(phase: "socket_open" | "waiting_presence" | "handshake" | "closed"): void;
+    /** Registers a relay-socket liveness probe while waiting in the room before connect resolves. */
+    onRelayProbe?(probe: ((timeoutMs?: number) => Promise<boolean>) | undefined): void;
     /** Phone sessions: path lifecycle as fixed codes, for the desktop's phone-link log. */
     onEvent?(event: PathEvent): void;
   }): Promise<LinkSession>;

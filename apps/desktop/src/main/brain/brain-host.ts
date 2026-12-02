@@ -22,6 +22,7 @@ import {
   type EventPayloads,
   Events,
   Methods,
+  RemoteWakeControlSchema,
   RoutineControlSchema,
   RpcError,
   RpcErrorCodes,
@@ -50,6 +51,7 @@ import { forkBrainProcess } from "./brain-process.ts";
 import { createBrainWakeBridge } from "./brain-wake-bridge.ts";
 import type { BrainHostOptions } from "./host-options.ts";
 import { createHostServices, type MainPeer, toolbarEvents } from "./host-services.ts";
+import { createLinkWakeMonitor } from "./link-wake-monitor.ts";
 import { createLoginItemRuntime } from "./login-item-runtime.ts";
 import {
   readCachedLoginShellPath,
@@ -97,6 +99,25 @@ export function startBrainHost(options: BrainHostOptions) {
     blocker: powerSaveBlocker,
     changed: () => {},
     warn: () => options.logger.warn(JSON.stringify({ module: "remote", event: "power_failed" })),
+  });
+  const linkWake = createLinkWakeMonitor({
+    monitor:
+      powerMonitor &&
+      typeof powerMonitor.on === "function" &&
+      typeof powerMonitor.off === "function"
+        ? powerMonitor
+        : undefined,
+    onWake: ({ reason }) => {
+      if (stopped || replacing || !child || state !== "ready") return;
+      options.logger.info(JSON.stringify({ module: "link-wake", event: "host_wake", reason }));
+      try {
+        child.postMessage(RemoteWakeControlSchema.parse({ type: "remote-wake", reason }));
+      } catch {
+        options.logger.warn(
+          JSON.stringify({ module: "link-wake", event: "host_wake_delivery_failed", reason }),
+        );
+      }
+    },
   });
   const systemLocale = options.systemLocale ?? app.getLocale();
   let language: "zh" | "en" = resolveLanguage("system", systemLocale);
@@ -727,6 +748,7 @@ export function startBrainHost(options: BrainHostOptions) {
     // Preserve a usable stop handle even if setup fails after utility creation. No exit
     // handler may restart a child while its owning factory is rolling back.
     stopped = true;
+    linkWake.dispose();
     clearTimeout(restartTimer);
     startupWatchdog?.stop();
     options.logger.error("Brain host initialization failed; stop handle retained");
@@ -823,6 +845,7 @@ export function startBrainHost(options: BrainHostOptions) {
         }
       }
       stopped = true;
+      linkWake.dispose();
       // Close the extension server alongside the brain's retirement.
       const browserClosed = userBrowserReady.then((value) => value?.close()).catch(() => undefined);
       if (!options.storage) storage.dispose();

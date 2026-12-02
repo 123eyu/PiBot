@@ -27,6 +27,7 @@ vi.mock("electron", async () => {
       getAppMetrics: () => [],
       setLoginItemSettings: vi.fn(),
     },
+    powerMonitor: new EventEmitter(),
     powerSaveBlocker: { start: vi.fn(() => 1), stop: vi.fn() },
     dialog: { showOpenDialog: vi.fn(), showMessageBox: vi.fn() },
     MessageChannelMain: class {

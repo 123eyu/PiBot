@@ -46,6 +46,7 @@ export async function acceptLanSession(
       relay: signalingWire({
         port,
         closed: wire.transport.closed,
+        probe: wire.probe,
         close: async () => {
           port.dispose?.();
           await wire.close();
@@ -95,6 +96,8 @@ export async function acceptLanSession(
       },
       signal: session.closed,
       keepalive: true,
+      probe: (timeoutMs) => session.probe(timeoutMs),
+      recover: (reason) => session.recover(reason),
       endReason: () => session.endReason(),
       currentPath: () => session.current(),
       onPath: (fn) => session.onChange(fn),

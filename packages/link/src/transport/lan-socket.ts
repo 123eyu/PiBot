@@ -14,6 +14,11 @@ export function lanSocket(
   let seen = Date.now();
   let confirmed = false;
   let ended = false;
+  const probeWaiters = new Set<(alive: boolean) => void>();
+  let probing: Promise<boolean> | undefined;
+  const settleProbes = (alive: boolean) => {
+    for (const finish of [...probeWaiters]) finish(alive);
+  };
   // A socket that never opened has nothing in flight; waiting for its close receipt only delays
   // the winner (a dead LAN hint held a phone's reconnect ~10 s, 2026-11-11).
   let opened = socket.readyState === 1;
@@ -26,6 +31,7 @@ export function lanSocket(
   });
   const detachFrames = () => {
     clearInterval(timer);
+    settleProbes(false);
     signal.removeEventListener("abort", stop);
     socket.removeEventListener("message", message);
     socket.removeEventListener("error", stop);
@@ -53,10 +59,12 @@ export function lanSocket(
     if (event.data === "pibot:ping") {
       socket.send("pibot:pong");
       seen = Date.now();
+      settleProbes(true);
       return;
     }
     if (event.data === "pibot:pong") {
       seen = Date.now();
+      settleProbes(true);
       return;
     }
     const data = event.data;
@@ -68,6 +76,7 @@ export function lanSocket(
           : undefined;
     if (!frame?.length || frame.length > (confirmed ? MAX_FRAME : 4200)) return stop();
     seen = Date.now();
+    settleProbes(true);
     for (const listener of listeners) listener(frame);
   };
   const timer = setInterval(() => {
@@ -106,8 +115,37 @@ export function lanSocket(
   };
   if (signal.aborted) stop();
   let closing: Promise<void> | undefined;
+  const probe = (timeoutMs = 3000) => {
+    if (lifetime.signal.aborted || socket.readyState !== 1) return Promise.resolve(false);
+    probing ??= new Promise<boolean>((resolve) => {
+      let done = false;
+      let probeTimer: ReturnType<typeof setTimeout> | undefined;
+      const finish = (alive: boolean) => {
+        if (done) return;
+        done = true;
+        clearTimeout(probeTimer);
+        probeWaiters.delete(finish);
+        resolve(alive);
+      };
+      probeWaiters.add(finish);
+      probeTimer = setTimeout(() => {
+        finish(false);
+        stop();
+      }, timeoutMs);
+      try {
+        socket.send("pibot:ping");
+      } catch {
+        finish(false);
+        stop();
+      }
+    }).finally(() => {
+      probing = undefined;
+    });
+    return probing;
+  };
   return {
     transport,
+    probe,
     close() {
       closing ??= (async () => {
         let timeout: ReturnType<typeof setTimeout> | undefined;

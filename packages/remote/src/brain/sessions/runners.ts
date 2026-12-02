@@ -16,6 +16,7 @@ import {
 import { firstConnection } from "@pibot/link/lan";
 import { parseRunnerAddress } from "@pibot/link/runner-address";
 import type { Port } from "@pibot/protocol-base";
+import type { RemoteWakeReason } from "@pibot/remote-contract";
 import { createRemoteExecutionTarget } from "@pibot/runner/remote-target";
 import { transaction } from "@pibot/storage";
 import { z } from "zod";
@@ -49,6 +50,15 @@ interface Entry {
   revokeAck?: (delivered: boolean) => void;
   /** Ends the current quiet wait so the loop switches to delivering a revocation right away. */
   interrupt?: AbortController;
+  /** Wakes the 60 s relay-to-direct upgrade sleep without retiring the live relay session. */
+  upgradeWake?: AbortController;
+  /** Wakes offline reconnect/dial backoff sleeps so retries resume immediately after wake. */
+  retryWake?: AbortController;
+  /** Immediately republishes refreshed local LAN addresses over the live runner wire. */
+  sendAddresses?: () => void;
+  /** Coalesces concurrent wake/network-change probes on this runner entry. */
+  probing?: Promise<void>;
+  pendingWake?: RemoteWakeReason;
   /** Last probe the runner reported in this session; cleared once it disconnects. */
   isolation?: IsolationStatus;
   /** Last direct-upgrade failure on this relay session; cleared on direct upgrade or disconnect. */
@@ -123,6 +133,82 @@ export class RunnerConnections {
       }
       if (!page.nextAfter) break;
       after = page.nextAfter;
+    }
+  }
+  private async waitWithWake(entry: Entry, ms: number, signal: AbortSignal) {
+    entry.retryWake ??= new AbortController();
+    const wake = entry.retryWake;
+    await waitRunnerRetry(ms, AbortSignal.any([signal, wake.signal]));
+    return wake.signal.aborted && !signal.aborted;
+  }
+  private wakeRetries(entry: Entry) {
+    const wake = entry.retryWake;
+    entry.retryWake = undefined;
+    wake?.abort();
+  }
+  /**
+   * Probes online runner sessions (relay, LAN/address socket, or punched RPC) so dead links fail
+   * over immediately instead of waiting for heartbeat timeouts, triggers immediate direct upgrade
+   * when on relay, and resets offline reconnect backoff.
+   */
+  recover(reason: RemoteWakeReason) {
+    for (const entry of this.entries.values()) {
+      if (entry.controller.signal.aborted) continue;
+      if (entry.online && entry.session) {
+        if (entry.probing) {
+          entry.pendingWake =
+            entry.pendingWake === "network_change" || reason === "network_change"
+              ? "network_change"
+              : "wake";
+          continue;
+        }
+        const run = (async () => {
+          let currentReason: RemoteWakeReason | undefined = reason;
+          while (
+            currentReason &&
+            !entry.controller.signal.aborted &&
+            entry.online &&
+            entry.session
+          ) {
+            const activeReason = currentReason;
+            entry.pendingWake = undefined;
+            const session = entry.session;
+            const target = entry.target;
+            const path = entry.path;
+            const alive = session.probe
+              ? await session.probe(3000)
+              : target
+                ? await target.probe(3000)
+                : true;
+            if (entry.controller.signal.aborted || entry.session !== session) break;
+            if (!alive) {
+              this.log("warn", "wake_probe_failed", {
+                path: path ?? "relay",
+                reason: activeReason,
+              });
+              entry.interrupt?.abort();
+              break;
+            }
+            if (entry.path === "relay") {
+              entry.sendAddresses?.();
+              const wake = entry.upgradeWake;
+              entry.upgradeWake = undefined;
+              wake?.abort();
+            }
+            currentReason = entry.pendingWake;
+          }
+        })()
+          .catch(() => {
+            /* A single runner recovery failure must not prevent recovering other runners. */
+          })
+          .finally(() => {
+            if (entry.probing === run) entry.probing = undefined;
+            entry.pendingWake = undefined;
+          });
+        entry.probing = run;
+      } else {
+        this.wakeRetries(entry);
+      }
     }
   }
   private entry(state: Entry["state"]): Entry {
@@ -273,11 +359,13 @@ export class RunnerConnections {
                   elapsedMs: Date.now() - started,
                   failures: entry.failures,
                 });
-              await waitRunnerRetry(
+              const woken = await this.waitWithWake(
+                entry,
                 attempt === 0 ? 0 : runnerRetryDelay(attempt - 1),
                 candidateSignal,
               );
               candidateSignal.throwIfAborted();
+              if (woken) attempt = -1;
             }
           }
         };
@@ -290,7 +378,7 @@ export class RunnerConnections {
             [
               (candidateSignal) => this.dialDirect(connectDirect, input, entry, candidateSignal),
               async (candidateSignal) => {
-                if (!retryDirect) await waitRunnerRetry(3000, candidateSignal);
+                if (!retryDirect) await this.waitWithWake(entry, 3000, candidateSignal);
                 candidateSignal.throwIfAborted();
                 return relayLeg(candidateSignal, true);
               },
@@ -311,17 +399,7 @@ export class RunnerConnections {
         // The runner is the LAN dialer: send only authenticated, private-interface route hints
         // over the already encrypted session. The runner still performs Noise admission on each
         // candidate, so these addresses never become an unauthenticated capability.
-        try {
-          const addresses = link.lanAddresses?.(secret) ?? [];
-          wire.post({
-            jsonrpc: "2.0",
-            method: "link.runner.connect_addresses",
-            params: { addresses: addresses.slice(0, 8) },
-          });
-        } catch {
-          // A missing LAN listener is expected; relay and punching remain available.
-        }
-        addressTimer = setInterval(() => {
+        const postAddresses = () => {
           try {
             wire.post({
               jsonrpc: "2.0",
@@ -329,9 +407,12 @@ export class RunnerConnections {
               params: { addresses: (link.lanAddresses?.(secret) ?? []).slice(0, 8) },
             });
           } catch {
-            /* The session owner will retire this interval during drain. */
+            // A missing LAN listener is expected; relay and punching remain available.
           }
-        }, 5000);
+        };
+        entry.sendAddresses = postAddresses;
+        postAddresses();
+        addressTimer = setInterval(postAddresses, 5000);
         const addressNotice = z.object({ method: z.literal("link.runner.addresses") });
         const addresses = (value: unknown) => {
           if (!addressNotice.safeParse(value).success) return false;
@@ -475,7 +556,12 @@ export class RunnerConnections {
         } else {
           let firstUpgrade = true;
           while (!active.aborted) {
-            if (!firstUpgrade) await waitRunnerRetry(60_000, active);
+            if (!firstUpgrade) {
+              const upgradeWake = new AbortController();
+              entry.upgradeWake = upgradeWake;
+              await waitRunnerRetry(60_000, AbortSignal.any([active, upgradeWake.signal]));
+              if (entry.upgradeWake === upgradeWake) entry.upgradeWake = undefined;
+            }
             firstUpgrade = false;
             if (active.aborted) break;
             const attempt = new AbortController();
@@ -564,6 +650,8 @@ export class RunnerConnections {
         }
       } finally {
         clearInterval(addressTimer);
+        entry.sendAddresses = undefined;
+        entry.upgradeWake = undefined;
         if (onlineAt !== undefined)
           this.log("info", "session_ended", {
             path: entry.path ?? "relay",
@@ -631,7 +719,10 @@ export class RunnerConnections {
         const delay = entry.state === "revoke_pending" ? revokeDelay : RECONNECT_DELAY_MS;
         if (entry.state === "revoke_pending")
           revokeDelay = Math.min(REVOKE_MAX_DELAY_MS, revokeDelay * 2);
-        if (!pending && !directEnded) await waitRunnerRetry(delay, signal).catch(() => {});
+        if (!pending && !directEnded) {
+          const woken = await this.waitWithWake(entry, delay, signal).catch(() => false);
+          if (woken && entry.state === "revoke_pending") revokeDelay = REVOKE_RETRY_MS;
+        }
       }
     }
   }
@@ -650,8 +741,9 @@ export class RunnerConnections {
         return await connect({ ...input, addresses: entry.addresses ?? [], signal });
       } catch (error) {
         if (signal.aborted || error instanceof RunnerDrainError) throw error;
-        await waitRunnerRetry(runnerRetryDelay(attempt), signal);
+        const woken = await this.waitWithWake(entry, runnerRetryDelay(attempt), signal);
         signal.throwIfAborted();
+        if (woken) attempt = -1;
       }
     }
   }
