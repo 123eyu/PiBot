@@ -10,7 +10,9 @@ export function auditText(value: string, redactor: Pick<Redactor, "redact">, lim
   const safe = redactor.redact(
     redactor
       .redact(value)
-      .replace(/https?:\/\/[^\s]+/giu, (site) => {
+      // Only characters a URL can hold: text written right after a link without a space (common
+      // in Chinese) would otherwise become part of the host and show as punycode.
+      .replace(/https?:\/\/[\w\-.~:/?#[\]@!$&'()*+,;=%]+/giu, (site) => {
         try {
           return new URL(site).hostname;
         } catch {

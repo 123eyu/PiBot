@@ -6,7 +6,9 @@ import { isRoutineAuditKind, routineAuditReason } from "./routine-audit.ts";
 export type AuditT = ReturnType<typeof createTranslator>;
 export function safeAuditText(value: string | undefined, limit = 200): string {
   const text = (value ?? "")
-    .replace(/https?:\/\/[^\s]+/giu, (site) => {
+    // Only characters a URL can hold: text written right after a link without a space (common
+    // in Chinese) would otherwise become part of the host and show as punycode.
+    .replace(/https?:\/\/[\w\-.~:/?#[\]@!$&'()*+,;=%]+/giu, (site) => {
       try {
         return new URL(site).hostname;
       } catch {
