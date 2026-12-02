@@ -86,6 +86,12 @@ export const SettingsSchema = z.strictObject({
   /** Recorded by the Windows consent flow; legacy consent has no reliable timestamp. */
   yoloUnisolatedCommandsAt: z.iso.datetime().nullable().optional(),
   /**
+   * Set only from a dispatch card that was allowed with both "don't ask again" and "auto-approve
+   * this task": later dispatches, which no longer show a card, auto-approve their task too. It
+   * counts only while the default Pi's dispatch level stays "always".
+   */
+  piDispatchAutoApprove: z.boolean().optional(),
+  /**
    * When on, a command the sandbox blocked is never offered a run outside it; the
    * user only sees why it was blocked. macOS / Linux only.
    */

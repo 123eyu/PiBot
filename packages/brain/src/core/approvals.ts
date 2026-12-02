@@ -906,6 +906,9 @@ export class ApprovalService {
               ...(permissions.getBotOverrides(context.botId) ?? {}),
               [approval.category]: "always",
             });
+            // Owner 2026-12-02: with no card later, "auto-approve this task" is remembered with it.
+            if (approval.category === "work_dispatch")
+              this.settings.set({ piDispatchAutoApprove: this.taskAutoApproved.has(approval.id) });
             this.audit.append({
               botId: context.botId,
               runId: context.runId,
@@ -916,6 +919,9 @@ export class ApprovalService {
                 category: approval.category,
                 approvalId: approval.id,
                 reasonCode: "pi_manager_always",
+                ...(approval.category === "work_dispatch" && this.taskAutoApproved.has(approval.id)
+                  ? { taskAutoApprove: true }
+                  : {}),
               },
             });
           }
@@ -1115,6 +1121,13 @@ export class ApprovalService {
   /** Whether the person allowed this dispatch card with "auto-approve this task" (once). */
   takeTaskAutoApprove(approvalId: string) {
     return this.taskAutoApproved.delete(approvalId);
+  }
+  /**
+   * A dispatch with no card: whether the person chose "auto-approve this task" when they told Pi
+   * not to ask again. Lowering Pi's dispatch level from "always" withdraws it as well.
+   */
+  remembersDispatchAutoApprove(level: string | undefined) {
+    return level === "always" && this.settings.get().piDispatchAutoApprove === true;
   }
   async resolve(
     id: string,

@@ -436,10 +436,13 @@ export async function dispatchWork(
   // The person ticked "auto-approve this task" on this dispatch card: YOLO for that topic only,
   // switched on (and audited) like the topic header does. A card the receiver already shows is
   // released by the switch itself.
-  if (
-    authorization?.approvalId &&
-    ctx.local.approvals.takeTaskAutoApprove(authorization.approvalId)
-  ) {
+  const autoApprove = authorization?.approvalId
+    ? ctx.local.approvals.takeTaskAutoApprove(authorization.approvalId)
+    : !context.routineRunId &&
+      ctx.local.approvals.remembersDispatchAutoApprove(
+        ctx.local.permissions.effective(context.botId).levels.work_dispatch,
+      );
+  if (autoApprove) {
     try {
       await ctx.local.yolo.set(conversationId, true);
     } catch (error) {

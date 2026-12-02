@@ -177,6 +177,9 @@ export function registerAppRpc(ctx: StartupContext) {
   ctx.handle("network.test", async () => ctx.network.test(ctx.providerTests.signal));
   ctx.handle("settings.get", async () => ctx.settings.get());
   ctx.handle("settings.set", async (patch, { signal }) => {
+    // Only the dispatch card sets it, together with Pi's own "always" level.
+    if (patch.piDispatchAutoApprove !== undefined)
+      throw new RpcError(RpcErrorCodes.invalidParams, "dispatch_auto_approve_is_from_the_card");
     if (patch.yoloUnisolatedCommandsAt !== undefined || patch.yoloUnisolatedCommands === true)
       throw new RpcError(RpcErrorCodes.invalidParams, "windows_yolo_consent_required");
     if (patch.yoloUnisolatedCommands === false) {

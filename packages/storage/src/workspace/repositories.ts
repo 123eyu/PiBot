@@ -76,6 +76,7 @@ const OPTIONAL_KEYS = [
   "personalTodoView",
   "personalTodoStatuses",
   "yoloUnisolatedCommandsAt",
+  "piDispatchAutoApprove",
 ] as const;
 
 export class SettingsRepo {
