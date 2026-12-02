@@ -14,7 +14,7 @@ import { SettingsRepo } from "@pibot/storage";
 import { auditAutoAllow, isAutoAllowed } from "../../../core/auto-allow.ts";
 import type { PreparedTool } from "../../../core/local-types.ts";
 import { runPermissionScope } from "../../../core/run-permissions.ts";
-import { allowedByYolo, runYolo } from "../../../core/yolo.ts";
+import { allowedByYolo, applyRunYolo, runYolo } from "../../../core/yolo.ts";
 import { taskCompleted } from "../../continuation/task-completion.ts";
 import { gitEntriesCurrent } from "../git-entry-prepare.ts";
 import { executeTool } from "../local-execute.ts";
@@ -153,7 +153,10 @@ export async function executeStep(
   }
   if (
     fingerprint(checked) !== state.fingerprint ||
-    (allowedByYolo(state.prepared.result) && checked.result.decision !== "allow") ||
+    // Preparing applies the conversation's YOLO but not "allow this round"; a call that round
+    // consent let through is judged by the same rule again, not refused as changed.
+    (allowedByYolo(state.prepared.result) &&
+      applyRunYolo(this.local, this.context, checked.result, checked.call).decision !== "allow") ||
     (state.prepared.result.reason === WINDOWS_READ_ONLY &&
       checked.result.reason !== WINDOWS_READ_ONLY)
   ) {
