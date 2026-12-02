@@ -2,7 +2,7 @@
 // is judged as the Pi Bot tool it resembles, so permission levels, remembered grants, YOLO limits,
 // danger rules, the approval card and the audit all apply unchanged. Pi Bot only answers; the
 // agent performs the action itself, inside its outer sandbox (none on Windows).
-import { isAbsolute } from "node:path";
+import { resolve } from "node:path";
 import type { RequestPermissionParams, SessionUpdate, ToolKind } from "@pibot/acp-schemas";
 import type { LocalToolCall } from "@pibot/agent";
 import {
@@ -21,6 +21,7 @@ type Requested = RequestPermissionParams["toolCall"];
 type CallUpdate = Extract<SessionUpdate, { sessionUpdate: "tool_call" | "tool_call_update" }>;
 const MAX_ANNOUNCED_CALLS = 500;
 const MAX_COMMAND_CHARS = 100_000;
+const MAX_PATHS = 8;
 
 const string = (value: unknown) => (typeof value === "string" && value ? value : undefined);
 const field = (input: unknown, ...names: string[]) => {
@@ -32,10 +33,14 @@ const field = (input: unknown, ...names: string[]) => {
   return undefined;
 };
 
-/** The command an agent asked to run: Claude sends a string, Codex an argv (often `sh -lc …`). */
-function commandOf(toolCall: Requested): string | undefined {
-  const raw = toolCall.rawInput as Record<string, unknown> | undefined;
-  const command = raw?.command ?? raw?.cmd;
+/**
+ * The command an agent asked to run: Claude sends a string, Codex an argv (often `sh -lc …`),
+ * Antigravity a string in `CommandLine`.
+ */
+function commandOf(rawInput: unknown): string | undefined {
+  const raw = rawInput as Record<string, unknown> | null | undefined;
+  if (!raw || typeof raw !== "object") return undefined;
+  const command = raw.command ?? raw.cmd ?? raw.CommandLine ?? raw.commandLine;
   if (typeof command === "string" && command.trim()) return command;
   if (Array.isArray(command) && command.every((part) => typeof part === "string")) {
     const argv = command as string[];
@@ -48,16 +53,62 @@ function commandOf(toolCall: Requested): string | undefined {
   return undefined;
 }
 
-function pathsOf(toolCall: Requested): string[] {
-  const located = (toolCall.locations ?? []).map((location) => location.path);
+/**
+ * What an agent's step or request names, read only from its structured input and locations
+ * (never from the title, which is a label and can differ from what runs). Paths stay as the agent
+ * wrote them; answerPermission resolves relative ones against the session folder.
+ */
+interface InputFacts {
+  /** The step reported a command, even one too long to judge (then `command` is absent). */
+  commandReported: boolean;
+  command?: string;
+  /** The folder the command runs in (Claude/Codex `cwd`, Antigravity `Cwd`, OpenCode `workdir`). */
+  cwd?: string;
+  paths: string[];
+  url?: string;
+  /** A web search's terms (Claude, OpenCode `query`; Cursor `searchTerm`). */
+  query?: string;
+  /** A local search names what or where to look (`pattern`, `path`, `query`). */
+  searchScope: boolean;
+  /** OpenCode's ask for a folder outside the project (`parentDir` / `directories`). */
+  directories: string[];
+  /** OpenCode's web search reports which service answers it. */
+  provider?: string;
+}
+
+function inputFacts(rawInput: unknown, locations: Requested["locations"], kind?: ToolKind | null) {
+  const located = (locations ?? []).map((location) => location.path);
   const named = [
-    field(toolCall.rawInput, "file_path", "filePath", "path", "notebook_path"),
+    field(rawInput, "file_path", "filePath", "filepath", "path", "Path", "notebook_path"),
     // A move writes its destination too (security review: judge both ends).
-    ...(toolCall.kind === "move"
-      ? [field(toolCall.rawInput, "new_path", "newPath", "destination", "target", "to")]
+    ...(kind === "move"
+      ? [field(rawInput, "new_path", "newPath", "destination", "target", "to")]
       : []),
-  ].filter((path): path is string => !!path && isAbsolute(path));
-  return [...new Set([...located, ...named])].slice(0, 8);
+  ].filter((path): path is string => !!path);
+  const raw = rawInput && typeof rawInput === "object" ? (rawInput as Record<string, unknown>) : {};
+  const directories = [
+    field(rawInput, "parentDir"),
+    ...(Array.isArray(raw.directories) ? raw.directories : []),
+  ]
+    .filter((item): item is string => typeof item === "string" && !!item)
+    .slice(0, MAX_PATHS);
+  const command = commandOf(rawInput);
+  const facts: InputFacts = {
+    commandReported: !!command,
+    ...(command && command.length <= MAX_COMMAND_CHARS ? { command } : {}),
+    paths: [...new Set([...located, ...named])].slice(0, MAX_PATHS),
+    searchScope: !!field(rawInput, "pattern", "path", "query"),
+    directories,
+  };
+  const cwd = field(rawInput, "Cwd", "cwd", "workdir");
+  const url = field(rawInput, "url", "uri");
+  const query = field(rawInput, "query", "searchTerm");
+  const provider = field(rawInput, "provider");
+  if (cwd) facts.cwd = cwd;
+  if (url) facts.url = url.slice(0, 32_768);
+  if (query) facts.query = query.slice(0, 2000);
+  if (provider) facts.provider = provider;
+  return facts;
 }
 
 /** Audit reason of an agent's ask to call a Pi Bot bridge tool, answered without a card. */
@@ -75,13 +126,27 @@ const PIBOT_RUN_TITLE =
 
 /**
  * The Pi Bot bridge tool an agent's step is a call of, as agents name their MCP calls
- * (Codex: rawInput `{ server, tool }` and title `mcp.pibot.<tool>`; Claude: `mcp__pibot__<tool>`).
+ * (Codex: rawInput `{ server, tool }` and title `mcp.pibot.<tool>`; Cursor: rawInput
+ * `{ providerIdentifier, toolName }`; Claude: `mcp__pibot__<tool>`).
  */
-function pibotTool(toolCall: Requested) {
-  const raw = toolCall.rawInput as { server?: unknown; tool?: unknown } | null | undefined;
+function pibotTool(toolCall: {
+  rawInput?: unknown;
+  title?: string | null | undefined;
+  kind?: ToolKind | null | undefined;
+  _meta?: unknown;
+}) {
+  const raw = toolCall.rawInput as
+    | { server?: unknown; tool?: unknown; providerIdentifier?: unknown; toolName?: unknown }
+    | null
+    | undefined;
+  // Codex: `{ server, tool }`; Cursor: `{ providerIdentifier, toolName }`.
   const fromRaw =
-    raw && typeof raw === "object" && raw.server === "pibot" && typeof raw.tool === "string"
-      ? raw.tool
+    raw && typeof raw === "object"
+      ? raw.server === "pibot" && typeof raw.tool === "string"
+        ? raw.tool
+        : raw.providerIdentifier === "pibot" && typeof raw.toolName === "string"
+          ? raw.toolName
+          : undefined
       : undefined;
   // Codex reports every MCP call as kind "execute"; its adapter marks them in `_meta`, which the
   // model cannot write. Without that marker the title and rawInput are the only clues, so a step
@@ -125,8 +190,25 @@ function mcpMarked(meta: unknown, key: "is_mcp_tool_call" | "is_mcp_tool_approva
 interface AnnouncedCall {
   executes: boolean;
   commandReported: boolean;
+  kind?: ToolKind;
+  status?: string;
   title?: string | null;
-  command?: string;
+  facts: InputFacts;
+}
+
+/** Facts of a later update win; what it omits stays as announced earlier. */
+function mergeFacts(previous: InputFacts | undefined, next: InputFacts): InputFacts {
+  if (!previous) return next;
+  // A command the step reports (even one too long to judge) is never replaced by an earlier one.
+  const { command: _command, ...earlier } = previous;
+  return {
+    ...(next.commandReported ? earlier : previous),
+    ...next,
+    commandReported: next.commandReported || previous.commandReported,
+    paths: next.paths.length ? next.paths : previous.paths,
+    directories: next.directories.length ? next.directories : previous.directories,
+    searchScope: next.searchScope || previous.searchScope,
+  };
 }
 
 /** ACP permissions can refer to an earlier step by ID and omit its kind and input. */
@@ -143,27 +225,48 @@ export class TurnPermissionCalls {
       this.capacityReached = true;
       return false;
     }
-    const command = update.rawInput == null ? previous?.command : commandOf(update);
-    const commandReported = previous?.commandReported === true || !!command;
-    const executes = previous?.executes === true || update.kind === "execute" || commandReported;
+    const kind = update.kind ?? previous?.kind;
+    const own = inputFacts(update.rawInput, update.locations, kind);
+    const facts = mergeFacts(previous?.facts, own);
+    const commandReported = previous?.commandReported === true || own.commandReported;
+    const executes = previous?.executes === true || kind === "execute" || commandReported;
     if (commandReported) this.bridgeCalls.delete(toolCallId);
     else if (
-      update.sessionUpdate === "tool_call" &&
-      pibotTool({ ...update, kind: executes ? "execute" : update.kind })
+      // Cursor names the tool only in a later update; a command or change never becomes one.
+      (update.sessionUpdate === "tool_call" || !(kind && CHANGES.has(kind))) &&
+      pibotTool({ ...update, kind: executes ? "execute" : kind })
     )
       this.bridgeCalls.add(toolCallId);
     this.calls.delete(toolCallId);
     this.calls.set(toolCallId, {
       executes,
       commandReported,
-      command: command && command.length <= MAX_COMMAND_CHARS ? command : undefined,
+      ...(kind ? { kind } : {}),
+      ...((update.status ?? previous?.status) ? { status: update.status ?? previous?.status } : {}),
       title: update.title ?? previous?.title,
+      facts,
     });
     return this.isBridge(toolCallId);
   }
 
   get(toolCallId: string) {
     return this.calls.get(toolCallId);
+  }
+
+  /**
+   * Cursor asks about its web fetch and web search under its own ids (`web_fetch_0`,
+   * `web_search_0`) without the URL or terms; they are on the step it announced. Only a single
+   * such step in flight can be the one asked about.
+   */
+  inFlight(kind: "fetch" | "search"): AnnouncedCall | undefined {
+    const open = [...this.calls.values()].filter(
+      (call) =>
+        call.kind === kind &&
+        call.status !== "completed" &&
+        call.status !== "failed" &&
+        (kind === "fetch" ? !!call.facts.url : !!call.facts.query),
+    );
+    return open.length === 1 ? open[0] : undefined;
   }
 
   historyIncomplete(toolCallId: string): boolean {
@@ -175,29 +278,38 @@ export class TurnPermissionCalls {
   }
 }
 
-/** Pi Bot tool calls that stand for this request; empty means "no policy to judge it by". */
+const CURSOR_WEB_ID = /^web_(fetch|search)_\d{1,6}$/;
+const LOCAL_KINDS = new Set<ToolKind>(["edit", "delete", "move", "read", "search"]);
+
+/**
+ * Pi Bot tool calls that stand for this request; empty means "no policy to judge it by" (the card).
+ * A web search is judged as Pi Bot's own web search, so it passes or asks as for any Bot.
+ */
 function mappedCalls(
-  toolCall: Requested,
-  cwd: string,
-  command: string | undefined,
+  kind: ToolKind,
+  facts: InputFacts,
+  root: string,
+  commandFolder: string | undefined,
+  webSearch: boolean,
 ): Omit<LocalToolCall, "id">[] {
-  const kind: ToolKind = toolCall.kind ?? "other";
+  const paths = facts.paths.map((path) => resolve(root, path));
   if (kind === "execute") {
-    return command && command.length <= MAX_COMMAND_CHARS
-      ? [{ tool: "run_command", input: { command, cwd } }]
+    return facts.command && commandFolder
+      ? [{ tool: "run_command", input: { command: facts.command, cwd: commandFolder } }]
       : [];
   }
+  if (webSearch) return facts.query ? [{ tool: "web_search", input: { query: facts.query } }] : [];
   if (kind === "edit" || kind === "delete" || kind === "move")
-    return pathsOf(toolCall).map((path) => ({ tool: "write_file", input: { path, content: "" } }));
-  if (kind === "read")
-    return pathsOf(toolCall).map((path) => ({ tool: "read_file", input: { path } }));
+    return paths.map((path) => ({ tool: "write_file", input: { path, content: "" } }));
+  if (kind === "read") return paths.map((path) => ({ tool: "read_file", input: { path } }));
   if (kind === "search") {
-    const paths = pathsOf(toolCall);
-    return (paths.length ? paths : [cwd]).map((path) => ({ tool: "list_dir", input: { path } }));
+    // A search that names neither what nor where may be a web search: it keeps the card.
+    if (!paths.length && !facts.searchScope) return [];
+    return (paths.length ? paths : [root]).map((path) => ({ tool: "list_dir", input: { path } }));
   }
   if (kind === "fetch") {
-    const url = field(toolCall.rawInput, "url", "uri");
-    return url ? [{ tool: "web_fetch", input: { url: url.slice(0, 32_768) } }] : [];
+    if (facts.url) return [{ tool: "web_fetch", input: { url: facts.url } }];
+    return facts.query ? [{ tool: "web_search", input: { query: facts.query } }] : [];
   }
   return [];
 }
@@ -233,11 +345,43 @@ export async function answerPermission(
 ) {
   const { local, context } = scope;
   const requested = params.toolCall;
-  const announced = scope.announcedCalls?.get(requested.toolCallId);
-  const command = requested.rawInput == null ? announced?.command : commandOf(requested);
-  const reportedKind = requested.kind ?? "other";
+  const announcedCalls = scope.announcedCalls;
+  const webId = CURSOR_WEB_ID.exec(requested.toolCallId)?.[1] as "fetch" | "search" | undefined;
+  const announced =
+    announcedCalls?.get(requested.toolCallId) ??
+    (webId ? announcedCalls?.inFlight(webId) : undefined);
+  const own = inputFacts(requested.rawInput, requested.locations, requested.kind);
+  // The request's own fields win; what it omits comes from the step the agent announced.
+  const facts = mergeFacts(announced?.facts, own);
+  const command = facts.command;
+  const reportedKind = requested.kind ?? announced?.kind ?? "other";
+  // OpenCode asks about a folder outside the project as kind "other"; the step it announced says
+  // what it does there.
+  const outside = reportedKind === "other" && own.directories.length > 0;
+  const outsideKind =
+    outside && !command && announced?.kind && LOCAL_KINDS.has(announced.kind)
+      ? announced.kind
+      : undefined;
   // Some adapters label commands by what they do, such as reading a file or searching a folder.
-  const kind = announced?.executes || command ? "execute" : reportedKind;
+  const kind: ToolKind = announced?.executes || command ? "execute" : (outsideKind ?? reportedKind);
+  // A command runs where the request says, else where the announced same command said, else in
+  // the session folder. OpenCode's outside-folder ask names the folder; with several, the card.
+  const announcedCwd = announced?.facts.command === command ? announced?.facts.cwd : undefined;
+  const commandFolder = own.cwd
+    ? resolve(scope.cwd, own.cwd)
+    : outside
+      ? own.directories.length === 1
+        ? resolve(scope.cwd, own.directories[0] as string)
+        : announcedCwd
+          ? resolve(scope.cwd, announcedCwd)
+          : undefined
+      : announcedCwd
+        ? resolve(scope.cwd, announcedCwd)
+        : scope.cwd;
+  // Agents' own web search, judged as Pi Bot's web search (Cursor's id, OpenCode's search service).
+  const webSearch =
+    webId === "search" ||
+    (kind === "other" && !!own.query && !!own.provider && !outside && !command);
   const toolCall = { ...requested, kind };
   const title = auditText(
     maskAccount(requested.title ?? announced?.title ?? ""),
@@ -256,10 +400,22 @@ export async function answerPermission(
     !command &&
     !announced?.commandReported &&
     (!!pibotTool(toolCall) ||
-      (scope.announcedCalls?.isBridge(requested.toolCallId) === true &&
+      (announcedCalls?.isBridge(requested.toolCallId) === true &&
         // Codex's MCP approval names only the call id; its adapter's marker says it is one.
         (mcpMarked(params._meta, "is_mcp_tool_approval") || !CHANGES.has(kind))));
-  const calls = bridge ? [] : mappedCalls(toolCall, scope.cwd, command);
+  // The outside folder itself is where the file goes, not a file to judge.
+  const files = outsideKind
+    ? facts.paths.filter((path) => !own.directories.includes(path))
+    : facts.paths;
+  const calls = bridge
+    ? []
+    : mappedCalls(
+        kind,
+        { ...facts, paths: files.length ? files : facts.paths },
+        scope.cwd,
+        commandFolder,
+        webSearch,
+      );
   const denial = externalAgentPermissionDenial(params.options);
   if (denial) {
     scope.audit({ allowed: false, reason: denial }, kind, bridge || calls.length > 0);
@@ -267,7 +423,7 @@ export async function answerPermission(
       ? { outcome: { outcome: "cancelled" } }
       : chooseOption(params, ["reject_once"]);
   }
-  if (!command && scope.announcedCalls?.historyIncomplete(requested.toolCallId)) {
+  if (!command && announcedCalls?.historyIncomplete(requested.toolCallId)) {
     scope.audit({ allowed: false, reason: "authorization_failed" }, "other", false);
     return chooseOption(params, ["reject_once", "reject_always"]);
   }
@@ -277,7 +433,11 @@ export async function answerPermission(
   }
   const conflictingKind =
     kind === "execute" && reportedKind !== "execute" && reportedKind !== "other";
-  if (calls.length === 0 && (command || announced?.commandReported || conflictingKind)) {
+  if (
+    calls.length === 0 &&
+    commandFolder &&
+    (command || announced?.commandReported || conflictingKind)
+  ) {
     // A command with missing or oversized input cannot be judged by command policy.
     scope.audit({ allowed: false, reason: "authorization_failed" }, kind, false);
     return chooseOption(params, ["reject_once", "reject_always"]);

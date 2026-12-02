@@ -69,15 +69,26 @@ const ContentSchema = z.array(
   ]),
 );
 
-/** A step's command or target from the agent's rawInput (Claude, Codex, OpenCode shapes). */
+/** A step's command or target from the agent's rawInput (Claude, Codex, OpenCode, Antigravity). */
 function commandInput(raw: unknown) {
   if (!raw || typeof raw !== "object") return undefined;
   const value = raw as Record<string, unknown>;
-  const command = value.command ?? value.cmd;
+  const command = value.command ?? value.cmd ?? value.CommandLine ?? value.commandLine;
   if (typeof command === "string" && command.trim()) return command.trim().slice(0, 1000);
   if (Array.isArray(command) && command.every((part) => typeof part === "string"))
     return (command as string[]).join(" ").slice(0, 1000);
-  for (const key of ["file_path", "filePath", "path", "pattern", "url", "description"])
+  for (const key of [
+    "file_path",
+    "filePath",
+    "filepath",
+    "path",
+    "Path",
+    "pattern",
+    "url",
+    "searchTerm",
+    "query",
+    "description",
+  ])
     if (typeof value[key] === "string" && (value[key] as string).trim())
       return (value[key] as string).trim().slice(0, 1000);
   return undefined;
@@ -111,6 +122,8 @@ export interface PlanEntry {
 
 export class TurnTranslator {
   private readonly steps = new Map<string, Step>();
+  /** Command output an agent streams in pieces (Codex), the tail per step. */
+  private readonly terminal = new Map<string, string>();
   private permissionRefusalFallback = false;
   private stepsSinceText = false;
   /**
@@ -145,6 +158,10 @@ export class TurnTranslator {
    */
   markStep() {
     this.stepsSinceText = true;
+  }
+
+  hasStep(toolCallId: string) {
+    return this.steps.has(toolCallId);
   }
 
   permissionRefused(call: RequestPermissionParams["toolCall"], reason: string) {
@@ -278,19 +295,49 @@ export class TurnTranslator {
       }
     const fromRaw: string[] = [];
     const raw = update.rawOutput;
-    // Codex reports only the command's exit code; it goes on the step like a Pi Bot command's.
+    const rawObject = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+    const meta =
+      update._meta && typeof update._meta === "object"
+        ? (update._meta as Record<string, unknown>)
+        : {};
+    const metaField = (key: string, name: string) => {
+      const value = meta[key];
+      return value && typeof value === "object"
+        ? (value as Record<string, unknown>)[name]
+        : undefined;
+    };
+    // The exit code goes on the step like a Pi Bot command's (Codex: rawOutput.exit_code or
+    // _meta.terminal_exit; Cursor: rawOutput.exitCode).
     const exit =
-      raw && typeof raw === "object" ? (raw as Record<string, unknown>).exit_code : undefined;
+      rawObject.exit_code ?? rawObject.exitCode ?? metaField("terminal_exit", "exit_code");
     if (typeof exit === "number" && Number.isSafeInteger(exit)) {
       step.exitCode = exit;
       this.local.tools.update(step.recordId, { exitCode: exit });
     }
+    // Codex streams a command's output in _meta (a whole snapshot or deltas to append).
+    const snapshot = metaField("terminal_output", "data");
+    const delta = metaField("terminal_output_delta", "data");
+    if (typeof snapshot === "string" || typeof delta === "string") {
+      const terminal =
+        typeof snapshot === "string" ? snapshot : (this.terminal.get(id) ?? "") + delta;
+      this.terminal.set(id, terminal.slice(-OUTPUT_CHARS * 4));
+    }
+    const terminal = this.terminal.get(id);
     if (typeof raw === "string") fromRaw.push(raw);
     else if (raw && typeof raw === "object") {
-      const value = raw as Record<string, unknown>;
-      for (const key of ["output", "stdout", "formatted_output", "aggregated_output", "stderr"])
-        if (typeof value[key] === "string") fromRaw.push(value[key] as string);
+      for (const key of [
+        "output",
+        "stdout",
+        "formatted_output",
+        "aggregated_output",
+        "stderr",
+        // Cursor's file read.
+        "content",
+      ])
+        if (typeof rawObject[key] === "string") fromRaw.push(rawObject[key] as string);
     }
+    if (!fromRaw.length && terminal && (typeof snapshot === "string" || typeof delta === "string"))
+      fromRaw.push(terminal);
     // OpenCode sends the same text as content and as rawOutput.output: the raw output wins, and
     // content is added only when it says something else (e.g. which file a diff touched).
     const rawText = fromRaw.join("\n").trim();

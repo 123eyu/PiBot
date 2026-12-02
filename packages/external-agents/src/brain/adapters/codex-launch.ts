@@ -25,6 +25,8 @@ const OVERRIDES = [
   `permissions.${CODEX_PROFILE}.network={enabled=true}`,
   `default_permissions=${CODEX_PROFILE}`,
   "approval_policy=on-request",
+  // Codex's own reviewer could approve a request in Pi Bot's place; every approval is Pi Bot's.
+  "approvals_reviewer=user",
 ];
 
 const quote = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;

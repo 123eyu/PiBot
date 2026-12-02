@@ -274,30 +274,30 @@ describe("ACP permission answers", () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { toolCallId: command.toolCallId, kind: "read" as const, rawInput: {} },
-    { ...command, rawInput: { command: "x".repeat(100_001) } },
-  ])("declines a command whose full input is unavailable to policy ($kind)", async (call) => {
-    const run = { ...scope(), unisolated: true };
-    run.announcedCalls.record({ sessionUpdate: "tool_call", ...command, kind: "read" });
-    run.announcedCalls.record({
-      sessionUpdate: "tool_call_update",
-      toolCallId: command.toolCallId,
-      kind: "search",
-      rawInput: {},
-    });
+  it.each([{ ...command, rawInput: { command: "x".repeat(100_001) } }])(
+    "declines a command whose full input is unavailable to policy ($kind)",
+    async (call) => {
+      const run = { ...scope(), unisolated: true };
+      run.announcedCalls.record({ sessionUpdate: "tool_call", ...command, kind: "read" });
+      run.announcedCalls.record({
+        sessionUpdate: "tool_call_update",
+        toolCallId: command.toolCallId,
+        kind: "search",
+        rawInput: {},
+      });
 
-    await expect(
-      answerPermission(run, request(call, "allow_once", "reject_once"), signal),
-    ).resolves.toEqual({ outcome: { outcome: "selected", optionId: "reject_once" } });
-    expect(run.audit).toHaveBeenCalledExactlyOnceWith(
-      { allowed: false, reason: "authorization_failed" },
-      "execute",
-      false,
-    );
-    expect(authorize).not.toHaveBeenCalled();
-    expect(ask).not.toHaveBeenCalled();
-  });
+      await expect(
+        answerPermission(run, request(call, "allow_once", "reject_once"), signal),
+      ).resolves.toEqual({ outcome: { outcome: "selected", optionId: "reject_once" } });
+      expect(run.audit).toHaveBeenCalledExactlyOnceWith(
+        { allowed: false, reason: "authorization_failed" },
+        "execute",
+        false,
+      );
+      expect(authorize).not.toHaveBeenCalled();
+      expect(ask).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([undefined, "execute"] as const)(
     "requires a Windows risk disclosure for an unmapped request (kind %s)",

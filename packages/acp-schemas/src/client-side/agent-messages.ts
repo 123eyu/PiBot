@@ -142,7 +142,12 @@ const status = z
 
 export const toolCall = z.looseObject({
   toolCallId: id,
-  title: label.nullish(),
+  // Agents title a step with its command (heredocs, `python -c …`): a long one is cut, never a
+  // reason to drop the step or its permission request.
+  title: z
+    .string()
+    .transform((value) => value.slice(0, 500))
+    .nullish(),
   kind: kind.nullish(),
   status: status.nullish(),
   locations: lenientList(location, 256).nullish(),

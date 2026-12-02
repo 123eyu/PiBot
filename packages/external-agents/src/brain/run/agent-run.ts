@@ -549,12 +549,24 @@ export async function runExternalAgent(
         // Pi Bot's tool gate; the agent's report of the same call would be a second, blank step.
         if (
           (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") &&
-          permissionCalls.record(update)
+          permissionCalls.record(update) &&
+          // Cursor names the tool only in a later update; a step already shown still ends.
+          !turn.hasStep(update.toolCallId)
         ) {
           turn.markStep();
           return;
         }
         turn.update(update);
+      },
+      malformedPermission: () => {
+        approvals.asked++;
+        approvals.denied++;
+        audit("external_agent.permission", "External agent permission / 外部 Agent 请求权限", {
+          actionKind: "other",
+          mapped: false,
+          decision: "deny",
+          reasonCode: "authorization_failed",
+        });
       },
       permission: (params, permissionSignal) =>
         answerPermission(

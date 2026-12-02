@@ -58,6 +58,21 @@ const WINDOWS_ENV = [
   "TMP",
 ];
 
+const OPENCODE_PERMISSION = JSON.stringify({
+  "*": "ask",
+  // OpenCode's own default for reads, kept: secrets files still ask (Pi Bot judges the read).
+  read: { "*": "allow", "*.env": "ask", "*.env.*": "ask", "*.env.example": "allow" },
+  glob: "allow",
+  grep: "allow",
+  list: "allow",
+  lsp: "allow",
+  todowrite: "allow",
+  task: "allow",
+  skill: "allow",
+  edit: "ask",
+  bash: "ask",
+});
+
 export function agentEnvironment(
   deps: LaunchDeps,
   extra: Record<string, string> = {},
@@ -72,12 +87,11 @@ export function agentEnvironment(
   return {
     ...env,
     ...extra,
-    // OpenCode 1.19.5 defaults to allowing edits without an ACP permission request. Its
-    // process-local override keeps those actions on Pi Bot's existing policy/approval path
-    // without changing the person's config or permissions for reads, networking or MCP.
-    ...(agentId === "opencode"
-      ? { OPENCODE_PERMISSION: JSON.stringify({ edit: "ask", bash: "ask" }) }
-      : {}),
+    // OpenCode 1.19.5 defaults to allowing most actions without an ACP permission request. This
+    // process-local override sends edits, commands, web fetch, web search and MCP calls to Pi
+    // Bot's policy and approvals, leaving its own reads, searches and bookkeeping allowed, without
+    // changing the person's config.
+    ...(agentId === "opencode" ? { OPENCODE_PERMISSION: OPENCODE_PERMISSION } : {}),
   };
 }
 

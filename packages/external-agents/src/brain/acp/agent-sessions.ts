@@ -380,8 +380,18 @@ export class AgentSessions {
       });
       connection.onRequest("session/request_permission", async (params, signal) => {
         const parsed = requestPermissionParams.safeParse(params);
-        const session = parsed.success ? process.session(parsed.data.sessionId) : undefined;
-        if (!parsed.success || !session?.turn) return { outcome: { outcome: "cancelled" } };
+        if (!parsed.success) {
+          // Still on the record: the session it names, if any, audits the refused request.
+          const sessionId =
+            params && typeof params === "object"
+              ? (params as { sessionId?: unknown }).sessionId
+              : undefined;
+          if (typeof sessionId === "string")
+            process.session(sessionId)?.turn?.malformedPermission?.();
+          return { outcome: { outcome: "cancelled" } };
+        }
+        const session = process.session(parsed.data.sessionId);
+        if (!session?.turn) return { outcome: { outcome: "cancelled" } };
         return session.turn.permission(parsed.data, signal);
       });
       this.processes.add(process);

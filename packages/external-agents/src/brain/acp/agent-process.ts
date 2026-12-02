@@ -20,6 +20,8 @@ export class AgentModelRefused extends Error {
 export interface TurnListener {
   update(update: SessionUpdate): void;
   permission(params: RequestPermissionParams, signal: AbortSignal): Promise<unknown>;
+  /** A permission request that did not parse: refused, and audited by the turn. */
+  malformedPermission?(): void;
 }
 
 export type TopicKey = { botId: string; conversationId: string };

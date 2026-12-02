@@ -106,8 +106,13 @@ export function ToolCallRow({
   );
   const live = "output" in tool && tool.output ? tool.output : undefined;
   const detail = agent ? agentSteps.details.get(runId)?.get(tool.toolCallId) : undefined;
+  // A refused or stopped step never ran, so its missing output is not the agent's omission.
   const output = agent
-    ? (live ?? detail?.output ?? t("externalAgents.receipt.notReported", { name: agent }))
+    ? (live ??
+      detail?.output ??
+      (tool.status === "blocked" || tool.status === "aborted"
+        ? t("tool.noOutput")
+        : t("externalAgents.receipt.notReported", { name: agent })))
     : (live ?? preview.text);
   // Some adapters send the command only as the execution step's title.
   const shownTarget =
