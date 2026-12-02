@@ -25,10 +25,17 @@ Pi Bot 是一个桌面应用：一群有名字的 Bot 在你自己的电脑上�
 
 官网与下载：<https://pibot.space> · 使用指南：[docs/guide](docs/guide/README.md) · 在线文档：<https://pibot.space/cn/guides/>
 
-<p><strong>赞助商：</strong>
-  <a href="https://modelgo.ai/?utm_source=pibot&amp;utm_medium=sponsorship&amp;utm_content=website&amp;campaign_id=pibot&amp;ad_group_id=website" target="_blank" rel="noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/sponsors/modelgo-dark.svg" /><img src="docs/assets/sponsors/modelgo-light.svg" alt="ModelGo" height="20" align="absmiddle" /></picture></a>
-  一个 API key，调用全球大模型
-</p>
+## 赞助商
+
+<a href="https://modelgo.ai/?utm_source=pibot&amp;utm_medium=sponsorship&amp;utm_content=website&amp;campaign_id=pibot&amp;ad_group_id=website" target="_blank" rel="noopener noreferrer">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/sponsors/modelgo-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/sponsors/modelgo-light.svg" />
+    <img src="docs/assets/sponsors/modelgo-light.svg" alt="ModelGo" height="36" />
+  </picture>
+</a>
+
+一个 API key，调用全球大模型
 
 ## 能做什么
 
