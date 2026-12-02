@@ -1,6 +1,6 @@
 import { isolationReasonText } from "@pibot/i18n";
 import type { DeviceView } from "@pibot/remote-contract";
-import { Overlay, SettingsLine, useT } from "@pibot/renderer-kit";
+import { Overlay, SettingsLine, useSettings } from "@pibot/renderer-kit";
 import { Button, Chip, IconTile } from "@pibot/ui";
 import { useEffect, useState } from "react";
 import { displaySecurityCode } from "../pairing/security-code.ts";
@@ -20,7 +20,9 @@ export function DeviceRow({
   onAllowHolePunching?: () => void;
   onOpenProxySettings?: () => void;
 }) {
-  const t = useT();
+  // Dates follow the app language, not the system locale (a Chinese UI showed "12/2/2026, 9:11 AM").
+  const { t, language } = useSettings();
+  const locale = language === "zh" ? "zh-CN" : "en";
   const [name, setName] = useState(device.name);
   const [confirm, setConfirm] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -112,7 +114,7 @@ export function DeviceRow({
           <small>
             {t(device.kind === "runner" ? "remote.runner.kind" : "remote.phone.kind")} ·{" "}
             {device.lastSeenAt
-              ? t("remote.lastSeen", { time: new Date(device.lastSeenAt).toLocaleString() })
+              ? t("remote.lastSeen", { time: new Date(device.lastSeenAt).toLocaleString(locale) })
               : t("remote.neverSeen")}
           </small>
           {device.online && (activeLatencyText || comparisonRelayText) && (

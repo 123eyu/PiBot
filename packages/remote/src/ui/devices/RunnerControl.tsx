@@ -1,5 +1,5 @@
 import type { MethodResults } from "@pibot/protocol";
-import { SettingsLine, SettingsRow, useRpc, useRpcEvent, useT } from "@pibot/renderer-kit";
+import { SettingsLine, SettingsRow, useRpc, useRpcEvent, useSettings } from "@pibot/renderer-kit";
 import { Button, Switch } from "@pibot/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "../settings/remote.module.css";
@@ -13,7 +13,9 @@ export function RunnerControl({
   runnerDeviceId?: string;
   disabled: boolean;
 }) {
-  const t = useT();
+  // Dates follow the app language, not the system locale (a Chinese UI showed "12/2/2026, 9:11 AM").
+  const { t, language } = useSettings();
+  const locale = language === "zh" ? "zh-CN" : "en";
   const { peer } = useRpc();
   const owner = useRef<AbortController>(undefined);
   const read = useRef<AbortController>(undefined);
@@ -110,7 +112,7 @@ export function RunnerControl({
                   {" "}
                   ·{" "}
                   {t("remote.runnerControl.expires", {
-                    time: new Date(item.expiresAt).toLocaleString(),
+                    time: new Date(item.expiresAt).toLocaleString(locale),
                   })}
                 </>
               )}
