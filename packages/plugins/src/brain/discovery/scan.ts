@@ -588,12 +588,17 @@ export async function scanSource(
       signal.throwIfAborted();
       skip(layout.id, "plugins", "unreadable");
     }
+    // Codex keeps each cached plugin as a version folder plus a `latest` link to it; both resolve
+    // to one real folder and so to one key, and a duplicate key makes the whole bring-over fail.
+    const listed = new Set<string>();
     for (const folder of folders) {
       try {
         if (!(await isDirectory(folder))) continue;
+        const real = await realpath(folder);
+        if (listed.has(real)) continue;
         const manifest = await pluginManifest(folder, signal);
         if (!manifest) continue;
-        const real = await realpath(folder);
+        listed.add(real);
         // Claude Code plugins declare servers in .mcp.json or the manifest's mcpServers; the
         // import reads skills from skills/ only (declarative-loader.ts).
         const contains = {
