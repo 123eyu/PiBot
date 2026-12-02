@@ -342,6 +342,11 @@
   margin-bottom: 4px;
 }
 .chatColumn {
+  /* Size the message stream, banners and composer from this column's own width rather than the
+     viewport so wide windows expand smoothly while narrow windows and split side-pane views stay
+     compact. */
+  container: chat-column / inline-size;
+  --chat-column-max: clamp(816px, 90cqi, 1280px);
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -357,7 +362,9 @@
   overflow-anchor: none;
 }
 .messages {
-  max-width: 760px;
+  width: 100%;
+  max-width: var(--chat-column-max, 816px);
+  box-sizing: border-box;
   margin: 0 auto;
   padding: 24px 28px 16px;
   display: flex;
@@ -489,7 +496,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  max-width: 760px;
+  width: calc(100% - 48px);
+  max-width: calc(var(--chat-column-max, 816px) - 48px);
+  box-sizing: border-box;
   margin: 12px auto 0;
   padding: 8px 12px;
   border-radius: 12px;
@@ -547,7 +556,9 @@
 }
 .user {
   align-self: flex-end;
-  max-width: 78%;
+  /* Keep long user prompts readable and visually distinct from full-width assistant replies when
+     the chat column expands on wide screens. */
+  max-width: min(78%, 780px);
   box-sizing: border-box;
   /* The conversation's colour, deepened so white text keeps its contrast. */
   background: linear-gradient(
@@ -754,7 +765,7 @@
 .composerArea,
 .composerNotice {
   width: 100%;
-  max-width: 760px;
+  max-width: var(--chat-column-max, 816px);
   box-sizing: border-box;
   margin: 0 auto;
   padding-inline: 24px;

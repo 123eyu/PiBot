@@ -4,7 +4,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  max-width: 760px;
+  width: calc(100% - 48px);
+  max-width: calc(var(--chat-column-max, 816px) - 48px);
+  box-sizing: border-box;
   margin: 12px auto 0;
   padding: 8px 8px 8px 14px;
   /* The same toned band as the chat's other status lines, dropping in. */
