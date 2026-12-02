@@ -1,7 +1,7 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -8506,10 +8506,21 @@
+@@ -10358,10 +10358,21 @@ class ApiClient {
                          const eventString = buffer.substring(0, delimiterIndex);
                          buffer = buffer.substring(delimiterIndex + delimiterLength);
                          const trimmedEvent = eventString.trim();
@@ -23,11 +23,10 @@ diff --git a/dist/index.cjs b/dist/index.cjs
                              throwIfStreamErrorChunk(processedChunkString);
                              try {
                                  const partialResponse = new Response(processedChunkString, {
-@@ -8758,6 +8769,20 @@
-             throw e;
+@@ -10601,6 +10612,20 @@ function throwIfStreamErrorChunk(chunkString) {
          }
      }
-+}
+ }
 +function readGoogleStreamError(data) {
 +    try {
 +        return JSON.parse(data)?.error;
@@ -41,10 +40,11 @@ diff --git a/dist/index.cjs b/dist/index.cjs
 +function googleStreamError(status, error) {
 +    const message = typeof error?.message === 'string' ? error.message : 'Provider stream error';
 +    return new ApiError({ status, message: `HTTP ${status}: ${message}` });
- }
++}
  async function throwErrorIfNotOK(response) {
      var _a;
-@@ -25272,7 +25297,10 @@
+     if (response === undefined) {
+@@ -27593,7 +27618,10 @@ class Models extends BaseModule {
                              _c = apiResponse_2_1.value;
                              _d = false;
                              const chunk = _c;
@@ -59,7 +59,7 @@ diff --git a/dist/index.cjs b/dist/index.cjs
 diff --git a/dist/index.mjs b/dist/index.mjs
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -8504,10 +8504,21 @@
+@@ -10356,10 +10356,21 @@ class ApiClient {
                          const eventString = buffer.substring(0, delimiterIndex);
                          buffer = buffer.substring(delimiterIndex + delimiterLength);
                          const trimmedEvent = eventString.trim();
@@ -81,11 +81,10 @@ diff --git a/dist/index.mjs b/dist/index.mjs
                              throwIfStreamErrorChunk(processedChunkString);
                              try {
                                  const partialResponse = new Response(processedChunkString, {
-@@ -8756,6 +8767,20 @@
-             throw e;
+@@ -10599,6 +10610,20 @@ function throwIfStreamErrorChunk(chunkString) {
          }
      }
-+}
+ }
 +function readGoogleStreamError(data) {
 +    try {
 +        return JSON.parse(data)?.error;
@@ -99,10 +98,11 @@ diff --git a/dist/index.mjs b/dist/index.mjs
 +function googleStreamError(status, error) {
 +    const message = typeof error?.message === 'string' ? error.message : 'Provider stream error';
 +    return new ApiError({ status, message: `HTTP ${status}: ${message}` });
- }
++}
  async function throwErrorIfNotOK(response) {
      var _a;
-@@ -25270,7 +25295,10 @@
+     if (response === undefined) {
+@@ -27591,7 +27616,10 @@ class Models extends BaseModule {
                              _c = apiResponse_2_1.value;
                              _d = false;
                              const chunk = _c;
@@ -117,7 +117,7 @@ diff --git a/dist/index.mjs b/dist/index.mjs
 diff --git a/dist/node/index.cjs b/dist/node/index.cjs
 --- a/dist/node/index.cjs
 +++ b/dist/node/index.cjs
-@@ -14062,10 +14062,21 @@
+@@ -24228,10 +24228,21 @@ class ApiClient {
                          const eventString = buffer.substring(0, delimiterIndex);
                          buffer = buffer.substring(delimiterIndex + delimiterLength);
                          const trimmedEvent = eventString.trim();
@@ -139,11 +139,10 @@ diff --git a/dist/node/index.cjs b/dist/node/index.cjs
                              throwIfStreamErrorChunk(processedChunkString);
                              try {
                                  const partialResponse = new Response(processedChunkString, {
-@@ -14314,6 +14325,20 @@
-             throw e;
+@@ -24471,6 +24482,20 @@ function throwIfStreamErrorChunk(chunkString) {
          }
      }
-+}
+ }
 +function readGoogleStreamError(data) {
 +    try {
 +        return JSON.parse(data)?.error;
@@ -157,10 +156,11 @@ diff --git a/dist/node/index.cjs b/dist/node/index.cjs
 +function googleStreamError(status, error) {
 +    const message = typeof error?.message === 'string' ? error.message : 'Provider stream error';
 +    return new ApiError({ status, message: `HTTP ${status}: ${message}` });
- }
++}
  async function throwErrorIfNotOK(response) {
      var _a;
-@@ -16754,7 +16779,10 @@
+     if (response === undefined) {
+@@ -26963,7 +26988,10 @@ class Models extends BaseModule {
                              _c = apiResponse_2_1.value;
                              _d = false;
                              const chunk = _c;
@@ -175,7 +175,7 @@ diff --git a/dist/node/index.cjs b/dist/node/index.cjs
 diff --git a/dist/node/index.mjs b/dist/node/index.mjs
 --- a/dist/node/index.mjs
 +++ b/dist/node/index.mjs
-@@ -14040,10 +14040,21 @@
+@@ -24206,10 +24206,21 @@ class ApiClient {
                          const eventString = buffer.substring(0, delimiterIndex);
                          buffer = buffer.substring(delimiterIndex + delimiterLength);
                          const trimmedEvent = eventString.trim();
@@ -197,11 +197,10 @@ diff --git a/dist/node/index.mjs b/dist/node/index.mjs
                              throwIfStreamErrorChunk(processedChunkString);
                              try {
                                  const partialResponse = new Response(processedChunkString, {
-@@ -14292,6 +14303,20 @@
-             throw e;
+@@ -24449,6 +24460,20 @@ function throwIfStreamErrorChunk(chunkString) {
          }
      }
-+}
+ }
 +function readGoogleStreamError(data) {
 +    try {
 +        return JSON.parse(data)?.error;
@@ -215,10 +214,11 @@ diff --git a/dist/node/index.mjs b/dist/node/index.mjs
 +function googleStreamError(status, error) {
 +    const message = typeof error?.message === 'string' ? error.message : 'Provider stream error';
 +    return new ApiError({ status, message: `HTTP ${status}: ${message}` });
- }
++}
  async function throwErrorIfNotOK(response) {
      var _a;
-@@ -16732,7 +16757,10 @@
+     if (response === undefined) {
+@@ -26941,7 +26966,10 @@ class Models extends BaseModule {
                              _c = apiResponse_2_1.value;
                              _d = false;
                              const chunk = _c;
@@ -233,7 +233,7 @@ diff --git a/dist/node/index.mjs b/dist/node/index.mjs
 diff --git a/dist/web/index.mjs b/dist/web/index.mjs
 --- a/dist/web/index.mjs
 +++ b/dist/web/index.mjs
-@@ -14032,10 +14032,21 @@
+@@ -24198,10 +24198,21 @@ class ApiClient {
                          const eventString = buffer.substring(0, delimiterIndex);
                          buffer = buffer.substring(delimiterIndex + delimiterLength);
                          const trimmedEvent = eventString.trim();
@@ -255,11 +255,10 @@ diff --git a/dist/web/index.mjs b/dist/web/index.mjs
                              throwIfStreamErrorChunk(processedChunkString);
                              try {
                                  const partialResponse = new Response(processedChunkString, {
-@@ -14284,6 +14295,20 @@
-             throw e;
+@@ -24441,6 +24452,20 @@ function throwIfStreamErrorChunk(chunkString) {
          }
      }
-+}
+ }
 +function readGoogleStreamError(data) {
 +    try {
 +        return JSON.parse(data)?.error;
@@ -273,10 +272,11 @@ diff --git a/dist/web/index.mjs b/dist/web/index.mjs
 +function googleStreamError(status, error) {
 +    const message = typeof error?.message === 'string' ? error.message : 'Provider stream error';
 +    return new ApiError({ status, message: `HTTP ${status}: ${message}` });
- }
++}
  async function throwErrorIfNotOK(response) {
      var _a;
-@@ -16724,7 +16749,10 @@
+     if (response === undefined) {
+@@ -26933,7 +26958,10 @@ class Models extends BaseModule {
                              _c = apiResponse_2_1.value;
                              _d = false;
                              const chunk = _c;

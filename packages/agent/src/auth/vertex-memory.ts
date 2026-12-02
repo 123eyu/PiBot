@@ -143,7 +143,7 @@ export function memoryVertex(
         });
         const system = getInitialSystemMessage(context.messages);
         const tools = getCurrentTools(context.messages);
-        const strict = supportsGoogleStrictToolSampling(model.id);
+        const strict = supportsGoogleStrictToolSampling(model as Model<"google-vertex">);
         const toolMode = resolveGoogleFunctionCallingMode(tools, options?.toolChoice, strict);
         const config: GenerateContentConfig = {
           abortSignal: signal,
@@ -166,7 +166,10 @@ export function memoryVertex(
               }
             : {
                 includeThoughts: true,
-                thinkingBudget: { minimal: 0, low: 1024, medium: 8192, high: 24576 }[level],
+                // Budgets stop at high; pi does the same for xhigh on budget-based Gemini models.
+                thinkingBudget: { minimal: 0, low: 1024, medium: 8192, high: 24576 }[
+                  level === "xhigh" ? "high" : level
+                ],
               };
         }
         const params = {

@@ -92,7 +92,7 @@ export function createSessionOperations({
           : pi.SessionManager.create(opts.homeDir, opts.sessionDir);
         const budget = contextBudget(model.contextWindow);
         const settings = pi.SettingsManager.inMemory({
-          enableInstallTelemetry: false,
+          enableAnalytics: false,
           cacheWarming: "off",
           compaction: {
             enabled: !!opts.localTools,

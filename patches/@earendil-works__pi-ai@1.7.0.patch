@@ -1,7 +1,7 @@
 diff --git a/dist/auth/oauth/openai-chatgpt.js b/dist/auth/oauth/openai-chatgpt.js
 --- a/dist/auth/oauth/openai-chatgpt.js
 +++ b/dist/auth/oauth/openai-chatgpt.js
-@@ -77,6 +77,10 @@
+@@ -77,6 +77,10 @@ function startCallbackServer(expectedState) {
                      sendHtml(response, 404, oauthErrorHtml("Callback route not found."));
                      return;
                  }
@@ -42,7 +42,7 @@ diff --git a/dist/utils/oauth-page.js b/dist/utils/oauth-page.js
  function escapeHtml(value) {
      return value
          .replaceAll("&", "&amp;")
-@@ -7,27 +28,73 @@
+@@ -7,27 +28,73 @@ function escapeHtml(value) {
          .replaceAll('"', "&quot;")
          .replaceAll("'", "&#39;");
  }
@@ -126,7 +126,7 @@ diff --git a/dist/utils/oauth-page.js b/dist/utils/oauth-page.js
      body {
        margin: 0;
        min-height: 100vh;
-@@ -35,71 +102,116 @@
+@@ -35,71 +102,116 @@ function renderPage(options) {
        align-items: center;
        justify-content: center;
        padding: 24px;
@@ -135,9 +135,8 @@ diff --git a/dist/utils/oauth-page.js b/dist/utils/oauth-page.js
        color: var(--text);
        font-family: var(--font-sans);
 -      text-align: center;
--    }
 +      overflow-x: hidden;
-+    }
+     }
 +    .stage { position: relative; width: 100%; max-width: 460px; }
 +    .mate { position: absolute; width: 52px; height: 52px; opacity: var(--mate-opacity); animation: float 7s ease-in-out infinite; }
 +    .mate svg { width: 100%; height: 100%; display: block; }
@@ -189,10 +188,9 @@ diff --git a/dist/utils/oauth-page.js b/dist/utils/oauth-page.js
 -      color: var(--text-dim);
 -      white-space: pre-wrap;
 -      word-break: break-word;
--    }
 +      gap: 10px;
 +      text-align: center;
-+    }
+     }
 +    .logo { position: relative; width: 72px; height: 72px; margin-bottom: 6px; }
 +    .logo > svg { width: 100%; height: 100%; display: block; }
 +    .badge { position: absolute; right: -6px; bottom: -4px; width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--card); display: grid; place-items: center; }
@@ -259,6 +257,7 @@ diff --git a/dist/utils/oauth-page.js b/dist/utils/oauth-page.js
      return renderPage({
 -        title: "Authentication successful",
 -        heading: "Authentication successful",
+-        message,
 +        ok: true,
 +        provider,
 +        title: "Signed in",
@@ -269,29 +268,24 @@ diff --git a/dist/utils/oauth-page.js b/dist/utils/oauth-page.js
 +        zhMessage: provider
 +            ? `已登录 ${provider}，Pi Bot 现在可以用它了。`
 +            : "已完成登录，Pi Bot 现在可以用它了。",
-+    });
-+}
-+export function oauthErrorHtml(message, details) {
+     });
+ }
+ export function oauthErrorHtml(message, details) {
 +    const provider = providerOf(message);
-+    return renderPage({
+     return renderPage({
+-        title: "Authentication failed",
+-        heading: "Authentication failed",
 +        ok: false,
 +        provider,
 +        title: "Sign-in failed",
 +        zhTitle: "登录没有完成",
          message,
+-        details,
 +        zhMessage: ZH_ERRORS[message] ??
 +            (provider ? `${provider} 没有完成授权。下面是对方返回的原因：` : "登录没有完成。下面是返回的原因："),
 +        details: details ?? message,
      });
  }
--export function oauthErrorHtml(message, details) {
--    return renderPage({
--        title: "Authentication failed",
--        heading: "Authentication failed",
--        message,
--        details,
--    });
--}
  //# sourceMappingURL=oauth-page.js.map
 \ No newline at end of file
 diff --git a/package.json b/package.json

@@ -117,7 +117,7 @@ export function createCompactionOperations({
         model,
         sessionManager: manager,
         settingsManager: pi.SettingsManager.inMemory({
-          enableInstallTelemetry: false,
+          enableAnalytics: false,
           cacheWarming: "off",
           compaction: { enabled: false },
         }),

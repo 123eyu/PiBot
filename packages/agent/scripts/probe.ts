@@ -114,7 +114,7 @@ try {
   syncBuiltinESMExports();
 
   const pi = await import("@earendil-works/pi-coding-agent");
-  assert.equal(pi.VERSION, "1.6.0");
+  assert.equal(pi.VERSION, "1.7.0");
   assert.equal("AuthStorage" in pi, false);
   assert.equal("inMemory" in pi.ModelRegistry, false);
   const piDist = dirname(fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent")));
@@ -125,9 +125,8 @@ try {
   )) as {
     AuthStorage: { inMemory(data?: Record<string, Credential>): CredentialStore };
   };
-  const telemetry = (await import(pathToFileURL(join(piDist, "core", "telemetry.js")).href)) as {
-    isInstallTelemetryEnabled(settings: ReturnType<typeof pi.SettingsManager.inMemory>): boolean;
-  };
+  // pi 1.7.0 removed install telemetry; fail if a later version brings the module back.
+  assert.equal(fs.existsSync(join(piDist, "core", "telemetry.js")), false);
   const versionCheck = (await import(
     pathToFileURL(join(piDist, "utils", "version-check.js")).href
   )) as {
@@ -139,12 +138,12 @@ try {
   };
 
   const settings = pi.SettingsManager.inMemory({
-    enableInstallTelemetry: false,
+    enableAnalytics: false,
     cacheWarming: "off",
     compaction: { enabled: false },
   });
-  assert.equal(settings.getEnableInstallTelemetry(), false);
-  assert.equal(telemetry.isInstallTelemetryEnabled(settings), false);
+  assert.equal(settings.getEnableAnalytics(), false);
+  assert.equal(settings.getTrackingId(), undefined);
   assert.equal(await versionCheck.checkForNewPiVersion(pi.VERSION), undefined);
   assert.equal(await versionCheck.getLatestPiRelease(pi.VERSION), undefined);
 

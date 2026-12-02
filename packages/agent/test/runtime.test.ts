@@ -353,7 +353,7 @@ describe("real pi SDK isolation", () => {
       // pi writes the cwd section with forward slashes on Windows (system-prompt.js).
       `Pi Bot test prompt\n\n<cwd>\n${options().homeDir.replaceAll("\\", "/")}\n</cwd>`,
     );
-    expect(actual?.settingsManager.getEnableInstallTelemetry()).toBe(false);
+    expect(actual?.settingsManager.getEnableAnalytics()).toBe(false);
     const file = session.sessionFile;
     session.dispose();
     const reopened = await open({ ...options(), sessionFile: file });

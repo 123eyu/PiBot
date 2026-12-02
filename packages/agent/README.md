@@ -1,6 +1,6 @@
 # pi SDK 摸底
 
-> 当前版本（2026-11-23）：pi-ai / pi-coding-agent 及传递的 pi-agent-core 精确锁定 **1.6.0**，`probe` 核对该版本。下方 1.1.0 的早期记录供溯源。
+> 当前版本（2026-12-02）：pi-ai / pi-coding-agent 及传递的 pi-agent-core 精确锁定 **1.7.0**，`probe` 核对该版本。下方 1.1.0 的早期记录供溯源。
 
 2026-10-09，Node **26.11.1**、pnpm **10.28.2**。安装时 npm `latest` 为
 [`@earendil-works/pi-coding-agent@1.1.0`](https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest)，
@@ -28,7 +28,7 @@ probe 用 Node 的 TypeScript 类型擦除执行，无额外执行器依赖。�
 | `ModelRegistry.inMemory(authStorage)` | 不存在。公开构造器为 `new ModelRegistry(runtime: ModelRuntime)` | `await ModelRuntime.create({ credentials, modelsPath: null, allowModelNetwork: false })`，然后按需套兼容 facade |
 | `getAll` / `getAvailable` / `find` | `getAll(): Model<Api>[]`、`getAvailable(): Model<Api>[]`、`find(provider, modelId): Model<Api> \| undefined` | 兼容 facade 仍提供同步快照；变更后先 await `runtime.refresh({ allowNetwork: false })` 或 `runtime.getAvailable()` |
 | `registerProvider` | `registerProvider(provider: Provider): void` 或 `registerProvider(id: string, config: ProviderConfigInput): void` | `ModelRuntime` 也有配置式 `registerProvider(id, config)`；自定义模型和可用性已验证 |
-| `SettingsManager.inMemory` | `static inMemory(settings: Partial<Settings> = {}, options: SettingsManagerCreateOptions = {}): SettingsManager` | `enableInstallTelemetry: false`；probe 还设 `cacheWarming: "off"`、`compaction: { enabled: false }` |
+| `SettingsManager.inMemory` | `static inMemory(settings: Partial<Settings> = {}, options: SettingsManagerCreateOptions = {}): SettingsManager` | `enableAnalytics: false`；probe 还设 `cacheWarming: "off"`、`compaction: { enabled: false }` |
 | `SessionManager.create` / `open` | `create(cwd: string, sessionDir?: string, options?: NewSessionOptions): SessionManager`；`open(path: string, sessionDir?: string, cwdOverride?: string): SessionManager` | 显式目录仍有效；create 不立即写 JSONL，probe 用本地 header fixture 验证 open、目录和 cwd |
 | 内存会话 | `inMemory(cwd?: string, options?: NewSessionOptions, entries?: FileEntry[]): SessionManager` | probe 建会话时用它；P7 的磁盘 API 另行检查 |
 | `DefaultResourceLoader` | `new DefaultResourceLoader({ cwd, agentDir, settingsManager?, noExtensions?, noSkills?, noPromptTemplates?, noThemes?, noContextFiles?, systemPrompt?, ... })` | 五个 `no*` 均存在；reload 后资源为空、systemPrompt 正确，**但仍有发现扫描**，见 P8 |
@@ -63,7 +63,7 @@ probe 的 `textDelta()` 通过实际 `AgentSessionEvent` 类型检查。`prompt(
 | P3：凭据归 Pi Bot | 公开 `CreateModelRuntimeOptions.credentials` 是 CredentialStore（read/list/modify/delete）。封装可使用 Pi Bot 自己的字面值内存实现；probe 已验证，不读文件、不做配置表达式解析。也可使用 pi-ai 公共 `InMemoryCredentialStore`，届时应在 agent 包显式增加精确依赖，不能依赖 pnpm 隐式提升 |
 | P4：模型归 Pi Bot | ModelRuntime 内存配置 + 可选 ModelRegistry facade。注册 config **不带 apiKey**，由 `setRuntimeApiKey` 注入已校验字面 Key；这是旧 `authStorage.set` 的等效替代。probe 验证自定义模型可列出、只返回配置的厂商；取消 Key 后不可用 |
 | P5：拒绝 `!` | 输入和存储仍须拒绝首字符 `!`。内部 AuthStorage.read、注册厂商 apiKey、厂商/模型 headers 均可能进入配置解析器，不能绕过校验。`!` 的执行路径只读源码确认，probe 没有执行任何命令。请求头还要将字面 `$` 编码成 `$$` 再交给 pi，避免模板替换；probe 验证了这个往返 |
-| P6：设置不落盘、关遥测 | SettingsManager.inMemory + `enableInstallTelemetry: false`，再设 `PI_TELEMETRY=0`、`PI_OFFLINE=1`。安装遥测状态函数返回 false，agentDir 保持空目录。无需要自动上报的功能；不注入外部 telemetryContext |
+| P6：设置不落盘、关遥测 | SettingsManager.inMemory + `enableAnalytics: false`（1.7.0 已删除安装遥测），再设 `PI_OFFLINE=1`；`PI_TELEMETRY=0` 留作对旧版本的防护，agentDir 保持空目录。无需要自动上报的功能；不注入外部 telemetryContext |
 | P7：会话目录 | create(botHome, sessionDir)、open(file, 同一 sessionDir)；不要使用默认目录。probe 的 JSONL header、创建和重开路径都只在独立 bots/probe/sessions；聊天检查采用 inMemory，不写会话 |
 | P8：不发现外部资源 | **需要等效替代**：DefaultResourceLoader.reload 先调用 DefaultPackageManager.resolve，再按 no* 过滤；resolve 会扫描 user/ancestor `.agents/skills` 等，所以 flags 仅保证不加载。封装使用公开 ResourceLoader 接口的静态实现：所有资源列表为空、自己的 systemPrompt、无扫描的 reload/extendResources。probe 实际用这个 loader 建会话；不传 extensionFactories / 额外资源 / 内置 MCP 扩展 |
 | P9：干净环境 | 导入前清理厂商认证环境，设 `PI_OFFLINE=1`、`PI_SKIP_VERSION_CHECK=1`、`PI_TELEMETRY=0`。probe 完全隔离继承环境，并以新包发现的变量集合 + 审核补充项复现假环境变量隔离。**inMemory 不会自动禁止环境认证**，详情见下节 |
@@ -505,4 +505,4 @@ pi.on("before_agent_start", (event, ctx) => {
 
 ## 本地补丁
 
-`patches/@earendil-works__pi-ai@1.6.0.patch` 保留 Pi Bot OAuth 回调页（`dist/utils/oauth-page.js`）的双语、深浅色和清理授权 URL 行为，以及旧 Codex 回调的 GET/state 校验。升级时核对工作区解析到带 `patch_hash` 的对应包，步骤见 [pi 补丁升级手册](../../tools/dev/pi-patch-upgrade.md)。
+`patches/@earendil-works__pi-ai@1.7.0.patch` 保留 Pi Bot OAuth 回调页（`dist/utils/oauth-page.js`）的双语、深浅色和清理授权 URL 行为，以及旧 Codex 回调的 GET/state 校验。升级时核对工作区解析到带 `patch_hash` 的对应包，步骤见 [pi 补丁升级手册](../../tools/dev/pi-patch-upgrade.md)。
