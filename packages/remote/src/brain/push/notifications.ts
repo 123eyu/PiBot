@@ -1,4 +1,4 @@
-import { transaction } from "@pibot/storage";
+import { ApprovalsRepo, transaction } from "@pibot/storage";
 import { z } from "zod";
 import { pushScope, roomScope } from "../link/identity.ts";
 import type { RemoteLinkPort } from "../link/port.ts";
@@ -10,8 +10,15 @@ const PushSchema = z.strictObject({
   language: z.enum(["zh", "en"]),
   wake: z.boolean().optional(),
 });
+/** A card still unanswered this long before it pauses gets one more push. */
+const REMIND_BEFORE_MS = 2 * 60_000;
+/** Cards that pause sooner than this after appearing are not reminded (the first push is fresh). */
+const REMIND_MIN_WAIT_MS = 60_000;
+const MAX_REMINDERS = 200;
+
 export class RemoteNotifications {
   private tasks = new Set<Promise<void>>();
+  private reminders = new Map<string, ReturnType<typeof setTimeout>>();
   private owners = new Map<Promise<void>, string>();
   private controllers = new Map<string, AbortController>();
   private seen = new Set<string>();
@@ -39,6 +46,47 @@ export class RemoteNotifications {
     if (this.seen.has(key)) return;
     this.seen.add(key);
     while (this.seen.size > 1000) this.seen.delete(this.seen.values().next().value as string);
+    this.fanOut(kind, routeId, key, link, relayUrl, signal);
+    if (kind === "approval") this.remind(routeId, key, link, relayUrl, signal);
+  }
+  /**
+   * Owner 2026-12-02: a card waits ten minutes and then pauses the run; someone who walked away
+   * after the first push should hear once more before that. Same event key, so a phone that
+   * already shows it in the app does not show it twice; nothing new is sent if it was answered.
+   */
+  private remind(
+    approvalId: string,
+    key: string,
+    link: RemoteLinkPort,
+    relayUrl: string,
+    signal: AbortSignal,
+  ) {
+    if (this.reminders.has(approvalId) || this.reminders.size >= MAX_REMINDERS) return;
+    const expires = Date.parse(new ApprovalsRepo(this.r.ctx.db).get(approvalId)?.expiresAt ?? "");
+    const delay = expires - REMIND_BEFORE_MS - Date.now();
+    if (!Number.isFinite(delay) || delay < REMIND_MIN_WAIT_MS) return;
+    const timer = setTimeout(() => {
+      this.reminders.delete(approvalId);
+      if (signal.aborted) return;
+      try {
+        if (new ApprovalsRepo(this.r.ctx.db).get(approvalId)?.status !== "pending") return;
+      } catch {
+        // A closed database during shutdown: no reminder is the safe outcome.
+        return;
+      }
+      this.fanOut("approval", approvalId, key, link, relayUrl, signal);
+    }, delay);
+    timer.unref?.();
+    this.reminders.set(approvalId, timer);
+  }
+  private fanOut(
+    kind: "approval" | "run_done" | "run_failed",
+    routeId: string,
+    key: string,
+    link: RemoteLinkPort,
+    relayUrl: string,
+    signal: AbortSignal,
+  ) {
     for (const device of this.r.devices.page({ limit: 100 }).items) {
       if (
         !device.pushToken ||
@@ -122,6 +170,8 @@ export class RemoteNotifications {
     this.r.ctx.logger.info("Remote push token no longer registered; cleared");
   }
   async settled() {
+    for (const timer of this.reminders.values()) clearTimeout(timer);
+    this.reminders.clear();
     await Promise.allSettled([...this.tasks]);
   }
   async revoke(id: string) {
