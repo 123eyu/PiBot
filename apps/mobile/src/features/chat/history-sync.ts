@@ -52,7 +52,13 @@ export async function readHistoryDelta(
     if (tail.length < HISTORY_TAIL) return { messages: tail, hasMore: false, tail: false };
     const first = tail[0] as Message;
     const at = local.findIndex((message) => message.id === first.id);
-    if (at >= 0) return { messages: [...local.slice(0, at), ...tail], hasMore: true, tail: true };
+    if (at >= 0) {
+      const tailIds = new Set(tail.map((message) => message.id));
+      // If a queued message moved from before `first` into `tail`, fall through to a full page
+      // read so the phone gets canonical order with no duplicate keys.
+      if (!local.slice(0, at).some((message) => tailIds.has(message.id)))
+        return { messages: [...local.slice(0, at), ...tail], hasMore: true, tail: true };
+    }
   }
   const page = await read(HISTORY_PAGE);
   signal.throwIfAborted();

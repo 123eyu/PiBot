@@ -7,6 +7,12 @@ import {
   ReadMessagesInputSchema,
 } from "@pibot/protocol-base";
 import { visibleImportedRows } from "./conversations.ts";
+import {
+  historyAfter,
+  historyAt,
+  historyBeforeNamedPredicate,
+  historyOrderDesc,
+} from "./message-order.ts";
 
 // Scope is applied in SQL, never by loading another Bot's history and filtering it afterwards.
 const readable = `c.archived_at IS NULL AND c.internal_task_id IS NULL AND ${visibleImportedRows("c.import_id")} AND EXISTS(SELECT 1 FROM bots b WHERE b.id=$bot AND b.archived_at IS NULL)
@@ -98,7 +104,9 @@ export class ReadMessagesRepo {
     if (!this.scope(botId, conversationId)) throw new TypeError("message_scope_unavailable");
     const cursor = page.before
       ? this.db
-          .prepare("SELECT created_at,rowid FROM messages WHERE id=? AND conversation_id=?")
+          .prepare(
+            `SELECT ${historyAt()} AS at, ${historyAfter()} AS after, rowid FROM messages WHERE id=? AND conversation_id=?`,
+          )
           .get(page.before, conversationId)
       : undefined;
     if (page.before && !cursor) throw new TypeError("message_scope_unavailable");
@@ -111,12 +119,14 @@ export class ReadMessagesRepo {
       WHERE c.id=$id AND ${readable} AND m.status='done' AND m.role IN ('user','assistant')
       AND (c.kind<>'dm' OR m.role='user' OR m.bot_id=$bot)
       AND ${readableTaskResult}
-      ${cursor ? "AND (m.created_at,m.rowid)<($at,$row)" : ""}
-      ORDER BY m.created_at DESC,m.rowid DESC LIMIT $limit`)
+      ${cursor ? `AND ${historyBeforeNamedPredicate("m")}` : ""}
+      ORDER BY ${historyOrderDesc("m")} LIMIT $limit`)
       .all({
         $bot: botId,
         $id: conversationId,
-        ...(cursor ? { $at: cursor.created_at, $row: cursor.rowid } : {}),
+        ...(cursor
+          ? { $at: String(cursor.at), $after: Number(cursor.after), $row: Number(cursor.rowid) }
+          : {}),
         $limit: (page.limit ?? 50) + 1,
       });
     signal.throwIfAborted();

@@ -177,25 +177,39 @@ export function useChat(target: ChatTarget | undefined) {
       // B12: the reply showed only its tail. A history read finishing right after a flush set the
       // list from `messagesRef`, which a queued state update had not reached yet, so the reply's
       // first words were dropped and later deltas started it again. The ref is the one source.
-      const rows = new Map(messagesRef.current.map((message) => [message.id, message]));
+      const list = [...messagesRef.current];
+      const byId = new Map(list.map((message, index) => [message.id, index]));
       for (const event of batch) {
+        const existingIndex = byId.get(event.messageId);
+        if (existingIndex !== undefined) {
+          list[existingIndex] = appendReplyDelta(list[existingIndex] as Message, event);
+          continue;
+        }
         const now = new Date().toISOString();
-        const message: Message = rows.get(event.messageId) ?? {
-          id: event.messageId,
-          botId: event.botId,
-          conversationId: target.topicId,
-          runId: event.runId,
-          role: "assistant",
-          content: "",
-          status: "streaming",
-          errorCode: null,
-          usage: null,
-          createdAt: now,
-          updatedAt: now,
-        };
-        rows.set(message.id, appendReplyDelta(message, event));
+        const created = appendReplyDelta(
+          {
+            id: event.messageId,
+            botId: event.botId,
+            conversationId: target.topicId,
+            runId: event.runId,
+            role: "assistant",
+            content: "",
+            status: "streaming",
+            errorCode: null,
+            usage: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+          event,
+        );
+        const lastSameRun = list.findLastIndex((message) => message.runId === event.runId);
+        const insertAt =
+          lastSameRun >= 0 && lastSameRun < list.length - 1 ? lastSameRun + 1 : list.length;
+        list.splice(insertAt, 0, created);
+        byId.clear();
+        for (let i = 0; i < list.length; i++) byId.set((list[i] as Message).id, i);
       }
-      messagesRef.current = [...rows.values()].slice(-200);
+      messagesRef.current = list.slice(-200);
       setMessages(messagesRef.current);
     };
     const delta = (event: EventPayloads["chat.delta"]) => {

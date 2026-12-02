@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { botNameKey, freeBotName } from "@pibot/protocol-base";
 import { migrateMemorySearch } from "../bots/memory-search.ts";
 import { migrateScopedMemory } from "./memory-migration.ts";
+import { migrateMessageHistoryOrder } from "./message-order-migration.ts";
 
 /**
  * Bots named alike before names had to be unique. Among non-archived Bots
@@ -38,6 +39,7 @@ function uniqueBotNames(db: DatabaseSync): void {
  */
 export const migrationSteps: Readonly<Record<string, (db: DatabaseSync) => void>> = {
   "memory-search": migrateMemorySearch,
+  "message-history-order": migrateMessageHistoryOrder,
   "scoped-memory": migrateScopedMemory,
   "unique-bot-names": uniqueBotNames,
 };

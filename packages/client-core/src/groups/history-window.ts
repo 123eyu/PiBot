@@ -56,7 +56,8 @@ export async function readGroupWindow(
   const live = loaded();
   const first = page[0];
   const overlap = first ? live.findIndex((m) => m.id === first.id) : -1;
-  const prefix = overlap >= 0 ? live.slice(0, overlap) : [];
+  // Filter moved IDs so a queued turn repositioned into `page` cannot duplicate its old copy in `prefix`.
+  const prefix = overlap >= 0 ? live.slice(0, overlap).filter((m) => !recent.has(m.id)) : [];
   const latest = new Map(live.map((m) => [m.id, m]));
   const messages = [...prefix.map((m) => repairs.get(m.id) ?? m), ...page].map((m) => {
     const old = latest.get(m.id);

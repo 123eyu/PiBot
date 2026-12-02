@@ -45,12 +45,27 @@ export function applyEvent(this: ChatSession, event: ChatEvent) {
     const existing = this.state.messages[index];
     const updated =
       message.status === "streaming" && existing ? preserveLiveReply(message, existing) : message;
-    this.patch({
-      messages:
-        index < 0
-          ? [...this.state.messages, updated]
-          : this.state.messages.map((item) => (item.id === messageId ? updated : item)),
-    });
+    let messages: typeof this.state.messages;
+    let reordered = false;
+    if (index >= 0) {
+      messages = this.state.messages.map((item) => (item.id === messageId ? updated : item));
+    } else {
+      // A continuation segment of an already-started run (for example after an approval resumes)
+      // belongs with its run ahead of any queued follow-up turns already appended to the list.
+      const lastSameRun = this.state.messages.findLastIndex((item) => item.runId === runId);
+      if (lastSameRun >= 0 && lastSameRun < this.state.messages.length - 1) {
+        messages = [
+          ...this.state.messages.slice(0, lastSameRun + 1),
+          updated,
+          ...this.state.messages.slice(lastSameRun + 1),
+        ];
+        reordered = true;
+      } else {
+        messages = [...this.state.messages, updated];
+      }
+    }
+    this.patch({ messages });
+    if (reordered) void this.refreshHistory();
     return;
   }
   if (!this.matches(event.payload)) return;

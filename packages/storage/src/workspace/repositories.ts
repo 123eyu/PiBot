@@ -17,6 +17,15 @@ import { MemoryDreamRepo } from "../bots/memory-dream.ts";
 import { memoryBudgetDayStart, memoryMaintenanceUsage } from "../bots/memory-maintenance.ts";
 import { AttachmentsRepo } from "../conversations/attachments.ts";
 import { ConversationsRepo, visibleImport } from "../conversations/conversations.ts";
+import {
+  computeInsertOrder,
+  historyAfter,
+  historyAt,
+  historyBeforePredicate,
+  historyOrderAsc,
+  historyOrderDesc,
+  pushQueuedRunsAfter,
+} from "../conversations/message-order.ts";
 import { routineTopicReference } from "../conversations/routine-topic-reference.ts";
 import { SidebarRepo } from "../conversations/sidebar.ts";
 import { transaction } from "../database/database.ts";
@@ -231,7 +240,7 @@ export class MessagesRepo {
     if (!ids.length || ids.length > 50) throw new TypeError("Invalid message selection");
     const rows = this.db
       .prepare(
-        `SELECT ${messageColumns} FROM messages WHERE conversation_id=? AND ${visibleImport} AND id IN (${ids.map(() => "?").join(",")}) ORDER BY created_at,rowid`,
+        `SELECT ${messageColumns} FROM messages WHERE conversation_id=? AND ${visibleImport} AND id IN (${ids.map(() => "?").join(",")}) ORDER BY ${historyOrderAsc()}`,
       )
       .all(conversationId, ...ids);
     return this.withDetails(rows.map(parseMessage));
@@ -254,7 +263,7 @@ export class MessagesRepo {
         AND m.bot_id=t.assignee_bot_id AND r.bot_id=m.bot_id AND r.group_id=t.group_id
         AND m.role='assistant' AND m.status='done' AND r.status='done' AND r.stop_reason='stop'
         AND m.content<>'' AND COALESCE(json_extract(m.usage,'$.taskReply'),m.content)<>''
-        ORDER BY m.created_at DESC,m.rowid DESC LIMIT 1`)
+        ORDER BY ${historyOrderDesc("m")} LIMIT 1`)
       .get(taskId);
     if (!row) return;
     const usage = row.usage === null ? null : JSON.parse(String(row.usage));
@@ -599,9 +608,19 @@ export class MessagesRepo {
       )
         throw new TypeError("Wrong task result identity");
     }
+    const order =
+      createdAt === undefined
+        ? computeInsertOrder(this.db, message.conversationId, stamp, message.runId)
+        : {
+            historyAt: null,
+            historyAfter: null,
+            effectiveAt: stamp,
+            effectiveAfter: 0,
+            activeRun: false,
+          };
     this.db
       .prepare(`INSERT INTO messages (id, conversation_id, role, content, status, run_id,
-      error_code, usage, bot_id, mentions, created_at, updated_at, task_result_id, routine_trigger) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      error_code, usage, bot_id, mentions, created_at, updated_at, task_result_id, routine_trigger, history_at, history_after) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(
         message.id,
         message.conversationId,
@@ -617,7 +636,11 @@ export class MessagesRepo {
         stamp,
         message.taskResult?.taskId ?? null,
         message.routineTrigger ? JSON.stringify(message.routineTrigger) : null,
+        order.historyAt,
+        order.historyAfter,
       );
+    if (order.activeRun)
+      pushQueuedRunsAfter(this.db, message.conversationId, order.effectiveAt, order.effectiveAfter);
     if (message.taskResult)
       this.db
         .prepare("INSERT INTO group_task_results(task_id,message_id) VALUES (?,?)")
@@ -673,8 +696,9 @@ export class MessagesRepo {
   hasUserAfter(id: string): boolean {
     return !!this.db
       .prepare(`SELECT 1 FROM messages m JOIN messages source ON source.id=?
-      WHERE m.conversation_id=source.conversation_id AND m.rowid>source.rowid
-      AND m.role='user' LIMIT 1`)
+      WHERE m.conversation_id=source.conversation_id
+        AND (${historyAt("m")}, ${historyAfter("m")}, m.rowid) > (${historyAt("source")}, ${historyAfter("source")}, source.rowid)
+        AND m.role='user' LIMIT 1`)
       .get(id);
   }
 
@@ -771,25 +795,22 @@ export class MessagesRepo {
     if (before !== undefined) {
       const cursor = this.db
         .prepare(
-          `SELECT created_at, rowid FROM messages WHERE id = ? AND conversation_id = ? AND ${visibleImport}`,
+          `SELECT ${historyAt()} AS at, ${historyAfter()} AS after, rowid FROM messages WHERE id = ? AND conversation_id = ? AND ${visibleImport}`,
         )
         .get(before, conversationId);
       if (!cursor) return [];
-      // UUIDs do not encode order; rowid preserves insertion order for equal millisecond timestamps.
+      const cursorAt = String(cursor.at);
+      const cursorAfter = Number(cursor.after);
+      const cursorRow = Number(cursor.rowid);
+      // UUIDs do not encode order; history_at/history_after/rowid preserve execution-turn order.
       rows = this.db
         .prepare(`SELECT ${messageColumns} FROM messages WHERE conversation_id = ? AND ${visibleImport}
-        AND (created_at < ? OR (created_at = ? AND rowid < ?)) ORDER BY created_at DESC, rowid DESC LIMIT ?`)
-        .all(
-          conversationId,
-          String(cursor.created_at),
-          String(cursor.created_at),
-          Number(cursor.rowid),
-          limit,
-        );
+        AND ${historyBeforePredicate()} ORDER BY ${historyOrderDesc()} LIMIT ?`)
+        .all(conversationId, cursorAt, cursorAt, cursorAfter, cursorRow, limit);
     } else {
       rows = this.db
         .prepare(`SELECT ${messageColumns} FROM messages WHERE conversation_id = ? AND ${visibleImport}
-        ORDER BY created_at DESC, rowid DESC LIMIT ?`)
+        ORDER BY ${historyOrderDesc()} LIMIT ?`)
         .all(conversationId, limit);
     }
     return this.withDetails(rows.reverse().map(parseMessage));

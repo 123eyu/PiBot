@@ -175,14 +175,23 @@ export async function readHistory(
     });
     const first = this.state.messages.findIndex((message) => ids.has(message.id));
     const last = this.state.messages.findLastIndex((message) => ids.has(message.id));
-    const merged =
-      first < 0
-        ? [...this.state.messages, ...snapshot]
-        : [
-            ...this.state.messages.slice(0, first),
-            ...snapshot,
-            ...this.state.messages.slice(last + 1),
-          ];
+    const head = snapshot[0];
+    const headIndex = head
+      ? this.state.messages.findIndex((message) => message.id === head.id)
+      : -1;
+    // A queued message can move forward into `snapshot` past rows that remain before `head`; anchor
+    // the prefix on `head` and strip moved IDs instead of slicing from `first` and dropping the gap.
+    const prefix =
+      headIndex >= 0
+        ? this.state.messages.slice(0, headIndex).filter((message) => !ids.has(message.id))
+        : first >= 0
+          ? this.state.messages.slice(0, first)
+          : this.state.messages;
+    const suffix =
+      last >= 0
+        ? this.state.messages.slice(last + 1).filter((message) => !ids.has(message.id))
+        : [];
+    const merged = [...prefix, ...snapshot, ...suffix];
     // A full disjoint page leaves an unknown gap; restart pagination instead of splicing around it.
     const resetWindow = replaceWindow || (first < 0 && page.length === HISTORY_PAGE_SIZE);
     this.patch({
