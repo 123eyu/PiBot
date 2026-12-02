@@ -4,6 +4,7 @@ import type { RandomBytes } from "../core/bytes.ts";
 import type { EndpointKeys } from "../keys/endpoint.ts";
 import { connectRunnerSession } from "../pairing/runner-session.ts";
 import { lanSocket } from "./lan-socket.ts";
+import { type PathLatency, pathLatencyEqual, RttTracker } from "./rtt.ts";
 import { bufferRunnerTransport } from "./runner-buffer.ts";
 import { createRunnerDrain } from "./runner-retry.ts";
 import type { SocketLike } from "./socket.ts";
@@ -20,7 +21,29 @@ export async function connectRunnerSocket(
     authorizationSignature?: string;
   },
 ) {
-  const wire = lanSocket(socket, options.signal);
+  const rtt = new RttTracker();
+  const latencyListeners = new Set<(latency: PathLatency) => void>();
+  let lastLatency: PathLatency | undefined;
+  const currentLatency = (): PathLatency => {
+    const snap = rtt.snapshot();
+    return snap ? { active: snap, direct: snap } : {};
+  };
+  const emitLatency = () => {
+    const next = currentLatency();
+    if (pathLatencyEqual(lastLatency, next)) return;
+    lastLatency = next;
+    for (const listener of latencyListeners) {
+      try {
+        listener(next);
+      } catch {
+        /* Diagnostics never interrupt transport. */
+      }
+    }
+  };
+  const wire = lanSocket(socket, options.signal, undefined, (sampleMs) => {
+    rtt.record(sampleMs);
+    emitLatency();
+  });
   let raw: Port;
   try {
     raw = await connectRunnerSession({
@@ -37,7 +60,29 @@ export async function connectRunnerSocket(
     await createRunnerDrain([() => wire.close()], options.signal, () => {})();
     throw new Error("runner_transport_closed");
   }
-  return admitRunnerPort(raw, wire.transport.closed, () => wire.close(), options.role, wire.probe);
+  const admitted = admitRunnerPort(
+    raw,
+    wire.transport.closed,
+    async () => {
+      latencyListeners.clear();
+      await wire.close();
+    },
+    options.role,
+    wire.probe,
+  );
+  return {
+    ...admitted,
+    latency: currentLatency,
+    onLatency(listener: (latency: PathLatency) => void) {
+      latencyListeners.add(listener);
+      try {
+        listener(currentLatency());
+      } catch {
+        /* Diagnostics never interrupt transport. */
+      }
+      return () => latencyListeners.delete(listener);
+    },
+  };
 }
 
 export function admitRunnerPort(

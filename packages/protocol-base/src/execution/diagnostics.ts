@@ -46,6 +46,24 @@ export const DiagnosticToolSchema = z.strictObject({
   connectorId: id.nullable(),
   createdAt: z.iso.datetime(),
 });
+export const DiagnosticRttSchema = z.strictObject({
+  ms: z.number().int().min(0).max(600_000),
+  samples: z.number().int().min(1).max(64),
+});
+/** Strictly redacted remote-link diagnostic summary: path kinds and RTT numbers only. */
+export const DiagnosticRemoteLinkSchema = z.strictObject({
+  kind: z.enum(["phone", "runner"]),
+  online: z.boolean(),
+  path: z.enum(["direct", "relay", "lan", "punched", "address"]),
+  latency: z
+    .strictObject({
+      active: DiagnosticRttSchema.optional(),
+      relay: DiagnosticRttSchema.optional(),
+      direct: DiagnosticRttSchema.optional(),
+      relayServer: DiagnosticRttSchema.optional(),
+    })
+    .optional(),
+});
 export const DiagnosticsSnapshotSchema = z.strictObject({
   schemaVersion: z.literal(1),
   capturedAt: z.iso.datetime(),
@@ -78,9 +96,15 @@ export const DiagnosticsSnapshotSchema = z.strictObject({
   }),
   runs: z.array(DiagnosticRunSchema).max(50),
   tools: z.array(DiagnosticToolSchema).max(200),
+  remoteLinks: z.array(DiagnosticRemoteLinkSchema).max(64).optional(),
 });
 export type DiagnosticsSnapshot = z.infer<typeof DiagnosticsSnapshotSchema>;
 export type DiagnosticRun = z.infer<typeof DiagnosticRunSchema>;
+export type DiagnosticRemoteLink = z.infer<typeof DiagnosticRemoteLinkSchema>;
+export const REMOTE_DIAGNOSTICS_PORT = "diagnostics.remote";
+export interface RemoteDiagnosticsPort {
+  snapshot(): DiagnosticRemoteLink[];
+}
 export const DiagnosticsMethods = {
   "diagnostics.snapshot": {
     params: z.union([z.undefined(), z.strictObject({})]),

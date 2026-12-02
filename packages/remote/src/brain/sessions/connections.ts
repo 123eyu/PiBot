@@ -3,17 +3,20 @@ import {
   type LinkPath,
   NoiseHandshakeError,
   type PathEvent,
+  type PathLatency,
+  pathLatencyDisplayChanged,
 } from "@pibot/link";
 import { RpcError, RpcErrorCodes } from "@pibot/protocol";
-import type { EndpointRegistrySource } from "@pibot/protocol-base";
+import type { DiagnosticRemoteLink, EndpointRegistrySource } from "@pibot/protocol-base";
 import {
+  type DeviceLatency,
   type DeviceView,
   isLegacyPhoneMethod,
   type PhoneDataState,
   phoneCapabilityForMethod,
   RemoteSessionUpdateSchema,
-  relayReasonFromFailure,
   type RemoteWakeReason,
+  relayReasonFromFailure,
 } from "@pibot/remote-contract";
 import { transaction } from "@pibot/storage";
 import { PhoneBrowser } from "../browser/phone-browser.ts";
@@ -39,6 +42,8 @@ interface Entry {
   /** Candidate statistics belong to this connection attempt, never the paired device record. */
   pathKind?: "lan" | "punched" | "relay";
   pathIpv6?: true;
+  /** Strictly local RTT summary for the active session; cleared on disconnect/reconnect. */
+  latency?: PathLatency;
   directFailure?: DirectFailure;
   session?: LinkSession;
   gateway?: ReturnType<typeof phoneGateway>;
@@ -91,6 +96,31 @@ function readPushSettings(saved: string) {
   }
 }
 const FIXED_CODE = /^[a-z][a-z0-9_]{2,60}$/;
+function cleanLatency(value: PathLatency | undefined): DeviceLatency | undefined {
+  if (!value) return undefined;
+  const out: DeviceLatency = {
+    ...(value.active ? { active: value.active } : {}),
+    ...(value.relay ? { relay: value.relay } : {}),
+    ...(value.direct ? { direct: value.direct } : {}),
+    ...(value.relayServer ? { relayServer: value.relayServer } : {}),
+  };
+  return out.active || out.relay || out.direct || out.relayServer ? out : undefined;
+}
+function latencyLogFields(value: DeviceLatency | undefined): Record<string, number> {
+  if (!value) return {};
+  return {
+    ...(value.relay ? { relayRttMs: value.relay.ms, relayRttSamples: value.relay.samples } : {}),
+    ...(value.direct
+      ? { directRttMs: value.direct.ms, directRttSamples: value.direct.samples }
+      : {}),
+    ...(value.relayServer
+      ? {
+          relayServerRttMs: value.relayServer.ms,
+          relayServerRttSamples: value.relayServer.samples,
+        }
+      : {}),
+  };
+}
 export class RemoteConnections {
   readonly runners: RunnerConnections;
   private entries = new Map<string, Entry>();
@@ -157,6 +187,25 @@ export class RemoteConnections {
   }
   relayReason(id: string) {
     return relayReasonFromFailure(this.directFailure(id), this.r.settings.get().direct.mode);
+  }
+  latency(id: string): DeviceLatency | undefined {
+    const entry = this.entries.get(id);
+    if (entry) return entry.online ? cleanLatency(entry.latency) : undefined;
+    return this.runners.latency(id);
+  }
+  /** Strictly redacted link latency snapshot for local diagnostic exports (no device IDs/names/IPs). */
+  diagnosticLinks(): DiagnosticRemoteLink[] {
+    const phones: DiagnosticRemoteLink[] = [];
+    for (const entry of this.entries.values()) {
+      const latency = entry.online ? cleanLatency(entry.latency) : undefined;
+      phones.push({
+        kind: "phone",
+        online: entry.online,
+        path: entry.path === "direct" ? (entry.pathKind ?? "direct") : "relay",
+        ...(latency ? { latency } : {}),
+      });
+    }
+    return [...phones, ...this.runners.diagnosticLinks()].slice(0, 64);
   }
   foreground(id: string) {
     const e = this.entries.get(id);
@@ -271,6 +320,7 @@ export class RemoteConnections {
         entry.connectPhase = undefined;
         entry.pathKind = undefined;
         entry.pathIpv6 = undefined;
+        entry.latency = undefined;
         const session: LinkSession = await link.connect({
           identity,
           publicKey: record.publicKey,
@@ -481,6 +531,16 @@ export class RemoteConnections {
           entry.directFailure = reason;
           this.r.changed();
         });
+        const offLatency = session.onLatency?.((next) => {
+          if (signal.aborted) return;
+          const prev = entry.latency;
+          entry.latency = next;
+          if (entry.online && pathLatencyDisplayChanged(prev, next))
+            this.r.ctx.peer.emit("remote.latency", {
+              deviceId: id,
+              latency: cleanLatency(next) ?? null,
+            });
+        });
         const off = session.onPresence((online) => {
           if (signal.aborted) return;
           this.r.devices.active(id);
@@ -509,6 +569,8 @@ export class RemoteConnections {
           off();
           offPath?.();
           offFailure?.();
+          offLatency?.();
+          const closedLatency = cleanLatency(entry.latency);
           const transport = session.endReason?.();
           const reason = entry.draining
             ? "desktop_drain"
@@ -520,6 +582,7 @@ export class RemoteConnections {
             ...(transport && transport !== reason ? { transport } : {}),
             path: entry.path,
             onlineMs: Date.now() - openedAt,
+            ...latencyLogFields(closedLatency),
           });
         }
       } catch (error) {
@@ -568,6 +631,7 @@ export class RemoteConnections {
         this.changed();
         throw new Error("remote_session_drain_failed");
       }
+      const hadLatency = !!cleanLatency(entry.latency);
       entry.gateway = undefined;
       entry.drainingGateway = undefined;
       entry.browser = undefined;
@@ -575,7 +639,9 @@ export class RemoteConnections {
       entry.phoneData = undefined;
       entry.pathKind = undefined;
       entry.pathIpv6 = undefined;
+      entry.latency = undefined;
       entry.directFailure = undefined;
+      if (hadLatency) this.r.ctx.peer.emit("remote.latency", { deviceId: id, latency: null });
       this.changed();
       if (!signal.aborted) {
         if (entry.wakeReset) {

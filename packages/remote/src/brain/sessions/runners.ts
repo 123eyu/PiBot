@@ -4,6 +4,8 @@ import {
   DirectConnectionError,
   type DirectFailure,
   isRunnerPunchMessage,
+  type PathLatency,
+  pathLatencyDisplayChanged,
   ROOM_PERIOD_MS,
   ROOM_PREJOIN_MS,
   RunnerDrainError,
@@ -18,8 +20,10 @@ import {
 } from "@pibot/link";
 import { firstConnection } from "@pibot/link/lan";
 import { parseRunnerAddress } from "@pibot/link/runner-address";
-import type { Port } from "@pibot/protocol-base";
-import type { RemoteWakeReason } from "@pibot/remote-contract";
+
+import type { DiagnosticRemoteLink, Port } from "@pibot/protocol-base";
+import type { DeviceLatency, RemoteWakeReason } from "@pibot/remote-contract";
+
 import { createRemoteExecutionTarget } from "@pibot/runner/remote-target";
 import { transaction } from "@pibot/storage";
 import { z } from "zod";
@@ -66,8 +70,20 @@ interface Entry {
   isolation?: IsolationStatus;
   /** Last direct-upgrade failure on this relay session; cleared on direct upgrade or disconnect. */
   directFailure?: DirectFailure;
+  /** Strictly local RTT summary for the active runner session; cleared on disconnect/upgrade. */
+  latency?: PathLatency;
   /** Failed tries since the last session; bounds how often a failure is logged. */
   failures: number;
+}
+function cleanLatency(value: PathLatency | undefined): DeviceLatency | undefined {
+  if (!value) return undefined;
+  const out: DeviceLatency = {
+    ...(value.active ? { active: value.active } : {}),
+    ...(value.relay ? { relay: value.relay } : {}),
+    ...(value.direct ? { direct: value.direct } : {}),
+    ...(value.relayServer ? { relayServer: value.relayServer } : {}),
+  };
+  return out.active || out.relay || out.direct || out.relayServer ? out : undefined;
 }
 function revocation(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -108,6 +124,24 @@ export class RunnerConnections {
   directFailure(id: string) {
     const entry = this.entries.get(id);
     return entry?.online && entry.path === "relay" ? entry.directFailure : undefined;
+  }
+  latency(id: string): DeviceLatency | undefined {
+    const entry = this.entries.get(id);
+    return entry?.online ? cleanLatency(entry.latency) : undefined;
+  }
+  diagnosticLinks(): DiagnosticRemoteLink[] {
+    const links: DiagnosticRemoteLink[] = [];
+    for (const entry of this.entries.values()) {
+      if (entry.state === "revoke_pending") continue;
+      const latency = entry.online ? cleanLatency(entry.latency) : undefined;
+      links.push({
+        kind: "runner",
+        online: entry.online,
+        path: entry.path ?? "relay",
+        ...(latency ? { latency } : {}),
+      });
+    }
+    return links;
   }
   count() {
     return [...this.entries.values()].filter((entry) => entry.online).length;
@@ -309,6 +343,7 @@ export class RunnerConnections {
       let unregister: (() => void) | undefined;
       let addressTimer: ReturnType<typeof setInterval> | undefined;
       let off: (() => void) | undefined;
+      let offLatency: (() => void) | undefined;
       let failed: unknown;
       let unconfirmed: unknown;
       let session: LinkSession | undefined;
@@ -530,6 +565,17 @@ export class RunnerConnections {
         entry.target = target;
         entry.online = true;
         entry.state = "online";
+        entry.latency = undefined;
+        offLatency = session.onLatency?.((next) => {
+          if (signal.aborted || !entry.online) return;
+          const prev = entry.latency;
+          entry.latency = next;
+          if (pathLatencyDisplayChanged(prev, next))
+            this.r.ctx.peer.emit("remote.latency", {
+              deviceId: id,
+              latency: cleanLatency(next) ?? null,
+            });
+        });
         stage = "session";
         onlineAt = Date.now();
         this.log("info", "connected", {
@@ -735,6 +781,9 @@ export class RunnerConnections {
         clearInterval(addressTimer);
         entry.sendAddresses = undefined;
         entry.upgradeWake = undefined;
+        offLatency?.();
+        offLatency = undefined;
+        const endedLatency = cleanLatency(entry.latency);
         if (onlineAt !== undefined)
           this.log("info", "session_ended", {
             path: entry.path ?? "relay",
@@ -748,9 +797,15 @@ export class RunnerConnections {
                     ? runnerLinkFailure(failed, stage).reason
                     : (session?.ended?.()?.reason ?? "closed"),
             onlineMs: Date.now() - onlineAt,
+            ...(endedLatency?.active
+              ? { rttMs: endedLatency.active.ms, rttSamples: endedLatency.active.samples }
+              : {}),
           });
+        const hadLatency = !!cleanLatency(entry.latency);
         entry.online = false;
         entry.target = undefined;
+        entry.latency = undefined;
+        if (hadLatency) this.r.ctx.peer.emit("remote.latency", { deviceId: id, latency: null });
         if (entry.state !== "revoke_pending") entry.state = "reconnecting";
         entry.isolation = undefined;
         entry.directFailure = undefined;

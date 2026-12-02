@@ -314,5 +314,12 @@ export const remoteEventCases = {
   "endpoints.changed": { payload: {}, bad: { extra: true } },
   "devices.changed": { payload: {}, bad: { extra: true } },
   "remote.state": { payload: state, bad: { ...state, onlineDevices: -1 } },
+  "remote.latency": {
+    payload: {
+      deviceId: id,
+      latency: { active: { ms: 42, samples: 3 }, relay: { ms: 42, samples: 3 } },
+    },
+    bad: { deviceId: id, latency: { active: { ms: -1, samples: 1 } } },
+  },
   "remote.interactive": { payload: { interactive: "quit" }, bad: { interactive: "closed" } },
 } as const;

@@ -1,9 +1,18 @@
-import { DiagnosticsSnapshotSchema } from "@pibot/protocol-base";
+import {
+  DiagnosticsSnapshotSchema,
+  REMOTE_DIAGNOSTICS_PORT,
+  type RemoteDiagnosticsPort,
+} from "@pibot/protocol-base";
 import { DiagnosticsRepo } from "@pibot/storage";
 import type { KernelRegisterRpc } from "../core/business-rpc.ts";
+import type { CapabilityPorts } from "../core/capability.ts";
 import type { LocalService } from "../local-service.ts";
 
-export function registerDiagnosticsRpc(handle: KernelRegisterRpc, local: LocalService) {
+export function registerDiagnosticsRpc(
+  handle: KernelRegisterRpc,
+  local: LocalService,
+  getPorts?: () => CapabilityPorts | undefined,
+) {
   handle("diagnostics.snapshot", async (_, { signal }) => {
     signal.throwIfAborted();
     const snapshot = new DiagnosticsRepo(local.deps.db).snapshot();
@@ -31,7 +40,16 @@ export function registerDiagnosticsRpc(handle: KernelRegisterRpc, local: LocalSe
         // Export remains useful with an unavailable host; unknown is never a denial or grant.
       }
     }
-    return DiagnosticsSnapshotSchema.parse(snapshot);
+    let remoteLinks: ReturnType<RemoteDiagnosticsPort["snapshot"]> | undefined;
+    try {
+      remoteLinks = getPorts?.()?.get<RemoteDiagnosticsPort>(REMOTE_DIAGNOSTICS_PORT)?.snapshot();
+    } catch {
+      // Remote diagnostics are optional; never block log export.
+    }
+    return DiagnosticsSnapshotSchema.parse({
+      ...snapshot,
+      ...(remoteLinks?.length ? { remoteLinks } : {}),
+    });
   });
 }
 

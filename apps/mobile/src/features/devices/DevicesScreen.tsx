@@ -119,6 +119,7 @@ export function DevicesScreen() {
             path={devices.path}
             pathKind={devices.pathKind}
             relayReason={devices.relayReason}
+            latency={current.id === devices.selectedId ? devices.latency : undefined}
             error={devices.error}
             reconnect={() => void devices.reconnect(current.id)}
             busy={devices.action.busy}

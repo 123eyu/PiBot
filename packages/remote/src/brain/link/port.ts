@@ -1,4 +1,4 @@
-import type { DirectFailure, LinkPath, PathByeReason, PathEvent } from "@pibot/link";
+import type { DirectFailure, LinkPath, PathByeReason, PathEvent, PathLatency } from "@pibot/link";
 import type { Port } from "@pibot/protocol-base";
 import type { RemoteWakeReason } from "@pibot/remote-contract";
 
@@ -39,6 +39,11 @@ export interface LinkSession {
   currentPath?(): LinkPath;
   onPath?(listener: (path: LinkPath) => Promise<void>): () => void;
   onDirectFailure?(listener: (reason: DirectFailure | undefined) => void): () => void;
+  /** Strictly local RTT snapshot for active / relay / direct paths. */
+  latency?(): PathLatency;
+  onLatency?(listener: (latency: PathLatency) => void): () => void;
+  /** Underlying transport ping/pong RTT samples (e.g. relay WebSocket). */
+  onRtt?(listener: (sampleMs: number) => void): () => void;
 }
 /**
  * T1 owns cryptography and room protocol. Success confirms real I/O drain; a runner drain

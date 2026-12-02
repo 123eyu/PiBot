@@ -94,6 +94,7 @@ export async function openRoom(
   // Diagnostics only: why the opened room ended, as a fixed code (first cause wins).
   let ended: string | undefined;
   const changes = new Set<() => void>();
+  const rttListeners = new Set<(sampleMs: number) => void>();
   const changed = () => {
     for (const fn of changes) fn();
   };
@@ -162,6 +163,7 @@ export async function openRoom(
     client?.stop();
     combined.removeEventListener("abort", abort);
     changes.clear();
+    rttListeners.clear();
     await Promise.all(releases);
   };
   try {
@@ -193,6 +195,15 @@ export async function openRoom(
         onError() {
           if (opened || !options.retryUntilOpen) stop();
         },
+        onRtt(sampleMs) {
+          for (const listener of rttListeners) {
+            try {
+              listener(sampleMs);
+            } catch {
+              /* Diagnostics never interrupt transport. */
+            }
+          }
+        },
       });
       if (combined.aborted) stop();
     });
@@ -223,6 +234,10 @@ export async function openRoom(
       waitPresence,
       watchPresence,
       probe: (timeoutMs?: number) => client?.probe(timeoutMs) ?? Promise.resolve(false),
+      onRtt(listener: (sampleMs: number) => void) {
+        rttListeners.add(listener);
+        return () => rttListeners.delete(listener);
+      },
       close,
       reason: () => (connection.signal.aborted ? (ended ?? "relay_closed") : undefined),
     };

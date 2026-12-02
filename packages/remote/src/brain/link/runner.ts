@@ -181,6 +181,8 @@ export async function connectPairedRunner(
       signal: active,
       probe: opened.probe,
       ended: () => opened.ended(),
+      latency: () => opened.latency(),
+      onLatency: opened.onLatency,
       onPresence,
       close,
     };

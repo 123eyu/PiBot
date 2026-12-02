@@ -10,6 +10,7 @@ import {
   establishNoise,
   type LinkWire,
   negotiateDirect,
+  type PathLatency,
   PathSession,
   type PathSessionOptions,
   type RandomBytes,
@@ -120,6 +121,7 @@ async function relayWire(
       closed: current.signal,
       close: () => close(),
       reason: current.reason,
+      onRtt: current.onRtt,
     };
   } catch (error) {
     port?.dispose?.();
@@ -253,6 +255,28 @@ async function connect(
   if (!allowDirect) reportLinkEvent("direct_skipped", { reason: "paused" });
   let selected: LinkConnection | undefined;
   const upgradeListeners = new Set<(connection: LinkConnection) => Promise<void>>();
+  const latencyListeners = new Set<(latency: PathLatency) => void>();
+  let offLanLatency: (() => void) | undefined;
+  const emitLatency = (value: PathLatency) => {
+    for (const listener of [...latencyListeners]) {
+      try {
+        listener(value);
+      } catch {
+        /* Diagnostics never interrupt switching or cleanup. */
+      }
+    }
+  };
+  const currentLatency = (): PathLatency => {
+    if (selected && selected !== relay) {
+      const lan = selected.latency?.() ?? {};
+      const relayLat = session.latency().relay;
+      return {
+        ...lan,
+        ...(relayLat && !lan.relay ? { relay: relayLat } : {}),
+      };
+    }
+    return session.latency();
+  };
   let lanAttempt: AbortController | undefined;
   let lanRetry: ReturnType<typeof setTimeout> | undefined;
   let lanRetries = 0;
@@ -311,11 +335,19 @@ async function connect(
       next.path = "lan";
       selected = next;
       lanRetries = 0;
+      offLanLatency?.();
+      offLanLatency = next.onLatency?.(() => {
+        if (!ended() && selected === next) emitLatency(currentLatency());
+      });
+      emitLatency(currentLatency());
       reportLinkEvent("lan_upgrade", { result: "connected" });
       for (const listener of upgradeListeners) await listener(next);
       next.onClose?.(() => {
         if (selected !== next || ended()) return;
+        offLanLatency?.();
+        offLanLatency = undefined;
         selected = relay;
+        emitLatency(currentLatency());
         reportLinkEvent("lan_upgrade", { result: "fallback" });
         // The relay session may have changed path since the first snapshot; rebind to its current one.
         for (const listener of upgradeListeners) void listener(snapshot());
@@ -385,6 +417,22 @@ async function connect(
       };
     },
     onDirectFailure: (listener) => session.onDirectFailure(listener),
+    latency: currentLatency,
+    onLatency: (listener) => {
+      latencyListeners.add(listener);
+      const off = session.onLatency(() => {
+        if (!ended()) emitLatency(currentLatency());
+      });
+      try {
+        listener(currentLatency());
+      } catch {
+        /* Diagnostics never interrupt transport. */
+      }
+      return () => {
+        latencyListeners.delete(listener);
+        off();
+      };
+    },
     refreshLan: () => {
       if (ended() || selected !== relay || lanAttempt) return;
       clearTimeout(lanRetry);
@@ -407,6 +455,9 @@ async function connect(
     close: async (reason) => {
       lanAttempt?.abort();
       clearTimeout(lanRetry);
+      offLanLatency?.();
+      offLanLatency = undefined;
+      latencyListeners.clear();
       await Promise.allSettled([
         session.close(reason),
         selected && selected !== relay ? selected.close(reason) : Promise.resolve(),

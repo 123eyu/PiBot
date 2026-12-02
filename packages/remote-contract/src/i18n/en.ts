@@ -234,6 +234,8 @@ export const remoteEn = {
   "remote.path.direct": "Direct",
   "remote.path.relay": "Via relay",
   "remote.path.ipv6": "IPv6",
+  "remote.latency.relay": "Relay latency ~{ms} ms",
+  "remote.latency.direct": "Direct latency ~{ms} ms",
   "remote.path.directHint": "Sent directly between devices with end-to-end encryption.",
   "remote.path.relayHint":
     "Connected through a relay that forwards encrypted data. Only your devices can read the contents.",

@@ -41,6 +41,21 @@ export function DeviceRow({
       : t(direct ? "remote.path.direct" : "remote.path.relay");
   const pathLabel =
     device.pathIpv6 && !runnerPath ? `${pathText} · ${t("remote.path.ipv6")}` : pathText;
+  const directMs = device.latency?.direct?.ms ?? (direct ? device.latency?.active?.ms : undefined);
+  const relayMs = device.latency?.relay?.ms ?? (!direct ? device.latency?.active?.ms : undefined);
+  const activeLatencyText = !device.online
+    ? undefined
+    : direct
+      ? directMs !== undefined
+        ? t("remote.latency.direct", { ms: directMs })
+        : undefined
+      : relayMs !== undefined
+        ? t("remote.latency.relay", { ms: relayMs })
+        : undefined;
+  const comparisonRelayText =
+    device.online && direct && relayMs !== undefined
+      ? t("remote.latency.relay", { ms: relayMs })
+      : undefined;
   // Reported by the phone in its current session; the phone enforces these itself.
   const phoneData = device.phoneData;
   const shared = phoneData
@@ -100,6 +115,16 @@ export function DeviceRow({
               ? t("remote.lastSeen", { time: new Date(device.lastSeenAt).toLocaleString() })
               : t("remote.neverSeen")}
           </small>
+          {device.online && (activeLatencyText || comparisonRelayText) && (
+            <div className={styles.deviceConnectionMeta}>
+              {activeLatencyText && (
+                <span className={styles.deviceLatency}>{activeLatencyText}</span>
+              )}
+              {comparisonRelayText && (
+                <span className={styles.deviceLatency}>{comparisonRelayText}</span>
+              )}
+            </div>
+          )}
           {device.online && direct && <small>{t("remote.path.directHint")}</small>}
           {phoneData && (
             <small>
@@ -109,9 +134,11 @@ export function DeviceRow({
             </small>
           )}
         </div>
-        <Chip tone={device.online ? "ok" : "warn"}>
-          {device.online && direct ? `${status} · ${pathLabel}` : status}
-        </Chip>
+        <div className={styles.deviceHeroStatus}>
+          <Chip tone={device.online ? "ok" : "warn"}>
+            {device.online && direct ? `${status} · ${pathLabel}` : status}
+          </Chip>
+        </div>
       </div>
       {device.online && !direct && (
         <div className={styles.relaySection}>

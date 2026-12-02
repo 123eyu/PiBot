@@ -267,6 +267,7 @@ export function createRemoteLink(
           signal: room.signal,
           probe: current.probe,
           endReason: () => ended ?? current.reason(),
+          onRtt: current.onRtt,
           onPresence(fn) {
             fn(!room?.signal.aborted);
             const off = () => fn(false);
@@ -353,6 +354,7 @@ export function createRemoteLink(
         ...(session.probe ? { probe: session.probe } : {}),
         reason: () => session.endReason?.(),
         ...(session.period !== undefined ? { period: session.period } : {}),
+        ...(session.onRtt ? { onRtt: session.onRtt } : {}),
       };
     };
     const relay = await open(input.signal, true);
@@ -432,6 +434,8 @@ export function createRemoteLink(
       currentPath: () => session.current(),
       onPath: (listener) => session.onChange(listener),
       onDirectFailure: (listener) => session.onDirectFailure(listener),
+      latency: () => session.latency(),
+      onLatency: (listener) => session.onLatency(listener),
       onPresence(listener) {
         listener(!session.closed.aborted);
         const off = () => listener(false);

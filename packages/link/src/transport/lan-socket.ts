@@ -1,5 +1,6 @@
 import { LinkError, MAX_FRAME } from "../core/bytes.ts";
 import type { BinaryTransport } from "./port.ts";
+import { monotonicNow } from "./rtt.ts";
 import type { SocketEvent, SocketLike } from "./socket.ts";
 
 /** A bounded, heartbeat-owned LAN socket; it carries only Noise and encrypted signaling. */
@@ -8,9 +9,12 @@ export function lanSocket(
   signal: AbortSignal,
   /** Host-specific abandonment, only after frames are detached and the close deadline expires. */
   retire?: (reason: "close_timeout" | "never_opened") => void,
+  /** Strictly local RTT sample in ms measured from each `pibot:ping` / `pibot:pong` heartbeat. */
+  onRtt?: (sampleMs: number) => void,
 ) {
   const lifetime = new AbortController();
   const listeners = new Set<(frame: Uint8Array) => void>();
+  const pendingPings: number[] = [];
   let seen = Date.now();
   let confirmed = false;
   let ended = false;
@@ -32,6 +36,7 @@ export function lanSocket(
   const detachFrames = () => {
     clearInterval(timer);
     settleProbes(false);
+    pendingPings.length = 0;
     signal.removeEventListener("abort", stop);
     socket.removeEventListener("message", message);
     socket.removeEventListener("error", stop);
@@ -65,6 +70,14 @@ export function lanSocket(
     if (event.data === "pibot:pong") {
       seen = Date.now();
       settleProbes(true);
+      const sentAt = pendingPings.shift();
+      if (sentAt !== undefined) {
+        try {
+          onRtt?.(monotonicNow() - sentAt);
+        } catch {
+          /* Diagnostics never interrupt transport. */
+        }
+      }
       return;
     }
     const data = event.data;
@@ -83,6 +96,8 @@ export function lanSocket(
     if (Date.now() - seen > 30_000) return stop();
     try {
       socket.send("pibot:ping");
+      if (pendingPings.length >= 4) pendingPings.shift();
+      pendingPings.push(monotonicNow());
     } catch {
       stop();
     }
@@ -134,6 +149,8 @@ export function lanSocket(
       }, timeoutMs);
       try {
         socket.send("pibot:ping");
+        if (pendingPings.length >= 4) pendingPings.shift();
+        pendingPings.push(monotonicNow());
       } catch {
         finish(false);
         stop();

@@ -3,6 +3,7 @@ import { readRunnerRoute, runnerRoute } from "../room/runner.ts";
 import type { RoomTicket } from "../room/ticket.ts";
 import { RunnerLinkError, type RunnerLinkStage } from "./connect-progress.ts";
 import type { BinaryTransport } from "./port.ts";
+import { type PathLatency, pathLatencyEqual, RttTracker } from "./rtt.ts";
 import { bufferRunnerTransport } from "./runner-buffer.ts";
 import { drainRunnerConnection } from "./runner-retry.ts";
 import {
@@ -103,6 +104,26 @@ export async function openRunnerRelay(options: {
       diagnostics?.wasClean,
     );
   const observers = new Set<() => void>();
+  const rtt = new RttTracker();
+  const latencyListeners = new Set<(latency: PathLatency) => void>();
+  let lastLatency: PathLatency | undefined;
+  const currentLatency = (): PathLatency => {
+    const snap = rtt.snapshot();
+    return snap ? { active: snap, relay: snap, relayServer: snap } : {};
+  };
+  const emitLatency = () => {
+    if (signal.aborted) return;
+    const next = currentLatency();
+    if (pathLatencyEqual(lastLatency, next)) return;
+    lastLatency = next;
+    for (const listener of latencyListeners) {
+      try {
+        listener(next);
+      } catch {
+        /* Diagnostics never interrupt transport. */
+      }
+    }
+  };
   const stop = () => {
     lifetime.abort();
     queueMicrotask(() => client?.stop());
@@ -112,6 +133,7 @@ export async function openRunnerRelay(options: {
     stop();
     client?.stop();
     signal.removeEventListener("abort", stop);
+    latencyListeners.clear();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
@@ -173,6 +195,10 @@ export async function openRunnerRelay(options: {
           // A runner room is one generation, including failures before WebSocket open.
           if (state === "offline") abort();
         },
+        onRtt(sampleMs) {
+          rtt.record(sampleMs);
+          emitLatency();
+        },
       });
       if (signal.aborted) abort();
     });
@@ -203,6 +229,16 @@ export async function openRunnerRelay(options: {
       signal,
       probe: (timeoutMs?: number) => client?.probe(timeoutMs) ?? Promise.resolve(false),
       close,
+      latency: currentLatency,
+      onLatency(listener: (latency: PathLatency) => void) {
+        latencyListeners.add(listener);
+        try {
+          listener(currentLatency());
+        } catch {
+          /* Diagnostics never interrupt transport. */
+        }
+        return () => latencyListeners.delete(listener);
+      },
       /** Fixed codes for why this room ended, once it has; undefined while it is open. */
       ended: () =>
         signal.aborted

@@ -28,6 +28,7 @@ export async function openPhoneRoom(
   let openedAt = started;
   const lifetime = new AbortController();
   const active = AbortSignal.any([signal, lifetime.signal]);
+  const rttListeners = new Set<(sampleMs: number) => void>();
   let wire: BinaryTransport | undefined;
   let present = false;
   let delivered = false;
@@ -120,6 +121,15 @@ export async function openPhoneRoom(
     connectTimeoutMs: Math.min(timeoutMs, 8_000),
     // Below mobile carrier NAT idle timeouts; the relay answers pings without waking the room.
     heartbeatMs: 15_000,
+    onRtt(sampleMs) {
+      for (const listener of rttListeners) {
+        try {
+          listener(sampleMs);
+        } catch {
+          /* Diagnostics never interrupt transport. */
+        }
+      }
+    },
   });
   let closing: Promise<void> | undefined;
   const close = (reason = "local_close") => {
@@ -150,6 +160,7 @@ export async function openPhoneRoom(
         clearTimeout(deadline);
         offClosed();
         offClosed = () => {};
+        rttListeners.clear();
         closedSocket = Promise.resolve();
         socket = undefined;
       }
@@ -163,6 +174,10 @@ export async function openPhoneRoom(
       transport,
       signal: active,
       close,
+      onRtt(listener: (sampleMs: number) => void) {
+        rttListeners.add(listener);
+        return () => rttListeners.delete(listener);
+      },
       /** Fixed code for why the room ended; undefined while open. */
       reason: () => (active.aborted ? (ended ?? "relay_closed") : undefined),
     };

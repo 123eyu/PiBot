@@ -100,6 +100,17 @@
   color: var(--text2);
   font-size: 12px;
 }
+/* Flex-wrap meta row leaves clean room beside path and latency for future inline badges. */
+.deviceSummaryMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-width: 0;
+}
+.deviceSummaryLatency {
+  font-variant-numeric: tabular-nums;
+}
 .onlineDot,
 .offlineDot {
   display: inline-block;
@@ -207,6 +218,25 @@
 .deviceHeroText small {
   color: var(--text2);
   font-size: 12.5px;
+}
+/* Flex-wrap row keeps latency legible and leaves clean horizontal room for future inline badges. */
+.deviceConnectionMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.deviceLatency {
+  color: var(--text2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.deviceHeroStatus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 .deviceName {
   box-sizing: border-box;

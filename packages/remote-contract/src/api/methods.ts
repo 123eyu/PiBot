@@ -3,6 +3,7 @@ import { z } from "zod";
 import { RemoteBrowserMethods } from "./browser.ts";
 import { defaultRemoteDirect, RemoteDirectSchema, StunUrlSchema } from "./direct.ts";
 import {
+  DeviceLatencySchema,
   DeviceNameSchema,
   DeviceViewSchema,
   InteractiveClientSchema,
@@ -162,6 +163,10 @@ export const RemoteMethods = {
 export const RemoteEvents = {
   "devices.changed": z.strictObject({}),
   "remote.state": RemoteStateSchema,
+  "remote.latency": z.strictObject({
+    deviceId: IdSchema,
+    latency: DeviceLatencySchema.nullable(),
+  }),
   "remote.interactive": z.strictObject({ interactive: InteractiveClientSchema }),
   ...OfflineEvents,
 } as const;

@@ -107,6 +107,17 @@ export {
   rtcCandidateType,
 } from "./transport/rtc-diagnostics.ts";
 export { type PathStats, PathStatsSchema, rtcPathStats } from "./transport/rtc-stats.ts";
+export {
+  DEFAULT_RTT_WINDOW,
+  MAX_RTT_SAMPLE_MS,
+  monotonicNow,
+  type PathLatency,
+  pathLatencyDisplayChanged,
+  pathLatencyEqual,
+  type RttSnapshot,
+  RttTracker,
+  rttSnapshotEqual,
+} from "./transport/rtt.ts";
 export { admitRunnerPort, connectRunnerSocket } from "./transport/runner-direct.ts";
 export {
   connectRunnerPunch,

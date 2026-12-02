@@ -1,4 +1,4 @@
-import type { DirectDiagnosticSink, LinkPath, RtcPeerFactory } from "@pibot/link";
+import type { DirectDiagnosticSink, LinkPath, PathLatency, RtcPeerFactory } from "@pibot/link";
 import { RunnerDrainError, runnerRetryDelay, unbase64, waitRunnerRetry } from "@pibot/link";
 import { firstConnection, lanToken } from "@pibot/link/lan";
 import { z } from "zod";
@@ -69,6 +69,7 @@ function upgradeable(selected: LinkSession, entry: Waiting, fallback: LinkPath["
   let upgraded: LinkSession | undefined;
   let closed = false;
   const listeners = new Set<(path: LinkPath) => Promise<void>>();
+  const latencyListeners = new Set<(latency: PathLatency) => void>();
   /**
    * Each wrapped session also switches its own physical paths (WebRTC direct, fallback, relay
    * reconnect) and its PathSession waits for the business rebind before it acknowledges a switch.
@@ -81,8 +82,24 @@ function upgradeable(selected: LinkSession, entry: Waiting, fallback: LinkPath["
       if (closed || active.current !== session) return;
       for (const listener of [...listeners]) await listener(path);
     });
+  const emitLatency = (value: PathLatency) => {
+    for (const listener of [...latencyListeners]) {
+      try {
+        listener(value);
+      } catch {
+        /* Diagnostics never interrupt switching or cleanup. */
+      }
+    }
+  };
+  const followLatency = (session: LinkSession) =>
+    session.onLatency?.((value) => {
+      if (closed || active.current !== session) return;
+      emitLatency(value);
+    });
   let offSelected: (() => void) | undefined;
   let offUpgraded: (() => void) | undefined;
+  let offSelectedLatency: (() => void) | undefined;
+  let offUpgradedLatency: (() => void) | undefined;
   const proxy: LinkSession = {
     get port() {
       return active.current.port;
@@ -95,6 +112,17 @@ function upgradeable(selected: LinkSession, entry: Waiting, fallback: LinkPath["
       // Subscribed with the owner's first listener: it binds the current path before this.
       offSelected ??= follow(selected);
       return () => listeners.delete(listener);
+    },
+    latency: () => active.current.latency?.() ?? {},
+    onLatency(listener) {
+      latencyListeners.add(listener);
+      offSelectedLatency ??= followLatency(selected);
+      try {
+        listener(active.current.latency?.() ?? {});
+      } catch {
+        /* Diagnostics never interrupt switching or cleanup. */
+      }
+      return () => latencyListeners.delete(listener);
     },
     onPresence: (listener) => selected.onPresence(listener),
     onDirectFailure: (listener) => selected.onDirectFailure?.(listener) ?? (() => {}),
@@ -114,6 +142,9 @@ function upgradeable(selected: LinkSession, entry: Waiting, fallback: LinkPath["
       entry.active = undefined;
       offSelected?.();
       offUpgraded?.();
+      offSelectedLatency?.();
+      offUpgradedLatency?.();
+      latencyListeners.clear();
       const results = await Promise.allSettled([
         selected.close(reason),
         ...(upgraded && upgraded !== selected ? [upgraded.close(reason)] : []),
@@ -128,17 +159,26 @@ function upgradeable(selected: LinkSession, entry: Waiting, fallback: LinkPath["
     active.current = next;
     offUpgraded?.();
     offUpgraded = undefined;
+    offUpgradedLatency?.();
+    offUpgradedLatency = undefined;
+    emitLatency(next.latency?.() ?? {});
     for (const listener of listeners) await listener(pathOf(next, "direct"));
-    if (!closed && active.current === next) offUpgraded = follow(next);
+    if (!closed && active.current === next) {
+      offUpgraded = follow(next);
+      offUpgradedLatency = followLatency(next);
+    }
     next.signal?.addEventListener(
       "abort",
       () => {
         if (upgraded === next) {
           offUpgraded?.();
           offUpgraded = undefined;
+          offUpgradedLatency?.();
+          offUpgradedLatency = undefined;
         }
         if (active.current !== next || relaySignal?.aborted) return;
         active.current = selected;
+        emitLatency(selected.latency?.() ?? {});
         for (const listener of listeners) void listener(pathOf(selected, fallback));
       },
       { once: true },

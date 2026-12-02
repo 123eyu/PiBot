@@ -87,6 +87,9 @@ export class RemoteService {
       },
     };
   }
+  diagnosticLinks() {
+    return this.connections.diagnosticLinks();
+  }
   private clearRetry() {
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;

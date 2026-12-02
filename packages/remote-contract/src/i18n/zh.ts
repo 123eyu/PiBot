@@ -217,6 +217,8 @@ export const remoteZh = {
   "remote.path.direct": "直连",
   "remote.path.relay": "经中继",
   "remote.path.ipv6": "IPv6",
+  "remote.latency.relay": "中继延迟 约 {ms} 毫秒",
+  "remote.latency.direct": "直连延迟 约 {ms} 毫秒",
   "remote.path.directHint": "设备之间直接传输，只有这些设备能解读内容。",
   "remote.path.relayHint": "已通过中继连接。中继负责转发加密数据，只有你的设备能解读内容。",
   "remote.relayReason.short.lan_only": "仅局域网",

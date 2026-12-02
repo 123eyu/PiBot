@@ -51,8 +51,10 @@ export class RemoteDeviceOperations {
     const id = d.id;
     const phoneData = this.connections.phoneData(id);
     const relayReason = !d.revokedAt ? this.connections.relayReason(id) : undefined;
+    const latency = !d.revokedAt ? this.connections.latency(id) : undefined;
     return {
       ...(phoneData ? { phoneData } : {}),
+      ...(latency ? { latency } : {}),
       id: d.id,
       name: d.name,
       kind: d.kind,

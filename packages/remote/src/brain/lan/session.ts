@@ -102,6 +102,8 @@ export async function acceptLanSession(
       currentPath: () => session.current(),
       onPath: (fn) => session.onChange(fn),
       onDirectFailure: (fn) => session.onDirectFailure(fn),
+      latency: () => session.latency(),
+      onLatency: (fn) => session.onLatency(fn),
       onPresence(fn) {
         fn(!session.closed.aborted);
         const stop = () => fn(false);

@@ -5,6 +5,7 @@ import {
   type RunnerLinkStage,
 } from "./connect-progress.ts";
 import type { BinaryTransport } from "./port.ts";
+import { monotonicNow } from "./rtt.ts";
 export interface SocketLike {
   readyState: number;
   /** Optional: how far the socket got (DNS → TCP → TLS → upgrade) before it failed. */
@@ -52,6 +53,8 @@ export interface SocketOptions {
    * room pings more often than the 25 s default; a socket silent for two intervals and 10 s is dead.
    */
   heartbeatMs?: number;
+  /** Strictly local RTT sample in ms measured from each `pibot:ping` / `pibot:pong` heartbeat. */
+  onRtt?: (sampleMs: number) => void;
 }
 /** Fixed diagnostic code for a WebSocket close event: `close_<code>` for a valid close code. */
 export function socketCloseReason(event: SocketEvent) {
@@ -127,6 +130,13 @@ export function connectRelay(options: SocketOptions) {
     let opened = false;
     let stepTimer: ReturnType<typeof setInterval> | undefined;
     const listeners = new Set<(frame: Uint8Array) => void>();
+    const pendingPings: number[] = [];
+    // WebSocket frames over TCP are strictly ordered; keep a bounded FIFO of ping send times.
+    const sendPing = (target: SocketLike) => {
+      target.send("pibot:ping");
+      if (pendingPings.length >= 4) pendingPings.shift();
+      pendingPings.push(monotonicNow());
+    };
     const probeWaiters = new Set<(alive: boolean) => void>();
     let activeProbe: Promise<boolean> | undefined;
     const settleProbes = (alive: boolean) => {
@@ -136,6 +146,7 @@ export function connectRelay(options: SocketOptions) {
       if (closed) return;
       closed = true;
       settleProbes(false);
+      pendingPings.length = 0;
       clearTimeout(deadline);
       clearInterval(stepTimer);
       clearInterval(heartbeat);
@@ -199,7 +210,17 @@ export function connectRelay(options: SocketOptions) {
       settleProbes(true);
       try {
         if (typeof event.data === "string") {
-          if (event.data === "pibot:pong") return;
+          if (event.data === "pibot:pong") {
+            const sentAt = pendingPings.shift();
+            if (sentAt !== undefined) {
+              try {
+                options.onRtt?.(monotonicNow() - sentAt);
+              } catch {
+                /* Diagnostics never interrupt transport. */
+              }
+            }
+            return;
+          }
           if (event.data !== "pibot:online" && event.data !== "pibot:offline")
             throw new LinkError("invalid_control_frame");
           options.onPresence?.(event.data === "pibot:online");
@@ -236,7 +257,7 @@ export function connectRelay(options: SocketOptions) {
         }
         if (current?.readyState === 1) {
           try {
-            current.send("pibot:ping");
+            sendPing(current);
           } catch {
             close("send_failed");
           }
@@ -322,7 +343,7 @@ export function connectRelay(options: SocketOptions) {
           }
         }, timeoutMs);
         try {
-          current?.send("pibot:ping");
+          if (current) sendPing(current);
         } catch {
           finish(false);
           if (!closed && id === generation) close("send_failed");

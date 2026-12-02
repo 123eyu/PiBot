@@ -100,11 +100,23 @@ export function useRemoteSettings() {
       void load();
     });
     const offState = peer?.on("remote.state", (state) => setStatus(state));
+    const offLatency = peer?.on("remote.latency", ({ deviceId, latency }) => {
+      setDevices((old) =>
+        old.map((device) =>
+          device.id === deviceId
+            ? latency
+              ? { ...device, latency }
+              : { ...device, latency: undefined }
+            : device,
+        ),
+      );
+    });
     return () => {
       lifetime.current.abort();
       reading.current?.abort();
       offDevices?.();
       offState?.();
+      offLatency?.();
       const id = activePair.current;
       activePair.current = undefined;
       if (id && peer)

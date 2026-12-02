@@ -942,7 +942,7 @@ export async function startBrain(opts: {
       settingsRpc.register(method, registerBusinessRpc(startup, method, action));
     }
     registerLocalRpc(handle, capabilities);
-    registerDiagnosticsRpc(handle, capabilities);
+    registerDiagnosticsRpc(handle, capabilities, () => startup.ports);
     registerCapabilityRpc(handle, capabilities);
     registerBotHooksRpc(handle, capabilities);
     registerPreviewRpc(handle, {

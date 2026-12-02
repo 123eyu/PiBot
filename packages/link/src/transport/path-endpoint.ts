@@ -17,6 +17,8 @@ export interface LinkWire {
   pathIpv6?: true;
   /** A direct wire's selected ICE pair now (rtc-stats.ts); undefined when it cannot tell. */
   stats?(): Promise<PathStats | undefined>;
+  /** Local-only RTT samples observed on the underlying transport (e.g. relay WS ping/pong). */
+  onRtt?(listener: (sampleMs: number) => void): () => void;
 }
 /**
  * How long requests and notifications that reach an endpoint which is about to become the
@@ -56,6 +58,8 @@ export class PathEndpoint {
   get pathIpv6() {
     return this.wire.pathIpv6;
   }
+  /** In-flight keepalive RTT probes: seq -> monotonic send timestamp (ms). */
+  readonly pendingProbes = new Map<number, number>();
   get pathKind() {
     return this.wire.pathKind;
   }
@@ -220,6 +224,7 @@ export class PathEndpoint {
     this.held.length = 0;
     this.listeners.clear();
     this.queued.length = 0;
+    this.pendingProbes.clear();
     await this.wire.close();
   }
 }

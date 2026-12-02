@@ -1,4 +1,4 @@
-import type { DirectFailure, PathByeReason } from "@pibot/link";
+import type { DirectFailure, PathByeReason, PathLatency } from "@pibot/link";
 import type { MethodParams, MethodResults } from "@pibot/protocol";
 import type { Port } from "@pibot/protocol-base";
 import type { DesktopCallHandler } from "./desktop-calls.ts";
@@ -55,6 +55,9 @@ export interface LinkConnection {
   closed?: AbortSignal;
   onPath?(listener: (connection: LinkConnection) => Promise<void>): () => void;
   onDirectFailure?(listener: (reason: DirectFailure | undefined) => void): () => void;
+  /** Strictly local RTT snapshot for active / relay / direct paths. */
+  latency?(): PathLatency;
+  onLatency?(listener: (latency: PathLatency) => void): () => void;
   networkChanged?(): Promise<void>;
   /**
    * Back in the foreground on the same network: try the LAN upgrade again now, without touching

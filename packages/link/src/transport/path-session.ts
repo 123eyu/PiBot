@@ -35,6 +35,13 @@ import {
   emitDirectDiagnostic,
 } from "./rtc-diagnostics.ts";
 import type { PathStats } from "./rtc-stats.ts";
+import {
+  MAX_RTT_SAMPLE_MS,
+  monotonicNow,
+  type PathLatency,
+  pathLatencyEqual,
+  RttTracker,
+} from "./rtt.ts";
 import type { DirectRole } from "./upgrade.ts";
 
 export {
@@ -125,6 +132,14 @@ export class PathSession {
   private closing?: Promise<void>;
   private directFailure?: DirectFailure;
   private failureListeners = new Set<(reason: DirectFailure | undefined) => void>();
+  private latencyListeners = new Set<(latency: PathLatency) => void>();
+  private relayRtt = new RttTracker();
+  private relayHopRtt = new RttTracker();
+  private directRtt = new RttTracker();
+  private lastLatency?: PathLatency;
+  private relayRttOff?: () => void;
+  private probeSeq = 0;
+  private ticks = 1;
   private keepalive?: ReturnType<typeof setInterval>;
   private endCode?: string;
   /** Direct paths failed to carry the business Peer repeatedly; this session no longer upgrades. */
@@ -178,6 +193,7 @@ export class PathSession {
       fail: () => this.end("signaling_failed"),
     });
     this.relay = this.endpoint(options.relay, true);
+    this.attachRelayRtt(options.relay);
     this.selected = this.relay;
     this.selected.selected = true;
     options.signal.addEventListener("abort", this.stop, { once: true });
@@ -189,6 +205,9 @@ export class PathSession {
         clearTimeout(this.rotateTimer);
         clearTimeout(this.expireTimer);
         clearInterval(this.keepalive);
+        this.relayRttOff?.();
+        this.relayRttOff = undefined;
+        this.latencyListeners.clear();
         this.attempt?.abort();
         this.rotateAttempt?.abort();
         this.relayAttempt.abort();
@@ -224,7 +243,7 @@ export class PathSession {
   }
   private sendKeepalive(
     endpoint: PathEndpoint,
-    params?: { probe?: true; retryDirect?: true; bye?: PathByeReason },
+    params?: { probe?: true; retryDirect?: true; bye?: PathByeReason; seq?: number; ack?: number },
   ) {
     try {
       endpoint.wire.port.post({
@@ -234,6 +253,75 @@ export class PathSession {
       });
     } catch {
       /* A wire that cannot send is retired by its own close handling or the next tick. */
+    }
+  }
+  private sendKeepaliveProbe(endpoint: PathEndpoint) {
+    const now = monotonicNow();
+    for (const [seq, sentAt] of endpoint.pendingProbes) {
+      if (now - sentAt > MAX_RTT_SAMPLE_MS) endpoint.pendingProbes.delete(seq);
+    }
+    while (endpoint.pendingProbes.size >= 4) {
+      const oldest = endpoint.pendingProbes.keys().next().value;
+      if (oldest !== undefined) endpoint.pendingProbes.delete(oldest);
+    }
+    const seq = ++this.probeSeq;
+    endpoint.pendingProbes.set(seq, now);
+    try {
+      endpoint.wire.port.post({
+        jsonrpc: "2.0",
+        method: "link.keepalive",
+        params: { probe: true, seq },
+      });
+    } catch {
+      endpoint.pendingProbes.delete(seq);
+      /* A wire that cannot send is retired by its own close handling or the next tick. */
+    }
+  }
+  private attachRelayRtt(wire: LinkWire) {
+    this.relayRttOff?.();
+    this.relayRttOff = wire.onRtt?.((sampleMs) => {
+      if (this.closed.aborted || this.relay.wire !== wire || this.relay.lost) return;
+      this.relayHopRtt.record(sampleMs);
+      this.emitLatency();
+    });
+  }
+  private recordRtt(endpoint: PathEndpoint, sampleMs: number) {
+    if (this.closed.aborted || endpoint.lost || endpoint.wire.closed.aborted) return;
+    if (endpoint === this.relay) this.relayRtt.record(sampleMs);
+    else if (endpoint === this.direct) this.directRtt.record(sampleMs);
+    else return;
+    this.emitLatency();
+  }
+  /** Strictly local RTT summary for active, relay, direct, and relay-server paths. */
+  latency(): PathLatency {
+    const relayServer = this.relayHopRtt.snapshot();
+    const relay = this.relayRtt.snapshot() ?? relayServer;
+    const direct = this.directRtt.snapshot();
+    const active = this.selected === this.relay ? relay : direct;
+    return {
+      ...(active ? { active } : {}),
+      ...(relay ? { relay } : {}),
+      ...(direct ? { direct } : {}),
+      ...(relayServer ? { relayServer } : {}),
+    };
+  }
+  onLatency(listener: (latency: PathLatency) => void) {
+    this.latencyListeners.add(listener);
+    this.notifyLatency(listener, this.latency());
+    return () => this.latencyListeners.delete(listener);
+  }
+  private emitLatency() {
+    if (this.closed.aborted) return;
+    const next = this.latency();
+    if (pathLatencyEqual(this.lastLatency, next)) return;
+    this.lastLatency = next;
+    for (const listener of this.latencyListeners) this.notifyLatency(listener, next);
+  }
+  private notifyLatency(listener: (latency: PathLatency) => void, value: PathLatency) {
+    try {
+      listener(value);
+    } catch {
+      /* A diagnostics observer must not interrupt switching or resource cleanup. */
     }
   }
   /**
@@ -249,7 +337,7 @@ export class PathSession {
       if (!this.externalClock) this.tick();
     }, KEEPALIVE_MS);
     this.event({ event: "keepalive_on" });
-    for (const endpoint of this.live()) this.sendKeepalive(endpoint);
+    for (const endpoint of this.live()) this.sendKeepaliveProbe(endpoint);
   }
   private externalClock = false;
   setExternalClock(active: boolean) {
@@ -261,8 +349,12 @@ export class PathSession {
   }
   private tick() {
     const now = Date.now();
+    // Every keepalive as a probe would double the messages the relay forwards and the phone
+    // wakes for; one sample in three keeps the latency figure steady (about one per 30 s).
+    const probe = this.ticks++ % 3 === 0;
     for (const endpoint of this.live()) {
       if (now - endpoint.heard > KEEPALIVE_DEAD_MS) this.lose(endpoint, "heartbeat_timeout");
+      else if (probe) this.sendKeepaliveProbe(endpoint);
       else this.sendKeepalive(endpoint);
     }
     this.checkRotationTimers();
@@ -319,9 +411,20 @@ export class PathSession {
       this.scheduleRotation();
     }
     this.enableKeepalive();
-    if (parsed.data.params?.probe) this.sendKeepalive(endpoint);
-    if (parsed.data.params?.retryDirect) this.retryDirectNow();
-    const bye = parsed.data.params?.bye;
+    const params = parsed.data.params;
+    if (params?.probe) {
+      this.sendKeepalive(endpoint, params.seq !== undefined ? { ack: params.seq } : undefined);
+    } else if (params?.ack !== undefined) {
+      // Older peers answer a probe with a bare keepalive that cannot be told apart from their own
+      // periodic one, so only an echoed `ack` counts as a sample.
+      const sentAt = endpoint.pendingProbes.get(params.ack);
+      if (sentAt !== undefined) {
+        endpoint.pendingProbes.delete(params.ack);
+        this.recordRtt(endpoint, monotonicNow() - sentAt);
+      }
+    }
+    if (params?.retryDirect) this.retryDirectNow();
+    const bye = params?.bye;
     if (bye !== undefined)
       this.end(`peer_${(PATH_BYE_REASONS as readonly string[]).includes(bye) ? bye : "closed"}`);
   }
@@ -443,7 +546,8 @@ export class PathSession {
       // One echo right at the switch, so `direct_traffic` can tell a path that stopped carrying
       // anything from a peer that did not answer the business Peer (both sides negotiated it).
       if (endpoint !== this.relay && this.keepalive !== undefined)
-        this.sendKeepalive(endpoint, { probe: true });
+        this.sendKeepaliveProbe(endpoint);
+      this.emitLatency();
       for (const listener of this.listeners) await listener(this.current());
     });
     this.changes = next.catch(async () => {
@@ -561,6 +665,8 @@ export class PathSession {
       const direct = this.endpoint(wire, false);
       this.direct = direct;
       this.directAttempt = attempt;
+      this.directRtt.reset();
+      this.emitLatency();
       wire.closed.addEventListener(
         "abort",
         () => {
@@ -767,6 +873,8 @@ export class PathSession {
     if (direct && !this.closed.aborted) this.traffic(direct, notify ? "fallback" : "peer_fallback");
     this.direct = undefined;
     this.directAttempt = undefined;
+    this.directRtt.reset();
+    this.emitLatency();
     if (direct) this.retired.add(direct);
     this.preparing = false;
     this.relay.frozen = false;
@@ -1176,6 +1284,11 @@ export class PathSession {
         break;
       }
       this.event({ event: "path_lost", path: "relay", reason: this.relayReason(relay) });
+      this.relayRttOff?.();
+      this.relayRttOff = undefined;
+      this.relayRtt.reset();
+      this.relayHopRtt.reset();
+      this.emitLatency();
       await this.retire(relay);
       let delay = 1000;
       while (!this.closed.aborted && this.relay === relay) {
@@ -1189,6 +1302,8 @@ export class PathSession {
             break;
           }
           this.relay = this.endpoint(wire, true);
+          this.attachRelayRtt(wire);
+          this.emitLatency();
           this.signals.reset();
           this.rotateRetries = 0;
           this.scheduleRotation();

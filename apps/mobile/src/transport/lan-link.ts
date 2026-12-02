@@ -184,6 +184,8 @@ async function connectAddress(
         return () => session.closed.removeEventListener("abort", abort);
       },
       onPath: (fn) => session.onChange(() => fn(snapshot())),
+      latency: () => session.latency(),
+      onLatency: (fn) => session.onLatency(fn),
       networkChanged: () => session.networkChanged(),
       pulse: () => session.pulse(),
       setExternalClock: (active: boolean) => session.setExternalClock(active),

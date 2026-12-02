@@ -74,6 +74,16 @@ export const RunnerConnectionSchema = z.union([
   z.strictObject({ state: RunnerConnectionStateSchema, path: RunnerConnectionPathSchema }),
 ]);
 const SecurityCodeSchema = z.string().regex(/^\d{6}$/);
+export const RttSampleSchema = z.strictObject({
+  ms: z.number().int().min(0).max(600_000),
+  samples: z.number().int().min(1).max(64),
+});
+export const DeviceLatencySchema = z.strictObject({
+  active: RttSampleSchema.optional(),
+  relay: RttSampleSchema.optional(),
+  direct: RttSampleSchema.optional(),
+  relayServer: RttSampleSchema.optional(),
+});
 export const DeviceViewSchema = z.strictObject({
   id: IdSchema,
   name: DeviceNameSchema,
@@ -95,6 +105,8 @@ export const DeviceViewSchema = z.strictObject({
   path: z.enum(["direct", "relay", "lan", "punched"]).default("relay"),
   /** The direct path runs over IPv6 (no NAT traversal needed); absent on IPv4 or relay. */
   pathIpv6: z.literal(true).optional(),
+  /** Strictly local RTT measurements for active / relay / direct paths; absent offline or before samples. */
+  latency: DeviceLatencySchema.optional(),
   revocationPending: z.boolean().optional(),
   /** The data switches the phone reported in its current session; absent when offline. */
   phoneData: PhoneDataStateSchema.optional(),
@@ -131,6 +143,8 @@ export const RemoteSessionUpdateSchema = z.strictObject({
 export const InteractiveClientSchema = z.enum(["available", "quit"]);
 export type RemoteSettings = z.infer<typeof RemoteSettingsSchema>;
 export type RemoteState = z.infer<typeof RemoteStateSchema>;
+export type RttSample = z.infer<typeof RttSampleSchema>;
+export type DeviceLatency = z.infer<typeof DeviceLatencySchema>;
 export type DeviceView = z.infer<typeof DeviceViewSchema>;
 export type PairStatus = z.infer<typeof PairStatusSchema>;
 export type RemoteSessionUpdate = z.infer<typeof RemoteSessionUpdateSchema>;

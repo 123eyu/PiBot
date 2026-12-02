@@ -52,6 +52,8 @@ export const KeepaliveSchema = z.object({
       bye: z.string().max(32).optional(),
       /** Advertises make-before-break UTC room rotation; older peers strip unknown fields. */
       rotate: z.literal(1).optional(),
+      seq: z.number().int().positive().safe().optional(),
+      ack: z.number().int().positive().safe().optional(),
     })
     .optional(),
 });

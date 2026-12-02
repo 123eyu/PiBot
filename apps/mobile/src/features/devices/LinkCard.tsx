@@ -1,3 +1,4 @@
+import type { PathLatency } from "@pibot/link";
 import type { RelayReason } from "@pibot/protocol";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, Text, View } from "react-native";
@@ -125,6 +126,7 @@ export function LinkCard({
   path,
   pathKind,
   relayReason,
+  latency,
   error,
   lastSeen,
   reconnect,
@@ -136,6 +138,7 @@ export function LinkCard({
   path?: "direct" | "relay" | "lan";
   pathKind?: "lan" | "punched";
   relayReason?: RelayReason;
+  latency?: PathLatency;
   error?: string;
   lastSeen?: number;
   reconnect(): void;
@@ -173,6 +176,19 @@ export function LinkCard({
     error && !online ? (connectionErrors.includes(error) ? error : "connection_failed") : undefined;
   const code = `${computer.safetyCode.slice(0, 3)} ${computer.safetyCode.slice(3)}`;
   const line = [type.caption, { color: colors.text2 }];
+  const directMs = latency?.direct?.ms ?? (!viaRelay ? latency?.active?.ms : undefined);
+  const relayMs = latency?.relay?.ms ?? (viaRelay ? latency?.active?.ms : undefined);
+  const activeLatencyText = !online
+    ? undefined
+    : viaRelay
+      ? relayMs !== undefined
+        ? t("latencyRelay", { ms: relayMs })
+        : undefined
+      : directMs !== undefined
+        ? t("latencyDirect", { ms: directMs })
+        : undefined;
+  const comparisonRelayText =
+    online && !viaRelay && relayMs !== undefined ? t("latencyRelay", { ms: relayMs }) : undefined;
   return (
     <View
       style={{
@@ -231,6 +247,16 @@ export function LinkCard({
           {computer.name}
         </Text>
       </View>
+      {online && (activeLatencyText || comparisonRelayText) && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+          {activeLatencyText && (
+            <Text style={[...line, { fontVariant: ["tabular-nums"] }]}>{activeLatencyText}</Text>
+          )}
+          {comparisonRelayText && (
+            <Text style={[...line, { fontVariant: ["tabular-nums"] }]}>{comparisonRelayText}</Text>
+          )}
+        </View>
+      )}
       {online && !viaRelay && <Text style={line}>{t("pathDirectHint")}</Text>}
       {viaRelay && relayReason && (
         <Text

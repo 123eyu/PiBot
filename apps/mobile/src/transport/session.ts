@@ -1,4 +1,9 @@
-import type { DirectFailure, PathByeReason } from "@pibot/link";
+import {
+  type DirectFailure,
+  type PathByeReason,
+  type PathLatency,
+  pathLatencyDisplayChanged,
+} from "@pibot/link";
 import {
   createPeer,
   Events,
@@ -24,6 +29,8 @@ export interface SessionState {
   path?: "direct" | "relay" | "lan";
   /** Where a WebRTC direct path runs (LinkConnection.pathKind); absent otherwise. */
   pathKind?: "lan" | "punched";
+  /** Strictly local RTT summary for active / relay / direct paths; absent offline. */
+  latency?: PathLatency;
   peer: MobilePeer | null;
   error?: string;
   directFailure?: DirectFailure;
@@ -183,6 +190,7 @@ export class MobileSession {
     this.state = {
       ...state,
       pathKind: state.pathKind,
+      latency: state.latency,
       directFailure: state.directFailure,
       relayReason: state.relayReason,
       reconnecting: state.reconnecting,
@@ -681,10 +689,15 @@ export class MobileSession {
           this.lastSeen = Date.now();
           this.away = true;
           this.savePresence();
-          this.publish({ ...this.state, status: "offline", peer: bound });
+          this.publish({ ...this.state, status: "offline", latency: undefined, peer: bound });
         } else if (!active.aborted) {
           this.reachable();
-          this.publish({ ...this.state, status: "online", peer: bound });
+          this.publish({
+            ...this.state,
+            status: "online",
+            latency: owner.latency?.(),
+            peer: bound,
+          });
         }
       });
       release = this.connected?.(computer, next, active);
@@ -703,6 +716,7 @@ export class MobileSession {
         status: self.interactive === "quit" ? "offline" : "online",
         path: next.path ?? "relay",
         ...(next.pathKind ? { pathKind: next.pathKind } : {}),
+        ...(self.interactive !== "quit" && owner.latency ? { latency: owner.latency() } : {}),
         peer: bound,
         directFailure: nextDirectFailure,
         relayReason: nextRelayReason,
@@ -711,8 +725,10 @@ export class MobileSession {
     };
     let offPath: (() => void) | undefined;
     let offFailure: (() => void) | undefined;
+    let offLatency: (() => void) | undefined;
     let offInteractive: (() => void) | undefined;
     let openedAt: number | undefined;
+    let lastLatency: PathLatency | undefined;
     try {
       await bind(owner);
       openedAt = Date.now();
@@ -735,12 +751,20 @@ export class MobileSession {
           });
         }
       });
+      offLatency = owner.onLatency?.((latency) => {
+        if (active.aborted) return;
+        const prev = lastLatency;
+        lastLatency = latency;
+        if (this.state.status === "online" && pathLatencyDisplayChanged(prev, latency))
+          this.publish({ ...this.state, latency });
+      });
       offPath = owner.onPath?.(bind);
       // Rejects when the session ends, for whatever reason; that is the normal way out.
       await pause(active, 2_147_000_000).catch(() => undefined);
       return true;
     } finally {
       offFailure?.();
+      offLatency?.();
       offPath?.();
       offInteractive?.();
       const path = connection.path ?? "relay";
@@ -787,6 +811,18 @@ export class MobileSession {
           ...(transport && transport !== reason ? { transport } : {}),
           path,
           onlineMs: Date.now() - openedAt,
+          ...(lastLatency?.relay
+            ? { relayRttMs: lastLatency.relay.ms, relayRttSamples: lastLatency.relay.samples }
+            : {}),
+          ...(lastLatency?.direct
+            ? { directRttMs: lastLatency.direct.ms, directRttSamples: lastLatency.direct.samples }
+            : {}),
+          ...(lastLatency?.relayServer
+            ? {
+                relayServerRttMs: lastLatency.relayServer.ms,
+                relayServerRttSamples: lastLatency.relayServer.samples,
+              }
+            : {}),
         });
       }
       // This owner holds transports, not executing mutations. A retry resumes the stream (or gets

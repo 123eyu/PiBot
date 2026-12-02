@@ -6,6 +6,7 @@ import { dhPublic } from "../keys/endpoint.ts";
 import { PathSignaling } from "./path-signaling.ts";
 import { encryptedPort } from "./port.ts";
 import type { DirectDiagnosticSink } from "./rtc-diagnostics.ts";
+import { type PathLatency, pathLatencyEqual, RttTracker } from "./rtt.ts";
 import { admitRunnerPort } from "./runner-direct.ts";
 import {
   establishDirectNoise,
@@ -115,15 +116,70 @@ export async function connectRunnerPunch(options: {
       signal,
     });
     const port = encryptedPort(channel, transport, { signal });
-    return admitRunnerPort(
+    const rtt = new RttTracker();
+    const latencyListeners = new Set<(latency: PathLatency) => void>();
+    let lastLatency: PathLatency | undefined;
+    const currentLatency = (): PathLatency => {
+      const snap = rtt.snapshot();
+      return snap ? { active: snap, direct: snap } : {};
+    };
+    const emitLatency = () => {
+      if (transport.closed.aborted) return;
+      const next = currentLatency();
+      if (pathLatencyEqual(lastLatency, next)) return;
+      lastLatency = next;
+      for (const listener of latencyListeners) {
+        try {
+          listener(next);
+        } catch {
+          /* Diagnostics never interrupt transport. */
+        }
+      }
+    };
+    // Read WebRTC's own ICE consent-check RTT locally without sending extra network packets.
+    const sampleStats = () => {
+      if (!data.pathStats || transport.closed.aborted) return;
+      void data
+        .pathStats()
+        .then((stats) => {
+          if (transport.closed.aborted || stats?.rttMs === undefined) return;
+          rtt.record(stats.rttMs);
+          emitLatency();
+        })
+        .catch(() => {
+          /* Stats are best-effort local diagnostics. */
+        });
+    };
+    const statsTimer = data.pathStats ? setInterval(sampleStats, 15_000) : undefined;
+    if (statsTimer) sampleStats();
+    const stopStats = () => {
+      clearInterval(statsTimer);
+      latencyListeners.clear();
+    };
+    transport.closed.addEventListener("abort", stopStats, { once: true });
+    const admitted = admitRunnerPort(
       port,
       transport.closed,
       async () => {
+        stopStats();
         port.dispose?.();
         stop.abort();
       },
       options.role,
     );
+    return {
+      ...admitted,
+      latency: currentLatency,
+      onLatency(listener: (latency: PathLatency) => void) {
+        latencyListeners.add(listener);
+        try {
+          listener(currentLatency());
+        } catch {
+          /* Diagnostics never interrupt transport. */
+        }
+        return () => latencyListeners.delete(listener);
+      },
+    };
   } catch (error) {
     stop.abort();
     throw error;

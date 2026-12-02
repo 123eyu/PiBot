@@ -157,53 +157,70 @@ export function RemoteSettingsPage() {
     );
   };
   type Device = (typeof remote.devices)[number];
-  const deviceRow = (device: Device) => (
-    <button
-      className={styles.deviceSummary}
-      key={device.id}
-      type="button"
-      onClick={() => {
-        setTab("capabilities");
-        setSelectedId(device.id);
-      }}
-    >
-      <IconTile
-        icon={device.kind === "phone" ? "phone" : "laptop"}
-        tone={device.kind === "phone" ? "teal" : "blue"}
-        size="lg"
-      />
-      <span className={styles.deviceSummaryText}>
-        <strong>{device.name}</strong>
-        <span>
-          <i className={device.online ? styles.onlineDot : styles.offlineDot} />
-          {device.online
-            ? [
-                t("remote.online"),
-                pathLabel(device),
-                devicePath(device) === "relay" && device.relayReason
-                  ? t(`remote.relayReason.short.${device.relayReason}`)
-                  : undefined,
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            : t("remote.offline")}
+  const latencyLabel = (device: Device) => {
+    if (!device.online || !device.latency) return undefined;
+    const connection = device.kind === "runner" ? device.runnerConnection : undefined;
+    const path = typeof connection === "object" ? connection.path : device.path;
+    const isDirect = path !== "relay";
+    const ms = isDirect
+      ? (device.latency.direct?.ms ?? device.latency.active?.ms)
+      : (device.latency.relay?.ms ?? device.latency.active?.ms);
+    if (ms === undefined) return undefined;
+    return t(isDirect ? "remote.latency.direct" : "remote.latency.relay", { ms });
+  };
+  const deviceRow = (device: Device) => {
+    const latencyText = latencyLabel(device);
+    return (
+      <button
+        className={styles.deviceSummary}
+        key={device.id}
+        type="button"
+        onClick={() => {
+          setTab("capabilities");
+          setSelectedId(device.id);
+        }}
+      >
+        <IconTile
+          icon={device.kind === "phone" ? "phone" : "laptop"}
+          tone={device.kind === "phone" ? "teal" : "blue"}
+          size="lg"
+        />
+        <span className={styles.deviceSummaryText}>
+          <strong>{device.name}</strong>
+          <span className={styles.deviceSummaryMeta}>
+            <span>
+              <i className={device.online ? styles.onlineDot : styles.offlineDot} />
+              {device.online
+                ? [
+                    t("remote.online"),
+                    pathLabel(device),
+                    devicePath(device) === "relay" && device.relayReason
+                      ? t(`remote.relayReason.short.${device.relayReason}`)
+                      : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+                : t("remote.offline")}
+            </span>
+            {latencyText && <span className={styles.deviceSummaryLatency}>{latencyText}</span>}
+          </span>
         </span>
-      </span>
-      {device.kind === "runner" && device.isolation && !device.isolation.available && (
-        <Chip tone="warn">
-          {t(
-            device.isolation.reason === "windows_unisolated" ||
-              device.isolation.reason === "acp_editor_terminal_unisolated"
-              ? "isolation.warning"
-              : "remote.runner.commandsBlocked",
-          )}
-        </Chip>
-      )}
-      <span className={styles.deviceChevron} aria-hidden="true">
-        ›
-      </span>
-    </button>
-  );
+        {device.kind === "runner" && device.isolation && !device.isolation.available && (
+          <Chip tone="warn">
+            {t(
+              device.isolation.reason === "windows_unisolated" ||
+                device.isolation.reason === "acp_editor_terminal_unisolated"
+                ? "isolation.warning"
+                : "remote.runner.commandsBlocked",
+            )}
+          </Chip>
+        )}
+        <span className={styles.deviceChevron} aria-hidden="true">
+          ›
+        </span>
+      </button>
+    );
+  };
   const phones = remote.devices.filter((device) => device.kind === "phone");
   const runners = remote.devices.filter((device) => device.kind === "runner");
   const errorLine = (retry: () => void, label = t("remote.retry")) =>

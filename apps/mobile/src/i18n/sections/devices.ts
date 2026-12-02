@@ -18,6 +18,8 @@ export const devicesZh = {
   pathRelay: "经中继",
   pathLan: "直连 · 局域网",
   pathTunnel: "直连 · 跨网络",
+  latencyRelay: "中继延迟 约 {ms} 毫秒",
+  latencyDirect: "直连延迟 约 {ms} 毫秒",
   pathDirectHint: "设备之间直接传输，只有这些设备能解读内容。",
   pathRelayHint: "已通过中继连接。中继负责转发加密数据，只有你的设备能解读内容。",
   relayReasonShortLanOnly: "仅局域网",
@@ -169,6 +171,8 @@ export const devicesEn: Record<keyof typeof devicesZh, string> = {
   pathRelay: "Via relay",
   pathLan: "Direct · LAN",
   pathTunnel: "Direct · across networks",
+  latencyRelay: "Relay latency ~{ms} ms",
+  latencyDirect: "Direct latency ~{ms} ms",
   pathDirectHint: "Sent directly between devices with end-to-end encryption.",
   pathRelayHint:
     "Connected through a relay that forwards encrypted data. Only your devices can read the contents.",

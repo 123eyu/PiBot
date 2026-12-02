@@ -282,6 +282,7 @@ export const EventEnvelopeSchema = z.discriminatedUnion("method", [
   eventSchema("devices.changed"),
   eventSchema("endpoints.changed"),
   eventSchema("remote.state"),
+  eventSchema("remote.latency"),
   eventSchema("remote.offline.changed"),
   eventSchema("remote.interactive"),
   eventSchema("groups.execution.changed"),
