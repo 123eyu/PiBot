@@ -1,5 +1,5 @@
 import { type Message, memoryNoted } from "@pibot/protocol";
-import { type Peer, useT } from "@pibot/renderer-kit";
+import { type Peer, useNavigation, useT } from "@pibot/renderer-kit";
 import { Button, IconTile } from "@pibot/ui";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import styles from "../workspace.module.css";
@@ -120,6 +120,40 @@ export function MemoryNoticesStatus({ notices }: { notices: MemoryNoticesModel }
         onClick={() => void controller.refresh()}
       >
         {t("common.retry")}
+      </Button>
+    </p>
+  );
+}
+
+/**
+ * Automatic extraction files a note under the topic it came from, so pending notes from an earlier
+ * topic have no reply here; one line above the composer says they wait and leads to the inbox.
+ */
+export function MemoryPendingElsewhere({
+  notices,
+  messages,
+  botName,
+  className,
+}: {
+  notices: MemoryNoticesModel;
+  messages: readonly Pick<Message, "id">[];
+  botName: string;
+  className?: string;
+}) {
+  const t = useT();
+  const { openWorkspace } = useNavigation();
+  const shown = useMemo(() => new Set(messages.map((message) => message.id)), [messages]);
+  const count =
+    notices.state.profile?.proposals?.filter(
+      (proposal) =>
+        proposal.status === "pending" && !(proposal.messageId && shown.has(proposal.messageId)),
+    ).length ?? 0;
+  if (!count) return null;
+  return (
+    <p className={className} data-tone="info">
+      {t("workspace.memoryPendingElsewhere", { name: botName, count })}{" "}
+      <Button variant="ghost" onClick={() => openWorkspace({ name: "inbox" })}>
+        {t("workspace.memoryPendingOpen")}
       </Button>
     </p>
   );

@@ -2,7 +2,10 @@ import { attachmentContinuationOf } from "@pibot/protocol";
 import { FolderPicker, KeychainErrorCard } from "@pibot/renderer-kit";
 import { Button, Card, IconButton } from "@pibot/ui";
 import { ExecutionPanel } from "../../execution/ExecutionPanel.tsx";
-import { MemoryNoticesStatus } from "../../workspace/memory/MemoryNotices.tsx";
+import {
+  MemoryNoticesStatus,
+  MemoryPendingElsewhere,
+} from "../../workspace/memory/MemoryNotices.tsx";
 import styles from "../chat.module.css";
 import {
   AttachmentButton,
@@ -214,6 +217,14 @@ export function renderChatComposer(screen: ChatScreenModel) {
         </p>
       )}
       <MemoryNoticesStatus notices={memoryNotices} />
+      {state.bot && (
+        <MemoryPendingElsewhere
+          notices={memoryNotices}
+          messages={state.messages}
+          botName={state.bot.name}
+          className={styles.band}
+        />
+      )}
       {state.bot?.category === "image" && (
         <p className={styles.band} data-tone="info">
           {t("media.autoMode")} · {t("media.defaults")}

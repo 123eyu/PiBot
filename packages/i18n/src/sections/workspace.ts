@@ -87,6 +87,8 @@ export const workspaceZh = {
   "workspace.memoryScope.project": "项目记忆 · 这个文件夹里的所有 Bot 和群共用",
   "workspace.memoryProposalConflict":
     "这条记忆已发生变化，原提议未应用。请拒绝旧提议，并根据最新记忆重新提议。",
+  "workspace.memoryPendingElsewhere": "{name} 整理了 {count} 条记忆，等你确认",
+  "workspace.memoryPendingOpen": "去待办确认",
   "workspace.permissionsNote":
     "全局只是默认，可逐项跟随或独立设置。已保存的自定义值独立生效，工作文件夹与系统边界不变。",
   "workspace.panelGlobal": "全局默认：{level}",
@@ -437,6 +439,8 @@ export const workspaceEn = {
     "Project memory · shared by every Bot and group working in this folder",
   "workspace.memoryProposalConflict":
     "This memory has changed; the proposal was not applied. Reject the old proposal and make a new one using the latest memory.",
+  "workspace.memoryPendingElsewhere": "{name} has {count} memories waiting for you to confirm",
+  "workspace.memoryPendingOpen": "Review in Inbox",
   "workspace.permissionsNote":
     "Global settings are defaults. Follow or choose independently per field. Saved custom values take effect independently; workspace and system boundaries still apply.",
   "workspace.panelGlobal": "Global default: {level}",
