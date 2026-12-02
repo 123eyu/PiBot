@@ -6,6 +6,7 @@ import {
   type PolicyResult,
   WINDOWS_READ_ONLY,
   WINDOWS_REQUIRES_APPROVAL,
+  YOLO_NOT_COVERED,
 } from "@pibot/policy";
 import type { ApprovalFact } from "@pibot/protocol-base";
 import { SettingsRepo } from "@pibot/storage";
@@ -158,7 +159,10 @@ export async function askForUnmappedAction(
         ...(options.cwd ? [{ kind: "cwd" as const, value: options.cwd }] : []),
       ],
       canRemember: false,
-      explanation: [],
+      // YOLO does not answer it (nothing to judge it by); the card says so first.
+      explanation: runYolo(local, context)
+        ? [{ axis: "yolo", code: YOLO_NOT_COVERED, effect: "ask" }]
+        : [],
     },
     "boundary",
     reason,

@@ -6,6 +6,11 @@ import type { PolicyResult } from "./types.ts";
 
 /** Reason code for a decision the conversation's YOLO switch allowed. */
 export const YOLO_REASON = "yolo";
+/**
+ * Explanation step of a card that asks although YOLO is on, so the card can say first why
+ * "stop asking" does not cover it (a person who turned it on otherwise thinks it is broken).
+ */
+export const YOLO_NOT_COVERED = "yolo_not_covered";
 
 /**
  * Inside a conversation with YOLO on, a decision that would ask is allowed instead (except
@@ -39,12 +44,18 @@ export function applyYolo(
     // implied by "stop asking" either; Pi's repair card stays.
     result.reason === PI_REPAIR_CONFIRM;
   const last = result.explanation?.findLast((step) => step.effect !== "info");
-  if (unchanged && last?.effect === result.decision) return result;
+  const notCovered =
+    unchanged &&
+    !!yolo &&
+    result.decision === "ask" &&
+    !result.explanation?.some((step) => step.code === YOLO_NOT_COVERED);
+  if (unchanged && !notCovered && last?.effect === result.decision) return result;
   // Brain can still supply legacy results (phase one). Never copy its free-form reason text.
   const trace = createPolicyTrace(result.explanation);
   if (!trace.steps.length) trace.step("category", "legacy_policy_result", "info");
   if (last?.effect !== result.decision)
     trace.step("boundary", "current_policy_decision", result.decision);
+  if (notCovered) trace.step("yolo", YOLO_NOT_COVERED, "ask");
   if (unchanged) return { ...result, explanation: trace.steps };
   const allowed: PolicyResult = {
     ...result,

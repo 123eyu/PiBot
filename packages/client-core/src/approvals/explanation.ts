@@ -40,6 +40,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   category_unavailable: "policy.reason.category_unavailable",
   pi_manager_main_only: "policy.reason.pi_manager_main_only",
   pi_repair_confirm: "policy.reason.pi_repair_confirm",
+  yolo_not_covered: "policy.reason.yolo_not_covered",
   acp_create_confirm: "policy.reason.acp_create_confirm",
   settings_security_confirm: "policy.reason.settings_security_confirm",
   settings_security_unattended: "policy.reason.settings_security_unattended",
@@ -245,7 +246,10 @@ export function approvalExplanation(
       : policyStepText(step, t);
   const last = chain.findLast(
     (step) =>
-      ["allow", "ask", "deny"].includes(step.effect) && step.code !== "current_policy_decision",
+      ["allow", "ask", "deny"].includes(step.effect) &&
+      step.code !== "current_policy_decision" &&
+      // The card's own first line says it; the summary keeps the policy's reason.
+      step.code !== "yolo_not_covered",
   );
   const summaryReason = last ? explain(last) : undefined;
   return {
@@ -266,4 +270,32 @@ export function approvalExplanation(
       return [t("policy.step", { reason, effect: t(`policy.effect.${step.effect}`) })];
     }),
   };
+}
+
+/**
+ * A card shown although the conversation's auto-approve is on: one plain line saying which kind
+ * of action auto-approve never answers, so the person does not think the switch is broken.
+ */
+export function yoloNotCoveredText(
+  approval: Pick<Approval, "explanation" | "risk">,
+  t: ReturnType<typeof createTranslator>,
+): string | undefined {
+  const chain = approval.explanation ?? [];
+  if (!chain.some((step) => step.code === "yolo_not_covered")) return undefined;
+  const codes = new Set(chain.map((step) => step.code));
+  const kind: TranslationKey =
+    approval.risk === "danger"
+      ? "approval.yoloSkip.danger"
+      : codes.has("user_send_confirmation") || codes.has("bot_send_confirmation")
+        ? "approval.yoloSkip.send"
+        : codes.has("paid_generation_confirmation") || codes.has("video_generation_confirmation")
+          ? "approval.yoloSkip.paid"
+          : codes.has("pi_repair_confirm")
+            ? "approval.yoloSkip.stop"
+            : codes.has("external_agent_request")
+              ? "approval.yoloSkip.unknownAgentAction"
+              : codes.has("windows_requires_approval") || codes.has("windows_unisolated")
+                ? "approval.yoloSkip.windows"
+                : "approval.yoloSkip.other";
+  return t("approval.yoloSkip", { reason: t(kind) });
 }

@@ -121,7 +121,12 @@ export {
 export { ACP_CREATE_CONFIRM } from "./core/pi-manager.ts";
 export { pinnedScriptFile, scriptPinnedScope } from "./core/script-consent.ts";
 export type * from "./core/types.ts";
-export { applyWindowsCommandConsent, applyYolo, YOLO_REASON } from "./core/yolo.ts";
+export {
+  applyWindowsCommandConsent,
+  applyYolo,
+  YOLO_NOT_COVERED,
+  YOLO_REASON,
+} from "./core/yolo.ts";
 export { createGrantScope, matchesGrant, siteCovers } from "./grants/grants.ts";
 export {
   matchesRoutinePreauth,

@@ -1,4 +1,9 @@
-import { approvalExplanation, connectorToolLabel, toolDisplayName } from "@pibot/client-core";
+import {
+  approvalExplanation,
+  connectorToolLabel,
+  toolDisplayName,
+  yoloNotCoveredText,
+} from "@pibot/client-core";
 import {
   type Approval,
   connectionWriteRememberable,
@@ -256,6 +261,9 @@ export function DraftCard({
         <Icon name="arrow" />
         <strong>{t(calendar ? "draft.calendar.title" : "draft.title")}</strong>
       </header>
+      {yoloNotCoveredText(approval, t) && (
+        <p className={styles.warning}>{yoloNotCoveredText(approval, t)}</p>
+      )}
       <ApprovalExplanation {...approvalExplanation(approval, t)} />
       {!calendar && (
         <dl className={styles.facts}>

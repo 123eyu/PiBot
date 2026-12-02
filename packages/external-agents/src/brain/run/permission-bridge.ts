@@ -97,6 +97,27 @@ function pibotTool(toolCall: Requested) {
   return named && BRIDGE_TOOLS.has(named) ? named : undefined;
 }
 
+/**
+ * An MCP tool call as agents title it (`mcp__server__tool`, `mcp.server.tool`, Antigravity's
+ * `Run mcp_server_tool` / `Run tool from MCP server server`), in words a person reads; the raw
+ * title stays on the card's detail row. Antigravity's single underscores cannot split a server
+ * name from a tool name, so its form is shown as one tool name.
+ */
+function plainMcpTitle(title: string, language: "zh" | "en") {
+  const words = (value: string) => value.replace(/[_-]+/g, " ").trim();
+  const match =
+    /^(?:Run )?mcp(?:__|\.)([\w-]{1,64})(?:__|\.)([\w.-]{1,128})$/.exec(title) ??
+    /^Run ([\w.-]{1,128}) from MCP server ([\w-]{1,64})$/.exec(title)?.slice(0, 3).reverse();
+  if (match?.[1] && match[2])
+    return language === "zh"
+      ? `使用 ${match[1]} 的工具「${words(match[2])}」`
+      : `use the "${words(match[2])}" tool of ${match[1]}`;
+  const single = /^(?:Run )?mcp_([\w-]{1,192})$/.exec(title)?.[1];
+  if (single)
+    return language === "zh" ? `使用工具「${words(single)}」` : `use the "${words(single)}" tool`;
+  return undefined;
+}
+
 function mcpMarked(meta: unknown, key: "is_mcp_tool_call" | "is_mcp_tool_approval") {
   return !!meta && typeof meta === "object" && (meta as Record<string, unknown>)[key] === true;
 }
@@ -224,10 +245,12 @@ export async function answerPermission(
     300,
   );
   const id = `acp-${requested.toolCallId}`.slice(0, 200);
-  const cardTitle = (language: "zh" | "en") =>
-    language === "zh"
-      ? `${scope.agentName} 请求：${title || "执行一个操作"}`
-      : `${scope.agentName} asks: ${title || "to perform an action"}`;
+  const cardTitle = (language: "zh" | "en") => {
+    const action = plainMcpTitle(title, language) ?? title;
+    return language === "zh"
+      ? `${scope.agentName} 请求：${action || "执行一个操作"}`
+      : `${scope.agentName} asks: ${action || "to perform an action"}`;
+  };
   // Pi Bot's bridge tools check their own policy before running.
   const bridge =
     !command &&

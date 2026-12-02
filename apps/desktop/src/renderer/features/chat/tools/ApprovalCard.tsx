@@ -9,6 +9,7 @@ import {
   isolationReasonText,
   isWindowsDirectRunApproval,
   systemServiceLabel,
+  yoloNotCoveredText,
 } from "@pibot/client-core";
 import { ComputerApprovalCard, ComputerApprovalResult } from "@pibot/computer-use/ui";
 import { LoginApprovalCard } from "@pibot/credentials/ui";
@@ -360,6 +361,7 @@ function StandardApprovalCard({
       </section>
     );
   const connector = approval.connectorConsent;
+  const yoloSkip = yoloNotCoveredText(approval, t);
   const directRun = isDirectRunApproval(approval);
   const outsideWrite = approval.facts.some(
     (fact) => fact.kind === "warning" && fact.value === "outside_workplace_write",
@@ -496,6 +498,7 @@ function StandardApprovalCard({
           {t("group.approvalContext", { name: context.botName, group: context.groupName })}
         </p>
       )}
+      {yoloSkip && <p className={styles.warning}>{yoloSkip}</p>}
       {!approval.isolation.available &&
         (isWindowsDirectRunApproval(approval) ||
           approval.isolation.reason !== "windows_unisolated" ||

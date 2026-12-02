@@ -3,6 +3,7 @@ import {
   approvalDeadline,
   approvalFactText,
   approvalText,
+  yoloNotCoveredText,
 } from "@pibot/client-core";
 import { type Approval, isPiManagerCategory } from "@pibot/protocol";
 import { approvalStyles as styles, useSettings } from "@pibot/renderer-kit";
@@ -97,6 +98,9 @@ export function ManagerApprovalCard({
         </header>
       )}
       {inbox && <strong>{text.title}</strong>}
+      {yoloNotCoveredText(approval, t) && (
+        <p className={styles.warning}>{yoloNotCoveredText(approval, t)}</p>
+      )}
       {lead && <p className={`${styles.context} ${own.lead}`}>{lead}</p>}
       <dl
         className={`${styles.facts} ${

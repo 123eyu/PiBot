@@ -1,4 +1,8 @@
-export { approvalExplanation, policyStepText } from "./approvals/explanation.ts";
+export {
+  approvalExplanation,
+  policyStepText,
+  yoloNotCoveredText,
+} from "./approvals/explanation.ts";
 export {
   approvalCountdown,
   approvalDeadline,
