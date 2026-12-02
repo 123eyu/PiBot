@@ -919,7 +919,8 @@ export const skillsEn: { [K in keyof typeof skillsZh]: string } = {
   "skills.error.skill_import_unreadable": "This file or folder could not be read.",
   "skills.error.skill_import_permission":
     "Pi Bot can't read or write files in this location. Move the skill folder to an ordinary folder in your home folder and import it again; on a Mac you can also allow Pi Bot under System Settings › Privacy & Security › Files and Folders.",
-  "skills.error.skill_import_disk_full": "The disk is full, so the skill wasn't imported. Free up some space and try again.",
+  "skills.error.skill_import_disk_full":
+    "The disk is full, so the skill wasn't imported. Free up some space and try again.",
   "skills.error.skill_import_cancelled": "Import cancelled; nothing was saved.",
   "skills.error.skill_import_timeout":
     "The import stopped after making no progress; the files are slow (a network drive, for example) or in use.",
