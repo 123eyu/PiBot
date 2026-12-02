@@ -74,6 +74,7 @@ export async function proposalPreauthIssue(
     op.scope.kind === "connector_tool" ||
     op.scope.kind === "secret" ||
     op.scope.kind === "web_read" ||
+    op.scope.kind === "private_origin" ||
     op.scope.kind === "paid_image"
   )
     return "invalid_scope";

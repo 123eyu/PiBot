@@ -171,6 +171,8 @@ export const auditReasonKeys: Record<string, TranslationKey> = {
   domain_not_allowed: "audit.reason.network",
   network_denied: "audit.reason.network",
   local_network_denied: "audit.reason.privateNetwork",
+  cloud_metadata_denied: "audit.reason.cloudMetadata",
+  pibot_local_service_denied: "audit.reason.pibotLocalService",
   private_network_only: "audit.reason.privateNetwork",
   permission_never: "audit.reason.permission",
   category_unavailable: "audit.reason.unsupported",

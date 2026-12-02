@@ -301,6 +301,16 @@ export interface EvaluationInput {
   commandReadRoots?: readonly string[];
   /** Trusted target probe for command risk and automatic execution; absent means unconfirmed. */
   commandIsolation?: (signal: AbortSignal) => Promise<boolean>;
+  /**
+   * Optional DNS lookup port injected by brain for Bot-browser web checks so internal domains
+   * resolving to private IPs can be evaluated in policy without direct network calls here.
+   */
+  resolveHost?: (
+    host: string,
+    signal: AbortSignal,
+  ) => Promise<readonly { address: string; family: number }[] | undefined>;
+  /** Pi Bot's own active local/LAN service endpoints, which always stay hard-denied. */
+  pibotServiceEndpoints?: readonly { host: string; port: number }[];
   /** Brain's facts on whether this call may leave the sandbox; never model input. */
   outsideSandbox?: import("./outside-sandbox.ts").OutsideSandboxFacts;
   /** Outside write paths remembered for a folder and program; brain facts only. */

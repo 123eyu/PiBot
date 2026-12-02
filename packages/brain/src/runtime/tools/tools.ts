@@ -1041,8 +1041,12 @@ export function blockedReason(reason: string, category?: PolicyRequest["category
     // Bot browser asks for the user's own network instead (maintainers 2026-11-14).
     local_network_denied:
       "这里不能访问本机或内网地址；路由器等内网页面请用 Bot 浏览器 browser_open 打开（会请用户确认这个地址） / Local and private network addresses are blocked here; open router or other LAN pages with browser_open in the Bot browser, which asks the user to allow that address",
+    cloud_metadata_denied:
+      "出于安全限制，云主机元数据与链路本地地址（如 169.254.169.254、100.100.100.200、IPv6 元数据地址等）始终禁止访问，不能放行 / Cloud metadata and link-local addresses (such as 169.254.169.254, 100.100.100.200, and IPv6 metadata endpoints) are always blocked for security and cannot be allowed",
+    pibot_local_service_denied:
+      "出于安全限制，Pi Bot 自身运行的本机与局域网内部服务始终禁止访问，不能放行 / Pi Bot's own local and LAN internal services are always blocked for security and cannot be allowed",
     private_network_only:
-      "ping 只用于本地网络里的设备（192.168.x.x、10.x、172.16-31.x、链路本地、*.local） / ping only reaches devices on the local network (192.168.x.x, 10.x, 172.16-31.x, link-local, *.local)",
+      "ping 只用于本地网络里的设备（192.168.x.x、10.x、172.16-31.x、*.local） / ping only reaches devices on the local network (192.168.x.x, 10.x, 172.16-31.x, *.local)",
     category_unavailable: "此工具尚不支持 / This tool is not supported",
     permission_never: "用户设置为不允许此操作 / The user disallows this operation",
     outside_workplace:

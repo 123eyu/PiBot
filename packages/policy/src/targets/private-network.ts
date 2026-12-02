@@ -3,6 +3,15 @@ import type { CommandAnalysis } from "../core/types.ts";
 
 export {
   browserPrivateNetworkHost,
+  browserPrivateOrigin,
+  isApprovablePrivateIp,
+  isCloudMetadataAddress,
+  isCloudMetadataHost,
+  isIpLiteral,
+  isLoopbackOrUnspecifiedAddress,
+  isProxyFakeIp,
+  isPublicIpAddress,
+  matchesPibotServiceEndpoint,
   privateNetworkHost,
   privateNetworkOrigin,
 } from "@pibot/protocol-base";

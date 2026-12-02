@@ -253,6 +253,10 @@ export class BrowserService {
     const submitGrants = grants.flatMap((grant) =>
       grant.category === "web" && grant.scope.kind === "submit" ? [grant.scope.domain] : [],
     );
+    const rememberedPrivateOrigins = grants.flatMap((grant) =>
+      grant.category === "web" && grant.scope.kind === "private_origin" ? [grant.scope.origin] : [],
+    );
+    const pibotServiceEndpoints = this.local.pibotServiceEndpoints?.().slice(0, 64);
     const proxy = this.local.deps.proxy?.();
     return {
       runId: context.runId,
@@ -268,8 +272,14 @@ export class BrowserService {
       downloadsDir:
         writeRoot && (downloadsAllowed || state.downloads) ? join(writeRoot, "downloads") : null,
       localPorts: this.local.background.ports(context.botId, this.groupId, true),
-      // Maintainers 2026-11-14: the local-network origins the user allowed in this run (each by card).
-      privateOrigins: this.local.privateNetwork.origins(context.runId),
+      // Private/intranet origins approved for this run or remembered as revocable grants.
+      privateOrigins: [
+        ...new Set([
+          ...rememberedPrivateOrigins,
+          ...this.local.privateNetwork.origins(context.runId),
+        ]),
+      ].slice(0, 64),
+      ...(pibotServiceEndpoints?.length ? { pibotServiceEndpoints } : {}),
       googleCompat: this.googleCompat(context.botId),
       userBrowser: this.local.userBrowser.preferred(),
     };
@@ -290,6 +300,7 @@ export class BrowserService {
       proxy: fresh.proxy,
       localPorts: fresh.localPorts,
       privateOrigins: fresh.privateOrigins,
+      pibotServiceEndpoints: fresh.pibotServiceEndpoints,
       googleCompat: fresh.googleCompat,
     };
   }
@@ -328,16 +339,46 @@ export class BrowserService {
         : this.local.permissions.effective(id);
       const last = this.lastRules.get(id);
       if (!last || !this.host) continue;
+      const grants = this.local.grants(
+        id,
+        this.groupId ? { botId: id, runId: last.runId ?? "", groupId: this.groupId } : undefined,
+      );
+      const runState = last.runId ? this.runs.get(last.runId) : undefined;
+      const remembered = grants.flatMap((grant) =>
+        grant.category === "web" && grant.scope.kind === "domain" ? [grant.scope.domain] : [],
+      );
+      const submitGrants = grants.flatMap((grant) =>
+        grant.category === "web" && grant.scope.kind === "submit" ? [grant.scope.domain] : [],
+      );
+      const rememberedPrivateOrigins = grants.flatMap((grant) =>
+        grant.category === "web" && grant.scope.kind === "private_origin"
+          ? [grant.scope.origin]
+          : [],
+      );
+      const pibotServiceEndpoints = this.local.pibotServiceEndpoints?.().slice(0, 64);
       const rules = {
         ...last,
         allowList: settings.network.allowAll ? null : settings.network.domains,
         sites:
           settings.levels.web === "always"
             ? ("all" as const)
-            : settings.levels.web === "never" || last.sites === "all"
+            : settings.levels.web === "never"
               ? []
-              : last.sites,
-        submitSites: settings.levels.web === "never" ? [] : last.submitSites,
+              : [...new Set([...remembered, ...(runState?.sites ?? [])])].slice(0, 1000),
+        submitSites:
+          settings.levels.web === "never"
+            ? []
+            : [...new Set([...submitGrants, ...(runState?.submitSites ?? [])])].slice(0, 1000),
+        privateOrigins:
+          settings.levels.web === "never" || !last.runId || !runState
+            ? []
+            : [
+                ...new Set([
+                  ...rememberedPrivateOrigins,
+                  ...this.local.privateNetwork.origins(last.runId),
+                ]),
+              ].slice(0, 64),
+        pibotServiceEndpoints: pibotServiceEndpoints?.length ? pibotServiceEndpoints : undefined,
         downloadsDir: settings.levels.write_file === "never" ? null : last.downloadsDir,
       };
       await this.host.call(
@@ -418,9 +459,12 @@ export class BrowserService {
     // A finished run's local-network approvals end with it; user-opened pages keep the ban.
     const privateOrigins =
       last?.runId && this.runs.has(last.runId) ? last.privateOrigins : undefined;
+    const pibotEndpoints = this.local.pibotServiceEndpoints?.().slice(0, 64);
+    const pibotServiceEndpoints = pibotEndpoints?.length ? pibotEndpoints : undefined;
     if (
       last &&
       JSON.stringify(last.privateOrigins) === JSON.stringify(privateOrigins) &&
+      JSON.stringify(last.pibotServiceEndpoints) === JSON.stringify(pibotServiceEndpoints) &&
       JSON.stringify(last.localPorts ?? []) === JSON.stringify(localPorts) &&
       JSON.stringify(last.allowList) === JSON.stringify(allowList) &&
       JSON.stringify(last.proxy) === JSON.stringify(proxy) &&
@@ -428,7 +472,16 @@ export class BrowserService {
     )
       return;
     let rules: BrowserRules;
-    if (last) rules = { ...last, localPorts, googleCompat, allowList, proxy, privateOrigins };
+    if (last)
+      rules = {
+        ...last,
+        localPorts,
+        googleCompat,
+        allowList,
+        proxy,
+        privateOrigins,
+        pibotServiceEndpoints,
+      };
     else {
       rules = {
         allowList,
@@ -438,6 +491,7 @@ export class BrowserService {
         readRoots: [],
         downloadsDir: null,
         localPorts,
+        ...(pibotServiceEndpoints ? { pibotServiceEndpoints } : {}),
         googleCompat,
       };
     }

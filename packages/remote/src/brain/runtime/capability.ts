@@ -27,22 +27,24 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
           createRtcPeer: options.createRtcPeer,
           onDirectDiagnostic,
         });
+      const lanLink = !options.link
+        ? createLanRemoteLink(relay, {
+            createPeer: options.createRtcPeer,
+            onDirectDiagnostic,
+            warn: (reason, suppressed) =>
+              ctx.logger.warn(
+                JSON.stringify({
+                  module: "remote.lan",
+                  code: reason ?? "lan_discovery_unavailable",
+                  ...(suppressed ? { suppressed } : {}),
+                }),
+              ),
+          })
+        : undefined;
+      if (lanLink) ctx.local.registerPibotServiceSource(() => lanLink.activeEndpoints());
       const service = new RemoteService(remoteResources(ctx), {
         ...options,
-        link: !options.link
-          ? createLanRemoteLink(relay, {
-              createPeer: options.createRtcPeer,
-              onDirectDiagnostic,
-              warn: (reason, suppressed) =>
-                ctx.logger.warn(
-                  JSON.stringify({
-                    module: "remote.lan",
-                    code: reason ?? "lan_discovery_unavailable",
-                    ...(suppressed ? { suppressed } : {}),
-                  }),
-                ),
-            })
-          : relay,
+        link: lanLink ?? relay,
       });
       ctx.ports.provide("interactive-client", service.interactivePort());
       ctx.ports

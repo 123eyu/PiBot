@@ -6,9 +6,11 @@ import {
   type BrowserBlocked,
   type BrowserRules,
   browserPrivateNetworkHost,
+  browserPrivateOrigin,
+  isCloudMetadataHost,
   LocalBrowserDocumentExtensionSchema,
   localServiceTarget,
-  privateNetworkOrigin,
+  matchesPibotServiceEndpoint,
 } from "@pibot/browser-contract/full";
 import type { AddressPolicy, Session } from "./platform.ts";
 
@@ -65,14 +67,23 @@ export function ownLocalService(rules: BrowserRules | undefined, url: string): b
   return !!target && !!rules?.localPorts?.includes(target.port);
 }
 
+const portOf = (url: URL) =>
+  Number(url.port || (url.protocol === "https:" || url.protocol === "wss:" ? 443 : 80));
+
 /**
- * Maintainers 2026-11-14: a local-network origin the user allowed for this run (policy's
- * `privateNetworkOrigin` spelling: scheme, bare lowercase host, explicit port; ws(s) belong to
- * the page's http(s) origin). Only these exact origins pass the private-address block.
+ * A private/intranet origin the user allowed (for this run or via a remembered grant), spelled as
+ * `scheme://host:port`; ws(s) belong to the page's http(s) origin. Cloud metadata and Pi Bot's own
+ * services are never allowed even if listed.
  */
 export function approvedPrivateOrigin(rules: BrowserRules | undefined, url: URL): boolean {
   if (!rules?.privateOrigins?.length) return false;
-  const origin = privateNetworkOrigin(url.href);
+  const host = hostOf(url);
+  if (
+    isCloudMetadataHost(host) ||
+    matchesPibotServiceEndpoint(host, portOf(url), rules.pibotServiceEndpoints)
+  )
+    return false;
+  const origin = browserPrivateOrigin(url.href);
   return origin !== undefined && rules.privateOrigins.includes(origin);
 }
 
@@ -199,10 +210,15 @@ export function createNavigationCheck(address: AddressPolicy) {
     // The user's browser never opens local files or other schemes for a Bot.
     if (url.protocol !== "http:" && url.protocol !== "https:") return entry("site");
     if (ownLocalService(rules, href)) return undefined;
+    if (
+      isCloudMetadataHost(host) ||
+      matchesPibotServiceEndpoint(host, portOf(url), rules.pibotServiceEndpoints)
+    )
+      return entry("private");
     // An extension cannot constrain the actual socket; private browsing stays in the Bot session.
     if (browserPrivateNetworkHost(host)) return entry("private");
-    if (rules.allowList && !listedHost(rules.allowList, host)) return entry("not_listed");
     if (!(await addressOk(url, rules.proxy !== null))) return entry("private");
+    if (rules.allowList && !listedHost(rules.allowList, host)) return entry("not_listed");
     if (!request.site(host)) return entry("site");
     if (request.submit && !request.allowSubmit(host)) return entry("submit");
     return undefined;
@@ -256,16 +272,26 @@ export function installSessionRules(session: Session, hooks: SessionHooks, addre
       return;
     }
     const host = hostOf(url);
-    // The user allowed exactly this local-network origin for the run (its own card, asked each
-    // time); it is the user's own device, so neither the site list nor the address ban applies.
+    if (
+      isCloudMetadataHost(host) ||
+      matchesPibotServiceEndpoint(host, portOf(url), rules.pibotServiceEndpoints)
+    )
+      return report("private", host);
+    // The user allowed exactly this private/intranet origin (for this run or via a remembered
+    // grant); neither the public site list nor the address ban applies, and every socket goes
+    // through the authenticated private transport.
     const allowedPrivate = approvedPrivateOrigin(rules, url);
     if (allowedPrivate && !(await hooks.privateRoute?.(rules, url))) return report("private", host);
     // Tailnet and .local names must never slip through a public DNS answer or manual proxy.
     if (!allowedPrivate && browserPrivateNetworkHost(host)) return report("private", host);
+    // Check DNS before the public allow-list for navigations so internal domains resolving to
+    // private IPs reach the intranet approval / hard-deny flow instead of reporting "not_listed".
+    if (!allowedPrivate && navigation && !(await addressOk(url, rules.proxy !== null)))
+      return report("private", host);
     // Applies to subresources too: a site's CDN stays blocked until the user lists it.
     if (!allowedPrivate && rules.allowList && !listedHost(rules.allowList, host))
       return report("not_listed", host);
-    if (!allowedPrivate && !(await addressOk(url, rules.proxy !== null)))
+    if (!allowedPrivate && !navigation && !(await addressOk(url, rules.proxy !== null)))
       return report("private", host);
     // DNS can finish after a run handed off. Never resume an old request under new rules.
     if (hooks.rules() !== rules) {

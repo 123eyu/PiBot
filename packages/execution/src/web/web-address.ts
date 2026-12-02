@@ -29,6 +29,7 @@ export function isPublicAddress(address: string): boolean {
     ["10.0.0.0", 8],
     ["100.64.0.0", 10],
     ["127.0.0.0", 8],
+    ["168.63.129.16", 32],
     ["169.254.0.0", 16],
     ["172.16.0.0", 12],
     ["192.0.0.0", 24],
@@ -60,7 +61,13 @@ export function checkedUrl(input: string): URL {
     host === "localhost" ||
     host.endsWith(".localhost") ||
     host === "local" ||
-    host.endsWith(".local")
+    host.endsWith(".local") ||
+    host === "metadata.google.internal" ||
+    host.endsWith(".metadata.google.internal") ||
+    host === "metadata.goog" ||
+    host === "instance-data" ||
+    host === "instance-data.ec2.internal" ||
+    host === "metadata.tencentyun.com"
   )
     throw new ExecError("web_blocked", "unsupported_url");
   if (isIP(host) && !isPublicAddress(host)) throw new ExecError("web_blocked", "private_address");

@@ -2,7 +2,12 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
 import type { Duplex } from "node:stream";
-import { dialPrivateTarget, type PrivateNetworkDial, privateTarget } from "./destination.ts";
+import {
+  type BlockedServiceEndpoint,
+  dialPrivateTarget,
+  type PrivateNetworkDial,
+  privateTarget,
+} from "./destination.ts";
 import { forwardPrivateHttp, forwardPrivateUpgrade, pipePrivateTunnel } from "./forward.ts";
 
 /** Shared by all origin endpoints of one Bot, so grants cannot multiply resource limits. */
@@ -17,6 +22,7 @@ export async function createPrivateNetworkProxy(
   origin: string,
   dial: PrivateNetworkDial,
   budget: PrivateNetworkBudget = { sockets: new Set(), active: new Set(), pendingDials: 0 },
+  blockedEndpoints?: readonly BlockedServiceEndpoint[],
 ) {
   const approved = new URL(origin);
   const approvedHost = approved.hostname.replace(/^\[|\]$/g, "");
@@ -78,7 +84,7 @@ export async function createPrivateNetworkProxy(
       AbortSignal.timeout(20_000),
     ]);
     try {
-      const socket = await dialPrivateTarget(target, dial, signal);
+      const socket = await dialPrivateTarget(target, dial, signal, blockedEndpoints);
       track(socket);
       if (lifetime.signal.aborted || client.destroyed) {
         socket.destroy();

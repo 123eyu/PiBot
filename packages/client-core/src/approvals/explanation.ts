@@ -67,6 +67,8 @@ const reasonKeys: Record<string, TranslationKey> = {
   path_or_url_unresolved: "policy.reason.path_or_url_unresolved",
   domain_not_allowed: "policy.reason.domain_not_allowed",
   local_network_denied: "policy.reason.local_network_denied",
+  cloud_metadata_denied: "policy.reason.cloud_metadata_denied",
+  pibot_local_service_denied: "policy.reason.pibot_local_service_denied",
   invalid_image_recipient: "policy.reason.invalid_image_recipient",
   configured_image_service: "policy.reason.configured_image_service",
   paid_generation_confirmation: "policy.reason.paid_generation_confirmation",

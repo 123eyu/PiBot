@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { browserPrivateOrigin } from "../browser/private-network.ts";
 import { ComputerAppIdListSchema } from "../computer/apps.ts";
 import { AbsolutePathSchema, ExecutionLocationTargetSchema } from "../core/boundaries.ts";
 import { IdSchema } from "../core/ids.ts";
@@ -8,6 +9,11 @@ import { CategorySchema, DomainSchema } from "./settings.ts";
 
 const text = z.string().min(1);
 const time = z.iso.datetime();
+export const PrivateOriginSchema = z
+  .string()
+  .max(300)
+  .regex(/^https?:\/\/[^/\s]+:\d{1,5}$/)
+  .refine((value) => browserPrivateOrigin(value) === value, "Expected canonical private origin");
 export const GrantScopeSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("send_target"),
@@ -45,6 +51,9 @@ export const GrantScopeSchema = z.discriminatedUnion("kind", [
     target: ExecutionLocationTargetSchema.optional(),
   }),
   z.strictObject({ kind: z.literal("domain"), domain: DomainSchema }),
+  // Remembered Bot-browser access to a specific private/intranet origin (scheme + host + port).
+  // Cloud metadata, link-local, loopback and Pi Bot's own services are never allowed here.
+  z.strictObject({ kind: z.literal("private_origin"), origin: PrivateOriginSchema }),
   // Routine preauthorization of operating the computer. Only app IDs; the
   // screenshot-click option has no representation, so it can never be preauthorized.
   z.strictObject({ kind: z.literal("apps"), apps: ComputerAppIdListSchema }),
@@ -88,6 +97,7 @@ export const GrantSchema = z
       (category === "write_file" && scope.kind === "workplace") ||
       (category === "web" &&
         (scope.kind === "domain" ||
+          scope.kind === "private_origin" ||
           scope.kind === "login" ||
           scope.kind === "submit" ||
           scope.kind === "web_read" ||

@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import { DomainSchema } from "@pibot/protocol-base";
+import { DomainSchema, isCloudMetadataHost } from "@pibot/protocol-base";
 import { parse } from "tldts";
 import { PolicyTargetError } from "../core/errors.ts";
 import type { PolicyTrace } from "../core/explain.ts";
@@ -32,18 +32,21 @@ export function website(
     (ipv4[0] === 127 ||
       ipv4[0] === 10 ||
       ipv4[0] === 0 ||
+      (ipv4[0] === 100 && (ipv4[1] ?? 0) >= 64 && (ipv4[1] ?? 0) <= 127) ||
       (ipv4[0] === 172 && (ipv4[1] ?? 0) >= 16 && (ipv4[1] ?? 0) <= 31) ||
       (ipv4[0] === 192 && ipv4[1] === 168) ||
       (ipv4[0] === 169 && ipv4[1] === 254));
   const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(host);
+  const dottedMapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(host)?.[1];
   const mappedV4 = mapped
     ? `${parseInt(mapped[1] as string, 16) >> 8}.${parseInt(mapped[1] as string, 16) & 255}.${parseInt(mapped[2] as string, 16) >> 8}.${parseInt(mapped[2] as string, 16) & 255}`
-    : undefined;
+    : dottedMapped;
   const localV6 =
     isIP(host) === 6 &&
     (/^(::|::1)$|^(fc|fd|fe[89ab])/i.test(host) ||
       !!(mappedV4 && website(`http://${mappedV4}`).denied));
   const denied =
+    isCloudMetadataHost(host) ||
     host === "localhost" ||
     host.endsWith(".localhost") ||
     host === "local" ||

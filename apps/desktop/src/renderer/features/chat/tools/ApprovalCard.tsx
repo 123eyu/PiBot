@@ -425,27 +425,30 @@ function StandardApprovalCard({
       ? t("approval.rememberConnector")
       : approval.grantScope?.kind === "submit"
         ? t("approval.rememberSubmit", { scope: approval.grantScope.domain })
-        : approval.grantScope?.kind === "web_read"
-          ? t("approval.rememberWebRead")
-          : approval.grantScope?.kind === "paid_image"
-            ? t("approval.rememberPaidImage", {
-                model: paidImageModel(approval.grantScope, approval.grantScopeProviderName),
-              })
-            : approval.category === "web"
-              ? t("approval.rememberWeb", { scope: approval.domain ?? "" })
-              : approval.category === "run_command"
-                ? t("approval.rememberPrograms", {
-                    // Same wording as the program rows: a script is named by its content.
-                    programs: approval.facts
-                      .filter(
-                        (fact) => fact.kind === "program" && !fact.value.startsWith("script-file:"),
-                      )
-                      .map((fact) => approvalFactText(fact, t))
-                      .join(", "),
-                  })
-                : approval.category === "write_file"
-                  ? t("approval.rememberWrite")
-                  : t("approval.rememberFolder");
+        : approval.grantScope?.kind === "private_origin"
+          ? t("approval.rememberPrivateOrigin", { origin: approval.grantScope.origin })
+          : approval.grantScope?.kind === "web_read"
+            ? t("approval.rememberWebRead")
+            : approval.grantScope?.kind === "paid_image"
+              ? t("approval.rememberPaidImage", {
+                  model: paidImageModel(approval.grantScope, approval.grantScopeProviderName),
+                })
+              : approval.category === "web"
+                ? t("approval.rememberWeb", { scope: approval.domain ?? "" })
+                : approval.category === "run_command"
+                  ? t("approval.rememberPrograms", {
+                      // Same wording as the program rows: a script is named by its content.
+                      programs: approval.facts
+                        .filter(
+                          (fact) =>
+                            fact.kind === "program" && !fact.value.startsWith("script-file:"),
+                        )
+                        .map((fact) => approvalFactText(fact, t))
+                        .join(", "),
+                    })
+                  : approval.category === "write_file"
+                    ? t("approval.rememberWrite")
+                    : t("approval.rememberFolder");
   const scope = approval.grantScope;
   const scopeText =
     scope?.kind === "workplace" || scope?.kind === "programs"
@@ -454,15 +457,17 @@ function StandardApprovalCard({
         ? scope.path
         : scope?.kind === "domain"
           ? scope.domain
-          : scope?.kind === "submit"
-            ? t("permissions.submitScope", { site: scope.domain })
-            : scope?.kind === "web_read"
-              ? t("permissions.webReadScope")
-              : scope?.kind === "paid_image"
-                ? t("permissions.paidImageScope", {
-                    model: paidImageModel(scope, approval.grantScopeProviderName),
-                  })
-                : "";
+          : scope?.kind === "private_origin"
+            ? t("permissions.privateOriginScope", { origin: scope.origin })
+            : scope?.kind === "submit"
+              ? t("permissions.submitScope", { site: scope.domain })
+              : scope?.kind === "web_read"
+                ? t("permissions.webReadScope")
+                : scope?.kind === "paid_image"
+                  ? t("permissions.paidImageScope", {
+                      model: paidImageModel(scope, approval.grantScopeProviderName),
+                    })
+                  : "";
   const remoteTarget =
     approval.editorSession === true ||
     approval.isolation.reason === "acp_editor_terminal_unisolated" ||

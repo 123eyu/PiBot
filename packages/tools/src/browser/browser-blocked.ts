@@ -1,7 +1,7 @@
 import {
   type BrowserBlocked,
   type BrowserBlockedReason,
-  privateNetworkOrigin,
+  browserPrivateOrigin,
 } from "@pibot/protocol-base";
 import type { BrowserToolPort, ToolCallView } from "../runtime/tool-runtime.ts";
 import { safeHost } from "./browser-actions.ts";
@@ -47,7 +47,7 @@ export async function handleBlocked(
     // Private consent is per origin, including port and scheme, rather than per hostname.
     const target =
       entry.kind === "private"
-        ? (privateNetworkOrigin(entry.url) ?? entry.url)
+        ? (browserPrivateOrigin(entry.url) ?? entry.url)
         : (entry.domain ?? safeHost(entry.url));
     const key = `${entry.kind}:${target}`;
     if (seen.has(key)) continue;

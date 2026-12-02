@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { privateNetworkOrigin } from "@pibot/policy";
+import { browserPrivateOrigin } from "@pibot/policy";
 import { BOT_BROWSER_APP_ID, credentialSiteLabel, RpcError } from "@pibot/protocol-base";
 import type { BrowserToolPort, ToolCallView } from "@pibot/tools/runtime";
 import type { PreparedTool } from "../../../core/local-types.ts";
@@ -259,8 +259,12 @@ async function authorizeBlocked(
       },
     );
     if (typeof answer === "string") return { approved: false, note: answer };
-    // An allowed local-network origin needs no site entry; its approval is the run's own.
-    if (!submit && answer.result.reason === "private_network_run_approved")
+    // An allowed private/intranet origin stays in privateOrigins, never in public sites.
+    if (
+      !submit &&
+      (answer.result.reason === "private_network_run_approved" ||
+        answer.result.grantScope?.kind === "private_origin")
+    )
       return { approved: true };
     const domain = answer.result.domain ?? entry.domain;
     if (!domain) return { approved: false };
@@ -270,17 +274,31 @@ async function authorizeBlocked(
     else local.browser.approveSite(context, domain);
     return { approved: true };
   }
-  // A link or redirect into the user's own network: the same ask-each-time card as browser_open
-  // (maintainers 2026-11-14); once allowed, the run's rules let that origin through.
-  const origin = entry.kind === "private" ? privateNetworkOrigin(entry.url) : undefined;
-  if (origin) {
+  // A link or redirect into a private/intranet address (including internal domains resolving to
+  // private IPs) or a hard-denied target (cloud metadata, Pi Bot's own services): always evaluate
+  // through policy so approvable targets show the card and hard-denied targets explain & audit.
+  if (entry.kind === "private" && /^https?:/i.test(entry.url)) {
     const answer = await approveDerived(
       run,
       { id: call.id, tool: "browser_open", input: { url: entry.url } },
       signal,
     );
     if (typeof answer === "string") return { approved: false, note: answer };
-    return { approved: local.privateNetwork.origins(context.runId).includes(origin) };
+    const origin = browserPrivateOrigin(entry.url);
+    if (!origin) return { approved: false };
+    return {
+      approved:
+        local.privateNetwork.origins(context.runId).includes(origin) ||
+        local
+          .grants(context.botId, context)
+          .some(
+            (grant) =>
+              grant.revokedAt === null &&
+              grant.category === "web" &&
+              grant.scope.kind === "private_origin" &&
+              grant.scope.origin === origin,
+          ),
+    };
   }
   if (entry.kind === "download" && writeRoot) {
     const answer = await approveDerived(run, downloadCall(call.id, writeRoot), signal);

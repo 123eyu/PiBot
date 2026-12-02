@@ -28,6 +28,8 @@ const reasonKeys: Record<string, TranslationKey> = {
   protected_path: "audit.reason.protected",
   privilege_escalation_denied: "audit.reason.privilege",
   local_network_denied: "audit.reason.privateNetwork",
+  cloud_metadata_denied: "audit.reason.cloudMetadata",
+  pibot_local_service_denied: "audit.reason.pibotLocalService",
   domain_not_allowed: "audit.reason.network",
   permission_never: "audit.reason.permission",
   category_unavailable: "audit.reason.unsupported",

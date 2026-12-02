@@ -115,6 +115,8 @@ export function Grants({ botId, groupId }: { botId?: string; groupId?: string })
     if (scope.kind === "login") return t("credentials.grantLabel", { site: grantLabel(grant, t) });
     if (scope.kind === "submit")
       return t("permissions.submitScope", { site: grantLabel(grant, t) });
+    if (scope.kind === "private_origin")
+      return t("permissions.privateOriginScope", { origin: grantLabel(grant, t) });
     if (scope.kind === "web_read") return t("permissions.webReadScope");
     if (scope.kind === "paid_image")
       return t("permissions.paidImageScope", { model: grantLabel(grant, t) });

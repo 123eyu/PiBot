@@ -25,14 +25,26 @@ export function serviceDecision(
   localService: RequestFacts["localService"],
   privateNetwork?: RequestFacts["privateNetwork"],
 ): PolicyResult | undefined {
-  // Maintainers 2026-11-14: a local-network origin in the Bot browser asks each time per origin and
-  // task, before login / submit / visit rules; once allowed for this run those apply as usual.
-  if (privateNetwork && !privateNetwork.approved) {
-    result.decision = "ask";
-    result.reason = PRIVATE_NETWORK_REASON;
-    result.canRemember = false;
-    delete result.grantScope;
-    return trace.result(result, "boundary");
+  // A local-network or internal-domain origin in the Bot browser asks for approval (can be
+  // allowed for this task or remembered as a revocable private_origin grant), before login /
+  // submit / visit rules; once allowed those apply as usual.
+  if (privateNetwork) {
+    const privateScope = { kind: "private_origin" as const, origin: privateNetwork.origin };
+    const grantHeld = !!input.grants?.some((grant) =>
+      matchesGrant(
+        grant,
+        { botId: input.botId, category: "web", scope: privateScope },
+        options.platform,
+      ),
+    );
+    if (!privateNetwork.approved && !grantHeld) {
+      result.decision = "ask";
+      result.reason = PRIVATE_NETWORK_REASON;
+      result.canRemember = true;
+      result.grantScope = privateScope;
+      trace.step("grant", "grant_not_matched", "info");
+      return trace.result(result, "boundary");
+    }
   }
   // Before the identity rule and every grant: whichever identity sends, this Bot asks each time.
   if (input.request.category === "send_out" && input.confirmEverySend) {
@@ -132,14 +144,22 @@ export function serviceDecision(
     if (!held) trace.step("grant", "grant_not_matched", "info");
     return trace.result(result, "grant");
   }
-  if (privateNetwork?.approved) {
-    // Visits and page actions on the allowed origin need no site card: it has no domain to
-    // remember, and the run's approval ends with the run.
+  if (privateNetwork) {
+    const privateScope = { kind: "private_origin" as const, origin: privateNetwork.origin };
+    const grantHeld = !!input.grants?.some((grant) =>
+      matchesGrant(
+        grant,
+        { botId: input.botId, category: "web", scope: privateScope },
+        options.platform,
+      ),
+    );
+    // Visits and page actions on an approved private origin need no separate public-site card.
     result.decision = "allow";
-    result.reason = "private_network_run_approved";
-    result.canRemember = false;
-    delete result.grantScope;
-    return trace.result(result, "boundary");
+    result.reason = grantHeld ? "grant_matched" : "private_network_run_approved";
+    result.canRemember = grantHeld;
+    if (grantHeld) result.grantScope = privateScope;
+    else delete result.grantScope;
+    return trace.result(result, grantHeld ? "grant" : "boundary");
   }
   return undefined;
 }

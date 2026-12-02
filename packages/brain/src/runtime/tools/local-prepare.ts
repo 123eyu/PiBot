@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { lookup } from "node:dns/promises";
 import { basename, join, resolve } from "node:path";
 import type { LocalToolCall } from "@pibot/agent";
 import {
@@ -606,7 +607,25 @@ async function prepareToolCurrent(
     input.tool === "run_command" && !input.args.docker && !input.args.outsideSandbox;
   const commandEnvironment = skillRuntimeApplies ? commandSkill?.environment : undefined;
   signal.throwIfAborted();
+  const pibotServiceEndpoints = local.pibotServiceEndpoints();
+  const resolveHostForBrowser = browserCall
+    ? async (host: string, current: AbortSignal) => {
+        current.throwIfAborted();
+        try {
+          return await abortable(
+            lookup(host, { all: true, verbatim: true }),
+            AbortSignal.any([current, AbortSignal.timeout(1500)]),
+          );
+        } catch {
+          current.throwIfAborted();
+          // Transient/offline DNS errors let normal website policy and Chromium report them.
+          return undefined;
+        }
+      }
+    : undefined;
   const policyInput = {
+    ...(resolveHostForBrowser ? { resolveHost: resolveHostForBrowser } : {}),
+    ...(pibotServiceEndpoints.length ? { pibotServiceEndpoints } : {}),
     ...(skillBinding && skillRuntimeApplies
       ? { boundSkillScript: { folder: skillBinding.folder, dataDir: local.deps.dataDir } }
       : {}),

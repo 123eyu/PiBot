@@ -255,8 +255,18 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
       return grant;
     });
     // Revoking has no event of its own; open grant lists (desktop, or a phone that revoked it)
-    // refresh on their scope's permissions event.
+    // refresh on their scope's permissions event. Also refresh active browser rules so any live
+    // private-network tunnel or site allowance for the revoked grant closes immediately.
     const groupId = grant.groupId ?? undefined;
+    try {
+      await local.browserProvider?.refreshPermissions(
+        groupId ? undefined : grant.botId,
+        groupId,
+        AbortSignal.any([local.shutdown.signal, AbortSignal.timeout(15000)]),
+      );
+    } catch {
+      local.deps.logger.warn("Browser permission refresh unavailable after grant revoke");
+    }
     local.deps.peer.emit(
       "permissions.changed",
       await permissions.get(groupId ? undefined : grant.botId, groupId),

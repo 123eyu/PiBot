@@ -98,6 +98,14 @@ export const BrowserRulesSchema = z.strictObject({
     .max(64)
     .optional(),
   /**
+   * Pi Bot's own active LAN service endpoints (host + port), which stay hard-denied even if an
+   * approved private domain or redirect resolves to them.
+   */
+  pibotServiceEndpoints: z
+    .array(z.strictObject({ host: z.string().min(1).max(253), port: LocalPortSchema }))
+    .max(64)
+    .optional(),
+  /**
    * Google compatibility mode of this Bot (user's own switch, off by default): on Google's
    * sign-in and account hosts the browser presents itself as Firefox. Absent = off.
    */

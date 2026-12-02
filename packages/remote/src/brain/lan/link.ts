@@ -141,7 +141,10 @@ function upgradeable(selected: LinkSession, entry: Waiting, fallback: LinkPath["
 }
 
 /** One listener owner per remote service; individual paired devices own their accepted sessions. */
-export function createLanRemoteLink(base: RemoteLinkPort, options: LanLinkOptions): RemoteLinkPort {
+export function createLanRemoteLink(
+  base: RemoteLinkPort,
+  options: LanLinkOptions,
+): RemoteLinkPort & { activeEndpoints(): { host: string; port: number }[] } {
   const entries = new Set<Waiting>();
   let enabled = false;
   let failed = false;
@@ -424,6 +427,12 @@ export function createLanRemoteLink(base: RemoteLinkPort, options: LanLinkOption
         await remove();
         throw error;
       }
+    },
+    activeEndpoints() {
+      return listeners.flatMap((listener) => [
+        { host: listener.address, port: listener.port },
+        { host: `${listener.instance}.local`, port: listener.port },
+      ]);
     },
   };
 }

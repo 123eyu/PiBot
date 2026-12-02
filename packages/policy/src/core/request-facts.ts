@@ -3,7 +3,7 @@ import { deny } from "./deny.ts";
 export { deny } from "./deny.ts";
 
 import { createHash } from "node:crypto";
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 import {
   type ApprovalFact,
   DomainSchema,
@@ -18,7 +18,18 @@ import { windowsUserReadCommand } from "../commands/windows-approval-shape.ts";
 import { isAiConfigPath } from "../paths/ai-config-paths.ts";
 import { canonicalPath, containsPath, expandHome, pathApi, resolvePath } from "../paths/paths.ts";
 import { protectedPaths } from "../paths/protected-paths.ts";
-import { privateNetworkOrigin } from "../targets/private-network.ts";
+import {
+  browserPrivateOrigin,
+  isApprovablePrivateIp,
+  isCloudMetadataAddress,
+  isCloudMetadataHost,
+  isIpLiteral,
+  isLoopbackOrUnspecifiedAddress,
+  isProxyFakeIp,
+  isPublicIpAddress,
+  matchesPibotServiceEndpoint,
+  privateNetworkOrigin,
+} from "../targets/private-network.ts";
 import { website } from "../targets/web.ts";
 import { commandPathScope, isWritableCommandPath } from "./command-path-risk.ts";
 import {
@@ -59,8 +70,8 @@ export interface RequestFacts {
   attachment?: boolean;
   /** A loopback URL on a port the Bot's own background command listens on. */
   localService?: boolean;
-  /** A Bot-browser request to a local-network origin; `approved` when this run's user allowed it. */
-  privateNetwork?: { approved: boolean };
+  /** A Bot-browser request to a private/intranet origin; `approved` when allowed in this run. */
+  privateNetwork?: { origin: string; approved: boolean };
   /** The exact read script a routine may pre-authorize although its analysis is incomplete. */
   scriptScope?: GrantScope;
 }
@@ -168,30 +179,7 @@ export async function prepareRequestFacts(
   if (request.category === "image_generation" || request.category === "video_generation")
     return imageRecipientFacts(request.recipient, input.settings, result, trace);
   if (request.category === "web") {
-    const local = localServiceTarget(request.url);
-    if (local && !request.search && request.localPorts?.includes(local.port)) {
-      result.url = new URL(request.url).href;
-      result.facts.push({ kind: "network", value: result.url });
-      return { result, incomplete: false, localService: true };
-    }
-    // Maintainers 2026-11-14: the Bot browser may open the user's own network (a router page) once the
-    // user allows that origin for this task; web_fetch and search keep the plain local ban.
-    const origin =
-      request.privateNetwork && !request.search && !request.fetch
-        ? privateNetworkOrigin(request.url)
-        : undefined;
-    if (origin) {
-      result.url = new URL(request.url).href;
-      result.facts.push({ kind: "network", value: origin });
-      result.privateTargets = [origin];
-      trace.step("boundary", "private_network_address", "info");
-      return {
-        result,
-        incomplete: false,
-        privateNetwork: { approved: request.privateNetwork?.approved.includes(origin) === true },
-      };
-    }
-    return websiteFacts(request.url, input.settings, result, trace, request.search);
+    return webRequestFacts(request, input, context, result, trace);
   }
   if (request.category === "run_command" && context.platform === "win32") {
     context.signal.throwIfAborted();
@@ -557,6 +545,115 @@ function allowedDomain(domain: string, settings: PermissionsSettings) {
     (entry) => domain === entry || (isIP(entry) === 0 && domain.endsWith(`.${entry}`)),
   );
 }
+function isTailnetAddress(address: string, family: number): boolean {
+  if (isCloudMetadataAddress(address) || isIP(address) !== family) return false;
+  const scoped = new BlockList();
+  scoped.addSubnet("100.64.0.0", 10, "ipv4");
+  scoped.addSubnet("fd7a:115c:a1e0::", 48, "ipv6");
+  return scoped.check(address, family === 6 ? "ipv6" : "ipv4");
+}
+
+async function webRequestFacts(
+  request: Extract<EvaluationInput["request"], { category: "web" }>,
+  input: EvaluationInput,
+  context: PathContext,
+  result: PolicyResult,
+  trace: PolicyTrace,
+): Promise<RequestFacts> {
+  let parsed: URL;
+  try {
+    parsed = new URL(request.url);
+  } catch {
+    return websiteFacts(request.url, input.settings, result, trace, request.search);
+  }
+  if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password)
+    return websiteFacts(request.url, input.settings, result, trace, request.search);
+  const host = parsed.hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.$/, "");
+  const port = Number(parsed.port || (parsed.protocol === "https:" ? 443 : 80));
+  const local = localServiceTarget(request.url);
+  if (local && !request.search && request.localPorts?.includes(local.port)) {
+    result.url = parsed.href;
+    result.facts.push({ kind: "network", value: result.url });
+    return { result, incomplete: false, localService: true };
+  }
+  const hardDeny = (reason: string): RequestFacts => {
+    result.url = parsed.href;
+    result.facts.push({ kind: "network", value: parsed.href });
+    return { result: deny(result, reason, trace), incomplete: false };
+  };
+  // Cloud metadata endpoints and Pi Bot's own services are always hard-denied (never approvable).
+  if (isCloudMetadataHost(host)) return hardDeny("cloud_metadata_denied");
+  if (matchesPibotServiceEndpoint(host, port, input.pibotServiceEndpoints))
+    return hardDeny("pibot_local_service_denied");
+  const privateResult = (origin: string): RequestFacts => {
+    result.url = parsed.href;
+    result.facts.push({ kind: "network", value: origin });
+    result.privateTargets = [origin];
+    trace.step("boundary", "private_network_address", "info");
+    return {
+      result,
+      incomplete: false,
+      scope: { kind: "private_origin", origin },
+      privateNetwork: {
+        origin,
+        approved: request.privateNetwork?.approved.includes(origin) === true,
+      },
+    };
+  };
+  // The Bot browser may open private/intranet origins (static private IPs, .local, .ts.net, and
+  // internal domains resolving to approvable private IPs) once the user allows them. web_fetch and
+  // search keep the plain local ban.
+  if (request.privateNetwork && !request.search && !request.fetch) {
+    const staticOrigin = privateNetworkOrigin(request.url);
+    if (isIpLiteral(host)) {
+      if (staticOrigin) return privateResult(staticOrigin);
+    } else if (!isLoopbackOrUnspecifiedAddress(host)) {
+      let answers: readonly { address: string; family: number }[] | undefined;
+      if (input.resolveHost) {
+        try {
+          answers = await input.resolveHost(host, context.signal);
+        } catch {
+          context.signal.throwIfAborted();
+        }
+        context.signal.throwIfAborted();
+      }
+      if (answers && answers.length > 0) {
+        if (answers.length > 64) return hardDeny("local_network_denied");
+        if (answers.some(({ address }) => isCloudMetadataAddress(address)))
+          return hardDeny("cloud_metadata_denied");
+        if (
+          answers.some(({ address }) =>
+            matchesPibotServiceEndpoint(address, port, input.pibotServiceEndpoints),
+          )
+        )
+          return hardDeny("pibot_local_service_denied");
+        if (answers.some(({ address }) => isLoopbackOrUnspecifiedAddress(address)))
+          return hardDeny("local_network_denied");
+        if (staticOrigin) {
+          const valid = host.endsWith(".ts.net")
+            ? answers.every(({ address, family }) => isTailnetAddress(address, family))
+            : answers.every(({ address }) => isApprovablePrivateIp(address));
+          if (!valid) return hardDeny("local_network_denied");
+          return privateResult(staticOrigin);
+        }
+        if (answers.every(({ address }) => isApprovablePrivateIp(address))) {
+          const origin = browserPrivateOrigin(request.url);
+          if (origin) return privateResult(origin);
+          return hardDeny("local_network_denied");
+        }
+        if (answers.some(({ address }) => !isPublicIpAddress(address) && !isProxyFakeIp(address)))
+          return hardDeny("local_network_denied");
+      } else if (staticOrigin) {
+        return privateResult(staticOrigin);
+      }
+    }
+  }
+  return websiteFacts(request.url, input.settings, result, trace, request.search);
+}
+
 function websiteFacts(
   url: string,
   settings: PermissionsSettings,

@@ -100,6 +100,10 @@ export const policyExplanationZh = {
   "policy.reason.path_or_url_unresolved": "无法安全确认目标位置",
   "policy.reason.domain_not_allowed": "目标网站不在允许范围内",
   "policy.reason.local_network_denied": "不能访问未授权的本机或内网地址",
+  "policy.reason.cloud_metadata_denied":
+    "出于安全限制，云主机元数据与链路本地地址（如 169.254.169.254、100.100.100.200、IPv6 元数据地址等）始终禁止访问，不能放行",
+  "policy.reason.pibot_local_service_denied":
+    "出于安全限制，Pi Bot 自身运行的本机与局域网内部服务始终禁止访问，不能放行",
   "policy.reason.invalid_image_recipient": "图片服务目标与当前配置不一致",
   "policy.reason.configured_image_service": "使用已配置的图片服务",
   "policy.reason.paid_generation_confirmation":
@@ -107,7 +111,7 @@ export const policyExplanationZh = {
   "policy.reason.configured_search_endpoint": "使用用户明确配置的搜索服务",
   "policy.reason.own_local_service": "仅访问本 Bot 当前运行的本机服务",
   "policy.reason.private_network_confirmation":
-    "要访问你本地网络里的这个地址（路由器、局域网设备）。每个地址每次任务确认一次，不会记住",
+    "要访问你内网或本地网络里的这个地址（包括解析到内网 IP 的内部域名、路由器或局域网设备）。Bot 浏览器可仅允许本次任务，或记住该地址并随时撤销",
   "policy.reason.private_network_run_approved": "这次任务里你已允许访问这个本地网络地址",
   "policy.reason.private_network_only": "ping 只能用于本地网络里的设备",
   "policy.reason.network_state_read": "只读取本机的网卡、路由、DNS 和 Wi-Fi 状态，不改任何设置",
@@ -425,6 +429,10 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.path_or_url_unresolved": "The target could not be safely resolved",
   "policy.reason.domain_not_allowed": "The website is outside the allowed scope",
   "policy.reason.local_network_denied": "Unapproved local or private network access is prohibited",
+  "policy.reason.cloud_metadata_denied":
+    "For security, cloud metadata and link-local addresses (such as 169.254.169.254, 100.100.100.200, and IPv6 metadata endpoints) are always blocked and cannot be allowed",
+  "policy.reason.pibot_local_service_denied":
+    "For security, Pi Bot's own local and LAN internal services are always blocked and cannot be allowed",
   "policy.reason.invalid_image_recipient":
     "The image service target does not match its configuration",
   "policy.reason.configured_image_service": "Use the configured image service",
@@ -433,7 +441,7 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.configured_search_endpoint": "Use the explicitly configured search service",
   "policy.reason.own_local_service": "Access only this Bot's live local service",
   "policy.reason.private_network_confirmation":
-    "Reach this address on your local network (a router or a device on your LAN). Asked once per address and task, never remembered",
+    "Reach this private or intranet address (including internal domains that resolve to a private IP, routers, or LAN devices). In the Bot browser you can allow it for this task or remember this address and revoke it anytime",
   "policy.reason.private_network_run_approved":
     "You allowed this local-network address earlier in this task",
   "policy.reason.private_network_only": "ping only reaches devices on the local network",

@@ -380,8 +380,31 @@ export class LocalService {
   readonly background: BackgroundService;
   /** The per-conversation YOLO switch (`conversations.yolo.*`). */
   readonly yolo: YoloService;
-  /** Maintainers 2026-11-14: local-network targets a person allowed for one run (ask each time). */
+  /** Private/intranet targets a person allowed for one run. */
   readonly privateNetwork = new PrivateNetworkApprovals();
+  private readonly pibotServiceSources = new Set<() => readonly { host: string; port: number }[]>();
+  /** Registers a provider of Pi Bot's own active local/LAN service endpoints (hard-denied in browser). */
+  registerPibotServiceSource(source: () => readonly { host: string; port: number }[]) {
+    this.pibotServiceSources.add(source);
+    return () => {
+      this.pibotServiceSources.delete(source);
+    };
+  }
+  /** Active Pi Bot own local/LAN service endpoints across registered capabilities. */
+  pibotServiceEndpoints(): { host: string; port: number }[] {
+    const seen = new Set<string>();
+    const endpoints: { host: string; port: number }[] = [];
+    for (const source of this.pibotServiceSources) {
+      for (const endpoint of source()) {
+        const key = `${endpoint.host.toLowerCase()}:${endpoint.port}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        endpoints.push(endpoint);
+        if (endpoints.length >= 64) return endpoints;
+      }
+    }
+    return endpoints;
+  }
   /** Automatic check: per-Bot switch, per-folder commands, proposal cards. */
   readonly autoCheck: AutoCheckService;
   private policy?: Promise<Policy>;

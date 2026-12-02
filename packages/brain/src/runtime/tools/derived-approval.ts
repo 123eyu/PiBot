@@ -1,7 +1,9 @@
 import type { LocalToolCall } from "@pibot/agent";
 import type { PolicyResult } from "@pibot/policy";
 import { explainPolicyResult } from "@pibot/policy";
+import { auditToolFields } from "../../core/audit-fields.ts";
 import type { PreparedTool } from "../../core/local-types.ts";
+import { toolPermissionCategory } from "../../core/tool-category.ts";
 import { allowedByYolo } from "../../core/yolo.ts";
 import { approvedUnchanged, toolFingerprint } from "./local-prepare.ts";
 import type { LocalRun } from "./local-run.ts";
@@ -50,7 +52,37 @@ export async function approveDerived(
         return prepared;
       };
       const prepared = await prepare();
-      if (prepared.result.decision === "deny") return blockedReason(prepared.result.reason);
+      if (prepared.result.decision === "deny") {
+        local.approvals.audit.append({
+          botId: context.botId,
+          runId: context.runId,
+          kind: "policy.denied",
+          summary: "Tool blocked / 工具已拦截",
+          detail: {
+            ...auditToolFields(
+              options.display ?? call,
+              local.deps.redactor,
+              prepared.result,
+              local.deps.capabilityTools,
+            ),
+            ...((prepared.result.category ??
+            toolPermissionCategory(call.tool, local.deps.capabilityTools))
+              ? {
+                  category:
+                    prepared.result.category ??
+                    toolPermissionCategory(call.tool, local.deps.capabilityTools),
+                }
+              : {}),
+            reasonCode: prepared.result.reason,
+            actor: "system",
+            source: context.routineSource ?? context.auditSource ?? "chat",
+            ...((context.permissionGroupId ?? context.groupId)
+              ? { groupId: context.permissionGroupId ?? context.groupId }
+              : {}),
+          },
+        });
+        return blockedReason(prepared.result.reason);
+      }
       if (prepared.result.decision === "allow") {
         if (allowedByYolo(prepared.result)) run.markYolo(call, prepared.result);
         options.onApproved?.(prepared);

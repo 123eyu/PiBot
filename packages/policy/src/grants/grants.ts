@@ -38,6 +38,8 @@ export function matchesGrant(grant: Grant, candidate: GrantCandidate, platform: 
   if (held.kind === "connector" && wanted.kind === "connector")
     return held.connectorId === wanted.connectorId;
   if (held.kind === "domain" && wanted.kind === "domain") return held.domain === wanted.domain;
+  if (held.kind === "private_origin" && wanted.kind === "private_origin")
+    return held.origin === wanted.origin;
   if (held.kind === "login" && wanted.kind === "login") return held.site === wanted.site;
   if (held.kind === "submit" && wanted.kind === "submit")
     return siteCovers(held.domain, wanted.domain);

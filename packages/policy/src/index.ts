@@ -141,6 +141,12 @@ export { type SecretUsePolicyInput, secretUsePolicy } from "./secrets/secret-use
 export { secretWriteOutDenied } from "./secrets/secret-write-out.ts";
 export {
   browserPrivateNetworkHost,
+  browserPrivateOrigin,
+  isApprovablePrivateIp,
+  isCloudMetadataAddress,
+  isCloudMetadataHost,
+  isLoopbackOrUnspecifiedAddress,
+  matchesPibotServiceEndpoint,
   privateCommandHosts,
   privateNetworkHost,
   privateNetworkOrigin,

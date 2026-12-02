@@ -119,7 +119,7 @@ export const botBrowserZh = {
   // Page shown inside the Bot browser instead of a blank one ({host}, {error} are plain).
   "botBrowser.page.privateTitle": "已拦截：没有获准的本机或内网地址",
   "botBrowser.page.privateBody":
-    "{host} 指向这台电脑或局域网里的设备。Bot 要打开局域网地址（比如路由器管理页）时会先请你确认，每次任务确认一次；没有确认的地址、本机的其他地址和接管时手动输入的内网地址都不会打开。",
+    "{host} 指向这台电脑、内网地址或局域网里的设备。Bot 要打开内网页面（包括解析到内网 IP 的内部域名、路由器管理页等）时会先请你确认（可仅本次允许，或记住并随时撤销）；云元数据地址、Pi Bot 自身内部服务、未确认的内网地址和接管时手动输入的本机地址都不会打开。",
   "botBrowser.page.notListedTitle": "已拦截：这个网站不在只允许访问的列表里",
   "botBrowser.page.notListedBody":
     "联网设置只允许访问列表里的网站，{host} 不在其中。需要的话，在设置 · 权限 · 联网里把它加进去。",
@@ -251,7 +251,7 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "botBrowser.notice.someone": "the Bot",
   "botBrowser.page.privateTitle": "Blocked: a local or private address that wasn't allowed",
   "botBrowser.page.privateBody":
-    "{host} points to this computer or a device on your local network. Before the Bot opens a local-network address (such as a router's admin page) it asks you, once per task. Addresses you haven't allowed, other addresses on this computer and local addresses you type during a takeover don't open.",
+    "{host} points to this computer, an intranet address, or a device on your local network. Before the Bot opens a private-network page (including internal domains that resolve to a private IP or a router admin page), it asks for your approval (allow for this task or remember and revoke anytime). Cloud metadata endpoints, Pi Bot's own internal services, unapproved private addresses, and local addresses typed during a takeover remain blocked.",
   "botBrowser.page.notListedTitle": "Blocked: this website isn't on the allowed list",
   "botBrowser.page.notListedBody":
     "Network settings only allow the websites on the list, and {host} isn't one of them. You can add it in Settings · Permissions · Network.",

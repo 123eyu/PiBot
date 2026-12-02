@@ -1,10 +1,18 @@
 import { lookup } from "node:dns/promises";
 import { BlockList, connect, isIP, type Socket } from "node:net";
 import {
-  browserPrivateNetworkHost,
-  privateNetworkHost,
-  privateNetworkOrigin,
+  browserPrivateOrigin,
+  isApprovablePrivateIp,
+  isCloudMetadataAddress,
+  isCloudMetadataHost,
+  isLoopbackOrUnspecifiedAddress,
+  matchesPibotServiceEndpoint,
 } from "@pibot/browser-contract/full";
+
+export interface BlockedServiceEndpoint {
+  host: string;
+  port: number;
+}
 
 export interface PrivateNetworkDial {
   resolve(
@@ -50,32 +58,58 @@ export function privateTarget(value: string, tunnel = false) {
   const url = new URL(tunnel ? `https://${value}/` : value);
   if (url.username || url.password || (!tunnel && !["http:", "ws:"].includes(url.protocol)))
     throw new Error("private_network_denied");
-  const origin = privateNetworkOrigin(url.href);
+  const origin = browserPrivateOrigin(url.href);
   if (!origin) throw new Error("private_network_denied");
   const host = hostOf(url);
   return { url, host, origin, port: Number(url.port || (tunnel ? 443 : 80)) };
 }
 
-/** Names select a destination class, never confer trust on DNS answers. */
-export function scopedPrivateAddress(host: string, address: string, family: number): boolean {
-  if (isIP(address) !== family || !browserPrivateNetworkHost(host)) return false;
-  if (isIP(host)) return address === host;
+/**
+ * Names select a destination class, never confer trust on DNS answers. Every resolved IP for an
+ * approved private IP, `.local`, `.ts.net` or internal domain must stay inside approvable private
+ * ranges and never reach cloud metadata, link-local, loopback or Pi Bot's own services.
+ */
+export function scopedPrivateAddress(
+  host: string,
+  address: string,
+  family: number,
+  port?: number,
+  blockedEndpoints?: readonly BlockedServiceEndpoint[],
+): boolean {
+  if (isIP(address) !== family) return false;
+  if (
+    isCloudMetadataHost(host) ||
+    isCloudMetadataAddress(address) ||
+    isLoopbackOrUnspecifiedAddress(host) ||
+    isLoopbackOrUnspecifiedAddress(address)
+  )
+    return false;
+  if (
+    port !== undefined &&
+    (matchesPibotServiceEndpoint(host, port, blockedEndpoints) ||
+      matchesPibotServiceEndpoint(address, port, blockedEndpoints))
+  )
+    return false;
+  if (isIP(host)) return address === host && isApprovablePrivateIp(address);
   if (host.endsWith(".ts.net")) {
-    // BlockList also normalizes compressed IPv6 spellings; IPv4-mapped loopback stays out.
+    // BlockList also normalizes compressed IPv6 spellings; IPv4-mapped loopback and cloud metadata stay out.
     const scoped = new BlockList();
     scoped.addSubnet("100.64.0.0", 10, "ipv4");
     scoped.addSubnet("fd7a:115c:a1e0::", 48, "ipv6");
     return scoped.check(address, family === 6 ? "ipv6" : "ipv4");
   }
-  return host.endsWith(".local") && !!privateNetworkHost(address);
+  return isApprovablePrivateIp(address);
 }
 
 export async function dialPrivateTarget(
   target: ReturnType<typeof privateTarget>,
   dial: PrivateNetworkDial,
   signal: AbortSignal,
+  blockedEndpoints?: readonly BlockedServiceEndpoint[],
 ) {
   signal.throwIfAborted();
+  if (matchesPibotServiceEndpoint(target.host, target.port, blockedEndpoints))
+    throw new Error("private_network_denied");
   const family = isIP(target.host);
   const answers = family
     ? [{ address: target.host, family }]
@@ -83,7 +117,10 @@ export async function dialPrivateTarget(
   if (
     !answers.length ||
     answers.length > 64 ||
-    answers.some(({ address, family }) => !scopedPrivateAddress(target.host, address, family))
+    answers.some(
+      ({ address, family }) =>
+        !scopedPrivateAddress(target.host, address, family, target.port, blockedEndpoints),
+    )
   )
     throw new Error("private_network_denied");
   signal.throwIfAborted();

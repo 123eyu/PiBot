@@ -103,7 +103,9 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
     if (name === "open") {
       let privateOpen = false;
       try {
-        privateOpen = !!browserPrivateNetworkHost(new URL(String(params.url)).hostname);
+        const parsed = new URL(String(params.url));
+        privateOpen =
+          !!browserPrivateNetworkHost(parsed.hostname) || approvedPrivateOrigin(rules, parsed);
       } catch {
         /* The ordinary URL boundary reports malformed input. */
       }

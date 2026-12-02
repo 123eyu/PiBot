@@ -206,6 +206,7 @@ export async function registerCapabilities(ctx: StartupContext) {
             preferred: () => new SettingsRepo(ctx.db).get().browserExtensionPreference === "user",
           },
           privateNetwork: ctx.capabilities.privateNetwork,
+          pibotServiceEndpoints: () => ctx.capabilities.pibotServiceEndpoints(),
         },
         notices: ctx.chatNotices,
         beginTakeover: (id) => ctx.resources.beginBrowserTakeover(id),

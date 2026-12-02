@@ -440,27 +440,31 @@ export class ApprovalService {
                   .join(", ")})`
               : scope.kind === "domain" || scope.kind === "submit"
                 ? scope.domain
-                : scope.kind === "folder"
-                  ? scope.path
-                  : scope.kind === "apps"
-                    ? scope.apps.join(", ")
-                    : scope.kind === "login"
-                      ? credentialSiteLabel(scope.site)
-                      : scope.kind === "connector" || scope.kind === "connector_tool"
-                        ? connector?.id === scope.connectorId
-                          ? connector.name
-                          : scope.connectorId
-                        : scope.kind === "secret"
-                          ? scope.name
-                          : scope.kind === "web_read"
-                            ? zh
-                              ? "读取公开网页（只读获取；不含 Bot 浏览器、登录、提交表单和内网地址）"
-                              : "Reading public web pages (read-only fetch; not the Bot browser, logins, form submissions or private addresses)"
-                            : scope.kind === "paid_image"
+                : scope.kind === "private_origin"
+                  ? zh
+                    ? `仅此 Bot 浏览器访问内网地址 ${scope.origin}（云元数据与 Pi Bot 自身服务始终禁止，可随时在权限里撤销）`
+                    : `This Bot browser accessing private address ${scope.origin} (cloud metadata and Pi Bot's own services stay blocked; revocable anytime in Permissions)`
+                  : scope.kind === "folder"
+                    ? scope.path
+                    : scope.kind === "apps"
+                      ? scope.apps.join(", ")
+                      : scope.kind === "login"
+                        ? credentialSiteLabel(scope.site)
+                        : scope.kind === "connector" || scope.kind === "connector_tool"
+                          ? connector?.id === scope.connectorId
+                            ? connector.name
+                            : scope.connectorId
+                          : scope.kind === "secret"
+                            ? scope.name
+                            : scope.kind === "web_read"
                               ? zh
-                                ? `这个 Bot 用 ${providerLabel(scope.provider)} / ${scope.model} 付费生成图片（换模型会再问）`
-                                : `This Bot generating paid images with ${providerLabel(scope.provider)} / ${scope.model} (another model asks again)`
-                              : scope.root;
+                                ? "读取公开网页（只读获取；不含 Bot 浏览器、登录、提交表单和内网地址）"
+                                : "Reading public web pages (read-only fetch; not the Bot browser, logins, form submissions or private addresses)"
+                              : scope.kind === "paid_image"
+                                ? zh
+                                  ? `这个 Bot 用 ${providerLabel(scope.provider)} / ${scope.model} 付费生成图片（换模型会再问）`
+                                  : `This Bot generating paid images with ${providerLabel(scope.provider)} / ${scope.model} (another model asks again)`
+                                : scope.root;
         display.facts.push({
           kind: "warning",
           value: `${zh ? "记住授权的实际范围" : "Actual scope of remembered permission"}: ${deviceScope ? `${deviceScope} · ` : ""}${description}`,

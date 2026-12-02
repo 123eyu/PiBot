@@ -123,8 +123,10 @@ export interface BrowserEnvironment {
   };
   background: { ports(botId: string, groupId?: string, browser?: boolean): number[] };
   googleCompat: { enabled(scope: { botId: string } | { groupId: string }): boolean };
-  /** Maintainers 2026-11-14: local-network origins a person allowed for one run. */
+  /** Private/intranet origins a person allowed for one run. */
   privateNetwork: { origins(runId: string): string[] };
+  /** Pi Bot's own active LAN service endpoints that stay hard-denied in the browser host. */
+  pibotServiceEndpoints?(): readonly { host: string; port: number }[];
   /** The user's setting "use my own browser first" (absent = yes). */
   userBrowser: { preferred(): boolean };
 }

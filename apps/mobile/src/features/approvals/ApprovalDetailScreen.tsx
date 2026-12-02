@@ -299,11 +299,15 @@ function Detail({ approval }: { approval: Approval }) {
                         <Text style={{ flex: 1, fontSize: 14, lineHeight: 21, color: colors.text }}>
                           {isPiManagerApproval(approval)
                             ? piRememberText(approval, shared)
-                            : approval.grantScope?.kind === "paid_image"
-                              ? shared("approval.rememberPaidImage", {
-                                  model: `${approval.grantScopeProviderName || approval.grantScope.provider} / ${approval.grantScope.model}`,
+                            : approval.grantScope?.kind === "private_origin"
+                              ? shared("approval.rememberPrivateOrigin", {
+                                  origin: approval.grantScope.origin,
                                 })
-                              : t("remember")}
+                              : approval.grantScope?.kind === "paid_image"
+                                ? shared("approval.rememberPaidImage", {
+                                    model: `${approval.grantScopeProviderName || approval.grantScope.provider} / ${approval.grantScope.model}`,
+                                  })
+                                : t("remember")}
                         </Text>
                       </Pressable>
                     ) : legacyDirectRun ? (

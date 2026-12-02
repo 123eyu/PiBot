@@ -1,5 +1,5 @@
 import type { BrowserRules } from "@pibot/browser-contract/full";
-import { privateNetworkOrigin } from "@pibot/browser-contract/full";
+import { browserPrivateOrigin } from "@pibot/browser-contract/full";
 import { applyProxy } from "../network.ts";
 import type { Session } from "../platform.ts";
 import { type PrivateNetworkDial, privateNetworkDial } from "./destination.ts";
@@ -61,7 +61,7 @@ export class PrivateNetworkTransport {
   private async configureRevision(rules: BrowserRules, revision: number) {
     const origins = new Set(
       (rules.runId ? rules.privateOrigins : [])?.filter(
-        (origin) => privateNetworkOrigin(origin) === origin,
+        (origin) => browserPrivateOrigin(origin) === origin,
       ) ?? [],
     );
     if (!origins.size) {
@@ -71,7 +71,12 @@ export class PrivateNetworkTransport {
     try {
       const routes = new Map<string, string>();
       for (const origin of origins) {
-        const proxy = await createPrivateNetworkProxy(origin, this.dial, this.budget);
+        const proxy = await createPrivateNetworkProxy(
+          origin,
+          this.dial,
+          this.budget,
+          rules.pibotServiceEndpoints,
+        );
         if (revision !== this.revision) {
           await proxy.revoke();
           return;
@@ -98,7 +103,7 @@ export class PrivateNetworkTransport {
   }
 
   async routes(rules: BrowserRules, url: URL): Promise<boolean> {
-    const origin = privateNetworkOrigin(url.href);
+    const origin = browserPrivateOrigin(url.href);
     const proxy = origin ? this.proxies.get(origin) : undefined;
     if (!proxy?.active || this.rules !== rules || !rules.runId) return false;
     if (!origin || !rules.privateOrigins?.includes(origin)) return false;

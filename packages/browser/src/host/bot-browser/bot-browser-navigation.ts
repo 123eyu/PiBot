@@ -2,6 +2,8 @@ import {
   type BrowserPage,
   type BrowserRules,
   browserBlockedReason,
+  isCloudMetadataHost,
+  matchesPibotServiceEndpoint,
   RpcError,
   RpcErrorCodes,
 } from "@pibot/browser-contract/full";
@@ -94,7 +96,13 @@ export async function configureRulesStep(this: BotBrowserOperations, rules: Brow
   if (rules.googleCompat)
     for (const tab of this.tabs.values()) this.learnUserAgentMetadata(tab, tab.url);
   // Grant removal and run handoff must also retire authenticated tunnels, even in direct mode.
-  const key = JSON.stringify([rules.runId, rules.proxy, rules.localPorts, rules.privateOrigins]);
+  const key = JSON.stringify([
+    rules.runId,
+    rules.proxy,
+    rules.localPorts,
+    rules.privateOrigins,
+    rules.pibotServiceEndpoints,
+  ]);
   if (key !== this.proxyKey) {
     await this.privateTransport.configure(rules);
     this.proxyKey = key;
@@ -179,13 +187,22 @@ export function allowNavigationStep(this: BotBrowserOperations, url: string, tab
   const domain = domainOf(url);
   if (!domain || !/^https?:/i.test(url) || !this.rules) return true; // webRequest decides.
   if (ownLocalService(this.rules, url)) return true; // Own local service, same rule as webRequest.
-  // An allowed local-network origin was approved by its own card (maintainers 2026-11-14).
-  if (approvedPrivateOrigin(this.rules, new URL(url))) return true;
+  const parsed = new URL(url);
+  const port = Number(parsed.port || (parsed.protocol === "https:" ? 443 : 80));
   const entry = { url: url.slice(0, 4096), domain };
   const report: BotBrowserOperations["report"] = (blocked) => {
     if (tabId && this.temporaryTabs.has(tabId)) this.temporaryBlocked.set(tabId, [blocked]);
     else this.report(blocked);
   };
+  if (
+    isCloudMetadataHost(domain) ||
+    matchesPibotServiceEndpoint(domain, port, this.rules.pibotServiceEndpoints)
+  ) {
+    report({ kind: "private", ...entry });
+    return false;
+  }
+  // An allowed private/intranet origin was approved by its own card or remembered grant.
+  if (approvedPrivateOrigin(this.rules, parsed)) return true;
   if (this.rules.allowList && !listedHost(this.rules.allowList, domain)) {
     report({ kind: "not_listed", ...entry });
     return false;

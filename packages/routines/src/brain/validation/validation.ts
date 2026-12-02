@@ -150,8 +150,12 @@ export async function validateRoutine(
     }
     if (op.scope.kind === "secret")
       throw new RpcError(-32602, "Routine cannot remember secret consent");
-    // Routine consent for web stays per site; "read public pages" is chat-only.
-    if (op.scope.kind === "connector_tool" || op.scope.kind === "web_read")
+    // Routine consent for web stays per site; "read public pages" and private origins are chat-only.
+    if (
+      op.scope.kind === "connector_tool" ||
+      op.scope.kind === "web_read" ||
+      op.scope.kind === "private_origin"
+    )
       throw new RpcError(-32602, "Unsupported preauthorization scope");
     const root =
       op.scope.kind === "folder"

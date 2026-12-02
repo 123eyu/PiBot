@@ -63,6 +63,8 @@ function scopeText(
       return scope.apps.join(", ");
     case "login":
       return scope.site;
+    case "private_origin":
+      return shared("permissions.privateOriginScope", { origin: scope.origin });
     default:
       return scope.domain;
   }

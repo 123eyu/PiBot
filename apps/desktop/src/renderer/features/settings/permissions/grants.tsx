@@ -20,6 +20,8 @@ export function grantLabel(grant: GrantListItem, t = createTranslator("en")): st
       return t("permissions.singleRootScope", { root: grant.scope.root });
     case "domain":
       return grant.scope.domain;
+    case "private_origin":
+      return grant.scope.origin;
     case "send_target":
       return `${grant.scope.target} · ${grant.scope.tool}`;
     case "connector_tool":
@@ -139,11 +141,13 @@ export function GrantsList({ botId }: { botId: string }) {
                     ? t("credentials.grantLabel", { site: grantLabel(grant, t) })
                     : grant.scope.kind === "submit"
                       ? `${t(`permissions.category.${grant.category}`)} · ${t("permissions.submitScope", { site: grantLabel(grant, t) })}`
-                      : grant.scope.kind === "web_read"
-                        ? `${t(`permissions.category.${grant.category}`)} · ${t("permissions.webReadScope")}`
-                        : grant.scope.kind === "paid_image"
-                          ? t("permissions.paidImageScope", { model: grantLabel(grant, t) })
-                          : `${t(`permissions.category.${grant.category}`)} · ${grantLabel(grant, t)}`}
+                      : grant.scope.kind === "private_origin"
+                        ? `${t(`permissions.category.${grant.category}`)} · ${t("permissions.privateOriginScope", { origin: grantLabel(grant, t) })}`
+                        : grant.scope.kind === "web_read"
+                          ? `${t(`permissions.category.${grant.category}`)} · ${t("permissions.webReadScope")}`
+                          : grant.scope.kind === "paid_image"
+                            ? t("permissions.paidImageScope", { model: grantLabel(grant, t) })
+                            : `${t(`permissions.category.${grant.category}`)} · ${grantLabel(grant, t)}`}
                 </strong>
                 <small>
                   <time dateTime={grant.createdAt}>
