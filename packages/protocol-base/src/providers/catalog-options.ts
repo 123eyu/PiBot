@@ -11,9 +11,12 @@ export const MODELGO_PROVIDER = {
   name: "ModelGo",
   baseUrl: "https://api.modelgo.ai/v1",
   envVarName: "MODELGO_API_KEY",
-  websiteUrl: "https://modelgo.ai",
-  consoleUrl: "https://console.modelgo.ai",
-  docsUrl: "https://modelgo.ai/docs/quickstart/overview",
+  // Sponsorship links carry the sponsor's campaign parameters so in-app visits are counted apart
+  // from the website and README; the API base URL stays plain.
+  websiteUrl:
+    "https://modelgo.ai/?utm_source=pibot&utm_medium=sponsorship&utm_content=app&campaign_id=pibot&ad_group_id=app",
+  docsUrl:
+    "https://modelgo.ai/docs/quickstart/overview/?utm_source=pibot&utm_medium=sponsorship&utm_content=app&campaign_id=pibot&ad_group_id=app",
 } as const;
 
 export interface SponsorProvider {
@@ -22,7 +25,6 @@ export interface SponsorProvider {
   readonly baseUrl: string;
   readonly envVarName: string;
   readonly websiteUrl: string;
-  readonly consoleUrl: string;
   readonly docsUrl: string;
 }
 

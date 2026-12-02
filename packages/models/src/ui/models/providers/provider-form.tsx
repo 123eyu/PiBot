@@ -126,7 +126,7 @@ export function ProviderForm({
         <div className={detailStyles.sponsorLinks}>
           <a
             className={detailStyles.sponsorLink}
-            href={sponsor.consoleUrl}
+            href={sponsor.websiteUrl}
             target="_blank"
             rel="noreferrer"
           >
