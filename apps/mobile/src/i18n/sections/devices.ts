@@ -5,7 +5,7 @@ export const devicesZh = {
   directFallback: "目前无法直连，两台设备已连接，可以照常使用。",
   pasteWarning: "配对码只能用一次，请勿分享。",
   cameraOpenSettings: "去系统设置",
-  cameraSettingsFailed: "打不开设置，请在安卓设置中打开 Pi Bot 的相机权限。",
+  cameraSettingsFailed: "打不开设置，请在系统设置中打开 Pi Bot 的相机权限。",
   pairInvalid: "这不是完整的 Pi Bot 配对码。请重新扫码，或复制电脑上显示的完整配对码。",
   pairExpired: "这组配对码已过期。请在电脑上换一个，再试一次。",
   pairNetwork: "手机连不上设备所用的转发服务。请检查手机能否上网，再试一次。",
@@ -72,7 +72,7 @@ export const devicesZh = {
   notifyHint: "审批、回复和任务结束时提醒。只显示 Bot 名字和「需要你审批」这类短句，不含内容",
   pushTitle: "后台推送",
   pushNotSetUp: "这个版本还没设置远程推送：App 在后台超过 30 秒后收不到提醒，打开 App 时照常提醒",
-  pushNoDevice: "模拟器收不到远程推送，打开 App 时照常提醒",
+  pushNoDevice: "模拟器版本只显示 App 内提醒",
   pushOff: "通知已关闭，电脑不会再推送到这台手机",
   pushOn: "已开启。App 不在前台时，电脑通过转发服务推送通用提醒",
   pushPending: "连上电脑并允许通知后自动开启",
@@ -132,7 +132,10 @@ export const devicesZh = {
   pairTitle: "连接你的电脑",
   pairScan: "扫码配对",
   pairHint: "在电脑上打开 Pi Bot，进入「设置 › 设备」，点「添加设备 › 手机（扫码）」后扫描二维码。",
+  pairPasteHint:
+    "在电脑上打开 Pi Bot，进入「设置 › 设备 › 添加设备 › 手机（扫码）」，复制配对码并粘贴到这里。",
   pairStep1: "二维码 10 分钟内有效，只能用一次",
+  pairCodeStep1: "配对码 10 分钟内有效，只能用一次。",
   pairStep2: "配对后两边会显示同一组安全码，请核对。",
   pairStep3: "设备发送的内容经过加密，转发服务读不到其中的内容。",
   allowCamera: "允许使用相机扫码",
@@ -155,7 +158,7 @@ export const devicesEn: Record<keyof typeof devicesZh, string> = {
   pasteWarning: "Use this code once and keep it private.",
   cameraOpenSettings: "Open system settings",
   cameraSettingsFailed:
-    "Could not open settings. Allow camera access for Pi Bot in Android settings.",
+    "Could not open settings. Allow camera access for Pi Bot in system settings.",
   pairInvalid:
     "This is not a complete Pi Bot pairing code. Scan again or copy the full code from the computer.",
   pairExpired: "This pairing code has expired. Get a new one on the computer and try again.",
@@ -230,7 +233,7 @@ export const devicesEn: Record<keyof typeof devicesZh, string> = {
   pushTitle: "Background push",
   pushNotSetUp:
     "Remote push is not set up in this build: no alerts once the app has been in the background for 30 seconds. Alerts still show while the app is open",
-  pushNoDevice: "Simulators cannot receive remote push. Alerts still show while the app is open",
+  pushNoDevice: "This simulator build shows in-app alerts only",
   pushOff: "Notifications are off; the computer no longer pushes to this phone",
   pushOn:
     "On. When the app is not open, the computer sends generic alerts through the connection service",
@@ -298,7 +301,10 @@ export const devicesEn: Record<keyof typeof devicesZh, string> = {
   pairScan: "Scan to pair",
   pairHint:
     "Open Pi Bot on your computer, go to Settings › Devices, choose Add device › Phone (scan) and scan the QR code.",
+  pairPasteHint:
+    "In Pi Bot on your computer, go to Settings › Devices › Add device › Phone (scan), copy the pairing code and paste it here.",
   pairStep1: "The QR code works once, within 10 minutes",
+  pairCodeStep1: "The pairing code works once, within 10 minutes.",
   pairStep2: "Compare the safety code shown on both devices after pairing.",
   pairStep3:
     "Your devices encrypt what they send so the connection service cannot read the contents.",

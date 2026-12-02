@@ -2,7 +2,7 @@ import desktop from "../desktop/package.json" with { type: "json" };
 import { withPibotAndroid } from "./modules/pibot-android/plugin.ts";
 import { withDataOnlyWebRtc } from "./plugins/with-data-only-webrtc.ts";
 import { withLanDiscovery } from "./plugins/with-lan-discovery.ts";
-import { nativePermissions } from "./src/i18n/messages.ts";
+import { nativePermissionLocales, nativePermissions } from "./src/i18n/messages.ts";
 
 // The phone app carries the desktop's version so both ends of a release read the same number.
 // Reserve two digits per component so build numbers follow release order: 1.2.3 → 10203.
@@ -52,6 +52,7 @@ export default {
   icon: "./assets/icon.png",
   userInterfaceStyle: "automatic",
   platforms: ["ios", "android"],
+  locales: nativePermissionLocales,
   plugins: [
     // Expo runs mods in reverse registration order; permission cleanup must run last.
     withDataOnlyWebRtc,
@@ -120,7 +121,10 @@ export default {
   ],
   // Reverse of the official domain pibot.space.
   ios: {
-    infoPlist: { NSLocalNetworkUsageDescription: nativePermissions.localNetwork },
+    infoPlist: {
+      CFBundleAllowMixedLocalizations: true,
+      NSLocalNetworkUsageDescription: nativePermissions.localNetwork,
+    },
     supportsTablet: true,
     bundleIdentifier: "space.pibot.mobile",
     buildNumber: String(buildNumber),

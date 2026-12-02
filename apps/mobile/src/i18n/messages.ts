@@ -18,18 +18,49 @@ import { settingsEn, settingsZh } from "./sections/settings.ts";
 import { tasksEn, tasksZh } from "./sections/tasks.ts";
 import { todosEn, todosZh } from "./sections/todos.ts";
 
+const permissionText = {
+  en: {
+    localNetwork: "Connect directly to your paired computer on the same Wi-Fi",
+    camera: "Scan your computer's pairing code and take photos to send to your Bots",
+    unlock: "Unlock to confirm a sensitive action",
+    photosAdd: "Save images from your conversations to Photos",
+    // iOS uses the same permission text for the photo picker and for Bot reads.
+    photos:
+      "Pick photos to send to your Bots, and let Bots on your paired computer view photos you allow when you turn this on",
+  },
+  zh: {
+    localNetwork: "与同一 Wi-Fi 下已配对的电脑直接连接",
+    camera: "扫描电脑上的配对码，拍照发给 Bot",
+    unlock: "解锁以确认敏感操作",
+    photosAdd: "把对话里的图片存到相册",
+    photos: "选照片发给 Bot；在你打开开关后，让已配对电脑上的 Bot 查看你允许的照片",
+  },
+};
+const bilingualPermission = (key: keyof typeof permissionText.en) =>
+  `${permissionText.en[key]} / ${permissionText.zh[key]}`;
 export const nativePermissions = {
-  localNetwork:
-    "Connect directly to your paired computer on the same Wi-Fi / 与同一 Wi-Fi 下已配对的电脑直接连接",
-  // The same camera also takes photos to send in a chat.
-  camera:
-    "Scan your computer's pairing code and take photos to send to your Bots / 扫描电脑上的配对码，拍照发给 Bot",
-  unlock: "Unlock to confirm a sensitive action / 解锁以确认敏感操作",
-  photosAdd: "Save images from your conversations to Photos / 把对话里的图片存到相册",
-  // Read only after the owner turns on "Photos and videos" for a paired computer.
-  // iOS has one photo-library text for both: the picker and Bot reads.
-  photos:
-    "Pick photos to send to your Bots, and let Bots on your paired computer view photos you allow when you turn this on / 选照片发给 Bot；在你打开开关后，让已配对电脑上的 Bot 查看你允许的照片",
+  localNetwork: bilingualPermission("localNetwork"),
+  camera: bilingualPermission("camera"),
+  unlock: bilingualPermission("unlock"),
+  photosAdd: bilingualPermission("photosAdd"),
+  photos: bilingualPermission("photos"),
+};
+
+function iosPermissionLocale(language: keyof typeof permissionText) {
+  const text = permissionText[language];
+  return {
+    ios: {
+      NSLocalNetworkUsageDescription: text.localNetwork,
+      NSCameraUsageDescription: text.camera,
+      NSFaceIDUsageDescription: text.unlock,
+      NSPhotoLibraryAddUsageDescription: text.photosAdd,
+      NSPhotoLibraryUsageDescription: text.photos,
+    },
+  };
+}
+export const nativePermissionLocales = {
+  en: iosPermissionLocale("en"),
+  "zh-Hans": iosPermissionLocale("zh"),
 };
 export const zh = {
   ...baseZh,

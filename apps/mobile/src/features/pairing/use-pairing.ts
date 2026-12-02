@@ -2,7 +2,7 @@ import { useCameraPermissions } from "expo-camera";
 import * as Device from "expo-device";
 import { useFocusEffect, useIsFocused, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { AppState, BackHandler } from "react-native";
+import { AppState, BackHandler, Platform } from "react-native";
 import { useRuntime, useText } from "../../runtime/context.tsx";
 import { useAction } from "../../runtime/use-action.ts";
 import type { Computer } from "../../transport/link-port.ts";
@@ -30,6 +30,10 @@ const pairingFailures = {
   invalid_identity: "pairIdentityFailed",
   pair_cancelled: "pairWaiting",
 } as const;
+
+// The iOS Simulator has no camera feed, so use the same authenticated pairing code as a scan.
+const canScan = Platform.OS !== "ios" || Device.isDevice;
+
 export function usePairing() {
   const router = useRouter(),
     navigation = useNavigation();
@@ -42,7 +46,7 @@ export function usePairing() {
     [qr, setQr] = useState(""),
     [name] = useState(() => phoneName(t("phone")));
   const [candidate, setCandidate] = useState<Computer>(),
-    [pasting, setPasting] = useState(false);
+    [pasting, setPasting] = useState(!canScan);
   const focused = useIsFocused();
   // The camera follows the app's own foreground state. The link status stayed "suspended" after
   // the permission dialog backgrounded the app, because an unpaired phone has nothing to resume,
@@ -51,7 +55,7 @@ export function usePairing() {
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       setActive(state === "active");
-      if (state === "active")
+      if (canScan && state === "active")
         void getPermission().catch(() => {
           // The existing camera permission state still offers a way to continue by pasting.
         });
@@ -99,6 +103,7 @@ export function usePairing() {
     }, [checking, saving]),
   );
   return {
+    canScan,
     permission,
     requestPermission: () =>
       action.run(async (signal) => {
@@ -117,6 +122,7 @@ export function usePairing() {
     action,
     /** The camera runs only while this page is visible and nothing else is in progress. */
     scanning:
+      canScan &&
       focused &&
       active &&
       !!permission?.granted &&

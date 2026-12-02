@@ -20,19 +20,22 @@ function projectId() {
     : undefined;
 }
 export function pushAvailability(): PushAvailability {
+  if (Platform.OS === "ios") {
+    if (!isDevice) return "unsupported";
+    // A Personal Team build has no APNs entitlement, even when no Expo project was set.
+    if (Constants.expoConfig?.extra?.apns !== true) return "apple_account";
+  }
   // Android tokens come from Firebase: a build without google-services.json has none to ask for.
   const fcm = Constants.expoConfig?.extra?.fcm === true;
   if (!projectId() || (Platform.OS === "android" && !fcm)) return "unconfigured";
-  // A free Apple ID cannot sign the push entitlement, so such a build has no token to ask for.
-  if (Platform.OS === "ios" && Constants.expoConfig?.extra?.apns !== true) return "apple_account";
   return isDevice ? "ready" : "unsupported";
 }
 /** Needs notification permission already granted (local.ts asks for it). */
 export async function expoPushToken(signal: AbortSignal) {
+  const id = projectId();
+  if (!id || pushAvailability() !== "ready") throw new Error("push_unavailable");
   if (Platform.OS === "android" && pibotAndroid && !(await pibotAndroid.googleServicesAvailable()))
     throw new Error("push_unavailable");
-  const id = projectId();
-  if (!id || !isDevice) throw new Error("push_unavailable");
   const token = await nativeWait(
     Notifications.getExpoPushTokenAsync({ projectId: id }),
     signal,
