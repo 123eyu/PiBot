@@ -72,7 +72,7 @@ This page covers three things: a team of Bots, your data stays on your computer,
 
 ### 2. Choose a model
 
-"Which model should Pi use?" has four options:
+"Which model should Pi use?" has four options. A card's fields open only when you click that card; the others stay collapsed:
 
 - **Recommended**: follows the language you picked. In English it is **OpenRouter**: one key for many models, with a low-cost model that handles tools already picked; messages go to OpenRouter, then to the model's vendor. In Chinese it is **DeepSeek**: the official API with DeepSeek V4.1 Flash picked; messages go straight to DeepSeek. Paste your key and click **Save & test**.
 
@@ -93,6 +93,8 @@ This page covers three things: a team of Bots, your data stays on your computer,
   The provider list is grouped into Popular, Aggregators & gateways, Cloud providers, Fast inference, Local & custom and Other, and you can type to search:
 
   ![Provider list](../images/en/welcome-providers.png)
+
+If a Magpie local gateway is running on this computer, an extra **Use Magpie's models** card appears first, and Magpie forwards the model requests (see [9 · Models and keys](09-models-and-keys.md#local-models-and-custom-gateways)).
 
 Keys are encrypted with this computer's system secret store and never shown again. If the matching environment variable is already set (for example `OPENROUTER_API_KEY` or `DEEPSEEK_API_KEY`), the page says it was detected and offers **Import**.
 
@@ -145,13 +147,15 @@ When you close the window, Pi Bot keeps running in the background (routines keep
 
 ### Live island
 
-When Pi Bot is not in front (you switched to another app, minimised or closed its window), a small pill appears at the top centre of the screen while Bots work, with each busy Bot's avatar, name, what it is doing and for how long. When several Bots are busy, flip through them with the up/down arrows or the mouse wheel / trackpad; click to open that chat, group task, routine or the card waiting for you. It shows only names and short titles (plan step, group task, routine name, approval card title), never message text or file contents.
+When Pi Bot is not in front (you switched to another app, minimised or closed its window), a small pill appears at the top centre of the screen while Bots work (press and drag it anywhere, including onto another display, and Pi Bot remembers where you put it), with each busy Bot's avatar, name, what it is doing and for how long. When several Bots are busy, flip through them with the up/down arrows or the mouse wheel / trackpad; click to open that chat, group task, routine or the card waiting for you. It shows only names and short titles (plan step, group task, routine name, approval card title), never message text or file contents.
 
 In Settings › General › Live island you can:
 
 - turn the island on or off (on by default);
 - under **Display**, choose **Avatar and task** or **Avatars only** (smaller; expands when you point at it);
-- under **Show**, tick what it shows: Direct chats, Group task steps, Routines, Waiting for you (all on by default).
+- under **Show**, tick what it shows: Direct chats, Group task steps, Routines, Waiting for you (all on by default);
+- set **Opacity** between 30% and 100%; a lower value keeps the island out of your way while it stays clickable and draggable;
+- click **Reset to top center** to put a dragged island back at the top centre.
 
 It goes away when you come back to the Pi Bot window. While a Bot uses the computer, the computer-use bar takes the top of the screen and the island steps aside. The live island is desktop only (macOS, Windows, Linux on X11); the phone app doesn't have it. Wayland sessions on Linux can't keep a small window at the top of the screen, and Settings says so.
 

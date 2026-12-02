@@ -60,11 +60,11 @@ The list shows each skill's description and where it came from (Built in, From a
 
 ![Skill details](../images/en/skill-detail.png)
 
-- **Edit**: change the skill.
+- **Edit**: change the skill. Built-in skills can only be viewed and assigned; skills you wrote, imported, brought over from other AI tools or got with a group template can be edited.
 - **Source and version**.
 - **Runtime**: some skills include scripts that need Python or Node. When needed, click **Prepare runtime**: Pi Bot builds a separate environment for the skill (for Python, a uv managed by Pi Bot is downloaded on demand and checksum-verified, only with your consent). Later you can **Prepare again** or **Remove environment**.
 - **Compatibility**: **Check compatibility** to see whether the skill works properly in Pi Bot.
-- **Who can use it**: click a Bot's avatar to give it the skill (a copy goes into that Bot's skills); taking it away only turns that copy off.
+- **Who can use it**: click a Bot's avatar to give it the skill (a copy goes into that Bot's skills); taking it away only turns that copy off. Turn on the **All Bots** switch to give it to every existing Bot at once; turning it off takes it away from all of them.
 
 ## Write a skill
 
@@ -100,7 +100,7 @@ Then say "do a pre-launch check" in a chat and the Bot follows the skill. Each B
 
 ## Import skills and plugin packages
 
-**Import a plugin package from a folder** and **Import from link** bring in ready-made skill packages (compatible with the Claude Code plugin format), including large skills with scripts and dependencies. You preview before importing; a package containing links or files that can't be imported for safety reasons is refused with the reason.
+**Import a plugin package from a folder** and **Import from link** bring in ready-made skill packages (compatible with the Claude Code plugin format), including large skills with scripts and dependencies. You preview before importing; a package containing links or files that can't be imported for safety reasons is refused with the reason. A skill package can be up to 2 GB uncompressed with up to 50,000 files, and no single file larger than 1 GB; if it goes over, the message says which limit. When importing from a link whose size isn't known in advance, the download stops once it passes a limit.
 
 ![Import from a folder or link using the Add menu in Connections](../images/en/connections-add.png)
 

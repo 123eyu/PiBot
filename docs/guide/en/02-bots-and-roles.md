@@ -55,7 +55,7 @@ Click the Bot's name or avatar at the top of the chat to open its profile on the
 ![Profile](../images/en/bot-profile.png)
 
 - **Name, Its job**: shown in the sidebar and in chats.
-- **Model, Thinking level**: a new Bot starts with the default model in Settings › Models & API keys. Each Bot can use its own model. The available levels are Off, Low, Medium, High, Extra high and Max, depending on the model.
+- **Model, Thinking level**: a new Bot starts with the default model in Settings › Models & API keys. Each Bot can use its own model. The available levels are Off, Low, Medium, High, Extra high and Max, depending on the model. Phone apps on 0.1.2 or earlier don't know Extra high and Max and show them as High; changing the Bot's other settings from such a phone keeps the level saved on the computer.
 - **From role**: Bots created from a role show the role and its version.
 - **Code review**: **Default reviewer** decides which Bot handles "Ask … to review" in the changes panel (automatic recommendation looks for a Code Reviewer Bot first, then a Bot on a different model). **Ask for a review after changing code** only applies to turns that changed files; reviews are read-only.
 - **Automatic actions**: run formatting after writing (still approved per your permissions); notify on completion (no chat text in the notification).
@@ -137,6 +137,7 @@ The default Pi is your chief of staff. In your direct chat with Pi, say things l
 - Pi's **Permissions** tab starts with **Manage, assign, repair and configure · Pi only**: **Manage Bots and groups**, **Assign work to Bots and groups**, **Check and repair stuck state** and **Change settings** can each be **Never**, **Ask** (default) or **Always**. No other Bot has these rows or the tools behind them.
 - Pi can archive and restore Bots or groups. Deleting them is unavailable. For settings and permissions, see [Let Pi change settings](#let-pi-change-settings).
 - Assigned work opens a new topic marked **From Pi** at the receiver, which works under its own permissions; a group plans it through its coordinator as usual. When it finishes, fails, stops or needs you, a receipt card appears in Pi's chat (result, summary, outputs, **Open topic**) and Pi tells you in a sentence or two.
+- When handing off work, you can tell Pi which folder the receiver should work in; it applies once you confirm. That folder is used only for the topic opened for this task and does not replace the folder the receiver uses for its later topics.
 - At most 3 hand-offs per turn; a Bot or group working on Pi's task cannot hand work on, or back to Pi.
 - This works only in your direct chat with Pi: on the computer, or from your paired phone through the computer (cards and receipts show there too, including **Don't ask again**). Not with the phone's own offline model, an editor (ACP), groups or routines.
 

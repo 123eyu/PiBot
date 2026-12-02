@@ -75,6 +75,7 @@ The **Local** group:
 ![Local providers](../images/en/providers-local.png)
 
 - **Ollama**, **LM Studio**, **vLLM**: model servers you can run on your computer. When you use a local endpoint, requests to that model stay on that computer. Web search and connected external apps have their own data flows.
+- **Magpie (local gateway)**: when Pi Bot detects Magpie running on this computer, a **Magpie detected** card appears at the top of Models & API keys (click **Not now** if you don't want it), and the provider list shows this entry too. Click **Add**, check the **Magpie port** (it connects to 127.0.0.1; the default port is 3425), optionally click **Detect Magpie** to confirm, then click **Add Magpie**. When saving, Pi Bot sorts Magpie's models by type: chat models appear in the model pickers, while image and video models are listed separately for image Bots and the video tool and are never called as chat models. After Magpie gains new models, click **Refresh Magpie models**. Pi Bot connects to the local Magpie directly, without the network proxy; where Magpie forwards requests depends on how you set up Magpie.
 - **Custom (gateway / proxy)**: any service with an OpenAI-compatible or other common interface (for example SiliconFlow, AMD or InternLM endpoints). Enter a name, the address and a key (local models can leave it empty), choose the interface type, click **Fetch models** or **Add model manually** (model ID, context window, maximum output tokens, image and reasoning support), then save. The system prompt goes out with the standard system role and tool parameters avoid a syntax some gateways reject, so most compatible endpoints can chat directly.
 - **Qwen API · Pay as you go**, **Z.ai API · Pay as you go**: pay-per-use endpoints.
 
@@ -82,7 +83,7 @@ If your network needs a proxy, set it in Settings › General › Network proxy 
 
 ## Video generation models
 
-After you save an API key for Google, OpenRouter or OpenAI, Pi Bot loads the provider’s video catalog and enables the models it finds. See the models and available prices under Settings › Models & API keys › Video models. Use **Enable video model** for a model you turned off or for a suggested ID the provider hasn’t confirmed.
+After you save an API key for Google, OpenRouter or OpenAI, Pi Bot loads the provider’s video catalog and enables the models it finds. In Settings › Models & API keys, click **Video models** below the default and auxiliary models to open a separate page with the models and available prices (the entry is hidden until a provider that can generate video is set up). Use **Enable video model** for a model you turned off or for a suggested ID the provider hasn’t confirmed.
 
 When Pi Bot can’t verify the catalog, it keeps your saved choices and labels the last known prices as cached, including on the video generation confirmation card.
 
@@ -92,7 +93,7 @@ Video models are available to the Bot's video tool and are separate from its cha
 
 ## Web search
 
-**Web search** on the same page picks the service Bots use to search the web. The selected service receives your search terms, and choosing it is your consent:
+In Settings › Models & API keys, click **Web search** below the default and auxiliary models to open a separate page and pick the service Bots use to search the web. The selected service receives your search terms, and choosing it is your consent:
 
 - **No API key (automatic)**: tries DuckDuckGo first, then Bing if it can't connect. Keyless services also ask in chat on the first search.
 - **DuckDuckGo**, **Bing**: no account needed; may be rate-limited.
