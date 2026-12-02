@@ -1243,7 +1243,10 @@ async function prepareToolCurrent(
     settings,
     roots: workplace.roots,
     cwd,
-    home: workplace.home,
+    // The Bot's own home, even for an external agent's request: `~` above was judged with the
+    // home the agent uses, but a command Pi Bot runs for it (after allow) still runs as the Bot,
+    // and execution refuses any home outside Pi Bot's data (it failed with invalid_input).
+    home: resolved.home,
     authorization,
     boundary: workplace.boundary,
     displayFolders: workplace.displayFolders ?? workplace.value.folders,
