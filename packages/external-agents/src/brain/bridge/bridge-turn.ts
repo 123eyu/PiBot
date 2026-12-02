@@ -173,6 +173,31 @@ export class BridgeTurn {
     };
   }
 
+  /**
+   * A command the agent's own terminal cannot run because it changes files outside the agent's
+   * folders: Pi Bot runs it as its own `run_command`, through the same gate, card, executor and
+   * audit as for its own Bots, in this turn's queue so it never overlaps a bridge call.
+   */
+  runForAgent(input: { command: string; cwd: string }) {
+    const work = this.queue.then(async () => {
+      if (!this.live) return { allowed: false as const, reason: OUTSIDE_TURN };
+      this.run ??= this.toolRun();
+      const started = performance.now();
+      const outcome = await this.run.runSynthetic(
+        { id: `agent_outside_${randomUUID()}`, tool: "run_command", input },
+        this.context.signal,
+      );
+      this.note({
+        event: "agent_outside_command",
+        outcome: !outcome.allowed ? "refused" : outcome.result.isError ? "error" : "ok",
+        ms: Math.round(performance.now() - started),
+      });
+      return outcome;
+    });
+    this.queue = work.catch(() => undefined);
+    return work;
+  }
+
   private toolRun() {
     const run = this.local.run(this.context);
     // Agents take images in MCP results; screenshot results go back as image content.

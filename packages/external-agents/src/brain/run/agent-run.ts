@@ -30,7 +30,13 @@ import type { ExternalAgentsService } from "../service.ts";
 import { agentFileChanges } from "./agent-file-changes.ts";
 import { attachCreatedFiles } from "./agent-outputs.ts";
 import { runAgentReview } from "./agent-review.ts";
-import { answerPermission, PIBOT_BRIDGE_GATED, TurnPermissionCalls } from "./permission-bridge.ts";
+import {
+  answerPermission,
+  PIBOT_BRIDGE_GATED,
+  PIBOT_RAN_FOR_AGENT,
+  PIBOT_RUN_REFUSED,
+  TurnPermissionCalls,
+} from "./permission-bridge.ts";
 import { TurnTranslator } from "./turn-translator.ts";
 
 const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -129,6 +135,28 @@ const CANCEL_GRACE_MS = 10_000;
 /** The image parts an addition carries, as the session API types them (pi stays in @pibot/agent). */
 type Images = Parameters<NonNullable<BotSession["append"]>>[3];
 type FollowUp = { id: string; text: string; images?: Images };
+
+/** Caps what one command's result adds to the agent's next prompt. */
+const NOTE_RESULT_CHARS = 8_000;
+
+/**
+ * Tells the agent what Pi Bot ran for it. Fixed wording, so the agent knows its own request was
+ * refused only because its terminal cannot write there, and does not try the command again.
+ */
+function ranForAgentNote(
+  command: string,
+  result: { text: string; isError?: boolean },
+  language: "zh" | "en",
+) {
+  const output =
+    result.text.length > NOTE_RESULT_CHARS
+      ? `${result.text.slice(0, NOTE_RESULT_CHARS)}\n…`
+      : result.text;
+  const shown = command.length > 2_000 ? `${command.slice(0, 2_000)}…` : command;
+  return language === "zh"
+    ? `[Pi Bot] 你刚才要运行的命令会改工作文件夹以外的文件，你自己的终端写不到那里，所以拒绝了你的那次运行；用户在 Pi Bot 里允许后，Pi Bot 已替你运行${result.isError ? "，但没有成功" : ""}。不要再自己运行这条命令，按下面的结果继续。\n命令：${shown}\n结果：\n${output}`
+    : `[Pi Bot] The command you just asked to run changes files outside your work folder, which your own terminal cannot write to, so your run was refused. The user allowed it in Pi Bot and Pi Bot ran it for you${result.isError ? ", but it did not succeed" : ""}. Do not run this command again yourself; continue from this result.\nCommand: ${shown}\nResult:\n${output}`;
+}
 
 /** Holds additions while an ACP turn is active; Agent Bots only admit after-turn prompts. */
 class AgentFollowUps {
@@ -542,6 +570,8 @@ export async function runExternalAgent(
     const turn = new TurnTranslator(local, context, replies, programName, record.agentId);
     translator = turn;
     const permissionCalls = new TurnPermissionCalls();
+    /** Results of commands Pi Bot ran for the agent, sent as the next prompts of this turn. */
+    const agentNotes: string[] = [];
     process.turn = {
       update: (update) => {
         timing.firstOutputMs ??= Date.now() - startedAt;
@@ -580,9 +610,22 @@ export async function runExternalAgent(
             cardContext: service.delegations.from(run.runId),
             announcedCalls: permissionCalls,
             beforeWrite: files?.before,
+            runForAgent: async (input) => {
+              const current = bridgeTurn;
+              if (!current) return false;
+              const outcome = await current.runForAgent(input);
+              if (!outcome.allowed) return false;
+              agentNotes.push(ranForAgentNote(input.command, outcome.result, deps.language()));
+              return true;
+            },
             audit: (decision, kind, mapped) => {
-              // A call of Pi Bot's own tool is decided (and counted) by Pi Bot's gate in the bridge.
-              if (decision.reason !== PIBOT_BRIDGE_GATED) {
+              // A call of Pi Bot's own tool is decided (and counted) by Pi Bot's gate in the bridge,
+              // and so is a command Pi Bot ran for the agent.
+              if (
+                decision.reason !== PIBOT_BRIDGE_GATED &&
+                decision.reason !== PIBOT_RAN_FOR_AGENT &&
+                decision.reason !== PIBOT_RUN_REFUSED
+              ) {
                 approvals.asked++;
                 if (decision.allowed) approvals.allowed++;
                 else approvals.denied++;
@@ -713,18 +756,25 @@ export async function runExternalAgent(
     };
     let result = await settle(prompt);
     // ACP has no "add to the running turn": additions wait and go as the next prompts, in order.
-    for (let next = followUps.take(); next; next = followUps.take()) {
-      replies.event({ type: "addition", id: next.id });
+    // What Pi Bot ran for the agent goes first: the agent saw only its own request refused and
+    // needs the result to carry on.
+    for (;;) {
+      const note = agentNotes.shift();
+      const next = note === undefined ? followUps.take() : undefined;
+      if (note === undefined && !next) break;
+      if (next) replies.event({ type: "addition", id: next.id });
       replies.event({ type: "replyStart" });
       result = await settle(
         process.connection.request(
           "session/prompt",
           {
             sessionId: process.sessionId,
-            prompt: [
-              { type: "text" as const, text: deps.redactor.redact(next.text) },
-              ...(next.images ?? []),
-            ],
+            prompt: next
+              ? [
+                  { type: "text" as const, text: deps.redactor.redact(next.text) },
+                  ...(next.images ?? []),
+                ]
+              : [{ type: "text" as const, text: deps.redactor.redact(note ?? "") }],
           },
           local.shutdown.signal,
         ),

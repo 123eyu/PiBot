@@ -139,6 +139,23 @@ export async function authorizeDelegatedAction(
 }
 
 /**
+ * Files a command would change outside the agent's folders, as Pi Bot's own command policy sees
+ * them. A sandboxed agent's terminal can never write there (its sandbox is fixed at launch), so
+ * allowing its request would only let it fail; Pi Bot runs such a command itself instead (owner
+ * 2026-12-02). Empty when the command stays inside or policy refuses it outright.
+ */
+export async function delegatedOutsideWrites(
+  local: LocalService,
+  context: ToolRunContext,
+  call: LocalToolCall,
+  signal: AbortSignal,
+): Promise<readonly string[]> {
+  if (call.tool !== "run_command") return [];
+  const prepared = await prepareTool(local, { ...context, signal }, call, signal);
+  return prepared.result.decision === "deny" ? [] : (prepared.result.outsideWrites ?? []);
+}
+
+/**
  * An agent request Pi Bot cannot map to one of its tools (mode switches, the agent's own MCP
  * tools, unknown kinds) always asks a person: there is no policy to judge it by, so neither a
  * remembered grant nor YOLO answers it.

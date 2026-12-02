@@ -10,6 +10,7 @@ import {
   auditText,
   authorizeDelegatedAction,
   type DelegatedDecision,
+  delegatedOutsideWrites,
   type LocalService,
   type ToolRunContext,
 } from "@pibot/brain/kit";
@@ -111,6 +112,13 @@ function inputFacts(rawInput: unknown, locations: Requested["locations"], kind?:
   return facts;
 }
 
+/**
+ * Audit reason of an agent's command Pi Bot ran itself because it writes outside the agent's
+ * folders; the run, its card and its audit are Pi Bot's own, so it is not counted again here.
+ */
+export const PIBOT_RAN_FOR_AGENT = "pibot_ran_for_agent";
+/** The same, when the person or policy refused Pi Bot's run: its card already counted it. */
+export const PIBOT_RUN_REFUSED = "pibot_run_refused";
 /** Audit reason of an agent's ask to call a Pi Bot bridge tool, answered without a card. */
 export const PIBOT_BRIDGE_GATED = "pibot_bridge_gated";
 const CHANGES = new Set<ToolKind>(["execute", "edit", "delete", "move"]);
@@ -324,6 +332,11 @@ export interface PermissionScope {
   cardContext?: ToolRunContext;
   announcedCalls?: TurnPermissionCalls;
   beforeWrite?: (path: string) => Promise<void>;
+  /**
+   * Sandboxed agents: runs a command that writes outside the agent's folders as Pi Bot's own
+   * command (card, executor, audit) and hands the result to the agent; false when it did not run.
+   */
+  runForAgent?: (input: { command: string; cwd: string }) => Promise<boolean>;
   audit(decision: DelegatedDecision, kind: ToolKind, mapped: boolean): void;
 }
 
@@ -441,6 +454,39 @@ export async function answerPermission(
     // A command with missing or oversized input cannot be judged by command policy.
     scope.audit({ allowed: false, reason: "authorization_failed" }, kind, false);
     return chooseOption(params, ["reject_once", "reject_always"]);
+  }
+  // A sandboxed agent's terminal is fixed to its folders at launch, so a card allowing it to write
+  // elsewhere could only let it fail (owner 2026-12-02): Pi Bot runs that command itself, after
+  // its own card, and the agent's own attempt is refused so the command never runs twice.
+  const single = calls.length === 1 ? calls[0] : undefined;
+  if (
+    !scope.unisolated &&
+    scope.runForAgent &&
+    kind === "execute" &&
+    single?.tool === "run_command" &&
+    typeof single.input.command === "string" &&
+    typeof single.input.cwd === "string"
+  ) {
+    let writes: readonly string[] = [];
+    try {
+      writes = await delegatedOutsideWrites(local, context, { ...single, id }, signal);
+    } catch {
+      // Not judged here: the ordinary gate below judges the same call and fails closed.
+    }
+    if (writes.length) {
+      let ran = false;
+      try {
+        ran = await scope.runForAgent({ command: single.input.command, cwd: single.input.cwd });
+      } catch {
+        // Pi Bot's own run recorded its failure; the agent's request is refused either way.
+      }
+      scope.audit(
+        { allowed: false, reason: ran ? PIBOT_RAN_FOR_AGENT : PIBOT_RUN_REFUSED },
+        kind,
+        true,
+      );
+      return chooseOption(params, ["reject_once", "reject_always"]);
+    }
   }
   // An unclassified action may also run a command outside the Windows sandbox.
   const unisolatedCommand = scope.unisolated && (kind === "execute" || kind === "other");

@@ -153,6 +153,7 @@ export {
   askForUnmappedAction,
   authorizeDelegatedAction,
   type DelegatedDecision,
+  delegatedOutsideWrites,
 } from "./runtime/external-agents/delegated-authorization.ts";
 export {
   type AgentReplayCapabilities,
