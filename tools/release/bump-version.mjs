@@ -20,6 +20,8 @@ const manifests = [
   "apps/desktop/package.json",
   "apps/mobile/package.json",
   "apps/runner/package.json",
+  // The pi package (pibot-desktop on npm) is published by the release workflow with each version.
+  "apps/pi-package/package.json",
 ];
 
 for (const relative of manifests) {

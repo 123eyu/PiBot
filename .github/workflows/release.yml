@@ -535,6 +535,10 @@ jobs:
     # waits for manual approval after local VM / real-device acceptance of the Draft Release.
     environment: production
     timeout-minutes: 45
+    # id-token lets npm trusted publishing (OIDC) publish the pi package without a stored token.
+    permissions:
+      contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -634,6 +638,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: gh release edit "$TAG" --draft=false --latest
+      # The pi package (pibot-desktop on npm) ships with each stable release. npm trusted
+      # publishing binds this workflow file and the `production` environment to the package, so
+      # no npm token is stored. A version npm already has is skipped, never republished.
+      - name: Publish pi package to npm
+        if: needs.prepare.outputs.update_only != 'true'
+        working-directory: apps/pi-package
+        run: |
+          npm install --global npm@11.12.1
+          version=$(node -p "require('./package.json').version")
+          if npm view "pibot-desktop@$version" version --registry https://registry.npmjs.org/ >/dev/null 2>&1; then
+            echo "pibot-desktop@$version is already on npm; skipped."
+            exit 0
+          fi
+          npm publish --access public --registry https://registry.npmjs.org/
       - uses: actions/upload-artifact@v4
         with:
           name: production-publish-receipts
