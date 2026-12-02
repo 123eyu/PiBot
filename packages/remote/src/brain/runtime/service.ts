@@ -620,6 +620,7 @@ export class RemoteService {
     this.off?.();
     this.off = undefined;
     this.lifetime.abort();
+    this.r.disposeStun();
     await this.disconnect();
     await this.tail;
     // A cancelled in-flight runner pairing can hand back its drain owner after disconnect.

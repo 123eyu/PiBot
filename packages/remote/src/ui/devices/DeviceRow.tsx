@@ -34,6 +34,8 @@ export function DeviceRow({
     : device.path === "lan" || device.path === "punched"
       ? t(`remote.runner.path.${device.path}`)
       : t(direct ? "remote.path.direct" : "remote.path.relay");
+  const pathLabel =
+    device.pathIpv6 && !runnerPath ? `${pathText} · ${t("remote.path.ipv6")}` : pathText;
   // Reported by the phone in its current session; the phone enforces these itself.
   const phoneData = device.phoneData;
   const shared = phoneData
@@ -103,12 +105,12 @@ export function DeviceRow({
           )}
         </div>
         <Chip tone={device.online ? "ok" : "warn"}>
-          {device.online && direct ? `${status} · ${pathText}` : status}
+          {device.online && direct ? `${status} · ${pathLabel}` : status}
         </Chip>
       </div>
       {device.online && !direct && (
         <details className={styles.deviceDetails}>
-          <summary>{pathText}</summary>
+          <summary>{pathLabel}</summary>
           <p>{t("remote.path.relayHint")}</p>
           {device.directFailure && <p>{t("remote.direct.fallback")}</p>}
         </details>

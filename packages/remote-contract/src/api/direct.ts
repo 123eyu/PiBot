@@ -1,6 +1,12 @@
 import { z } from "zod";
 
 export const DEFAULT_STUN_URL = "stun:stun.cloudflare.com:3478";
+/**
+ * Lookup services compared while the address is left at the default; each connection then uses the
+ * one that answered fastest on the current network (maintainers 2026-12-02: Cloudflare is slow from
+ * mainland China, Bilibili's public STUN answers there in about 20 ms). Free services only.
+ */
+export const AUTO_STUN_URLS = [DEFAULT_STUN_URL, "stun:stun.chat.bilibili.com:3478"] as const;
 
 /** One UDP STUN authority; credentials, TURN, paths and query options have no authority here. */
 export const StunUrlSchema = z
@@ -58,7 +64,10 @@ export const DirectFailureSchema = z.enum([
 export function remoteStunConnection(settings: { enabled: boolean; direct: RemoteDirect }) {
   return {
     kind: "stun" as const,
-    address: settings.direct.stunUrl,
+    addresses:
+      settings.direct.stunUrl === DEFAULT_STUN_URL
+        ? [...AUTO_STUN_URLS]
+        : [settings.direct.stunUrl],
     enabled: settings.enabled && settings.direct.mode === "stun",
     dataCategory: "public_ip" as const,
     forwardsData: false as const,

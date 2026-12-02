@@ -15,6 +15,8 @@ export const PathStatsSchema = z.strictObject({
   /** Candidate pairs that succeeded / are still being checked. */
   pairs: z.number().int().min(0).max(1024),
   checking: z.number().int().min(0).max(1024),
+  /** The selected pair uses IPv6 addresses (no NAT to traverse); absent when IPv4 or unknown. */
+  ipv6: z.literal(true).optional(),
 });
 export type PathStats = z.infer<typeof PathStatsSchema>;
 
@@ -56,14 +58,21 @@ export function rtcPathStats(stats: StatsReport): PathStats {
   if (!local || !remote) return { kind: "unknown", ...base, ...counts };
   if (local.candidateType === "relay" || remote.candidateType === "relay")
     return { kind: "relay", ...base, ...counts };
+  const address = (candidate: Record<string, unknown>) =>
+    String(candidate.address ?? candidate.ip ?? "");
+  // Only the address family is kept (an mDNS ".local" name tells nothing): maintainers want to see
+  // how often phones on mobile data reach home broadband over IPv6 without NAT traversal.
+  const family = [address(local), address(remote)].some(
+    (value) => value.includes(":") && !value.endsWith(".local"),
+  )
+    ? { ipv6: true as const }
+    : {};
   if (local.candidateType === "host" && remote.candidateType === "host")
-    return { kind: "lan", ...base, ...counts };
+    return { kind: "lan", ...base, ...family, ...counts };
   // On one Wi-Fi the first check often arrives before the trickled host candidate, so the pair
   // is peer-reflexive although both ends use their private addresses (v0.0.2 phone test: every
   // same-network attempt was dropped as "not LAN"). Private on both ends is the LAN.
-  const address = (candidate: Record<string, unknown>) =>
-    String(candidate.address ?? candidate.ip ?? "");
   if (isLanAddress(address(local)) && isLanAddress(address(remote)))
-    return { kind: "lan", ...base, ...counts };
-  return { kind: "punched", ...base, ...counts };
+    return { kind: "lan", ...base, ...family, ...counts };
+  return { kind: "punched", ...base, ...family, ...counts };
 }

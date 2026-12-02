@@ -62,7 +62,7 @@ export const remoteZh = {
   "remote.runner.creating": "正在生成配对码…",
   "remote.privacyDetails": "隐私详情",
   "remote.disclosureDetails":
-    "转发服务（中继）能看到 IP 地址、连接时间、数据大小和设备是否在线。它转发加密数据，不保存聊天。官方服务运行在 Cloudflare 上，按天和设备类型统计连接次数，统计中不记录房间号或 IP 地址。开启手机通知时，Expo 和安卓的 Google 推送服务会投递简短提醒和加密引用，不含聊天或审批内容。尝试跨网络直连时，设备会向地址查询服务（STUN，默认由 Cloudflare 提供）查询自己的公网地址。该服务能看到公网地址，不经手聊天或文件。",
+    "转发服务（中继）能看到 IP 地址、连接时间、数据大小和设备是否在线。它转发加密数据，不保存聊天。官方服务运行在 Cloudflare 上，按天和设备类型统计连接次数，统计中不记录房间号或 IP 地址。开启手机通知时，Expo 和安卓的 Google 推送服务会投递简短提醒和加密引用，不含聊天或审批内容。尝试跨网络直连时，设备会向地址查询服务（STUN）查询自己的公网地址：默认比较 Cloudflare 和哔哩哔哩的公开 STUN，在当前网络下用响应更快的那个。这些服务能看到公网地址，不经手聊天或文件。",
   "remote.direct.fallback": "目前无法直连，两台设备已连接，可以照常使用。",
   "remote.verifyCode": "核对安全码",
   "remote.shareCodeWarning": "配对码 10 分钟内有效，只能用一次，请勿分享。",
@@ -164,7 +164,8 @@ export const remoteZh = {
   "remote.direct.stun": "跨网络直连（自动）",
   "remote.direct.scope": "Pi Bot 会自动尝试直连。你可以选择是否在设备使用不同网络时也尝试直连。",
   "remote.stun.address": "公网地址查询服务（STUN）",
-  "remote.stun.disclosure": "查询服务能看到你的公网地址，不经手聊天或文件。",
+  "remote.stun.disclosure":
+    "保持默认地址时，会比较 Cloudflare 和哔哩哔哩的公开 STUN，用当前网络下更快的那个；填了别的地址就只用它。查询服务能看到你的公网地址，不经手聊天或文件。",
   "remote.stun.invalid": "请输入 stun:主机[:端口]，不含用户名、密码、路径或查询参数。",
   "remote.stun.privacy": "隐私账本 · 外连清单",
   "remote.stun.inventory":
@@ -207,6 +208,7 @@ export const remoteZh = {
   "remote.runner.path.relay": "经中继",
   "remote.path.direct": "直连",
   "remote.path.relay": "经中继",
+  "remote.path.ipv6": "IPv6",
   "remote.path.directHint": "设备之间直接传输，只有这些设备能解读内容。",
   "remote.path.relayHint": "已通过中继连接。中继负责转发加密数据，只有你的设备能解读内容。",
   "remote.phoneData": "手机已开放给电脑：{list}",

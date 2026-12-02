@@ -36,6 +36,7 @@ interface Entry {
   path: "direct" | "relay";
   /** Candidate statistics belong to this connection attempt, never the paired device record. */
   pathKind?: "lan" | "punched" | "relay";
+  pathIpv6?: true;
   directFailure?: DirectFailure;
   session?: LinkSession;
   gateway?: ReturnType<typeof phoneGateway>;
@@ -135,6 +136,10 @@ export class RemoteConnections {
     const entry = this.entries.get(id);
     if (entry) return entry.path === "direct" ? (entry.pathKind ?? "direct") : "relay";
     return this.runners.path(id) === "relay" ? "relay" : "direct";
+  }
+  pathIpv6(id: string) {
+    const entry = this.entries.get(id);
+    return entry?.path === "direct" && entry.pathIpv6 === true;
   }
   directFailure(id: string) {
     const entry = this.entries.get(id);
@@ -252,15 +257,14 @@ export class RemoteConnections {
         const connectSignal = AbortSignal.any([signal, connectAttempt.signal]);
         entry.connectPhase = undefined;
         entry.pathKind = undefined;
+        entry.pathIpv6 = undefined;
         const session: LinkSession = await link.connect({
           identity,
           publicKey: record.publicKey,
           room: record.room,
           roomSecret,
           relayUrl,
-          ...(this.r.settings.get().direct.mode === "stun"
-            ? { stunUrl: this.r.settings.get().direct.stunUrl }
-            : {}),
+          ...(this.r.stunUrl() ? { stunUrl: this.r.stunUrl() } : {}),
           signal: connectSignal,
           onPhase: (phase) => {
             entry.connectPhase = phase;
@@ -271,6 +275,7 @@ export class RemoteConnections {
             this.pathEvent(event);
             if (event.event === "path_selected") {
               entry.pathKind = event.kind === "unknown" ? undefined : event.kind;
+              entry.pathIpv6 = event.ipv6 === 1 ? true : undefined;
             }
           },
         });
@@ -363,7 +368,12 @@ export class RemoteConnections {
               desktopName: this.r.ctx.redactor.redact(this.r.settings.get().desktopName),
               deviceId: id,
               deviceName: this.r.devices.active(id).name,
-              direct: this.r.settings.get().direct,
+              // The phone uses the address this computer chose, so both ask the same service.
+              direct: (() => {
+                const direct = this.r.settings.get().direct;
+                const stunUrl = this.r.stunUrl();
+                return stunUrl ? { ...direct, stunUrl } : direct;
+              })(),
               lanAddresses: link.lanAddresses?.(roomSecret) ?? [],
               ...(session.keepalive ? { linkKeepalive: 1 as const } : {}),
               eventStream: { id: buffer.id, seq: buffer.seq },
@@ -545,6 +555,7 @@ export class RemoteConnections {
       entry.session = undefined;
       entry.phoneData = undefined;
       entry.pathKind = undefined;
+      entry.pathIpv6 = undefined;
       entry.directFailure = undefined;
       this.changed();
       if (!signal.aborted) {

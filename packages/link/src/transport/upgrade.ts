@@ -95,6 +95,7 @@ export interface RtcPeerLike {
 /** A negotiated channel and what it runs on; `pathStats` asks again later (diagnostics, re-probe). */
 export type DirectChannel = DataChannelLike & {
   pathKind?: "lan" | "punched" | "relay" | "unknown";
+  pathIpv6?: true;
   pathStats?(): Promise<PathStats | undefined>;
 };
 
@@ -366,15 +367,20 @@ export async function negotiateDirect(options: NegotiateDirectOptions): Promise<
           ]).finally(() => clearTimeout(timer));
         }
       : undefined;
+    const first = stats ? await stats() : undefined;
     const kind = stats
-      ? ((await stats())?.kind ?? "unknown")
+      ? (first?.kind ?? "unknown")
       : await Promise.race([
           peer.selectedPathKind?.().catch(() => "unknown" as const) ??
             Promise.resolve("unknown" as const),
           new Promise<"unknown">((resolve) => setTimeout(() => resolve("unknown"), 1000)),
         ]);
     resolveResult(
-      Object.assign(negotiated, { pathKind: kind, ...(stats ? { pathStats: stats } : {}) }),
+      Object.assign(negotiated, {
+        pathKind: kind,
+        ...(first?.ipv6 ? { pathIpv6: true as const } : {}),
+        ...(stats ? { pathStats: stats } : {}),
+      }),
     );
     diagnostics.finish();
   };

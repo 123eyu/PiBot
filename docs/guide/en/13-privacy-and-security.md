@@ -34,7 +34,7 @@ Data leaves this computer only in the cases you choose:
 | Websites Bots visit | Ordinary web requests | When a Bot visits a site; allowed by default, and you can set Visit websites to Ask in permissions |
 | Connected services (such as Notion, MCP servers) | What a call to that service needs | After you connect them and give them to Bots; writes and outgoing sends are confirmed each time |
 | The relay | End-to-end encrypted data (the relay can't read it), IP address, connection times, frame sizes, presence | After you turn on **Allow paired devices to connect**, when phones and runners connect |
-| A STUN service (Cloudflare by default) | Only a query for your public IP address; no data | When paired devices try to connect directly across networks; can be set to LAN only |
+| A STUN service (by default the faster of Cloudflare and Bilibili) | Only a query for your public IP address; no data | When paired devices try to connect directly across networks; can be set to LAN only |
 | roles.pibot.space | Requests for the role library and the packs you install; no identifier | When you check or install from the role library |
 | pibot.space | Only reads the latest version information; the request carries just the app version and platform, no identifier or usage data | When checking for updates (shortly after start, then every few hours) |
 

@@ -59,8 +59,7 @@ export class PhoneAuthorizations {
         ["runner.exec", "runner.files", "runner.background"].includes(id),
       )
       .sort();
-    const direct = this.r.settings.get().direct;
-    const stunUrl = direct.mode === "stun" ? direct.stunUrl : null;
+    const stunUrl = this.r.stunUrl() ?? null;
     const previous = saved.grant;
     if (
       previous &&

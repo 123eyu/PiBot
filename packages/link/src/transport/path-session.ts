@@ -367,6 +367,7 @@ export class PathSession {
         event: "path_selected",
         path: endpoint === this.relay ? "relay" : "direct",
         ...(endpoint.pathKind ? { kind: endpoint.pathKind } : {}),
+        ...(endpoint !== this.relay && endpoint.pathIpv6 ? { ipv6: 1 as const } : {}),
       });
       // One echo right at the switch, so `direct_traffic` can tell a path that stopped carrying
       // anything from a peer that did not answer the business Peer (both sides negotiated it).

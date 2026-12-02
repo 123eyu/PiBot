@@ -84,6 +84,8 @@ export const DeviceViewSchema = z.strictObject({
   directFailure: DirectFailureSchema.optional(),
   /** Last selected path; displayed only while online. Old records start on relay. */
   path: z.enum(["direct", "relay", "lan", "punched"]).default("relay"),
+  /** The direct path runs over IPv6 (no NAT traversal needed); absent on IPv4 or relay. */
+  pathIpv6: z.literal(true).optional(),
   revocationPending: z.boolean().optional(),
   /** The data switches the phone reported in its current session; absent when offline. */
   phoneData: PhoneDataStateSchema.optional(),

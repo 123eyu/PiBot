@@ -9,6 +9,8 @@ export interface LinkWire {
   /** Diagnostics: a fixed code for why the wire ended (relay_close_1006, peer_left, ...). */
   reason?(): string | undefined;
   pathKind?: "lan" | "punched" | "relay" | "unknown";
+  /** The direct wire runs over IPv6 (rtc-stats.ts). */
+  pathIpv6?: true;
   /** A direct wire's selected ICE pair now (rtc-stats.ts); undefined when it cannot tell. */
   stats?(): Promise<PathStats | undefined>;
 }
@@ -47,6 +49,9 @@ export class PathEndpoint {
   lost?: string;
   /** Largest pre-switch probe the other side sent here (path-probe.ts); diagnostics only. */
   probed?: "small" | "large";
+  get pathIpv6() {
+    return this.wire.pathIpv6;
+  }
   get pathKind() {
     return this.wire.pathKind;
   }

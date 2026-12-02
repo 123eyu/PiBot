@@ -1,15 +1,21 @@
 import type { BrainCapability } from "@pibot/brain/kit";
 import { AuditRepo, BotsRepo } from "@pibot/storage";
 import { RemoteDevicesRepo, RemoteReceiptsRepo, RemoteSettingsRepo } from "../../store/index.ts";
+import { createStunChoice } from "../link/stun-choice.ts";
 import type { PhoneWriteFacts } from "../rpc/settings-allowlist.ts";
 export type RemoteContext = Parameters<BrainCapability["register"]>[0];
 export function remoteResources(ctx: RemoteContext) {
   const audit = new AuditRepo(ctx.db, ctx.redactor);
   const bots = new BotsRepo(ctx.db);
+  const settings = new RemoteSettingsRepo(ctx.db);
+  const stun = createStunChoice(ctx.logger);
   return {
     ctx,
     devices: new RemoteDevicesRepo(ctx.db),
-    settings: new RemoteSettingsRepo(ctx.db),
+    settings,
+    /** The STUN address to use now, or undefined when hole punching is off. */
+    stunUrl: () => stun.url(settings.get().direct),
+    disposeStun: () => stun.dispose(),
     receipts: new RemoteReceiptsRepo(ctx.db),
     secrets: ctx.secrets,
     audit(

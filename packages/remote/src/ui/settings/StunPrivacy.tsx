@@ -10,7 +10,7 @@ export function StunPrivacy({ settings }: { settings: RemoteSettings }) {
     <SettingsRow
       icon="shield"
       tone="green"
-      label={`${t("remote.stun.privacy")} · ${entry.address}`}
+      label={`${t("remote.stun.privacy")} · ${entry.addresses.join(" / ")}`}
       note={t("remote.stun.inventory")}
       info={t("remote.stun.disclosure")}
     >

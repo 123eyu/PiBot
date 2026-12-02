@@ -387,6 +387,7 @@ export function createRemoteLink(
                   port: encrypted,
                   closed: transport.closed,
                   pathKind: data.pathKind,
+                  ...(data.pathIpv6 ? { pathIpv6: true as const } : {}),
                   ...(data.pathStats ? { stats: data.pathStats } : {}),
                   async close() {
                     encrypted.dispose?.();

@@ -28,7 +28,7 @@ This page lists every network connection Pi Bot can make: the desktop app, the A
 | [Skills](#skills) | GitHub, PyPI, npm | Only when you import or prepare one |
 | [External agents](#external-agents) | npm, then the agent's own vendor | No |
 | [Phone and runners: relay](#relay) | `relay.pibot.space` or your own relay | No |
-| [Phone and runners: direct connection](#direct-connection-stun) | `stun.cloudflare.com` (STUN) | Yes, once the relay is on |
+| [Phone and runners: direct connection](#direct-connection-stun) | `stun.cloudflare.com`, `stun.chat.bilibili.com` (STUN) | Yes, once the relay is on |
 | [Phone notifications](#phone-notifications) | Expo, Google Firebase | Only if the phone allows notifications |
 | [Phone offline replies](#phone-offline-replies) | The model provider, from the phone | No |
 | [Problem reports](#problem-reports) | GitHub, in your browser | Only when you click |
@@ -165,7 +165,7 @@ The Gmail plugin has two sign-in methods:
 
 ### Direct connection (STUN)
 
-- **Receiver:** a STUN service, by default Cloudflare's `stun:stun.cloudflare.com:3478`.
+- **Receiver:** a STUN service. While the address is left at the default, the computer asks both Cloudflare's (`stun:stun.cloudflare.com:3478`) and Bilibili's (`stun:stun.chat.bilibili.com:3478`) public STUN once on each network, compares which answered faster, and from then on the computer, phone and runners use only the faster one (compared again every 6 hours on the same network). A custom address is used on its own.
 - **What is sent:** a small STUN query from your computer and from the phone or runner, so each learns its public IP address and port and they can try connecting directly. STUN sees only that public address; it never carries chats, files or other data.
 - **On your local network:** devices find each other with mDNS (**Local network discovery**) and connect directly; that traffic never leaves your network. A runner started with `--listen` can also be reached at that address.
 - **When:** while remote access is on and devices connect.

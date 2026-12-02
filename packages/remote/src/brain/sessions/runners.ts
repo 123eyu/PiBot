@@ -475,14 +475,14 @@ export class RunnerConnections {
               pending = await connectDirect({
                 ...input,
                 addresses: entry.addresses ?? [],
-                ...(this.r.settings.get().direct.mode === "stun" && connectPunch
+                ...(this.r.stunUrl() && connectPunch
                   ? {
                       punch: (candidateSignal: AbortSignal) =>
                         connectPunch({
                           identity,
                           publicKey: input.publicKey,
                           port: wire,
-                          stunUrl: this.r.settings.get().direct.stunUrl,
+                          stunUrl: this.r.stunUrl() as string,
                           signal: candidateSignal,
                         }),
                     }

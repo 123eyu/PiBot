@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export type PathKind = "lan" | "punched" | "relay" | "unknown";
 export type PathEvent =
-  | { event: "path_selected"; path: "direct" | "relay"; kind?: PathKind }
+  | { event: "path_selected"; path: "direct" | "relay"; kind?: PathKind; ipv6?: 1 }
   | { event: "path_lost"; path: "direct" | "relay"; reason: string }
   | { event: "keepalive_on" }
   /** A direct path is ready to switch: `ms` since the attempt began (the offer, on a responder). */

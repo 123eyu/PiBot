@@ -44,7 +44,7 @@ The text below the switch explains what the relay sees: IP addresses, connection
 
 **Direct connection** defaults to **Allow NAT traversal**: on the same local network the devices connect directly over the LAN; on different networks both ends ask a STUN service for their public address and try a direct connection through NAT; only when neither works does traffic go through the relay. STUN only sees the public IP and never handles data; chats and files stay end-to-end encrypted.
 
-- **Use another STUN service**: Settings › Devices › Advanced › **STUN address**. Enter `stun:host[:port]`, for example `stun:stun.example.com:3478`, without a user name, password, path or query; TURN is not supported. The default is Cloudflare's `stun:stun.cloudflare.com:3478`.
+- **Use another STUN service**: Settings › Devices › Advanced › **STUN address**. Enter `stun:host[:port]`, for example `stun:stun.example.com:3478`, without a user name, password, path or query; TURN is not supported. The default address is Cloudflare's `stun:stun.cloudflare.com:3478`. While it is left at the default, Pi Bot compares Cloudflare and Bilibili's public STUN (`stun:stun.chat.bilibili.com:3478`) once on each network and then uses whichever answered faster, usually Bilibili in mainland China. Any other address is used on its own.
   The Docker self-hosting image includes a coturn STUN endpoint; use its `stun:` address.
 - **Send no STUN requests at all**: set Direct connection to **LAN only**. Devices then connect directly only on the same local network and use the relay otherwise.
 - Runners (chapter 10) follow the same direct-connection rules.

@@ -79,6 +79,7 @@ export class RemoteDeviceOperations {
         ? isolatedView(this.connections.runners.isolation(id))
         : {}),
       path: this.connections.path(id),
+      ...(this.connections.pathIpv6(id) ? { pathIpv6: true as const } : {}),
       directFailure: this.connections.directFailure(id),
     };
   }

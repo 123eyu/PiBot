@@ -44,7 +44,7 @@
 
 「直连方式」默认是**允许打洞**：同一局域网时走局域网直连；不在同一网络时，两端向 STUN 服务查询自己的公网地址，再尝试打洞直连；都不行才经中继。STUN 只看到公网 IP，不经手数据，聊天和文件仍端到端加密。
 
-- **换 STUN 服务**：设置 › 设备 ›「高级」›「STUN 地址」，填 `stun:主机[:端口]`，例如 `stun:stun.example.com:3478`；不能带用户名、密码、路径或查询参数，也不支持 TURN。默认是 Cloudflare 的 `stun:stun.cloudflare.com:3478`。
+- **换 STUN 服务**：设置 › 设备 ›「高级」›「STUN 地址」，填 `stun:主机[:端口]`，例如 `stun:stun.example.com:3478`；不能带用户名、密码、路径或查询参数，也不支持 TURN。默认地址是 Cloudflare 的 `stun:stun.cloudflare.com:3478`。保持默认时，Pi Bot 会在每个网络下比较一次 Cloudflare 和哔哩哔哩的公开 STUN（`stun:stun.chat.bilibili.com:3478`），之后用响应更快的那个；在中国大陆通常是后者。填了别的地址就只用它。
   自建 Docker 镜像自带 coturn STUN，直接使用它的 `stun:` 地址。
 - **不想向 STUN 发请求**：把「直连方式」改成「仅局域网直连」。之后只有同一局域网时直连，其余经中继。
 - 执行端（第 10 章）沿用同一套直连规则。
