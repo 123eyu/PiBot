@@ -14,7 +14,7 @@ import { SettingsRepo } from "@pibot/storage";
 import { auditAutoAllow, isAutoAllowed } from "../../../core/auto-allow.ts";
 import type { PreparedTool } from "../../../core/local-types.ts";
 import { runPermissionScope } from "../../../core/run-permissions.ts";
-import { allowedByYolo, applyRunYolo, runYolo } from "../../../core/yolo.ts";
+import { allowedByYolo, applyRunYolo, runYoloStillAllows } from "../../../core/yolo.ts";
 import { taskCompleted } from "../../continuation/task-completion.ts";
 import { gitEntriesCurrent } from "../git-entry-prepare.ts";
 import { executeTool } from "../local-execute.ts";
@@ -394,7 +394,8 @@ export function assertDispatchStep(this: LocalRunOperations, prepared: PreparedT
     !this.local.execution.allows(this.context, prepared.call.tool) ||
     authorizationSnapshot(this.local, this.context.botId, this.context) !==
       prepared.authorization ||
-    ((state.yolo || allowedByYolo(prepared.result)) && !runYolo(this.local, this.context)) ||
+    ((state.yolo || allowedByYolo(prepared.result)) &&
+      !runYoloStillAllows(this.local, this.context, prepared.result, prepared.call)) ||
     (allowedByYolo(prepared.result) &&
       prepared.result.explanation.some((step) => step.code === WINDOWS_ORDINARY_COMMAND) &&
       new SettingsRepo(this.local.deps.db).get().yoloUnisolatedCommands !== true)

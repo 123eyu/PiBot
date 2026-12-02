@@ -59,6 +59,22 @@ export function applyRunYolo(
   return applied.decision === "allow" ? applied : result;
 }
 
+/**
+ * Whether what let a call through without a card still holds right before it runs: the
+ * conversation's switch, or this round's consent for the call's card category.
+ */
+export function runYoloStillAllows(
+  local: LocalService,
+  context: ToolRunContext,
+  result: PolicyResult,
+  call: Pick<LocalToolCall, "tool">,
+): boolean {
+  return (
+    runYolo(local, context) ||
+    local.approvals.runAllows(context, local.approvals.cardCategory(call, result))
+  );
+}
+
 export function allowedByYolo(result: PolicyResult): boolean {
   return result.decision === "allow" && result.reason === YOLO_REASON;
 }
