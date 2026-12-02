@@ -117,8 +117,15 @@ export const remoteMethodCases = {
     badResult: {},
   },
   "remote.stun.measure": {
-    params: { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.chat.bilibili.com:3478"] },
-    result: { results: [{ url: "stun:stun.cloudflare.com:3478", ms: 32 }] },
+    params: {
+      urls: ["stun:stun.cloudflare.com:3478", "stun:stun.chat.bilibili.com:3478"] as string[],
+    },
+    result: {
+      results: [{ url: "stun:stun.cloudflare.com:3478", ms: 32 }] as {
+        url: string;
+        ms: number | null;
+      }[],
+    },
     badParams: { urls: ["turn:example.com"] },
     badResult: { results: [{ url: "stun:x", ms: -1 }] },
   },

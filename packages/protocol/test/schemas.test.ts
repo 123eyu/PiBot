@@ -2615,6 +2615,12 @@ const methodCases = {
     badParams: { path: "/tmp" },
     badResult: { ok: true },
   },
+  "app.retryKeychain": {
+    params: undefined,
+    result: null,
+    badParams: { force: true },
+    badResult: { ok: true },
+  },
   "app.storageInfo": {
     params: undefined,
     result: {
