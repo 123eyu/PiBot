@@ -48,7 +48,7 @@ Pi Bot 是一个桌面应用：一群有名字的 Bot 在你自己的电脑上�
 - 外部 Agent（Claude Code、Codex、Antigravity、Cursor）能用和普通 Bot 一样的 Pi Bot 工具，权限和审计一样。
 - 审批卡片先写为什么要问，新增「这一轮都允许」；Pi 派活时可以让这个任务里的操作自动批准。
 - 群计划可以走「文案 → 出图 → 视频」：图片按要求的比例，视频参数按模型自动调整，几段合成一条成片，失败的视频一键重试。
-- 手机和执行端显示直连还是中继、原因和延迟，睡眠唤醒后自动恢复；iOS 版代码开源。
+- 手机和执行端显示直连还是中继、原因和延迟，睡眠唤醒后自动恢复；iOS 版完成适配，可以[自己编译](apps/mobile/docs/ios-build.zh-CN.md)。
 
 **v0.1.2**
 - 灵动岛可以拖到屏幕任意位置并记住位置，在设置里调透明度。
@@ -89,6 +89,8 @@ Pi Bot 支持 macOS 13 Ventura 及以上、Windows 10 / 11 和 64 位 Linux。�
 - **macOS 更新**：下载新的 DMG，把 Pi Bot 拖进「应用程序」替换，数据都在。之后如果系统问是否允许 Pi Bot 使用钥匙串，请选「始终允许」，
   否则保存的密钥和手机连接会读不到。
 - **Windows**：出现 SmartScreen 时点「更多信息 › 仍要运行」。Windows 和 Linux（AppImage）可以在应用里直接更新。
+
+安卓版也在官网下载。iOS 版暂时没有安装包，有 Mac 和 Xcode 可以[自己编译](apps/mobile/docs/ios-build.zh-CN.md)。
 
 所有安装包都由 GitHub Actions 从本仓库构建，附 `SHA256SUMS` 可以校验。
 

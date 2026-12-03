@@ -52,7 +52,7 @@ EXPO_NO_TELEMETRY=1 npx expo prebuild --platform android --clean --no-install
 cd android && JAVA_HOME=$(/usr/libexec/java_home -v 17) ANDROID_HOME=~/Library/Android/sdk ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 ```
 
-构建开关（`app.config.ts`）：`PIBOT_PLAY_BUILD=1` 去掉 READ_SMS 声明（Google Play 版本）；默认侧载版本带声明，但只有负责人在手机上打开兜底开关并允许系统权限时才会读。iOS 免费 Apple ID 相关的 `PIBOT_IOS_PUSH`、`PIBOT_IOS_SHARE_EXTENSION`、`EXPO_PUBLIC_IOS_APP_GROUP` 见 `docs/ios-build.md`。
+构建开关（`app.config.ts`）：`PIBOT_PLAY_BUILD=1` 去掉 READ_SMS 声明（Google Play 版本）；默认侧载版本带声明，但只有负责人在手机上打开兜底开关并允许系统权限时才会读。iOS 免费 Apple ID 相关的 `PIBOT_IOS_PUSH`、`PIBOT_IOS_SHARE_EXTENSION`、`EXPO_PUBLIC_IOS_APP_GROUP` 见 [docs/ios-build.zh-CN.md](docs/ios-build.zh-CN.md)（[English](docs/ios-build.md)）。
 
 Expo 命令通过跨平台 Node 入口设置 `EXPO_NO_TELEMETRY=1`。不加入 Electron 构建。导出在 `apps/mobile/dist`，native iOS/Android 工程由 `expo prebuild` 生成；唯一的手写原生代码是安卓本地模块 `modules/pibot-android/`（Kotlin），不写 Swift。EAS project ID 默认是负责人的 Expo 项目（`app.config.ts`，公开标识，不是凭据），可用 `EXPO_PUBLIC_EAS_PROJECT_ID` / `EAS_PROJECT_ID` 覆盖；安卓推送还要在构建时用 `GOOGLE_SERVICES_JSON` 指向仓库外的 Firebase 配置，没设时设置页如实显示远程推送未设置。完整步骤见 `docs/push-setup.md`。
 

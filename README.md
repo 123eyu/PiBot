@@ -59,7 +59,7 @@ One API key, every model.
 - Group plans can run writer → pictures → video: pictures in the requested ratio, video settings
   fitted to the model, clips joined into one film, and one-click retry for a failed video.
 - Phone and Runner links show direct or relay, why, and the measured latency, and recover after
-  sleep. The iOS app's code is open source.
+  sleep. The iOS app is adapted and documented: [build it yourself](apps/mobile/docs/ios-build.md).
 
 **v0.1.2**
 - The Live Island can be dragged anywhere on screen and remembers where you put it; set its
@@ -119,6 +119,9 @@ Releases are not yet signed with an Apple Developer ID or a Windows code-signing
   and the phone link can't be read until you do.
 - **Windows:** if SmartScreen appears, click **More info › Run anyway**. Windows and Linux
   (AppImage) update from inside the app.
+
+The Android app downloads from the same site. The iOS app has no download yet; you can
+[build it yourself](apps/mobile/docs/ios-build.md) with a Mac and Xcode.
 
 Every installer is built from this repository by GitHub Actions, with `SHA256SUMS` to check it.
 
