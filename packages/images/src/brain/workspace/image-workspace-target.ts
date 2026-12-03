@@ -47,7 +47,10 @@ export function assertImageSaveOwner(local: LocalService, context: ToolRunContex
       const task = new GroupTasksRepo(local.deps.db, (value) => value).get(context.taskId);
       if (
         task?.groupId !== context.groupId ||
-        task.assigneeBotId !== context.botId ||
+        // A member asked inside someone else's task (ask_bot) runs as a wake in that task's
+        // thread; the run row above already binds it to this Bot, group, task and cycle.
+        // Acceptance 2026-12-03: requiring the assignee refused every such image request.
+        (task.assigneeBotId !== context.botId && run?.kind !== "wake") ||
         task.threadConversationId !== context.conversationId
       )
         throw new ExecError("outside_workplace");
