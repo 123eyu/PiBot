@@ -70,6 +70,11 @@ export function validateGroupPlan(
         ("botId" in owner ? bot.id === owner.botId : bot.role?.id === owner.role),
     );
     const bot = candidates.length === 1 ? candidates[0] : undefined;
+    // Strict tool schemas make every field required on some providers, so models fill `images`
+    // on every step with placeholders (acceptance 2026-12-03: six submissions refused on
+    // `"prompts": ["unused"]`). Off an image member's step it means nothing; drop it.
+    if (bot && bot.category !== "image" && step.images)
+      delete (step as { images?: unknown }).images;
     if (!bot)
       issues.push({
         code: candidates.length > 1 ? "plan_owner_ambiguous" : "plan_owner_unavailable",
@@ -84,14 +89,7 @@ export function validateGroupPlan(
       const issue = imageStepIssue(parsed.data, index);
       if (issue) issues.push(issue);
       else owners.push({ stepId: step.id, botId: bot.id });
-    } else if (step.images)
-      issues.push({
-        code: "plan_images_need_image_member",
-        path: ["steps", index, "images"],
-        expected: "images only on a step owned by an image member",
-        message: `第 ${index + 1} 步有 images，但负责人不是图像成员：去掉 images，或交给图像成员 / step ${index + 1} has images but its owner is not an image member: drop images or give the step to an image member`,
-      });
-    else if (bot.kind === "agent" && agentReady && agentReady(bot.id) !== "ok")
+    } else if (bot.kind === "agent" && agentReady && agentReady(bot.id) !== "ok")
       // An agent Bot takes plan steps through its own ACP session (maintainers 2026-11-14), but
       // not one that cannot start here (Windows before the user confirmed it, no isolation).
       issues.push({
@@ -172,6 +170,20 @@ function imageStepIssue(plan: GroupPlan, index: number): PlanIssue | undefined {
       "的检查只能是 exists（图片无法自查内容）",
       "can only use exists checks (it cannot review its pictures)",
     );
+  const [input] = step.inputs;
+  const source =
+    step.inputs.length === 1 && input
+      ? plan.steps
+          .find((item) => item.id === input.stepId)
+          ?.deliverables.find((item) => item.id === input.deliverableId)
+      : undefined;
+  const fromFile = !!source && /\.json$/i.test(source.path);
+  // The upstream .json wins: models forced to fill `prompts` write a placeholder such as
+  // "read the upstream JSON" there, which must never become a paid picture.
+  if (fromFile) {
+    delete step.images.prompts;
+    return undefined;
+  }
   const prompts = step.images.prompts;
   if (prompts)
     return prompts.length === step.deliverables.length
@@ -183,22 +195,13 @@ function imageStepIssue(plan: GroupPlan, index: number): PlanIssue | undefined {
           "的 prompts 数量要和图片交付数量一致",
           "needs exactly one prompt per image deliverable",
         );
-  const [input] = step.inputs;
-  const source =
-    step.inputs.length === 1 && input
-      ? plan.steps
-          .find((item) => item.id === input.stepId)
-          ?.deliverables.find((item) => item.id === input.deliverableId)
-      : undefined;
-  return source && /\.json$/i.test(source.path)
-    ? undefined
-    : at(
-        "inputs",
-        "plan_image_step_prompts_source",
-        '"inputs": [{"stepId": "prompts", "deliverableId": "imagePrompts"}] → 首帧提示词.json (["…", "…"])',
-        "没有写 prompts 时，inputs 只能有一项，指向前一步交付的 .json 文件（内容是提示词字符串数组）",
-        "without prompts needs exactly one input: a dependency's .json deliverable holding an array of prompt strings",
-      );
+  return at(
+    "inputs",
+    "plan_image_step_prompts_source",
+    '"inputs": [{"stepId": "prompts", "deliverableId": "imagePrompts"}] → 首帧提示词.json (["…", "…"])',
+    "没有写 prompts 时，inputs 只能有一项，指向前一步交付的 .json 文件（内容是提示词字符串数组）",
+    "without prompts needs exactly one input: a dependency's .json deliverable holding an array of prompt strings",
+  );
 }
 
 function describeIssue(issue: z.core.$ZodIssue, input: unknown): PlanIssue {
