@@ -203,7 +203,7 @@ async function searchFile(
     (options.caseSensitive ? name : name.toLowerCase()).includes(state.query)
   ) {
     found.push({ file: file.name, line: 1, text: name, name: true });
-    if (state.foundTotal + found.length >= MAX_RESULTS) return "results";
+    if (found.length >= MAX_RESULTS) return "results";
   }
   const before = options.skipHardLinks
     ? await checkedFile(file.path, file.parent, signal, true)
@@ -514,10 +514,12 @@ async function searchDirectory(
       merged.push(match);
     }
     if (result.truncation) {
-      // Results are in walk order, so this is the same cap a sequential walk would have stopped at.
-      truncated = result.truncation;
-      break;
+      // byte_limit is tripped in completion order across concurrent readers; record it and keep
+      // merging files that already finished within the budget rather than discarding their matches.
+      truncated ??= result.truncation;
+      if (result.truncation === "results") break;
     }
+    if (merged.length >= MAX_RESULTS) break;
   }
   if (merged.length >= MAX_RESULTS) truncated ??= "results";
   truncated ??= truncatedBy(walked, expired);
