@@ -65,7 +65,7 @@ export const videoEn = {
   "video.authError": "Authentication failed. Check your API key in Settings.",
   "video.billingError": "Insufficient credits or quota with the provider. Top up and try again.",
   "video.rejectedError":
-    "The provider rejected this video request or its content, often because it resembles a copyrighted character or work, a real person, or sensitive content. Rewrite the description and try again.",
+    "The provider rejected this video request: the model may not support the chosen length, resolution or aspect ratio, or the content resembles a copyrighted character or work, a real person, or something sensitive. Change the setting or the description and try again.",
   "video.networkError": "Could not reach the video provider. Check your network or proxy settings.",
   "video.providerError": "The provider could not complete this job.",
   "video.changedError": "The provider configuration changed or became unavailable.",
@@ -137,7 +137,7 @@ export const videoZh = {
   "video.authError": "认证失败，请在设置里检查你的 API Key。",
   "video.billingError": "供应商账户余额不足或没有可用额度，请充值后重试。",
   "video.rejectedError":
-    "供应商拒绝了这次视频请求或内容，常见原因是像版权角色或作品、真人，或涉及敏感内容。改写描述后再试。",
+    "供应商拒绝了这次视频请求：可能是这个模型不支持所选的时长、分辨率或比例，或者内容像版权角色或作品、真人，或涉及敏感内容。换个设置或改写描述后再试。",
   "video.networkError": "无法连接视频供应商，请检查网络或代理设置。",
   "video.providerError": "供应商未能完成此任务。",
   "video.changedError": "供应商配置已更改或不可用。",
