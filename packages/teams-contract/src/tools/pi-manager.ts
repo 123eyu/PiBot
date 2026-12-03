@@ -50,7 +50,7 @@ export const piManagerTools = {
       includeImageModels: z.boolean().optional(),
     }),
     description:
-      "List the person's Bots and groups: id, name, role (one line), busy or idle, archived, and each group's members and coordinator. Set includeImageModels to list configured image model names and {provider,id} for a batch model override or comparison. Metadata only; no messages, memories, permissions or keys. No confirmation.",
+      "List the person's Bots and groups: id, name, role (one line), busy or idle, archived, each Bot's lastUsedAt (when it last started a run, ISO time; null if never), and each group's members and coordinator. Set includeImageModels to list configured image model names and {provider,id} for a batch model override or comparison. Metadata only; no messages, memories, permissions or keys. No confirmation.",
     policy: { category: "bot_management", operation: "list" },
     attributes: { readOnly: true },
   },

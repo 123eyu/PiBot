@@ -36,6 +36,16 @@ function messageStatus(status: string): "done" | "error" | "aborted" {
 export class RunsRepo {
   constructor(private readonly db: DatabaseSync) {}
   /**
+   * When each Bot last started a run (chat, group, routine or dispatched work), for Pi's team list.
+   * Reads only the runs_bot_queue covering index (bot_id, status, created_at).
+   */
+  lastRunByBot(): Map<string, string> {
+    const rows = this.db
+      .prepare("SELECT bot_id AS botId, MAX(created_at) AS at FROM runs GROUP BY bot_id")
+      .all() as { botId: string; at: string | null }[];
+    return new Map(rows.flatMap((row) => (row.at ? [[row.botId, row.at] as const] : [])));
+  }
+  /**
    * Parked chat approvals outlive their SDK run; multiple cards still represent one task.
    * The IN list repeats the runs_unfinished partial-index predicate verbatim so SQLite uses it
    * (a narrower list scans every historical run on each tray refresh).

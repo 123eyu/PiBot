@@ -9,7 +9,7 @@ import {
   type ToolRunContext,
 } from "@pibot/brain/kit";
 import type { Bot } from "@pibot/protocol";
-import { SettingsRepo } from "@pibot/storage";
+import { RunsRepo, SettingsRepo } from "@pibot/storage";
 import { piManagerTools } from "@pibot/teams-contract";
 import { PiDispatchesRepo } from "../../store/pi-dispatches.ts";
 import { managerFailure } from "./errors.ts";
@@ -111,6 +111,8 @@ function appendManaged(
 export async function teamList(ctx: CapabilityContext, context: ToolRunContext, input: unknown) {
   const args = piManagerTools.team_list.schema.parse(input);
   const busy = new PiDispatchesRepo(ctx.db).busy();
+  // Owner 2026-12-03: "archive the Bots unused for 3 days" needs when each Bot last worked.
+  const lastRun = new RunsRepo(ctx.db).lastRunByBot();
   const language = context.language;
   const bots = allBots(ctx.db, args.includeArchived === true).map((bot) => ({
     id: bot.id,
@@ -120,6 +122,7 @@ export async function teamList(ctx: CapabilityContext, context: ToolRunContext, 
     role: oneLine(bot.description ?? "", 160),
     model: bot.modelProvider && bot.modelId ? `${bot.modelProvider}/${bot.modelId}` : "default",
     state: bot.archivedAt ? "archived" : busy.bots.has(bot.id) ? "busy" : "idle",
+    lastUsedAt: lastRun.get(bot.id) ?? null,
   }));
   const groups = allGroups(ctx.db, args.includeArchived === true).map((group) => ({
     id: group.id,
