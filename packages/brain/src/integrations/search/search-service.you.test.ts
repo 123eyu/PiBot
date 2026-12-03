@@ -88,7 +88,7 @@ describe("You.com search provider", () => {
   });
 
   it("sends a keyed POST with the API key and the same User-Agent", async () => {
-    const http = vi.fn(async () => ({
+    const http = vi.fn(async (_input: Parameters<typeof searchJson>[0]) => ({
       results: [{ title: "Keyed", url: "https://example.com/keyed", snippet: "ok" }],
     }));
     const search = service(http as unknown as typeof searchJson);
@@ -109,7 +109,7 @@ describe("You.com search provider", () => {
   });
 
   it("does not send the You.com User-Agent to other providers", async () => {
-    const http = vi.fn(async () => ({ results: [] }));
+    const http = vi.fn(async (_input: Parameters<typeof searchJson>[0]) => ({ results: [] }));
     const search = service(http as unknown as typeof searchJson);
     await search.set({ provider: "tavily", apiKey: KEY });
     search.disclose("tavily");
@@ -147,7 +147,7 @@ describe("You.com search provider", () => {
   });
 
   it("maps snippets when a result has no snippet or description", async () => {
-    const http = vi.fn(async () => ({
+    const http = vi.fn(async (_input: Parameters<typeof searchJson>[0]) => ({
       results: {
         web: [
           {
@@ -172,7 +172,7 @@ describe("You.com search provider", () => {
   });
 
   it("throws on an unexpected You.com JSON payload instead of returning an empty list", async () => {
-    const http = vi.fn(async () => ({ unexpected: true }));
+    const http = vi.fn(async (_input: Parameters<typeof searchJson>[0]) => ({ unexpected: true }));
     const search = service(http as unknown as typeof searchJson);
     await search.set({ provider: "you" });
     search.disclose("you");
@@ -182,7 +182,7 @@ describe("You.com search provider", () => {
   });
 
   it("sends a keyed request from the fetched key, not a separate has() check", async () => {
-    const http = vi.fn(async () => ({
+    const http = vi.fn(async (_input: Parameters<typeof searchJson>[0]) => ({
       results: [{ title: "Keyed", url: "https://example.com/keyed", snippet: "ok" }],
     }));
     const search = service(http as unknown as typeof searchJson);

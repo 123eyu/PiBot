@@ -35,21 +35,22 @@ const row = z.object({
   snippet: z.string().max(65536).optional(),
   snippets: z.array(z.string().max(65536)).optional(),
 });
+type SearchRow = z.infer<typeof row>;
+// Each shape is normalized to a plain row list so callers never narrow the union.
 const youComResponse = z.union([
-  z.object({ results: z.object({ web: z.array(row).max(1000) }).passthrough() }),
-  z.object({ results: z.array(row).max(1000) }),
-  z.object({ web: z.array(row).max(1000) }),
+  z
+    .object({ results: z.object({ web: z.array(row).max(1000) }).passthrough() })
+    .transform((v): SearchRow[] => v.results.web),
+  z.object({ results: z.array(row).max(1000) }).transform((v): SearchRow[] => v.results),
+  z.object({ web: z.array(row).max(1000) }).transform((v): SearchRow[] => v.web),
 ]);
-function youComRows(data: unknown) {
-  const parsed = youComResponse.parse(data);
-  if (Array.isArray(parsed.results)) return parsed.results;
-  if ("results" in parsed) return parsed.results.web;
-  return parsed.web;
+function youComRows(data: unknown): SearchRow[] {
+  return youComResponse.parse(data);
 }
 function youComEndpoint(key: string | undefined) {
   return key ? YOUCOM_KEYED_URL : YOUCOM_KEYLESS_URL;
 }
-function rowSnippet(r: z.infer<typeof row>) {
+function rowSnippet(r: SearchRow) {
   return (
     r.snippet ||
     r.description ||
@@ -394,7 +395,7 @@ export class SearchService {
       ...(config.provider === "searxng" ? { configuredPrivateEndpoint: config.baseUrl } : {}),
       signal: AbortSignal.any([signal, this.shutdown.signal]),
     });
-    const parsed =
+    const parsed: SearchRow[] =
       config.provider === "you"
         ? youComRows(data)
         : config.provider === "brave"
