@@ -70,6 +70,11 @@ export class VideoService {
   private readonly network;
   private readonly lifetime = new AbortController();
   private readonly active = new Map<string, { abort: AbortController; work: Promise<void> }>();
+  // The approved request of each job this session, for a retry from a failed card.
+  private readonly requests = new Map<
+    string,
+    { request: GenerateVideo; prepared: PreparedVideo; frame?: Frame }
+  >();
   private readonly committing = new Set<string>();
 
   constructor(
@@ -178,10 +183,54 @@ export class VideoService {
     return id;
   }
 
+  /** Whether the person can resubmit this failed job from its card (same request, new charge). */
+  retryable(job: JobRecord) {
+    return (
+      job.status === "failed" &&
+      !!job.error &&
+      RETRYABLE.has(job.error) &&
+      this.requests.has(job.id) &&
+      ownerAvailable(this.ctx, job)
+    );
+  }
+
+  /** The person's click on the failed card is the consent for the new paid submission. */
+  retry(id: string, messageId: string) {
+    this.lifetime.signal.throwIfAborted();
+    const job = this.get(id, messageId);
+    const create = this.requests.get(id);
+    if (!create || !this.retryable(job) || this.full())
+      throw new RpcError(RpcErrorCodes.invalidParams, "video_retry_unavailable");
+    const now = Date.now();
+    const queued: JobRecord = {
+      ...job,
+      status: "queued",
+      error: undefined,
+      errorDetail: undefined,
+      progress: undefined,
+      queueFull: undefined,
+      remote: undefined,
+      workspaceSaved: undefined,
+      createdAt: now,
+      deadline: now + Math.max(60_000, job.deadline - job.createdAt),
+    };
+    const requeued = transaction(this.ctx.db, () => {
+      if (!this.jobs.requeue(queued)) return false;
+      this.audit(queued, "video.started");
+      return true;
+    });
+    if (!requeued) throw new RpcError(RpcErrorCodes.invalidParams, "video_retry_unavailable");
+    this.emit(queued);
+    this.launch(queued, create);
+    return queued;
+  }
+
   private launch(
     job: JobRecord,
     create?: { request: GenerateVideo; prepared: PreparedVideo; frame?: Frame },
   ) {
+    // Kept in memory only, so a retry after a restart is offered by asking the Bot instead.
+    if (create) this.requests.set(job.id, create);
     const abort = new AbortController();
     const work = Promise.resolve()
       .then(() => this.run(job, abort.signal, create))
@@ -189,7 +238,11 @@ export class VideoService {
         // DB or event failures can contain paths. Startup can recover the persisted state.
         this.ctx.logger.error(`Video job update failed run=${job.runId}`);
       })
-      .finally(() => this.active.delete(job.id));
+      .finally(() => {
+        this.active.delete(job.id);
+        // Only a failed job can be retried; anything else releases the request and its frame.
+        if (this.jobs.get(job.id)?.status !== "failed") this.requests.delete(job.id);
+      });
     this.active.set(job.id, { abort, work });
   }
 
@@ -555,6 +608,12 @@ export class VideoService {
 
 /** How long status checks may keep failing on the network before the job gives up. */
 const POLL_OFFLINE_MS = 5 * 60_000;
+// Failures where sending the same request again can succeed: the service, not the request, failed.
+const RETRYABLE = new Set<NonNullable<JobRecord["error"]>>([
+  "timeout",
+  "network",
+  "provider_error",
+]);
 
 /**
  * A request that never got an answer: the provider's own transport reports it as `network`, and

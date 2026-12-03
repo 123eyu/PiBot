@@ -121,6 +121,8 @@ export const VideoJobSchema = z.strictObject({
   /** The provider's own reason for a failure, redacted and shortened. */
   errorDetail: z.string().min(1).max(300).optional(),
   workspaceSaved: z.boolean().optional(),
+  /** The failed job can be resubmitted as it was approved (a new paid job). */
+  retryable: z.literal(true).optional(),
 });
 export type VideoJob = z.infer<typeof VideoJobSchema>;
 
@@ -137,6 +139,10 @@ export const VideoMethods = {
     result: VideoJobSchema,
   },
   "videos.cancel": {
+    params: z.strictObject({ id: z.uuid(), messageId: IdSchema }),
+    result: VideoJobSchema,
+  },
+  "videos.retry": {
     params: z.strictObject({ id: z.uuid(), messageId: IdSchema }),
     result: VideoJobSchema,
   },

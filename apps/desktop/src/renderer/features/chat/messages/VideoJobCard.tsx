@@ -32,6 +32,7 @@ function Job({ id, messageId, readOnly }: { id: string; messageId: string; readO
   const [cancelled, setCancelled] = useState<VideoJob>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [retryFailed, setRetryFailed] = useState(false);
   useEffect(() => {
     if (!peer) return;
     const lifetime = new AbortController();
@@ -102,7 +103,29 @@ function Job({ id, messageId, readOnly }: { id: string; messageId: string; readO
           {t("video.cancel")}
         </Button>
       )}
+      {info.status === "failed" && info.retryable && !readOnly && (
+        <>
+          <Button
+            variant="secondary"
+            disabled={!peer || busy}
+            onClick={() => {
+              if (!peer || busy) return;
+              setBusy(true);
+              setRetryFailed(false);
+              void peer
+                .call("videos.retry", { id, messageId })
+                .then(setJob)
+                .catch(() => setRetryFailed(true))
+                .finally(() => setBusy(false));
+            }}
+          >
+            {t("video.retry")}
+          </Button>
+          <small>{t("video.retryHint")}</small>
+        </>
+      )}
       {failed && <small role="alert">{t("video.cancelFailed")}</small>}
+      {retryFailed && <small role="alert">{t("video.retryFailed")}</small>}
     </div>
   );
 }

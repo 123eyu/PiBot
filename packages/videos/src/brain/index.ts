@@ -79,11 +79,15 @@ export function videosCapability(options: VideoOptions = {}): BrainCapability {
           summary: "generate_video",
         };
       });
-      ctx.rpc.handle("videos.get", async ({ id, messageId }) =>
-        videoView(service.get(id, messageId)),
-      );
+      ctx.rpc.handle("videos.get", async ({ id, messageId }) => {
+        const job = service.get(id, messageId);
+        return videoView(job, service.retryable(job));
+      });
       ctx.rpc.handle("videos.cancel", async ({ id, messageId }) =>
         videoView(await service.cancel(id, messageId)),
+      );
+      ctx.rpc.handle("videos.retry", async ({ id, messageId }) =>
+        videoView(service.retry(id, messageId)),
       );
       return { start: () => service.start(), stop: () => service.stop() };
     },

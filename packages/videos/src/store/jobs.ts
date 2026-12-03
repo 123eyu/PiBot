@@ -60,9 +60,10 @@ export const isActive = (job: JobRecord) =>
 function parse(row: unknown) {
   return stored.parse(JSON.parse(rowSchema.parse(row).record_json));
 }
-export function videoView(job: JobRecord) {
+export function videoView(job: JobRecord, retryable?: boolean) {
   const { id, model, status, progress, queueFull, error, errorDetail, workspaceSaved } = job;
   return VideoJobSchema.parse({
+    ...(retryable ? { retryable: true } : {}),
     id,
     model,
     status,
@@ -94,6 +95,15 @@ export class VideoJobs {
         .prepare(`UPDATE video_jobs SET status = ?, record_json = ?
       WHERE id = ? AND status IN ('queued', 'generating', 'downloading')`)
         .run(job.status, JSON.stringify(stored.parse(job)), job.id).changes === 1
+    );
+  }
+  /** A failed job the person chose to retry goes back to queued; nothing else leaves failed. */
+  requeue(job: JobRecord) {
+    return (
+      this.db
+        .prepare(`UPDATE video_jobs SET status = 'queued', record_json = ?
+      WHERE id = ? AND status = 'failed'`)
+        .run(JSON.stringify(stored.parse({ ...job, status: "queued" })), job.id).changes === 1
     );
   }
   active(after: { createdAt: number; id: string }) {
