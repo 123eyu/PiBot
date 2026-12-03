@@ -13,6 +13,8 @@ export const TaskCenterSchema = z.object({
   routines: Methods["routines.history"].result,
   chains: z.array(ContinuationPendingSchema).max(50),
   pausedUntil: z.string().max(40).nullable(),
+  // Optional so snapshots cached before this field still parse.
+  next: Methods["routines.summary"].result.shape.next.optional(),
 });
 export type TaskCenter = z.infer<typeof TaskCenterSchema>;
 
@@ -57,7 +59,13 @@ export async function readTaskCenter(
     runtime.call("continuations.list", { limit: 50 }, signal),
     runtime.call("routines.summary", undefined, signal),
   ]);
-  return { runs, routines, chains: chains.items, pausedUntil: summary.pausedUntil };
+  return {
+    runs,
+    routines,
+    chains: chains.items,
+    pausedUntil: summary.pausedUntil,
+    next: summary.next,
+  };
 }
 export const isActive = (run: Run) => ["queued", "running", "waiting"].includes(run.status);
 /** One row per routine: its most recent run in the window (history is newest first). */

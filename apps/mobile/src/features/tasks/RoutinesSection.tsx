@@ -38,6 +38,16 @@ export function RoutinesSection({
     time = useTimeText();
   const [pausing, setPausing] = useState(false);
   const paused = !!center?.pausedUntil && Date.parse(center.pausedUntil) > Date.now();
+  // The list holds only routines that ran in the window; without the next run an enabled routine
+  // that has not run yet looks like no routine at all.
+  const next = center?.next;
+  // time.list() is for past times (it already is the clock today), so future times get their own.
+  const dayClock = (iso: string) => {
+    const date = new Date(iso);
+    return date.toDateString() === new Date().toDateString()
+      ? time.clock(iso)
+      : `${date.getMonth() + 1}/${date.getDate()} ${time.clock(iso)}`;
+  };
   const pause = async (length: PauseLength) => {
     setPausing(false);
     await act(tasks.pause(length), "pausedAllToast");
@@ -64,13 +74,17 @@ export function RoutinesSection({
           {isIndefinitePause(center.pausedUntil)
             ? t("pausedIndefinitely")
             : t("pausedUntil", {
-                time: `${time.list(center.pausedUntil)} ${time.clock(center.pausedUntil)}`,
+                time: dayClock(center.pausedUntil),
               })}
         </Text>
       )}
       <Rows
         rows={latestByRoutine(center?.routines ?? [])}
-        empty={t("noRoutines")}
+        empty={
+          next
+            ? t("noRoutineRunsNext", { name: next.name, time: dayClock(next.at) })
+            : t("noRoutineRuns")
+        }
         keyOf={(run) => run.id}
         render={(run) => (
           <RoutineRow
