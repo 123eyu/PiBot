@@ -16,6 +16,7 @@ import { AttachmentsRepo, BotsRepo, ConversationsRepo, MessagesRepo } from "@pib
 import { type GenerateVideo, GenerateVideoSchema } from "@pibot/videos-contract";
 import { videoApprovalText } from "@pibot/videos-contract/i18n";
 import type { WorkspaceIntent } from "../store/jobs.ts";
+import { fitVideo, VideoFitError } from "./fit.ts";
 import { type Frame, providerRoot, videoParameters } from "./provider.ts";
 
 export function configuredVideos(ctx: CapabilityContext) {
@@ -55,7 +56,8 @@ export function selectVideo(
 }
 
 export function quote(model: Model, request: GenerateVideo) {
-  const parameters = videoParameters(model.api, model.id, request);
+  const fitted = fitVideo(model.api, model.id, model.supported, request);
+  const parameters = videoParameters(model.api, model.id, fitted.request);
   const priceUsdPerSecond =
     model.priceUsdPerSecond ??
     model.priceUsdPerSecondBySize?.[(parameters.size ?? "720p").toLowerCase()];
@@ -65,6 +67,7 @@ export function quote(model: Model, request: GenerateVideo) {
   return {
     ...parameters,
     label: parameters.size ? `${parameters.aspect} ${parameters.size}` : parameters.aspect,
+    adjustments: fitted.adjustments,
     priceUsdPerSecond,
     estimate,
   };
@@ -204,9 +207,17 @@ export async function prepareVideo(
   let pricing: ReturnType<typeof quote>;
   try {
     pricing = quote(model, request);
-  } catch {
-    // The selected API cannot represent the requested dimensions.
-    return { requests: [], primary: true, refusal: "video_parameters_invalid" };
+  } catch (error) {
+    // No value this model accepts can represent the request; the Bot gets the plain reason.
+    return {
+      requests: [],
+      primary: true,
+      refusal: "video_parameters_invalid",
+      refusalText:
+        error instanceof VideoFitError
+          ? error.text
+          : `${model.providerName} · ${model.id} cannot take this combination of duration, aspect ratio, size and first frame. Call list_video_models to see what each model supports, then change the request or ask the person.`,
+    };
   }
   const artifact = fileName(ctx, run, callId, request.prompt);
   const place = run.runWorkplace;
@@ -322,6 +333,23 @@ function costText(
         value: `${duration} ${text.seconds}`,
       },
       { kind: "program" as const, label: text.size, value: label },
+      ...(pricing.adjustments.length
+        ? [
+            {
+              kind: "warning" as const,
+              label: text.adjusted,
+              value: pricing.adjustments
+                .map(({ field, from, to }) => {
+                  const unit = field === "duration" ? ` ${text.seconds}` : "";
+                  const name = text[field];
+                  return to === undefined
+                    ? `${name} ${from} ${text.leftOut}`
+                    : `${name} ${from}${unit} → ${to}${unit}`;
+                })
+                .join(text.separator),
+            },
+          ]
+        : []),
       {
         kind: "warning" as const,
         label: text.estimate,

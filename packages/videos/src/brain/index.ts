@@ -2,6 +2,7 @@ import type { BrainCapability } from "@pibot/brain/kit";
 import { RpcError, RpcErrorCodes } from "@pibot/protocol-base";
 import { GenerateVideoSchema } from "@pibot/videos-contract";
 import { videoView } from "../store/jobs.ts";
+import { adjustmentText } from "./fit.ts";
 import { configuredVideos, loadFrame, prepareVideo, selectVideo } from "./prepare.ts";
 import { type VideoOptions, VideoService } from "./service.ts";
 
@@ -37,6 +38,8 @@ export function videosCapability(options: VideoOptions = {}): BrainCapability {
               priceUsdPerSecond: model.priceUsdPerSecond,
               priceUsdPerSecondBySize: model.priceUsdPerSecondBySize,
               cachedPricing: model.cachedPricing,
+              // Absent fields are unknown: Pi Bot passes those values to the provider unchanged.
+              supported: model.supported,
             })),
           ),
           summary: "list_video_models",
@@ -67,8 +70,12 @@ export function videosCapability(options: VideoOptions = {}): BrainCapability {
         authorization.assertCurrent();
         signal.throwIfAborted();
         const id = service.queue(run, request, current.prepared, frame);
+        const { adjustments, duration, label } = current.prepared.pricing;
+        const adjusted = adjustments.length
+          ? ` Pi Bot fitted the request to ${current.prepared.model.id} before it was approved and sent: ${adjustmentText(adjustments)}. The job uses ${duration} s, ${label}; tell the person what changed.`
+          : "";
         return {
-          text: `Video job ${id} queued. The chat card reports progress and delivers the file, or says why it failed. You are not told when it finishes, so do not promise to check or verify it later; tell the person to watch the card.`,
+          text: `Video job ${id} queued.${adjusted} The chat card reports progress and delivers the file, or says why it failed. You are not told when it finishes, so do not promise to check or verify it later; tell the person to watch the card.`,
           summary: "generate_video",
         };
       });

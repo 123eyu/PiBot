@@ -25,6 +25,36 @@ export const CustomVideoModelSchema = z.strictObject({
 export type VideoApi = z.infer<typeof VideoApiSchema>;
 export type CustomVideoModel = z.infer<typeof CustomVideoModelSchema>;
 
+/**
+ * What a provider's catalog says a model accepts. Each list is absent when the catalog does not
+ * say, so Pi Bot passes that value through instead of guessing; an empty `frames` list means the
+ * model takes no frame images.
+ */
+export const VideoModelSupportSchema = z.strictObject({
+  durations: z.array(z.number().int().min(1).max(120)).min(1).max(120).optional(),
+  resolutions: z
+    .array(z.string().regex(/^(?:[0-9]{3,4}[pP]|[1-8][kK])$/))
+    .min(1)
+    .max(20)
+    .optional(),
+  aspectRatios: z
+    .array(z.string().regex(/^[1-9][0-9]?:[1-9][0-9]?$/))
+    .min(1)
+    .max(20)
+    .optional(),
+  sizes: z
+    .array(z.string().regex(/^[1-9][0-9]{1,3}x[1-9][0-9]{1,3}$/))
+    .min(1)
+    .max(100)
+    .optional(),
+  frames: z
+    .array(z.enum(["first_frame", "last_frame"]))
+    .max(2)
+    .optional(),
+  seed: z.boolean().optional(),
+});
+export type VideoModelSupport = z.infer<typeof VideoModelSupportSchema>;
+
 export const BuiltinVideoProviderIdSchema = z.enum(["openai", "google", "openrouter"]);
 export const BuiltinVideoModelSchema = CustomVideoModelSchema.omit({ timeoutMinutes: true }).extend(
   {
@@ -34,6 +64,7 @@ export const BuiltinVideoModelSchema = CustomVideoModelSchema.omit({ timeoutMinu
         CustomVideoModelSchema.shape.priceUsdPerSecond.unwrap(),
       )
       .optional(),
+    supported: VideoModelSupportSchema.optional(),
   },
 );
 export const BuiltinVideoModelsSchema = z
@@ -61,5 +92,5 @@ export interface VideoProviderConfig {
   baseUrl: string;
   videoApi: VideoApi;
   videoModels: (CustomVideoModel &
-    Pick<BuiltinVideoCatalogModel, "priceUsdPerSecondBySize" | "cachedPricing">)[];
+    Pick<BuiltinVideoCatalogModel, "priceUsdPerSecondBySize" | "cachedPricing" | "supported">)[];
 }

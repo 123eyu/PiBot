@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import type { VideoApi } from "@pibot/protocol-base";
 import { AgnesVideoSizeSchema, type GenerateVideo, type VideoJob } from "@pibot/videos-contract";
 import { z } from "zod";
+import type { FittedVideo } from "./fit.ts";
 
 const token = z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9_.~-]{0,511}$/);
 const openRouterId = z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9_.:~-]{0,511}$/);
@@ -86,8 +87,13 @@ const openRouterPoll = z.object({
 });
 
 export type Frame = { bytes: Buffer; mimeType: string };
-export type VideoParameters = Required<Pick<GenerateVideo, "duration" | "aspect">> &
-  Pick<GenerateVideo, "size">;
+export type VideoParameters = {
+  duration: number;
+  aspect: string;
+  size?: string;
+  /** Only for APIs that take a seed; fitVideo drops it for the rest. */
+  seed?: number;
+};
 export type VideoRequest = { path: string; body?: FormData | string };
 export type ProviderState =
   | { status: "queued" | "generating"; progress?: number }
@@ -109,17 +115,7 @@ export type ProviderJob = {
 };
 
 const json = (value: unknown) => JSON.stringify(value);
-const openAiSize = (aspect: VideoParameters["aspect"]) =>
-  aspect === "9:16" ? "720x1280" : "1280x720";
-const defaults = {
-  "openai-videos": 4,
-  "gemini-veo": 8,
-  "gemini-omni": 10,
-  kling: 5,
-  "ark-seedance": 5,
-  agnes: 5,
-  "openrouter-videos": 5,
-};
+const openAiSize = (aspect: string) => (aspect === "9:16" ? "720x1280" : "1280x720");
 
 function errorSummary(error: z.infer<typeof errorDetail> | null | undefined) {
   if (!error) return "";
@@ -168,13 +164,12 @@ export function httpVideoError(status: number, body?: unknown): NonNullable<Vide
   return "provider_error";
 }
 
-export function videoParameters(
-  api: VideoApi,
-  model: string,
-  input: GenerateVideo,
-): VideoParameters {
-  const duration = input.duration ?? defaults[api];
+export function videoParameters(api: VideoApi, model: string, input: FittedVideo): VideoParameters {
+  // fitVideo already moved every known-unsupported value; these checks only catch what no
+  // supported value could represent, so the request is refused before the paid card.
+  const duration = input.duration;
   const frameUrl = input.firstFrame && "url" in input.firstFrame;
+  const seed = input.seed;
   if (api === "agnes") {
     const size = input.size?.toUpperCase() ?? "720P";
     if (
@@ -185,12 +180,12 @@ export function videoParameters(
       (input.firstFrame && !frameUrl)
     )
       throw new Error("video_parameters_invalid");
-    return { aspect: input.aspect ?? "16:9", duration, size };
+    return { aspect: input.aspect ?? "16:9", duration, size, seed };
   }
   if (
     (frameUrl && api !== "openrouter-videos") ||
-    (input.seed !== undefined && api !== "openrouter-videos") ||
-    AgnesVideoSizeSchema.safeParse(input.size).success
+    (seed !== undefined && api !== "openrouter-videos") ||
+    (api !== "openrouter-videos" && AgnesVideoSizeSchema.safeParse(input.size).success)
   )
     throw new Error("video_parameters_invalid");
   if (api === "gemini-omni") {
@@ -205,33 +200,28 @@ export function videoParameters(
       throw new Error("video_parameters_invalid");
     return { aspect, duration, size };
   }
-  const dimensions = input.size?.includes("x");
-  const [width = 0, height = 0] = dimensions ? (input.size ?? "").split("x").map(Number) : [];
+  const size = input.size;
+  const dims = size ? /^([1-9][0-9]{1,3})x([1-9][0-9]{1,3})$/.exec(size) : null;
+  const width = Number(dims?.[1] ?? 0);
+  const height = Number(dims?.[2] ?? 0);
   const derivedAspect = width === height && width > 0 ? "1:1" : width < height ? "9:16" : "16:9";
+  if (api === "openrouter-videos")
+    return { aspect: input.aspect ?? derivedAspect, duration, size, seed };
   const aspect = input.aspect ?? derivedAspect;
-  if (api === "openrouter-videos") {
-    if (dimensions && input.aspect && aspect !== derivedAspect)
-      throw new Error("video_parameters_invalid");
-    return { aspect, duration, size: input.size };
-  }
   if (api === "openai-videos") {
-    if (
-      input.size
-        ? !dimensions || (input.aspect && aspect !== derivedAspect)
-        : aspect !== "16:9" && aspect !== "9:16"
-    )
+    if (size ? !dims : aspect !== "16:9" && aspect !== "9:16")
       throw new Error("video_parameters_invalid");
-    return { aspect, duration, size: input.size ?? openAiSize(aspect) };
+    return { aspect, duration, size: size ?? openAiSize(aspect) };
   }
   if (
     (api === "gemini-veo" && !["16:9", "9:16"].includes(aspect)) ||
-    (api === "kling" && (!["16:9", "9:16", "1:1"].includes(aspect) || input.size)) ||
-    input.size === "360p" ||
-    input.size === "4k" ||
-    dimensions
+    (api === "kling" && (!["16:9", "9:16", "1:1"].includes(aspect) || size)) ||
+    size === "360p" ||
+    size === "4k" ||
+    dims
   )
     throw new Error("video_parameters_invalid");
-  return { aspect, duration, size: input.size };
+  return { aspect, duration, size };
 }
 
 export function providerRoot(baseUrl: string, api: VideoApi) {
@@ -288,11 +278,11 @@ function collection(api: VideoApi, kind: ProviderJob["kind"]) {
 export function createVideo(
   api: VideoApi,
   model: string,
-  { prompt, firstFrame, seed }: GenerateVideo,
+  { prompt, firstFrame }: GenerateVideo,
   parameters: VideoParameters,
   frame?: Frame,
 ): VideoRequest {
-  const { duration, aspect, size } = parameters;
+  const { duration, aspect, size, seed } = parameters;
   const encoded = frame?.bytes.toString("base64");
   const path = collection(api, frame ? "image" : "text");
   switch (api) {

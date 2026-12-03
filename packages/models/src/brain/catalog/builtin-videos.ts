@@ -3,6 +3,8 @@ import {
   BuiltinVideoModelSchema,
   type BuiltinVideoProviderId,
   suggestedOpenRouterVideo,
+  type VideoModelSupport,
+  VideoModelSupportSchema,
   type VideoProviderConfig,
 } from "@pibot/models-contract/full";
 import { z } from "zod";
@@ -82,6 +84,11 @@ const openRouterModels = z.object({
         id: z.string(),
         pricing_skus: z.record(z.string().max(128), openRouterPriceValue).optional(),
         supported_resolutions: z.array(z.string().max(16)).max(20).nullish().catch(undefined),
+        supported_durations: z.array(z.number()).max(200).nullish().catch(undefined),
+        supported_aspect_ratios: z.array(z.string().max(16)).max(40).nullish().catch(undefined),
+        supported_sizes: z.array(z.string().max(16)).max(200).nullish().catch(undefined),
+        supported_frame_images: z.array(z.string().max(32)).max(10).nullish().catch(undefined),
+        seed: z.boolean().nullish().catch(undefined),
         pricing: z
           .object({
             per_second: openRouterPriceValue.optional(),
@@ -118,9 +125,64 @@ function parseUsd(value: string | number | undefined, max: number): number | und
   return Number.isFinite(amount) && amount >= 0 && amount <= max ? amount : undefined;
 }
 
-function openRouterModelEntry(
-  raw: z.infer<typeof openRouterModels>["data"][number],
-): BuiltinVideoModel {
+type OpenRouterVideoEntry = z.infer<typeof openRouterModels>["data"][number];
+
+/**
+ * Keeps the catalog's accepted values so a request is fitted to the model before the paid card.
+ * Entries the schema would refuse are dropped one by one, never the whole model; `-1` (the
+ * provider's "automatic" length) is not a length Pi Bot can quote.
+ */
+function openRouterSupport(raw: OpenRouterVideoEntry): VideoModelSupport | undefined {
+  const list = <T>(values: readonly T[] | null | undefined, schema: z.ZodType<T>) => {
+    if (!values) return undefined;
+    const kept = [...new Set(values.filter((value) => schema.safeParse(value).success))];
+    return kept.length ? kept : undefined;
+  };
+  const shape = VideoModelSupportSchema.shape;
+  const durations = list(raw.supported_durations, shape.durations.unwrap().element)?.sort(
+    (a, b) => a - b,
+  );
+  const frames = raw.supported_frame_images
+    ? raw.supported_frame_images.filter(
+        (frame): frame is "first_frame" | "last_frame" =>
+          frame === "first_frame" || frame === "last_frame",
+      )
+    : undefined;
+  const support: VideoModelSupport = {
+    ...(durations && { durations: durations.slice(0, 120) }),
+    ...(raw.supported_resolutions && {
+      resolutions: list(raw.supported_resolutions, shape.resolutions.unwrap().element)?.slice(
+        0,
+        20,
+      ),
+    }),
+    ...(raw.supported_aspect_ratios && {
+      aspectRatios: list(raw.supported_aspect_ratios, shape.aspectRatios.unwrap().element)?.slice(
+        0,
+        20,
+      ),
+    }),
+    ...(raw.supported_sizes && {
+      sizes: list(raw.supported_sizes, shape.sizes.unwrap().element)?.slice(0, 100),
+    }),
+    ...(frames && { frames: [...new Set(frames)] }),
+    ...(typeof raw.seed === "boolean" && { seed: raw.seed }),
+  };
+  const defined = Object.fromEntries(
+    Object.entries(support).filter(([, value]) => value !== undefined),
+  ) as VideoModelSupport;
+  return Object.keys(defined).length && VideoModelSupportSchema.safeParse(defined).success
+    ? defined
+    : undefined;
+}
+
+function openRouterModelEntry(raw: OpenRouterVideoEntry): BuiltinVideoModel {
+  const supported = openRouterSupport(raw);
+  const priced = openRouterPrice(raw);
+  return supported ? { ...priced, supported } : priced;
+}
+
+function openRouterPrice(raw: OpenRouterVideoEntry): BuiltinVideoModel {
   if (
     raw.priceUsdPerSecond !== undefined ||
     raw.priceUsdPerClip !== undefined ||
@@ -155,9 +217,10 @@ function openRouterModelEntry(
     if (match && rate !== undefined) tokenRates[match[1] ?? "base"] = rate;
   }
   if (tokenRates.base !== undefined || Object.keys(tokenRates).length) {
-    const sizes = (raw.supported_resolutions ?? Object.keys(tokensPerSecond)).filter(
-      (size) => size in tokensPerSecond,
-    );
+    // The catalog spells some resolutions in capitals (4K); the rate table is lower case.
+    const sizes = (raw.supported_resolutions ?? Object.keys(tokensPerSecond))
+      .map((size) => size.toLowerCase())
+      .filter((size) => size in tokensPerSecond);
     const priced: Record<string, number> = {};
     for (const size of sizes) {
       const rate = tokenRates[size] ?? tokenRates.base;
