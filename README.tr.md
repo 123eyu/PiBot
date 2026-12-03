@@ -1,6 +1,11 @@
 # Pi Bot
 
-**Masaüstünüz için açık kaynaklı, yerel öncelikli bir yapay zekâ ajan ekibi.** Adlandırılmış yapay zekâ Botları kendi bilgisayarınızda çalışır: biriyle sohbet edin veya birkaçını bir grup sohbetine alın; plan yapar, komut çalıştırır, dosya düzenler, web'de gezinir ve bilgisayarınızı kullanırlar, riskli her adım ise onayınızı bekler. macOS, Windows ve Linux'ta çalışır ve bir Android uygulaması vardır. [pi](https://github.com/earendil-works/pi) ajan çekirdeği üzerine inşa edilmiştir.
+**Pi'ye ne istediğinizi söyleyin. Bir yapay zekâ Bot ekibi bunu kendi bilgisayarınızda planlar ve yapar; riskli her adım, telefonunuzdan bile verebileceğiniz onayınızı bekler.** Açık kaynaklı ve yerel öncelikli; macOS, Windows ve Linux'ta çalışır ve bir Android uygulaması vardır. [pi](https://github.com/earendil-works/pi) ajan çekirdeği üzerine inşa edilmiştir.
+
+- **Varsayılan olarak güvenli.** Komutlar bir sanal alanda (sandbox) çalışır, her araç çağrısı tek bir politika motorundan geçer ve her değişiklik incelemeniz için listelenir; macOS'ta otomatik kontrol noktalarından geri alınabilir.
+- **Her yerden onaylayın.** Android uygulaması bilgisayarınıza uçtan uca şifreli bir bağlantıyla bağlanır. Telefonunuzdan bir adımı onaylayın; Botlar işi bitirip sonucu geri gönderir.
+- **Kodlama ajanlarınızı getirin.** Claude Code, Codex, Cursor, OpenCode ve Antigravity, doğrudan ve grup sohbetlerinde Bot olarak katılır ve aynı onaylardan geçer.
+- **Sizin.** Apache-2.0, telemetri yok; Ollama ile yerel modeller veya kendi API anahtarlarınız.
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
@@ -50,6 +55,14 @@ Pi Bot; macOS 13 Ventura veya üzeri, Windows 10 / 11 ve 64-bit Linux üzerinde 
 ## Kurulum
 
 Masaüstü uygulamasını <https://pibot.space> adresinden indirin, ardından [Başlangıç](docs/guide/en/01-getting-started.md) kılavuzunu izleyin.
+
+Sürümler henüz bir Apple Developer ID veya Windows kod imzalama sertifikasıyla imzalanmıyor:
+
+- **macOS, ilk açılış:** macOS uygulamayı doğrulayamadığını söylerse Sistem Ayarları › Gizlilik ve Güvenlik'te bir kez **Yine de Aç**'a tıklayın.
+- **macOS, güncellemeler:** Yeni DMG'yi indirin ve Pi Bot'u Uygulamalar klasörüne sürükleyin; verileriniz korunur. macOS ardından Pi Bot'un anahtar zincirini kullanıp kullanamayacağını sorarsa **Her Zaman İzin Ver**'i seçin; aksi halde kayıtlı anahtarlar ve telefon bağlantısı okunamaz.
+- **Windows:** SmartScreen görünürse **Ek bilgi › Yine de çalıştır**'a tıklayın. Windows ve Linux (AppImage) uygulama içinden güncellenir.
+
+Tüm yükleyiciler bu depodan GitHub Actions ile derlenir ve doğrulama için `SHA256SUMS` sağlanır.
 
 ## Kaynaktan derleme
 

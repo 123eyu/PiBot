@@ -1,10 +1,17 @@
 # Pi Bot
 
-**An open-source, local-first AI agent team for your desktop.** Named AI Bots work on your own
-computer: chat with one or put several in a group chat, and they plan, run commands, edit files,
-browse the web and use your computer, while every risky step waits for your approval. Runs on
-macOS, Windows and Linux, with an Android app. Built on the [pi](https://github.com/earendil-works/pi)
+**Tell Pi what you need. A team of AI Bots plans it and does it on your own computer, and every
+risky step waits for your OK, even from your phone.** Open source, local-first, on macOS,
+Windows and Linux, with an Android app. Built on the [pi](https://github.com/earendil-works/pi)
 agent kernel.
+
+- **Safe by default.** Commands run in a sandbox, every tool call goes through one policy engine,
+  and every change is listed for review; on macOS it rolls back from automatic checkpoints.
+- **Approve from anywhere.** The Android app links to your computer over an end-to-end
+  encrypted connection. Approve a step from your phone and the Bots finish and send the result back.
+- **Bring your coding agents.** Claude Code, Codex, Cursor, OpenCode and Antigravity join as Bots
+  next to your own, in direct and group chats, behind the same approvals.
+- **Yours.** Apache-2.0, no telemetry, local models through Ollama or your own API keys.
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
@@ -42,24 +49,27 @@ Website and downloads: <https://pibot.space> · User guide: [docs/guide](docs/gu
 
 One API key, every model.
 
-## What's new in v0.1.0
+## What's new
 
-Pi Bot's first public beta brings conversation import, task assignment, group collaboration and
-cross-device progress into one workflow.
+**v0.1.2**
+- The Live Island can be dragged anywhere on screen and remembers where you put it; set its
+  opacity in Settings.
+- Groups are no longer capped at six members, on desktop and Android.
+- Third-party MCP tools with richer parameter schemas (such as email servers) work, and group
+  plans recover and report more reliably.
 
-- **Desktop Live Island and browser.** Keep track of background work while switching windows.
-  Connect the Pi Bot Browser extension to let Pi work with pages and tabs in your own browser.
-- **Conversation import and memory.** Bring in chat exports or local agent sessions, continue an
-  imported topic and review or undo changes to what Pi remembers.
-- **Task assignment and group collaboration.** Ask Pi to assign work to Bots, follow group plans
-  and review approvals from desktop or Android.
-- **Models and media.** Choose models per topic or group step, generate batches of images and run
-  approved video jobs in the background. Try the Media Desk and Image Inspiration Library.
-- **Connections and skills.** Use slash commands to find available apps, skills and MCP servers,
-  and connect local document folders as knowledge libraries.
+**v0.1.1**
+- Local Magpie gateways can serve image and video models; Keenable is available as a web search
+  provider.
+- Larger skill imports, an "All Bots" switch for skills and fixes for the Live Island and the
+  browser extension on Windows.
 
-[v0.1.0 on GitHub](https://github.com/w01fb0ss/PiBot/releases/tag/v0.1.0) ·
-[Full release notes](https://pibot.space/en/releases/#v0.1.0)
+**v0.1.0**, the first public beta: import ChatGPT, Claude and Gemini exports or Claude Code,
+Codex, Cursor, OpenCode and Antigravity sessions; Pi assigns work to Bots and groups; the Live
+Island and the Pi Bot Browser extension; images, video and the Media Desk.
+
+[All releases](https://github.com/w01fb0ss/PiBot/releases) ·
+[Release notes on the website](https://pibot.space/en/releases/)
 
 ## What it does
 
@@ -89,6 +99,18 @@ on (phone, runners, connections), each explained first. See
 
 Download the desktop app from <https://pibot.space>, then follow
 [Getting started](docs/guide/en/01-getting-started.md).
+
+Releases are not yet signed with an Apple Developer ID or a Windows code-signing certificate:
+
+- **macOS, first launch:** if macOS says it cannot verify the app, open System Settings ›
+  Privacy & Security and click **Open Anyway** once.
+- **macOS, updates:** download the new DMG and drag Pi Bot into Applications; your data stays.
+  If macOS then asks whether Pi Bot may use the keychain, choose **Always Allow**, or saved keys
+  and the phone link can't be read until you do.
+- **Windows:** if SmartScreen appears, click **More info › Run anyway**. Windows and Linux
+  (AppImage) update from inside the app.
+
+Every installer is built from this repository by GitHub Actions, with `SHA256SUMS` to check it.
 
 ## Build from source
 
@@ -151,11 +173,13 @@ Thank you to everyone who has contributed to Pi Bot. See the
       <td align="center" valign="top"><a href="https://github.com/w01fb0ss"><img src="https://github.com/w01fb0ss.png?size=96" width="64" height="64" alt="@w01fb0ss" /><br /><sub><b>@w01fb0ss</b></sub></a></td>
       <td align="center" valign="top"><a href="https://github.com/agooll"><img src="https://github.com/agooll.png?size=96" width="64" height="64" alt="@agooll" /><br /><sub><b>@agooll</b></sub></a></td>
       <td align="center" valign="top"><a href="https://github.com/rajnishmanitiwari"><img src="https://github.com/rajnishmanitiwari.png?size=96" width="64" height="64" alt="@rajnishmanitiwari" /><br /><sub><b>@rajnishmanitiwari</b></sub></a></td>
+      <td align="center" valign="top"><a href="https://github.com/Pybsama"><img src="https://github.com/Pybsama.png?size=96" width="64" height="64" alt="@Pybsama" /><br /><sub><b>@Pybsama</b></sub></a></td>
       <td align="center" valign="top"><a href="https://github.com/juemimgcd"><img src="https://github.com/juemimgcd.png?size=96" width="64" height="64" alt="@juemimgcd" /><br /><sub><b>@juemimgcd</b></sub></a></td>
       <td align="center" valign="top"><a href="https://github.com/Burakceliks"><img src="https://github.com/Burakceliks.png?size=96" width="64" height="64" alt="@Burakceliks" /><br /><sub><b>@Burakceliks</b></sub></a></td>
-      <td align="center" valign="top"><a href="https://github.com/eltociear"><img src="https://github.com/eltociear.png?size=96" width="64" height="64" alt="@eltociear" /><br /><sub><b>@eltociear</b></sub></a></td>
     </tr>
     <tr>
+      <td align="center" valign="top"><a href="https://github.com/eltociear"><img src="https://github.com/eltociear.png?size=96" width="64" height="64" alt="@eltociear" /><br /><sub><b>@eltociear</b></sub></a></td>
+      <td align="center" valign="top"><a href="https://github.com/yuearc"><img src="https://github.com/yuearc.png?size=96" width="64" height="64" alt="@yuearc" /><br /><sub><b>@yuearc</b></sub></a></td>
       <td align="center" valign="top"><a href="https://github.com/coolpope"><img src="https://github.com/coolpope.png?size=96" width="64" height="64" alt="@coolpope" /><br /><sub><b>@coolpope</b></sub></a></td>
       <td align="center" valign="top"><a href="https://github.com/KGKallasmaa"><img src="https://github.com/KGKallasmaa.png?size=96" width="64" height="64" alt="@KGKallasmaa" /><br /><sub><b>@KGKallasmaa</b></sub></a></td>
     </tr>
