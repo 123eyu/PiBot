@@ -68,7 +68,7 @@ export function videosCapability(options: VideoOptions = {}): BrainCapability {
         signal.throwIfAborted();
         const id = service.queue(run, request, current.prepared, frame);
         return {
-          text: `Video job ${id} queued. The chat card reports progress and delivers the file when ready.`,
+          text: `Video job ${id} queued. The chat card reports progress and delivers the file, or says why it failed. You are not told when it finishes, so do not promise to check or verify it later; tell the person to watch the card.`,
           summary: "generate_video",
         };
       });

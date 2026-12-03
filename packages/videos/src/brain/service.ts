@@ -355,12 +355,23 @@ export class VideoService {
     const path = pollPath(job.api, remote, job.model);
     const interval = this.options.pollMs ?? 5000;
     let emittedAt = 0;
+    let offlineSince: number | undefined;
     while (true) {
       signal.throwIfAborted();
       let response: unknown;
       try {
         response = await transport.json({ path }, signal, "GET");
+        offlineSince = undefined;
       } catch (error) {
+        // Acceptance 2026-12-03: one dropped status check (proxy or VPN blip) failed the whole job
+        // while the provider went on rendering a paid clip. Status checks are idempotent, so a
+        // network error is retried until it has lasted POLL_OFFLINE_MS; the job deadline still applies.
+        if (transientNetwork(error)) {
+          offlineSince ??= Date.now();
+          if (Date.now() - offlineSince >= POLL_OFFLINE_MS) throw error;
+          await delay(Math.min(interval * 2, 30_000), undefined, { signal });
+          continue;
+        }
         if (!(error instanceof RetryableVideoRequest)) throw error;
         await delay(interval, undefined, { signal });
         continue;
@@ -383,7 +394,7 @@ export class VideoService {
       if (state.status === "ready") {
         setStep("download");
         this.update({ ...job, status: "downloading", progress: undefined });
-        const bytes = await transport.download(state.url, signal);
+        const bytes = await downloadWithRetry(transport, state.url, signal, interval);
         setStep("deliver");
         await this.deliver(job, bytes, signal);
         return;
@@ -522,5 +533,36 @@ export class VideoService {
         messageId: job.messageId,
         message,
       });
+  }
+}
+
+/** How long status checks may keep failing on the network before the job gives up. */
+const POLL_OFFLINE_MS = 5 * 60_000;
+
+/**
+ * A request that never got an answer: the provider's own transport reports it as `network`, and
+ * the public (CDN) download surfaces fetch's TypeError. Refusals and size limits are not retried.
+ */
+function transientNetwork(error: unknown) {
+  return (
+    (error instanceof VideoFailure && error.reason === "network") || error instanceof TypeError
+  );
+}
+
+/** The clip is already paid for and ready; a dropped connection gets two more tries. */
+async function downloadWithRetry(
+  transport: VideoTransport,
+  url: string,
+  signal: AbortSignal,
+  interval: number,
+) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await transport.download(url, signal);
+    } catch (error) {
+      signal.throwIfAborted();
+      if (attempt >= 3 || !transientNetwork(error)) throw error;
+      await delay(interval * attempt, undefined, { signal });
+    }
   }
 }
