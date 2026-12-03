@@ -1,12 +1,6 @@
-import { randomUUID } from "node:crypto";
-import {
-  AttachmentService,
-  authorizationSnapshot,
-  type CapabilityContext,
-  prepareTool,
-  type ToolRunContext,
-} from "@pibot/brain/kit";
+import { AttachmentService, type CapabilityContext } from "@pibot/brain/kit";
 import { BinaryPublicationError, binaryRevision, writeBinaryFile } from "@pibot/execution";
+import { containsPath } from "@pibot/policy";
 import { BotsRepo, ConversationsRepo, GroupsRepo } from "@pibot/storage";
 import type { JobRecord } from "../store/jobs.ts";
 
@@ -37,27 +31,18 @@ export async function exportVideo(
 ) {
   const intent = job.workspace;
   if (!intent) return false;
-  const run: ToolRunContext = {
-    botId: job.botId,
-    conversationId: job.conversationId,
-    groupId: job.groupId,
-    threadId: job.threadId,
-    runId: job.runId,
-    messageId: job.originatingMessageId,
-    language: "en",
-    signal,
-    runWorkplace: { cwd: intent.cwd, boundary: intent.boundary },
-  };
-  const call = { id: randomUUID(), tool: "write_file", input: { path: intent.path, content: "" } };
+  const platform = ctx.local.deps.platform;
+  // The path was approved with the paid job. Re-preparing a write_file call from this rebuilt
+  // context could never match the original run (no task, cycle or run state), so every group-step
+  // video was refused (acceptance 2026-12-03). What must still hold at write time: the owner and
+  // topic are live and the path stays inside the approved writable folder; writeBinaryFile checks
+  // the folder identities themselves.
   const revalidate = async () => {
     signal.throwIfAborted();
-    const current = await prepareTool(ctx.local, run, call, signal);
     if (
       !ownerAvailable(ctx, job) ||
-      !ctx.local.execution.allows(run, "write_file") ||
-      current.result.decision !== "allow" ||
-      current.result.path?.path !== intent.path ||
-      authorizationSnapshot(ctx.local, job.botId, run) !== intent.authorization
+      !intent.boundary.writeRoots.some((root) => containsPath(root, intent.path, platform)) ||
+      intent.boundary.denyWriteRoots.some((root) => containsPath(root, intent.path, platform))
     )
       throw new Error("video_workspace_changed");
   };
@@ -90,9 +75,23 @@ export async function exportVideo(
         }
       },
     );
-  } catch {
+  } catch (error) {
     signal.throwIfAborted();
     // Workspace revocation or conflict must not discard an already paid-for attachment.
+    ctx.local.deps.logger.warn(
+      JSON.stringify({
+        module: "videos",
+        event: "workspace_save_failed",
+        jobId: job.id,
+        runId: job.runId,
+        code:
+          error instanceof Error && "code" in error
+            ? String((error as { code: unknown }).code)
+            : error instanceof Error
+              ? error.message.slice(0, 60)
+              : "error",
+      }),
+    );
     return false;
   }
 }
