@@ -3,6 +3,7 @@ import { MemoryScopeSchema } from "../bots/memory.ts";
 import { IdSchema } from "../core/ids.ts";
 import { PlanRelaxationHistorySchema } from "../groups/plan-relaxation.ts";
 import { ReportVerdictSchema } from "../skills/verdict.ts";
+import { ReceiptOriginSchema, ReceiptRunnerDeviceSchema } from "./run-origin.ts";
 import { BUDGET_RAISES_MAX } from "./tasks.ts";
 import { CodeAnalysisSchema } from "./tool-calls.ts";
 
@@ -305,6 +306,10 @@ export const RunReceiptSchema = z.strictObject({
       total: count,
     })
     .optional(),
+  /** Who initiated this run and from which device, client, routine or Bot. */
+  origin: ReceiptOriginSchema.optional(),
+  /** Remote runner device that executed this run's workplace, when not executed locally. */
+  runnerDevice: ReceiptRunnerDeviceSchema.optional(),
 });
 export type RunReceipt = z.infer<typeof RunReceiptSchema>;
 export type ReceiptDelivery = z.infer<typeof ReceiptDeliverySchema>;

@@ -123,6 +123,11 @@ export class GroupWakes {
       cycleId: origin.cycleId,
       automatic: true,
       kind: "wake",
+      origin: {
+        origin: "bot",
+        originBotId: task.assigneeBotId,
+        ...(name ? { originLabel: name } : {}),
+      },
       parentRunId: origin.finishedRunId,
       triggerKey: key,
       // The coordinator's sign-off run continues its workflow (body, folder, delivery check).

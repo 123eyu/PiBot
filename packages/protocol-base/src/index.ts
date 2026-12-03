@@ -100,6 +100,7 @@ export * from "./execution/modes.ts";
 export * from "./execution/power-events.ts";
 export * from "./execution/run-events.ts";
 export * from "./execution/run-logs.ts";
+export * from "./execution/run-origin.ts";
 export * from "./execution/run-receipt.ts";
 export * from "./execution/run-retention.ts";
 export * from "./execution/runs.ts";

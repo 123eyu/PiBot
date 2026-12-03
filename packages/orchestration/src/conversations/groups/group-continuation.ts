@@ -27,6 +27,7 @@ export async function continueGroup(service: GroupService, record: Run, input: Q
   const key = continuationKey("reply", source.id, record.id);
   if (service.runs.trigger(key)) return;
   const answer = new MessagesRepo(service.deps.db).get(record.messageId);
+  const memberName = new BotsRepo(service.deps.db).get(record.botId)?.name;
   const queueInput: QueueInput = {
     bot,
     conversationId: source.conversationId,
@@ -37,6 +38,11 @@ export async function continueGroup(service: GroupService, record: Run, input: Q
     cycleId: record.cycleId,
     automatic: true,
     kind: "wake",
+    origin: {
+      origin: "bot",
+      originBotId: record.botId,
+      ...(memberName ? { originLabel: memberName } : {}),
+    },
     parentRunId: record.id,
     triggerKey: key,
     ancestry: source.ancestry,

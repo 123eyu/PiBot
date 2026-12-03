@@ -17,6 +17,7 @@ import {
   type Peer,
   RpcError,
   RpcErrorCodes,
+  type RunOriginRecord,
 } from "@pibot/protocol-base";
 import {
   AuditRepo,
@@ -84,6 +85,10 @@ export class ChatService {
     attachmentHost?: AttachmentHost,
     readonly local?: LocalService,
     private readonly requireCredentials?: (provider: string) => Promise<void>,
+    originHooks?: {
+      requestOrigin: () => RunOriginRecord | undefined;
+      runDetached: (action: () => void) => void;
+    },
   ) {
     this.bots = new BotsRepo(db);
     this.conversations = new ConversationsRepo(db);
@@ -105,6 +110,8 @@ export class ChatService {
       local,
       language: () => this.language(),
       isOpen: (id) => this.openedConversation === id,
+      requestOrigin: originHooks?.requestOrigin,
+      runDetached: originHooks?.runDetached,
     });
     this.queue.preparing = (botId, conversationId) =>
       this.preparing.has(`${botId}:${conversationId}`);
@@ -786,6 +793,7 @@ export class ChatService {
           userMessageId: user.id,
           text,
           ...(workflow ? { workflow } : {}),
+          ...(display?.runOrigin ? { origin: display.runOrigin } : {}),
         });
         return [conversation, user, record] as const;
       });

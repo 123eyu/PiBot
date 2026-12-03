@@ -1,4 +1,9 @@
-import type { MessageDispatch, MessageForward, MessageQuote } from "@pibot/protocol-base";
+import type {
+  MessageDispatch,
+  MessageForward,
+  MessageQuote,
+  RunOriginRecord,
+} from "@pibot/protocol-base";
 
 /**
  * C7: what a trusted routine confirmation tells the display about the message it queues. The text
@@ -30,6 +35,8 @@ export interface UserMessageDisplay {
   repairRequest?: { check: string; item: string; action: string };
   /** The user's answer without the prompt and option description supplied to the model. */
   questionAnswerText?: string;
+  /** Internal run origin override (e.g. Pi dispatch); persisted on `runs`, never on message usage. */
+  runOrigin?: RunOriginRecord;
 }
 
 /** The `usage` fields of a new user message (quote snapshot and display hints), if any. */

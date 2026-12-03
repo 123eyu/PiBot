@@ -3,6 +3,7 @@ import { MAX_GENERATED_IMAGES } from "../chat/media.ts";
 import { CONNECTOR_NETWORK_SITE_MAX_LENGTH } from "../connectors/network.ts";
 import { IdSchema } from "../core/ids.ts";
 import { BotPageSchema } from "../core/page.ts";
+import { RunOriginSchema } from "../execution/run-origin.ts";
 import { SandboxBlockKindSchema } from "../execution/sandbox-block.ts";
 import { GroupAutoRoundLimitSchema } from "../groups/group.ts";
 import { DispatchModelSwitchSchema } from "../providers/dispatch-model.ts";
@@ -565,6 +566,13 @@ export const AuditDetailSchema = z.strictObject({
   outcome: z.enum(["imported", "skipped", "failed"]).optional(),
   /** computer.handoff: the card appeared, or how it ended. */
   handoff: z.enum(["shown", "continued", "declined", "timeout", "cancelled"]).optional(),
+  /** Where this audited action or its parent run originated, and from which device/client. */
+  origin: RunOriginSchema.optional(),
+  originDeviceId: IdSchema.optional(),
+  originDeviceName: text.max(200).optional(),
+  originLabel: text.max(200).optional(),
+  originBotId: IdSchema.optional(),
+  originRoutineId: IdSchema.optional(),
 });
 export const AuditEntrySchema = z.strictObject({
   id: IdSchema,

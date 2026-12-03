@@ -323,6 +323,7 @@ export class GroupTools {
               runId: context.runId,
             }).id;
           }
+          const senderName = new BotsRepo(this.service.deps.db).get(context.botId)?.name;
           const queueInput: QueueInput = {
             bot,
             conversationId,
@@ -333,6 +334,11 @@ export class GroupTools {
             cycleId: run.cycleId ?? undefined,
             automatic: true,
             kind: input.tool === "assign_task" ? "group_task" : "wake",
+            origin: {
+              origin: "bot",
+              originBotId: context.botId,
+              ...(senderName ? { originLabel: senderName } : {}),
+            },
             parentRunId: run.id,
             ancestry: [...run.ancestry, context.botId],
             triggerKey: key,

@@ -304,6 +304,7 @@ export class GroupSender {
               ? { budgetWorkflow: { contract: template.contract }, enforceBudgetCost: true }
               : {}),
             ...(workflow && bot.id === workflow.botId ? { workflow: workflow.run } : {}),
+            ...(display?.runOrigin ? { origin: display.runOrigin } : {}),
           };
           const record = this.service.deps.chat.queue.insert(input);
           afterRunId = record.id;

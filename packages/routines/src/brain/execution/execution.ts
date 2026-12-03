@@ -308,6 +308,11 @@ export class RoutineExecution {
         : {}),
       automatic: true,
       kind: "routine",
+      origin: {
+        origin: "routine",
+        ...(record.routineId ? { originRoutineId: record.routineId } : {}),
+        originLabel: this.deps.redactor.redact(draft.name).slice(0, 200) || undefined,
+      },
       routine: {
         claim: (run) => {
           if (this.cancelling.has(record.id)) return false;

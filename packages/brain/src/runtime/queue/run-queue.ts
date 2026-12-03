@@ -32,6 +32,7 @@ import {
   type Peer,
   RpcError,
   type Run,
+  type RunOriginRecord,
   type RunStopCause,
   type RuntimeHealth,
 } from "@pibot/protocol-base";
@@ -195,6 +196,8 @@ export class RunQueue {
       local?: LocalService;
       language(): "zh" | "en";
       isOpen(conversationId: string): boolean;
+      requestOrigin?: () => RunOriginRecord | undefined;
+      runDetached?: (action: () => void) => void;
     },
   ) {
     this.repo = new RunsRepo(deps.db);
@@ -330,6 +333,15 @@ export class RunQueue {
       runId: id,
       markUnread: false,
     });
+    const resolvedOrigin = this.resolveOrigin(input);
+    const originLabel = resolvedOrigin?.originLabel
+      ? this.deps.redactor
+          .redact(resolvedOrigin.originLabel)
+          .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ")
+          .replace(/\s+/gu, " ")
+          .trim()
+          .slice(0, 200) || undefined
+      : undefined;
     const record = this.repo.create({
       id,
       botId: input.bot.id,
@@ -345,6 +357,13 @@ export class RunQueue {
       afterRunId: input.afterRunId ?? null,
       ancestry: input.ancestry ?? [],
       triggerKey: input.triggerKey ?? null,
+      ...(resolvedOrigin?.origin ? { origin: resolvedOrigin.origin } : {}),
+      ...(resolvedOrigin?.originDeviceId ? { originDeviceId: resolvedOrigin.originDeviceId } : {}),
+      ...(originLabel ? { originLabel } : {}),
+      ...(resolvedOrigin?.originBotId ? { originBotId: resolvedOrigin.originBotId } : {}),
+      ...(resolvedOrigin?.originRoutineId
+        ? { originRoutineId: resolvedOrigin.originRoutineId }
+        : {}),
     });
     this.supersedeEarlierPauses(record, input.resume?.fromRunId);
     // In the same transaction as the run row, so a restart finds what it needs.
@@ -522,8 +541,18 @@ export class RunQueue {
         : {}),
     });
   }
+  private resolveOrigin(input: QueueInput): RunOriginRecord | undefined {
+    if (input.origin) return input.origin;
+    if (input.kind === "routine" || input.routine) return { origin: "routine" };
+    const ambient = this.deps.requestOrigin?.();
+    if (ambient && !input.automatic) return ambient;
+    if (input.automatic) return { origin: "system" };
+    return ambient;
+  }
   private pump(): void {
-    pumpStep.call(this.operationContext());
+    // Background run execution must never inherit an unrelated RPC caller's AsyncLocalStorage origin.
+    if (this.deps.runDetached) this.deps.runDetached(() => pumpStep.call(this.operationContext()));
+    else pumpStep.call(this.operationContext());
   }
   // generateRun certifies SDK idle before this runs. Only then may a continuation acquire its topic.
   private complete(entry: Entry): Promise<void> {

@@ -22,6 +22,7 @@ import {
   phoneMethods,
   restrictPhoneParams,
 } from "./allowlist.ts";
+import { projectLegacyOriginResult } from "./origin-compat.ts";
 import { phoneCaller } from "./phone-caller.ts";
 import type { RemoteKernelPort } from "./port.ts";
 import { previewChunks } from "./preview-chunks.ts";
@@ -83,6 +84,7 @@ interface GatewayOptions {
 const messageKey = (id: unknown) => JSON.stringify([typeof id, id]);
 export function phoneGateway(options: GatewayOptions) {
   let extendedThinking = false;
+  let runOrigin = false;
   const forPhone = (event: BufferedEvent) =>
     extendedThinking ? event : legacyThinkingEvent(event);
   // Keep canonical events across reconnects. Project each delivery for the phone on this path.
@@ -222,7 +224,9 @@ export function phoneGateway(options: GatewayOptions) {
     options.active();
     options.authorize?.(method, input);
     if (method === "devices.self") {
-      extendedThinking = (input as MethodParams["devices.self"])?.extendedThinking === 1;
+      const selfParams = input as MethodParams["devices.self"];
+      extendedThinking = selfParams?.extendedThinking === 1;
+      runOrigin = selfParams?.runOrigin === 1;
       return options.self();
     }
     if (method === "remote.session.update") return options.update(input);
@@ -326,6 +330,7 @@ export function phoneGateway(options: GatewayOptions) {
       try {
         const value = Methods[method].result.parse(await work);
         if (!extendedThinking) projectLegacyResult(method, value);
+        if (!runOrigin) projectLegacyOriginResult(method, value);
         if (!quiet(method)) options.audit(method, "allowed", params);
         return value as never;
       } catch (error) {

@@ -608,6 +608,7 @@ export class GroupWorkflowDispatcher {
         content: taskInstructions,
         status: "done",
       });
+      const coordinatorName = new BotsRepo(service.deps.db).get(group.coordinatorBotId)?.name;
       const input: QueueInput = {
         bot,
         conversationId: created.threadConversationId,
@@ -618,6 +619,11 @@ export class GroupWorkflowDispatcher {
         cycleId: record.cycleId,
         automatic: true,
         kind: "group_task",
+        origin: {
+          origin: "bot",
+          originBotId: group.coordinatorBotId,
+          ...(coordinatorName ? { originLabel: coordinatorName } : {}),
+        },
         ancestry: [group.coordinatorBotId],
         triggerKey: stepTrigger(service, record.id, definition.id, latest),
         ...(repo.get(record.id)?.budgetRootRunId

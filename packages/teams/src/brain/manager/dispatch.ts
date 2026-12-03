@@ -380,11 +380,17 @@ export async function dispatchWork(
     targetName,
     title,
   });
+  const piName = ctx.redactor.redact(pi.name).slice(0, 200);
   const display = {
     dispatch: {
-      from: ctx.redactor.redact(pi.name).slice(0, 200),
+      from: piName,
       dispatchId: id,
       ...(args.needs ? { modelNeeds: args.needs } : {}),
+    },
+    runOrigin: {
+      origin: "bot" as const,
+      originBotId: pi.id,
+      ...(piName ? { originLabel: piName } : {}),
     },
   };
   const planSteps = group
