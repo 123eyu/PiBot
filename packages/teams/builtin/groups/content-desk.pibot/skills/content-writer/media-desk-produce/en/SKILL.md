@@ -3,7 +3,7 @@ name: media-desk-produce
 description: "Turn one idea into a cohesive planning brief, voiceover script or article, title options, cover and illustration prompts, storyboard shot list, and optional visuals/video using Pi Bot's own tools."
 metadata:
   pibot-name: "Idea to Production Pack"
-  pibot-version: "3"
+  pibot-version: "4"
 ---
 
 # Idea to Production Pack (Media Desk)
@@ -59,6 +59,7 @@ Respect the user's chosen format (`script` by default; `article` when asked for 
    - Use `image_result` with the delivered source run ID to inspect, resend or save an existing image. If no image Bot is available, deliver the prompts and cover headline so the user can generate them later.
 4. **Generate video clips (on demand)**:
    - When asked to turn a cover or storyboard shot into video, call `list_video_models` first, then invoke Pi Bot's built-in `generate_video` tool with duration, aspect ratio, and size matching the chosen model (passing `firstFrame` as required by the provider for image-to-video).
+   - When the person wants one film of a total length (e.g. 8 seconds) made of several clips: save each clip with `generate_video` `path` set to its deliverable; videos finish minutes later, so check with `run_command`, sleeping between checks, until every clip file exists (up to 15 minutes); then join them in shot order with ffmpeg (`-f concat -c copy`) into one film file and check its length. If ffmpeg is not installed, deliver the clips and say ffmpeg is needed to join them.
    - Respect Pi Bot's paid confirmation flow and **never retry a failed or queued video job automatically**.
 
 ## Stage 4: Conversational Surgical Revision

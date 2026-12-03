@@ -5096,6 +5096,31 @@
               "en": "3cf3fbdc57a9d8dd"
             }
           }
+        },
+        {
+          "thinkingLevel": "low",
+          "permissionOverrides": {
+            "run_command": "never",
+            "send_out": "never"
+          },
+          "norms": {
+            "zh": "0e8f2b4ce1ecd020",
+            "en": "c19d5f5e286dc508"
+          },
+          "skills": {
+            "media-desk-produce": {
+              "zh": "c4efe3866185681a",
+              "en": "e5cfbe62bb2e3ca2"
+            },
+            "media-desk-review": {
+              "zh": "c0d8905753c89517",
+              "en": "78c2a449320809ff"
+            },
+            "media-desk-style": {
+              "zh": "f9e04c088fc730d0",
+              "en": "3cf3fbdc57a9d8dd"
+            }
+          }
         }
       ]
     }
@@ -7415,6 +7440,12 @@
         {
           "zh": "6595c29e8a6ff1c9",
           "en": "c1fa5e03d6f889a6"
+        }
+      ],
+      "4": [
+        {
+          "zh": "c4efe3866185681a",
+          "en": "e5cfbe62bb2e3ca2"
         }
       ]
     },
