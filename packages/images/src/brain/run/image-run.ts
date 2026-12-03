@@ -496,7 +496,33 @@ export async function generateImageRun(
         message: code,
       }),
     );
-    if (code === "internal") deps.logger.error(`Image run ${run.runId} internal`);
+    if (code === "internal")
+      // Acceptance 2026-12-03: group image requests failed right after approval with only
+      // "internal" in the log. Name, code and the first app frame locate a bug; the message is
+      // redacted and cut short so no prompt or file content reaches the log.
+      deps.logger.error(
+        JSON.stringify({
+          module: "images",
+          event: "image_run_internal",
+          runId: run.runId,
+          errorName: error instanceof Error ? error.name : typeof error,
+          errorCode:
+            error && typeof error === "object" && "code" in error
+              ? String((error as { code: unknown }).code).slice(0, 60)
+              : undefined,
+          message:
+            error instanceof Error ? deps.redactor.redact(error.message).slice(0, 160) : undefined,
+          frame:
+            error instanceof Error
+              ? error.stack
+                  ?.split("\n")
+                  .slice(1)
+                  .find((line) => line.includes("/out/") || line.includes("/packages/"))
+                  ?.trim()
+                  .slice(0, 200)
+              : undefined,
+        }),
+      );
     else deps.logger.warn(`Image run ${run.runId} ${code}`);
   } finally {
     try {
