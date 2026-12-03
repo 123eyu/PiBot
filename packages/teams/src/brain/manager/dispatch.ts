@@ -20,7 +20,7 @@ import {
 import { type FollowedDispatch, PiDispatchesRepo } from "../../store/pi-dispatches.ts";
 import { dispatchModelError, recordDispatchModels } from "./dispatch-models.ts";
 import type { DispatchApproval } from "./dispatch-policy.ts";
-import { managerFailure } from "./errors.ts";
+import { managerFailure, managerRefusal } from "./errors.ts";
 import { findBot, findGroup, oneLine, say, shortDispatchTitle } from "./lookup.ts";
 
 const refusal = (text: string): LocalToolResult => ({ text, isError: true });
@@ -306,7 +306,12 @@ export async function dispatchWork(
       ),
     );
   if (args.folder !== undefined && !folder)
-    return managerFailure(ctx, language, new Error("dispatch_folder_invalid"), "dispatch_folder");
+    return managerFailure(
+      ctx,
+      language,
+      managerRefusal("dispatch_folder_invalid"),
+      "dispatch_folder",
+    );
   const models = approved?.models;
   if (args.modelRequested) {
     const problem = dispatchModelError(models, language);

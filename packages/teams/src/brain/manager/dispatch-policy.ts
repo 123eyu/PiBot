@@ -14,7 +14,7 @@ import {
   type PreparedDispatchModels,
   prepareDispatchModels,
 } from "./dispatch-models.ts";
-import { managerFailure } from "./errors.ts";
+import { managerFailure, managerRefusal } from "./errors.ts";
 import { findBot, findGroup } from "./lookup.ts";
 
 export interface DispatchApproval {
@@ -49,7 +49,7 @@ export function dispatchPolicy(
           refusalText: managerFailure(
             ctx,
             context.language,
-            new Error("dispatch_folder_invalid"),
+            managerRefusal("dispatch_folder_invalid"),
             "dispatch_folder",
           ).text,
         };

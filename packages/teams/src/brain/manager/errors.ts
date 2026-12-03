@@ -116,6 +116,15 @@ const REASONS: { match: RegExp; code: string; zh: string; en: string }[] = [
  * A step that did not go through. Known business errors keep their code and a readable reason;
  * anything else is a program error: it is logged (class name only) and reported as `internal`.
  */
+/**
+ * A refusal Pi can act on. Acceptance 2026-12-03: these were plain Errors, which managerFailure
+ * reports as "internal, try later", so Pi retried the same folder three times instead of following
+ * the hint to omit it.
+ */
+export function managerRefusal(code: string) {
+  return new RpcError(-32602, code);
+}
+
 export function managerFailure(
   ctx: Pick<CapabilityContext, "logger">,
   language: Language,
