@@ -5,6 +5,7 @@ import {
   type MemoryOwner,
   MemoryPatchSchema,
   type MemoryProposal,
+  type MemoryProposalCard,
   MemoryProposalSchema,
   MemorySchema,
   type Page,
@@ -48,6 +49,37 @@ export type MemoryNote = {
   projectDiff?: string | null;
   projectExpectedHash?: string | null;
 };
+function proposalCard(row: {
+  scope?: MemoryOwner["scope"];
+  text: string;
+  projectPath?: string | null;
+  projectDiff?: string | null;
+}): MemoryProposalCard {
+  const summary = Array.from(row.text.replace(/\s+/g, " ").trim()).slice(0, 300).join("");
+  const hasFileChange = Boolean(row.projectPath && row.projectDiff);
+  const destination: MemoryProposalCard["destination"] = hasFileChange
+    ? "project_agents_md"
+    : row.scope === "project"
+      ? "project_db"
+      : row.scope === "user"
+        ? "user"
+        : row.scope === "group"
+          ? "group"
+          : "bot";
+  const fileName = row.projectPath ? (row.projectPath.split(/[/\\]/).at(-1) ?? "AGENTS.md") : "";
+  return {
+    summary,
+    destination,
+    fileChange:
+      hasFileChange && row.projectPath && row.projectDiff
+        ? { path: row.projectPath, diff: row.projectDiff, fileName }
+        : null,
+  };
+}
+function parseProposal(row: Record<string, unknown>): MemoryProposal {
+  const parsed = MemoryProposalSchema.parse(row);
+  return { ...parsed, card: proposalCard(parsed) };
+}
 function memory(row: Record<string, unknown>): Memory {
   const { sources_json, ...value } = row;
   return MemorySchema.parse({ ...value, sources: JSON.parse(String(sources_json)) });
@@ -136,6 +168,17 @@ export class MemoriesRepo {
   similar(botId: string, text: string) {
     const id = similarMemoryId(this.db, this.target(botId), this.redact(text));
     return id ? this.get(botId, id) : undefined;
+  }
+  /** Checks both active and archived notes so external AGENTS.md sync never resurrects an archived entry. */
+  hasNormalized(botId: string, text: string): boolean {
+    const o = this.target(botId);
+    const normalized = normalizeMemory(this.redact(text));
+    if (!normalized) return true;
+    return !!this.db
+      .prepare(
+        "SELECT 1 FROM scoped_memories WHERE scope=? AND owner_id=? AND normalized_text=? LIMIT 1",
+      )
+      .get(o.scope, o.ownerId, normalized);
   }
   private addAccepted(
     botId: string,
@@ -329,13 +372,13 @@ export class MemoriesRepo {
       ["bot_id", botId],
       ["(scope<>'group')", 1],
       ["status", "pending"],
-    ]).map((row) => MemoryProposalSchema.parse(row));
+    ]).map((row) => parseProposal(row));
   }
   proposal(id: string): MemoryProposal | undefined {
     const row = this.db
       .prepare(`SELECT ${proposalColumns} FROM scoped_memory_proposals WHERE id=?`)
       .get(id);
-    return row ? MemoryProposalSchema.parse(row) : undefined;
+    return row ? parseProposal(row) : undefined;
   }
   proposals(
     botId: string,
@@ -351,7 +394,7 @@ export class MemoriesRepo {
         "(NOT EXISTS (SELECT 1 FROM memory_scope_moves m WHERE m.target_proposal_id=scoped_memory_proposals.id))",
         1,
       ],
-    ]).map((r) => MemoryProposalSchema.parse(r));
+    ]).map((r) => parseProposal(r));
   }
   propose(
     botId: string,
@@ -421,7 +464,7 @@ export class MemoriesRepo {
           p.projectExpectedHash ?? null,
           o.scope === "group" || o.scope === "user" ? JSON.stringify(before ?? null) : null,
         );
-      return p;
+      return { ...p, card: proposalCard(p) };
     });
   }
   resolve(

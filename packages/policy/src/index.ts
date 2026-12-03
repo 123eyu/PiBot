@@ -100,7 +100,13 @@ export { GIT_ENTRY_CONFIRMATION_REASON } from "./core/git-entry-policy.ts";
 export { GIT_HOOK_CONFIRMATION_REASON } from "./core/git-hook-policy.ts";
 export { GIT_HOOKS_PATH_CONFIRMATION_REASON } from "./core/git-hooks-path-policy.ts";
 export { jev } from "./core/jev.ts";
-export { type MemoryWriteFacts, memoryWritePolicy } from "./core/memory-write.ts";
+export {
+  isSensitiveMemoryText,
+  type MemoryWriteFacts,
+  type MemoryWriteOperation,
+  type MemoryWriteOrigin,
+  memoryWritePolicy,
+} from "./core/memory-write.ts";
 export {
   automaticOutsidePatterns,
   automaticOutsideShape,

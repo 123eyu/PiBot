@@ -96,7 +96,7 @@ Bots remember your preferences and agreements and use them next time. There are 
 | **Group memory** | Only this group | The group's roles, agreements and work | The **Skills** tab of the group's profile panel |
 | **Project memory** | Every Bot and group working in this folder | The project's conventions, build commands and layout | The folder menu at the top of the chat › **Project memory for this folder** |
 
-Project memory belongs to the working folder: only a project folder you chose has it; a Bot's own folder and folders on a runner don't. It stays on this computer and is never written into the project's files.
+Project memory belongs to the working folder: only a project folder you chose has it; a Bot's own folder and folders on a runner don't. Its source of truth is the local database (with sources and revision history). After your confirmation, durable project conventions are also projected into the folder's `AGENTS.md` so Bots, groups and other tools working there can read them, and edits you make in that section of `AGENTS.md` are read back as explicit project notes. Personal preferences, secrets and ephemeral task progress are never written to project files.
 
 When a Bot saves a memory it picks the kind itself: facts about you go to user memory, project conventions to project memory (only while it works in a project folder), and other work to Bot memory in a direct chat or group memory in a group.
 

@@ -75,6 +75,10 @@ export function registerMemoryManagement(
       signal.throwIfAborted();
       const owner = { scope, ownerId };
       const actor = actorFor(owner);
+      if (scope === "project") {
+        const project = new MemoryProjectsRepo(db).byId(ownerId);
+        if (project) memory.syncProjectFile(actor, project.path);
+      }
       const revision = metadata.revision(owner);
       if (expectedRevision !== undefined && expectedRevision !== revision)
         throw new RpcError(-32011, "memory_conflict");

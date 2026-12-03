@@ -287,6 +287,19 @@ export const workspaceZh = {
   "workspace.memoryExtractionNote": "话题告一段落后，从对话里整理出偏好和约定，再写进记忆。",
   "workspace.memoryExtractionFailed": "开关没能保存，请重试。",
   "workspace.memoryReplacement": "将记住：",
+  "workspace.memoryCard.willRemember": "将记住：{text}",
+  "workspace.memoryCard.willUpdate": "将更新为：{text}",
+  "workspace.memoryCard.willRemove": "将删除：{text}",
+  "workspace.memoryCard.willMove": "将移到 {bot}：{text}",
+  "workspace.memoryCard.dest.project_agents_md":
+    "写进这个项目文件夹的 AGENTS.md，在这里工作的 Bot 和群都会读到",
+  "workspace.memoryCard.dest.project_db":
+    "只存在这台电脑的项目记忆里，在这个文件夹工作的 Bot 和群都会读到",
+  "workspace.memoryCard.dest.user": "写进你的个人记忆（关于你），所有 Bot 和群聊都会参考",
+  "workspace.memoryCard.dest.bot": "只写进这个 Bot 自己的记忆，其他 Bot 看不到",
+  "workspace.memoryCard.dest.group": "写进这个群的共享记忆，群里的所有成员都会读到",
+  "workspace.memoryCard.viewFileChanges": "查看文件改动",
+  "workspace.memoryCard.hideFileChanges": "收起文件改动",
   "workspace.memoryTargetUnavailable": "无法读取目标记忆，请刷新后重试。",
   "workspace.confirmMemory.add": "记住",
   "workspace.confirmMemory.update": "确认修改",
@@ -654,6 +667,21 @@ export const workspaceEn = {
     "After a topic settles, preferences and agreements are pulled out of it and saved as memories.",
   "workspace.memoryExtractionFailed": "The switch was not saved. Try again.",
   "workspace.memoryReplacement": "Will remember:",
+  "workspace.memoryCard.willRemember": "Will remember: {text}",
+  "workspace.memoryCard.willUpdate": "Will update to: {text}",
+  "workspace.memoryCard.willRemove": "Will remove: {text}",
+  "workspace.memoryCard.willMove": "Will move to {bot}: {text}",
+  "workspace.memoryCard.dest.project_agents_md":
+    "Written to AGENTS.md in this project folder, where every Bot and group working here can read it",
+  "workspace.memoryCard.dest.project_db":
+    "Saved in project memory on this computer, readable by every Bot and group working in this folder",
+  "workspace.memoryCard.dest.user":
+    "Saved to your personal memory (About you), used by every Bot and group",
+  "workspace.memoryCard.dest.bot": "Saved only to this Bot’s own memory; other Bots cannot see it",
+  "workspace.memoryCard.dest.group":
+    "Saved to this group’s shared memory, readable by every member in the group",
+  "workspace.memoryCard.viewFileChanges": "View file changes",
+  "workspace.memoryCard.hideFileChanges": "Hide file changes",
   "workspace.memoryTargetUnavailable": "Cannot read the target memory. Refresh and try again.",
   "workspace.confirmMemory.add": "Remember",
   "workspace.confirmMemory.update": "Confirm update",

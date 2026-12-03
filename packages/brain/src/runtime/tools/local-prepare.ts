@@ -861,6 +861,8 @@ async function prepareToolCurrent(
                           text: memoryFacts.text,
                           scope: memoryFacts.scope,
                           afterUntrusted: memoryFacts.afterUntrusted,
+                          origin: "explicit" as const,
+                          ...(input.tool === "memory_remove" ? { permanentDelete: true } : {}),
                         },
                       }
                     : {}),

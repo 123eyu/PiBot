@@ -82,6 +82,25 @@ export const MemoryPatchSchema = z
       v.how !== undefined,
     "Provide text, category, why or how",
   );
+export const MemoryProposalDestinationSchema = z.enum([
+  "user",
+  "bot",
+  "group",
+  "project_db",
+  "project_agents_md",
+]);
+export type MemoryProposalDestination = z.infer<typeof MemoryProposalDestinationSchema>;
+export const MemoryProposalFileChangeSchema = z.strictObject({
+  path: z.string().max(4096),
+  diff: z.string().max(16000),
+  fileName: z.string().max(256),
+});
+export const MemoryProposalCardSchema = z.strictObject({
+  summary: z.string().max(1000),
+  destination: MemoryProposalDestinationSchema,
+  fileChange: MemoryProposalFileChangeSchema.nullable().optional(),
+});
+export type MemoryProposalCard = z.infer<typeof MemoryProposalCardSchema>;
 export const MemoryProposalSchema = z.strictObject({
   ...scopeFields,
   id: IdSchema,
@@ -116,6 +135,7 @@ export const MemoryProposalSchema = z.strictObject({
     .regex(/^[a-f0-9]{64}$/)
     .nullable()
     .optional(),
+  card: MemoryProposalCardSchema.optional(),
 });
 export type Memory = z.infer<typeof MemorySchema>;
 export type MemoryProposal = z.infer<typeof MemoryProposalSchema>;

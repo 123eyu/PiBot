@@ -11,6 +11,7 @@ import {
 import { memoryWritePolicy, mustAskNow } from "@pibot/policy";
 import { RpcError } from "@pibot/protocol-base";
 import { parseMemoryInput, parseMemoryReadInput } from "./memory-input.ts";
+import { isDurableProjectFact } from "./memory-project-filter.ts";
 import type { MemoryService } from "./memory-service.ts";
 
 function json(local: LocalService, value: unknown) {
@@ -126,6 +127,12 @@ export async function executeMemoryTool(
     memory.projectId(project, input.args.scope === "project"),
   );
   const projectId = scope === "project" ? memory.projectId(project, true) : undefined;
+  const operation =
+    input.tool === "memory_add"
+      ? ("add" as const)
+      : input.tool === "memory_update"
+        ? ("update" as const)
+        : ("remove" as const);
   const facts = () => ({
     text:
       input.tool === "memory_add"
@@ -136,6 +143,8 @@ export async function executeMemoryTool(
               ?.text,
     afterUntrusted: context.untrustedContent?.seen === true,
     scope,
+    operation,
+    permanentDelete: operation === "remove",
   });
   const assertCurrent = () => {
     signal.throwIfAborted();
@@ -144,6 +153,25 @@ export async function executeMemoryTool(
       throw new RpcError(-32602, "memory_confirmation_required");
   };
   assertCurrent();
+  if (scope === "project" && (input.tool === "memory_add" || input.tool === "memory_update")) {
+    const projectText = input.args.text;
+    if (projectText !== undefined) {
+      const check = isDurableProjectFact(local.deps.redactor.redact(projectText), project);
+      if (!check.eligible && check.reason === "ephemeral_progress") {
+        return {
+          text:
+            context.language === "zh"
+              ? "项目记忆（AGENTS.md）只记录长期有效的项目约定、命令和结构，不保存一次性任务进度或带日期的进展。请只记录耐久的项目规则，或改存到 Bot 记忆。"
+              : "Project memory (AGENTS.md) only stores durable project conventions, commands and layout—not ephemeral task progress or dated status updates. Record only lasting project facts or use Bot memory instead.",
+          summary:
+            context.language === "zh"
+              ? "任务进度不写入项目记忆"
+              : "Ephemeral progress excluded from project memory",
+          isError: true,
+        };
+      }
+    }
+  }
   if (input.tool === "memory_add") {
     const existing = memory.similar(context.botId, input.args.text, scope, groupId, projectId);
     if (existing)
@@ -222,6 +250,7 @@ export async function executeMemoryTool(
       projectId,
       false,
       projectMeta,
+      "explicit",
     );
     if (result.proposal.status === "pending" && !projectMeta) {
       const proposalId = result.proposal.id;

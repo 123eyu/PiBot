@@ -111,7 +111,7 @@ export type PolicyRequest =
     }
   | ({
       category: "memory";
-      operation: "add" | "update" | "remove";
+      operation: "add" | "update" | "remove" | "move" | "project_file";
     } & import("./memory-write.ts").MemoryWriteFacts)
   /** Reading the Bot's own memory notes reaches nothing new; no confirmation needed. */
   | { category: "memory_read" }

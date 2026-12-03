@@ -85,6 +85,9 @@ export function mustAskNow(
       result.reason === DISPATCH_MODEL_CONFIRM ||
       result.reason === "memory_after_untrusted" ||
       result.reason === "memory_sensitive" ||
+      result.reason === "memory_cross_scope_move" ||
+      result.reason === "memory_project_file" ||
+      result.reason === "memory_permanent_delete" ||
       result.reason === OUTSIDE_WRITE_REASON ||
       result.reason === PRIVATE_NETWORK_REASON)
   );
