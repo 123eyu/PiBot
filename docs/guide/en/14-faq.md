@@ -20,6 +20,15 @@ Pi Bot is a multi-Bot desktop app that runs on your own computer. It supports ma
 **Can Pi Bot work entirely offline?**
 Configure Ollama on the same computer to keep model requests on that machine. Features that use the internet, such as web search and connected external apps, still need a network connection. See [9 · Models and keys](09-models-and-keys.md#local-models-and-custom-gateways) and [13 · Privacy and security](13-privacy-and-security.md).
 
+**Can Claude Code or Codex work in Pi Bot?**
+Yes. Coding agents already installed on your computer, such as Claude Code, Codex, Cursor, OpenCode and Antigravity, can join as Bots and share work with other Bots in one group, for example one writes the code and another reviews it. They use their own sign-in and billing, run in Pi Bot's sandbox, have every request judged by Pi Bot's permission rules, and their commands go into the activity records. See [2 · External agents](02-bots-and-roles.md#external-agents).
+
+**Can I approve from my phone when I'm away from the computer?**
+Yes. With an Android phone paired, you get a notification when a Bot needs your approval; allow or deny it on the phone and the task on your computer carries on. The phone also shows task progress and lets you message your Bots. See [11 · Phone app](11-phone-app.md#chats-tasks-and-approvals).
+
+**Is there an iOS app?**
+The iOS code is open source and shared with the Android app. There is no download while the Apple developer account is under review; it will follow once that is approved. If you have a Mac with Xcode, you can build it and install it on your iPhone now. See [11 · Phone app](11-phone-app.md#ios-no-download-yet-but-you-can-build-it).
+
 ## Download and installation
 
 **What if the main window is blank or stops responding?**
