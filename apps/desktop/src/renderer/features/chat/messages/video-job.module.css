@@ -23,3 +23,8 @@
   width: 100%;
   accent-color: var(--accent);
 }
+
+/* The provider's own words, under our plain-language reason; selectable so it can be copied. */
+.card small.detail {
+  user-select: text;
+}

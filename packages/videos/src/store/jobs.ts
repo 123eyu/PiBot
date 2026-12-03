@@ -39,6 +39,7 @@ const stored = z.strictObject({
   progress: z.number().min(0).max(100).optional(),
   queueFull: z.literal(true).optional(),
   error: VideoErrorSchema.optional(),
+  errorDetail: z.string().min(1).max(300).optional(),
   workspaceSaved: z.boolean().optional(),
   remote: z
     .strictObject({
@@ -60,8 +61,17 @@ function parse(row: unknown) {
   return stored.parse(JSON.parse(rowSchema.parse(row).record_json));
 }
 export function videoView(job: JobRecord) {
-  const { id, model, status, progress, queueFull, error, workspaceSaved } = job;
-  return VideoJobSchema.parse({ id, model, status, progress, queueFull, error, workspaceSaved });
+  const { id, model, status, progress, queueFull, error, errorDetail, workspaceSaved } = job;
+  return VideoJobSchema.parse({
+    id,
+    model,
+    status,
+    progress,
+    queueFull,
+    error,
+    errorDetail,
+    workspaceSaved,
+  });
 }
 
 export class VideoJobs {

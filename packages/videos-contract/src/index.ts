@@ -108,6 +108,8 @@ export const VideoJobSchema = z.strictObject({
   progress: z.number().min(0).max(100).optional(),
   queueFull: z.literal(true).optional(),
   error: VideoErrorSchema.optional(),
+  /** The provider's own reason for a failure, redacted and shortened. */
+  errorDetail: z.string().min(1).max(300).optional(),
   workspaceSaved: z.boolean().optional(),
 });
 export type VideoJob = z.infer<typeof VideoJobSchema>;

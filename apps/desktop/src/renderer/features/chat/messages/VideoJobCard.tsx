@@ -74,6 +74,11 @@ function Job({ id, messageId, readOnly }: { id: string; messageId: string; readO
         <strong>{statusText}</strong>
         <small>{info.model}</small>
         {info.error && <small>{t(errorText[info.error])}</small>}
+        {info.error && info.errorDetail && (
+          <small className={styles.detail}>
+            {t("video.providerSaid", { detail: info.errorDetail })}
+          </small>
+        )}
         {info.status === "done" && info.workspaceSaved === false && (
           <small>{t("video.workspaceFailed")}</small>
         )}

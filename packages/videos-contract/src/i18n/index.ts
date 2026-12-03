@@ -67,6 +67,7 @@ export const videoEn = {
   "video.rejectedError":
     "The provider rejected this video request: the model may not support the chosen length, resolution or aspect ratio, or the content resembles a copyrighted character or work, a real person, or something sensitive. Change the setting or the description and try again.",
   "video.networkError": "Could not reach the video provider. Check your network or proxy settings.",
+  "video.providerSaid": "Provider says: {detail}",
   "video.providerError": "The provider could not complete this job.",
   "video.changedError": "The provider configuration changed or became unavailable.",
   "video.interruptedError": "Pi Bot restarted before it received the provider’s job ID.",
@@ -139,6 +140,7 @@ export const videoZh = {
   "video.rejectedError":
     "供应商拒绝了这次视频请求：可能是这个模型不支持所选的时长、分辨率或比例，或者内容像版权角色或作品、真人，或涉及敏感内容。换个设置或改写描述后再试。",
   "video.networkError": "无法连接视频供应商，请检查网络或代理设置。",
+  "video.providerSaid": "供应商原话：{detail}",
   "video.providerError": "供应商未能完成此任务。",
   "video.changedError": "供应商配置已更改或不可用。",
   "video.interruptedError": "Pi Bot 在收到供应商任务 ID 前重启了。",

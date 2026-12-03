@@ -473,7 +473,9 @@ export class VideoService {
     // Acceptance 2026-12-03: "the provider could not finish" hid why OpenRouter failed the job.
     // Its own status and message (redacted, at most 300 characters) are kept for diagnosis.
     const providerStatus = provider?.status && this.ctx.redactor.redact(provider.status);
-    const providerMessage = provider?.message && this.ctx.redactor.redact(provider.message);
+    // An HTTP refusal carries the provider's words on the error; a failed job brings them here.
+    const said = provider?.message ?? (error instanceof VideoFailure ? error.detail : undefined);
+    const providerMessage = said && this.ctx.redactor.redact(said).slice(0, 300);
     this.ctx.logger.warn(
       JSON.stringify({
         module: "videos",
@@ -488,7 +490,14 @@ export class VideoService {
         ...(providerMessage ? { providerMessage } : {}),
       }),
     );
-    this.settle({ ...job, status: "failed", error: reason, queueFull: undefined });
+    // Owner 2026-12-03: the card shows the provider's own reason, not only our category.
+    this.settle({
+      ...job,
+      status: "failed",
+      error: reason,
+      queueFull: undefined,
+      ...(providerMessage ? { errorDetail: providerMessage } : {}),
+    });
   }
 
   private settle(job: JobRecord) {

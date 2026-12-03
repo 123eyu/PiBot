@@ -150,6 +150,13 @@ function classifyErrorText(text: string): NonNullable<VideoJob["error"]> | undef
   return undefined;
 }
 
+/** The provider's own words in an error body, shortened for the card and the log. */
+export function httpErrorText(body?: unknown) {
+  const parsed = errorPayload.safeParse(body);
+  const summary = parsed.success ? errorSummary(parsed.data.error) : "";
+  return summary ? summary.slice(0, 300) : undefined;
+}
+
 export function httpVideoError(status: number, body?: unknown): NonNullable<VideoJob["error"]> {
   const parsed = errorPayload.safeParse(body);
   const summary = parsed.success ? errorSummary(parsed.data.error) : "";

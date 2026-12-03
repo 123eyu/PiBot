@@ -7,17 +7,26 @@ import {
   type VideoApi,
 } from "@pibot/protocol-base";
 import type { VideoJob } from "@pibot/videos-contract";
-import { AgnesQueueFull, httpVideoError, providerHeaders, type VideoRequest } from "./provider.ts";
+import {
+  AgnesQueueFull,
+  httpErrorText,
+  httpVideoError,
+  providerHeaders,
+  type VideoRequest,
+} from "./provider.ts";
 
 export class VideoFailure extends Error {
   readonly code: string | number;
+  /** What the provider itself said, when it said something; shown on the card after redaction. */
+  readonly detail?: string;
 
   constructor(
     readonly reason: NonNullable<VideoJob["error"]>,
-    options?: ErrorOptions & { code?: string | number },
+    options?: ErrorOptions & { code?: string | number; detail?: string },
   ) {
     super(reason, options);
     this.code = options?.code ?? reason;
+    if (options?.detail) this.detail = options.detail;
   }
 }
 export class RetryableVideoRequest extends Error {}
@@ -169,7 +178,10 @@ export class VideoTransport {
     if (!response.ok) {
       const value = await readErrorJson(response, agnesCreate ? 256 * 1024 : 64 * 1024, signal);
       if (agnesCreate && AgnesQueueFull.safeParse(value).success) throw new VideoQueueFull();
-      throw new VideoFailure(httpVideoError(response.status, value), { code: response.status });
+      throw new VideoFailure(httpVideoError(response.status, value), {
+        code: response.status,
+        detail: httpErrorText(value),
+      });
     }
     const failure = new VideoFailure("provider_error");
     // The interaction may include both an inline clip and the original image input.
