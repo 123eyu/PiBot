@@ -11,22 +11,33 @@ export async function continueGroup(service: GroupService, record: Run, input: Q
   if (source?.status !== "done") return;
   const group = service.active(record.groupId);
   if (service.cycles.get(group.id).cycleId !== record.cycleId || group.paused) return;
-  const request = source.userMessageId
-    ? new MessagesRepo(service.deps.db).get(source.userMessageId)
-    : undefined;
+  const messages = new MessagesRepo(service.deps.db);
+  const request = source.userMessageId ? messages.get(source.userMessageId) : undefined;
   if (
     request?.role === "user" &&
     (request.mentions?.length ?? 0) > 1 &&
     request.mentions?.includes(source.botId)
-  )
-    return;
+  ) {
+    // Independent replies to a multi-mention should not wake each other by default.
+    // An explicit wait is different: the source Bot asked a member the user did not mention.
+    const usage = messages.get(source.messageId)?.usage;
+    const pause =
+      usage && typeof usage === "object" && !Array.isArray(usage) ? usage.executionPause : null;
+    if (
+      !pause ||
+      typeof pause !== "object" ||
+      Array.isArray(pause) ||
+      pause.reason !== "waiting_tasks"
+    )
+      return;
+  }
   const task = source.taskId ? service.tasks.get(source.taskId) : undefined;
   if (task && task.status !== "open") return;
   const bot = new BotsRepo(service.deps.db).get(source.botId);
   if (!bot || bot.archivedAt) return;
   const key = continuationKey("reply", source.id, record.id);
   if (service.runs.trigger(key)) return;
-  const answer = new MessagesRepo(service.deps.db).get(record.messageId);
+  const answer = messages.get(record.messageId);
   const queueInput: QueueInput = {
     bot,
     conversationId: source.conversationId,
@@ -41,7 +52,7 @@ export async function continueGroup(service: GroupService, record: Run, input: Q
     triggerKey: key,
     ancestry: source.ancestry,
     text: service.deps.redactor.redact(
-      `Member answer / 成员回答 (${record.botId}):\n${answer?.content ?? ""}`,
+      `Continue the original authorized request using this member's reply as reference. / 参考成员的回复，接着处理用户原先授权的请求。\n\nMember answer / 成员回答 (${record.botId}):\n${answer?.content ?? ""}`,
     ),
   };
   const result = service.auto(group.id, record.cycleId, () => {

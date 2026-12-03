@@ -3,6 +3,7 @@ import {
   interruptedMessage,
   messageBubbleText,
   providerFailureText,
+  runErrorText,
   silentWake,
   type ToolPaths,
 } from "@pibot/client-core";
@@ -20,6 +21,7 @@ import {
   messageFailureCode,
   PI_DISPATCH_TOOLS,
   PI_HEALTH_CHECK_TOOL,
+  RunStopCauseSchema,
 } from "@pibot/protocol";
 import {
   BotAvatar,
@@ -274,6 +276,15 @@ export const ChatMessage = memo(function ChatMessage({
   const providerFailure = failureCode && providerFailureText(message, t);
   const failed = !!failureCode;
   const interrupted = interruptedMessage(message);
+  const stoppedGroupCause =
+    imageActor?.groupId &&
+    message.status === "aborted" &&
+    message.usage &&
+    typeof message.usage === "object" &&
+    !Array.isArray(message.usage) &&
+    message.usage.stopReason !== "aborted"
+      ? RunStopCauseSchema.shape.code.safeParse(message.usage.stopReason).data
+      : undefined;
   const waiting = activity?.approvals.some(
     (approval) => approval.messageId === message.id && approval.status === "pending",
   );
@@ -590,14 +601,15 @@ export const ChatMessage = memo(function ChatMessage({
             // A reply the user stopped reads as a band carrying its model action.
             <div className={`${styles.band} ${styles.stoppedBand}`} data-tone="warn">
               <span className={styles.notice}>
-                {t(
-                  // Only say text was kept when there is some (a stop before any words keeps none).
-                  !message.content.trim()
-                    ? "chat.stoppedEmpty"
-                    : !preview && stoppedReceiptMessage === message.id
-                      ? "chat.stoppedPreserved"
-                      : "chat.stopped",
-                )}
+                {runErrorText(stoppedGroupCause, t) ??
+                  t(
+                    // Only say text was kept when there is some (a stop before any words keeps none).
+                    !message.content.trim()
+                      ? "chat.stoppedEmpty"
+                      : !preview && stoppedReceiptMessage === message.id
+                        ? "chat.stoppedPreserved"
+                        : "chat.stopped",
+                  )}
               </span>
               {!preview && <ModelRecovery message={message} bot={bot} />}
             </div>

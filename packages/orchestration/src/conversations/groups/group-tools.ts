@@ -392,8 +392,9 @@ export class GroupTools {
           taskId: result.value.record.taskId,
           threadId: result.value.record.conversationId,
           ...(handoff ? { handoff: true } : {}),
-          notice:
-            "Queued, not an answer. End your turn; do not wait or poll. IDs/tool names are internal; do not show them to users. / 已排队，尚非回答。请结束本轮，不要等待或轮询；不要展示内部ID或工具名。",
+          notice: result.value.input?.replyToRunId
+            ? "Queued. If your next step depends on this reply, call todo_pause with reason waiting_tasks and end your turn. The reply will continue your turn; do not poll or show internal IDs. / 已排队。如果下一步需要这条回复，用 todo_pause 的 waiting_tasks 原因暂停，再结束本轮。收到回复后会继续。请勿轮询或展示内部 ID。"
+            : "Queued, not an answer. End your turn; do not wait or poll. IDs/tool names are internal; do not show them to users. / 已排队，尚非回答。请结束本轮，不要等待或轮询；不要展示内部ID或工具名。",
         }),
       };
     } finally {

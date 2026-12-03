@@ -65,11 +65,12 @@ export async function forceReleaseStep(
 }
 
 export function cancelQueuedStep(this: RunQueueOperations, entry: Entry): void {
-  abortRun(entry.run, entry.run.stopCause ?? { code: "cancelled" });
+  const cause = entry.run.stopCause ?? { code: "cancelled" };
+  abortRun(entry.run, cause);
   entry.run.routine?.clock.dispose();
   transaction(this.deps.db, () => {
     // One repository write ends the run and its still-streaming bubble.
-    this.repo.finish(entry.record.id, "aborted", "aborted", "aborted");
+    this.repo.finish(entry.record.id, "aborted", cause.code, "aborted");
   });
   const current = this.repo.get(entry.record.id);
   const message = new MessagesRepo(this.deps.db).get(entry.record.messageId);

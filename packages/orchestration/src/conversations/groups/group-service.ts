@@ -188,7 +188,7 @@ export class GroupService implements CollaborationPort {
     deps.local.collaboration = this;
     deps.chat.queue.guard = (record) => {
       const bot = new BotsRepo(deps.db).get(record.botId);
-      if (!bot || bot.archivedAt) throw new RpcError(-32602, "Archived Bot");
+      if (!bot || bot.archivedAt) throw new RpcError(-32602, "bot_retired");
       if (record.groupId && this.locked.has(record.groupId)) return false;
       if (this.completion.blocks(record.taskId)) return false;
       if (record.groupId && record.cycleId) {
@@ -222,6 +222,13 @@ export class GroupService implements CollaborationPort {
     this.wakes.start();
     this.workflows.startRecovery();
     this.verification.recover();
+  }
+  hasPendingMemberReply(context: ToolRunContext): boolean {
+    return (
+      this.interactive &&
+      !!context.groupId &&
+      this.deps.chat.queue.hasPendingMemberReply(context.runId)
+    );
   }
   changing(groupId: string) {
     return this.locked.has(groupId) || this.completion.changing(groupId);
@@ -340,7 +347,11 @@ export class GroupService implements CollaborationPort {
     filter: Parameters<GroupService["deps"]["chat"]["queue"]["cancel"]>[0],
   ) {
     try {
-      await this.deps.chat.queue.cancel(filter, "superseded");
+      await this.deps.chat.queue.cancel(
+        filter,
+        "superseded",
+        this.pausing.has(groupId) ? { cause: { code: "group_paused" } } : undefined,
+      );
     } catch (error) {
       if (!(this.pausing.has(groupId) && error instanceof RpcError && error.code === -32011))
         throw error;

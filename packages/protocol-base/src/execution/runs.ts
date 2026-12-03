@@ -24,6 +24,14 @@ export const RunStopCauseSchema = z.strictObject({
     "workspace_changed",
     "bot_retired",
     "workflow_stopped",
+    "background_source_changed",
+    "task_source_changed",
+    "group_run_unavailable",
+    "group_plan_waits_for_user",
+    "group_cycle_stale",
+    "group_paused",
+    "member_request_source_stopped",
+    "queue_admission_failed",
   ]),
 });
 export type RunStopCause = z.infer<typeof RunStopCauseSchema>;

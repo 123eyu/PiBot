@@ -292,6 +292,14 @@ export class RunQueue {
       return false;
     return (await entry.run.session.append?.(requestId, "steer", text)) ?? false;
   }
+  hasPendingMemberReply(runId: string): boolean {
+    if (!this.entries.get(runId)?.acceptedReply) return false;
+    return [...this.entries.values()].some(({ record, input }) => {
+      if (input.replyToRunId !== runId) return false;
+      const status = this.repo.get(record.id)?.status;
+      return status === "queued" || status === "running";
+    });
+  }
   pendingTaskReplies(taskId: string, runId: string) {
     // Cancelling a queued question cannot turn its source's receipt into a final delivery.
     if (this.entries.get(runId)?.acceptedReply) return true;

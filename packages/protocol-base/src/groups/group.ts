@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AgentErrorCodeSchema } from "../core/errors.ts";
 import { IdSchema } from "../core/ids.ts";
+import { RunStopCauseSchema } from "../execution/runs.ts";
 import { ModelOverrideSchema } from "../providers/providers.ts";
 import { GroupTaskHandoffSchema } from "./handoff.ts";
 
@@ -128,6 +129,7 @@ export const GroupTaskSchema = z.strictObject({
       waitingForChildren: z.boolean().optional(),
       waitingForTasks: z.boolean().optional(),
       waitingForBackground: z.literal(true).optional(),
+      queueStop: RunStopCauseSchema.shape.code.optional(),
       failure: z.strictObject({ runId: IdSchema, code: AgentErrorCodeSchema }).optional(),
       /**
        * The latest run stopped because what it read no longer fit its context: `reading` names

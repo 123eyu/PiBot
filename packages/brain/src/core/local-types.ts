@@ -233,6 +233,8 @@ export interface ToolRunContext {
   language: "zh" | "en";
 }
 export interface CollaborationPort {
+  /** A reply-producing ask_bot run accepted for this source turn. */
+  hasPendingMemberReply?(context: ToolRunContext): boolean;
   /** Bounded, redacted context for an external-agent group step. */
   agentStepBrief?(context: ToolRunContext, signal: AbortSignal): Promise<string | undefined>;
   /** Live persisted group task/plan identity; absent once its authority has ended. */
