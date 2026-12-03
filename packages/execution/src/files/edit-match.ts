@@ -7,6 +7,10 @@ export interface EditMatch {
   replacement: string;
 }
 
+export interface RelaxedMatchOptions {
+  endOfFile?: boolean;
+}
+
 const indent = (line: string) => /^[\t ]*/u.exec(line)?.[0] ?? "";
 const trailing = (line: string) => line.replace(/[\t ]+$/u, "");
 
@@ -16,6 +20,7 @@ export async function relaxedMatch(
   old: string,
   replacement: string,
   signal: AbortSignal,
+  options?: RelaxedMatchOptions,
 ): Promise<EditMatch> {
   // Exact edits keep their existing 64 MiB limit. The fallback must not allocate millions of lines.
   if (Buffer.byteLength(text) > 8 * 1024 * 1024) throw new ExecError("edit_not_unique");
@@ -36,11 +41,22 @@ export async function relaxedMatch(
   const anchorLine = normalized[anchor] as string;
   const relativeIndent = indent(anchorLine);
   const body = anchorLine.slice(relativeIndent.length);
+  let startAt = 0;
+  let endAt = source.length - needle.length;
   let offset = 0;
+  if (options?.endOfFile) {
+    const trailingNewline = text.endsWith("\n");
+    if (trailingNewline && !newline) throw new ExecError("edit_not_unique");
+    // Pin the scan to the trailing lines so an identical earlier block cannot shadow EOF.
+    startAt = source.length - (trailingNewline ? 1 : 0) - needle.length;
+    endAt = startAt;
+    if (startAt < 0) throw new ExecError("edit_not_unique");
+    for (let i = 0; i < startAt; i++) offset += (source[i]?.length ?? 0) + 1;
+  }
   let found: EditMatch | undefined;
   let comparisons = 0;
-  for (let at = 0; at + needle.length <= source.length; at++) {
-    if (at % 256 === 0) await setImmediate(undefined, { signal });
+  for (let at = startAt; at <= endAt; at++) {
+    if ((at - startAt) % 256 === 0) await setImmediate(undefined, { signal });
     const first = (source[at + anchor] ?? "").replace(/\r$/u, "");
     const leading = indent(first);
     if (trailing(first.slice(leading.length)) === body && leading.endsWith(relativeIndent)) {
@@ -65,6 +81,9 @@ export async function relaxedMatch(
         let adjusted = lines
           .map((line) => {
             if (!line.trim()) return line;
+            // Zero indentation shift (e.g. CRLF, trailing whitespace, or missing EOF newline):
+            // keep the replacement's own indentation so dedenting edits are not rejected.
+            if (shifted === prefix) return line;
             if (!line.startsWith(prefix)) throw new ExecError("edit_not_unique");
             return shifted + line.slice(prefix.length);
           })

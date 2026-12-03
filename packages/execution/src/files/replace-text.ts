@@ -76,6 +76,31 @@ async function locate(
   // An empty needle would match everywhere and never advance the scan.
   if (!edit.old) throw new ExecError("invalid_input");
   const replaceAll = edit.replaceAll ?? false;
+  if (edit.endOfFile) {
+    signal.throwIfAborted();
+    const at = text.length - edit.old.length;
+    if (
+      at >= 0 &&
+      text.endsWith(edit.old) &&
+      (!edit.lineBased || at === 0 || text[at - 1] === "\n")
+    ) {
+      budget.spans += 1;
+      budget.bytes += Buffer.byteLength(edit.new) - Buffer.byteLength(edit.old);
+      if (budget.spans > maxSpans || budget.bytes > maxWriteBytes)
+        throw new ExecError("invalid_input");
+      spans.push({ start: at, end: text.length, replacement: edit.new });
+      return;
+    }
+    const span = await relaxedMatch(text, edit.old, edit.new, signal, { endOfFile: true });
+    budget.spans++;
+    budget.bytes +=
+      Buffer.byteLength(span.replacement) - Buffer.byteLength(text.slice(span.start, span.end));
+    if (budget.spans > maxSpans || budget.bytes > maxWriteBytes)
+      throw new ExecError("invalid_input");
+    if (span.end !== text.length) throw new ExecError("edit_not_unique");
+    spans.push(span);
+    return;
+  }
   const nextMatch = (from: number) => {
     let at = text.indexOf(edit.old, from);
     while (at >= 0 && edit.lineBased && at > 0 && text[at - 1] !== "\n")
@@ -90,12 +115,11 @@ async function locate(
       Buffer.byteLength(span.replacement) - Buffer.byteLength(text.slice(span.start, span.end));
     if (budget.spans > maxSpans || budget.bytes > maxWriteBytes)
       throw new ExecError("invalid_input");
-    if (edit.endOfFile && span.end !== text.length) throw new ExecError("edit_not_unique");
     spans.push(span);
     return;
   }
   if (!replaceAll && nextMatch(first + 1) >= 0)
-    throw new EditNotUniqueError(countMatches(nextMatch, edit.old));
+    throw new EditNotUniqueError(countMatches(nextMatch));
   const delta = Buffer.byteLength(edit.new) - Buffer.byteLength(edit.old);
   let matches = 0;
   for (let position = first; position >= 0; position = nextMatch(position + edit.old.length)) {
@@ -104,8 +128,6 @@ async function locate(
     budget.bytes += delta;
     if (budget.spans > maxSpans || budget.bytes > maxWriteBytes)
       throw new ExecError("invalid_input");
-    if (edit.endOfFile && position + edit.old.length !== text.length)
-      throw new ExecError("edit_not_unique");
     spans.push({ start: position, end: position + edit.old.length, replacement: edit.new });
     if (!replaceAll) break;
     if (++matches % 4096 === 0) await setImmediate(undefined, { signal });
@@ -117,9 +139,10 @@ async function locate(
  * times, and the failure only needs a number the model can act on, not an exact total.
  */
 const maxCountedMatches = 100;
-function countMatches(nextMatch: (from: number) => number, needle: string) {
+function countMatches(nextMatch: (from: number) => number) {
   let count = 0;
-  for (let at = nextMatch(0); at >= 0; at = nextMatch(at + needle.length)) {
+  // Advance by 1 so overlapping matches (detected by nextMatch(first + 1)) are counted too.
+  for (let at = nextMatch(0); at >= 0; at = nextMatch(at + 1)) {
     if (++count > maxCountedMatches) return undefined;
   }
   return count;
