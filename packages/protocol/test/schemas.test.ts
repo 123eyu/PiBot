@@ -483,6 +483,12 @@ const methodCases = {
     badParams: {},
     badResult: {},
   },
+  "videos.retry": {
+    params: { id, messageId: id },
+    result: { id, model: "video", status: "queued" },
+    badParams: {},
+    badResult: {},
+  },
   "import.detect": {
     params: { source: "fixture" },
     result: { available: true },
