@@ -134,6 +134,10 @@ agent 内核是 [pi](https://github.com/earendil-works/pi)，作为锁定版本�
 
 欢迎加入 Pi Bot 的 Telegram 群：提问、分享你的 Bot 在做什么，第一时间看到新版本。[t.me/+zzEe3q-8QflkOTJl](https://t.me/+zzEe3q-8QflkOTJl)
 
+## 社区致谢
+
+感谢 [LINUX DO](https://linux.do/) 社区对开源项目的支持，为大家提供了交流和分享的平台。
+
 ## 参与贡献
 
 欢迎提 Issue 和 PR。请先读 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [AGENTS.md](AGENTS.md) 里的规则；

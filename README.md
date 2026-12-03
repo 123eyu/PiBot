@@ -165,6 +165,9 @@ headless.
 
 Join the Pi Bot Telegram group to ask questions, share what your Bots are doing and hear about new releases first: [t.me/+zzEe3q-8QflkOTJl](https://t.me/+zzEe3q-8QflkOTJl)
 
+Thanks to [LINUX DO](https://linux.do/) for supporting open-source projects and giving developers
+a place to share and discuss them.
+
 ## Contributing
 
 Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the rules
