@@ -1,0 +1,22 @@
+{
+  "zh": [
+    "外部 Agent（Claude Code、Codex、Antigravity、Cursor 等）能用和普通 Bot 一样的 Pi Bot 工具；每个请求都按 Pi Bot 的权限判断，切到「不询问」前要你确认，执行的命令写进审计日志。",
+    "审批卡片先写为什么要问，新增「这一轮都允许」；Pi 派活时可勾选「这个任务里的操作自动批准」，审批快暂停前先提醒手机。",
+    "群计划可以让生图成员单独做一步（文案 → 出图 → 视频）；图片按要求的比例出图，视频提交前按模型支持自动调整参数，几段可以合成一条成片，失败时卡片上一键重试。",
+    "手机和执行端连接：显示直连还是中继、原因和实测延迟；自动选更快的 STUN 并支持 IPv6 直连；电脑睡眠唤醒或换网络后自动恢复。",
+    "Bot 当场记住你提到的长期信息并告诉你记了什么；支持 xhigh / max 思考档位，自定义 Anthropic 兼容接口也能自适应思考。",
+    "命令搜索路径默认读取电脑上的 PATH；修复 Bot 改文件的补丁匹配与改动对比、多文件并行搜索漏结果、排队消息顺序错乱。",
+    "iOS 版代码开源（与安卓版同一套），暂不提供安装包，可按使用手册自己编译。",
+    "pi 内核升级到 1.7.0，操作电脑的 Cua Driver 升级到 0.71.1；macOS 这次请从官网下载安装，升级后「操作电脑」需要重新授权。每天第一次自动检查更新多带一个固定标记，服务器只按天统计在用安装数，不带任何标识（详见隐私说明）。"
+  ],
+  "en": [
+    "External agents (Claude Code, Codex, Antigravity, Cursor and others) get the same Pi Bot tools as ordinary Bots; every request follows Pi Bot's permission rules, switching to a no-ask mode needs your confirmation, and their commands go to the audit log.",
+    "Approval cards say why they ask first and add \"Allow for this round\"; Pi's dispatch card can auto-approve actions in that task, and the phone is reminded before an approval pauses.",
+    "Group plans can give the image member its own step (writer → pictures → video); pictures come out in the requested ratio, video settings are fitted to the model before you confirm, several clips can be joined into one film, and a failed video can be retried from its card.",
+    "Phone and Runner links show whether they are direct or relayed, why, and measured latency; the faster STUN service is picked automatically, IPv6 direct paths work, and links recover after sleep or a network change.",
+    "Bots remember lasting facts you mention and tell you what they saved; xhigh and max thinking levels are supported, and custom Anthropic-compatible endpoints get adaptive thinking.",
+    "Command search paths read the computer's PATH by default; fixes for file-edit patch matching and diffs, missing results in parallel file search, and out-of-order queued messages.",
+    "The iOS app's code is open source (shared with Android); there is no installer yet, but you can build it yourself by following the user guide.",
+    "pi 1.7.0 and Cua Driver 0.71.1. On macOS, install this update from the website; after upgrading, turn Computer use permissions on again. The first automatic update check each day carries a fixed marker so the server can count active installs per day; it carries no identifier (see the privacy notes)."
+  ]
+}

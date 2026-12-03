@@ -51,6 +51,16 @@ One API key, every model.
 
 ## What's new
 
+**v0.1.3**
+- External agents (Claude Code, Codex, Antigravity, Cursor) get the same Pi Bot tools as other
+  Bots, under the same permissions and audit log.
+- Approval cards say why they ask and add "Allow for this round"; Pi's dispatch card can
+  auto-approve actions in one task.
+- Group plans can run writer → pictures → video: pictures in the requested ratio, video settings
+  fitted to the model, clips joined into one film, and one-click retry for a failed video.
+- Phone and Runner links show direct or relay, why, and the measured latency, and recover after
+  sleep. The iOS app's code is open source.
+
 **v0.1.2**
 - The Live Island can be dragged anywhere on screen and remembers where you put it; set its
   opacity in Settings.
