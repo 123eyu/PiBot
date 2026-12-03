@@ -31,9 +31,13 @@ export async function textDiff(
     newEnd--;
     if (oldEnd % 65536 === 0) await setImmediate(undefined, { signal });
   }
-  while (oldEnd < old.length && old[oldEnd - 1] !== "\n") {
+  while (
+    oldEnd < old.length &&
+    ((oldEnd > 0 && old[oldEnd - 1] !== "\n") || (newEnd > 0 && next[newEnd - 1] !== "\n"))
+  ) {
     oldEnd++;
     newEnd++;
+    if (oldEnd % 65536 === 0) await setImmediate(undefined, { signal });
   }
   const count = async (text: string, from: number, to: number) => {
     let lines = 0;
