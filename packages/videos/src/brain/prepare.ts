@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   auditText,
   authorizationSnapshot,
@@ -223,10 +223,13 @@ export async function prepareVideo(
   const place = run.runWorkplace;
   let workspace: WorkspaceIntent | undefined;
   if (
-    place?.boundary.location?.target === "local" &&
+    place &&
+    // A local working folder carries no location; only a runner's folder names one.
+    (place.boundary.location?.target ?? "local") === "local" &&
     ctx.local.execution.allows(run, "write_file")
   ) {
-    const path = join(place.cwd, artifact);
+    // The requested path still passes the same write_file policy and write-root checks below.
+    const path = request.path ? resolve(place.cwd, request.path) : join(place.cwd, artifact);
     const write = await prepareTool(
       ctx.local,
       run,

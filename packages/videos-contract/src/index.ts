@@ -78,6 +78,16 @@ export const GenerateVideoSchema = z.strictObject({
     .optional(),
   seed: z.number().int().optional(),
   firstFrame,
+  path: z
+    .string()
+    .trim()
+    .min(5)
+    .max(500)
+    .regex(/^[^\0]*\.mp4$/i)
+    .optional()
+    .describe(
+      "Where to save the MP4 in the working folder, relative or absolute, e.g. the deliverable path a plan step lists. Omit for a generated name.",
+    ),
 });
 export type GenerateVideo = z.infer<typeof GenerateVideoSchema>;
 
@@ -148,7 +158,7 @@ export const videoTools = {
     group: "video",
     schema: GenerateVideoSchema,
     description:
-      "Start one paid video generation job. The chat shows progress and independently receives the generated MP4. Omit firstFrame unless the person supplied an image. Specify an exact configured provider/model pair when the person names one. Otherwise Pi Bot uses the acting Bot’s default (the first configured model if unset), or the sole configured model if the saved choice is gone. If the default is unavailable and multiple models remain, ask the person to choose a model or update the Bot’s settings. For Agnes, use a publicly reachable firstFrame.url for image-to-video. Agnes accepts an optional integer seed, 4–12 seconds, and size 720P, 1080P, 1K, or 2K (Flash only supports 720P). For other providers a first frame can be a current-topic image attachment ID or a readable image path within this workspace. Gemini Omni supports 3–15 seconds, 16:9 or 9:16, and 360p, 720p, 1080p, or 4k. list_video_models shows the durations, aspect ratios, sizes and first-frame support each model accepts; a value the model does not accept is moved to the closest supported one, shown on the confirmation card and listed in the result. A queued job is not a finished video. Never retry automatically.",
+      "Start one paid video generation job. The chat shows progress and independently receives the generated MP4. Omit firstFrame unless the person supplied an image. Specify an exact configured provider/model pair when the person names one. Otherwise Pi Bot uses the acting Bot’s default (the first configured model if unset), or the sole configured model if the saved choice is gone. If the default is unavailable and multiple models remain, ask the person to choose a model or update the Bot’s settings. For Agnes, use a publicly reachable firstFrame.url for image-to-video. Agnes accepts an optional integer seed, 4–12 seconds, and size 720P, 1080P, 1K, or 2K (Flash only supports 720P). For other providers a first frame can be a current-topic image attachment ID or a readable image path within this workspace. Gemini Omni supports 3–15 seconds, 16:9 or 9:16, and 360p, 720p, 1080p, or 4k. list_video_models shows the durations, aspect ratios, sizes and first-frame support each model accepts; a value the model does not accept is moved to the closest supported one, shown on the confirmation card and listed in the result. When a plan step lists the video files to deliver, set path to that file for each job so it is saved there. A queued job is not a finished video. Never retry automatically.",
     policy: { category: "video_generation" },
     attributes: { permission: "web", readOnly: false, output: "file" },
   },
