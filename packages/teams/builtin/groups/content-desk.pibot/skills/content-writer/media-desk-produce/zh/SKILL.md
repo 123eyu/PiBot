@@ -3,7 +3,7 @@ name: media-desk-produce
 description: "从一句话灵感一键生成策划案、口播脚本或文章、标题备选、封面与配图提示词及分镜脚本，并用 Pi Bot 自带生图与视频工具产出视觉素材。"
 metadata:
   pibot-name: "一键成稿"
-  pibot-version: "2"
+  pibot-version: "3"
 ---
 
 # 一键成稿（自媒体工作台）
@@ -54,7 +54,8 @@ metadata:
    - **正文配图**：`Editorial article illustration, refined and consistent with a modern magazine, no text, no letters, no logo.` + 配图英文描述
    - **黑白线稿分镜**：`Film storyboard panel, black and white pencil line art sketch, loose confident lines, no color, plain white paper background, no text, no letters, no captions, no panel numbers. The scene fills the whole frame edge to edge, no borders.` + 按策划案明确写出画幅比例和方向 + 人物场景设定（如有）+ 分镜英文描述
 3. **生成图片**：
-   - 用户只需要文字时，交付提示词与封面大字即可。用户要求出图时，通过 `ask_bot` 交给群内的 Pi Bot 生图 Bot。画面方向确定后，每次提交一张图的完整提示词和比例，由 Pi Bot 处理付费确认。
+   - 用户只需要文字时，交付提示词与封面大字即可。用户要求出图时，交给群内的 Pi Bot 生图 Bot，画面方向确定后再出图，由 Pi Bot 处理付费确认。
+   - 多步成品（如文案 → 首帧图 → 视频）用 `group_plan` 给生图 Bot 一个出图步骤：带 `images`（比例、尺寸），每张图一个 .png 交付物；提示词写在 `images.prompts`，或由上一步交付的 .json 文件（提示词字符串数组，与图片数量相同）提供，例如给人看的 `分镜提示词.md` 加给出图用的 `首帧提示词.json`。后续步骤用 `inputs` 取图。计划外补单张图用 `ask_bot`，提交这张图的完整提示词和比例。
    - 已交付图片用 `image_result` 和对应的来源运行 ID 查看、补发或保存。如果没有可用的生图 Bot，交付完整提示词和封面大字供后续出图。
 4. **生成短视频片段（按需）**：
    - 当用户要求把封面或分镜做成短视频时，先调用 `list_video_models` 确认已配置的视频模型，再调用 Pi Bot 内置的 `generate_video`（参数匹配模型支持的时长、比例与尺寸；图生视频时按提供方要求传入首帧）。

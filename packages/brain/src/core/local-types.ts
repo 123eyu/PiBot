@@ -301,6 +301,11 @@ export interface CollaborationPort {
   ): void;
   workplaceGroup?(context: ToolRunContext): import("@pibot/protocol-base").Group | undefined;
   workplace?(context: ToolRunContext, signal: AbortSignal): Promise<ResolvedWorkplace>;
+  /**
+   * Where an image member's plan step saves its pictures: one absolute path per prompt, in order.
+   * Undefined outside such a step, where pictures keep their generated names.
+   */
+  imageStepFiles?(context: ToolRunContext): string[] | undefined;
   completeRun?(
     context: ToolRunContext,
     finalText: string,

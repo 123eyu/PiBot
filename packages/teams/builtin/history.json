@@ -5070,6 +5070,33 @@
             }
           }
         }
+      ],
+      "3": [
+        {
+          "thinkingLevel": "low",
+          "permissionOverrides": {
+            "run_command": "never",
+            "send_out": "never"
+          },
+          "norms": {
+            "zh": "0e8f2b4ce1ecd020",
+            "en": "c19d5f5e286dc508"
+          },
+          "skills": {
+            "media-desk-produce": {
+              "zh": "6595c29e8a6ff1c9",
+              "en": "c1fa5e03d6f889a6"
+            },
+            "media-desk-review": {
+              "zh": "c0d8905753c89517",
+              "en": "78c2a449320809ff"
+            },
+            "media-desk-style": {
+              "zh": "f9e04c088fc730d0",
+              "en": "3cf3fbdc57a9d8dd"
+            }
+          }
+        }
       ]
     }
   },
@@ -6362,6 +6389,25 @@
           },
           "autoRoundLimit": 8
         }
+      ],
+      "4": [
+        {
+          "name": {
+            "zh": "自媒体工作台",
+            "en": "Content desk"
+          },
+          "coordinator": "content-writer",
+          "members": ["content-writer", "image-designer"],
+          "announcement": {
+            "zh": "42b24a97e52c6cce",
+            "en": "7dc31ee33a4d424f"
+          },
+          "quickStarts": {
+            "zh": "00a45261c9456999",
+            "en": "dd6315c6bb7f0dbf"
+          },
+          "autoRoundLimit": 8
+        }
       ]
     }
   },
@@ -7363,6 +7409,12 @@
         {
           "zh": "4de8b528b9537814",
           "en": "dd8b04f3c541500a"
+        }
+      ],
+      "3": [
+        {
+          "zh": "6595c29e8a6ff1c9",
+          "en": "c1fa5e03d6f889a6"
         }
       ]
     },

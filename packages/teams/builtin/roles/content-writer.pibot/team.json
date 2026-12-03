@@ -42,7 +42,7 @@
       ],
       "role": {
         "id": "content-writer",
-        "version": 2,
+        "version": 3,
         "name": {
           "zh": "自媒体撰稿人",
           "en": "Content Writer"

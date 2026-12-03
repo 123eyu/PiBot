@@ -80,15 +80,16 @@ export function validateGroupPlan(
             ? `第 ${index + 1} 步的 owner 对应多个成员：改成 {"botId":"<成员 id>"} / ${`step ${index + 1}`} owner matches several members: use {"botId":"<member id>"}`
             : `第 ${index + 1} 步的 owner 不是本群成员：从群成员 id 里选一个 / ${`step ${index + 1}`} owner is not a member of this group: use a member id`,
       });
-    else if (bot.category === "image")
-      // An image member bills per generation and writes no file its acceptance checks can
-      // read, so a step owned by it can never pass the plan; the coordinator asks it per picture
-      // outside the plan instead of registering it here.
+    else if (bot.category === "image") {
+      const issue = imageStepIssue(parsed.data, index);
+      if (issue) issues.push(issue);
+      else owners.push({ stepId: step.id, botId: bot.id });
+    } else if (step.images)
       issues.push({
-        code: "plan_image_member_step",
-        path: ["steps", index, "owner"],
-        expected: '{"botId": "<本群非图像成员 id>"}',
-        message: `第 ${index + 1} 步的负责人是图像成员：「图像成员不作为计划步骤；需要配图时在计划外单独请求它出图」 / ${`step ${index + 1}`} owner is an image member: "Image members never take plan steps; ask one for a picture separately, outside the plan"`,
+        code: "plan_images_need_image_member",
+        path: ["steps", index, "images"],
+        expected: "images only on a step owned by an image member",
+        message: `第 ${index + 1} 步有 images，但负责人不是图像成员：去掉 images，或交给图像成员 / step ${index + 1} has images but its owner is not an image member: drop images or give the step to an image member`,
       });
     else if (bot.kind === "agent" && agentReady && agentReady(bot.id) !== "ok")
       // An agent Bot takes plan steps through its own ACP session (maintainers 2026-11-14), but
@@ -123,6 +124,83 @@ export function validateGroupPlan(
       };
 }
 
+const IMAGE_FILE = /\.(?:png|jpe?g|webp)$/i;
+
+/**
+ * An image member owns a step only as "these prompts → these files": it bills per picture and
+ * cannot read, write or check anything else, so the program saves each picture at its
+ * deliverable path and the ordinary `exists` checks judge the step (owner 2026-12-03: the plan
+ * should read 文案 → 小图 → 小影 instead of asking the image member outside the plan).
+ */
+function imageStepIssue(plan: GroupPlan, index: number): PlanIssue | undefined {
+  const step = plan.steps[index] as GroupPlan["steps"][number];
+  const at = (field: string, code: string, expected: string, zh: string, en: string) => ({
+    code,
+    path: ["steps", index, field],
+    expected,
+    message: `第 ${index + 1} 步（图像成员）${zh} / step ${index + 1} (image member) ${en}`,
+  });
+  if (step.method)
+    return at(
+      "method",
+      "plan_image_step_method",
+      "no method",
+      "不能指定 method",
+      "takes no method",
+    );
+  if (!step.images)
+    return at(
+      "images",
+      "plan_image_step_images",
+      '"images": {"ratio": "16:9", "prompts": ["…", "…"]}',
+      "需要 images：ratio/size 可选，prompts 每张图一条（或从前一步的 .json 交付读取）",
+      "needs images: optional ratio/size, one prompt per picture in prompts (or read from a dependency's .json deliverable)",
+    );
+  if (step.deliverables.some((item) => !IMAGE_FILE.test(item.path) || item.sections?.length))
+    return at(
+      "deliverables",
+      "plan_image_step_deliverable",
+      '{"id": "frame1", "path": "首帧-1.png", "kind": "any"}',
+      "的交付只能是图片文件（.png/.jpg/.webp），每条提示词对应一张",
+      "delivers only image files (.png/.jpg/.webp), one per prompt",
+    );
+  if (step.acceptance.some((item) => item.check !== "exists"))
+    return at(
+      "acceptance",
+      "plan_image_step_acceptance",
+      '{"id": "a1", "check": "exists", "deliverable": "frame1"}',
+      "的检查只能是 exists（图片无法自查内容）",
+      "can only use exists checks (it cannot review its pictures)",
+    );
+  const prompts = step.images.prompts;
+  if (prompts)
+    return prompts.length === step.deliverables.length
+      ? undefined
+      : at(
+          "images",
+          "plan_image_step_prompt_count",
+          "prompts.length === deliverables.length",
+          "的 prompts 数量要和图片交付数量一致",
+          "needs exactly one prompt per image deliverable",
+        );
+  const [input] = step.inputs;
+  const source =
+    step.inputs.length === 1 && input
+      ? plan.steps
+          .find((item) => item.id === input.stepId)
+          ?.deliverables.find((item) => item.id === input.deliverableId)
+      : undefined;
+  return source && /\.json$/i.test(source.path)
+    ? undefined
+    : at(
+        "inputs",
+        "plan_image_step_prompts_source",
+        '"inputs": [{"stepId": "prompts", "deliverableId": "imagePrompts"}] → 首帧提示词.json (["…", "…"])',
+        "没有写 prompts 时，inputs 只能有一项，指向前一步交付的 .json 文件（内容是提示词字符串数组）",
+        "without prompts needs exactly one input: a dependency's .json deliverable holding an array of prompt strings",
+      );
+}
+
 function describeIssue(issue: z.core.$ZodIssue, input: unknown): PlanIssue {
   const hint = planFieldHint(issue, input);
   return {
@@ -146,14 +224,13 @@ export const GROUP_PLAN_COMPACT_INSTRUCTION =
   "\n" +
   GROUP_SHARED_WORK_INSTRUCTION;
 /**
- * An image member bills for every generation and cannot verify or report on deliverables, so the
- * coordinator asks it per picture instead of giving it a plan step. Only groups that have
- * an image member get this line, so other groups' planning instructions stay unchanged.
+ * Only groups that have an image member get this line, so other groups' planning instructions
+ * stay unchanged. The rules match `imageStepIssue`.
  */
 export const GROUP_IMAGE_ON_DEMAND_INSTRUCTION =
-  "Request images through ask_bot once a deliverable needs them, using imageGeneration for a batch or model comparison. Never give image members plan steps or count images as step outputs. / 确有配图需求时用 ask_bot 交办，批量出图或模型对比用 imageGeneration。不要给图片成员计划步骤，也不要把图片算作步骤产出。";
+  "When a plan needs pictures, give the image member its own step: images:{ratio?,size?,prompts?}, deliverables = one image file (.png) per prompt, exists checks only, no method; the program saves each picture at its path and later steps take them through inputs. Prompts are inline, or written by an earlier step as a .json array of strings that is the image step's only input (e.g. the writer delivers 分镜提示词.md plus 首帧提示词.json). Outside a plan use ask_bot with imageGeneration. / 计划需要图片时，给图像成员单独一步：images:{ratio?,size?,prompts?}，交付是每条提示词一张图片文件（.png），只用 exists 检查，不写 method；程序把图存到交付路径，后续步骤用 inputs 取图。提示词写在 prompts 里，或由前一步交付一个字符串数组 .json 作为这一步唯一的 input（例如文案交付 分镜提示词.md 和 首帧提示词.json）。计划外用 ask_bot 加 imageGeneration。";
 export const GROUP_IMAGE_ON_DEMAND_COMPACT =
-  "图片按需请求，不写作计划步骤。 / Images on demand, never plan steps.";
+  "图片由图像成员的计划步骤生成（images + 图片交付）。 / Pictures come from an image member's plan step (images + image deliverables).";
 /** One member's usable method keys, named the way the group prompt already names it. */
 export interface GroupPlanMethodOwner {
   /** Bot name, the fallback label when the Bot was not created from a built-in role. */
@@ -177,7 +254,7 @@ export function groupPlanInstruction(
     return `${owner.keys.join(", ")} (${label})`;
   });
   return [
-    "For multi-member group requests submit group_plan before assigning work; work you can finish alone, including several steps you do yourself, may be done directly without a plan. Do not implement plan steps outside their assigned runs; actual coordinator tool work is recorded separately and does not complete the plan. It takes {plan:{name,estimatedCostUsd,requiresConfirmation?,steps:[{id,title,owner:{botId}|{role},task,method?,dependsOn,inputs:[{stepId,deliverableId}],deliverables:[{id,path,kind,sections?}],acceptance:[{id,check,deliverable?,text?}],maxFixRounds}]}}.",
+    "For multi-member group requests submit group_plan before assigning work; work you can finish alone, including several steps you do yourself, may be done directly without a plan. Do not implement plan steps outside their assigned runs; actual coordinator tool work is recorded separately and does not complete the plan. It takes {plan:{name,estimatedCostUsd,requiresConfirmation?,steps:[{id,title,owner:{botId}|{role},task,method?,dependsOn,inputs:[{stepId,deliverableId}],deliverables:[{id,path,kind,sections?}],acceptance:[{id,check,deliverable?,text?}],maxFixRounds,images?}]}}; images only on an image member's step.",
     "Use at most 20 steps, current member UUIDs or uniquely mapped role ids, no cycles. inputs reference direct dependencies' deliverables. Every output needs a program check: exists, sections, citations, minCitations (only it has min:1..200), sectionsSourced, tableColumns (only it has columns:1..20 names), hasChart, fileNaming (any kind), gbt7714 (md/docx only), verdict (md only; standalone Verdict: PASS/FAIL); manual is supplementary. sectionsSourced requires sections and md/docx; minCitations requires md/docx; tableColumns requires md/xlsx; hasChart requires md/docx/xlsx. Cite only fetched URLs, input files or passed upstream outputs from this run. Estimate cost honestly; estimates do not raise budgets.",
     `Built-in method keys: ${listed.length ? listed.join(", ") : "none"}. Use keys without role prefixes / 方法键不带角色前缀. The user never picks one; you choose. Set method to the owner's method key (or own skill name) and the program adds its deliverables and acceptance to the step (deliverables/acceptance may then be omitted; initial plans only tighten same ids: extra sections, higher min, more columns; on plan_output_collision give that deliverable id a distinct path). Read installed skills through normal authorized paths; methods grant no permissions. For PDF batches list sources first, assign <=20 papers per step, split larger collections and retain partial-read coverage in each card.`,
     "When the program requests replanning, keep every passed step exactly unchanged, including its id, owner, dependencies and deliverables. Never replay completed side effects. Revise unfinished steps only, then submit group_plan again. On replanning you may remove a method or explicitly relax checks, but the program lists the changes and requires the user to choose Start anyway; YOLO and automatic starts cannot confirm them. Complex replacements also need a new confirmation. The whole run permits at most two replans and retains its original limits.",

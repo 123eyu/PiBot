@@ -6,12 +6,13 @@ import { MAX_ATTACHMENTS } from "./attachments.ts";
 const MAX_IMAGE_REQUESTS = 10;
 // Each workflow request can return up to the per-response attachment limit.
 export const MAX_GENERATED_IMAGES = MAX_IMAGE_REQUESTS * MAX_ATTACHMENTS;
-const imagePrompt = z.string().trim().min(1).max(16_000);
+export const ImagePromptSchema = z.string().trim().min(1).max(16_000);
+const imagePrompt = ImagePromptSchema;
 const imageSelection = z.strictObject({
   provider: z.string().trim().min(1).max(200),
   id: z.string().trim().min(1).max(200),
 });
-const imageDimensions = {
+export const ImageDimensionsShape = {
   ratio: z
     .string()
     .regex(/^[1-9]\d{0,2}:[1-9]\d{0,2}$/u)
@@ -26,7 +27,7 @@ export const ImageGenerationOptionsSchema = z.discriminatedUnion("kind", [
   z
     .strictObject({
       kind: z.literal("batch"),
-      ...imageDimensions,
+      ...ImageDimensionsShape,
       model: imageSelection.optional(),
       prompts: z.array(imagePrompt).min(1).max(MAX_IMAGE_REQUESTS).optional(),
       prompt: imagePrompt.optional(),
@@ -41,7 +42,7 @@ export const ImageGenerationOptionsSchema = z.discriminatedUnion("kind", [
     ),
   z.strictObject({
     kind: z.literal("compare"),
-    ...imageDimensions,
+    ...ImageDimensionsShape,
     prompt: imagePrompt,
     models: z
       .array(imageSelection)

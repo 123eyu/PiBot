@@ -42,7 +42,7 @@
       ],
       "role": {
         "id": "content-writer",
-        "version": 2,
+        "version": 3,
         "name": {
           "zh": "自媒体撰稿人",
           "en": "Content Writer"
@@ -151,13 +151,13 @@
       "members": ["content-writer", "image-designer"],
       "coordinator": "content-writer",
       "announcement": {
-        "zh": "撰稿人统筹，用 Media Desk 技能写稿、标题、配图提示词和分镜，也能从样稿提炼风格。风格化出图前查已连接的生图灵感库。用「询问群成员」逐张交给生图设计师，图片不列为计划步骤。用「查看或保存图片」复用已交付的图片。需要短视频时，先「列出视频模型」，再「生成视频」。同一文件夹同一时间只由一位成员写入。",
-        "en": "The writer coordinates. Use Media Desk for copy, titles, visual prompts, storyboards and style cards. Search Image Inspiration before stylised renders if connected. Use “Ask a group member” to request each image from the designer outside plan steps. Reuse images with “View or save an image”. For clips, use “List video models” and “Generate video”. Assign one writer per folder at a time."
+        "zh": "撰稿人统筹，用 Media Desk 技能写稿、标题、配图提示词和分镜，也能从样稿提炼风格。风格化出图前查已连接的生图灵感库。多步成品（如文案 → 出图 → 视频）在计划里给生图设计师出图步骤，计划外补单张图用「询问群成员」。用「查看或保存图片」复用已交付的图片。需要短视频时，先「列出视频模型」，再「生成视频」。同一文件夹同一时间只由一位成员写入。",
+        "en": "The writer coordinates. Use Media Desk for copy, titles, visual prompts, storyboards and style cards. Search Image Inspiration before stylised renders if connected. For multi-step work (copy → images → video), give the designer an image step in the plan; for one extra image use “Ask a group member”. Reuse images with “View or save an image”. For clips, use “List video models” and “Generate video”. Assign one writer per folder at a time."
       },
       "autoRoundLimit": 8,
       "template": {
         "id": "content-desk",
-        "version": 3
+        "version": 4
       },
       "summary": {
         "zh": "一句话灵感出脚本、封面、配图、分镜与风格卡",

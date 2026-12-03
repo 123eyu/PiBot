@@ -7,6 +7,7 @@ import {
   acceptanceTargetIssue,
   DeliverableSchema,
   SkillContractSchema,
+  StepImagesSchema,
 } from "../skills/contract.ts";
 import { SKILL_CONTRACT_MAX_CHARS, SkillDocumentBaseSchema } from "../skills/skills.ts";
 import { ReportVerdictSchema } from "../skills/verdict.ts";
@@ -61,6 +62,12 @@ export const GroupPlanStepSchema = z.strictObject({
   deliverables: z.array(DeliverableSchema).min(1).max(10),
   acceptance: z.array(PlanAcceptanceSchema).min(1).max(20),
   maxFixRounds: z.number().int().min(0).max(2).default(2),
+  /**
+   * Only for a step owned by an image member: one picture per image deliverable, saved at that
+   * deliverable's path. Without `prompts`, the step's single input is a dependency's `.json`
+   * deliverable holding the prompt strings, read when the step starts.
+   */
+  images: StepImagesSchema.optional(),
 });
 
 /**

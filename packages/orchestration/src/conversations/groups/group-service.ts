@@ -62,6 +62,7 @@ import { GroupCleanup } from "./group-cleanup.ts";
 import { GroupCompletion } from "./group-completion.ts";
 import { agentStepBrief, groupPrompt, guardGroupRun } from "./group-context.ts";
 import { groupExecutionReceipt } from "./group-execution-receipt.ts";
+import { handoffPaths } from "./group-handoff-check.ts";
 import { GroupHandoffs } from "./group-handoffs.ts";
 import { GroupImageContextLoader } from "./group-image-context.ts";
 import { GroupPlanAttemptsController } from "./group-plan-attempts.ts";
@@ -777,6 +778,28 @@ export class GroupService implements CollaborationPort {
   }
   validate(context: ToolRunContext, input: ToolInput) {
     this.tools.validate(context, input);
+  }
+  /**
+   * An image member's own plan step saves picture i at deliverable i (the step's `exists` checks
+   * look exactly there). Only the step's own run, owned by its assignee, gets these paths.
+   */
+  imageStepFiles(context: ToolRunContext): string[] | undefined {
+    if (!context.groupId || !context.taskId) return undefined;
+    const task = this.tasks.get(context.taskId);
+    const run = this.runs.get(context.runId);
+    const handoff = this.handoffs.repo.get(context.taskId);
+    if (
+      !task ||
+      !handoff?.baseFolder ||
+      task.assigneeBotId !== context.botId ||
+      run?.kind !== "group_task" ||
+      run.taskId !== task.id ||
+      !this.workflows.repo.byTask(task.id) ||
+      new BotsRepo(this.deps.db).get(context.botId)?.category !== "image"
+    )
+      return undefined;
+    const base = handoff.baseFolder;
+    return handoff.spec.files.map((file) => handoffPaths(base, file)[0] as string);
   }
   completeRun(
     context: ToolRunContext,

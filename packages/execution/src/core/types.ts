@@ -314,6 +314,11 @@ export interface BinaryWriteReceipt {
 
 export interface ImageBinaryWriteOptions extends FileContext, ImageBinaryIdentity {
   bytes: Uint8Array;
+  /**
+   * A plan step's own deliverable name inside `cwd` (a bare file name with an image extension);
+   * otherwise the name is derived from the run and attachment.
+   */
+  fileName?: string;
   /** A receipt retained by brain, never a claim supplied by the model. */
   previous?: BinaryWriteReceipt;
   /** Brain rechecks the current owner and policy boundary after asynchronous file IO. */

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ImageDimensionsShape, ImagePromptSchema } from "../chat/media.ts";
 import { plainText } from "../computer/apps.ts";
 import { IdSchema } from "../core/ids.ts";
 import { CategorySchema } from "../permissions/settings.ts";
@@ -132,6 +133,12 @@ export const WorkflowStepTaskSchema = z.union([
   line(16_000),
   z.strictObject({ skillId: IdSchema }),
 ]);
+/** A step owned by an image member: what to generate (see `GroupPlanStepSchema.images`). */
+export const StepImagesSchema = z.strictObject({
+  ...ImageDimensionsShape,
+  prompts: z.array(ImagePromptSchema).min(1).max(10).optional(),
+});
+export type StepImages = z.infer<typeof StepImagesSchema>;
 export const WorkflowStepSchema = z.strictObject({
   id: key,
   title: line(200),
@@ -145,6 +152,7 @@ export const WorkflowStepSchema = z.strictObject({
   maxFixRounds: z.number().int().min(0).max(2).optional(),
   deliverables: z.array(DeliverableSchema).max(10).default([]),
   acceptance: z.array(AcceptanceSchema).max(20).default([]),
+  images: StepImagesSchema.optional(),
 });
 export const WorkflowBudgetSchema = z.strictObject({
   costUsd: z.number().positive().max(10_000).optional(),

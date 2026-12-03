@@ -331,6 +331,8 @@ export const groupZh = {
   "group.workflow.priceUnknownHelp": "无法确认执行模型的价格，暂时不能开始这一步。",
   "group.workflow.inputTooLargeHelp": "这一步的输入或上游资料超过了容量限制。请调整任务后重试。",
   "group.workflow.methodUnavailableHelp": "这一步引用的方法目前不可用。请检查方法设置。",
+  "group.workflow.imagePromptsHelp":
+    "出图这一步拿不到能用的提示词：需要前一步交付一个 .json 文件，内容是提示词列表，条数和要出的图片数量一样。让前一步补好后再重试。",
   "group.workflow.precheckFailedHelp": "这一步的输入检查未通过。请核对所需资料后重试。",
   "group.workflow.queueFullHelp": "执行队列已满，这一步暂未开始。请稍后重试。",
   "group.workflow.schedulerErrorHelp": "安排这一步时遇到错误。请核对执行情况后重试。",
@@ -893,6 +895,8 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.workflow.inputTooLargeHelp":
     "The inputs or upstream material exceed this step's limits. Adjust the task before retrying.",
   "group.workflow.methodUnavailableHelp": "This step's method is unavailable. Check its settings.",
+  "group.workflow.imagePromptsHelp":
+    "The image step has no usable prompts: the step before it must deliver a .json file listing one prompt per picture. Have that step fix it, then retry.",
   "group.workflow.precheckFailedHelp":
     "This step's input checks failed. Review the required material before retrying.",
   "group.workflow.queueFullHelp":

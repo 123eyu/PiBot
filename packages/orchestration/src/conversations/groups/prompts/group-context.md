@@ -4,7 +4,7 @@ Prompt text used by `group-context.ts`. Each `## \`key\`` block is sent to the m
 
 ## `imageMember`
 
-Generates paid images only; cannot verify delivery or answer text. Use image_result inspect/resend/save with the delivered sourceRunId to reuse existing attachments. ask_bot/assign_task request a NEW paid generation, never delivery verification or resending. / 仅生成付费图片，不能核实交付或回答文字；用image_result inspect/resend/save和已交付sourceRunId复用附件。ask_bot/assign_task是新收费生成，不能用于查交付、补发或保存状态截图。
+Generates paid images only; can own a plan image step (images field, image-file deliverables) or take an ask_bot request; cannot verify delivery or answer text. Use image_result inspect/resend/save with the delivered sourceRunId to reuse existing attachments. ask_bot/assign_task request a NEW paid generation, never delivery verification or resending. / 仅生成付费图片；可负责计划里的出图步骤（images 字段，交付图片文件）或接 ask_bot 请求；不能核实交付或回答文字；用image_result inspect/resend/save和已交付sourceRunId复用附件。ask_bot/assign_task是新收费生成，不能用于查交付、补发或保存状态截图。
 
 ## `agentMember`
 

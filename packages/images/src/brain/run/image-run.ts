@@ -295,10 +295,18 @@ export async function generateImageRun(
     signal.throwIfAborted();
     let delivery: ImageDelivery;
     try {
+      // Prompt i of an image member's plan step is saved at its deliverable i.
+      const files = local.collaboration?.imageStepFiles?.(context);
+      const names = new Map<string, string>();
+      imageResults?.items.forEach((item, index) => {
+        const file = files?.[index];
+        if (item.status === "success" && file) names.set(item.attachmentId, file);
+      });
       delivery = await artifacts.exporter.save(
         context,
         target,
         batch.items.map((item) => item.metadata.id),
+        names.size ? names : undefined,
       );
     } catch {
       // Once the managed image exists, save failure/cancellation cannot discard it or regenerate it.

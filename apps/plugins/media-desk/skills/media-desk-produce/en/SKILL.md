@@ -3,7 +3,7 @@ name: media-desk-produce
 description: "Turn one idea into a cohesive planning brief, voiceover script or article, title options, cover and illustration prompts, storyboard shot list, and optional visuals/video using Pi Bot's own tools."
 metadata:
   pibot-name: "Idea to Production Pack"
-  pibot-version: "2"
+  pibot-version: "3"
 ---
 
 # Idea to Production Pack (Media Desk)
@@ -54,7 +54,8 @@ Respect the user's chosen format (`script` by default; `article` when asked for 
    - **Inline illustration**: `Editorial article illustration, refined and consistent with a modern magazine, no text, no letters, no logo.` + illustration description
    - **Storyboard panel**: `Film storyboard panel, black and white pencil line art sketch, loose confident lines, no color, plain white paper background, no text, no letters, no captions, no panel numbers. The scene fills the whole frame edge to edge, no borders.` + the aspect ratio and orientation from the plan + recurring characters/setting (if any) + shot prompt
 3. **Generate images**:
-   - Deliver the prompts and cover headline with any text-only request. If the user asks for images, use Pi Bot's image Bot in the group via `ask_bot`. Send the complete prompt and aspect ratio for one image at a time after the visual direction is agreed. Let the app handle paid generation approval.
+   - Deliver the prompts and cover headline with any text-only request. If the user asks for images, use Pi Bot's image Bot in the group once the visual direction is agreed. Let the app handle paid generation approval.
+   - For a multi-step package (e.g. copy → first frames → video), give the image Bot an image step in `group_plan`: add `images` (ratio, size) and one .png deliverable per image; put the prompts in `images.prompts`, or let an earlier step deliver a .json file holding an array of prompt strings, one per image (e.g. `storyboard-prompts.md` for people plus `first-frame-prompts.json` for the image step). Later steps take the images through `inputs`. For one extra image outside the plan, use `ask_bot` with that image's complete prompt and aspect ratio.
    - Use `image_result` with the delivered source run ID to inspect, resend or save an existing image. If no image Bot is available, deliver the prompts and cover headline so the user can generate them later.
 4. **Generate video clips (on demand)**:
    - When asked to turn a cover or storyboard shot into video, call `list_video_models` first, then invoke Pi Bot's built-in `generate_video` tool with duration, aspect ratio, and size matching the chosen model (passing `firstFrame` as required by the provider for image-to-video).

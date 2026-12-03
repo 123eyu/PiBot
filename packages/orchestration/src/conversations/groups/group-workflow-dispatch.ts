@@ -25,6 +25,7 @@ import {
   PowerEventsRepo,
   transaction,
 } from "@pibot/storage";
+import { imageStepGeneration } from "./group-image-step.ts";
 import { checkMethodInputs } from "./group-method-inputs.ts";
 import { stepMerged, workspaceFolder, workspaceSteps } from "./group-plan-step-workspaces.ts";
 import { assertPlanWorkplace } from "./group-plan-workplace.ts";
@@ -294,6 +295,12 @@ export class GroupWorkflowDispatcher {
     const bot = new BotsRepo(service.deps.db).get(state.ownerBotId);
     if (!bot || bot.archivedAt)
       return this.engine.block(record, definition, state, "owner_unavailable");
+    const imageGeneration =
+      bot.category === "image"
+        ? await imageStepGeneration(workflow, definition, access, signal)
+        : undefined;
+    if (typeof imageGeneration === "string")
+      return this.engine.block(record, definition, state, imageGeneration);
     service.deps.chat.queue.capacity([bot.id]);
     const previousTaskId =
       state.taskId ??
@@ -322,8 +329,11 @@ export class GroupWorkflowDispatcher {
       workflow.piDispatchId &&
       service.deps.local.models?.dispatchModels &&
       bot.kind !== "agent" &&
+      bot.category !== "image" &&
       (route || !runModelOverride(service.deps.db, bot, modelScope));
-    if (!useDispatchModel) {
+    // An image member's pictures are priced and confirmed on its own paid-generation card; a
+    // token price for the plan budget does not apply to it.
+    if (!useDispatchModel && bot.category !== "image") {
       const selected = await service.model(bot.id, signal, undefined, modelScope);
       if (
         workflow.contract.budget?.costUsd !== undefined &&
@@ -617,6 +627,7 @@ export class GroupWorkflowDispatcher {
         enforceBudgetCost: true,
         ...(afterRunId ? { afterRunId } : {}),
         ...(memberWorkflow ? { workflow: memberWorkflow } : {}),
+        ...(imageGeneration ? { imageGeneration } : {}),
         text: taskInstructions,
       };
       const queued = service.deps.chat.queue.insert(input);
