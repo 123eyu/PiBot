@@ -163,7 +163,10 @@ jobs:
   build-mac-arm64:
     name: Build macOS arm64 (+ Runner)
     needs: [prepare, check]
-    runs-on: macos-latest
+    # Cross-built on the Intel pool: hosted Apple silicon runners were too scarce to acquire
+    # (the 0.1.3 build was cancelled three times waiting), and packaging only skips launching the
+    # app's Node helper when the architecture differs.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
