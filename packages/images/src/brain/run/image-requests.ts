@@ -21,6 +21,7 @@ import { imageErrorKey, mediaEn, mediaZh } from "@pibot/images-contract/i18n";
 import type { ImageAuthorization } from "../artifacts/image-service.ts";
 import { imageQualityPrompt } from "./image-quality-prompt.ts";
 import { imageUsage, observedImageUsage, validatedImages } from "./image-run-output.ts";
+import { cropPngToRatio } from "./png-ratio.ts";
 
 export const IMAGE_GENERATION_TIMEOUT_MS = 300_000;
 
@@ -46,6 +47,32 @@ function entries(
     model,
     prompt: options.prompts?.[index] ?? options.prompt ?? text,
   }));
+}
+
+/** A size that contradicts the requested ratio is dropped: the ratio is what the program enforces. */
+function sizeFitsRatio(size: string, ratio: string | undefined) {
+  if (!ratio) return true;
+  const [w, h] = size.split("x").map(Number);
+  const [rw, rh] = ratio.split(":").map(Number);
+  if (!w || !h || !rw || !rh) return false;
+  return Math.abs(w / h - rw / rh) / (rw / rh) <= 0.01;
+}
+
+function fitRatio(
+  bytes: Uint8Array,
+  ratio: string,
+  runId: string,
+  logger: { info(message: string): void },
+) {
+  try {
+    const cropped = cropPngToRatio(bytes, ratio);
+    if (cropped)
+      logger.info(JSON.stringify({ module: "images", event: "ratio_fixed", runId, ratio }));
+    return cropped;
+  } catch {
+    // A picture the decoder cannot read stays exactly as the provider delivered it.
+    return undefined;
+  }
 }
 
 export function imageResultsText(language: "zh" | "en", results: ImageGenerationResults) {
@@ -128,6 +155,7 @@ export async function generateImageRequests(input: {
             !model.size?.includes("x") &&
             `Requested aspect ratio: ${options.ratio}.`,
           options?.size &&
+            sizeFitsRatio(options.size, options.ratio) &&
             !model.size &&
             !model.aspectRatio &&
             `Requested image size: ${options.size} pixels.`,
@@ -216,7 +244,9 @@ export async function generateImageRequests(input: {
         context.botId,
         outputs.map(({ bytes, image }, offset) => ({
           name: `image-${options && outputs.length > 1 ? `${index + 1}-${offset + 1}` : index + offset + 1}.${image.mimeType === "image/jpeg" ? "jpg" : image.mimeType.split("/")[1]}`,
-          bytes,
+          // The requested ratio is checked on the actual picture and fixed by the program.
+          bytes:
+            (options?.ratio && fitRatio(bytes, options.ratio, context.runId, deps.logger)) || bytes,
         })),
         AbortSignal.any([local.shutdown.signal, AbortSignal.timeout(20_000)]),
       ),

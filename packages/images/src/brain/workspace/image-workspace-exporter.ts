@@ -1,4 +1,4 @@
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 import type { LocalService, ToolRunContext } from "@pibot/brain/kit";
 import { auditText, FolderLockError, readManagedImage, ToolTimer } from "@pibot/brain/kit";
 import {
@@ -59,8 +59,6 @@ export class ImageWorkspaceExporter {
     context: ToolRunContext,
     target: ImageWorkspaceTarget,
     attachmentIds: string[],
-    /** Attachment id → absolute path for an image member's plan step (see `imageStepFiles`). */
-    names?: ReadonlyMap<string, string>,
   ): Promise<ImageDelivery> {
     if (
       !attachmentIds.length ||
@@ -82,8 +80,7 @@ export class ImageWorkspaceExporter {
       if (!this.artifacts.tryClaim(intent.source.runId, current.runId)) throw new ExecError("busy");
       claimed = true;
       const workspace: ImageWorkspaceDelivery[] = [];
-      for (const source of sources)
-        workspace.push(await this.saveOne(current, intent, source, names?.get(source.metadata.id)));
+      for (const source of sources) workspace.push(await this.saveOne(current, intent, source));
       const delivery = ImageDeliverySchema.parse({ attachments: "delivered", workspace });
       recordImageWorkspaceDelivery(this.local, intent, delivery);
       return delivery;
@@ -100,7 +97,6 @@ export class ImageWorkspaceExporter {
     context: ToolRunContext,
     target: ImageWorkspaceTarget,
     source: StoredAttachment,
-    named?: string,
   ) {
     const local = this.local;
     let signal = context.signal;
@@ -108,11 +104,8 @@ export class ImageWorkspaceExporter {
     const extension = extensions[source.metadata.mimeType];
     if (!extension) throw new ExecError("invalid_input");
     const identity = { runId: target.source.runId, attachmentId, extension };
-    // A named file lives in its deliverable's folder; that folder is still checked against the
-    // same write roots as `target.cwd` below.
-    const cwd = named ? dirname(named) : target.cwd;
-    const fileName = named ? basename(named) : imageExportFileName(identity),
-      path = join(cwd, fileName);
+    const fileName = imageExportFileName(identity),
+      path = join(target.cwd, fileName);
     const result: ImageWorkspaceDelivery = {
       attachmentId,
       fileName,
@@ -161,8 +154,7 @@ export class ImageWorkspaceExporter {
           return local.target.writeImage({
             ...identity,
             bytes: loaded.bytes,
-            cwd,
-            ...(named ? { fileName } : {}),
+            cwd: target.cwd,
             expectedPath: path,
             signal,
             writeRoots: authorization.writeRoots,

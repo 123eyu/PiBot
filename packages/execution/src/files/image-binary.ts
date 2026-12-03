@@ -67,13 +67,7 @@ export async function writeImageBinary(options: ImageBinaryWriteOptions) {
   const cwd = resolve(options.cwd);
   if (!options.rootIdentities.some((identity) => within(identity.canonicalPath, cwd)))
     throw new ExecError("outside_workplace");
-  if (
-    options.fileName !== undefined &&
-    (!/^[^\\/\0]{1,200}\.(?:png|jpe?g|webp|gif)$/i.test(options.fileName) ||
-      options.fileName.startsWith("."))
-  )
-    throw new ExecError("invalid_input");
-  const target = join(cwd, options.fileName ?? imageExportFileName(options));
+  const target = join(cwd, imageExportFileName(options));
   await verifyWorkspace(context.rootIdentities, signal);
   const parent = await lstat(cwd, { bigint: true });
   if (!parent.isDirectory() || parent.isSymbolicLink() || (await realpath(cwd)) !== cwd)

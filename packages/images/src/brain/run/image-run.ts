@@ -23,6 +23,7 @@ import {
 import { AttachmentsRepo, MessagesRepo, RunsRepo, transaction } from "@pibot/storage";
 import type { ImageArtifactService } from "../artifacts/image-artifact-service.ts";
 import { ImageApprovalDeclined, ImageAuthorization } from "../artifacts/image-service.ts";
+import { writeImageStepFiles } from "../workspace/image-step-files.ts";
 import { prepareImageWorkspace } from "../workspace/image-workspace-target.ts";
 import { imageContextInputs } from "./image-context-input.ts";
 import { imageDeliveryText } from "./image-delivery-text.ts";
@@ -295,18 +296,10 @@ export async function generateImageRun(
     signal.throwIfAborted();
     let delivery: ImageDelivery;
     try {
-      // Prompt i of an image member's plan step is saved at its deliverable i.
-      const files = local.collaboration?.imageStepFiles?.(context);
-      const names = new Map<string, string>();
-      imageResults?.items.forEach((item, index) => {
-        const file = files?.[index];
-        if (item.status === "success" && file) names.set(item.attachmentId, file);
-      });
       delivery = await artifacts.exporter.save(
         context,
         target,
         batch.items.map((item) => item.metadata.id),
-        names.size ? names : undefined,
       );
     } catch {
       // Once the managed image exists, save failure/cancellation cannot discard it or regenerate it.
@@ -343,6 +336,10 @@ export async function generateImageRun(
         ? { taskReply: finalText.slice(0, 100_000).replace(/[\uD800-\uDBFF]$/u, "") }
         : {}),
     });
+    // Before completion: the step's checks run when its task completes and look for these files.
+    const stepFiles = local.collaboration?.imageStepFiles?.(context);
+    if (stepFiles?.length)
+      await writeImageStepFiles(local.deps, run.runId, stepFiles, imageResults, signal);
     let updates: Message[] = [];
     const completed = transaction(deps.db, () => {
       // Content, usage and the done state commit together; no half-delivered message on failure.

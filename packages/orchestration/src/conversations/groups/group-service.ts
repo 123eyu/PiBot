@@ -798,8 +798,13 @@ export class GroupService implements CollaborationPort {
       new BotsRepo(this.deps.db).get(context.botId)?.category !== "image"
     )
       return undefined;
+    // The program writes these on this computer; a plan folder on a paired runner is left to the
+    // ordinary save, and its checks then report the missing names.
+    const location = handoff.spec.deliveryLocation?.location;
+    if (location && location.target !== "local") return undefined;
     const base = handoff.baseFolder;
-    return handoff.spec.files.map((file) => handoffPaths(base, file)[0] as string);
+    // The last candidate drops a repeated output-folder prefix, so it always lands inside `base`.
+    return handoff.spec.files.map((file) => handoffPaths(base, file).at(-1) as string);
   }
   completeRun(
     context: ToolRunContext,
