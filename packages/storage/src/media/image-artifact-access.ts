@@ -97,7 +97,9 @@ export function resolveArtifactSource(
       (source.threadId &&
         (!sourceTask ||
           sourceTask.groupId !== group.id ||
-          sourceTask.assigneeBotId !== source.botId ||
+          // An image member asked inside another member's task generates as a wake run in
+          // that task's thread (acceptance 2026-12-03); the run checks above bind it there.
+          (sourceTask.assigneeBotId !== source.botId && run.kind !== "wake") ||
           sourceTask.status === "cancelled" ||
           sourceTask.threadConversationId !== source.conversationId))
     )
@@ -108,7 +110,10 @@ export function resolveArtifactSource(
         !task ||
         task.groupId !== group.id ||
         task.status === "cancelled" ||
-        (task.assigneeBotId !== actor.botId && group.coordinatorBotId !== actor.botId)
+        (task.assigneeBotId !== actor.botId &&
+          group.coordinatorBotId !== actor.botId &&
+          // The generating run saving its own pictures is the source itself.
+          !initial)
       )
         throw new TypeError("image_artifact_not_visible");
     }
