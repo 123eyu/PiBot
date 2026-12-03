@@ -11,7 +11,12 @@ const columns = `r.id,r.routine_id AS routineId,r.bot_id AS botId,r.trigger_id A
   r.reason,r.scheduled_for AS scheduledFor,r.queued_at AS queuedAt,r.queue_expires_at AS queueExpiresAt,
   r.max_duration_min AS maxDurationMin,r.started_at AS startedAt,r.finished_at AS finishedAt,
   r.status,r.run_id AS runId,r.conversation_id AS conversationId,r.trigger_message_id AS triggerMessageId,
-  r.error_code AS errorCode,r.summary,r.allowed_ops AS allowedOps,r.active_ms AS activeMs,
+  r.error_code AS errorCode,r.summary,r.attention_reason AS attentionReason,
+  r.resume_of AS resumeOf,r.rerun_of AS rerunOf,r.rerun_step_id AS rerunStepId,
+  r.occurrence_id AS occurrenceId,r.period_key AS periodKey,
+  r.is_first_run AS isFirstRun,r.trial_promoted_at AS trialPromotedAt,
+  r.blocked_steps AS blockedSteps,r.non_rememberable_ops AS nonRememberableOps,
+  r.allowed_ops AS allowedOps,r.active_ms AS activeMs,
   r.waiting_ms AS waitingMs,r.active_since AS activeSince,r.waiting_since AS waitingSince,
   r.wait_expires_at AS waitExpiresAt,r.created_at AS createdAt,
   t.name AS taskName,t.deleted_at AS taskDeletedAt,b.name AS botName,
@@ -90,6 +95,11 @@ export function routineHistory(db: DatabaseSync, input: RoutineHistoryQuery) {
       } = row;
       return RoutineHistoryViewSchema.parse({
         ...run,
+        isFirstRun: run.isFirstRun === 1,
+        trialPromotedAt: run.trialPromotedAt == null ? null : String(run.trialPromotedAt),
+        blockedSteps: run.blockedSteps == null ? [] : JSON.parse(String(run.blockedSteps)),
+        nonRememberableOps:
+          run.nonRememberableOps == null ? [] : JSON.parse(String(run.nonRememberableOps)),
         allowedOps: JSON.parse(String(run.allowedOps)),
         taskDeleted: taskDeletedAt !== null,
         bot:

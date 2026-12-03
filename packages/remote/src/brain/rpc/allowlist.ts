@@ -49,6 +49,13 @@ export const phoneMethods = [
   "routines.pauseAll",
   "routines.resumeAll",
   "routines.runNow",
+  "routines.preauth.list",
+  "routines.preauth.revoke",
+  "routines.permissions.get",
+  "routines.autoApprove.get",
+  "routines.rerunBlockedStep",
+  "routines.firstRun.summary",
+  "routines.firstRun.promote",
   "runs.retry",
   // The work receipt under a reply and in task detail (counts and labels, no content).
   "runs.receipt",
@@ -164,6 +171,10 @@ const phoneReads = new Set<string>([
   "routines.runs",
   "routines.history",
   "routines.summary",
+  "routines.preauth.list",
+  "routines.permissions.get",
+  "routines.autoApprove.get",
+  "routines.firstRun.summary",
   "runs.receipt",
   "teams.dispatches",
   // The default Pi's health-check list card under its reply (ids, names, states, reason codes).
@@ -288,8 +299,9 @@ export function restrictPhoneParams(method: string, params: unknown) {
     if (input.verifiedSideEffects)
       throw new RpcError(RpcErrorCodes.invalidParams, "remote_side_effect_verification_required");
   }
-  if (method === "approvals.resolve")
-    denied(["rememberSecrets", "preauthorize", "connectorConsent"]);
+  // Paired phones may answer routine approvals with "Always allow for this routine" (`preauthorize: true`);
+  // older phones omit `preauthorize` and remain one-time decisions.
+  if (method === "approvals.resolve") denied(["rememberSecrets", "connectorConsent"]);
   // The phone retries a step that waits for the user, as the desktop decision card does; skip,
   // reassign and the final acceptance change what the plan delivers and stay on the computer.
   if (method === "groups.workflow.resolve" && (input.action !== "retry" || input.ownerBotId))

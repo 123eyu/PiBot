@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import type { LocalToolCall } from "@pibot/agent";
-import { mustAskNow, preauthorizableOperation } from "@pibot/policy";
+import {
+  mustAskNow,
+  nonRememberableReason,
+  preauthorizableOperation,
+  routineCommandPreauthDomains,
+} from "@pibot/policy";
+import type { RoutineNonRememberableReason, RoutinePreauthInput } from "@pibot/protocol-base";
 import type { PreparedTool } from "../../core/local-types.ts";
 import { toolPermissionCategory } from "../../core/tool-category.ts";
 import type { LocalService } from "../../local-service.ts";
@@ -19,12 +25,48 @@ export function connectionAsksNow(prepared: Pick<PreparedTool, "result" | "conne
  * never be pre-authorized (deny, danger, no scope, …). Pure policy: no unattended-run state.
  */
 export function preauthOperation(local: LocalService, prepared: PreparedTool, isolated: boolean) {
+  return preauthOperations(local, prepared, isolated).primary;
+}
+
+/**
+ * Computes the primary narrowed pre-authorization scope, any additional domain scopes implied by a
+ * sandboxed command's public network targets, and why the operation cannot be remembered if ineligible.
+ */
+export function preauthOperations(
+  local: LocalService,
+  prepared: PreparedTool,
+  isolated: boolean,
+): {
+  primary?: RoutinePreauthInput;
+  all: RoutinePreauthInput[];
+  nonRememberable?: RoutineNonRememberableReason;
+} {
   const { result } = prepared;
-  if (connectionAsksNow(prepared)) return undefined;
+  const category = operationCategory(local, prepared.call);
   const platform = prepared.boundary?.location?.platform ?? local.deps.platform;
-  return preauthorizableOperation(
-    operationCategory(local, prepared.call),
-    // A routine's consent stays per site; "read public pages" is a chat-card grant only.
+  const domainExtras = routineCommandPreauthDomains(
+    category,
+    result,
+    prepared.boundary,
+    platform,
+    isolated,
+  );
+  if (
+    connectionAsksNow(prepared) &&
+    !(
+      !mustAskNow(prepared.connectorPolicy) &&
+      result.reason === "command_network_confirmation" &&
+      domainExtras.length > 0
+    )
+  ) {
+    return {
+      all: [],
+      nonRememberable:
+        nonRememberableReason(category, result, prepared.boundary, platform, isolated) ??
+        "must_ask",
+    };
+  }
+  const normalizedResult =
     result.grantScope?.kind === "web_read"
       ? {
           ...result,
@@ -32,11 +74,32 @@ export function preauthOperation(local: LocalService, prepared: PreparedTool, is
             ? { grantScope: { kind: "domain" as const, domain: result.domain } }
             : { grantScope: undefined, canRemember: false }),
         }
-      : result,
-    prepared.boundary,
-    platform,
-    isolated,
-  );
+      : result;
+  const primary =
+    preauthorizableOperation(category, normalizedResult, prepared.boundary, platform, isolated) ??
+    domainExtras[0];
+  if (!primary) {
+    return {
+      all: [],
+      nonRememberable: nonRememberableReason(
+        category,
+        normalizedResult,
+        prepared.boundary,
+        platform,
+        isolated,
+      ),
+    };
+  }
+  const seen = new Set<string>([JSON.stringify(primary)]);
+  const all: RoutinePreauthInput[] = [primary];
+  for (const extra of domainExtras) {
+    const key = JSON.stringify(extra);
+    if (!seen.has(key)) {
+      seen.add(key);
+      all.push(extra);
+    }
+  }
+  return { primary, all };
 }
 
 function canonical(value: unknown): unknown {

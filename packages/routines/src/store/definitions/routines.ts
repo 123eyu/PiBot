@@ -17,7 +17,7 @@ import { ConversationsRepo, readPage, transaction } from "@pibot/storage";
 import { RoutinePreauthRepo } from "./preauth.ts";
 import { RoutineTriggersRepo } from "./triggers.ts";
 
-const columns = `id,bot_id AS botId,name,instructions,workplace,notify,max_duration_min AS maxDurationMin,carry_last_result AS carryLastResult,output,workflow,missed_policy AS missedPolicy,enabled,paused_reason AS pausedReason,last_scheduled_at AS lastScheduledAt,topic_conversation_id AS topicConversationId,version,created_at AS createdAt,updated_at AS updatedAt,deleted_at AS deletedAt`;
+const columns = `id,bot_id AS botId,name,instructions,workplace,notify,max_duration_min AS maxDurationMin,carry_last_result AS carryLastResult,output,workflow,missed_policy AS missedPolicy,enabled,auto_approve AS autoApprove,auto_approve_at AS autoApproveAt,auto_approve_windows_ack AS autoApproveWindowsAck,trial_completed_at AS trialCompletedAt,paused_reason AS pausedReason,last_scheduled_at AS lastScheduledAt,topic_conversation_id AS topicConversationId,version,created_at AS createdAt,updated_at AS updatedAt,deleted_at AS deletedAt`;
 export class RoutinesRepo {
   constructor(private readonly db: DatabaseSync) {}
   /**
@@ -34,6 +34,10 @@ export class RoutinesRepo {
         ...row,
         workplace: JSON.parse(String(row.workplace)),
         enabled: row.enabled === 1,
+        autoApprove: row.autoApprove === 1,
+        autoApproveAt: row.autoApproveAt == null ? null : String(row.autoApproveAt),
+        autoApproveWindowsAck: row.autoApproveWindowsAck === 1,
+        trialCompletedAt: row.trialCompletedAt == null ? null : String(row.trialCompletedAt),
         carryLastResult: row.carryLastResult === 1,
         // Routines saved before migration 0071 read as the default artifact folder settings.
         output: row.output == null ? undefined : JSON.parse(String(row.output)),
@@ -233,6 +237,40 @@ export class RoutinesRepo {
     const r = this.get(id);
     if (!r) throw new TypeError("Unknown routine");
     return this.update(id, { enabled }, r.version);
+  }
+  setAutoApprove(
+    id: string,
+    enabled: boolean,
+    windowsAck: boolean,
+    now = new Date().toISOString(),
+  ) {
+    CanonicalTimeSchema.parse(now);
+    return transaction(this.db, () => {
+      const r = this.get(id);
+      if (!r || r.deletedAt) throw new TypeError("Unknown routine");
+      this.db
+        .prepare(
+          "UPDATE routines SET auto_approve=?,auto_approve_at=?,auto_approve_windows_ack=?,updated_at=?,version=version+1 WHERE id=? AND deleted_at IS NULL",
+        )
+        .run(
+          Number(enabled),
+          enabled ? now : null,
+          enabled && windowsAck ? 1 : 0,
+          now,
+          IdSchema.parse(id),
+        );
+      return this.require(id);
+    });
+  }
+  markTrialCompleted(id: string, now = new Date().toISOString()) {
+    CanonicalTimeSchema.parse(now);
+    return (
+      this.db
+        .prepare(
+          "UPDATE routines SET trial_completed_at=COALESCE(trial_completed_at,?) WHERE id=? AND deleted_at IS NULL",
+        )
+        .run(now, IdSchema.parse(id)).changes > 0
+    );
   }
   softDelete(id: string) {
     return transaction(this.db, () => {

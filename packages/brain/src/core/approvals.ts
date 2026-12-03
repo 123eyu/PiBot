@@ -21,6 +21,8 @@ import {
   credentialSiteLabel,
   isPiManagerCategory,
   type LoginApprovalRequest,
+  type RoutineNonRememberableReason,
+  type RoutinePreauthInput,
   RpcError,
   type ToolTiming,
 } from "@pibot/protocol-base";
@@ -330,7 +332,12 @@ export class ApprovalService {
       resuming?(choice: unknown): void;
       resumedApproval?(id: string): void;
     },
-    consent?: { available: boolean; allow(approval: Approval): void },
+    consent?: {
+      available: boolean;
+      allow(approval: Approval): void;
+      scope?: RoutinePreauthInput;
+      nonRememberableReason?: RoutineNonRememberableReason;
+    },
     // The "operate your computer" card carries its own payload and title; the
     // first-login card its site and account choices; a connection tool card its trusted names.
     card?: {
@@ -664,6 +671,15 @@ export class ApprovalService {
         : {}),
       ...(folderChange ? { canAddWritableFolder: true } : {}),
       canPreauthorize: context.routineSource === "routine" && !!consent?.available,
+      ...(context.routineSource === "routine" && consent?.available
+        ? {
+            preauthorizeDefault: true as const,
+            ...(consent.scope ? { preauthorizeScope: consent.scope } : {}),
+          }
+        : {}),
+      ...(context.routineRunId && !consent?.available && consent?.nonRememberableReason
+        ? { nonPreauthorizableReason: consent.nonRememberableReason }
+        : {}),
       ...(context.routineRunId
         ? { routineRunId: context.routineRunId, source: context.routineSource ?? "routine" }
         : {}),

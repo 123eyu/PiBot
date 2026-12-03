@@ -708,6 +708,12 @@ async function prepareToolCurrent(
     ...(aiBoundary ? { aiConfigReadBoundary: aiBoundary } : {}),
     grants: local.grants(context.botId, context),
     runGrants: context.runGrants,
+    ...(context.routineRunId
+      ? {
+          routineRun: true,
+          routineAllowedDomains: local.unattendedAuthorization.allowedDomains(context),
+        }
+      : {}),
     conversationWebDomains: local.approvals.webDomains(context),
     taskWebReadAllowed: local.approvals.taskWebAllowed(context),
     workplace: policyWorkplace,

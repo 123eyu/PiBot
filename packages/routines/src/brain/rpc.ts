@@ -4,6 +4,15 @@ import { RpcError, toRoutineRunView } from "@pibot/protocol";
 import { resolveOnceTime } from "@pibot/scheduler";
 import { PowerEventsRepo, transaction } from "@pibot/storage";
 import { RoutinePreauthRepo } from "../store/index.ts";
+import {
+  addRoutinePreauth,
+  firstRunSummary,
+  getAutoApprove,
+  getPermissionsSummary,
+  promoteFirstRun,
+  rerunBlockedStep,
+  setAutoApprove,
+} from "./preauth/permissions-service.ts";
 import { dateWindow } from "./schedule/date.ts";
 import type { RoutineService } from "./service.ts";
 import { calendarList, triggerSources } from "./triggers/trigger-sources.ts";
@@ -117,6 +126,11 @@ export function registerRoutineRpc(handle: RegisterRpc, s: RoutineService) {
       botId,
     ),
   );
+  handle("routines.preauth.add", ({ routineId, operation }, { signal }) =>
+    mutate(() =>
+      addRoutinePreauth(s, routineId, operation, AbortSignal.any([signal, s.lifetime.signal])),
+    ),
+  );
   handle("routines.preauth.revoke", ({ id }) =>
     mutate(async () => {
       const repo = new RoutinePreauthRepo(s.deps.db),
@@ -129,6 +143,24 @@ export function registerRoutineRpc(handle: RegisterRpc, s: RoutineService) {
       s.changed();
       return { ok: true as const };
     }),
+  );
+  handle("routines.permissions.get", ({ id }, { signal }) =>
+    getPermissionsSummary(s, id, AbortSignal.any([signal, s.lifetime.signal])),
+  );
+  handle("routines.autoApprove.get", ({ id }, { signal }) =>
+    getAutoApprove(s, id, AbortSignal.any([signal, s.lifetime.signal])),
+  );
+  handle("routines.autoApprove.set", (params, { signal }) =>
+    mutate(() => setAutoApprove(s, params, AbortSignal.any([signal, s.lifetime.signal]))),
+  );
+  handle("routines.rerunBlockedStep", (params, { signal }) =>
+    mutate(() => rerunBlockedStep(s, params, AbortSignal.any([signal, s.lifetime.signal]))),
+  );
+  handle("routines.firstRun.summary", (query, { signal }) =>
+    firstRunSummary(s, query, AbortSignal.any([signal, s.lifetime.signal])),
+  );
+  handle("routines.firstRun.promote", (params, { signal }) =>
+    mutate(() => promoteFirstRun(s, params, AbortSignal.any([signal, s.lifetime.signal]))),
   );
   handle("routines.pauseAll", ({ until }) =>
     mutate(async () => {

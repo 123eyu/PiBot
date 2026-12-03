@@ -119,6 +119,13 @@ export {
   PROTECTED_PATH_REASON,
 } from "./core/outside-write.ts";
 export { ACP_CREATE_CONFIRM, DISPATCH_AUTO_APPROVE_OFFER } from "./core/pi-manager.ts";
+export {
+  applyRoutineAutoApprove,
+  ROUTINE_AUTO_APPROVE_NOT_COVERED,
+  ROUTINE_AUTO_APPROVE_REASON,
+  ROUTINE_DOMAIN_APPROVAL_REASON,
+  type RoutineAutoApproveOptions,
+} from "./core/routine-auto-approve.ts";
 export { pinnedScriptFile, scriptPinnedScope } from "./core/script-consent.ts";
 export type * from "./core/types.ts";
 export {
@@ -129,9 +136,13 @@ export {
 } from "./core/yolo.ts";
 export { createGrantScope, matchesGrant, siteCovers } from "./grants/grants.ts";
 export {
+  isPublicRoutineDomain,
+  matchesRoutineComputerApps,
   matchesRoutinePreauth,
+  nonRememberableReason,
   preauthInvalidReason,
   preauthorizableOperation,
+  routineCommandPreauthDomains,
 } from "./grants/routine-preauth.ts";
 export {
   canonicalPath,
