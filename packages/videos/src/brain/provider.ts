@@ -142,7 +142,7 @@ function classifyErrorText(text: string): NonNullable<VideoJob["error"]> | undef
   )
     return "auth_failed";
   if (
-    /\b(?:moderat(?:ed|ion)|content[_\s-]*(?:policy|filter|violation|rejected|flagged)|safety|guardrail|nsfw|prohibited|flagged|rejected)\b/i.test(
+    /\b(?:moderat(?:ed|ion)|content[_\s-]*(?:policy|filter|violation|rejected|flagged)|safety|guardrail|nsfw|prohibited|flagged|rejected|copyright(?:ed)?|intellectual[_\s-]*property|trademark|likeness|infring(?:e|es|ed|ing|ement))\b/i.test(
       text,
     )
   )
