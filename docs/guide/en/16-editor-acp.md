@@ -4,6 +4,10 @@ Editors that speak the [Agent Client Protocol (ACP)](https://agentclientprotocol
 
 The other way round, adding coding agents on your computer such as Codex or Claude Agent to Pi Bot as Bots, is described in [2 · Bots and roles](02-bots-and-roles.md#external-agents).
 
+## Open Pi Bot from pi
+
+If you use the [pi](https://pi.dev) command line, run `pi install npm:pibot-desktop` once, then type `/pibot` in pi: it brings Pi Bot's window to the front, or, if Pi Bot isn't installed, tells you to download it from pibot.space.
+
 ## Connect
 
 1. Open the desktop Pi Bot first (ACP connects to the running app; it does not start another one).

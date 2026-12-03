@@ -55,6 +55,8 @@ Click **Tasks** at the top of the group to open the tasks panel:
 
 For complex work the coordinator first posts an **Execution plan** card: who does each step, which steps depend on which, which can run at the same time, the deliverables, and an estimated cost. Click **Start** to run it, or **Modify** to say what to change and send it back to the coordinator.
 
+An image member can own a step, for example "copy → pictures → video": it saves each picture under the file name in the plan, in the plan folder, and the video step picks them up from there; paid generation still asks you first. A review step is optional: when no member who stayed out of the earlier work can review, the coordinator drops the review step rather than letting the maker review its own work.
+
 Serial steps run in the group's main folder. Development steps that can run at the same time: on macOS each uses its own workspace and is merged into the group's folder after review and your permission approval; on Windows and Linux, and while the computer has no Git, they take turns in the group's folder instead. The result is the same, only slower (for Git, see [4 · Working folders and changes](04-folders-and-changes.md#git)).
 
 A plan whose steps all passed can be saved with **Save as a reusable plan** on its completion message and run again directly.

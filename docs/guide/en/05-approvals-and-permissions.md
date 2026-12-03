@@ -7,7 +7,7 @@ On this page:
 - [Permission settings](#permission-settings)
 - [Approval cards](#approval-cards)
 - [Remembered permissions](#remembered-permissions)
-- [YOLO mode](#yolo-mode)
+- [Auto-approve mode](#auto-approve-mode)
 - [Command isolation (sandbox)](#command-isolation-sandbox)
 - [Computer use](#computer-use)
 - [Activity records](#activity-records)
@@ -52,7 +52,7 @@ When your consent is needed, an approval card appears in the chat and the sideba
 
 ![Command approval card](../images/en/approval-command.png)
 
-The card spells out what will happen: the exact command, working directory, program and notices (for example "Runs in the background"). Expand **Why am I asked?** to see which rule required approval:
+The card first says in one line why it asks, then spells out what will happen: the exact command, working directory, program and notices (for example "Runs in the background"). External agents' tools are named in plain words too. When auto-approve mode is on and a card still appears, it says why this action can't be approved automatically. Expand **Why am I asked?** to see which rule required approval:
 
 ![Why am I asked?](../images/en/approval-why.png)
 
@@ -60,6 +60,7 @@ Buttons:
 
 - **Deny**: don't do it; the Bot finds another way or tells you it can't.
 - **Allow this time**: allow just this once.
+- **Allow for this round** (for commands): don't ask again about this kind of action until this round ends. Risky, paid and sent-as-you steps still ask. Nothing is remembered.
 - **Always allow**: don't ask again for this kind of action (the scope is shown on the card).
 - **Allow this website in this conversation** (for websites): valid only in this conversation, until restart.
 
@@ -67,7 +68,7 @@ Buttons:
 
 **Scripts are judged by their content**: when a Bot wants to run a script (for example `python tidy.py`), Pi Bot reads the script first. A script that only reads and does nothing risky runs without a card; a risky one asks, and the card says "A script checked by its content (asks again if it changes)". If the script changes after the check, the command isn't run.
 
-If a card in a chat isn't answered within 10 minutes, the task pauses and waits for you. Approvals from routines go to the Inbox and are denied automatically after 24 hours. A message you send while an approval is pending is sent as a new request once the approval is handled.
+If a card in a chat isn't answered within 10 minutes, the task pauses and waits for you (shortly before that, a paired phone gets one reminder). Approvals from routines go to the Inbox and are denied automatically after 24 hours. A message you send while an approval is pending is sent as a new request once the approval is handled.
 
 ## Remembered permissions
 
@@ -75,16 +76,17 @@ Permissions granted with **Always allow** are stored on that Bot; review and rev
 
 ![Open the Bot’s Permissions tab before managing saved approvals](../images/en/bot-permissions.png)
 
-## YOLO mode
+## Auto-approve mode
 
-Turn on **YOLO mode** from "…" at the top right of a chat. Actions YOLO can approve are then allowed without asking in this conversation.
+Turn on **Auto-approve mode** from "…" at the top right of a chat. Actions that can be approved automatically then run without asking in this conversation. While it is on, the header shows **Auto-approve · not asking**; click it to turn it off.
 
-![Turn on YOLO](../images/en/yolo.png)
+![Turn on auto-approve mode](../images/en/yolo.png)
 
 - It only affects this conversation: a new topic starts with it off, and other conversations and routines are not affected.
 - **Allowed without asking**: running commands (including configured Docker), reading and writing files, visiting sites and submitting forms, first-use search prompts, operating the computer, sending things out, logging in with a single saved account.
 - **Still asks or refuses**: paid image and video generation, security setting changes proposed by Pi, permissions set to Never, privilege escalation (such as sudo), dangerous operations, writes outside working folders, apps that can't be operated, unauthorized local network and loopback addresses, protected skill and data folders, read-only reference folders.
-- YOLO auto-approvals appear in the activity records. Turning YOLO off restores the usual permission rules. On macOS and Linux, commands still run in the sandbox.
+- Actions allowed by auto-approve appear in the activity records. Turning it off restores the usual permission rules. On macOS and Linux, commands still run in the sandbox.
+- When Pi hands out work, **Auto-approve this task** (ticked by default) does the same in the receiving Bot's task topic; see [2 · Bots and roles](02-bots-and-roles.md#let-pi-manage-bots-and-assign-work).
 
 ## Command isolation (sandbox)
 
@@ -94,7 +96,7 @@ On platforms with command isolation, Bots’ commands run in the sandbox by defa
 - **Linux**: needs `bubblewrap` and `socat` (see [1 · Install](01-getting-started.md#linux)).
 - **Windows**: Commands run directly as your Windows user without a command sandbox. Pi Bot can run commands without asking when it can verify they are read-only and within your file permissions. Examples in the work location include listing files with `dir` or `Get-ChildItem`, reading a file with `type`, and searching files with `Select-String`. Other ordinary commands normally ask.
 
-The first time you turn on YOLO for a topic on Windows, Pi Bot explains that there is no command sandbox and asks for your consent. After that, topics with YOLO on can run ordinary commands automatically. Dangerous commands or commands that touch network shares or protected locations still require confirmation or can be blocked. To withdraw consent, go to **Settings › Permissions** and choose **Withdraw** next to **YOLO runs commands automatically on Windows**. Ordinary commands then ask again. Use the usual stop button for a command that is already running.
+The first time you turn on auto-approve mode for a topic on Windows, Pi Bot explains that there is no command sandbox and asks for your consent. After that, topics with auto-approve mode on can run ordinary commands automatically. Dangerous commands or commands that touch network shares or protected locations still require confirmation or can be blocked. To withdraw consent, go to **Settings › Permissions** and choose **Withdraw** next to **Auto-approve runs commands directly on Windows**. Ordinary commands then ask again. Use the usual stop button for a command that is already running.
 
 When the sandbox blocks a command, the Bot explains why and can ask you to confirm running it once outside the sandbox. If you never want that offer, turn on **Strict sandbox** in Settings › Permissions › Advanced.
 
@@ -160,6 +162,6 @@ The report contains fixed codes and features, without raw commands, PATH, accoun
 
 ### When an approval card does not appear
 
-- **The action completed immediately.** Check its recorded decision, saved approvals for the Bot, and YOLO mode for the conversation. To return to interactive approval, revoke the relevant approval and check the conversation mode.
+- **The action completed immediately.** Check its recorded decision, saved approvals for the Bot, and auto-approve mode for the conversation. To return to interactive approval, revoke the relevant approval and check the conversation mode.
 - **The Bot is waiting.** Look for a card in the chat, or open Todos for approvals generated by a routine. Check that the request still belongs to the task before deciding.
 - **The action was denied immediately.** Review whether a permission or a system limitation applied. Group permissions can narrow a member's permissions, and remote approval depends on the request. Then request an action within the allowed scope.

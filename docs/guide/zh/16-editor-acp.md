@@ -4,6 +4,10 @@
 
 反过来，把电脑上的 Codex、Claude Agent 等编程助手作为 Bot 加进 Pi Bot，见 [2 · Bot 与角色](02-bots-and-roles.md#外部-agent)。
 
+## 在 pi 里打开 Pi Bot
+
+用 [pi](https://pi.dev) 命令行的话，运行一次 `pi install npm:pibot-desktop`，之后在 pi 里输入 `/pibot`：电脑上装了 Pi Bot 就把它的窗口调到前面，没装就告诉你去 pibot.space 下载。
+
 ## 连接
 
 1. 先打开桌面 Pi Bot（ACP 连接的是正在运行的应用，不会另开一个）。

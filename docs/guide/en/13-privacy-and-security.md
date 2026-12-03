@@ -36,7 +36,7 @@ Data leaves this computer only in the cases you choose:
 | The relay | End-to-end encrypted data (the relay can't read it), IP address, connection times, frame sizes, presence | After you turn on **Allow paired devices to connect**, when phones and runners connect |
 | A STUN service (Auto: the faster of Cloudflare and Bilibili; or one of them, or your own) | Only a query for your public IP address; no data | When paired devices try to connect directly across networks, and when you press Test speed; can be set to Same network only |
 | roles.pibot.space | Requests for the role library and the packs you install; no identifier | When you check or install from the role library |
-| pibot.space | Only reads the latest version information; the request carries just the app version and platform, no identifier or usage data | When checking for updates (shortly after start, then every few hours) |
+| pibot.space | Only reads the latest version information; the request carries just the app version and platform, no identifier or usage data; the first automatic check each day adds one fixed marker used to count installs in use per day | When checking for updates (shortly after start, then every few hours) |
 
 With a ChatGPT plan, conversations go straight to OpenAI with no other server involved.
 
@@ -59,7 +59,7 @@ Pi Bot collects no usage data and doesn't report crashes automatically. There ar
 
 - **Permission checks**: every tool a Bot calls goes through a permission check, with no way around it (see [5 · Approvals and permissions](05-approvals-and-permissions.md)).
 - **Work location**: by default Bots write only in working folders; writes elsewhere are confirmed each time, and read-only references can't be written.
-- **Command isolation**: on macOS and Linux, commands run in a sandbox and network access is limited by the Allowed websites list. Windows has no command sandbox. Verified read-only commands within your permissions can run without asking. Ordinary commands usually ask, unless you have consented to their automatic use in YOLO topics.
+- **Command isolation**: on macOS and Linux, commands run in a sandbox and network access is limited by the Allowed websites list. Windows has no command sandbox. Verified read-only commands within your permissions can run without asking. Ordinary commands usually ask, unless you have consented to their automatic use in auto-approve mode topics.
 - **The Bot's browser**: completely separate from your browser, with none of your sign-ins; by default it can't open this computer's or private network addresses.
 - **Computer use**: each task asks first; password managers, terminals and system security apps are always blocked; a global shortcut stops everything.
 - **Sending externally**: sending as you (for example an email) is confirmed every time.

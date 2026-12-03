@@ -10,7 +10,7 @@ On this page:
 
 ## Check for and install updates
 
-After it starts and every few hours while running, Pi Bot asks pibot.space for the latest version. Only version information is read; the request carries just the app version and platform, with no identifier or usage data. Downloading and installing always wait for you.
+After it starts and every few hours while running, Pi Bot asks pibot.space for the latest version. Only version information is read; the request carries just the app version and platform, with no identifier or usage data. The first automatic check of each day adds one fixed marker so the server can count how many installs are in use per day; no IP is kept (see the [outbound connections list](../../privacy/en/outbound-connections.md#update-checks)). Downloading and installing always wait for you.
 
 To check yourself: your avatar › **Check for updates**.
 
@@ -31,6 +31,8 @@ Per platform:
 | Linux | Only the AppImage updates in-app; download other formats from the website |
 
 If an update fails, retry, or click **Open download** to get the installer from the website and install over the current version; your data is kept.
+
+**Going back one version**: your data is migrated automatically when you upgrade. From 0.1.3 on, each version keeps a data format the previous version can still open, so if a new version gives you trouble you can download the previous one from [GitHub Releases](https://github.com/w01fb0ss/PiBot/releases) and install it over the top. You can go back one version only; 0.1.3 cannot go back to 0.1.2.
 
 ## Where your data is stored
 

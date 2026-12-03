@@ -62,6 +62,7 @@ The text below the switch explains what the relay sees: IP addresses, connection
 - **Choose the STUN service**: Settings › Devices › Advanced › **Public address lookup (STUN)** has four choices. **Auto** (the default for new installs) compares Cloudflare's (`stun:stun.cloudflare.com:3478`) and Bilibili's (`stun:stun.chat.bilibili.com:3478`) public STUN once on each network and then uses whichever answered faster, usually Bilibili from mainland China. **Cloudflare** (the earlier default, kept after upgrading) and **Bilibili** ask only that service. **Custom** takes `stun:host[:port]`, for example `stun:stun.example.com:3478`, without a user name, password, path or query; TURN is not supported. **Test speed** sends one lookup to each service and shows the response times; nothing is measured until you press it. Phones and runners use the service this computer chose.
   The Docker self-hosting image includes a coturn STUN endpoint; use its `stun:` address.
 - **Send no STUN requests at all**: set Direct connection to **Same network only**. Devices then connect directly only on the same local network and use the relay otherwise.
+- **See which path is in use**: on the devices page, each paired device shows whether it is connected directly or through the relay, why it uses the relay and how to get a direct connection, and the measured latency of both. When both ends have public IPv6, IPv6 direct connections work too.
 - Runners (chapter 10) follow the same direct-connection rules.
 
 ## Pair
@@ -126,7 +127,7 @@ Limits:
 - The phone's privacy ledger lists requests sent from the phone while offline: which provider, which model, how many messages, never the content.
 - Revoking or unpairing clears the keys on the phone.
 
-If the phone is authorized for a runner (**Runners it can direct** on the devices page), it can also direct that runner to run commands and read or write files while the computer is offline. Every operation is confirmed on the phone; YOLO and remembered approvals can't answer. The authorization lasts 24 hours and is renewed early while the computer is online.
+If the phone is authorized for a runner (**Runners it can direct** on the devices page), it can also direct that runner to run commands and read or write files while the computer is offline. Every operation is confirmed on the phone; auto-approve mode and remembered approvals can't answer. The authorization lasts 24 hours and is renewed early while the computer is online.
 
 ## Notifications, wake-up and staying connected
 
@@ -134,6 +135,7 @@ If the phone is authorized for a runner (**Runners it can direct** on the device
 
 - The phone gets a notification when a Bot needs your approval or a task finishes. The title is only the Bot's or group's name ("Pi Bot" for notifications that arrive as a push), and the text is a fixed short sentence, never chat or approval content; tapping one opens the app and reloads.
 - When the computer needs one of the phone's capabilities, it can wake the phone app with a high-priority push.
+- After the computer wakes from sleep or changes networks, phone and runner connections come back by themselves, with no new pairing; sessions also survive the relay switching rooms.
 - On Android you can turn on **Stay connected** to keep the connection with a foreground service (off by default; uses more battery).
 
 ## Unpair

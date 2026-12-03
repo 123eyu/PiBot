@@ -59,11 +59,19 @@ Execute / Plan only shares a row with the working folder: in a new topic you can
 - **Stop**: while a Bot runs, the send button becomes a stop button; in group chats each member also has "Stop this run by …". Text generated before stopping is kept.
 - **Suggested reply**: after a run, a grey suggested reply appears in the message box. Tab accepts it, Esc dismisses it; you still send it yourself.
 
+### Image generation
+
+When an image Bot generates pictures, the ratio and size you ask for are passed to the image service; if the service doesn't follow them, Pi Bot crops the picture to your ratio from the center. Every generation is paid and asks you first.
+
 ### Video generation and playback
 
-Ask a Bot to generate a clip using a [configured video model](09-models-and-keys.md#video-generation-models). You can give it a prompt and optionally specify duration, aspect ratio, size or an image to use as the first frame. The approval card shows the provider, output settings and estimated price when available.
+Ask a Bot to generate a clip using a [configured video model](09-models-and-keys.md#video-generation-models). You can give it a prompt and optionally specify duration, aspect ratio, size or an image to use as the first frame. Before submitting, Pi Bot fits the request to the durations, resolutions and ratios the model supports, and the approval card says what it changed, along with the provider, output settings and estimated price when available.
 
-The job card shows progress and lets you cancel. Pi Bot resumes a job with a provider ID after a restart. The default timeout is 15 minutes, and generated files share the 20 MiB attachment limit. The finished MP4 is attached to the conversation and saved in the topic folder when write permissions and the folder still permit it.
+The job card shows progress and lets you cancel. Pi Bot resumes a job with a provider ID after a restart. The default timeout is 15 minutes, and generated files share the 20 MiB attachment limit. The finished MP4 is attached to the conversation and saved in the topic folder when write permissions and the folder still permit it; you can have the Bot pick the file name, and in a group plan it is saved under the name the plan lists.
+
+A video that failed because of a timeout, the network or a provider error shows **Retry (charged again)** on its card: it resubmits with the same settings as a new paid job. Bots never retry on their own.
+
+When you ask for one film made of several clips (say, "an 8-second film in two shots"), the video member waits for every clip, joins them in order with ffmpeg and delivers the joined film. Without ffmpeg on the computer, it delivers the clips and says they weren't joined.
 
 On desktop, load the inline player from a video or audio attachment. The player starts muted and waits for you to press play. Supported extensions are MP4, WebM, MOV and M4V for video, and M4A, MP3, WAV and OGG for audio. On the phone, tap the file card and choose **Open with** to use a system player.
 
@@ -121,7 +129,7 @@ Pi Bot prefers your browser by default. If you use Chrome or Firefox, install th
 - [Chrome Web Store](https://chromewebstore.google.com/detail/pi-bot-browser/pnjdgninncjgoedhbaiollbhkhfmlngl)
 - [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/pibot-browser/)
 
-Once the extension connects, Bots can use your existing sign-ins in dedicated tabs. Site access and form submissions still follow Pi Bot's permissions and approvals. When the extension is disconnected, tasks continue in the Bot browser. The extension is not yet listed in Microsoft Edge Add-ons. To always use the isolated browser, choose **Use only Pi Bot's built-in Bot browser** in Settings › Browser.
+Once the extension connects, Bots can use your existing sign-ins in dedicated tabs. Site access and form submissions still follow Pi Bot's permissions and approvals. Pi Bot also recognizes ego lite; with ego lite and Chrome both open, Bots work in your default browser. The extension reconnects by itself after Pi Bot restarts. When the extension is disconnected, tasks continue in the Bot browser. The extension is not yet listed in Microsoft Edge Add-ons. To always use the isolated browser, choose **Use only Pi Bot's built-in Bot browser** in Settings › Browser.
 
 ### The Bot's browser
 
