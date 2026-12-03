@@ -39,7 +39,12 @@ export function assertImageSaveOwner(local: LocalService, context: ToolRunContex
   )
     throw new ExecError("outside_workplace");
   if (context.groupId) {
-    activeGroup(local.deps.db, context.groupId, context.botId, context.conversationId);
+    const group = activeGroup(
+      local.deps.db,
+      context.groupId,
+      context.botId,
+      context.conversationId,
+    );
     const conversation = new ConversationsRepo(local.deps.db).get(context.conversationId ?? "");
     if ((conversation?.kind === "thread" ? conversation.id : undefined) !== context.threadId)
       throw new ExecError("outside_workplace");
@@ -51,7 +56,9 @@ export function assertImageSaveOwner(local: LocalService, context: ToolRunContex
         // thread; the run row above already binds it to this Bot, group, task and cycle.
         // Acceptance 2026-12-03: requiring the assignee refused every such image request.
         (task.assigneeBotId !== context.botId && run?.kind !== "wake") ||
-        task.threadConversationId !== context.conversationId
+        (task.threadConversationId !== context.conversationId &&
+          // ...or, asked from the main topic, in the main topic itself.
+          !(run?.kind === "wake" && context.conversationId === group.conversationId))
       )
         throw new ExecError("outside_workplace");
     }

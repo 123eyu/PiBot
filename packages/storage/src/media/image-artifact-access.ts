@@ -93,7 +93,8 @@ export function resolveArtifactSource(
     const sourceTask = source.threadId ? tasks.forThread(source.threadId) : undefined;
     sourceTaskId ??= sourceTask?.id;
     if (
-      (source.taskId && sourceTask?.id !== source.taskId) ||
+      // Images made in the main topic carry the asking task but no thread to look it up by.
+      (source.threadId && source.taskId && sourceTask?.id !== source.taskId) ||
       (source.threadId &&
         (!sourceTask ||
           sourceTask.groupId !== group.id ||

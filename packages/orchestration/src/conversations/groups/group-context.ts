@@ -410,12 +410,23 @@ export function guardGroupRun(db: DatabaseSync, record: Run) {
   if (!record.groupId) return;
   const group = activeGroup(db, record.groupId, record.botId, record.conversationId);
   const task = record.taskId ? new GroupTasksRepo(db, (t) => t).get(record.taskId) : undefined;
+  // ask_bot from the assignee's run in the main topic queues the asked member there with the
+  // assignee's task. Acceptance 2026-12-03: refusing it cancelled every such request silently
+  // (the coordinator asking the image member for frames). The parent run must be the assignee's
+  // run of this same task.
+  const parent =
+    record.kind === "wake" && record.parentRunId
+      ? new RunsRepo(db).get(record.parentRunId)
+      : undefined;
+  const askedByAssignee =
+    !!task && parent?.taskId === task.id && parent.botId === task.assigneeBotId;
   if (
     record.taskId &&
     (!task ||
       task.groupId !== group.id ||
       (task.threadConversationId !== record.conversationId &&
-        (record.conversationId !== group.conversationId || task.assigneeBotId !== record.botId)) ||
+        (record.conversationId !== group.conversationId ||
+          (task.assigneeBotId !== record.botId && !askedByAssignee))) ||
       (record.automatic ? task.status !== "open" : task.assigneeBotId !== record.botId))
   )
     throw new RpcError(-32602, "Task identity unavailable");
