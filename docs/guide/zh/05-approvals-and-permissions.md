@@ -42,7 +42,7 @@ Bot 能调用的每个工具都要经过权限判定：允许的直接做，需�
 
 同一页还有：
 
-- **命令环境**：命令搜索路径（在默认 PATH 之外另加目录）、本机 Docker（高权限，默认关闭；可选 OrbStack 或 Docker Desktop）、SSH 主机（不改你的 `~/.ssh/config`）。
+- **命令环境**：命令搜索路径（每次启动自动读取电脑上的 PATH：macOS、Linux 读终端 Shell，Windows 读系统环境变量；只有程序装在别处时才需要另加目录）、本机 Docker（高权限，默认关闭；可选 OrbStack 或 Docker Desktop）、SSH 主机（不改你的 `~/.ssh/config`）。
 - **保存的账号密码**：Bot 的浏览器用它们自动登录网站；Bot 和模型看不到密码。
 - **高级**：严格沙箱、固定在沙箱外运行的命令清单。
 

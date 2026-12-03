@@ -460,7 +460,8 @@ export const permissionsZh = {
     "请只填主域名，例如 feishu.cn 或 api.github.com，不要带 https://、端口或路径（最多 200 项）。",
   "permissions.removeDomain": "移除网站 {domain}",
   "permissions.paths": "命令搜索路径",
-  "permissions.pathsNote": "可选：在默认 PATH 之外添加目录，每行一个绝对路径。",
+  "permissions.pathsNote":
+    "每次启动都会自动读取电脑上的 PATH（macOS、Linux 读终端 Shell，Windows 读系统环境变量），不用配置。只有程序装在别处时，才需要在这里添加目录，每行一个绝对路径。",
   "permissions.pathsInvalid": "请输入不含控制字符的绝对路径，最多 200 项。",
   "permissions.viewAudit": "查看操作记录 →",
   "permissions.back": "← 返回权限",
@@ -1121,7 +1122,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "permissions.removeDomain": "Remove website {domain}",
   "permissions.paths": "Command search paths",
   "permissions.pathsNote":
-    "Optional: add directories beyond the default PATH, one absolute path per line.",
+    "Pi Bot reads your computer's PATH at every start (your terminal shell on macOS and Linux, the system environment variables on Windows), so there is nothing to set up. Add folders here only for programs installed somewhere else, one absolute path per line.",
   "permissions.pathsInvalid":
     "Enter absolute paths without control characters; at most 200 entries.",
   "permissions.viewAudit": "View activity records →",

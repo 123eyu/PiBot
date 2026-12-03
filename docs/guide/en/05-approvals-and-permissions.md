@@ -42,7 +42,7 @@ Each item has three levels: **Never**, **Ask**, **Always** (some have only the f
 
 The same page also has:
 
-- **Command environment**: Command search paths (folders added to the default PATH), Local Docker (high privilege, off by default; OrbStack or Docker Desktop), SSH hosts (your `~/.ssh/config` is never changed).
+- **Command environment**: Command search paths (Pi Bot reads your computer's PATH at every start: the terminal shell on macOS and Linux, the system environment variables on Windows; add folders only for programs installed somewhere else), Local Docker (high privilege, off by default; OrbStack or Docker Desktop), SSH hosts (your `~/.ssh/config` is never changed).
 - **Saved accounts**: the Bot browser signs in to websites with these; neither Bots nor models see the passwords.
 - **Advanced**: Strict sandbox, and commands that always run outside the sandbox.
 

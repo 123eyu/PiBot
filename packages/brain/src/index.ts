@@ -313,9 +313,26 @@ export async function startBrain(opts: {
   };
   const dataDir = resolve(opts.dataDir);
   const executionEnv = { ...process.env };
-  const baseExecutionPath = executionEnv.PATH ?? "";
+  // A copied Windows environment is a plain object that usually spells the key "Path"; writing
+  // "PATH" beside it would hand children two PATH variables.
+  const pathKey =
+    opts.platform === "win32"
+      ? (Object.keys(executionEnv).find((key) => key.toUpperCase() === "PATH") ?? "Path")
+      : "PATH";
+  const delimiter = opts.platform === "win32" ? ";" : ":";
+  const baseExecutionPath = executionEnv[pathKey] ?? "";
   const updateTerminalPath = (path: readonly string[]) => {
-    executionEnv.PATH = [...path, baseExecutionPath].filter(Boolean).join(":");
+    // Windows' environment PATH repeats most of the inherited one; drop those (case-insensitive)
+    // so the combined value stays well under the system's variable size limit.
+    const known = new Set(path.map((entry) => entry.toLowerCase()));
+    const base =
+      opts.platform === "win32"
+        ? baseExecutionPath
+            .split(";")
+            .filter((entry) => entry && !known.has(entry.toLowerCase()))
+            .join(";")
+        : baseExecutionPath;
+    executionEnv[pathKey] = [...path, base].filter(Boolean).join(delimiter);
   };
   if (opts.terminalPath?.length) {
     updateTerminalPath(opts.terminalPath);
