@@ -100,6 +100,7 @@ const requestSchema = z.discriminatedUnion("category", [
   z.strictObject({
     category: z.literal("work_dispatch"),
     mainDirect: z.boolean().optional(),
+    offerAutoApprove: z.boolean().optional(),
   }),
   z.strictObject({
     category: z.literal("settings_change"),

@@ -1448,7 +1448,19 @@ function withMainDirect(
       mainDirect: mainDirectRun(local, context),
       acpCreate: request.operation === "change" && mainAcpCreationRun(local, context, tool, input),
     };
-  return { ...request, mainDirect: mainDirectRun(local, context) };
+  const unattended = !!(
+    context.routineRunId ||
+    context.routineSource ||
+    context.routineWorkplace ||
+    context.auditSource
+  );
+  return {
+    ...request,
+    mainDirect: mainDirectRun(local, context),
+    ...(!unattended && local.approvals.offersDispatchAutoApprove()
+      ? { offerAutoApprove: true }
+      : {}),
+  };
 }
 
 /**

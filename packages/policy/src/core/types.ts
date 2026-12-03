@@ -86,8 +86,12 @@ export type PolicyRequest =
       mainDirect?: boolean;
       acpCreate?: boolean;
     }
-  /** The default Pi sends a message or task to another Bot or a group (`mainDirect` as above). */
-  | { category: "work_dispatch"; mainDirect?: boolean }
+  /**
+   * The default Pi sends a message or task to another Bot or a group (`mainDirect` as above).
+   * `offerAutoApprove` (kernel-set) means Pi's "always" was remembered before the person could
+   * choose "auto-approve this task", so the card shows once more to offer it.
+   */
+  | { category: "work_dispatch"; mainDirect?: boolean; offerAutoApprove?: boolean }
   /**
    * The default Pi checks for and repairs stuck state ("check" reads metadata only). `mainDirect`
    * as above; `mustAsk` (kernel-set from the capability's own state check) marks a destructive

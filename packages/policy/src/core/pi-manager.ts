@@ -6,6 +6,8 @@ import type { EvaluationInput, PolicyResult } from "./types.ts";
 
 /** A destructive repair: its card shows whatever Pi's level or the conversation's YOLO say. */
 export const PI_REPAIR_CONFIRM = "pi_repair_confirm";
+/** Pi's remembered "always" predates the auto-approve choice: one more card offers it. */
+export const DISPATCH_AUTO_APPROVE_OFFER = "dispatch_auto_approve_offer";
 export const ACP_CREATE_CONFIRM = "acp_create_confirm";
 
 /**
@@ -96,6 +98,17 @@ export function piManagerPolicy(input: EvaluationInput, trace: PolicyTrace): Pol
     result.reason = PI_REPAIR_CONFIRM;
     result.canRemember = false;
     return trace.result(result, "boundary");
+  }
+  if (
+    level === "always" &&
+    request.category === "work_dispatch" &&
+    request.offerAutoApprove === true &&
+    mainDirect
+  ) {
+    // Owner 2026-12-03: a dispatch level remembered before 0.1.3 never showed "auto-approve this
+    // task"; this card offers it once, and allowing it records the choice either way.
+    result.reason = DISPATCH_AUTO_APPROVE_OFFER;
+    return trace.result(result, "level");
   }
   if (level === "always") {
     result.decision = "allow";

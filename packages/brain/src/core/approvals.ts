@@ -4,6 +4,7 @@ import {
   ACP_CREATE_CONFIRM,
   applyYolo,
   createGrantScope,
+  DISPATCH_AUTO_APPROVE_OFFER,
   explainPolicyResult,
   OUTSIDE_SANDBOX_REASON,
   type PolicyResult,
@@ -925,6 +926,15 @@ export class ApprovalService {
               },
             });
           }
+          // The card offered "auto-approve this task" to an "always" remembered before the choice
+          // existed: record the answer so later dispatches go without a card again.
+          if (
+            !levelRemember &&
+            status === "allowed" &&
+            approval.category === "work_dispatch" &&
+            current?.reason === DISPATCH_AUTO_APPROVE_OFFER
+          )
+            this.settings.set({ piDispatchAutoApprove: this.taskAutoApproved.has(approval.id) });
           if ((remember && !sandboxConsent && !levelRemember) || rememberSecrets.length) {
             if (approval.category === "memory")
               throw new RpcError(-32602, "Memory approval cannot be remembered");
@@ -1121,6 +1131,10 @@ export class ApprovalService {
   /** Whether the person allowed this dispatch card with "auto-approve this task" (once). */
   takeTaskAutoApprove(approvalId: string) {
     return this.taskAutoApproved.delete(approvalId);
+  }
+  /** Pi's dispatch level was remembered before the "auto-approve this task" choice existed. */
+  offersDispatchAutoApprove() {
+    return this.settings.get().piDispatchAutoApprove === undefined;
   }
   /**
    * A dispatch with no card: whether the person chose "auto-approve this task" when they told Pi

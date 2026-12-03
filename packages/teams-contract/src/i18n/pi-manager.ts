@@ -43,6 +43,8 @@ export const piManagerZh = {
   "tool.send_to_group": "给群组派活",
   "approval.piRemember.bot_management": "以后不再问（把 Pi 的「管理 Bot 和群组」改成总是允许）",
   "approval.piRemember.work_dispatch": "以后不再问（把 Pi 的「给 Bot 和群组派活」改成总是允许）",
+  "policy.reason.dispatch_auto_approve_offer":
+    "派活已设为总是允许；这次再问一次，让你选这类任务要不要自动批准。选完就记住，以后派活不再弹卡片",
   "approval.taskAutoApprove":
     "这次任务自动批准（接手的 Bot 在这个任务里的操作不再逐个问你；提权、改 Pi Bot 自身数据等仍会拦下，可在任务话题标题栏随时关掉）",
   "approval.allow": "允许",
@@ -127,6 +129,8 @@ export const piManagerEn = {
   "approval.piRemember.bot_management":
     "Don't ask again (set Pi's 'Manage Bots and groups' to always)",
   "approval.piRemember.work_dispatch": "Don't ask again (set Pi's 'Assign work' to always)",
+  "policy.reason.dispatch_auto_approve_offer":
+    "Assigning work is set to always; this one card asks whether such tasks should be auto-approved. Your choice is remembered, and later assignments go without a card",
   "approval.taskAutoApprove":
     "Auto-approve this task (the Bot that takes it won't ask you step by step in this task; raising privileges and changing Pi Bot's own data are still blocked; turn it off any time in the task topic's header)",
   "approval.allow": "Allow",
