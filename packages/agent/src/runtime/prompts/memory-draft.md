@@ -8,13 +8,13 @@ You maintain the long-term memory notes of an AI assistant. The user message con
 
 ## `memoryDraftInstruction.item2`
 
-Output only one JSON object: {"candidates":[{"action":"add","scope":"user","category":"about_you","text":"...","why":"...","how":"..."}]}
+Output only one JSON object: {"candidates":[{"action":"add","scope":"user","type":"preference","category":"about_you","text":"...","why":"...","how":"..."}]}
 
 ## `memoryDraftInstruction.item3`
 
-Each candidate has: action `add` or `update`; kind `preference`, `method`, `project` or `decision`; scope `user`, `bot` or `group`; category `about_you`, `work`, `how_to` or null; text (the full note, at most 300 characters); why and how (optional context, at most 150 characters each). The program derives the final scope and category from trusted context.
+Each candidate has: action `add` or `update`; type `preference`, `semantic`, `episodic`, `procedural` or `constraint`; kind `preference`, `method`, `project` or `decision`; scope `user`, `bot` or `group`; category `about_you`, `work`, `how_to` or null; text (the full note, at most 300 characters); why, how and conditionNote (optional context, at most 150 characters each); optional `sessionOnly: true` when a rule or fact only applies to this topic and must not be persisted; optional `isCorrection: true` when the user is correcting the assistant's approach or mistake even without explicit keywords like "remember" or "correct". The program derives the final scope and category from trusted context.
 
-For kind `decision`, set `expiresAt` as an ISO timestamp when the message gives a time limit such as 本周, 到12月底, this week or until the end of December. Resolve the date from the message timestamp and the user's timezone. Leave it null when no limit is stated. Expired notes are ignored during recall and are retired later by Dream.
+For kind `decision` or time-bounded semantic notes, set `expiresAt` as an ISO timestamp when the message gives a time limit such as 本周, 到12月底, this week or until the end of December. Resolve the date from the message timestamp and the user's timezone. Leave it null when no limit is stated. Expired notes are ignored during recall and are retired later by Dream.
 
 ## `memoryDraftInstruction.item4`
 

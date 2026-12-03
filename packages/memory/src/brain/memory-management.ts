@@ -125,6 +125,18 @@ export function registerMemoryManagement(
           s.conversationTitle === null ? null : redactor.redact(s.conversationTitle),
       })),
       history: details.history.map((r) => ({ ...r, text: redactor.redact(r.text) })),
+      lineage: {
+        supersedes: details.lineage.supersedes.map((entry) => ({
+          ...entry,
+          text: redactor.redact(entry.text),
+        })),
+        supersededBy: details.lineage.supersededBy
+          ? {
+              ...details.lineage.supersededBy,
+              text: redactor.redact(details.lineage.supersededBy.text),
+            }
+          : null,
+      },
     };
   });
   register("memory.manage", async ({ scope, ownerId, change }, context) => {

@@ -22,6 +22,30 @@ const scopeFields = {
 };
 export const MemoryCategorySchema = z.enum(["about_you", "work", "how_to"]);
 export const MemoryKindSchema = z.enum(["preference", "method", "project", "decision"]);
+export const MemoryTypeSchema = z.enum([
+  "preference",
+  "semantic",
+  "episodic",
+  "procedural",
+  "constraint",
+]);
+export type MemoryType = z.infer<typeof MemoryTypeSchema>;
+export const MemorySourceSchema = z.enum(["explicit", "inferred", "execution", "dream"]);
+export type MemorySource = z.infer<typeof MemorySourceSchema>;
+export const MemoryEvidenceRefSchema = z.strictObject({
+  kind: z.enum(["message", "run", "audit"]),
+  id: IdSchema,
+});
+export type MemoryEvidenceRef = z.infer<typeof MemoryEvidenceRefSchema>;
+export const MemoryPermissionSuggestionSchema = z.enum([
+  "run_command",
+  "write_file",
+  "web",
+  "computer",
+  "send_out",
+  "general",
+]);
+export type MemoryPermissionSuggestion = z.infer<typeof MemoryPermissionSuggestionSchema>;
 // Optional context around a note. Bound by characters, not bytes, so 300 Chinese
 // characters fit as well as 300 Latin ones; NULL/absent means the note has none.
 export const MemoryNoteSchema = z
@@ -35,6 +59,9 @@ export const MemoryRecallMetricsSchema = z.strictObject({
   usedCount: z.number().int().nonnegative(),
   measuredSince: time,
   lastUsedAt: time.nullable(),
+  appliedCount: z.number().int().nonnegative().optional(),
+  positiveCount: z.number().int().nonnegative().optional(),
+  negativeCount: z.number().int().nonnegative().optional(),
 });
 export interface MemoryRecallSnapshot {
   memoryId: string;
@@ -42,6 +69,9 @@ export interface MemoryRecallSnapshot {
   usedCount: number | null;
   lastUsedAt: string | null;
   measuredSince: string | null;
+  appliedCount?: number | null;
+  positiveCount?: number | null;
+  negativeCount?: number | null;
 }
 export const MemorySchema = z.strictObject({
   ...scopeFields,
@@ -55,6 +85,13 @@ export const MemorySchema = z.strictObject({
     .refine((v) => !v.includes("\0") && Array.from(v).length <= 8000, "Invalid memory text"),
   category: MemoryCategorySchema.nullable(),
   kind: MemoryKindSchema.nullable().optional(),
+  memoryType: MemoryTypeSchema.nullable().optional(),
+  source: MemorySourceSchema.nullable().optional(),
+  evidence: z.array(MemoryEvidenceRefSchema).max(5).optional(),
+  confidence: z.number().min(0).max(1).nullable().optional(),
+  supersedesId: IdSchema.nullable().optional(),
+  supersededById: IdSchema.nullable().optional(),
+  conditionNote: MemoryNoteSchema.nullable().optional(),
   why: MemoryNoteSchema.nullable().optional(),
   how: MemoryNoteSchema.nullable().optional(),
   sourceMessageId: IdSchema.nullable(),
@@ -135,6 +172,12 @@ export const MemoryProposalSchema = z.strictObject({
     .regex(/^[a-f0-9]{64}$/)
     .nullable()
     .optional(),
+  memoryType: MemoryTypeSchema.nullable().optional(),
+  source: MemorySourceSchema.nullable().optional(),
+  evidence: z.array(MemoryEvidenceRefSchema).max(5).optional(),
+  confidence: z.number().min(0).max(1).nullable().optional(),
+  supersedesId: IdSchema.nullable().optional(),
+  permissionSuggestion: MemoryPermissionSuggestionSchema.nullable().optional(),
   card: MemoryProposalCardSchema.optional(),
 });
 export type Memory = z.infer<typeof MemorySchema>;
@@ -381,6 +424,16 @@ export const MemoryMethods = {
         )
         .max(100),
       history: z.array(MemoryRevisionSchema).max(20),
+      lineage: z
+        .strictObject({
+          supersedes: z
+            .array(z.strictObject({ id: IdSchema, text: z.string().max(8000), updatedAt: time }))
+            .max(10),
+          supersededBy: z
+            .strictObject({ id: IdSchema, text: z.string().max(8000), updatedAt: time })
+            .nullable(),
+        })
+        .optional(),
     }),
   },
   // Which project (if any) a working folder has; reading never creates one.

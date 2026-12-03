@@ -2,6 +2,7 @@ import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type {
   BrainRedactor,
+  MemoryExecutionEvent,
   MemoryPromptRequest,
   MemoryRecallObservation,
   MemoryRecallRequest,
@@ -19,8 +20,10 @@ import {
   type KernelEvents,
   type KernelMethods,
   type Memory,
+  type MemoryEvidenceRef,
   type MemoryOwner,
   type MemoryProposal,
+  type MemorySource,
   type Page,
   type Peer,
   RpcError,
@@ -32,10 +35,13 @@ import {
   isScopeMove,
   MEMORY_SEARCH_LIMIT,
   MemoriesRepo,
+  type MemoryFeedbackDelta,
   MemoryProjectsRepo,
   MemoryUndoRepo,
   memoryRecallSnapshot,
   memoryStatus,
+  recordMemoryFeedback,
+  recordRunRecallFeedback,
   SidebarRepo,
   SimilarMemoryError,
   sameMemoryRevision,
@@ -43,12 +49,18 @@ import {
 } from "@pibot/storage";
 import { createGroupMemoryOperations } from "./group-memory-operations.ts";
 import {
+  computeConfidence,
+  deriveMemoryType,
+  detectPermissionRuleSuggestion,
+} from "./memory-classification.ts";
+import {
   curatedMemoryText,
   curatedUserMemoryText,
   type MemoryChangeReason,
   memoryChanged,
   memoryPrompt,
 } from "./memory-context.ts";
+import { captureExecutionEvent } from "./memory-execution-events.ts";
 import {
   candidateInput,
   type ExtractionCandidate,
@@ -185,7 +197,11 @@ export class MemoryService {
           const text = this.redactor.redact(rawNote).trim();
           if (!text || isSensitiveMemoryText(text)) continue;
           if (repo.hasNormalized(botId, text) || repo.similar(botId, text)) continue;
-          const saved = repo.add(botId, text, null, "work");
+          const saved = repo.add(botId, text, null, "work", {
+            memoryType: deriveMemoryType({ text, category: "work" }),
+            source: "explicit",
+            confidence: 1,
+          });
           this.audit(owner, botId, "memory.project_synced", saved.id);
           imported++;
         }
@@ -262,6 +278,43 @@ export class MemoryService {
   }
   finishRecall(runId: string) {
     this.recall.finish(runId);
+  }
+  recordRunFeedback(
+    runId: string,
+    outcome: { succeeded: boolean; retried?: boolean; corrected?: boolean },
+  ) {
+    try {
+      return recordRunRecallFeedback(this.db, runId, outcome, new Date().toISOString());
+    } catch {
+      // Optional feedback counters must never break a completed run.
+      return 0;
+    }
+  }
+  recordNoteFeedback(memoryIds: readonly string[], delta: MemoryFeedbackDelta) {
+    try {
+      return recordMemoryFeedback(this.db, memoryIds, delta, new Date().toISOString());
+    } catch {
+      // Optional feedback counters must never break a user action.
+      return 0;
+    }
+  }
+  recordTopicCorrectionFeedback(conversationId: string) {
+    try {
+      // Mark notes recalled in the immediately preceding completed run of this topic as corrected.
+      const prev = this.db
+        .prepare(
+          "SELECT id FROM runs WHERE conversation_id=? AND status='done' ORDER BY finished_at DESC, rowid DESC LIMIT 1 OFFSET 1",
+        )
+        .get(conversationId);
+      if (typeof prev?.id === "string") {
+        this.recordRunFeedback(prev.id, { succeeded: true, corrected: true });
+      }
+    } catch {
+      // Feedback counters are best-effort metrics.
+    }
+  }
+  captureExecutionEvent(event: MemoryExecutionEvent) {
+    captureExecutionEvent(this, this.db, this.redactor, event);
   }
   recallSnapshot(botId: string, request: MemoryRecallRequest) {
     return memoryRecallSnapshot(
@@ -526,6 +579,8 @@ export class MemoryService {
     alwaysPropose = false,
     projectMeta?: { path: string; diff: string; hash: string },
     origin?: MemoryWriteOrigin,
+    evidence?: readonly MemoryEvidenceRef[],
+    supersedesId?: string | null,
   ) {
     const bot = this.active(botId);
     const scope = this.toolScope(botId, input, groupId, projectId);
@@ -559,6 +614,8 @@ export class MemoryService {
       !!projectMeta ||
       (policyDecision.decision === "ask" && !automatic) ||
       (((!!groupId && scope !== "project") || bot.memoryMode === "ask") && !automatic);
+    const source: MemorySource = origin ?? "explicit";
+    const confirmed = source === "explicit" || source === "dream";
     const result = this.write(() =>
       transaction(this.db, () => {
         beforeApply?.();
@@ -571,23 +628,50 @@ export class MemoryService {
             : input.tool === "memory_update"
               ? "update"
               : "remove";
-        const proposal = repo.propose(
-          botId,
+        const effectiveText =
           input.tool === "memory_remove"
             ? (before?.text ?? "")
-            : (input.args.text ?? before?.text ?? ""),
-          messageId,
-          { action, memoryId: before?.id ?? null },
+            : (input.args.text ?? before?.text ?? "");
+        const effectiveCategory =
           input.tool === "memory_remove"
             ? (before?.category ?? null)
-            : (input.args.category ?? before?.category ?? null),
+            : (input.args.category ?? before?.category ?? null);
+        const explicitMemoryType =
+          input.tool !== "memory_remove" && "memoryType" in input.args
+            ? input.args.memoryType
+            : undefined;
+        const memoryType = deriveMemoryType({
+          memoryType: explicitMemoryType ?? before?.memoryType ?? null,
+          category: effectiveCategory,
+          text: effectiveText,
+        });
+        const permissionSuggestion =
           input.tool === "memory_remove"
-            ? {}
+            ? null
+            : detectPermissionRuleSuggestion(effectiveText, memoryType);
+        const evidenceCount = (evidence?.length ?? 0) + (messageId ? 1 : 0);
+        const confidence = computeConfidence(source, Math.max(1, evidenceCount), confirmed);
+        const proposal = repo.propose(
+          botId,
+          effectiveText,
+          messageId,
+          { action, memoryId: before?.id ?? null },
+          effectiveCategory,
+          input.tool === "memory_remove"
+            ? { source, evidence, memoryType, confidence }
             : {
                 // null is an explicit "clear": the proposal column's NULL already means
                 // "not mentioned", so the clear travels as an empty string.
                 why: noteValue(input.args.why, before?.why),
                 how: noteValue(input.args.how, before?.how),
+                memoryType,
+                source,
+                evidence,
+                confidence,
+                supersedesId: supersedesId ?? null,
+                conditionNote:
+                  "conditionNote" in input.args ? (input.args.conditionNote ?? null) : null,
+                permissionSuggestion,
                 ...(projectMeta
                   ? {
                       projectPath: projectMeta.path,
@@ -609,7 +693,7 @@ export class MemoryService {
           new SidebarRepo(this.db).activity(`dm:${botId}`, true);
           return { proposal, memory: null };
         }
-        const applied = repo.resolve(proposal.id, true);
+        const applied = repo.resolve(proposal.id, true, undefined, confirmed);
         this.undo.set(
           botId,
           proposal.id,
@@ -954,6 +1038,7 @@ export class MemoryService {
     } else repo.remove(proposal.botId, targetId);
     this.repo.markUndone(proposal.id, snapshot.before?.id ?? null);
     this.undo.remove(proposal.botId, proposal.id);
+    if (targetId) this.recordNoteFeedback([targetId], { negative: 1 });
     return repo.resolve(proposal.id, false);
   }
   private groupChanged(groupId: string) {
@@ -1105,7 +1190,16 @@ export class MemoryService {
         );
         const result = repo.resolve(proposal.id, true, "archive");
         if (!result.memory) throw new Error("dream_archive_missing");
-        this.undo.set(botId, proposal.id, note, result.memory);
+        let after = result.memory;
+        if (reason === "merged" && survivor) {
+          this.db
+            .prepare(
+              "UPDATE scoped_memories SET superseded_by_id=? WHERE scope='bot' AND owner_id=? AND id=?",
+            )
+            .run(survivor.id, botId, note.id);
+          after = repo.get(botId, note.id) ?? result.memory;
+        }
+        this.undo.set(botId, proposal.id, note, after);
         new AuditRepo(this.db, this.redactor).append({
           botId,
           kind: "memory.changed",
@@ -1267,7 +1361,25 @@ export class MemoryService {
       try {
         // Nine positional flags would be unreadable at the call site, so the intent is spelled
         // out here: no run, not automatic, and always a proposal.
-        this.execute(botId, null, input, false, undefined, undefined, undefined, undefined, true);
+        const supersedesId =
+          proposal.action === "merge" && input.tool === "memory_update"
+            ? (proposal.ids[1] ?? null)
+            : null;
+        this.execute(
+          botId,
+          null,
+          input,
+          false,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          true,
+          undefined,
+          "dream",
+          undefined,
+          supersedesId,
+        );
         created++;
       } catch {
         // One note can disappear or change between the model call and this write; the remaining

@@ -50,6 +50,13 @@ export interface PersonalMemoryPort {
   /** Bounded ephemeral observations; implementations must never persist reply/tool text. */
   observeRecall?(runId: string, observation: MemoryRecallObservation): void;
   finishRecall?(runId: string): void;
+  /** Cheap per-run outcome counters (applied, positive, negative); never stores content. */
+  recordRunFeedback?(
+    runId: string,
+    outcome: { succeeded: boolean; retried?: boolean; corrected?: boolean },
+  ): void;
+  /** Programmatic execution-event candidate capture (no extra model calls). */
+  captureExecutionEvent?(event: MemoryExecutionEvent): void;
   /** Null counters mean unavailable; consumers must not treat them as zero. */
   recallSnapshot?(botId: string, request: MemoryRecallRequest): MemoryRecallSnapshot[];
   list(botId: string): Memory[];
@@ -61,6 +68,52 @@ export type MemoryRecallObservation =
   | { kind: "reply"; text: string }
   | { kind: "replyEnd" }
   | { kind: "tool"; value: unknown };
+
+export type MemoryExecutionEvent =
+  | {
+      kind: "retry_succeeded";
+      botId: string;
+      runId?: string;
+      auditId?: string;
+      groupId?: string;
+      failedSummary: string;
+      succeededSummary: string;
+    }
+  | {
+      kind: "approval_rejected";
+      botId: string;
+      runId?: string;
+      auditId?: string;
+      groupId?: string;
+      target: string;
+    }
+  | {
+      kind: "delivered_file_edited";
+      botId: string;
+      runId?: string;
+      auditId?: string;
+      groupId?: string;
+      fileName?: string;
+      diffSummary: string;
+    }
+  | {
+      kind: "group_plan_repaired";
+      botId: string;
+      runId?: string;
+      auditId?: string;
+      groupId?: string;
+      repairSummary: string;
+    }
+  | {
+      kind: "project_rule_discovered";
+      botId: string;
+      runId?: string;
+      auditId?: string;
+      groupId?: string;
+      projectPath: string;
+      failedCommand?: string;
+      rule?: string;
+    };
 
 export interface MemoryRecallRequest {
   ids: readonly string[];

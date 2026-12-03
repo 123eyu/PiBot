@@ -49,8 +49,15 @@ export function applyExtractionCandidates(
   if (parsed.dropped) counts.reasons.candidate_invalid = parsed.dropped;
   const mainBot = memory.active(row.botId).isMain;
   const project = memory.projectForConversation(row.conversationId);
-  const origin = row.reason === "correction" ? ("explicit" as const) : ("inferred" as const);
+  const defaultOrigin = row.reason === "correction" ? ("explicit" as const) : ("inferred" as const);
   for (const raw of parsed.candidates) {
+    // Session-only notes stay inside the current topic and are never persisted.
+    if (raw.sessionOnly) {
+      counts.reasons.candidate_session_only = (counts.reasons.candidate_session_only ?? 0) + 1;
+      continue;
+    }
+    const origin =
+      defaultOrigin === "explicit" || raw.isCorrection ? ("explicit" as const) : defaultOrigin;
     let candidate = row.groupId
       ? raw
       : raw.kind === "project" && project
