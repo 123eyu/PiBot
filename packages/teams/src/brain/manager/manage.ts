@@ -112,7 +112,9 @@ export async function teamList(ctx: CapabilityContext, context: ToolRunContext, 
   const args = piManagerTools.team_list.schema.parse(input);
   const busy = new PiDispatchesRepo(ctx.db).busy();
   // Owner 2026-12-03: "archive the Bots unused for 3 days" needs when each Bot last worked.
-  const lastRun = new RunsRepo(ctx.db).lastRunByBot();
+  const runs = new RunsRepo(ctx.db);
+  const lastRun = runs.lastRunByBot();
+  const lastGroupRun = runs.lastRunByGroup();
   const language = context.language;
   const bots = allBots(ctx.db, args.includeArchived === true).map((bot) => ({
     id: bot.id,
@@ -136,6 +138,7 @@ export async function teamList(ctx: CapabilityContext, context: ToolRunContext, 
         : busy.groups.has(group.id)
           ? "busy"
           : "idle",
+    lastUsedAt: lastGroupRun.get(group.id) ?? null,
   }));
   const imageModels = args.includeImageModels
     ? ((await ctx.agent.listImageModels?.({ availableOnly: true, signal: context.signal })) ?? [])

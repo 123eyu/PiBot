@@ -45,6 +45,15 @@ export class RunsRepo {
       .all() as { botId: string; at: string | null }[];
     return new Map(rows.flatMap((row) => (row.at ? [[row.botId, row.at] as const] : [])));
   }
+  /** When each group last had a member run, from the runs_group_queue index. */
+  lastRunByGroup(): Map<string, string> {
+    const rows = this.db
+      .prepare(
+        "SELECT group_id AS groupId, MAX(created_at) AS at FROM runs WHERE group_id IS NOT NULL GROUP BY group_id",
+      )
+      .all() as { groupId: string; at: string | null }[];
+    return new Map(rows.flatMap((row) => (row.at ? [[row.groupId, row.at] as const] : [])));
+  }
   /**
    * Parked chat approvals outlive their SDK run; multiple cards still represent one task.
    * The IN list repeats the runs_unfinished partial-index predicate verbatim so SQLite uses it
