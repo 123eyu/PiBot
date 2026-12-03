@@ -212,7 +212,7 @@ export const chatEn: Record<keyof typeof chatZh, string> = {
   view: "View",
   allowOnce: "Allow once",
   allowed: "Allowed",
-  changesCard: "Changed {count} files",
+  changesCard: "Files changed: {count}",
   changesMore: "{count} more files — view in Changes",
   copy: "Copy",
   copied: "Copied",

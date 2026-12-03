@@ -8,7 +8,7 @@ import { Icon, type IconName } from "../../../ui/icons.tsx";
 import { OptionRow, Radio, SheetLabel, SheetText, SheetTitle } from "../../../ui/sheet.tsx";
 import { useTimeText } from "../../../ui/time.ts";
 import { useToast } from "../../../ui/toast.tsx";
-import type { PickSource } from "../../compose/pick-native.ts";
+import { cameraAvailable, type PickSource } from "../../compose/pick-native.ts";
 import type { ChatPage } from "../use-chat-page.ts";
 import { CloseButton, OfflineNote } from "./control-sheets.tsx";
 
@@ -180,11 +180,13 @@ function AttachRows({ page, onClose }: { page: ChatPage; onClose: () => void }) 
     onClose();
     setTimeout(() => void composer.attachments.add(source), AFTER_SHEET_MS);
   };
-  const rows: [PickSource, IconName, MobileKey, MobileKey][] = [
-    ["library", "image", "attachPhotos", "attachPhotosHint"],
-    ["camera", "camera", "attachCamera", "attachCameraHint"],
-    ["files", "file", "attachFiles", "attachFilesHint"],
-  ];
+  const rows = (
+    [
+      ["library", "image", "attachPhotos", "attachPhotosHint"],
+      ["camera", "camera", "attachCamera", "attachCameraHint"],
+      ["files", "file", "attachFiles", "attachFilesHint"],
+    ] satisfies [PickSource, IconName, MobileKey, MobileKey][]
+  ).filter(([source]) => source !== "camera" || cameraAvailable);
   return (
     <ListCard flush>
       {rows.map(([source, icon, title, hint], index) => (

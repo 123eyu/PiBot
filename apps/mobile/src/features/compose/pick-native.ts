@@ -1,12 +1,20 @@
+import * as Device from "expo-device";
 import { getDocumentAsync } from "expo-document-picker";
 import {
   launchCameraAsync,
   launchImageLibraryAsync,
   requestCameraPermissionsAsync,
 } from "expo-image-picker";
+import { Platform } from "react-native";
 import type { SourceFile } from "../share/prepare-native.ts";
 
 export type PickSource = "library" | "camera" | "files";
+
+/**
+ * The iOS Simulator has no camera, and the system camera picker aborts the whole app there
+ * instead of failing, so the camera is offered only where one exists.
+ */
+export const cameraAvailable = Platform.OS !== "ios" || Device.isDevice;
 
 const fallbackName = (prefix: string, mimeType?: string) =>
   `${prefix}-${new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14)}.${
@@ -39,6 +47,7 @@ export async function pickNative(
     }));
   }
   if (source === "camera") {
+    if (!cameraAvailable) throw new Error("camera_unavailable");
     const permission = await requestCameraPermissionsAsync();
     if (!permission.granted) throw new Error("native_cancelled");
   }

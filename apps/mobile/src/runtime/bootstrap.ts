@@ -31,7 +31,11 @@ function createOwner() {
             random: getRandomBytes,
             discoverLan,
           }),
-          undefined,
+          // iOS suspends a backgrounded app within seconds, so the 30 s grace timer never runs and
+          // the frozen sockets keep the phone "present" in the relay room: the computer's handshakes
+          // time out, its retry backs off to 60 s, and the reopened app waits up to a minute for it.
+          // Leaving at once lets the computer wait in the room instead.
+          Platform.OS === "ios" ? 0 : undefined,
           {
             appVersion: Constants.expoConfig?.version ?? "unknown",
             platform: Platform.OS === "ios" ? "ios" : "android",
