@@ -16,7 +16,20 @@ On this page:
 
 ## Install
 
-Download the Android app package (APK) from the [official download page](https://pibot.space/en/download/). After installation, open Pi Bot and pair it from the first-launch screen. An iOS version isn’t available for download yet.
+Download the Android app package (APK) from the [official download page](https://pibot.space/en/download/). After installation, open Pi Bot and pair it from the first-launch screen.
+
+### iOS: no download yet, but you can build it
+
+The iOS app is open source and shares its code with the Android app (`apps/mobile`). There's no download yet because our Apple Developer account is still under review: without it the app can't go on TestFlight or the App Store, and an app signed with a free Apple ID installs only on the signer's own iPhone, so it can't be shared. A download will follow once the review is through.
+
+Until then, if you have a Mac with Xcode you can build it and install it on your iPhone:
+
+1. Install Xcode from the App Store and open it once, install CocoaPods (`brew install cocoapods`), and run `pnpm install` at the repository root.
+2. Generate the iOS project: `cd apps/mobile && npx expo prebuild --platform ios --clean`.
+3. Open the `.xcworkspace` in `apps/mobile/ios/` in Xcode. Under Signing & Capabilities, pick your own Apple ID (Personal Team). If Xcode says the bundle identifier is taken, change it to your own in the local project.
+4. Connect the iPhone, turn on Settings › Privacy & Security › Developer Mode, then choose the iPhone in Xcode and run. If the app won't open the first time, trust your developer app under Settings › General › VPN & Device Management.
+
+Limits of a free Apple ID: the signature expires after 7 days (run it from Xcode again; your data stays), there are no background push notifications (alerts while the app is open or just backgrounded still work), and Share to Pi Bot isn't available. So far the iOS app has been tested on the simulator for pairing, chat, approvals and reconnecting; QR pairing on a real iPhone is still being tested.
 
 ## Update the Android app
 

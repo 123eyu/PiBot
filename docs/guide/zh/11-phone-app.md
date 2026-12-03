@@ -16,7 +16,20 @@
 
 ## 安装
 
-手机 App 目前提供安卓版安装包（APK），可从[官网下载](https://pibot.space/cn/download/)。安装后，打开 Pi Bot，从首次启动界面开始配对。iOS 版暂未提供下载。
+手机 App 目前提供安卓版安装包（APK），可从[官网下载](https://pibot.space/cn/download/)。安装后，打开 Pi Bot，从首次启动界面开始配对。
+
+### iOS：暂无安装包，可以自己编译
+
+iOS 版的代码已经开源，和安卓版是同一套（`apps/mobile`）。暂时没有安装包，是因为 Apple 开发者账号还在审核：没有它就上不了 TestFlight 和 App Store；用免费 Apple ID 签出来的包只能装在签名人自己的 iPhone 上，没法发给别人。审核通过后会提供下载。
+
+在这之前，有 Mac 和 Xcode 就能自己编译装到 iPhone 上：
+
+1. 在 App Store 安装 Xcode 并打开一次；安装 CocoaPods（`brew install cocoapods`）；在仓库根目录运行 `pnpm install`。
+2. 生成 iOS 工程：`cd apps/mobile && npx expo prebuild --platform ios --clean`。
+3. 用 Xcode 打开 `apps/mobile/ios/` 里的 `.xcworkspace`，在 Signing & Capabilities 里选你自己的 Apple ID（Personal Team）；提示 Bundle Identifier 被占用时，在本机工程里改成你自己的。
+4. iPhone 连线并打开「设置 › 隐私与安全性 › 开发者模式」，在 Xcode 里选这台 iPhone 运行。第一次打不开时，到「设置 › 通用 › VPN 与设备管理」信任你的开发者 App。
+
+免费 Apple ID 的限制：签名 7 天后过期，过期后用 Xcode 再运行一次即可，数据保留；没有后台推送，App 在前台或刚切到后台时的提醒照常；「分享到 Pi Bot」不可用。目前 iOS 版在模拟器上测过配对、对话、审批和断线重连，真机上的扫码配对还在测。
 
 ## 更新 Android App
 
