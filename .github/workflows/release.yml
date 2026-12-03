@@ -173,9 +173,40 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Package macOS arm64 release
+      # A certificate-backed signature keeps the same identity across releases, so macOS keeps the
+      # keychain's "Always Allow" and Squirrel.Mac can update the installed app in place; an ad-hoc
+      # signature changes with every build. Stable releases refuse to fall back to ad-hoc.
+      - name: Import macOS signing certificate
         env:
-          PIBOT_SIGN_IDENTITY: adhoc
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          MAC_SIGN_IDENTITY: ${{ vars.MAC_SIGN_IDENTITY }}
+          IS_RC: ${{ needs.prepare.outputs.is_rc }}
+        run: |
+          if [ -z "$MAC_CERT_P12" ] || [ -z "$MAC_CERT_PASSWORD" ] || [ -z "$MAC_SIGN_IDENTITY" ]; then
+            if [ "$IS_RC" != "true" ]; then
+              echo "::error::MAC_CERT_P12, MAC_CERT_PASSWORD and MAC_SIGN_IDENTITY are required for a stable macOS release."
+              exit 1
+            fi
+            echo "::warning::No macOS signing certificate configured; this RC is ad-hoc signed."
+            echo "PIBOT_SIGN_IDENTITY=adhoc" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          # A throwaway keychain on the ephemeral runner; the .p12 is deleted right after import.
+          keychain="$RUNNER_TEMP/pibot-signing.keychain-db"
+          password=$(openssl rand -hex 24)
+          printf '%s' "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/pibot-signing.p12"
+          curl -fsSL https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o "$RUNNER_TEMP/wwdr-g3.cer"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/pibot-signing.p12" -k "$keychain" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          security import "$RUNNER_TEMP/wwdr-g3.cer" -k "$keychain" -T /usr/bin/codesign || true
+          rm -f "$RUNNER_TEMP/pibot-signing.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          echo "PIBOT_SIGN_IDENTITY=$MAC_SIGN_IDENTITY" >> "$GITHUB_ENV"
+      - name: Package macOS arm64 release
         run: pnpm --filter @pibot/desktop package -- --release --mac --arm64 --dmg
       - name: Package macOS arm64 Runner
         if: needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.skip_runner != 'true'
@@ -215,9 +246,40 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Package macOS x64 release
+      # A certificate-backed signature keeps the same identity across releases, so macOS keeps the
+      # keychain's "Always Allow" and Squirrel.Mac can update the installed app in place; an ad-hoc
+      # signature changes with every build. Stable releases refuse to fall back to ad-hoc.
+      - name: Import macOS signing certificate
         env:
-          PIBOT_SIGN_IDENTITY: adhoc
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          MAC_SIGN_IDENTITY: ${{ vars.MAC_SIGN_IDENTITY }}
+          IS_RC: ${{ needs.prepare.outputs.is_rc }}
+        run: |
+          if [ -z "$MAC_CERT_P12" ] || [ -z "$MAC_CERT_PASSWORD" ] || [ -z "$MAC_SIGN_IDENTITY" ]; then
+            if [ "$IS_RC" != "true" ]; then
+              echo "::error::MAC_CERT_P12, MAC_CERT_PASSWORD and MAC_SIGN_IDENTITY are required for a stable macOS release."
+              exit 1
+            fi
+            echo "::warning::No macOS signing certificate configured; this RC is ad-hoc signed."
+            echo "PIBOT_SIGN_IDENTITY=adhoc" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          # A throwaway keychain on the ephemeral runner; the .p12 is deleted right after import.
+          keychain="$RUNNER_TEMP/pibot-signing.keychain-db"
+          password=$(openssl rand -hex 24)
+          printf '%s' "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/pibot-signing.p12"
+          curl -fsSL https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o "$RUNNER_TEMP/wwdr-g3.cer"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/pibot-signing.p12" -k "$keychain" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          security import "$RUNNER_TEMP/wwdr-g3.cer" -k "$keychain" -T /usr/bin/codesign || true
+          rm -f "$RUNNER_TEMP/pibot-signing.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          echo "PIBOT_SIGN_IDENTITY=$MAC_SIGN_IDENTITY" >> "$GITHUB_ENV"
+      - name: Package macOS x64 release
         run: pnpm --filter @pibot/desktop package -- --release --mac --x64 --dmg
       - name: Package macOS x64 Runner
         if: needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.skip_runner != 'true'

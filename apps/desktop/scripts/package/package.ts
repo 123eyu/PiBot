@@ -24,7 +24,7 @@ import { verifyTargetPackage } from "./verify-target-package.ts";
 const args = process.argv.slice(2);
 if (args.includes("--help")) {
   console.info(
-    "pnpm package [--mac|--win|--linux|--all] [--x64] [--arm64] [--dir|--dmg] [--release|--test] [--plan]\n--all selects all three platforms and both architectures. Default: test, host platform/architecture. Release output: dist/release/<platform>-<arch>. No publishing or app restart.\nSet PIBOT_DEVTOOLS=1 before pnpm package to include Development > Developer Tools in the packaged app. Set PIBOT_LOCAL_GMAIL=1 only for a private local build that includes the unshipped Gmail code. This does not open a remote debugging port.",
+    "pnpm package [--mac|--win|--linux|--all] [--x64] [--arm64] [--dir|--dmg] [--release|--test] [--plan]\n--all selects all three platforms and both architectures. Default: test, host platform/architecture. Release output: dist/release/<platform>-<arch>. No publishing or app restart.\nSet PIBOT_DEVTOOLS=1 before pnpm package to include Development > Developer Tools in the packaged app. Set PIBOT_LOCAL_GMAIL=1 only for a private local build that includes the unshipped Gmail code. This does not open a remote debugging port.\nmacOS signing: PIBOT_SIGN_IDENTITY=adhoc for ad-hoc, a certificate SHA-1 or exact name to require that certificate; unset picks an Apple Development, then the local Pi Bot Dev certificate.",
   );
 } else {
   const jobs = packageOptions(args);
@@ -85,10 +85,28 @@ async function packageTargets(jobs: ReturnType<typeof packageOptions>) {
     // "Pi Bot Dev" has none, so macOS partitions keychain access per build hash.
     const valid = (name: string) =>
       new RegExp(`^\\s*\\d+\\)\\s+([\\dA-Fa-f]{40})\\s+"(${name})"(?:\\s|$)`, "m").exec(stdout);
-    const apple = valid('Apple Development: [^"]+');
-    const local = valid("Pi Bot Dev");
-    identity = (apple ?? local)?.[1];
-    identityName = (apple ?? local)?.[2];
+    const requested = process.env.PIBOT_SIGN_IDENTITY?.trim();
+    if (requested) {
+      // A named certificate (SHA-1 or exact name) must exist: release builds signed with another
+      // certificate, or ad-hoc, could no longer update the installed app in place.
+      const lines = stdout.split("\n");
+      const match = lines
+        .map((line) => /^\s*\d+\)\s+([\dA-Fa-f]{40})\s+"([^"]+)"(.*)$/.exec(line))
+        .find(
+          (found) =>
+            found &&
+            !found[3]?.includes("CSSMERR") &&
+            (found[1]?.toUpperCase() === requested.toUpperCase() || found[2] === requested),
+        );
+      if (!match) throw new Error("PIBOT_SIGN_IDENTITY names no valid code-signing identity");
+      identity = match[1];
+      identityName = match[2];
+    } else {
+      const apple = valid('Apple Development: [^"]+');
+      const local = valid("Pi Bot Dev");
+      identity = (apple ?? local)?.[1];
+      identityName = (apple ?? local)?.[2];
+    }
   }
   for (const job of jobs) {
     const platform =
