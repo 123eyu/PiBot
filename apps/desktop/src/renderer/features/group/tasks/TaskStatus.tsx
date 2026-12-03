@@ -1,10 +1,32 @@
-import type { GroupTask } from "@pibot/protocol";
+import type { GroupTask, GroupTaskBrief } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import type { GroupSnapshot } from "../data.ts";
 import styles from "../group.module.css";
 
-export function TaskStatus({ task, data }: { task: GroupTask; data: GroupSnapshot }) {
+const UNFINISHED_STEP = new Set(["waiting", "ready", "running", "blocked"]);
+
+export function TaskStatus({
+  task,
+  data,
+  step,
+}: {
+  task: GroupTask;
+  data: GroupSnapshot;
+  /** The plan step this task runs, when known: the step, not the task row, says whether it is done. */
+  step?: GroupTaskBrief["step"]["status"];
+}) {
   const t = useT();
+  // A step run can close its task row while the step itself is still open (it ended asking the
+  // user, or waits for its checks); the plan bar and chat card follow the step, so the chip does too.
+  if (task.status === "done" && step && UNFINISHED_STEP.has(step))
+    return (
+      <span
+        className={styles.taskStatus}
+        data-status={step === "blocked" ? "waiting" : step === "running" ? "running" : "open"}
+      >
+        {t(`group.plan.step.${step}`)}
+      </span>
+    );
   // Maintainers 2026-11-20: a paused group runs nothing; an unfinished task reads 已暂停, not 进行中.
   const status =
     task.status !== "open"

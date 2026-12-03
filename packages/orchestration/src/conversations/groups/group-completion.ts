@@ -16,6 +16,7 @@ import { BotsRepo, ExecutionRepo, MessagesRepo, transaction } from "@pibot/stora
 import { z } from "zod";
 import { annotateResearchResult } from "./group-reply-citations.ts";
 import type { GroupService } from "./group-service.ts";
+import { pendingStepQuestion } from "./group-step-question.ts";
 import { staleTaskTarget, taskTarget } from "./group-task-targets.ts";
 
 const StaleTaskCloseSchema = z.strictObject({
@@ -98,8 +99,11 @@ export class GroupCompletion {
     )
       return;
     const task = service.tasks.get(run.taskId);
+    // A step that ended with a question for the user stays open; the reconciler also reads the
+    // question from the message's executionPause (acceptance 2026-12-03: the task closed as 完成
+    // while its plan step still waited on the video member's question).
     if (
-      context.todoRun?.paused?.question &&
+      (context.todoRun?.paused?.question || pendingStepQuestion(service, run)) &&
       service.handoffs.repo.get(run.taskId)?.spec.workflowStep
     )
       return;

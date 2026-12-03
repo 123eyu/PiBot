@@ -74,7 +74,7 @@ export function GroupTaskDetails({
         <div className={styles.taskDetailOwner}>
           <BotAvatar bot={bot} unknown label={bot?.name ?? task.assigneeBotId} size={24} />
           <span>{bot?.name ?? task.assigneeBotId}</span>
-          <TaskStatus task={task} data={data} />
+          <TaskStatus task={task} data={data} step={brief?.step.status} />
           {bot && bot.kind !== "agent" && (
             <ModelOverrideControl
               peer={peer}
