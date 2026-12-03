@@ -91,7 +91,14 @@ export type VideoParameters = Required<Pick<GenerateVideo, "duration" | "aspect"
 export type VideoRequest = { path: string; body?: FormData | string };
 export type ProviderState =
   | { status: "queued" | "generating"; progress?: number }
-  | { status: "failed"; error?: NonNullable<VideoJob["error"]>; errorCode?: number }
+  | {
+      status: "failed";
+      error?: NonNullable<VideoJob["error"]>;
+      errorCode?: number;
+      /** The provider's own status and words, for the redacted diagnostic log only. */
+      providerStatus?: string;
+      providerMessage?: string;
+    }
   | { status: "cancelled" }
   | { status: "ready"; url: string };
 export type ProviderJob = {
@@ -569,10 +576,13 @@ export function providerState(
       if (value.status === "cancelled" || value.status === "canceled")
         return { status: "cancelled" };
       const code = typeof value.error === "object" ? value.error?.code : undefined;
+      const summary = errorSummary(value.error);
       return {
         status: "failed",
-        error: classifyErrorText(errorSummary(value.error)),
+        error: classifyErrorText(summary),
         errorCode: typeof code === "number" && Number.isSafeInteger(code) ? code : undefined,
+        providerStatus: value.status.slice(0, 40),
+        ...(summary ? { providerMessage: summary.slice(0, 300) } : {}),
       };
     }
   }

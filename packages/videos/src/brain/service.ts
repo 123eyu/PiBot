@@ -384,6 +384,7 @@ export class VideoService {
           "poll",
           new VideoFailure(reason, { code: state.errorCode ?? "provider_job_failed" }),
           reason,
+          { status: state.providerStatus, message: state.providerMessage },
         );
         return;
       }
@@ -466,8 +467,13 @@ export class VideoService {
     step: VideoStep,
     error: unknown,
     reason: NonNullable<JobRecord["error"]>,
+    provider?: { status?: string; message?: string },
   ) {
     const { errorName, errorCode } = failureDetails(error, this.ctx.redactor);
+    // Acceptance 2026-12-03: "the provider could not finish" hid why OpenRouter failed the job.
+    // Its own status and message (redacted, at most 300 characters) are kept for diagnosis.
+    const providerStatus = provider?.status && this.ctx.redactor.redact(provider.status);
+    const providerMessage = provider?.message && this.ctx.redactor.redact(provider.message);
     this.ctx.logger.warn(
       JSON.stringify({
         module: "videos",
@@ -478,6 +484,8 @@ export class VideoService {
         reasonCode: reason,
         errorName,
         errorCode: errorCode ?? reason,
+        ...(providerStatus ? { providerStatus } : {}),
+        ...(providerMessage ? { providerMessage } : {}),
       }),
     );
     this.settle({ ...job, status: "failed", error: reason, queueFull: undefined });
