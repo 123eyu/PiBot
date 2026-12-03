@@ -187,6 +187,8 @@ export const policyExplanationZh = {
   "policy.reason.app_blocked": "目标应用在屏蔽名单内",
   "policy.reason.computer_run_grant": "本轮操作电脑的授权范围仍有效",
   "policy.reason.computer_grant_required": "操作电脑需要选择应用和本次授权范围",
+  "policy.reason.computer_permission_missing":
+    "操作电脑还没授权：请到「设置 › 操作电脑」，按提示在系统设置里打开「辅助功能」和「屏幕录制」",
   "policy.reason.routine_preauth": "这次操作匹配当前任务的预授权",
   "policy.reason.routine_preauth_eligible": "此操作可按精确范围预授权",
   "policy.reason.routine_preauth_valid": "预授权的权限和工作文件夹仍有效",
@@ -540,6 +542,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.app_blocked": "A target app is blocked",
   "policy.reason.computer_run_grant": "The computer grant for this run remains valid",
   "policy.reason.computer_grant_required": "Computer use requires choosing apps and the run scope",
+  "policy.reason.computer_permission_missing":
+    "Computer use is not permitted yet: open Settings › Computer use and turn on Accessibility and Screen Recording in System Settings as prompted",
   "policy.reason.routine_preauth": "This operation matches the routine's preauthorization",
   "policy.reason.routine_preauth_eligible":
     "This operation is eligible for scoped preauthorization",

@@ -105,7 +105,7 @@ export interface ComputerGrantPort {
     context: ComputerRunContext,
     call: LocalToolCall,
     signal: AbortSignal,
-  ): Promise<{ allow: boolean; reason?: string; yolo?: "normal" | "danger" }>;
+  ): Promise<{ allow: boolean; reason?: string; reasonCode?: string; yolo?: "normal" | "danger" }>;
   release(runId: string): Promise<void>;
   drained(runId: string): void;
   resolveForYolo(approval: Approval): Promise<unknown>;

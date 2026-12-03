@@ -881,7 +881,11 @@ export async function authorizeComputerStep(
     ...(this.context.routineRunId ? { routineRunId: this.context.routineRunId } : {}),
   };
   const decision = await this.local.computerGrants.authorize(this.context, call, signal);
-  if (!decision.allow) return decision;
+  if (!decision.allow) {
+    if (decision.reasonCode)
+      state.auditFacts = { ...state.auditFacts, reasonCode: decision.reasonCode };
+    return decision;
+  }
   if (decision.yolo)
     this.markYolo(
       call,

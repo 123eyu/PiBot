@@ -74,8 +74,18 @@ export interface ComputerGrantGate {
 }
 
 /** `yolo`: the call passed because its conversation has YOLO on, with that risk. */
-export type ComputerDecision = { allow: boolean; reason?: string; yolo?: "normal" | "danger" };
-const deny = (reason: string): ComputerDecision => ({ allow: false, reason });
+export type ComputerDecision = {
+  allow: boolean;
+  reason?: string;
+  /** A refusal's code, so the step can name it to the person (not only to the model). */
+  reasonCode?: string;
+  yolo?: "normal" | "danger";
+};
+const deny = (reason: string, reasonCode?: string): ComputerDecision => ({
+  allow: false,
+  reason,
+  ...(reasonCode ? { reasonCode } : {}),
+});
 const UNAVAILABLE =
   "这台电脑上不能操作电脑 / Operating the computer is not available on this computer";
 const onRunner = (context: ComputerRunContext) =>
@@ -84,6 +94,12 @@ const RUNNER_UNAVAILABLE =
   "这个执行端不支持操作电脑，或需要升级执行端 / This runner does not support computer control, or the runner needs to be upgraded";
 const IDENTITY_UNAVAILABLE =
   "未能确认已安装应用的身份，尚未生成审批；请使用应用列表中的名称或 ID，不是用户拒绝或审批通道不可用 / No approval was created because the installed app identity could not be verified. Use a name or ID from the app list; this is not a user refusal or an unavailable approval channel";
+/**
+ * macOS permissions missing (often after an update changed Pi Bot's signature): no app can be
+ * listed or resolved, so without this the model was told to try other names and every try failed.
+ */
+const PERMISSION_MISSING =
+  "这台电脑还没给 Pi Bot 打开「辅助功能」和「屏幕录制」权限，所以不能操作电脑。不要换应用名重试；请告诉用户到「设置 › 操作电脑」按提示在系统设置里打开这两项，打开后再继续 / Pi Bot does not have Accessibility and Screen Recording permission on this computer, so it cannot operate apps. Do not retry with other app names; ask the user to open Settings › Computer use and turn both on in System Settings as prompted, then continue";
 const BLOCKED =
   "该应用在不能操作的应用名单里，请换办法 / This app is on the do-not-operate list; use another approach";
 const INSTALLED_TTL_MS = 5 * 60_000;
@@ -204,6 +220,8 @@ export class ComputerGrantService implements ComputerGrantGate {
         error.code === -32602 &&
         error.message === "computer_app_identity_unavailable"
       ) {
+        if (await this.permissionMissing(context, signal))
+          return deny(PERMISSION_MISSING, "computer_permission_missing");
         this.local.deps.logger.warn(
           JSON.stringify({
             module: "computer-grants",
@@ -280,6 +298,29 @@ export class ComputerGrantService implements ComputerGrantGate {
     }
     if (wholeDisplay) return deny(WHOLE_DISPLAY);
     return this.ask(run, call, apps, target.coordinates, always, result, signal);
+  }
+
+  /** Whether the host reports the system permissions computer use needs as not granted. */
+  private async permissionMissing(context: ComputerRunContext, signal: AbortSignal) {
+    const host = this.local.computerHost(context);
+    if (!host) return false;
+    try {
+      const status = await host.call(
+        "host.computer.status",
+        {},
+        AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
+      );
+      const missing = (state: string) => state === "denied" || state === "not_determined";
+      return (
+        missing(status.permissions.accessibility) ||
+        missing(status.permissions.screenRecording) ||
+        status.unavailableReason?.toLowerCase() === "permission_missing"
+      );
+    } catch {
+      // No status: keep the identity refusal, which is still true.
+      signal.throwIfAborted();
+      return false;
+    }
   }
 
   private async resolveApps(
