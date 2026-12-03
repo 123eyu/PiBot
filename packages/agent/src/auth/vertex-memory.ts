@@ -20,6 +20,7 @@ import { getCurrentTools, getInitialSystemMessage } from "@earendil-works/pi-ai/
 import type { GenerateContentConfig, GoogleGenAI } from "@google/genai";
 import { AgentError, agentHttpStatus, mapAgentError } from "../core/errors.ts";
 import type { AgentAuthPorts } from "../core/types.ts";
+import { checkedDimensions, geminiImageConfig } from "../images/image-dimensions.ts";
 import { checkedImage } from "../images/image-response.ts";
 import { markFetchOnly } from "../network/network.ts";
 import { createGoogleTokenSource, type GoogleTokenSource } from "./google-token.ts";
@@ -334,6 +335,7 @@ export function memoryVertex(
           automaticContinuation: false,
           responseModalities: ["IMAGE", "TEXT"],
           candidateCount: 1,
+          ...geminiImageConfig(checkedDimensions(options ?? {})),
         } as GenerateContentConfig,
       });
       const parts = response.candidates?.[0]?.content?.parts ?? [];

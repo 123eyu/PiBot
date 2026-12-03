@@ -197,6 +197,10 @@ export async function generateImageRequests(input: {
           images,
           signal,
           timeoutMs,
+          ...(options?.ratio ? { aspectRatio: options.ratio } : {}),
+          ...(options?.size && sizeFitsRatio(options.size, options.ratio)
+            ? { size: options.size }
+            : {}),
         });
         settled = true;
         accounting.settled({ id, complete: true, usage: observedImageUsage(value.usage) });

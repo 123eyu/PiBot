@@ -1,5 +1,6 @@
 import type { CustomImageModel, ImageContent } from "@pibot/protocol-base";
 import { AgentError } from "../core/errors.ts";
+import { type ImageDimensions, seedreamSize } from "./image-dimensions.ts";
 import { dataUrl, type ImageTransport } from "./provider-transport.ts";
 
 export function seedreamImages(
@@ -8,6 +9,7 @@ export function seedreamImages(
   prompt: string,
   images: ImageContent[],
   settings?: CustomImageModel,
+  dimensions: ImageDimensions = {},
 ) {
   // Ark sends reference images in the generation JSON, as a string or an array.
   // Resolution tiers use a natural-language ratio; explicit dimensions set the exact size.
@@ -16,8 +18,9 @@ export function seedreamImages(
   const legacy = /^doubao-seedream-3-/i.test(model);
   const supportsGroupedOutput = /^doubao-seedream-(?:4-|5-0-lite)/i.test(model);
   if (legacy && images.length) throw new AgentError("image_mode_mismatch");
-  const size = settings?.size ?? (legacy ? "1024x1024" : "2K");
-  const ratio = settings?.aspectRatio;
+  // The request's own ratio or size wins over the model's configured default.
+  const size = seedreamSize(dimensions, legacy) ?? settings?.size ?? (legacy ? "1024x1024" : "2K");
+  const ratio = dimensions.aspectRatio ?? settings?.aspectRatio;
   const requestedPrompt =
     ratio && !size.includes("x") ? `${prompt}\nUse aspect ratio ${ratio} (width:height).` : prompt;
   return transport

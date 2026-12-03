@@ -749,6 +749,10 @@ export interface ImageGenerationRequest {
   signal: AbortSignal;
   /** Cap on the whole request (default and maximum 300 s); reaching it fails with `image_timeout`. */
   timeoutMs?: number;
+  /** Requested frame, e.g. "16:9"; mapped to each provider's own field. */
+  aspectRatio?: string;
+  /** Requested exact pixels, e.g. "1920x1080". */
+  size?: string;
 }
 export interface ImageGenerationResult {
   text: string;

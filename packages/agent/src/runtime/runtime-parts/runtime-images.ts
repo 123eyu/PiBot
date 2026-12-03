@@ -7,6 +7,7 @@ import {
 import { AgentError, mapAgentError } from "../../core/errors.ts";
 import type { AgentRuntime } from "../../core/types.ts";
 import { imageInfo } from "../../images/image-catalog.ts";
+import { checkedDimensions } from "../../images/image-dimensions.ts";
 import type { RuntimeContext } from "../runtime.ts";
 export function createImagesOperations({
   injectKey,
@@ -89,7 +90,12 @@ export function createImagesOperations({
         const result = await runtime.generateImages(
           model,
           { input: [{ type: "text", text: request.prompt }, ...images] },
-          { signal, timeoutMs, maxRetries: 0 },
+          {
+            signal,
+            timeoutMs,
+            maxRetries: 0,
+            ...checkedDimensions({ aspectRatio: request.aspectRatio, size: request.size }),
+          },
         );
         // A complete paid result must reach brain's managed retention even if Stop wins now.
         // Transport still cancels in flight; non-success/invalid outputs remain errors below.

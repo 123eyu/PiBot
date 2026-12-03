@@ -12,6 +12,12 @@ import type { ImageUrlFetch } from "../core/types.ts";
 import { isLoopbackHost } from "../network/network.ts";
 import { comfyImages } from "./comfyui.ts";
 import { dashscopeImages } from "./dashscope.ts";
+import {
+  checkedDimensions,
+  geminiImageConfig,
+  openAiSize,
+  pixelsForRatio,
+} from "./image-dimensions.ts";
 import { checkedImage, imageJson, standardImages } from "./image-response.ts";
 import { imageFromUrl } from "./image-url.ts";
 import { ImageTransport, type ProviderImageResult, responseValue } from "./provider-transport.ts";
@@ -132,6 +138,7 @@ export function imageAdapter(
         .join("\n");
       const images = context.input.filter((part) => part.type === "image");
       const base = imageBase(model.baseUrl, wire);
+      const dimensions = checkedDimensions(options ?? {});
       const fetch = options?.fetch ?? globalThis.fetch;
       const success = (result: ProviderImageResult) => ({
         api: model.api,
@@ -180,6 +187,7 @@ export function imageAdapter(
               prompt,
               inputs,
               models?.find((entry) => entry.id === model.id),
+              dimensions,
             ),
           );
         if (wire === "dashscope-images")
@@ -188,6 +196,8 @@ export function imageAdapter(
       }
       let url: string;
       let body: BodyInit;
+      // Same request without ratio/size, for a backend that rejects those fields.
+      let withoutDimensions: string | undefined;
       if (wire === "google-images") {
         if (images.length > (model.id === "gemini-2.5-flash-image" ? 3 : 5))
           throw new AgentError("provider_error");
@@ -205,7 +215,11 @@ export function imageAdapter(
               ],
             },
           ],
-          generationConfig: { responseModalities: ["IMAGE", "TEXT"], candidateCount: 1 },
+          generationConfig: {
+            responseModalities: ["IMAGE", "TEXT"],
+            candidateCount: 1,
+            ...geminiImageConfig(dimensions),
+          },
         });
       } else if (wire === "openai-chatgpt-images") {
         if (!key) throw new AgentError("auth_failed");
@@ -230,6 +244,7 @@ export function imageAdapter(
               type: "image_generation",
               model: model.id,
               action: images.length ? "edit" : "generate",
+              size: openAiSize(dimensions),
             },
           ],
           tool_choice: { type: "image_generation" },
@@ -245,7 +260,7 @@ export function imageAdapter(
           prompt,
           n: 1,
           quality: "auto",
-          size: "auto",
+          size: openAiSize(dimensions),
           background: "auto",
           ...(images.length
             ? {
@@ -258,10 +273,17 @@ export function imageAdapter(
       } else if (wire === "openrouter-images") {
         url = `${base}/images`;
         headers.set("Content-Type", "application/json");
+        const shape = {
+          ...(dimensions.aspectRatio ? { aspect_ratio: dimensions.aspectRatio } : {}),
+          ...(dimensions.size ? { size: dimensions.size } : {}),
+        };
+        if (Object.keys(shape).length && !images.length)
+          withoutDimensions = JSON.stringify({ model: model.id, prompt, n: 1 });
         body = JSON.stringify({
           model: model.id,
           prompt,
           n: 1,
+          ...(images.length ? {} : shape),
           ...(images.length
             ? {
                 input_references: images.map((image) => ({
@@ -277,6 +299,17 @@ export function imageAdapter(
         // other OpenAI-compatible gateways route across heterogeneous image backends that may
         // reject those gpt-image-specific fields with HTTP 400.
         const openAiNative = model.provider === "openai";
+        // Gateways (Magpie and similar) route to backends such as Seedream that need exact pixels;
+        // a backend that rejects them answers 400 (not billed) and the request is resent without.
+        const gatewayDimensions: Record<string, string> =
+          openAiNative || !(dimensions.size || dimensions.aspectRatio)
+            ? {}
+            : {
+                size:
+                  dimensions.size ??
+                  (pixelsForRatio(dimensions.aspectRatio as string, 2560 * 1440) as string),
+                ...(dimensions.aspectRatio ? { aspect_ratio: dimensions.aspectRatio } : {}),
+              };
         if (images.length) {
           headers.delete("Content-Type");
           const form = new FormData();
@@ -284,7 +317,9 @@ export function imageAdapter(
             model: model.id,
             prompt,
             n: "1",
-            ...(openAiNative ? { quality: "auto", size: "auto", output_format: "png" } : {}),
+            ...(openAiNative
+              ? { quality: "auto", size: openAiSize(dimensions), output_format: "png" }
+              : {}),
           }))
             form.set(key, value);
           const field = !openAiNative && images.length === 1 ? "image" : "image[]";
@@ -301,21 +336,35 @@ export function imageAdapter(
           body = form;
         } else {
           headers.set("Content-Type", "application/json");
+          if (Object.keys(gatewayDimensions).length)
+            withoutDimensions = JSON.stringify({ model: model.id, prompt, n: 1 });
           body = JSON.stringify({
             model: model.id,
             prompt,
             n: 1,
-            ...(openAiNative ? { quality: "auto", size: "auto", output_format: "png" } : {}),
+            ...(openAiNative
+              ? { quality: "auto", size: openAiSize(dimensions), output_format: "png" }
+              : gatewayDimensions),
           });
         }
       }
-      const response = await fetch(url, {
+      let response = await fetch(url, {
         method: "POST",
         headers,
         body,
         signal,
         redirect: "error",
       });
+      if (response.status === 400 && withoutDimensions) {
+        await response.body?.cancel();
+        response = await fetch(url, {
+          method: "POST",
+          headers,
+          body: withoutDimensions,
+          signal,
+          redirect: "error",
+        });
+      }
       const value = await imageJson(response, signal);
       let result: ProviderImageResult;
       if (wire === "google-images") {
