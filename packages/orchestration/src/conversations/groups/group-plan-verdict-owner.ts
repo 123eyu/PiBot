@@ -41,7 +41,7 @@ export function verdictOwnerIssues(
         code: "verdict_owner_invalid",
         path: ["steps", index, "owner"],
         message:
-          "成果核对须交给独立成员，不能验证自己的成果 / Assign verdict checks to an independent member, never the artifact author",
+          "成果核对须交给独立成员，不能验证自己的成果；本群没有没参与上游的非图像成员时，删掉这个核对步骤 / Assign verdict checks to an independent member, never the artifact author; when no non-image member stayed out of the upstream work, drop this verdict step",
       },
     ];
   });
