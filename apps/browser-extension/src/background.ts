@@ -40,6 +40,14 @@ async function ensureWindow(): Promise<number> {
       piBotWindow = undefined;
     }
   }
+  // Chrome stops an idle service worker and this module's memory goes with it; the window the
+  // Bots already work in is still there, so find it by its groups before opening another one.
+  const found = await existingPiBotGroups();
+  const reused = found.find((group) => group.windowId !== undefined)?.windowId;
+  if (reused !== undefined) {
+    piBotWindow = reused;
+    return reused;
+  }
   const last = await chrome.windows.getLastFocused();
   previousWindow = last.id;
   const created = await chrome.windows.create({ focused: false, type: "normal" });
@@ -72,6 +80,21 @@ chrome.tabs.onRemoved.addListener((tabId: number) => {
   if (ref) tabIds.delete(ref);
   for (const ids of botTabs.values()) ids.delete(tabId);
 });
+/** Tab groups this extension made ("Pi Bot" or "Pi Bot · <name>", in its colour). */
+async function existingPiBotGroups(windowId?: number): Promise<BrowserGroup[]> {
+  if (!chrome.tabGroups) return [];
+  try {
+    const groups = await chrome.tabGroups.query(windowId === undefined ? {} : { windowId });
+    return groups.filter(
+      (group) =>
+        group.color === GROUP_COLOR &&
+        (group.title === "Pi Bot" || group.title?.startsWith("Pi Bot · ") === true),
+    );
+  } catch {
+    // No group lookup: fall back to a new window, as before.
+    return [];
+  }
+}
 async function ensureGroup(
   botId: string,
   botName?: string,
@@ -100,6 +123,14 @@ async function ensureGroup(
     } catch {
       // The user closed the group's last tab: start a new one below.
       botGroups.delete(botId);
+    }
+  }
+  // After a service-worker restart the Bot's group is still open under its title: reuse it.
+  if (title) {
+    const named = (await existingPiBotGroups(windowId)).find((group) => group.title === title);
+    if (named) {
+      botGroups.set(botId, named.id);
+      return { windowId, groupId: named.id };
     }
   }
   const tabs = await chrome.tabs.query({ windowId });

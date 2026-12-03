@@ -16,6 +16,7 @@ interface BrowserWindow {
 }
 interface BrowserGroup {
   id: number;
+  windowId?: number;
   title?: string;
   color?: string;
   collapsed?: boolean;
