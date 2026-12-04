@@ -207,7 +207,7 @@ export const permissionsZh = {
   "approval.alwaysHint": "「一直允许」：{scope}；可在这个 Bot 资料面板的「权限」里撤销",
   "approval.sandboxRememberHint":
     "「一直允许」：{scope}。可在「设置 › 权限 › 隔离环境里记住的授权」撤销。",
-  "approval.routineRememberHint": "{scope}。可在「例行任务」中编辑这项任务，移除授权并保存。",
+  "approval.routineRememberHint": "{scope}。可以随时在这项例行任务的「权限」里撤回。",
   "approval.revokeServiceHint": "前往设置撤销服务授权",
   "approval.systemServiceDetails": "查看系统服务标识",
   "approval.rememberPrograms":
@@ -850,7 +850,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.sandboxRememberHint":
     "Always allow: {scope}. Revoke under Settings › Permissions › Remembered isolation permissions.",
   "approval.routineRememberHint":
-    "{scope}. To revoke, edit this routine in Routines, remove the permission and save.",
+    "{scope}. You can revoke it any time under this routine's Permissions.",
   "approval.revokeServiceHint": "Revoke service access in Settings",
   "approval.systemServiceDetails": "Show system service identifier",
   "approval.rememberPrograms":
