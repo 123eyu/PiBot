@@ -8,6 +8,10 @@ import {
 import {
   DISPATCH_FOLDER_CONFIRM,
   DISPATCH_MODEL_CONFIRM,
+  GIT_CONFIGURATION_CONFIRMATION_REASON,
+  GIT_HOOK_CONFIRMATION_REASON,
+  GIT_HOOKS_PATH_CONFIRMATION_REASON,
+  OUTSIDE_WRITE_REASON,
   PRIVATE_NETWORK_REASON,
   SETTINGS_SECURITY_CONFIRM,
   WINDOWS_FILE_READ_CONFIRMATION,
@@ -15,12 +19,8 @@ import {
   WINDOWS_REQUIRES_APPROVAL,
 } from "./confirmation-reasons.ts";
 import { CONNECTOR_NETWORK_CONFIRMATION } from "./connector-network.ts";
-import { GIT_CONFIGURATION_CONFIRMATION_REASON } from "./git-configuration-policy.ts";
 import { GIT_ENTRY_CONFIRMATION_REASON } from "./git-entry-policy.ts";
-import { GIT_HOOK_CONFIRMATION_REASON } from "./git-hook-policy.ts";
-import { GIT_HOOKS_PATH_CONFIRMATION_REASON } from "./git-hooks-path-policy.ts";
 import { LISTED_OUTSIDE_SANDBOX_REASON, OUTSIDE_SANDBOX_REASON } from "./outside-sandbox.ts";
-import { OUTSIDE_WRITE_REASON } from "./outside-write.ts";
 import { ACP_CREATE_CONFIRM } from "./pi-manager.ts";
 import type { PolicyRequest, PolicyResult } from "./types.ts";
 
