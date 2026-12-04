@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IdSchema } from "../core/ids.ts";
+import { RunOriginSchema } from "./run-origin.ts";
 
 export const RunStopCauseSchema = z.strictObject({
   code: z.enum([
@@ -58,6 +59,11 @@ export const RunSchema = z.strictObject({
   createdAt: z.iso.datetime(),
   startedAt: z.iso.datetime().nullable(),
   finishedAt: z.iso.datetime().nullable(),
+  origin: RunOriginSchema.optional(),
+  originDeviceId: IdSchema.optional(),
+  originLabel: z.string().min(1).max(200).optional(),
+  originBotId: IdSchema.optional(),
+  originRoutineId: IdSchema.optional(),
 });
 export type Run = z.infer<typeof RunSchema>;
 export const GroupCycleSchema = z.strictObject({

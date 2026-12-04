@@ -66,6 +66,7 @@ export class RunReceiptRepo {
     const row = this.db
       .prepare(
         `SELECT r.status AS status,
+        IFNULL(r.origin,'')||':'||IFNULL(r.origin_device_id,'')||':'||IFNULL(r.runner_device_id,'') AS originKey,
         (SELECT COUNT(*) FROM audit_log WHERE run_id=r.id) AS audits,
         (SELECT COUNT(*)||':'||IFNULL(MAX(t.finished_at),'')||':'||IFNULL(SUM(t.code_analysis='{"engine":"tree-sitter","approximate":true}'),0)
           FROM tool_calls t JOIN messages m ON m.id=t.message_id WHERE m.run_id=r.id) AS toolFacts,
@@ -87,6 +88,7 @@ export class RunReceiptRepo {
     return row
       ? [
           row.status,
+          row.originKey,
           row.audits,
           row.toolFacts,
           row.files,
@@ -331,5 +333,43 @@ export class RunReceiptRepo {
     return !!this.db
       .prepare("SELECT 1 FROM task_attempts WHERE run_id=? LIMIT 1")
       .get(IdSchema.parse(runId));
+  }
+
+  /** Live display name of a paired device (phone or runner), if still present. */
+  deviceName(deviceId: string): string | undefined {
+    const row = this.db
+      .prepare("SELECT name FROM remote_devices WHERE id=?")
+      .get(IdSchema.parse(deviceId));
+    return typeof row?.name === "string" && row.name.trim() ? row.name : undefined;
+  }
+
+  /** Runner device that executed this run's workplace, if it ran on a paired runner. */
+  runnerDevice(runId: string): { id: string; name?: string } | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT r.runner_device_id AS id, d.name AS name
+        FROM runs r LEFT JOIN remote_devices d ON d.id=r.runner_device_id
+        WHERE r.id=? AND r.runner_device_id IS NOT NULL`,
+      )
+      .get(IdSchema.parse(runId));
+    if (typeof row?.id !== "string") return undefined;
+    return {
+      id: row.id,
+      ...(typeof row.name === "string" && row.name.trim() ? { name: row.name } : {}),
+    };
+  }
+
+  /** Live display name of a Bot (e.g. dispatching coordinator), if still present. */
+  botName(botId: string): string | undefined {
+    const row = this.db.prepare("SELECT name FROM bots WHERE id=?").get(IdSchema.parse(botId));
+    return typeof row?.name === "string" && row.name.trim() ? row.name : undefined;
+  }
+
+  /** Live display name of a routine, if still present. */
+  routineName(routineId: string): string | undefined {
+    const row = this.db
+      .prepare("SELECT name FROM routines WHERE id=?")
+      .get(IdSchema.parse(routineId));
+    return typeof row?.name === "string" && row.name.trim() ? row.name : undefined;
   }
 }

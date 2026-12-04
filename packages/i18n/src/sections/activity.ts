@@ -323,6 +323,16 @@ export const activityZh = {
   "activity.archived": "已归档",
   "activity.moreBots": "加载更多 Bot",
   "activity.loadingBots": "正在加载 Bot 名单…",
+  "activity.origin": "发起方式",
+  "activity.originDevice": "发起设备",
+  "audit.origin.desktop": "桌面端",
+  "audit.origin.phone": "手机",
+  "audit.origin.editor_acp": "编辑器",
+  "audit.origin.routine": "例行任务",
+  "audit.origin.runner": "执行端",
+  "audit.origin.bot": "Bot 派发",
+  "audit.origin.webhook": "Webhook",
+  "audit.origin.system": "系统自动",
 } as const;
 
 export const activityEn = {
@@ -662,4 +672,14 @@ export const activityEn = {
   "activity.archived": "Archived",
   "activity.moreBots": "Load more bots",
   "activity.loadingBots": "Loading bots…",
+  "activity.origin": "Initiated from",
+  "activity.originDevice": "Origin device",
+  "audit.origin.desktop": "Desktop",
+  "audit.origin.phone": "Phone",
+  "audit.origin.editor_acp": "Editor",
+  "audit.origin.routine": "Routine",
+  "audit.origin.runner": "Runner",
+  "audit.origin.bot": "Bot dispatch",
+  "audit.origin.webhook": "Webhook",
+  "audit.origin.system": "System",
 } as const;

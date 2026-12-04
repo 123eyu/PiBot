@@ -1,4 +1,5 @@
 // Compose and start the platform-independent brain kernel.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdir } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -33,6 +34,7 @@ import {
   type Port,
   RpcError,
   RpcErrorCodes,
+  type RunOriginRecord,
   type TeamTemplate,
   type UiNavigation,
 } from "@pibot/protocol-base";
@@ -41,6 +43,7 @@ import {
   AuditRepo,
   BackgroundPreferencesRepo,
   BrainWakeRepo,
+  configureAuditOrigin,
   type InboxSource,
   KEPT_QUEUED,
   LiveActivityRepo,
@@ -392,6 +395,8 @@ export async function startBrain(opts: {
     for (const capability of opts.capabilities ?? []) capability.recover?.(db);
     timing.mark("capability_recover");
     const settingsRpc = piSettingsRpc(composition.methods);
+    const requestOrigin = new AsyncLocalStorage<RunOriginRecord | undefined>();
+    configureAuditOrigin(db, () => requestOrigin.getStore());
     const startup: Parameters<typeof createKernelStorage>[0] &
       Parameters<typeof registerBusinessRpc>[0] &
       Parameters<typeof registerAppRpc>[0] &
@@ -536,6 +541,7 @@ export async function startBrain(opts: {
       get redactor() {
         return redactor;
       },
+      requestOrigin,
       get agent() {
         return agent;
       },
@@ -871,6 +877,10 @@ export async function startBrain(opts: {
       opts.host.attachments,
       capabilities,
       (id) => models().credentials(id),
+      {
+        requestOrigin: () => requestOrigin.getStore(),
+        runDetached: (action) => requestOrigin.run(undefined, action),
+      },
     );
     const chat = chatService;
     const contextHints = new ContextHintService({ db, agent });

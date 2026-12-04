@@ -13,12 +13,18 @@ import { markEmptyCancelledWake } from "./empty-wake.ts";
 import { RunEventsRepo } from "./run-events.ts";
 import { KEPT_QUEUED } from "./run-recovery.ts";
 
-const columns = `id,bot_id AS botId,conversation_id AS conversationId,group_id AS groupId,kind,status,message_id AS messageId,user_message_id AS userMessageId,task_id AS taskId,cycle_id AS cycleId,automatic,parent_run_id AS parentRunId,after_run_id AS afterRunId,ancestry,trigger_key AS triggerKey,session_file AS sessionFile,stop_reason AS stopReason,error_code AS errorCode,created_at AS createdAt,started_at AS startedAt,finished_at AS finishedAt`;
+const columns = `id,bot_id AS botId,conversation_id AS conversationId,group_id AS groupId,kind,status,message_id AS messageId,user_message_id AS userMessageId,task_id AS taskId,cycle_id AS cycleId,automatic,parent_run_id AS parentRunId,after_run_id AS afterRunId,ancestry,trigger_key AS triggerKey,session_file AS sessionFile,stop_reason AS stopReason,error_code AS errorCode,created_at AS createdAt,started_at AS startedAt,finished_at AS finishedAt,origin,origin_device_id AS originDeviceId,origin_label AS originLabel,origin_bot_id AS originBotId,origin_routine_id AS originRoutineId`;
 function parse(row: Record<string, unknown>): Run {
+  const { origin, originDeviceId, originLabel, originBotId, originRoutineId, ...rest } = row;
   return RunSchema.parse({
-    ...row,
+    ...rest,
     automatic: row.automatic === 1,
     ancestry: JSON.parse(String(row.ancestry)),
+    ...(origin != null ? { origin } : {}),
+    ...(originDeviceId != null ? { originDeviceId } : {}),
+    ...(originLabel != null ? { originLabel } : {}),
+    ...(originBotId != null ? { originBotId } : {}),
+    ...(originRoutineId != null ? { originRoutineId } : {}),
   });
 }
 /**
@@ -209,7 +215,7 @@ export class RunsRepo {
     transaction(this.db, () => {
       this.db
         .prepare(
-          `INSERT INTO runs(id,bot_id,conversation_id,group_id,kind,status,message_id,user_message_id,task_id,cycle_id,automatic,parent_run_id,after_run_id,ancestry,trigger_key,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          `INSERT INTO runs(id,bot_id,conversation_id,group_id,kind,status,message_id,user_message_id,task_id,cycle_id,automatic,parent_run_id,after_run_id,ancestry,trigger_key,created_at,origin,origin_device_id,origin_label,origin_bot_id,origin_routine_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         )
         .run(
           v.id,
@@ -228,6 +234,11 @@ export class RunsRepo {
           JSON.stringify(v.ancestry),
           v.triggerKey,
           v.createdAt,
+          v.origin ?? null,
+          v.originDeviceId ?? null,
+          v.originLabel ?? null,
+          v.originBotId ?? null,
+          v.originRoutineId ?? null,
         );
       new RunEventsRepo(this.db).append({
         runId: v.id,

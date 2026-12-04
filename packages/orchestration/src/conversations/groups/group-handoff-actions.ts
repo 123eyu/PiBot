@@ -76,6 +76,7 @@ export function sendBack(
           status: "done",
           runId: origin.sourceRunId,
         });
+        const coordinatorName = bots.get(group.coordinatorBotId)?.name;
         const input: QueueInput = {
           bot: assignee,
           conversationId: followUp.threadConversationId,
@@ -86,6 +87,11 @@ export function sendBack(
           cycleId: origin.cycleId,
           automatic: true,
           kind: "group_task",
+          origin: {
+            origin: "bot",
+            originBotId: group.coordinatorBotId,
+            ...(coordinatorName ? { originLabel: coordinatorName } : {}),
+          },
           parentRunId: origin.finishedRunId,
           ancestry: [...(sourceRun?.ancestry ?? []), group.coordinatorBotId],
           triggerKey: `handoff-return:${task.id}`,
