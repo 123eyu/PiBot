@@ -50,6 +50,8 @@ import { independentBackgroundEn } from "./sections/independent-background.ts";
 import { keychainEn } from "./sections/keychain.ts";
 import { linuxStartupEn } from "./sections/linux-startup.ts";
 import { liveIslandEn } from "./sections/live-island.ts";
+import { memoryGraphEn } from "./sections/memory-graph.ts";
+import { memoryLocalEn } from "./sections/memory-local-model.ts";
 import { memorySettingsEn } from "./sections/memory-settings.ts";
 import { messageActionsEn } from "./sections/message-actions.ts";
 import { networkEn } from "./sections/network.ts";
@@ -398,6 +400,8 @@ const common = {
 
 export const enSections = {
   linuxStartup: linuxStartupEn,
+  memoryGraphEn,
+  memoryLocalEn,
   memorySettingsEn,
   toolNamesEn,
   topicFolderAudit: {

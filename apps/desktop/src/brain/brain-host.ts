@@ -313,6 +313,8 @@ export function createBrainHost(
           signal,
         ),
     },
+    memoryOllama: (params, signal) =>
+      peer.call("host.memoryOllama", params, { signal, timeoutMs: 2500 }),
     memoryDreamActivity: (signal) =>
       peer.call("host.memoryDreamActivity", undefined, { signal, timeoutMs: 2000 }),
     notify: (params, signal) => cancellable(() => peer.call("host.notify", params), signal),

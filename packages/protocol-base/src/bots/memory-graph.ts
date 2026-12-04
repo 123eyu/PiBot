@@ -71,6 +71,24 @@ export const MemoryGraphMethods = {
       community: community.nullable(),
     }),
   },
+  "memory.graph.merge": {
+    params: z.strictObject({
+      ...location,
+      keep: MemorySchema,
+      archive: MemorySchema,
+      confirmed: z.literal(true),
+    }),
+    result: z.strictObject({ proposalId: IdSchema }),
+  },
+  "memory.graph.keep": {
+    params: z.strictObject({
+      ...location,
+      id: IdSchema,
+      otherId: IdSchema,
+      proposalId: IdSchema,
+    }),
+    result: z.strictObject({ ok: z.literal(true) }),
+  },
   "memory.graph.rename": {
     params: z.strictObject({ ...location, id: key, name: z.string().trim().min(1).max(160) }),
     result: z.strictObject({ ok: z.literal(true) }),

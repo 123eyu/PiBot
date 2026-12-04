@@ -48,6 +48,10 @@ export function registerHostRpc(
     openExternal(url: string): Promise<void>;
     setLoginItem(openAtLogin: boolean): Promise<void>;
     onBusyChange?(busy: boolean): void;
+    memoryOllama?(
+      action: HostParams["host.memoryOllama"]["action"],
+      signal: AbortSignal,
+    ): Promise<HostResults["host.memoryOllama"]>;
     memoryDreamActivity?(): HostResults["host.memoryDreamActivity"];
     remoteKeepAwake?(enabled: boolean): HostResults["host.remote.keepAwake"];
     routines?: {
@@ -273,6 +277,10 @@ export function registerHostRpc(
     signal.throwIfAborted();
     return options.remoteKeepAwake?.(enabled) ?? "unsupported";
   });
+  handle(
+    "host.memoryOllama",
+    ({ action }, { signal }) => options.memoryOllama?.(action, signal) ?? "unsupported",
+  );
   handle("host.memoryDreamActivity", async () => options.memoryDreamActivity?.() ?? null);
   handle("host.keepAwake", (params) => routines().keepAwake(params));
   handle("host.backgroundState", () => routines().backgroundState());

@@ -50,6 +50,8 @@ import { independentBackgroundZh } from "./sections/independent-background.ts";
 import { keychainZh } from "./sections/keychain.ts";
 import { linuxStartupZh } from "./sections/linux-startup.ts";
 import { liveIslandZh } from "./sections/live-island.ts";
+import { memoryGraphZh } from "./sections/memory-graph.ts";
+import { memoryLocalZh } from "./sections/memory-local-model.ts";
 import { memorySettingsZh } from "./sections/memory-settings.ts";
 import { messageActionsZh } from "./sections/message-actions.ts";
 import { networkZh } from "./sections/network.ts";
@@ -363,6 +365,8 @@ const common = {
 
 export const zhSections = {
   linuxStartup: linuxStartupZh,
+  memoryGraphZh,
+  memoryLocalZh,
   memorySettingsZh,
   toolNamesZh,
   topicFolderAudit: {

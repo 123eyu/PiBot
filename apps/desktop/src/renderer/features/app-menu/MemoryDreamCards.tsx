@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import { MemoryFallbackNotice } from "../workspace/memory/MemoryFallbackNotice.tsx";
 import menu from "./app-menu.module.css";
 import { MemoryDreamSettings } from "./MemoryDreamSettings.tsx";
+import { MemoryLocalModelGuide } from "./MemoryLocalModelGuide.tsx";
 
 type Changes = MethodResults["memory.dream.changes"];
 
@@ -248,6 +249,7 @@ export function MemoryDreamCards({
             </ul>
           )}
         </div>
+        {settings?.memoryDreamLocalOnly && <MemoryLocalModelGuide />}
         <MemoryDreamSettings
           dailyUsage={dailyUsage}
           budgetFocus={budgetFocus}

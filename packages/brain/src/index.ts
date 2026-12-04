@@ -198,6 +198,10 @@ export interface BrainHost {
     pickFile(signal: AbortSignal): Promise<string | null>;
     takeDrop?(dropId: string, signal: AbortSignal): Promise<string[] | null>;
   };
+  memoryOllama?(
+    params: KernelHostParams["host.memoryOllama"],
+    signal: AbortSignal,
+  ): Promise<KernelHostResults["host.memoryOllama"]>;
   memoryDreamActivity?(signal: AbortSignal): Promise<KernelHostResults["host.memoryDreamActivity"]>;
   notify?(
     params: KernelHostParams["host.notify"],

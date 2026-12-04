@@ -4,7 +4,9 @@ import { registerGroupMemoryRpc } from "./group-memory-service.ts";
 import { createImportDistillation } from "./import-distillation.ts";
 import { MemoryDream } from "./memory-dream.ts";
 import { MemoryExtractionQueue } from "./memory-extraction-queue.ts";
+import { registerMemoryGraphActions } from "./memory-graph-actions.ts";
 import { registerMemoryImport } from "./memory-import.ts";
+import { registerMemoryLocalModel } from "./memory-local-model.ts";
 import { registerMemoryStatus } from "./memory-maintenance-status.ts";
 import { registerMemoryManagement } from "./memory-management.ts";
 import { MemoryOrganizationQueue } from "./memory-organization-queue.ts";
@@ -22,6 +24,8 @@ export function memoryCapability(): BrainCapability {
         ),
       );
       registerMemoryRpc(ctx.rpc.handle, memory);
+      registerMemoryGraphActions(ctx, memory);
+      const stopLocalModel = registerMemoryLocalModel(ctx);
       registerMemoryStatus(ctx.rpc.handle, ctx.db, memory);
       const statusChanged = (botId: string) => ctx.peer.emit("memory.status.changed", { botId });
       // Serialize maintenance model calls so their results count toward the shared daily budget
@@ -161,6 +165,7 @@ export function memoryCapability(): BrainCapability {
       );
       return {
         async stop() {
+          await stopLocalModel();
           releaseDreamWork();
           await memoryDream.stop();
           await organization.stop();
