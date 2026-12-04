@@ -1,6 +1,9 @@
 // The brain kernel uses these wire contracts before product capabilities are composed.
 import { z } from "zod";
 import { ProxyAddressSchema } from "../app/network-proxy.ts";
+import { MemoryGraphMethods } from "../bots/memory-graph.ts";
+import { MemoryLocalModelMethods, MemoryOllamaHostMethods } from "../bots/memory-local-model.ts";
+import { MemorySemanticMethods } from "../bots/memory-semantic.ts";
 import { ImageGenerationOptionsSchema, MAX_GENERATED_IMAGES } from "../chat/media.ts";
 import {
   AcpEvents,
@@ -298,6 +301,9 @@ export const KernelMethods = {
   ...ChatMethods,
   ...ConversationRetryMethods,
   ...MemoryMethods,
+  ...MemoryGraphMethods,
+  ...MemoryLocalModelMethods,
+  ...MemorySemanticMethods,
   ...InboxCountMethods,
   ...SidebarMethods,
   ...SearchMethods,
@@ -509,6 +515,7 @@ export const KernelHostMethods = {
     result: SkillDropPathsSchema.nullable(),
   },
   "host.skills.pickFile": { params: noParams, result: AbsolutePathSchema.nullable() },
+  ...MemoryOllamaHostMethods,
   "host.memoryDreamActivity": {
     params: noParams,
     result: z

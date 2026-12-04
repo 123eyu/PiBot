@@ -25,6 +25,10 @@ export function desktopMainInputs(root: string, includeLocalGmail = false) {
       "../../packages/brain/src/conversations/attachments/attachment-worker.ts",
     ),
     "import-cleanup-worker": join(root, "../../packages/import/src/store/import-cleanup-worker.ts"),
+    "memory-semantic-worker": join(
+      root,
+      "../../packages/memory/src/brain/semantic/memory-semantic-worker.ts",
+    ),
     "office-worker": join(root, "../../packages/office/src/brain/worker-entry.ts"),
     "semantic-worker": join(root, "../../packages/execution/src/semantic/worker.ts"),
     "codemap-worker": join(root, "../../packages/execution/src/codemap/worker.ts"),

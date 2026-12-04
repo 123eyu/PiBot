@@ -55,6 +55,8 @@ export type BrainOptions = Omit<
   routineHost?: RoutineHostAdapter;
   /** Trusted dev channel for routines (manual triggers, clock); never set in a packaged app. */
   routineDev?: RoutineDevAdapter;
+  /** Trusted development-only model mirror override, validated by the memory worker. */
+  embeddingArtifact?: string;
   /** Fake-provider timing and transport for isolated acceptance. */
   video?: VideoOptions & { testBuiltinBaseUrls?: Parameters<typeof providersCapability>[0] };
   /** Optional built-in resource override, owned by the teams capability. */
@@ -78,6 +80,7 @@ export function capabilities(
   opts: Pick<
     BrainOptions,
     | "routineDev"
+    | "embeddingArtifact"
     | "video"
     | "routineHost"
     | "builtinDir"
@@ -99,7 +102,7 @@ export function capabilities(
     videosCapability(opts.video),
     // Bots of kind "agent" (external coding agents over ACP).
     externalAgentsCapability(),
-    memoryCapability(),
+    memoryCapability({ embeddingArtifact: opts.embeddingArtifact }),
     importCapability(),
     credentialsCapability(),
     // Plugin skills register through the generic capability port; their host must exist first.
@@ -124,6 +127,7 @@ export function capabilities(
 export async function startBrain(opts: BrainOptions) {
   const {
     routineDev,
+    embeddingArtifact,
     video,
     routineHost,
     builtinDir,
@@ -145,6 +149,7 @@ export async function startBrain(opts: BrainOptions) {
       isPhoneRequest: bridge.isPhoneRequest,
       capabilities: capabilities({
         routineDev,
+        embeddingArtifact,
         video,
         routineHost,
         builtinDir,

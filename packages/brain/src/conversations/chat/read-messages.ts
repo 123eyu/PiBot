@@ -19,6 +19,7 @@ export function messageScope(
 ): string | undefined {
   const repo = new ReadMessagesRepo(local.deps.db);
   if (
+    context.authorizedPerson ||
     context.executionTaskId ||
     !context.conversationId ||
     (externalRequest(local, context) &&

@@ -202,7 +202,8 @@ export function MemoryScopeView({
           disabled={disabled || loading}
           undo={(proposalId) => {
             void operation(async (signal) => {
-              if (owner.scope === "group")
+              const proposal = data.undoable.find((item) => item.id === proposalId);
+              if (owner.scope === "group" && proposal?.action === "remove" && !proposal.comparison)
                 await peer?.call(
                   "memory.manage",
                   {

@@ -181,6 +181,7 @@ export type {
   PersonalMemoryPort,
 } from "./runtime/memory/port.ts";
 export { memoryProjectPath } from "./runtime/memory/project.ts";
+export { restrictRunMemory } from "./runtime/memory/run-privacy.ts";
 export {
   type DispatchRecoveryCard,
   dispatchModelProblem,

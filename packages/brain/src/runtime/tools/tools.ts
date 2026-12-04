@@ -189,7 +189,7 @@ const schemas = {
     scope: MemoryScopeSchema.optional(),
     limit: z.number().int().min(1).max(20).optional(),
   }),
-  memory_read: z.strictObject({ scope: MemoryScopeSchema.optional(), id: IdSchema }),
+  memory_get: z.strictObject({ scope: MemoryScopeSchema.optional(), id: IdSchema }),
   list_dir: z.strictObject({ path, depth: z.number().int().min(1).max(3).optional() }),
   personal_todo: PersonalTodoToolSchema,
   todo_list: z.strictObject({}),
@@ -327,7 +327,7 @@ export const delegatedKernelToolNames = [
   "memory_update",
   "memory_remove",
   "memory_search",
-  "memory_read",
+  "memory_get",
 ] as const satisfies readonly KernelToolName[];
 export type DelegatedKernelToolName = (typeof delegatedKernelToolNames)[number];
 const delegatedKernelTools = new Set<string>(delegatedKernelToolNames);
@@ -415,9 +415,9 @@ const descriptions = {
   memory_remove:
     "Remove one note by ID from scope user/bot/group; without scope, resolve its ID within this run’s visible scopes. In ask mode this creates an indefinite proposal.",
   memory_search:
-    "Search saved memory notes by keyword across this run’s visible scopes (user, this Bot, this group, this project); returns id, scope, category and a short snippet. The query is literal text, not a search expression. Use it when the note you need is not in the injected memory catalog.",
-  memory_read:
-    "Read one saved note in full by ID from this run’s visible scopes, including its why/how fields. Catalog previews and search snippets are summaries, not the full note. Before answering with specific numbers, names or steps from memory, use this tool with the matching id to verify the original; do not infer or fill in missing details from previews. Use an id shown in the memory catalog or returned by memory_search.",
+    "Search saved memory notes by keyword in this run’s visible larger notebooks; returns id, scope, category and a short snippet. The query is literal text, not a search expression. Use it to find a saved note omitted from the current context.",
+  memory_get:
+    "Read one saved note in full by ID from this run’s visible larger notebooks, including its why/how fields. Use an id in the current memory context or returned by memory_search. Verify exact details in the original note before relying on a search snippet.",
   list_dir:
     "List a directory (up to 500 entries, depth 1–3). Relative paths use the current workplace.",
   read_file:
@@ -833,7 +833,7 @@ export function policyRequest(
     };
   // Reading the Bot's own notes reaches nothing new, so it is allowed like its background
   // commands rather than asking the user.
-  if (input.tool === "memory_search" || input.tool === "memory_read")
+  if (input.tool === "memory_search" || input.tool === "memory_get")
     return { category: "memory_read" };
   if (input.tool === "web_search")
     throw new Error("Search policy requires the configured endpoint");

@@ -104,7 +104,11 @@ import {
   KnowledgeDetectHostMethods,
   MAX_ATTACHMENTS,
   MemoryEvents,
+  MemoryGraphMethods,
+  MemoryLocalModelMethods,
   MemoryMethods,
+  MemoryOllamaHostMethods,
+  MemorySemanticMethods,
   MessageActionMethods,
   MessageSchema,
   NetworkProxyConfigSchema,
@@ -568,6 +572,9 @@ Omit<typeof KernelMethods, keyof typeof InboxMethods | keyof typeof AppMethods> 
   ...ChatMethods,
   ...ConversationRetryMethods,
   ...MemoryMethods,
+  ...MemoryGraphMethods,
+  ...MemoryLocalModelMethods,
+  ...MemorySemanticMethods,
   ...InboxCountMethods,
   ...SidebarMethods,
   ...SearchMethods,
@@ -658,6 +665,7 @@ export const HostMethods = {
   },
   // One SKILL.md (its folder's skill) or a .zip; brain reads and checks the file itself.
   "host.skills.pickFile": { params: noParams, result: AbsolutePathSchema.nullable() },
+  ...MemoryOllamaHostMethods,
   "host.memoryDreamActivity": {
     params: noParams,
     result: z

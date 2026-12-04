@@ -31,6 +31,7 @@
     "@earendil-works/pi-ai": "1.8.0",
     "@earendil-works/pi-coding-agent": "1.8.0",
     "@google/genai": "3.6.1",
+    "@huggingface/tokenizers": "0.2.0",
     "@modelcontextprotocol/client": "2.3.1",
     "@modelcontextprotocol/server": "2.3.1",
     "@mozilla/readability": "0.6.0",

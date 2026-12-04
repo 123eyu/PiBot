@@ -6,6 +6,8 @@ export interface MemoryPromptRequest {
   /** External contacts see the permitted group's notes, without personal, Bot or project notes. */
   groupOnly?: boolean;
   query: string;
+  /** Trusted ingress for an authorized contact, confined to the contact's own conversation. */
+  authorizedPerson?: boolean;
   /** Trusted active run identity; refreshes count once per run/note pair. */
   runId?: string;
   /** The run lifetime, which outlives a prompt preparation deadline. */
@@ -18,7 +20,7 @@ export interface MemoryPromptRequest {
 }
 
 export interface MemoryPromptParts {
-  /** Stable core-about-you snapshot, resident notes and stable catalog (changes rarely). */
+  /** Stable core-about-you snapshot and resident notes (changes rarely). */
   base: string;
   /** Dynamic per-turn notes recalled for the current query (placed after conversation history). */
   recalled: string;
@@ -27,6 +29,12 @@ export interface MemoryPromptParts {
 /** The narrow memory surface used by L3 run and profile orchestration. */
 export interface PersonalMemoryPort {
   active(botId: string): Bot;
+  largeScopes?(
+    botId: string,
+    groupId?: string,
+    project?: string,
+    signal?: AbortSignal,
+  ): readonly Memory["scope"][];
   writeTarget(
     botId: string,
     id: string,
@@ -37,6 +45,7 @@ export interface PersonalMemoryPort {
   prompt(botId: string, request?: MemoryPromptRequest): string;
   /** Split prompt parts so stable resident memory stays prefix-cached across turns. */
   promptParts?(botId: string, request?: MemoryPromptRequest): MemoryPromptParts;
+  recallParts?(botId: string, request?: MemoryPromptRequest): Promise<MemoryPromptParts>;
   /** Explicit Agent sharing, user scope only; records the included notes once. */
   sharedUser?(botId: string, signal: AbortSignal): string;
   /**
@@ -138,6 +147,11 @@ export interface GroupMemoryPort {
   prompt(groupId: string, botId?: string, request?: MemoryPromptRequest): string;
   /** Split prompt parts so stable resident memory stays prefix-cached across turns. */
   promptParts?(groupId: string, botId?: string, request?: MemoryPromptRequest): MemoryPromptParts;
+  recallParts?(
+    groupId: string,
+    botId?: string,
+    request?: MemoryPromptRequest,
+  ): Promise<MemoryPromptParts>;
 }
 
 /** In-process producers carry trusted IDs; the capability decides whether a topic is eligible. */

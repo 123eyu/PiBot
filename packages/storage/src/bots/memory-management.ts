@@ -97,6 +97,22 @@ export class MemoryManagementRepo {
       });
       cursor = prev.supersedesId == null ? null : String(prev.supersedesId);
     }
+    const mergedSources = this.db
+      .prepare(`SELECT prior.id,prior.text,prior.updated_at AS updatedAt FROM scoped_memories prior
+        JOIN scoped_memories head ON head.id=? AND prior.scope=head.scope AND prior.owner_id=head.owner_id
+        WHERE prior.superseded_by_id=head.id ORDER BY prior.updated_at DESC, prior.id LIMIT 10`)
+      .all(id);
+    for (const prior of mergedSources) {
+      if (supersedes.length >= 10) break;
+      const priorId = String(prior.id);
+      if (seen.has(priorId)) continue;
+      seen.add(priorId);
+      supersedes.push({
+        id: priorId,
+        text: String(prior.text),
+        updatedAt: String(prior.updatedAt),
+      });
+    }
     const nextId = current?.supersededById == null ? null : String(current.supersededById);
     const nextRow = nextId && !seen.has(nextId) ? lookup.get(nextId) : undefined;
     return {

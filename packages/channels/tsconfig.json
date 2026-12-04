@@ -22,6 +22,9 @@
       "path": "../channels-contract"
     },
     {
+      "path": "../client-core"
+    },
+    {
       "path": "../i18n"
     },
     {

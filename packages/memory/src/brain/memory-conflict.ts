@@ -103,10 +103,9 @@ export function haveDifferentConditions(a: Memory, b: Memory): boolean {
  * auto-retired for low use.
  */
 export function isProtectedFromAutoRetire(note: Memory): boolean {
-  if (note.scope === "user") return true;
+  if (note.scope === "user" || note.source === "explicit") return true;
   if (note.memoryType === "constraint") return true;
-  if (note.memoryType === "preference" && (note.source === "explicit" || note.confirmedAt != null))
-    return true;
+  if (note.memoryType === "preference" && note.confirmedAt != null) return true;
   return (
     /不要|不许|不能|禁止|必须先|一定要|未经[^。！？；.!?;\r\n]{0,20}不|永远不|先确认/u.test(
       note.text,

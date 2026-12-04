@@ -50,7 +50,7 @@ export const memoryReadSchemas = {
     query: z.string().trim().min(1).max(500),
     limit: z.number().int().min(1).max(20).optional(),
   }),
-  memory_read: z.strictObject({ scope: MemoryScopeSchema.optional(), id: IdSchema }),
+  memory_get: z.strictObject({ scope: MemoryScopeSchema.optional(), id: IdSchema }),
 } as const;
 
 export type MemoryReadInput = {

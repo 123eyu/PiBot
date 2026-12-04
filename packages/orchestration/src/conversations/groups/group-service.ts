@@ -19,6 +19,7 @@ import {
   attachmentModelForBot,
   GroupFilesService,
   GroupFoldersService,
+  memoryProjectPath,
   type RunModelScope,
   runModelOverride,
   validateModelOverride,
@@ -839,6 +840,8 @@ export class GroupService implements CollaborationPort {
     call: LocalToolCall,
     signal: AbortSignal,
   ): Promise<LocalToolResult> {
+    if (context.authorizedPerson)
+      throw new RpcError(RpcErrorCodes.unsupported, "group_resource_unavailable");
     return this.tools.execute(context, call, signal);
   }
   /**
@@ -890,20 +893,23 @@ export class GroupService implements CollaborationPort {
     const memoryReq = {
       groupOnly: context.externalRequest,
       query: context.memoryQuery ?? "",
+      authorizedPerson: context.authorizedPerson,
+      project: memoryProjectPath(context),
       runId: context.runId,
       runSignal: context.signal,
       signal: activeSignal,
     };
     const memoryGroupId =
       this.groups.channelSourceGroup(context.groupId as string) ?? (context.groupId as string);
-    const memoryParts = this.deps.local.groupMemory.promptParts?.(
+    const memoryParts = (await this.deps.local.groupMemory.recallParts?.(
       memoryGroupId,
       context.botId,
       memoryReq,
-    ) ?? {
-      base: this.deps.local.groupMemory.prompt(memoryGroupId, context.botId, memoryReq),
-      recalled: "",
-    };
+    )) ??
+      this.deps.local.groupMemory.promptParts?.(memoryGroupId, context.botId, memoryReq) ?? {
+        base: this.deps.local.groupMemory.prompt(memoryGroupId, context.botId, memoryReq),
+        recalled: "",
+      };
     const value = groupPrompt(
       this.deps.db,
       this.deps.redactor,
@@ -983,20 +989,23 @@ export class GroupService implements CollaborationPort {
     const memoryReq = {
       groupOnly: context.externalRequest,
       query: context.memoryQuery ?? "",
+      authorizedPerson: context.authorizedPerson,
+      project: memoryProjectPath(context),
       runId: context.runId,
       runSignal: context.signal,
       signal,
     };
     const memoryGroupId =
       this.groups.channelSourceGroup(context.groupId as string) ?? (context.groupId as string);
-    const memoryParts = this.deps.local.groupMemory.promptParts?.(
+    const memoryParts = (await this.deps.local.groupMemory.recallParts?.(
       memoryGroupId,
       context.botId,
       memoryReq,
-    ) ?? {
-      base: this.deps.local.groupMemory.prompt(memoryGroupId, context.botId, memoryReq),
-      recalled: "",
-    };
+    )) ??
+      this.deps.local.groupMemory.promptParts?.(memoryGroupId, context.botId, memoryReq) ?? {
+        base: this.deps.local.groupMemory.prompt(memoryGroupId, context.botId, memoryReq),
+        recalled: "",
+      };
     const value = groupPrompt(
       this.deps.db,
       this.deps.redactor,

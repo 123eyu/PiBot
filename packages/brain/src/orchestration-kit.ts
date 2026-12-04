@@ -92,6 +92,7 @@ export {
 export { resultPrompt } from "./runtime/continuation/continuation-prompts.ts";
 export { attachmentModelForBot, validateImageInputs } from "./runtime/media/image-preflight.ts";
 export type { OfficePort } from "./runtime/media/office-port.ts";
+export { memoryProjectPath } from "./runtime/memory/project.ts";
 export {
   type RunModelScope,
   runModelOverride,

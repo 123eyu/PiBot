@@ -224,6 +224,8 @@ const phoneReads = new Set<string>([
   "bots.profile",
   "models.list",
   "memory.list",
+  "memory.graph.list",
+  "memory.graph.detail",
   "skills.list",
   "skills.get",
   "routines.list",
