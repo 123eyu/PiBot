@@ -2,7 +2,9 @@ import type { QueueInput } from "@pibot/brain/orchestration-kit";
 import { collaborationAuditFields, continuationKey } from "@pibot/brain/orchestration-kit";
 import { type Group, RpcError } from "@pibot/protocol-base";
 import { BotsRepo, MessagesRepo, transaction } from "@pibot/storage";
+import { groupCompletionFacts } from "./group-completion-facts.ts";
 import { sendBack, stopUnmet } from "./group-handoff-actions.ts";
+import { handoffUnmet, lightweightHandoff } from "./group-handoff-check.ts";
 import type { GroupService } from "./group-service.ts";
 
 /** Completion notifications survive capacity pressure; queued prompts are never replayed. */
@@ -110,6 +112,7 @@ export class GroupWakes {
     const parent = task.source?.parentTaskId
       ? service.tasks.get(task.source.parentTaskId)
       : undefined;
+    const completion = groupCompletionFacts(service, task, finished);
     const input: QueueInput = {
       ...(parent?.status === "open" &&
       parent.groupId === group.id &&
@@ -128,7 +131,7 @@ export class GroupWakes {
       // The coordinator's sign-off run continues its workflow (body, folder, delivery check).
       ...(gate.kind === "wake" && gate.workflow ? { workflow: gate.workflow } : {}),
       text: service.deps.redactor.redact(
-        `${notice}\n${integrationNote}\nTask / 任务: ${task.title}\nStatus / 状态: ${task.summary ?? ""}\n${gate.kind === "wake" ? `${gate.text}\n` : ""}不要逐字转述成员已发的内容；只在需要时汇总、追问或安排下一步 / Do not repeat the member's posted content verbatim; summarize, ask follow-up questions or arrange next steps only when needed.`,
+        `${notice}\n${integrationNote}\nTask / 任务: ${task.title}\nStatus / 状态: ${task.summary ?? ""}\n${completion ? `${completion}\n` : ""}${gate.kind === "wake" ? `${gate.text}\n` : ""}不要逐字转述成员已发的内容；只在需要时汇总、追问或安排下一步 / Do not repeat the member's posted content verbatim; summarize, ask follow-up questions or arrange next steps only when needed.`,
       ),
     };
     const result = transaction(service.deps.db, () =>
@@ -142,7 +145,18 @@ export class GroupWakes {
           if (!service.cycles.claimWake(task.id))
             throw new Error("Completion wake already claimed");
           // The sign-off run is found again by its id when it assigns the next stage.
-          if (gate.kind === "wake") service.handoffs.repo.setState(task.id, "met", record.id);
+          if (gate.kind === "wake") {
+            const result = gate.record.result;
+            const state =
+              lightweightHandoff(gate.record) &&
+              (!result ||
+                result.unavailable ||
+                handoffUnmet(result) ||
+                !!gate.record.spec.condition)
+                ? "unmet"
+                : "met";
+            service.handoffs.repo.setState(task.id, state, record.id);
+          }
           return record;
         },
         gate.kind === "wake" ? "handoff" : "free",

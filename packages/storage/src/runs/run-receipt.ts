@@ -121,6 +121,27 @@ export class RunReceiptRepo {
     return { rows: parsed, truncated: rows.length > AUDIT_ROWS };
   }
 
+  commandLabels(runId: string, toolCallIds: readonly string[]): Map<string, string> {
+    const ids = toolCallIds.slice(0, 12);
+    if (!ids.length) return new Map();
+    const rows = this.db
+      .prepare(
+        `SELECT json_extract(detail,'$.toolCallId') AS callId,
+           COALESCE(json_extract(detail,'$.command'),json_extract(detail,'$.target')) AS label
+         FROM audit_log WHERE run_id=? AND kind='exec.started'
+         AND json_extract(detail,'$.toolCallId') IN (${ids.map(() => "?").join(",")})
+         ORDER BY rowid LIMIT 24`,
+      )
+      .all(IdSchema.parse(runId), ...ids);
+    return new Map(
+      rows.flatMap((row) =>
+        typeof row.callId === "string" && typeof row.label === "string"
+          ? [[row.callId, row.label]]
+          : [],
+      ),
+    );
+  }
+
   approvals(runId: string) {
     return this.db
       .prepare("SELECT status, COUNT(*) AS n FROM approvals WHERE run_id=? GROUP BY status")

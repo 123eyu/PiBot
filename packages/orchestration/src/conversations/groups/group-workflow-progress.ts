@@ -286,7 +286,12 @@ export class GroupWorkflowProgress {
     return true;
   }
 
-  observe(record: GroupWorkflowRunRecord, state: GroupWorkflowStepRecord, failed: boolean) {
+  observe(
+    record: GroupWorkflowRunRecord,
+    state: GroupWorkflowStepRecord,
+    failed: boolean,
+    allowReplan = true,
+  ) {
     const progress = progressOf(this.repo.get(record.id) ?? record);
     const result = state.taskId ? this.service.handoffs.repo.get(state.taskId)?.result : undefined;
     const report = handoffReportVerdict(result?.items ?? []);
@@ -333,7 +338,8 @@ export class GroupWorkflowProgress {
       ...(old?.pdfReadFiles ? { pdfReadFiles: old.pdfReadFiles } : {}),
       ...(pdf ? { pdf } : {}),
     };
-    if (failed && (progress.steps[state.stepId]?.stalled ?? 0) >= 2) progress.requested = true;
+    if (allowReplan && failed && (progress.steps[state.stepId]?.stalled ?? 0) >= 2)
+      progress.requested = true;
     this.save(record, progress);
     return progress;
   }

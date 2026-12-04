@@ -10,6 +10,7 @@ import {
   type GroupWorkflowStepRecord,
   MessagesRepo,
 } from "@pibot/storage";
+import { planCollaborationFacts } from "./group-plan-collaboration-facts.ts";
 import { stepTaskId, workspaceSteps } from "./group-plan-step-workspaces.ts";
 import type { GroupService } from "./group-service.ts";
 import { stepQueued, stepWaitingForBackground } from "./group-workflow-execution.ts";
@@ -68,6 +69,7 @@ function facts(
   service: GroupService,
   record: GroupWorkflowRunRecord,
   includeBackgroundStatus?: true,
+  includeCollaborationFacts?: true,
 ): GroupPlanProgress {
   const states = service.workflows.repo.steps(record.id);
   const own = workspaceSteps(record, workflowOf(record), states);
@@ -108,6 +110,9 @@ function facts(
   const uncovered = review?.coverage?.filter((item) => item === null).length ?? 0;
   return GroupPlanProgressSchema.parse({
     workflowRunId: record.id,
+    ...(includeCollaborationFacts
+      ? { collaboration: planCollaborationFacts(service, record, states) }
+      : {}),
     status: record.status,
     stoppedReason: progress.stoppedReason ?? null,
     ...(review
@@ -150,6 +155,7 @@ export function planProgress(
     service,
     current(service, params.groupId, params.workflowRunId),
     params.includeBackgroundStatus,
+    params.includeCollaborationFacts,
   );
 }
 

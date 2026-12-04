@@ -6,7 +6,7 @@ import { checkHandoff, handoffPaths } from "./group-handoff-check.ts";
 import type { prepareHandoffCheck } from "./group-handoff-context.ts";
 
 type Prepared = Awaited<ReturnType<typeof prepareHandoffCheck>>;
-const SIMPLE = new Set(["exists", "sections", "verdict", "fileNaming"]);
+const SIMPLE = new Set(["exists", "sections", "fileNaming"]);
 
 async function fingerprint({ record, sources }: Prepared, signal: AbortSignal) {
   const { baseFolder: folder, spec } = record;

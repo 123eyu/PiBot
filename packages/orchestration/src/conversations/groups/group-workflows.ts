@@ -21,6 +21,7 @@ import { persistPlanOutputs, preparePlanOutputs } from "./group-plan-output-atta
 import { stepMerged } from "./group-plan-step-workspaces.ts";
 import { planStepNames, planSummaryText } from "./group-plan-summary.ts";
 import type { GroupService } from "./group-service.ts";
+import { stepAcceptanceUnverified } from "./group-verdict-evidence.ts";
 import { settlePlanWebConsent } from "./group-web-consent.ts";
 import { GroupWorkflowDecisions } from "./group-workflow-decisions.ts";
 import {
@@ -421,12 +422,22 @@ export class GroupWorkflowScheduler implements WorkflowEngine {
       return;
     }
     const summary = summaryStep(latest, workflow, states);
+    const independentWork = states.some(
+      (step) => step.status === "running" || (step.status === "ready" && step.stepId !== summary),
+    );
+    if (
+      !independentWork &&
+      states.some(
+        (step) => step.status === "blocked" && stepAcceptanceUnverified(this.service, step),
+      )
+    ) {
+      this.progress.stop(latest, "acceptance_unverified");
+      return;
+    }
     if (
       workflow.source.kind === "dynamic" &&
       stuckSteps(this.repo, latest).length &&
-      !states.some(
-        (step) => step.status === "running" || (step.status === "ready" && step.stepId !== summary),
-      )
+      !independentWork
     ) {
       transaction(this.service.deps.db, () => {
         this.progress.request(latest);
