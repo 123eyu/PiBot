@@ -53,6 +53,11 @@ export class ReplyDelivery {
     this.replay();
   }
 
+  /** The committed IM source of a run (including hand-offs and recoveries), if any. */
+  routeForRun(runId: string): ReplyRoute | undefined {
+    return this.repos.replyRoutes.resolve(runId) ?? undefined;
+  }
+
   /** Admission or a hand-off can finish recording its source after initial chat events. */
   replay() {
     const now = Date.now();

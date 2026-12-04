@@ -200,6 +200,15 @@ export class ChannelConversationsRepo {
         }
       : undefined;
   }
+  /** Active IM groups mapped by default to `target` (used for group plan milestone delivery). */
+  activeGroupsForTarget(target: ChannelTarget): ChannelConversationRecord[] {
+    return this.db
+      .prepare(
+        "SELECT * FROM channel_conversations WHERE kind = 'group' AND status = 'active' AND target = ?",
+      )
+      .all(targetKey(target))
+      .map((row) => conversation(row as Row));
+  }
   /** The owners' private chats, most recently used first: default home for approvals and notices. */
   ownerDms(): ChannelConversationRecord[] {
     return this.db

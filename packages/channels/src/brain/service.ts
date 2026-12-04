@@ -7,7 +7,7 @@ import {
 } from "@pibot/channels-contract";
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import { RpcError, RpcErrorCodes } from "@pibot/protocol-base";
-import type { ChannelAccountRecord } from "../store/index.ts";
+import type { ChannelAccountRecord, ChannelConversationRecord } from "../store/index.ts";
 import { type ChannelAdapterRegistry, createAdapterRegistry } from "./adapters/registry.ts";
 import {
   type ChannelAdapter,
@@ -22,7 +22,10 @@ import { ReplyDelivery } from "./delivery.ts";
 import { ChannelDirectory } from "./directory.ts";
 import { InboundHandler } from "./inbound.ts";
 import { Notices } from "./notices.ts";
+import { OnboardingCards } from "./onboarding.ts";
 import { OutboundQueue } from "./outbound.ts";
+import { PickerCards } from "./picker.ts";
+import { QuestionCards } from "./questions.ts";
 
 const SECRET_SCOPE = "channel-credentials";
 const CONNECT_TIMEOUT_MS = 20_000;
@@ -54,6 +57,10 @@ export interface ChannelServiceDeps {
   fetch: typeof fetch;
   /** Optional API base URL override for local fake-server tests; never set in production. */
   apiBaseUrl?: string;
+  /** Optional timing overrides for deterministic local tests. */
+  clock?: () => Date;
+  quietCheckMs?: number;
+  remindBeforeMs?: number;
   log: ChannelLog;
   /** `channels.changed` to the desktop. */
   changed(platform?: ChannelPlatform): void;
@@ -79,15 +86,28 @@ export class ChannelsService {
   private readonly delivery: ReplyDelivery;
   private readonly approvals: ApprovalCards;
   private readonly notices: Notices;
+  private readonly onboarding: OnboardingCards;
+  private readonly picker: PickerCards;
+  private readonly questions: QuestionCards;
   private readonly inbound: InboundHandler;
   private readonly channelRuns = new Set<string>();
   private readonly chats = new Map<string, Promise<void>>();
+  private commandSyncTimer?: ReturnType<typeof setTimeout>;
   private off?: () => void;
+
   constructor(private readonly d: ChannelServiceDeps) {
     this.registry = Array.isArray(d.adapters) ? createAdapterRegistry(d.adapters) : d.adapters;
     const signal = this.lifetime.signal;
     const connection = (id: string) => this.live.get(id)?.connection;
     const language = () => d.chat.language();
+    const nowMs = () => (d.clock ? d.clock().getTime() : Date.now());
+    const ownerTargetsForAccount = (accountId: string): ChannelConversationRecord[] => {
+      const sameAccount = d.repos.conversations
+        .ownerDms()
+        .filter((c) => c.kind === "dm" && c.accountId === accountId);
+      return sameAccount.length ? sameAccount.slice(0, 1) : this.approvals.targets();
+    };
+
     this.directory = new ChannelDirectory(d.kernel, () => d.repos.settings.aliases());
     this.delivery = new ReplyDelivery(
       d.repos,
@@ -126,9 +146,11 @@ export class ChannelsService {
         if (platform)
           d.audit({ kind: "channels.approval", platform, detail: { approvalId, decision } });
       },
+      d.remindBeforeMs,
     );
     this.notices = new Notices(
       d.repos,
+      d.kernel,
       this.directory,
       connection,
       this.outbound,
@@ -136,11 +158,55 @@ export class ChannelsService {
       (runId) => this.channelRuns.has(runId) || d.repos.replyRoutes.isChannelInput(runId),
       () => d.chat.openedConversationId(),
       language,
+      d.audit,
       d.log,
       signal,
+      d.clock,
+      d.quietCheckMs,
+    );
+    this.onboarding = new OnboardingCards(
+      d.repos,
+      d.kernel,
+      this.directory,
+      this.outbound,
+      connection,
+      ownerTargetsForAccount,
+      (id) => this.platformName(id),
+      language,
+      (id, approve) => this.resolvePairing(id, approve),
+      (platform) => d.changed(platform),
+      d.audit,
+      d.log,
+      signal,
+      nowMs,
+    );
+    this.questions = new QuestionCards(
+      d.repos,
+      d.kernel,
+      this.directory,
+      this.delivery,
+      this.outbound,
+      connection,
+      () => this.approvals.targets(),
+      () => d.chat.openedConversationId(),
+      (text) => this.notices.deferIfQuiet(text),
+      language,
+      d.log,
+      signal,
+      nowMs,
+    );
+    this.picker = new PickerCards(
+      this.outbound,
+      connection,
+      language,
+      (pending, chosen) => this.inbound.deliverPicked(pending, chosen),
+      d.log,
+      signal,
+      nowMs,
     );
     this.inbound = new InboundHandler(
       d.repos,
+      d.kernel,
       this.directory,
       {
         ...d.chat,
@@ -150,12 +216,16 @@ export class ChannelsService {
       },
       this.delivery,
       this.outbound,
+      this.onboarding,
+      this.picker,
+      (account, person, m) => this.questions.tryTextReply(account, person, m),
       connection,
       () => d.changed(),
       d.log,
       signal,
     );
   }
+
   private rememberRun(runId: string) {
     this.channelRuns.add(runId);
     if (this.channelRuns.size > 1000)
@@ -172,15 +242,50 @@ export class ChannelsService {
     ];
   }
 
+  /** Re-syncs `/` command menus on all connected adapters after Bot/group/alias changes. */
+  scheduleCommandSync() {
+    if (this.lifetime.signal.aborted) return;
+    clearTimeout(this.commandSyncTimer);
+    this.commandSyncTimer = setTimeout(() => {
+      this.commandSyncTimer = undefined;
+      void this.syncAllCommands();
+    }, 300);
+    this.commandSyncTimer.unref?.();
+  }
+
+  private async syncAllCommands() {
+    if (this.lifetime.signal.aborted) return;
+    try {
+      const commands = await this.directory.commands(this.lifetime.signal);
+      for (const live of this.live.values()) {
+        if (!live.connection?.setCommands || live.abort.signal.aborted) continue;
+        void live.connection.setCommands(commands, live.abort.signal).catch(() => {
+          // Command menus are a convenience; mentions and names still work without them.
+        });
+      }
+    } catch {
+      // Transient list failure; next bot/group change will resync.
+    }
+  }
+
+  /** Immediately flushes deferred quiet-hours notices if quiet hours were disabled or ended. */
+  notifySettingsChanged() {
+    this.notices.flushQuiet();
+  }
+
   start() {
     this.off = this.d.kernel.subscribe((event) => {
-      if (event.method.startsWith("bots.") || event.method.startsWith("groups."))
+      if (event.method.startsWith("bots.") || event.method.startsWith("groups.")) {
         this.directory.invalidate();
+        if (event.method === "bots.changed" || event.method === "groups.changed")
+          this.scheduleCommandSync();
+      }
       if (event.method === "approval.requested") void this.approvals.requested(event.payload);
       else if (event.method === "approval.resolved") void this.approvals.resolved(event.payload);
       else if (event.method === "teams.dispatch.changed") this.delivery.replay();
       else {
         this.delivery.handle(event);
+        this.questions.handle(event);
         this.notices.handle(event);
       }
     });
@@ -190,6 +295,7 @@ export class ChannelsService {
   }
   async stop() {
     this.off?.();
+    clearTimeout(this.commandSyncTimer);
     this.lifetime.abort();
     await Promise.allSettled(this.accountChanges.values());
     await Promise.allSettled([...this.live.keys()].map((id) => this.close(id)));
@@ -197,6 +303,10 @@ export class ChannelsService {
     this.delivery.dispose();
     this.approvals.dispose();
     this.notices.dispose();
+    this.onboarding.dispose();
+    this.picker.dispose();
+    this.questions.dispose();
+    this.inbound.dispose();
   }
 
   view(account: ChannelAccountRecord): ChannelAccount {
@@ -320,7 +430,7 @@ export class ChannelsService {
       return null;
     });
   }
-  /** The owner confirmed (or declined) someone's pairing code on the computer. */
+  /** The owner confirmed (or declined) someone's pairing code on the computer or in IM DM. */
   async resolvePairing(id: string, approve: boolean) {
     const request = this.d.repos.people.pairing(id);
     if (!request) throw new RpcError(RpcErrorCodes.invalidParams, "channel_pairing_gone");
@@ -461,7 +571,12 @@ export class ChannelsService {
             return next;
           },
           action: async (press) => {
-            if (active() && !(await this.approvals.press(account.id, press))) await press.ack();
+            if (!active()) return;
+            if (await this.approvals.press(account.id, press)) return;
+            if (await this.onboarding.press(account.id, press)) return;
+            if (await this.picker.press(account.id, press)) return;
+            if (await this.questions.press(account.id, press)) return;
+            await press.ack();
           },
           suggest: (query) => this.suggest(account.id, query),
           status: (state) => {

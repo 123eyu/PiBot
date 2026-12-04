@@ -34,7 +34,7 @@ const Resolved = z.object({ id: z.string(), status: z.string() });
 const CHOICES = { o: "once", r: "round", d: "deny" } as const;
 type ApprovalChoice = (typeof CHOICES)[keyof typeof CHOICES];
 /** Remind this long before the approval pauses (approvals pause after 10 minutes). */
-const REMIND_BEFORE_MS = 2 * 60 * 1000;
+const DEFAULT_REMIND_BEFORE_MS = 2 * 60 * 1000;
 
 /**
  * Approval cards in the owner's private chats (spec §6a). Only the owner, in a private chat, can
@@ -43,6 +43,8 @@ const REMIND_BEFORE_MS = 2 * 60 * 1000;
  */
 export class ApprovalCards {
   private readonly reminders = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Each approval gets at most one approaching-pause reminder, even on duplicate events. */
+  private readonly remindedIds = new Set<string>();
   /** Where an approval was answered from, for the other cards' "handled on …" line. */
   private readonly answeredHere = new Map<string, string>();
   /** Card text for editing in this process. The button's scope is stored with the delivery. */
@@ -64,6 +66,7 @@ export class ApprovalCards {
       approvalId: string,
       decision: ApprovalChoice,
     ) => void,
+    private readonly remindBeforeMs = DEFAULT_REMIND_BEFORE_MS,
   ) {}
   private t() {
     return this.language() === "zh" ? channelsZh : channelsEn;
@@ -105,6 +108,8 @@ export class ApprovalCards {
     // Approvals pause after minutes; a long outage could otherwise grow this without bound.
     if (this.open.size > 200) this.open.delete(this.open.keys().next().value as string);
     for (const chat of this.targets()) {
+      // Approval cards only ever go to the owner's private chats, never into an IM group.
+      if (chat.kind !== "dm") continue;
       const connection = this.connection(chat.accountId);
       if (!connection) continue;
       try {
@@ -133,12 +138,12 @@ export class ApprovalCards {
         });
       }
     }
-    const remindIn = Date.parse(approval.expiresAt) - Date.now() - REMIND_BEFORE_MS;
-    if (remindIn > 0)
-      this.reminders.set(
-        approval.id,
-        setTimeout(() => void this.remind(approval), remindIn),
-      );
+    const remindIn = Date.parse(approval.expiresAt) - Date.now() - this.remindBeforeMs;
+    if (remindIn > 0 && !this.reminders.has(approval.id) && !this.remindedIds.has(approval.id)) {
+      const timer = setTimeout(() => void this.remind(approval), remindIn);
+      timer.unref?.();
+      this.reminders.set(approval.id, timer);
+    }
   }
 
   private localOnly(approval: Approval) {
@@ -293,7 +298,13 @@ export class ApprovalCards {
 
   private async remind(approval: Approval) {
     this.reminders.delete(approval.id);
-    const cards = this.repos.conversations.approvalCards(approval.id);
+    if (this.remindedIds.has(approval.id)) return;
+    this.remindedIds.add(approval.id);
+    if (this.remindedIds.size > 500)
+      this.remindedIds.delete(this.remindedIds.values().next().value as string);
+    const cards = this.repos.conversations
+      .approvalCards(approval.id)
+      .filter((c) => c.conversation.kind === "dm");
     if (!cards.length) return;
     const bot =
       (await this.directory.name({ kind: "bot", botId: approval.botId }, this.signal)) ?? "Pi";
@@ -322,5 +333,6 @@ export class ApprovalCards {
   dispose() {
     for (const timer of this.reminders.values()) clearTimeout(timer);
     this.reminders.clear();
+    this.remindedIds.clear();
   }
 }

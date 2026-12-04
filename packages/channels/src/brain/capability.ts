@@ -178,17 +178,20 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
       ctx.rpc.handle("channels.notify.get", async () => repos.settings.notify());
       ctx.rpc.handle("channels.notify.set", async (value) => {
         const saved = repos.settings.setNotify(value);
+        service?.notifySettingsChanged();
         ctx.peer.emit("channels.changed", {});
         return saved;
       });
       ctx.rpc.handle("channels.aliases.list", async () => ({ aliases: repos.settings.aliases() }));
       ctx.rpc.handle("channels.aliases.set", async ({ target, alias }) => {
         const saved = repos.settings.setAlias(target, alias);
+        service?.scheduleCommandSync();
         ctx.peer.emit("channels.changed", {});
         return saved;
       });
       ctx.rpc.handle("channels.aliases.remove", async ({ target }) => {
         repos.settings.removeAlias(target);
+        service?.scheduleCommandSync();
         ctx.peer.emit("channels.changed", {});
         return null;
       });
