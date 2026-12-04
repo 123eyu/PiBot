@@ -33,7 +33,9 @@ export class SemanticError extends Error {
 
 export function semanticFailure(error: unknown): SemanticFailure {
   if (error instanceof SemanticError) return error.reason;
-  return (error as NodeJS.ErrnoException | undefined)?.code === "ENOSPC" ? "disk_full" : "index";
+  const cause = error as (NodeJS.ErrnoException & { errcode?: number }) | undefined;
+  if (cause?.code === "ENOSPC" || ((cause?.errcode ?? 0) & 255) === 13) return "disk_full";
+  return "index";
 }
 
 export async function installedModel(path: string) {
