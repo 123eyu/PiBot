@@ -34,30 +34,43 @@ export function DeliveryEvidenceRecord({
           {new Date(entry.createdAt).toLocaleString(language)}
         </time>
       </Button>
-      {open && <DeliveryRecordDetails entry={entry} revision={revision} />}
+      {open && <DeliveryRecordDetails {...entry} revision={revision} />}
     </article>
   );
 }
-function DeliveryRecordDetails({ entry, revision }: { entry: DeliveryEvidence; revision: number }) {
+export function DeliveryRecordDetails({
+  botId,
+  conversationId,
+  id,
+  runId,
+  kind,
+  revision = 0,
+  inline = false,
+}: Pick<DeliveryEvidence, "botId" | "conversationId" | "id" | "runId"> & {
+  kind?: DeliveryEvidence["kind"];
+  revision?: number;
+  inline?: boolean;
+}) {
   const { peer } = useRpc(),
     t = useT(),
     [retry, setRetry] = useState(0);
   const record = useEvidenceRecord(
     peer,
-    `${entry.botId}:${entry.conversationId}:${entry.id}`,
+    `${botId}:${conversationId}:${id}`,
     revision + retry,
     async (signal) => {
       if (!peer) throw new Error("Disconnected");
       const value = await peer.call(
         "deliveryEvidence.get",
-        { botId: entry.botId, conversationId: entry.conversationId, id: entry.id },
+        { botId, conversationId, id, ...(inline ? { includeCommand: true } : {}) },
         { signal, timeoutMs: 20000 },
       );
       if (
-        value.id !== entry.id ||
-        value.botId !== entry.botId ||
-        value.conversationId !== entry.conversationId ||
-        value.kind !== entry.kind
+        value.id !== id ||
+        value.botId !== botId ||
+        value.conversationId !== conversationId ||
+        value.runId !== runId ||
+        (kind && value.kind !== kind)
       )
         throw new Error("Evidence scope mismatch");
       return value;
@@ -115,6 +128,7 @@ function DeliveryRecordDetails({ entry, revision }: { entry: DeliveryEvidence; r
       )}
       {value?.kind === "command" && (
         <>
+          {value.command && <code>{value.command}</code>}
           <p>
             {t(
               value.exitCode === 0 && value.toolStatus === "done"
@@ -123,25 +137,29 @@ function DeliveryRecordDetails({ entry, revision }: { entry: DeliveryEvidence; r
             )}{" "}
             · {t("agentWork.exitCode", { code: value.exitCode ?? t("agentReview.unknown") })}
           </p>
-          {value.logAvailable ? (
-            <RunLogButton
-              details={{
-                runId: value.runId,
-                ...(value.toolCallId ? { toolCallId: value.toolCallId } : {}),
-                botId: value.botId,
-                command: t("agentReview.command", {
-                  code: value.exitCode ?? t("agentReview.unknown"),
-                }),
-                exitCode: value.exitCode,
-                durationMs: value.durationMs,
-              }}
-            />
-          ) : (
-            <p className={styles.hint}>{t("agentReview.unavailable")}</p>
-          )}
+          {!inline &&
+            (value.logAvailable ? (
+              <RunLogButton
+                details={{
+                  runId: value.runId,
+                  ...(value.toolCallId ? { toolCallId: value.toolCallId } : {}),
+                  botId: value.botId,
+                  command: t("agentReview.command", {
+                    code: value.exitCode ?? t("agentReview.unknown"),
+                  }),
+                  exitCode: value.exitCode,
+                  durationMs: value.durationMs,
+                }}
+              />
+            ) : (
+              <p className={styles.hint}>{t("agentReview.unavailable")}</p>
+            ))}
         </>
       )}
-      {value?.kind === "screenshot" && (
+      {value?.kind === "screenshot" && !value.available && (
+        <p className={styles.hint}>{t("agentReview.unavailable")}</p>
+      )}
+      {value?.kind === "screenshot" && value.available && (
         <Button
           variant="ghost"
           disabled={imageBusy || !value.available}

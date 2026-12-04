@@ -116,10 +116,16 @@ function attempts(service: GroupService, record: GroupWorkflowRunRecord, state: 
       const result = service.handoffs.repo.get(taskId)?.result;
       if (!origin?.finishedRunId || !result) return [];
       const runId = origin.finishedRunId;
+      const run = service.runs.get(runId);
+      const scope =
+        run?.groupId === record.groupId && run.taskId === taskId
+          ? { botId: run.botId, conversationId: run.conversationId }
+          : undefined;
       const links = repo.forAttempt(taskId, runId);
       return [
         {
           runId,
+          ...(scope ? { scope } : {}),
           criteria: definition.acceptance.map((criterion) => {
             const checked = result.items.find((item) => item.id === criterion.id);
             const evidenceIds = links
@@ -145,6 +151,9 @@ function attempts(service: GroupService, record: GroupWorkflowRunRecord, state: 
                 : undefined;
             return {
               id: criterion.id,
+              ...(criterion.text
+                ? { label: service.deps.redactor.redact(criterion.text).slice(0, 300) }
+                : {}),
               status,
               evidenceIds,
               ...(programCheck ? { programCheck } : {}),
@@ -162,6 +171,7 @@ export function planCollaborationFacts(
   states: readonly State[],
 ): Facts {
   const { open, successors } = graph(service, record, states);
+  const progress = progressOf(record);
   const running = new Set(
     states.filter((step) => step.status === "running").map((step) => step.stepId),
   );
@@ -175,9 +185,14 @@ export function planCollaborationFacts(
       if (asked) decisions.push({ ...asked, stepId: state.stepId, blockedSteps });
       if (run?.status !== "running" && run?.status !== "waiting") continue;
       for (const decision of service.deps.local.approvals.repo.pendingDecisionsForRun(run.id))
-        decisions.push({ ...decision, stepId: state.stepId, blockedSteps });
+        decisions.push({
+          ...decision,
+          stepId: state.stepId,
+          blockedSteps,
+          action: { kind: "approval", botId: run.botId, conversationId: run.conversationId },
+        });
     }
-    const hold = progressOf(record).hold;
+    const hold = progress.hold;
     // These explicit choices change whether the remaining scope must include a repair/recheck.
     const group = service.groups.get(record.groupId);
     const plan = hold && group && service.plans.repo.forCycle(group.conversationId, record.cycleId);
@@ -185,10 +200,18 @@ export function planCollaborationFacts(
       decisions.push({
         id: plan.message.id,
         category: "scope",
+        action: { kind: "plan_choice" },
         blockedSteps: blockedCount(hold.stepIds, open, successors, running),
       });
   }
   return {
+    round:
+      1 +
+      Math.max(
+        progress.replans,
+        ...states.map((state) => state.attempt),
+        Object.keys(progress.verdictRepairs).length ? 1 : 0,
+      ),
     decisions: decisions
       .sort((a, b) => b.blockedSteps - a.blockedSteps || a.id.localeCompare(b.id))
       .slice(0, 100),

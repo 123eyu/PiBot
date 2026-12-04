@@ -24,9 +24,11 @@ function stepQuestion(service: GroupService, run: Run | undefined) {
   const usage = message?.usage;
   if (!usage || typeof usage !== "object" || Array.isArray(usage)) return;
   const pause = UserQuestionPauseSchema.safeParse(usage.executionPause);
-  if (pause.success && !pause.data.answer && !pause.data.sourceMessageId)
+  if (message && pause.success && !pause.data.answer && !pause.data.sourceMessageId)
     return {
       id: run.messageId,
+      pause: pause.data,
+      createdAt: message.createdAt,
       category: GroupDecisionCategorySchema.safeParse(usage.groupDecision).data,
     };
 }
@@ -35,7 +37,12 @@ export function pendingStepQuestion(service: GroupService, run: Run | undefined)
 }
 export function pendingStepDecision(service: GroupService, run: Run | undefined) {
   const question = stepQuestion(service, run);
-  return question?.category ? { id: question.id, category: question.category } : undefined;
+  if (!question?.category) return;
+  return {
+    id: question.id,
+    category: question.category,
+    action: { kind: "question" as const, pause: question.pause, createdAt: question.createdAt },
+  };
 }
 
 /** No main-topic send: the task, cycle, contract and cost ledger remain the step's own. */

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GroupDecisionCategorySchema } from "../chat/user-question.ts";
+import { GroupDecisionCategorySchema, UserQuestionPauseSchema } from "../chat/user-question.ts";
 import { plainText } from "../computer/apps.ts";
 import { AbsolutePathSchema } from "../core/boundaries.ts";
 import { IdSchema } from "../core/ids.ts";
@@ -249,7 +249,9 @@ export const GroupPlanStopReasonSchema = z
  * Live program facts of one started plan for its card: step states from the engine, cost from
  * the budget root's ledger (`costUsd` null when some request had no known price).
  */
+const collaborationScope = z.strictObject({ botId: IdSchema, conversationId: IdSchema });
 const groupCollaborationFacts = z.strictObject({
+  round: z.number().int().positive().optional(),
   decisions: z
     .array(
       z.strictObject({
@@ -257,6 +259,17 @@ const groupCollaborationFacts = z.strictObject({
         category: GroupDecisionCategorySchema,
         stepId: key.optional(),
         blockedSteps: z.number().int().min(0).max(GROUP_PLAN_MAX_STEPS),
+        action: z
+          .discriminatedUnion("kind", [
+            collaborationScope.extend({ kind: z.literal("approval") }),
+            z.strictObject({
+              kind: z.literal("question"),
+              pause: UserQuestionPauseSchema,
+              createdAt: z.iso.datetime(),
+            }),
+            z.strictObject({ kind: z.literal("plan_choice") }),
+          ])
+          .optional(),
       }),
     )
     .max(100),
@@ -269,11 +282,13 @@ const groupCollaborationFacts = z.strictObject({
           .array(
             z.strictObject({
               runId: IdSchema,
+              scope: collaborationScope.optional(),
               criteria: z
                 .array(
                   z.strictObject({
                     id: key,
                     status: z.enum(["pass", "fail", "unverified"]),
+                    label: z.string().max(300).optional(),
                     evidenceIds: z.array(IdSchema).max(5),
                     programCheck: z
                       .strictObject({
