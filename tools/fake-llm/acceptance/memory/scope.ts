@@ -152,7 +152,7 @@ function moveProposals(r: Runtime, noteId: string) {
  * Case 9 (fake model only; it scripts a chat memory_add into the user scope): existing user notes
  * from a non-main Bot that carry work markers get move proposals at startup, rule-only. Nothing
  * moves until confirmed, no text is lost when the Bot already has a similar (not identical) note,
- * the automatic organization model run cannot propose moves, and undo restores both scopes.
+ * ordinary Dream cannot propose moves, and undo restores both scopes.
  */
 export async function scopeMoves(r: Runtime, signal: AbortSignal) {
   await r.rpc("bots.update", { botId: r.a, memoryMode: "auto" });
@@ -217,8 +217,15 @@ export async function scopeMoves(r: Runtime, signal: AbortSignal) {
     idWide = "",
   ] = ids;
   requireThat(ids.length === 9 && ids.every(Boolean), "move_seed_memory_add_missing");
-  // The automatic organization run is not owner-started: a scripted `move` must not be accepted.
-  r.setScript([], [], [say(JSON.stringify({ proposals: [{ action: "move", ids: [id2] }] }))]);
+  // The normal Dream entry point has no authority to sort facts into another scope.
+  r.setScript(
+    [],
+    [],
+    [
+      say(JSON.stringify({ proposals: [{ action: "move", ids: [id2] }] })),
+      say(JSON.stringify({ proposals: [] })),
+    ],
+  );
   const before = (await r.rpc("memory.browse", { ...user, state: "all" })).items;
   const botBefore = (await r.rpc("memory.browse", { ...bot(r.a), state: "all" })).items;
   await r.restart();
@@ -227,18 +234,9 @@ export async function scopeMoves(r: Runtime, signal: AbortSignal) {
   for (const id of [id2, idP, idCode, main.id, idWide])
     requireThat(moveProposals(r, id).length === 0, "move_startup_overreach");
   requireThat(moveProposals(r, id6).length === 0, "move_archived_copy_counted_live");
-  // Production's first organization scan is 90 s after start; wait for it like case 4.
-  await until(
-    async () =>
-      r.db
-        .prepare(
-          "SELECT status FROM memory_organizations WHERE scope='user' ORDER BY rowid DESC LIMIT 1",
-        )
-        .get(),
-    (row) => !!row && !["queued", "running"].includes(String(row.status)),
-    signal,
-  );
-  requireThat(moveProposals(r, id2).length === 0, "move_model_without_owner");
+  const dream = await r.rpc("memory.dream.run", { ownerInitiated: true }, { signal });
+  requireThat(dream.status === "done" && !dream.failureReason, "move_dream_not_completed");
+  requireThat(moveProposals(r, id2).length === 0, "move_model_without_sort");
   const pending = [
     ...(await r.rpc("memory.browse", { ...user, state: "all" })).proposals,
     ...(await r.rpc("memory.browse", { ...bot(r.a), state: "all" })).proposals,

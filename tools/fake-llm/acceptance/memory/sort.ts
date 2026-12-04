@@ -71,22 +71,14 @@ export async function ownerSort(r: Runtime, signal: AbortSignal) {
     );
     db.prepare("UPDATE scoped_memories SET sources_json='[]' WHERE id=?").run(unknown.id);
   });
-  // Neither startup rules nor the automatic organization model may move plain-language facts.
+  // Neither startup rules nor ordinary Dream may move plain-language facts.
   r.setScript(
     [],
     [],
     [say(JSON.stringify({ proposals: [{ action: "move", ids: [get(mainWork).id] }] }))],
   );
-  await until(
-    async () =>
-      r.db
-        .prepare(
-          "SELECT status FROM memory_organizations WHERE scope='user' AND owner_initiated=0 ORDER BY rowid DESC LIMIT 1",
-        )
-        .get(),
-    (row) => !!row && !["queued", "running"].includes(String(row.status)),
-    signal,
-  );
+  const dream = await r.rpc("memory.dream.run", { ownerInitiated: true }, { signal });
+  requireThat(dream.status === "done" && !dream.failureReason, "sort_dream_not_completed");
   const removals = () =>
     r.db
       .prepare("SELECT * FROM scoped_memory_proposals WHERE scope='user' AND action='remove'")
