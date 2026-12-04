@@ -1980,6 +1980,72 @@ const methodCases = {
     badParams: {},
     badResult: {},
   },
+  "memory.localModel.status": {
+    params: {},
+    result: {
+      state: "downloading",
+      model: "qwen2.5:1.5b",
+      bytes: 986000000,
+      compact: true,
+      progress: 25,
+    },
+    badParams: { origin: "https://example.com" },
+    badResult: { state: "downloading", bytes: 986000000, compact: true, progress: 101 },
+  },
+  "memory.localModel.configure": {
+    params: {},
+    result: { ok: true },
+    badParams: { model: "cloud" },
+    badResult: { ok: false },
+  },
+  "memory.localModel.open": {
+    params: {},
+    result: { ok: true },
+    badParams: { path: "/untrusted" },
+    badResult: { ok: false },
+  },
+  "memory.localModel.help": {
+    params: {},
+    result: { ok: true },
+    badParams: { url: "https://example.com" },
+    badResult: { ok: false },
+  },
+  "memory.localModel.download": {
+    params: { confirmed: true, model: "qwen2.5:1.5b" },
+    result: { ok: true },
+    badParams: { confirmed: false, model: "qwen2.5:1.5b" },
+    badResult: { ok: false },
+  },
+  "memory.localModel.cancel": {
+    params: {},
+    result: { ok: true },
+    badParams: { model: "untrusted" },
+    badResult: { ok: false },
+  },
+  "memory.graph.merge": {
+    params: {
+      scope: "user",
+      ownerId: "user",
+      keep: memory,
+      archive: { ...memory, id: "00000000-0000-4000-8000-000000000002" },
+      confirmed: true,
+    },
+    result: { proposalId: id },
+    badParams: { scope: "user", ownerId: "user", keep: memory, archive: memory, confirmed: false },
+    badResult: { proposalId: "missing" },
+  },
+  "memory.graph.keep": {
+    params: {
+      scope: "user",
+      ownerId: "user",
+      id,
+      otherId: "00000000-0000-4000-8000-000000000002",
+      proposalId: "00000000-0000-4000-8000-000000000003",
+    },
+    result: { ok: true },
+    badParams: { scope: "user", ownerId: "user", id, otherId: id },
+    badResult: { ok: false },
+  },
   "memory.status": {
     params: { botId: id },
     result: { activeCount: 1, archivedCount: 0, unusedCount: 0, needsOrganization: false },
@@ -3684,6 +3750,12 @@ const methodCases = {
   },
 } satisfies Cases<MethodParams, MethodResults>;
 const hostCases = {
+  "host.memoryOllama": {
+    params: { action: "detect" },
+    result: "installed",
+    badParams: { action: "open", path: "/untrusted" },
+    badResult: "running",
+  },
   "host.memoryDreamActivity": {
     params: {},
     result: { idleSeconds: 3600, supply: "ac" },
