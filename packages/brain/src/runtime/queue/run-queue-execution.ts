@@ -1,4 +1,9 @@
-import { DEFAULT_EXECUTION_LIMITS, RpcError, type Run } from "@pibot/protocol-base";
+import {
+  DEFAULT_EXECUTION_LIMITS,
+  RpcError,
+  type Run,
+  RunStopCauseSchema,
+} from "@pibot/protocol-base";
 import {
   ApprovalsRepo,
   ConversationsRepo,
@@ -10,7 +15,7 @@ import {
 import { memoryRecallQuery } from "../memory/query.ts";
 import { generateRun } from "./chat-run.ts";
 import type { RunQueueOperations } from "./run-queue.ts";
-import type { DrainedRun, Entry } from "./run-queue-shared.ts";
+import { abortRun, type DrainedRun, type Entry } from "./run-queue-shared.ts";
 
 export function pumpStep(this: RunQueueOperations): void {
   if (this.stopping) return;
@@ -49,7 +54,12 @@ export function pumpStep(this: RunQueueOperations): void {
       const parent = this.repo.get(record.afterRunId);
       if (parent && (parent.status === "queued" || parent.status === "running")) continue;
     }
+    // A final reply row can exist while its source is still draining. Release the source's
+    // resources and finish its pause bookkeeping before dispatching a reply-producing question.
+    if (input.replyToRunId && this.entries.has(input.replyToRunId)) continue;
     try {
+      if (input.replyToRunId && this.repo.get(input.replyToRunId)?.status !== "done")
+        throw new RpcError(-32602, "member_request_source_stopped");
       if (
         input.backgroundCommandId &&
         !this.deps.local?.background.continuation.canDispatch(record)
@@ -67,7 +77,16 @@ export function pumpStep(this: RunQueueOperations): void {
       }
       this.deps.local?.tasks.verifyContinuation(record.id, run.controller.signal);
       if (this.guard?.(record) === false) continue;
-    } catch {
+    } catch (error) {
+      const cause =
+        error instanceof RpcError
+          ? RunStopCauseSchema.safeParse({ code: error.message }).data
+          : undefined;
+      if (!cause)
+        this.deps.logger.warn(
+          JSON.stringify({ module: "runs", event: "queue_guard_failed", runId: record.id }),
+        );
+      abortRun(run, cause ?? { code: "queue_admission_failed" });
       this.cancelQueued(entry);
       heads.delete(key);
       continue;
@@ -81,6 +100,7 @@ export function pumpStep(this: RunQueueOperations): void {
       }
     } catch {
       this.deps.logger.warn(`Run claim failed run=${record.id}`);
+      abortRun(run, { code: "queue_admission_failed" });
       this.cancelQueued(entry);
       heads.delete(key);
       continue;

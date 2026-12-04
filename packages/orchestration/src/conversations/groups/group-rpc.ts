@@ -130,10 +130,19 @@ export function registerGroupRpc(handle: KernelRegisterRpc, groups: GroupService
   handle("groups.delete", ({ groupId }) => groups.remove(groupId));
   handle(
     "groups.tasks",
-    async ({ groupId, status, before, limit, origin, section, includeBackgroundStatus }) => {
+    async ({
+      groupId,
+      status,
+      before,
+      limit,
+      origin,
+      section,
+      includeBackgroundStatus,
+      includeQueueStop,
+    }) => {
       get(groupId);
       return groups.tasks
-        .list(groupId, { before, limit }, status, { origin, section })
+        .list(groupId, { before, limit }, status, { origin, section, includeQueueStop })
         .map((task) => taskWithBackgroundState(groups, task, includeBackgroundStatus));
     },
   );

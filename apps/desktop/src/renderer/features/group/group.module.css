@@ -204,6 +204,11 @@
   color: var(--text2);
   background: var(--tert);
 }
+.taskStatus[data-queue-stop],
+.assignmentLine .assignmentQueueStop {
+  max-width: 50%;
+  white-space: normal;
+}
 .taskStatus[data-status="running"],
 .taskStatus[data-status="open"] {
   color: var(--ink-blue);

@@ -115,7 +115,10 @@ export class GroupTasksRepo {
     groupId: string,
     page: Page = {},
     status?: GroupTask["status"],
-    filter: Pick<KernelMethodParams["groups.tasks"], "origin" | "section"> = {},
+    filter: Pick<
+      KernelMethodParams["groups.tasks"],
+      "origin" | "section" | "includeQueueStop"
+    > = {},
   ): GroupTask[] {
     if (filter.origin || filter.section) {
       const { before, limit = 50 } = PageSchema.parse(page);
@@ -147,7 +150,7 @@ export class GroupTasksRepo {
           before ?? "",
           limit,
         )
-        .map((row) => new GroupTaskSourcesRepo(this.db).decorate(row));
+        .map((row) => new GroupTaskSourcesRepo(this.db).decorate(row, filter.includeQueueStop));
     }
     // A quiet task is bookkeeping for a plain chat reply, so the task panel never lists one.
     const filters: [string, string | null][] = [
@@ -161,7 +164,7 @@ export class GroupTasksRepo {
     if (status !== undefined) filters.push(["status", GroupTaskSchema.shape.status.parse(status)]);
     return readPage(this.db, "group_tasks", taskColumns, "created_at", page, filters, [
       ["group_id", groupId],
-    ]).map((r) => new GroupTaskSourcesRepo(this.db).decorate(r));
+    ]).map((r) => new GroupTaskSourcesRepo(this.db).decorate(r, filter.includeQueueStop));
   }
   /** Whole-group lifecycle operations must include tasks in inactive and archived topics. */
   listForGroup(groupId: string, page: Page = {}, status?: GroupTask["status"]): GroupTask[] {

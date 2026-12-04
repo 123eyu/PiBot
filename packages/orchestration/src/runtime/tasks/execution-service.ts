@@ -278,7 +278,11 @@ export class ExecutionService {
           };
         if (pause.question && !canAskUser(context))
           throw new RpcError(-32602, "question_context_unavailable");
-        if (pause.reason === "waiting_tasks" && !this.local.tasks.hasPendingChildren(context))
+        if (
+          pause.reason === "waiting_tasks" &&
+          !this.local.collaboration?.hasPendingMemberReply?.(context) &&
+          !this.local.tasks.hasPendingChildren(context)
+        )
           throw new RpcError(-32602, "task_wait_unavailable");
         if (context.todoRun)
           context.todoRun.paused = {

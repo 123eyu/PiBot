@@ -12,7 +12,7 @@ import { z } from "zod";
 import { MessageSchema } from "../chat/entities.ts";
 import { IdSchema } from "../core/ids.ts";
 import { PageSchema } from "../core/page.ts";
-import { GroupCycleSchema } from "../execution/runs.ts";
+import { GroupCycleSchema, RunStopCauseSchema } from "../execution/runs.ts";
 import {
   ExecutionCheckpointSchema,
   TaskPageSchema,
@@ -113,6 +113,8 @@ export const GroupMethods = {
       origin: z.enum(["user", "coordinator"]).optional(),
       section: z.enum(["open", "closed"]).optional(),
       includeBackgroundStatus: z.literal(true).optional(),
+      // Older remote clients validate the reply shape strictly.
+      includeQueueStop: z.literal(true).optional(),
     }),
     result: z.array(GroupTaskSchema).max(200),
   },
@@ -167,6 +169,7 @@ export const GroupMethods = {
     params: groupId.extend({
       origin: z.enum(["user", "coordinator"]).optional(),
       messageIds: z.array(IdSchema).max(200).optional(),
+      includeQueueStop: z.literal(true).optional(),
     }),
     result: z.strictObject({
       openCount: z.number().int().nonnegative(),
@@ -188,6 +191,7 @@ export const GroupMethods = {
             runId: IdSchema,
             threadId: IdSchema.nullable(),
             status: z.enum(["queued", "running", "done", "error", "aborted"]),
+            queueStop: RunStopCauseSchema.shape.code.optional(),
           }),
         )
         .max(200),

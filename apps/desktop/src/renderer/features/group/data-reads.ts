@@ -36,7 +36,7 @@ export async function readGroupTasks(
       () =>
         peer.call(
           "groups.tasks",
-          { groupId, before, limit: 50, includeBackgroundStatus: true },
+          { groupId, before, limit: 50, includeBackgroundStatus: true, includeQueueStop: true },
           { signal },
         ),
       signal,

@@ -40,6 +40,14 @@ export const chatZh = {
   "errors.workspace_changed": "工作文件夹已变化，运行已停止",
   "errors.bot_retired": "这个 Bot 已归档或停用，运行已停止",
   "errors.workflow_stopped": "计划流程已停止",
+  "errors.background_source_changed": "原来的后台操作已变化，这次接续没有开始。",
+  "errors.task_source_changed": "原来的任务已结束或有变化，这次运行没有开始。",
+  "errors.group_run_unavailable": "群成员或话题已变化，这次运行没有开始。",
+  "errors.group_plan_waits_for_user": "群计划正在等你决定或已结束，这次运行没有开始。",
+  "errors.group_cycle_stale": "群里已开始新一轮，这次运行已取消。",
+  "errors.group_paused": "群已暂停，这次运行已取消。",
+  "errors.member_request_source_stopped": "发起提问的运行已停止，成员没有开始处理。",
+  "errors.queue_admission_failed": "排队时出错，这次运行没有开始。",
   "chat.citationsUnread": "引用提示：{count} 个链接未在本轮成功读取，请核对后再使用。",
   "chat.citationsIncomplete": "引用提示：本轮来源记录或回复超出核对范围，未能完整核对。",
   "chat.citationsScope": "此检查仅核对链接是否读过，不证明页面含有所引数字或结论正确。",
@@ -293,6 +301,17 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "errors.workspace_changed": "Stopped because the working folder changed",
   "errors.bot_retired": "Stopped because this Bot was archived or retired",
   "errors.workflow_stopped": "Plan workflow stopped",
+  "errors.background_source_changed":
+    "The original background operation changed, so this continuation never started.",
+  "errors.task_source_changed": "The original task ended or changed, so this run never started.",
+  "errors.group_run_unavailable": "The group members or topic changed, so this run never started.",
+  "errors.group_plan_waits_for_user":
+    "The group plan is waiting for your decision or has ended, so this run never started.",
+  "errors.group_cycle_stale": "A new round started in the group, so this run was cancelled.",
+  "errors.group_paused": "The group was paused, so this run was cancelled.",
+  "errors.member_request_source_stopped":
+    "The run that asked the question stopped before the member could start.",
+  "errors.queue_admission_failed": "A queue error prevented this run from starting.",
   "chat.citationsUnread":
     "Citation note: {count} links were not successfully read in this run. Verify them before use.",
   "chat.citationsIncomplete":
