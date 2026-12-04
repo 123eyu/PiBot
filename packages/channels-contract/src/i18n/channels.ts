@@ -260,6 +260,9 @@ export const channelsZh = {
   "channels.im.approval.done": "已处理：{decision}",
   "channels.im.approval.reason": "原因：{reason}",
   "channels.im.approval.reminder": "{bot} 还在等你确认，快到 10 分钟会暂停。",
+  "channels.im.approval.numbered": "回复数字处理：",
+  "channels.im.approval.numberInvalid": "这条审批没有这个选项，请回复上面列出的数字。",
+  "channels.im.approval.oneTimeOnly": "这条审批已暂停，现在只能「允许这一次」或「拒绝」。",
   "channels.im.notice.reply_done": "{bot}：回复完成",
   "channels.im.notice.run_failed": "{bot}：运行失败",
   "channels.im.notice.routine_done": "例行任务「{title}」已完成",
@@ -555,6 +558,11 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.im.approval.done": "Handled: {decision}",
   "channels.im.approval.reason": "Why: {reason}",
   "channels.im.approval.reminder": "{bot} is still waiting for you. It pauses at 10 minutes.",
+  "channels.im.approval.numbered": "Reply with a number:",
+  "channels.im.approval.numberInvalid":
+    "That number isn't an option on this approval. Reply with one listed above.",
+  "channels.im.approval.oneTimeOnly":
+    "This approval is paused. You can only allow it once or deny it now.",
   "channels.im.notice.reply_done": "{bot}: reply finished",
   "channels.im.notice.run_failed": "{bot}: run failed",
   "channels.im.notice.routine_done": 'Routine "{title}" finished',

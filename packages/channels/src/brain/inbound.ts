@@ -47,7 +47,7 @@ export class InboundHandler {
     private readonly outbound: OutboundQueue,
     private readonly onboarding: OnboardingCards,
     private readonly picker: PickerCards,
-    private readonly tryQuestionReply: (
+    private readonly tryCardReply: (
       account: ChannelAccountRecord,
       person: ChannelPersonRecord,
       m: InboundMessage,
@@ -191,8 +191,8 @@ export class InboundHandler {
       }
     }
 
-    // Check if this message answers an active Bot question card or numbered picker first.
-    if (await this.tryQuestionReply(account, person, m)) return;
+    // Check if this message answers an approval card, a Bot question card or a picker first.
+    if (await this.tryCardReply(account, person, m)) return;
     if (await this.picker.tryNumberedReply(account.id, m)) return;
 
     if (m.command && ["start", "help"].includes(m.command.name) && !m.command.args)

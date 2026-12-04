@@ -1,8 +1,19 @@
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import { ApprovalSchema } from "@pibot/protocol-base";
 import { z } from "zod";
-import type { ChannelConversationRecord } from "../store/index.ts";
-import type { ActionPress, ChannelConnection, OutboundMessage } from "./adapters/types.ts";
+import type { ChannelConversationRecord, ChannelPersonRecord } from "../store/index.ts";
+import type {
+  ActionPress,
+  ChannelConnection,
+  InboundMessage,
+  OutboundMessage,
+} from "./adapters/types.ts";
+import {
+  offersRemember,
+  RememberFields,
+  rememberHint,
+  rememberLabel,
+} from "./approval-remember.ts";
 import type { ChannelKernelPort, ChannelLog, ChannelRepos } from "./context.ts";
 import type { ChannelDirectory } from "./directory.ts";
 import type { OutboundQueue } from "./outbound.ts";
@@ -10,7 +21,7 @@ import type { OutboundQueue } from "./outbound.ts";
 const Fact = z.object({ kind: z.string(), value: z.string() });
 const Text = z.object({ title: z.string(), lead: z.string().optional(), facts: z.array(Fact) });
 /** Only what the card shows and how it may be answered; everything else stays in Pi Bot. */
-const Approval = z.object({
+const Approval = RememberFields.extend({
   id: z.string(),
   botId: z.string(),
   conversationId: z.string().nullable().optional(),
@@ -31,8 +42,11 @@ const Approval = z.object({
 });
 type Approval = z.infer<typeof Approval>;
 const Resolved = z.object({ id: z.string(), status: z.string() });
-const CHOICES = { o: "once", r: "round", d: "deny" } as const;
+const CHOICES = { o: "once", r: "round", a: "always", d: "deny" } as const;
 type ApprovalChoice = (typeof CHOICES)[keyof typeof CHOICES];
+/** Platforms without buttons answer by number (spec §6a): fixed, so a number never changes meaning. */
+const NUMBERS: Record<string, keyof typeof CHOICES> = { "1": "o", "2": "r", "3": "a", "0": "d" };
+type CardRecord = ReturnType<ChannelRepos["conversations"]["approvalCards"]>[number];
 /** Remind this long before the approval pauses (approvals pause after 10 minutes). */
 const DEFAULT_REMIND_BEFORE_MS = 2 * 60 * 1000;
 
@@ -98,13 +112,16 @@ export class ApprovalCards {
   }
 
   private async post(approval: Approval) {
+    const local = this.localOnly(approval);
     const allowRun = !!(
       approval.conversationId &&
-      !this.localOnly(approval) &&
+      !local &&
       approval.explanation?.some((step) => step.code === "run_allowable")
     );
-    const message = await this.card(approval, allowRun);
-    this.open.set(approval.id, message.markdown);
+    const remember = !local && this.mayRemember(approval);
+    const lines = await this.lines(approval, remember);
+    const markdown = lines.join("\n");
+    this.open.set(approval.id, markdown);
     // Approvals pause after minutes; a long outage could otherwise grow this without bound.
     if (this.open.size > 200) this.open.delete(this.open.keys().next().value as string);
     for (const chat of this.targets()) {
@@ -112,6 +129,7 @@ export class ApprovalCards {
       if (chat.kind !== "dm") continue;
       const connection = this.connection(chat.accountId);
       if (!connection) continue;
+      const message = this.card(approval, lines, local, allowRun, remember, connection);
       try {
         await this.outbound.enqueue(this.lane(chat), this.signal, async () => {
           if (
@@ -128,7 +146,8 @@ export class ApprovalCards {
             platformMessageId: id,
             pibotConversationId: approval.conversationId ?? null,
             allowRun,
-            canAnswer: !this.localOnly(approval),
+            canAnswer: !local,
+            canRemember: remember,
           });
         });
       } catch (error) {
@@ -158,10 +177,21 @@ export class ApprovalCards {
       approval.pibotConfirmation
     );
   }
+  /**
+   * "Always allow" only where the kernel says the card can be remembered, exactly as on the
+   * desktop. An authorized contact's run is never rememberable (the policy and the kernel's
+   * answer both refuse); the reply route is checked as well so a card can never suggest it.
+   */
+  private mayRemember(approval: Approval) {
+    if (!offersRemember(approval)) return false;
+    const route = approval.runId ? this.repos.replyRoutes.resolve(approval.runId) : undefined;
+    return !route || this.repos.people.get(route.personId)?.role === "owner";
+  }
   private lane(chat: ChannelConversationRecord) {
     return `${chat.accountId}:${chat.platformChatId}`;
   }
-  private async card(approval: Approval, allowRun: boolean): Promise<OutboundMessage> {
+  /** The card's text, the same for every platform; resolving keeps it above the status line. */
+  private async lines(approval: Approval, remember: boolean) {
     const t = this.t();
     const bot =
       (await this.directory.name({ kind: "bot", botId: approval.botId }, this.signal)) ?? "Pi";
@@ -169,60 +199,103 @@ export class ApprovalCards {
       title: approval.title,
       facts: approval.facts,
     };
-    const lines = [
+    return [
       `**${t["channels.im.approval.title"].replace("{bot}", bot)}**`,
       text.title,
       ...(text.lead ? [text.lead] : []),
       ...text.facts.slice(0, 6).map((f) => `• ${f.value.slice(0, 300)}`),
+      ...(remember ? ["", rememberHint(approval, this.language())] : []),
     ];
-    if (this.localOnly(approval))
+  }
+  private card(
+    approval: Approval,
+    lines: string[],
+    local: boolean,
+    allowRun: boolean,
+    remember: boolean,
+    connection: ChannelConnection,
+  ): OutboundMessage {
+    const t = this.t();
+    const title = approval.localized?.[this.language()]?.title ?? approval.title;
+    if (local)
       return {
         markdown: [...lines, "", t["channels.im.approval.localOnly"]].join("\n"),
-        card: { kind: "approval", title: text.title, status: "info" },
+        card: { kind: "approval", title, status: "info" },
       };
+    const options: [keyof typeof CHOICES, string][] = [
+      ["o", t["channels.im.approval.once"]],
+      ...(allowRun
+        ? [["r", t["channels.im.approval.round"]] as [keyof typeof CHOICES, string]]
+        : []),
+      ...(remember
+        ? [["a", rememberLabel(approval, this.language())] as [keyof typeof CHOICES, string]]
+        : []),
+      ["d", t["channels.im.approval.deny"]],
+    ];
+    if (!connection.capabilities.buttons) {
+      const numberOf = (key: string) => Object.keys(NUMBERS).find((n) => NUMBERS[n] === key);
+      return {
+        markdown: [
+          ...lines,
+          "",
+          t["channels.im.approval.numbered"],
+          ...options.map(([key, label]) => `${numberOf(key)}. ${label}`),
+        ].join("\n"),
+        card: { kind: "approval", title, status: "pending" },
+      };
+    }
+    const allow = options.filter(([key]) => key !== "d");
     return {
       markdown: lines.join("\n"),
-      card: { kind: "approval", title: text.title, status: "pending" },
+      card: { kind: "approval", title, status: "pending" },
       buttons: [
-        [
-          { label: t["channels.im.approval.once"], data: `a:${approval.id}:o` },
-          ...(allowRun
-            ? [{ label: t["channels.im.approval.round"], data: `a:${approval.id}:r` }]
-            : []),
-        ],
+        // Two per row keep long labels (the remembered scope's button) readable on phones.
+        ...[0, 2].map((i) =>
+          allow.slice(i, i + 2).map(([key, label]) => ({ label, data: `a:${approval.id}:${key}` })),
+        ),
         [{ label: t["channels.im.approval.deny"], data: `a:${approval.id}:d` }],
-      ],
+      ].filter((row) => row.length),
     };
   }
 
-  /** Returns true when the press was an approval button (answered or refused). */
-  async press(accountId: string, press: ActionPress): Promise<boolean> {
-    const match = /^a:([0-9a-f-]{36}):([ord])$/.exec(press.data);
-    if (!match) return false;
-    const [, id = "", key = "o"] = match;
-    const t = this.t();
-    const owner = this.repos.people.find(accountId, press.sender.id);
-    const card = this.repos.conversations
-      .approvalCards(id)
+  /** The card behind a press or reply, only for the owner in that private chat on that card. */
+  private ownerCard(
+    accountId: string,
+    approvalId: string,
+    sender: ChannelPersonRecord | undefined,
+    chat: { kind: "dm" | "group"; id: string; messageId: string },
+  ): CardRecord | undefined {
+    if (chat.kind !== "dm" || sender?.role !== "owner") return undefined;
+    return this.repos.conversations
+      .approvalCards(approvalId)
       .find(
         (c) =>
           c.conversation.accountId === accountId &&
           c.conversation.kind === "dm" &&
           c.conversation.status === "active" &&
-          c.conversation.personId === owner?.id &&
-          c.conversation.platformChatId === press.chatId &&
-          c.messageId === press.messageId,
+          c.conversation.personId === sender.id &&
+          c.conversation.platformChatId === chat.id &&
+          c.messageId === chat.messageId,
       );
-    if (press.chatKind !== "dm" || owner?.role !== "owner" || !card) {
-      await press.ack(t["channels.im.approval.ownerOnly"]);
-      return true;
-    }
-    const choice = CHOICES[key as keyof typeof CHOICES];
+  }
+
+  /**
+   * Answers with what the desktop card sends for the same choice. The text to show when it could
+   * not: gone, or paused (a paused card resumes only on a one-time answer, as on the desktop).
+   */
+  private async answer(
+    accountId: string,
+    id: string,
+    card: CardRecord,
+    choice: ApprovalChoice,
+  ): Promise<"channels.im.approval.expired" | "channels.im.approval.oneTimeOnly" | undefined> {
     const conversationId = card.pibotConversationId;
-    if (!card.canAnswer || (choice === "round" && (!card.allowRun || !conversationId))) {
-      await press.ack(t["channels.im.approval.expired"]);
-      return true;
-    }
+    if (
+      !card.canAnswer ||
+      (choice === "round" && (!card.allowRun || !conversationId)) ||
+      (choice === "always" && !card.canRemember)
+    )
+      return "channels.im.approval.expired";
     this.answeredHere.set(id, this.platformName(accountId));
     try {
       await this.kernel.dispatch(
@@ -230,19 +303,112 @@ export class ApprovalCards {
         {
           id,
           decision: choice === "deny" ? "deny" : "allow",
-          remember: false,
+          // The desktop's "Always allow": remember this card's own scope, nothing wider.
+          remember: choice === "always",
           ...(conversationId ? { conversationId } : {}),
           ...(choice === "round" ? { allowRun: true } : {}),
         },
         { deviceId: `channel:${accountId}`, signal: this.signal },
       );
       this.answered(accountId, id, choice);
-      await press.ack();
-    } catch {
+      return undefined;
+    } catch (error) {
       // Already answered elsewhere, paused or gone: the card is refreshed by `approval.resolved`.
       this.answeredHere.delete(id);
-      await press.ack(t["channels.im.approval.expired"]);
+      return choice !== "once" &&
+        choice !== "deny" &&
+        error instanceof Error &&
+        error.message.includes("one-time user decision")
+        ? "channels.im.approval.oneTimeOnly"
+        : "channels.im.approval.expired";
     }
+  }
+
+  /** Returns true when the press was an approval button (answered or refused). */
+  async press(accountId: string, press: ActionPress): Promise<boolean> {
+    const match = /^a:([0-9a-f-]{36}):([orad])$/.exec(press.data);
+    if (!match) return false;
+    const [, id = "", key = "o"] = match;
+    const t = this.t();
+    const card = this.ownerCard(accountId, id, this.repos.people.find(accountId, press.sender.id), {
+      kind: press.chatKind,
+      id: press.chatId,
+      messageId: press.messageId,
+    });
+    if (!card) {
+      await press.ack(t["channels.im.approval.ownerOnly"]);
+      return true;
+    }
+    const refused = await this.answer(accountId, id, card, CHOICES[key as keyof typeof CHOICES]);
+    await press.ack(refused ? t[refused] : undefined);
+    return true;
+  }
+
+  /**
+   * On a platform without buttons, the owner's number in the private chat answers the card it
+   * quotes, or the newest open card when it directly follows it. A number that reaches a card is
+   * always consumed here, so it never becomes a message to a Bot.
+   */
+  async tryNumberedReply(
+    accountId: string,
+    person: ChannelPersonRecord,
+    m: InboundMessage,
+  ): Promise<boolean> {
+    const number = /^\s*([0-3])\s*$/.exec(m.text)?.[1];
+    const connection = this.connection(accountId);
+    if (
+      !number ||
+      m.command ||
+      m.chatKind !== "dm" ||
+      !connection ||
+      connection.capabilities.buttons
+    )
+      return false;
+    const id = this.repos.conversations.approvalCardForReply(accountId, m.chatId, {
+      messageId: m.messageId,
+      ...(m.replyTo ? { replyTo: m.replyTo } : {}),
+    });
+    if (!id) return false;
+    const t = this.t();
+    const records = this.repos.conversations.approvalCards(id);
+    const record = records.find(
+      (c) => c.conversation.accountId === accountId && c.conversation.platformChatId === m.chatId,
+    );
+    const card =
+      record &&
+      this.ownerCard(accountId, id, person, {
+        kind: m.chatKind,
+        id: m.chatId,
+        messageId: record.messageId,
+      });
+    const say = (markdown: string) =>
+      this.outbound
+        .enqueue(`${accountId}:${m.chatId}`, this.signal, () =>
+          connection.send(m.chatId, { markdown, replyTo: m.messageId }, this.signal),
+        )
+        .catch(() => {
+          // The owner still sees the card; this line only explains why nothing happened.
+        });
+    if (!card) {
+      await say(t["channels.im.approval.ownerOnly"]);
+      return true;
+    }
+    if (!card.canAnswer) {
+      await say(t["channels.im.approval.localOnly"]);
+      return true;
+    }
+    const choice = CHOICES[NUMBERS[number] ?? "o"];
+    const offered =
+      choice === "once" ||
+      choice === "deny" ||
+      (choice === "round" && card.allowRun) ||
+      (choice === "always" && card.canRemember);
+    if (!offered) {
+      await say(t["channels.im.approval.numberInvalid"]);
+      return true;
+    }
+    const refused = await this.answer(accountId, id, card, choice);
+    if (refused) await say(t[refused]);
     return true;
   }
   async resolved(payload: unknown) {

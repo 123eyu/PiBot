@@ -42,7 +42,7 @@ export interface ChannelAuditFacts {
   botId?: string;
   contentLength?: number;
   conversationId?: string;
-  decision?: "once" | "round" | "deny";
+  decision?: "once" | "round" | "always" | "deny";
   personId?: string;
   role?: "owner" | "authorized";
   scopeCount?: number | "all";
@@ -218,7 +218,10 @@ export class ChannelsService {
       this.outbound,
       this.onboarding,
       this.picker,
-      (account, person, m) => this.questions.tryTextReply(account, person, m),
+      // A number answering an approval card is never a message to a Bot (spec §6a).
+      async (account, person, m) =>
+        (await this.approvals.tryNumberedReply(account.id, person, m)) ||
+        this.questions.tryTextReply(account, person, m),
       connection,
       () => d.changed(),
       d.log,
