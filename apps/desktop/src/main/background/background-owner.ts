@@ -962,20 +962,19 @@ export async function startBackgroundOwner(options: {
     });
     // macOS keeps the computer driver in the owner so routines can use it after the desktop
     // quits. Nothing native loads until a grant is used.
-    // The indicator and stop shortcut live here too, so they work with no desktop window.
+    // The computer-use control bar renders as a top-priority state of the live island, and the
+    // stop shortcuts live here too so they work with no desktop window.
     const computerGuard = createComputerGuard({
       logger: options.logger,
       outputDir: options.outputDir,
-      // While stopping, the guard's own reset must not bring the island back for a moment.
-      visibilityChanged: (visible) => {
-        if (!stopped) island?.guardVisible(visible);
-      },
+      createWindow: (input) => ownedIsland.createGuardWindow(input),
     });
     lifetime.own(() => computerGuard.dispose());
     const computer = createComputerHost({
       logger: options.logger,
       blocked: computerGuard.blocked,
       officeBlocked: computerGuard.listed,
+      withHiddenOverlay: (fn) => ownedIsland.withHiddenForScreenshot(fn),
     });
     lifetime.own(() => computer.dispose());
     cycle = createBackgroundBrainCycle({

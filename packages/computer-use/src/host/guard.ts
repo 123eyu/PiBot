@@ -32,6 +32,7 @@ export type ComputerGuard = ReturnType<typeof createComputerGuard>;
 
 const MAX_QUEUED_ACTIONS = 50;
 const AUTOMATION_TIMEOUT_MS = 120_000;
+const ESCAPE_SHORTCUT = "Escape";
 // One harmless Apple Event ("get name") to an already running app, so macOS attributes the
 // Automation consent to Pi Bot while the user is at the screen. Not running → skipped:
 // sending the event would launch the app. The app ID is an argv value, never script text.
@@ -45,8 +46,8 @@ function shortcutFor(platform: NodeJS.Platform) {
 }
 
 /**
- * Background-process side of the run protections: the indicator window, the
- * global stop shortcut (registered only while some run holds a grant), the action queue brain
+ * Background-process side of the run protections: the indicator presentation, the
+ * global stop shortcuts (registered only while some run holds a grant), the action queue brain
  * long-polls, Automation consent warm-up and the mirrored user blocklist. Brain decides; this
  * only shows and reports. `reset()` runs when the brain that drove it exits; `dispose()` when
  * the process stops.
@@ -72,6 +73,7 @@ export function createComputerGuard(options: {
   let entries: ComputerGuardEntry[] = [];
   let language: Language = "zh";
   let shortcutRegistered = false;
+  let escapeRegistered = false;
   let blocked = new Set<string>(["*"]);
   const actions: ComputerGuardAction[] = [];
   const waiters = new Set<() => void>();
@@ -101,16 +103,46 @@ export function createComputerGuard(options: {
         : entries.some((entry) => entry.botId === action.botId));
     if (known) push(action);
   };
-  const registerShortcut = (on: boolean) => {
-    if (on === shortcutRegistered) return;
-    if (on) {
-      shortcutRegistered = options.globalShortcut.register(shortcut.accelerator, () =>
-        push({ kind: "stopAll" }),
-      );
-      if (!shortcutRegistered) options.logger.warn("computer stop shortcut unavailable");
-    } else {
-      options.globalShortcut.unregister(shortcut.accelerator);
-      shortcutRegistered = false;
+  const registerShortcut = (hasEntries: boolean, hasRunning: boolean) => {
+    if (hasEntries !== shortcutRegistered) {
+      if (hasEntries) {
+        try {
+          shortcutRegistered = options.globalShortcut.register(shortcut.accelerator, () =>
+            push({ kind: "stopAll" }),
+          );
+        } catch {
+          shortcutRegistered = false;
+        }
+        if (!shortcutRegistered) options.logger.warn("computer stop shortcut unavailable");
+      } else {
+        try {
+          options.globalShortcut.unregister(shortcut.accelerator);
+        } catch {
+          // Best-effort cleanup during teardown or when the OS already released the accelerator.
+        }
+        shortcutRegistered = false;
+      }
+    }
+    // Esc stops all active runs immediately, and is released whenever all runs are paused so
+    // keyboard control returns completely to the user.
+    if (hasRunning !== escapeRegistered) {
+      if (hasRunning) {
+        try {
+          escapeRegistered = options.globalShortcut.register(ESCAPE_SHORTCUT, () =>
+            push({ kind: "stopAll" }),
+          );
+        } catch {
+          escapeRegistered = false;
+        }
+        if (!escapeRegistered) options.logger.warn("computer escape stop shortcut unavailable");
+      } else {
+        try {
+          options.globalShortcut.unregister(ESCAPE_SHORTCUT);
+        } catch {
+          // Best-effort cleanup during teardown or when the OS already released the accelerator.
+        }
+        escapeRegistered = false;
+      }
     }
   };
 
@@ -123,14 +155,13 @@ export function createComputerGuard(options: {
         stop: t("computerGuard.stop"),
         allow: t("computerGuard.allow"),
         skip: t("computerGuard.skip"),
+        escHint: t("computerGuard.escHint"),
         hint: t("computerGuard.stopHint", { key: shortcut.label }),
       },
       rows: entries.map((entry) => {
-        const vars = {
-          bot: entry.botName,
-          apps: entry.apps.join(language === "zh" ? "、" : ", "),
-          step: entry.step ?? "",
-        };
+        const app = entry.apps[0]?.trim() ?? "";
+        const step = entry.step?.trim() ?? "";
+        const vars = { bot: entry.botName, app, step };
         const text =
           entry.mode === "paused"
             ? t(
@@ -142,17 +173,35 @@ export function createComputerGuard(options: {
                 vars,
               )
             : entry.mode === "waiting"
-              ? t("computerGuard.waiting", vars)
-              : entry.mode === "foreground"
-                ? t("computerGuard.foreground", vars)
-                : t("computerGuard.background", vars);
+              ? step
+                ? t("computerGuard.waiting", vars)
+                : app
+                  ? t("computerGuard.waitingNoStep", vars)
+                  : t("computerGuard.operatingGeneric", vars)
+              : app && step
+                ? t("computerGuard.operatingStep", vars)
+                : app
+                  ? t("computerGuard.operating", vars)
+                  : step
+                    ? t("computerGuard.operatingGenericStep", vars)
+                    : t("computerGuard.operatingGeneric", vars);
+        const color =
+          entry.botColor && AVATAR_COLORS.has(entry.botColor) ? entry.botColor : undefined;
+        const avatar = entry.avatar ?? {
+          shape: "blob",
+          color: color ?? "violet",
+          eyes: "marks",
+          image: null,
+        };
         return {
           botId: entry.botId,
-          ...(entry.botColor && AVATAR_COLORS.has(entry.botColor) ? { color: entry.botColor } : {}),
+          avatar,
+          ...(color ? { color } : {}),
           mode: entry.mode,
           text,
           canPause: entry.mode !== "paused",
           canResume: entry.pausedBy === "user",
+          showEscHint: entry.mode !== "paused" && escapeRegistered,
           confirm: entry.confirm
             ? {
                 requestId: entry.confirm.requestId,
@@ -170,7 +219,10 @@ export function createComputerGuard(options: {
   function update(params: HostComputerGuardParams["host.computerGuard.update"]) {
     language = params.language;
     entries = params.entries;
-    registerShortcut(entries.length > 0);
+    registerShortcut(
+      entries.length > 0,
+      entries.some((entry) => entry.mode !== "paused"),
+    );
     if (!entries.length) {
       window?.hide();
       setVisible(false);
@@ -263,7 +315,7 @@ export function createComputerGuard(options: {
     blocked = new Set(["*"]);
     entries = [];
     actions.length = 0;
-    registerShortcut(false);
+    registerShortcut(false, false);
     window?.hide();
     setVisible(false);
     for (const wake of [...waiters]) wake();

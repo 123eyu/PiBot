@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AvatarImageSchema } from "../bots/app-profile.ts";
 import { IdSchema } from "../core/ids.ts";
 import { ComputerAppIdSchema, MAX_COMPUTER_APPS, plainText } from "./apps.ts";
 
@@ -19,6 +20,15 @@ export const ComputerGuardEntrySchema = z.strictObject({
   botColor: z
     .string()
     .regex(/^[a-z]{1,20}$/)
+    .optional(),
+  /** Bot avatar rendered on the left of the live-island computer-use bar. */
+  avatar: z
+    .strictObject({
+      shape: z.string().min(1).max(64),
+      color: z.string().min(1).max(64),
+      eyes: z.string().min(1).max(64),
+      image: AvatarImageSchema.nullable(),
+    })
     .optional(),
   apps: z.array(label(200)).min(1).max(MAX_COMPUTER_APPS),
   mode: ComputerGuardModeSchema,

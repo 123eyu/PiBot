@@ -62,6 +62,8 @@ export function createComputerHost(options: {
   blocked?(app: { id: string; name: string }): boolean;
   /** The same list without the closed-until-synced default, for the user's own Office choice. */
   officeBlocked?(app: { id: string; name: string }): boolean;
+  /** Temporarily hides the live-island computer-use bar while capturing a screenshot. */
+  withHiddenOverlay?<T>(fn: () => Promise<T>): Promise<T>;
 }) {
   const platform = options.platform ?? process.platform;
   let locked = false;
@@ -314,7 +316,10 @@ export function createComputerHost(options: {
       },
       "host.computer.listApps": () => s.listApps(p),
       "host.computer.frontmostApp": () => s.frontmostApp(p),
-      "host.computer.screenshot": () => s.screenshot(p),
+      "host.computer.screenshot": () =>
+        options.withHiddenOverlay
+          ? options.withHiddenOverlay(() => s.screenshot(p))
+          : s.screenshot(p),
       "host.computer.uiTree": () => s.uiTree(p),
       "host.computer.uiAction": () => s.uiAction(p),
       "host.computer.pointer": () => s.pointer(p),
