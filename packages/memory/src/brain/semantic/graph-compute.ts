@@ -167,7 +167,7 @@ export function computeGraph(
         known
           .get(members[0] ?? "")
           ?.text.trim()
-          .slice(0, 40) || "Memory";
+          .slice(0, 40) || "…";
       return { members, name: words.join(" · ") || fallback };
     });
   return { edges, communities };

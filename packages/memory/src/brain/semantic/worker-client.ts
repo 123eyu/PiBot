@@ -12,6 +12,7 @@ export class MemoryWorker {
   private serial = 0;
   private worker?: Worker;
   private pending = new Map<number, Pending>();
+  private ending = new Set<Promise<number>>();
 
   work<K extends keyof Work>(
     kind: K,
@@ -60,8 +61,8 @@ export class MemoryWorker {
       stderr: true,
       resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 32 },
     });
-    worker.stdout.resume();
-    worker.stderr.resume();
+    worker.stdout?.resume();
+    worker.stderr?.resume();
     worker.on("message", (message: WorkResponse) => {
       this.pending.get(message.serial)?.settle(message);
     });
@@ -80,6 +81,10 @@ export class MemoryWorker {
     const old = this.worker;
     this.worker = undefined;
     for (const waiter of this.pending.values()) waiter.fail(new SemanticError("index"));
-    if (old) await old.terminate();
+    if (old) {
+      const ended = old.terminate().finally(() => this.ending.delete(ended));
+      this.ending.add(ended);
+    }
+    await Promise.all(this.ending);
   }
 }

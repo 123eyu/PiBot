@@ -133,7 +133,22 @@ async function download(
     try {
       const response = await fetcher(builtinModelUrl, { redirect: "error", signal });
       if (!response.ok || !response.body) throw new SemanticError("download");
-      stream = Readable.from(response.body);
+      const reader = response.body.getReader();
+      stream = Readable.from(
+        (async function* () {
+          let finished = false;
+          try {
+            while (!finished) {
+              const read = await reader.read();
+              finished = read.done;
+              if (!read.done) yield read.value;
+            }
+          } finally {
+            if (!finished) await reader.cancel();
+            reader.releaseLock();
+          }
+        })(),
+      );
     } catch {
       // Do not include proxy errors, URLs or server content in diagnostics.
       signal.throwIfAborted();

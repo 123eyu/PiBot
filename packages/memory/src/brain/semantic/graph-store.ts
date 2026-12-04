@@ -163,7 +163,7 @@ export class GraphStore {
           .update(JSON.stringify([scope, ownerId, group.members]))
           .digest("hex");
       assigned.add(id);
-      add.run(id, scope, ownerId, this.redact(group.name).trim().slice(0, 160) || "Memory");
+      add.run(id, scope, ownerId, this.redact(group.name).trim().slice(0, 160) || "…");
       for (const memoryId of group.members) member.run(memoryId, id);
     }
     // Retain a user-chosen name even if the grouping briefly disappears during a rebuild.
