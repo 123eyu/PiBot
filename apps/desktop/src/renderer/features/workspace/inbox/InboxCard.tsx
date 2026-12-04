@@ -13,6 +13,7 @@ import type { ComponentProps } from "react";
 import { ApprovalCard } from "../../chat/tools/ApprovalCard.tsx";
 import { UserQuestionCard } from "../../execution/UserQuestionCard.tsx";
 import { MemoryProposalReview } from "../memory/MemoryProposalReview.tsx";
+import { memoryProposalHeadingKey } from "../memory/memory-card.ts";
 import { memoryError } from "../memory/memory-notices.ts";
 import { BackgroundTaskInboxCard } from "./BackgroundTaskInboxCard.tsx";
 import { ConnectorAuthInbox } from "./ConnectorAuthInbox.tsx";
@@ -93,7 +94,7 @@ function InboxCardBody({
     item.kind === "approval"
       ? t(`workspace.inboxAction.${item.approval.category}`, { name })
       : item.kind === "memory"
-        ? t("workspace.inboxMemory", { name })
+        ? t(memoryProposalHeadingKey(item.proposal, "ask"), { name })
         : t("workspace.inboxProvider", { name: item.providerId });
   const open = () => {
     if (item.kind === "provider") {
@@ -177,6 +178,7 @@ function InboxCardBody({
           <div className={styles.memoryBody}>
             <MemoryProposalReview
               proposal={item.proposal}
+              titled={false}
               memories={memories}
               loading={memoriesLoading}
               busy={task.busy}

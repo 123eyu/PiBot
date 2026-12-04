@@ -1,10 +1,14 @@
 import type { Memory, MemoryProposal } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useTopicReference } from "../../../app/topic-reference.tsx";
 import styles from "../workspace.module.css";
-import { MemoryScopeLabel } from "./MemoryScopeLabel.tsx";
+import {
+  memoryProposalDestination,
+  memoryProposalFolder,
+  memoryProposalHeadingKey,
+} from "./memory-card.ts";
 
 export function MemoryProposalReview({
   proposal,
@@ -15,6 +19,7 @@ export function MemoryProposalReview({
   retry,
   showSource = false,
   mark,
+  titled = true,
 }: {
   proposal: MemoryProposal;
   memories?: Memory[];
@@ -24,38 +29,106 @@ export function MemoryProposalReview({
   retry?(): void;
   /** The inbox header already names the origin; other review screens ask for this line. */
   showSource?: boolean;
-  /** A small tile before the title puts title and scope on one line (chat notices). */
+  /** A small tile before the heading puts both on one line (chat notices). */
   mark?: ReactNode;
+  /** The inbox header already carries the same plain heading with the Bot's name. */
+  titled?: boolean;
 }) {
   const t = useT();
   const { open, busy: opening, error: sourceError } = useTopicReference();
+  const [showFile, setShowFile] = useState(false);
+  const fileId = useId();
   const target = memories?.find(
     (memory) =>
       memory.id === proposal.memoryId &&
       (memory.scope === "user" ? proposal.scope === "user" : memory.botId === proposal.botId),
   );
   const action = proposal.action;
-  const title = (
-    <strong>
-      {t(`workspace.propose.${action}`)} · {t(`workspace.category.${proposal.category ?? "other"}`)}
-    </strong>
+  const destination = memoryProposalDestination(proposal);
+  const folder = memoryProposalFolder(proposal);
+  const fileChange =
+    proposal.card?.fileChange ??
+    (proposal.projectPath && proposal.projectDiff
+      ? { path: proposal.projectPath, diff: proposal.projectDiff }
+      : null);
+  const moveTarget = proposal.moveTargetBotName ?? "Bot";
+  const heading = <strong>{t(memoryProposalHeadingKey(proposal, "heading"))}</strong>;
+  const targetMissing = (
+    <p role={loading ? "status" : "alert"}>
+      {t(loading ? "common.loading" : "workspace.memoryTargetUnavailable")}
+      {!loading && retry && (
+        <Button variant="ghost" disabled={busy} onClick={retry}>
+          {t("common.retry")}
+        </Button>
+      )}
+    </p>
   );
+  const quote = (text: string, label: string) => (
+    <blockquote className={styles.memoryQuote} aria-label={label}>
+      {text}
+    </blockquote>
+  );
+  // A move names its new home in its own label; the scope line would describe the old one.
+  const where =
+    action === "move"
+      ? null
+      : action === "remove"
+        ? t(`workspace.memoryCard.from.${destination}`, { folder })
+        : destination === "project_agents_md"
+          ? t("workspace.memoryCard.destWithUndo.project_agents_md", { folder })
+          : t(`workspace.memoryCard.dest.${destination}`, { folder });
   return (
     <>
-      {mark ? (
-        <div className={styles.noticeHead}>
-          {mark}
-          {title}
-          <MemoryScopeLabel scope={proposal.scope} />
-        </div>
-      ) : (
+      {titled &&
+        (mark ? (
+          <div className={styles.noticeHead}>
+            {mark}
+            {heading}
+          </div>
+        ) : (
+          heading
+        ))}
+      {action === "add" &&
+        quote(proposal.text, t("workspace.memoryCard.willRemember", { text: proposal.text }))}
+      {action === "update" && (
         <>
-          {title}
-          <MemoryScopeLabel scope={proposal.scope} />
+          {target ? (
+            <p className={styles.memoryCurrent}>
+              <span>{t("workspace.memoryCard.current")}</span> {target.text}
+            </p>
+          ) : (
+            targetMissing
+          )}
+          <p className={styles.memoryLabel}>{t("workspace.memoryCard.changeTo")}</p>
+          {quote(proposal.text, t("workspace.memoryCard.willUpdate", { text: proposal.text }))}
         </>
       )}
+      {action === "remove" &&
+        (target ? (
+          <>
+            <p className={styles.memoryLabel}>{t("workspace.memoryCard.removing")}</p>
+            {quote(target.text, t("workspace.memoryCard.willRemove", { text: target.text }))}
+          </>
+        ) : (
+          targetMissing
+        ))}
+      {action === "move" && (
+        <>
+          <p className={styles.memoryLabel}>{t("workspace.memoryMoveTo", { bot: moveTarget })}</p>
+          {quote(
+            proposal.text,
+            t("workspace.memoryCard.willMove", { bot: moveTarget, text: proposal.text }),
+          )}
+          {proposal.moveTargetMemoryId && proposal.moveTargetText && (
+            <p className={styles.memoryCurrent}>
+              <span>{t("workspace.memoryMoveMerged")}</span> {proposal.moveTargetText}
+            </p>
+          )}
+        </>
+      )}
+      {where && <p className={styles.memoryWhere}>{where}</p>}
       {showSource && proposal.sourceConversationId && (
-        <p>
+        <p className={styles.memoryWhere}>
           {t("workspace.memorySource")}{" "}
           <button
             type="button"
@@ -75,46 +148,29 @@ export function MemoryProposalReview({
           {t(sourceError)}
         </p>
       )}
-      {proposal.projectPath && proposal.projectDiff && (
-        <div className={styles.memoryProposal}>
-          <p>{proposal.projectPath}</p>
-          <pre>{proposal.projectDiff}</pre>
-        </div>
-      )}
-      {action === "move" ? (
-        <>
-          <p>
-            {t("workspace.memoryMoveTo", { bot: proposal.moveTargetBotName ?? "Bot" })}{" "}
-            {proposal.text}
-          </p>
-          {proposal.moveTargetMemoryId && proposal.moveTargetText && (
-            <p>
-              {t("workspace.memoryMoveMerged")} {proposal.moveTargetText}
-            </p>
-          )}
-        </>
-      ) : (
-        action !== "add" &&
-        (target ? (
-          <p>
-            {t(action === "remove" ? "workspace.memoryRemoveTarget" : "workspace.memoryTarget")}{" "}
-            {target.text} · {t(`workspace.category.${target.category ?? "other"}`)}
-          </p>
-        ) : (
-          <p role={loading ? "status" : "alert"}>
-            {t(loading ? "common.loading" : "workspace.memoryTargetUnavailable")}
-            {!loading && retry && (
-              <Button variant="ghost" disabled={busy} onClick={retry}>
-                {t("common.retry")}
-              </Button>
+      {fileChange && (
+        <div className={styles.memoryFile}>
+          <button
+            type="button"
+            className={styles.memoryFileToggle}
+            aria-expanded={showFile}
+            aria-controls={fileId}
+            onClick={() => setShowFile((shown) => !shown)}
+          >
+            <span aria-hidden="true">{showFile ? "▼" : "▶"}</span>
+            {t(
+              showFile
+                ? "workspace.memoryCard.hideFileChanges"
+                : "workspace.memoryCard.viewFileChanges",
             )}
-          </p>
-        ))
-      )}
-      {action !== "remove" && action !== "move" && (
-        <p>
-          {t("workspace.memoryReplacement")} {proposal.text}
-        </p>
+          </button>
+          {showFile && (
+            <div id={fileId}>
+              <p>{fileChange.path}</p>
+              <pre>{fileChange.diff}</pre>
+            </div>
+          )}
+        </div>
       )}
       <div className={styles.actions}>
         <Button
