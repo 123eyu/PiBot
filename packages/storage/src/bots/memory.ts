@@ -742,7 +742,7 @@ export class MemoriesRepo {
           if (!prior) throw new TypeError("Proposal target no longer exists");
           if (resolution === "archive") {
             if (
-              !(p.scope === "bot" && p.action === "update") &&
+              !(p.scope !== "project" && p.action === "update") &&
               !(p.action === "remove" && p.comparison)
             )
               throw new TypeError("Invalid archive proposal");
