@@ -7,7 +7,7 @@ import {
   type MemoryOwner,
   type MemoryScope,
 } from "@pibot/protocol-base";
-import { transaction } from "@pibot/storage";
+import { transaction } from "@pibot/storage/transactions";
 import { z } from "zod";
 import { extractConditionKey } from "../memory-conflict.ts";
 import type { ComputedGraph, GraphFact } from "./graph-compute.ts";

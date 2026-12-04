@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { MemoryOwner } from "@pibot/protocol-base";
-import { transaction } from "@pibot/storage";
+import { transaction } from "@pibot/storage/transactions";
 import { SemanticError } from "./model-file.ts";
 
 export type SemanticSource = "builtin" | "ollama";
