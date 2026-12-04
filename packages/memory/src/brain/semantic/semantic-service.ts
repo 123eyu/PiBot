@@ -40,6 +40,7 @@ export class SemanticMemory {
   private candidate?: OllamaEmbedding;
   private probeAt = 0;
   private lastWarn?: SemanticFailure;
+  private configuration = 0;
 
   constructor(
     private readonly ctx: CapabilityContext,
@@ -114,6 +115,7 @@ export class SemanticMemory {
     if (params.action === "disable" || params.action === "dismiss") {
       this.vectors.decide(params.action === "disable" ? false : undefined);
       if (params.action === "disable") {
+        this.configuration++;
         this.configureAbort?.abort();
         this.loaded = false;
         void this.worker.stop().catch(() => this.fail(new SemanticError("index")));
@@ -123,6 +125,7 @@ export class SemanticMemory {
     if (this.dispatch) return this.status();
     if ((params.action === "retry" || params.action === "rebuild") && !this.vectors.read().enabled)
       throw new RpcError(-32602, "memory_model_consent_required");
+    this.configuration++;
     const controller = new AbortController();
     this.configureAbort = controller;
     const signal = AbortSignal.any([
@@ -187,6 +190,7 @@ export class SemanticMemory {
     if (!settings.enabled || this.problem || !settings.key || !query.trim() || !owners.length)
       return [];
     if (!this.database || (settings.source === "builtin" && !this.loaded)) return [];
+    const version = this.configuration;
     const deadline = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(240)]);
     try {
       const results = await this.worker.work(
@@ -195,19 +199,23 @@ export class SemanticMemory {
         deadline,
       );
       const current = this.vectors.read();
-      return current.enabled && same(current, settings) ? results : [];
+      return version === this.configuration && current.enabled && same(current, settings)
+        ? results
+        : [];
     } catch (error) {
       // Prompt deadlines always retain keyword recall. Background indexing reports provider errors.
       signal.throwIfAborted();
-      if (!deadline.aborted) this.fail(error);
+      if (!deadline.aborted && version === this.configuration) this.fail(error);
       return [];
     }
   }
 
   private async load(signal: AbortSignal) {
     if (this.loaded) return;
+    const version = this.configuration;
     if (!(await installedModel(this.archive))) throw new SemanticError("download");
-    this.loaded = await this.worker.work("load", { archive: this.archive }, signal);
+    const loaded = await this.worker.work("load", { archive: this.archive }, signal);
+    if (version === this.configuration) this.loaded = loaded;
   }
 
   private async index() {
@@ -234,12 +242,13 @@ export class SemanticMemory {
     this.timer = setTimeout(() => {
       this.timer = undefined;
       let more = false;
+      const version = this.configuration;
       this.current = this.index()
         .then((result) => {
           more = result;
         })
         .catch((error) => {
-          if (!this.lifetime.signal.aborted) this.fail(error);
+          if (!this.lifetime.signal.aborted && version === this.configuration) this.fail(error);
         })
         .finally(() => {
           this.current = undefined;
