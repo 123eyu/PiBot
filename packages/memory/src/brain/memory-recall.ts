@@ -1,7 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { BrainRedactor, MemoryPromptRequest } from "@pibot/brain/kit";
-import type { Memory, MemoryOwner } from "@pibot/protocol-base";
-import { MemoriesRepo, memoryCatalogRows, recallMemoryIds } from "@pibot/storage";
+import type { Memory, MemoryOwner, MemoryRecallSnapshot } from "@pibot/protocol-base";
+import {
+  MemoriesRepo,
+  memoryCatalogRows,
+  memoryRecallSnapshot,
+  recallMemoryIds,
+} from "@pibot/storage";
 
 export const MEMORY_RECALL_TOKENS = 2000;
 // The catalog is a fixed, small part of the prompt; it keeps the note ids addressable.
@@ -21,6 +26,31 @@ const byCreation = (a: Memory, b: Memory) =>
   a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : byId(a, b);
 const noteText = ({ id, text, category }: Memory) => ({ id, text, category });
 
+/**
+ * Scores a non-resident recalled note for budget selection:
+ * - episodic notes decay with age (14-day half-life);
+ * - procedural notes are weighted by positive/negative feedback counters;
+ * - higher confidence gives a mild tie-break boost.
+ */
+function recallWeight(
+  note: Memory,
+  snapshot: MemoryRecallSnapshot | undefined,
+  nowMs: number,
+): number {
+  let weight = 1 + (note.confidence ?? 0.5) * 0.25;
+  if (note.memoryType === "episodic") {
+    const updatedMs = Date.parse(note.updatedAt);
+    const ageDays = Number.isFinite(updatedMs) ? Math.max(0, (nowMs - updatedMs) / 86_400_000) : 0;
+    weight *= 1 / (1 + ageDays / 14);
+  }
+  if (note.memoryType === "procedural" && snapshot) {
+    const pos = snapshot.positiveCount ?? 0;
+    const neg = snapshot.negativeCount ?? 0;
+    const delta = Math.max(-0.5, Math.min(0.6, (pos - neg * 1.5) * 0.1));
+    weight *= Math.max(0.25, 1 + delta);
+  }
+  return weight;
+}
 // Same conservative heuristic as the agent's text budget: ASCII/4, non-ASCII per code unit.
 // No provider tokenizer or model request is needed; usage timestamps never affect the result.
 function tokens(text: string) {
@@ -96,15 +126,37 @@ export function selectMemory(
     resident.push(...rest);
   }
   const recalled: Memory[] = [];
-  // Reserve room for section labels, owner labels and JSON separators inside the shared budget.
-  let remaining = MEMORY_RECALL_TOKENS - 100;
+  const candidateNotes: Memory[] = [];
   for (const candidate of recallMemoryIds(db, owners, request?.query ?? "", request?.signal, [
     ...residentIds,
   ])) {
     request?.signal.throwIfAborted();
     if (residentIds.has(candidate.id)) continue;
     const note = repos.get(`${candidate.scope}:${candidate.ownerId}`)?.get(botId, candidate.id);
-    if (!note) continue;
+    if (note) candidateNotes.push(note);
+  }
+  const snapshots =
+    candidateNotes.length && request?.signal
+      ? new Map(
+          memoryRecallSnapshot(
+            db,
+            owners,
+            candidateNotes.map((note) => note.id),
+            request.signal,
+          ).map((entry) => [entry.memoryId, entry]),
+        )
+      : new Map<string, MemoryRecallSnapshot>();
+  const nowMs = Date.now();
+  const rankedCandidates = candidateNotes
+    .map((note, index) => ({
+      note,
+      score: recallWeight(note, snapshots.get(note.id), nowMs) - index * 0.01,
+    }))
+    .sort((a, b) => b.score - a.score || byId(a.note, b.note));
+  // Reserve room for section labels, owner labels and JSON separators inside the shared budget.
+  let remaining = MEMORY_RECALL_TOKENS - 100;
+  for (const { note } of rankedCandidates) {
+    request?.signal.throwIfAborted();
     const cost = tokens(redactor.redact(recalledMemoryText([note]))) + 1;
     if (cost > remaining) continue;
     recalled.push(note);

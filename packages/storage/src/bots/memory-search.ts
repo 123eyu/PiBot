@@ -8,8 +8,34 @@ export const normalizeMemory = (text: string) =>
 export function sameMemoryRevision(a: Memory | null, b: Memory | null) {
   const revision = (value: Memory | null) => {
     if (!value) return null;
-    const { lastUsedAt: _last, useCount: _count, archivedAt, why, how, ...rest } = value;
-    return { ...rest, archivedAt: archivedAt ?? null, why: why ?? null, how: how ?? null };
+    const {
+      lastUsedAt: _last,
+      useCount: _count,
+      archivedAt,
+      why,
+      how,
+      memoryType,
+      source,
+      evidence,
+      confidence,
+      supersedesId,
+      supersededById,
+      conditionNote,
+      ...rest
+    } = value;
+    return {
+      ...rest,
+      archivedAt: archivedAt ?? null,
+      why: why ?? null,
+      how: how ?? null,
+      memoryType: memoryType ?? null,
+      source: source ?? null,
+      evidence: evidence ?? [],
+      confidence: confidence ?? null,
+      supersedesId: supersedesId ?? null,
+      supersededById: supersededById ?? null,
+      conditionNote: conditionNote ?? null,
+    };
   };
   return JSON.stringify(revision(a)) === JSON.stringify(revision(b));
 }

@@ -44,12 +44,16 @@ export function settleExtraction(
   repo.diagnostics(row.id, counts);
   const accepted = counts.applied + counts.proposed;
   audit(deps, row, source.messageCount, accepted);
-  // Repeating a waiting card or one the person undid is a deliberate skip, not a fault.
+  // Repeating a waiting/undone card, skipping session-only notes, dropping ephemeral project
+  // progress, or refusing inferred sensitive content are deliberate skips, not worker faults.
   const failed =
     counts.raw &&
     !accepted &&
     !counts.reasons.candidate_duplicate &&
-    !counts.reasons.candidate_undone;
+    !counts.reasons.candidate_undone &&
+    !counts.reasons.candidate_session_only &&
+    !counts.reasons.candidate_ephemeral_project &&
+    !counts.reasons.candidate_sensitive_dropped;
   repo.finish(row.id, {
     status: failed ? "failed" : "done",
     coverageMessageId: replyId ? null : source.watermarkId,

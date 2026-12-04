@@ -172,6 +172,7 @@ export type { ImageDispatchModel, ImageRunHost, ImagesPort } from "./runtime/med
 export type { BinaryToolRun, ExtractedOffice, OfficePort } from "./runtime/media/office-port.ts";
 export type {
   GroupMemoryPort,
+  MemoryExecutionEvent,
   MemoryPort,
   MemoryPromptRequest,
   MemoryRecallObservation,

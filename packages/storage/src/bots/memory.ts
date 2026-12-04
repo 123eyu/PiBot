@@ -2,11 +2,17 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
   type Memory,
+  type MemoryEvidenceRef,
+  MemoryEvidenceRefSchema,
   type MemoryOwner,
   MemoryPatchSchema,
+  type MemoryPermissionSuggestion,
   type MemoryProposal,
+  type MemoryProposalCard,
   MemoryProposalSchema,
   MemorySchema,
+  type MemorySource,
+  type MemoryType,
   type Page,
   PageSchema,
 } from "@pibot/protocol-base";
@@ -22,7 +28,7 @@ import {
 } from "./memory-search.ts";
 
 const columns =
-  "id,scope,owner_id AS ownerId,bot_id AS botId,text,category,kind,why,how,source_message_id AS sourceMessageId,sources_json,created_at AS createdAt,updated_at AS updatedAt,confirmed_at AS confirmedAt,expires_at AS expiresAt,archived_at AS archivedAt,last_used_at AS lastUsedAt,use_count AS useCount";
+  "id,scope,owner_id AS ownerId,bot_id AS botId,text,category,kind,memory_type AS memoryType,source,evidence_json,confidence,supersedes_id AS supersedesId,superseded_by_id AS supersededById,condition_note AS conditionNote,why,how,source_message_id AS sourceMessageId,sources_json,created_at AS createdAt,updated_at AS updatedAt,confirmed_at AS confirmedAt,expires_at AS expiresAt,archived_at AS archivedAt,last_used_at AS lastUsedAt,use_count AS useCount";
 // A proposal knows only the message it was read from; its topic is joined here so review screens
 // can name and reopen it without a second round trip.
 const sourceColumns = ["id", "group_id", "title"]
@@ -38,19 +44,113 @@ const sourceColumns = ["id", "group_id", "title"]
   )
   .join(",");
 const proposalColumns =
-  "id,scope,owner_id AS ownerId,bot_id AS botId,text,category,message_id AS messageId,CASE WHEN action='remove' AND move_target_bot_id IS NOT NULL THEN 'move' ELSE action END AS action,memory_id AS memoryId,resolved_memory_id AS resolvedMemoryId,status,created_at AS createdAt,expires_at AS expiresAt,project_path AS projectPath,project_diff AS projectDiff,project_expected_hash AS projectExpectedHash,move_target_bot_id AS moveTargetBotId,(SELECT b.name FROM bots b WHERE b.id=scoped_memory_proposals.move_target_bot_id) AS moveTargetBotName,move_target_memory_id AS moveTargetMemoryId,move_target_text AS moveTargetText,move_target_why AS moveTargetWhy,move_target_how AS moveTargetHow," +
+  "id,scope,owner_id AS ownerId,bot_id AS botId,text,category,message_id AS messageId,CASE WHEN action='remove' AND move_target_bot_id IS NOT NULL THEN 'move' ELSE action END AS action,memory_id AS memoryId,resolved_memory_id AS resolvedMemoryId,status,created_at AS createdAt,expires_at AS expiresAt,project_path AS projectPath,project_diff AS projectDiff,project_expected_hash AS projectExpectedHash,memory_type AS memoryType,source,evidence_json,confidence,supersedes_id AS supersedesId,permission_suggestion AS permissionSuggestion,move_target_bot_id AS moveTargetBotId,(SELECT b.name FROM bots b WHERE b.id=scoped_memory_proposals.move_target_bot_id) AS moveTargetBotName,move_target_memory_id AS moveTargetMemoryId,move_target_text AS moveTargetText,move_target_why AS moveTargetWhy,move_target_how AS moveTargetHow," +
   sourceColumns;
-/** Optional prose stored next to a note; undefined leaves the stored value untouched. */
+/** Optional prose and reliability metadata stored next to a note; undefined leaves the stored value untouched. */
 export type MemoryNote = {
   why?: string | null;
   how?: string | null;
   projectPath?: string | null;
   projectDiff?: string | null;
   projectExpectedHash?: string | null;
+  memoryType?: MemoryType | null;
+  source?: MemorySource | null;
+  evidence?: readonly MemoryEvidenceRef[];
+  confidence?: number | null;
+  supersedesId?: string | null;
+  conditionNote?: string | null;
+  permissionSuggestion?: MemoryPermissionSuggestion | null;
 };
+const MAX_EVIDENCE_REFS = 5;
+function parseEvidence(raw: unknown): MemoryEvidenceRef[] {
+  if (raw == null) return [];
+  try {
+    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!Array.isArray(parsed)) return [];
+    const out: MemoryEvidenceRef[] = [];
+    const seen = new Set<string>();
+    for (const item of parsed) {
+      const checked = MemoryEvidenceRefSchema.safeParse(item);
+      if (!checked.success) continue;
+      const key = `${checked.data.kind}:${checked.data.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(checked.data);
+      if (out.length >= MAX_EVIDENCE_REFS) break;
+    }
+    return out;
+  } catch {
+    // Corrupted optional metadata must not prevent reading a saved memory note.
+    return [];
+  }
+}
+function mergeEvidence(
+  existing: readonly MemoryEvidenceRef[] | undefined,
+  incoming: readonly MemoryEvidenceRef[] | undefined,
+  messageId?: string | null,
+): MemoryEvidenceRef[] {
+  const combined: MemoryEvidenceRef[] = [...(existing ?? []), ...(incoming ?? [])];
+  if (messageId) combined.push({ kind: "message", id: messageId });
+  return parseEvidence(combined);
+}
+function defaultMemoryType(category: Memory["category"], kind?: Memory["kind"]): MemoryType {
+  if (category === "about_you" || kind === "preference") return "preference";
+  if (category === "how_to" || kind === "method") return "procedural";
+  return "semantic";
+}
+function defaultConfidence(
+  source: MemorySource,
+  evidenceCount: number,
+  confirmed: boolean,
+): number {
+  const reps = Math.min(Math.max(0, evidenceCount - 1), 4);
+  if (source === "explicit") return confirmed ? 1 : 0.95;
+  if (source === "dream") return Math.min(0.95, 0.75 + reps * 0.05);
+  if (source === "execution") return confirmed ? 0.9 : Math.min(0.85, 0.4 + reps * 0.12);
+  return confirmed ? 0.9 : Math.min(0.85, 0.45 + reps * 0.1);
+}
+function proposalCard(row: {
+  scope?: MemoryOwner["scope"];
+  text: string;
+  projectPath?: string | null;
+  projectDiff?: string | null;
+}): MemoryProposalCard {
+  const summary = Array.from(row.text.replace(/\s+/g, " ").trim()).slice(0, 300).join("");
+  const hasFileChange = Boolean(row.projectPath && row.projectDiff);
+  const destination: MemoryProposalCard["destination"] = hasFileChange
+    ? "project_agents_md"
+    : row.scope === "project"
+      ? "project_db"
+      : row.scope === "user"
+        ? "user"
+        : row.scope === "group"
+          ? "group"
+          : "bot";
+  const fileName = row.projectPath ? (row.projectPath.split(/[/\\]/).at(-1) ?? "AGENTS.md") : "";
+  return {
+    summary,
+    destination,
+    fileChange:
+      hasFileChange && row.projectPath && row.projectDiff
+        ? { path: row.projectPath, diff: row.projectDiff, fileName }
+        : null,
+  };
+}
+function parseProposal(row: Record<string, unknown>): MemoryProposal {
+  const { evidence_json, ...rest } = row;
+  const parsed = MemoryProposalSchema.parse({
+    ...rest,
+    ...(evidence_json == null ? {} : { evidence: parseEvidence(evidence_json) }),
+  });
+  return { ...parsed, card: proposalCard(parsed) };
+}
 function memory(row: Record<string, unknown>): Memory {
-  const { sources_json, ...value } = row;
-  return MemorySchema.parse({ ...value, sources: JSON.parse(String(sources_json)) });
+  const { sources_json, evidence_json, ...value } = row;
+  return MemorySchema.parse({
+    ...value,
+    sources: JSON.parse(String(sources_json)),
+    evidence: parseEvidence(evidence_json),
+  });
 }
 export class MemoriesRepo {
   constructor(
@@ -137,6 +237,17 @@ export class MemoriesRepo {
     const id = similarMemoryId(this.db, this.target(botId), this.redact(text));
     return id ? this.get(botId, id) : undefined;
   }
+  /** Checks both active and archived notes so external AGENTS.md sync never resurrects an archived entry. */
+  hasNormalized(botId: string, text: string): boolean {
+    const o = this.target(botId);
+    const normalized = normalizeMemory(this.redact(text));
+    if (!normalized) return true;
+    return !!this.db
+      .prepare(
+        "SELECT 1 FROM scoped_memories WHERE scope=? AND owner_id=? AND normalized_text=? LIMIT 1",
+      )
+      .get(o.scope, o.ownerId, normalized);
+  }
   private addAccepted(
     botId: string,
     text: string,
@@ -144,28 +255,56 @@ export class MemoriesRepo {
     category: Memory["category"],
     note: MemoryNote = {},
     expiresAt: string | null = null,
+    confirmed = true,
   ): Memory {
     return transaction(this.db, () => {
       const duplicate = this.similar(botId, text);
       if (duplicate) throw new SimilarMemoryError(duplicate);
       const now = new Date().toISOString();
       const o = this.target(botId);
+      const kind =
+        o.scope === "project"
+          ? "project"
+          : category === "about_you"
+            ? "preference"
+            : category === "how_to"
+              ? "method"
+              : "decision";
+      const memoryType = note.memoryType ?? defaultMemoryType(category, kind);
+      const source: MemorySource = note.source ?? "explicit";
+      const evidence = mergeEvidence([], note.evidence, sourceMessageId);
+      const isConfirmed = confirmed || source === "explicit";
+      const confidence = note.confidence ?? defaultConfidence(source, evidence.length, isConfirmed);
       const value = MemorySchema.parse({
         ...o,
         id: randomUUID(),
         botId,
         text: this.redact(text),
         category,
-        kind:
-          category === "about_you" ? "preference" : category === "how_to" ? "method" : "decision",
+        kind,
+        memoryType,
+        source,
+        evidence,
+        confidence,
+        supersedesId: note.supersedesId ?? null,
+        supersededById: null,
+        conditionNote: note.conditionNote == null ? null : this.redact(note.conditionNote),
         ...this.notes(note),
         sourceMessageId,
         sources: [{ botId, messageId: sourceMessageId }],
         createdAt: now,
         updatedAt: now,
+        confirmedAt: isConfirmed ? now : null,
         expiresAt,
       });
       this.insert(value);
+      if (value.supersedesId) {
+        this.db
+          .prepare(
+            "UPDATE scoped_memories SET superseded_by_id=?,archived_at=COALESCE(archived_at,?),updated_at=? WHERE scope=? AND owner_id=? AND id=?",
+          )
+          .run(value.id, now, now, o.scope, o.ownerId, value.supersedesId);
+      }
       // The stored row, not the input: the insert fills confirmed_at, and an undo snapshot taken
       // from the input lacked it, so no added note ever matched its snapshot and none could be
       // undone (the chat's "remembered" card never appeared for a note the Bot saved itself).
@@ -186,9 +325,15 @@ export class MemoriesRepo {
     const o = this.target(m.botId);
     const text = this.redact(m.text);
     if (!m.archivedAt) makeMemoryRoom(this.db, o, m.botId, m.id, text, this.redact);
+    const memoryType = m.memoryType ?? defaultMemoryType(m.category, m.kind);
+    const source: MemorySource = m.source ?? "explicit";
+    const evidence = mergeEvidence([], m.evidence, m.sourceMessageId);
+    const confirmedAt = m.confirmedAt === undefined ? m.updatedAt : m.confirmedAt;
+    const confidence =
+      m.confidence ?? defaultConfidence(source, evidence.length, confirmedAt != null);
     this.db
       .prepare(
-        "INSERT INTO scoped_memories(id,scope,owner_id,bot_id,text,category,kind,why,how,source_message_id,sources_json,created_at,updated_at,confirmed_at,expires_at,normalized_text,archived_at,last_used_at,use_count) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO scoped_memories(id,scope,owner_id,bot_id,text,category,kind,memory_type,source,evidence_json,confidence,supersedes_id,superseded_by_id,condition_note,why,how,source_message_id,sources_json,created_at,updated_at,confirmed_at,expires_at,normalized_text,archived_at,last_used_at,use_count) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
       )
       .run(
         m.id,
@@ -198,13 +343,20 @@ export class MemoriesRepo {
         text,
         m.category,
         m.kind ?? null,
+        memoryType,
+        source,
+        JSON.stringify(evidence),
+        confidence,
+        m.supersedesId ?? null,
+        m.supersededById ?? null,
+        m.conditionNote ?? null,
         m.why ?? null,
         m.how ?? null,
         m.sourceMessageId,
         JSON.stringify(m.sources ?? [{ botId: m.botId, messageId: m.sourceMessageId }]),
         m.createdAt,
         m.updatedAt,
-        m.confirmedAt ?? m.updatedAt,
+        confirmedAt,
         m.expiresAt ?? null,
         normalizeMemory(text),
         m.archivedAt ?? null,
@@ -221,30 +373,65 @@ export class MemoriesRepo {
       why?: string | null;
       how?: string | null;
       expiresAt?: string | null;
+      memoryType?: MemoryType | null;
+      source?: MemorySource | null;
+      evidence?: readonly MemoryEvidenceRef[];
+      confidence?: number | null;
+      conditionNote?: string | null;
     },
   ): Memory | undefined {
     return transaction(this.db, () => {
-      const change = MemoryPatchSchema.parse(patch),
+      const { memoryType, source, evidence, confidence, conditionNote, expiresAt, ...basePatch } =
+        patch;
+      const change = MemoryPatchSchema.parse(basePatch),
         prior = this.get(botId, id);
       if (!prior) return undefined;
+      const now = new Date().toISOString();
+      const nextEvidence = mergeEvidence(prior.evidence, evidence);
+      const nextSource = source ?? prior.source ?? "explicit";
+      const nextConfidence =
+        confidence ??
+        Math.max(
+          prior.confidence ?? 0,
+          defaultConfidence(nextSource, nextEvidence.length, prior.confirmedAt != null),
+        );
       const m = MemorySchema.parse({
         ...prior,
         ...change,
         ...this.notes({ why: change.why, how: change.how }),
+        ...(expiresAt === undefined ? {} : { expiresAt }),
+        memoryType:
+          memoryType ??
+          prior.memoryType ??
+          defaultMemoryType(change.category ?? prior.category, prior.kind),
+        source: nextSource,
+        evidence: nextEvidence,
+        confidence: Math.min(1, Math.max(0, nextConfidence)),
+        conditionNote:
+          conditionNote === undefined
+            ? (prior.conditionNote ?? null)
+            : conditionNote === null
+              ? null
+              : this.redact(conditionNote),
         text: change.text === undefined ? prior.text : this.redact(change.text),
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       });
       const o = this.target(botId);
       if (!prior.archivedAt && Array.from(m.text).length > Array.from(prior.text).length)
         makeMemoryRoom(this.db, o, botId, m.id, m.text, this.redact);
       this.db
         .prepare(
-          "UPDATE scoped_memories SET text=?,category=?,kind=?,why=?,how=?,updated_at=?,confirmed_at=?,expires_at=?,normalized_text=? WHERE scope=? AND owner_id=? AND id=?",
+          "UPDATE scoped_memories SET text=?,category=?,kind=?,memory_type=?,source=?,evidence_json=?,confidence=?,condition_note=?,why=?,how=?,updated_at=?,confirmed_at=?,expires_at=?,normalized_text=? WHERE scope=? AND owner_id=? AND id=?",
         )
         .run(
           m.text,
           m.category,
           m.kind ?? null,
+          m.memoryType ?? null,
+          m.source ?? null,
+          JSON.stringify(m.evidence ?? []),
+          m.confidence ?? null,
+          m.conditionNote ?? null,
           m.why ?? null,
           m.how ?? null,
           m.updatedAt,
@@ -267,10 +454,11 @@ export class MemoriesRepo {
         makeMemoryRoom(this.db, o, botId, prior.id, prior.text, this.redact);
       this.db
         .prepare(
-          "UPDATE scoped_memories SET archived_at=?,updated_at=? WHERE scope=? AND owner_id=? AND id=?",
+          "UPDATE scoped_memories SET archived_at=?,superseded_by_id=CASE WHEN ? IS NULL THEN NULL ELSE superseded_by_id END,updated_at=? WHERE scope=? AND owner_id=? AND id=?",
         )
         .run(
           archived ? new Date().toISOString() : null,
+          archived ? "keep" : null,
           new Date().toISOString(),
           o.scope,
           o.ownerId,
@@ -283,11 +471,20 @@ export class MemoriesRepo {
     const o = this.target(botId);
     const current = this.get(botId, id);
     if (!current) return false;
-    return (
-      this.db
-        .prepare("DELETE FROM scoped_memories WHERE scope=? AND owner_id=? AND id=?")
-        .run(o.scope, o.ownerId, current.id).changes > 0
-    );
+    return transaction(this.db, () => {
+      if (current.supersedesId) {
+        this.db
+          .prepare(
+            "UPDATE scoped_memories SET superseded_by_id=NULL WHERE scope=? AND owner_id=? AND id=? AND superseded_by_id=?",
+          )
+          .run(o.scope, o.ownerId, current.supersedesId, current.id);
+      }
+      return (
+        this.db
+          .prepare("DELETE FROM scoped_memories WHERE scope=? AND owner_id=? AND id=?")
+          .run(o.scope, o.ownerId, current.id).changes > 0
+      );
+    });
   }
   clear(botId: string): number {
     const o = this.target(botId);
@@ -329,13 +526,13 @@ export class MemoriesRepo {
       ["bot_id", botId],
       ["(scope<>'group')", 1],
       ["status", "pending"],
-    ]).map((row) => MemoryProposalSchema.parse(row));
+    ]).map((row) => parseProposal(row));
   }
   proposal(id: string): MemoryProposal | undefined {
     const row = this.db
       .prepare(`SELECT ${proposalColumns} FROM scoped_memory_proposals WHERE id=?`)
       .get(id);
-    return row ? MemoryProposalSchema.parse(row) : undefined;
+    return row ? parseProposal(row) : undefined;
   }
   proposals(
     botId: string,
@@ -351,7 +548,7 @@ export class MemoriesRepo {
         "(NOT EXISTS (SELECT 1 FROM memory_scope_moves m WHERE m.target_proposal_id=scoped_memory_proposals.id))",
         1,
       ],
-    ]).map((r) => MemoryProposalSchema.parse(r));
+    ]).map((r) => parseProposal(r));
   }
   propose(
     botId: string,
@@ -379,6 +576,7 @@ export class MemoriesRepo {
       }
       if (o.scope === "group" && this.proposals(botId, { limit: 100 }).length >= 100)
         throw new TypeError("group_memory_quota");
+      const evidence = mergeEvidence([], note.evidence, messageId);
       const p = MemoryProposalSchema.parse({
         ...o,
         ...change,
@@ -394,11 +592,17 @@ export class MemoriesRepo {
         projectPath: note.projectPath ?? null,
         projectDiff: note.projectDiff ?? null,
         projectExpectedHash: note.projectExpectedHash ?? null,
+        memoryType: note.memoryType ?? null,
+        source: note.source ?? null,
+        evidence,
+        confidence: note.confidence ?? null,
+        supersedesId: note.supersedesId ?? null,
+        permissionSuggestion: note.permissionSuggestion ?? null,
       });
       const notes = this.notes(note);
       this.db
         .prepare(
-          "INSERT INTO scoped_memory_proposals(id,scope,owner_id,bot_id,text,category,why,how,message_id,action,memory_id,status,created_at,expires_at,project_path,project_diff,project_expected_hash,before_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?)",
+          "INSERT INTO scoped_memory_proposals(id,scope,owner_id,bot_id,text,category,why,how,message_id,action,memory_id,status,created_at,expires_at,project_path,project_diff,project_expected_hash,memory_type,source,evidence_json,confidence,supersedes_id,permission_suggestion,before_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,?,?,?,?)",
         )
         .run(
           p.id,
@@ -419,15 +623,22 @@ export class MemoriesRepo {
           p.projectPath ?? null,
           p.projectDiff ?? null,
           p.projectExpectedHash ?? null,
+          p.memoryType ?? null,
+          p.source ?? null,
+          JSON.stringify(evidence),
+          p.confidence ?? null,
+          p.supersedesId ?? null,
+          p.permissionSuggestion ?? null,
           o.scope === "group" || o.scope === "user" ? JSON.stringify(before ?? null) : null,
         );
-      return p;
+      return { ...p, card: proposalCard(p) };
     });
   }
   resolve(
     id: string,
     accept: boolean,
     resolution?: "archive",
+    confirmed = true,
   ): { proposal: MemoryProposal; memory: Memory | null } {
     return transaction(this.db, () => {
       const p = this.proposal(id);
@@ -448,12 +659,26 @@ export class MemoriesRepo {
       // A proposal that did not carry why/how (a management edit, a remove) must leave the stored
       // values alone; only a provided value overwrites them. An empty string is how the proposal
       // encodes "clear it", because the column's NULL already means "not mentioned".
-      const note: MemoryNote = {};
+      const note: MemoryNote = {
+        ...(p.memoryType ? { memoryType: p.memoryType } : {}),
+        ...(p.source ? { source: p.source } : {}),
+        ...(p.evidence?.length ? { evidence: p.evidence } : {}),
+        ...(p.confidence != null ? { confidence: p.confidence } : {}),
+        ...(p.supersedesId ? { supersedesId: p.supersedesId } : {}),
+      };
       if (noteRow?.why != null) note.why = noteRow.why === "" ? null : noteRow.why;
       if (noteRow?.how != null) note.how = noteRow.how === "" ? null : noteRow.how;
       if (accept) {
         if (p.action === "add")
-          value = repo.addAccepted(p.botId, p.text, p.messageId, p.category, note);
+          value = repo.addAccepted(
+            p.botId,
+            p.text,
+            p.messageId,
+            p.category,
+            note,
+            p.expiresAt ?? null,
+            confirmed,
+          );
         else {
           const prior = p.memoryId ? repo.get(p.botId, p.memoryId) : undefined;
           if (p.scope === "group" || p.scope === "user") {
@@ -479,6 +704,7 @@ export class MemoriesRepo {
               repo.update(p.botId, prior.id, {
                 text: p.text,
                 category: p.category,
+                expiresAt: p.expiresAt ?? undefined,
                 ...note,
               }) ?? null;
           else repo.remove(p.botId, prior.id);

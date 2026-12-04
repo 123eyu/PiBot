@@ -2,19 +2,28 @@ import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type {
   BrainRedactor,
+  MemoryExecutionEvent,
   MemoryPromptRequest,
   MemoryRecallObservation,
   MemoryRecallRequest,
   RegisterRpc,
 } from "@pibot/brain/kit";
 import { requireGroupMember } from "@pibot/brain/kit";
-import { type MemoryWriteFacts, memoryWritePolicy, mustAskNow } from "@pibot/policy";
+import {
+  isSensitiveMemoryText,
+  type MemoryWriteFacts,
+  type MemoryWriteOrigin,
+  memoryWritePolicy,
+  mustAskNow,
+} from "@pibot/policy";
 import {
   type KernelEvents,
   type KernelMethods,
   type Memory,
+  type MemoryEvidenceRef,
   type MemoryOwner,
   type MemoryProposal,
+  type MemorySource,
   type Page,
   type Peer,
   RpcError,
@@ -26,10 +35,13 @@ import {
   isScopeMove,
   MEMORY_SEARCH_LIMIT,
   MemoriesRepo,
+  type MemoryFeedbackDelta,
   MemoryProjectsRepo,
   MemoryUndoRepo,
   memoryRecallSnapshot,
   memoryStatus,
+  recordMemoryFeedback,
+  recordRunRecallFeedback,
   SidebarRepo,
   SimilarMemoryError,
   sameMemoryRevision,
@@ -37,12 +49,18 @@ import {
 } from "@pibot/storage";
 import { createGroupMemoryOperations } from "./group-memory-operations.ts";
 import {
+  computeConfidence,
+  deriveMemoryType,
+  detectPermissionRuleSuggestion,
+} from "./memory-classification.ts";
+import {
   curatedMemoryText,
   curatedUserMemoryText,
   type MemoryChangeReason,
   memoryChanged,
   memoryPrompt,
 } from "./memory-context.ts";
+import { captureExecutionEvent } from "./memory-execution-events.ts";
 import {
   candidateInput,
   type ExtractionCandidate,
@@ -52,7 +70,13 @@ import { extractionRepeats } from "./memory-extraction-dedupe.ts";
 import { type MemoryToolInput, noteValue, parseMemoryInput } from "./memory-input.ts";
 import { type OrganizationProposal, organizationCatalog } from "./memory-organization.ts";
 import { organizationInputs } from "./memory-organization-inputs.ts";
-import { applyProjectFile, projectFileProposal } from "./memory-project-file.ts";
+import {
+  applyProjectFile,
+  isProjectAgentsPath,
+  projectFileProposal,
+  readProjectFileNotes,
+} from "./memory-project-file.ts";
+import { isDurableProjectFact, normalizeProjectPath } from "./memory-project-filter.ts";
 import { createMemoryReads } from "./memory-reads.ts";
 import { MemoryRecallMetrics } from "./memory-recall-metrics.ts";
 import { undoableMemory } from "./memory-reversal.ts";
@@ -71,6 +95,8 @@ export class MemoryService {
   private readonly usage: MemoryUsage;
   private readonly recall: MemoryRecallMetrics;
   private readonly reads: ReturnType<typeof createMemoryReads>;
+  /** Bounded cache of last-synced AGENTS.md section hashes per canonical project path. */
+  private readonly projectFileSyncHashes = new Map<string, string>();
 
   constructor(
     private readonly db: DatabaseSync,
@@ -129,20 +155,75 @@ export class MemoryService {
   }
 
   /**
-   * Project facts are written to the folder's AGENTS.md, so they are always a reviewable
-   * proposal with the exact diff; nothing in the background changes a user's project file.
+   * Project facts are stored in SQLite as source of truth and projected to AGENTS.md only through
+   * an approval-gated diff. Personal, secret, other-project, or ephemeral-progress text is never
+   * eligible for projection.
    */
   projectProposal(conversationId: string, text: string) {
     const project = this.projectForConversation(conversationId);
-    return project
-      ? projectFileProposal(join(project.path, "AGENTS.md"), this.redactor.redact(text))
-      : undefined;
+    if (!project) return undefined;
+    const redacted = this.redactor.redact(text);
+    if (!isDurableProjectFact(redacted, project.path).eligible) return undefined;
+    return projectFileProposal(join(project.path, "AGENTS.md"), redacted);
   }
 
   /** Same card for a run that already knows its canonical project folder. */
   projectProposalForPath(projectPath: string, text: string) {
     // Same redaction as the stored note: the diff goes into a file other tools and people read.
-    return projectFileProposal(join(projectPath, "AGENTS.md"), this.redactor.redact(text));
+    const redacted = this.redactor.redact(text);
+    if (!isDurableProjectFact(redacted, projectPath).eligible) return undefined;
+    return projectFileProposal(join(projectPath, "AGENTS.md"), redacted);
+  }
+
+  /**
+   * Reads external edits from the Pi Bot section of a project's AGENTS.md back into SQLite as
+   * explicit project notes. Idempotent across repeated calls and bounded by section hash.
+   */
+  syncProjectFile(botId: string, projectPath: string): number {
+    if (!projectPath) return 0;
+    const key = normalizeProjectPath(projectPath);
+    if (!key) return 0;
+    const parsed = readProjectFileNotes(join(projectPath, "AGENTS.md"));
+    if (!parsed) return 0;
+    if (this.projectFileSyncHashes.get(key) === parsed.hash) return 0;
+    let imported = 0;
+    try {
+      this.active(botId);
+      const project = new MemoryProjectsRepo(this.db).ensure(projectPath);
+      const owner: MemoryOwner = { scope: "project", ownerId: project.id };
+      const repo = this.repoFor(owner);
+      transaction(this.db, () => {
+        for (const rawNote of parsed.notes) {
+          const text = this.redactor.redact(rawNote).trim();
+          if (!text || isSensitiveMemoryText(text)) continue;
+          if (repo.hasNormalized(botId, text) || repo.similar(botId, text)) continue;
+          const saved = repo.add(botId, text, null, "work", {
+            memoryType: deriveMemoryType({ text, category: "work" }),
+            source: "explicit",
+            confidence: 1,
+          });
+          this.audit(owner, botId, "memory.project_synced", saved.id);
+          imported++;
+        }
+      });
+    } catch {
+      // Passive read-back must never fail a chat turn or browse request when quota/bot state prevents import.
+      return imported;
+    }
+    if (this.projectFileSyncHashes.size >= 200) {
+      const oldest = this.projectFileSyncHashes.keys().next().value;
+      if (oldest !== undefined) this.projectFileSyncHashes.delete(oldest);
+    }
+    this.projectFileSyncHashes.set(key, parsed.hash);
+    if (imported > 0) {
+      const project = new MemoryProjectsRepo(this.db).byPath(projectPath);
+      if (project)
+        this.changed(botId, "added", undefined, undefined, {
+          scope: "project",
+          ownerId: project.id,
+        });
+    }
+    return imported;
   }
 
   /** Project ids come from the run's canonical folder; only writes create the project row. */
@@ -178,6 +259,7 @@ export class MemoryService {
   }
   prompt(botId: string, request?: MemoryPromptRequest) {
     this.active(botId);
+    if (request?.project) this.syncProjectFile(botId, request.project);
     return memoryPrompt(
       this.db,
       this.redactor,
@@ -196,6 +278,43 @@ export class MemoryService {
   }
   finishRecall(runId: string) {
     this.recall.finish(runId);
+  }
+  recordRunFeedback(
+    runId: string,
+    outcome: { succeeded: boolean; retried?: boolean; corrected?: boolean },
+  ) {
+    try {
+      return recordRunRecallFeedback(this.db, runId, outcome, new Date().toISOString());
+    } catch {
+      // Optional feedback counters must never break a completed run.
+      return 0;
+    }
+  }
+  recordNoteFeedback(memoryIds: readonly string[], delta: MemoryFeedbackDelta) {
+    try {
+      return recordMemoryFeedback(this.db, memoryIds, delta, new Date().toISOString());
+    } catch {
+      // Optional feedback counters must never break a user action.
+      return 0;
+    }
+  }
+  recordTopicCorrectionFeedback(conversationId: string) {
+    try {
+      // Mark notes recalled in the immediately preceding completed run of this topic as corrected.
+      const prev = this.db
+        .prepare(
+          "SELECT id FROM runs WHERE conversation_id=? AND status='done' ORDER BY finished_at DESC, rowid DESC LIMIT 1 OFFSET 1",
+        )
+        .get(conversationId);
+      if (typeof prev?.id === "string") {
+        this.recordRunFeedback(prev.id, { succeeded: true, corrected: true });
+      }
+    } catch {
+      // Feedback counters are best-effort metrics.
+    }
+  }
+  captureExecutionEvent(event: MemoryExecutionEvent) {
+    captureExecutionEvent(this, this.db, this.redactor, event);
   }
   recallSnapshot(botId: string, request: MemoryRecallRequest) {
     return memoryRecallSnapshot(
@@ -459,19 +578,44 @@ export class MemoryService {
     /** Organization must never apply directly, whatever the Bot's memory mode is. */
     alwaysPropose = false,
     projectMeta?: { path: string; diff: string; hash: string },
+    origin?: MemoryWriteOrigin,
+    evidence?: readonly MemoryEvidenceRef[],
+    supersedesId?: string | null,
   ) {
     const bot = this.active(botId);
     const scope = this.toolScope(botId, input, groupId, projectId);
     if (scope === "group") throw new RpcError(-32602, "Use trusted group executor");
     const owner = this.owner(botId, scope, scope === "project" ? projectId : undefined);
     const repo = this.repoFor(owner);
-    // Project notes are shared working context like the group's own: only the Bot's
-    // ask mode holds them; facts about the user from a group still ask.
+    const operation =
+      input.tool === "memory_add" ? "add" : input.tool === "memory_update" ? "update" : "remove";
+    const candidateText =
+      input.tool === "memory_add"
+        ? input.args.text
+        : input.tool === "memory_update"
+          ? input.args.text
+          : undefined;
+    const policyDecision = memoryWritePolicy({
+      text: candidateText,
+      scope,
+      origin,
+      operation,
+      projectFile: !!projectMeta,
+      permanentDelete: operation === "remove",
+    });
+    if (policyDecision.decision === "deny") {
+      throw new RpcError(-32602, policyDecision.reason);
+    }
+    // Project file writes, cross-scope moves, permanent deletions and policy asks never auto-apply
+    // unless the caller already carries an explicit human confirmation (`automatic` with approval).
     const ask =
       alwaysPropose ||
       // A note that also edits AGENTS.md waits for the owner's confirmation in every mode.
       !!projectMeta ||
+      (policyDecision.decision === "ask" && !automatic) ||
       (((!!groupId && scope !== "project") || bot.memoryMode === "ask") && !automatic);
+    const source: MemorySource = origin ?? "explicit";
+    const confirmed = source === "explicit" || source === "dream";
     const result = this.write(() =>
       transaction(this.db, () => {
         beforeApply?.();
@@ -484,23 +628,50 @@ export class MemoryService {
             : input.tool === "memory_update"
               ? "update"
               : "remove";
-        const proposal = repo.propose(
-          botId,
+        const effectiveText =
           input.tool === "memory_remove"
             ? (before?.text ?? "")
-            : (input.args.text ?? before?.text ?? ""),
-          messageId,
-          { action, memoryId: before?.id ?? null },
+            : (input.args.text ?? before?.text ?? "");
+        const effectiveCategory =
           input.tool === "memory_remove"
             ? (before?.category ?? null)
-            : (input.args.category ?? before?.category ?? null),
+            : (input.args.category ?? before?.category ?? null);
+        const explicitMemoryType =
+          input.tool !== "memory_remove" && "memoryType" in input.args
+            ? input.args.memoryType
+            : undefined;
+        const memoryType = deriveMemoryType({
+          memoryType: explicitMemoryType ?? before?.memoryType ?? null,
+          category: effectiveCategory,
+          text: effectiveText,
+        });
+        const permissionSuggestion =
           input.tool === "memory_remove"
-            ? {}
+            ? null
+            : detectPermissionRuleSuggestion(effectiveText, memoryType);
+        const evidenceCount = (evidence?.length ?? 0) + (messageId ? 1 : 0);
+        const confidence = computeConfidence(source, Math.max(1, evidenceCount), confirmed);
+        const proposal = repo.propose(
+          botId,
+          effectiveText,
+          messageId,
+          { action, memoryId: before?.id ?? null },
+          effectiveCategory,
+          input.tool === "memory_remove"
+            ? { source, evidence, memoryType, confidence }
             : {
                 // null is an explicit "clear": the proposal column's NULL already means
                 // "not mentioned", so the clear travels as an empty string.
                 why: noteValue(input.args.why, before?.why),
                 how: noteValue(input.args.how, before?.how),
+                memoryType,
+                source,
+                evidence,
+                confidence,
+                supersedesId: supersedesId ?? null,
+                conditionNote:
+                  "conditionNote" in input.args ? (input.args.conditionNote ?? null) : null,
+                permissionSuggestion,
                 ...(projectMeta
                   ? {
                       projectPath: projectMeta.path,
@@ -522,7 +693,7 @@ export class MemoryService {
           new SidebarRepo(this.db).activity(`dm:${botId}`, true);
           return { proposal, memory: null };
         }
-        const applied = repo.resolve(proposal.id, true);
+        const applied = repo.resolve(proposal.id, true, undefined, confirmed);
         this.undo.set(
           botId,
           proposal.id,
@@ -572,7 +743,14 @@ export class MemoryService {
 
   acceptAutomatic(proposalId: string, afterApply: () => void, facts: () => MemoryWriteFacts) {
     const proposal = this.repo.proposal(proposalId);
-    if (proposal?.status !== "pending" || isScopeMove(this.db, proposalId)) return;
+    if (
+      proposal?.status !== "pending" ||
+      isScopeMove(this.db, proposalId) ||
+      proposal.action === "move" ||
+      proposal.action === "remove" ||
+      proposal.projectPath
+    )
+      return;
     this.active(proposal.botId);
     if (proposal.scope === "group") throw new RpcError(-32602, "group_resource_unavailable");
     const owner = { scope: proposal.scope ?? "bot", ownerId: proposal.ownerId ?? proposal.botId };
@@ -580,7 +758,14 @@ export class MemoryService {
     const result = this.write(() =>
       transaction(this.db, () => {
         // A later YOLO switch cannot answer a fresh mandatory memory question.
-        if (mustAskNow(memoryWritePolicy({ text: proposal.text, ...facts() }))) return undefined;
+        const decision = memoryWritePolicy({
+          text: proposal.text,
+          scope: owner.scope,
+          operation: proposal.action,
+          projectFile: !!proposal.projectPath,
+          ...facts(),
+        });
+        if (decision.decision === "deny" || mustAskNow(decision)) return undefined;
         const before = proposal.memoryId ? repo.get(proposal.botId, proposal.memoryId) : null;
         const applied = repo.resolve(proposal.id, true);
         this.undo.set(
@@ -719,25 +904,26 @@ export class MemoryService {
   resolve(proposalId: string, accept: boolean) {
     const proposal = this.repo.proposal(proposalId);
     if (!proposal) throw new RpcError(-32602, "Unknown proposal");
-    if (
+    const projectWrite =
       accept &&
       proposal.status === "pending" &&
       proposal.projectPath &&
       proposal.projectDiff &&
       proposal.projectExpectedHash
-    ) {
-      // The user's confirm on this card is the approval for the write. The file is small and
-      // resolve() is synchronous for every proposal kind, so the sync API keeps one code path.
-      if (basename(proposal.projectPath) !== "AGENTS.md")
+        ? {
+            path: proposal.projectPath,
+            diff: proposal.projectDiff,
+            hash: proposal.projectExpectedHash,
+          }
+        : undefined;
+    if (projectWrite) {
+      if (basename(projectWrite.path) !== "AGENTS.md")
         throw new RpcError(-32011, "memory_project_target_invalid");
-      applyProjectFile(proposal.projectPath, proposal.projectDiff, proposal.projectExpectedHash);
-      this.audit(
-        { scope: "project", ownerId: proposal.ownerId ?? proposal.botId },
-        proposal.botId,
-        "memory.project_written",
-        undefined,
-        proposalId,
-      );
+      if (proposal.scope === "project" && proposal.ownerId) {
+        const project = new MemoryProjectsRepo(this.db).byId(proposal.ownerId);
+        if (project && !isProjectAgentsPath(projectWrite.path, project.path))
+          throw new RpcError(-32011, "memory_project_target_invalid");
+      }
     }
     if (proposal.scope === "group") requireGroupMember({ db: this.db }, proposal.ownerId as string);
     if (proposal.scope !== "user") this.active(proposal.botId);
@@ -755,34 +941,49 @@ export class MemoryService {
           proposal.memoryId ?? undefined,
           proposalId,
         );
-        if (proposal.action !== "move")
-          return accept ? this.acceptOne(proposal, repo) : this.undoOne(proposal, repo);
-        // One card, up to two linked rows. The destination row stays internal; both go
-        // through the same per-row checks and undo snapshots as the earlier two-card flow, in a
-        // safe order. A move onto an identical Bot note has no destination row at all.
-        const target = this.moveTarget(proposalId);
-        const targetRepo =
-          target && this.repoFor({ scope: "bot", ownerId: target.ownerId ?? target.botId });
-        if (accept) {
-          if (proposal.status === "pending" && target && targetRepo) {
-            if (target.status !== "pending")
-              throw new RpcError(-32011, "memory_move_copy_required");
-            // Destination first (checked unchanged before it writes), then the source removal,
-            // which requires the live copy the destination just made.
-            this.acceptOne(target, targetRepo);
+        const applied = (() => {
+          if (proposal.action !== "move")
+            return accept ? this.acceptOne(proposal, repo) : this.undoOne(proposal, repo);
+          // One card, up to two linked rows. The destination row stays internal; both go
+          // through the same per-row checks and undo snapshots as the earlier two-card flow, in a
+          // safe order. A move onto an identical Bot note has no destination row at all.
+          const target = this.moveTarget(proposalId);
+          const targetRepo =
+            target && this.repoFor({ scope: "bot", ownerId: target.ownerId ?? target.botId });
+          if (accept) {
+            if (proposal.status === "pending" && target && targetRepo) {
+              if (target.status !== "pending")
+                throw new RpcError(-32011, "memory_move_copy_required");
+              // Destination first (checked unchanged before it writes), then the source removal,
+              // which requires the live copy the destination just made.
+              this.acceptOne(target, targetRepo);
+            }
+            const accepted = this.acceptOne(proposal, repo);
+            this.audit(owner, proposal.botId, "memory.moved", undefined, proposalId);
+            return accepted;
           }
-          const accepted = this.acceptOne(proposal, repo);
-          this.audit(owner, proposal.botId, "memory.moved", undefined, proposalId);
-          return accepted;
+          if (proposal.status === "pending") {
+            if (target?.status === "pending" && targetRepo) targetRepo.resolve(target.id, false);
+            return repo.resolve(proposalId, false);
+          }
+          // Undo: put the note back in 关于你 first; only then may the Bot's copy be taken back.
+          const undone = this.undoOne(proposal, repo);
+          if (target?.status === "accepted" && targetRepo) this.undoOne(target, targetRepo);
+          return undone;
+        })();
+        if (projectWrite) {
+          // Apply the approved AGENTS.md projection inside the transaction so a file conflict rolls
+          // back the SQLite accept instead of leaving the database and file out of sync.
+          applyProjectFile(projectWrite.path, projectWrite.diff, projectWrite.hash);
+          this.audit(
+            { scope: "project", ownerId: proposal.ownerId ?? proposal.botId },
+            proposal.botId,
+            "memory.project_written",
+            applied.memory?.id,
+            proposalId,
+          );
         }
-        if (proposal.status === "pending") {
-          if (target?.status === "pending" && targetRepo) targetRepo.resolve(target.id, false);
-          return repo.resolve(proposalId, false);
-        }
-        // Undo: put the note back in 关于你 first; only then may the Bot's copy be taken back.
-        const undone = this.undoOne(proposal, repo);
-        if (target?.status === "accepted" && targetRepo) this.undoOne(target, targetRepo);
-        return undone;
+        return applied;
       }),
     );
     this.changed(proposal.botId, "resolved", result.memory?.id, proposalId, owner);
@@ -837,6 +1038,7 @@ export class MemoryService {
     } else repo.remove(proposal.botId, targetId);
     this.repo.markUndone(proposal.id, snapshot.before?.id ?? null);
     this.undo.remove(proposal.botId, proposal.id);
+    if (targetId) this.recordNoteFeedback([targetId], { negative: 1 });
     return repo.resolve(proposal.id, false);
   }
   private groupChanged(groupId: string) {
@@ -852,6 +1054,7 @@ export class MemoryService {
     const group = requireGroupMember({ db: this.db }, groupId, botId);
     const member = botId ?? group.coordinatorBotId;
     this.active(member);
+    if (request?.project) this.syncProjectFile(member, request.project);
     return memoryPrompt(
       this.db,
       this.redactor,
@@ -901,6 +1104,7 @@ export class MemoryService {
     candidate: ExtractionCandidate,
     groupId: string | null,
     projectId?: string,
+    origin: MemoryWriteOrigin = "inferred",
   ) {
     const bot = this.active(botId);
     if (candidate.scope === "group" && !groupId) throw new TypeError("candidate_scope_denied");
@@ -913,7 +1117,16 @@ export class MemoryService {
       if (!candidate.id || !this.repoFor(owner).get(botId, candidate.id))
         throw new TypeError("candidate_target_missing");
     }
+    const policy = memoryWritePolicy({
+      text: candidate.text,
+      scope: candidate.scope,
+      origin,
+      operation: candidate.action,
+      projectFile: candidate.scope === "project",
+    });
+    if (policy.decision === "deny") throw new TypeError("candidate_sensitive_dropped");
     const automatic =
+      policy.decision === "allow" &&
       bot.memoryMode === "auto" &&
       (!groupId || candidate.scope !== "user") &&
       // Project facts become the AGENTS.md card; the background never applies them itself.
@@ -943,10 +1156,11 @@ export class MemoryService {
           groupId ?? undefined,
           undefined,
           projectId,
-          false,
+          policy.decision === "ask",
           projectMeta
             ? { path: projectMeta.path, diff: projectMeta.diff, hash: projectMeta.hash }
             : undefined,
+          origin,
         );
   }
 
@@ -976,7 +1190,16 @@ export class MemoryService {
         );
         const result = repo.resolve(proposal.id, true, "archive");
         if (!result.memory) throw new Error("dream_archive_missing");
-        this.undo.set(botId, proposal.id, note, result.memory);
+        let after = result.memory;
+        if (reason === "merged" && survivor) {
+          this.db
+            .prepare(
+              "UPDATE scoped_memories SET superseded_by_id=? WHERE scope='bot' AND owner_id=? AND id=?",
+            )
+            .run(survivor.id, botId, note.id);
+          after = repo.get(botId, note.id) ?? result.memory;
+        }
+        this.undo.set(botId, proposal.id, note, after);
         new AuditRepo(this.db, this.redactor).append({
           botId,
           kind: "memory.changed",
@@ -1038,6 +1261,7 @@ export class MemoryService {
     const [entry] = folders;
     if (!entry) return false;
     const [path, sourceId] = entry;
+    if (!isDurableProjectFact(this.redactor.redact(note.text), path).eligible) return false;
     const ownerId = new MemoryProjectsRepo(this.db).ensure(path).id;
     if (
       this.repoFor({ scope: "project", ownerId }).similar(botId, note.text) ||
@@ -1137,7 +1361,25 @@ export class MemoryService {
       try {
         // Nine positional flags would be unreadable at the call site, so the intent is spelled
         // out here: no run, not automatic, and always a proposal.
-        this.execute(botId, null, input, false, undefined, undefined, undefined, undefined, true);
+        const supersedesId =
+          proposal.action === "merge" && input.tool === "memory_update"
+            ? (proposal.ids[1] ?? null)
+            : null;
+        this.execute(
+          botId,
+          null,
+          input,
+          false,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          true,
+          undefined,
+          "dream",
+          undefined,
+          supersedesId,
+        );
         created++;
       } catch {
         // One note can disappear or change between the model call and this write; the remaining

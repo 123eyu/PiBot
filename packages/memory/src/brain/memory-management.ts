@@ -75,6 +75,10 @@ export function registerMemoryManagement(
       signal.throwIfAborted();
       const owner = { scope, ownerId };
       const actor = actorFor(owner);
+      if (scope === "project") {
+        const project = new MemoryProjectsRepo(db).byId(ownerId);
+        if (project) memory.syncProjectFile(actor, project.path);
+      }
       const revision = metadata.revision(owner);
       if (expectedRevision !== undefined && expectedRevision !== revision)
         throw new RpcError(-32011, "memory_conflict");
@@ -121,6 +125,18 @@ export function registerMemoryManagement(
           s.conversationTitle === null ? null : redactor.redact(s.conversationTitle),
       })),
       history: details.history.map((r) => ({ ...r, text: redactor.redact(r.text) })),
+      lineage: {
+        supersedes: details.lineage.supersedes.map((entry) => ({
+          ...entry,
+          text: redactor.redact(entry.text),
+        })),
+        supersededBy: details.lineage.supersededBy
+          ? {
+              ...details.lineage.supersededBy,
+              text: redactor.redact(details.lineage.supersededBy.text),
+            }
+          : null,
+      },
     };
   });
   register("memory.manage", async ({ scope, ownerId, change }, context) => {

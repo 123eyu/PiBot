@@ -442,15 +442,25 @@ export async function generateRun(
   let workplace: string | undefined;
   // Ids of memory notes injected into this run's prompts, listed on its receipt.
   const usedMemoryIds = new Set<string>();
-  const recall = chatMemoryRecall(deps.local?.memory, run.runId, run.signal, () =>
-    deps.logger.warn(
-      JSON.stringify({
-        module: "memory",
-        event: "recall_measurement_failed",
-        runId: run.runId,
-        botId: run.botId,
-      }),
-    ),
+  let runSucceeded = false;
+  const recall = chatMemoryRecall(
+    deps.local?.memory,
+    run.runId,
+    run.signal,
+    () =>
+      deps.logger.warn(
+        JSON.stringify({
+          module: "memory",
+          event: "recall_measurement_failed",
+          runId: run.runId,
+          botId: run.botId,
+        }),
+      ),
+    {
+      botId: run.botId,
+      groupId: run.groupId,
+      projectPath: () => memoryProjectPath(toolContext),
+    },
   );
   const backgroundRequests = new Set<string>();
   let loggedCatalog: string | undefined;
@@ -1646,6 +1656,7 @@ export async function generateRun(
         truncated ? "output_limit" : undefined,
         result.stopReason === "stop" || result.stopReason === "toolUse",
       );
+      runSucceeded = !truncated;
       runs.finish(
         run.runId,
         truncated ? "error" : "done",
@@ -1857,7 +1868,7 @@ export async function generateRun(
       `Chat ${run.runId} ${code}${status ? ` status=${status}` : ""}${budgetReason ? ` budget=${budgetReason}` : ""} model=${bot.modelProvider ?? "?"}/${bot.modelId ?? "?"}`,
     );
   } finally {
-    recall.finish();
+    recall.finish({ succeeded: runSucceeded });
     deps.local?.background.continuation.releaseProjection(run.runId);
     clearInterval(timer);
     replies.interruptAdditions();

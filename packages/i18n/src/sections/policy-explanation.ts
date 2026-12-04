@@ -239,6 +239,10 @@ export const policyExplanationZh = {
   "policy.reason.bot_owned_memory": "操作当前允许范围内的记忆",
   "policy.reason.memory_after_untrusted": "本轮读过网页、文件或其他不可信内容，保存记忆需要你确认",
   "policy.reason.memory_sensitive": "这条记忆可能包含密钥、证件号码或健康信息，需要你确认",
+  "policy.reason.memory_inferred_sensitive": "推断出的敏感内容不会自动保存进记忆",
+  "policy.reason.memory_cross_scope_move": "跨范围移动记忆需要你确认",
+  "policy.reason.memory_project_file": "写进项目文件夹的 AGENTS.md 需要你确认",
+  "policy.reason.memory_permanent_delete": "永久删除记忆需要你确认",
   "policy.reason.own_background_commands": "只管理本 Bot 自己的后台命令",
   "policy.reason.readonly_command": "工作文件夹里的只读命令，不联网、不改文件",
   "policy.reason.editor_terminal_readonly":
@@ -620,6 +624,13 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "This run read a page, file or other untrusted content. Confirm before saving memory.",
   "policy.reason.memory_sensitive":
     "This memory may contain credentials, an identity number or health information. Your confirmation is required.",
+  "policy.reason.memory_inferred_sensitive": "Inferred sensitive content is never saved to memory.",
+  "policy.reason.memory_cross_scope_move":
+    "Moving a memory across scopes requires your confirmation.",
+  "policy.reason.memory_project_file":
+    "Writing project memory into the folder’s AGENTS.md requires your confirmation.",
+  "policy.reason.memory_permanent_delete":
+    "Permanently deleting a memory requires your confirmation.",
   "policy.reason.own_background_commands": "Manage only this Bot's own background commands",
   "policy.reason.readonly_command":
     "A read-only command in a working folder: no network, no file changes",
