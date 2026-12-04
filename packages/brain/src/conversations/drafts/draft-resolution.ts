@@ -81,6 +81,8 @@ export async function resolveDraft(
     });
     return { ok: true as const, status: "discarded" as const };
   }
+  if (input.reviewedDigest !== undefined && input.reviewedDigest !== view.draft.contentDigest)
+    return fail("draftChanged", "draft_unavailable");
   if (input.content !== undefined && !view.draft.editable)
     return fail("draftContentInvalid", "draft_not_editable");
   if (

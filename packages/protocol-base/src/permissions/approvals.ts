@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ComputerApprovalRequestSchema } from "../computer/apps.ts";
-import { DraftMetadataSchema } from "../connectors/drafts.ts";
+import { DraftContentSchema, DraftMetadataSchema } from "../connectors/drafts.ts";
 import { ConnectorNetworkSiteSchema } from "../connectors/network.ts";
 import { IdSchema } from "../core/ids.ts";
 import { BotPageSchema, PageSchema } from "../core/page.ts";
@@ -261,7 +261,22 @@ export const ApprovalPageSchema = BotPageSchema.extend({
 });
 const _botId = z.strictObject({ botId: IdSchema });
 const ok = z.strictObject({ ok: z.literal(true) });
+export const PhoneDraftReviewSchema = z.strictObject({
+  kind: z.literal("draft"),
+  content: DraftContentSchema,
+  target: DraftMetadataSchema.shape.target,
+  contentDigest: z.string().regex(/^[a-f0-9]{64}$/),
+});
+export type PhoneDraftReview = z.output<typeof PhoneDraftReviewSchema>;
 export const ApprovalMethods = {
+  "approvals.phoneReview": {
+    params: z.strictObject({ id: IdSchema }),
+    result: z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("desktop") }),
+      z.strictObject({ kind: z.literal("ready") }),
+      PhoneDraftReviewSchema,
+    ]),
+  },
   "approvals.addWritableFolder": {
     params: z.strictObject({ id: IdSchema }),
     result: z.strictObject({ added: z.boolean() }),

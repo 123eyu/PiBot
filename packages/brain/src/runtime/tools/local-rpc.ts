@@ -185,6 +185,16 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
       throw new RpcError(-32602, "pi_manager_no_acp");
     return savePermissions(params);
   });
+  handle("approvals.phoneReview", async ({ id }, { phone, signal }) => {
+    if (!phone) throw new RpcError(-32602, "remote_parameter_unavailable");
+    const approval = approvals.repo.get(id);
+    if (approval?.status !== "pending") throw new RpcError(-32602, "approval_changed");
+    if (approval.draft)
+      return (await local.drafts.phoneReview(id, signal)) ?? { kind: "desktop" as const };
+    return {
+      kind: approval.computer || approval.login ? ("ready" as const) : ("desktop" as const),
+    };
+  });
   handle("approvals.pending", async (params) => approvals.repo.pending(params));
   handle("approvals.groupTimeline", async (params) => approvals.repo.groupTimeline(params));
   handle("approvals.groupFocus", async ({ groupId }) => approvals.repo.groupFocus(groupId));
@@ -225,6 +235,8 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         PI_MANAGER_CATEGORIES.some((category) => category === approval.category)
       )
         throw new RpcError(-32602, "pi_manager_no_acp");
+      if (phone && (approval?.computer || approval?.login))
+        throw new RpcError(-32602, "approval_changed");
       if (approval?.draft) throw new RpcError(-32602, "Use drafts.resolve for send drafts");
       return approvals.resolve(
         id,

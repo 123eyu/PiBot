@@ -26,7 +26,7 @@ import {
 } from "./card-facts.ts";
 import { RiskTag } from "./RiskTag.tsx";
 import { useApprovalDeadline } from "./use-approval-deadline.ts";
-import { canRemember, desktopOnly } from "./use-approvals.ts";
+import { canRemember, needsSpecialReview } from "./use-approvals.ts";
 import { useApprovalSource } from "./where.ts";
 
 /**
@@ -51,9 +51,9 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
   const windowsDirectRun = isWindowsDirectRunApproval(approval);
   const directRun = windowsDirectRun || isDirectRunApproval(approval);
   const securitySettings = isSecuritySettingsApproval(approval);
-  const desktop = desktopOnly(approval);
+  const special = needsSpecialReview(approval);
   const disabled =
-    mobile.status !== "online" || desktop || approvals.action.busy || deadline.expired;
+    mobile.status !== "online" || special || approvals.action.busy || deadline.expired;
   const remembered = !!approvals.remember[approval.id];
   const pi = isPiManagerApproval(approval);
   const knowledge = text.facts.some((fact) => fact.labelKey === "library");
@@ -182,7 +182,7 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
         </Text>
         <Text style={muted}>{deadline.label}</Text>
       </Pressable>
-      {canRemember(approval) && !deadline.paused && !desktop && (
+      {canRemember(approval) && !deadline.paused && !special && (
         <View
           style={{
             flexDirection: "row",
@@ -222,18 +222,19 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
           flexDirection: "row",
           justifyContent: "flex-end",
           gap: 8,
+          flexWrap: "wrap",
           paddingHorizontal: 14,
           paddingTop: 10,
           paddingBottom: 12,
         }}
       >
-        {desktop ? (
+        {special ? (
           <Button title={t("approvalOpen")} onPress={onOpen} />
         ) : (
           <>
             <Button title={t("deny")} disabled={disabled} onPress={() => void decide("deny")} />
             <Button
-              variant="prim"
+              variant={approval.preauthorizeDefault ? "ghost" : "prim"}
               icon={approval.risk === "danger" ? "face" : undefined}
               title={
                 approval.connectorNetworkSite
@@ -249,6 +250,14 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
               disabled={disabled}
               onPress={directRun || securitySettings ? onOpen : () => void decide("allow")}
             />
+            {approval.preauthorizeDefault && !deadline.paused && (
+              <Button
+                variant="prim"
+                title={shared("routines.allowFutureScope")}
+                disabled={disabled}
+                onPress={onOpen}
+              />
+            )}
           </>
         )}
       </View>

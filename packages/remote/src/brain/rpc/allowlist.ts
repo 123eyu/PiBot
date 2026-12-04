@@ -69,6 +69,12 @@ export const phoneMethods = [
   "approvals.groupTimeline",
   "approvals.groupFocus",
   "approvals.resolve",
+  "approvals.phoneReview",
+  "computer.grant.resolve",
+  "computer.status",
+  "computer.foreground.resolve",
+  "credentials.login.resolve",
+  "drafts.resolve",
   "inbox.list",
   "inbox.counts",
   "devices.self",
@@ -182,6 +188,8 @@ const phoneReads = new Set<string>([
   "approvals.pending",
   "approvals.groupTimeline",
   "approvals.groupFocus",
+  "approvals.phoneReview",
+  "computer.status",
   "inbox.list",
   "inbox.counts",
   "devices.self",
@@ -302,6 +310,7 @@ export function restrictPhoneParams(method: string, params: unknown) {
   // Paired phones may answer routine approvals with "Always allow for this routine" (`preauthorize: true`);
   // older phones omit `preauthorize` and remain one-time decisions.
   if (method === "approvals.resolve") denied(["rememberSecrets", "connectorConsent"]);
+  if (method === "drafts.resolve") denied(["content", "rememberTarget", "rememberTool"]);
   // The phone retries a step that waits for the user, as the desktop decision card does; skip,
   // reassign and the final acceptance change what the plan delivers and stay on the computer.
   if (method === "groups.workflow.resolve" && (input.action !== "retry" || input.ownerBotId))

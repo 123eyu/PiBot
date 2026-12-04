@@ -2469,6 +2469,12 @@ const methodCases = {
     badParams: { id, path: "/tmp/untrusted" },
     badResult: { added: "true" },
   },
+  "approvals.phoneReview": {
+    params: { id: approval.id },
+    result: { kind: "ready" },
+    badParams: { id: "invalid" },
+    badResult: { kind: "draft" },
+  },
   "approvals.pending": {
     params: {},
     result: [approval],
