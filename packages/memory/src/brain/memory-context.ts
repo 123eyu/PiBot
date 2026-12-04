@@ -15,7 +15,12 @@ import {
   USER_MEMORY_MAX_CHARS,
 } from "@pibot/protocol-base";
 import { MemoriesRepo, MemoryProjectsRepo, memoryStatus } from "@pibot/storage";
-import { memorySections, recalledMemoryText, selectMemory } from "./memory-recall.ts";
+import {
+  memorySections,
+  type RankedMemory,
+  recalledMemoryText,
+  selectMemory,
+} from "./memory-recall.ts";
 
 type MemoryPeer = Peer<typeof KernelMethods, typeof KernelEvents>;
 export type MemoryChangeReason =
@@ -56,10 +61,11 @@ export function memoryPromptParts(
   used?: (ids: string[]) => void,
   request?: MemoryPromptRequest,
   injected?: (notes: Memory[]) => void,
+  semantic?: readonly RankedMemory[],
 ): MemoryPromptParts {
   if (request?.authorizedPerson) return { base: "", recalled: "" };
   const owners = memoryOwners(db, botId, groupId, request?.project);
-  const { resident, recalled } = selectMemory(db, redactor, botId, owners, request);
+  const { resident, recalled } = selectMemory(db, redactor, botId, owners, request, semantic);
   const ids = [...resident, ...recalled].map((note) => note.id);
   const base = resident.length
     ? MEMORY_HEADER + redactor.redact(`Resident / 常驻:\n${memorySections(resident, owners)}`)

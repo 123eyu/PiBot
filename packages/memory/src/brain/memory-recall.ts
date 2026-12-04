@@ -51,12 +51,15 @@ function tokens(text: string) {
   return Math.ceil(value);
 }
 
+export type RankedMemory = MemoryOwner & { id: string; score: number };
+
 export function selectMemory(
   db: DatabaseSync,
   redactor: BrainRedactor,
   botId: string,
   owners: readonly MemoryOwner[],
   request?: MemoryPromptRequest,
+  semantic: readonly RankedMemory[] = [],
 ) {
   request?.signal.throwIfAborted();
   const repos = new Map(
@@ -123,13 +126,36 @@ export function selectMemory(
   }
   const recalled: Memory[] = [];
   const candidateNotes: Memory[] = [];
-  for (const candidate of recallMemoryIds(db, owners, request?.query ?? "", request?.signal, [
+  const keywords = recallMemoryIds(db, owners, request?.query ?? "", request?.signal, [
     ...residentIds,
-  ])) {
+  ]);
+  const given = new Set(residentIds);
+  const remembered = new Set(keywords.map(({ id }) => id));
+  for (const candidate of [...keywords, ...semantic]) {
     request?.signal.throwIfAborted();
-    if (residentIds.has(candidate.id)) continue;
+    if (given.has(candidate.id)) continue;
+    given.add(candidate.id);
     const note = repos.get(`${candidate.scope}:${candidate.ownerId}`)?.get(botId, candidate.id);
     if (note && (!note.expiresAt || Date.parse(note.expiresAt) > nowMs)) candidateNotes.push(note);
+  }
+  if (request?.query && given.size > residentIds.size && candidateNotes.length) {
+    const together = db.prepare(`SELECT source_id,target_id FROM memory_graph_edges
+      WHERE scope=? AND owner_id=? AND kind='co_used' AND NOT EXISTS(SELECT 1 FROM memory_graph_dirty d WHERE d.scope=memory_graph_edges.scope AND d.owner_id=memory_graph_edges.owner_id) AND (source_id=? OR target_id=?)
+      ORDER BY weight DESC,id LIMIT 2`);
+    for (const seed of candidateNotes.slice(0, 3)) {
+      const owner = owners.find(
+        (item) => item.scope === seed.scope && item.ownerId === seed.ownerId,
+      );
+      if (!owner) continue;
+      for (const edge of together.all(owner.scope, owner.ownerId, seed.id, seed.id)) {
+        const id = String(edge.source_id === seed.id ? edge.target_id : edge.source_id);
+        if (given.has(id)) continue;
+        given.add(id);
+        const note = repos.get(`${owner.scope}:${owner.ownerId}`)?.get(botId, id);
+        if (note && !note.archivedAt && (!note.expiresAt || Date.parse(note.expiresAt) > nowMs))
+          candidateNotes.push(note);
+      }
+    }
   }
   const snapshots =
     candidateNotes.length && request?.signal
@@ -146,8 +172,11 @@ export function selectMemory(
     .map((note, index) => ({
       note,
       score: recallWeight(note, snapshots.get(note.id), nowMs) - index * 0.01,
+      keyword: remembered.has(note.id),
     }))
-    .sort((a, b) => b.score - a.score || byId(a.note, b.note));
+    .sort(
+      (a, b) => Number(b.keyword) - Number(a.keyword) || b.score - a.score || byId(a.note, b.note),
+    );
   // Reserve room for section labels, owner labels and JSON separators inside the shared budget.
   let remaining = MEMORY_RECALL_TOKENS - 100;
   for (const { note } of rankedCandidates) {

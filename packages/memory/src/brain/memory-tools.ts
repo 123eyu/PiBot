@@ -66,7 +66,7 @@ export async function executeMemoryReadTool(
       summary: zh ? "已读取一条记忆" : "Read one memory note",
     };
   }
-  const notes = memory.search(
+  const notes = await memory.searchForTool(
     context.botId,
     input.args.query,
     input.args.scope,
@@ -74,7 +74,6 @@ export async function executeMemoryReadTool(
     project,
     input.args.limit,
     signal,
-    true,
   );
   return {
     text: notes.length

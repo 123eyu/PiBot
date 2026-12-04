@@ -43,6 +43,7 @@ export interface PersonalMemoryPort {
   prompt(botId: string, request?: MemoryPromptRequest): string;
   /** Split prompt parts so stable resident memory stays prefix-cached across turns. */
   promptParts?(botId: string, request?: MemoryPromptRequest): MemoryPromptParts;
+  recallParts?(botId: string, request?: MemoryPromptRequest): Promise<MemoryPromptParts>;
   /** Explicit Agent sharing, user scope only; records the included notes once. */
   sharedUser?(botId: string, signal: AbortSignal): string;
   /**
@@ -144,6 +145,11 @@ export interface GroupMemoryPort {
   prompt(groupId: string, botId?: string, request?: MemoryPromptRequest): string;
   /** Split prompt parts so stable resident memory stays prefix-cached across turns. */
   promptParts?(groupId: string, botId?: string, request?: MemoryPromptRequest): MemoryPromptParts;
+  recallParts?(
+    groupId: string,
+    botId?: string,
+    request?: MemoryPromptRequest,
+  ): Promise<MemoryPromptParts>;
 }
 
 /** In-process producers carry trusted IDs; the capability decides whether a topic is eligible. */

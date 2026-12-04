@@ -1,5 +1,28 @@
 // Provides the shared bilingual copy for memory management and maintenance status.
 export const memorySettingsZh = {
+  "memorySettings.semantic.label": "按意思找记忆",
+  "memorySettings.semantic.source": "本机向量模型",
+  "memorySettings.semantic.builtin": "内置模型",
+  "memorySettings.semantic.off": "使用关键词查找。内置模型约 45 MB，保存在这台电脑上。",
+  "memorySettings.semantic.ready": "{model} · 已为 {count} 条记忆建好索引",
+  "memorySettings.semantic.inviteTitle": "让 Bot 按意思找记忆？",
+  "memorySettings.semantic.inviteBody":
+    "说法不一样也能找到，比如「回复用中文」和「用中文回答」。要下载约 45 MB，保存在这台电脑上，记忆不离开电脑。",
+  "memorySettings.semantic.dismiss": "不用了",
+  "memorySettings.semantic.accept": "好的",
+  "memorySettings.semantic.downloading": "正在下载内置模型。现在仍可以按关键词查找。",
+  "memorySettings.semantic.indexing": "正在为记忆建索引（{count}/{total}）。",
+  "memorySettings.semantic.problem.download": "下载没有完成。检查网络后重试，或继续按关键词查找。",
+  "memorySettings.semantic.problem.checksum": "下载的文件未通过校验，无法使用。请重试。",
+  "memorySettings.semantic.problem.disk_full": "电脑空间不足。腾出一些空间后重试。",
+  "memorySettings.semantic.problem.index": "记忆索引无法读取。可以重建索引，期间仍按关键词查找。",
+  "memorySettings.semantic.problem.ollama_unavailable":
+    "本机的 Ollama 向量模型暂不可用。请检查 Ollama 及其本地模型，或切回内置模型。",
+  "memorySettings.semantic.problem.unsupported": "这台设备无法运行内置模型。可以继续按关键词查找。",
+  "memorySettings.semantic.failed": "暂时无法更改设置。请重试。",
+  "memorySettings.semantic.retry": "重试",
+  "memorySettings.semantic.rebuild": "重建索引",
+  "memorySettings.semantic.turnOff": "关掉",
   "memorySettings.maintenance.lastExtraction": "最近一次：{time}。",
   "memorySettings.maintenance.healthy": "记忆正常 · 最近一次记下 {time}。",
   "memorySettings.maintenance.extraction": "提炼记忆最近 {count} 次未完成：{reason}",
@@ -174,6 +197,35 @@ export const memorySettingsZh = {
   "memorySettings.exportLimit": "导出超过 2000 条或 1 MiB 限制，未生成文件；请选择较小的归属范围。",
 } as const;
 export const memorySettingsEn = {
+  "memorySettings.semantic.label": "Find memories by meaning",
+  "memorySettings.semantic.source": "Local embedding model",
+  "memorySettings.semantic.builtin": "Built-in model",
+  "memorySettings.semantic.off":
+    "Uses keywords. The built-in model is about 45 MB and is stored on this computer.",
+  "memorySettings.semantic.ready": "{model} · {count} memories indexed",
+  "memorySettings.semantic.inviteTitle": "Let your Bot find memories by meaning?",
+  "memorySettings.semantic.inviteBody":
+    "Find matches with different wording, such as “reply in Chinese” and “answer in Chinese.” This downloads about 45 MB to this computer. Your memories stay here.",
+  "memorySettings.semantic.dismiss": "No thanks",
+  "memorySettings.semantic.accept": "Sounds good",
+  "memorySettings.semantic.downloading":
+    "Downloading the built-in model. Keyword search is still available.",
+  "memorySettings.semantic.indexing": "Indexing memories ({count}/{total}).",
+  "memorySettings.semantic.problem.download":
+    "The download did not finish. Check your connection and retry, or keep using keyword search.",
+  "memorySettings.semantic.problem.checksum":
+    "The downloaded file failed verification and could not be used. Try downloading it again.",
+  "memorySettings.semantic.problem.disk_full": "Your disk is full. Free up some space and retry.",
+  "memorySettings.semantic.problem.index":
+    "The memory index could not be read. You can rebuild it and keep using keyword search meanwhile.",
+  "memorySettings.semantic.problem.ollama_unavailable":
+    "The local Ollama embedding model is unavailable. Check Ollama and its models, or switch to the built-in model.",
+  "memorySettings.semantic.problem.unsupported":
+    "This device cannot run the built-in model. You can keep using keyword search.",
+  "memorySettings.semantic.failed": "The setting could not be changed. Try again.",
+  "memorySettings.semantic.retry": "Retry",
+  "memorySettings.semantic.rebuild": "Rebuild index",
+  "memorySettings.semantic.turnOff": "Turn off",
   "memorySettings.maintenance.lastExtraction": "Last attempt: {time}.",
   "memorySettings.maintenance.healthy": "Memory is healthy · Last saved {time}.",
   "memorySettings.maintenance.extraction":

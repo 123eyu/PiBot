@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ProxyAddressSchema } from "../app/network-proxy.ts";
 import { MemoryGraphMethods } from "../bots/memory-graph.ts";
 import { MemoryLocalModelMethods, MemoryOllamaHostMethods } from "../bots/memory-local-model.ts";
+import { MemorySemanticMethods } from "../bots/memory-semantic.ts";
 import { ImageGenerationOptionsSchema, MAX_GENERATED_IMAGES } from "../chat/media.ts";
 import {
   AcpEvents,
@@ -302,6 +303,7 @@ export const KernelMethods = {
   ...MemoryMethods,
   ...MemoryGraphMethods,
   ...MemoryLocalModelMethods,
+  ...MemorySemanticMethods,
   ...InboxCountMethods,
   ...SidebarMethods,
   ...SearchMethods,

@@ -178,5 +178,33 @@ export function programDreamOwner(
 
   const remaining = active.filter((note) => !mergedIds.has(note.id));
   const proposals = remaining.length > 1 ? comparisonPairs(db, owner, remaining, changedSince) : [];
+  if (remaining.length > 1 && proposals.length < 10) {
+    const byId = new Map(remaining.map((note) => [note.id, note]));
+    const seen = new Set(proposals.flatMap((proposal) => [...proposal.ids, proposal.comparisonId]));
+    const pairs = db
+      .prepare(`SELECT source_id,target_id,kind FROM memory_graph_edges
+      WHERE scope=? AND owner_id=? AND NOT EXISTS(
+        SELECT 1 FROM memory_graph_dirty d WHERE d.scope=memory_graph_edges.scope AND d.owner_id=memory_graph_edges.owner_id
+      ) AND (kind='conflict' OR (kind='semantic' AND weight>=0.86 AND
+        EXISTS(SELECT 1 FROM memory_semantic_settings WHERE id=1 AND enabled=1)))
+      ORDER BY kind,weight DESC,id LIMIT 40`)
+      .all(owner.scope, owner.ownerId);
+    for (const pair of pairs) {
+      if (proposals.length >= 10) break;
+      const a = byId.get(String(pair.source_id));
+      const b = byId.get(String(pair.target_id));
+      if (!a || !b || seen.has(a.id) || seen.has(b.id) || haveDifferentConditions(a, b)) continue;
+      if (changedSince && a.updatedAt < changedSince && b.updatedAt < changedSince) continue;
+      const [head, candidate] = compareNoteAuthority(a, b) >= 0 ? [a, b] : [b, a];
+      proposals.push({
+        action: "remove",
+        ids: [candidate.id],
+        comparisonId: head.id,
+        conflict: pair.kind === "conflict",
+      });
+      seen.add(a.id);
+      seen.add(b.id);
+    }
+  }
   return { retires, merges, proposals };
 }

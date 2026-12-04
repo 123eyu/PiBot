@@ -13,16 +13,28 @@ import { MemoryOrganizationQueue } from "./memory-organization-queue.ts";
 import { proposeScopeMoves } from "./memory-scope-moves.ts";
 import { MemoryService, registerMemoryRpc } from "./memory-service.ts";
 import { executeMemoryReadTool, executeMemoryTool } from "./memory-tools.ts";
+import { MemoryGraphIndex } from "./semantic/graph-index.ts";
+import { SemanticMemory } from "./semantic/semantic-service.ts";
 
-export function memoryCapability(): BrainCapability {
+export function memoryCapability(options?: { embeddingArtifact?: string }): BrainCapability {
   return {
     id: "memory",
     register(ctx) {
-      const memory = new MemoryService(ctx.db, ctx.peer, ctx.redactor, () =>
-        ctx.logger.warn(
-          JSON.stringify({ module: "memory", reasonCode: "memory_usage_write_failed" }),
-        ),
+      const semantic = new SemanticMemory(ctx, options?.embeddingArtifact);
+      const graph = new MemoryGraphIndex(ctx, semantic);
+      const memory = new MemoryService(
+        ctx.db,
+        ctx.peer,
+        ctx.redactor,
+        () =>
+          ctx.logger.warn(
+            JSON.stringify({ module: "memory", reasonCode: "memory_usage_write_failed" }),
+          ),
+        semantic,
       );
+      semantic.register();
+      semantic.start();
+      graph.start();
       registerMemoryRpc(ctx.rpc.handle, memory);
       registerMemoryGraphActions(ctx, memory);
       const stopLocalModel = registerMemoryLocalModel(ctx);
@@ -148,6 +160,8 @@ export function memoryCapability(): BrainCapability {
         importDistillation,
         group: {
           prompt: (groupId, botId, request) => memory.groupPrompt(groupId, botId, request),
+          recallParts: (groupId, botId, request) =>
+            memory.groupRecallParts(groupId, botId, request),
           promptParts: (groupId, botId, request) =>
             memory.groupPromptParts(groupId, botId, request),
         },
@@ -167,6 +181,8 @@ export function memoryCapability(): BrainCapability {
         async stop() {
           await stopLocalModel();
           releaseDreamWork();
+          await graph.stop();
+          await semantic.stop();
           await memoryDream.stop();
           await organization.stop();
           await extraction?.stop();

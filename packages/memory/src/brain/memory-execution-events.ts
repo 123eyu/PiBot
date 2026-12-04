@@ -223,30 +223,10 @@ export function captureExecutionEvent(
       const text = Array.from(`Group plan succeeded after repair: ${summary}`)
         .slice(0, 300)
         .join("");
-      if (!seenRepeatedly(db, event.botId, event.kind, text)) return false;
-      memory.execute(
-        event.botId,
-        null,
-        {
-          tool: "memory_add",
-          args: {
-            scope: "bot",
-            category: "how_to",
-            memoryType: "procedural",
-            text,
-          },
-        },
-        false,
-        undefined,
-        event.groupId,
-        undefined,
-        undefined,
-        true,
-        undefined,
-        "execution",
-        evidence,
-      );
-      return true;
+      if (!event.groupId) return false;
+      // Observations from another group cannot make this group's experience eligible.
+      if (!seenRepeatedly(db, event.groupId, event.kind, text)) return false;
+      return memory.proposeGroupExperience(event.botId, event.groupId, text, evidence);
     }
 
     return false;

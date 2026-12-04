@@ -497,3 +497,21 @@
 .dialog.dialog[data-app-dialog="about-you"][data-wide] {
   width: min(1120px, calc(100vw - 48px));
 }
+
+.semanticCard {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: var(--card);
+}
+
+.semanticCopy {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.semanticCard .semanticCopy p {
+  margin: 4px 0 0;
+  color: var(--text2);
+}

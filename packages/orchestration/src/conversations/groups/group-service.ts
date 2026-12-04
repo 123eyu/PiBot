@@ -898,14 +898,23 @@ export class GroupService implements CollaborationPort {
       runSignal: context.signal,
       signal: activeSignal,
     };
-    const memoryParts = this.deps.local.groupMemory.promptParts?.(
+    const memoryParts = (await this.deps.local.groupMemory.recallParts?.(
       context.groupId as string,
       context.botId,
       memoryReq,
-    ) ?? {
-      base: this.deps.local.groupMemory.prompt(context.groupId as string, context.botId, memoryReq),
-      recalled: "",
-    };
+    )) ??
+      this.deps.local.groupMemory.promptParts?.(
+        context.groupId as string,
+        context.botId,
+        memoryReq,
+      ) ?? {
+        base: this.deps.local.groupMemory.prompt(
+          context.groupId as string,
+          context.botId,
+          memoryReq,
+        ),
+        recalled: "",
+      };
     const value = groupPrompt(
       this.deps.db,
       this.deps.redactor,
@@ -990,14 +999,23 @@ export class GroupService implements CollaborationPort {
       runSignal: context.signal,
       signal,
     };
-    const memoryParts = this.deps.local.groupMemory.promptParts?.(
+    const memoryParts = (await this.deps.local.groupMemory.recallParts?.(
       context.groupId as string,
       context.botId,
       memoryReq,
-    ) ?? {
-      base: this.deps.local.groupMemory.prompt(context.groupId as string, context.botId, memoryReq),
-      recalled: "",
-    };
+    )) ??
+      this.deps.local.groupMemory.promptParts?.(
+        context.groupId as string,
+        context.botId,
+        memoryReq,
+      ) ?? {
+        base: this.deps.local.groupMemory.prompt(
+          context.groupId as string,
+          context.botId,
+          memoryReq,
+        ),
+        recalled: "",
+      };
     const value = groupPrompt(
       this.deps.db,
       this.deps.redactor,

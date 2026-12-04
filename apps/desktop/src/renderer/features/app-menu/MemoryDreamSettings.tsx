@@ -3,6 +3,7 @@ import { SettingsFold, SettingsLine, SettingsRow, useSettings, useTask } from "@
 import { Switch, TextField } from "@pibot/ui";
 import { type Ref, useEffect, useId, useRef, useState } from "react";
 import menu from "./app-menu.module.css";
+import { MemorySemanticSetting } from "./MemorySemanticSettings.tsx";
 
 export function MemoryDreamSettings({
   dailyUsage,
@@ -65,6 +66,7 @@ export function MemoryDreamSettings({
           {task.error}
         </SettingsLine>
       )}
+      <MemorySemanticSetting disabled={disabled} open={open} />
       <MemoryBudgetRow
         icon="chart"
         label={t("memorySettings.dream.budget")}

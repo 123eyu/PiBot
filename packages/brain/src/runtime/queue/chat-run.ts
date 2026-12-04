@@ -1074,11 +1074,13 @@ export async function generateRun(
                   onUsed: rememberUsed,
                 };
                 const memoryParts = resourceGroupId
-                  ? (local.groupMemory.promptParts?.(resourceGroupId, bot.id, memoryReq) ?? {
+                  ? ((await local.groupMemory.recallParts?.(resourceGroupId, bot.id, memoryReq)) ??
+                    local.groupMemory.promptParts?.(resourceGroupId, bot.id, memoryReq) ?? {
                       base: local.groupMemory.prompt(resourceGroupId, bot.id, memoryReq),
                       recalled: "",
                     })
-                  : (local.memory.promptParts?.(bot.id, memoryReq) ?? {
+                  : ((await local.memory.recallParts?.(bot.id, memoryReq)) ??
+                    local.memory.promptParts?.(bot.id, memoryReq) ?? {
                       base: local.memory.prompt(bot.id, memoryReq),
                       recalled: "",
                     });
@@ -1156,11 +1158,17 @@ export async function generateRun(
                         onUsed: rememberUsed,
                       };
                       const memoryParts = resourceGroupId
-                        ? (local.groupMemory.promptParts?.(resourceGroupId, bot.id, memoryReq) ?? {
+                        ? ((await local.groupMemory.recallParts?.(
+                            resourceGroupId,
+                            bot.id,
+                            memoryReq,
+                          )) ??
+                          local.groupMemory.promptParts?.(resourceGroupId, bot.id, memoryReq) ?? {
                             base: local.groupMemory.prompt(resourceGroupId, bot.id, memoryReq),
                             recalled: "",
                           })
-                        : (local.memory.promptParts?.(bot.id, memoryReq) ?? {
+                        : ((await local.memory.recallParts?.(bot.id, memoryReq)) ??
+                          local.memory.promptParts?.(bot.id, memoryReq) ?? {
                             base: local.memory.prompt(bot.id, memoryReq),
                             recalled: "",
                           });

@@ -7,6 +7,7 @@ import { useMemoryMaintenance } from "../workspace/memory/use-memory-maintenance
 import { ABOUT_YOU_DIALOG } from "../workspace/memory/use-open-memory.ts";
 import { AppDialog } from "./AppDialog.tsx";
 import { MemoryDreamCards } from "./MemoryDreamCards.tsx";
+import { MemorySemanticInvitation, MemorySemanticProvider } from "./MemorySemanticSettings.tsx";
 import { MemorySortIntoPlace } from "./MemorySortIntoPlace.tsx";
 
 export function AboutYouDialog() {
@@ -36,7 +37,10 @@ export function AboutYouDialog() {
         <MemoryGraph />
       ) : (
         <>
-          <MemoryDreamCards dailyUsage={maintenance?.dailyUsage} budgetFocus={focus} />
+          <MemorySemanticProvider>
+            <MemorySemanticInvitation />
+            <MemoryDreamCards dailyUsage={maintenance?.dailyUsage} budgetFocus={focus} />
+          </MemorySemanticProvider>
           <MemorySortIntoPlace />
           <MemoryScopeView owner={{ scope: "user", ownerId: "user" }} maintenance={maintenance} />
         </>

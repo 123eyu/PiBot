@@ -80,7 +80,7 @@ import {
 } from "./memory-project-file.ts";
 import { isDurableProjectFact, normalizeProjectPath } from "./memory-project-filter.ts";
 import { createMemoryReads } from "./memory-reads.ts";
-import { largeMemoryScopes } from "./memory-recall.ts";
+import { largeMemoryScopes, type RankedMemory } from "./memory-recall.ts";
 import { MemoryRecallMetrics } from "./memory-recall-metrics.ts";
 import { undoableMemory } from "./memory-reversal.ts";
 import {
@@ -89,6 +89,7 @@ import {
   assertScopeMoveUndo,
 } from "./memory-scope-move-guard.ts";
 import { MemoryUsage } from "./memory-usage.ts";
+import type { SemanticMemory } from "./semantic/semantic-service.ts";
 
 export class MemoryService {
   private readonly repo: MemoriesRepo;
@@ -108,6 +109,7 @@ export class MemoryService {
     usageError: () => void = () => {
       throw new Error("memory_usage_write_failed");
     },
+    private readonly semantic?: SemanticMemory,
   ) {
     this.repo = new MemoriesRepo(db, (text) => redactor.redact(text));
     this.undo = new MemoryUndoRepo(db);
@@ -282,7 +284,7 @@ export class MemoryService {
       },
     );
   }
-  promptParts(botId: string, request?: MemoryPromptRequest) {
+  promptParts(botId: string, request?: MemoryPromptRequest, ranked?: readonly RankedMemory[]) {
     this.active(botId);
     if (request?.project && !request.authorizedPerson) this.syncProjectFile(botId, request.project);
     return memoryPromptParts(
@@ -296,7 +298,19 @@ export class MemoryService {
         if (request?.runId)
           this.recall.inject(request.runId, botId, notes, request.runSignal ?? request.signal);
       },
+      ranked,
     );
+  }
+  async recallParts(botId: string, request?: MemoryPromptRequest) {
+    const ranked =
+      request?.authorizedPerson || !request
+        ? undefined
+        : await this.semantic?.rank(
+            this.visibleOwners(botId, undefined, request.project),
+            request.query,
+            request.signal,
+          );
+    return this.promptParts(botId, request, ranked);
   }
   observeRecall(runId: string, observation: MemoryRecallObservation) {
     this.recall.observe(runId, observation);
@@ -503,6 +517,33 @@ export class MemoryService {
       limit,
       signal,
     );
+  }
+
+  async searchForTool(
+    botId: string,
+    query: string,
+    scope: Memory["scope"],
+    groupId: string | undefined,
+    project: string | undefined,
+    limit = MEMORY_SEARCH_LIMIT,
+    signal: AbortSignal,
+  ) {
+    const keywords = this.search(botId, query, scope, groupId, project, limit, signal, true);
+    if (!this.semantic || keywords.length >= limit) return keywords;
+    const owners = this.largeOwners(botId, groupId, project, signal).filter(
+      (owner) => !scope || owner.scope === scope,
+    );
+    const semantic = await this.semantic.rank(owners, query, signal);
+    const ids = new Set(keywords.map((note) => note.id));
+    for (const result of semantic) {
+      if (ids.has(result.id)) continue;
+      const note = this.read(botId, result.id, result.scope, groupId, project, true, signal);
+      if (note && !note.archivedAt && (!note.expiresAt || Date.parse(note.expiresAt) > Date.now()))
+        keywords.push(note);
+      if (keywords.length >= limit) break;
+    }
+    if (!keywords.length) this.semantic.offerAfterMiss();
+    return keywords;
   }
 
   private audit(
@@ -1124,6 +1165,43 @@ export class MemoryService {
   groupList(groupId: string) {
     return this.group.groupList(groupId);
   }
+  proposeGroupExperience(
+    botId: string,
+    groupId: string,
+    text: string,
+    evidence: MemoryEvidenceRef[],
+  ) {
+    requireGroupMember({ db: this.db }, groupId, botId);
+    const policy = memoryWritePolicy({
+      text,
+      scope: "group",
+      origin: "execution",
+      operation: "add",
+    });
+    if (policy.decision === "deny") return false;
+    const owner = { scope: "group", ownerId: groupId } as const;
+    const proposal = this.write(() =>
+      transaction(this.db, () => {
+        const candidate = this.repoFor(owner).propose(
+          botId,
+          text,
+          null,
+          { action: "add", memoryId: null },
+          "how_to",
+          {
+            source: "execution",
+            memoryType: "procedural",
+            evidence,
+            confidence: computeConfidence("execution", 2, false),
+          },
+        );
+        this.audit(owner, botId, "memory_group_experience", undefined, candidate.id);
+        return candidate;
+      }),
+    );
+    this.group.groupChanged(groupId);
+    return !!proposal;
+  }
   groupPrompt(groupId: string, botId?: string, request?: MemoryPromptRequest) {
     const group = requireGroupMember({ db: this.db }, groupId, botId);
     const member = botId ?? group.coordinatorBotId;
@@ -1143,7 +1221,12 @@ export class MemoryService {
       },
     );
   }
-  groupPromptParts(groupId: string, botId?: string, request?: MemoryPromptRequest) {
+  groupPromptParts(
+    groupId: string,
+    botId?: string,
+    request?: MemoryPromptRequest,
+    ranked?: readonly RankedMemory[],
+  ) {
     const group = requireGroupMember({ db: this.db }, groupId, botId);
     const member = botId ?? group.coordinatorBotId;
     this.active(member);
@@ -1160,7 +1243,23 @@ export class MemoryService {
         if (request?.runId)
           this.recall.inject(request.runId, member, notes, request.runSignal ?? request.signal);
       },
+      ranked,
     );
+  }
+  async groupRecallParts(
+    groupId: string,
+    botId: string | undefined,
+    request?: MemoryPromptRequest,
+  ) {
+    const ranked =
+      request?.authorizedPerson || !request || !botId
+        ? undefined
+        : await this.semantic?.rank(
+            this.visibleOwners(botId, groupId, request.project),
+            request.query,
+            request.signal,
+          );
+    return this.groupPromptParts(groupId, botId, request, ranked);
   }
   groupSave(...args: Parameters<ReturnType<typeof createGroupMemoryOperations>["groupSave"]>) {
     return this.group.groupSave(...args);
