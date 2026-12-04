@@ -278,6 +278,12 @@ importers:
       '@pibot/browser-contract':
         specifier: workspace:*
         version: link:../../packages/browser-contract
+      '@pibot/channels':
+        specifier: workspace:0.0.0
+        version: link:../../packages/channels
+      '@pibot/channels-contract':
+        specifier: workspace:*
+        version: link:../../packages/channels-contract
       '@pibot/client-core':
         specifier: workspace:0.0.0
         version: link:../../packages/client-core
@@ -908,6 +914,9 @@ importers:
       '@pibot/browser':
         specifier: workspace:0.0.0
         version: link:../browser
+      '@pibot/channels':
+        specifier: workspace:0.0.0
+        version: link:../channels
       '@pibot/computer-use':
         specifier: workspace:0.0.0
         version: link:../computer-use
@@ -1013,6 +1022,55 @@ importers:
         version: 19.3.0(@types/react@19.3.0)
 
   packages/browser-contract:
+    dependencies:
+      '@pibot/protocol-base':
+        specifier: workspace:0.0.0
+        version: link:../protocol-base
+      zod:
+        specifier: 4.6.5
+        version: 4.6.5
+
+  packages/channels:
+    dependencies:
+      '@pibot/brain':
+        specifier: workspace:0.0.0
+        version: link:../brain
+      '@pibot/channels-contract':
+        specifier: workspace:0.0.0
+        version: link:../channels-contract
+      '@pibot/i18n':
+        specifier: workspace:0.0.0
+        version: link:../i18n
+      '@pibot/protocol':
+        specifier: workspace:0.0.0
+        version: link:../protocol
+      '@pibot/protocol-base':
+        specifier: workspace:0.0.0
+        version: link:../protocol-base
+      '@pibot/renderer-kit':
+        specifier: workspace:0.0.0
+        version: link:../renderer-kit
+      '@pibot/storage':
+        specifier: workspace:0.0.0
+        version: link:../storage
+      '@pibot/ui':
+        specifier: workspace:0.0.0
+        version: link:../ui
+      react:
+        specifier: 19.3.0
+        version: 19.3.0
+      zod:
+        specifier: 4.6.5
+        version: 4.6.5
+    devDependencies:
+      '@types/react':
+        specifier: 19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+
+  packages/channels-contract:
     dependencies:
       '@pibot/protocol-base':
         specifier: workspace:0.0.0
@@ -1279,6 +1337,9 @@ importers:
       '@pibot/browser-contract':
         specifier: workspace:0.0.0
         version: link:../browser-contract
+      '@pibot/channels-contract':
+        specifier: workspace:0.0.0
+        version: link:../channels-contract
       '@pibot/computer-use-contract':
         specifier: workspace:0.0.0
         version: link:../computer-use-contract
@@ -1679,6 +1740,9 @@ importers:
       '@pibot/browser-contract':
         specifier: workspace:0.0.0
         version: link:../browser-contract
+      '@pibot/channels-contract':
+        specifier: workspace:0.0.0
+        version: link:../channels-contract
       '@pibot/computer-use-contract':
         specifier: workspace:0.0.0
         version: link:../computer-use-contract

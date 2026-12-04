@@ -5,8 +5,13 @@ import type { ToolRunContext } from "./local-types.ts";
 /** Native Pi management cannot be triggered by a forwarded, dispatched or synthetic message. */
 export function mainDirectRun(local: LocalService, context: ToolRunContext): boolean {
   if (!mainDirectTopic(local, context)) return false;
-  const origin = ownUserTurnOrigin(local, context);
-  return origin === "user" || origin === "phone";
+  const usage = ownUserTurnUsage(local, context);
+  const origin = usage?.inputOrigin;
+  // The owner in a messaging app directs Pi like on the phone; people they authorized do not.
+  const channel = usage?.channel as { role?: unknown } | undefined;
+  return (
+    origin === "user" || origin === "phone" || (origin === "channel" && channel?.role === "owner")
+  );
 }
 
 export function isAcpCreationTool(tool: string): boolean {
@@ -24,11 +29,14 @@ export function mainAcpCreationRun(
     isAcpCreationTool(tool) &&
     input.action === "create" &&
     isOwnVisibleMainTopic(local, context) &&
-    ownUserTurnOrigin(local, context) === "acp"
+    ownUserTurnUsage(local, context)?.inputOrigin === "acp"
   );
 }
 
-function ownUserTurnOrigin(local: LocalService, context: ToolRunContext): unknown {
+function ownUserTurnUsage(
+  local: LocalService,
+  context: ToolRunContext,
+): Record<string, unknown> | undefined {
   const { db } = local.deps;
   const run = new RunsRepo(db).get(context.runId);
   if (
@@ -52,7 +60,7 @@ function ownUserTurnOrigin(local: LocalService, context: ToolRunContext): unknow
     "systemEvent" in usage
   )
     return undefined;
-  return (usage as Record<string, unknown>).inputOrigin;
+  return usage as Record<string, unknown>;
 }
 
 /** The catalog is stable across turns. Policy and executors separately check the current turn. */

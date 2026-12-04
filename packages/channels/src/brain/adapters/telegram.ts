@@ -1,0 +1,494 @@
+import { setTimeout as delay } from "node:timers/promises";
+import { z } from "zod";
+import { markdownToTelegramHtml } from "./markdown.ts";
+import {
+  type ChannelAdapter,
+  type ChannelAdapterCapabilities,
+  type ChannelConnection,
+  ChannelError,
+  type ChannelHandlers,
+  type InboundMessage,
+  type OutboundMessage,
+} from "./types.ts";
+
+const DEFAULT_API = "https://api.telegram.org";
+/** Long-poll wait; the request timeout adds a margin for slow networks. */
+const DEFAULT_POLL_SECONDS = 30;
+const REQUEST_TIMEOUT_MS = 20_000;
+/** Escaped HTML can grow a little; replies are split before this. */
+const MAX_TEXT = 3800;
+
+export const TELEGRAM_CAPABILITIES: ChannelAdapterCapabilities = {
+  streaming: "draft",
+  topics: true,
+  buttons: true,
+  identityPerMessage: "prefix",
+  suggestions: "inline",
+  groups: true,
+};
+
+export interface TelegramAdapterConfig {
+  /** Overrides the Telegram Bot API origin for local fake-server tests; defaults to api.telegram.org. */
+  apiBaseUrl?: string;
+  /** Long-polling wait in seconds; defaults to 30. */
+  pollSeconds?: number;
+}
+
+const ResponseSchema = z.object({
+  ok: z.boolean(),
+  result: z.unknown().optional(),
+  error_code: z.number().optional(),
+  description: z.string().optional(),
+  parameters: z.object({ retry_after: z.number().optional() }).optional(),
+});
+const UserSchema = z.object({
+  id: z.number(),
+  is_bot: z.boolean(),
+  first_name: z.string(),
+  last_name: z.string().optional(),
+  username: z.string().optional(),
+});
+const ChatSchema = z.object({
+  id: z.number(),
+  type: z.enum(["private", "group", "supergroup", "channel"]),
+  title: z.string().optional(),
+  first_name: z.string().optional(),
+  last_name: z.string().optional(),
+});
+const EntitySchema = z.object({ type: z.string(), offset: z.number(), length: z.number() });
+const MessageSchema = z.object({
+  message_id: z.number(),
+  message_thread_id: z.number().optional(),
+  is_topic_message: z.boolean().optional(),
+  from: UserSchema.optional(),
+  chat: ChatSchema,
+  text: z.string().optional(),
+  caption: z.string().optional(),
+  entities: z.array(EntitySchema).optional(),
+  caption_entities: z.array(EntitySchema).optional(),
+  reply_to_message: z.object({ message_id: z.number(), from: UserSchema.optional() }).optional(),
+});
+const InlineQuerySchema = z.object({
+  id: z.string(),
+  from: UserSchema,
+  query: z.string(),
+});
+const UpdateSchema = z.object({
+  update_id: z.number(),
+  message: MessageSchema.optional(),
+  callback_query: z
+    .object({
+      id: z.string(),
+      from: UserSchema,
+      data: z.string().optional(),
+      message: z
+        .object({
+          message_id: z.number(),
+          message_thread_id: z.number().optional(),
+          chat: ChatSchema,
+        })
+        .optional(),
+    })
+    .optional(),
+  inline_query: InlineQuerySchema.optional(),
+});
+
+const fullName = (u: { first_name?: string; last_name?: string; username?: string }) =>
+  [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username || "?";
+
+const escapeHtml = (text: string) =>
+  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+/** Stable non-zero 31-bit integer draft_id required by Telegram's `sendMessageDraft`. */
+function draftIdFor(streamId: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < streamId.length; i++) {
+    hash ^= streamId.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash & 0x7fffffff || 1;
+}
+
+/** Maps Bot API failures to fixed codes; the description is never passed on (it may echo input). */
+function failure(status: number | undefined, retryAfter?: number): ChannelError {
+  if (status === 401 || status === 404) return new ChannelError("credentials_invalid");
+  if (status === 403) return new ChannelError("permission_missing");
+  if (status === 409) return new ChannelError("taken_by_other_computer");
+  if (status === 429) return new ChannelError("rate_limited", retryAfter);
+  if (status !== undefined && status >= 500) return new ChannelError("platform_unavailable");
+  return new ChannelError("internal");
+}
+
+function senderLabel(message: OutboundMessage): string | undefined {
+  const name = message.sender?.name ?? message.label;
+  return name?.trim() ? name.trim() : undefined;
+}
+
+export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdapter {
+  const defaultPollSeconds = config.pollSeconds ?? DEFAULT_POLL_SECONDS;
+  return {
+    platform: "telegram",
+    capabilities: TELEGRAM_CAPABILITIES,
+    async connect(credentials, handlers, options) {
+      if (credentials.platform !== "telegram") throw new ChannelError("internal");
+      const { token } = credentials;
+      const apiBase = (options.apiBaseUrl ?? config.apiBaseUrl ?? DEFAULT_API).replace(/\/+$/, "");
+      const pollSeconds = defaultPollSeconds;
+      const call = async (
+        method: string,
+        body: Record<string, unknown>,
+        signal: AbortSignal,
+        timeoutMs = REQUEST_TIMEOUT_MS,
+      ) => {
+        let response: Response;
+        try {
+          response = await options.fetch(`${apiBase}/bot${token}/${method}`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+            signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+          });
+        } catch (error) {
+          if (signal.aborted) throw error;
+          throw new ChannelError("network_unreachable");
+        }
+        const parsed = ResponseSchema.safeParse(await response.json().catch(() => null));
+        if (!parsed.success) throw failure(response.status);
+        if (!parsed.data.ok)
+          throw failure(
+            parsed.data.error_code ?? response.status,
+            parsed.data.parameters?.retry_after,
+          );
+        return parsed.data.result;
+      };
+
+      const me = UserSchema.parse(await call("getMe", {}, options.signal));
+      const username = me.username?.toLowerCase() ?? "";
+      const connection = new AbortController();
+      const signal = AbortSignal.any([options.signal, connection.signal]);
+      let offset = options.cursor ? Number(options.cursor) : undefined;
+      let draftSupported = true;
+
+      const toInbound = (message: z.infer<typeof MessageSchema>): InboundMessage | undefined => {
+        const raw = message.text ?? message.caption;
+        if (!raw || !message.from) return undefined;
+        const dm = message.chat.type === "private";
+        const entities = message.entities ?? message.caption_entities ?? [];
+        let addressed = dm;
+        let text = raw;
+        let command: InboundMessage["command"];
+        const first = entities[0];
+        if (first?.type === "bot_command" && first.offset === 0) {
+          const [name = "", target] = raw.slice(1, first.length).toLowerCase().split("@");
+          // `/cmd@otherbot` belongs to another bot in the same group.
+          if (!target || target === username) {
+            command = { name, args: raw.slice(first.length).trim() };
+            addressed = true;
+          }
+        }
+        for (const entity of entities) {
+          if (entity.type !== "mention") continue;
+          if (
+            raw.slice(entity.offset + 1, entity.offset + entity.length).toLowerCase() === username
+          ) {
+            addressed = true;
+            text = (raw.slice(0, entity.offset) + raw.slice(entity.offset + entity.length)).trim();
+          }
+        }
+        if (message.reply_to_message?.from?.id === me.id) addressed = true;
+        // Private chats with topics enabled carry `message_thread_id`; forum groups also set `is_topic_message`.
+        const topic = dm
+          ? message.message_thread_id
+            ? String(message.message_thread_id)
+            : ""
+          : message.is_topic_message && message.message_thread_id
+            ? String(message.message_thread_id)
+            : "";
+        return {
+          chatId: String(message.chat.id),
+          chatKind: dm ? "dm" : "group",
+          chatTitle: dm ? fullName(message.from) : (message.chat.title ?? "?"),
+          messageId: String(message.message_id),
+          topic,
+          sender: {
+            id: String(message.from.id),
+            name: fullName(message.from),
+            isBot: message.from.is_bot,
+          },
+          text,
+          addressed,
+          ...(message.reply_to_message
+            ? { replyTo: String(message.reply_to_message.message_id) }
+            : {}),
+          ...(command ? { command } : {}),
+        };
+      };
+
+      const dispatch = (update: z.infer<typeof UpdateSchema>, h: ChannelHandlers) => {
+        if (update.message) {
+          const inbound = toInbound(update.message);
+          if (inbound) h.message(inbound);
+        }
+        const press = update.callback_query;
+        if (press?.message && press.data) {
+          h.action({
+            chatId: String(press.message.chat.id),
+            chatKind: press.message.chat.type === "private" ? "dm" : "group",
+            messageId: String(press.message.message_id),
+            ...(press.message.message_thread_id
+              ? { topic: String(press.message.message_thread_id) }
+              : {}),
+            sender: { id: String(press.from.id), name: fullName(press.from) },
+            data: press.data,
+            ack: async (text) => {
+              await call(
+                "answerCallbackQuery",
+                { callback_query_id: press.id, ...(text ? { text } : {}) },
+                signal,
+              ).catch(() => {
+                // The spinner times out by itself on Telegram's side; nothing to undo.
+              });
+            },
+          });
+        }
+        const inline = update.inline_query;
+        if (inline && h.suggest) {
+          void h
+            .suggest({
+              sender: { id: String(inline.from.id), name: fullName(inline.from) },
+              query: inline.query,
+            })
+            .then((items) =>
+              call(
+                "answerInlineQuery",
+                {
+                  inline_query_id: inline.id,
+                  cache_time: 5,
+                  is_personal: true,
+                  results: items.slice(0, 50).map((item) => ({
+                    type: "article",
+                    id: `${item.kind}:${item.id}`.slice(0, 64),
+                    title: item.name,
+                    ...(item.description ? { description: item.description.slice(0, 120) } : {}),
+                    input_message_content: { message_text: item.insertText },
+                  })),
+                },
+                signal,
+              ),
+            )
+            .catch(() => {
+              // Inline suggestion queries expire quickly; a missed query only hides the dropdown.
+            });
+        }
+      };
+
+      const poll = async () => {
+        let backoff = 1000;
+        let reported: string | undefined;
+        while (!signal.aborted) {
+          try {
+            const updates = z.array(UpdateSchema.passthrough()).parse(
+              await call(
+                "getUpdates",
+                {
+                  timeout: pollSeconds,
+                  allowed_updates: ["message", "callback_query", "inline_query"],
+                  ...(offset !== undefined ? { offset } : {}),
+                },
+                signal,
+                (pollSeconds + 15) * 1000,
+              ),
+            );
+            if (reported !== "ok") handlers.status({ connected: true });
+            reported = "ok";
+            backoff = 1000;
+            for (const update of updates) {
+              offset = update.update_id + 1;
+              try {
+                dispatch(update, handlers);
+              } catch {
+                // One malformed update must not stop the chat; the handlers log their own failures.
+              }
+            }
+            if (updates.length) handlers.cursor(String(offset));
+          } catch (error) {
+            if (signal.aborted) return;
+            const code = error instanceof ChannelError ? error.failure : "internal";
+            if (reported !== code) handlers.status({ connected: false, failure: code });
+            reported = code;
+            // A wrong token stays wrong; the person fixes it in Settings, which reconnects.
+            if (code === "credentials_invalid") return;
+            const wait =
+              error instanceof ChannelError && error.retryAfter ? error.retryAfter * 1000 : backoff;
+            backoff = Math.min(backoff * 2, 60_000);
+            await delay(wait, undefined, { signal }).catch(() => {});
+          }
+        }
+      };
+      const polling = poll();
+
+      const body = (chatId: string, message: OutboundMessage) => {
+        const html = markdownToTelegramHtml(message.markdown);
+        const label = senderLabel(message);
+        return {
+          chat_id: chatId,
+          text: label ? `<b>【${escapeHtml(label)}】</b>\n${html}` : html,
+          parse_mode: "HTML",
+          link_preview_options: { is_disabled: true },
+          ...(message.topic ? { message_thread_id: Number(message.topic) } : {}),
+          ...(message.replyTo
+            ? {
+                reply_parameters: {
+                  message_id: Number(message.replyTo),
+                  allow_sending_without_reply: true,
+                },
+              }
+            : {}),
+          ...(message.buttons
+            ? {
+                reply_markup: {
+                  inline_keyboard: message.buttons.map((row) =>
+                    row.map((b) => ({ text: b.label, callback_data: b.data })),
+                  ),
+                },
+              }
+            : {}),
+        };
+      };
+      // Telegram refuses HTML it cannot parse; plain text then still reaches the person.
+      const withFallback = async <T>(attempt: (plain: boolean) => Promise<T>) => {
+        try {
+          return await attempt(false);
+        } catch (error) {
+          if (error instanceof ChannelError && error.failure === "internal") return attempt(true);
+          throw error;
+        }
+      };
+      const plainBody = (chatId: string, message: OutboundMessage) => {
+        const { parse_mode: _parse, ...rest } = body(chatId, message);
+        const label = senderLabel(message);
+        return { ...rest, text: (label ? `【${label}】\n` : "") + message.markdown };
+      };
+
+      const result: ChannelConnection = {
+        platform: "telegram",
+        label: me.username ? `@${me.username}` : me.first_name,
+        maxText: MAX_TEXT,
+        capabilities: TELEGRAM_CAPABILITIES,
+        async send(chatId, message, sendSignal) {
+          const sent = await withFallback((plain) =>
+            call(
+              "sendMessage",
+              plain ? plainBody(chatId, message) : body(chatId, message),
+              AbortSignal.any([signal, sendSignal]),
+            ),
+          );
+          return String(z.object({ message_id: z.number() }).parse(sent).message_id);
+        },
+        async edit(chatId, messageId, message, editSignal) {
+          const editable = (plain: boolean) => {
+            const { chat_id, text, parse_mode, link_preview_options, reply_markup } = {
+              parse_mode: undefined,
+              reply_markup: undefined,
+              ...(plain ? plainBody(chatId, message) : body(chatId, message)),
+            } as Record<string, unknown>;
+            return {
+              chat_id,
+              message_id: Number(messageId),
+              text,
+              parse_mode,
+              link_preview_options,
+              reply_markup,
+            };
+          };
+          try {
+            await withFallback((plain) =>
+              call("editMessageText", editable(plain), AbortSignal.any([signal, editSignal])),
+            );
+          } catch (error) {
+            // "message is not modified" arrives as a 400; the text on screen is already right.
+            if (!(error instanceof ChannelError && error.failure === "internal")) throw error;
+          }
+        },
+        async stream(chatId, streamId, message, streamSignal) {
+          if (!draftSupported) return { supported: false };
+          const label = senderLabel(message);
+          const html = markdownToTelegramHtml(message.markdown);
+          try {
+            await call(
+              "sendMessageDraft",
+              {
+                chat_id: chatId,
+                draft_id: draftIdFor(streamId),
+                text: label ? `<b>【${escapeHtml(label)}】</b>\n${html}` : html,
+                parse_mode: "HTML",
+                ...(message.topic ? { message_thread_id: Number(message.topic) } : {}),
+              },
+              AbortSignal.any([signal, streamSignal]),
+            );
+            return { supported: true };
+          } catch (error) {
+            // Older Bot API clients or chats without draft support return 400/404; fall back to edit.
+            if (
+              error instanceof ChannelError &&
+              (error.failure === "internal" ||
+                error.failure === "credentials_invalid" ||
+                error.failure === "unsupported")
+            ) {
+              draftSupported = false;
+              return { supported: false };
+            }
+            throw error;
+          }
+        },
+        async finishStream(chatId, _streamId, message, finishSignal) {
+          return result.send(chatId, message, finishSignal);
+        },
+        async createTopic(chatId, title, topicSignal) {
+          try {
+            const created = await call(
+              "createForumTopic",
+              { chat_id: chatId, name: title.slice(0, 128) },
+              AbortSignal.any([signal, topicSignal]),
+            );
+            const parsed = z.object({ message_thread_id: z.number() }).safeParse(created);
+            return parsed.success ? String(parsed.data.message_thread_id) : null;
+          } catch {
+            // Regular chats without topics reject createForumTopic; callers stay in the main chat.
+            return null;
+          }
+        },
+        typing(chatId, topic) {
+          void call(
+            "sendChatAction",
+            {
+              chat_id: chatId,
+              action: "typing",
+              ...(topic ? { message_thread_id: Number(topic) } : {}),
+            },
+            signal,
+          ).catch(() => {
+            // Only a hint; the reply itself follows.
+          });
+        },
+        async setCommands(commands, commandSignal) {
+          await call(
+            "setMyCommands",
+            {
+              commands: commands.slice(0, 100).map((c) => ({
+                command: c.name,
+                description: c.description.slice(0, 256) || c.name,
+              })),
+            },
+            AbortSignal.any([signal, commandSignal]),
+          );
+        },
+        async close() {
+          connection.abort();
+          await polling;
+        },
+      };
+      return result;
+    },
+  };
+}

@@ -1,5 +1,6 @@
 import { type BrainCapability, startBrain as startKernel } from "@pibot/brain";
 import { browserCapability } from "@pibot/browser/brain";
+import { type ChannelKernelPort, channelsCapability } from "@pibot/channels/brain";
 import { computerUseCapability } from "@pibot/computer-use/brain";
 import { credentialsCapability } from "@pibot/credentials/brain";
 import { externalAgentsCapability } from "@pibot/external-agents/brain";
@@ -88,7 +89,7 @@ export function capabilities(
     (
       | { remoteKernel: RemoteKernelPort; isPhoneRequest: () => boolean }
       | { remoteKernel?: undefined; isPhoneRequest?: undefined }
-    ),
+    ) & { channelsKernel?: ChannelKernelPort },
 ): BrainCapability[] {
   // Providers supply authentication; connectors need credentials before routines register.
   return [
@@ -115,6 +116,7 @@ export function capabilities(
     routinesCapability({ routineDev: opts.routineDev, host: opts.routineHost }),
     endpointCapability(endpointCapabilityCatalog, opts.isPhoneRequest ?? (() => false)),
     remoteCapability({ ...opts.remote, kernel: opts.remoteKernel }),
+    channelsCapability({ kernel: opts.channelsKernel }),
   ];
 }
 
@@ -131,7 +133,9 @@ export async function startBrain(opts: BrainOptions) {
     includeLocalGmail,
     ...kernel
   } = opts;
-  const bridge = remoteKernelBridge(kernel.port);
+  // Messaging apps get their own loopback in front of the phone's; each answers only its own.
+  const channels = remoteKernelBridge(kernel.port, "channel");
+  const bridge = remoteKernelBridge(channels.port);
   try {
     return await startKernel({
       ...kernel,
@@ -150,6 +154,7 @@ export async function startBrain(opts: BrainOptions) {
         includeLocalGmail,
         remoteKernel: bridge.kernel,
         isPhoneRequest: bridge.isPhoneRequest,
+        channelsKernel: channels.kernel,
       }),
       composition: {
         methods: Methods,

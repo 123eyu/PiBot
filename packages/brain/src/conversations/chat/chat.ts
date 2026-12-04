@@ -893,6 +893,10 @@ export class ChatService {
     this.queue.retired.delete(botId);
     this.local?.background.foreground.restore(botId);
   }
+  /** The conversation the desktop shows; messaging-app notices skip what the person is reading. */
+  openedConversationId(): string | undefined {
+    return this.openedConversation;
+  }
   openConversation(conversationId: string, previousTopic = this.openedConversation) {
     if (this.local?.tasks.tasks.isInternalConversation(conversationId))
       throw new RpcError(-32602, "Unknown topic");

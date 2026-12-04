@@ -22,6 +22,7 @@ Pi Bot is a desktop app where a team of named Bots works on your own computer. T
 | 14 | [常见问题](zh/14-faq.md) | [FAQ and troubleshooting](en/14-faq.md) |
 | 15 | [自建中继](zh/15-self-hosting-relay.md) | [Self-hosting the relay](en/15-self-hosting-relay.md) |
 | 16 | [在编辑器里用 Pi Bot（ACP）](zh/16-editor-acp.md) | [Using Pi Bot from your editor (ACP)](en/16-editor-acp.md) |
+| 17 | [通讯软件](zh/17-messaging-apps.md) | [Messaging apps](en/17-messaging-apps.md) |
 
 截图来自 Pi Bot 的独立测试实例（0.0.1 到 0.0.3），示例数据均为虚构；个别截图和当前界面略有出入时，以文字说明为准。中文页面使用中文界面截图，英文页面使用英文界面截图；默认浅色外观，第 1 章有深色外观示例。标注「截图待补」的地方以文字说明为准。
 

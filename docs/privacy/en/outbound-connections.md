@@ -31,6 +31,7 @@ This page lists every network connection Pi Bot can make: the desktop app, the p
 | [Phone and runners: direct connection](#direct-connection-stun) | `stun.cloudflare.com`, `stun.chat.bilibili.com` (STUN) | Yes, once the relay is on |
 | [Phone notifications](#phone-notifications) | Expo, Google Firebase (Android), Apple Push Notification service (iPhone) | Only if the phone allows notifications |
 | [Phone offline replies](#phone-offline-replies) | The model provider, from the phone | No |
+| [Messaging apps](#messaging-apps) | Telegram, Feishu / Lark, DingTalk, WeCom, Slack, Discord (only platforms you enable) | No |
 | [Problem reports](#problem-reports) | GitHub, in your browser | Only when you click |
 | [Other](#other) | Links you open, spell-check dictionaries, the sandbox doctor | See below |
 
@@ -187,8 +188,23 @@ The Gmail plugin has two sign-in methods:
 - **Receiver:** the model provider of each Bot you allow, called directly from the phone.
 - **What is sent:** the same kind of content as on the computer: the conversation, the Bot's persona and the memories you selected. The keys sync to the phone only after you turn this on. The phone's privacy ledger lists each request (provider, model, number of messages, never the content).
 - **When:** only while the computer is offline.
-- **Default:** off; turn it on per phone in Settings › Devices › that phone › **When this computer is offline**.
+- **Default:** off; turn it on per phone in Settings › Remote access › Phones & computers › that phone › **When this computer is offline**.
 - **To stop it:** turn it off there, revoke the phone or unpair; the keys on the phone are deleted.
+
+### Messaging apps
+
+- **Receiver:** only the official servers of the platforms you explicitly connect in Settings › Remote access › Messaging apps (outbound connections directly from your computer; traffic never passes through Pi Bot's relay or any Pi Bot server):
+  - **Telegram:** `api.telegram.org` (long polling and Bot API).
+  - **Feishu / Lark:** Feishu Open Platform (`open.feishu.cn`) or Lark (`open.larksuite.com`) persistent connection and OpenAPI.
+  - **DingTalk:** DingTalk Open Platform (`api.dingtalk.com`) Stream mode and OpenAPI.
+  - **WeCom:** WeCom Smart Bot persistent connection and API (`qyapi.weixin.qq.com`).
+  - **Slack:** Slack Socket Mode and Web API (`slack.com`, `wss-primary.slack.com`).
+  - **Discord:** Discord Gateway and REST API (`discord.com`, `gateway.discord.gg`).
+- **What is sent:** messages you and authorized people send to Pi in that app, Bot replies, approval cards, and notifications you turn on. Notifications about conversations started on your computer or phone send only a short line (such as "Mia: reply finished") by default; summaries are sent only if you enable **Include a short summary**. Bot tokens and secrets stay in your system keychain and never enter logs or model prompts. Message text is not stored in channel routing tables or audit logs (audit records only platform, conversation, Bot, length, pairing, access changes and approval outcomes).
+- **Proxy:** if you configure a proxy in Settings › General › Network proxy, messaging app connections use it.
+- **When:** only after you review the disclosure, paste credentials, and enable that platform while this computer is running. Pi does not reply while your computer sleeps or is off.
+- **Default:** all off.
+- **To stop it:** toggle the platform off in Settings › Remote access › Messaging apps to disconnect immediately, or click **Remove** to delete its saved credentials, paired people and group mappings (your Pi Bot chat history stays).
 
 ## Problem reports
 

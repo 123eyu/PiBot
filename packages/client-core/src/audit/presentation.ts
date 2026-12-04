@@ -68,6 +68,8 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "hook.finished": ["run"],
   "remote.request": ["phone"],
   "remote.changed": ["phone"],
+  "channel.changed": ["phone"],
+  "channel.request": ["phone"],
   "phone.data_read": ["phone"],
   "phone.wake": ["phone"],
   "personal_todo.changed": ["run"],

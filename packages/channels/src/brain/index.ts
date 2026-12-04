@@ -1,0 +1,43 @@
+export {
+  markdownToPlain,
+  markdownToTelegramHtml,
+  splitText,
+} from "./adapters/markdown.ts";
+export {
+  ChannelAdapterRegistry,
+  createAdapterRegistry,
+  defaultAdapters,
+} from "./adapters/registry.ts";
+export {
+  TELEGRAM_CAPABILITIES,
+  type TelegramAdapterConfig,
+  telegramAdapter,
+} from "./adapters/telegram.ts";
+export {
+  type ActionPress,
+  type ChannelAdapter,
+  type ChannelAdapterCapabilities,
+  type ChannelAdapterOptions,
+  type ChannelConnection,
+  ChannelError,
+  type ChannelHandlers,
+  type InboundMessage,
+  type OutboundButton,
+  type OutboundCardMeta,
+  type OutboundMessage,
+  type OutboundSender,
+  type SuggestionItem,
+  type SuggestionQuery,
+} from "./adapters/types.ts";
+export { type ChannelsOptions, channelsCapability } from "./capability.ts";
+export type {
+  ChannelChatPort,
+  ChannelDisplay,
+  ChannelKernelEvent,
+  ChannelKernelPort,
+  ChannelLog,
+  ChannelRepos,
+} from "./context.ts";
+export { OutboundQueue } from "./outbound.ts";
+export { type Directory, type DirectoryEntry, type Route, route, sameTarget } from "./router.ts";
+export { type ChannelSecrets, type ChannelServiceDeps, ChannelsService } from "./service.ts";

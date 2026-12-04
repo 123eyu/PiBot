@@ -1,5 +1,6 @@
 // Assembles the English strings for the shared interface.
 import { botBrowserEn, browserDebugEn } from "@pibot/browser-contract/i18n";
+import { channelsEn } from "@pibot/channels-contract/i18n";
 import {
   computerGuardEn,
   computerHandoffEn,
@@ -440,6 +441,7 @@ export const enSections = {
   mediaEn,
   videoEn,
   externalAgentsEn,
+  channelsEn,
   routineProposalsEn,
   routinesEn,
   runtimeEn,

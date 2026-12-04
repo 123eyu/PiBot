@@ -27,6 +27,9 @@ export const AuditKindSchema = z.enum([
   "hook.finished",
   "remote.request",
   "remote.changed",
+  // Messaging apps: a connection, person or setting changed; Pi answered an approval from IM.
+  "channel.changed",
+  "channel.request",
   // A Bot read the paired phone (category and item count; never content or codes).
   "phone.data_read",
   "phone.wake",

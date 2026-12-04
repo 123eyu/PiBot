@@ -1,0 +1,193 @@
+import type { ChannelCredentials, ChannelFailure, ChannelPlatform } from "@pibot/channels-contract";
+
+/**
+ * Declares what a platform adapter natively supports so the shared brain core can adapt streaming,
+ * identity labels, topics, buttons, and `@` suggestions without platform-specific branches.
+ */
+export interface ChannelAdapterCapabilities {
+  /** Native streaming mode; falls back to send + edit when unavailable at runtime. */
+  streaming: "draft" | "card" | "stream" | "edit" | "none";
+  /** Supports topics or threads inside a chat (Telegram topics, Feishu topics, Slack/Discord threads). */
+  topics: boolean;
+  /** Supports interactive card buttons. */
+  buttons: boolean;
+  /** How per-message Bot identity is presented on the platform. */
+  identityPerMessage: "card_header" | "customize" | "webhook" | "prefix";
+  /** Native `@` / slash candidate mechanism. */
+  suggestions: "inline" | "autocomplete" | "modal" | "card_menu" | "none";
+  /** Supports group chats or channels. */
+  groups: boolean;
+}
+
+/** A message someone sent where Pi can see it. Text only; media arrive in a later step. */
+export interface InboundMessage {
+  chatId: string;
+  chatKind: "dm" | "group";
+  chatTitle: string;
+  messageId: string;
+  /** Platform topic / thread inside the chat, '' for none. */
+  topic: string;
+  sender: { id: string; name: string; isBot: boolean };
+  /** Without the leading @Pi mention, trimmed. */
+  text: string;
+  /** Addressed to Pi: a private chat, @Pi, a reply to Pi, or a command. */
+  addressed: boolean;
+  /** Platform message id this one quotes, if any. */
+  replyTo?: string;
+  /** `/name args` (platform commands; the name lower-cased without @bot suffix). */
+  command?: { name: string; args: string };
+  /** Structured mention names extracted by the platform, if available. */
+  mentionNames?: string[];
+  /** Opaque per-message platform routing fields (e.g. reply tokens); never logged or stored. */
+  rawMeta?: Record<string, string>;
+}
+
+/** Someone pressed a button on a card Pi sent. */
+export interface ActionPress {
+  chatId: string;
+  chatKind: "dm" | "group";
+  messageId: string;
+  topic?: string;
+  sender: { id: string; name: string };
+  data: string;
+  /** Closes the platform's spinner; `text` is shown briefly to the presser only. */
+  ack(text?: string): Promise<void>;
+}
+
+/** A person is typing an `@` or slash query on a platform that supports live candidate lists. */
+export interface SuggestionQuery {
+  sender: { id: string; name: string };
+  query: string;
+  chatKind?: "dm" | "group";
+  chatId?: string;
+}
+
+export interface SuggestionItem {
+  id: string;
+  kind: "bot" | "group";
+  name: string;
+  alias?: string;
+  description?: string;
+  /** Text inserted or submitted when the person picks this item (e.g. `@BotName `). */
+  insertText: string;
+}
+
+export interface OutboundButton {
+  label: string;
+  /** At most 60 bytes (Telegram's callback limit is 64). */
+  data: string;
+}
+
+export interface OutboundSender {
+  botId?: string;
+  name: string;
+  isPi?: boolean;
+}
+
+export interface OutboundCardMeta {
+  kind: "reply" | "approval" | "notice" | "picker";
+  title?: string;
+  status?: "pending" | "resolved" | "info";
+}
+
+export interface OutboundMessage {
+  /** Markdown as Bots write it; adapters convert to what the platform shows. */
+  markdown: string;
+  /** Shown before the text or in a card header (which Bot is speaking). */
+  label?: string;
+  /** Structured Bot identity for platforms that customize sender name or card headers. */
+  sender?: OutboundSender;
+  /** Optional card hint for platforms with native interactive cards (Feishu, DingTalk, WeCom). */
+  card?: OutboundCardMeta;
+  buttons?: OutboundButton[][];
+  replyTo?: string;
+  topic?: string;
+}
+
+export interface ChannelHandlers {
+  message(message: InboundMessage): void;
+  action(press: ActionPress): void;
+  /** Returns Bots and groups this sender may reach, filtered by `query`. */
+  suggest?(query: SuggestionQuery): Promise<SuggestionItem[]>;
+  /** Connected, or a failure the person needs to see; adapters keep retrying transient ones. */
+  status(state: { connected: true } | { connected: false; failure: ChannelFailure }): void;
+  /** Persist so a restart resumes after the last handled update instead of replaying. */
+  cursor(cursor: string): void;
+}
+
+export interface ChannelAdapterOptions {
+  fetch: typeof fetch;
+  signal: AbortSignal;
+  cursor: string | null;
+  /** Manual proxy URL from network settings, for adapters using WebSocket or platform SDKs. */
+  proxyUrl?: string;
+  /** API base URL override for local fake-server tests; never set in production. */
+  apiBaseUrl?: string;
+}
+
+export interface ChannelConnection {
+  readonly platform: ChannelPlatform;
+  /** The platform's own name for Pi's bot, e.g. "@pibot_lin_bot". */
+  readonly label: string | null;
+  /** Longest text one message holds; longer replies are split. */
+  readonly maxText: number;
+  readonly capabilities: ChannelAdapterCapabilities;
+  /** Platform message id of what was sent. */
+  send(chatId: string, message: OutboundMessage, signal: AbortSignal): Promise<string>;
+  /** Replaces an earlier message (streaming edits, resolved approval cards). */
+  edit(
+    chatId: string,
+    messageId: string,
+    message: OutboundMessage,
+    signal: AbortSignal,
+  ): Promise<void>;
+  /**
+   * Native incremental stream update (Telegram `sendMessageDraft`, WeCom `replyStream`, DingTalk
+   * AI card stream, Feishu card update). Return `{ supported: false }` to fall back to send+edit.
+   */
+  stream?(
+    chatId: string,
+    streamId: string,
+    message: OutboundMessage,
+    signal: AbortSignal,
+  ): Promise<{ supported: boolean; messageId?: string }>;
+  /** Finalizes a native stream and returns the committed platform message id. */
+  finishStream?(
+    chatId: string,
+    streamId: string,
+    message: OutboundMessage,
+    signal: AbortSignal,
+  ): Promise<string>;
+  /** Creates a platform topic/thread when the chat supports it; returns null when unsupported. */
+  createTopic?(chatId: string, title: string, signal: AbortSignal): Promise<string | null>;
+  /** Shows "typing…" where the platform has it; best effort. */
+  typing?(chatId: string, topic: string): void;
+  /** The `/` menu: Bots and groups that can be called directly. */
+  setCommands?(
+    commands: { name: string; description: string }[],
+    signal: AbortSignal,
+  ): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface ChannelAdapter {
+  readonly platform: ChannelPlatform;
+  readonly capabilities: ChannelAdapterCapabilities;
+  /** Validates the credentials and starts receiving; rejects with ChannelError. */
+  connect(
+    credentials: ChannelCredentials,
+    handlers: ChannelHandlers,
+    options: ChannelAdapterOptions,
+  ): Promise<ChannelConnection>;
+}
+
+/** Fixed failure codes only: a platform's own error text can echo tokens or addresses. */
+export class ChannelError extends Error {
+  constructor(
+    readonly failure: ChannelFailure,
+    /** Seconds the platform asked us to wait (rate limits). */
+    readonly retryAfter?: number,
+  ) {
+    super(`channel_${failure}`);
+  }
+}

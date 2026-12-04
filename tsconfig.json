@@ -38,6 +38,12 @@
       "path": "./apps/browser-extension"
     },
     {
+      "path": "./packages/channels"
+    },
+    {
+      "path": "./packages/channels-contract"
+    },
+    {
       "path": "./apps/cli"
     },
     {

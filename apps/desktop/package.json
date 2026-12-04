@@ -44,6 +44,8 @@
     "@pibot/brain-app": "workspace:*",
     "@pibot/browser": "workspace:0.0.0",
     "@pibot/browser-contract": "workspace:*",
+    "@pibot/channels": "workspace:0.0.0",
+    "@pibot/channels-contract": "workspace:*",
     "@pibot/client-core": "workspace:0.0.0",
     "@pibot/computer": "workspace:*",
     "@pibot/computer-use": "workspace:0.0.0",
