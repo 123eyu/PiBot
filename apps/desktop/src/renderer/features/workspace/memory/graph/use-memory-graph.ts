@@ -4,7 +4,7 @@ import { useRpc, useRpcEvent } from "@pibot/renderer-kit";
 import { useCallback, useEffect, useState } from "react";
 
 export type GraphSelection = Pick<MethodParams["memory.graph.list"], "scope" | "ownerId">;
-type GraphData = Pick<MemoryGraphPage, "nodes" | "edges" | "semantic">;
+type GraphData = Pick<MemoryGraphPage, "nodes" | "edges" | "semantic" | "rebuilding">;
 
 export function useMemoryGraph(selection: GraphSelection) {
   const { peer } = useRpc();
@@ -56,6 +56,7 @@ export function useMemoryGraph(selection: GraphSelection) {
       try {
         const nodes = new Map<string, GraphData["nodes"][number]>();
         const edges = new Map<string, GraphData["edges"][number]>();
+        let rebuilding = false;
         for await (const page of memoryGraphPages(
           (params) => peer.call("memory.graph.list", params, { signal }),
           { scope, ownerId },
@@ -64,10 +65,12 @@ export function useMemoryGraph(selection: GraphSelection) {
           signal.throwIfAborted();
           for (const node of page.nodes) nodes.set(node.id, node);
           for (const edge of page.edges) edges.set(edge.id, edge);
+          rebuilding ||= page.rebuilding === true;
           setData({
             nodes: [...nodes.values()],
             edges: [...edges.values()],
             semantic: page.semantic,
+            rebuilding,
           });
           await new Promise<void>((resolve) => setTimeout(resolve, 0));
         }
@@ -79,5 +82,31 @@ export function useMemoryGraph(selection: GraphSelection) {
     })();
     return () => controller.abort();
   }, [peer, scope, ownerId, revision]);
+  useEffect(() => {
+    if (!peer || !data?.rebuilding || loading || failed) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      const { signal } = controller;
+      try {
+        const state = await peer.call(
+          "memory.graph.list",
+          { scope, ownerId, nodesLimit: 0, edgesLimit: 0 },
+          { signal },
+        );
+        if (!signal.aborted) {
+          if (state.rebuilding) timer = setTimeout(check, 1000);
+          else refresh();
+        }
+      } catch {
+        if (!signal.aborted) setFailed(true);
+      }
+    };
+    timer = setTimeout(check, 500);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [peer, data?.rebuilding, loading, failed, scope, ownerId, refresh]);
   return { data, catalog, loading, failed, refresh, revision };
 }

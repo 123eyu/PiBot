@@ -6,10 +6,10 @@ import {
   memoryGraphTone,
 } from "@pibot/client-core";
 import type { MemoryGraphNode } from "@pibot/protocol";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Ellipse, G, Line, Text as SvgText } from "react-native-svg";
-import { useRuntime, useSharedText, useText } from "../../runtime/context.tsx";
+import { useLinkState, useRuntime, useSharedText, useText } from "../../runtime/context.tsx";
 import { avatarColor, useColors } from "../../theme/use-theme.ts";
 import { Button } from "../../ui/controls.tsx";
 import { useRemoteValue } from "../chat/controls/use-remote-value.ts";
@@ -18,6 +18,11 @@ import { Group, Note } from "./fields.tsx";
 const collapsed = new Set<string>();
 
 export function MobileMemoryGraph({ scope, ownerId }: { scope: "bot" | "group"; ownerId: string }) {
+  const { selectedId } = useLinkState();
+  return <GraphPane key={`${selectedId}:${scope}:${ownerId}`} scope={scope} ownerId={ownerId} />;
+}
+
+function GraphPane({ scope, ownerId }: { scope: "bot" | "group"; ownerId: string }) {
   const runtime = useRuntime();
   const t = useSharedText();
   const mobileText = useText();
@@ -32,6 +37,7 @@ export function MobileMemoryGraph({ scope, ownerId }: { scope: "bot" | "group"; 
       const nodes: MemoryGraphPage["nodes"] = [];
       const edges: MemoryGraphPage["edges"] = [];
       let semantic = false;
+      let rebuilding = false;
       for await (const page of memoryGraphPages(
         (params) => runtime.call("memory.graph.list", params, signal),
         { scope, ownerId },
@@ -40,8 +46,9 @@ export function MobileMemoryGraph({ scope, ownerId }: { scope: "bot" | "group"; 
         nodes.push(...page.nodes);
         edges.push(...page.edges);
         semantic = page.semantic;
+        rebuilding ||= page.rebuilding === true;
       }
-      return { nodes, edges, semantic };
+      return { nodes, edges, semantic, rebuilding };
     },
     ["memory.changed", "groups.resources.changed"],
   );
@@ -50,6 +57,31 @@ export function MobileMemoryGraph({ scope, ownerId }: { scope: "bot" | "group"; 
     (signal) => runtime.call("memory.graph.detail", { scope, ownerId, id: node?.id ?? "" }, signal),
     ["memory.changed"],
   );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Graph load is re-created on render and already checks the active scope.
+  useEffect(() => {
+    if (!open || !graph.value?.rebuilding || graph.action.error || !graph.online) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      try {
+        const value = await runtime.call(
+          "memory.graph.list",
+          { scope, ownerId, nodesLimit: 0, edgesLimit: 0 },
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        if (value.rebuilding) timer = setTimeout(check, 1200);
+        else void graph.load();
+      } catch {
+        if (!controller.signal.aborted) void graph.load();
+      }
+    };
+    timer = setTimeout(check, 800);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, scope, ownerId, runtime, graph.value?.rebuilding, graph.action.error, graph.online]);
   const viewport = Math.max(280, Math.floor(window.width - 34));
   const width = Math.max(460, viewport);
   const layout = useMemo(

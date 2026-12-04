@@ -1,4 +1,4 @@
-import type { MemoryGraphEdge, MemoryGraphNode, MethodResults } from "@pibot/protocol";
+import type { Memory, MemoryGraphEdge, MemoryGraphNode, MethodResults } from "@pibot/protocol";
 import { useRpc, useSettings, useTask } from "@pibot/renderer-kit";
 import { Button, CloseButton } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
@@ -36,6 +36,8 @@ export function MemoryGraphDetail({
   const [data, setData] = useState<Detail>();
   const [failed, setFailed] = useState(false);
   const [form, setForm] = useState<Action>();
+  const [before, setBefore] = useState<Memory>();
+  const [mergeCandidate, setMergeCandidate] = useState<Memory>();
   const [draft, setDraft] = useState("");
   const [undo, setUndo] = useState<string>();
   const { id, scope, ownerId } = node;
@@ -74,22 +76,32 @@ export function MemoryGraphDetail({
       !links.some((other) => other.edge.kind === "conflict" && other.node.id === link.node.id),
   );
   const edit = (action: Action) => {
-    setForm(action);
-    setDraft(action === "rename" ? (data?.community?.name ?? "") : (data?.memory.text ?? ""));
-  };
-  const save = () => {
     if (!data || !peer) return;
-    void task.run(async () => {
-      const signal = lifetime.current?.signal;
-      if (form === "merge" && duplicate) {
+    const memory = data.memory;
+    setBefore(memory);
+    setDraft(action === "rename" ? (data.community?.name ?? "") : memory.text);
+    if (action === "merge" && duplicate) {
+      setMergeCandidate(undefined);
+      void task.run(async () => {
+        const signal = lifetime.current?.signal;
         const target = await peer.call(
           "memory.graph.detail",
           { ...owner, id: duplicate.node.id },
           { signal },
         );
+        setMergeCandidate(target.memory);
+        setForm(action);
+      });
+    } else setForm(action);
+  };
+  const save = () => {
+    if (!data || !peer || !before) return;
+    void task.run(async () => {
+      const signal = lifetime.current?.signal;
+      if (form === "merge" && mergeCandidate) {
         const result = await peer.call(
           "memory.graph.merge",
-          { ...owner, keep: data.memory, archive: target.memory, confirmed: true },
+          { ...owner, keep: before, archive: mergeCandidate, confirmed: true },
           { signal },
         );
         setUndo(result.proposalId);
@@ -102,13 +114,13 @@ export function MemoryGraphDetail({
       } else if (form === "archive" || form === "edit") {
         const change =
           form === "archive"
-            ? { action: "archive" as const, id, expected: data.memory, archived: true }
+            ? { action: "archive" as const, id, expected: before, archived: true }
             : {
                 action: "update" as const,
                 id,
-                expected: data.memory,
+                expected: before,
                 text: draft.trim(),
-                category: data.memory.category,
+                category: before.category,
               };
         await peer.call("memory.manage", { ...owner, confirmed: true, change }, { signal });
       }
@@ -152,6 +164,14 @@ export function MemoryGraphDetail({
         <>
           <p>{data.memory.text !== node.label ? data.memory.text : null}</p>
           <dl>
+            <dt>{t("memoryGraph.type")}</dt>
+            <dd>
+              {t(
+                data.memory.memoryType === "semantic" || !data.memory.memoryType
+                  ? "memoryGraph.fact"
+                  : `memoryGraph.${data.memory.memoryType}`,
+              )}
+            </dd>
             <dt>{t("memoryGraph.used")}</dt>
             <dd>
               {t("memoryGraph.usedCount", { count: node.usedCount })}
@@ -253,7 +273,7 @@ export function MemoryGraphDetail({
                 <p className={styles.notice}>
                   {t("memoryGraph.mergeHint")}
                   <br />
-                  {duplicate?.node.label}
+                  {mergeCandidate?.text}
                 </p>
               )}
               <div className={styles.actions}>
