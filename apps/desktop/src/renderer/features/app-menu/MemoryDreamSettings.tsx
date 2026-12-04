@@ -47,7 +47,7 @@ export function MemoryDreamSettings({
     >
       <SettingsRow
         icon="clock"
-        tone="violet"
+        tone="green"
         label={t("memorySettings.dream.automatic")}
         note={t("memorySettings.dream.automaticNote")}
       >
@@ -57,21 +57,6 @@ export function MemoryDreamSettings({
           disabled={disabled || task.busy}
           onCheckedChange={(memoryDreamEnabled) =>
             void task.run(() => update({ memoryDreamEnabled }))
-          }
-        />
-      </SettingsRow>
-      <SettingsRow
-        icon="shield"
-        tone="blue"
-        label={t("memorySettings.dream.localOnly")}
-        note={t("memorySettings.dream.localOnlyNote")}
-      >
-        <Switch
-          label={t("memorySettings.dream.localOnly")}
-          checked={!!settings?.memoryDreamLocalOnly}
-          disabled={disabled || task.busy}
-          onCheckedChange={(memoryDreamLocalOnly) =>
-            void task.run(() => update({ memoryDreamLocalOnly }))
           }
         />
       </SettingsRow>

@@ -12,8 +12,9 @@ import {
   useRpc,
   useRpcEvent,
   useSettings,
+  useTask,
 } from "@pibot/renderer-kit";
-import { Button } from "@pibot/ui";
+import { Button, Switch } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import { MemoryFallbackNotice } from "../workspace/memory/MemoryFallbackNotice.tsx";
 import menu from "./app-menu.module.css";
@@ -29,7 +30,8 @@ export function MemoryDreamCards({
   budgetFocus?: string;
 }) {
   const { peer } = useRpc();
-  const { t, settings } = useSettings();
+  const { t, settings, update } = useSettings();
+  const preference = useTask();
   const [snapshot, setSnapshot] = useState<{
     peer: typeof peer;
     revision: number;
@@ -120,6 +122,26 @@ export function MemoryDreamCards({
               {t("memorySettings.dream.run")}
             </Button>
           </SettingsRow>
+          <SettingsRow
+            icon="shield"
+            tone="blue"
+            label={t("memorySettings.dream.localOnly")}
+            note={t("memorySettings.dream.localOnlyNote")}
+          >
+            <Switch
+              label={t("memorySettings.dream.localOnly")}
+              checked={!!settings?.memoryDreamLocalOnly}
+              disabled={!peer || !settings || pending || preference.busy}
+              onCheckedChange={(memoryDreamLocalOnly) =>
+                void preference.run(() => update({ memoryDreamLocalOnly }))
+              }
+            />
+          </SettingsRow>
+          {preference.error && (
+            <SettingsLine role="alert" tone="danger">
+              {preference.error}
+            </SettingsLine>
+          )}
           {status && (
             <SettingsLine
               role={status === "failed" ? "alert" : "status"}
