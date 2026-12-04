@@ -9,6 +9,7 @@ export * from "./bots/app-profile.ts";
 export * from "./bots/bot.ts";
 export * from "./bots/builtin.ts";
 export * from "./bots/memory.ts";
+export * from "./bots/memory-graph.ts";
 export * from "./bots/methods.ts";
 export * from "./bots/names.ts";
 export * from "./bots/navigation.ts";

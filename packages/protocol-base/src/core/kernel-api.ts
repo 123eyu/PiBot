@@ -1,6 +1,7 @@
 // The brain kernel uses these wire contracts before product capabilities are composed.
 import { z } from "zod";
 import { ProxyAddressSchema } from "../app/network-proxy.ts";
+import { MemoryGraphMethods } from "../bots/memory-graph.ts";
 import { ImageGenerationOptionsSchema, MAX_GENERATED_IMAGES } from "../chat/media.ts";
 import {
   AcpEvents,
@@ -298,6 +299,7 @@ export const KernelMethods = {
   ...ChatMethods,
   ...ConversationRetryMethods,
   ...MemoryMethods,
+  ...MemoryGraphMethods,
   ...InboxCountMethods,
   ...SidebarMethods,
   ...SearchMethods,
