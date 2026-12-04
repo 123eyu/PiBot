@@ -15,6 +15,12 @@ const buildNumber = Number(major) * 10000 + Number(minor) * 100 + Number(patch);
 // The public version restarted at 0.0.1 after Android build 2 had shipped.
 // Keep that offset: 0.0.3 shipped as 5, and 0.1.0 and 0.2.0 map to 102 and 202.
 const androidBuildNumber = buildNumber + 2;
+// App Store Connect refuses a second upload with the same build number, so fixes within one
+// version add a counter: PIBOT_IOS_BUILD=2 turns 0.1.4 into build 104.2.
+const iosBuildCounter = process.env.PIBOT_IOS_BUILD;
+if (iosBuildCounter !== undefined && !/^[1-9]\d{0,3}$/u.test(iosBuildCounter))
+  throw new Error(`invalid_ios_build ${iosBuildCounter}`);
+const iosBuildNumber = iosBuildCounter ? `${buildNumber}.${iosBuildCounter}` : String(buildNumber);
 
 // The Expo account and project name where push tokens belong. They come from the builder's
 // environment so each build uses its own account; without a project id the app runs with
@@ -133,7 +139,7 @@ export default {
     // Not space.pibot.mobile like Android: an early free-account test build registered that ID to
     // a Personal Team, which cannot release it.
     bundleIdentifier: "space.pibot.app",
-    buildNumber: String(buildNumber),
+    buildNumber: iosBuildNumber,
     // The phone link implements standard cryptography itself (Noise with X25519, ChaCha20-Poly1305
     // and SHA-256 in @pibot/link, plus WebRTC's DTLS), not only the system's TLS, so it does not
     // qualify for the "exempt" answer. apps/mobile/store/ios/README.md has the export answers.

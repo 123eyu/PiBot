@@ -124,8 +124,10 @@ WebRTC for data only and never records audio), location, contacts, calendars, tr
 Set in `app.config.ts`:
 
 - Bundle ID `space.pibot.app` (Android keeps `space.pibot.mobile`); version from the desktop `package.json`; build number
-  `major*10000 + minor*100 + patch` (0.1.4 → 104). Each upload needs a new build number, so a
-  second upload of the same version needs the formula or a manual bump.
+  `major*10000 + minor*100 + patch` (0.1.4 → 104). Each upload needs a new build number: for a
+  second upload of the same version, set `PIBOT_IOS_BUILD=1`, `2`, … before `expo prebuild` to get
+  `104.1`, `104.2`. TestFlight external testing reviews the first build of each version; later
+  builds of the same version usually go to the public link without another review.
 - `supportsTablet: true`: the app runs natively on iPad, so iPad screenshots are required.
 - No `UIBackgroundModes`: the iOS app registers no background task (the push wake task is
   Android-only), so `plugins/with-ios-foreground-only.ts` removes the `fetch` mode
