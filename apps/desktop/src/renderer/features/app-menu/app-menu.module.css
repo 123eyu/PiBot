@@ -498,8 +498,9 @@
   width: min(1120px, calc(100vw - 48px));
 }
 
-.semanticCard {
+.content .semanticCard {
   display: flex;
+  flex-direction: row;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;

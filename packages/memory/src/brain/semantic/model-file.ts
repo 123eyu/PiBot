@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, rename, rm, stat } from "node:fs/promises";
-import { dirname } from "node:path";
+import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { open, type ZipFile } from "yauzl";
@@ -96,12 +96,17 @@ export async function readModel(archive: string, signal: AbortSignal) {
             return;
           }
           const read = async () => {
-            const chunks: Buffer[] = [];
+            const data = Buffer.allocUnsafe(entry.uncompressedSize);
+            let position = 0;
             for await (const chunk of stream) {
               signal.throwIfAborted();
-              chunks.push(chunk as Buffer);
+              const piece = chunk as Buffer;
+              if (position + piece.length > data.length) throw new SemanticError("checksum");
+              piece.copy(data, position);
+              position += piece.length;
             }
-            files.set(name, Buffer.concat(chunks));
+            if (position !== data.length) throw new SemanticError("checksum");
+            files.set(name, data);
             zip.readEntry();
           };
           void read().catch(finish);
@@ -164,6 +169,12 @@ export async function ensureModel(
     return;
   }
   await mkdir(dirname(archive), { recursive: true, mode: 0o700 });
+  // A hard kill may leave a partial file. The brain owns this data directory exclusively.
+  const namePrefix = `${basename(archive)}.`;
+  for (const file of await readdir(dirname(archive))) {
+    if (file.startsWith(namePrefix) && /^[a-f0-9-]{36}\.part$/u.test(file.slice(namePrefix.length)))
+      await rm(join(dirname(archive), file), { force: true });
+  }
   const part = `${archive}.${randomUUID()}.part`;
   try {
     await download(fetcher, source, part, signal);

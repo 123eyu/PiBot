@@ -17,8 +17,10 @@ const usable = `((m.scope='user' AND m.owner_id='user') OR
   (m.scope='group' AND EXISTS(SELECT 1 FROM groups g WHERE g.id=m.owner_id AND g.archived_at IS NULL)) OR
   (m.scope='project' AND EXISTS(SELECT 1 FROM memory_projects p WHERE p.id=m.owner_id)))`;
 
-const edgeJoin = `JOIN scoped_memories m ON m.id=e.source_id AND m.scope=e.scope AND m.owner_id=e.owner_id
-  JOIN scoped_memories n ON n.id=e.target_id AND n.scope=e.scope AND n.owner_id=e.owner_id
+// Drive pagination from the edge keyset before probing either endpoint. Starting with notes
+// would sort a whole notebook graph before the first page can reach the renderer.
+const edgeJoin = `CROSS JOIN scoped_memories m ON m.id=e.source_id AND m.scope=e.scope AND m.owner_id=e.owner_id
+  CROSS JOIN scoped_memories n ON n.id=e.target_id AND n.scope=e.scope AND n.owner_id=e.owner_id
   AND NOT EXISTS(SELECT 1 FROM memory_graph_dirty d WHERE d.scope=e.scope AND d.owner_id=e.owner_id)`;
 const edgeColumns = `e.*,(
   SELECT p.id FROM scoped_memory_proposals p

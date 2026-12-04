@@ -4,7 +4,6 @@ import { SemanticError } from "./model-file.ts";
 import { normalizeVector } from "./vector-normalize.ts";
 
 const localModel = /^[\w.-]+(?:\/[\w.-]+)?(?::[\w.-]+)?$/u;
-const status = z.object({ cloud: z.object({ disabled: z.literal(true) }) });
 const tags = z.object({
   models: z
     .array(
@@ -25,7 +24,7 @@ const vectors = z.object({
 });
 
 function json(
-  path: "/api/status" | "/api/tags" | "/api/show" | "/api/embed",
+  path: "/api/tags" | "/api/show" | "/api/embed",
   signal: AbortSignal,
   payload?: object,
 ) {
@@ -76,8 +75,6 @@ export interface OllamaEmbedding {
 }
 
 async function localEmbedding(signal: AbortSignal, preferred?: string) {
-  if (!status.safeParse(await json("/api/status", signal)).success)
-    throw new SemanticError("ollama_unavailable");
   const installed = tags.parse(await json("/api/tags", signal));
   const candidates = installed.models.filter(
     ({ name }) => !/cloud|remote/i.test(name) && (!preferred || name === preferred),
