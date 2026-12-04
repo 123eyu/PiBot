@@ -1,3 +1,4 @@
+import { EVIDENCE_SCREENSHOT_MAX_EDGE, EVIDENCE_SCREENSHOT_MAX_PIXELS } from "@pibot/protocol-base";
 import { useT } from "@pibot/renderer-kit";
 import { Button, CloseButton } from "@pibot/ui";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
@@ -6,8 +7,6 @@ import styles from "./review-evidence.module.css";
 type Point = { x: number; y: number };
 type Mask = Point & { width: number; height: number };
 const MAX_MASKS = 128;
-const MAX_EDGE = 12_000;
-const MAX_PIXELS = 16_000_000;
 
 function pixelPoint(event: PointerEvent<HTMLCanvasElement>): Point {
   const canvas = event.currentTarget;
@@ -82,9 +81,9 @@ export function EvidenceScreenshot({
         if (
           !width ||
           !height ||
-          width > MAX_EDGE ||
-          height > MAX_EDGE ||
-          width * height > MAX_PIXELS
+          width > EVIDENCE_SCREENSHOT_MAX_EDGE ||
+          height > EVIDENCE_SCREENSHOT_MAX_EDGE ||
+          width * height > EVIDENCE_SCREENSHOT_MAX_PIXELS
         )
           throw new Error("Evidence image dimensions are unsupported");
         const snapshot = document.createElement("canvas");

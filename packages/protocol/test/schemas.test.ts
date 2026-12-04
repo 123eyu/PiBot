@@ -80,6 +80,9 @@ const dream = {
   undoable: true,
 };
 const image = { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" } as const;
+const evidenceStep = { groupId: id, workflowRunId: id, stepId: "check" };
+const evidenceSource = { ...evidenceStep, id };
+const evidenceDigest = "a".repeat(64);
 const executionTask = {
   id,
   botId: id,
@@ -2408,6 +2411,44 @@ const methodCases = {
     badParams: { noticeId: id },
     badResult: { ok: false },
   },
+  "remote.groupEvidence.list": {
+    params: evidenceStep,
+    result: [
+      { id: "check", status: "pass", screenshots: [{ id, available: true, createdAt: date }] },
+    ],
+    badParams: { ...evidenceStep, stepId: "../check" },
+    badResult: [{ id: "check", status: "pass" }],
+  },
+  "remote.groupEvidence.thumbnail": {
+    params: evidenceSource,
+    result: image,
+    badParams: evidenceStep,
+    badResult: { ...image, mimeType: "image/svg+xml" },
+  },
+  "remote.groupEvidence.read": {
+    params: { ...evidenceSource, offset: 0 },
+    result: {
+      mimeType: image.mimeType,
+      digest: evidenceDigest,
+      offset: 0,
+      total: image.data.length,
+      data: image.data,
+    },
+    badParams: { ...evidenceSource, offset: 4 },
+    badResult: { mimeType: image.mimeType, digest: evidenceDigest, offset: 0, total: 3, data: "" },
+  },
+  "remote.groupEvidence.verify": {
+    params: { ...evidenceSource, digest: evidenceDigest },
+    result: { ok: true },
+    badParams: { ...evidenceSource, digest: "bad" },
+    badResult: { ok: false },
+  },
+  "remote.groupEvidence.export": {
+    params: { ...evidenceSource, exportId: id, outcome: "presented" },
+    result: { ok: true },
+    badParams: { ...evidenceSource, exportId: id, outcome: "sent" },
+    badResult: { ok: false },
+  },
   "workplaces.browse": {
     params: { location: `runner:${"a".repeat(64)}`, path: "C:\\Users" },
     result: {
@@ -3959,6 +4000,12 @@ const hostCases = {
     result: { image, width: 1, height: 1 },
     badParams: { ...image, data: "!invalid" },
     badResult: { image, width: 0, height: 1 },
+  },
+  "host.attachments.evidencePng": {
+    params: { ...image, mimeType: "image/jpeg" },
+    result: image,
+    badParams: { ...image, data: "!invalid" },
+    badResult: { ...image, mimeType: "image/jpeg" },
   },
   "host.attachments.pdf": {
     params: { data: "JVBERi0xLjQ=", pages: 1 },

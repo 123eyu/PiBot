@@ -555,6 +555,11 @@ export const KernelHostMethods = {
       height: count.positive(),
     }),
   },
+  // Re-encode an already scoped computer screenshot without resizing its pixels.
+  "host.attachments.evidencePng": {
+    params: ImageContentSchema,
+    result: ImageContentSchema.extend({ mimeType: z.literal("image/png") }),
+  },
   "host.attachments.pdf": {
     params: z.strictObject({ data: base64Schema(FILE_LIMIT), pages: count.positive().max(10) }),
     result: z.strictObject({

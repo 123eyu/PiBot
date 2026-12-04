@@ -2,6 +2,8 @@
 import { z } from "zod";
 
 export const IMAGE_LIMIT = 10 * 1024 * 1024;
+export const EVIDENCE_SCREENSHOT_MAX_EDGE = 12_000;
+export const EVIDENCE_SCREENSHOT_MAX_PIXELS = 16_000_000;
 export const FILE_LIMIT = 20 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 5;
 /** Limit for files attached by a Bot's reply tools. Image generation has its own output limit. */

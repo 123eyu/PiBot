@@ -19,9 +19,11 @@ import {
   isPhoneEvent,
   isPhoneMethod,
   isPhoneRead,
+  phoneGroupEvidenceReads,
   phoneMethods,
   restrictPhoneParams,
 } from "./allowlist.ts";
+import { groupEvidence } from "./group-evidence.ts";
 import { projectLegacyOriginResult } from "./origin-compat.ts";
 import { phoneCaller } from "./phone-caller.ts";
 import type { RemoteKernelPort } from "./port.ts";
@@ -48,7 +50,14 @@ const unaudited = new Set([
 ]);
 // Session presence is state synchronization; its audit is emitted only when settings change.
 const quiet = (method: string) =>
-  method === "remote.session.update" || unaudited.has(method) || isPhoneRead(method);
+  method === "remote.session.update" ||
+  method === "remote.groupEvidence.export" ||
+  unaudited.has(method) ||
+  isPhoneRead(method);
+const evidenceMethods = new Set<string>([
+  ...phoneGroupEvidenceReads,
+  "remote.groupEvidence.export",
+]);
 interface GatewayOptions {
   deviceId: string;
   port: Port;
@@ -57,7 +66,7 @@ interface GatewayOptions {
   receipts: RemoteReceiptsRepo;
   signal: AbortSignal;
   active(): void;
-  self(): unknown;
+  self(): object;
   update(params: unknown): Promise<unknown>;
   browser: PhoneBrowser;
   /** The phone reported which data switches it has on (display only; it enforces them). */
@@ -77,7 +86,7 @@ interface GatewayOptions {
   /** `params` (raw on refusal) only feed field-name facts; values are never recorded. */
   audit(
     method: string,
-    outcome: "started" | "allowed" | "refused" | "failed",
+    outcome: "started" | "allowed" | "refused" | "failed" | "presented",
     params?: unknown,
   ): void;
 }
@@ -85,6 +94,7 @@ const messageKey = (id: unknown) => JSON.stringify([typeof id, id]);
 export function phoneGateway(options: GatewayOptions) {
   let extendedThinking = false;
   let runOrigin = false;
+  let evidenceEnabled = false;
   const forPhone = (event: BufferedEvent) =>
     extendedThinking ? event : legacyThinkingEvent(event);
   // Keep canonical events across reconnects. Project each delivery for the phone on this path.
@@ -95,6 +105,9 @@ export function phoneGateway(options: GatewayOptions) {
   const pending = new Map<string, string>();
   const tasks = new Set<Promise<unknown>>();
   const previews = previewChunks((method, params, signal) =>
+    options.kernel.dispatch(method, params, { deviceId: options.deviceId, signal }),
+  );
+  const evidence = groupEvidence((method, params, signal) =>
     options.kernel.dispatch(method, params, { deviceId: options.deviceId, signal }),
   );
   // Desktop → phone calls share this port; their answers are consumed before the peer.
@@ -227,7 +240,29 @@ export function phoneGateway(options: GatewayOptions) {
       const selfParams = input as MethodParams["devices.self"];
       extendedThinking = selfParams?.extendedThinking === 1;
       runOrigin = selfParams?.runOrigin === 1;
-      return options.self();
+      evidenceEnabled = selfParams?.groupEvidence === 1;
+      if (!evidenceEnabled) evidence.clear();
+      return { ...options.self(), ...(evidenceEnabled ? { groupEvidence: 1 as const } : {}) };
+    }
+    if (evidenceMethods.has(method) && !evidenceEnabled)
+      throw new RpcError(RpcErrorCodes.unsupported, "group_evidence_not_negotiated");
+    if (method === "remote.groupEvidence.list")
+      return evidence.list(input as MethodParams[typeof method], requestSignal);
+    if (method === "remote.groupEvidence.thumbnail")
+      return evidence.thumbnail(input as MethodParams[typeof method], requestSignal);
+    if (method === "remote.groupEvidence.read")
+      return evidence.read(input as MethodParams[typeof method], requestSignal);
+    if (method === "remote.groupEvidence.verify")
+      return evidence.verify(input as MethodParams[typeof method], requestSignal);
+    if (method === "remote.groupEvidence.export") {
+      const { exportId, outcome, ...source } = input as MethodParams[typeof method];
+      await evidence.source(source, requestSignal);
+      requestSignal.throwIfAborted();
+      // Queue replays carry no image, digest, user parameters or share destination to audit.
+      options.receipts.recordAction(options.deviceId, `groupEvidence:${exportId}`, outcome, () => {
+        options.audit(method, outcome);
+      });
+      return { ok: true as const };
     }
     if (method === "remote.session.update") return options.update(input);
     if (method === "remote.preview.read")
@@ -378,6 +413,7 @@ export function phoneGateway(options: GatewayOptions) {
       pending.clear();
       resumeAfter.clear();
       previews.clear();
+      evidence.clear();
       uploads.clear();
     },
   };

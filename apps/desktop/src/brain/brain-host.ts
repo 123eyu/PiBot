@@ -339,6 +339,10 @@ export function createBrainHost(
         signal.throwIfAborted();
         return peer.call("host.attachments.stepThumbnail", params, { signal });
       },
+      evidencePng: (params, signal) => {
+        signal.throwIfAborted();
+        return peer.call("host.attachments.evidencePng", params, { signal });
+      },
       changeThumbnail: (params, signal) => {
         signal.throwIfAborted();
         return peer.call("host.attachments.changeThumbnail", params, { signal });
