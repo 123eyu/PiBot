@@ -288,6 +288,7 @@ export class InboundHandler {
       name,
       directory.pi.target,
       platformAccountId,
+      !!contextPrefix,
     );
   }
 
@@ -334,6 +335,7 @@ export class InboundHandler {
       chosen.name,
       directory.pi.target,
       this.platformAccountId(pending.account.id),
+      !!contextPrefix,
     );
   }
 
@@ -429,6 +431,7 @@ export class InboundHandler {
       groupName,
       pi,
       this.platformAccountId(account.id),
+      !!contextPrefix,
     );
   }
 
@@ -451,6 +454,7 @@ export class InboundHandler {
     name: string,
     pi: ChannelTarget,
     platformAccountId: string | null,
+    untrustedContext: boolean,
   ) {
     this.directory.recordUsage(person.id, target);
     const display = {
@@ -459,6 +463,8 @@ export class InboundHandler {
         platform: account.platform,
         role: person.role,
         ...(person.role === "authorized" ? { senderName: person.displayName } : {}),
+        // Group chatter in the text is untrusted, even when the owner is the one asking.
+        ...(untrustedContext ? { untrustedContext: true as const } : {}),
       },
     };
     const scope = {

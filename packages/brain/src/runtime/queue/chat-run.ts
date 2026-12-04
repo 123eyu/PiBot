@@ -42,6 +42,7 @@ import {
 import { ChatReplies } from "../../conversations/chat/chat-replies.ts";
 import { initialImportedHistory } from "../../conversations/chat/imported-history.ts";
 import { abortable } from "../../core/abort.ts";
+import { channelUntrustedContext } from "../../core/external-request.ts";
 import type { ToolRunContext } from "../../core/local-types.ts";
 import { botSystemPrompt } from "../../core/personas/bot.ts";
 import { workplacePrompt } from "../../core/personas/workplace.ts";
@@ -389,6 +390,7 @@ export async function generateRun(
     untrustedContent: {
       seen:
         !!run.externalRequest ||
+        channelUntrustedContext(deps.db, run.runId) ||
         !!run.backgroundResults ||
         images.length > 0 ||
         (!!run.workflow &&

@@ -26,7 +26,13 @@ export interface UserMessageDisplay {
   inputOrigin?: "user" | "acp" | "phone" | "channel";
   phoneDeviceId?: string;
   /** Which messaging app, and whether the owner or an authorized person sent it (source badge). */
-  channel?: { platform: string; role: "owner" | "authorized"; senderName?: string };
+  channel?: {
+    platform: string;
+    role: "owner" | "authorized";
+    senderName?: string;
+    /** Unaddressed IM group chatter was prepended: the run starts having seen untrusted content. */
+    untrustedContext?: true;
+  };
   forward?: MessageForward;
   /** The default Pi sent this message on the person's request (display label only). */
   dispatch?: MessageDispatch;

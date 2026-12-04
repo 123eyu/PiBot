@@ -29,7 +29,13 @@ export interface ChannelKernelPort {
 /** What a person typed in a messaging app, as the kernel records it (source badge, Pi's tools). */
 export interface ChannelDisplay {
   inputOrigin: "channel";
-  channel: { platform: ChannelPlatform; role: "owner" | "authorized"; senderName?: string };
+  channel: {
+    platform: ChannelPlatform;
+    role: "owner" | "authorized";
+    senderName?: string;
+    /** The text carries the IM group's unaddressed chatter: the run starts as having seen it. */
+    untrustedContext?: true;
+  };
 }
 export interface SendResult {
   runId: string;
