@@ -1,5 +1,7 @@
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
-import { ApprovalSchema } from "@pibot/protocol-base";
+import { approvalFactText } from "@pibot/client-core";
+import { createTranslator } from "@pibot/i18n";
+import { ApprovalFactSchema, ApprovalSchema } from "@pibot/protocol-base";
 import { z } from "zod";
 import type { ChannelConversationRecord, ChannelPersonRecord } from "../store/index.ts";
 import type {
@@ -8,6 +10,7 @@ import type {
   InboundMessage,
   OutboundMessage,
 } from "./adapters/types.ts";
+import { pendingApprovalIds } from "./approval-pending.ts";
 import {
   offersRemember,
   RememberFields,
@@ -18,7 +21,8 @@ import type { ChannelKernelPort, ChannelLog, ChannelRepos } from "./context.ts";
 import type { ChannelDirectory } from "./directory.ts";
 import type { OutboundQueue } from "./outbound.ts";
 
-const Fact = z.object({ kind: z.string(), value: z.string() });
+// The protocol's own fact shape, so the desktop's wording rules see every field they read.
+const Fact = ApprovalFactSchema;
 const Text = z.object({ title: z.string(), lead: z.string().optional(), facts: z.array(Fact) });
 /** Only what the card shows and how it may be answered; everything else stays in Pi Bot. */
 const Approval = RememberFields.extend({
@@ -193,6 +197,7 @@ export class ApprovalCards {
   /** The card's text, the same for every platform; resolving keeps it above the status line. */
   private async lines(approval: Approval, remember: boolean) {
     const t = this.t();
+    const factText = createTranslator(this.language());
     const bot =
       (await this.directory.name({ kind: "bot", botId: approval.botId }, this.signal)) ?? "Pi";
     const text = approval.localized?.[this.language()] ?? {
@@ -203,7 +208,9 @@ export class ApprovalCards {
       `**${t["channels.im.approval.title"].replace("{bot}", bot)}**`,
       text.title,
       ...(text.lead ? [text.lead] : []),
-      ...text.facts.slice(0, 6).map((f) => `• ${f.value.slice(0, 300)}`),
+      // The desktop card's words for each fact: warning codes become plain text, unknown ones a
+      // generic phrase, never the raw code.
+      ...text.facts.slice(0, 6).map((f) => `• ${approvalFactText(f, factText).slice(0, 300)}`),
       ...(remember ? ["", rememberHint(approval, this.language())] : []),
     ];
   }
@@ -460,6 +467,55 @@ export class ApprovalCards {
         });
     }
     this.repos.conversations.removeApprovalCards(id);
+  }
+
+  /**
+   * After a restart the kernel expires the approvals no run waits on any more without an
+   * `approval.resolved` event. When an account connects, its cards for approvals the kernel no
+   * longer has pending lose their buttons and say they expired, as resolved cards do; a platform
+   * that cannot edit gets nothing extra. Cards sent after the sweep began are left alone.
+   */
+  async sweep(accountId: string) {
+    const startedAt = new Date().toISOString();
+    const cards = this.repos.conversations
+      .approvalCardsForAccount(accountId)
+      .filter(
+        (card) =>
+          card.createdAt < startedAt &&
+          !this.open.has(card.approvalId) &&
+          !this.posting.has(card.approvalId),
+      );
+    if (!cards.length) return;
+    let pending: Set<string> | undefined;
+    try {
+      pending = await pendingApprovalIds(this.kernel, accountId, this.signal);
+    } catch {
+      // The kernel loopback may not answer yet; the next connect sweeps again.
+      this.log.warn({ module: "channels.approvals", code: "sweep_unavailable" });
+      return;
+    }
+    if (!pending) return;
+    const line = this.t()["channels.im.approval.expired"];
+    for (const card of cards) {
+      if (pending.has(card.approvalId) || this.open.has(card.approvalId)) continue;
+      const connection = this.connection(accountId);
+      // Disconnected again: keep the record so the next connect edits it.
+      if (!connection) return;
+      await this.outbound
+        .enqueue(this.lane(card.conversation), this.signal, async () => {
+          if (this.connection(accountId) !== connection) return;
+          await connection.edit(
+            card.conversation.platformChatId,
+            card.messageId,
+            { markdown: line, buttons: [], card: { kind: "approval", status: "resolved" } },
+            this.signal,
+          );
+        })
+        .catch(() => {
+          // Too old or not editable on this platform: nothing extra is sent.
+        });
+      this.repos.conversations.removeApprovalCard(card.approvalId, card.conversation.id);
+    }
   }
 
   private async remind(approval: Approval) {

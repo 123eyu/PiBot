@@ -615,6 +615,8 @@ export class ChannelsService {
       live.backoff = 1000;
       connection.start?.();
       this.d.changed(account.platform);
+      // Approvals that expired while Pi Bot was closed must not leave live buttons behind.
+      void this.approvals.sweep(account.id);
       const liveConnection = connection;
       void this.directory
         .commands(live.abort.signal)

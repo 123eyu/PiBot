@@ -295,6 +295,29 @@ export class ChannelConversationsRepo {
           .get(accountId, platformChatId, current.messageId);
     return row ? String((row as Row).approval_id) : undefined;
   }
+  /** One account's open approval cards, for the startup sweep of approvals that ended unseen. */
+  approvalCardsForAccount(accountId: string) {
+    return this.db
+      .prepare(
+        `SELECT c.*, a.approval_id, a.platform_message_id AS card_message_id, a.created_at AS card_created_at
+         FROM channel_approval_cards a
+         JOIN channel_conversations c ON c.id = a.channel_conversation_id WHERE c.account_id = ?`,
+      )
+      .all(accountId)
+      .map((row) => ({
+        approvalId: String((row as Row).approval_id),
+        conversation: conversation(row as Row),
+        messageId: String((row as Row).card_message_id),
+        createdAt: String((row as Row).card_created_at),
+      }));
+  }
+  removeApprovalCard(approvalId: string, channelConversationId: string) {
+    this.db
+      .prepare(
+        "DELETE FROM channel_approval_cards WHERE approval_id = ? AND channel_conversation_id = ?",
+      )
+      .run(approvalId, channelConversationId);
+  }
   removeApprovalCards(approvalId: string) {
     this.db.prepare("DELETE FROM channel_approval_cards WHERE approval_id = ?").run(approvalId);
   }
