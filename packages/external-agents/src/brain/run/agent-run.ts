@@ -2,7 +2,7 @@
 // and stop; this owns the agent process, the ACP prompt and its translation into Pi Bot's chat,
 // steps, approval cards, the turn's file changes and the receipt facts. Modelled on the image
 // run: the same terminal bookkeeping, the same events, nothing of the pi model loop.
-import { promptResult } from "@pibot/acp-schemas";
+import { type PromptUsage, promptResult } from "@pibot/acp-schemas";
 import { AgentError, type BotSession } from "@pibot/agent";
 import {
   auditText,
@@ -39,35 +39,20 @@ import {
 } from "./permission-bridge.ts";
 import { TurnTranslator } from "./turn-translator.ts";
 
-const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
-/**
- * Token counts exactly as the agent reports them on the prompt answer (ACP `usage`: Codex and
- * Claude send it; others may not). Only the fields it sent; nothing estimated.
- */
-const TokensSchema = z.object({
-  inputTokens: count.optional(),
-  outputTokens: count.optional(),
-  cachedReadTokens: count.optional(),
-  cachedWriteTokens: count.optional(),
-  thoughtTokens: count.optional(),
-  totalTokens: count.optional(),
-});
-function agentTokens(outcome: unknown) {
-  const parsed = TokensSchema.safeParse((outcome as { usage?: unknown } | null)?.usage);
-  if (!parsed.success) return undefined;
-  const value = Object.fromEntries(
-    Object.entries(parsed.data).filter(([, amount]) => amount !== undefined),
-  );
-  return Object.keys(value).length ? value : undefined;
-}
-function sumTokens(parts: ReturnType<typeof agentTokens>[]) {
-  const known = parts.filter((part) => part !== undefined);
-  if (known.length < 2) return known[0];
-  const total: Record<string, number> = {};
-  for (const part of known)
-    for (const [name, amount] of Object.entries(part))
-      if (typeof amount === "number") total[name] = (total[name] ?? 0) + amount;
-  return total;
+function sumTokens(parts: PromptUsage[]): PromptUsage {
+  const [first, ...rest] = parts;
+  if (!first) return undefined;
+  const totals: PromptUsage = {};
+  for (const key of Object.keys(first) as (keyof typeof first)[]) {
+    let total = first[key];
+    for (const part of rest) {
+      const amount = part?.[key];
+      total = total === undefined || amount === undefined ? undefined : total + amount;
+    }
+    // Partial sums cannot stand in for a run total. Also guard the sum of valid counters.
+    if (total !== undefined && Number.isSafeInteger(total)) totals[key] = total;
+  }
+  return Object.keys(totals).length ? totals : undefined;
 }
 function sumCost(parts: ReturnType<typeof agentCost>[]) {
   const known = parts.filter((part) => part !== undefined);
@@ -727,7 +712,8 @@ export async function runExternalAgent(
     // Every prompt of this turn (the message, then each queued follow-up) stops the same way.
     const key = processKey;
     /** Every prompt's answer: tokens and cost add up over the message and its follow-ups. */
-    const outcomes: unknown[] = [];
+    const promptUsages: PromptUsage[] = [];
+    const promptCosts: ReturnType<typeof agentCost>[] = [];
     const settle = async (pending: Promise<unknown>) => {
       let outcome = await Promise.race([pending, cancelled, expired]);
       if (outcome === "cancelled" || outcome === "expired") {
@@ -749,10 +735,11 @@ export async function runExternalAgent(
         }
         throw signal.reason ?? new AgentRunError("aborted");
       }
-      outcomes.push(outcome);
-      const result = promptResult.safeParse(outcome).data ?? { stopReason: "end_turn" as const };
-      if (result.stopReason === "cancelled") throw new AgentRunError("aborted");
-      return result;
+      const result = promptResult.safeParse(outcome).data;
+      if (result?.stopReason === "cancelled") throw new AgentRunError("aborted");
+      promptUsages.push(result?.usage);
+      promptCosts.push(agentCost(outcome));
+      return result ?? { stopReason: "end_turn" as const };
     };
     let result = await settle(prompt);
     // ACP has no "add to the running turn": additions wait and go as the next prompts, in order.
@@ -825,8 +812,8 @@ export async function runExternalAgent(
       conversationKey: context.groupId ? `group:${context.groupId}` : `dm:${context.botId}`,
       topicId: context.groupId ? context.threadId : context.conversationId,
     });
-    const tokens = sumTokens(outcomes.map(agentTokens));
-    const cost = sumCost(outcomes.map(agentCost));
+    const tokens = sumTokens(promptUsages);
+    const cost = sumCost(promptCosts);
     const thoughts = turn.thoughtText();
     const usage = MessageSchema.shape.usage.parse({
       stopReason: result.stopReason === "end_turn" ? "stop" : result.stopReason,
