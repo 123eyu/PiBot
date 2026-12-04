@@ -379,7 +379,7 @@ export function startBrainHost(options: BrainHostOptions) {
       storage,
       memoryOllama: memoryOllamaApplication({
         platform: process.platform,
-        home: app.getPath("home"),
+        home: () => app.getPath("home"),
         localAppData: process.env.LOCALAPPDATA,
         programFiles: process.env.ProgramFiles,
         openPath: (path) => shell.openPath(path),

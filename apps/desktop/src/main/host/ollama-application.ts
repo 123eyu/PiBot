@@ -5,7 +5,7 @@ import type { HostParams, HostResults } from "@pibot/protocol";
 
 type Options = {
   platform: NodeJS.Platform;
-  home: string;
+  home(): string;
   localAppData?: string;
   programFiles?: string;
   openPath(path: string): Promise<string>;
@@ -14,24 +14,28 @@ type Result = HostResults["host.memoryOllama"];
 
 export function memoryOllamaApplication(options: Options) {
   const { platform, home, localAppData, programFiles } = options;
-  const candidates =
-    platform === "darwin"
-      ? [join(posix.sep, "Applications", "Ollama.app"), join(home, "Applications", "Ollama.app")]
-      : platform === "win32"
-        ? [
-            localAppData && join(localAppData, "Programs", "Ollama", "ollama app.exe"),
-            programFiles && join(programFiles, "Ollama", "ollama app.exe"),
-          ]
-        : platform === "linux"
-          ? [
-              join(posix.sep, "usr", "local", "bin", "ollama"),
-              join(posix.sep, "usr", "bin", "ollama"),
-            ]
-          : [];
   return async (
     action: HostParams["host.memoryOllama"]["action"],
     signal: AbortSignal,
   ): Promise<Result> => {
+    signal.throwIfAborted();
+    const candidates =
+      platform === "darwin"
+        ? [
+            join(posix.sep, "Applications", "Ollama.app"),
+            join(home(), "Applications", "Ollama.app"),
+          ]
+        : platform === "win32"
+          ? [
+              localAppData && join(localAppData, "Programs", "Ollama", "ollama app.exe"),
+              programFiles && join(programFiles, "Ollama", "ollama app.exe"),
+            ]
+          : platform === "linux"
+            ? [
+                join(posix.sep, "usr", "local", "bin", "ollama"),
+                join(posix.sep, "usr", "bin", "ollama"),
+              ]
+            : [];
     if (!candidates.length) return "unsupported";
     for (const file of candidates) {
       signal.throwIfAborted();
