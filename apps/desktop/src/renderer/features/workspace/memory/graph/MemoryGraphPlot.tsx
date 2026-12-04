@@ -1,5 +1,10 @@
 // biome-ignore-all lint/a11y/useSemanticElements: The interactive SVG elements need explicit roles and keyboard handlers.
-import { memoryGraphLayout, memoryGraphRadius, memoryGraphTone } from "@pibot/client-core";
+import {
+  memoryGraphLabel,
+  memoryGraphLayout,
+  memoryGraphRadius,
+  memoryGraphTone,
+} from "@pibot/client-core";
 import type { MemoryGraphEdge, MemoryGraphNode } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
