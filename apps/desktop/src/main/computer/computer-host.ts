@@ -64,6 +64,8 @@ export function createComputerHost(options: {
   officeBlocked?(app: { id: string; name: string }): boolean;
   /** Temporarily hides the live-island computer-use bar while capturing a screenshot. */
   withHiddenOverlay?<T>(fn: () => Promise<T>): Promise<T>;
+  /** Releases the Esc stop shortcut while the Bot's own keys are sent (see computer guard). */
+  withEscapeReleased?<T>(fn: () => Promise<T>): Promise<T>;
 }) {
   const platform = options.platform ?? process.platform;
   let locked = false;
@@ -323,7 +325,8 @@ export function createComputerHost(options: {
       "host.computer.uiTree": () => s.uiTree(p),
       "host.computer.uiAction": () => s.uiAction(p),
       "host.computer.pointer": () => s.pointer(p),
-      "host.computer.keys": () => s.keys(p),
+      "host.computer.keys": () =>
+        options.withEscapeReleased ? options.withEscapeReleased(() => s.keys(p)) : s.keys(p),
       "host.computer.open": () => s.open(p),
       "host.computer.userActivity": () => s.userActivity(p),
     };

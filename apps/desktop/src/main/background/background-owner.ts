@@ -975,6 +975,7 @@ export async function startBackgroundOwner(options: {
       blocked: computerGuard.blocked,
       officeBlocked: computerGuard.listed,
       withHiddenOverlay: (fn) => ownedIsland.withHiddenForScreenshot(fn),
+      withEscapeReleased: (fn) => computerGuard.withEscapeReleased(fn),
     });
     lifetime.own(() => computer.dispose());
     cycle = createBackgroundBrainCycle({

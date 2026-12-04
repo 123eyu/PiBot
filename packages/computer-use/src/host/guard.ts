@@ -74,6 +74,13 @@ export function createComputerGuard(options: {
   let language: Language = "zh";
   let shortcutRegistered = false;
   let escapeRegistered = false;
+  // Esc is only taken while a Bot holds the mouse and keyboard (foreground). Background runs leave
+  // the person working in their own apps, so Esc must stay theirs.
+  let escapeWanted = false;
+  // The Bot's own key actions release it, or a Bot pressing Esc in a dialog would stop itself:
+  // macOS delivers synthetic key events to global hotkeys too.
+  let escapeSuspended = 0;
+  let escapeAvailable = true;
   let blocked = new Set<string>(["*"]);
   const actions: ComputerGuardAction[] = [];
   const waiters = new Set<() => void>();
@@ -103,6 +110,28 @@ export function createComputerGuard(options: {
         : entries.some((entry) => entry.botId === action.botId));
     if (known) push(action);
   };
+  const syncEscape = () => {
+    const want = escapeWanted && escapeSuspended === 0;
+    if (want === escapeRegistered) return;
+    if (want) {
+      try {
+        escapeRegistered = options.globalShortcut.register(ESCAPE_SHORTCUT, () =>
+          push({ kind: "stopAll" }),
+        );
+      } catch {
+        escapeRegistered = false;
+      }
+      escapeAvailable = escapeRegistered;
+      if (!escapeRegistered) options.logger.warn("computer escape stop shortcut unavailable");
+    } else {
+      try {
+        options.globalShortcut.unregister(ESCAPE_SHORTCUT);
+      } catch {
+        // Best-effort cleanup during teardown or when the OS already released the accelerator.
+      }
+      escapeRegistered = false;
+    }
+  };
   const registerShortcut = (hasEntries: boolean, hasRunning: boolean) => {
     if (hasEntries !== shortcutRegistered) {
       if (hasEntries) {
@@ -123,27 +152,8 @@ export function createComputerGuard(options: {
         shortcutRegistered = false;
       }
     }
-    // Esc stops all active runs immediately, and is released whenever all runs are paused so
-    // keyboard control returns completely to the user.
-    if (hasRunning !== escapeRegistered) {
-      if (hasRunning) {
-        try {
-          escapeRegistered = options.globalShortcut.register(ESCAPE_SHORTCUT, () =>
-            push({ kind: "stopAll" }),
-          );
-        } catch {
-          escapeRegistered = false;
-        }
-        if (!escapeRegistered) options.logger.warn("computer escape stop shortcut unavailable");
-      } else {
-        try {
-          options.globalShortcut.unregister(ESCAPE_SHORTCUT);
-        } catch {
-          // Best-effort cleanup during teardown or when the OS already released the accelerator.
-        }
-        escapeRegistered = false;
-      }
-    }
+    escapeWanted = hasRunning;
+    syncEscape();
   };
 
   const render = (): GuardRenderState => {
@@ -201,7 +211,7 @@ export function createComputerGuard(options: {
           text,
           canPause: entry.mode !== "paused",
           canResume: entry.pausedBy === "user",
-          showEscHint: entry.mode !== "paused" && escapeRegistered,
+          showEscHint: entry.mode === "foreground" && escapeWanted && escapeAvailable,
           confirm: entry.confirm
             ? {
                 requestId: entry.confirm.requestId,
@@ -221,7 +231,7 @@ export function createComputerGuard(options: {
     entries = params.entries;
     registerShortcut(
       entries.length > 0,
-      entries.some((entry) => entry.mode !== "paused"),
+      entries.some((entry) => entry.mode === "foreground"),
     );
     if (!entries.length) {
       window?.hide();
@@ -324,6 +334,17 @@ export function createComputerGuard(options: {
   return {
     handle,
     reset,
+    /** Runs one of the Bot's own key actions with the Esc stop released, then restores it. */
+    async withEscapeReleased<T>(fn: () => Promise<T>): Promise<T> {
+      escapeSuspended++;
+      syncEscape();
+      try {
+        return await fn();
+      } finally {
+        escapeSuspended--;
+        syncEscape();
+      }
+    },
     /** User-editable blocklist mirror for the driver's app check. */
     blocked: (app: { id: string; name: string }) =>
       blocked.has("*") || blocked.has(app.id.toLowerCase()),

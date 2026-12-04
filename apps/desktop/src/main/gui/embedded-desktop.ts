@@ -253,6 +253,7 @@ export async function startEmbeddedDesktop(options: {
     blocked: computerGuard.blocked,
     officeBlocked: computerGuard.listed,
     withHiddenOverlay: (fn) => ownedIsland.withHiddenForScreenshot(fn),
+    withEscapeReleased: (fn) => computerGuard.withEscapeReleased(fn),
   });
   // The Bot browsers run in this process here, so overlay frames go straight to the window.
   const frames = createWindowFramePorts(window);
