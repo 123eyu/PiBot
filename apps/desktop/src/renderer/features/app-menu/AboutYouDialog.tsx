@@ -27,7 +27,7 @@ export function AboutYouDialog() {
       wide={graph}
       headingAction={
         <Button variant="pill" onClick={() => setGraphOwner(graph ? undefined : dialog.key)}>
-          <Icon name="network" size={16} />
+          <Icon name="memoryGraph" size={16} />
           {t(graph ? "memoryGraph.list" : "memoryGraph.title")}
         </Button>
       }

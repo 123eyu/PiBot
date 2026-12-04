@@ -93,7 +93,7 @@ export function MemoryGraphPlot({
                 onClick={toggle}
                 onKeyDown={(event) => graphKey(event, toggle)}
               >
-                {group.name}
+                {memoryGraphLabel(group.name, Math.max(9, Math.floor(group.rx / 4)))}
                 {folded ? ` (+${group.count})` : ""}
               </text>
             </g>
@@ -125,7 +125,6 @@ export function MemoryGraphPlot({
         })}
         {[...points.values()].map(({ node, x, y }) => {
           const radius = memoryGraphRadius(node);
-          const label = [...node.label];
           const active = selected === node.id;
           const open = () => select(node);
           return (
@@ -145,9 +144,7 @@ export function MemoryGraphPlot({
             >
               <title>{node.label}</title>
               <circle r={radius} />
-              <text y={radius + 14}>
-                {label.length > 19 ? `${label.slice(0, 19).join("")}…` : node.label}
-              </text>
+              <text y={radius + 14}>{memoryGraphLabel(node.label, 13)}</text>
             </g>
           );
         })}

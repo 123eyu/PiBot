@@ -1,5 +1,6 @@
 import {
   type MemoryGraphPage,
+  memoryGraphLabel,
   memoryGraphLayout,
   memoryGraphPages,
   memoryGraphRadius,
@@ -93,7 +94,7 @@ function GraphPane({ scope, ownerId }: { scope: "bot" | "group"; ownerId: string
       <View style={{ padding: 12, gap: 8 }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
           <Button
-            icon="network"
+            icon="memoryGraph"
             title={t(open ? "memoryGraph.list" : "memoryGraph.title")}
             onPress={() => {
               setOpen(!open);
@@ -189,7 +190,6 @@ function GraphPane({ scope, ownerId }: { scope: "bot" | "group"; ownerId: string
                     })}
                     {[...layout.points.values()].map((point) => {
                       const { node: item, x, y } = point;
-                      const label = Array.from(item.label);
                       return (
                         <G
                           key={item.id}
@@ -216,7 +216,7 @@ function GraphPane({ scope, ownerId }: { scope: "bot" | "group"; ownerId: string
                             fill={colors.text}
                             fontSize={12}
                           >
-                            {label.length > 13 ? `${label.slice(0, 13).join("")}…` : item.label}
+                            {memoryGraphLabel(item.label, 13)}
                           </SvgText>
                         </G>
                       );

@@ -32,6 +32,24 @@ export const memoryGraphTone = {
   constraint: "orange",
 } as const satisfies Record<MemoryType, string>;
 
+/** A graph label has a fixed slot; wide scripts consume two columns per character. */
+export function memoryGraphLabel(text: string, columns: number) {
+  let measured = 0;
+  let label = "";
+  for (const char of text) {
+    const width =
+      /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Extended_Pictographic}]/u.test(
+        char,
+      )
+        ? 2
+        : 1;
+    if (measured + width > columns - 1) return `${label}…`;
+    measured += width;
+    label += char;
+  }
+  return label;
+}
+
 export function memoryGraphRadius(node: MemoryGraphNode) {
   return Math.min(17, 6 + Math.log2(1 + node.usedCount) * 2.1);
 }
@@ -73,7 +91,7 @@ export function memoryGraphLayout(
 ) {
   const buckets = new Map<string, { name: string | null; notes: MemoryGraphNode[] }>();
   for (const node of nodes) {
-    const id = node.community?.id ?? "";
+    const id = node.community?.id ?? `scope:${node.scope}:${node.ownerId}`;
     let bucket = buckets.get(id);
     if (!bucket) {
       bucket = { name: node.community?.name ?? null, notes: [] };
@@ -94,7 +112,10 @@ export function memoryGraphLayout(
   let top = 24;
   let left = 24;
   let row = 0;
-  for (const [id, { name, notes }] of buckets) {
+  const sorted = [...buckets].sort(
+    (a, b) => Number(!!b[1].name) - Number(!!a[1].name) || b[1].notes.length - a[1].notes.length,
+  );
+  for (const [id, { name, notes }] of sorted) {
     const folded = collapsed.has(id);
     const count = notes.length;
     const cols = Math.min(
