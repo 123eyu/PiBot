@@ -237,43 +237,103 @@ export async function scopeMoves(r: Runtime, signal: AbortSignal) {
   const dream = await r.rpc("memory.dream.run", { ownerInitiated: true }, { signal });
   requireThat(dream.status === "done" && !dream.failureReason, "move_dream_not_completed");
   requireThat(moveProposals(r, id2).length === 0, "move_model_without_sort");
-  const pending = [
-    ...(await r.rpc("memory.browse", { ...user, state: "all" })).proposals,
-    ...(await r.rpc("memory.browse", { ...bot(r.a), state: "all" })).proposals,
-  ]
-    .filter((proposal) => proposal.status === "pending")
-    .sort((a, b) => Number(a.scope === "user") - Number(b.scope === "user"));
-  // w1: add + remove; w3: rewrite keeping both texts + remove; w4: identical, remove only;
-  // w5: same text, the Bot's note gains the moved why + remove.
-  requireThat(pending.length === 7, `move_pending_count_${pending.length}`);
+  const shared = await r.rpc("memory.browse", { ...user, state: "all" });
+  const personal = await r.rpc("memory.browse", { ...bot(r.a), state: "all" });
+  const pending = shared.proposals.filter((proposal) => proposal.status === "pending");
+  requireThat(pending.length === 4, `move_pending_count_${pending.length}`);
+  requireThat(
+    [id1, id3, id4, id5].every((id) =>
+      pending.some(
+        (proposal) =>
+          proposal.action === "move" &&
+          proposal.memoryId === id &&
+          proposal.moveTargetBotId === r.a,
+      ),
+    ),
+    "move_visible_sources_wrong",
+  );
+  const targets = r.db
+    .prepare(`SELECT m.source_id AS sourceId, m.target_memory_id AS memoryId,
+    p.id,p.action,p.status,p.memory_id AS originalId,p.text,p.why FROM memory_scope_moves m
+    LEFT JOIN scoped_memory_proposals p ON p.id=m.target_proposal_id`)
+    .all();
+  const hidden = targets.filter((target) => target.id != null);
+  requireThat(
+    targets.length === 4 &&
+      hidden.length === 3 &&
+      hidden.every(
+        (target) =>
+          target.status === "pending" && !personal.proposals.some((p) => p.id === target.id),
+      ) &&
+      targets.some(
+        (target) => target.sourceId === id1 && target.action === "add" && target.text === w1,
+      ) &&
+      targets.some(
+        (target) =>
+          target.sourceId === id4 && target.id === null && target.memoryId === seeded.get(w4)?.id,
+      ),
+    "move_hidden_targets_wrong",
+  );
   const w5Bot = seeded.get(w5)?.id;
   requireThat(
-    pending.some((proposal) => proposal.action === "update" && proposal.memoryId === w5Bot),
+    targets.some(
+      (target) =>
+        target.sourceId === id5 &&
+        target.action === "update" &&
+        target.why === why5 &&
+        target.originalId === w5Bot,
+    ) && pending.some((proposal) => proposal.memoryId === id5 && proposal.moveTargetWhy === why5),
     "move_metadata_rewrite_missing",
   );
-  const similarId = botBefore.find((m) => m.text === w3Bot)?.id;
   requireThat(
-    pending.some(
-      (proposal) =>
-        proposal.action === "update" &&
-        proposal.memoryId === similarId &&
-        proposal.text.includes(w3) &&
-        proposal.text.includes(w3Bot),
+    targets.some(
+      (target) =>
+        target.sourceId === id3 &&
+        target.action === "update" &&
+        target.originalId === seeded.get(w3Bot)?.id &&
+        String(target.text).includes(w3) &&
+        String(target.text).includes(w3Bot),
     ),
     "move_similar_not_rewritten_with_both",
   );
-  const unchanged = (await r.rpc("memory.browse", { ...user, state: "all" })).items;
+  const same = (
+    now: readonly {
+      id: string;
+      text: string;
+      why?: string | null;
+      how?: string | null;
+      archivedAt?: string | null;
+    }[],
+    old: typeof now,
+  ) =>
+    now.length === old.length &&
+    old.every((note) =>
+      now.some(
+        (candidate) =>
+          candidate.id === note.id &&
+          candidate.text === note.text &&
+          candidate.why === note.why &&
+          candidate.how === note.how &&
+          (candidate.archivedAt ?? null) === (note.archivedAt ?? null),
+      ),
+    );
   requireThat(
-    unchanged.length === before.length &&
-      (await r.rpc("memory.browse", { ...bot(r.a), state: "all" })).items.length ===
-        botBefore.length,
+    same(shared.items, before) && same(personal.items, botBefore),
     "move_applied_without_consent",
   );
-  for (const proposal of pending)
-    await r.rpc("memory.resolve", { proposalId: proposal.id, accept: true });
+  for (const proposal of pending) {
+    const result = await r.rpc("memory.resolve", { proposalId: proposal.id, accept: true });
+    requireThat(result.proposal.status === "accepted", "move_approval_failed");
+  }
   const movedUser = (await r.rpc("memory.browse", { ...user, state: "all" })).items;
   const movedBot = (await r.rpc("memory.browse", { ...bot(r.a), state: "all" })).items;
-  requireThat(!movedUser.some((m) => [id1, id3, id4, id5].includes(m.id)), "move_user_copy_kept");
+  requireThat(
+    same(
+      movedUser,
+      before.filter((note) => ![id1, id3, id4, id5].includes(note.id)),
+    ),
+    "move_user_copies_wrong",
+  );
   // Every moved text, and the Bot's own similar note, still exists in the Bot's scope.
   requireThat(
     [w1, w3, w3Bot, w4, w5].every((text) =>
@@ -289,17 +349,6 @@ export async function scopeMoves(r: Runtime, signal: AbortSignal) {
     await r.rpc("memory.resolve", { proposalId: proposal.id, accept: false });
   const restored = (await r.rpc("memory.browse", { ...user, state: "all" })).items;
   const botRestored = (await r.rpc("memory.browse", { ...bot(r.a), state: "all" })).items;
-  const same = (
-    now: readonly { id: string; text: string; archivedAt?: string | null }[],
-    old: readonly { id: string; text: string; archivedAt?: string | null }[],
-  ) =>
-    now.length === old.length &&
-    old.every((o) =>
-      now.some(
-        (m) =>
-          m.id === o.id && m.text === o.text && (m.archivedAt ?? null) === (o.archivedAt ?? null),
-      ),
-    );
   requireThat(same(restored, before) && same(botRestored, botBefore), "move_undo_mismatch");
   // Idempotent: a person who was asked once (here: accepted, then undid) is not asked again.
   await r.restart();
