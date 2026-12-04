@@ -28,8 +28,10 @@ const edgeColumns = `e.*,(
     AND e.kind='conflict' AND p.id IN (
       SELECT proposal_id FROM memory_dream_comparisons c
       WHERE c.conflict=1 AND (
-        (c.memory_id=e.source_id AND c.comparison_id=e.target_id) OR
-        (c.memory_id=e.target_id AND c.comparison_id=e.source_id)
+        (c.memory_id=e.source_id AND c.memory_updated_at=m.updated_at
+          AND c.comparison_id=e.target_id AND c.comparison_updated_at=n.updated_at) OR
+        (c.memory_id=e.target_id AND c.memory_updated_at=n.updated_at
+          AND c.comparison_id=e.source_id AND c.comparison_updated_at=m.updated_at)
       )
     ) ORDER BY p.id LIMIT 1
 ) AS proposal_id`;
@@ -90,12 +92,17 @@ function readList(db: DatabaseSync, redact: BrainRedactor, input: List, semantic
     .slice(0, nodesLimit)
     .map((row) => graphNode(row, (text) => redact.redact(text)));
   const pageEdges = edges.slice(0, edgesLimit).map(graphEdge);
+  const rebuilding = !!db
+    .prepare(`SELECT 1 FROM memory_graph_dirty m WHERE
+    (? IS NULL OR m.scope=?) AND (? IS NULL OR m.owner_id=?) AND ${usable} LIMIT 1`)
+    .get(scope ?? null, scope ?? null, ownerKey, ownerKey);
   return {
     nodes: pageNodes,
     edges: pageEdges,
     nextNodesAfter: nodes.length > nodesLimit ? (pageNodes.at(-1)?.id ?? null) : null,
     nextEdgesAfter: edges.length > edgesLimit ? (pageEdges.at(-1)?.id ?? null) : null,
     semantic,
+    rebuilding,
   };
 }
 
@@ -131,13 +138,19 @@ function readDetail(
     .map((n) => graphNode(n, (text) => redactor.redact(text)));
   // Only same-owner revisions can appear, even when data was imported or a note moved scopes.
   const revisions = db
-    .prepare(`WITH RECURSIVE chain(id) AS (
-       SELECT ? UNION
-       SELECT CASE WHEN m.id=c.id THEN m.supersedes_id ELSE m.id END
-       FROM chain c JOIN scoped_memories m ON (m.supersedes_id=c.id OR m.id=c.id)
-       WHERE m.scope=? AND m.owner_id=? LIMIT 21
-     ) SELECT id FROM chain WHERE id IS NOT NULL AND id<>?`)
-    .all(owner.id, owner.scope, owner.ownerId, owner.id)
+    .prepare(`WITH RECURSIVE notebook(scope,owner_id) AS (VALUES (?,?)), chain(id) AS (
+        SELECT ?
+        UNION
+        SELECT m.supersedes_id FROM chain c JOIN scoped_memories m ON m.id=c.id
+        JOIN notebook n ON n.scope=m.scope AND n.owner_id=m.owner_id WHERE m.supersedes_id IS NOT NULL
+        UNION
+        SELECT m.superseded_by_id FROM chain c JOIN scoped_memories m ON m.id=c.id
+        JOIN notebook n ON n.scope=m.scope AND n.owner_id=m.owner_id WHERE m.superseded_by_id IS NOT NULL
+        UNION
+        SELECT m.id FROM chain c JOIN scoped_memories m ON m.supersedes_id=c.id OR m.superseded_by_id=c.id
+        JOIN notebook n ON n.scope=m.scope AND n.owner_id=m.owner_id LIMIT 21
+      ) SELECT id FROM chain WHERE id<>?`)
+    .all(owner.scope, owner.ownerId, owner.id, owner.id)
     .flatMap((id) => {
       const revision = repo.get(owner.ownerId, String(id.id));
       return revision ? [safeMemory(revision, redactor)] : [];
