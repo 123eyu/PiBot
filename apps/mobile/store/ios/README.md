@@ -116,7 +116,7 @@ WebRTC for data only and never records audio), location, contacts, calendars, tr
 
 Set in `app.config.ts`:
 
-- Bundle ID `space.pibot.mobile`; version from the desktop `package.json`; build number
+- Bundle ID `space.pibot.app` (Android keeps `space.pibot.mobile`); version from the desktop `package.json`; build number
   `major*10000 + minor*100 + patch` (0.1.4 → 104). Each upload needs a new build number, so a
   second upload of the same version needs the formula or a manual bump.
 - `supportsTablet: true`: the app runs natively on iPad, so iPad screenshots are required.
