@@ -99,6 +99,7 @@ export function groupPrompt(
   context: ToolRunContext,
   memory: string,
   planInstruction = GROUP_PLAN_INSTRUCTION,
+  memoryRecall?: string,
 ): PromptContext {
   context.signal.throwIfAborted();
   const group = activeGroup(db, context.groupId as string, context.botId, context.conversationId);
@@ -307,6 +308,7 @@ export function groupPrompt(
   ].map((attachmentId) => ({ attachmentId, status: "not_loaded" as const }));
   return {
     memory,
+    ...(memoryRecall ? { memoryRecall } : {}),
     group: {
       information: redactor.redact(safety),
       parts: parts.map((part) => ({

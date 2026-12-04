@@ -161,6 +161,11 @@ export function createSessionOperations({
               }
             : {}),
           memory: context?.redact(snapshot.memory) ?? snapshot.memory,
+          ...(snapshot.memoryRecall
+            ? {
+                memoryRecall: context?.redact(snapshot.memoryRecall) ?? snapshot.memoryRecall,
+              }
+            : {}),
           ...(snapshot.availableSecrets
             ? {
                 availableSecrets:

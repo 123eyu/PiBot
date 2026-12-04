@@ -502,7 +502,7 @@ export class GroupWorkflowScheduler implements WorkflowEngine {
           const attachments = outputAllowed ? outputs.attachments : [];
           this.repo.updateRun(id, "passed");
           const pauses = clearCompletedPlanPause(this.service, record);
-          this.audit(
+          const completedAudit = this.audit(
             record,
             "group.workflow.completed",
             "Group workflow completed / 群工作流已完成",
@@ -573,9 +573,15 @@ export class GroupWorkflowScheduler implements WorkflowEngine {
               attachmentsSaved: attachments.length > 0,
               todo: archiveCompletedPlan(this.service, record),
               pauses,
+              auditId: completedAudit.id,
             };
           }
-          return { attachmentsSaved: false, todo: undefined, pauses };
+          return {
+            attachmentsSaved: false,
+            todo: undefined,
+            pauses,
+            auditId: completedAudit.id,
+          };
         });
       let completed: ReturnType<typeof finish>;
       try {
@@ -585,6 +591,53 @@ export class GroupWorkflowScheduler implements WorkflowEngine {
           await Promise.allSettled(outputs.attachments.map((batch) => batch.discard()));
       }
       if (!completed) return;
+      if (deliveryComplete) {
+        const finalProgress = progressOf(latest);
+        const repairCount = Object.keys(finalProgress.verdictRepairs).length;
+        const fixCount = Object.keys(finalProgress.verdictFixes).length;
+        const hadSupplement = Boolean(finalProgress.review?.supplementStepId);
+        if (finalProgress.replans > 0 || repairCount > 0 || fixCount > 0 || hadSupplement) {
+          const mechanisms: string[] = [];
+          if (repairCount > 0 || fixCount > 0) {
+            const count = Math.max(repairCount, fixCount);
+            mechanisms.push(
+              count === 1 ? "verdict repair and recheck" : `${count} verdict repairs and rechecks`,
+            );
+          }
+          if (hadSupplement) mechanisms.push("supplementary delivery step");
+          if (finalProgress.replans > 0 && mechanisms.length === 0) {
+            mechanisms.push(
+              finalProgress.replans === 1
+                ? "coordinator replan"
+                : `${finalProgress.replans} coordinator replans`,
+            );
+          }
+          const planLabel = this.service.deps.redactor
+            .redact(workflow.name)
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 80);
+          const repairSummary = planLabel
+            ? `Plan "${planLabel}" completed after ${mechanisms.join(" and ")}`
+            : `Completed after ${mechanisms.join(" and ")}`;
+          const evidenceRunId =
+            record.budgetRootRunId ??
+            states.findLast((step) => step.executionRunId)?.executionRunId ??
+            undefined;
+          try {
+            this.service.deps.local.memory?.captureExecutionEvent?.({
+              kind: "group_plan_repaired",
+              botId: record.coordinatorBotId,
+              groupId: record.groupId,
+              ...(evidenceRunId ? { runId: evidenceRunId } : {}),
+              auditId: completed.auditId,
+              repairSummary,
+            });
+          } catch {
+            // Execution-event memory capture is best-effort and must never disrupt plan completion.
+          }
+        }
+      }
       const source = new MessagesRepo(this.service.deps.db).get(record.sourceMessageId);
       if (source) this.service.deps.local.memoryExtraction?.boundary(source.conversationId);
       this.merges.ended(record);
@@ -655,7 +708,7 @@ export class GroupWorkflowScheduler implements WorkflowEngine {
     detail: Record<string, unknown>,
   ) {
     settlePlanWebConsent(this.service, record);
-    this.service.deps.local.approvals.audit.append({
+    return this.service.deps.local.approvals.audit.append({
       botId: record.coordinatorBotId,
       kind,
       summary,

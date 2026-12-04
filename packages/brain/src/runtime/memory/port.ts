@@ -15,6 +15,13 @@ export interface MemoryPromptRequest {
   onUsed?(ids: readonly string[]): void;
 }
 
+export interface MemoryPromptParts {
+  /** Stable core-about-you snapshot, resident notes and stable catalog (changes rarely). */
+  base: string;
+  /** Dynamic per-turn notes recalled for the current query (placed after conversation history). */
+  recalled: string;
+}
+
 /** The narrow memory surface used by L3 run and profile orchestration. */
 export interface PersonalMemoryPort {
   active(botId: string): Bot;
@@ -26,6 +33,8 @@ export interface PersonalMemoryPort {
     project?: string,
   ): Pick<Memory, "text" | "scope" | "updatedAt"> | undefined;
   prompt(botId: string, request?: MemoryPromptRequest): string;
+  /** Split prompt parts so stable resident memory stays prefix-cached across turns. */
+  promptParts?(botId: string, request?: MemoryPromptRequest): MemoryPromptParts;
   /** Explicit Agent sharing, user scope only; records the included notes once. */
   sharedUser?(botId: string, signal: AbortSignal): string;
   /**
@@ -125,6 +134,8 @@ export interface MemoryRecallRequest {
 /** Group orchestration only consumes the prompt; mutation stays inside the memory capability. */
 export interface GroupMemoryPort {
   prompt(groupId: string, botId?: string, request?: MemoryPromptRequest): string;
+  /** Split prompt parts so stable resident memory stays prefix-cached across turns. */
+  promptParts?(groupId: string, botId?: string, request?: MemoryPromptRequest): MemoryPromptParts;
 }
 
 /** In-process producers carry trusted IDs; the capability decides whether a topic is eligible. */

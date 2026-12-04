@@ -878,17 +878,27 @@ export class GroupService implements CollaborationPort {
       group.coordinatorBotId === context.botId && !context.threadId
         ? await this.planInstruction(group, activeSignal)
         : undefined;
+    const memoryReq = {
+      query: context.memoryQuery ?? "",
+      runId: context.runId,
+      runSignal: context.signal,
+      signal: activeSignal,
+    };
+    const memoryParts = this.deps.local.groupMemory.promptParts?.(
+      context.groupId as string,
+      context.botId,
+      memoryReq,
+    ) ?? {
+      base: this.deps.local.groupMemory.prompt(context.groupId as string, context.botId, memoryReq),
+      recalled: "",
+    };
     const value = groupPrompt(
       this.deps.db,
       this.deps.redactor,
       { ...context, signal: activeSignal },
-      this.deps.local.groupMemory.prompt(context.groupId as string, context.botId, {
-        query: context.memoryQuery ?? "",
-        runId: context.runId,
-        runSignal: context.signal,
-        signal: activeSignal,
-      }),
+      memoryParts.base,
       instruction,
+      memoryParts.recalled,
     );
     if (value.group) {
       const workplace = await this.workplace(context, activeSignal);
@@ -958,17 +968,27 @@ export class GroupService implements CollaborationPort {
       currentGroup.coordinatorBotId === context.botId && !context.threadId
         ? await this.planInstruction(currentGroup, signal)
         : undefined;
+    const memoryReq = {
+      query: context.memoryQuery ?? "",
+      runId: context.runId,
+      runSignal: context.signal,
+      signal,
+    };
+    const memoryParts = this.deps.local.groupMemory.promptParts?.(
+      context.groupId as string,
+      context.botId,
+      memoryReq,
+    ) ?? {
+      base: this.deps.local.groupMemory.prompt(context.groupId as string, context.botId, memoryReq),
+      recalled: "",
+    };
     const value = groupPrompt(
       this.deps.db,
       this.deps.redactor,
       { ...context, signal },
-      this.deps.local.groupMemory.prompt(context.groupId as string, context.botId, {
-        query: context.memoryQuery ?? "",
-        runId: context.runId,
-        runSignal: context.signal,
-        signal,
-      }),
+      memoryParts.base,
       instruction,
+      memoryParts.recalled,
     );
     if (value.group)
       value.group.workplace = this.describeWorkplace(

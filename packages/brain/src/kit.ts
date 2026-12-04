@@ -174,6 +174,7 @@ export type {
   GroupMemoryPort,
   MemoryExecutionEvent,
   MemoryPort,
+  MemoryPromptParts,
   MemoryPromptRequest,
   MemoryRecallObservation,
   MemoryRecallRequest,
