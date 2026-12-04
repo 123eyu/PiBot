@@ -102,7 +102,8 @@ export class SemanticMemory {
           ? "off"
           : this.problem
             ? "error"
-            : counts.pending || (settings.source === "builtin" && !this.loaded)
+            : counts.pending ||
+                (settings.source === "builtin" && !(this.loaded && this.worker.running))
               ? "indexing"
               : "ready",
       ...(this.problem && settings.enabled && { problem: this.problem }),
@@ -189,7 +190,8 @@ export class SemanticMemory {
     const settings = this.vectors.read();
     if (!settings.enabled || this.problem || !settings.key || !query.trim() || !owners.length)
       return [];
-    if (!this.database || (settings.source === "builtin" && !this.loaded)) return [];
+    if (!this.database || (settings.source === "builtin" && !(this.loaded && this.worker.running)))
+      return [];
     const version = this.configuration;
     const deadline = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(240)]);
     try {
@@ -211,7 +213,7 @@ export class SemanticMemory {
   }
 
   private async load(signal: AbortSignal) {
-    if (this.loaded) return;
+    if (this.loaded && this.worker.running) return;
     const version = this.configuration;
     if (!(await installedModel(this.archive))) throw new SemanticError("download");
     const loaded = await this.worker.work("load", { archive: this.archive }, signal);

@@ -14,6 +14,10 @@ export class MemoryWorker {
   private pending = new Map<number, Pending>();
   private closing?: Promise<void>;
 
+  get running() {
+    return !!this.worker && !this.closing;
+  }
+
   work<K extends keyof Work>(
     kind: K,
     input: Work[K]["input"],
