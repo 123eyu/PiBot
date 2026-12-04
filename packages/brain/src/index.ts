@@ -908,10 +908,11 @@ export async function startBrain(opts: {
     const botBusiness = botService;
     botBusiness.start();
     timing.mark("bot_service");
-    // A killed utilityProcess cannot resume an in-flight prompt; keep its checkpoint. A
-    // workflow run the restart kept queued keeps its waiting bubble too (`chat.recoverQueued`).
+    // A killed utilityProcess keeps its checkpoint. Recoverable queued workflows and group
+    // events retain the original waiting bubble for publication under the same run ID.
     db.prepare(
-      `UPDATE messages SET status = 'aborted', error_code = 'aborted' WHERE status = 'streaming' AND id NOT IN (SELECT e.message_id FROM runs e JOIN unattended_runs r ON r.run_id=e.id WHERE r.status IN ('waiting','scheduled') AND r.wait_checkpoint IS NOT NULL AND r.owner_token IS NULL) AND id NOT IN (SELECT r.message_id FROM runs r JOIN run_recovery x ON x.run_id=r.id WHERE r.status='queued' AND ${KEPT_QUEUED})`,
+      `UPDATE messages SET status = 'aborted', error_code = 'aborted' WHERE status = 'streaming' AND id NOT IN (SELECT e.message_id FROM runs e JOIN unattended_runs r ON r.run_id=e.id WHERE r.status IN ('waiting','scheduled') AND r.wait_checkpoint IS NOT NULL AND r.owner_token IS NULL) AND id NOT IN (SELECT r.message_id FROM runs r JOIN run_recovery x ON x.run_id=r.id WHERE r.status='queued' AND ${KEPT_QUEUED})
+        AND id NOT IN (SELECT r.message_id FROM runs r JOIN group_events e ON e.run_id=r.id WHERE r.status='queued')`,
     ).run();
     timing.mark("abort_streaming");
     groupService = opts.orchestration.createGroups({

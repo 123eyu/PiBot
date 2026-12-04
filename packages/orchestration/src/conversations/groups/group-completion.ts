@@ -350,7 +350,6 @@ export class GroupCompletion {
         user: true,
         sourceMessageId: params.resultMessageId,
       });
-      if (params.status === "done") this.service.handoffs.userResolved(task.id);
       result.notify();
       return result.task;
     } finally {
@@ -429,6 +428,7 @@ export class GroupCompletion {
         const origin = service.cycles.origin(task.id);
         const runId = actor.runId ?? origin?.sourceRunId;
         if (runId) service.cycles.recordFinish(task.id, runId);
+        if (actor.user) service.handoffs.userResolved(task.id);
         const published = new MessagesRepo(service.deps.db).publishTaskResult(
           task.id,
           actor.sourceMessageId,
@@ -486,22 +486,8 @@ export class GroupCompletion {
           }
         }
         if (committed.task.status !== "done") return {};
-        try {
-          return service.wakes.enqueue(task.id);
-        } catch {
-          service.deps.logger.warn(
-            JSON.stringify({
-              module: "group",
-              event: "completion-wake-deferred",
-              botId: actor.botId,
-              runId: actor.runId,
-              taskId: task.id,
-            }),
-          );
-          return { reason: "deferred" };
-        } finally {
-          service.wakes.schedule();
-        }
+        service.wakes.schedule();
+        return { reason: "pending" };
       },
     };
   }

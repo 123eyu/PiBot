@@ -7,10 +7,9 @@ import {
   type ToolInput,
   validateImageInputs,
 } from "@pibot/brain/orchestration-kit";
-import { type Group, HANDOFF_LIMIT, RpcError, type Run } from "@pibot/protocol-base";
+import { type Group, HANDOFF_LIMIT, RpcError } from "@pibot/protocol-base";
 import { AttachmentsRepo, BotsRepo, MessagesRepo } from "@pibot/storage";
 import { pauseGroupNow, resumeGroupNow } from "./group-chat-control.ts";
-import { continueGroup } from "./group-continuation.ts";
 import type { GroupService } from "./group-service.ts";
 import { reminderTarget, taskTarget } from "./group-task-targets.ts";
 
@@ -354,7 +353,9 @@ export class GroupTools {
             images: prepared?.images,
             imageGeneration: input.args.imageGeneration,
           };
-          const record = this.service.deps.chat.queue.insert(queueInput);
+          const record = queueInput.replyToRunId
+            ? this.service.wakes.admit(group.id, run.cycleId as string, "request", key, queueInput)
+            : this.service.deps.chat.queue.insert(queueInput);
           return { record, input: queueInput, task };
         },
         kind,
@@ -455,9 +456,5 @@ export class GroupTools {
     } finally {
       if (external) this.service.completion.release(task.id);
     }
-  }
-
-  continue(record: Run, input: QueueInput) {
-    return continueGroup(this.service, record, input);
   }
 }

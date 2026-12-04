@@ -215,6 +215,7 @@ describe("database and migrations", () => {
       "group_current_topics",
       "group_cycles",
       "group_dispatch_workplace_baseline",
+      "group_events",
       "group_execution_limits",
       "group_folders",
       "group_member_skills",

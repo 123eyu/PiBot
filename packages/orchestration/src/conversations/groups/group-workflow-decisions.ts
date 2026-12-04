@@ -206,9 +206,13 @@ export class GroupWorkflowDecisions {
           },
         );
       }
-      repo.rebindCycle(
-        record.id,
-        service.cycles.get(group.id).cycleId ?? service.cycles.reset(group.id),
+      const cycleId = service.cycles.get(group.id).cycleId ?? service.cycles.reset(group.id);
+      repo.rebindCycle(record.id, cycleId);
+      service.wakes.record(
+        group.id,
+        cycleId,
+        "decision",
+        message?.id ?? `${record.id}:${latest.stepId}:${latest.attempt}`,
       );
       repo.updateRun(record.id, held.length ? "waiting" : "running");
       if (message && decision) {
@@ -254,6 +258,7 @@ export class GroupWorkflowDecisions {
           { actor: "user", stepId: params.stepId, reasonCode: "verdict_fix_skipped" },
         );
     });
+    service.wakes.schedule();
     if (current.taskId) {
       const task = service.tasks.get(current.taskId);
       if (task) service.taskChanged(task);
