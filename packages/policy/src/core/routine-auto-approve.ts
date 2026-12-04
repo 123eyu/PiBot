@@ -9,6 +9,7 @@ import {
 import {
   CONNECTION_CONFIRMATION_REASON,
   REVEAL_CONFIRMATION_REASON,
+  yoloMustAsk,
 } from "./connection-confirmation.ts";
 import { CONNECTOR_NETWORK_CONFIRMATION } from "./connector-network.ts";
 import { createPolicyTrace } from "./explain.ts";
@@ -102,6 +103,9 @@ export function applyRoutineAutoApprove(
     (result.category as string | undefined) === "memory" ||
     (result.secretUses?.length ?? 0) > 0 ||
     HARD_LIMIT_ASK_REASONS.has(result.reason) ||
+    // Never looser than a conversation's YOLO: whatever YOLO keeps asking, this keeps asking
+    // too, including reasons added after this list was written.
+    (yoloMustAsk(result) && !isWindowsOrdinary) ||
     (isWindowsOrdinary && options.windowsAcknowledged !== true) ||
     (isCommand && !isWindowsOrdinary && !options.isolated);
 
