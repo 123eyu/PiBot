@@ -44,7 +44,7 @@ function paint(target: HTMLCanvasElement, source: HTMLCanvasElement, masks: read
   context.drawImage(source, 0, 0);
   // The exported PNG has fully overwritten pixels and no original image or masks as attachments.
   // Pixels of the exported image, not interface colour: the mask stays opaque black in either theme.
-  context.fillStyle = "#000";
+  context.fillStyle = "black";
   for (const mask of masks) context.fillRect(mask.x, mask.y, mask.width, mask.height);
 }
 
