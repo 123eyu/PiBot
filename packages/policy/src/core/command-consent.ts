@@ -13,6 +13,10 @@ export const COMMAND_PACKAGE_DOMAINS = [
 
 export function commandNetwork(input: EvaluationInput) {
   const local = !input.boundary?.location || input.boundary.location.target === "local";
+  const routineDomains =
+    local && effectiveLevel(input.settings.levels.web, input.botOverrides?.web) !== "never"
+      ? (input.routineAllowedDomains ?? [])
+      : [];
   return {
     allowAll: false,
     domains: [
@@ -21,6 +25,7 @@ export function commandNetwork(input: EvaluationInput) {
         ...input.settings.network.domains.filter(
           (domain) => local || COMMAND_PACKAGE_DOMAINS.some((host) => host === domain),
         ),
+        ...routineDomains,
       ]),
     ],
   };

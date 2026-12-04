@@ -74,6 +74,8 @@ export interface RequestFacts {
   privateNetwork?: { origin: string; approved: boolean };
   /** The exact read script a routine may pre-authorize although its analysis is incomplete. */
   scriptScope?: GrantScope;
+  /** Routine accessed a public domain outside the global/routine allowlist; ask & offer routine domain preauth. */
+  routineDomainAsk?: boolean;
 }
 export async function prepareRequestFacts(
   input: EvaluationInput,
@@ -540,9 +542,16 @@ function imageRecipientFacts(
 }
 // An allow-list entry also covers its subdomains, the same rule the Bot browser host
 // applies; other sites a page pulls in (CDNs) still need their own entry.
-function allowedDomain(domain: string, settings: PermissionsSettings) {
-  return settings.network.domains.some(
-    (entry) => domain === entry || (isIP(entry) === 0 && domain.endsWith(`.${entry}`)),
+function allowedDomain(
+  domain: string,
+  settings: PermissionsSettings,
+  routineAllowedDomains?: readonly string[],
+) {
+  const covers = (entry: string) =>
+    domain === entry || (isIP(entry) === 0 && domain.endsWith(`.${entry}`));
+  return (
+    settings.network.domains.some(covers) ||
+    (settings.levels.web !== "never" && !!routineAllowedDomains?.some(covers))
   );
 }
 function isTailnetAddress(address: string, family: number): boolean {
@@ -564,10 +573,26 @@ async function webRequestFacts(
   try {
     parsed = new URL(request.url);
   } catch {
-    return websiteFacts(request.url, input.settings, result, trace, request.search);
+    return websiteFacts(
+      request.url,
+      input.settings,
+      result,
+      trace,
+      request.search,
+      input.routineRun,
+      input.routineAllowedDomains,
+    );
   }
   if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password)
-    return websiteFacts(request.url, input.settings, result, trace, request.search);
+    return websiteFacts(
+      request.url,
+      input.settings,
+      result,
+      trace,
+      request.search,
+      input.routineRun,
+      input.routineAllowedDomains,
+    );
   const host = parsed.hostname
     .toLowerCase()
     .replace(/^\[|\]$/g, "")
@@ -651,7 +676,15 @@ async function webRequestFacts(
       }
     }
   }
-  return websiteFacts(request.url, input.settings, result, trace, request.search);
+  return websiteFacts(
+    request.url,
+    input.settings,
+    result,
+    trace,
+    request.search,
+    input.routineRun,
+    input.routineAllowedDomains,
+  );
 }
 
 function websiteFacts(
@@ -660,6 +693,8 @@ function websiteFacts(
   result: PolicyResult,
   trace: PolicyTrace,
   search?: { disclosed: boolean; configuredEndpoint?: string },
+  routineRun?: boolean,
+  routineAllowedDomains?: readonly string[],
 ): RequestFacts {
   const page = website(url, trace);
   const selectedSearch =
@@ -670,12 +705,20 @@ function websiteFacts(
   result.url = page.url;
   if (page.domain) result.domain = page.domain;
   result.facts.push({ kind: "network", value: page.url });
+  let routineDomainAsk = false;
   if (page.denied && !selectedSearch) deny(result, "local_network_denied", trace);
-  else if (!settings.network.allowAll && (!domain || !allowedDomain(domain, settings)))
-    deny(result, "domain_not_allowed", trace);
+  else if (
+    !settings.network.allowAll &&
+    (!domain || !allowedDomain(domain, settings, routineAllowedDomains))
+  ) {
+    if (routineRun && !selectedSearch && !search && domain && settings.levels.web !== "never")
+      routineDomainAsk = true;
+    else deny(result, "domain_not_allowed", trace);
+  }
   return {
     result,
     incomplete: false,
+    ...(routineDomainAsk ? { routineDomainAsk: true } : {}),
     ...(page.domain ? { scope: { kind: "domain", domain: page.domain } as const } : {}),
   };
 }
@@ -776,9 +819,22 @@ async function commandFacts(
         (value): ApprovalFact => ({ kind: "network", value }),
       ),
     );
+    const commandDomainAllowed = (domain: string) =>
+      settings.network.domains.includes(domain) ||
+      (settings.levels.web !== "never" && !!input.routineAllowedDomains?.includes(domain));
+    const allPublicDomains =
+      analysis.domains.length > 0 &&
+      analysis.domains.every((domain) => {
+        try {
+          return !website(`https://${domain}`).denied;
+        } catch {
+          return false;
+        }
+      });
     if (
       !settings.network.allowAll &&
-      analysis.domains.some((domain) => !settings.network.domains.includes(domain))
+      analysis.domains.some((domain) => !commandDomainAllowed(domain)) &&
+      !(input.routineRun && settings.levels.web !== "never" && allPublicDomains)
     )
       deny(result, "domain_not_allowed", trace);
   }

@@ -43,7 +43,7 @@ export { siteOf } from "./conversations/chat/chat-notices.ts";
 export { ChatReplies } from "./conversations/chat/chat-replies.ts";
 export { abortable } from "./core/abort.ts";
 export { ApprovalChangedError } from "./core/approvals.ts";
-export { auditProviderName, auditText } from "./core/audit-fields.ts";
+export { auditProviderName, auditText, auditToolFields } from "./core/audit-fields.ts";
 export { auditAutoAllow } from "./core/auto-allow.ts";
 export type { RegisterRpc, RpcRequestContext } from "./core/business-rpc.ts";
 export type {
@@ -225,7 +225,11 @@ export type {
 export { blockedReason } from "./runtime/tools/tools.ts";
 export { RoutineClock } from "./runtime/unattended/clock.ts";
 export { connectorPreauthIssue } from "./runtime/unattended/connector-preauth.ts";
-export { preauthOperation, routineOperationHash } from "./runtime/unattended/operation.ts";
+export {
+  preauthOperation,
+  preauthOperations,
+  routineOperationHash,
+} from "./runtime/unattended/operation.ts";
 export {
   explicitWorkplace,
   routineSelectionFor,

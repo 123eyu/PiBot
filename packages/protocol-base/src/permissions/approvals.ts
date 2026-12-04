@@ -9,6 +9,10 @@ import { ModelPreferenceSchema } from "../providers/providers.ts";
 import { GrantScopeSchema } from "./grants.ts";
 import { PolicyStepSchema } from "./policy-explain.ts";
 import { CategorySchema, DomainSchema, IsolationSchema } from "./settings.ts";
+import {
+  RoutineNonRememberableReasonSchema,
+  RoutinePreauthInputSchema,
+} from "./unattended-preauth.ts";
 
 const text = z.string().min(1);
 const time = z.iso.datetime();
@@ -74,6 +78,12 @@ export const ApprovalSchema = z
     source: z.enum(["chat", "routine", "trial"]).optional(),
     routineRunId: IdSchema.nullable().optional(),
     canPreauthorize: z.boolean().optional(),
+    /** Primary action hint for routine cards: "Always allow for this routine" is primary, "only once" secondary. */
+    preauthorizeDefault: z.literal(true).optional(),
+    /** Narrowed scope (folder, command/script hash, domain, app) remembered when preauthorize is chosen. */
+    preauthorizeScope: RoutinePreauthInputSchema.optional(),
+    /** Why this routine/trial operation cannot be remembered into routine pre-authorizations. */
+    nonPreauthorizableReason: RoutineNonRememberableReasonSchema.optional(),
     category: ApprovalCategorySchema,
     risk: RiskSchema,
     title: text,
@@ -170,7 +180,9 @@ export const ApprovalSchema = z
       (source === "chat" ||
         !a.canRemember ||
         (a.category === "send_out" && a.draft?.canRememberTool === true)) &&
-      (!a.canPreauthorize || (source === "routine" && a.risk === "normal"))
+      (!a.canPreauthorize || (source === "routine" && a.risk === "normal")) &&
+      (!a.preauthorizeDefault || a.canPreauthorize === true) &&
+      (!a.preauthorizeScope || a.canPreauthorize === true)
     );
   }, "Invalid approval origin")
   .refine(

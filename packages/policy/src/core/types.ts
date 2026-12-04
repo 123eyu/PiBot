@@ -399,6 +399,10 @@ export interface EvaluationInput {
    * only for chat runs, never for routines.
    */
   yolo?: boolean;
+  /** True when evaluating a tool call inside an unattended routine / trial run. */
+  routineRun?: boolean;
+  /** Public network domains pre-authorized specifically for this routine (never local/private). */
+  routineAllowedDomains?: readonly string[];
   signal: AbortSignal;
   /** Canonical workspace roots that brain has reverified for this decision. Never tool input. */
   verifiedWorkspacePaths?: ReadonlyMap<string, string>;

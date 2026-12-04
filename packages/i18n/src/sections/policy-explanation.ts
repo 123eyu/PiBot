@@ -194,6 +194,10 @@ export const policyExplanationZh = {
   "policy.reason.routine_preauth_valid": "预授权的权限和工作文件夹仍有效",
   "policy.reason.routine_preauth_matched": "预授权的操作范围匹配",
   "policy.reason.routine_preauth_not_matched": "预授权范围不匹配，仍需审批",
+  "policy.reason.routine_domain_approval": "例行任务访问该公开网站需要你的确认（可仅为本任务记住）",
+  "policy.reason.routine_auto_approve": "当前例行任务已开启自动批准，在安全边界内直接放行",
+  "policy.reason.routine_auto_approve_not_covered": "超出例行任务自动批准范围，硬限制仍需确认",
+  "policy.reason.routine_blocked_step_rerun": "你已允许补跑这一步",
   "policy.reason.routine_resumed_allowed": "任务恢复时已消费本次允许决定",
   "policy.reason.routine_resumed_denied": "任务恢复时没有有效的允许决定",
   "policy.reason.group_permission_scope": "按此群的独立权限范围核验",
@@ -552,6 +556,13 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.routine_preauth_matched": "The preauthorized operation scope matches",
   "policy.reason.routine_preauth_not_matched":
     "Preauthorization does not match; approval is still required",
+  "policy.reason.routine_domain_approval":
+    "This routine needs approval to access this public website (can be remembered for this routine only)",
+  "policy.reason.routine_auto_approve":
+    "Auto-approve is enabled for this routine and this operation is within safety boundaries",
+  "policy.reason.routine_auto_approve_not_covered":
+    "Outside routine auto-approve scope; hard limits still require confirmation",
+  "policy.reason.routine_blocked_step_rerun": "You allowed rerunning this blocked step",
   "policy.reason.routine_resumed_allowed": "The resumed task consumed this approval",
   "policy.reason.routine_resumed_denied": "The resumed task has no valid approval",
   "policy.reason.group_permission_scope": "Use this group's independent permission scope",

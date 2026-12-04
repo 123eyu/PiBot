@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { LocalToolCall } from "@pibot/agent";
 import type { ComputerRunContext } from "@pibot/brain/kit";
 import {
@@ -764,6 +765,12 @@ export class ComputerGrantService implements ComputerGrantGate {
     });
     const card = newCard(context, offered, current);
     const ids = apps.map((app) => app.id);
+    const canPreauthorizeApps =
+      !!context.routineRunId &&
+      context.routineSource === "routine" &&
+      !coordinates &&
+      ids.length > 0;
+    let requestedApproval: Approval | undefined;
     let status: Awaited<ReturnType<ComputerContext["approvals"]["request"]>>;
     try {
       status = await this.local.approvals.request(
@@ -789,6 +796,7 @@ export class ComputerGrantService implements ComputerGrantGate {
         () => commitCard(this.local, card),
         {
           requested: (approval) => {
+            requestedApproval = approval;
             card.approvalId = approval.id;
             this.cards.set(approval.id, card);
           },
@@ -806,20 +814,82 @@ export class ComputerGrantService implements ComputerGrantGate {
             card.approvalId = choice.approvalId;
           },
         },
-        undefined,
+        context.routineRunId
+          ? {
+              available: canPreauthorizeApps,
+              ...(canPreauthorizeApps
+                ? {
+                    scope: {
+                      category: "computer" as const,
+                      scope: { kind: "apps" as const, apps: ids },
+                    },
+                  }
+                : { nonRememberableReason: "unrestricted_computer" as const }),
+              allow: () => {},
+            }
+          : undefined,
         { computer: payload, title: (language) => cardTitle(this.local, context.botId, language) },
       );
     } finally {
       if (card.approvalId) this.cards.delete(card.approvalId);
     }
-    if (status !== "allowed" || !card.row || !card.chosen)
+    if (context.routineRunId && coordinates && requestedApproval) {
+      this.local.recordNonRememberable?.(context, {
+        category: "computer",
+        reason: "unrestricted_computer",
+        summary: {
+          zh: requestedApproval.localized?.zh.title ?? requestedApproval.title,
+          en: requestedApproval.localized?.en.title ?? requestedApproval.title,
+        },
+      });
+    }
+    if (status !== "allowed" || !card.row || !card.chosen) {
+      if (
+        context.routineRunId &&
+        requestedApproval &&
+        (status === "expired" || status === "auto_denied")
+      ) {
+        const appNames = apps.map((app) => app.name).join(", ");
+        this.local.recordBlockedStep?.(context, {
+          approvalId: requestedApproval.id,
+          toolCallId: call.id,
+          tool: call.tool,
+          category: "computer",
+          title: {
+            zh: requestedApproval.localized?.zh.title ?? requestedApproval.title,
+            en: requestedApproval.localized?.en.title ?? requestedApproval.title,
+          },
+          summary: {
+            zh: appNames ? `操作应用：${appNames}` : requestedApproval.title,
+            en: appNames ? `Operate app(s): ${appNames}` : requestedApproval.title,
+          },
+          operationHash: createHash("sha256")
+            .update(JSON.stringify(["computer-step-v1", call.tool, ids, coordinates]))
+            .digest("hex"),
+          canPreauthorize: canPreauthorizeApps,
+          preauthorizeScope: canPreauthorizeApps
+            ? { category: "computer", scope: { kind: "apps", apps: ids } }
+            : null,
+          nonPreauthorizableReason: canPreauthorizeApps ? null : "unrestricted_computer",
+          blockedAt: new Date().toISOString(),
+        });
+      }
       return deny(
         status === "cancelled"
           ? "已停止 / Stopped"
           : status === "expired" || status === "auto_denied"
-            ? "用户未响应，请换办法，不要重复请求 / The user did not respond; use another approach rather than repeating the request"
+            ? context.routineRunId
+              ? "这一步操作电脑因审批超时暂未执行（已记入运行记录，用户稍后可允许并补跑这一步）。请跳过这一步，继续其余互不依赖的工作。 / This computer step was skipped because approval timed out (recorded so the user can allow and rerun it later). Skip only this step and continue remaining independent work."
+              : "用户未响应，请换办法，不要重复请求 / The user did not respond; use another approach rather than repeating the request"
             : "用户拒绝，请换办法，不要重复请求 / The user denied permission; use another approach rather than repeating the request",
       );
+    }
+    if (context.routineRunId && !card.chosen.allowCoordinates)
+      this.local.recordAllowed?.(
+        context,
+        card.chosen.apps.map((app) => app.id),
+      );
+    if (card.chosen.preauthorize) this.local.deps.peer.emit("routines.changed", {});
     const grant = await this.install(run, card.row, card.token, card.chosen.apps, signal);
     if (!context.runWorkplace?.boundary.location?.target.startsWith("runner:"))
       this.prepareAutomation(grant.apps.map((app) => app.id));

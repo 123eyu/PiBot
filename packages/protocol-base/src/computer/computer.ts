@@ -206,6 +206,8 @@ export const ComputerGrantResolveSchema = z.discriminatedUnion("decision", [
     allowCoordinates: z.boolean(),
     // "don't ask again" adds the apps to the Bot's always-list (never coordinates).
     always: z.boolean().optional(),
+    // Routine card: remember these specific apps into this routine's pre-authorizations (never coordinates).
+    preauthorize: z.boolean().optional(),
   }),
   z.strictObject({ approvalId: IdSchema, decision: z.literal("deny") }),
 ]);

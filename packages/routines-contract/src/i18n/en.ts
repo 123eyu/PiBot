@@ -24,7 +24,77 @@ export const routinesEn = {
   "routines.once.future": "A new appointment must be in the future.",
   "routines.reason.once": "Once appointment",
 
-  "routines.allowFuture": "Always allow for this routine (shown scope only)",
+  "routines.allowFuture": "Always allow for this routine",
+  "routines.allowFutureScope": "Always allow for this routine (shown scope only)",
+  "routines.allowOnce": "Only this once",
+  "routines.canDo.title": "What this routine can do",
+  "routines.canDo.empty":
+    "No operations have been remembered for this routine yet; new operations will ask for approval.",
+  "routines.canDo.revoke": "Revoke",
+  "routines.canDo.nonRememberableTitle": "Operations that can never be remembered",
+  "routines.canDo.nonRememberableNote":
+    "Privilege escalation (sudo), dangerous operations, strict sandbox violations, modifying Pi Bot's own data, secrets, or other Bots, unrestricted computer use, and confirmed sends or spending will always be blocked or ask separately.",
+  "routines.nonRememberable.privilege_escalation":
+    "Privilege escalation (such as sudo) can never be remembered.",
+  "routines.nonRememberable.danger": "Dangerous or high-risk operations can never be remembered.",
+  "routines.nonRememberable.strict_sandbox":
+    "Operations leaving the sandbox or blocked by strict sandbox rules can never be remembered.",
+  "routines.nonRememberable.unrestricted_computer":
+    "Unrestricted computer use or screenshot coordinate clicks cannot be remembered; only specific apps can be pre-authorized.",
+  "routines.nonRememberable.must_ask":
+    "This operation always requires your explicit confirmation and cannot be remembered.",
+  "routines.nonRememberable.workspace_unavailable":
+    "The working folder is unavailable or read-only, so this cannot be remembered.",
+  "routines.nonRememberable.isolation_unavailable":
+    "Command isolation is unavailable, so this command cannot be remembered.",
+  "routines.nonRememberable.policy_denied": "Current permission settings forbid this operation.",
+  "routines.nonRememberable.unsupported_scope":
+    "This operation has no narrowable scope and cannot be remembered.",
+  "routines.autoApprove.title": "Auto-approve",
+  "routines.autoApprove.enabled": "Auto-approve is enabled for this routine",
+  "routines.autoApprove.disabled": "Off (asks before new operations)",
+  "routines.autoApprove.confirmTitle": "Turn on Auto-approve for this routine?",
+  "routines.autoApprove.confirmScope":
+    "While enabled, routine operations inside the sandbox (files, commands, public websites, and ordinary connections) run without prompting. Turning this on/off and every auto-approved operation are written to the audit log.",
+  "routines.autoApprove.confirmHardLimits":
+    "Hard limits stay strictly enforced and still block or prompt:",
+  "routines.autoApprove.limit.privilege_escalation": "Privilege escalation (sudo / su / doas)",
+  "routines.autoApprove.limit.danger": "Dangerous commands and high-risk operations",
+  "routines.autoApprove.limit.pibot_self_data":
+    "Reading or modifying Pi Bot's own data, secrets, or other Bots",
+  "routines.autoApprove.limit.strict_sandbox":
+    "Leaving the sandbox or violating strict sandbox boundaries",
+  "routines.autoApprove.limit.unrestricted_computer":
+    "Computer use outside pre-authorized apps (other apps still prompt)",
+  "routines.autoApprove.limit.external_send_and_spend":
+    "Confirmed outbound sends, paid generation, and sensitive setting changes",
+  "routines.autoApprove.windowsWarning":
+    "Windows warning: Windows does not have command sandboxing. With Auto-approve enabled, ordinary commands in this routine run directly on this computer without prompting; dangerous commands, privilege escalation, writes outside the workspace, and Pi Bot data protections stay enforced.",
+  "routines.autoApprove.windowsAcknowledge":
+    "I understand Windows has no command sandboxing and still want to enable Auto-approve for this routine",
+  "routines.autoApprove.confirmButton": "Enable Auto-approve",
+  "routines.autoApprove.disableButton": "Turn off Auto-approve",
+  "routines.computerPreauth.title": "Per-app computer-use pre-authorization",
+  "routines.computerPreauth.note":
+    "Only the specific apps you select (for example, Calendar) are pre-authorized; other apps continue to prompt normally. The guard bar and emergency stop remain active, and every grant is logged and revocable per app.",
+  "routines.computerPreauth.allowApps": "Always allow these apps for this routine",
+  "routines.computerPreauth.noCoordinates":
+    "Screenshot coordinate clicks cannot be pre-authorized; only app-scoped UI tree actions are eligible.",
+  "routines.blockedSteps.title": "{count} step(s) skipped after unanswered approval",
+  "routines.blockedSteps.note":
+    "Remaining independent work continued; you can allow and rerun each blocked step individually.",
+  "routines.blockedSteps.rerun": "Allow and rerun this step",
+  "routines.blockedSteps.rerunAndRemember": "Always allow and rerun this step",
+  "routines.blockedSteps.rerunning": "Rerunning this step…",
+  "routines.blockedSteps.resolved": "Rerun completed",
+  "routines.firstRun.title": "First trial run finished",
+  "routines.firstRun.note":
+    "Promote all eligible operations used in this run into this routine's pre-authorizations in one step so scheduled runs won't ask again.",
+  "routines.firstRun.promoteAll": "Remember these operations",
+  "routines.firstRun.dismiss": "Not now",
+  "routines.firstRun.promoted": "Added {count} operation(s) to this routine's pre-authorizations.",
+  "routines.firstRun.filteredOut":
+    "{count} non-rememberable operation(s) were automatically excluded:",
   "routines.preauthGroup": "Routine preauthorizations",
   "routines.preauthGroupNote":
     "Apply only to this routine's automatic runs, never ordinary chat; current permissions and primary-folder boundaries still apply.",
