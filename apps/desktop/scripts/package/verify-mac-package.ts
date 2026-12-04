@@ -35,8 +35,11 @@ async function verifySignature(application: string, signal?: AbortSignal): Promi
     killSignal: "SIGKILL",
   });
   if (/^Signature=adhoc\r?$/m.test(stderr)) return "ad-hoc";
-  const authority = /^Authority=(Apple Development: .+|Pi Bot Dev)\r?$/m.exec(stderr)?.[1];
-  assert.ok(authority, "Expected ad-hoc, Apple Development or Pi Bot Dev signature");
+  const authority =
+    /^Authority=(Developer ID Application: .+|Apple Development: .+|Pi Bot Dev)\r?$/m.exec(
+      stderr,
+    )?.[1];
+  assert.ok(authority, "Expected ad-hoc, Developer ID, Apple Development or Pi Bot Dev signature");
   const { stdout: requirement } = await promisify(execFile)(
     "/usr/bin/codesign",
     ["-d", "-r-", application],
