@@ -10,6 +10,7 @@ import {
 } from "@pibot/protocol-base";
 import { type DraftPayload, type DraftsRepo, transaction } from "@pibot/storage";
 import { abortable } from "../../core/abort.ts";
+import { externalRequest } from "../../core/external-request.ts";
 import type { ToolRunContext } from "../../core/local-types.ts";
 import { runPermissions } from "../../core/run-permissions.ts";
 import type { LocalService } from "../../local-service.ts";
@@ -108,6 +109,11 @@ export async function resolveDraft(
     deps.cancel(view.approvalId);
     throw error;
   }
+  if (
+    externalRequest(deps.local, context) &&
+    (actor !== "user" || input.rememberTool || input.rememberTarget)
+  )
+    return fail("draftDenied", "external_request_owner_only");
   if (
     payload.capabilityId &&
     !capabilitySelectionMatches(context, payload.capabilityId, view.draft.connectorId)

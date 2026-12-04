@@ -25,6 +25,7 @@ import { ZodError } from "zod";
 import type { LocalService } from "../local-service.ts";
 import { abortable } from "./abort.ts";
 import { auditText, auditToolFields } from "./audit-fields.ts";
+import { externalRequest } from "./external-request.ts";
 import type { ToolRunContext } from "./local-types.ts";
 
 /**
@@ -33,6 +34,7 @@ import type { ToolRunContext } from "./local-types.ts";
  * Read at every decision, so turning it off returns to asking at the next one.
  */
 export function runYolo(local: LocalService, context: ToolRunContext): boolean {
+  if (externalRequest(local, context)) return false;
   if (context.executionTaskId) return local.taskAuthority.yolo(context);
   if (context.routineRunId || context.routineSource || !context.conversationId) return false;
   return new ConversationYoloRepo(local.deps.db).active(context.conversationId, context.groupId);

@@ -42,9 +42,8 @@ function paint(target: HTMLCanvasElement, source: HTMLCanvasElement, masks: read
   if (!context || target.width !== source.width || target.height !== source.height)
     throw new Error("Evidence canvas is unavailable");
   context.drawImage(source, 0, 0);
-  // The exported PNG has fully overwritten pixels and no original image or masks as attachments.
-  // Pixels of the exported image, not interface colour: the mask stays opaque black in either theme.
-  context.fillStyle = "#000";
+  // This private context retains its default opaque black fill. The mask stays opaque in either
+  // theme, and the copied pixels contain no original image or mask layers.
   for (const mask of masks) context.fillRect(mask.x, mask.y, mask.width, mask.height);
 }
 

@@ -1,5 +1,6 @@
 // Assembles the Simplified Chinese strings for the shared interface.
 import { botBrowserZh, browserDebugZh } from "@pibot/browser-contract/i18n";
+import { channelsZh } from "@pibot/channels-contract/i18n";
 import {
   computerGuardZh,
   computerHandoffZh,
@@ -404,6 +405,7 @@ export const zhSections = {
   mediaZh,
   videoZh,
   externalAgentsZh,
+  channelsZh,
   routineProposalsZh,
   routinesZh,
   runtimeZh,

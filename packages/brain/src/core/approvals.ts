@@ -35,6 +35,7 @@ import {
   GrantsRepo,
   MessagesRepo,
   PermissionsRepo,
+  RunsRepo,
   SettingsRepo,
   SidebarRepo,
   ToolCallsRepo,
@@ -105,6 +106,9 @@ export type ResolvedBy = "user" | "yolo" | "task" | "acp";
 export const RUN_ALLOWABLE = "run_allowable";
 
 export class ApprovalService {
+  private isExternalRequest(context: ToolRunContext): boolean {
+    return context.externalRequest ?? new RunsRepo(this.deps.db).externalRequest(context.runId);
+  }
   /** Tells clients a Bot's permission levels changed (set by the kernel after startup). */
   levelChanged?: (botId: string) => void;
   parkedResolve?: (
@@ -175,7 +179,11 @@ export class ApprovalService {
   /** Dispatch cards the person allowed with "auto-approve this task"; taken once by the dispatch. */
   private readonly taskAutoApproved = new Set<string>();
   runAllows(context: ToolRunContext, category: string | undefined): boolean {
-    return !!category && !!this.runCategories.get(context.runId)?.has(category);
+    return (
+      !!category &&
+      !this.isExternalRequest(context) &&
+      !!this.runCategories.get(context.runId)?.has(category)
+    );
   }
   /**
    * The category a card shows and "allow this round" records. Most policy results (commands
@@ -198,6 +206,7 @@ export class ApprovalService {
   ): boolean {
     return (
       plain &&
+      !this.isExternalRequest(context) &&
       !context.routineRunId &&
       !context.routineSource &&
       !context.executionTaskId &&
@@ -367,6 +376,7 @@ export class ApprovalService {
   ): Promise<ApprovalFinalStatus> {
     context.signal.throwIfAborted();
     const { deps } = this;
+    const guest = this.isExternalRequest(context);
     const fileRead =
       result.reason === WINDOWS_FILE_READ_CONFIRMATION &&
       (result.category === "list_dir" || result.category === "read_file")
@@ -388,11 +398,11 @@ export class ApprovalService {
       });
     if (resumed) return Promise.resolve(resumed);
     const taskWebScope =
-      call.tool === "web_fetch" && result.taskWebReadAvailable
+      !guest && call.tool === "web_fetch" && result.taskWebReadAvailable
         ? this.taskScope(context)
         : undefined;
     const editorSessionShape =
-      call.tool === "run_command" && result.risk === "normal" && this.webScope(context)
+      !guest && call.tool === "run_command" && result.risk === "normal" && this.webScope(context)
         ? result.editorSessionShape
         : undefined;
     const botName = auditText(this.bots.get(context.botId)?.name ?? "Bot", deps.redactor);
@@ -606,7 +616,8 @@ export class ApprovalService {
         },
       },
       ...(searchDisclosure ? { searchDisclosure } : {}),
-      ...(call.tool === "web_fetch" &&
+      ...(!guest &&
+      call.tool === "web_fetch" &&
       result.risk === "normal" &&
       result.conversationWebDomain &&
       this.webScope(context)
@@ -616,7 +627,7 @@ export class ApprovalService {
       ...(editorSessionShape ? { editorSession: true as const } : {}),
       ...(result.reason === ACP_CREATE_CONFIRM ? { pibotConfirmation: true as const } : {}),
       // Routines run unattended in their own topic, which never takes YOLO.
-      ...(card?.text?.("en").taskAutoApprove && !context.routineRunId
+      ...(!guest && card?.text?.("en").taskAutoApprove && !context.routineRunId
         ? { taskAutoApprove: true as const }
         : {}),
       ...(card?.computer ? { computer: card.computer } : {}),
@@ -647,8 +658,11 @@ export class ApprovalService {
       )
         ? [...(result.explanation ?? []), { axis: "grant", code: RUN_ALLOWABLE, effect: "info" }]
         : result.explanation,
-      ...(result.canRemember && result.grantScope ? { grantScope: result.grantScope } : {}),
-      ...(result.canRemember &&
+      ...(!guest && result.canRemember && result.grantScope
+        ? { grantScope: result.grantScope }
+        : {}),
+      ...(!guest &&
+      result.canRemember &&
       result.grantScope?.kind === "paid_image" &&
       providerLabel(result.grantScope.provider) !== result.grantScope.provider
         ? { grantScopeProviderName: providerLabel(result.grantScope.provider) }
@@ -657,11 +671,11 @@ export class ApprovalService {
         ? {
             secretUses: result.secretUses,
             rememberOnly: "secrets" as const,
-            canRememberSecrets: result.canRememberSecrets === true,
+            canRememberSecrets: !guest && result.canRememberSecrets === true,
           }
         : {}),
-      canRemember: context.routineRunId ? false : result.canRemember,
-      ...(card?.directRunRemember !== undefined
+      canRemember: !guest && !context.routineRunId && result.canRemember,
+      ...(!guest && card?.directRunRemember !== undefined
         ? {
             directRunRemember: card.directRunRemember && {
               program: card.directRunRemember.program,
@@ -1176,6 +1190,29 @@ export class ApprovalService {
     autoApproveTask = false,
   ): Promise<{ ok: true; superseded?: true }> {
     const waiter = this.waiting.get(id);
+    const request = waiter?.approval ?? this.repo.get(id);
+    if (
+      request &&
+      (waiter
+        ? this.isExternalRequest(waiter.context)
+        : new RunsRepo(this.deps.db).externalRequest(request.runId))
+    ) {
+      if (by === "yolo" || by === "task") return { ok: true };
+      if (
+        by !== "user" ||
+        remember ||
+        preauthorize ||
+        rememberSecrets.length ||
+        (connectorConsent && connectorConsent !== "once") ||
+        allowConversation ||
+        allowTaskWeb ||
+        allowSession ||
+        rememberDirectRun ||
+        allowRun ||
+        autoApproveTask
+      )
+        throw new RpcError(-32602, "external_request_owner_only");
+    }
     if (autoApproveTask) {
       if (
         !(waiter?.approval ?? this.repo.get(id))?.taskAutoApprove ||

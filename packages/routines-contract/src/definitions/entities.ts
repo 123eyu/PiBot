@@ -104,6 +104,13 @@ export const RoutineOutputSchema = z.strictObject({
   period: z.enum(["auto", "day", "week", "month"]).default("auto"),
 });
 export const RoutineOutputDefaults = Object.freeze(RoutineOutputSchema.parse({}));
+/** Optional IM conversation where a completed routine posts its result under the Bot's name. */
+export const RoutineImDeliverySchema = z.strictObject({
+  accountId: IdSchema,
+  chatId: z.string().trim().min(1).max(200),
+  topic: z.string().trim().max(200).optional(),
+});
+export type RoutineImDelivery = z.infer<typeof RoutineImDeliverySchema>;
 export const RoutineSettingsSchema = z.strictObject({
   missedPolicy: z.enum(["catchup", "skip", "ask"]).default("catchup"),
   keepAwake: z.enum(["on_ac", "always", "never"]).default("on_ac"),
@@ -135,6 +142,8 @@ const RoutineDraftObjectSchema = z.strictObject({
    */
   workflow: WorkflowBindingSchema.nullable().default(null),
   missedPolicy: z.enum(["catchup", "skip", "ask"]).nullable().default(null),
+  /** Optional messaging-app destination for delivering routine completion results. */
+  imDelivery: RoutineImDeliverySchema.nullable().optional(),
   enabled: z.boolean().default(true),
 });
 export const RoutineDraftSchema = RoutineDraftObjectSchema.refine(
@@ -160,6 +169,7 @@ export const RoutinePartialDraftSchema = z
     output: RoutineOutputSchema,
     workflow: WorkflowBindingSchema.nullable(),
     missedPolicy: z.enum(["catchup", "skip", "ask"]).nullable(),
+    imDelivery: RoutineImDeliverySchema.nullable(),
     enabled: z.boolean(),
   })
   .partial();

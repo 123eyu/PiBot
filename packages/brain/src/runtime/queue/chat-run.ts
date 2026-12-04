@@ -42,6 +42,7 @@ import {
 import { ChatReplies } from "../../conversations/chat/chat-replies.ts";
 import { initialImportedHistory } from "../../conversations/chat/imported-history.ts";
 import { abortable } from "../../core/abort.ts";
+import { channelUntrustedContext } from "../../core/external-request.ts";
 import type { ToolRunContext } from "../../core/local-types.ts";
 import { botSystemPrompt } from "../../core/personas/bot.ts";
 import { workplacePrompt } from "../../core/personas/workplace.ts";
@@ -106,6 +107,7 @@ import { runStateFacts } from "./run-state-facts.ts";
 import { recordSessionTail } from "./session-tail.ts";
 
 export interface ChatRun {
+  externalRequest?: boolean;
   projectBackground?: boolean;
   backgroundResults?: string;
   worktreeReview?: import("../workspaces/types.ts").WorktreeReceipt;
@@ -260,6 +262,7 @@ export async function generateRun(
   // An external agent thinks with its own account and model; the capability runs the turn.
   // A review of its code by another Bot is that Bot's thinking in Pi Bot's own runtime.
   if (storedBot.kind === "agent" && !reviewer) {
+    if (run.externalRequest) return failAgentRun(deps, run, "agent_external_request");
     if (deps.local?.externalAgentProvider)
       return deps.local.externalAgentProvider.run(deps, run, text, storedBot, images);
     return failAgentRun(deps, run, "agent_unavailable");
@@ -381,10 +384,13 @@ export async function generateRun(
   let delivery: DeliveryRun | undefined;
   let resourceGroupId: string | undefined;
   const toolContext: ToolRunContext = {
+    externalRequest: run.externalRequest,
     currentReplyText: () => replies.runContent,
     memoryQuery,
     untrustedContent: {
       seen:
+        !!run.externalRequest ||
+        channelUntrustedContext(deps.db, run.runId) ||
         !!run.backgroundResults ||
         images.length > 0 ||
         (!!run.workflow &&
@@ -445,7 +451,7 @@ export async function generateRun(
   const usedMemoryIds = new Set<string>();
   let runSucceeded = false;
   const recall = chatMemoryRecall(
-    deps.local?.memory,
+    run.externalRequest ? undefined : deps.local?.memory,
     run.runId,
     run.signal,
     () =>
@@ -572,7 +578,7 @@ export async function generateRun(
           run.signal,
         );
     }
-    deps.local?.memory.active(bot.id);
+    if (!run.externalRequest) deps.local?.memory.active(bot.id);
     if (deps.local) {
       runPermissions(deps.local, toolContext);
       resourceGroupId = runPermissionScope(deps.local, toolContext);
@@ -608,6 +614,7 @@ export async function generateRun(
         throw new RpcError(-32601, "runner_workflow_unsupported");
       local.setRunWorkplace(toolContext, place);
       if (
+        !run.externalRequest &&
         !run.routine &&
         !run.executionTaskId &&
         (!place.boundary.location || place.boundary.location.target === "local") &&
@@ -1012,9 +1019,10 @@ export async function generateRun(
                 signal.throwIfAborted();
                 await local.userSecrets.ready(signal);
                 runPermissions(local, toolContext);
-                projectNotes = tools
-                  ? await runProjectNotes(local, tools, toolContext, signal)
-                  : undefined;
+                projectNotes =
+                  tools && !run.externalRequest
+                    ? await runProjectNotes(local, tools, toolContext, signal)
+                    : undefined;
                 signal.throwIfAborted();
                 const actual = conversations.get(conversationId);
                 if (run.groupId) {
@@ -1036,7 +1044,9 @@ export async function generateRun(
                     ...(run.backgroundResults ? { backgroundResults: run.backgroundResults } : {}),
                     execution: executionPrompt(),
                     connectionStatus: connectionStatus(),
-                    availableSecrets: local.userSecrets.prompt(bot.id),
+                    availableSecrets: run.externalRequest
+                      ? undefined
+                      : local.userSecrets.prompt(bot.id),
                     ...(workplace ? { workplace } : {}),
                     ...(projectNotes ? { projectNotes } : {}),
                     ...(run.resume ? { runResume: run.resume.note } : {}),
@@ -1060,6 +1070,7 @@ export async function generateRun(
                   : undefined;
                 if (routineReference) noteUntrustedContent(toolContext);
                 const memoryReq = {
+                  groupOnly: run.externalRequest,
                   query: memoryQuery,
                   runId: run.runId,
                   runSignal: run.signal,
@@ -1072,10 +1083,12 @@ export async function generateRun(
                       base: local.groupMemory.prompt(resourceGroupId, bot.id, memoryReq),
                       recalled: "",
                     })
-                  : (local.memory.promptParts?.(bot.id, memoryReq) ?? {
-                      base: local.memory.prompt(bot.id, memoryReq),
-                      recalled: "",
-                    });
+                  : run.externalRequest
+                    ? { base: "", recalled: "" }
+                    : (local.memory.promptParts?.(bot.id, memoryReq) ?? {
+                        base: local.memory.prompt(bot.id, memoryReq),
+                        recalled: "",
+                      });
                 return {
                   ...(routineReference ? { routineTopicReference: routineReference } : {}),
                   ...(run.backgroundResults ? { backgroundResults: run.backgroundResults } : {}),
@@ -1083,7 +1096,9 @@ export async function generateRun(
                   ...(memoryParts.recalled ? { memoryRecall: memoryParts.recalled } : {}),
                   execution: executionPrompt(),
                   connectionStatus: connectionStatus(),
-                  availableSecrets: local.userSecrets.prompt(bot.id),
+                  availableSecrets: run.externalRequest
+                    ? undefined
+                    : local.userSecrets.prompt(bot.id),
                   ...(workplace ? { workplace } : {}),
                   ...(projectNotes ? { projectNotes } : {}),
                   ...(run.routine?.resumeFacts ? { routineResume: run.routine.resumeFacts } : {}),
@@ -1138,6 +1153,7 @@ export async function generateRun(
                           throw new RpcError(-32602, "Conversation identity changed");
                       }
                       const memoryReq = {
+                        groupOnly: run.externalRequest,
                         query: memoryQuery,
                         runId: run.runId,
                         runSignal: run.signal,
@@ -1150,17 +1166,21 @@ export async function generateRun(
                             base: local.groupMemory.prompt(resourceGroupId, bot.id, memoryReq),
                             recalled: "",
                           })
-                        : (local.memory.promptParts?.(bot.id, memoryReq) ?? {
-                            base: local.memory.prompt(bot.id, memoryReq),
-                            recalled: "",
-                          });
+                        : run.externalRequest
+                          ? { base: "", recalled: "" }
+                          : (local.memory.promptParts?.(bot.id, memoryReq) ?? {
+                              base: local.memory.prompt(bot.id, memoryReq),
+                              recalled: "",
+                            });
                       return {
                         ...(routineReference ? { routineTopicReference: routineReference } : {}),
                         memory: memoryParts.base,
                         ...(memoryParts.recalled ? { memoryRecall: memoryParts.recalled } : {}),
                         execution: executionPrompt(),
                         connectionStatus: connectionStatus(),
-                        availableSecrets: local.userSecrets.prompt(bot.id),
+                        availableSecrets: run.externalRequest
+                          ? undefined
+                          : local.userSecrets.prompt(bot.id),
                         ...(workplace ? { workplace } : {}),
                         ...(projectNotes &&
                         runPermissions(local, toolContext).levels.read_file !== "never"
@@ -1643,7 +1663,7 @@ export async function generateRun(
     // The original schema has no stop_reason column; preserve it with the usage JSON.
     const truncated = result.stopReason === "length";
     const memory =
-      !truncated && !run.executionTaskId && !run.routine && !run.threadId
+      !truncated && !run.externalRequest && !run.executionTaskId && !run.routine && !run.threadId
         ? deps.local?.memoryExtraction
         : undefined;
     let updates: Message[] = [];

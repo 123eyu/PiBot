@@ -40,6 +40,7 @@ import {
   browserViewHostCases,
 } from "./fixtures/browser.ts";
 import { builtinMethodCases, roleCatalogMethodCases } from "./fixtures/builtin.ts";
+import { channelEventCases, channelMethodCases } from "./fixtures/channels.ts";
 import {
   computerEventCases,
   computerHostGuardCases,
@@ -772,6 +773,7 @@ const methodCases = {
   ...connectorMethodCases,
   ...connectorAppMethodCases,
   ...knowledgeMethodCases,
+  ...channelMethodCases,
   "execution.budget.get": {
     params: { botId: id, conversationId: id },
     result: executionBudget,
@@ -4326,6 +4328,7 @@ const eventCases = {
   ...executionEventCases,
   ...connectorEventCases,
   ...knowledgeEventCases,
+  ...channelEventCases,
   ...computerEventCases,
   ...browserEventCases,
   ...browserExtensionEventCases,

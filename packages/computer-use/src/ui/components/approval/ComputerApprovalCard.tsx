@@ -101,6 +101,7 @@ export function ComputerApprovalCard({
   const apps = request.apps.filter((app) => isDesktopApp(app.id));
   const acceptsImages = request.modelAcceptsImages === true;
   const isRoutineCard = approval.source === "routine" || approval.source === "trial";
+  const external = approval.explanation?.some((step) => step.code === "external_request_approval");
   const canPreauthorize =
     approval.source === "routine" &&
     !!approval.canPreauthorize &&
@@ -285,7 +286,9 @@ export function ComputerApprovalCard({
             {t(error)}
           </p>
         )}
-        {!paused && !isRoutineCard && <small>{t("computerUse.card.alwaysNote")}</small>}
+        {!paused && !external && !isRoutineCard && (
+          <small>{t("computerUse.card.alwaysNote")}</small>
+        )}
         {!paused && canPreauthorize && <small>{t("routines.computerPreauth.allowApps")}</small>}
         {nonPreauthReason && <small>{t(`routines.nonRememberable.${nonPreauthReason}`)}</small>}
         <div className={approvalStyles.actions}>
@@ -300,7 +303,7 @@ export function ComputerApprovalCard({
           >
             {t(isRoutineCard ? "routines.allowOnce" : "approval.allowOnce")}
           </Button>
-          {!paused && (!isRoutineCard || canPreauthorize) && (
+          {!paused && !external && (!isRoutineCard || canPreauthorize) && (
             <Button
               variant={isRoutineCard && !preauthorizePrimary ? "secondary" : undefined}
               className={

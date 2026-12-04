@@ -1,6 +1,7 @@
 import { matchesRoutineComputerApps } from "@pibot/policy";
 import { HostComputerMethods, type HostComputerResults, RpcError } from "@pibot/protocol-base";
 import { AppBlocklistRepo, BotsRepo, SettingsRepo } from "@pibot/storage";
+import { externalRequest } from "../../core/external-request.ts";
 import type { HostCall } from "../../core/host-call.ts";
 import {
   explainRunScope,
@@ -127,6 +128,7 @@ export function computerRuntime(
         current,
         await policy.evaluate({
           botId: current.botId,
+          externalRequest: externalRequest(local, current),
           request: {
             category: "computer",
             tool: call.tool,

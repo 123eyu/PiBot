@@ -22,8 +22,17 @@ export type RoutineNotice = {
  * Never accepted from an RPC: the renderer cannot choose what its own bubble hides.
  */
 export interface UserMessageDisplay {
-  inputOrigin?: "user" | "acp" | "phone";
+  /** "channel": typed in a messaging app; never treated as someone at this computer. */
+  inputOrigin?: "user" | "acp" | "phone" | "channel";
   phoneDeviceId?: string;
+  /** Which messaging app, and whether the owner or an authorized person sent it (source badge). */
+  channel?: {
+    platform: string;
+    role: "owner" | "authorized";
+    senderName?: string;
+    /** Unaddressed IM group chatter was prepended: the run starts having seen untrusted content. */
+    untrustedContext?: true;
+  };
   forward?: MessageForward;
   /** The default Pi sent this message on the person's request (display label only). */
   dispatch?: MessageDispatch;
@@ -44,6 +53,7 @@ export function userMessageUsage(quote: MessageQuote | undefined, display?: User
   const usage = {
     ...(display?.phoneDeviceId ? { phoneDeviceId: display.phoneDeviceId } : {}),
     ...(display?.inputOrigin ? { inputOrigin: display.inputOrigin } : {}),
+    ...(display?.channel ? { channel: display.channel } : {}),
     ...(quote ? { messageQuote: quote } : {}),
     ...(display?.forward ? { forward: display.forward } : {}),
     ...(display?.dispatch ? { dispatch: display.dispatch } : {}),

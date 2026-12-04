@@ -6,6 +6,7 @@ import {
   BrowserExtensionMethods,
   BrowserMethods,
 } from "@pibot/browser-contract";
+import { ChannelEvents, ChannelMethods } from "@pibot/channels-contract";
 import { ComputerEvents, ComputerMethods } from "@pibot/computer-use-contract";
 import {
   CredentialEvents,
@@ -194,6 +195,7 @@ export const Events = {
   ...VideoEvents,
   ...ImportEvents,
   ...ExternalAgentEvents,
+  ...ChannelEvents,
   ...CapabilityEvents,
   ...RemoteEvents,
   ...EndpointEvents,
@@ -280,6 +282,7 @@ export const EventEnvelopeSchema = z.discriminatedUnion("method", [
   eventSchema("teams.dispatch.changed"),
   eventSchema("teams.health.changed"),
   eventSchema("devices.changed"),
+  eventSchema("channels.changed"),
   eventSchema("endpoints.changed"),
   eventSchema("remote.state"),
   eventSchema("remote.latency"),
@@ -489,6 +492,7 @@ Omit<typeof KernelMethods, keyof typeof InboxMethods | keyof typeof AppMethods> 
   typeof ImageArtifactMethods &
   typeof VideoMethods &
   typeof ExternalAgentMethods &
+  typeof ChannelMethods &
   typeof RoutineMethods &
   typeof ModelProviderMethods &
   typeof TeamMethods &
@@ -539,6 +543,7 @@ Omit<typeof KernelMethods, keyof typeof InboxMethods | keyof typeof AppMethods> 
   ...ImageArtifactMethods,
   ...VideoMethods,
   ...ExternalAgentMethods,
+  ...ChannelMethods,
   ...ChatAdditionMethods,
   ...WorkplaceMethods,
   ...ApprovalMethods,

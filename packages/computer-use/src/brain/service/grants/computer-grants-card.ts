@@ -90,6 +90,8 @@ export function chooseOnCard(
   params: Extract<ComputerGrantResolve, { decision: "allow" }>,
   names: (id: string) => string,
 ): GrantOptions & { always: boolean; preauthorize: boolean } {
+  if (card.context.externalRequest && (params.always || params.preauthorize))
+    throw new RpcError(-32602, "external_request_owner_only");
   if (new AppBlocklistRepo(local.deps.db).blockedAmong(params.apps).size)
     throw new RpcError(-32602, "computer_app_blocked");
   if (params.preauthorize === true) {

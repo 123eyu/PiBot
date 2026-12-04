@@ -798,7 +798,8 @@ export class ChatService {
         return [conversation, user, record] as const;
       });
       accepted = true;
-      this.openConversation(conversation.id, previousTopic);
+      if (display?.inputOrigin !== "channel" || display.channel?.role !== "authorized")
+        this.openConversation(conversation.id, previousTopic);
       this.queue.publish(record, {
         userInitiated: true,
         bot,
@@ -892,6 +893,10 @@ export class ChatService {
     this.retired.delete(botId);
     this.queue.retired.delete(botId);
     this.local?.background.foreground.restore(botId);
+  }
+  /** The conversation the desktop shows; messaging-app notices skip what the person is reading. */
+  openedConversationId(): string | undefined {
+    return this.openedConversation;
   }
   openConversation(conversationId: string, previousTopic = this.openedConversation) {
     if (this.local?.tasks.tasks.isInternalConversation(conversationId))

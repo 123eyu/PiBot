@@ -117,7 +117,8 @@ function ComputerControls({
   const [coordinates, setCoordinates] = useState(false);
   const [remember, setRemember] = useState(false);
   const canPreauthorize = approval.canPreauthorize === true && !coordinates && !paused;
-  const canAlways = !approval.routineRunId && !paused;
+  const external = approval.explanation?.some((step) => step.code === "external_request_approval");
+  const canAlways = !external && !approval.routineRunId && !paused;
   const decide = async (allow: boolean) => {
     const response = await approvals.resolveSpecial(
       approval,

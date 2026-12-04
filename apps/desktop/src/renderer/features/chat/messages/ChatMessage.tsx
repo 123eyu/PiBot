@@ -1,3 +1,4 @@
+import { messageChannelSource } from "@pibot/channels-contract";
 import {
   chatPermissionFailureText,
   interruptedMessage,
@@ -233,12 +234,27 @@ export const ChatMessage = memo(function ChatMessage({
     // FORWARD-DISPLAY: a forward shows the user's note; its material lives in the card below.
     const text = messageBubbleText(message, t);
     const dispatch = messageDispatch(message);
+    const channelSource = messageChannelSource(message.usage);
+    const channelPlatformName = channelSource
+      ? t(`channels.platform.${channelSource.platform}`)
+      : undefined;
     return (
       <>
         {dispatch && (
           <div className={styles.fromPi}>
             <Icon name="arrow" size={12} />
             {t("chat.fromPi", { name: dispatch.from })}
+          </div>
+        )}
+        {!dispatch && channelSource && channelPlatformName && (
+          <div className={styles.fromPi}>
+            <Icon name="message" size={12} />
+            {channelSource.role === "authorized" && channelSource.senderName
+              ? t("channels.sourceNamed", {
+                  platform: channelPlatformName,
+                  name: channelSource.senderName,
+                })
+              : t("channels.source", { platform: channelPlatformName })}
           </div>
         )}
         <article
