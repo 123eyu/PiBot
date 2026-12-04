@@ -74,6 +74,11 @@ export class VectorStore {
       }
       const current = this.read();
       if ((key && current.key !== key) || (source && current.source !== source)) this.reset();
+      if (enabled !== current.enabled)
+        this.db.exec(`INSERT INTO memory_graph_dirty(scope,owner_id)
+          SELECT m.scope,m.owner_id FROM scoped_memories m JOIN memory_embeddings v ON v.memory_id=m.id
+          GROUP BY m.scope,m.owner_id
+          ON CONFLICT(scope,owner_id) DO UPDATE SET version=version+1`);
       this.db
         .prepare(`UPDATE memory_semantic_settings SET enabled=?,prompt_state='resolved',
         source=?, model=?, model_key=? WHERE id=1`)

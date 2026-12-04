@@ -73,6 +73,16 @@ export class SemanticMemory {
     if (origin !== "desktop") throw new RpcError(-32602, "memory_unavailable");
   }
 
+  canIndex() {
+    const preferences = this.vectors.read();
+    return (
+      !this.problem &&
+      preferences.enabled &&
+      !!preferences.key &&
+      (preferences.source === "ollama" || this.loaded)
+    );
+  }
+
   offerAfterMiss() {
     try {
       this.vectors.offer(true);

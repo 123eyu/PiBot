@@ -38,10 +38,13 @@ export class GraphStore {
     private readonly redact: (text: string) => string,
   ) {}
 
-  next(): DirtyScope | undefined {
+  next(waitForVectors: boolean): DirtyScope | undefined {
     const row = this.db
-      .prepare("SELECT * FROM memory_graph_dirty ORDER BY scope,owner_id LIMIT 1")
-      .get();
+      .prepare(`SELECT d.* FROM memory_graph_dirty d WHERE (?=0 OR NOT EXISTS (
+      SELECT 1 FROM scoped_memories m JOIN memory_embedding_pending p ON p.memory_id=m.id
+      WHERE m.scope=d.scope AND m.owner_id=d.owner_id
+    )) ORDER BY d.scope,d.owner_id LIMIT 1`)
+      .get(Number(waitForVectors));
     return (
       row && {
         scope: row.scope as MemoryScope,
@@ -114,16 +117,26 @@ export class GraphStore {
         .prepare("SELECT version FROM memory_graph_dirty WHERE scope=? AND owner_id=?")
         .get(scope, ownerId);
       if (current?.version !== version) return;
-      this.db
-        .prepare("DELETE FROM memory_graph_edges WHERE scope=? AND owner_id=?")
-        .run(scope, ownerId);
-      const insert =
+      const old = new Map(
+        this.db
+          .prepare(`SELECT id,weight FROM memory_graph_edges
+        WHERE scope=? AND owner_id=?`)
+          .all(scope, ownerId)
+          .map((row) => [String(row.id), Number(row.weight)]),
+      );
+      const write =
         this.db.prepare(`INSERT INTO memory_graph_edges(id,scope,owner_id,source_id,target_id,kind,weight)
-        VALUES (?,?,?,?,?,?,?)`);
+        VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET weight=excluded.weight`);
       for (const edge of computed.edges) {
         const id = `${edge.sourceId}/${edge.targetId}/${edge.kind}`;
-        insert.run(id, scope, ownerId, edge.sourceId, edge.targetId, edge.kind, edge.weight);
+        if (old.get(id) !== edge.weight)
+          write.run(id, scope, ownerId, edge.sourceId, edge.targetId, edge.kind, edge.weight);
+        old.delete(id);
       }
+      const drop = this.db.prepare(
+        "DELETE FROM memory_graph_edges WHERE id=? AND scope=? AND owner_id=?",
+      );
+      for (const id of old.keys()) drop.run(id, scope, ownerId);
       this.communities({ scope, ownerId }, computed.communities);
       this.db
         .prepare("DELETE FROM memory_graph_dirty WHERE scope=? AND owner_id=?")
@@ -140,13 +153,10 @@ export class GraphStore {
         .all(scope, ownerId)
         .map((row) => [String(row.memory_id), String(row.id)]),
     );
-    this.db
-      .prepare(`DELETE FROM memory_graph_members WHERE community_id IN
-      (SELECT id FROM memory_graph_communities WHERE scope=? AND owner_id=?)`)
-      .run(scope, ownerId);
     const add =
       this.db.prepare(`INSERT INTO memory_graph_communities(id,scope,owner_id,generated_name)
-      VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET generated_name=excluded.generated_name`);
+      VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET generated_name=excluded.generated_name
+      WHERE generated_name<>excluded.generated_name`);
     const member = this.db.prepare(`INSERT INTO memory_graph_members VALUES (?,?)
       ON CONFLICT(memory_id) DO UPDATE SET community_id=excluded.community_id`);
     const assigned = new Set<string>();
@@ -164,8 +174,15 @@ export class GraphStore {
           .digest("hex");
       assigned.add(id);
       add.run(id, scope, ownerId, this.redact(group.name).trim().slice(0, 160) || "…");
-      for (const memoryId of group.members) member.run(memoryId, id);
+      for (const memoryId of group.members) {
+        if (old.get(memoryId) !== id) member.run(memoryId, id);
+        old.delete(memoryId);
+      }
     }
+    const removeMember = this.db.prepare(
+      `DELETE FROM memory_graph_members WHERE memory_id=? AND community_id=?`,
+    );
+    for (const [memoryId, communityId] of old) removeMember.run(memoryId, communityId);
     // Retain a user-chosen name even if the grouping briefly disappears during a rebuild.
     this.db
       .prepare(`DELETE FROM memory_graph_communities WHERE scope=? AND owner_id=?

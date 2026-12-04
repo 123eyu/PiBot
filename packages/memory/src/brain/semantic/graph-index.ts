@@ -36,7 +36,7 @@ export class MemoryGraphIndex {
   private async refresh() {
     let more = false;
     try {
-      const dirty = this.store.next();
+      const dirty = this.store.next(this.semantic.canIndex());
       if (!dirty) return;
       const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(10_000)]);
       const semantic = this.semantic.vectors.read();
