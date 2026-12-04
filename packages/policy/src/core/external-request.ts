@@ -3,8 +3,11 @@ import type { PolicyRequest, PolicyResult } from "./types.ts";
 
 const ownerOnly = new Set<PolicyRequest["category"]>(["agent_delegation", "memory"]);
 
+// Owner-facing proposals and coordination stay as cards for the owner; everything that reads the
+// owner's data or acts on the computer or outward needs a fresh owner answer.
 const sensitive = new Set<PolicyRequest["category"]>([
   "background",
+  "browser_tabs",
   "computer",
   "image_generation",
   "list_dir",
@@ -13,6 +16,7 @@ const sensitive = new Set<PolicyRequest["category"]>([
   "plugin_install",
   "read_ai_config",
   "read_file",
+  "read_messages",
   "review",
   "run_command",
   "send_out",
