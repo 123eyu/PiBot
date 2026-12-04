@@ -99,6 +99,7 @@ export {
   withModelOverride,
 } from "./runtime/models/run-model.ts";
 export { canAskUser } from "./runtime/questions/user-question-tools.ts";
+export { groupApprovalResume } from "./runtime/queue/approval-resume.ts";
 export { BudgetExceededError, BudgetService } from "./runtime/queue/budget-service.ts";
 export { resumeRun } from "./runtime/queue/resume-service.ts";
 export { retryRun } from "./runtime/queue/retry-service.ts";

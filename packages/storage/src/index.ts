@@ -54,6 +54,7 @@ export * from "./execution/task-execution.ts";
 export * from "./groups/group-acceptance-evidence.ts";
 export * from "./groups/group-computer-always.ts";
 export * from "./groups/group-cycles.ts";
+export * from "./groups/group-events.ts";
 export * from "./groups/group-execution-limits.ts";
 export * from "./groups/group-folders.ts";
 export * from "./groups/group-handoffs.ts";

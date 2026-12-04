@@ -1,16 +1,21 @@
 import type { QueueInput } from "@pibot/brain/orchestration-kit";
 import { continuationKey } from "@pibot/brain/orchestration-kit";
-import type { Run } from "@pibot/protocol-base";
-import { BotsRepo, MessagesRepo } from "@pibot/storage";
+import { RpcError, type Run } from "@pibot/protocol-base";
+import { BotsRepo, MessagesRepo, transaction } from "@pibot/storage";
 import type { GroupService } from "./group-service.ts";
 
-export async function continueGroup(service: GroupService, record: Run, input: QueueInput) {
-  if (!service.interactive) return;
-  if (record.status !== "done" || !input.replyToRunId || !record.groupId || !record.cycleId) return;
-  const source = service.runs.get(input.replyToRunId);
-  if (source?.status !== "done") return;
+export function continueGroup(service: GroupService, record: Run, seq: number) {
+  if (record.status !== "done" || !record.parentRunId || !record.groupId || !record.cycleId)
+    return { reason: "not_completed" };
+  const source = service.runs.get(record.parentRunId);
+  if (source?.status === "queued" || source?.status === "running" || source?.status === "waiting")
+    return { reason: "source_pending" };
+  if (source?.status !== "done") return { reason: "source_stopped" };
   const group = service.active(record.groupId);
-  if (service.cycles.get(group.id).cycleId !== record.cycleId || group.paused) return;
+  const cycle = service.cycles.get(group.id);
+  if (cycle.cycleId !== record.cycleId) return { reason: "stale" };
+  if (cycle.limited) return { reason: "limit" };
+  if (group.paused) return { reason: "paused" };
   const messages = new MessagesRepo(service.deps.db);
   const request = source.userMessageId ? messages.get(source.userMessageId) : undefined;
   if (
@@ -29,15 +34,15 @@ export async function continueGroup(service: GroupService, record: Run, input: Q
       Array.isArray(pause) ||
       pause.reason !== "waiting_tasks"
     )
-      return;
+      return { reason: "already_answering" };
   }
   const task = source.taskId ? service.tasks.get(source.taskId) : undefined;
-  if (task && task.status !== "open") return;
+  if (task && task.status !== "open") return { reason: "source_stopped" };
   const bot = new BotsRepo(service.deps.db).get(source.botId);
-  if (!bot || bot.archivedAt) return;
+  if (!bot || bot.archivedAt) return { reason: "coordinator_unavailable" };
   const key = continuationKey("reply", source.id, record.id);
-  if (service.runs.trigger(key)) return;
-  const answer = messages.get(record.messageId);
+  const existing = service.runs.trigger(key);
+  if (existing) return { runId: existing.id };
   const memberName = new BotsRepo(service.deps.db).get(record.botId)?.name;
   const queueInput: QueueInput = {
     bot,
@@ -57,13 +62,27 @@ export async function continueGroup(service: GroupService, record: Run, input: Q
     parentRunId: record.id,
     triggerKey: key,
     ancestry: source.ancestry,
-    text: service.deps.redactor.redact(
-      `Continue the original authorized request using this member's reply as reference. / 参考成员的回复，接着处理用户原先授权的请求。\n\nMember answer / 成员回答 (${record.botId}):\n${answer?.content ?? ""}`,
-    ),
+    text: replyText(service, record),
   };
-  const result = service.auto(group.id, record.cycleId, () => {
+  try {
     service.deps.chat.queue.capacity([bot.id]);
-    return service.deps.chat.queue.insert(queueInput);
-  });
-  if (result.value) service.deps.chat.queue.publish(result.value, queueInput);
+  } catch (error) {
+    if (error instanceof RpcError && error.code === -32011) return { reason: "queue_full" };
+    throw error;
+  }
+  const result = transaction(service.deps.db, () =>
+    service.auto(group.id, record.cycleId as string, () =>
+      service.wakes.insert(seq, queueInput, { replyRunId: record.id }),
+    ),
+  );
+  if (!result.value) return { reason: result.reason };
+  service.deps.chat.queue.publish(result.value, queueInput);
+  return { runId: result.value.id };
+}
+
+export function replyText(service: GroupService, record: Run) {
+  const answer = new MessagesRepo(service.deps.db).get(record.messageId);
+  return service.deps.redactor.redact(
+    `Continue the original authorized request using this member's reply as reference. / 参考成员的回复，接着处理用户原先授权的请求。\n\nMember answer / 成员回答 (${record.botId}):\n${answer?.content ?? ""}`,
+  );
 }

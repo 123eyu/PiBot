@@ -419,14 +419,15 @@ export class RunsRepo {
    * Startup: settles what an earlier process left. A started run is `aborted` with stop reason
    * `interrupted`: it may have had side effects before its last checkpoint, so it is
    * never replayed, only resumed when the user asks (`runs.resume`). A queued run never started;
-   * the private-chat workflow runs `KEPT_QUEUED` names stay queued for the brain to publish
-   * again, every other one ends as before (`restart`). Returns the interrupted runs.
+   * a queued private-chat workflow or a group event with a durable launch can be republished
+   * under its original run ID. Other queued runs end with `restart`. Returns interrupted runs.
    */
   recover(): { id: string; botId: string; conversationId: string }[] {
     return transaction(this.db, () => {
       const now = new Date().toISOString();
       const started = "status IN ('running','waiting') AND kind<>'routine'";
-      const queued = `status='queued' AND kind<>'routine' AND NOT EXISTS (SELECT 1 FROM run_recovery x
+      const queued = `status='queued' AND kind<>'routine'
+        AND NOT EXISTS (SELECT 1 FROM group_events e WHERE e.run_id=runs.id AND e.launch_json IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM run_recovery x
         JOIN runs r ON r.id=x.run_id WHERE x.run_id=runs.id AND ${KEPT_QUEUED})`;
       const interrupted = this.db
         .prepare(

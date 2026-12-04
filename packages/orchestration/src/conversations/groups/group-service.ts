@@ -41,6 +41,7 @@ import {
   type ResolvedWorkplace,
   RpcError,
   RpcErrorCodes,
+  type Run,
 } from "@pibot/protocol-base";
 import {
   AuditRepo,
@@ -204,11 +205,11 @@ export class GroupService implements CollaborationPort {
       guardGroupRun(deps.db, record);
     };
     deps.chat.retiring = (botId) => this.retireBot(botId);
-    deps.chat.queue.settled = async (record, input) => {
+    deps.chat.queue.settled = async (record) => {
       try {
         await deps.local.workspaceServices?.members.settled(record);
         await this.verification.settled(record);
-        await this.tools.continue(record, input);
+        this.wakes.schedule();
       } finally {
         this.workflows.reconciliation.settled(record);
       }
@@ -488,6 +489,7 @@ export class GroupService implements CollaborationPort {
    */
   resumeAfterPause(group: Group, announce: boolean) {
     const resumed = this.workflows.pause.resume(group.id);
+    this.wakes.schedule();
     if (announce && resumed.length)
       postProgramNotice(
         this,
@@ -817,6 +819,13 @@ export class GroupService implements CollaborationPort {
     // The last candidate drops a repeated output-folder prefix, so it always lands inside `base`.
     return handoff.spec.files.map((file) => handoffPaths(base, file).at(-1) as string);
   }
+  recordApprovalDecision(approvalId: string, runId: string) {
+    const run = this.runs.get(runId);
+    if (run?.groupId && run.cycleId) this.wakes.recordApproval(approvalId, run);
+  }
+  eventRecoveryText(run: Run) {
+    return this.wakes.recoveryText(run);
+  }
   completeRun(
     context: ToolRunContext,
     finalText: string,
@@ -1087,6 +1096,7 @@ export class GroupService implements CollaborationPort {
       for (const task of this.tasks.cancelOpen(group.id, botId)) this.taskChanged(task);
   }
   async stop() {
+    const wakesStopping = this.wakes.stop();
     const verificationStopping = this.verification.stop();
     const plansStopping = this.plans.stop();
     // Existing run cleanup still needs the group's workplace port; close it after owned drains.
@@ -1097,7 +1107,7 @@ export class GroupService implements CollaborationPort {
     await this.planAttempts.stop();
     const topicsStopping = this.topics.stop();
     this.deps.local.workspaceServices?.members.cancel();
-    this.wakes.stop();
+    await wakesStopping;
     // Abort file reads immediately, without delaying cancellation of group/model preparation.
     const filesStopping = this.files.stop();
     const foldersStopping = this.folders.stop();
