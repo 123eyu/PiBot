@@ -100,9 +100,22 @@ export function ComputerApprovalCard({
   }, [remaining, approval.status, refresh]);
   const apps = request.apps.filter((app) => isDesktopApp(app.id));
   const acceptsImages = request.modelAcceptsImages === true;
+  const isRoutineCard = approval.source === "routine" || approval.source === "trial";
+  const canPreauthorize =
+    approval.source === "routine" &&
+    !!approval.canPreauthorize &&
+    approval.risk !== "danger" &&
+    !(acceptsImages && coordinates);
+  const preauthorizePrimary = canPreauthorize && approval.preauthorizeDefault === true;
+  const nonPreauthReason =
+    isRoutineCard && !canPreauthorize
+      ? acceptsImages && coordinates
+        ? ("unrestricted_computer" as const)
+        : approval.nonPreauthorizableReason
+      : undefined;
   const inAlways = (id: string) =>
     request.alwaysAppIds.some((always) => always.toLowerCase() === id.toLowerCase());
-  // "always" adds the checked apps to the Bot's always-list (never screenshot clicks).
+  // Chat "always" adds checked apps to the Bot's always-list; routine "always" preauthorizes only this routine.
   const resolve = async (decision: "allow" | "deny", always = false) => {
     if (!peer || locked.current || expired) return;
     if (decision === "allow" && selected.size === 0) return;
@@ -120,7 +133,8 @@ export function ComputerApprovalCard({
               duration,
               foregroundAsk,
               allowCoordinates: acceptsImages && coordinates,
-              ...(!paused && always ? { always: true } : {}),
+              ...(!paused && always && !isRoutineCard ? { always: true } : {}),
+              ...(!paused && always && canPreauthorize ? { preauthorize: true } : {}),
             }
           : { approvalId: approval.id, decision },
       );
@@ -271,26 +285,31 @@ export function ComputerApprovalCard({
             {t(error)}
           </p>
         )}
-        {!paused && <small>{t("computerUse.card.alwaysNote")}</small>}
+        {!paused && !isRoutineCard && <small>{t("computerUse.card.alwaysNote")}</small>}
+        {!paused && canPreauthorize && <small>{t("routines.computerPreauth.allowApps")}</small>}
+        {nonPreauthReason && <small>{t(`routines.nonRememberable.${nonPreauthReason}`)}</small>}
         <div className={approvalStyles.actions}>
           <Button variant="secondary" disabled={disabled} onClick={() => void resolve("deny")}>
             {t("approval.deny")}
           </Button>
           <Button
-            variant="secondary"
+            variant={!isRoutineCard || preauthorizePrimary ? "secondary" : undefined}
             loading={busy}
             disabled={!peer || expired || selected.size === 0}
             onClick={() => void resolve("allow")}
           >
-            {t("approval.allowOnce")}
+            {t(isRoutineCard ? "routines.allowOnce" : "approval.allowOnce")}
           </Button>
-          {!paused && (
+          {!paused && (!isRoutineCard || canPreauthorize) && (
             <Button
-              className={inbox ? undefined : styles.primary}
+              variant={isRoutineCard && !preauthorizePrimary ? "secondary" : undefined}
+              className={
+                inbox || (isRoutineCard && !preauthorizePrimary) ? undefined : styles.primary
+              }
               disabled={!peer || busy || expired || selected.size === 0}
               onClick={() => void resolve("allow", true)}
             >
-              {t("approval.allowAlways")}
+              {t(isRoutineCard ? "routines.allowFuture" : "approval.allowAlways")}
             </Button>
           )}
           {(error || expired) && (

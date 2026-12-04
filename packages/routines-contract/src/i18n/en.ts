@@ -27,10 +27,20 @@ export const routinesEn = {
   "routines.allowFuture": "Always allow for this routine",
   "routines.allowFutureScope": "Always allow for this routine (shown scope only)",
   "routines.allowOnce": "Only this once",
+  "routines.section.when": "When",
+  "routines.section.permissions": "Permissions",
+  "routines.permissions.intro":
+    "You may not be at your computer when this runs on schedule. Actions listed here run automatically without asking; everything else still asks (you can also reply on your phone).",
   "routines.canDo.title": "What this routine can do",
+  "routines.canDo.heading": "What this routine can do",
   "routines.canDo.empty":
     "No operations have been remembered for this routine yet; new operations will ask for approval.",
+  "routines.canDo.emptyGuide":
+    "None yet. On the first run, you'll be asked once for each action; choosing “Always allow for this routine” saves it here so scheduled runs won't ask again.",
+  "routines.canDo.learnedHint": "Saved when you chose “Always allow for this routine”",
+  "routines.canDo.scriptHint": "Will ask again if the script content changes",
   "routines.canDo.revoke": "Revoke",
+  "routines.canDo.revokeShort": "Revoke",
   "routines.canDo.nonRememberableTitle": "Operations that can never be remembered",
   "routines.canDo.nonRememberableNote":
     "Privilege escalation (sudo), dangerous operations, strict sandbox violations, modifying Pi Bot's own data, secrets, or other Bots, unrestricted computer use, and confirmed sends or spending will always be blocked or ask separately.",
@@ -51,9 +61,29 @@ export const routinesEn = {
   "routines.nonRememberable.unsupported_scope":
     "This operation has no narrowable scope and cannot be remembered.",
   "routines.autoApprove.title": "Auto-approve",
+  "routines.autoApprove.description":
+    "Actions this routine takes inside the sandbox run without asking. sudo, dangerous commands, and changes to Pi Bot's own data or secrets are still blocked. You'll confirm once before turning it on, and every auto-approved action is logged in Activity.",
   "routines.autoApprove.enabled": "Auto-approve is enabled for this routine",
   "routines.autoApprove.disabled": "Off (asks before new operations)",
   "routines.autoApprove.confirmTitle": "Turn on Auto-approve for this routine?",
+  "routines.autoApprove.modalTitle": "Turn on Auto-approve for “{name}”?",
+  "routines.autoApprove.modalLead":
+    "Once turned on, actions this routine takes inside the sandbox run automatically without asking.",
+  "routines.autoApprove.row.willDo": "Runs directly",
+  "routines.autoApprove.row.willDoValue":
+    "Read/write files in the working folder, run commands, and visit websites",
+  "routines.autoApprove.row.willBlock": "Still blocked",
+  "routines.autoApprove.row.willBlockValue":
+    "sudo and dangerous commands, writes outside the working folder, Pi Bot's own data or secrets, and other Bots",
+  "routines.autoApprove.row.computer": "Computer use",
+  "routines.autoApprove.row.computerValue":
+    "Only runs on the apps selected above; the control bar still appears",
+  "routines.autoApprove.row.audit": "Audit & turn off",
+  "routines.autoApprove.row.auditValue":
+    "Every auto-approved action is logged in Activity; turn it off anytime in this routine",
+  "routines.autoApprove.cancelButton": "Not now",
+  "routines.autoApprove.enableButton": "Turn on Auto-approve",
+  "routines.autoApprove.pendingNote": "Auto-approve will be enabled when you save this routine.",
   "routines.autoApprove.confirmScope":
     "While enabled, routine operations inside the sandbox (files, commands, public websites, and ordinary connections) run without prompting. Turning this on/off and every auto-approved operation are written to the audit log.",
   "routines.autoApprove.confirmHardLimits":
@@ -77,9 +107,51 @@ export const routinesEn = {
   "routines.computerPreauth.title": "Per-app computer-use pre-authorization",
   "routines.computerPreauth.note":
     "Only the specific apps you select (for example, Calendar) are pre-authorized; other apps continue to prompt normally. The guard bar and emergency stop remain active, and every grant is logged and revocable per app.",
+  "routines.computerPreauth.emptyHint":
+    "Allow operating only specific apps (for example, {example}); other apps will still ask.",
+  "routines.computerPreauth.example.darwin": "Finder",
+  "routines.computerPreauth.example.win32": "File Explorer",
+  "routines.computerPreauth.example.linux": "Files",
+  "routines.computerPreauth.selectedPrefix": "Allowed apps only: ",
+  "routines.computerPreauth.selectedSuffix":
+    ". Other apps still ask; the control bar still appears while running so you can stop anytime.",
+  "routines.computerPreauth.chooseApps": "Choose apps",
+  "routines.computerPreauth.editApps": "Edit",
   "routines.computerPreauth.allowApps": "Always allow these apps for this routine",
   "routines.computerPreauth.noCoordinates":
     "Screenshot coordinate clicks cannot be pre-authorized; only app-scoped UI tree actions are eligible.",
+  "routines.moreSettings": "More settings",
+  "routines.moreSettings.expand": "Expand",
+  "routines.moreSettings.collapse": "Collapse",
+  "routines.summary.botFolder": "Bot's own folder",
+  "routines.summary.folderExtra": "{name} (+{count} read-only)",
+  "routines.summary.carry": "Carry previous result",
+  "routines.summary.noCarry": "No previous result",
+  "routines.summary.notify.always": "Notify every run",
+  "routines.summary.notify.on_attention": "Notify when attention needed",
+  "routines.summary.notify.never": "No notifications",
+  "routines.summary.duration": "Up to {minutes} min",
+  "routines.summary.missed.global": "Missed while asleep: global setting",
+  "routines.summary.missed.catchup": "Catch up after sleep",
+  "routines.summary.missed.skip": "Skip if missed while asleep",
+  "routines.summary.missed.ask": "Ask if missed while asleep",
+  "routines.footer.firstRunNote":
+    "Saves and runs the first time right away: while you're watching, each action asks once and is remembered for future scheduled runs.",
+  "routines.footer.ranOnceNote": "Already ran once; future runs go automatically on schedule.",
+  "routines.saveOnly": "Save only",
+  "routines.saveAndRunFirst": "Save & run first time",
+  "routines.scope.readFolder": "Read folder “{path}”",
+  "routines.scope.listFolder": "List folder “{path}”",
+  "routines.scope.writeFolder": "Write in folder “{root}” (including subfolders)",
+  "routines.scope.script": "Run script {script} (asks again if script changes)",
+  "routines.scope.programs": "Run {programs} in “{root}”",
+  "routines.scope.domain": "Visit {domain}",
+  "routines.scope.submit": "Submit forms on {domain}",
+  "routines.scope.login": "Sign in automatically on {site}",
+  "routines.scope.paidImage": "Generate paid images with {model}",
+  "routines.scope.apps": "Operate app(s): {apps}",
+  "routines.scope.connector": "Use connected app {connector}",
+  "routines.scope.sendTarget": "Send to {target} via {tool}",
   "routines.blockedSteps.title": "{count} step(s) skipped after unanswered approval",
   "routines.blockedSteps.note":
     "Remaining independent work continued; you can allow and rerun each blocked step individually.",
@@ -87,6 +159,7 @@ export const routinesEn = {
   "routines.blockedSteps.rerunAndRemember": "Always allow and rerun this step",
   "routines.blockedSteps.rerunning": "Rerunning this step…",
   "routines.blockedSteps.resolved": "Rerun completed",
+  "routines.blockedSteps.rerunSuccess": "Rerun started…",
   "routines.firstRun.title": "First trial run finished",
   "routines.firstRun.note":
     "Promote all eligible operations used in this run into this routine's pre-authorizations in one step so scheduled runs won't ask again.",
@@ -95,6 +168,8 @@ export const routinesEn = {
   "routines.firstRun.promoted": "Added {count} operation(s) to this routine's pre-authorizations.",
   "routines.firstRun.filteredOut":
     "{count} non-rememberable operation(s) were automatically excluded:",
+  "routines.firstRun.alreadyAuthorized": "Already allowed",
+  "routines.firstRun.emptyNote": "No additional operations needed remembering from this first run.",
   "routines.preauthGroup": "Routine preauthorizations",
   "routines.preauthGroupNote":
     "Apply only to this routine's automatic runs, never ordinary chat; current permissions and primary-folder boundaries still apply.",
