@@ -140,7 +140,11 @@ export function memoryCapability(): BrainCapability {
         personal: memory,
         extraction,
         importDistillation,
-        group: { prompt: (groupId, botId, request) => memory.groupPrompt(groupId, botId, request) },
+        group: {
+          prompt: (groupId, botId, request) => memory.groupPrompt(groupId, botId, request),
+          promptParts: (groupId, botId, request) =>
+            memory.groupPromptParts(groupId, botId, request),
+        },
       });
       const releaseTools = (["memory_add", "memory_update", "memory_remove"] as const).map((tool) =>
         ctx.tools.delegateKernel(tool, (context, call, signal, authorization) =>

@@ -119,6 +119,8 @@ export class LocalService {
   readonly capabilities: StoredCapabilityResolver;
   readonly projectNotes = new ProjectNotesCache();
   readonly connectorInputTranslations = new ConnectorInputTranslations();
+  /** Bounded deduplication map for observed user edits to Bot-delivered files (hashes only). */
+  readonly deliveredEditObserved = new Map<string, string>();
   /** Provided by the providers capability; runtime authentication stays behind this port. */
   models?: import("./runtime/models/port.ts").ModelProvidersPort;
   officeProvider?: import("./runtime/media/office-port.ts").OfficePort;

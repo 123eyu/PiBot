@@ -59,6 +59,7 @@ import {
   type MemoryChangeReason,
   memoryChanged,
   memoryPrompt,
+  memoryPromptParts,
 } from "./memory-context.ts";
 import { captureExecutionEvent } from "./memory-execution-events.ts";
 import {
@@ -267,6 +268,22 @@ export class MemoryService {
     this.active(botId);
     if (request?.project) this.syncProjectFile(botId, request.project);
     return memoryPrompt(
+      this.db,
+      this.redactor,
+      botId,
+      undefined,
+      (ids) => this.usage.record(ids),
+      request,
+      (notes) => {
+        if (request?.runId)
+          this.recall.inject(request.runId, botId, notes, request.runSignal ?? request.signal);
+      },
+    );
+  }
+  promptParts(botId: string, request?: MemoryPromptRequest) {
+    this.active(botId);
+    if (request?.project) this.syncProjectFile(botId, request.project);
+    return memoryPromptParts(
       this.db,
       this.redactor,
       botId,
@@ -1064,6 +1081,24 @@ export class MemoryService {
     this.active(member);
     if (request?.project) this.syncProjectFile(member, request.project);
     return memoryPrompt(
+      this.db,
+      this.redactor,
+      member,
+      groupId,
+      (ids) => this.usage.record(ids),
+      request,
+      (notes) => {
+        if (request?.runId)
+          this.recall.inject(request.runId, member, notes, request.runSignal ?? request.signal);
+      },
+    );
+  }
+  groupPromptParts(groupId: string, botId?: string, request?: MemoryPromptRequest) {
+    const group = requireGroupMember({ db: this.db }, groupId, botId);
+    const member = botId ?? group.coordinatorBotId;
+    this.active(member);
+    if (request?.project) this.syncProjectFile(member, request.project);
+    return memoryPromptParts(
       this.db,
       this.redactor,
       member,

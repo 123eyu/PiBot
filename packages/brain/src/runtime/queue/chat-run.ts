@@ -74,6 +74,7 @@ import { attachNamedOutputs } from "../continuation/named-outputs.ts";
 import { textToolCallCorrection, textToolCallMarker } from "../continuation/text-tool-call.ts";
 import { TodoFollowThrough } from "../continuation/todo-follow-through.ts";
 import { failAgentRun } from "../external-agents/unavailable-run.ts";
+import { detectDeliveredFileEdits } from "../memory/delivered-file-edits.ts";
 import { memoryProjectPath } from "../memory/project.ts";
 import { DispatchRunModel, dispatchStartupFailure } from "../models/dispatch-run-model.ts";
 import { runModelOverride, validateModelOverride, withModelOverride } from "../models/run-model.ts";
@@ -606,6 +607,33 @@ export async function generateRun(
       )
         throw new RpcError(-32601, "runner_workflow_unsupported");
       local.setRunWorkplace(toolContext, place);
+      if (
+        !run.routine &&
+        !run.executionTaskId &&
+        (!place.boundary.location || place.boundary.location.target === "local") &&
+        local.memory?.captureExecutionEvent
+      ) {
+        try {
+          await detectDeliveredFileEdits({
+            db: deps.db,
+            dataDir: deps.dataDir,
+            platform: local.deps.platform,
+            redactor: deps.redactor,
+            memory: local.memory,
+            run: {
+              runId: run.runId,
+              botId: run.botId,
+              conversationId,
+              ...(run.groupId ? { groupId: run.groupId } : {}),
+            },
+            allowedRoots: place.boundary.roots.map((root) => root.canonicalPath),
+            seenEdits: local.deliveredEditObserved,
+            signal: AbortSignal.any([run.signal, AbortSignal.timeout(2_000)]),
+          });
+        } catch {
+          // Best-effort observation of prior delivered file edits must never block or fail a chat run.
+        }
+      }
       if (local.deps.platform === "win32" && place.boundary.location?.target === "local") {
         const folders = place.displayFolders ?? place.value.folders;
         displayPath = (path) => windowsDisplayPath(path, folders);
@@ -1031,26 +1059,28 @@ export async function generateRun(
                     )
                   : undefined;
                 if (routineReference) noteUntrustedContent(toolContext);
+                const memoryReq = {
+                  query: memoryQuery,
+                  runId: run.runId,
+                  runSignal: run.signal,
+                  signal,
+                  project: memoryProjectPath(toolContext),
+                  onUsed: rememberUsed,
+                };
+                const memoryParts = resourceGroupId
+                  ? (local.groupMemory.promptParts?.(resourceGroupId, bot.id, memoryReq) ?? {
+                      base: local.groupMemory.prompt(resourceGroupId, bot.id, memoryReq),
+                      recalled: "",
+                    })
+                  : (local.memory.promptParts?.(bot.id, memoryReq) ?? {
+                      base: local.memory.prompt(bot.id, memoryReq),
+                      recalled: "",
+                    });
                 return {
                   ...(routineReference ? { routineTopicReference: routineReference } : {}),
                   ...(run.backgroundResults ? { backgroundResults: run.backgroundResults } : {}),
-                  memory: resourceGroupId
-                    ? local.groupMemory.prompt(resourceGroupId, bot.id, {
-                        query: memoryQuery,
-                        runId: run.runId,
-                        runSignal: run.signal,
-                        signal,
-                        project: memoryProjectPath(toolContext),
-                        onUsed: rememberUsed,
-                      })
-                    : local.memory.prompt(bot.id, {
-                        query: memoryQuery,
-                        runId: run.runId,
-                        runSignal: run.signal,
-                        signal,
-                        project: memoryProjectPath(toolContext),
-                        onUsed: rememberUsed,
-                      }),
+                  memory: memoryParts.base,
+                  ...(memoryParts.recalled ? { memoryRecall: memoryParts.recalled } : {}),
                   execution: executionPrompt(),
                   connectionStatus: connectionStatus(),
                   availableSecrets: local.userSecrets.prompt(bot.id),
@@ -1107,25 +1137,27 @@ export async function generateRun(
                         )
                           throw new RpcError(-32602, "Conversation identity changed");
                       }
+                      const memoryReq = {
+                        query: memoryQuery,
+                        runId: run.runId,
+                        runSignal: run.signal,
+                        signal,
+                        project: memoryProjectPath(toolContext),
+                        onUsed: rememberUsed,
+                      };
+                      const memoryParts = resourceGroupId
+                        ? (local.groupMemory.promptParts?.(resourceGroupId, bot.id, memoryReq) ?? {
+                            base: local.groupMemory.prompt(resourceGroupId, bot.id, memoryReq),
+                            recalled: "",
+                          })
+                        : (local.memory.promptParts?.(bot.id, memoryReq) ?? {
+                            base: local.memory.prompt(bot.id, memoryReq),
+                            recalled: "",
+                          });
                       return {
                         ...(routineReference ? { routineTopicReference: routineReference } : {}),
-                        memory: resourceGroupId
-                          ? local.groupMemory.prompt(resourceGroupId, bot.id, {
-                              query: memoryQuery,
-                              runId: run.runId,
-                              runSignal: run.signal,
-                              signal,
-                              project: memoryProjectPath(toolContext),
-                              onUsed: rememberUsed,
-                            })
-                          : local.memory.prompt(bot.id, {
-                              query: memoryQuery,
-                              runId: run.runId,
-                              runSignal: run.signal,
-                              signal,
-                              project: memoryProjectPath(toolContext),
-                              onUsed: rememberUsed,
-                            }),
+                        memory: memoryParts.base,
+                        ...(memoryParts.recalled ? { memoryRecall: memoryParts.recalled } : {}),
                         execution: executionPrompt(),
                         connectionStatus: connectionStatus(),
                         availableSecrets: local.userSecrets.prompt(bot.id),
