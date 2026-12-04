@@ -187,6 +187,7 @@ export class MemoryService {
     if (!parsed) return 0;
     if (this.projectFileSyncHashes.get(key) === parsed.hash) return 0;
     let imported = 0;
+    let retired = 0;
     try {
       this.active(botId);
       const project = new MemoryProjectsRepo(this.db).ensure(projectPath);
@@ -205,6 +206,11 @@ export class MemoryService {
           this.audit(owner, botId, "memory.project_synced", saved.id);
           imported++;
         }
+        // A line the person deleted from the section retires its note, so it leaves prompts too.
+        for (const id of repo.reconcileProjectFile(botId, parsed.notes)) {
+          this.audit(owner, botId, "memory.project_unsynced", id);
+          retired++;
+        }
       });
     } catch {
       // Passive read-back must never fail a chat turn or browse request when quota/bot state prevents import.
@@ -215,10 +221,10 @@ export class MemoryService {
       if (oldest !== undefined) this.projectFileSyncHashes.delete(oldest);
     }
     this.projectFileSyncHashes.set(key, parsed.hash);
-    if (imported > 0) {
+    if (imported > 0 || retired > 0) {
       const project = new MemoryProjectsRepo(this.db).byPath(projectPath);
       if (project)
-        this.changed(botId, "added", undefined, undefined, {
+        this.changed(botId, imported > 0 ? "added" : "removed", undefined, undefined, {
           scope: "project",
           ownerId: project.id,
         });
@@ -975,6 +981,8 @@ export class MemoryService {
           // Apply the approved AGENTS.md projection inside the transaction so a file conflict rolls
           // back the SQLite accept instead of leaving the database and file out of sync.
           applyProjectFile(projectWrite.path, projectWrite.diff, projectWrite.hash);
+          if (applied.memory?.id && accept)
+            repo.markInProjectFile(proposal.botId, applied.memory.id);
           this.audit(
             { scope: "project", ownerId: proposal.ownerId ?? proposal.botId },
             proposal.botId,

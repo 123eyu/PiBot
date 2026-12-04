@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { BrainRedactor, MemoryExecutionEvent } from "@pibot/brain/kit";
 import type { MemoryEvidenceRef } from "@pibot/protocol-base";
-import { MemoryProjectsRepo } from "@pibot/storage";
+import { MemoryProjectsRepo, seenRepeatedly } from "@pibot/storage";
 import { isDurableProjectFact } from "./memory-project-filter.ts";
 import type { MemoryService } from "./memory-service.ts";
 
@@ -124,6 +124,7 @@ export function captureExecutionEvent(
       const target = redactor.redact(event.target).replace(/\s+/g, " ").trim().slice(0, 180);
       if (!target) return false;
       const text = `Do not perform "${target}" without explicit confirmation (previously rejected).`;
+      if (!seenRepeatedly(db, event.botId, event.kind, text)) return false;
       memory.execute(
         event.botId,
         null,
@@ -153,6 +154,7 @@ export function captureExecutionEvent(
     if (event.kind === "retry_succeeded") {
       const text = redactor.redact(summarizeChange(event.failedSummary, event.succeededSummary));
       if (!text) return false;
+      if (!seenRepeatedly(db, event.botId, event.kind, text)) return false;
       memory.execute(
         event.botId,
         null,
@@ -185,6 +187,7 @@ export function captureExecutionEvent(
       const text = Array.from(`User edited delivered file${fileLabel}: ${summary}`)
         .slice(0, 300)
         .join("");
+      if (!seenRepeatedly(db, event.botId, event.kind, text)) return false;
       memory.execute(
         event.botId,
         null,
@@ -220,6 +223,7 @@ export function captureExecutionEvent(
       const text = Array.from(`Group plan succeeded after repair: ${summary}`)
         .slice(0, 300)
         .join("");
+      if (!seenRepeatedly(db, event.botId, event.kind, text)) return false;
       memory.execute(
         event.botId,
         null,

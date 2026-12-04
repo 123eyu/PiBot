@@ -261,6 +261,7 @@ describe("database and migrations", () => {
       "memory_dream_runs",
       "memory_dream_source_facts",
       "memory_dream_source_watermarks",
+      "memory_execution_seen",
       "memory_extractions",
       "memory_fts",
       "memory_fts_config",

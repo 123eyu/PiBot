@@ -237,6 +237,45 @@ export class MemoriesRepo {
     const id = similarMemoryId(this.db, this.target(botId), this.redact(text));
     return id ? this.get(botId, id) : undefined;
   }
+  /** Records that this note is a line in the project's AGENTS.md section. */
+  markInProjectFile(botId: string, id: string) {
+    const o = this.target(botId);
+    this.db
+      .prepare("UPDATE scoped_memories SET in_project_file=1 WHERE scope=? AND owner_id=? AND id=?")
+      .run(o.scope, o.ownerId, id);
+  }
+  /**
+   * Matches the file's current note lines against the database: active notes found in the file
+   * are marked as living there; marked notes whose line is gone were deleted by the person, so
+   * they are archived (restorable from 已归档). Returns the archived ids.
+   */
+  reconcileProjectFile(botId: string, lines: readonly string[]): string[] {
+    const o = this.target(botId);
+    const present = new Set(
+      lines.map((line) => normalizeMemory(this.redact(line))).filter(Boolean),
+    );
+    const rows = this.db
+      .prepare(
+        "SELECT id, normalized_text AS normalized, in_project_file AS inFile FROM scoped_memories WHERE scope=? AND owner_id=? AND archived_at IS NULL LIMIT 500",
+      )
+      .all(o.scope, o.ownerId);
+    const mark = this.db.prepare(
+      "UPDATE scoped_memories SET in_project_file=1 WHERE scope=? AND owner_id=? AND id=?",
+    );
+    const retired: string[] = [];
+    const at = new Date().toISOString();
+    const retire = this.db.prepare(
+      "UPDATE scoped_memories SET archived_at=?,updated_at=? WHERE scope=? AND owner_id=? AND id=? AND archived_at IS NULL",
+    );
+    for (const row of rows) {
+      const id = String(row.id);
+      if (present.has(String(row.normalized ?? ""))) {
+        if (row.inFile !== 1) mark.run(o.scope, o.ownerId, id);
+      } else if (row.inFile === 1 && retire.run(at, at, o.scope, o.ownerId, id).changes)
+        retired.push(id);
+    }
+    return retired;
+  }
   /** Checks both active and archived notes so external AGENTS.md sync never resurrects an archived entry. */
   hasNormalized(botId: string, text: string): boolean {
     const o = this.target(botId);

@@ -2,6 +2,7 @@ export * from "./bots/bot-cleanup.ts";
 export * from "./bots/bot-hooks.ts";
 export * from "./bots/memory.ts";
 export * from "./bots/memory-dream.ts";
+export * from "./bots/memory-execution-seen.ts";
 export * from "./bots/memory-extraction.ts";
 export * from "./bots/memory-maintenance.ts";
 export * from "./bots/memory-maintenance-status.ts";
