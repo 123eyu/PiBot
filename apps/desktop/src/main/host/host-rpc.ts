@@ -277,10 +277,10 @@ export function registerHostRpc(
     signal.throwIfAborted();
     return options.remoteKeepAwake?.(enabled) ?? "unsupported";
   });
-  handle(
-    "host.memoryOllama",
-    ({ action }, { signal }) => options.memoryOllama?.(action, signal) ?? "unsupported",
-  );
+  handle("host.memoryOllama", async ({ action }, signal) => {
+    signal.throwIfAborted();
+    return options.memoryOllama?.(action, signal) ?? "unsupported";
+  });
   handle("host.memoryDreamActivity", async () => options.memoryDreamActivity?.() ?? null);
   handle("host.keepAwake", (params) => routines().keepAwake(params));
   handle("host.backgroundState", () => routines().backgroundState());
