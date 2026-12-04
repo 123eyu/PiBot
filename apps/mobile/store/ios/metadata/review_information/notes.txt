@@ -4,7 +4,7 @@ HOW TO REVIEW
 A demo video recorded on an iPhone is attached. It shows pairing, a chat, an approval card answered with Face ID, the Tasks tab and unpairing.
 
 To try it yourself:
-1. On a Mac, download Pi Bot from https://pibot.space/en/download/ and open it. The welcome screen helps set up a model. [OWNER: say here which model to use, e.g. the demo API key below or a local model.]
+1. On a Mac, download Pi Bot from https://pibot.space/en/download/ and open it. The welcome screen helps set up a model: any API key the reviewer already has, or a local model such as Ollama. The Bots need a model to reply; pairing, the Tasks tab and unpairing work without one. The attached video shows the whole flow with a model set up.
 2. In the desktop app, open Settings > Devices, turn on "Allow paired devices to connect", then click Add device > Phone (scan). A QR code appears (valid for 10 minutes).
 3. On the iPhone, open Pi Bot, tap "Allow camera to scan" and scan the code, or copy the code on the Mac and tap "Paste pairing code". Both screens show the same safety code; tap "They match, finish pairing".
 4. Send "Hi" to Pi in Chats. To see an approval, ask Pi on the Mac to create a file in a folder; the approval card appears in the Approvals tab on the phone.
