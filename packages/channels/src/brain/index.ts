@@ -1,4 +1,14 @@
 export {
+  DINGTALK_CAPABILITIES,
+  type DingTalkAdapterConfig,
+  dingtalkAdapter,
+} from "./adapters/dingtalk.ts";
+export {
+  DISCORD_CAPABILITIES,
+  type DiscordAdapterConfig,
+  discordAdapter,
+} from "./adapters/discord.ts";
+export {
   FEISHU_CAPABILITIES,
   type FeishuAdapterConfig,
   feishuAdapter,
@@ -13,6 +23,11 @@ export {
   createAdapterRegistry,
   defaultAdapters,
 } from "./adapters/registry.ts";
+export {
+  SLACK_CAPABILITIES,
+  type SlackAdapterConfig,
+  slackAdapter,
+} from "./adapters/slack.ts";
 export {
   TELEGRAM_CAPABILITIES,
   type TelegramAdapterConfig,

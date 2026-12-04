@@ -1,5 +1,8 @@
 import type { ChannelPlatform } from "@pibot/channels-contract";
+import { dingtalkAdapter } from "./dingtalk.ts";
+import { discordAdapter } from "./discord.ts";
 import { feishuAdapter } from "./feishu.ts";
+import { slackAdapter } from "./slack.ts";
 import { telegramAdapter } from "./telegram.ts";
 import type { ChannelAdapter } from "./types.ts";
 import { wecomAdapter } from "./wecom.ts";
@@ -35,7 +38,14 @@ export class ChannelAdapterRegistry {
 
 /** Default built-in adapters enabled in this build. Additional platform adapters register here. */
 export function defaultAdapters(): ChannelAdapter[] {
-  return [telegramAdapter(), feishuAdapter(), wecomAdapter()];
+  return [
+    telegramAdapter(),
+    feishuAdapter(),
+    wecomAdapter(),
+    dingtalkAdapter(),
+    slackAdapter(),
+    discordAdapter(),
+  ];
 }
 
 export function createAdapterRegistry(
