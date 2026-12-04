@@ -8,6 +8,7 @@ import {
   isDirectRunApproval,
   isolationReasonText,
   isWindowsDirectRunApproval,
+  routinePreauthScopeText,
   systemServiceLabel,
   yoloNotCoveredText,
 } from "@pibot/client-core";
@@ -213,6 +214,8 @@ function StandardApprovalCard({
     approval.source === "routine" &&
     !!approval.canPreauthorize &&
     approval.risk !== "danger";
+  const preauthorizePrimary = canPreauthorize && approval.preauthorizeDefault === true;
+  const isRoutineCard = approval.source === "routine" || approval.source === "trial";
   useEffect(() => {
     if (approval.status !== "pending") return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -481,6 +484,9 @@ function StandardApprovalCard({
                       model: paidImageModel(scope, approval.grantScopeProviderName),
                     })
                   : "";
+  const routineScopeText = approval.preauthorizeScope
+    ? routinePreauthScopeText(approval.preauthorizeScope, t, approval.grantScopeProviderName)
+    : scopeText;
   const remoteTarget =
     approval.editorSession === true ||
     approval.isolation.reason === "acp_editor_terminal_unisolated" ||
@@ -737,12 +743,15 @@ function StandardApprovalCard({
           <small>
             {canPreauthorize
               ? t("approval.routineRememberHint", {
-                  scope: [t("routines.allowFuture"), scopeText].filter(Boolean).join(" · "),
+                  scope: [t("routines.allowFuture"), routineScopeText].filter(Boolean).join(" · "),
                 })
               : t(sandboxService ? "approval.sandboxRememberHint" : "approval.alwaysHint", {
                   scope: rememberText,
                 })}
           </small>
+        )}
+        {isRoutineCard && !canPreauthorize && approval.nonPreauthorizableReason && (
+          <small>{t(`routines.nonRememberable.${approval.nonPreauthorizableReason}`)}</small>
         )}
         {remaining > 0 && (
           <small role="timer">
@@ -775,7 +784,8 @@ function StandardApprovalCard({
           </Button>
           <Button
             variant={
-              (!approval.connectorConsent && (canRemember || canPreauthorize)) || canRememberSecrets
+              (!approval.connectorConsent && (canRemember || preauthorizePrimary)) ||
+              canRememberSecrets
                 ? "secondary"
                 : undefined
             }
@@ -788,22 +798,27 @@ function StandardApprovalCard({
                 ? "approval.connectorAllow"
                 : approval.searchDisclosure
                   ? "search.allow"
-                  : "approval.allowOnce",
+                  : isRoutineCard
+                    ? "routines.allowOnce"
+                    : "approval.allowOnce",
             )}
           </Button>
           {!approval.connectorConsent &&
             (canRemember || canPreauthorize) &&
             !approval.searchDisclosure && (
               <Button
+                variant={canPreauthorize && !preauthorizePrimary ? "secondary" : undefined}
                 disabled={!peer || busy || expired}
                 onClick={() => void resolve("allow", true)}
               >
                 {t(
-                  sandboxService
-                    ? "approval.sandboxRemember"
-                    : approval.category === "connector"
-                      ? "approval.allowFuture"
-                      : "approval.allowAlways",
+                  canPreauthorize
+                    ? "routines.allowFuture"
+                    : sandboxService
+                      ? "approval.sandboxRemember"
+                      : approval.category === "connector"
+                        ? "approval.allowFuture"
+                        : "approval.allowAlways",
                 )}
               </Button>
             )}
