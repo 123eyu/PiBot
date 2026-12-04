@@ -103,6 +103,7 @@ export function groupPrompt(
 ): PromptContext {
   context.signal.throwIfAborted();
   const group = activeGroup(db, context.groupId as string, context.botId, context.conversationId);
+  if (context.authorizedPerson) return { memory: "" };
   const bots = new BotsRepo(db),
     tasks = new GroupTasksRepo(db, (t) => redactor.redact(t));
   const members = group.members.map((m) => {

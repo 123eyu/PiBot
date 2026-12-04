@@ -261,6 +261,14 @@ export class LocalService {
       if (this.memoryProvider === port) this.memoryProvider = undefined;
     };
   }
+  memoryReadAvailable(
+    botId: string,
+    groupId: string | undefined,
+    project: string | undefined,
+    signal: AbortSignal,
+  ) {
+    return !!this.memoryProvider?.personal.largeScopes?.(botId, groupId, project, signal).length;
+  }
   get memoryExtraction() {
     return this.memoryProvider?.extraction;
   }

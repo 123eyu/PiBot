@@ -13,6 +13,7 @@ import {
   transaction,
 } from "@pibot/storage";
 import { memoryRecallQuery } from "../memory/query.ts";
+import { restrictRunMemory } from "../memory/run-privacy.ts";
 import { generateRun } from "./chat-run.ts";
 import type { RunQueueOperations } from "./run-queue.ts";
 import { abortRun, type DrainedRun, type Entry } from "./run-queue-shared.ts";
@@ -127,7 +128,10 @@ export function pumpStep(this: RunQueueOperations): void {
         ? source.content
         : "";
     // One snapshot binds pending input to both retrieval and SDK-delivery acknowledgement.
-    const taskPrompt = this.deps.local?.tasks.promptParts(record.id, input.text) ?? {
+    const authorizedPerson = restrictRunMemory(this.repo, record.id, run.resume?.fromRunId);
+    const taskPrompt = (authorizedPerson
+      ? { text: request, current: [request], references: [] }
+      : this.deps.local?.tasks.promptParts(record.id, input.text)) ?? {
       text: input.text,
       current: [input.text],
       references: [],

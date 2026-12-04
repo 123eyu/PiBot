@@ -76,6 +76,7 @@ import { TodoFollowThrough } from "../continuation/todo-follow-through.ts";
 import { failAgentRun } from "../external-agents/unavailable-run.ts";
 import { detectDeliveredFileEdits } from "../memory/delivered-file-edits.ts";
 import { memoryProjectPath } from "../memory/project.ts";
+import { restrictRunMemory } from "../memory/run-privacy.ts";
 import { DispatchRunModel, dispatchStartupFailure } from "../models/dispatch-run-model.ts";
 import { runModelOverride, validateModelOverride, withModelOverride } from "../models/run-model.ts";
 import { runProjectNotes } from "../notes/project-notes.ts";
@@ -286,15 +287,16 @@ export async function generateRun(
     );
   }
   const conversationId = run.conversationId;
+  const runs = new RunsRepo(deps.db);
+  const authorizedPerson = restrictRunMemory(runs, run.runId, run.resume?.fromRunId);
   // Group plan dispatch carries a group task id, not the internal execution-task authority.
-  const taskSession = !!(run.executionTaskId || (run.groupId && run.taskId));
+  const taskSession = !!(authorizedPerson || run.executionTaskId || (run.groupId && run.taskId));
   const route = {
     botId: run.botId,
     conversationId,
     ...(run.groupId ? { groupId: run.groupId } : {}),
     ...(run.threadId ? { threadId: run.threadId } : {}),
   };
-  const runs = new RunsRepo(deps.db);
   const conversations = new ConversationsRepo(deps.db);
   let activityPhase = "";
   let activityAt = 0;
@@ -383,6 +385,7 @@ export async function generateRun(
   const toolContext: ToolRunContext = {
     currentReplyText: () => replies.runContent,
     memoryQuery,
+    authorizedPerson,
     untrustedContent: {
       seen:
         !!run.backgroundResults ||
@@ -445,7 +448,7 @@ export async function generateRun(
   const usedMemoryIds = new Set<string>();
   let runSucceeded = false;
   const recall = chatMemoryRecall(
-    deps.local?.memory,
+    authorizedPerson ? undefined : deps.local?.memory,
     run.runId,
     run.signal,
     () =>
@@ -502,7 +505,7 @@ export async function generateRun(
         })
       : Promise.resolve(undefined);
   try {
-    if (run.projectBackground && deps.local) {
+    if (!authorizedPerson && run.projectBackground && deps.local) {
       run.signal.throwIfAborted();
       const current = runs.get(run.runId);
       const background = current && deps.local.background.continuation.project(current);
@@ -585,7 +588,7 @@ export async function generateRun(
       if (!deps.local?.collaboration) throw new RpcError(-32602, "Group context unavailable");
       const before = groupAuthorization(deps.local, toolContext);
       const collaboration = deps.local.collaboration;
-      if (!run.worktreeReview)
+      if (!authorizedPerson && !run.worktreeReview)
         groupSnapshot = await withWorkplaceErrors(() =>
           collaboration.prepare(toolContext, run.signal),
         );
@@ -608,6 +611,7 @@ export async function generateRun(
         throw new RpcError(-32601, "runner_workflow_unsupported");
       local.setRunWorkplace(toolContext, place);
       if (
+        !authorizedPerson &&
         !run.routine &&
         !run.executionTaskId &&
         (!place.boundary.location || place.boundary.location.target === "local") &&
@@ -796,7 +800,7 @@ export async function generateRun(
       homeDir: join(deps.dataDir, "bots", bot.id, "home"),
       sessionDir,
       sessionFile:
-        run.routine?.sessionFile ??
+        (authorizedPerson ? undefined : run.routine?.sessionFile) ??
         (taskSession
           ? join(sessionDir, `${conversationId}-${run.runId}.jsonl`)
           : (new BotSessionsRepo(deps.db).get(bot.id, conversationId) ??
@@ -1010,6 +1014,7 @@ export async function generateRun(
             context: {
               prepare: async (signal: AbortSignal, model) => {
                 signal.throwIfAborted();
+                if (authorizedPerson) return { memory: "", execution: executionPrompt() };
                 await local.userSecrets.ready(signal);
                 runPermissions(local, toolContext);
                 projectNotes = tools
@@ -1061,6 +1066,7 @@ export async function generateRun(
                 if (routineReference) noteUntrustedContent(toolContext);
                 const memoryReq = {
                   query: memoryQuery,
+                  authorizedPerson,
                   runId: run.runId,
                   runSignal: run.signal,
                   signal,
@@ -1095,6 +1101,8 @@ export async function generateRun(
               ...(run.groupId
                 ? {
                     refresh: async (signal, model) => {
+                      signal.throwIfAborted();
+                      if (authorizedPerson) return { memory: "", execution: executionPrompt() };
                       if (groupAuthorization(local, toolContext) !== toolContext.groupAuthorization)
                         throw new RpcError(-32602, "Group identity changed");
                       const current = await local.collaboration?.refresh(
@@ -1127,6 +1135,7 @@ export async function generateRun(
                 : {
                     refresh: async (signal: AbortSignal) => {
                       signal.throwIfAborted();
+                      if (authorizedPerson) return { memory: "", execution: executionPrompt() };
                       if (routineReferenceId) {
                         const actual = conversations.get(conversationId);
                         if (
@@ -1139,6 +1148,7 @@ export async function generateRun(
                       }
                       const memoryReq = {
                         query: memoryQuery,
+                        authorizedPerson,
                         runId: run.runId,
                         runSignal: run.signal,
                         signal,
@@ -1643,7 +1653,7 @@ export async function generateRun(
     // The original schema has no stop_reason column; preserve it with the usage JSON.
     const truncated = result.stopReason === "length";
     const memory =
-      !truncated && !run.executionTaskId && !run.routine && !run.threadId
+      !authorizedPerson && !truncated && !run.executionTaskId && !run.routine && !run.threadId
         ? deps.local?.memoryExtraction
         : undefined;
     let updates: Message[] = [];
@@ -1656,7 +1666,7 @@ export async function generateRun(
           payload: { code: "promised_without_tools", toolCalls: 0 },
         });
       const groupExecution =
-        result.stopReason === "stop"
+        !authorizedPerson && result.stopReason === "stop"
           ? deps.local?.collaboration?.groupExecution?.(toolContext)
           : undefined;
       updates = replies.finish(

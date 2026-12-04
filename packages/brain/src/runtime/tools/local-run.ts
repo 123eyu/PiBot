@@ -99,6 +99,7 @@ import { CheckReceipts, type CheckScope, type PendingCheck } from "../checks/che
 import { isComputerTool } from "../computer/computer-grants-policy.ts";
 import { visualComputerTools } from "../computer/computer-tools.ts";
 import { runPostWriteHook } from "../hooks/bot-hooks.ts";
+import { memoryProjectPath } from "../memory/project.ts";
 import { canAskUser } from "../questions/user-question-tools.ts";
 import { createBrowserToolPort } from "./browser/browser-adapter.ts";
 import { isBrowserTool, visualBrowserTools } from "./browser/browser-tools.ts";
@@ -251,8 +252,21 @@ export class LocalRun implements ToolRuntime {
     const mainDirect = () => (mainDirectAnswer ??= mainDirectTopic(local, context));
     let mainAcpAnswer: boolean | undefined;
     const mainAcpCreation = () => (mainAcpAnswer ??= mainAcpCreationTopic(local, context));
+    const memoryReadAvailable =
+      !context.authorizedPerson &&
+      local.memoryReadAvailable(
+        context.botId,
+        runPermissionScope(local, context),
+        memoryProjectPath(context),
+        context.signal,
+      );
     const definitions = local.toolDefinitions.filter(
       (tool) =>
+        (!context.authorizedPerson ||
+          (!tool.name.startsWith("memory_") &&
+            tool.name !== "read_messages" &&
+            !isCollaboration(tool.name))) &&
+        (memoryReadAvailable || (tool.name !== "memory_search" && tool.name !== "memory_get")) &&
         (!context.executionTaskId ||
           (tool.name !== "read_messages" && !isCollaboration(tool.name))) &&
         (!isCollaboration(tool.name) || (!!context.groupId && !!local.collaboration)) &&

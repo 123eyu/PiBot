@@ -45,6 +45,7 @@ export const BRIDGE_TOOLS: ReadonlySet<string> = new Set([
   "memory_remove",
   "memory_search",
   "memory_read",
+  "memory_get",
   "personal_todo",
   "knowledge_search",
   "knowledge_read",

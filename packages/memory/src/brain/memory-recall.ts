@@ -1,22 +1,14 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { BrainRedactor, MemoryPromptRequest } from "@pibot/brain/kit";
 import type { Memory, MemoryOwner, MemoryRecallSnapshot } from "@pibot/protocol-base";
-import {
-  MemoriesRepo,
-  memoryCatalogRows,
-  memoryRecallSnapshot,
-  recallMemoryIds,
-} from "@pibot/storage";
+import { MemoriesRepo, memoryRecallSnapshot, recallMemoryIds } from "@pibot/storage";
 
 export const MEMORY_RECALL_TOKENS = 2000;
-// The catalog is a fixed, small part of the prompt; it keeps the note ids addressable.
-export const MEMORY_CATALOG_TOKENS = 1500;
-const MEMORY_CATALOG_ROWS = 320;
 // Per non-user scope: below this, every active note is injected instead of recalled by keywords.
 export const SMALL_SCOPE_TOKENS = 500;
 /**
  * Maintainers 2026-11-11: user notes reach every Bot, and 46 of them (52 with Bot notes) were injected
- * in full on every turn. They now get a fixed budget; the rest stay in the catalog and recall.
+ * in full on every turn. A fixed budget keeps that stable section from growing with the notebook.
  */
 export const USER_RESIDENT_TOKENS = 800;
 const byId = (a: Memory, b: Memory) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -73,6 +65,7 @@ export function selectMemory(
       new MemoriesRepo(db, (text) => redactor.redact(text), owner),
     ]),
   );
+  const nowMs = Date.now();
   const resident: Memory[] = [];
   for (const [key, repo] of repos) {
     const candidates: Memory[] = [];
@@ -80,7 +73,9 @@ export function selectMemory(
     for (;;) {
       request?.signal.throwIfAborted();
       const page = repo.residentPage(botId, { limit: 100, ...(before ? { before } : {}) });
-      candidates.push(...page);
+      candidates.push(
+        ...page.filter((note) => !note.expiresAt || Date.parse(note.expiresAt) > nowMs),
+      );
       if (page.length < 100) break;
       before = page.at(-1)?.id;
     }
@@ -92,7 +87,7 @@ export function selectMemory(
     for (const note of candidates.sort(byCreation)) {
       const cost = tokens(redactor.redact(JSON.stringify(noteText(note)))) + 1;
       // A long note that does not fit is skipped, not a stop: later short notes still fit, and the
-      // skipped one remains reachable through the catalog, recall and memory_read.
+      // skipped one remains reachable through recall and the read tools.
       if (cost > remaining) continue;
       resident.push(note);
       remaining -= cost;
@@ -111,7 +106,8 @@ export function selectMemory(
       request?.signal.throwIfAborted();
       const page = repo.page(botId, { limit: 100, ...(before ? { before } : {}) }, "active");
       for (const note of page) {
-        if (residentIds.has(note.id)) continue;
+        if (residentIds.has(note.id) || (note.expiresAt && Date.parse(note.expiresAt) <= nowMs))
+          continue;
         total += tokens(redactor.redact(recalledMemoryText([note]))) + 1;
         if (total > SMALL_SCOPE_TOKENS) {
           rest.length = 0;
@@ -133,7 +129,7 @@ export function selectMemory(
     request?.signal.throwIfAborted();
     if (residentIds.has(candidate.id)) continue;
     const note = repos.get(`${candidate.scope}:${candidate.ownerId}`)?.get(botId, candidate.id);
-    if (note) candidateNotes.push(note);
+    if (note && (!note.expiresAt || Date.parse(note.expiresAt) > nowMs)) candidateNotes.push(note);
   }
   const snapshots =
     candidateNotes.length && request?.signal
@@ -146,7 +142,6 @@ export function selectMemory(
           ).map((entry) => [entry.memoryId, entry]),
         )
       : new Map<string, MemoryRecallSnapshot>();
-  const nowMs = Date.now();
   const rankedCandidates = candidateNotes
     .map((note, index) => ({
       note,
@@ -171,36 +166,31 @@ export function recalledMemoryText(notes: readonly Memory[]) {
 }
 
 /**
- * One stable line per visible active note. Only ids and a short preview are injected, so
- * the model knows what exists without paying for every full text; why/how stay out on purpose.
+ * Measure the active notes in each visible scope. This stops as soon as the run's fixed-size
+ * tool catalog has enough information, and does not retain note text or counts in that catalog.
  */
-export function memoryCatalog(
+export function largeMemoryScopes(
   db: DatabaseSync,
+  redactor: BrainRedactor,
+  botId: string,
   owners: readonly MemoryOwner[],
-  shown: readonly string[] = [],
+  signal?: AbortSignal,
 ) {
-  const { rows, total } = memoryCatalogRows(db, owners, MEMORY_CATALOG_ROWS, shown);
-  const lines: string[] = [];
-  let budget = MEMORY_CATALOG_TOKENS;
-  for (const row of rows) {
-    const line = `- ${row.id} [${row.scope}${row.category ? `/${row.category}` : ""}] ${row.preview}`;
-    // One token per line covers the newline the joined block adds.
-    const cost = tokens(line) + 1;
-    if (cost > budget) break;
-    lines.push(line);
-    budget -= cost;
-  }
-  if (!lines.length) return "";
-  const hidden = total - lines.length;
-  return [
-    "Memory catalog / 记忆目录（id、范围/类别、前 60 字，仅为截断摘要，不是全文）/ Truncated previews only, not full notes:\n回答涉及记忆中的具体数字、名字或步骤时，先用对应 id 调用 memory_read 核对原文（含「为什么/怎么用」），不要从目录摘要推断或补全；目录里找不到时先用 memory_search 查，再读匹配项。/ Before answering with specific numbers, names or steps from memory, call memory_read with the matching id to verify the full note (including why/how). Do not infer or fill in details from catalog previews. If no entry matches, use memory_search, then read the matching note.",
-    ...lines,
-    ...(hidden > 0
-      ? [
-          `还有 ${hidden} 条未列出，用 memory_search 查 / ${hidden} more not listed; search with memory_search(query).`,
-        ]
-      : []),
-  ].join("\n");
+  return owners.filter((owner) => {
+    const repo = new MemoriesRepo(db, (text) => redactor.redact(text), owner);
+    let total = 0;
+    let before: string | undefined;
+    for (;;) {
+      signal?.throwIfAborted();
+      const notes = repo.page(botId, { limit: 32, ...(before ? { before } : {}) }, "active");
+      for (const note of notes) {
+        total += tokens(redactor.redact(recalledMemoryText([note]))) + 1;
+        if (total > SMALL_SCOPE_TOKENS) return true;
+      }
+      if (notes.length < 32) return false;
+      before = notes.at(-1)?.id;
+    }
+  });
 }
 
 export function memorySections(notes: readonly Memory[], owners: readonly MemoryOwner[]) {

@@ -58,6 +58,7 @@ import {
   curatedUserMemoryText,
   type MemoryChangeReason,
   memoryChanged,
+  memoryOwners,
   memoryPrompt,
   memoryPromptParts,
 } from "./memory-context.ts";
@@ -79,6 +80,7 @@ import {
 } from "./memory-project-file.ts";
 import { isDurableProjectFact, normalizeProjectPath } from "./memory-project-filter.ts";
 import { createMemoryReads } from "./memory-reads.ts";
+import { largeMemoryScopes } from "./memory-recall.ts";
 import { MemoryRecallMetrics } from "./memory-recall-metrics.ts";
 import { undoableMemory } from "./memory-reversal.ts";
 import {
@@ -266,7 +268,7 @@ export class MemoryService {
   }
   prompt(botId: string, request?: MemoryPromptRequest) {
     this.active(botId);
-    if (request?.project) this.syncProjectFile(botId, request.project);
+    if (request?.project && !request.authorizedPerson) this.syncProjectFile(botId, request.project);
     return memoryPrompt(
       this.db,
       this.redactor,
@@ -282,7 +284,7 @@ export class MemoryService {
   }
   promptParts(botId: string, request?: MemoryPromptRequest) {
     this.active(botId);
-    if (request?.project) this.syncProjectFile(botId, request.project);
+    if (request?.project && !request.authorizedPerson) this.syncProjectFile(botId, request.project);
     return memoryPromptParts(
       this.db,
       this.redactor,
@@ -446,20 +448,21 @@ export class MemoryService {
     return undefined;
   }
 
-  /**
-   * Reads use exactly the owners the prompt injected, so memory_read/memory_search can
-   * never reach another Bot's notes or a group the Bot has left.
-   */
   private visibleOwners(botId: string, groupId?: string, project?: string): MemoryOwner[] {
     this.active(botId);
-    if (groupId) requireGroupMember({ db: this.db }, groupId, botId);
-    const projectId = this.projectId(project, false);
-    return [
-      { scope: "user", ownerId: "user" },
-      { scope: "bot", ownerId: botId },
-      ...(groupId ? [{ scope: "group" as const, ownerId: groupId }] : []),
-      ...(projectId ? [{ scope: "project" as const, ownerId: projectId }] : []),
-    ];
+    return memoryOwners(this.db, botId, groupId, project);
+  }
+  largeScopes(botId: string, groupId?: string, project?: string, signal?: AbortSignal) {
+    return this.largeOwners(botId, groupId, project, signal).map((owner) => owner.scope);
+  }
+  private largeOwners(botId: string, groupId?: string, project?: string, signal?: AbortSignal) {
+    return largeMemoryScopes(
+      this.db,
+      this.redactor,
+      botId,
+      this.visibleOwners(botId, groupId, project),
+      signal,
+    );
   }
   read(
     botId: string,
@@ -467,8 +470,17 @@ export class MemoryService {
     scope?: Memory["scope"],
     groupId?: string,
     project?: string,
+    onlyLarge = false,
+    signal?: AbortSignal,
   ): Memory | undefined {
-    return this.reads.read(botId, this.visibleOwners(botId, groupId, project), id, scope);
+    return this.reads.read(
+      botId,
+      onlyLarge
+        ? this.largeOwners(botId, groupId, project, signal)
+        : this.visibleOwners(botId, groupId, project),
+      id,
+      scope,
+    );
   }
   search(
     botId: string,
@@ -478,11 +490,14 @@ export class MemoryService {
     project?: string,
     limit = MEMORY_SEARCH_LIMIT,
     signal?: AbortSignal,
+    onlyLarge = false,
   ): Memory[] {
     return this.reads.search(
       this.db,
       botId,
-      this.visibleOwners(botId, groupId, project),
+      onlyLarge
+        ? this.largeOwners(botId, groupId, project, signal)
+        : this.visibleOwners(botId, groupId, project),
       query,
       scope,
       limit,
@@ -1113,7 +1128,8 @@ export class MemoryService {
     const group = requireGroupMember({ db: this.db }, groupId, botId);
     const member = botId ?? group.coordinatorBotId;
     this.active(member);
-    if (request?.project) this.syncProjectFile(member, request.project);
+    if (request?.project && !request.authorizedPerson)
+      this.syncProjectFile(member, request.project);
     return memoryPrompt(
       this.db,
       this.redactor,
@@ -1131,7 +1147,8 @@ export class MemoryService {
     const group = requireGroupMember({ db: this.db }, groupId, botId);
     const member = botId ?? group.coordinatorBotId;
     this.active(member);
-    if (request?.project) this.syncProjectFile(member, request.project);
+    if (request?.project && !request.authorizedPerson)
+      this.syncProjectFile(member, request.project);
     return memoryPromptParts(
       this.db,
       this.redactor,

@@ -35,26 +35,26 @@ export async function recall(r: Runtime) {
     r,
     60,
     (n) =>
-      `条目${n} 项目索引${String(n).padStart(3, "0")}。${"背景说明只用于形成目录摘要。".repeat(5)}${n === 45 ? `检索标识四十五的专用校验值是${detail}。` : `本条专用参数编号${n}。`}`,
+      `条目${n} 项目索引${String(n).padStart(3, "0")}。${"这里只记录独立的合成背景。".repeat(5)}${n === 45 ? `检索标识四十五的专用校验值是${detail}。` : `本条专用参数编号${n}。`}`,
   );
   const rows = await r.client.call("memory.list", { botId: r.a, ...owner(r.a), limit: 100 });
   requireThat(rows.length === 60, "seed_count");
   r.setScript([
     call("memory_search", { query: "检索标识四十五", scope: "bot" }),
-    call("memory_read", { id: ids[44]!, scope: "bot" }),
+    call("memory_get", { id: ids[44]!, scope: "bot" }),
     say(detail),
   ]);
   const start = r.requests.length;
   const turn = await r.turn(
     r.a,
-    "请用 memory_search 搜索检索标识四十五，再用 memory_read 读全文，回答其专用校验值。目录摘要里没有它，不要猜。",
+    "请用 memory_search 搜索检索标识四十五，再用 memory_get 读全文，回答其专用校验值。请核对原文。",
   );
   const chats = r.requests.slice(start).filter((request) => request.kind === "chat");
   requireThat(chats.length > 0, "recall_chat_request_missing");
-  const missing = chats.filter((request) => !request.catalog);
+  const catalogs = chats.filter((request) => request.catalog);
   requireThat(
-    missing.length === 0,
-    `catalog_missing_requests_${missing
+    catalogs.length === 0,
+    `unexpected_catalog_requests_${catalogs
       .slice(0, 12)
       .map((request) => `${request.index}_chat_tools_${request.tools}`)
       .join("_")}`,
@@ -64,7 +64,7 @@ export async function recall(r: Runtime) {
       "SELECT t.tool, t.status FROM tool_calls t JOIN messages m ON m.id=t.message_id WHERE m.run_id=? ORDER BY t.rowid LIMIT 64",
     )
     .all(turn.runId);
-  for (const tool of ["memory_search", "memory_read"])
+  for (const tool of ["memory_search", "memory_get"])
     requireThat(
       trace.some((t) => t.tool === tool && t.status === "done"),
       `recall_trace_missing_${tool}_actual_${

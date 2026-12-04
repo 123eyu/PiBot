@@ -158,7 +158,7 @@ export function memoryCapability(): BrainCapability {
         ),
       );
       // Reads never ask, so they take no authorization and stay in this capability.
-      const releaseReads = (["memory_search", "memory_read"] as const).map((tool) =>
+      const releaseReads = (["memory_search", "memory_get"] as const).map((tool) =>
         ctx.tools.delegateKernel(tool, (context, call, signal) =>
           executeMemoryReadTool(memory, ctx.local, context, call, signal),
         ),

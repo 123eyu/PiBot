@@ -4,6 +4,8 @@ import type { Bot, Memory, MemoryProposal, MemoryRecallSnapshot } from "@pibot/p
 
 export interface MemoryPromptRequest {
   query: string;
+  /** Trusted ingress for an authorized contact, confined to the contact's own conversation. */
+  authorizedPerson?: boolean;
   /** Trusted active run identity; refreshes count once per run/note pair. */
   runId?: string;
   /** The run lifetime, which outlives a prompt preparation deadline. */
@@ -16,7 +18,7 @@ export interface MemoryPromptRequest {
 }
 
 export interface MemoryPromptParts {
-  /** Stable core-about-you snapshot, resident notes and stable catalog (changes rarely). */
+  /** Stable core-about-you snapshot and resident notes (changes rarely). */
   base: string;
   /** Dynamic per-turn notes recalled for the current query (placed after conversation history). */
   recalled: string;
@@ -25,6 +27,12 @@ export interface MemoryPromptParts {
 /** The narrow memory surface used by L3 run and profile orchestration. */
 export interface PersonalMemoryPort {
   active(botId: string): Bot;
+  largeScopes?(
+    botId: string,
+    groupId?: string,
+    project?: string,
+    signal?: AbortSignal,
+  ): readonly Memory["scope"][];
   writeTarget(
     botId: string,
     id: string,

@@ -15,6 +15,7 @@ const names: Record<string, TranslationKey> = {
   memory_update: "tool.memory_update",
   memory_remove: "tool.memory_remove",
   memory_search: "tool.memory_search",
+  memory_get: "tool.memory_get",
   memory_read: "tool.memory_read",
   code_navigate: "tool.code_navigate",
   code_outline: "tool.code_outline",

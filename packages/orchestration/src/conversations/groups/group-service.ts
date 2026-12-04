@@ -19,6 +19,7 @@ import {
   attachmentModelForBot,
   GroupFilesService,
   GroupFoldersService,
+  memoryProjectPath,
   type RunModelScope,
   runModelOverride,
   validateModelOverride,
@@ -839,6 +840,8 @@ export class GroupService implements CollaborationPort {
     call: LocalToolCall,
     signal: AbortSignal,
   ): Promise<LocalToolResult> {
+    if (context.authorizedPerson)
+      throw new RpcError(RpcErrorCodes.unsupported, "group_resource_unavailable");
     return this.tools.execute(context, call, signal);
   }
   /**
@@ -889,6 +892,8 @@ export class GroupService implements CollaborationPort {
         : undefined;
     const memoryReq = {
       query: context.memoryQuery ?? "",
+      authorizedPerson: context.authorizedPerson,
+      project: memoryProjectPath(context),
       runId: context.runId,
       runSignal: context.signal,
       signal: activeSignal,
@@ -979,6 +984,8 @@ export class GroupService implements CollaborationPort {
         : undefined;
     const memoryReq = {
       query: context.memoryQuery ?? "",
+      authorizedPerson: context.authorizedPerson,
+      project: memoryProjectPath(context),
       runId: context.runId,
       runSignal: context.signal,
       signal,

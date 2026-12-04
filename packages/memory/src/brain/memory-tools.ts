@@ -30,12 +30,21 @@ export async function executeMemoryReadTool(
   signal: AbortSignal,
 ): Promise<LocalToolResult> {
   signal.throwIfAborted();
+  if (context.authorizedPerson) throw new RpcError(-32602, "memory_unavailable");
   const input = parseMemoryReadInput(call.tool, call.input);
   const groupId = runPermissionScope(local, context);
   const project = memoryProjectPath(context);
   const zh = context.language === "zh";
-  if (input.tool === "memory_read") {
-    const note = memory.read(context.botId, input.args.id, input.args.scope, groupId, project);
+  if (input.tool === "memory_get") {
+    const note = memory.read(
+      context.botId,
+      input.args.id,
+      input.args.scope,
+      groupId,
+      project,
+      true,
+      signal,
+    );
     if (!note)
       return {
         text: zh
@@ -65,6 +74,7 @@ export async function executeMemoryReadTool(
     project,
     input.args.limit,
     signal,
+    true,
   );
   return {
     text: notes.length
@@ -79,8 +89,8 @@ export async function executeMemoryReadTool(
           })),
         })
       : zh
-        ? "没有匹配的记忆。可换关键词再试；记忆目录里的 id 也可以直接用 memory_read 打开。"
-        : "No matching memory notes. Try other keywords, or open an id from the memory catalog with memory_read.",
+        ? "没有匹配的记忆。可换关键词再试。"
+        : "No matching memory notes. Try other keywords.",
     summary: zh ? `搜索记忆：${notes.length} 条` : `Memory search: ${notes.length} hit(s)`,
   };
 }
@@ -117,6 +127,7 @@ export async function executeMemoryTool(
   authorization?: Parameters<ToolExecutor>[3],
 ): Promise<LocalToolResult> {
   signal.throwIfAborted();
+  if (context.authorizedPerson) throw new RpcError(-32602, "memory_unavailable");
   const input = parseMemoryInput(call.tool, call.input);
   // Session-only notes stay in this topic only and are never written to SQLite or AGENTS.md.
   if (input.tool === "memory_add" && input.args.sessionOnly) {

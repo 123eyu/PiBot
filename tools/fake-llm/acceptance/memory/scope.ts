@@ -50,7 +50,7 @@ async function extractionFinished(r: Runtime, topicId: string, signal: AbortSign
 
 /**
  * Case 8 (maintainers 2026-11-11): many shared user notes reach a chat only up to the fixed budget, in a
- * stable order; the rest stay addressable through the catalog and keyword recall; a work fact
+ * stable order; the rest stay addressable through the read tools and keyword recall; a work fact
  * extracted by a non-main Bot lands in that Bot's own scope, not the shared user scope.
  */
 export async function userBudget(r: Runtime, signal: AbortSignal) {
@@ -96,7 +96,7 @@ export async function userBudget(r: Runtime, signal: AbortSignal) {
     const i = index.get(seed.id)!;
     const [head, tail] = [first.request.markers[i * 2], first.request.markers[i * 2 + 1]];
     if (resident.has(seed.id)) requireThat(!!tail, "budget_resident_text_missing");
-    else requireThat(!!head && !tail, "budget_rest_not_catalog_only");
+    else requireThat(!head && !tail, "budget_rest_injected_without_query");
   }
   const last = ordered.at(-1)!;
   requireThat(!resident.has(last.id), "budget_fixture_last_resident");

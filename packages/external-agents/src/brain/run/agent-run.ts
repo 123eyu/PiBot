@@ -11,6 +11,7 @@ import {
   type ExternalAgentRunHost,
   type LocalService,
   resolveRunWorkplace,
+  restrictRunMemory,
   runPermissions,
   selectedSkillName,
   type ToolRunContext,
@@ -308,6 +309,7 @@ export async function runExternalAgent(
   const context: ToolRunContext = {
     ...route,
     runId: run.runId,
+    authorizedPerson: restrictRunMemory(new RunsRepo(deps.db), run.runId),
     messageId: run.messageId,
     cycleId: run.cycleId,
     taskId: run.taskId,
@@ -440,7 +442,8 @@ export async function runExternalAgent(
   };
   try {
     signal.throwIfAborted();
-    if (!local || !record) throw new AgentRunError("agent_unavailable");
+    // An ACP adapter can resume owner memory in its transcript without passing through our tools.
+    if (!local || !record || context.authorizedPerson) throw new AgentRunError("agent_unavailable");
     // Entry A (direct chat), maintainers 2026-11-14 a group plan step or assigned task (a run bound to
     // a group task in its thread), and a routine. Not yet: sub-tasks, Pi Bot skill
     // workflows, questions in a group without a task, and resuming a parked routine (an agent

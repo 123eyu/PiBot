@@ -62,6 +62,8 @@ export interface ToolRunContext {
   toolInputSession?: { id: string; model?: { provider: string; id: string } };
   /** This run's request/hand-off, before old task results or checkpoints are appended. */
   memoryQuery?: string;
+  /** Kernel-owned ingress boundary. Authorized contacts have no access to owner memory. */
+  authorizedPerson?: boolean;
   /** Shared, monotonic runtime evidence, never accepted from model arguments. */
   untrustedContent?: { seen: boolean };
   toolTiming?: (callId: string) => import("@pibot/protocol-base").ToolTiming | undefined;

@@ -15,12 +15,7 @@ import {
   USER_MEMORY_MAX_CHARS,
 } from "@pibot/protocol-base";
 import { MemoriesRepo, MemoryProjectsRepo, memoryStatus } from "@pibot/storage";
-import {
-  memoryCatalog,
-  memorySections,
-  recalledMemoryText,
-  selectMemory,
-} from "./memory-recall.ts";
+import { memorySections, recalledMemoryText, selectMemory } from "./memory-recall.ts";
 
 type MemoryPeer = Peer<typeof KernelMethods, typeof KernelEvents>;
 export type MemoryChangeReason =
@@ -33,14 +28,26 @@ export type MemoryChangeReason =
 
 const MEMORY_HEADER =
   MEMORY_REFERENCE_NOTICE +
-  "Priority: explicit user instructions > user memory > project memory and project notes > group memory > Bot memory / 优先级：用户明确指示 > 用户记忆 > 项目记忆与项目说明 > 群记忆 > Bot 记忆。\n" +
-  "需要细节时用 memory_read 读全文（含目录里不显示的「为什么/怎么用」）；目录里找不到时用 memory_search 查 / Use memory_read for the full note (including why/how not shown in the catalog); use memory_search when the catalog has no match.\n";
+  "Priority: explicit user instructions > user memory > project memory and project notes > group memory > Bot memory / 优先级：用户明确指示 > 用户记忆 > 项目记忆与项目说明 > 群记忆 > Bot 记忆。\n";
 
-/**
- * Separates rarely changing resident notes and the stable note catalog (`base`) from query-specific
- * per-turn recalled notes (`recalled`). Excluding only resident IDs from the catalog keeps `base`
- * byte-identical across turns whose queries recall different notes, preserving prompt-cache hits.
- */
+/** The prompt and tools resolve the same Bot, current project and current group boundaries. */
+export function memoryOwners(
+  db: DatabaseSync,
+  botId: string,
+  groupId?: string,
+  projectPath?: string,
+): MemoryOwner[] {
+  if (groupId) requireGroupMember({ db }, groupId, botId);
+  const project = projectPath ? new MemoryProjectsRepo(db).byPath(projectPath) : undefined;
+  // Order follows the stated priority: user > project > group > Bot.
+  return [
+    { scope: "user", ownerId: "user" },
+    ...(project ? [{ scope: "project" as const, ownerId: project.id }] : []),
+    ...(groupId ? [{ scope: "group" as const, ownerId: groupId }] : []),
+    { scope: "bot", ownerId: botId },
+  ];
+}
+
 export function memoryPromptParts(
   db: DatabaseSync,
   redactor: BrainRedactor,
@@ -50,24 +57,13 @@ export function memoryPromptParts(
   request?: MemoryPromptRequest,
   injected?: (notes: Memory[]) => void,
 ): MemoryPromptParts {
-  if (groupId) requireGroupMember({ db }, groupId, botId);
-  // Order follows the stated priority: user > project > group > Bot.
-  const project = request?.project ? new MemoryProjectsRepo(db).byPath(request.project) : undefined;
-  const owners: MemoryOwner[] = [
-    { scope: "user", ownerId: "user" },
-    ...(project ? [{ scope: "project" as const, ownerId: project.id }] : []),
-    ...(groupId ? [{ scope: "group" as const, ownerId: groupId }] : []),
-    { scope: "bot", ownerId: botId },
-  ];
+  if (request?.authorizedPerson) return { base: "", recalled: "" };
+  const owners = memoryOwners(db, botId, groupId, request?.project);
   const { resident, recalled } = selectMemory(db, redactor, botId, owners, request);
-  const residentIds = resident.map((note) => note.id);
-  const ids = [...residentIds, ...recalled.map((note) => note.id)];
-  // Exclude only resident IDs so the catalog stays invariant when per-turn recalled notes change.
-  const catalog = memoryCatalog(db, owners, residentIds);
-  const baseSections = [
-    ...(resident.length ? [`Resident / 常驻:\n${memorySections(resident, owners)}`] : []),
-    ...(catalog ? [catalog] : []),
-  ];
+  const ids = [...resident, ...recalled].map((note) => note.id);
+  const base = resident.length
+    ? MEMORY_HEADER + redactor.redact(`Resident / 常驻:\n${memorySections(resident, owners)}`)
+    : "";
   const recalledSection = recalled.length
     ? `Relevant to this request / 本次相关:\n${recalledMemoryText(recalled)}`
     : "";
@@ -76,9 +72,6 @@ export function memoryPromptParts(
   injected?.(
     [...resident, ...recalled].map((note) => ({ ...note, text: redactor.redact(note.text) })),
   );
-  const base = baseSections.length
-    ? MEMORY_HEADER + redactor.redact(baseSections.join("\n\n"))
-    : "";
   const recalledText = recalledSection
     ? (base ? "" : MEMORY_HEADER) + redactor.redact(recalledSection)
     : "";
@@ -101,7 +94,7 @@ export function memoryPrompt(
 /**
  * The notes a phone carries for this Bot while the computer is unreachable: the resident
  * set of the user's and this Bot's own notes (the same selection as every desktop turn), in the
- * prompt's format, without the catalog (the phone has no memory_read). Notes that no longer fit
+ * prompt's format (the phone has no memory tools). Notes that no longer fit
  * `maxChars` are left out whole; nothing here is recorded as a use.
  */
 export function curatedMemoryText(

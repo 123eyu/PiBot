@@ -258,7 +258,7 @@ export interface PromptContext {
   /**
    * SEC: memory, workplace and project notes are run context, not instructions; they reach the
    * model in a reference message (`context-reference.ts`), never in the system prompt.
-   * `memory` carries rarely changing resident notes and the stable catalog; `memoryRecall`
+   * `memory` carries rarely changing resident notes; `memoryRecall`
    * carries per-turn recalled notes separately so the front context block stays prefix-cached.
    */
   memory: string;
