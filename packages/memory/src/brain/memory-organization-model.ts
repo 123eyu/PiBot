@@ -19,8 +19,15 @@ export function memoryModelRoute(db: DatabaseSync, _botId: string, previous?: Me
   const configured = memoryDreamLocalOnly ? memoryOllamaModel(db) : undefined;
   const ollama =
     configured ?? [auxiliaryModel, defaultModel].find((value) => value?.provider === "ollama")?.id;
-  if (memoryDreamLocalOnly && ollama)
-    return { model: { provider: "ollama", id: ollama }, useLocalOllama: true as const };
+  if (memoryDreamLocalOnly && ollama) {
+    const model = { provider: "ollama", id: ollama };
+    return {
+      model,
+      modelChoices: [model],
+      localModelChoices: [model],
+      useLocalOllama: true as const,
+    };
+  }
   // Owner 2026-11-26: memory upkeep uses the auxiliary model, else the default model; never the
   // acting Bot's or Pi's own model, so one setting decides where memory text goes.
   const auxiliary = ref(auxiliaryModel);
