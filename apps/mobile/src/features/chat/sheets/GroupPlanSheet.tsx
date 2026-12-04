@@ -16,6 +16,7 @@ import {
 import { useRemoteValue } from "../controls/use-remote-value.ts";
 import type { ChatPage } from "../use-chat-page.ts";
 import { CloseButton, OfflineNote } from "./control-sheets.tsx";
+import { GroupPlanDecisions } from "./GroupPlanDecisions.tsx";
 
 /** Step events are not all broadcast; while the sheet shows a live plan it re-reads slowly. */
 const POLL_MS = 4_000;
@@ -226,6 +227,7 @@ export function GroupPlanSheet({
       <SheetTitle text={t("gpTitle", { done: view.done, total: view.total })} />
       <SheetText text={t(view.status)} />
       <ErrorLine text={plan.action.error && t(plan.action.error)} />
+      <GroupPlanDecisions page={page} openApproval={openApproval} onClose={onClose} />
       <ListCard flush>
         {view.steps.map((item, index) => {
           const approval = stepApproval(item);

@@ -140,6 +140,7 @@ export function GroupPlanCard({
   sendChanges,
   fillComposer,
   embedded = false,
+  taskPanel = false,
 }: {
   message: Pick<Message, "id"> & { usage?: unknown };
   bots: GroupSnapshot["bots"];
@@ -147,6 +148,7 @@ export function GroupPlanCard({
   highlighted?: boolean;
   /** Inside another card (the inbox): no frame or tinted surface of its own. */
   embedded?: boolean;
+  taskPanel?: boolean;
   /** GroupSession owns send cancellation; the card only guards its local form updates. */
   sendChanges?(text: string): Promise<boolean>;
   /** Puts text in the group's input for the user to edit (「新开计划」 fills the old goal). */
@@ -186,6 +188,16 @@ export function GroupPlanCard({
   const titles = new Map(
     card.plan.steps.map((step) => [step.id, localizedPlanStepTitle(step.title, language)]),
   );
+  if (taskPanel && card.status === "started")
+    return (
+      <GroupPlanProgressView
+        card={card}
+        titles={titles}
+        bots={byId}
+        taskPanel
+        fillComposer={fillComposer}
+      />
+    );
   const resolve = async (decision: "start" | "start_relaxed" | "modify" | "check") => {
     if (!peer || active.current) return;
     const controller = new AbortController();
