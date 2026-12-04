@@ -1,10 +1,11 @@
 import type { CapabilityContext } from "@pibot/brain/kit";
 import { registerMemoryGraph } from "./graph-rpc.ts";
-import { GraphStore } from "./graph-store.ts";
 import type { SemanticMemory } from "./semantic-service.ts";
+import { MemoryWorker } from "./worker-client.ts";
 
 export class MemoryGraphIndex {
-  private readonly store: GraphStore;
+  private readonly database: string | null;
+  private readonly worker = new MemoryWorker();
   private readonly lifetime = new AbortController();
   private timer?: ReturnType<typeof setTimeout>;
   private current?: Promise<void>;
@@ -14,7 +15,7 @@ export class MemoryGraphIndex {
     private readonly ctx: CapabilityContext,
     private readonly semantic: SemanticMemory,
   ) {
-    this.store = new GraphStore(ctx.db, (text) => ctx.redactor.redact(text));
+    this.database = ctx.db.location("main");
   }
 
   start() {
@@ -36,15 +37,17 @@ export class MemoryGraphIndex {
   private async refresh() {
     let more = false;
     try {
-      const dirty = this.store.next(this.semantic.canIndex());
-      if (!dirty) return;
-      const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(10_000)]);
-      const semantic = this.semantic.vectors.read();
-      const facts = this.store.facts(dirty, semantic.enabled ? semantic.key : undefined);
-      const together = this.store.together(dirty);
-      const outcome = await this.semantic.worker.work("graph", { facts, together }, signal);
-      this.store.replace(dirty, outcome);
-      more = true;
+      if (!this.database || !this.ctx.db.prepare("SELECT 1 FROM memory_graph_dirty LIMIT 1").get())
+        return;
+      const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(15_000)]);
+      more = await this.worker.work(
+        "refreshGraph",
+        {
+          database: this.database,
+          semantic: this.semantic.canIndex(),
+        },
+        signal,
+      );
       this.warned = false;
     } catch {
       if (!this.warned && !this.lifetime.signal.aborted) {
@@ -63,5 +66,6 @@ export class MemoryGraphIndex {
     this.lifetime.abort();
     clearTimeout(this.timer);
     await this.current;
+    await this.worker.stop();
   }
 }

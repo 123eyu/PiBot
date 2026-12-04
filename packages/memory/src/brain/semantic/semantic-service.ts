@@ -8,7 +8,6 @@ import {
   RpcError,
 } from "@pibot/protocol-base";
 import { AuditRepo, BotsRepo } from "@pibot/storage";
-import { cosine } from "./graph-compute.ts";
 import {
   builtinModelKey,
   ensureModel,
@@ -17,7 +16,7 @@ import {
   type SemanticFailure,
   semanticFailure,
 } from "./model-file.ts";
-import { detectEmbedding, type OllamaEmbedding, ollamaEmbed } from "./ollama-embedding.ts";
+import { detectEmbedding, type OllamaEmbedding } from "./ollama-embedding.ts";
 import { VectorStore } from "./vector-store.ts";
 import { MemoryWorker } from "./worker-client.ts";
 
@@ -26,7 +25,8 @@ const same = (a: { key?: string }, b: { key?: string }) => a.key === b.key;
 
 export class SemanticMemory {
   readonly vectors: VectorStore;
-  readonly worker = new MemoryWorker();
+  private readonly database: string | null;
+  private readonly worker = new MemoryWorker();
   private readonly archive: string;
   private readonly lifetime = new AbortController();
   private readonly audit: AuditRepo;
@@ -45,6 +45,7 @@ export class SemanticMemory {
     private readonly ctx: CapabilityContext,
     private readonly localFile?: string,
   ) {
+    this.database = ctx.db.location("main");
     this.archive = join(ctx.dataDir, "memory-models", `${builtinModelKey}.zip`);
     this.vectors = new VectorStore(ctx.db);
     this.audit = new AuditRepo(ctx.db, ctx.redactor);
@@ -185,17 +186,16 @@ export class SemanticMemory {
     const settings = this.vectors.read();
     if (!settings.enabled || this.problem || !settings.key || !query.trim() || !owners.length)
       return [];
+    if (!this.database || (settings.source === "builtin" && !this.loaded)) return [];
     const deadline = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(240)]);
     try {
-      const [needle] = await this.embed(settings, [query], deadline);
+      const results = await this.worker.work(
+        "rank",
+        { database: this.database, owners, query },
+        deadline,
+      );
       const current = this.vectors.read();
-      if (!needle || !current.enabled || !same(current, settings)) return [];
-      return this.vectors
-        .vectors(owners, settings.key)
-        .map(({ vector, ...note }) => ({ ...note, score: cosine(needle, vector) }))
-        .filter(({ score }) => score >= 0.22)
-        .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
-        .slice(0, 6);
+      return current.enabled && same(current, settings) ? results : [];
     } catch (error) {
       // Prompt deadlines always retain keyword recall. Background indexing reports provider errors.
       signal.throwIfAborted();
@@ -210,30 +210,14 @@ export class SemanticMemory {
     this.loaded = await this.worker.work("load", { archive: this.archive }, signal);
   }
 
-  private embed(settings: ReturnType<VectorStore["read"]>, texts: string[], signal: AbortSignal) {
-    if (settings.source === "ollama")
-      return settings.model && settings.key
-        ? ollamaEmbed(settings.model, settings.key, texts, signal)
-        : Promise.resolve([]);
-    if (this.loaded) return this.worker.work("embed", { texts }, signal);
-    return Promise.resolve([]);
-  }
-
   private async index() {
     if (this.dispatch || this.problem) return false;
     const settings = this.vectors.read();
     if (!settings.enabled || !settings.key) return false;
+    if (!this.database) throw new SemanticError("unsupported");
     const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(25_000)]);
     if (settings.source === "builtin") await this.load(signal);
-    const pending = this.vectors.pending(24);
-    if (!pending.length) return false;
-    const vectors = await this.embed(
-      settings,
-      pending.map((note) => note.text),
-      signal,
-    );
-    this.vectors.commit(settings.key, pending, vectors);
-    return true;
+    return this.worker.work("index", { database: this.database }, signal);
   }
 
   private fail(error: unknown) {

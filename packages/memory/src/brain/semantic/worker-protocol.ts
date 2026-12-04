@@ -1,13 +1,16 @@
-import type { ComputedGraph, GraphFact } from "./graph-compute.ts";
+import type { MemoryOwner } from "@pibot/protocol-base";
+import type { RankedMemory } from "../memory-recall.ts";
 import type { SemanticFailure } from "./model-file.ts";
 
 export interface Work {
   load: { input: { archive: string }; output: true };
-  embed: { input: { texts: string[] }; output: Float32Array[] };
-  graph: {
-    input: { facts: GraphFact[]; together: Array<[string, string, number]> };
-    output: ComputedGraph;
+  index: { input: { database: string }; output: boolean };
+  rank: {
+    input: { database: string; owners: readonly MemoryOwner[]; query: string };
+    output: RankedMemory[];
   };
+  refreshGraph: { input: { database: string; semantic: boolean }; output: boolean };
+  close: { input: Record<string, never>; output: true };
 }
 
 export type WorkRequest = {

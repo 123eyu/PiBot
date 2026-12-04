@@ -33,10 +33,7 @@ function references(row: Record<string, unknown>) {
 }
 
 export class GraphStore {
-  constructor(
-    private readonly db: DatabaseSync,
-    private readonly redact: (text: string) => string,
-  ) {}
+  constructor(private readonly db: DatabaseSync) {}
 
   next(waitForVectors: boolean): DirtyScope | undefined {
     const row = this.db
@@ -178,7 +175,7 @@ export class GraphStore {
           .update(JSON.stringify([scope, ownerId, group.members]))
           .digest("hex");
       assigned.add(id);
-      add.run(id, scope, ownerId, this.redact(group.name).trim().slice(0, 160) || "…");
+      add.run(id, scope, ownerId, group.name.trim().slice(0, 160) || "…");
       for (const memoryId of group.members) {
         if (old.get(memoryId) !== id) member.run(memoryId, id);
         old.delete(memoryId);
@@ -220,7 +217,7 @@ export function graphNode(
     lastUsedAt: typeof row.last_used_at === "string" ? row.last_used_at : null,
     community:
       typeof row.community_id === "string" && typeof row.community_name === "string"
-        ? { id: row.community_id, name: row.community_name }
+        ? { id: row.community_id, name: redact(row.community_name).trim().slice(0, 160) || "…" }
         : null,
   };
 }

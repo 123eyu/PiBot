@@ -12,7 +12,7 @@ export class MemoryWorker {
   private serial = 0;
   private worker?: Worker;
   private pending = new Map<number, Pending>();
-  private ending = new Set<Promise<number>>();
+  private closing?: Promise<void>;
 
   work<K extends keyof Work>(
     kind: K,
@@ -20,8 +20,17 @@ export class MemoryWorker {
     signal: AbortSignal,
   ): Promise<Work[K]["output"]> {
     signal.throwIfAborted();
+    if (this.closing) return this.closing.then(() => this.work(kind, input, signal));
     if (this.pending.size >= 12) return Promise.reject(new SemanticError("index"));
-    const worker = this.worker ?? this.start();
+    return this.request(this.worker ?? this.start(), kind, input, signal);
+  }
+
+  private request<K extends keyof Work>(
+    worker: Worker,
+    kind: K,
+    input: Work[K]["input"],
+    signal: AbortSignal,
+  ): Promise<Work[K]["output"]> {
     const serial = ++this.serial;
     return new Promise((resolve, reject) => {
       const cleanup = () => {
@@ -77,14 +86,24 @@ export class MemoryWorker {
     return worker;
   }
 
-  async stop() {
+  stop() {
+    this.closing ??= this.shutdown().finally(() => {
+      this.closing = undefined;
+    });
+    return this.closing;
+  }
+
+  private async shutdown() {
     const old = this.worker;
+    if (old) {
+      try {
+        await this.request(old, "close", {}, AbortSignal.timeout(500));
+      } catch {
+        // A crashed or overloaded Worker still releases its connection when terminated.
+      }
+    }
     this.worker = undefined;
     for (const waiter of this.pending.values()) waiter.fail(new SemanticError("index"));
-    if (old) {
-      const ended = old.terminate().finally(() => this.ending.delete(ended));
-      this.ending.add(ended);
-    }
-    await Promise.all(this.ending);
+    if (old) await old.terminate();
   }
 }
