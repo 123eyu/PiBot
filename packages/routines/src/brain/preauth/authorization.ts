@@ -63,7 +63,9 @@ export class RoutineAuthorization implements UnattendedAuthorization {
   }
   allowedDomains(context: ToolRunContext): string[] {
     if (!context.routineRunId) return [];
-    const r = this.record(context);
+    // Policy preparation also runs for a parked run's card when the person answers it; that run
+    // holds no live execution, so only the stored record must still belong to this call.
+    const r = this.storedRecord(context);
     if (!r?.routineId || r.reason === "trial") return [];
     const routine = new RoutinesRepo(this.local.deps.db).get(r.routineId);
     if (
@@ -231,6 +233,20 @@ export class RoutineAuthorization implements UnattendedAuthorization {
         scope: { kind: "apps", apps: [appId] },
       });
     }
+  }
+  /** The run's stored record when it still belongs to this call; no live execution required. */
+  private storedRecord(context: ToolRunContext) {
+    if (!context.routineRunId) return undefined;
+    const r = new RoutineRunsRepo(this.local.deps.db).get(context.routineRunId);
+    if (
+      !r ||
+      r.runId !== context.runId ||
+      r.botId !== context.botId ||
+      r.conversationId !== context.conversationId ||
+      !["running", "waiting"].includes(r.status)
+    )
+      return undefined;
+    return r;
   }
   record(context: ToolRunContext) {
     if (!context.routineRunId) return undefined;
