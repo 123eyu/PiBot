@@ -1,6 +1,7 @@
 import desktop from "../desktop/package.json" with { type: "json" };
 import { withPibotAndroid } from "./modules/pibot-android/plugin.ts";
 import { withDataOnlyWebRtc } from "./plugins/with-data-only-webrtc.ts";
+import { withIosForegroundOnly } from "./plugins/with-ios-foreground-only.ts";
 import { withLanDiscovery } from "./plugins/with-lan-discovery.ts";
 import { nativePermissionLocales, nativePermissions } from "./src/i18n/messages.ts";
 
@@ -56,6 +57,7 @@ export default {
   plugins: [
     // Expo runs mods in reverse registration order; permission cleanup must run last.
     withDataOnlyWebRtc,
+    withIosForegroundOnly,
     withLanDiscovery,
     "expo-router",
     ["@config-plugins/react-native-webrtc", { cameraPermission: nativePermissions.camera }],
@@ -73,9 +75,11 @@ export default {
     "expo-secure-store",
     ["expo-local-authentication", { faceIDPermission: nativePermissions.unlock }],
     "expo-localization",
+    // Visible alerts only on iOS: the silent wake push is handled on Android alone
+    // (src/push/wake-task.ts), so iOS declares no remote-notification background mode.
     [
       "expo-notifications",
-      { enableRemoteNotifications: iosPush, enableBackgroundRemoteNotifications: iosPush },
+      { enableRemoteNotifications: iosPush, enableBackgroundRemoteNotifications: false },
     ],
     "expo-sqlite",
     // Saving an image needs add-only access; reading is asked only when the owner turns
@@ -128,6 +132,36 @@ export default {
     supportsTablet: true,
     bundleIdentifier: "space.pibot.mobile",
     buildNumber: String(buildNumber),
+    // The phone link implements standard cryptography itself (Noise with X25519, ChaCha20-Poly1305
+    // and SHA-256 in @pibot/link, plus WebRTC's DTLS), not only the system's TLS, so it does not
+    // qualify for the "exempt" answer. apps/mobile/store/ios/README.md has the export answers.
+    config: { usesNonExemptEncryption: true },
+    // Union of the required-reason APIs declared by React Native and the Expo modules in use.
+    // Precompiled Expo modules are not reliably merged by CocoaPods' aggregation, and a missing
+    // reason makes App Store Connect reject the upload. No data is collected and nothing tracks.
+    privacyManifests: {
+      NSPrivacyTracking: false,
+      NSPrivacyTrackingDomains: [],
+      NSPrivacyCollectedDataTypes: [],
+      NSPrivacyAccessedAPITypes: [
+        {
+          NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults",
+          NSPrivacyAccessedAPITypeReasons: ["CA92.1"],
+        },
+        {
+          NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryFileTimestamp",
+          NSPrivacyAccessedAPITypeReasons: ["C617.1", "0A2A.1", "3B52.1"],
+        },
+        {
+          NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategorySystemBootTime",
+          NSPrivacyAccessedAPITypeReasons: ["35F9.1"],
+        },
+        {
+          NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryDiskSpace",
+          NSPrivacyAccessedAPITypeReasons: ["E174.1", "85F4.1"],
+        },
+      ],
+    },
   },
   android: {
     // expo-network is autolinked (it has no config plugin); record its state-only permissions.

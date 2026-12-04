@@ -2,7 +2,7 @@
 
 [中文](../zh/outbound-connections.md)
 
-This page lists every network connection Pi Bot can make: the desktop app, the Android phone app and the runner. For each one it says who receives it, what is sent, when it happens, whether it is on by default, and how to turn it off. The list is taken from the source code (Pi Bot 0.0.3); when a change adds or changes a connection, this page changes in the same release.
+This page lists every network connection Pi Bot can make: the desktop app, the phone app (Android and iPhone / iPad) and the runner. For each one it says who receives it, what is sent, when it happens, whether it is on by default, and how to turn it off. The list is taken from the source code (Pi Bot 0.0.3); when a change adds or changes a connection, this page changes in the same release.
 
 ## In short
 
@@ -29,7 +29,7 @@ This page lists every network connection Pi Bot can make: the desktop app, the A
 | [External agents](#external-agents) | npm, then the agent's own vendor | No |
 | [Phone and runners: relay](#relay) | `relay.pibot.space` or your own relay | No |
 | [Phone and runners: direct connection](#direct-connection-stun) | `stun.cloudflare.com`, `stun.chat.bilibili.com` (STUN) | Yes, once the relay is on |
-| [Phone notifications](#phone-notifications) | Expo, Google Firebase | Only if the phone allows notifications |
+| [Phone notifications](#phone-notifications) | Expo, Google Firebase (Android), Apple Push Notification service (iPhone) | Only if the phone allows notifications |
 | [Phone offline replies](#phone-offline-replies) | The model provider, from the phone | No |
 | [Problem reports](#problem-reports) | GitHub, in your browser | Only when you click |
 | [Other](#other) | Links you open, spell-check dictionaries, the sandbox doctor | See below |
@@ -47,6 +47,8 @@ Pi Bot's own servers are reached only over HTTPS or WSS. STUN is a small UDP que
 - **To stop it:** there is no setting for automatic checks. They only ever read version information; if you want none at all, block `pibot.space` in your firewall and update by downloading new versions yourself.
 
 **Android phone app (from 0.1.0).** The app sends a plain HTTPS GET to `https://pibot.space/updates/android.json` without account, device or installation identifiers. The server can see your IP address and does not store it; it counts these requests per day, which is how phone use is estimated. Automatic checks are on by default and run at app startup, at most once a day. You can also check on demand from **Devices**. Offline mode skips these checks. The app downloads the APK from `pibot.space` only when you choose to download and install the update.
+
+**iPhone and iPad app.** It makes no update checks and does not contact `pibot.space`: the App Store handles updates.
 
 ### Role library
 
@@ -174,8 +176,8 @@ The Gmail plugin has two sign-in methods:
 
 ### Phone notifications
 
-- **Receiver:** Expo's push service (`exp.host`) and Google Firebase Cloud Messaging, which delivers notifications on Android.
-- **What is sent:** the phone gets a push token from Expo. When a Bot needs approval or a task finishes or fails, your computer asks the relay to send a push through Expo. It contains only a fixed sentence ("Approval requested", "Task completed", "Task failed") and an encrypted reference that only your phone can read: no chat, approval content or Bot output. To wake the phone app when the computer needs one of the phone's capabilities, a push with no visible text is sent the same way.
+- **Receiver:** Expo's push service (`exp.host`), and the service that delivers the notification: Google Firebase Cloud Messaging on Android, Apple Push Notification service (APNs) on iPhone and iPad.
+- **What is sent:** the phone gets a push token from Expo (to issue it, Expo receives the push token the system gave this phone and a random installation ID, with no account or personal details). When a Bot needs approval or a task finishes or fails, your computer asks the relay to send a push through Expo. It contains only a fixed sentence ("Approval requested", "Task completed", "Task failed") and an encrypted reference that only your phone can read: no chat, approval content or Bot output. To wake the phone app when the computer needs one of the phone's capabilities, a push with no visible text is sent the same way (Android only).
 - **Default:** only if you allow notifications on the phone.
 - **To stop it:** turn off notifications for Pi Bot in the phone's settings, or unpair the phone.
 
