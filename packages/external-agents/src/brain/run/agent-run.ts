@@ -591,6 +591,7 @@ export async function runExternalAgent(
             agentName,
             cwd: place.cwd,
             unisolated: isolation === "unisolated",
+            ...(record.agentId === "codex" ? { confirmReadOnlyCommand: true } : {}),
             // Work handed over by another Bot asks in the topic it came from.
             cardContext: service.delegations.from(run.runId),
             announcedCalls: permissionCalls,

@@ -53,6 +53,8 @@ export async function authorizeDelegatedAction(
   options: {
     /** Windows: no sandbox around the agent; a command can never be allowed silently. */
     unisolated: boolean;
+    /** Managed Codex asks for commands even when ordinary read-only calls would pass. */
+    confirmReadOnlyCommand?: boolean;
     signal: AbortSignal;
     title(language: "zh" | "en"): string;
     /** The delegating Bot's run, whose topic shows the card (see `cardScope`). */
@@ -74,6 +76,20 @@ export async function authorizeDelegatedAction(
   };
   const judgeOnce = async (): Promise<PolicyResult> => {
     const prepared = await prepareTool(local, { ...context, signal }, call, signal);
+    if (
+      options.confirmReadOnlyCommand &&
+      !options.unisolated &&
+      call.tool === "run_command" &&
+      prepared.result.decision === "allow" &&
+      prepared.result.reason === "readonly_command"
+    ) {
+      const asks = explainPolicyResult(
+        { ...prepared.result, decision: "ask", reason: "permission_ask" },
+        "level",
+        "permission_ask",
+      );
+      return applyYolo(asks, runYolo(local, context));
+    }
     if (!options.unisolated || call.tool !== "run_command" || prepared.result.decision === "deny")
       return prepared.result;
     if (prepared.result.reason === WINDOWS_READ_ONLY) {
