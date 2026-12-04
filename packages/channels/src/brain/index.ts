@@ -1,4 +1,9 @@
 export {
+  FEISHU_CAPABILITIES,
+  type FeishuAdapterConfig,
+  feishuAdapter,
+} from "./adapters/feishu.ts";
+export {
   markdownToPlain,
   markdownToTelegramHtml,
   splitText,
@@ -29,6 +34,11 @@ export {
   type SuggestionItem,
   type SuggestionQuery,
 } from "./adapters/types.ts";
+export {
+  WECOM_CAPABILITIES,
+  type WeComAdapterConfig,
+  wecomAdapter,
+} from "./adapters/wecom.ts";
 export { type ChannelsOptions, channelsCapability } from "./capability.ts";
 export type {
   ChannelChatPort,

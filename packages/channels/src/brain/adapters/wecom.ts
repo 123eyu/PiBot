@@ -1,0 +1,766 @@
+import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { z } from "zod";
+import {
+  type ChannelAdapter,
+  type ChannelAdapterCapabilities,
+  type ChannelConnection,
+  ChannelError,
+  type InboundMessage,
+  type OutboundMessage,
+} from "./types.ts";
+import {
+  buildWeComPickerCard,
+  buildWeComTemplateCard,
+  formatWeComStreamMarkdown,
+} from "./wecom-cards.ts";
+import { type ChannelSocket, openWebSocket } from "./ws.ts";
+
+const DEFAULT_WECOM_WS = "wss://openws.work.weixin.qq.com";
+const DEFAULT_PING_INTERVAL_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 15_000;
+const REQ_ID_TTL_MS = 5 * 60 * 1000;
+const MAX_TEXT = 4000;
+const MAX_TRACKED = 500;
+
+export const WECOM_CAPABILITIES: ChannelAdapterCapabilities = {
+  streaming: "stream",
+  topics: false,
+  buttons: true,
+  identityPerMessage: "card_header",
+  suggestions: "card_menu",
+  groups: true,
+};
+
+export interface WeComAdapterConfig {
+  /** Overrides the WeCom Smart Bot WebSocket URL for local fake-server tests. */
+  apiBaseUrl?: string;
+  /** Heartbeat interval in ms (defaults to 30000). */
+  pingIntervalMs?: number;
+}
+
+const FrameSchema = z.object({
+  cmd: z.string().optional(),
+  headers: z.object({ req_id: z.string().optional() }).passthrough().optional(),
+  body: z.record(z.string(), z.unknown()).optional(),
+  errcode: z.number().optional(),
+  errmsg: z.string().optional(),
+});
+
+const MsgCallbackBodySchema = z.object({
+  msgid: z.string(),
+  aibotid: z.string().optional(),
+  chatid: z.string().optional(),
+  chatname: z.string().optional(),
+  chattype: z.enum(["single", "group"]).optional(),
+  from: z.object({
+    userid: z.string(),
+    name: z.string().optional(),
+  }),
+  msgtype: z.string().optional(),
+  text: z.object({ content: z.string().optional() }).optional(),
+  mixed: z
+    .object({
+      msg_item: z
+        .array(
+          z.object({
+            msgtype: z.string().optional(),
+            text: z.object({ content: z.string().optional() }).optional(),
+          }),
+        )
+        .optional(),
+    })
+    .optional(),
+  quote: z
+    .object({
+      msgid: z.string().optional(),
+      msgtype: z.string().optional(),
+      text: z.object({ content: z.string().optional() }).optional(),
+    })
+    .optional(),
+});
+
+const EventCallbackBodySchema = z.object({
+  msgid: z.string().optional(),
+  aibotid: z.string().optional(),
+  chatid: z.string().optional(),
+  chattype: z.enum(["single", "group"]).optional(),
+  from: z
+    .object({
+      userid: z.string(),
+      name: z.string().optional(),
+    })
+    .optional(),
+  event: z
+    .object({
+      eventtype: z.string(),
+      event_key: z.string().optional(),
+      template_card_event: z
+        .object({
+          card_type: z.string().optional(),
+          event_key: z.string().optional(),
+          task_id: z.string().optional(),
+          selected_items: z.unknown().optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+});
+
+const CREDENTIAL_ERRCODES = new Set([
+  40001, 40013, 40014, 40056, 41001, 42001, 48002, 93001, 93002,
+]);
+const PERMISSION_ERRCODES = new Set([48001, 60011, 60020]);
+const CONFLICT_ERRCODES = new Set([40058, 93010, 93011]);
+const RATE_LIMIT_ERRCODES = new Set([45009, 45033]);
+const CONFLICT_CLOSE_CODES = new Set([4001, 4002, 4009, 4409]);
+const CONFLICT_PATTERN =
+  /kick|duplicate|conflict|replaced|another|other\s+computer|occupied|already\s+connected|repeat|新连接|重复|顶掉|挤下线/i;
+const CREDENTIAL_PATTERN = /secret|bot_id|invalid\s+cred|auth\s+fail|unauthorized/i;
+
+function mapWeComError(errcode: number, errmsg?: string): ChannelError {
+  if (CONFLICT_ERRCODES.has(errcode) || (errmsg && CONFLICT_PATTERN.test(errmsg))) {
+    return new ChannelError("taken_by_other_computer");
+  }
+  if (CREDENTIAL_ERRCODES.has(errcode) || (errmsg && CREDENTIAL_PATTERN.test(errmsg))) {
+    return new ChannelError("credentials_invalid");
+  }
+  if (PERMISSION_ERRCODES.has(errcode)) return new ChannelError("permission_missing");
+  if (RATE_LIMIT_ERRCODES.has(errcode)) return new ChannelError("rate_limited");
+  return new ChannelError("platform_unavailable");
+}
+
+function isKickClose(code: number, reason: string): boolean {
+  return CONFLICT_CLOSE_CODES.has(code) || CONFLICT_PATTERN.test(reason);
+}
+
+function normalizeWsUrl(raw: string): string {
+  const url = new URL(raw);
+  if (url.protocol === "http:") url.protocol = "ws:";
+  else if (url.protocol === "https:") url.protocol = "wss:";
+  return url.toString();
+}
+
+function trackBounded<V>(map: Map<string, V>, key: string, value: V): void {
+  map.set(key, value);
+  if (map.size > MAX_TRACKED) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+}
+
+function extractWeComText(body: z.infer<typeof MsgCallbackBodySchema>): string {
+  if (body.text?.content) return body.text.content;
+  if (body.mixed?.msg_item?.length) {
+    return body.mixed.msg_item
+      .map((item) => item.text?.content ?? "")
+      .filter(Boolean)
+      .join("\n");
+  }
+  return "";
+}
+
+function stripLeadingGroupMention(text: string): string {
+  // WeCom prefixes group messages with `@BotName ` (sometimes using Unicode space \u2005).
+  return text.replace(/^@[^\s\u2005]+[\s\u2005]+/, "").trim();
+}
+
+interface PendingAck {
+  resolve(frame: z.infer<typeof FrameSchema>): void;
+  reject(error: Error): void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+interface ActiveRequest {
+  reqId: string;
+  chatType: "single" | "group";
+  receivedAt: number;
+}
+
+export function wecomAdapter(config: WeComAdapterConfig = {}): ChannelAdapter {
+  const pingIntervalMs = config.pingIntervalMs ?? DEFAULT_PING_INTERVAL_MS;
+  return {
+    platform: "wecom",
+    capabilities: WECOM_CAPABILITIES,
+    async connect(credentials, handlers, options) {
+      if (credentials.platform !== "wecom") throw new ChannelError("internal");
+      const { botId, secret } = credentials;
+      const wsUrl = normalizeWsUrl(options.apiBaseUrl ?? config.apiBaseUrl ?? DEFAULT_WECOM_WS);
+
+      const connection = new AbortController();
+      const signal = AbortSignal.any([options.signal, connection.signal]);
+
+      const pendingAcks = new Map<string, PendingAck>();
+      const activeRequests = new Map<string, ActiveRequest>();
+      const activeStreams = new Map<string, { reqId: string; chatId: string }>();
+      const cardEventReqIds = new Map<string, { reqId: string; at: number }>();
+      const chatTypes = new Map<string, "single" | "group">();
+
+      let currentSocket: ChannelSocket | undefined;
+      let pingTimer: ReturnType<typeof setInterval> | undefined;
+      let missedPongs = 0;
+      let takenOver = false;
+
+      const failPendingAcks = (error: Error) => {
+        for (const [id, pending] of pendingAcks) {
+          clearTimeout(pending.timer);
+          pending.reject(error);
+          pendingAcks.delete(id);
+        }
+      };
+
+      const sendCommand = (
+        socket: ChannelSocket,
+        cmd: string,
+        reqId: string,
+        body: Record<string, unknown> | undefined,
+        callSignal: AbortSignal,
+      ): Promise<z.infer<typeof FrameSchema>> => {
+        if (!socket.isOpen) return Promise.reject(new ChannelError("network_unreachable"));
+        return new Promise((resolve, reject) => {
+          if (callSignal.aborted) {
+            reject(callSignal.reason ?? new ChannelError("internal"));
+            return;
+          }
+          const onAbort = () => {
+            const p = pendingAcks.get(reqId);
+            if (!p) return;
+            clearTimeout(p.timer);
+            pendingAcks.delete(reqId);
+            reject(callSignal.reason ?? new ChannelError("internal"));
+          };
+          const timer = setTimeout(() => {
+            callSignal.removeEventListener("abort", onAbort);
+            pendingAcks.delete(reqId);
+            reject(new ChannelError("network_unreachable"));
+          }, REQUEST_TIMEOUT_MS);
+
+          pendingAcks.set(reqId, {
+            resolve: (frame) => {
+              callSignal.removeEventListener("abort", onAbort);
+              resolve(frame);
+            },
+            reject: (err) => {
+              callSignal.removeEventListener("abort", onAbort);
+              reject(err);
+            },
+            timer,
+          });
+          callSignal.addEventListener("abort", onAbort, { once: true });
+
+          const payload: Record<string, unknown> = {
+            cmd,
+            headers: { req_id: reqId },
+            ...(body !== undefined ? { body } : {}),
+          };
+          socket.sendText(JSON.stringify(payload));
+        });
+      };
+
+      const requireSocket = (): ChannelSocket => {
+        if (takenOver) throw new ChannelError("taken_by_other_computer");
+        if (!currentSocket?.isOpen) throw new ChannelError("network_unreachable");
+        return currentSocket;
+      };
+
+      const sendChecked = async (
+        cmd: string,
+        reqId: string,
+        body: Record<string, unknown>,
+        callSignal: AbortSignal,
+      ): Promise<void> => {
+        const socket = requireSocket();
+        const ack = await sendCommand(socket, cmd, reqId, body, callSignal);
+        if (ack.errcode !== undefined && ack.errcode !== 0) {
+          throw mapWeComError(ack.errcode, ack.errmsg);
+        }
+      };
+
+      const freshRequest = (chatId: string): ActiveRequest | undefined => {
+        const entry = activeRequests.get(chatId);
+        if (!entry) return undefined;
+        if (Date.now() - entry.receivedAt > REQ_ID_TTL_MS) {
+          activeRequests.delete(chatId);
+          return undefined;
+        }
+        return entry;
+      };
+
+      const markTakenOver = (socket?: ChannelSocket) => {
+        if (takenOver) return;
+        takenOver = true;
+        clearInterval(pingTimer);
+        pingTimer = undefined;
+        handlers.status({ connected: false, failure: "taken_by_other_computer" });
+        failPendingAcks(new ChannelError("taken_by_other_computer"));
+        socket?.close(1000, "taken_over");
+      };
+
+      const handleMsgCallback = (reqId: string, body: Record<string, unknown>) => {
+        const parsed = MsgCallbackBodySchema.safeParse(body);
+        if (!parsed.success) return;
+        const msg = parsed.data;
+        const rawText = extractWeComText(msg);
+        if (!rawText.trim()) return;
+
+        const isDm = msg.chattype === "single" || !msg.chatid;
+        const chatType: "single" | "group" = isDm ? "single" : "group";
+        const chatId = isDm ? msg.from.userid : (msg.chatid as string);
+        const senderName = msg.from.name ?? msg.from.userid;
+
+        trackBounded(chatTypes, chatId, chatType);
+        trackBounded(activeRequests, chatId, { reqId, chatType, receivedAt: Date.now() });
+
+        const text = isDm ? rawText.trim() : stripLeadingGroupMention(rawText);
+        if (!text) return;
+
+        const inbound: InboundMessage = {
+          chatId,
+          chatKind: isDm ? "dm" : "group",
+          chatTitle: isDm ? senderName : (msg.chatname ?? chatId),
+          messageId: msg.msgid,
+          topic: "",
+          sender: { id: msg.from.userid, name: senderName, isBot: false },
+          text,
+          addressed: true,
+          ...(msg.quote?.msgid ? { replyTo: msg.quote.msgid } : {}),
+          rawMeta: { reqId, chattype: chatType },
+        };
+        handlers.message(inbound);
+      };
+
+      const handleEventCallback = async (
+        socket: ChannelSocket,
+        reqId: string,
+        body: Record<string, unknown>,
+      ) => {
+        const parsed = EventCallbackBodySchema.safeParse(body);
+        if (!parsed.success || !parsed.data.event) return;
+        const { event, from, chatid, chattype, msgid } = parsed.data;
+
+        if (event.eventtype === "disconnected_event") {
+          markTakenOver(socket);
+          return;
+        }
+
+        const isDm = chattype === "single" || !chatid;
+        const chatType: "single" | "group" = isDm ? "single" : "group";
+        const senderId = from?.userid;
+        const senderName = from?.name ?? senderId ?? "?";
+        const chatId = isDm ? senderId : chatid;
+        if (!senderId || !chatId) return;
+
+        trackBounded(chatTypes, chatId, chatType);
+
+        const cardEvent = event.template_card_event;
+        const eventKey = cardEvent?.event_key ?? event.event_key ?? "";
+        const taskId = cardEvent?.task_id ?? msgid ?? "";
+
+        if (taskId) {
+          trackBounded(cardEventReqIds, taskId, { reqId, at: Date.now() });
+        }
+
+        // "找谁" picker trigger from menu or card button.
+        if (
+          (eventKey === "who" || eventKey === "pibot_who" || eventKey === "pibot_who_open") &&
+          handlers.suggest
+        ) {
+          const items = await handlers.suggest({
+            sender: { id: senderId, name: senderName },
+            query: "",
+            chatKind: isDm ? "dm" : "group",
+            chatId,
+          });
+          const pickerTaskId = `pibot_who_${randomUUID().slice(0, 12)}`;
+          const card = buildWeComPickerCard(items, pickerTaskId);
+          await sendChecked(
+            "aibot_respond_msg",
+            reqId,
+            { msgtype: "template_card", template_card: card },
+            signal,
+          ).catch(() => {
+            // Best-effort picker card reply.
+          });
+          return;
+        }
+
+        if (eventKey.startsWith("pibot_who_pick:")) {
+          const pickedName = eventKey.slice("pibot_who_pick:".length).trim() || "Pi";
+          const updatedCard = buildWeComPickerCard(
+            [],
+            taskId || `pibot_who_${randomUUID().slice(0, 12)}`,
+            pickedName,
+          );
+          await sendChecked(
+            "aibot_respond_update_msg",
+            reqId,
+            { response_type: "update_template_card", template_card: updatedCard },
+            signal,
+          ).catch(() => {
+            // Card update is best-effort.
+          });
+          return;
+        }
+
+        if (event.eventtype === "template_card_event" && eventKey) {
+          handlers.action({
+            chatId,
+            chatKind: isDm ? "dm" : "group",
+            messageId: taskId,
+            sender: { id: senderId, name: senderName },
+            data: eventKey,
+            ack: async (text) => {
+              if (!text) return;
+              await sendChecked(
+                "aibot_respond_msg",
+                reqId,
+                {
+                  msgtype: "template_card",
+                  template_card: buildWeComTemplateCard(
+                    { markdown: text, card: { kind: "notice", title: "提示" } },
+                    `pibot_ack_${randomUUID().slice(0, 12)}`,
+                  ),
+                },
+                signal,
+              ).catch(() => {
+                // Best-effort feedback notice.
+              });
+            },
+          });
+        }
+      };
+
+      const startHeartbeat = (socket: ChannelSocket) => {
+        clearInterval(pingTimer);
+        missedPongs = 0;
+        pingTimer = setInterval(() => {
+          if (!socket.isOpen || signal.aborted || takenOver) return;
+          const reqId = `ping_${randomUUID()}`;
+          void sendCommand(socket, "ping", reqId, undefined, signal)
+            .then(() => {
+              missedPongs = 0;
+            })
+            .catch(() => {
+              if (signal.aborted || takenOver) return;
+              missedPongs++;
+              if (missedPongs >= 2) {
+                socket.close(1001, "heartbeat_timeout");
+              }
+            });
+        }, pingIntervalMs);
+      };
+
+      const connectAndSubscribe = async (
+        connectSignal: AbortSignal,
+      ): Promise<{ socket: ChannelSocket; closed: Promise<{ code: number; reason: string }> }> => {
+        const socket = await openWebSocket(wsUrl, {
+          signal: connectSignal,
+          ...(options.proxyUrl ? { proxyUrl: options.proxyUrl } : {}),
+        });
+        currentSocket = socket;
+
+        const closed = new Promise<{ code: number; reason: string }>((resolveClosed) => {
+          let done = false;
+          const finish = (info: { code: number; reason: string }) => {
+            if (done) return;
+            done = true;
+            clearInterval(pingTimer);
+            pingTimer = undefined;
+            if (currentSocket === socket) currentSocket = undefined;
+            failPendingAcks(
+              takenOver || isKickClose(info.code, info.reason)
+                ? new ChannelError("taken_by_other_computer")
+                : new ChannelError("network_unreachable"),
+            );
+            resolveClosed(info);
+          };
+
+          socket.onMessage((raw) => {
+            if (typeof raw !== "string") return;
+            let json: unknown;
+            try {
+              json = JSON.parse(raw);
+            } catch {
+              return;
+            }
+            const parsed = FrameSchema.safeParse(json);
+            if (!parsed.success) return;
+            const frame = parsed.data;
+            const reqId = frame.headers?.req_id;
+
+            if (frame.cmd === "aibot_kick" || frame.cmd === "kick" || frame.cmd === "disconnect") {
+              markTakenOver(socket);
+              return;
+            }
+
+            if (frame.cmd === "ping" && reqId) {
+              socket.sendText(
+                JSON.stringify({ headers: { req_id: reqId }, errcode: 0, errmsg: "ok" }),
+              );
+              return;
+            }
+
+            if (reqId && pendingAcks.has(reqId) && !frame.cmd) {
+              const pending = pendingAcks.get(reqId);
+              if (pending) {
+                clearTimeout(pending.timer);
+                pendingAcks.delete(reqId);
+                pending.resolve(frame);
+              }
+              return;
+            }
+
+            // Some servers echo `cmd` on ACK frames (e.g. `aibot_subscribe` or `pong`).
+            if (
+              reqId &&
+              pendingAcks.has(reqId) &&
+              (frame.errcode !== undefined || frame.cmd === "pong")
+            ) {
+              const pending = pendingAcks.get(reqId);
+              if (pending) {
+                clearTimeout(pending.timer);
+                pendingAcks.delete(reqId);
+                pending.resolve(frame);
+              }
+              return;
+            }
+
+            if (frame.cmd === "aibot_msg_callback" && reqId && frame.body) {
+              try {
+                handleMsgCallback(reqId, frame.body);
+              } catch {
+                // Malformed callback must not halt the socket.
+              }
+              return;
+            }
+
+            if (frame.cmd === "aibot_event_callback" && reqId && frame.body) {
+              void handleEventCallback(socket, reqId, frame.body).catch(() => {
+                // Event handler errors are isolated per callback.
+              });
+            }
+          });
+
+          socket.onError(() => {
+            // Close event follows and settles `closed`.
+          });
+          socket.onClose((info) => finish(info));
+        });
+
+        try {
+          const subReqId = `aibot_subscribe_${randomUUID()}`;
+          const ack = await sendCommand(
+            socket,
+            "aibot_subscribe",
+            subReqId,
+            { bot_id: botId, secret },
+            connectSignal,
+          );
+          if (ack.errcode !== undefined && ack.errcode !== 0) {
+            throw mapWeComError(ack.errcode, ack.errmsg);
+          }
+        } catch (error) {
+          socket.close(1000, "subscribe_failed");
+          await closed;
+          throw error;
+        }
+
+        startHeartbeat(socket);
+        return { socket, closed };
+      };
+
+      const first = await connectAndSubscribe(signal);
+
+      const loop = (async () => {
+        let closeInfo = await first.closed;
+        let backoff = 1000;
+        let reported: string | undefined;
+
+        while (!signal.aborted) {
+          if (takenOver || isKickClose(closeInfo.code, closeInfo.reason)) {
+            markTakenOver();
+            return;
+          }
+          if (reported !== "network_unreachable") {
+            handlers.status({ connected: false, failure: "network_unreachable" });
+            reported = "network_unreachable";
+          }
+          await delay(backoff, undefined, { signal }).catch(() => {});
+          if (signal.aborted || takenOver) return;
+          try {
+            const next = await connectAndSubscribe(signal);
+            backoff = 1000;
+            reported = "ok";
+            handlers.status({ connected: true });
+            closeInfo = await next.closed;
+          } catch (error) {
+            if (signal.aborted || takenOver) return;
+            const code = error instanceof ChannelError ? error.failure : "network_unreachable";
+            if (reported !== code) {
+              handlers.status({ connected: false, failure: code });
+              reported = code;
+            }
+            if (code === "credentials_invalid" || code === "taken_by_other_computer") {
+              if (code === "taken_by_other_computer") takenOver = true;
+              return;
+            }
+            backoff = Math.min(backoff * 2, 60_000);
+          }
+        }
+      })();
+
+      const proactiveSend = async (
+        chatId: string,
+        message: OutboundMessage,
+        taskId: string,
+        callSignal: AbortSignal,
+      ): Promise<string> => {
+        const chatType = chatTypes.get(chatId) ?? "single";
+        const chatTypeNum = chatType === "group" ? 2 : 1;
+        const asCard =
+          Boolean(message.buttons?.length) ||
+          message.card?.kind === "approval" ||
+          message.card?.kind === "notice" ||
+          message.card?.kind === "picker";
+
+        const body: Record<string, unknown> = asCard
+          ? {
+              chatid: chatId,
+              chat_type: chatTypeNum,
+              msgtype: "template_card",
+              template_card: buildWeComTemplateCard(message, taskId),
+            }
+          : {
+              chatid: chatId,
+              chat_type: chatTypeNum,
+              msgtype: "markdown",
+              markdown: { content: formatWeComStreamMarkdown(message) },
+            };
+
+        await sendChecked("aibot_send_msg", `send_${randomUUID()}`, body, callSignal);
+        return taskId;
+      };
+
+      const result: ChannelConnection = {
+        platform: "wecom",
+        label: botId,
+        maxText: MAX_TEXT,
+        capabilities: WECOM_CAPABILITIES,
+        async send(chatId, message, sendSignal) {
+          const combinedSignal = AbortSignal.any([signal, sendSignal]);
+          const taskId = `pibot_${randomUUID().slice(0, 16)}`;
+          const isProactiveCard =
+            message.card?.kind === "approval" || message.card?.kind === "notice";
+          const req = !isProactiveCard ? freshRequest(chatId) : undefined;
+
+          if (req) {
+            const asCard = Boolean(message.buttons?.length) || message.card?.kind === "picker";
+            const body: Record<string, unknown> = asCard
+              ? {
+                  msgtype: "template_card",
+                  template_card: buildWeComTemplateCard(message, taskId),
+                }
+              : {
+                  msgtype: "stream",
+                  stream: {
+                    id: taskId,
+                    finish: true,
+                    content: formatWeComStreamMarkdown(message),
+                  },
+                };
+            try {
+              await sendChecked("aibot_respond_msg", req.reqId, body, combinedSignal);
+              activeRequests.delete(chatId);
+              return taskId;
+            } catch (error) {
+              // Fall back to proactive send if the inbound req_id expired on WeCom's side.
+              if (error instanceof ChannelError && error.failure === "taken_by_other_computer") {
+                throw error;
+              }
+            }
+          }
+          return proactiveSend(chatId, message, taskId, combinedSignal);
+        },
+        async edit(chatId, messageId, message, editSignal) {
+          const combinedSignal = AbortSignal.any([signal, editSignal]);
+          const card = buildWeComTemplateCard({ ...message, buttons: [] }, messageId);
+          const eventEntry = cardEventReqIds.get(messageId);
+          if (eventEntry && Date.now() - eventEntry.at <= REQ_ID_TTL_MS) {
+            cardEventReqIds.delete(messageId);
+            await sendChecked(
+              "aibot_respond_update_msg",
+              eventEntry.reqId,
+              { response_type: "update_template_card", template_card: card },
+              combinedSignal,
+            );
+            return;
+          }
+          // Resolved on another device (desktop/phone/another IM): push a resolved status notice card.
+          await proactiveSend(
+            chatId,
+            { ...message, buttons: [], card: { kind: "notice", status: "resolved" } },
+            messageId,
+            combinedSignal,
+          );
+        },
+        async stream(chatId, streamId, message, streamSignal) {
+          const combinedSignal = AbortSignal.any([signal, streamSignal]);
+          const existing = activeStreams.get(streamId);
+          const reqId = existing?.reqId ?? freshRequest(chatId)?.reqId;
+          if (!reqId) return { supported: false };
+
+          trackBounded(activeStreams, streamId, { reqId, chatId });
+          await sendChecked(
+            "aibot_respond_msg",
+            reqId,
+            {
+              msgtype: "stream",
+              stream: {
+                id: streamId,
+                finish: false,
+                content: formatWeComStreamMarkdown(message),
+              },
+            },
+            combinedSignal,
+          );
+          // Omit `messageId` so ReplyDelivery continues streaming and commits via `finishStream`.
+          return { supported: true };
+        },
+        async finishStream(chatId, streamId, message, finishSignal) {
+          const combinedSignal = AbortSignal.any([signal, finishSignal]);
+          const existing = activeStreams.get(streamId);
+          activeStreams.delete(streamId);
+          const reqId = existing?.reqId ?? freshRequest(chatId)?.reqId;
+          if (reqId) {
+            activeRequests.delete(chatId);
+            await sendChecked(
+              "aibot_respond_msg",
+              reqId,
+              {
+                msgtype: "stream",
+                stream: {
+                  id: streamId,
+                  finish: true,
+                  content: formatWeComStreamMarkdown(message),
+                },
+              },
+              combinedSignal,
+            );
+            return streamId;
+          }
+          return proactiveSend(chatId, message, streamId, combinedSignal);
+        },
+        async close() {
+          connection.abort();
+          clearInterval(pingTimer);
+          pingTimer = undefined;
+          failPendingAcks(new ChannelError("internal"));
+          currentSocket?.close(1000, "closed");
+          await loop;
+        },
+      };
+
+      return result;
+    },
+  };
+}

@@ -1,6 +1,8 @@
 import type { ChannelPlatform } from "@pibot/channels-contract";
+import { feishuAdapter } from "./feishu.ts";
 import { telegramAdapter } from "./telegram.ts";
 import type { ChannelAdapter } from "./types.ts";
+import { wecomAdapter } from "./wecom.ts";
 
 /**
  * Holds registered messaging-platform adapters keyed by `ChannelPlatform`.
@@ -33,7 +35,7 @@ export class ChannelAdapterRegistry {
 
 /** Default built-in adapters enabled in this build. Additional platform adapters register here. */
 export function defaultAdapters(): ChannelAdapter[] {
-  return [telegramAdapter()];
+  return [telegramAdapter(), feishuAdapter(), wecomAdapter()];
 }
 
 export function createAdapterRegistry(
