@@ -239,6 +239,9 @@ importers:
       '@google/genai':
         specifier: 3.6.1
         version: 3.6.1(patch_hash=b5b6b346399078b821ee3153ec7b72e9274be2bf99478fd6763a1a35c6272217)(supports-color@7.2.0)
+      '@huggingface/tokenizers':
+        specifier: 0.2.0
+        version: 0.2.0
       '@modelcontextprotocol/client':
         specifier: 2.3.1
         version: 2.3.1
