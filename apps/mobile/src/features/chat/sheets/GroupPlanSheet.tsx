@@ -1,7 +1,13 @@
 import { localizedPlanStepTitle } from "@pibot/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import { useLanguage, useRuntime, useSharedText, useText } from "../../../runtime/context.tsx";
+import {
+  useLanguage,
+  useLinkState,
+  useRuntime,
+  useSharedText,
+  useText,
+} from "../../../runtime/context.tsx";
 import { onFill, useColors } from "../../../theme/use-theme.ts";
 import { Button, ErrorLine, ListCard, Separator } from "../../../ui/controls.tsx";
 import { Icon } from "../../../ui/icons.tsx";
@@ -14,6 +20,11 @@ import {
   stepTask,
 } from "../controls/group-plan.ts";
 import { useRemoteValue } from "../controls/use-remote-value.ts";
+import { GroupEvidenceSection } from "../evidence/GroupEvidenceSection.tsx";
+import {
+  GroupScreenshotViewer,
+  type OpenGroupScreenshot,
+} from "../evidence/GroupScreenshotViewer.tsx";
 import type { ChatPage } from "../use-chat-page.ts";
 import { CloseButton, OfflineNote } from "./control-sheets.tsx";
 import { GroupPlanDecisions } from "./GroupPlanDecisions.tsx";
@@ -65,16 +76,46 @@ function statusLine(step: PlanStepView, t: ReturnType<typeof useText>) {
     ? `${status} · ${t("gpAttempt", { n: step.attempt + 1 })}`
     : status;
 }
-/** The desktop task panel's current plan, read-only apart from its retry and continue. */
-export function GroupPlanSheet({
-  page,
-  onClose,
-  onApproval,
-}: {
+type GroupPlanSheetProps = {
   page: ChatPage;
   onClose: () => void;
   onApproval: (id: string) => void;
-}) {
+};
+
+/** The desktop task panel's current plan, read-only apart from its retry and continue. */
+export function GroupPlanSheet(props: GroupPlanSheetProps) {
+  const { selectedId } = useLinkState();
+  const groupId = props.page.scope?.id;
+  const [openShot, setOpenShot] = useState<{ shot: OpenGroupScreenshot; computerId: string }>();
+  // A disconnect can clear plan progress temporarily. Keep an already reviewed photo up for
+  // offline export, but tear it down immediately if a different computer or group is selected.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the two identity changes invalidate the open photo.
+  useEffect(() => setOpenShot(undefined), [selectedId, groupId]);
+  return (
+    <>
+      <GroupPlanContent
+        key={`${selectedId ?? ""}:${groupId ?? ""}`}
+        {...props}
+        onOpenEvidence={(shot) => selectedId && setOpenShot({ shot, computerId: selectedId })}
+      />
+      {openShot &&
+        openShot.computerId === selectedId &&
+        openShot.shot.scope.groupId === groupId && (
+          <GroupScreenshotViewer
+            shot={openShot.shot}
+            computerId={openShot.computerId}
+            onClose={() => setOpenShot(undefined)}
+          />
+        )}
+    </>
+  );
+}
+function GroupPlanContent({
+  page,
+  onClose,
+  onApproval,
+  onOpenEvidence,
+}: GroupPlanSheetProps & { onOpenEvidence: (shot: OpenGroupScreenshot) => void }) {
   const t = useText(),
     toast = useToast();
   const language = useLanguage();
@@ -196,6 +237,12 @@ export function GroupPlanSheet({
     </>
   );
   const selectedApproval = step && stepApproval(step);
+  const progress = plan.value?.progress;
+  const acceptance = progress?.collaboration?.acceptance.find(({ stepId }) => stepId === step?.id);
+  const latestAttempt = acceptance?.attempts.at(-1);
+  const waitingCriteria = plan.value?.card.plan.steps
+    .find(({ id }) => id === step?.id)
+    ?.acceptance.map(({ id, text }) => ({ id, label: text }));
   if (step && page.scope)
     return (
       <>
@@ -213,6 +260,19 @@ export function GroupPlanSheet({
           </>
         )}
         <StepResult groupId={page.scope.id} step={step} />
+        {progress && (latestAttempt || waitingCriteria?.length) ? (
+          <GroupEvidenceSection
+            key={`${progress.workflowRunId}:${step.id}:${latestAttempt?.runId ?? ""}`}
+            groupId={page.scope.id}
+            workflowRunId={progress.workflowRunId}
+            stepId={step.id}
+            attemptId={latestAttempt?.runId}
+            waitingCriteria={waitingCriteria ?? []}
+            stepTitle={title(step)}
+            member={name(latestAttempt?.scope?.botId ?? step.botId)}
+            onOpen={onOpenEvidence}
+          />
+        ) : null}
         {actions}
         <Button
           size="lg"

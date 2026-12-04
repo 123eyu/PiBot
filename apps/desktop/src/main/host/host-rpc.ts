@@ -81,6 +81,9 @@ export function registerHostRpc(
       stepThumbnail(
         params: HostParams["host.attachments.stepThumbnail"],
       ): Promise<HostResults["host.attachments.stepThumbnail"]>;
+      evidencePng?(
+        params: HostParams["host.attachments.evidencePng"],
+      ): Promise<HostResults["host.attachments.evidencePng"]>;
       changeThumbnail(
         params: HostParams["host.attachments.changeThumbnail"],
       ): Promise<HostResults["host.attachments.changeThumbnail"]>;
@@ -342,6 +345,12 @@ export function registerHostRpc(
     if (!options.attachments)
       throw new RpcError(RpcErrorCodes.attachmentConversion, "attachment_host_unavailable");
     return options.attachments.stepThumbnail(params);
+  });
+  handle("host.attachments.evidencePng", async (params) => {
+    const attachments = options.attachments;
+    if (!attachments?.evidencePng)
+      throw new RpcError(RpcErrorCodes.unsupported, "group_evidence_format_unavailable");
+    return attachments.evidencePng(params);
   });
   handle("host.attachments.changeThumbnail", async (params) => {
     if (!options.attachments)

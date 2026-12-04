@@ -12,6 +12,7 @@ import {
   RemoteSettingsSchema,
   RemoteStateSchema,
 } from "./entities.ts";
+import { RemoteGroupEvidenceMethods } from "./group-evidence.ts";
 import { OfflineEvents, OfflineMethods } from "./offline.ts";
 import {
   PhoneDataStateSchema,
@@ -116,6 +117,7 @@ export const RemoteMethods = {
       .strictObject({
         extendedThinking: z.literal(1).optional(),
         runOrigin: z.literal(1).optional(),
+        groupEvidence: z.literal(1).optional(),
       })
       .optional(),
     result: z.strictObject({
@@ -128,6 +130,7 @@ export const RemoteMethods = {
       linkKeepalive: z.literal(1).optional(),
       // Desktop accepts optional `directSkip` in remote.session.update; older phones strip it unread.
       relayReason: z.literal(1).optional(),
+      groupEvidence: z.literal(1).optional(),
       // This phone's event stream on this desktop: one per paired phone and brain lifetime, so a
       // phone that reconnects resumes from its last sequence instead of reloading every screen.
       // `seq` is the stream's last sequence when this answer was made. Older phones strip it.
@@ -146,6 +149,7 @@ export const RemoteMethods = {
   "remote.session.update": { params: RemoteSessionUpdateSchema, result: ok },
   // Phone sessions only: preview.read in frame-sized slices (the desktop gateway answers it).
   "remote.preview.read": { params: RemotePreviewReadSchema, result: RemotePreviewChunkSchema },
+  ...RemoteGroupEvidenceMethods,
   ...RemoteBrowserMethods,
   // Phone sessions only: one shared file in frame-sized slices, kept for this session.
   "remote.share.upload": { params: RemoteShareUploadSchema, result: RemoteShareReceiptSchema },

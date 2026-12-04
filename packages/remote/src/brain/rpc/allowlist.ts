@@ -6,6 +6,13 @@ import {
 } from "./settings-allowlist.ts";
 import { todoPhoneMethods, todoPhoneReads } from "./todos-allowlist.ts";
 
+export const phoneGroupEvidenceReads = [
+  "remote.groupEvidence.list",
+  "remote.groupEvidence.thumbnail",
+  "remote.groupEvidence.read",
+  "remote.groupEvidence.verify",
+] as const;
+
 export const phoneMethods = [
   "bots.list",
   "groups.list",
@@ -34,6 +41,8 @@ export const phoneMethods = [
   // desktop task panel's reads), and the two actions that panel offers. Narrowed below.
   "groups.plan.current",
   "groups.plan.progress",
+  ...phoneGroupEvidenceReads,
+  "remote.groupEvidence.export",
   "groups.workflow.resolve",
   "groups.plan.resolve",
   // A plan waiting for the user's choice shows in the phone's inbox with the desktop card's
@@ -173,6 +182,7 @@ const phoneReads = new Set<string>([
   "groups.tasks.summary",
   "groups.plan.current",
   "groups.plan.progress",
+  ...phoneGroupEvidenceReads,
   "continuations.list",
   "routines.runs",
   "routines.history",
