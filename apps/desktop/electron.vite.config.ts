@@ -242,7 +242,6 @@ export default defineConfig(({ command }) => ({
         buildStart() {
           for (const entry of [
             "attachments",
-            "computer-guard",
             "live-island",
             "browser-takeover",
             "link-bridge",
@@ -254,7 +253,6 @@ export default defineConfig(({ command }) => ({
           // Electron sandbox require() cannot load local shared chunks. Build every entry alone.
           for (const entry of [
             "attachments",
-            "computer-guard",
             "live-island",
             "browser-takeover",
             "link-bridge",

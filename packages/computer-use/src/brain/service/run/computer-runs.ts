@@ -455,13 +455,29 @@ export class ComputerRuns {
       .slice(0, 20)
       .map((run) => {
         const grant = this.valid(run) as RunGrant;
+        const bot = bots.get(run.botId);
         const waiting = !!run.foreground && run.foreground.status !== "running" && !run.confirm;
+        const activeApp = run.app ? clean(run.app.name, 200, run.app.id) : undefined;
+        const grantApps = grant.apps.map((app) => clean(app.name, 200, app.id));
+        const apps = activeApp
+          ? [activeApp, ...grantApps.filter((name) => name !== activeApp)]
+          : grantApps;
         return {
           botId: run.botId,
           runId: run.runId,
-          botName: clean(bots.get(run.botId)?.name ?? "", 80, "Bot"),
-          ...colorOf(bots.get(run.botId)?.avatarColor),
-          apps: grant.apps.map((app) => clean(app.name, 200, app.id)),
+          botName: clean(bot?.name ?? "", 80, "Bot"),
+          ...colorOf(bot?.avatarColor),
+          ...(bot
+            ? {
+                avatar: {
+                  shape: bot.avatarShape,
+                  color: bot.avatarColor,
+                  eyes: bot.avatarEyes,
+                  image: bot.avatarImage ?? null,
+                },
+              }
+            : {}),
+          apps,
           mode:
             run.paused || run.pausedBy
               ? "paused"
