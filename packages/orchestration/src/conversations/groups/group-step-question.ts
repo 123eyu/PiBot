@@ -139,9 +139,7 @@ export async function answerStepQuestion(
       budgetWorkflow: workflowOf(plan),
       enforceBudgetCost: true,
       ...(workflow ? { workflow } : {}),
-      text: service.deps.redactor.redact(
-        `${task.instructions}\n\n用户回答了本步骤的选择卡，请据此继续本步骤 / The user answered this step's question. Continue this step using the answer:\n${text}`,
-      ),
+      text: stepAnswerText(service, task.instructions, text),
     };
     // Card state and run binding commit together; an uncertain RPC response can be retried.
     confirmation.commit();
@@ -154,7 +152,16 @@ export async function answerStepQuestion(
       markUnread: false,
     });
     input.userMessageId = user.id;
-    const run = service.deps.chat.queue.insert(input);
+    const run = service.wakes.admit(
+      plan.groupId,
+      plan.cycleId,
+      "decision",
+      sourceMessageId,
+      input,
+      {
+        questionPlanId: plan.id,
+      },
+    );
     service.workflows.repo.updateStep(plan.id, current.stepId, { executionRunId: run.id });
     service.deps.local.approvals.audit.append({
       botId: bot.id,
@@ -178,4 +185,10 @@ export async function answerStepQuestion(
   if (task) service.taskChanged(task);
   service.changed(admitted.groupId, "updated");
   return true;
+}
+
+export function stepAnswerText(service: GroupService, instructions: string, text: string) {
+  return service.deps.redactor.redact(
+    `${instructions}\n\n用户回答了本步骤的选择卡，请据此继续本步骤 / The user answered this step's question. Continue this step using the answer:\n${text}`,
+  );
 }

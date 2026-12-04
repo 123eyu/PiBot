@@ -237,7 +237,7 @@ export class GroupWorkflowSettlement {
           run?.status === "done" &&
           state.taskId &&
           service.tasks.get(state.taskId)?.status === "done" &&
-          service.handoffs.repo.get(state.taskId)?.result &&
+          service.cycles.origin(state.taskId)?.finishedRunId === run.id &&
           service.cycles.get(record.groupId).cycleId === record.cycleId
         )
           continue;

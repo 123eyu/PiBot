@@ -29,6 +29,13 @@ Guideline 2.3.7) and do not repeat the app name.
 
 Category: Productivity (primary), Developer Tools (secondary).
 
+## Price and availability
+
+Free, with no in-app purchases, ads or in-app tip/donation links (App Review allows outside
+donation links only for registered non-profits). Available in every storefront except mainland
+China: that storefront needs an ICP app filing number and, for generative AI features such as
+offline replies, the regulator's approval. Add it later to the same app once both are settled.
+
 ## Age rating
 
 Suggested answers to the age rating questionnaire:
@@ -116,7 +123,7 @@ WebRTC for data only and never records audio), location, contacts, calendars, tr
 
 Set in `app.config.ts`:
 
-- Bundle ID `space.pibot.mobile`; version from the desktop `package.json`; build number
+- Bundle ID `space.pibot.app` (Android keeps `space.pibot.mobile`); version from the desktop `package.json`; build number
   `major*10000 + minor*100 + patch` (0.1.4 → 104). Each upload needs a new build number, so a
   second upload of the same version needs the formula or a manual bump.
 - `supportsTablet: true`: the app runs natively on iPad, so iPad screenshots are required.

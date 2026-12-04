@@ -24,6 +24,7 @@ export function sendBack(
   task: GroupTask,
   record: HandoffRecord,
   origin: Origin,
+  seq: number,
 ): { runId?: string; reason?: string } {
   const group = service.groups.get(task.groupId);
   const bots = new BotsRepo(service.deps.db);
@@ -98,7 +99,11 @@ export function sendBack(
           triggerKey: `handoff-return:${task.id}`,
           text,
         };
-        return { record: service.deps.chat.queue.insert(input), input, task: bound };
+        return {
+          record: service.wakes.insert(seq, input, { userMessage: true }),
+          input,
+          task: bound,
+        };
       },
       "handoff",
     ),

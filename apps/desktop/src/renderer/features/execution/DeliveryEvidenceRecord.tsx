@@ -1,8 +1,9 @@
 import type { DeliveryEvidence } from "@pibot/protocol";
 import { useRpc, useSettings, useT } from "@pibot/renderer-kit";
-import { Button, CloseButton, Icon } from "@pibot/ui";
+import { Button, Icon } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import { RunLogButton } from "../run-log/Viewer.tsx";
+import { EvidenceScreenshot } from "./EvidenceScreenshot.tsx";
 import { ReviewFindings } from "./ReviewFindings.tsx";
 import styles from "./review-evidence.module.css";
 import { useEvidenceRecord } from "./review-evidence-data.ts";
@@ -76,38 +77,52 @@ export function DeliveryRecordDetails({
       return value;
     },
   );
-  const [image, setImage] = useState<string>(),
+  const [image, setImage] = useState<{ id: string; src: string; generation: number }>(),
     [imageError, setImageError] = useState(false),
     [imageBusy, setImageBusy] = useState(false);
   const active = useRef<AbortController | undefined>(undefined);
+  const imageGeneration = useRef(0);
   useEffect(() => () => active.current?.abort(), []);
+  const readScreenshot = async (
+    value: Extract<DeliveryEvidence, { kind: "screenshot" }>,
+    signal: AbortSignal,
+  ) => {
+    if (!peer) throw new Error("Disconnected");
+    const checked = await peer.call(
+      "deliveryEvidence.get",
+      { botId: value.botId, conversationId: value.conversationId, id: value.id },
+      { signal, timeoutMs: 20000 },
+    );
+    if (
+      checked.id !== value.id ||
+      checked.botId !== value.botId ||
+      checked.conversationId !== value.conversationId ||
+      checked.runId !== value.runId ||
+      checked.kind !== "screenshot" ||
+      !checked.available ||
+      checked.computerStepId !== value.computerStepId
+    )
+      throw new Error("Unavailable screenshot");
+    const result = await peer.call(
+      "computer.screenshot.view",
+      { stepId: checked.computerStepId },
+      { signal, timeoutMs: 20000 },
+    );
+    return `data:${result.mimeType};base64,${result.data}`;
+  };
   const screenshot = async (value: Extract<DeliveryEvidence, { kind: "screenshot" }>) => {
     if (!peer || imageBusy) return;
     active.current?.abort();
     const controller = new AbortController();
+    const generation = ++imageGeneration.current;
     active.current = controller;
     setImage(undefined);
     setImageError(false);
     setImageBusy(true);
     try {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
-      const checked = await peer.call(
-        "deliveryEvidence.get",
-        { botId: value.botId, conversationId: value.conversationId, id: value.id },
-        { signal, timeoutMs: 20000 },
-      );
-      if (
-        checked.kind !== "screenshot" ||
-        !checked.available ||
-        checked.computerStepId !== value.computerStepId
-      )
-        throw new Error("Unavailable screenshot");
-      const result = await peer.call(
-        "computer.screenshot.view",
-        { stepId: checked.computerStepId },
-        { signal, timeoutMs: 20000 },
-      );
-      if (!signal.aborted) setImage(`data:${result.mimeType};base64,${result.data}`);
+      const src = await readScreenshot(value, signal);
+      if (!signal.aborted) setImage({ id: value.id, src, generation });
     } catch {
       if (!controller.signal.aborted) setImageError(true);
     } finally {
@@ -176,11 +191,13 @@ export function DeliveryRecordDetails({
           {t("agentReview.unavailable")}
         </p>
       )}
-      {image && (
-        <div className={styles.image}>
-          <CloseButton label={t("attachments.close")} onClick={() => setImage(undefined)} />
-          <img src={image} alt={t("agentReview.screenshotAlt")} />
-        </div>
+      {value?.kind === "screenshot" && value.available && image?.id === value.id && (
+        <EvidenceScreenshot
+          key={image.generation}
+          image={image.src}
+          close={() => setImage(undefined)}
+          verify={(signal) => readScreenshot(value, signal)}
+        />
       )}
     </div>
   );

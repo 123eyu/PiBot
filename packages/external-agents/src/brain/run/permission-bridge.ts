@@ -328,6 +328,7 @@ export interface PermissionScope {
   agentName: string;
   cwd: string;
   unisolated: boolean;
+  confirmReadOnlyCommand?: boolean;
   /** The run that handed this work over; its topic shows the cards. */
   cardContext?: ToolRunContext;
   announcedCalls?: TurnPermissionCalls;
@@ -515,6 +516,7 @@ export async function answerPermission(
           { ...call, id: calls.length > 1 ? `${id}-${index}` : id },
           {
             unisolated: scope.unisolated,
+            ...(scope.confirmReadOnlyCommand ? { confirmReadOnlyCommand: true } : {}),
             signal,
             title: cardTitle,
             ...(scope.cardContext ? { cardContext: scope.cardContext } : {}),

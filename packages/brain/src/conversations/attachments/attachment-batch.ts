@@ -34,6 +34,16 @@ export interface PreparedAttachments {
   discard(): Promise<void>;
 }
 
+export function attachedImagePrompt(
+  name: string,
+  image: ImageContent,
+  size: number,
+  path: string,
+  id: string,
+) {
+  return `图片：${JSON.stringify(name)}（${image.mimeType}，${size} bytes）已随消息附上，你能直接看到它；只有要把文件交给工具（编辑、发送、放进文档）时才用这个路径：${path}（附件 ID：${id}），不要为了查看而读取或打开它 / Image: ${JSON.stringify(name)} (${image.mimeType}, ${size} bytes) is attached and you can see it directly. Use this path only to hand the file to a tool (edit, send, place in a document): ${path}; don't read or open it to view it. Attachment ID: ${id}`;
+}
+
 export class AttachmentBatch {
   private readonly paths: string[] = [];
   private readonly images: ImageContent[] = [];
@@ -135,9 +145,7 @@ export class AttachmentBatch {
     // translator read the file, open it in an app and screenshot it for 8 minutes instead of
     // translating the picture it already had (2026-11-14).
     if (!output)
-      this.sections.push(
-        `图片：${JSON.stringify(input.name)}（${result.image.mimeType}，${bytes.length} bytes）已随消息附上，你能直接看到它；只有要把文件交给工具（编辑、发送、放进文档）时才用这个路径：${path}（附件 ID：${id}），不要为了查看而读取或打开它 / Image: ${JSON.stringify(input.name)} (${result.image.mimeType}, ${bytes.length} bytes) is attached and you can see it directly. Use this path only to hand the file to a tool (edit, send, place in a document): ${path}; don't read or open it to view it. Attachment ID: ${id}`,
-      );
+      this.sections.push(attachedImagePrompt(input.name, result.image, bytes.length, path, id));
     this.remaining = Math.max(0, this.remaining - 4096);
   }
   private truncate(extracted: ExtractedAttachment, metadata: Attachment) {

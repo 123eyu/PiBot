@@ -38,7 +38,7 @@ const playBuild = process.env.PIBOT_PLAY_BUILD === "1";
 // The iOS share extension needs an App Group, i.e. a paid Apple developer account. Off by
 // default so a free-account build signs; the app works without it (share sheet on Android only).
 const iosShareExtension = process.env.PIBOT_IOS_SHARE_EXTENSION === "1";
-const iosAppGroup = process.env.EXPO_PUBLIC_IOS_APP_GROUP || "group.space.pibot.mobile";
+const iosAppGroup = process.env.EXPO_PUBLIC_IOS_APP_GROUP || "group.space.pibot.app";
 // iPhone remote push needs the aps-environment entitlement, which a free Apple ID (Personal Team)
 // cannot sign. Off by default; in-app notifications work either way.
 const iosPush = process.env.PIBOT_IOS_PUSH === "1";
@@ -130,7 +130,9 @@ export default {
       NSLocalNetworkUsageDescription: nativePermissions.localNetwork,
     },
     supportsTablet: true,
-    bundleIdentifier: "space.pibot.mobile",
+    // Not space.pibot.mobile like Android: an early free-account test build registered that ID to
+    // a Personal Team, which cannot release it.
+    bundleIdentifier: "space.pibot.app",
     buildNumber: String(buildNumber),
     // The phone link implements standard cryptography itself (Noise with X25519, ChaCha20-Poly1305
     // and SHA-256 in @pibot/link, plus WebRTC's DTLS), not only the system's TLS, so it does not
