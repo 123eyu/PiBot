@@ -29,6 +29,13 @@ Guideline 2.3.7) and do not repeat the app name.
 
 Category: Productivity (primary), Developer Tools (secondary).
 
+## Price and availability
+
+Free, with no in-app purchases, ads or in-app tip/donation links (App Review allows outside
+donation links only for registered non-profits). Available in every storefront except mainland
+China: that storefront needs an ICP app filing number and, for generative AI features such as
+offline replies, the regulator's approval. Add it later to the same app once both are settled.
+
 ## Age rating
 
 Suggested answers to the age rating questionnaire:
