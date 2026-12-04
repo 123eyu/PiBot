@@ -1,26 +1,17 @@
-import type { ChannelTarget } from "@pibot/channels-contract";
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
+import type { ChannelReplyRoutesRepo, ReplySource } from "../store/index.ts";
 import { splitText } from "./adapters/markdown.ts";
 import { type ChannelConnection, ChannelError } from "./adapters/types.ts";
 import type { ChannelKernelEvent, ChannelLog, ChannelRepos } from "./context.ts";
 import type { OutboundQueue } from "./outbound.ts";
+import { sameTarget } from "./router.ts";
 
 /** One edit or draft update per second keeps well inside every platform's rate limits. */
 const EDIT_INTERVAL_MS = 1000;
-/** A watched group or dispatched Bot conversation keeps answering in IM for this long. */
-const CONVERSATION_WATCH_MS = 2 * 60 * 60 * 1000;
 /** Events of a run whose `chat.send` has not returned yet are held this long. */
 const EARLY_MS = 10_000;
 
-export interface ReplyRoute {
-  accountId: string;
-  channelConversationId: string;
-  chatId: string;
-  topic: string;
-  /** The person's message, so the first reply quotes it in busy group chats. */
-  replyTo?: string;
-  pibotConversationId?: string;
-}
+type ReplyRoute = NonNullable<ReturnType<ChannelReplyRoutesRepo["resolve"]>>;
 interface Bubble {
   messageId: string;
   text: string;
@@ -33,17 +24,12 @@ interface Bubble {
 }
 interface Delivery {
   route: ReplyRoute;
-  /** Shown before replies; undefined for Pi in its own private chat. */
-  label: (botId: string) => string | undefined;
   bubbles: Map<string, Bubble>;
-  target: ChannelTarget;
   first: boolean;
 }
 
 export class ReplyDelivery {
   private readonly runs = new Map<string, Delivery>();
-  private readonly conversations = new Map<string, { delivery: Delivery; until: number }>();
-  private readonly piMessages = new Map<string, { route: ReplyRoute; at: number }>();
   private readonly early = new Map<string, { at: number; events: ChannelKernelEvent[] }>();
   constructor(
     private readonly repos: ChannelRepos,
@@ -61,82 +47,24 @@ export class ReplyDelivery {
     private readonly onChannelRun?: (runId: string) => void,
   ) {}
 
-  /** A run started from an IM message; its reply goes back there. */
-  trackRun(
-    runId: string,
-    route: ReplyRoute,
-    target: ChannelTarget,
-    label: (botId: string) => string | undefined,
-  ) {
-    const delivery: Delivery = { route, label, bubbles: new Map(), target, first: true };
-    this.runs.set(runId, delivery);
-    const held = this.early.get(runId);
-    this.early.delete(runId);
-    for (const event of held?.events ?? []) this.handle(event);
+  trackRequest(userMessageId: string, runId: string, source: ReplySource) {
+    this.repos.replyRoutes.bind(userMessageId, runId, source);
+    this.onChannelRun?.(runId);
+    this.replay();
   }
 
-  /** Remembers Pi's assistant message id so any Bot or group Pi dispatches replies directly to IM. */
-  trackPiMessage(messageId: string, route: ReplyRoute) {
+  /** Admission or a hand-off can finish recording its source after initial chat events. */
+  replay() {
     const now = Date.now();
-    for (const [id, entry] of this.piMessages)
-      if (now - entry.at > CONVERSATION_WATCH_MS) this.piMessages.delete(id);
-    if (this.piMessages.size > 200)
-      this.piMessages.delete(this.piMessages.keys().next().value as string);
-    this.piMessages.set(messageId, { route, at: now });
-  }
-
-  piMessageRoute(messageId: string): ReplyRoute | undefined {
-    const entry = this.piMessages.get(messageId);
-    if (!entry) return undefined;
-    if (Date.now() - entry.at > CONVERSATION_WATCH_MS) {
-      this.piMessages.delete(messageId);
-      return undefined;
-    }
-    return entry.route;
-  }
-
-  /** Follows a Pi Bot conversation (group or dispatched Bot topic) so its replies go straight to IM. */
-  watchConversation(
-    pibotConversationId: string,
-    route: ReplyRoute,
-    target: ChannelTarget,
-    label: (botId: string) => string | undefined,
-  ) {
-    const existing = this.conversations.get(pibotConversationId);
-    const delivery = existing?.delivery ?? {
-      route,
-      label,
-      bubbles: new Map(),
-      target,
-      first: true,
-    };
-    delivery.route = route;
-    this.conversations.set(pibotConversationId, {
-      delivery,
-      until: Date.now() + CONVERSATION_WATCH_MS,
-    });
-    // Replay any early events that arrived for this conversation before the watch registered.
-    for (const [runId, held] of [...this.early.entries()]) {
-      const matches = held.events.some(
-        (e) =>
-          (e.payload as { conversationId?: string } | undefined)?.conversationId ===
-          pibotConversationId,
-      );
-      if (!matches) continue;
+    for (const [runId, held] of this.early) {
+      if (now - held.at > EARLY_MS) {
+        this.early.delete(runId);
+        continue;
+      }
+      if (!this.deliveryFor(runId)) continue;
       this.early.delete(runId);
-      this.onChannelRun?.(runId);
       for (const event of held.events) this.handle(event);
     }
-  }
-
-  /** Group conversations answer with several Bots and runs; follow the whole conversation. */
-  watchGroup(
-    pibotConversationId: string,
-    route: ReplyRoute,
-    target: ChannelTarget,
-    label: (botId: string) => string | undefined,
-  ) {
-    this.watchConversation(pibotConversationId, route, target, label);
   }
 
   handle(event: ChannelKernelEvent) {
@@ -149,14 +77,12 @@ export class ReplyDelivery {
     const payload = event.payload as {
       runId?: string;
       botId?: string;
-      conversationId?: string;
-      groupId?: string;
       messageId?: string;
       text?: string;
       code?: string;
     };
     if (!payload.runId || !payload.messageId) return;
-    const delivery = this.deliveryFor(payload.runId, payload.conversationId);
+    const delivery = this.deliveryFor(payload.runId);
     if (!delivery) {
       this.holdEarly(payload.runId, event);
       return;
@@ -173,26 +99,23 @@ export class ReplyDelivery {
     }
     if (event.method === "chat.error" && payload.code !== "aborted") {
       const t = this.language() === "zh" ? channelsZh : channelsEn;
-      const name = delivery.label(payload.botId ?? "") ?? "Pi";
+      const name = delivery.route.botName ?? "Pi";
       bubble.text += `${bubble.text ? "\n\n" : ""}${t["channels.im.notice.run_failed"].replace("{bot}", name)}`;
     }
     clearTimeout(bubble.timer);
     bubble.timer = undefined;
     this.flush(delivery, payload.botId ?? "", bubble, true);
-    if (!payload.groupId) this.runs.delete(payload.runId);
+    this.runs.delete(payload.runId);
   }
 
-  private deliveryFor(runId: string, conversationId: string | undefined) {
+  private deliveryFor(runId: string) {
     const run = this.runs.get(runId);
     if (run) return run;
-    if (!conversationId) return undefined;
-    const watch = this.conversations.get(conversationId);
-    if (!watch) return undefined;
-    if (watch.until < Date.now()) {
-      this.conversations.delete(conversationId);
-      return undefined;
-    }
-    return watch.delivery;
+    const route = this.repos.replyRoutes.resolve(runId);
+    if (!route) return;
+    const delivery: Delivery = { route, bubbles: new Map(), first: true };
+    this.runs.set(runId, delivery);
+    return delivery;
   }
   private holdEarly(runId: string, event: ChannelKernelEvent) {
     const now = Date.now();
@@ -215,7 +138,7 @@ export class ReplyDelivery {
         chain: Promise.resolve(),
       };
       delivery.bubbles.set(messageId, bubble);
-      // Old bubbles of a long group conversation are finished; keep the map small.
+      // Keep per-run state bounded if a provider emits many message IDs.
       if (delivery.bubbles.size > 50) {
         const oldest = delivery.bubbles.keys().next().value;
         if (oldest !== undefined) delivery.bubbles.delete(oldest);
@@ -228,10 +151,11 @@ export class ReplyDelivery {
     const chatKey = `${delivery.route.accountId}:${delivery.route.chatId}`;
     bubble.chain = bubble.chain
       .then(async () => {
+        if (!this.routeAllowed(delivery.route)) return;
         const connection = this.connection(delivery.route.accountId);
         const trimmed = bubble.text.trim();
         if (!connection || !trimmed) return;
-        const label = delivery.label(botId);
+        const label = delivery.route.unlabelledBotId === botId ? undefined : delivery.route.botName;
         const sender = label ? { botId, name: label } : undefined;
         const parts = splitText(trimmed, connection.maxText);
 
@@ -292,7 +216,7 @@ export class ReplyDelivery {
               pibotConversationId: delivery.route.pibotConversationId ?? null,
               runId: null,
               // Quoting any reply of a Bot or group goes back to that target.
-              target: delivery.target,
+              target: delivery.route.target,
             });
             this.onSent?.({
               accountId: delivery.route.accountId,
@@ -312,15 +236,27 @@ export class ReplyDelivery {
         });
       });
   }
+
+  private routeAllowed(route: ReplyRoute) {
+    const person = this.repos.people.get(route.personId);
+    const chat = this.repos.conversations.get(route.channelConversationId);
+    const account = this.repos.accounts.get(route.accountId);
+    if (
+      !person ||
+      person.accountId !== route.accountId ||
+      chat?.status !== "active" ||
+      !account?.enabled ||
+      account.platformAccountId !== route.platformAccountId
+    )
+      return false;
+    if (chat.kind === "dm" && chat.personId !== person.id) return false;
+    if (person.allowed === null || this.repos.replyRoutes.isMain(route.rootTarget)) return true;
+    return person.allowed.some((target) => sameTarget(target, route.rootTarget));
+  }
   dispose() {
-    for (const delivery of [
-      ...this.runs.values(),
-      ...[...this.conversations.values()].map((g) => g.delivery),
-    ])
+    for (const delivery of this.runs.values())
       for (const bubble of delivery.bubbles.values()) clearTimeout(bubble.timer);
     this.runs.clear();
-    this.conversations.clear();
-    this.piMessages.clear();
     this.early.clear();
   }
 }

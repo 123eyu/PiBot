@@ -8,6 +8,7 @@ import {
 } from "@pibot/protocol-base";
 import { type DraftPayload, DraftsRepo, transaction } from "@pibot/storage";
 import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
+import { externalRequest } from "../../core/external-request.ts";
 import type { PreparedTool, ToolRunContext } from "../../core/local-types.ts";
 import { runPermissions } from "../../core/run-permissions.ts";
 import type { LocalService } from "../../local-service.ts";
@@ -257,7 +258,8 @@ export class DraftService {
       if (name) payload.calendarPresentation.name = this.local.deps.redactor.redact(name);
     }
     // A Bot that confirms every send offers nothing to remember on its card.
-    const confirmEvery = confirmsEverySend(this.local, context.botId);
+    const confirmEvery =
+      externalRequest(this.local, context) || confirmsEverySend(this.local, context.botId);
     if (confirmEvery) draft.canRememberTarget = false;
     draft.canRememberTool =
       !confirmEvery &&

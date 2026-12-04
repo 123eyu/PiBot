@@ -4,15 +4,14 @@ import {
   ChannelCredentialsSchema,
   type ChannelFailure,
   type ChannelPlatform,
-  type ChannelTarget,
 } from "@pibot/channels-contract";
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import { RpcError, RpcErrorCodes } from "@pibot/protocol-base";
-import { z } from "zod";
 import type { ChannelAccountRecord } from "../store/index.ts";
 import { type ChannelAdapterRegistry, createAdapterRegistry } from "./adapters/registry.ts";
 import {
   type ChannelAdapter,
+  type ChannelAdapterOptions,
   type ChannelConnection,
   ChannelError,
   type SuggestionQuery,
@@ -30,18 +29,21 @@ const CONNECT_TIMEOUT_MS = 20_000;
 /** Reconnect after a dropped connection: 1 s doubling to a minute. */
 const MAX_BACKOFF_MS = 60_000;
 
-const DispatchItemSchema = z.object({
-  id: z.string(),
-  targetKind: z.enum(["bot", "group"]),
-  targetId: z.string(),
-  targetName: z.string(),
-  targetConversationId: z.string().nullable(),
-});
-
 export interface ChannelSecrets {
   get(scope: string, name: string): Promise<string | undefined>;
   set(scope: string, name: string, value: string): Promise<void>;
   remove(scope: string, name: string): boolean;
+}
+export interface ChannelAuditFacts {
+  approvalId?: string;
+  botId?: string;
+  contentLength?: number;
+  conversationId?: string;
+  decision?: "once" | "round" | "deny";
+  personId?: string;
+  role?: "owner" | "authorized";
+  scopeCount?: number | "all";
+  status?: "pending" | "active" | "blocked";
 }
 export interface ChannelServiceDeps {
   repos: ChannelRepos;
@@ -55,7 +57,7 @@ export interface ChannelServiceDeps {
   log: ChannelLog;
   /** `channels.changed` to the desktop. */
   changed(platform?: ChannelPlatform): void;
-  audit(event: { kind: string; platform: ChannelPlatform; detail?: Record<string, string> }): void;
+  audit(event: { kind: string; platform: ChannelPlatform; detail?: ChannelAuditFacts }): void;
 }
 interface Live {
   status: ChannelAccount["status"];
@@ -70,6 +72,7 @@ interface Live {
 export class ChannelsService {
   private readonly registry: ChannelAdapterRegistry;
   private readonly live = new Map<string, Live>();
+  private readonly accountChanges = new Map<ChannelPlatform, Promise<unknown>>();
   private readonly lifetime = new AbortController();
   private readonly outbound = new OutboundQueue();
   private readonly directory: ChannelDirectory;
@@ -78,7 +81,6 @@ export class ChannelsService {
   private readonly notices: Notices;
   private readonly inbound: InboundHandler;
   private readonly channelRuns = new Set<string>();
-  private readonly watchedDispatches = new Set<string>();
   private readonly chats = new Map<string, Promise<void>>();
   private off?: () => void;
   constructor(private readonly d: ChannelServiceDeps) {
@@ -103,7 +105,7 @@ export class ChannelsService {
             detail: {
               conversationId: channelConversationId,
               botId,
-              length: String(length),
+              contentLength: length,
             },
           });
       },
@@ -114,6 +116,7 @@ export class ChannelsService {
       d.kernel,
       this.directory,
       connection,
+      this.outbound,
       (id) => this.platformName(id),
       language,
       d.log,
@@ -128,8 +131,9 @@ export class ChannelsService {
       d.repos,
       this.directory,
       connection,
+      this.outbound,
       () => this.approvals.targets(),
-      (runId) => this.channelRuns.has(runId),
+      (runId) => this.channelRuns.has(runId) || d.repos.replyRoutes.isChannelInput(runId),
       () => d.chat.openedConversationId(),
       language,
       d.log,
@@ -174,7 +178,7 @@ export class ChannelsService {
         this.directory.invalidate();
       if (event.method === "approval.requested") void this.approvals.requested(event.payload);
       else if (event.method === "approval.resolved") void this.approvals.resolved(event.payload);
-      else if (event.method === "teams.dispatch.changed") void this.followDispatches(event.payload);
+      else if (event.method === "teams.dispatch.changed") this.delivery.replay();
       else {
         this.delivery.handle(event);
         this.notices.handle(event);
@@ -187,6 +191,7 @@ export class ChannelsService {
   async stop() {
     this.off?.();
     this.lifetime.abort();
+    await Promise.allSettled(this.accountChanges.values());
     await Promise.allSettled([...this.live.keys()].map((id) => this.close(id)));
     this.outbound.dispose();
     this.delivery.dispose();
@@ -201,7 +206,7 @@ export class ChannelsService {
       platform: account.platform,
       label: account.label,
       enabled: account.enabled,
-      status: account.enabled ? (live?.status ?? "connecting") : "off",
+      status: account.enabled ? (live?.status ?? "error") : "off",
       failure: account.enabled ? (live?.failure ?? null) : null,
       connectedAt: live?.connectedAt ?? null,
       createdAt: account.createdAt,
@@ -211,58 +216,109 @@ export class ChannelsService {
     return { accounts: this.d.repos.accounts.list().map((a) => this.view(a)) };
   }
 
-  /** Validates by connecting first; nothing is saved when the platform refuses the credentials. */
-  async connect(credentials: ChannelCredentials, signal: AbortSignal): Promise<ChannelAccount> {
-    const adapter = this.adapter(credentials.platform);
-    const existing = this.d.repos.accounts.byPlatform(credentials.platform);
-    if (existing) await this.close(existing.id);
-    const probe = new AbortController();
-    const abort = () => probe.abort();
-    signal.addEventListener("abort", abort, { once: true });
-    const timer = setTimeout(abort, CONNECT_TIMEOUT_MS);
-    let connection: ChannelConnection;
-    try {
-      // A throwaway connection proves the credentials; the real one opens with the account id.
-      connection = await adapter.connect(credentials, this.ignoring(), {
-        fetch: this.d.fetch,
-        signal: probe.signal,
-        cursor: null,
-        ...(this.d.apiBaseUrl ? { apiBaseUrl: this.d.apiBaseUrl } : {}),
-      });
-    } catch (error) {
-      throw this.rpcFailure(error);
-    } finally {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", abort);
-    }
-    await connection.close();
-    const account = this.d.repos.accounts.upsert(credentials.platform, connection.label);
-    await this.d.secrets.set(SECRET_SCOPE, account.id, JSON.stringify(credentials));
-    this.d.audit({ kind: "channels.connected", platform: account.platform });
-    void this.open(account);
-    this.d.changed(account.platform);
-    return this.view(account);
-  }
-  async setEnabled(id: string, enabled: boolean) {
-    const account = this.require(id);
-    this.d.repos.accounts.setEnabled(id, enabled);
-    if (enabled) void this.open({ ...account, enabled });
-    else await this.close(id);
-    this.d.audit({
-      kind: enabled ? "channels.enabled" : "channels.disabled",
-      platform: account.platform,
+  /** Keep the existing connection and credentials live while a replacement is verified. */
+  connect(credentials: ChannelCredentials, signal: AbortSignal): Promise<ChannelAccount> {
+    return this.changeAccount(credentials.platform, async () => {
+      const adapter = this.adapter(credentials.platform);
+      const replacement = AbortSignal.any([signal, this.lifetime.signal]);
+      const options = this.adapterOptions(
+        AbortSignal.any([replacement, AbortSignal.timeout(CONNECT_TIMEOUT_MS)]),
+      );
+      let identity: Pick<ChannelConnection, "label" | "platformAccountId">;
+      try {
+        options.signal.throwIfAborted();
+        if (adapter.probe) identity = await adapter.probe(credentials, options);
+        else {
+          const candidate = await adapter.connect(credentials, this.ignoring(), options);
+          await candidate.close();
+          identity = candidate;
+        }
+        options.signal.throwIfAborted();
+      } catch (error) {
+        throw this.rpcFailure(error);
+      }
+      const account = await this.saveCredentials(credentials, identity, replacement);
+      this.d.audit({ kind: "channels.connected", platform: account.platform });
+      void this.open(account);
+      this.d.changed(account.platform);
+      return this.view(account);
     });
-    this.d.changed(account.platform);
-    return this.view({ ...account, enabled });
+  }
+
+  private async saveCredentials(
+    credentials: ChannelCredentials,
+    identity: Pick<ChannelConnection, "label" | "platformAccountId">,
+    signal: AbortSignal,
+  ) {
+    const repos = this.d.repos.accounts;
+    const { platform } = credentials;
+    const existing = repos.byPlatform(platform);
+    const value = JSON.stringify(credentials);
+    if (!existing) {
+      signal.throwIfAborted();
+      const account = repos.upsert(platform, identity.label, identity.platformAccountId);
+      try {
+        await this.d.secrets.set(SECRET_SCOPE, account.id, value);
+      } catch (error) {
+        repos.remove(account.id);
+        throw error;
+      }
+      return account;
+    }
+    const previous = await this.d.secrets.get(SECRET_SCOPE, existing.id);
+    signal.throwIfAborted();
+    await this.d.secrets.set(SECRET_SCOPE, existing.id, value);
+    await this.close(existing.id);
+    try {
+      return repos.upsert(platform, identity.label, identity.platformAccountId);
+    } catch (error) {
+      if (previous === undefined) this.d.secrets.remove(SECRET_SCOPE, existing.id);
+      else await this.d.secrets.set(SECRET_SCOPE, existing.id, previous);
+      if (existing.enabled) void this.open(existing);
+      this.d.changed(platform);
+      throw error;
+    }
+  }
+
+  private changeAccount<T>(platform: ChannelPlatform, change: () => Promise<T>) {
+    const next = (this.accountChanges.get(platform) ?? Promise.resolve())
+      .catch(() => {
+        // Each queued settings action reports its own error.
+      })
+      .then(() => {
+        this.lifetime.signal.throwIfAborted();
+        return change();
+      });
+    this.accountChanges.set(platform, next);
+    return next.finally(() => {
+      if (this.accountChanges.get(platform) === next) this.accountChanges.delete(platform);
+    });
+  }
+
+  async setEnabled(id: string, enabled: boolean) {
+    return this.changeAccount(this.require(id).platform, async () => {
+      const account = this.require(id);
+      this.d.repos.accounts.setEnabled(id, enabled);
+      if (enabled) void this.open({ ...account, enabled });
+      else await this.close(id);
+      this.d.audit({
+        kind: enabled ? "channels.enabled" : "channels.disabled",
+        platform: account.platform,
+      });
+      this.d.changed(account.platform);
+      return this.view({ ...account, enabled });
+    });
   }
   async remove(id: string) {
-    const account = this.require(id);
-    await this.close(id);
-    this.d.secrets.remove(SECRET_SCOPE, id);
-    this.d.repos.accounts.remove(id);
-    this.d.audit({ kind: "channels.removed", platform: account.platform });
-    this.d.changed(account.platform);
-    return null;
+    return this.changeAccount(this.require(id).platform, async () => {
+      const account = this.require(id);
+      await this.close(id);
+      this.d.secrets.remove(SECRET_SCOPE, id);
+      this.d.repos.accounts.remove(id);
+      this.d.audit({ kind: "channels.removed", platform: account.platform });
+      this.d.changed(account.platform);
+      return null;
+    });
   }
   /** The owner confirmed (or declined) someone's pairing code on the computer. */
   async resolvePairing(id: string, approve: boolean) {
@@ -273,7 +329,7 @@ export class ChannelsService {
     this.d.audit({
       kind: approve ? "channels.person.added" : "channels.person.declined",
       platform: account.platform,
-      ...(person ? { detail: { role: person.role } } : {}),
+      ...(person ? { detail: { role: person.role, personId: person.id } } : {}),
     });
     if (person) {
       // Ensure the paired person's DM exists immediately so approval/notification targets see it.
@@ -303,43 +359,6 @@ export class ChannelsService {
     return null;
   }
 
-  /** Watches Bots or groups dispatched by Pi on an IM-originated turn so replies go straight to IM. */
-  private async followDispatches(payload: unknown) {
-    const messageId = (payload as { messageId?: unknown } | undefined)?.messageId;
-    if (typeof messageId !== "string") return;
-    const route = this.delivery.piMessageRoute(messageId);
-    if (!route) return;
-    try {
-      const list = z
-        .array(DispatchItemSchema)
-        .parse(
-          await this.d.kernel.dispatch(
-            "teams.dispatches",
-            { messageId },
-            { deviceId: "channels", signal: this.lifetime.signal },
-          ),
-        );
-      for (const dispatch of list) {
-        if (!dispatch.targetConversationId || this.watchedDispatches.has(dispatch.id)) continue;
-        this.watchedDispatches.add(dispatch.id);
-        if (this.watchedDispatches.size > 500)
-          this.watchedDispatches.delete(this.watchedDispatches.values().next().value as string);
-        const target: ChannelTarget =
-          dispatch.targetKind === "bot"
-            ? { kind: "bot", botId: dispatch.targetId }
-            : { kind: "group", groupId: dispatch.targetId };
-        this.delivery.watchConversation(
-          dispatch.targetConversationId,
-          { ...route, pibotConversationId: dispatch.targetConversationId },
-          target,
-          (botId) => this.directory.botName(botId) ?? dispatch.targetName,
-        );
-      }
-    } catch {
-      // Transient lookup error; subsequent dispatch updates will retry.
-    }
-  }
-
   private async suggest(accountId: string, query: SuggestionQuery) {
     const person = this.d.repos.people.find(accountId, query.sender.id);
     if (!person) return [];
@@ -365,6 +384,19 @@ export class ChannelsService {
     return { message() {}, action() {}, status() {}, cursor() {} };
   }
 
+  private adapterOptions(
+    signal: AbortSignal,
+    account?: ChannelAccountRecord,
+  ): ChannelAdapterOptions {
+    return {
+      fetch: this.d.fetch,
+      signal,
+      cursor: account?.cursor ?? null,
+      platformAccountId: account?.platformAccountId ?? null,
+      ...(this.d.apiBaseUrl ? { apiBaseUrl: this.d.apiBaseUrl } : {}),
+    };
+  }
+
   private async open(account: ChannelAccountRecord) {
     if (this.lifetime.signal.aborted) return;
     const previous = this.live.get(account.id);
@@ -376,9 +408,16 @@ export class ChannelsService {
       abort: new AbortController(),
       backoff: 1000,
     };
+    clearTimeout(live.retry);
+    live.retry = undefined;
     live.status = "connecting";
     this.live.set(account.id, live);
+    const active = () =>
+      !live.abort.signal.aborted &&
+      !this.lifetime.signal.aborted &&
+      this.live.get(account.id) === live;
     const fail = (failure: ChannelFailure) => {
+      if (!active()) return;
       live.status = "error";
       live.failure = failure;
       this.d.changed(account.platform);
@@ -386,72 +425,102 @@ export class ChannelsService {
     let credentials: ChannelCredentials;
     try {
       const saved = await this.d.secrets.get(SECRET_SCOPE, account.id);
+      if (!active()) return;
       if (!saved) return fail("credentials_invalid");
       credentials = ChannelCredentialsSchema.parse(JSON.parse(saved));
     } catch {
       return fail("secrets_unavailable");
     }
+    let connection: ChannelConnection | undefined;
     try {
-      const connection = await this.adapter(account.platform).connect(
+      connection = await this.adapter(account.platform).connect(
         credentials,
         {
           message: (m) => {
-            const current = this.d.repos.accounts.get(account.id);
-            if (!current?.enabled) return;
+            if (!active()) return;
             // One chat at a time, in arrival order: two quick messages reach the Bot in order.
             const key = `${account.id}:${m.chatId}`;
             const next = (this.chats.get(key) ?? Promise.resolve())
-              .then(() => this.inbound.handle(current, m))
-              .catch(() => this.d.log.warn({ module: "channels.inbound", code: "internal" }));
+              .catch(() => {
+                // A failed update does not block later deliveries in the same chat.
+              })
+              .then(() => {
+                if (!active()) return;
+                const current = this.d.repos.accounts.get(account.id);
+                if (current?.enabled) return this.inbound.handle(current, m);
+              })
+              .catch((error) => {
+                this.d.log.warn({ module: "channels.inbound", code: "internal" });
+                throw error;
+              });
             this.chats.set(key, next);
-            void next.finally(() => {
+            const settled = () => {
               if (this.chats.get(key) === next) this.chats.delete(key);
-            });
+            };
+            void next.then(settled, settled);
+            return next;
           },
-          action: (press) => {
-            void this.approvals.press(account.id, press).then((handled) => {
-              if (!handled) void press.ack();
-            });
+          action: async (press) => {
+            if (active() && !(await this.approvals.press(account.id, press))) await press.ack();
           },
           suggest: (query) => this.suggest(account.id, query),
           status: (state) => {
+            if (!active()) return;
             live.status = state.connected ? "connected" : "error";
             live.failure = state.connected ? null : state.failure;
             if (state.connected) live.connectedAt ??= new Date().toISOString();
             this.d.changed(account.platform);
           },
-          cursor: (cursor) => this.d.repos.accounts.setCursor(account.id, cursor),
+          cursor: (cursor) => {
+            if (active()) this.d.repos.accounts.setCursor(account.id, cursor);
+          },
         },
-        {
-          fetch: this.d.fetch,
-          signal: live.abort.signal,
-          cursor: account.cursor,
-          ...(this.d.apiBaseUrl ? { apiBaseUrl: this.d.apiBaseUrl } : {}),
-        },
+        this.adapterOptions(live.abort.signal, account),
       );
+      if (!active()) {
+        await connection.close();
+        return;
+      }
+      if (
+        connection.label !== account.label ||
+        (connection.platformAccountId && connection.platformAccountId !== account.platformAccountId)
+      )
+        this.d.repos.accounts.bindIdentity(
+          account.id,
+          connection.label,
+          connection.platformAccountId,
+        );
       live.connection = connection;
       live.status = "connected";
       live.failure = null;
       live.connectedAt = new Date().toISOString();
       live.backoff = 1000;
-      if (connection.label !== account.label)
-        this.d.repos.accounts.setLabel(account.id, connection.label);
+      connection.start?.();
       this.d.changed(account.platform);
+      const liveConnection = connection;
       void this.directory
         .commands(live.abort.signal)
-        .then((commands) => connection.setCommands?.(commands, live.abort.signal))
+        .then((commands) => liveConnection.setCommands?.(commands, live.abort.signal))
         .catch(() => {
           // The / menu is a convenience; mentions and names still work without it.
         });
     } catch (error) {
-      if (live.abort.signal.aborted) return;
+      if (!active()) return;
+      await connection?.close().catch(() => {
+        // The failed transport may already have released its resources.
+      });
+      if (!active()) return;
+      live.connection = undefined;
       const failure = error instanceof ChannelError ? error.failure : "internal";
       fail(failure);
       // Wrong credentials stay wrong until the person reconnects in Settings.
       if (failure === "credentials_invalid" || failure === "taken_by_other_computer") return;
       live.retry = setTimeout(() => {
         live.retry = undefined;
-        void this.open(account);
+        if (!active()) return;
+        // The persisted cursor may have moved since this connection started.
+        const current = this.d.repos.accounts.get(account.id);
+        if (current?.enabled) void this.open(current);
       }, live.backoff);
       live.backoff = Math.min(live.backoff * 2, MAX_BACKOFF_MS);
     }

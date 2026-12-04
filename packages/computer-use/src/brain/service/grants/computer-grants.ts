@@ -245,19 +245,21 @@ export class ComputerGrantService implements ComputerGrantGate {
     context.permissionGroupId = groupId;
     const restriction = this.local.connectionRestriction(context, call.tool, ids);
     if (restriction) return deny(restriction);
-    const always = groupId
-      ? [
-          ...new Set(
-            this.local
-              .grants(context.botId, context)
-              .flatMap((grant) =>
-                grant.category === "computer" && grant.scope.kind === "apps"
-                  ? grant.scope.apps
-                  : [],
-              ),
-          ),
-        ].map((id) => ({ id, name: id }))
-      : (new BotComputerAlwaysRepo(this.local.deps.db).get(context.botId)?.apps ?? []);
+    const always = context.externalRequest
+      ? []
+      : groupId
+        ? [
+            ...new Set(
+              this.local
+                .grants(context.botId, context)
+                .flatMap((grant) =>
+                  grant.category === "computer" && grant.scope.kind === "apps"
+                    ? grant.scope.apps
+                    : [],
+                ),
+            ),
+          ].map((id) => ({ id, name: id }))
+        : (new BotComputerAlwaysRepo(this.local.deps.db).get(context.botId)?.apps ?? []);
     const result = await evaluateComputerCall(
       this.local,
       context,

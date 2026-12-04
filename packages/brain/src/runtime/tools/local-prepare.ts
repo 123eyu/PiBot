@@ -45,6 +45,7 @@ import { backgroundInputScope } from "@pibot/tools/command";
 import { messageScope } from "../../conversations/chat/read-messages.ts";
 import { abortable } from "../../core/abort.ts";
 import { auditText } from "../../core/audit-fields.ts";
+import { externalRequest } from "../../core/external-request.ts";
 import type { PreparedTool, ToolRunContext } from "../../core/local-types.ts";
 import { mainAcpCreationRun, mainDirectRun } from "../../core/main-direct.ts";
 import {
@@ -401,6 +402,7 @@ async function prepareToolCurrent(
   const policy = await local.getPolicy(signal);
   context.permissionGroupId = runPermissionScope(local, context);
   const settings = local.tasks.settings(context, runPermissions(local, context));
+  const guest = externalRequest(local, context);
   // Read per decision, so switching YOLO off asks again from the next one.
   const yolo = runYolo(local, context);
   const browserCall =
@@ -700,6 +702,7 @@ async function prepareToolCurrent(
       ? { workplaceTopicId: context.conversationId }
       : {}),
     botId: context.botId,
+    externalRequest: guest,
     settings,
     permissionSources: runPermissionSources(local, context),
     sensitiveReadRoots,
@@ -992,9 +995,10 @@ async function prepareToolCurrent(
   }
   // A site the user already allowed in this run is not asked again for every page action.
   // A submission is its own question; an allowed visit does not answer it.
-  if (isBrowserTool(input.tool) && !capabilityTarget && !submit)
+  if (!guest && isBrowserTool(input.tool) && !capabilityTarget && !submit)
     local.browser.forContext(context).allowApprovedSite(context, result);
-  if (login) adjustLogin(local, context, { login, call }, result);
+  if (login && (!guest || loginNeedsChoice({ login, call })))
+    adjustLogin(local, context, { login, call }, result);
   // A background start that cannot happen is refused before anyone is asked to approve it.
   const backgroundRefusal =
     input.tool === "run_command" && input.args.background
@@ -1014,6 +1018,7 @@ async function prepareToolCurrent(
       results.push(
         await policy.evaluate({
           botId: context.botId,
+          externalRequest: guest,
           request: { category: "read_file", path },
           settings,
           permissionSources: runPermissionSources(local, context),
@@ -1274,7 +1279,10 @@ function adjustLogin(
 ) {
   const login = prepared.login as NonNullable<PreparedTool["login"]>;
   if (result.decision === "deny") return;
-  if (local.credentials.approvedInRun(context.runId, login.site)) {
+  if (
+    !externalRequest(local, context) &&
+    local.credentials.approvedInRun(context.runId, login.site)
+  ) {
     result.decision = "allow";
     result.reason = "browser_login_run_approved";
     recordPolicyStep(result, "boundary", "browser_login_run_approved");
@@ -1427,6 +1435,8 @@ function withMainDirect(
   input: Record<string, unknown>,
   request: PolicyRequest,
 ): PolicyRequest {
+  if (request.category === "memory_read" && context.permissionGroupId)
+    return { ...request, groupOnly: true };
   if (request.category === "settings_change")
     return {
       ...request,

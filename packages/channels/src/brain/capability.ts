@@ -1,10 +1,11 @@
 import type { BrainCapability } from "@pibot/brain/kit";
-import { AuditRepo, BotsRepo } from "@pibot/storage";
+import { RpcError, RpcErrorCodes } from "@pibot/protocol-base";
+import { AuditRepo, BotsRepo, GroupsRepo } from "@pibot/storage";
 import { z } from "zod";
 import { type ChannelAdapterRegistry, createAdapterRegistry } from "./adapters/registry.ts";
 import type { ChannelAdapter } from "./adapters/types.ts";
 import { type ChannelChatPort, type ChannelKernelPort, channelRepos } from "./context.ts";
-import { ChannelsService } from "./service.ts";
+import { type ChannelAuditFacts, ChannelsService } from "./service.ts";
 
 export interface ChannelsOptions {
   /** The kernel loopback for messaging apps; without it the capability only serves Settings. */
@@ -17,6 +18,7 @@ export interface ChannelsOptions {
 
 const SendResult = z.object({
   runId: z.string(),
+  userMessageId: z.string(),
   assistantMessageId: z.string(),
   conversationId: z.string().optional(),
 });
@@ -28,28 +30,39 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
       const repos = channelRepos(ctx.db);
       const audit = new AuditRepo(ctx.db, ctx.redactor);
       const bots = new BotsRepo(ctx.db);
-      const recordAudit = (kind: string, platform: string, detail?: Record<string, string>) => {
+      const groups = new GroupsRepo(ctx.db);
+      const recordAudit = (kind: string, platform: string, detail: ChannelAuditFacts = {}) => {
+        const botId = detail.botId ?? bots.getMain()?.id;
+        if (!botId) return;
+        const action = detail.decision ?? detail.role ?? detail.status ?? detail.scopeCount;
         audit.append({
-          botId: bots.getMain()?.id ?? "",
+          botId,
           kind: kind === "channels.approval" ? "channel.request" : "channel.changed",
           summary: "Messaging app / 通讯软件",
           detail: {
             actor: "user",
-            target: kind,
-            reasonCode: platform,
-            ...(detail ?? {}),
+            target: detail.personId ? `${kind}:${detail.personId}` : kind,
+            reasonCode: action === undefined ? platform : `${platform}_${action}`,
+            approvalId: detail.approvalId,
+            conversationId: detail.conversationId,
+            contentLength: detail.contentLength,
+            ...(detail.decision ? { decision: detail.decision === "deny" ? "deny" : "allow" } : {}),
           },
         });
       };
       const chat: ChannelChatPort = {
-        async toBot({ botId, text, topicId, newTopic, display }) {
+        async toBot({ botId, text, topicId, newTopic, guest, display }) {
+          const isolated = display.channel.role === "authorized";
+          if (isolated && !guest)
+            throw new RpcError(RpcErrorCodes.invalidParams, "channel_reply_source");
+          const selected = isolated && guest ? repos.replyRoutes.guestDm(guest, botId) : topicId;
           const result = await ctx.chat.send(
             botId,
             text,
             [],
             [],
-            topicId,
-            newTopic ?? false,
+            selected,
+            !isolated && (newTopic ?? false),
             undefined,
             undefined,
             undefined,
@@ -57,18 +70,14 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
           );
           return SendResult.parse(result);
         },
-        async toGroup({ groupId, text, display }) {
-          // The group's current topic, like a message typed in the group on the desktop.
-          const group = z
-            .object({ conversationId: z.string() })
-            .parse(
-              await options.kernel?.dispatch(
-                "groups.get",
-                { groupId },
-                { deviceId: "channels", signal: AbortSignal.timeout(10_000) },
-              ),
-            );
-          const result = await ctx.groups.send(groupId, group.conversationId, text, display);
+        async toGroup({ groupId, text, display, guest }) {
+          const group =
+            display.channel.role === "authorized"
+              ? guest && groups.channelTopic(groupId, guest)
+              : groups.get(groupId);
+          if (!group || group.archivedAt)
+            throw new RpcError(RpcErrorCodes.invalidParams, "channel_group_topic_unavailable");
+          const result = await ctx.groups.send(group.id, group.conversationId, text, display);
           return { ...SendResult.parse(result), conversationId: group.conversationId };
         },
         openedConversationId: () => ctx.chat.openedConversationId(),
@@ -95,7 +104,7 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
           })
         : undefined;
       const require = () => {
-        if (!service) throw new Error("channels_unavailable");
+        if (!service) throw new RpcError(RpcErrorCodes.invalidParams, "channel_unavailable");
         return service;
       };
 
@@ -122,15 +131,15 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
       });
       ctx.rpc.handle("channels.people.update", async ({ id, allowed }) => {
         const existing = repos.people.get(id);
-        if (!existing) throw new Error("channel_person_unknown");
+        if (!existing) throw new RpcError(RpcErrorCodes.invalidParams, "channel_person_unknown");
         repos.people.setAllowed(id, allowed);
         const person = repos.people.get(id);
-        if (!person) throw new Error("channel_person_unknown");
+        if (!person) throw new RpcError(RpcErrorCodes.invalidParams, "channel_person_unknown");
         const platform = repos.accounts.get(person.accountId)?.platform;
         if (platform)
           recordAudit("channels.person.updated", platform, {
             personId: id,
-            scopeCount: allowed === null ? "all" : String(allowed.length),
+            scopeCount: allowed === null ? "all" : allowed.length,
           });
         const { platformUserId: _u, ...view } = person;
         ctx.peer.emit("channels.changed", {});
@@ -138,8 +147,9 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
       });
       ctx.rpc.handle("channels.people.remove", async ({ id }) => {
         const existing = repos.people.get(id);
+        if (!existing) throw new RpcError(RpcErrorCodes.invalidParams, "channel_person_unknown");
         repos.people.remove(id);
-        const platform = existing ? repos.accounts.get(existing.accountId)?.platform : undefined;
+        const platform = repos.accounts.get(existing.accountId)?.platform;
         if (platform) recordAudit("channels.person.removed", platform, { personId: id });
         ctx.peer.emit("channels.changed", {});
         return null;
@@ -153,7 +163,8 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
       });
       ctx.rpc.handle("channels.conversations.update", async ({ id, ...patch }) => {
         const updated = repos.conversations.update(id, patch);
-        if (!updated) throw new Error("channel_conversation_unknown");
+        if (!updated)
+          throw new RpcError(RpcErrorCodes.invalidParams, "channel_conversation_unknown");
         const platform = repos.accounts.get(updated.accountId)?.platform;
         if (platform)
           recordAudit("channels.conversation.updated", platform, {

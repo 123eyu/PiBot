@@ -888,17 +888,20 @@ export class GroupService implements CollaborationPort {
         ? await this.planInstruction(group, activeSignal)
         : undefined;
     const memoryReq = {
+      groupOnly: context.externalRequest,
       query: context.memoryQuery ?? "",
       runId: context.runId,
       runSignal: context.signal,
       signal: activeSignal,
     };
+    const memoryGroupId =
+      this.groups.channelSourceGroup(context.groupId as string) ?? (context.groupId as string);
     const memoryParts = this.deps.local.groupMemory.promptParts?.(
-      context.groupId as string,
+      memoryGroupId,
       context.botId,
       memoryReq,
     ) ?? {
-      base: this.deps.local.groupMemory.prompt(context.groupId as string, context.botId, memoryReq),
+      base: this.deps.local.groupMemory.prompt(memoryGroupId, context.botId, memoryReq),
       recalled: "",
     };
     const value = groupPrompt(
@@ -978,17 +981,20 @@ export class GroupService implements CollaborationPort {
         ? await this.planInstruction(currentGroup, signal)
         : undefined;
     const memoryReq = {
+      groupOnly: context.externalRequest,
       query: context.memoryQuery ?? "",
       runId: context.runId,
       runSignal: context.signal,
       signal,
     };
+    const memoryGroupId =
+      this.groups.channelSourceGroup(context.groupId as string) ?? (context.groupId as string);
     const memoryParts = this.deps.local.groupMemory.promptParts?.(
-      context.groupId as string,
+      memoryGroupId,
       context.botId,
       memoryReq,
     ) ?? {
-      base: this.deps.local.groupMemory.prompt(context.groupId as string, context.botId, memoryReq),
+      base: this.deps.local.groupMemory.prompt(memoryGroupId, context.botId, memoryReq),
       recalled: "",
     };
     const value = groupPrompt(

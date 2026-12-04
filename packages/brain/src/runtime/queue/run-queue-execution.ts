@@ -12,6 +12,7 @@ import {
   SidebarRepo,
   transaction,
 } from "@pibot/storage";
+import { externalRequestPrompt } from "../../core/external-request.ts";
 import { memoryRecallQuery } from "../memory/query.ts";
 import { generateRun } from "./chat-run.ts";
 import type { RunQueueOperations } from "./run-queue.ts";
@@ -139,13 +140,14 @@ export function pumpStep(this: RunQueueOperations): void {
     run.finished = generateRun(
       { ...this.deps, finished: () => {} },
       run,
-      taskPrompt.text,
+      run.externalRequest ? externalRequestPrompt(taskPrompt.text) : taskPrompt.text,
       conversation?.kind === "dm" ? conversation.piSessionFile : null,
       input.bot,
       input.images ?? [],
       memoryRecallQuery(request, taskPrompt.current),
       input.userInitiated &&
         !record.automatic &&
+        !run.externalRequest &&
         sourceUsage?.inputOrigin !== "acp" &&
         !sourceUsage?.forward &&
         !sourceUsage?.dispatch &&

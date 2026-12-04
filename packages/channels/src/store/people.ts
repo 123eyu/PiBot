@@ -101,6 +101,19 @@ export class ChannelPeopleRepo {
     const row = this.db.prepare("SELECT * FROM channel_pairings WHERE id = ?").get(id);
     return row ? pairing(row as Row) : undefined;
   }
+  /** A full or recently declined queue must not make replies to the same sender unlimited. */
+  claimPairingReply(accountId: string, platformUserId: string, now = Date.now()): boolean {
+    return transaction(this.db, () => {
+      this.db.prepare("DELETE FROM channel_pairing_replies WHERE expires_at <= ?").run(now);
+      const result = this.db
+        .prepare(
+          `INSERT OR IGNORE INTO channel_pairing_replies(account_id,platform_user_id,expires_at)
+           VALUES(?,?,?)`,
+        )
+        .run(accountId, platformUserId, now + PAIRING_TTL_MS);
+      return Number(result.changes) > 0;
+    });
+  }
   /**
    * A stranger wrote to Pi privately. Repeats reuse the same code; at most three are pending per
    * account. The first person on an account without an owner asks to become the owner.

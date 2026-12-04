@@ -341,7 +341,8 @@ export class GroupSender {
         if (e.task) this.service.taskChanged(e.task);
       }
       if (display?.questionAnswerText !== undefined) this.service.wakes.schedule();
-      this.service.deps.chat.openConversation(conversationId);
+      if (display?.channel?.role !== "authorized")
+        this.service.deps.chat.openConversation(conversationId);
       this.service.changed(groupId, "updated");
       const first = result.entries[0];
       if (!first) throw new RpcError(-32603, "Missing first run");

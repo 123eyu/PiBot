@@ -54,10 +54,10 @@ export function memoryPromptParts(
   // Order follows the stated priority: user > project > group > Bot.
   const project = request?.project ? new MemoryProjectsRepo(db).byPath(request.project) : undefined;
   const owners: MemoryOwner[] = [
-    { scope: "user", ownerId: "user" },
-    ...(project ? [{ scope: "project" as const, ownerId: project.id }] : []),
+    ...(request?.groupOnly ? [] : [{ scope: "user" as const, ownerId: "user" }]),
+    ...(project && !request?.groupOnly ? [{ scope: "project" as const, ownerId: project.id }] : []),
     ...(groupId ? [{ scope: "group" as const, ownerId: groupId }] : []),
-    { scope: "bot", ownerId: botId },
+    ...(request?.groupOnly ? [] : [{ scope: "bot" as const, ownerId: botId }]),
   ];
   const { resident, recalled } = selectMemory(db, redactor, botId, owners, request);
   const residentIds = resident.map((note) => note.id);

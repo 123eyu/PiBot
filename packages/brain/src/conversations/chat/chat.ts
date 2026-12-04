@@ -798,7 +798,8 @@ export class ChatService {
         return [conversation, user, record] as const;
       });
       accepted = true;
-      this.openConversation(conversation.id, previousTopic);
+      if (display?.inputOrigin !== "channel" || display.channel?.role !== "authorized")
+        this.openConversation(conversation.id, previousTopic);
       this.queue.publish(record, {
         userInitiated: true,
         bot,

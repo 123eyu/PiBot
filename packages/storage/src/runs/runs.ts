@@ -94,6 +94,12 @@ export class RunsRepo {
     const row = this.db.prepare(`SELECT ${columns} FROM runs WHERE id=?`).get(id);
     return row ? parse(row) : undefined;
   }
+  externalRequest(id: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM runs WHERE id=? AND external_request=1").get(id);
+  }
+  markExternalRequest(id: string) {
+    this.db.prepare("UPDATE runs SET external_request=1 WHERE id=?").run(id);
+  }
   runsLocally(id: string): boolean {
     return !!this.db.prepare("SELECT 1 FROM runs WHERE id=? AND runner_device_id IS NULL").get(id);
   }

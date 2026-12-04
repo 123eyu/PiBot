@@ -1,9 +1,11 @@
 import type { ChannelNotifyEvent, ChannelNotifySettings } from "@pibot/channels-contract";
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import type { ChannelConversationRecord } from "../store/index.ts";
+import { splitText } from "./adapters/markdown.ts";
 import type { ChannelConnection } from "./adapters/types.ts";
 import type { ChannelKernelEvent, ChannelLog, ChannelRepos } from "./context.ts";
 import type { ChannelDirectory } from "./directory.ts";
+import type { OutboundQueue } from "./outbound.ts";
 
 /** "Reply finished" for one conversation at most this often; later ones fold into the next. */
 const MERGE_MS = 30_000;
@@ -33,6 +35,7 @@ export class Notices {
     private readonly repos: ChannelRepos,
     private readonly directory: ChannelDirectory,
     private readonly connection: (accountId: string) => ChannelConnection | undefined,
+    private readonly outbound: OutboundQueue,
     private readonly targets: () => ChannelConversationRecord[],
     private readonly fromChannel: (runId: string) => boolean,
     private readonly opened: () => string | undefined,
@@ -119,12 +122,28 @@ export class Notices {
     this.send(merged);
   }
   private send(text: string) {
-    for (const chat of this.targets())
-      void this.connection(chat.accountId)
-        ?.send(chat.platformChatId, { markdown: text, card: { kind: "notice" } }, this.signal)
-        .catch((error: { failure?: string }) =>
-          this.log.warn({ module: "channels.notices", code: error?.failure ?? "internal" }),
-        );
+    for (const chat of this.targets()) {
+      const connection = this.connection(chat.accountId);
+      if (!connection) continue;
+      for (const markdown of splitText(text, connection.maxText)) {
+        void this.outbound
+          .enqueue(`${chat.accountId}:${chat.platformChatId}`, this.signal, async () => {
+            if (
+              this.connection(chat.accountId) !== connection ||
+              this.repos.people.owner(chat.accountId)?.id !== chat.personId
+            )
+              return;
+            await connection.send(
+              chat.platformChatId,
+              { markdown, card: { kind: "notice" } },
+              this.signal,
+            );
+          })
+          .catch((error: { failure?: string }) =>
+            this.log.warn({ module: "channels.notices", code: error?.failure ?? "internal" }),
+          );
+      }
+    }
   }
   dispose() {
     clearInterval(this.quietTimer);

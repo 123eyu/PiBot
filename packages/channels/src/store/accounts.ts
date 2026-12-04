@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { ChannelPlatform } from "@pibot/channels-contract";
+import { transaction } from "@pibot/storage";
 import { type Row, text } from "./rows.ts";
 
 export interface ChannelAccountRecord {
@@ -9,6 +10,7 @@ export interface ChannelAccountRecord {
   label: string | null;
   enabled: boolean;
   cursor: string | null;
+  platformAccountId: string | null;
   createdAt: string;
 }
 const record = (row: Row): ChannelAccountRecord => ({
@@ -17,6 +19,7 @@ const record = (row: Row): ChannelAccountRecord => ({
   label: text(row.label),
   enabled: Number(row.enabled) === 1,
   cursor: text(row.cursor),
+  platformAccountId: text(row.platform_account_id),
   createdAt: String(row.created_at),
 });
 
@@ -37,36 +40,80 @@ export class ChannelAccountsRepo {
     return row ? record(row as Row) : undefined;
   }
   /** Reconnecting a platform keeps its people and chat mappings (one Pi per platform). */
-  upsert(platform: ChannelPlatform, label: string | null): ChannelAccountRecord {
-    const existing = this.byPlatform(platform);
-    if (existing) {
+  upsert(platform: ChannelPlatform, label: string | null, platformAccountId?: string) {
+    return transaction(this.db, () => {
+      const existing = this.byPlatform(platform);
+      if (existing) return this.updateIdentity(existing, label, platformAccountId, true);
+      const created: ChannelAccountRecord = {
+        id: randomUUID(),
+        platform,
+        label,
+        enabled: true,
+        cursor: null,
+        platformAccountId: platformAccountId ?? null,
+        createdAt: new Date().toISOString(),
+      };
       this.db
-        .prepare("UPDATE channel_accounts SET label = ?, enabled = 1 WHERE id = ?")
-        .run(label, existing.id);
-      return { ...existing, label, enabled: true };
-    }
-    const created: ChannelAccountRecord = {
-      id: randomUUID(),
-      platform,
-      label,
-      enabled: true,
-      cursor: null,
-      createdAt: new Date().toISOString(),
-    };
-    this.db
-      .prepare(
-        "INSERT INTO channel_accounts(id,platform,label,enabled,cursor,created_at) VALUES(?,?,?,1,NULL,?)",
-      )
-      .run(created.id, platform, label, created.createdAt);
-    return created;
+        .prepare(
+          `INSERT INTO channel_accounts(id,platform,label,enabled,cursor,platform_account_id,created_at)
+           VALUES(?,?,?,1,NULL,?,?)`,
+        )
+        .run(created.id, platform, label, created.platformAccountId, created.createdAt);
+      return created;
+    });
   }
   setEnabled(id: string, enabled: boolean) {
     this.db
       .prepare("UPDATE channel_accounts SET enabled = ? WHERE id = ?")
       .run(enabled ? 1 : 0, id);
   }
-  setLabel(id: string, label: string | null) {
-    this.db.prepare("UPDATE channel_accounts SET label = ? WHERE id = ?").run(label, id);
+  bindIdentity(id: string, label: string | null, platformAccountId?: string) {
+    transaction(this.db, () => {
+      const existing = this.get(id);
+      if (existing) this.updateIdentity(existing, label, platformAccountId, false);
+    });
+  }
+  private updateIdentity(
+    existing: ChannelAccountRecord,
+    label: string | null,
+    platformAccountId: string | undefined,
+    replacingCredentials: boolean,
+  ) {
+    const changed =
+      platformAccountId !== undefined &&
+      platformAccountId !== existing.platformAccountId &&
+      (existing.platformAccountId !== null || replacingCredentials);
+    if (changed) {
+      // Message ids and outstanding codes belong to the old bot. Retain the owner's
+      // configured people and routes, which are keyed by the platform's people and chats.
+      this.db
+        .prepare(
+          `DELETE FROM channel_messages WHERE channel_conversation_id IN
+           (SELECT id FROM channel_conversations WHERE account_id = ?)`,
+        )
+        .run(existing.id);
+      this.db
+        .prepare(
+          `DELETE FROM channel_approval_cards WHERE channel_conversation_id IN
+           (SELECT id FROM channel_conversations WHERE account_id = ?)`,
+        )
+        .run(existing.id);
+      this.db.prepare("DELETE FROM channel_pairings WHERE account_id = ?").run(existing.id);
+    }
+    const account: ChannelAccountRecord = {
+      ...existing,
+      label,
+      enabled: replacingCredentials || existing.enabled,
+      cursor: changed ? null : existing.cursor,
+      platformAccountId: platformAccountId ?? existing.platformAccountId,
+    };
+    this.db
+      .prepare(
+        `UPDATE channel_accounts SET label = ?, enabled = ?, cursor = ?, platform_account_id = ?
+         WHERE id = ?`,
+      )
+      .run(label, account.enabled ? 1 : 0, account.cursor, account.platformAccountId, account.id);
+    return account;
   }
   setCursor(id: string, cursor: string | null) {
     this.db.prepare("UPDATE channel_accounts SET cursor = ? WHERE id = ?").run(cursor, id);

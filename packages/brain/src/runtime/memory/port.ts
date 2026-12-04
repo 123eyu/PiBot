@@ -3,6 +3,8 @@ import type { MemoryDraftQuote } from "@pibot/agent";
 import type { Bot, Memory, MemoryProposal, MemoryRecallSnapshot } from "@pibot/protocol-base";
 
 export interface MemoryPromptRequest {
+  /** External contacts see the permitted group's notes, without personal, Bot or project notes. */
+  groupOnly?: boolean;
   query: string;
   /** Trusted active run identity; refreshes count once per run/note pair. */
   runId?: string;

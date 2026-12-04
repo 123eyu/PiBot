@@ -373,6 +373,32 @@ export class RunQueue {
         ? { originRoutineId: resolvedOrigin.originRoutineId }
         : {}),
     });
+    const source = input.userMessageId
+      ? new MessagesRepo(this.deps.db).get(input.userMessageId)
+      : undefined;
+    const usage = source?.usage;
+    const externalTopic = !!this.deps.db
+      .prepare(
+        `SELECT 1 FROM channel_group_scopes WHERE group_id=?
+         UNION ALL SELECT 1 FROM channel_guest_topics WHERE pibot_conversation_id=? LIMIT 1`,
+      )
+      .get(input.groupId ?? null, input.conversationId);
+    if (
+      externalTopic ||
+      (source?.role === "user" &&
+        usage &&
+        typeof usage === "object" &&
+        !Array.isArray(usage) &&
+        usage.inputOrigin === "channel" &&
+        typeof usage.channel === "object" &&
+        usage.channel !== null &&
+        "role" in usage.channel &&
+        usage.channel.role === "authorized") ||
+      [input.parentRunId, input.replyToRunId, input.resume?.fromRunId, input.budgetRootRunId].some(
+        (sourceId) => !!sourceId && this.repo.externalRequest(sourceId),
+      )
+    )
+      this.repo.markExternalRequest(record.id);
     this.supersedeEarlierPauses(record, input.resume?.fromRunId);
     // In the same transaction as the run row, so a restart finds what it needs.
     if (input.workflow || input.resume || input.budgetRootRunId)
@@ -447,6 +473,7 @@ export class RunQueue {
     if (source) source.acceptedReply = true;
     const controller = new AbortController();
     const run: ChatRun = {
+      externalRequest: this.repo.externalRequest(record.id),
       backgroundResults: input.backgroundResults,
       worktreeReview: input.worktreeReview,
       executionTaskId: input.executionTaskId,

@@ -10,6 +10,7 @@ import {
 } from "@pibot/brain/kit";
 import { memoryWritePolicy, mustAskNow } from "@pibot/policy";
 import { RpcError } from "@pibot/protocol-base";
+import { GroupsRepo, RunsRepo } from "@pibot/storage";
 import { deriveMemoryType, detectPermissionRuleSuggestion } from "./memory-classification.ts";
 import { parseMemoryInput, parseMemoryReadInput } from "./memory-input.ts";
 import { isDurableProjectFact } from "./memory-project-filter.ts";
@@ -31,11 +32,19 @@ export async function executeMemoryReadTool(
 ): Promise<LocalToolResult> {
   signal.throwIfAborted();
   const input = parseMemoryReadInput(call.tool, call.input);
-  const groupId = runPermissionScope(local, context);
-  const project = memoryProjectPath(context);
+  const scopedGroup = runPermissionScope(local, context);
+  const external =
+    context.externalRequest ?? new RunsRepo(local.deps.db).externalRequest(context.runId);
+  if (external && !scopedGroup) throw new RpcError(-32602, "external_request_owner_only");
+  const groupId =
+    external && scopedGroup
+      ? (new GroupsRepo(local.deps.db).channelSourceGroup(scopedGroup) ?? scopedGroup)
+      : scopedGroup;
+  const project = external ? undefined : memoryProjectPath(context);
+  const scope = external ? "group" : input.args.scope;
   const zh = context.language === "zh";
   if (input.tool === "memory_read") {
-    const note = memory.read(context.botId, input.args.id, input.args.scope, groupId, project);
+    const note = memory.read(context.botId, input.args.id, scope, groupId, project);
     if (!note)
       return {
         text: zh
@@ -60,7 +69,7 @@ export async function executeMemoryReadTool(
   const notes = memory.search(
     context.botId,
     input.args.query,
-    input.args.scope,
+    scope,
     groupId,
     project,
     input.args.limit,

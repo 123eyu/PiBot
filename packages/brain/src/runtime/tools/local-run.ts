@@ -79,6 +79,7 @@ import { redactAiConfig } from "../../core/ai-config-redaction.ts";
 import { collaborationRefusal } from "../../core/assignment-refusal.ts";
 import { auditText, auditToolFields } from "../../core/audit-fields.ts";
 import { GroupToolError } from "../../core/collaboration-tool-error.ts";
+import { externalRequest } from "../../core/external-request.ts";
 import type { PreparedTool, ToolRunContext } from "../../core/local-types.ts";
 import {
   isAcpCreationTool,
@@ -251,8 +252,15 @@ export class LocalRun implements ToolRuntime {
     const mainDirect = () => (mainDirectAnswer ??= mainDirectTopic(local, context));
     let mainAcpAnswer: boolean | undefined;
     const mainAcpCreation = () => (mainAcpAnswer ??= mainAcpCreationTopic(local, context));
+    const guest = externalRequest(local, context);
     const definitions = local.toolDefinitions.filter(
       (tool) =>
+        (!guest ||
+          (tool.name !== "personal_todo" &&
+            tool.name !== "delegate_to_agent" &&
+            (!tool.name.startsWith("memory_") ||
+              (!!context.groupId &&
+                (tool.name === "memory_read" || tool.name === "memory_search"))))) &&
         (!context.executionTaskId ||
           (tool.name !== "read_messages" && !isCollaboration(tool.name))) &&
         (!isCollaboration(tool.name) || (!!context.groupId && !!local.collaboration)) &&

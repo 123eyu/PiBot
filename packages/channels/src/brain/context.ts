@@ -4,7 +4,9 @@ import {
   ChannelAccountsRepo,
   ChannelConversationsRepo,
   ChannelPeopleRepo,
+  ChannelReplyRoutesRepo,
   ChannelSettingsRepo,
+  type GuestScope,
 } from "../store/index.ts";
 
 export interface ChannelKernelEvent {
@@ -31,6 +33,7 @@ export interface ChannelDisplay {
 }
 export interface SendResult {
   runId: string;
+  userMessageId: string;
   assistantMessageId: string;
   conversationId?: string;
 }
@@ -41,9 +44,15 @@ export interface ChannelChatPort {
     text: string;
     topicId?: string;
     newTopic?: boolean;
+    guest?: GuestScope;
     display: ChannelDisplay;
   }): Promise<SendResult>;
-  toGroup(input: { groupId: string; text: string; display: ChannelDisplay }): Promise<SendResult>;
+  toGroup(input: {
+    groupId: string;
+    text: string;
+    display: ChannelDisplay;
+    guest?: GuestScope;
+  }): Promise<SendResult>;
   openedConversationId(): string | undefined;
   language(): "zh" | "en";
 }
@@ -51,12 +60,14 @@ export interface ChannelChatPort {
 export interface ChannelRepos {
   accounts: ChannelAccountsRepo;
   people: ChannelPeopleRepo;
+  replyRoutes: ChannelReplyRoutesRepo;
   conversations: ChannelConversationsRepo;
   settings: ChannelSettingsRepo;
 }
 export const channelRepos = (db: DatabaseSync): ChannelRepos => ({
   accounts: new ChannelAccountsRepo(db),
   people: new ChannelPeopleRepo(db),
+  replyRoutes: new ChannelReplyRoutesRepo(db),
   conversations: new ChannelConversationsRepo(db),
   settings: new ChannelSettingsRepo(db),
 });

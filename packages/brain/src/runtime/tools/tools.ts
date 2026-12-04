@@ -736,7 +736,7 @@ export function policyRequest(
     input.tool === "todo_pause" ||
     input.tool === "ask_user"
   )
-    return { category: "planning" };
+    return { category: "planning", ...(input.tool === "personal_todo" ? { ownerOnly: true } : {}) };
   // Logging in is judged on the current page, scoped to the saved site (local-prepare).
   if (input.tool === "browser_login") {
     if (!browserUrl || !loginSite) throw new Error("Browser login page required");
@@ -918,6 +918,8 @@ export function blockedReason(reason: string, category?: PolicyRequest["category
   if (Object.hasOwn(knowledgeReasons, reason)) return `${reason}: ${knowledgeReasons[reason]}`;
   if (reason === "settings_security_unattended")
     return "无人值守运行不能修改安全设置 / Unattended runs cannot change security settings.";
+  if (reason === "external_request_owner_only")
+    return "只有主人才能执行此操作。请让主人在 Pi Bot 中操作。 / Only the owner can take this action. Ask the owner to do it in Pi Bot.";
   if (reason === "pi_manager_main_only")
     return "只有默认 Pi 在和用户的私聊里能用这个工具 / Only the default Pi can use this tool, in its own chat with the person";
   if (

@@ -105,8 +105,9 @@ export interface OutboundMessage {
 }
 
 export interface ChannelHandlers {
-  message(message: InboundMessage): void;
-  action(press: ActionPress): void;
+  /** Resolves once the service has accepted the update, so a polled adapter can checkpoint it. */
+  message(message: InboundMessage): void | Promise<void>;
+  action(press: ActionPress): void | Promise<void>;
   /** Returns Bots and groups this sender may reach, filtered by `query`. */
   suggest?(query: SuggestionQuery): Promise<SuggestionItem[]>;
   /** Connected, or a failure the person needs to see; adapters keep retrying transient ones. */
@@ -119,6 +120,8 @@ export interface ChannelAdapterOptions {
   fetch: typeof fetch;
   signal: AbortSignal;
   cursor: string | null;
+  /** Platform identity that owns the saved cursor, if it was previously verified. */
+  platformAccountId?: string | null;
   /** Manual proxy URL from network settings, for adapters using WebSocket or platform SDKs. */
   proxyUrl?: string;
   /** API base URL override for local fake-server tests; never set in production. */
@@ -129,6 +132,9 @@ export interface ChannelConnection {
   readonly platform: ChannelPlatform;
   /** The platform's own name for Pi's bot, e.g. "@pibot_lin_bot". */
   readonly label: string | null;
+  readonly platformAccountId?: string;
+  /** For a polled adapter that waits for the service to bind its identity and cursor. */
+  start?(): void;
   /** Longest text one message holds; longer replies are split. */
   readonly maxText: number;
   readonly capabilities: ChannelAdapterCapabilities;
@@ -173,7 +179,12 @@ export interface ChannelConnection {
 export interface ChannelAdapter {
   readonly platform: ChannelPlatform;
   readonly capabilities: ChannelAdapterCapabilities;
-  /** Validates the credentials and starts receiving; rejects with ChannelError. */
+  /** Verifies replacement credentials without consuming inbound events. */
+  probe?(
+    credentials: ChannelCredentials,
+    options: ChannelAdapterOptions,
+  ): Promise<Pick<ChannelConnection, "label" | "platformAccountId">>;
+  /** Validates credentials; starts receiving immediately unless the connection exposes start(). */
   connect(
     credentials: ChannelCredentials,
     handlers: ChannelHandlers,

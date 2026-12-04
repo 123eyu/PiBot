@@ -1,5 +1,6 @@
 import { BotsRepo, ConversationsRepo, MessagesRepo, RunsRepo } from "@pibot/storage";
 import type { LocalService } from "../local-service.ts";
+import { externalRequest } from "./external-request.ts";
 import type { ToolRunContext } from "./local-types.ts";
 
 /** Native Pi management cannot be triggered by a forwarded, dispatched or synthetic message. */
@@ -65,7 +66,11 @@ function ownUserTurnUsage(
 
 /** The catalog is stable across turns. Policy and executors separately check the current turn. */
 export function mainDirectTopic(local: LocalService, context: ToolRunContext): boolean {
-  return isOwnVisibleMainTopic(local, context) && !hasAcpMessage(local, context.conversationId);
+  return (
+    !externalRequest(local, context) &&
+    isOwnVisibleMainTopic(local, context) &&
+    !hasAcpMessage(local, context.conversationId)
+  );
 }
 
 export function mainAcpCreationTopic(local: LocalService, context: ToolRunContext): boolean {

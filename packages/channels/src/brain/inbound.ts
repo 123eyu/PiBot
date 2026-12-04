@@ -3,7 +3,7 @@ import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import type { ChannelAccountRecord, ChannelPersonRecord } from "../store/index.ts";
 import type { ChannelConnection, InboundMessage } from "./adapters/types.ts";
 import type { ChannelChatPort, ChannelLog, ChannelRepos } from "./context.ts";
-import type { ReplyDelivery, ReplyRoute } from "./delivery.ts";
+import type { ReplyDelivery } from "./delivery.ts";
 import type { ChannelDirectory } from "./directory.ts";
 import type { OutboundQueue } from "./outbound.ts";
 import { route, sameTarget } from "./router.ts";
@@ -54,6 +54,11 @@ export class InboundHandler {
     // Never answer other bots: two assistants in one group would talk forever.
     if (m.sender.isBot) return;
     if (m.chatKind === "group" && !m.addressed) return;
+    // A run admitted during reconnect must not adopt the identity of the replacement bot.
+    const platformAccountId =
+      this.connection(account.id)?.platformAccountId ??
+      this.repos.accounts.get(account.id)?.platformAccountId ??
+      null;
     const person = this.repos.people.find(account.id, m.sender.id);
     if (!person) return this.stranger(account, m);
     const conversation = this.repos.conversations.ensure({
@@ -87,7 +92,14 @@ export class InboundHandler {
       text: m.text,
       ...(m.command ? { command: m.command } : {}),
       quoted,
-      topic: this.repos.conversations.topicTarget(conversation.id, m.topic),
+      topic:
+        person.role === "authorized"
+          ? this.repos.replyRoutes.guestTarget({
+              channelConversationId: conversation.id,
+              personId: person.id,
+              topic: m.topic,
+            })
+          : this.repos.conversations.topicTarget(conversation.id, m.topic),
       fallback: conversation.target,
       directory,
     });
@@ -117,6 +129,7 @@ export class InboundHandler {
       decided.text,
       name,
       directory.pi.target,
+      platformAccountId,
     );
   }
 
@@ -138,6 +151,7 @@ export class InboundHandler {
     text: string,
     name: string,
     pi: ChannelTarget,
+    platformAccountId: string | null,
   ) {
     const display = {
       inputOrigin: "channel" as const,
@@ -147,51 +161,40 @@ export class InboundHandler {
         ...(person.role === "authorized" ? { senderName: person.displayName } : {}),
       },
     };
-    const routeBack: ReplyRoute = {
-      accountId: account.id,
+    const scope = {
       channelConversationId,
-      chatId: m.chatId,
+      personId: person.id,
       topic: m.topic,
-      ...(kind === "group" ? { replyTo: m.messageId } : {}),
     };
-    // Pi in its own private chat speaks unlabelled; everyone else says who is talking.
-    const label = (botId: string) =>
-      kind === "dm" && sameTarget(target, pi) && sameTarget({ kind: "bot", botId }, pi)
-        ? undefined
-        : (this.directory.botName(botId) ?? name);
     this.connection(account.id)?.typing?.(m.chatId, m.topic);
     try {
-      if (target.kind === "group") {
-        const result = await this.chat.toGroup({ groupId: target.groupId, text, display });
-        const conversationId = result.conversationId;
-        if (conversationId) {
-          this.repos.conversations.setThread(
-            channelConversationId,
-            m.topic,
-            target,
-            conversationId,
-            person.id,
-          );
-          this.delivery.watchGroup(
-            conversationId,
-            { ...routeBack, pibotConversationId: conversationId },
-            target,
-            label,
-          );
-        }
-        return;
-      }
-      const existing = this.repos.conversations.thread(channelConversationId, m.topic, target);
-      // The owner's private chat follows the Bot's current topic, like the desktop; anyone else,
-      // and every platform topic, keeps a conversation of its own.
+      const authorized = person.role === "authorized";
       const own = person.role === "owner" && kind === "dm" && !m.topic;
-      const result = await this.chat.toBot({
-        botId: target.botId,
-        text,
-        display,
-        ...(own ? {} : existing ? { topicId: existing } : { newTopic: true }),
-      });
-      if (result.conversationId)
+      const existing =
+        !authorized &&
+        !own &&
+        this.repos.conversations.thread(channelConversationId, m.topic, target);
+      const result =
+        target.kind === "group"
+          ? await this.chat.toGroup({
+              groupId: target.groupId,
+              text,
+              display,
+              ...(authorized ? { guest: scope } : {}),
+            })
+          : await this.chat.toBot({
+              botId: target.botId,
+              text,
+              display,
+              ...(authorized
+                ? { guest: scope }
+                : own
+                  ? {}
+                  : existing
+                    ? { topicId: existing }
+                    : { newTopic: true }),
+            });
+      if (!authorized && result.conversationId)
         this.repos.conversations.setThread(
           channelConversationId,
           m.topic,
@@ -199,14 +202,15 @@ export class InboundHandler {
           result.conversationId,
           person.id,
         );
-      const replyRoute: ReplyRoute = {
-        ...routeBack,
-        ...(result.conversationId ? { pibotConversationId: result.conversationId } : {}),
-      };
-      this.delivery.trackRun(result.runId, replyRoute, target, label);
-      // If Pi dispatches work via send_to_bot / send_to_group, deliver the receiver's reply here.
-      if (sameTarget(target, pi) && result.assistantMessageId)
-        this.delivery.trackPiMessage(result.assistantMessageId, replyRoute);
+      this.delivery.trackRequest(result.userMessageId, result.runId, {
+        ...scope,
+        platformMessageId: m.messageId,
+        platformAccountId,
+        target,
+        ...(kind === "dm" && target.kind === "bot" && sameTarget(target, pi)
+          ? { unlabelledBotId: target.botId }
+          : {}),
+      });
     } catch (error) {
       const code = (error as { code?: unknown }).code;
       const t = this.t();
@@ -226,6 +230,7 @@ export class InboundHandler {
 
   /** Someone not paired yet: in a private chat they get a code the owner confirms on the computer. */
   private stranger(account: ChannelAccountRecord, m: InboundMessage) {
+    if (!this.repos.people.claimPairingReply(account.id, m.sender.id)) return;
     const t = this.t();
     if (m.chatKind !== "dm") return this.reply(account, m, t["channels.im.needsOwner"]);
     const request = this.repos.people.requestPairing({

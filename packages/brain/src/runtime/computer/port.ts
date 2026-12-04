@@ -20,6 +20,7 @@ import type { ComputerInput } from "./input.ts";
 export type ComputerRunContext = Pick<
   ToolRunContext,
   | "runWorkplace"
+  | "externalRequest"
   | "botId"
   | "runId"
   | "messageId"

@@ -10,4 +10,5 @@ export {
   type ChannelPersonRecord,
   MAX_PENDING_PAIRINGS,
 } from "./people.ts";
+export { ChannelReplyRoutesRepo, type GuestScope, type ReplySource } from "./reply-routes.ts";
 export { ChannelSettingsRepo } from "./settings.ts";

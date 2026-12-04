@@ -1,9 +1,11 @@
 import { setTimeout as delay } from "node:timers/promises";
+import type { ChannelCredentials } from "@pibot/channels-contract";
 import { z } from "zod";
 import { markdownToTelegramHtml } from "./markdown.ts";
 import {
   type ChannelAdapter,
   type ChannelAdapterCapabilities,
+  type ChannelAdapterOptions,
   type ChannelConnection,
   ChannelError,
   type ChannelHandlers,
@@ -73,8 +75,13 @@ const InlineQuerySchema = z.object({
   from: UserSchema,
   query: z.string(),
 });
-const UpdateSchema = z.object({
-  update_id: z.number(),
+const UpdateIdSchema = z.object({
+  update_id: z
+    .int()
+    .nonnegative()
+    .max(Number.MAX_SAFE_INTEGER - 1),
+});
+const UpdateSchema = UpdateIdSchema.extend({
   message: MessageSchema.optional(),
   callback_query: z
     .object({
@@ -124,49 +131,73 @@ function senderLabel(message: OutboundMessage): string | undefined {
   return name?.trim() ? name.trim() : undefined;
 }
 
+function api(
+  credentials: ChannelCredentials,
+  options: ChannelAdapterOptions,
+  config: TelegramAdapterConfig,
+) {
+  if (credentials.platform !== "telegram") throw new ChannelError("internal");
+  const { token } = credentials;
+  const base = (options.apiBaseUrl ?? config.apiBaseUrl ?? DEFAULT_API).replace(/\/+$/, "");
+  return async (
+    method: string,
+    body: Record<string, unknown>,
+    signal: AbortSignal,
+    timeoutMs = REQUEST_TIMEOUT_MS,
+  ) => {
+    let response: Response;
+    try {
+      response = await options.fetch(`${base}/bot${token}/${method}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+      });
+    } catch (error) {
+      if (signal.aborted) throw error;
+      throw new ChannelError("network_unreachable");
+    }
+    const parsed = ResponseSchema.safeParse(await response.json().catch(() => null));
+    if (!parsed.success) throw failure(response.status);
+    if (!parsed.data.ok)
+      throw failure(parsed.data.error_code ?? response.status, parsed.data.parameters?.retry_after);
+    return parsed.data.result;
+  };
+}
+
+function identify(me: z.infer<typeof UserSchema>) {
+  if (!me.is_bot || !Number.isSafeInteger(me.id) || me.id < 1)
+    throw new ChannelError("credentials_invalid");
+  return {
+    platformAccountId: String(me.id),
+    label: me.username ? `@${me.username}` : me.first_name,
+  };
+}
+
 export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdapter {
   const defaultPollSeconds = config.pollSeconds ?? DEFAULT_POLL_SECONDS;
   return {
     platform: "telegram",
     capabilities: TELEGRAM_CAPABILITIES,
+    async probe(credentials, options) {
+      const call = api(credentials, options, config);
+      return identify(UserSchema.parse(await call("getMe", {}, options.signal)));
+    },
     async connect(credentials, handlers, options) {
-      if (credentials.platform !== "telegram") throw new ChannelError("internal");
-      const { token } = credentials;
-      const apiBase = (options.apiBaseUrl ?? config.apiBaseUrl ?? DEFAULT_API).replace(/\/+$/, "");
       const pollSeconds = defaultPollSeconds;
-      const call = async (
-        method: string,
-        body: Record<string, unknown>,
-        signal: AbortSignal,
-        timeoutMs = REQUEST_TIMEOUT_MS,
-      ) => {
-        let response: Response;
-        try {
-          response = await options.fetch(`${apiBase}/bot${token}/${method}`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(body),
-            signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
-          });
-        } catch (error) {
-          if (signal.aborted) throw error;
-          throw new ChannelError("network_unreachable");
-        }
-        const parsed = ResponseSchema.safeParse(await response.json().catch(() => null));
-        if (!parsed.success) throw failure(response.status);
-        if (!parsed.data.ok)
-          throw failure(
-            parsed.data.error_code ?? response.status,
-            parsed.data.parameters?.retry_after,
-          );
-        return parsed.data.result;
-      };
-
+      const call = api(credentials, options, config);
       const me = UserSchema.parse(await call("getMe", {}, options.signal));
+      const identity = identify(me);
       const username = me.username?.toLowerCase() ?? "";
       const connection = new AbortController();
       const signal = AbortSignal.any([options.signal, connection.signal]);
-      let offset = options.cursor ? Number(options.cursor) : undefined;
+      const savedOffset = Number(options.cursor);
+      let offset =
+        Number.isSafeInteger(savedOffset) &&
+        savedOffset > 0 &&
+        (!options.platformAccountId || options.platformAccountId === identity.platformAccountId)
+          ? savedOffset
+          : undefined;
       let draftSupported = true;
 
       const toInbound = (message: z.infer<typeof MessageSchema>): InboundMessage | undefined => {
@@ -224,14 +255,14 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
         };
       };
 
-      const dispatch = (update: z.infer<typeof UpdateSchema>, h: ChannelHandlers) => {
+      const dispatch = async (update: z.infer<typeof UpdateSchema>, h: ChannelHandlers) => {
         if (update.message) {
           const inbound = toInbound(update.message);
-          if (inbound) h.message(inbound);
+          if (inbound) await h.message(inbound);
         }
         const press = update.callback_query;
         if (press?.message && press.data) {
-          h.action({
+          await h.action({
             chatId: String(press.message.chat.id),
             chatKind: press.message.chat.type === "private" ? "dm" : "group",
             messageId: String(press.message.message_id),
@@ -287,7 +318,7 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
         let reported: string | undefined;
         while (!signal.aborted) {
           try {
-            const updates = z.array(UpdateSchema.passthrough()).parse(
+            const batch = z.array(z.unknown()).parse(
               await call(
                 "getUpdates",
                 {
@@ -299,18 +330,30 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
                 (pollSeconds + 15) * 1000,
               ),
             );
+            const updates = batch
+              .flatMap((raw) => {
+                const record = UpdateIdSchema.safeParse(raw);
+                return record.success ? [{ id: record.data.update_id, raw }] : [];
+              })
+              .sort((a, b) => a.id - b.id);
+            // The offset can only acknowledge an actual update id. A whole batch with no
+            // usable id goes through retry backoff rather than spinning on the same response.
+            if (batch.length && !updates.length) throw new ChannelError("platform_unavailable");
+            for (const { id, raw } of updates) {
+              if (signal.aborted) return;
+              if (offset !== undefined && id < offset) continue;
+              const update = UpdateSchema.safeParse(raw);
+              if (update.success) await dispatch(update.data, handlers);
+              if (signal.aborted) return;
+              // Telegram treats the next request as acknowledgement. Failed admissions stay
+              // eligible for a retry, while malformed payloads with a valid id are skipped.
+              const next = id + 1;
+              handlers.cursor(String(next));
+              offset = next;
+            }
             if (reported !== "ok") handlers.status({ connected: true });
             reported = "ok";
             backoff = 1000;
-            for (const update of updates) {
-              offset = update.update_id + 1;
-              try {
-                dispatch(update, handlers);
-              } catch {
-                // One malformed update must not stop the chat; the handlers log their own failures.
-              }
-            }
-            if (updates.length) handlers.cursor(String(offset));
           } catch (error) {
             if (signal.aborted) return;
             const code = error instanceof ChannelError ? error.failure : "internal";
@@ -325,7 +368,7 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
           }
         }
       };
-      const polling = poll();
+      let polling: Promise<void> | undefined;
 
       const body = (chatId: string, message: OutboundMessage) => {
         const html = markdownToTelegramHtml(message.markdown);
@@ -372,9 +415,12 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
 
       const result: ChannelConnection = {
         platform: "telegram",
-        label: me.username ? `@${me.username}` : me.first_name,
+        ...identity,
         maxText: MAX_TEXT,
         capabilities: TELEGRAM_CAPABILITIES,
+        start() {
+          if (!signal.aborted) polling ??= poll();
+        },
         async send(chatId, message, sendSignal) {
           const sent = await withFallback((plain) =>
             call(

@@ -211,25 +211,44 @@ export class ChannelConversationsRepo {
       .all()
       .map((row) => conversation(row as Row));
   }
-  addApprovalCard(approvalId: string, conversationId: string, platformMessageId: string) {
+  addApprovalCard(input: {
+    approvalId: string;
+    channelConversationId: string;
+    platformMessageId: string;
+    pibotConversationId: string | null;
+    allowRun: boolean;
+    canAnswer: boolean;
+  }) {
     this.db
       .prepare(
-        "INSERT OR REPLACE INTO channel_approval_cards(approval_id,channel_conversation_id,platform_message_id,created_at) VALUES(?,?,?,?)",
+        `INSERT OR REPLACE INTO channel_approval_cards
+         (approval_id,channel_conversation_id,platform_message_id,created_at,pibot_conversation_id,allow_run,can_answer)
+         VALUES(?,?,?,?,?,?,?)`,
       )
-      .run(approvalId, conversationId, platformMessageId, new Date().toISOString());
+      .run(
+        input.approvalId,
+        input.channelConversationId,
+        input.platformMessageId,
+        new Date().toISOString(),
+        input.pibotConversationId,
+        Number(input.allowRun),
+        Number(input.canAnswer),
+      );
   }
-  approvalCards(
-    approvalId: string,
-  ): { conversation: ChannelConversationRecord; messageId: string }[] {
+  approvalCards(approvalId: string) {
     return this.db
       .prepare(
-        `SELECT c.*, a.platform_message_id AS card_message_id FROM channel_approval_cards a
+        `SELECT c.*, a.platform_message_id AS card_message_id, a.pibot_conversation_id, a.allow_run, a.can_answer
+         FROM channel_approval_cards a
          JOIN channel_conversations c ON c.id = a.channel_conversation_id WHERE a.approval_id = ?`,
       )
       .all(approvalId)
       .map((row) => ({
         conversation: conversation(row as Row),
         messageId: String((row as Row).card_message_id),
+        pibotConversationId: text(row.pibot_conversation_id),
+        allowRun: row.allow_run === 1,
+        canAnswer: row.can_answer === 1,
       }));
   }
   removeApprovalCards(approvalId: string) {
