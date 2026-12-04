@@ -133,6 +133,7 @@ export class ComputerGrantService implements ComputerGrantGate {
   providerName: (botId: string) => string | null = () => null;
   readonly runs: ComputerRuns;
   private readonly cards = new Map<string, PendingCard>();
+  private readonly resolving = new Set<string>();
   private installed?: { at: number; apps: Promise<ComputerApp[]> };
   private blocklistMirrored = false;
   private blocklistSync: Promise<void> = Promise.resolve();
@@ -428,7 +429,24 @@ export class ComputerGrantService implements ComputerGrantGate {
   async resolve(
     params: ComputerGrantResolve,
     by: "user" | "yolo" = "user",
+    signal = this.local.shutdown.signal,
   ): Promise<{ ok: true; grant: ComputerGrant | null }> {
+    const id = params.approvalId;
+    if (this.resolving.has(id)) throw new RpcError(-32602, "approval_changed");
+    this.resolving.add(id);
+    try {
+      return await this.resolveCard(params, by, signal);
+    } finally {
+      this.resolving.delete(id);
+    }
+  }
+
+  private async resolveCard(
+    params: ComputerGrantResolve,
+    by: "user" | "yolo",
+    signal: AbortSignal,
+  ): Promise<{ ok: true; grant: ComputerGrant | null }> {
+    signal.throwIfAborted();
     this.local.approvals.pauseExpiredChat(params.approvalId);
     const card = this.cards.get(params.approvalId);
     const pauses = new ApprovalPausesRepo(this.local.deps.db);
@@ -441,6 +459,7 @@ export class ComputerGrantService implements ComputerGrantGate {
       if (params.decision === "allow") {
         if (
           params.always ||
+          params.preauthorize ||
           params.apps.some(
             (id) => !stored.computer?.apps.some((app) => sameAppId(app.id, id) && !app.blocked),
           )
@@ -460,9 +479,12 @@ export class ComputerGrantService implements ComputerGrantGate {
       await this.local.approvals.resolve(params.approvalId, "deny", false, false, by);
       return { ok: true, grant: null };
     }
-    const installed = await this.installedApps(AbortSignal.timeout(15_000));
+    const installed = await this.installedApps(
+      AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+    );
+    signal.throwIfAborted();
     this.local.approvals.pauseExpiredChat(params.approvalId);
-    if (pauses.get(params.approvalId)) return this.resolve(params, by);
+    if (pauses.get(params.approvalId)) return this.resolveCard(params, by, signal);
     card.chosen = chooseOnCard(
       this.local,
       card,
@@ -479,7 +501,7 @@ export class ComputerGrantService implements ComputerGrantGate {
         pauses.get(params.approvalId) &&
         new ApprovalsRepo(this.local.deps.db).get(params.approvalId)?.status === "pending"
       )
-        return this.resolve(params, by);
+        return this.resolveCard(params, by, signal);
       throw error;
     }
     return { ok: true, grant: card.row ?? null };

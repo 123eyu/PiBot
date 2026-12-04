@@ -4,9 +4,11 @@ import {
   type ComputerStatus,
   RpcError,
   RpcErrorCodes,
+  sameAppId,
 } from "@pibot/computer-use-contract/full";
 import {
   AppBlocklistRepo,
+  ApprovalsRepo,
   BotComputerAlwaysRepo,
   BotsRepo,
   ComputerGrantsRepo,
@@ -58,6 +60,7 @@ function permissions(
 export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext) {
   const { db } = local.deps;
   const gate = local.computerGrants;
+  const approvals = new ApprovalsRepo(db);
   const host = () => {
     const value = local.deps.host.computer;
     if (!value) throw new RpcError(RpcErrorCodes.unsupported, "computer_unsupported");
@@ -92,7 +95,22 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
       },
     });
 
-  handle("computer.grant.resolve", (params) => gate.resolve(params));
+  handle("computer.grant.resolve", (params, { phone, signal }) => {
+    if (phone && params.decision === "allow") {
+      const approval = approvals.get(params.approvalId);
+      const offered = approval?.computer?.apps;
+      if (
+        !offered ||
+        (params.always && approval?.routineRunId) ||
+        (params.preauthorize && !approval?.canPreauthorize) ||
+        params.apps.some(
+          (id: string) => !offered.some((app) => sameAppId(app.id, id) && !app.blocked),
+        )
+      )
+        throw new RpcError(RpcErrorCodes.invalidParams, "approval_changed");
+    }
+    return gate.resolve(params, "user", signal);
+  });
   handle("computer.grants", async ({ botId, runId, before, limit }) =>
     new ComputerGrantsRepo(db).list(
       { ...(botId ? { botId } : {}), ...(runId ? { runId } : {}) },
@@ -119,9 +137,14 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
     gate.runs.foregroundResolve(requestId, allow);
     return { ok: true };
   });
-  handle("computer.status", async () =>
-    [...gate.runs.map.values()].slice(0, 200).map((run) => gate.runs.state(run)),
-  );
+  handle("computer.status", async (_params, { phone }) => {
+    const states = [...gate.runs.map.values()].map((run) => gate.runs.state(run));
+    if (!phone) return states.slice(0, 200);
+    return states
+      .filter((state) => state.foreground?.status === "asking")
+      .slice(0, 50)
+      .map((state) => ({ ...state, grant: null }));
+  });
   handle("computer.permissions", async () => {
     const value = local.deps.host.computer;
     let status: ComputerStatus | undefined;

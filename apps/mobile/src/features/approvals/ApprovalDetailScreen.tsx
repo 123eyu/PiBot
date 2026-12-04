@@ -18,7 +18,7 @@ import { PageTint } from "../../theme/page-tint.tsx";
 import { radius, type } from "../../theme/scale.ts";
 import { monoFont, useColors } from "../../theme/use-theme.ts";
 import { BotAvatar } from "../../ui/avatar.tsx";
-import { Banner, Button, CheckMark, EmptyState, ErrorLine, ListCard } from "../../ui/controls.tsx";
+import { Button, CheckMark, EmptyState, ErrorLine, ListCard } from "../../ui/controls.tsx";
 import { NavBar, OfflineBanner } from "../../ui/headers.tsx";
 import { Icon } from "../../ui/icons.tsx";
 import { Sheet, SheetIcon, SheetText, SheetTitle } from "../../ui/sheet.tsx";
@@ -28,8 +28,9 @@ import { ApprovalHeader, CodeBlock, ConnectorNetworkDestination } from "../chat/
 import { useApprovals } from "./approvals-context.tsx";
 import { approvalLead, approvalTarget, isPiManagerApproval, piRememberText } from "./card-facts.ts";
 import { RiskTag } from "./RiskTag.tsx";
+import { SpecialApprovalControls } from "./SpecialApprovalControls.tsx";
 import { useApprovalDeadline } from "./use-approval-deadline.ts";
-import { canRemember, desktopOnly } from "./use-approvals.ts";
+import { canRemember, needsSpecialReview } from "./use-approvals.ts";
 import { useApprovalSource } from "./where.ts";
 
 const mono = new Set(["program", "read", "write", "cwd"]);
@@ -173,8 +174,8 @@ function Detail({ approval }: { approval: Approval }) {
   const [face, setFace] = useState<"once" | "remember">();
   const deadline = useApprovalDeadline(approval);
   const online = mobile.status === "online";
-  const desktop = desktopOnly(approval);
-  const disabled = !online || desktop || approvals.action.busy || deadline.expired;
+  const special = needsSpecialReview(approval);
+  const disabled = !online || special || approvals.action.busy || deadline.expired;
   const firstFact = approvalText(approval, language).facts[0];
   const target = approvalTarget(approval, language, shared);
   const windowsDirectRun = isWindowsDirectRunApproval(approval);
@@ -187,11 +188,13 @@ function Detail({ approval }: { approval: Approval }) {
     decision: "allow" | "deny",
     allowConversation = false,
     rememberDirectRun = false,
+    preauthorize = false,
   ) => {
     setFace(undefined);
     const outcome = await approvals.resolve(approval, decision, {
       allowConversation,
       rememberDirectRun,
+      preauthorize,
     });
     if (outcome === undefined) return;
     toast(
@@ -275,7 +278,7 @@ function Detail({ approval }: { approval: Approval }) {
                     )}
                     <Facts approval={approval} />
                     <Why approval={approval} />
-                    {approval.taskAutoApprove && !deadline.expired && !desktop && (
+                    {approval.taskAutoApprove && !deadline.expired && !special && (
                       <Pressable
                         accessibilityRole="checkbox"
                         accessibilityState={{
@@ -307,7 +310,7 @@ function Detail({ approval }: { approval: Approval }) {
                         </Text>
                       </Pressable>
                     )}
-                    {canRemember(approval) && !deadline.paused && !desktop ? (
+                    {canRemember(approval) && !deadline.paused && !special ? (
                       <Pressable
                         accessibilityRole="checkbox"
                         accessibilityState={{ checked: remembered, disabled }}
@@ -379,7 +382,7 @@ function Detail({ approval }: { approval: Approval }) {
                 )}
               </ListCard>
               {(approval.conversationWebDomain || approval.taskWebRead) &&
-                !desktop &&
+                !special &&
                 !deadline.paused && (
                   <>
                     <Text style={{ color: colors.text2 }}>
@@ -401,7 +404,7 @@ function Detail({ approval }: { approval: Approval }) {
                   </>
                 )}
               {!online && <OfflineBanner text={t("approvalDetailOffline")} />}
-              {desktop && <Banner tone="warn" icon="laptop" text={t("desktopOnly")} />}
+              {special && <SpecialApprovalControls key={approval.id} approval={approval} />}
               {source.chat && (
                 <Button
                   icon="message"
@@ -414,48 +417,58 @@ function Detail({ approval }: { approval: Approval }) {
               )}
             </ScrollView>
           </BlurTarget>
-          <ApprovalBar>
-            {windowsDirectRun && (
-              <Text style={[type.caption, { color: colors.text, paddingBottom: 8 }]}>
-                {shared("facts.value.windows_unisolated")}
+          {!special && (
+            <ApprovalBar>
+              {approval.preauthorizeDefault && !deadline.paused && (
+                <Button
+                  variant="prim"
+                  title={shared("routines.allowFutureScope")}
+                  disabled={disabled}
+                  onPress={() => void decide("allow", false, false, true)}
+                />
+              )}
+              {windowsDirectRun && (
+                <Text style={[type.caption, { color: colors.text, paddingBottom: 8 }]}>
+                  {shared("facts.value.windows_unisolated")}
+                </Text>
+              )}
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <Button
+                  size="lg"
+                  title={t("deny")}
+                  disabled={disabled}
+                  style={{ flex: 1 }}
+                  onPress={() => void decide("deny")}
+                />
+                <Button
+                  size="lg"
+                  variant={approval.preauthorizeDefault ? "ghost" : "prim"}
+                  icon={approval.risk === "danger" ? "face" : undefined}
+                  title={
+                    approval.connectorNetworkSite
+                      ? shared("connectors.network.allowRemember")
+                      : t(remembered || deadline.paused || legacyDirectRun ? "allow" : "allowOnce")
+                  }
+                  disabled={disabled}
+                  style={{ flex: 1.4 }}
+                  onPress={() =>
+                    approval.risk === "danger" ? setFace("once") : void decide("allow")
+                  }
+                />
+              </View>
+              <Text
+                style={{
+                  textAlign: "center",
+                  fontSize: 12,
+                  color: colors.text2,
+                  paddingTop: 4,
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
+                {deadline.label}
               </Text>
-            )}
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <Button
-                size="lg"
-                title={t("deny")}
-                disabled={disabled}
-                style={{ flex: 1 }}
-                onPress={() => void decide("deny")}
-              />
-              <Button
-                size="lg"
-                variant="prim"
-                icon={approval.risk === "danger" ? "face" : undefined}
-                title={
-                  approval.connectorNetworkSite
-                    ? shared("connectors.network.allowRemember")
-                    : t(remembered || deadline.paused || legacyDirectRun ? "allow" : "allowOnce")
-                }
-                disabled={disabled}
-                style={{ flex: 1.4 }}
-                onPress={() =>
-                  approval.risk === "danger" ? setFace("once") : void decide("allow")
-                }
-              />
-            </View>
-            <Text
-              style={{
-                textAlign: "center",
-                fontSize: 12,
-                color: colors.text2,
-                paddingTop: 4,
-                fontVariant: ["tabular-nums"],
-              }}
-            >
-              {deadline.label}
-            </Text>
-          </ApprovalBar>
+            </ApprovalBar>
+          )}
           <Sheet visible={!!face} onClose={() => setFace(undefined)}>
             <SheetIcon name="face" />
             <SheetTitle center text={t("faceTitle")} />

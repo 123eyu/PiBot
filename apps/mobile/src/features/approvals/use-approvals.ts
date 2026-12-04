@@ -1,5 +1,5 @@
 import { approvalDeadline } from "@pibot/client-core";
-import { type Approval, RpcError, RpcErrorCodes } from "@pibot/protocol";
+import { type Approval, type MethodParams, RpcError, RpcErrorCodes } from "@pibot/protocol";
 import { useEffect, useRef, useState } from "react";
 import { useLinkState, useRuntime, useText } from "../../runtime/context.tsx";
 import { confirmLocally } from "../../runtime/local-auth.ts";
@@ -15,7 +15,7 @@ function lostWithLink(error: unknown) {
     (error instanceof DOMException && error.name === "AbortError")
   );
 }
-export function desktopOnly(approval: Approval) {
+export function needsSpecialReview(approval: Approval) {
   return !!(approval.computer || approval.login || approval.draft);
 }
 export function canRemember(approval: Approval) {
@@ -25,6 +25,7 @@ export interface ApprovalDecisionOptions {
   allowConversation?: boolean;
   remember?: boolean;
   rememberDirectRun?: boolean;
+  preauthorize?: boolean;
 }
 
 /** State behind ApprovalsProvider: one pending list shared by the tab badge, list, detail and chat. */
@@ -145,8 +146,7 @@ export function useApprovalsState() {
       if (found) {
         if (
           JSON.stringify(found) !== JSON.stringify(original) ||
-          approvalDeadline(found, Date.now()).expired ||
-          desktopOnly(found)
+          approvalDeadline(found, Date.now()).expired
         )
           throw new Error("approval_changed");
         return found;
@@ -168,7 +168,7 @@ export function useApprovalsState() {
       // The re-read guards an allow against a card that changed on the computer. A deny is safe
       // on any version of it, and right after a reconnect that read queued behind every screen's
       // reload (v0.0.2: 14 s from the tap to the computer).
-      if (desktopOnly(approval)) throw new Error("approval_changed");
+      if (needsSpecialReview(approval)) throw new Error("approval_changed");
       if (decision === "allow") await currentApproval(approval, signal);
       if (decision === "allow" && approval.risk === "danger") {
         await confirmLocally(t("unlockApproval"), t("cancel"), signal);
@@ -198,6 +198,9 @@ export function useApprovalsState() {
               decision === "allow" &&
               canRemember(approval) &&
               rememberChoice,
+            ...(options?.preauthorize && decision === "allow" && approval.canPreauthorize
+              ? { preauthorize: true }
+              : {}),
             ...(rememberDirectRun ? { rememberDirectRun: true } : {}),
             ...(decision === "allow" &&
             approval.taskAutoApprove &&
@@ -222,7 +225,7 @@ export function useApprovalsState() {
           setUnsent({
             approval,
             decision,
-            options: { allowConversation, remember: rememberChoice, rememberDirectRun },
+            options: { ...options, allowConversation, remember: rememberChoice, rememberDirectRun },
           });
         throw error;
       }
@@ -231,7 +234,27 @@ export function useApprovalsState() {
       // The computer closed a paused card whose conversation moved on; nothing ran.
       return result.superseded ? ("superseded" as const) : decision;
     });
+  const resolveSpecial = <
+    M extends "computer.grant.resolve" | "credentials.login.resolve" | "drafts.resolve",
+  >(
+    approval: Approval,
+    method: M,
+    params: MethodParams[M],
+    allow: boolean,
+  ) =>
+    action.run(async (signal) => {
+      if (allow) {
+        await currentApproval(approval, signal);
+        await confirmLocally(t("unlockApproval"), t("cancel"), signal);
+        await currentApproval(approval, signal);
+      }
+      const result = await runtime.call(method, params, signal, 30_000);
+      signal.throwIfAborted();
+      show(itemsRef.current.filter((a) => a.id !== approval.id));
+      return result;
+    });
   return {
+    resolveSpecial,
     items,
     total: total ?? items.length,
     hasMore,
