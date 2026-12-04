@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { GroupDecisionCategorySchema } from "../chat/user-question.ts";
 import { plainText } from "../computer/apps.ts";
 import { AbsolutePathSchema } from "../core/boundaries.ts";
 import { IdSchema } from "../core/ids.ts";
+import { DeliveryItemSchema } from "../execution/run-receipt.ts";
 import {
   AcceptanceSchema,
   acceptanceTargetIssue,
@@ -247,8 +249,54 @@ export const GroupPlanStopReasonSchema = z
  * Live program facts of one started plan for its card: step states from the engine, cost from
  * the budget root's ledger (`costUsd` null when some request had no known price).
  */
+const groupCollaborationFacts = z.strictObject({
+  decisions: z
+    .array(
+      z.strictObject({
+        id: IdSchema,
+        category: GroupDecisionCategorySchema,
+        stepId: key.optional(),
+        blockedSteps: z.number().int().min(0).max(GROUP_PLAN_MAX_STEPS),
+      }),
+    )
+    .max(100),
+  criticalPath: z.array(key).max(GROUP_PLAN_MAX_STEPS),
+  acceptance: z
+    .array(
+      z.strictObject({
+        stepId: key,
+        attempts: z
+          .array(
+            z.strictObject({
+              runId: IdSchema,
+              criteria: z
+                .array(
+                  z.strictObject({
+                    id: key,
+                    status: z.enum(["pass", "fail", "unverified"]),
+                    evidenceIds: z.array(IdSchema).max(5),
+                    programCheck: z
+                      .strictObject({
+                        check: DeliveryItemSchema.shape.check,
+                        status: z.enum(["pass", "fail"]),
+                        relativeFile: z.string().max(300).nullable(),
+                        reason: DeliveryItemSchema.shape.reason,
+                      })
+                      .optional(),
+                  }),
+                )
+                .max(20),
+            }),
+          )
+          .max(2),
+      }),
+    )
+    .max(GROUP_PLAN_MAX_STEPS),
+});
+
 export const GroupPlanProgressSchema = z.strictObject({
   workflowRunId: IdSchema,
+  collaboration: groupCollaborationFacts.optional(),
   status: GroupWorkflowRunStatusSchema,
   stoppedReason: GroupPlanStopReasonSchema,
   deliveryReview: z
@@ -311,6 +359,7 @@ export const GroupPlanMethods = {
       groupId: IdSchema,
       workflowRunId: IdSchema,
       includeBackgroundStatus: z.literal(true).optional(),
+      includeCollaborationFacts: z.literal(true).optional(),
     }),
     result: GroupPlanProgressSchema,
   },

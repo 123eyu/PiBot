@@ -171,6 +171,17 @@ export class DeliveryEvidenceService {
       createdAt: new Date().toISOString(),
       codeHash: null,
     };
+    if (
+      context.groupId &&
+      !args.toolRecordIds?.length &&
+      !args.computerStepIds?.length &&
+      !args.reviewIds?.length &&
+      !args.unverified?.length
+    ) {
+      return {
+        text: JSON.stringify({ items: this.repo.observed(context.runId, base) }),
+      };
+    }
     const entries: { evidence: DeliveryEvidence; sourceId: string }[] = [];
     for (const id of args.toolRecordIds ?? []) {
       signal.throwIfAborted();

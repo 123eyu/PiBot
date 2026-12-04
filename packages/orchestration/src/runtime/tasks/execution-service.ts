@@ -6,6 +6,7 @@ import type {
 } from "@pibot/brain/orchestration-kit";
 import { canAskUser, redactValue } from "@pibot/brain/orchestration-kit";
 import {
+  AskUserToolSchema,
   type ExecutionLimits,
   type ExecutionMode,
   type ExecutionScope,
@@ -266,11 +267,28 @@ export class ExecutionService {
           return {
             text: executionServicePrompts.alreadyPaused,
           };
-        const question =
-          call.tool === "ask_user" ? UserQuestionSchema.parse(call.input) : undefined;
-        const pause = question
-          ? { reason: "needs_user" as const, summary: question.prompt, question }
+        const asked = call.tool === "ask_user" ? AskUserToolSchema.parse(call.input) : undefined;
+        const groupDecision = asked?.groupDecision;
+        const pause = asked
+          ? {
+              reason: "needs_user" as const,
+              summary: asked.prompt,
+              question: {
+                prompt: asked.prompt,
+                options: asked.options,
+                recommendedId: asked.recommendedId,
+              },
+            }
           : TodoPauseSchema.parse(normalizeTodoPauseInput(call.input));
+        if (
+          context.groupId &&
+          !groupDecision &&
+          (pause.question || pause.reason === "awaiting_reply")
+        )
+          return {
+            isError: true,
+            text: "群内只有范围、安全、权限或不可撤销结果的决定才用 ask_user，分别给 groupDecision 填 scope、security、permission 或 irreversible。排顺序、重试或轻微格式差异自行处理。 / Use ask_user in a group only for a scope, security, permission, or irreversible decision. Provide that value in groupDecision. Handle sequencing, retries, and minor format differences within the group.",
+          };
         if (pause.reason === "needs_user" && !pause.question && canAskUser(context))
           return {
             isError: true,
@@ -288,6 +306,7 @@ export class ExecutionService {
           context.todoRun.paused = {
             reason: pause.reason,
             summary: this.local.deps.redactor.redact(pause.summary),
+            ...(context.groupId && groupDecision ? { groupDecision } : {}),
             ...(pause.question
               ? {
                   question: UserQuestionSchema.parse(

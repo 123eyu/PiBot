@@ -51,6 +51,7 @@ export * from "./execution/execution-checkpoint.ts";
 export * from "./execution/execution-collection.ts";
 export * from "./execution/task-authority.ts";
 export * from "./execution/task-execution.ts";
+export * from "./groups/group-acceptance-evidence.ts";
 export * from "./groups/group-computer-always.ts";
 export * from "./groups/group-cycles.ts";
 export * from "./groups/group-execution-limits.ts";

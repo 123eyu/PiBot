@@ -4,7 +4,12 @@ import type {
   UserMessageDisplay,
 } from "@pibot/brain/orchestration-kit";
 import { abortable, restoreWorkflow, userMessageUsage } from "@pibot/brain/orchestration-kit";
-import { RpcError, type Run, UserQuestionPauseSchema } from "@pibot/protocol-base";
+import {
+  GroupDecisionCategorySchema,
+  RpcError,
+  type Run,
+  UserQuestionPauseSchema,
+} from "@pibot/protocol-base";
 import { MessagesRepo, RunRecoveryRepo, transaction } from "@pibot/storage";
 import { assertPlanWorkplace } from "./group-plan-workplace.ts";
 import type { GroupService } from "./group-service.ts";
@@ -12,14 +17,25 @@ import { stepExecution } from "./group-workflow-execution.ts";
 import { progressOf } from "./group-workflow-progress.ts";
 import { workflowOf } from "./group-workflow-snapshot.ts";
 
-/** A done model turn can still be waiting for input, not for handoff verification. */
+/** A done model turn can still be waiting for input, before handoff verification. */
+function stepQuestion(service: GroupService, run: Run | undefined) {
+  if (run?.status !== "done") return;
+  const message = new MessagesRepo(service.deps.db).get(run.messageId);
+  const usage = message?.usage;
+  if (!usage || typeof usage !== "object" || Array.isArray(usage)) return;
+  const pause = UserQuestionPauseSchema.safeParse(usage.executionPause);
+  if (pause.success && !pause.data.answer && !pause.data.sourceMessageId)
+    return {
+      id: run.messageId,
+      category: GroupDecisionCategorySchema.safeParse(usage.groupDecision).data,
+    };
+}
 export function pendingStepQuestion(service: GroupService, run: Run | undefined) {
-  if (run?.status !== "done") return false;
-  const usage = new MessagesRepo(service.deps.db).get(run.messageId)?.usage;
-  const pause = UserQuestionPauseSchema.safeParse(
-    usage && typeof usage === "object" && !Array.isArray(usage) ? usage.executionPause : undefined,
-  );
-  return pause.success && !pause.data.answer && !pause.data.sourceMessageId;
+  return !!stepQuestion(service, run);
+}
+export function pendingStepDecision(service: GroupService, run: Run | undefined) {
+  const question = stepQuestion(service, run);
+  return question?.category ? { id: question.id, category: question.category } : undefined;
 }
 
 /** No main-topic send: the task, cycle, contract and cost ledger remain the step's own. */

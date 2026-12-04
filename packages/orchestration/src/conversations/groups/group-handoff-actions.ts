@@ -4,6 +4,7 @@ import type { GroupTask } from "@pibot/protocol-base";
 import { BotsRepo, type HandoffRecord, MessagesRepo, transaction } from "@pibot/storage";
 import { returnText, returnTitle, unmetNotice } from "./group-handoff-text.ts";
 import type { GroupService } from "./group-service.ts";
+import { attemptAcceptanceUnverified } from "./group-verdict-evidence.ts";
 
 interface Origin {
   cycleId: string;
@@ -143,11 +144,16 @@ export function stopUnmet(
 ): { reason: string } {
   const group = service.groups.get(task.groupId);
   if (!group) return { reason: "group_unavailable" };
-  const content = service.deps.redactor.redact(unmetNotice(record, task.title));
+  const unverified = attemptAcceptanceUnverified(service, task.id, origin.finishedRunId, record);
+  const content = service.deps.redactor.redact(
+    unverified
+      ? `「${task.title}」缺少本轮复核凭证，仍未验证。 / “${task.title}” remains unverified because its verifier run did not record evidence.`
+      : unmetNotice(record, task.title),
+  );
   const stopped = transaction(service.deps.db, () => {
     if (!service.cycles.claimWake(task.id)) return false;
     service.handoffs.repo.setState(task.id, "unmet");
-    service.cycles.limit(group.id, origin.cycleId);
+    if (!unverified) service.cycles.limit(group.id, origin.cycleId);
     new MessagesRepo(service.deps.db).create({
       conversationId: group.conversationId,
       botId: group.coordinatorBotId,
@@ -162,21 +168,23 @@ export function stopUnmet(
   service.deps.logger.info(
     JSON.stringify({
       module: "group",
-      event: "handoff_unmet_stopped",
+      event: unverified ? "handoff_unverified" : "handoff_unmet_stopped",
       groupId: group.id,
       taskId: task.id,
       runId: origin.finishedRunId,
     }),
   );
-  const cycle = service.cycles.get(group.id);
-  service.deps.peer.emit("group.paused", {
-    groupId: group.id,
-    reason: "limit",
-    rounds: cycle.rounds,
-    limit: group.autoRoundLimit,
-  });
+  if (!unverified) {
+    const cycle = service.cycles.get(group.id);
+    service.deps.peer.emit("group.paused", {
+      groupId: group.id,
+      reason: "limit",
+      rounds: cycle.rounds,
+      limit: group.autoRoundLimit,
+    });
+  }
   const current = service.tasks.get(task.id);
   if (current) service.taskChanged(current);
   else service.changed(group.id, "updated");
-  return { reason: "handoff_unmet" };
+  return { reason: unverified ? "acceptance_unverified" : "handoff_unmet" };
 }

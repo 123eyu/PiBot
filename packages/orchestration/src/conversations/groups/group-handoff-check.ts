@@ -80,11 +80,16 @@ export function fileItemId(index: number) {
   return `#${index + 1}`;
 }
 
+/** A request for a file or format alone is a lightweight hand-off, with no strict workflow. */
+export function lightweightHandoff(record: HandoffRecord) {
+  return !record.pipeline && !record.spec.workflow && !record.spec.workflowStep;
+}
+
 /** Unmet = a program-judged item failed; a user's own completion or an unavailable check is not. */
-export function handoffUnmet(result: HandoffResult) {
+export function handoffUnmet(result: HandoffResult, softFiles = false) {
   return (
     !result.userResolved &&
     !result.unavailable &&
-    result.items.some((item) => item.status === "fail")
+    result.items.some((item) => item.status === "fail" && !(softFiles && item.id.startsWith("#")))
   );
 }

@@ -3,6 +3,7 @@ import { type LocalToolCall, type LocalToolDefinition, localToolIdentity } from 
 import { PatchFormatError, parsePatch } from "@pibot/execution";
 import type { PolicyRequest } from "@pibot/policy";
 import {
+  AskUserToolSchema,
   type CapabilityToolRegistry,
   CHAT_SEARCH_TARGET,
   GroupPlanToolDeclarationSchema,
@@ -36,7 +37,6 @@ import {
   TodoPauseSchema,
   TodoPauseToolDeclarationSchema,
   TodoUpdateSchema,
-  UserQuestionSchema,
 } from "@pibot/protocol-base";
 import { z } from "zod";
 import { computerPolicyRequest } from "../computer/computer-grants-policy.ts";
@@ -195,7 +195,7 @@ const schemas = {
   todo_list: z.strictObject({}),
   todo_update: TodoUpdateSchema,
   todo_pause: TodoPauseSchema,
-  ask_user: UserQuestionSchema,
+  ask_user: AskUserToolSchema,
   find_files: z.strictObject({
     pattern: z.string().trim().min(1).max(500),
     path: path.optional(),
@@ -360,7 +360,7 @@ const descriptions = {
   todo_update:
     "Only for work with three or more distinct steps or that must continue across runs; a one- or two-step request (write one file, answer, run one command) needs no plan, just do it. Pass expectedVersion from the runtime state’s plan data (or todo_list); reread on conflict, never overwrite. Keep existing step IDs; new IDs are distinct short strings or UUIDs. Complete only from observed results. No cross-topic writes or mode/permission changes.",
   ask_user:
-    "Ask the user for a genuinely blocking new decision with a visible choice card. Provide prompt, 2–4 distinct options (stable id, label, effects description), recommendedId. Free-text answers supported. No TODO plan required; ask one blocking decision at a time. After success wait for the answer, never guess or execute dependent work. Do not re-ask authorized choices; this grants no operation permission. Not available to internal children or routines; report blockers to the parent instead.",
+    "Ask the user for a genuinely blocking new decision with a visible choice card. Provide prompt, 2–4 distinct options (stable id, label, effects description), recommendedId. Free-text answers supported. No TODO plan required; ask one blocking decision at a time. After success wait for the answer, never guess or execute dependent work. Do not re-ask authorized choices; this grants no operation permission. In a group set groupDecision to scope, security, permission, or irreversible. Keep sequencing, retries, and format choices within the group. Actual approvals always use the requested tool's own policy card. Not available to internal children or routines; report blockers to the parent instead.",
   todo_pause:
     'Pause follow-through with only reason and a short summary. reason must be blocked/review/checkpoint/waiting_tasks/awaiting_reply (you asked the user an open question and wait for the reply); do not include question or use needs_user. Call once, then end the reply. Example: {reason:"checkpoint",summary:"Requested work delivered; remaining work retained."}. Use ask_user for a genuinely new user decision; never invent a question to pause, re-ask authorized choices or use questions for permission approval. Children/routines report blockers to parents. waiting_tasks requires active independent children or a queued ask_bot reply: yield until they finish; never compete for their folder lock. blocked/review/checkpoint stop; ordinary waiting or multi-package work is not review. Cancels neither tools nor children. Plan updates enable bounded follow-through for this run; reading an old plan does not.',
   image_result:
@@ -382,7 +382,7 @@ const descriptions = {
   group_plan:
     "Coordinator submits {plan:{name,estimatedCostUsd,requiresConfirmation?,steps}} before multi-member group work; work one person can finish alone may be done directly. Each step: id,title,owner:{botId}|{role},task,method?,dependsOn,inputs:[{stepId,deliverableId}],deliverables:[{id,path,kind,sections?}],acceptance:[{id,check,deliverable?,text?}],maxFixRounds; an image member's step also takes images:{ratio?,size?,prompts?} and delivers one picture file per prompt. Write each task as 2–5 short Markdown bullet points ('- ...'), one concrete action each. Deliverable paths are relative to the step artifact folder (e.g. report.md); do not prepend the workplace or output root. Up to 20 steps; outputs require automatic exists/sections/citations checks. method names the owner's method; the program adds its deliverables and acceptance. Accepted plans and user-requested rewrites allow two rewrites. Format errors have a separate six-attempt limit; feedback reports remaining attempts. At either limit wait for the user's program card. Extending permits planning only; solo execution requires the explicit solo choice. Set requiresConfirmation:true whenever the user asks to review/confirm first or you promise to wait. These and complex plans wait for the user's Start/Modify card. Only the program dispatches admitted plans; never bypass with assign_task. Estimates never grant budget or permissions.",
   assign_task:
-    "Coordinator assigns NEW member work. Default serial: group root/write locks, dependents after prerequisite delivery. parallel: independent concurrent code writes in isolated Git worktrees only; non-Git serial. Review/drain before explicit finish_task(integrate=true) under current approvals; completion is not merge authorization. Duplicate normalized open title: remind via ask_bot. Multi-mentions: answer your part, do not reassign. Attachments use source IDs. Queued: yield, never poll. Keep IDs/tool names internal. Structured hand-off (optional, serial): workflow runs the member's contract skill (inputs default to yours); expectedOutput.files relative to this period's workflow folder (e.g. data.md), or to the primary folder outside a workflow; doneWhen.acceptance = that skill's acceptance ids, doneWhen.condition = what you judge at sign-off. On completion the program checks files/acceptance, sends an unmet result back once, then stops for the user; you get paths and check results. Hand-offs do not spend automatic rounds." +
+    "Coordinator assigns NEW member work. For lightweight work, give ready inputs and optional expectedOutput; doneWhen.checks accepts deliverables and criteria for program-measurable artifact checks. Report those facts and leave minor format differences to the coordinator. Use a strict plan for independent verdicts. Default serial: group root/write locks, dependents after prerequisite delivery. parallel: independent concurrent code writes in isolated Git worktrees only; non-Git serial. Review/drain before explicit finish_task(integrate=true) under current approvals; completion is not merge authorization. Duplicate normalized open title: remind via ask_bot. Multi-mentions: answer your part, do not reassign. Attachments use source IDs. Queued: yield, never poll. Keep IDs/tool names internal. Structured hand-off (optional, serial): workflow runs the member's contract skill (inputs default to yours); expectedOutput.files relative to this period's workflow folder (e.g. data.md), or to the primary folder outside a workflow; doneWhen.acceptance = that skill's acceptance ids, doneWhen.condition = what you judge at sign-off. On completion the program checks files/acceptance, sends an unmet result back once, then stops for the user; you get paths and check results. Hand-offs do not spend automatic rounds." +
     IMAGE_GENERATION_GUIDANCE,
   ask_bot:
     "Ask/remind a member in their task thread; normal reply completes it. taskId disambiguates open tasks. Do not repeat while they answer. Queued: yield, never poll. No extra permissions; keep IDs/tool names internal." +

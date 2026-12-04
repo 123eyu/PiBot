@@ -115,6 +115,7 @@ export interface ToolRunContext {
       groupPlanId?: string;
       stall?: import("@pibot/protocol-base").ExecutionStall;
       question?: import("@pibot/protocol-base").UserQuestion;
+      groupDecision?: import("@pibot/protocol-base").GroupDecisionCategory;
     };
     progress: Set<string>;
     codeChanges: number;

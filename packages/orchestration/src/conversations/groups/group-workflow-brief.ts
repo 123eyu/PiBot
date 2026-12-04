@@ -3,6 +3,7 @@ import type { GroupExecutionPlan, HandoffSpec, WorkflowStep } from "@pibot/proto
 import type { HandoffRecord } from "@pibot/storage";
 import { handoffBrief } from "./group-handoff-text.ts";
 import { type ResumeSummary, resumeSummaryText } from "./group-step-resume-summary.ts";
+import { unverifiedAcceptance } from "./group-verdict-evidence.ts";
 import { groupWorkflowBriefPrompts } from "./prompts/group-workflow-brief.ts";
 
 export function stepHandoff(step: WorkflowStep, workflowRunId: string): HandoffSpec {
@@ -58,8 +59,14 @@ export function stepInstructions(
       `交付合同 / Delivery contract:\n${JSON.stringify({ deliverables: step.deliverables, acceptance: step.acceptance })}`,
       dependencyContext ? `依赖上下文 / Dependency context:\n${dependencyContext}` : "",
       failed.length ? deliveryCorrectionText(failed, plan.folder, language) : "",
+      previous && unverifiedAcceptance(previous)
+        ? "上轮没有本次复核的运行凭证，请实际运行检查并记录结果。 / The previous verdict had no recorded observation from its verifier run. Exercise the deliverable and record the result."
+        : "",
       step.acceptance.some((item) => item.check === "verdict")
         ? groupWorkflowBriefPrompts.verification
+        : "",
+      step.acceptance.some((item) => item.check === "verdict")
+        ? "结论须有本轮执行命令的真实退出码或程序记录的截图。调用 delivery_evidence({}) 可查这些凭证；多个结论项时，在报告给每项单独写一行 Evidence <验收项ID>: <凭证ID>。 / Support the verdict with a real check command exit code or an observed screenshot from this run. Read these with delivery_evidence({}). If the step has multiple verdict criteria, add a separate Evidence <criterion ID>: <evidence ID> line for each."
         : "",
       review ?? "",
       continued?.interruption === "wake"

@@ -210,6 +210,7 @@ describe("database and migrations", () => {
       "file_restore_operations",
       "folder_checks",
       "grants",
+      "group_acceptance_evidence",
       "group_computer_app_names",
       "group_current_topics",
       "group_cycles",
