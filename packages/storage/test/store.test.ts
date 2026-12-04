@@ -260,6 +260,8 @@ describe("database and migrations", () => {
       "managed_worktrees",
       "memories",
       "memory_aliases",
+      "memory_dream_comparisons",
+      "memory_dream_modes",
       "memory_dream_runs",
       "memory_dream_source_facts",
       "memory_dream_source_watermarks",

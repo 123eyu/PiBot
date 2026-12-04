@@ -44,7 +44,7 @@ export function memoryCapability(): BrainCapability {
         memory,
         healthChanged,
         statusChanged,
-        automatic: () => !dream?.enabled(),
+        automatic: () => false,
         isIdle: () =>
           ctx.chat.queue.isIdle() &&
           (extraction?.idle() ?? true) &&
@@ -98,6 +98,8 @@ export function memoryCapability(): BrainCapability {
         interrupt: ctx.sleep.interrupt,
         activity: ctx.host.memoryDreamActivity,
         draftMemories: ctx.agent.draftMemories?.bind(ctx.agent),
+        proposeDreamSkill: (botId, messageId, input) =>
+          ctx.local.skills?.proposeFromMemory?.(botId, messageId, input) ?? false,
         finished: (id) => ctx.peer.emit("memory.dream.finished", { id }),
       });
       const memoryDream = dream;

@@ -12,7 +12,16 @@ export { MemoryProjectsRepo } from "./bots/memory-projects.ts";
 export * from "./bots/memory-recall.ts";
 export * from "./bots/memory-recall-metrics.ts";
 export * from "./bots/memory-scope-moves.ts";
-export { normalizeMemory, SimilarMemoryError, sameMemoryRevision } from "./bots/memory-search.ts";
+export {
+  memoryGrams,
+  memoryLexicalOverlap,
+  memorySimilarityQualifiers,
+  memorySimilarityThreshold,
+  normalizeMemory,
+  SimilarMemoryError,
+  sameMemoryRevision,
+  similarNormalizedMemory,
+} from "./bots/memory-search.ts";
 export * from "./bots/memory-undo.ts";
 export * from "./codemap/code-map.ts";
 export * from "./computer/app-blocklist.ts";

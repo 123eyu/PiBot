@@ -43,11 +43,14 @@ export const memorySettingsZh = {
   "memorySettings.dream.budgetInvalid": "请输入 $0–$100，保留至多两位小数。",
   "memorySettings.dream.empty": "这一轮没有需要整理的记忆。",
   "memorySettings.dream.busy": "正在聊天或整理记忆，请稍后再试。",
+  "memorySettings.dream.diskFull": "磁盘空间不足。清出一些空间后，点「现在整理」继续。",
   "memorySettings.dream.failed": "未能完成这次操作。记忆有更新时，请重新查看改动。",
   "memorySettings.dream.runFailed":
     "整理遇到错误。检查模型设置或连接后，点「现在整理」继续。已完成的改动已保留。",
   "memorySettings.dream.noModel":
     "没有可用的文字模型。请在「模型与密钥」配置一个，再点「现在整理」。",
+  "memorySettings.dream.programOnly": "没有本机模型，只做了不需要模型的整理。",
+  "memorySettings.dream.programOnlyWithoutModel": "没有可用的模型，只做了不需要模型的整理。",
   "memorySettings.dream.localOnlyNoModel":
     "已开启「只用本机模型」，但没有可用的本机模型。关闭它或在「模型与密钥」添加本机模型后，再点「现在整理」。",
   "memorySettings.dream.runStopped": "整理未完成。{reason} 已完成的改动已保留。",
@@ -220,12 +223,18 @@ export const memorySettingsEn = {
   "memorySettings.dream.budgetInvalid": "Enter $0–$100 in whole cents.",
   "memorySettings.dream.empty": "No memories needed cleanup this time.",
   "memorySettings.dream.busy": "Chat or memory maintenance is busy. Try again shortly.",
+  "memorySettings.dream.diskFull":
+    "The disk is full. Free some space and choose Organize now to continue.",
   "memorySettings.dream.failed":
     "Could not complete the operation. If memories changed, review the latest changes.",
   "memorySettings.dream.runFailed":
     "Cleanup stopped. Check the model settings or connection, then choose Clean up now to continue. Completed changes were kept.",
   "memorySettings.dream.noModel":
     "No text model is available. Set one in Models and keys, then choose Clean up now.",
+  "memorySettings.dream.programOnly":
+    "No local model was available. Pi Bot completed the cleanup that needs no model.",
+  "memorySettings.dream.programOnlyWithoutModel":
+    "Pi Bot completed the cleanup that needs no model. No text model was available.",
   "memorySettings.dream.localOnlyNoModel":
     "Local-only is on, but no local model is available. Turn it off or add a local model in Models and keys, then choose Clean up now.",
   "memorySettings.dream.runStopped": "Cleanup stopped. {reason} Completed changes were kept.",

@@ -22,6 +22,8 @@ export function memoryProposalFolder(proposal: MemoryProposal): string {
 
 /** The short, plain heading for a proposal; `ask` adds the Bot's name for the inbox header. */
 export function memoryProposalHeadingKey(proposal: MemoryProposal, form: "heading" | "ask") {
+  if (proposal.comparison?.conflict) return `workspace.memoryCard.${form}.conflict` as const;
+  if (proposal.comparison) return `workspace.memoryCard.${form}.duplicate` as const;
   const action = proposal.action;
   if (action !== "add") return `workspace.memoryCard.${form}.${action}` as const;
   const destination = memoryProposalDestination(proposal);

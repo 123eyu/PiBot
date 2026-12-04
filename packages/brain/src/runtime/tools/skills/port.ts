@@ -231,6 +231,8 @@ export interface SkillsPort {
       reimport?: TeamSkillReimport["reimport"];
     }[]
   >;
+  /** A verified completed episode can ask for a card without running a Bot tool. */
+  proposeFromMemory?(botId: string, messageId: string, input: SkillDocumentInput): boolean;
   propose(
     context: SkillProposalContext,
     call: LocalToolCall,

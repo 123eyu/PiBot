@@ -1024,7 +1024,29 @@ export class MemoryService {
     if (!target) throw new RpcError(-32011, "memory_move_copy_required");
     return target;
   }
+  private comparisonCurrent(proposal: MemoryProposal, repo: MemoriesRepo) {
+    const comparison = this.db
+      .prepare(`SELECT memory_id AS memoryId, memory_updated_at AS memoryUpdatedAt,
+        comparison_id AS comparisonId, comparison_updated_at AS comparisonUpdatedAt
+        FROM memory_dream_comparisons WHERE proposal_id=?`)
+      .get(proposal.id);
+    if (!comparison) return;
+    const target = repo.get(proposal.botId, String(comparison.memoryId));
+    const other = repo.get(proposal.botId, String(comparison.comparisonId));
+    if (
+      !target ||
+      !other ||
+      target.archivedAt ||
+      other.archivedAt ||
+      target.updatedAt !== comparison.memoryUpdatedAt ||
+      other.updatedAt !== comparison.comparisonUpdatedAt
+    )
+      throw new RpcError(-32011, "memory_conflict");
+    return { target, other };
+  }
   private acceptOne(proposal: MemoryProposal, repo: MemoriesRepo) {
+    const comparison =
+      proposal.status === "pending" ? this.comparisonCurrent(proposal, repo) : undefined;
     if (proposal.status === "pending") {
       assertScopeMoveRemoval(this.db, proposal.id);
       assertScopeMoveDestination(this.db, proposal.id);
@@ -1035,7 +1057,19 @@ export class MemoryService {
       proposal.status === "pending" && proposal.action !== "add" && proposal.memoryId
         ? (repo.get(proposal.botId, proposal.memoryId) ?? null)
         : null;
-    const accepted = repo.resolve(proposal.id, true);
+    const accepted = repo.resolve(proposal.id, true, comparison ? "archive" : undefined);
+    if (comparison && !proposal.comparison?.conflict && accepted.memory) {
+      this.db
+        .prepare(`UPDATE scoped_memories SET superseded_by_id=?
+        WHERE id=? AND scope=? AND owner_id=?`)
+        .run(
+          comparison.other.id,
+          comparison.target.id,
+          comparison.target.scope ?? "bot",
+          comparison.target.ownerId ?? proposal.botId,
+        );
+      accepted.memory = repo.get(proposal.botId, comparison.target.id) ?? accepted.memory;
+    }
     if (proposal.status === "pending")
       this.undo.set(proposal.botId, proposal.id, before, accepted.memory);
     return accepted;
@@ -1366,6 +1400,81 @@ export class MemoryService {
     this.changed(botId, "updated", undefined, undefined, { scope: "bot", ownerId: botId });
   }
 
+  dreamProcedure(botId: string, text: string, evidence: readonly MemoryEvidenceRef[]) {
+    try {
+      this.execute(
+        botId,
+        null,
+        { tool: "memory_add", args: { scope: "bot", category: "how_to", text } },
+        false,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+        undefined,
+        "dream",
+        evidence,
+      );
+      return true;
+    } catch (error) {
+      // Replaying a checkpoint or declining a prior similar proposal must never activate a skill.
+      if (
+        error instanceof RpcError &&
+        (error.message === "memory_similar" || error.code === -32602)
+      )
+        return false;
+      throw error;
+    }
+  }
+
+  private recordDreamComparison(botId: string, owner: MemoryOwner, proposal: OrganizationProposal) {
+    if (proposal.action !== "remove" || !proposal.comparisonId) return 0;
+    const [memoryId] = proposal.ids;
+    if (!memoryId || memoryId === proposal.comparisonId) return 0;
+    const repo = this.repoFor(owner);
+    return transaction(this.db, () => {
+      const target = repo.get(botId, memoryId);
+      const other = repo.get(botId, proposal.comparisonId ?? "");
+      if (!target || !other || target.archivedAt || other.archivedAt) return 0;
+      const existing = this.db
+        .prepare(`SELECT 1 FROM memory_dream_comparisons
+          WHERE memory_id=? AND memory_updated_at=? AND comparison_id=? AND comparison_updated_at=?`)
+        .get(target.id, target.updatedAt, other.id, other.updatedAt);
+      if (existing) return 0;
+      const pending = this.db
+        .prepare(`SELECT 1 FROM scoped_memory_proposals
+          WHERE scope=? AND owner_id=? AND memory_id=? AND status='pending' LIMIT 1`)
+        .get(owner.scope, owner.ownerId, target.id);
+      if (pending) return 0;
+      const change = this.execute(
+        botId,
+        null,
+        { tool: "memory_remove", args: { scope: owner.scope as "user" | "bot", id: target.id } },
+        false,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+        undefined,
+        "dream",
+      );
+      this.db
+        .prepare(`INSERT INTO memory_dream_comparisons(proposal_id,memory_id,memory_updated_at,
+        comparison_id,comparison_updated_at,conflict) VALUES(?,?,?,?,?,?)`)
+        .run(
+          change.proposal.id,
+          target.id,
+          target.updatedAt,
+          other.id,
+          other.updatedAt,
+          Number(proposal.conflict === true),
+        );
+      return 1;
+    });
+  }
+
   /** The notes one owner would be organized over, plus the ids a reply may refer to. */
   organizationCatalog(botId: string, scope: "user" | "bot", ownerId: string) {
     this.active(botId);
@@ -1390,6 +1499,7 @@ export class MemoryService {
     this.active(botId);
     const owner = this.owner(botId, scope, scope === "bot" ? botId : undefined);
     if (owner.ownerId !== ownerId) throw new RpcError(-32602, "Invalid memory owner");
+    if (proposal.comparisonId) return this.recordDreamComparison(botId, owner, proposal);
     let created = 0;
     for (const input of organizationInputs(scope, proposal)) {
       if (

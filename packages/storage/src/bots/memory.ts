@@ -45,7 +45,11 @@ const sourceColumns = ["id", "group_id", "title"]
   .join(",");
 const proposalColumns =
   "id,scope,owner_id AS ownerId,bot_id AS botId,text,category,message_id AS messageId,CASE WHEN action='remove' AND move_target_bot_id IS NOT NULL THEN 'move' ELSE action END AS action,memory_id AS memoryId,resolved_memory_id AS resolvedMemoryId,status,created_at AS createdAt,expires_at AS expiresAt,project_path AS projectPath,project_diff AS projectDiff,project_expected_hash AS projectExpectedHash,memory_type AS memoryType,source,evidence_json,confidence,supersedes_id AS supersedesId,permission_suggestion AS permissionSuggestion,move_target_bot_id AS moveTargetBotId,(SELECT b.name FROM bots b WHERE b.id=scoped_memory_proposals.move_target_bot_id) AS moveTargetBotName,move_target_memory_id AS moveTargetMemoryId,move_target_text AS moveTargetText,move_target_why AS moveTargetWhy,move_target_how AS moveTargetHow," +
-  sourceColumns;
+  sourceColumns +
+  `,(SELECT json_object('id',m.id,'text',m.text,'conflict',d.conflict)
+    FROM memory_dream_comparisons d JOIN scoped_memories m ON m.id=d.comparison_id
+    WHERE d.proposal_id=scoped_memory_proposals.id AND m.scope=scoped_memory_proposals.scope
+      AND m.owner_id=scoped_memory_proposals.owner_id) AS comparison_json`;
 /** Optional prose and reliability metadata stored next to a note; undefined leaves the stored value untouched. */
 export type MemoryNote = {
   why?: string | null;
@@ -137,10 +141,12 @@ function proposalCard(row: {
   };
 }
 function parseProposal(row: Record<string, unknown>): MemoryProposal {
-  const { evidence_json, ...rest } = row;
+  const { evidence_json, comparison_json, ...rest } = row;
+  const comparison = comparison_json == null ? undefined : JSON.parse(String(comparison_json));
   const parsed = MemoryProposalSchema.parse({
     ...rest,
     ...(evidence_json == null ? {} : { evidence: parseEvidence(evidence_json) }),
+    ...(comparison && { comparison: { ...comparison, conflict: comparison.conflict === 1 } }),
   });
   return { ...parsed, card: proposalCard(parsed) };
 }
@@ -735,8 +741,11 @@ export class MemoriesRepo {
           }
           if (!prior) throw new TypeError("Proposal target no longer exists");
           if (resolution === "archive") {
-            if (p.scope !== "bot" || p.action !== "update")
-              throw new TypeError("Invalid automatic archive proposal");
+            if (
+              !(p.scope === "bot" && p.action === "update") &&
+              !(p.action === "remove" && p.comparison)
+            )
+              throw new TypeError("Invalid archive proposal");
             value = repo.archive(p.botId, prior.id, true) ?? null;
           } else if (p.action === "update")
             value =

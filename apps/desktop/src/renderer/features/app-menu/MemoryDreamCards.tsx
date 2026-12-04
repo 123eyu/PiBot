@@ -40,7 +40,7 @@ export function MemoryDreamCards({
   const summary = snapshot?.peer === peer ? (snapshot?.summary ?? null) : null;
   const [changes, setChanges] = useState<Changes>();
   const [pending, setPending] = useState(false);
-  const [status, setStatus] = useState<"empty" | "busy" | "failed">();
+  const [status, setStatus] = useState<"empty" | "busy" | "failed" | "diskFull">();
   const [revision, setRevision] = useState(0);
   const live = useRef<AbortController | null>(null);
   useRpcEvent("memory.dream.finished", () => setRevision((value) => value + 1));
@@ -80,7 +80,13 @@ export function MemoryDreamCards({
         );
         if (controller.signal.aborted) return;
         setSnapshot({ peer, revision, summary: next });
-        if (next.status === "done" && !next.merged && !next.retired && !next.proposed)
+        if (
+          next.status === "done" &&
+          !next.failureReason &&
+          !next.merged &&
+          !next.retired &&
+          !next.proposed
+        )
           setStatus("empty");
       } else if (summary && name === "undo") {
         await peer.call("memory.dream.undo", { id: summary.id }, { signal: controller.signal });
@@ -96,10 +102,16 @@ export function MemoryDreamCards({
         }
       }
     } catch (error) {
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
+        const message = error instanceof Error ? error.message : undefined;
         setStatus(
-          error instanceof Error && error.message === "memory_dream_busy" ? "busy" : "failed",
+          message === "memory_dream_busy"
+            ? "busy"
+            : message === "memory_dream_disk_full"
+              ? "diskFull"
+              : "failed",
         );
+      }
     } finally {
       if (live.current === controller) {
         live.current = null;
@@ -107,6 +119,7 @@ export function MemoryDreamCards({
       }
     }
   };
+  const actionFailed = status === "failed" || status === "diskFull";
   const changed = summary && (summary.merged || summary.retired || summary.proposed);
   return (
     <div className={menu.dreamSettings}>
@@ -144,12 +157,23 @@ export function MemoryDreamCards({
           )}
           {status && (
             <SettingsLine
-              role={status === "failed" ? "alert" : "status"}
-              tone={status === "failed" ? "danger" : status === "busy" ? "warn" : undefined}
+              role={actionFailed ? "alert" : "status"}
+              tone={actionFailed ? "danger" : status === "busy" ? "warn" : undefined}
             >
               {t(`memorySettings.dream.${status}`)}
             </SettingsLine>
           )}
+          {summary?.status === "done" &&
+            (summary.failureReason === "local_only_no_model" ||
+              summary.failureReason === "no_model") && (
+              <SettingsLine role="status">
+                {t(
+                  summary.failureReason === "local_only_no_model"
+                    ? "memorySettings.dream.programOnly"
+                    : "memorySettings.dream.programOnlyWithoutModel",
+                )}
+              </SettingsLine>
+            )}
           {summary?.status === "failed" && (
             <SettingsLine role="status" tone="warn" dot="warn">
               {summary.failureReason === "local_only_no_model"

@@ -178,6 +178,13 @@ export const MemoryProposalSchema = z.strictObject({
   confidence: z.number().min(0).max(1).nullable().optional(),
   supersedesId: IdSchema.nullable().optional(),
   permissionSuggestion: MemoryPermissionSuggestionSchema.nullable().optional(),
+  comparison: z
+    .strictObject({
+      id: IdSchema,
+      text: MemorySchema.shape.text,
+      conflict: z.boolean(),
+    })
+    .optional(),
   card: MemoryProposalCardSchema.optional(),
 });
 export type Memory = z.infer<typeof MemorySchema>;

@@ -126,6 +126,12 @@ export function MemoryProposalReview({
           )}
         </>
       )}
+      {proposal.comparison && (
+        <>
+          <p className={styles.memoryLabel}>{t("workspace.memoryCard.otherMemory")}</p>
+          {quote(proposal.comparison.text, t("workspace.memoryCard.otherMemory"))}
+        </>
+      )}
       {where && <p className={styles.memoryWhere}>{where}</p>}
       {showSource && proposal.sourceConversationId && (
         <p className={styles.memoryWhere}>
@@ -177,7 +183,9 @@ export function MemoryProposalReview({
           disabled={busy || (action !== "add" && action !== "move" && (!target || loading))}
           onClick={() => resolve(true)}
         >
-          {t(`workspace.confirmMemory.${action}`)}
+          {proposal.comparison
+            ? t("workspace.memoryCard.archiveDuplicate")
+            : t(`workspace.confirmMemory.${action}`)}
         </Button>
         <Button variant="pill" disabled={busy} onClick={() => resolve(false)}>
           {t(action === "move" ? "workspace.memoryMoveKeep" : "workspace.reject")}

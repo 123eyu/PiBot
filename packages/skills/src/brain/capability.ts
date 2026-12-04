@@ -251,6 +251,7 @@ export function skillsCapability(): BrainCapability {
             ),
           ),
         propose: (...args) => track(() => services.skills.proposals.propose(...args)),
+        proposeFromMemory: (...args) => services.skills.proposals.proposeFromMemory(...args),
         inventory: (botId, requestSignal, options) =>
           track(() =>
             services.skills.inventory(botId, AbortSignal.any([signal, requestSignal]), options),

@@ -45,7 +45,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   acpDefaultBotId: null,
   backgroundCommandLimitMinutes: 120,
   commandLogRetention: {},
-  memoryDreamEnabled: false,
+  memoryDreamEnabled: true,
   memoryDreamLocalOnly: false,
   memoryDreamCostUsd: 0.05,
   memoryExtractionDailyCostUsd: 0.5,
