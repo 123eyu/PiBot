@@ -144,8 +144,11 @@ async function download(
               if (!read.done) yield read.value;
             }
           } finally {
-            if (!finished) await reader.cancel();
-            reader.releaseLock();
+            try {
+              if (!finished) await reader.cancel();
+            } finally {
+              reader.releaseLock();
+            }
           }
         })(),
       );

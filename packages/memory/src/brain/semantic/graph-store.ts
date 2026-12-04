@@ -124,19 +124,24 @@ export class GraphStore {
           .all(scope, ownerId)
           .map((row) => [String(row.id), Number(row.weight)]),
       );
-      const write =
-        this.db.prepare(`INSERT INTO memory_graph_edges(id,scope,owner_id,source_id,target_id,kind,weight)
-        VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET weight=excluded.weight`);
+      const changed = [];
       for (const edge of computed.edges) {
         const id = `${edge.sourceId}/${edge.targetId}/${edge.kind}`;
         if (old.get(id) !== edge.weight)
-          write.run(id, scope, ownerId, edge.sourceId, edge.targetId, edge.kind, edge.weight);
+          changed.push([id, edge.sourceId, edge.targetId, edge.kind, edge.weight]);
         old.delete(id);
       }
-      const drop = this.db.prepare(
-        "DELETE FROM memory_graph_edges WHERE id=? AND scope=? AND owner_id=?",
-      );
-      for (const id of old.keys()) drop.run(id, scope, ownerId);
+      if (changed.length)
+        this.db
+          .prepare(`INSERT INTO memory_graph_edges(id,scope,owner_id,source_id,target_id,kind,weight)
+          SELECT value->>0,?,?,value->>1,value->>2,value->>3,value->>4 FROM json_each(?) WHERE true
+          ON CONFLICT(id) DO UPDATE SET scope=excluded.scope,owner_id=excluded.owner_id,weight=excluded.weight`)
+          .run(scope, ownerId, JSON.stringify(changed));
+      if (old.size)
+        this.db
+          .prepare(`DELETE FROM memory_graph_edges WHERE scope=? AND owner_id=?
+          AND id IN (SELECT value FROM json_each(?))`)
+          .run(scope, ownerId, JSON.stringify([...old.keys()]));
       this.communities({ scope, ownerId }, computed.communities);
       this.db
         .prepare("DELETE FROM memory_graph_dirty WHERE scope=? AND owner_id=?")

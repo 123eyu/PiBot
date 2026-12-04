@@ -75,12 +75,7 @@ export class SemanticMemory {
 
   canIndex() {
     const preferences = this.vectors.read();
-    return (
-      !this.problem &&
-      preferences.enabled &&
-      !!preferences.key &&
-      (preferences.source === "ollama" || this.loaded)
-    );
+    return !this.problem && preferences.enabled && !!preferences.key;
   }
 
   offerAfterMiss() {
