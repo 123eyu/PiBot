@@ -78,6 +78,7 @@ export {
   inboxGroups,
 } from "./inbox/groups.ts";
 export { inboxTotal } from "./inbox/total.ts";
+export { runOriginFacts, runOriginLine, storedRunOrigin } from "./receipt/origin.ts";
 export * from "./receipt/presentation.ts";
 export { relaxationText, visibleRelaxations } from "./receipt/relaxations.ts";
 export type { ClientPeer } from "./rpc/peer.ts";

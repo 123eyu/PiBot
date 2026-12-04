@@ -132,14 +132,23 @@ export function portConnection(input: {
     },
     async self(requestSignal) {
       const options = { signal: signal(requestSignal), timeoutMs: 10_000 };
-      // Older desktops strictly validate the empty identity request. Only retry that rejection.
+      // Older desktops strictly validate identity params. Keep thinking negotiation where supported.
+      const retryIdentity = (error: unknown) => {
+        if (!(error instanceof RpcError) || error.code !== RpcErrorCodes.invalidParams) throw error;
+        return metadata
+          .call("devices.self", { extendedThinking: 1 }, options)
+          .catch((legacyError) => {
+            if (
+              !(legacyError instanceof RpcError) ||
+              legacyError.code !== RpcErrorCodes.invalidParams
+            )
+              throw legacyError;
+            return metadata.call("devices.self", undefined, options);
+          });
+      };
       const value = await metadata
-        .call("devices.self", { extendedThinking: 1 }, options)
-        .catch((error) => {
-          if (!(error instanceof RpcError) || error.code !== RpcErrorCodes.invalidParams)
-            throw error;
-          return metadata.call("devices.self", undefined, options);
-        });
+        .call("devices.self", { extendedThinking: 1, runOrigin: 1 }, options)
+        .catch(retryIdentity);
       modern = value.endpointCapabilities === 1;
       supportsRelayReason = value.relayReason === 1;
       input.onDirectSettings?.(value.direct);
