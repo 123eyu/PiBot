@@ -6,6 +6,7 @@ export interface GraphFact {
   normalized: string;
   condition: string | null;
   supersedesId: string | null;
+  supersededById: string | null;
   archived: boolean;
   references: string[];
   vector?: Float32Array;
@@ -88,6 +89,7 @@ export function computeGraph(
   };
   for (const fact of facts) {
     if (fact.supersedesId) connect(fact.id, fact.supersedesId, "revision", 1);
+    if (fact.supersededById) connect(fact.supersededById, fact.id, "revision", 1);
   }
   for (const [a, b, count] of together) connect(a, b, "co_used", Math.min(1, count / 5));
   const groupsByTerm = new Map<string, string[]>();

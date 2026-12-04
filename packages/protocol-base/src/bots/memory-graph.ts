@@ -59,6 +59,7 @@ export const MemoryGraphMethods = {
       nextNodesAfter: IdSchema.nullable(),
       nextEdgesAfter: key.nullable(),
       semantic: z.boolean(),
+      rebuilding: z.boolean().optional(),
     }),
   },
   "memory.graph.detail": {

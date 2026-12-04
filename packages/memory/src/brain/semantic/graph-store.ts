@@ -75,6 +75,10 @@ export class GraphStore {
           typeof row.supersedes_id === "string" && ids.has(row.supersedes_id)
             ? row.supersedes_id
             : null,
+        supersededById:
+          typeof row.superseded_by_id === "string" && ids.has(row.superseded_by_id)
+            ? row.superseded_by_id
+            : null,
         archived:
           row.archived_at != null ||
           (row.expires_at != null && Date.parse(String(row.expires_at)) <= now),
