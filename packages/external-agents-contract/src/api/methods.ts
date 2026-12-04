@@ -190,10 +190,10 @@ export const ExternalAgentMethods = {
   "externalAgents.sessionOptions": {
     params: z.strictObject({ botId: IdSchema, conversationId: IdSchema.optional() }),
     result: AgentSessionOptionsSchema.extend({
-      /** What Pi Bot tells the user about this agent here (Codex: no per-command asking). */
+      /** What Pi Bot tells the user about this agent here (Codex command approvals). */
       notices: z
         // no_ask_mode_reset: a no-ask mode saved before confirmations existed is not applied.
-        .array(z.enum(["no_per_command_ask", "no_ask_mode_reset"]))
+        .array(z.enum(["codex_command_approvals", "no_ask_mode_reset"]))
         .max(4)
         .default([]),
     }),

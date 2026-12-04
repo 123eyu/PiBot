@@ -1,11 +1,7 @@
 // How Codex runs inside Pi Bot's sandbox. Codex's own sandbox cannot nest
 // in Pi Bot's, so its default modes fail every command; its full-access mode never asks.
-// A permission profile with full file access and network (Pi Bot's sandbox does the isolating)
-// keeps `approval_policy = on-request`, so whatever Codex still asks reaches Pi Bot's card.
-// Codex 0.167 removed `untrusted` (ask before every command) and refuses
-// `extends = ":danger-full-access"`; there is no setting left that makes it ask before each
-// command without its own sandbox.
-//
+// The named profile lets Pi Bot's outer sandbox enforce isolation. The managed ACP adapter
+// asks Pi Bot about commands not already covered by Codex execution rules.
 // The adapter's per-session CODEX_CONFIG does not reach the profile list, so the profile is given
 // as `-c` overrides on the command line by a tiny launcher the adapter starts instead of `codex`.
 // It lives in Pi Bot's data (readable to the agent, never writable) and never touches the user's
@@ -24,7 +20,6 @@ const OVERRIDES = [
   `permissions.${CODEX_PROFILE}.filesystem={":root"="write"}`,
   `permissions.${CODEX_PROFILE}.network={enabled=true}`,
   `default_permissions=${CODEX_PROFILE}`,
-  "approval_policy=on-request",
   // Codex's own reviewer could approve a request in Pi Bot's place; every approval is Pi Bot's.
   "approvals_reviewer=user",
 ];
