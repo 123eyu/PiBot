@@ -47,10 +47,15 @@ export function makeMemoryRoom(
   let count = Number(row?.n ?? 0) + 1;
   let size = Number(row?.size ?? 0) + Array.from(text).length;
   const now = new Date().toISOString();
+  // Only unconfirmed program-created facts are eligible. A saved human note must survive an
+  // unrelated write even when both share the same notebook's capacity limit.
   while (count > 100 || size > 8000) {
     const candidates = db
       .prepare(`SELECT id,length(text) AS size FROM scoped_memories
-      WHERE scope=? AND owner_id=? AND archived_at IS NULL AND id<>? AND (category='work' OR category IS NULL)
+      WHERE scope=? AND owner_id=? AND archived_at IS NULL AND id<>?
+      AND (category='work' OR category IS NULL)
+      AND source IN ('inferred','execution','dream') AND confirmed_at IS NULL
+      AND (memory_type IS NULL OR memory_type NOT IN ('preference','constraint'))
       ORDER BY COALESCE(last_used_at,created_at),created_at,id LIMIT 100`)
       .all(owner.scope, owner.ownerId, id);
     if (!candidates.length) throw new Error("Memory quota exceeded");
