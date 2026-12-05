@@ -40,6 +40,40 @@ export class ChannelConversationsRepo {
       .get(accountId, platformChatId);
     return row ? conversation(row as Row) : undefined;
   }
+  /** Latest known private chat for platforms whose menu events identify only the operator. */
+  dmForPerson(accountId: string, personId: string): ChannelConversationRecord | undefined {
+    const row = this.db
+      .prepare(
+        "SELECT * FROM channel_conversations WHERE account_id = ? AND person_id = ? AND kind = 'dm' ORDER BY last_message_at DESC LIMIT 1",
+      )
+      .get(accountId, personId);
+    return row ? conversation(row as Row) : undefined;
+  }
+  /** Personal route; never changes the owner's mapped default for an IM group. */
+  selectedTarget(conversationId: string, personId: string): ChannelTarget | null {
+    const row = this.db
+      .prepare(
+        "SELECT target FROM channel_selected_targets WHERE channel_conversation_id = ? AND person_id = ?",
+      )
+      .get(conversationId, personId);
+    return row ? parseTarget(row.target) : null;
+  }
+  setSelectedTarget(conversationId: string, personId: string, target: ChannelTarget | null) {
+    if (target) {
+      this.db
+        .prepare(
+          `INSERT INTO channel_selected_targets(channel_conversation_id,person_id,target) VALUES(?,?,?)
+           ON CONFLICT(channel_conversation_id,person_id) DO UPDATE SET target = excluded.target`,
+        )
+        .run(conversationId, personId, targetKey(target));
+    } else {
+      this.db
+        .prepare(
+          "DELETE FROM channel_selected_targets WHERE channel_conversation_id = ? AND person_id = ?",
+        )
+        .run(conversationId, personId);
+    }
+  }
   /**
    * First message in a chat creates its record. A private chat talks to Pi by default; a group
    * waits for the owner to say what it is for.

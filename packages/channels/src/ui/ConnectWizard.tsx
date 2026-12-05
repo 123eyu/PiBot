@@ -18,8 +18,6 @@ interface ConnectWizardProps {
   onClose(): void;
 }
 
-const TOTAL_STEPS = 4;
-
 export function ConnectWizard({ platform, busy, onConnect, onClose }: ConnectWizardProps) {
   const { t, language } = useSettings();
   const navigation = useContext(NavigationContext);
@@ -27,7 +25,9 @@ export function ConnectWizard({ platform, busy, onConnect, onClose }: ConnectWiz
   const platformName = t(`channels.platform.${platform}`);
   const companyName = t(`channels.company.${platform}`);
 
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const credentialsStep = platform === "feishu" ? 5 : 4;
+  const successStep = credentialsStep + 1;
+  const [step, setStep] = useState(1);
   const [failure, setFailure] = useState<ChannelFailure>();
   const [submitting, setSubmitting] = useState(false);
 
@@ -72,7 +72,7 @@ export function ConnectWizard({ platform, busy, onConnect, onClose }: ConnectWiz
     setFailure(undefined);
     try {
       await onConnect(credentials);
-      setStep(5);
+      setStep(successStep);
     } catch (error) {
       setFailure(parseChannelFailure(error));
     } finally {
@@ -114,9 +114,18 @@ export function ConnectWizard({ platform, busy, onConnect, onClose }: ConnectWiz
           {t("channels.next")}
         </Button>
       </div>
-    ) : step === 4 ? (
+    ) : step < credentialsStep ? (
       <div className={styles.footerRow}>
-        <Button variant="secondary" disabled={submitting} onClick={() => setStep(3)}>
+        <Button variant="secondary" onClick={() => setStep(step - 1)}>
+          {t("channels.back")}
+        </Button>
+        <Button variant="primary" onClick={() => setStep(step + 1)}>
+          {t("channels.next")}
+        </Button>
+      </div>
+    ) : step === credentialsStep ? (
+      <div className={styles.footerRow}>
+        <Button variant="secondary" disabled={submitting} onClick={() => setStep(step - 1)}>
           {t("channels.back")}
         </Button>
         <Button variant="primary" disabled={!canSubmit} onClick={() => void submit()}>
@@ -143,9 +152,9 @@ export function ConnectWizard({ platform, busy, onConnect, onClose }: ConnectWiz
       footer={footer}
     >
       <div className={styles.wizardBody}>
-        {step <= 4 && (
+        {step <= credentialsStep && (
           <span className={styles.stepBadge}>
-            {t("channels.wizard.stepOf", { current: step, total: TOTAL_STEPS })}
+            {t("channels.wizard.stepOf", { current: step, total: credentialsStep })}
           </span>
         )}
 
@@ -172,7 +181,28 @@ export function ConnectWizard({ platform, busy, onConnect, onClose }: ConnectWiz
           </>
         )}
 
-        {step === 4 && (
+        {step === 4 && platform === "feishu" && (
+          <>
+            <h2 className={styles.stepTitle}>{t("channels.wizard.feishu.step3Title")}</h2>
+            <p className={styles.stepText}>{t("channels.wizard.feishu.step3Body")}</p>
+            <ul className={styles.stepText}>
+              <li>
+                {t("channels.wizard.feishu.menuSwitch")}:{" "}
+                <code className={styles.menuKey}>pibot_switch</code>
+              </li>
+              <li>
+                {t("channels.wizard.feishu.menuPi")}:{" "}
+                <code className={styles.menuKey}>pibot_pi</code>
+              </li>
+              <li>
+                {t("channels.wizard.feishu.menuHelp")}:{" "}
+                <code className={styles.menuKey}>pibot_help</code>
+              </li>
+            </ul>
+          </>
+        )}
+
+        {step === credentialsStep && (
           <>
             <h2 className={styles.stepTitle}>{t("channels.wizard.credentialsTitle")}</h2>
             <p className={styles.stepText}>{t("channels.wizard.credentialsNote")}</p>
@@ -319,7 +349,7 @@ export function ConnectWizard({ platform, busy, onConnect, onClose }: ConnectWiz
           </>
         )}
 
-        {step === 5 && (
+        {step === successStep && (
           <>
             <h2 className={styles.stepTitle}>
               {t("channels.connectedSuccess", { platform: platformName })}

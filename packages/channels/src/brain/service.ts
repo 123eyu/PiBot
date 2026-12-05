@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   type ChannelAccount,
   type ChannelCredentials,
@@ -14,6 +15,7 @@ import {
   type ChannelAdapterOptions,
   type ChannelConnection,
   ChannelError,
+  type InboundMessage,
   type SuggestionQuery,
 } from "./adapters/types.ts";
 import { ApprovalCards } from "./approvals.ts";
@@ -26,6 +28,7 @@ import { OnboardingCards } from "./onboarding.ts";
 import { OutboundQueue } from "./outbound.ts";
 import { PickerCards } from "./picker.ts";
 import { QuestionCards } from "./questions.ts";
+import { channelHello, menuCommands } from "./switch-card.ts";
 
 const SECRET_SCOPE = "channel-credentials";
 const CONNECT_TIMEOUT_MS = 20_000;
@@ -262,7 +265,8 @@ export class ChannelsService {
   private async syncAllCommands() {
     if (this.lifetime.signal.aborted) return;
     try {
-      const commands = await this.directory.commands(this.lifetime.signal);
+      // Only public, reserved entries in the global menu; target commands are scoped.
+      const commands = menuCommands([], this.d.chat.language());
       for (const live of this.live.values()) {
         if (!live.connection?.setCommands || live.abort.signal.aborted) continue;
         void live.connection.setCommands(commands, live.abort.signal).catch(() => {
@@ -456,14 +460,13 @@ export class ChannelsService {
         title: request.displayName,
         personId: person.id,
       });
-      const t = this.d.chat.language() === "zh" ? channelsZh : channelsEn;
       const conn = this.live.get(account.id)?.connection;
       if (conn)
         await this.outbound
           .enqueue(`${account.id}:${request.platformChatId}`, this.lifetime.signal, () =>
             conn.send(
               request.platformChatId,
-              { markdown: t["channels.im.hello"] },
+              { markdown: channelHello(account.platform, this.d.chat.language()) },
               this.lifetime.signal,
             ),
           )
@@ -547,44 +550,80 @@ export class ChannelsService {
     } catch {
       return fail("secrets_unavailable");
     }
+    const enqueueChat = (chatId: string, run: () => void | Promise<void>) => {
+      if (!active()) return;
+      // One chat at a time, in arrival order: two quick messages reach the Bot in order.
+      const key = `${account.id}:${chatId}`;
+      const next = (this.chats.get(key) ?? Promise.resolve())
+        .catch(() => {
+          // A failed update does not block later deliveries in the same chat.
+        })
+        .then(() => {
+          if (!active()) return;
+          return run();
+        })
+        .catch((error) => {
+          this.d.log.warn({ module: "channels.inbound", code: "internal" });
+          throw error;
+        });
+      this.chats.set(key, next);
+      const settled = () => {
+        if (this.chats.get(key) === next) this.chats.delete(key);
+      };
+      void next.then(settled, settled);
+      return next;
+    };
+    const handleMessage = (m: InboundMessage) =>
+      enqueueChat(m.chatId, async () => {
+        const current = this.d.repos.accounts.get(account.id);
+        if (current?.enabled) await this.inbound.handle(current, m);
+      });
     let connection: ChannelConnection | undefined;
     try {
       connection = await this.adapter(account.platform).connect(
         credentials,
         {
-          message: (m) => {
-            if (!active()) return;
-            // One chat at a time, in arrival order: two quick messages reach the Bot in order.
-            const key = `${account.id}:${m.chatId}`;
-            const next = (this.chats.get(key) ?? Promise.resolve())
-              .catch(() => {
-                // A failed update does not block later deliveries in the same chat.
-              })
-              .then(() => {
-                if (!active()) return;
-                const current = this.d.repos.accounts.get(account.id);
-                if (current?.enabled) return this.inbound.handle(current, m);
-              })
-              .catch((error) => {
-                this.d.log.warn({ module: "channels.inbound", code: "internal" });
-                throw error;
-              });
-            this.chats.set(key, next);
-            const settled = () => {
-              if (this.chats.get(key) === next) this.chats.delete(key);
-            };
-            void next.then(settled, settled);
-            return next;
-          },
-          action: async (press) => {
-            if (!active()) return;
-            if (await this.approvals.press(account.id, press)) return;
-            if (await this.onboarding.press(account.id, press)) return;
-            if (await this.picker.press(account.id, press)) return;
-            if (await this.questions.press(account.id, press)) return;
-            await press.ack();
-          },
+          message: handleMessage,
+          action: (press) =>
+            enqueueChat(press.chatId, async () => {
+              if (!active()) return;
+              const current = this.d.repos.accounts.get(account.id);
+              if (!current?.enabled) return;
+              if (await this.approvals.press(account.id, press)) return;
+              if (await this.onboarding.press(account.id, press)) return;
+              if (await this.picker.press(account.id, press)) return;
+              if (await this.questions.press(account.id, press)) return;
+              const command = /^im:\/([^\s/\p{Cc}\p{Cf}]{1,200})$/u.exec(press.data)?.[1];
+              if (command) {
+                await press.ack();
+                // A card click is a new addressed message, not a reply to a previous Bot.
+                // The normal admission path rechecks the sender, current group and target.
+                await this.inbound.handle(current, {
+                  chatId: press.chatId,
+                  chatKind: press.chatKind,
+                  chatTitle:
+                    this.d.repos.conversations.find(account.id, press.chatId)?.title ??
+                    press.sender.name,
+                  topic: press.topic ?? "",
+                  messageId: `action:${press.eventId ?? randomUUID()}`,
+                  sender: { ...press.sender, isBot: false },
+                  text: `/${command}`,
+                  command: { name: command.toLowerCase(), args: "" },
+                  addressed: true,
+                  rawMeta: { actionMessageId: press.messageId },
+                });
+                return;
+              }
+              await press.ack();
+            }),
           suggest: (query) => this.suggest(account.id, query),
+          language: () => this.d.chat.language(),
+          privateChatId: (senderId) => {
+            const person = this.d.repos.people.find(account.id, senderId);
+            return person
+              ? this.d.repos.conversations.dmForPerson(account.id, person.id)?.platformChatId
+              : undefined;
+          },
           status: (state) => {
             if (!active()) return;
             live.status = state.connected ? "connected" : "error";
@@ -621,9 +660,8 @@ export class ChannelsService {
       // Approvals that expired while Pi Bot was closed must not leave live buttons behind.
       void this.approvals.sweep(account.id);
       const liveConnection = connection;
-      void this.directory
-        .commands(live.abort.signal)
-        .then((commands) => liveConnection.setCommands?.(commands, live.abort.signal))
+      void liveConnection
+        .setCommands?.(menuCommands([], this.d.chat.language()), live.abort.signal)
         .catch(() => {
           // The / menu is a convenience; mentions and names still work without it.
         });

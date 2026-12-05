@@ -1,6 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { ChannelCredentials } from "@pibot/channels-contract";
 import { z } from "zod";
+import { plainCardMarkdown } from "../switch-card.ts";
 import { markdownToTelegramHtml } from "./markdown.ts";
 import {
   type ChannelAdapter,
@@ -221,6 +222,8 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
           if (!target || target === username) {
             command = { name, args: raw.slice(first.length).trim() };
             addressed = true;
+          } else {
+            return undefined;
           }
         }
         for (const entity of entities) {
@@ -272,6 +275,7 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
             chatId: String(press.message.chat.id),
             chatKind: press.message.chat.type === "private" ? "dm" : "group",
             messageId: String(press.message.message_id),
+            eventId: press.id,
             ...(press.message.message_thread_id
               ? { topic: String(press.message.message_thread_id) }
               : {}),
@@ -307,7 +311,9 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
                     id: `${item.kind}:${item.id}`.slice(0, 64),
                     title: item.name,
                     ...(item.description ? { description: item.description.slice(0, 120) } : {}),
-                    input_message_content: { message_text: item.insertText },
+                    // Inline results are submitted immediately, not inserted into a draft.
+                    // Choosing a Bot without a message is a switch rather than a one-off address.
+                    input_message_content: { message_text: `/switch ${item.name}` },
                   })),
                 },
                 signal,
@@ -377,7 +383,7 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
       let polling: Promise<void> | undefined;
 
       const body = (chatId: string, message: OutboundMessage) => {
-        const html = markdownToTelegramHtml(message.markdown);
+        const html = markdownToTelegramHtml(plainCardMarkdown(message));
         const label = senderLabel(message);
         return {
           chat_id: chatId,
@@ -416,7 +422,7 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
       const plainBody = (chatId: string, message: OutboundMessage) => {
         const { parse_mode: _parse, ...rest } = body(chatId, message);
         const label = senderLabel(message);
-        return { ...rest, text: (label ? `【${label}】\n` : "") + message.markdown };
+        return { ...rest, text: (label ? `【${label}】\n` : "") + plainCardMarkdown(message) };
       };
 
       const result: ChannelConnection = {
@@ -495,7 +501,7 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
         async stream(chatId, streamId, message, streamSignal) {
           if (!draftSupported) return { supported: false };
           const label = senderLabel(message);
-          const html = markdownToTelegramHtml(message.markdown);
+          const html = markdownToTelegramHtml(plainCardMarkdown(message));
           try {
             await call(
               "sendMessageDraft",
@@ -553,14 +559,28 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
             // Only a hint; the reply itself follows.
           });
         },
-        async setCommands(commands, commandSignal) {
+        async setCommands(commands, commandSignal, scope) {
+          const chatId = scope ? Number(scope.chatId) : undefined;
+          const senderId = scope ? Number(scope.senderId) : undefined;
+          if (scope && (!Number.isSafeInteger(chatId) || !Number.isSafeInteger(senderId))) return;
           await call(
             "setMyCommands",
             {
-              commands: commands.slice(0, 100).map((c) => ({
-                command: c.name,
-                description: c.description.slice(0, 256) || c.name,
-              })),
+              commands: commands
+                .filter((c) => /^[a-z0-9_]{1,32}$/.test(c.name))
+                .slice(0, 100)
+                .map((c) => ({
+                  command: c.name,
+                  description: c.description.slice(0, 256) || c.name,
+                })),
+              ...(scope
+                ? {
+                    scope:
+                      scope.chatKind === "dm"
+                        ? { type: "chat", chat_id: chatId }
+                        : { type: "chat_member", chat_id: chatId, user_id: senderId },
+                  }
+                : {}),
             },
             AbortSignal.any([signal, commandSignal]),
           );

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import { plainCardMarkdown } from "../switch-card.ts";
 import {
   type ChannelAdapter,
   type ChannelAdapterCapabilities,
@@ -196,6 +197,7 @@ const InteractiveBaseSchema = z
           .object({
             action_id: z.string().optional(),
             value: z.string().optional(),
+            action_ts: z.string().optional(),
           })
           .passthrough(),
       )
@@ -667,7 +669,7 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
             chatId: metaParsed.data.channelId,
             chatKind: metaParsed.data.chatKind,
             chatTitle: metaParsed.data.channelName || userName,
-            messageId: `modal:${ix.view.id ?? randomUUID()}:${Date.now()}`,
+            messageId: `action:modal:${envelopeId ?? ix.view.id ?? randomUUID()}`,
             topic: "",
             sender: { id: userId, name: userName, isBot: false },
             text: combined,
@@ -685,10 +687,14 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
           const chatKind: "dm" | "group" =
             chatId.startsWith("D") || ix.channel?.is_im ? "dm" : "group";
           const topic = ix.message?.thread_ts ?? ix.container?.thread_ts;
+          const eventId = action?.action_ts
+            ? `${userId}:${messageId}:${action.action_ts}`
+            : envelopeId;
           handlers.action({
             chatId,
             chatKind,
             messageId,
+            ...(eventId ? { eventId } : {}),
             ...(topic && topic !== messageId ? { topic } : {}),
             sender: { id: userId, name: userName },
             data,
@@ -875,7 +881,7 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
         useCustomize: boolean,
       ) => {
         const botName = senderLabel(message);
-        const mrkdwn = markdownToSlackMrkdwn(message.markdown);
+        const mrkdwn = markdownToSlackMrkdwn(plainCardMarkdown(message));
         const text =
           botName && !useCustomize ? `*【${escapeMrkdwn(botName)}】*\n${mrkdwn}` : mrkdwn;
         const blocks = buildSlackBlocks(
@@ -995,7 +1001,7 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
         async edit(chatId, messageId, message, editSignal) {
           const reqSignal = AbortSignal.any([signal, editSignal]);
           const botName = senderLabel(message);
-          const mrkdwn = markdownToSlackMrkdwn(message.markdown);
+          const mrkdwn = markdownToSlackMrkdwn(plainCardMarkdown(message));
           const text =
             botName && !customizeSupported ? `*【${escapeMrkdwn(botName)}】*\n${mrkdwn}` : mrkdwn;
           const blocks = buildSlackBlocks(

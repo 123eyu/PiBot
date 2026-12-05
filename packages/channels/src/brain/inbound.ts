@@ -6,14 +6,23 @@ import type {
   ChannelConversationRecord,
   ChannelPersonRecord,
 } from "../store/index.ts";
-import type { ChannelConnection, InboundMessage } from "./adapters/types.ts";
+import { splitText } from "./adapters/markdown.ts";
+import type { ChannelConnection, InboundMessage, OutboundMessage } from "./adapters/types.ts";
 import type { ChannelChatPort, ChannelKernelPort, ChannelLog, ChannelRepos } from "./context.ts";
 import type { ReplyDelivery } from "./delivery.ts";
 import type { ChannelDirectory } from "./directory.ts";
 import type { OnboardingCards } from "./onboarding.ts";
 import type { OutboundQueue } from "./outbound.ts";
 import type { PendingPicker, PickerCards } from "./picker.ts";
-import { type DirectoryEntry, route, sameTarget } from "./router.ts";
+import { type DirectoryEntry, sameTarget } from "./router.ts";
+import { channelHello, channelHelp, channelUnknownCommand, switchCard } from "./switch-card.ts";
+import {
+  allowedTarget,
+  commandsFor,
+  decideInboundRoute,
+  defaultTarget,
+  ScopedCommandMenus,
+} from "./switching.ts";
 
 /** RpcError codes the person can act on; anything else is "try again". */
 const INTERACTIVE_CLOSED = -32001;
@@ -37,6 +46,7 @@ const CreatedGroupSchema = z.object({ id: z.string(), name: z.string() });
  */
 export class InboundHandler {
   private readonly groupBuffer = new Map<string, BufferedGroupMessage[]>();
+  private readonly menus: ScopedCommandMenus;
 
   constructor(
     private readonly repos: ChannelRepos,
@@ -56,27 +66,38 @@ export class InboundHandler {
     private readonly changed: () => void,
     private readonly log: ChannelLog,
     private readonly signal: AbortSignal,
-  ) {}
+  ) {
+    this.menus = new ScopedCommandMenus(repos, kernel, log);
+  }
 
   private t() {
     return this.chat.language() === "zh" ? channelsZh : channelsEn;
   }
 
-  private reply(account: ChannelAccountRecord, m: InboundMessage, markdown: string) {
+  private reply(
+    account: ChannelAccountRecord,
+    m: InboundMessage,
+    message: string | OutboundMessage,
+  ) {
     const conn = this.connection(account.id);
     if (!conn) return;
+    const parts = typeof message === "string" ? splitText(message, conn.maxText) : [message];
+    const replyTo =
+      m.rawMeta?.actionMessageId ?? (m.messageId.startsWith("action:") ? undefined : m.messageId);
     void this.outbound
-      .enqueue(`${account.id}:${m.chatId}`, this.signal, () =>
-        conn.send(
-          m.chatId,
-          {
-            markdown,
-            ...(m.topic ? { topic: m.topic } : {}),
-            ...(m.chatKind === "group" ? { replyTo: m.messageId } : {}),
-          },
-          this.signal,
-        ),
-      )
+      .enqueue(`${account.id}:${m.chatId}`, this.signal, async () => {
+        for (const part of parts) {
+          await conn.send(
+            m.chatId,
+            {
+              ...(typeof part === "string" ? { markdown: part } : part),
+              ...(m.topic ? { topic: m.topic } : {}),
+              ...(m.chatKind === "group" && replyTo ? { replyTo } : {}),
+            },
+            this.signal,
+          );
+        }
+      })
       .catch((error: { failure?: string }) =>
         this.log.warn({ module: "channels.inbound", code: error?.failure ?? "internal" }),
       );
@@ -140,7 +161,7 @@ export class InboundHandler {
     if (m.sender.isBot) return;
     // A run admitted during reconnect must not adopt the identity of the replacement bot.
     const platformAccountId = this.platformAccountId(account.id);
-    const person = this.repos.people.find(account.id, m.sender.id);
+    let person = this.repos.people.find(account.id, m.sender.id);
 
     // IM group messages from unauthorized speakers or unaddressed chatter NEVER trigger a run;
     // keep them in the bounded rolling context window for when an authorized speaker addresses Pi.
@@ -157,7 +178,7 @@ export class InboundHandler {
       return this.stranger(account, m);
     }
 
-    const conversation = this.repos.conversations.ensure({
+    let conversation = this.repos.conversations.ensure({
       accountId: account.id,
       platformChatId: m.chatId,
       kind: m.chatKind,
@@ -191,54 +212,114 @@ export class InboundHandler {
       }
     }
 
-    // Check if this message answers an approval card, a Bot question card or a picker first.
-    if (await this.tryCardReply(account, person, m)) return;
-    if (await this.picker.tryNumberedReply(account.id, m)) return;
+    // Numbered approval/picker answers must work even when the Bot directory is unavailable.
+    const numbered = /^\s*\d+\s*$/.test(m.text);
+    if (numbered) {
+      if (await this.tryCardReply(account, person, m)) return;
+      if (await this.picker.tryNumberedReply(account.id, m)) return;
+    }
 
-    if (m.command && ["start", "help"].includes(m.command.name) && !m.command.args)
-      return this.reply(account, m, t["channels.im.hello"]);
+    let routing: Awaited<ReturnType<typeof decideInboundRoute>>;
+    try {
+      routing = await decideInboundRoute(
+        this.repos,
+        this.kernel,
+        this.directory,
+        person,
+        conversation,
+        m,
+        this.signal,
+      );
+    } catch {
+      this.log.warn({ module: "channels.inbound", code: "route_unavailable" });
+      return this.reply(account, m, t["channels.im.failed"].replace("{name}", "Pi"));
+    }
+    const { decided, directory, commands, current, fallback, fallbackAvailable } = routing;
+    // An explicit command / named address is not an implicit answer to an unrelated open
+    // question. A plain quote or ordinary message can still answer a question as before.
+    if (
+      !numbered &&
+      !routing.command &&
+      (m.replyTo || (decided.kind === "target" && decided.via !== "name"))
+    ) {
+      if (await this.tryCardReply(account, person, m)) return;
+    }
+    const language = this.chat.language();
 
-    const directory = await this.directory.forPerson(person, this.signal);
-    const quoted = m.replyTo
-      ? (this.repos.conversations.message(conversation.id, m.replyTo)?.target ?? null)
-      : null;
-    const decided = route({
-      text: m.text,
-      ...(m.command ? { command: m.command } : {}),
-      quoted,
-      topic:
-        person.role === "authorized"
-          ? this.repos.replyRoutes.guestTarget({
-              channelConversationId: conversation.id,
-              personId: person.id,
-              topic: m.topic,
-            })
-          : this.repos.conversations.topicTarget(conversation.id, m.topic),
-      fallback: conversation.target,
-      chatKind: conversation.kind,
-      directory,
-    });
+    const connection = this.connection(account.id);
+    if (connection && decided.kind !== "switch") {
+      await this.menus.sync({
+        connection,
+        conversation,
+        person,
+        message: m,
+        target: fallback,
+        pi: directory.pi.target,
+        language,
+        signal: this.signal,
+        ...(!fallbackAvailable
+          ? { commands: [], force: true }
+          : decided.kind === "help" && !decided.start && sameTarget(current, fallback)
+            ? { commands, force: true }
+            : {}),
+      });
+    }
 
-    if (decided.kind === "not_found") {
-      // If an authorized person named a real Bot/group they aren't allowed to reach, say not allowed.
-      if (person.allowed !== null) {
-        const fullDir = await this.directory.all(this.signal);
-        const hidden = route({
-          text: `@${decided.name}`,
-          fallback: null,
-          chatKind: "dm",
-          directory: fullDir,
-        });
-        if (hidden.kind === "target") {
-          const targetName =
-            (await this.directory.name(hidden.target, this.signal)) ?? decided.name;
-          return this.reply(account, m, t["channels.im.notAllowed"].replace("{name}", targetName));
-        }
+    // Scope or permission may have changed while fetching the command list/menu.
+    const freshPerson = this.repos.people.get(person.id);
+    const freshConversation = this.repos.conversations.get(conversation.id);
+    if (
+      !freshPerson ||
+      freshConversation?.status !== "active" ||
+      (freshConversation.kind === "group" && !this.canDirectGroup(freshPerson, freshConversation))
+    )
+      return;
+    person = freshPerson;
+    conversation = freshConversation;
+
+    if (decided.kind === "unavailable")
+      return this.reply(account, m, t["channels.im.selectionGone"]);
+
+    if (decided.kind === "help") {
+      if (decided.start) return this.reply(account, m, channelHello(account.platform, language));
+      if (!this.allowed(person, current, directory.pi.target)) {
+        const name = (await this.directory.name(current, this.signal)) ?? "Pi";
+        return this.reply(account, m, t["channels.im.notAllowed"].replace("{name}", name));
       }
+      return this.reply(account, m, channelHelp(account.platform, language, commands));
+    }
+
+    if (decided.kind === "switch") {
+      return this.switchTarget(
+        account,
+        m,
+        person,
+        conversation,
+        decided.target,
+        directory.pi.target,
+      );
+    }
+
+    if (decided.kind === "not_allowed")
+      return this.reply(account, m, t["channels.im.notAllowed"].replace("{name}", decided.name));
+
+    if (decided.kind === "not_found")
       return this.reply(account, m, t["channels.im.notFound"].replace("{name}", decided.name));
+
+    if (decided.kind === "unknown_command") {
+      if (!this.allowed(person, current, directory.pi.target)) {
+        const name = (await this.directory.name(current, this.signal)) ?? "Pi";
+        return this.reply(account, m, t["channels.im.notAllowed"].replace("{name}", name));
+      }
+      return this.reply(account, m, channelUnknownCommand(decided.name, commands, language));
     }
 
     if (decided.kind === "choose") {
+      const options = decided.options.filter((entry) =>
+        this.allowed(person, entry.target, directory.pi.target),
+      );
+      if (!options.length)
+        return this.reply(account, m, t["channels.im.notAllowed"].replace("{name}", decided.name));
       await this.picker.send({
         account,
         person,
@@ -247,8 +328,9 @@ export class InboundHandler {
         message: m,
         name: decided.name,
         text: decided.text,
-        options: decided.options,
+        options,
         fuzzy: decided.fuzzy,
+        switching: decided.switching,
       });
       return;
     }
@@ -271,10 +353,12 @@ export class InboundHandler {
     // Directing an IM group never widens what an authorized person may reach (spec §6).
     if (!this.allowed(person, target, directory.pi.target))
       return this.reply(account, m, t["channels.im.notAllowed"].replace("{name}", name));
-    if (!decided.text) return this.reply(account, m, t["channels.im.hello"]);
+    if (!decided.text) return this.reply(account, m, channelHello(account.platform, language));
 
     const contextPrefix =
-      conversation.kind === "group" ? this.consumeGroupContext(account.id, m) : "";
+      conversation.kind === "group" && !decided.text.trimStart().startsWith("/")
+        ? this.consumeGroupContext(account.id, m)
+        : "";
     const outgoingText = contextPrefix ? `${contextPrefix}\n${decided.text}` : decided.text;
 
     await this.send(
@@ -314,13 +398,31 @@ export class InboundHandler {
       );
       return;
     }
+    if (
+      ![directory.pi, ...directory.entries].some((entry) => sameTarget(entry.target, chosen.target))
+    )
+      return this.reply(pending.account, pending.originalMessage, t["channels.im.selectionGone"]);
+    if (pending.switching) {
+      return this.switchTarget(
+        pending.account,
+        pending.originalMessage,
+        person,
+        conversation,
+        chosen.target,
+        directory.pi.target,
+      );
+    }
     const text = pending.text.trim();
     if (!text) {
-      this.reply(pending.account, pending.originalMessage, t["channels.im.hello"]);
+      this.reply(
+        pending.account,
+        pending.originalMessage,
+        channelHello(pending.account.platform, this.chat.language()),
+      );
       return;
     }
     const contextPrefix =
-      pending.conversationKind === "group"
+      pending.conversationKind === "group" && !text.startsWith("/")
         ? this.consumeGroupContext(pending.account.id, pending.originalMessage)
         : "";
     const outgoingText = contextPrefix ? `${contextPrefix}\n${text}` : text;
@@ -337,6 +439,84 @@ export class InboundHandler {
       this.platformAccountId(pending.account.id),
       !!contextPrefix,
     );
+  }
+
+  private async switchTarget(
+    account: ChannelAccountRecord,
+    m: InboundMessage,
+    person: ChannelPersonRecord,
+    conversation: ChannelConversationRecord,
+    selection: ChannelTarget | null,
+    pi: ChannelTarget,
+  ) {
+    const t = this.t();
+    // A picker may outlive permissions or group mapping.
+    const freshPerson = this.repos.people.get(person.id);
+    const freshConversation = this.repos.conversations.get(conversation.id);
+    if (
+      !freshPerson ||
+      freshConversation?.status !== "active" ||
+      (freshConversation.kind === "group" && !this.canDirectGroup(freshPerson, freshConversation))
+    )
+      return;
+    const target = selection ?? defaultTarget(freshConversation, pi);
+    const name = await this.directory.name(target, this.signal);
+    if (!name) return this.reply(account, m, t["channels.im.selectionGone"]);
+    const permitted = this.repos.people.get(person.id);
+    const currentConversation = this.repos.conversations.get(conversation.id);
+    if (
+      !permitted ||
+      currentConversation?.status !== "active" ||
+      (currentConversation.kind === "group" && !this.canDirectGroup(permitted, currentConversation))
+    )
+      return;
+    if (!this.allowed(permitted, target, pi))
+      return this.reply(account, m, t["channels.im.notAllowed"].replace("{name}", name));
+    if (!selection && !sameTarget(target, defaultTarget(currentConversation, pi)))
+      return this.reply(account, m, t["channels.im.selectionGone"]);
+    this.repos.conversations.setSelectedTarget(conversation.id, person.id, selection);
+    this.directory.recordUsage(person.id, target);
+    const language = this.chat.language();
+    let commands: Awaited<ReturnType<typeof commandsFor>> = [];
+    try {
+      commands = await commandsFor(
+        this.repos,
+        this.kernel,
+        freshConversation,
+        permitted,
+        m.topic,
+        target,
+        this.signal,
+      );
+    } catch {
+      // A command list failure should not undo the user's already stored selection.
+      this.log.warn({ module: "channels.inbound", code: "command_list_unavailable" });
+    }
+    const latest = this.repos.people.get(person.id);
+    const latestConversation = this.repos.conversations.get(conversation.id);
+    if (
+      !latest ||
+      latestConversation?.status !== "active" ||
+      (latestConversation.kind === "group" && !this.canDirectGroup(latest, latestConversation))
+    )
+      return;
+    if (!this.allowed(latest, target, pi))
+      return this.reply(account, m, t["channels.im.notAllowed"].replace("{name}", name));
+    this.reply(account, m, switchCard(name, commands, language));
+    const connection = this.connection(account.id);
+    if (connection)
+      await this.menus.sync({
+        connection,
+        conversation: freshConversation,
+        person: latest,
+        message: m,
+        target,
+        pi,
+        language,
+        signal: this.signal,
+        commands,
+        force: true,
+      });
   }
 
   private platformAccountId(accountId: string) {
@@ -368,7 +548,7 @@ export class InboundHandler {
       }
     }
     if (!text) {
-      this.reply(account, m, t["channels.im.hello"]);
+      this.reply(account, m, channelHello(account.platform, this.chat.language()));
       return;
     }
     const botIds = bots.map((b) => (b.target as { kind: "bot"; botId: string }).botId);
@@ -436,11 +616,7 @@ export class InboundHandler {
   }
 
   private allowed(person: ChannelPersonRecord, target: ChannelTarget, pi: ChannelTarget) {
-    return (
-      person.allowed === null ||
-      sameTarget(target, pi) ||
-      person.allowed.some((a) => sameTarget(a, target))
-    );
+    return allowedTarget(person, target, pi);
   }
 
   private async send(

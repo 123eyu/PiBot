@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import { z } from "zod";
 import {
   type ChannelAdapter,
@@ -10,7 +11,6 @@ import {
   type OutboundButton,
   type OutboundFile,
   type OutboundMessage,
-  type SuggestionItem,
 } from "./types.ts";
 
 const DEFAULT_API = "https://api.dingtalk.com";
@@ -308,30 +308,6 @@ function buildCardParamMap(message: OutboundMessage, flowStatus?: string): Recor
   return params;
 }
 
-function buildPickerCardParams(items: SuggestionItem[]): Record<string, string> {
-  const options = items.slice(0, 20).map((item, index) => ({
-    id: `pick_${index}`,
-    label: item.description ? `${item.name} · ${item.description}`.slice(0, 48) : item.name,
-    action: "pibot_pick",
-    params: {
-      action: "pibot_pick",
-      target: item.insertText,
-      name: item.name,
-      id: item.id,
-      kind: item.kind,
-    },
-  }));
-  const body = options.length
-    ? items.map((item, i) => `${i + 1}. **${item.name}**`).join("\n")
-    : "Pi";
-  return {
-    title: "找谁 / Who to reach",
-    content: body,
-    cardKind: "picker",
-    buttons: JSON.stringify(options),
-  };
-}
-
 function rememberBounded<K, V>(map: Map<K, V>, key: K, value: V, limit: number) {
   map.set(key, value);
   if (map.size > limit) {
@@ -583,29 +559,51 @@ export function dingtalkAdapter(config: DingTalkAdapterConfig = {}): ChannelAdap
         const meta = inferChatMeta(chatId);
         const header = senderHeader(message);
         const title = message.card?.title ?? header ?? "Pi";
-        const bodyText = header ? `#### 【${header}】\n${message.markdown}` : message.markdown;
+        const t = handlers.language?.() === "en" ? channelsEn : channelsZh;
+        const pickerFallback = message.card?.kind === "picker";
+        const rows = message.buttons?.flat() ?? [];
+        // The webhook actionCard supports links but not Stream callbacks. Without AI cards,
+        // show text commands / numbered choices rather than deep links that can't select a Bot.
+        const choices = pickerFallback
+          ? rows.flatMap((b) => {
+              const match = /^c:[0-9a-f]{10}:(\d+)$/.exec(b.data);
+              if (match) return [`${Number(match[1]) + 1}. ${b.label}`];
+              if (b.data.startsWith("im:/")) return [`${b.data.slice(3)} — ${b.label}`];
+              return [];
+            })
+          : [];
+        const bodyText = [
+          ...(header ? [`#### 【${header}】`] : []),
+          ...(pickerFallback && message.card?.title ? [`#### ${message.card.title}`] : []),
+          message.markdown,
+          ...(choices.length ? choices : []),
+          ...(pickerFallback && rows.some((b) => /^c:[0-9a-f]{10}:(\d+)$/.test(b.data))
+            ? [t["channels.im.whoNumbered"]]
+            : []),
+        ].join("\n");
 
         if (
           meta.sessionWebhook &&
           (!meta.sessionWebhookExpiresAt || Date.now() < meta.sessionWebhookExpiresAt - 5000)
         ) {
-          const webhookPayload = message.buttons?.length
-            ? {
-                msgtype: "actionCard",
-                actionCard: {
-                  title,
-                  text: bodyText,
-                  btnOrientation: "0",
-                  btns: message.buttons.flat().map((b) => ({
-                    title: b.label,
-                    actionURL: `pibot://action?data=${encodeURIComponent(b.data)}`,
-                  })),
-                },
-              }
-            : {
-                msgtype: "markdown",
-                markdown: { title, text: bodyText },
-              };
+          const webhookPayload =
+            message.buttons?.length && !pickerFallback
+              ? {
+                  msgtype: "actionCard",
+                  actionCard: {
+                    title,
+                    text: bodyText,
+                    btnOrientation: "0",
+                    btns: message.buttons.flat().map((b) => ({
+                      title: b.label,
+                      actionURL: `pibot://action?data=${encodeURIComponent(b.data)}`,
+                    })),
+                  },
+                }
+              : {
+                  msgtype: "markdown",
+                  markdown: { title, text: bodyText },
+                };
           try {
             const response = await options.fetch(meta.sessionWebhook, {
               method: "POST",
@@ -721,7 +719,7 @@ export function dingtalkAdapter(config: DingTalkAdapterConfig = {}): ChannelAdap
         handlers.message(inbound);
       };
 
-      const handleCardCallback = (rawData: unknown) => {
+      const handleCardCallback = (rawData: unknown, eventId?: string) => {
         const parsed = CardCallbackDataSchema.safeParse(parseJsonObject(rawData));
         if (!parsed.success) return;
         const cb = parsed.data;
@@ -751,72 +749,34 @@ export function dingtalkAdapter(config: DingTalkAdapterConfig = {}): ChannelAdap
               ? params.value
               : (actionIds[0] ?? "");
 
-        // "找谁" picker card request -> fetch live suggestions and update/deliver picker card.
+        // Both old picker entry points and old picker selections are switching requests.
         if (
           actionTag === "pibot_who" ||
           dataValue === "pibot:who" ||
-          actionIds.includes("pibot_who")
+          actionIds.includes("pibot_who") ||
+          actionTag === "pibot_pick"
         ) {
-          if (!handlers.suggest) return;
-          const query = typeof params.query === "string" ? params.query : "";
-          void handlers
-            .suggest({
-              sender: { id: userId, name: senderName },
-              query,
-              chatKind,
-              chatId,
-            })
-            .then(async (items) => {
-              const pickerParams = buildPickerCardParams(items);
-              if (aiCardSupported && cb.outTrackId && existingCard?.kind === "picker") {
-                await authedCall(
-                  "PUT",
-                  "/v1.0/card/instances",
-                  {
-                    outTrackId: cb.outTrackId,
-                    cardData: { cardParamMap: pickerParams },
-                  },
-                  signal,
-                );
-              } else if (aiCardSupported) {
-                const pickerId = `pibot-picker-${randomUUID()}`;
-                await createAndDeliverCard(chatId, pickerId, pickerParams, signal);
-                rememberBounded(
-                  cardMeta,
-                  pickerId,
-                  { chatId, chatKind, kind: "picker" },
-                  MAX_CARD_META,
-                );
-              } else {
-                const text = items.length
-                  ? items.map((item, i) => `${i + 1}. ${item.name}`).join("\n")
-                  : "Pi";
-                await sendViaWebhookOrRobot(chatId, { markdown: text }, signal);
-              }
-            })
-            .catch(() => {
-              // Picker queries are interactive helpers; failures do not disrupt the Stream link.
-            });
-          return;
-        }
-
-        // User selected a Bot or group from the "找谁" picker card.
-        if (actionTag === "pibot_pick") {
-          const target = typeof params.target === "string" ? params.target : "";
-          const prompt = typeof params.message === "string" ? params.message : "";
-          const combined = `${target} ${prompt}`.trim();
-          if (combined) {
-            handlers.message({
-              chatId,
-              chatKind,
-              chatTitle: senderName,
-              messageId: `dt-pick-${outTrackId}-${randomUUID()}`,
-              topic: "",
-              sender: { id: userId, name: senderName, isBot: false },
-              text: combined,
-              addressed: true,
-            });
-          }
+          const args =
+            actionTag === "pibot_pick"
+              ? typeof params.name === "string"
+                ? params.name
+                : typeof params.target === "string"
+                  ? params.target.trim().replace(/^@/, "")
+                  : ""
+              : typeof params.query === "string"
+                ? params.query
+                : "";
+          handlers.message({
+            chatId,
+            chatKind,
+            chatTitle: senderName,
+            messageId: `action:${eventId ?? randomUUID()}`,
+            topic: "",
+            sender: { id: userId, name: senderName, isBot: false },
+            text: `/switch ${args}`.trim(),
+            command: { name: "switch", args },
+            addressed: true,
+          });
           return;
         }
 
@@ -825,6 +785,7 @@ export function dingtalkAdapter(config: DingTalkAdapterConfig = {}): ChannelAdap
           chatId,
           chatKind,
           messageId: outTrackId,
+          ...(eventId ? { eventId } : {}),
           sender: { id: userId, name: senderName },
           data: dataValue,
           ack: async (text) => {
@@ -930,7 +891,7 @@ export function dingtalkAdapter(config: DingTalkAdapterConfig = {}): ChannelAdap
             if (topic === TOPIC_CARD_CALLBACK) {
               sendAckFrame(ws, messageId, "{}");
               try {
-                handleCardCallback(frame.data);
+                handleCardCallback(frame.data, messageId);
               } catch {
                 // Malformed callback payload must not tear down the Stream connection.
               }
