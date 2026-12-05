@@ -771,7 +771,11 @@ export async function runExternalAgent(
         throw signal.reason ?? new AgentRunError("aborted");
       }
       const result = promptResult.safeParse(outcome).data;
-      if (result?.stopReason === "cancelled") throw new AgentRunError("aborted");
+      // Codex ends its turn as cancelled when its own request is refused. When Pi Bot refused it
+      // because it ran the command itself, the result note goes next (loop below); only a
+      // cancel nobody explained that way stops the run. A person's Stop is handled above.
+      if (result?.stopReason === "cancelled" && (!agentNotes.length || signal.aborted))
+        throw new AgentRunError("aborted");
       promptUsages.push(result?.usage);
       promptCosts.push(agentCost(outcome));
       return result ?? { stopReason: "end_turn" as const };
