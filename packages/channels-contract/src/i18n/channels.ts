@@ -72,7 +72,7 @@ export const channelsZh = {
     "打开飞书开放平台（或海外版 Lark Developer Console），新建企业自建应用，在「添加应用能力」里开启「机器人」。",
   "channels.wizard.feishu.step2Title": "开启长连接并开通消息权限",
   "channels.wizard.feishu.step2Body":
-    "在「事件与回调」选择「使用长连接接收事件」并订阅接收消息事件（im.message.receive_v1），在「权限管理」开通收发消息权限，然后发布一个版本。",
+    "在「事件与回调」选择「使用长连接接收事件」并订阅接收消息事件（im.message.receive_v1），在「权限管理」开通收发消息权限和「上传、下载图片或文件资源」（发图片和文件要用），然后发布一个版本。",
   "channels.wizard.dingtalk.step1Title": "在钉钉开放平台创建企业内部应用",
   "channels.wizard.dingtalk.step1Body":
     "打开钉钉开放平台，创建企业内部应用并添加「机器人」能力，消息接收模式选择「Stream 模式」。",
@@ -90,7 +90,7 @@ export const channelsZh = {
     "打开 api.slack.com/apps 新建应用，在 Socket Mode 里开启长连接并生成 App-Level Token（xapp- 开头，带 connections:write 权限）。",
   "channels.wizard.slack.step2Title": "开通权限并安装到工作区",
   "channels.wizard.slack.step2Body":
-    "在 OAuth & Permissions 添加聊天读写权限，订阅私信和 @ 提及事件，安装到工作区后复制 Bot User OAuth Token（xoxb- 开头）。",
+    "在 OAuth & Permissions 添加聊天读写权限和 files:write（发图片和文件要用），订阅私信和 @ 提及事件，安装到工作区后复制 Bot User OAuth Token（xoxb- 开头）。",
   "channels.wizard.discord.step1Title": "在 Discord Developer Portal 创建应用",
   "channels.wizard.discord.step1Body":
     "打开 discord.com/developers/applications 新建应用，进入 Bot 页面开启 Message Content Intent，然后复制 Bot Token。",
@@ -268,6 +268,7 @@ export const channelsZh = {
   "channels.im.file.tooLarge": "超过这个平台的大小上限",
   "channels.im.file.unsupported": "这个平台暂时不能发文件",
   "channels.im.file.failed": "上传失败",
+  "channels.im.file.format": "这个平台不收这种格式的文件",
   "channels.im.notice.run_failed": "{bot}：运行失败",
   "channels.im.notice.routine_done": "例行任务「{title}」已完成",
   "channels.im.notice.routine_failed": "例行任务「{title}」运行失败",
@@ -360,7 +361,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
     "Open the Feishu Open Platform (or Lark Developer Console), create a custom enterprise app, and enable the Bot capability.",
   "channels.wizard.feishu.step2Title": "Enable long connection and message permissions",
   "channels.wizard.feishu.step2Body":
-    "Under Events & Callbacks, choose persistent connection and subscribe to im.message.receive_v1. Grant message read/send permissions and publish a version.",
+    "Under Events & Callbacks, choose persistent connection and subscribe to im.message.receive_v1. Grant message read/send permissions and the permission to upload images and files (needed to send them), then publish a version.",
   "channels.wizard.dingtalk.step1Title": "Create an enterprise app in DingTalk",
   "channels.wizard.dingtalk.step1Body":
     "Open the DingTalk Open Platform, create an internal enterprise app, add the Bot capability, and select Stream mode.",
@@ -378,7 +379,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
     "Open api.slack.com/apps, create an app, enable Socket Mode, and generate an App-Level Token (xapp-...) with connections:write.",
   "channels.wizard.slack.step2Title": "Grant permissions and install to workspace",
   "channels.wizard.slack.step2Body":
-    "Add chat scopes under OAuth & Permissions, subscribe to DM and mention events, install the app, and copy the Bot User OAuth Token (xoxb-...).",
+    "Add chat scopes and files:write (needed to send images and files) under OAuth & Permissions, subscribe to DM and mention events, install the app, and copy the Bot User OAuth Token (xoxb-...).",
   "channels.wizard.discord.step1Title": "Create an app in Discord Developer Portal",
   "channels.wizard.discord.step1Body":
     "Open discord.com/developers/applications, create an app, turn on Message Content Intent on the Bot page, and copy the Bot Token.",
@@ -572,6 +573,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.im.file.tooLarge": "over this platform's size limit",
   "channels.im.file.unsupported": "this platform cannot take files yet",
   "channels.im.file.failed": "upload failed",
+  "channels.im.file.format": "this platform does not accept this file type",
   "channels.im.notice.run_failed": "{bot}: run failed",
   "channels.im.notice.routine_done": 'Routine "{title}" finished',
   "channels.im.notice.routine_failed": 'Routine "{title}" failed',

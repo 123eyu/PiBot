@@ -8,12 +8,17 @@ import {
   ChannelError,
   type InboundMessage,
   type OutboundButton,
+  type OutboundFile,
   type OutboundMessage,
   type SuggestionItem,
 } from "./types.ts";
 
 const DEFAULT_API = "https://slack.com";
 const REQUEST_TIMEOUT_MS = 20_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
+// Slack accepts files up to 1 GB; past this a reply's file would hold a delivery for minutes, so the
+// person gets the "stays in Pi Bot" notice instead.
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 const CONNECT_WS_TIMEOUT_MS = 15_000;
 const DEFAULT_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 60_000;
@@ -62,6 +67,32 @@ const ConnectionsOpenSchema = SlackBaseResponseSchema.extend({
 const PostMessageSchema = SlackBaseResponseSchema.extend({
   ts: z.string().optional(),
   channel: z.string().optional(),
+});
+
+const UploadUrlSchema = SlackBaseResponseSchema.extend({
+  upload_url: z.url({ protocol: /^https?$/ }),
+  file_id: z.string().min(1),
+});
+
+const FileShareSchema = z.array(z.object({ ts: z.string().optional() }).passthrough());
+
+const CompleteUploadSchema = SlackBaseResponseSchema.extend({
+  files: z
+    .array(
+      z
+        .object({
+          id: z.string(),
+          shares: z
+            .object({
+              public: z.record(z.string(), FileShareSchema).optional(),
+              private: z.record(z.string(), FileShareSchema).optional(),
+            })
+            .passthrough()
+            .optional(),
+        })
+        .passthrough(),
+    )
+    .optional(),
 });
 
 const UserInfoSchema = SlackBaseResponseSchema.extend({
@@ -207,7 +238,7 @@ const ModalMetaSchema = z.object({
   channelName: z.string().optional(),
 });
 
-function senderLabel(message: OutboundMessage): string | undefined {
+function senderLabel(message: Pick<OutboundMessage, "label" | "sender">): string | undefined {
   const name = message.sender?.name ?? message.label;
   return name?.trim() ? name.trim() : undefined;
 }
@@ -425,20 +456,25 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
 
       const callRaw = async (
         method: string,
-        body: Record<string, unknown>,
+        body: Record<string, unknown> | URLSearchParams,
         token: string,
         reqSignal: AbortSignal,
+        timeoutMs = REQUEST_TIMEOUT_MS,
       ) => {
         let response: Response;
         try {
           response = await options.fetch(`${apiBase}/api/${method}`, {
             method: "POST",
             headers: {
-              "content-type": "application/json; charset=utf-8",
+              // Some methods (files.getUploadURLExternal) only read form-encoded arguments.
+              "content-type":
+                body instanceof URLSearchParams
+                  ? "application/x-www-form-urlencoded"
+                  : "application/json; charset=utf-8",
               authorization: `Bearer ${token}`,
             },
-            body: JSON.stringify(body),
-            signal: AbortSignal.any([reqSignal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+            body: body instanceof URLSearchParams ? body : JSON.stringify(body),
+            signal: AbortSignal.any([reqSignal, AbortSignal.timeout(timeoutMs)]),
           });
         } catch (error) {
           if (reqSignal.aborted) throw error;
@@ -457,10 +493,11 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
 
       const callBot = async (
         method: string,
-        body: Record<string, unknown>,
+        body: Record<string, unknown> | URLSearchParams,
         reqSignal: AbortSignal,
+        timeoutMs = REQUEST_TIMEOUT_MS,
       ) => {
-        const res = await callRaw(method, body, botToken, reqSignal);
+        const res = await callRaw(method, body, botToken, reqSignal, timeoutMs);
         if (!res.ok) throw mapSlackError(res.status, res.error, res.retryAfter);
         return res.data;
       };
@@ -858,6 +895,65 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
         };
       };
 
+      /** Slack's external upload flow; `files.upload` is retired. */
+      const uploadFile = async (
+        chatId: string,
+        file: OutboundFile,
+        reqSignal: AbortSignal,
+      ): Promise<string> => {
+        const target = UploadUrlSchema.safeParse(
+          await callBot(
+            "files.getUploadURLExternal",
+            new URLSearchParams({ filename: file.name, length: String(file.data.byteLength) }),
+            reqSignal,
+          ),
+        );
+        if (!target.success) throw new ChannelError("platform_unavailable");
+
+        let uploaded: Response;
+        try {
+          // The upload URL is pre-signed, so the bot token is not sent to it.
+          uploaded = await options.fetch(target.data.upload_url, {
+            method: "POST",
+            headers: { "content-type": "application/octet-stream" },
+            body: new Blob([file.data], { type: "application/octet-stream" }),
+            signal: AbortSignal.any([reqSignal, AbortSignal.timeout(UPLOAD_TIMEOUT_MS)]),
+          });
+        } catch (error) {
+          if (reqSignal.aborted) throw error;
+          throw new ChannelError("network_unreachable");
+        }
+        // The body is plain text that can echo request details; only the status matters.
+        await uploaded.body?.cancel().catch(() => {
+          // Releasing an already-consumed body is harmless.
+        });
+        if (uploaded.status !== 200) {
+          throw mapSlackError(uploaded.status, undefined, uploaded.headers.get("retry-after"));
+        }
+
+        const label = senderLabel(file);
+        const threadTs = file.topic || file.replyTo;
+        const done = CompleteUploadSchema.safeParse(
+          await callBot(
+            "files.completeUploadExternal",
+            {
+              files: [{ id: target.data.file_id, title: file.name }],
+              channel_id: chatId,
+              ...(threadTs ? { thread_ts: threadTs } : {}),
+              ...(label ? { initial_comment: `*【${escapeMrkdwn(label)}】*` } : {}),
+            },
+            reqSignal,
+            // Completion can wait on Slack finishing the file before it is shared.
+            UPLOAD_TIMEOUT_MS,
+          ),
+        );
+        // Slack documents only `files[{id,title}]` in this response and fills `shares` when the
+        // share has already been posted; without a message ts the file id still names what was sent.
+        const shared = done.success ? done.data.files?.[0]?.shares : undefined;
+        const ts = (shared?.public?.[chatId] ?? shared?.private?.[chatId])?.[0]?.ts;
+        return ts ?? target.data.file_id;
+      };
+
       const result: ChannelConnection = {
         platform: "slack",
         label,
@@ -889,6 +985,11 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
             return parsed.ts ?? `slack-${randomUUID()}`;
           }
           throw mapSlackError(first.status, first.error, first.retryAfter);
+        },
+
+        maxFileBytes: MAX_UPLOAD_BYTES,
+        async sendFile(chatId, file, fileSignal) {
+          return uploadFile(chatId, file, AbortSignal.any([signal, fileSignal]));
         },
 
         async edit(chatId, messageId, message, editSignal) {

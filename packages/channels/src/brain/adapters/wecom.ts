@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import {
@@ -7,6 +7,7 @@ import {
   type ChannelConnection,
   ChannelError,
   type InboundMessage,
+  type OutboundFile,
   type OutboundMessage,
 } from "./types.ts";
 import {
@@ -22,6 +23,25 @@ const REQUEST_TIMEOUT_MS = 15_000;
 const REQ_ID_TTL_MS = 5 * 60 * 1000;
 const MAX_TEXT = 4000;
 const MAX_TRACKED = 500;
+/**
+ * Long-connection media upload (`aibot_upload_media_init` → `_chunk` × n → `_finish`): chunks of at
+ * most 512 KB before base64, at least 5 bytes in all, images (png/jpg/gif) up to 10 MB, files up
+ * to 20 MB. https://developer.work.weixin.qq.com/document/path/101463
+ */
+const UPLOAD_CHUNK_BYTES = 512 * 1024;
+const MIN_UPLOAD_BYTES = 5;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_FILENAME_BYTES = 256;
+const UPLOAD_TIMEOUT_MS = 120_000;
+/** A message callback's req_id may be replied to for 24 hours (same doc). */
+const REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif"]);
+const IMAGE_MIME_EXTENSIONS: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+};
 
 export const WECOM_CAPABILITIES: ChannelAdapterCapabilities = {
   streaming: "stream",
@@ -46,6 +66,9 @@ const FrameSchema = z.object({
   errcode: z.number().optional(),
   errmsg: z.string().optional(),
 });
+
+const UploadInitAckSchema = z.object({ upload_id: z.string().min(1) });
+const UploadFinishAckSchema = z.object({ media_id: z.string().min(1) });
 
 const MsgCallbackBodySchema = z.object({
   msgid: z.string(),
@@ -160,6 +183,34 @@ function extractWeComText(body: z.infer<typeof MsgCallbackBodySchema>): string {
   return "";
 }
 
+/**
+ * WeCom shows only png/jpg/gif up to 10 MB as inline images; anything else still arrives as a
+ * file. The upload judges format by the name, so a bare image name gets its MIME extension.
+ */
+function wecomMedia(file: OutboundFile): { type: "image" | "file"; name: string } {
+  const dot = file.name.lastIndexOf(".");
+  const ext = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : "";
+  if (file.kind === "image" && file.data.byteLength <= MAX_IMAGE_BYTES) {
+    if (IMAGE_EXTENSIONS.has(ext)) return { type: "image", name: uploadFilename(file.name) };
+    const fromMime = IMAGE_MIME_EXTENSIONS[file.mimeType];
+    if (fromMime) return { type: "image", name: uploadFilename(`${file.name}.${fromMime}`) };
+  }
+  return { type: "file", name: uploadFilename(file.name) };
+}
+
+/** Trims a long name to the upload limit in UTF-8 bytes while keeping its extension. */
+function uploadFilename(name: string): string {
+  const encoder = new TextEncoder();
+  if (encoder.encode(name).byteLength <= MAX_FILENAME_BYTES) return name;
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 && name.length - dot <= 16 ? name.slice(dot) : "";
+  let stem = Array.from(ext ? name.slice(0, dot) : name);
+  while (stem.length && encoder.encode(stem.join("") + ext).byteLength > MAX_FILENAME_BYTES) {
+    stem = stem.slice(0, -1);
+  }
+  return stem.join("") + ext;
+}
+
 function stripLeadingGroupMention(text: string): string {
   // WeCom prefixes group messages with `@BotName ` (sometimes using Unicode space \u2005).
   return text.replace(/^@[^\s\u2005]+[\s\u2005]+/, "").trim();
@@ -195,6 +246,8 @@ export function wecomAdapter(config: WeComAdapterConfig = {}): ChannelAdapter {
       const activeStreams = new Map<string, { reqId: string; chatId: string }>();
       const cardEventReqIds = new Map<string, { reqId: string; at: number }>();
       const chatTypes = new Map<string, "single" | "group">();
+      // Unlike activeRequests this survives the text reply, so the reply's files can follow it.
+      const replyRequests = new Map<string, ActiveRequest>();
 
       let currentSocket: ChannelSocket | undefined;
       let pingTimer: ReturnType<typeof setInterval> | undefined;
@@ -268,12 +321,13 @@ export function wecomAdapter(config: WeComAdapterConfig = {}): ChannelAdapter {
         reqId: string,
         body: Record<string, unknown>,
         callSignal: AbortSignal,
-      ): Promise<void> => {
+      ): Promise<z.infer<typeof FrameSchema>> => {
         const socket = requireSocket();
         const ack = await sendCommand(socket, cmd, reqId, body, callSignal);
         if (ack.errcode !== undefined && ack.errcode !== 0) {
           throw mapWeComError(ack.errcode, ack.errmsg);
         }
+        return ack;
       };
 
       const freshRequest = (chatId: string): ActiveRequest | undefined => {
@@ -310,6 +364,7 @@ export function wecomAdapter(config: WeComAdapterConfig = {}): ChannelAdapter {
 
         trackBounded(chatTypes, chatId, chatType);
         trackBounded(activeRequests, chatId, { reqId, chatType, receivedAt: Date.now() });
+        trackBounded(replyRequests, chatId, { reqId, chatType, receivedAt: Date.now() });
 
         const text = isDm ? rawText.trim() : stripLeadingGroupMention(rawText);
         if (!text) return;
@@ -641,6 +696,61 @@ export function wecomAdapter(config: WeComAdapterConfig = {}): ChannelAdapter {
         return taskId;
       };
 
+      const uploadMedia = async (
+        type: "image" | "file",
+        name: string,
+        data: Uint8Array,
+        callSignal: AbortSignal,
+      ): Promise<string> => {
+        const totalChunks = Math.ceil(data.byteLength / UPLOAD_CHUNK_BYTES);
+        const init = UploadInitAckSchema.safeParse(
+          (
+            await sendChecked(
+              "aibot_upload_media_init",
+              `upload_init_${randomUUID()}`,
+              {
+                type,
+                filename: name,
+                total_size: data.byteLength,
+                total_chunks: totalChunks,
+                md5: createHash("md5").update(data).digest("hex"),
+              },
+              callSignal,
+            )
+          ).body,
+        );
+        if (!init.success) throw new ChannelError("platform_unavailable");
+        // Sequential on purpose: WeCom answers bursts of parallel chunks with system errors.
+        for (let index = 0; index < totalChunks; index++) {
+          const start = index * UPLOAD_CHUNK_BYTES;
+          const chunk = data.subarray(start, Math.min(start + UPLOAD_CHUNK_BYTES, data.byteLength));
+          await sendChecked(
+            "aibot_upload_media_chunk",
+            `upload_chunk_${randomUUID()}`,
+            {
+              upload_id: init.data.upload_id,
+              chunk_index: index,
+              base64_data: Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength).toString(
+                "base64",
+              ),
+            },
+            callSignal,
+          );
+        }
+        const finish = UploadFinishAckSchema.safeParse(
+          (
+            await sendChecked(
+              "aibot_upload_media_finish",
+              `upload_finish_${randomUUID()}`,
+              { upload_id: init.data.upload_id },
+              callSignal,
+            )
+          ).body,
+        );
+        if (!finish.success) throw new ChannelError("platform_unavailable");
+        return finish.data.media_id;
+      };
+
       const result: ChannelConnection = {
         platform: "wecom",
         label: botId,
@@ -680,6 +790,44 @@ export function wecomAdapter(config: WeComAdapterConfig = {}): ChannelAdapter {
             }
           }
           return proactiveSend(chatId, message, taskId, combinedSignal);
+        },
+        maxFileBytes: MAX_FILE_BYTES,
+        // Media messages carry no caption, so a Bot's name label cannot ride along with the file.
+        async sendFile(chatId, file, fileSignal) {
+          if (file.data.byteLength < MIN_UPLOAD_BYTES) throw new ChannelError("unsupported");
+          const combinedSignal = AbortSignal.any([
+            signal,
+            fileSignal,
+            AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+          ]);
+          const { type, name } = wecomMedia(file);
+          const mediaId = await uploadMedia(type, name, file.data, combinedSignal);
+          const media = { msgtype: type, [type]: { media_id: mediaId } };
+          const taskId = `pibot_${randomUUID().slice(0, 16)}`;
+          const req = replyRequests.get(chatId);
+          const chatType = req?.chatType ?? chatTypes.get(chatId) ?? "single";
+          // Proactive push first: replying on a callback's req_id could collide with a newer
+          // message's stream on that same id. The official SDK's sendMediaMessage uses this path.
+          try {
+            await sendChecked(
+              "aibot_send_msg",
+              `send_${randomUUID()}`,
+              { chatid: chatId, chat_type: chatType === "group" ? 2 : 1, ...media },
+              combinedSignal,
+            );
+            return taskId;
+          } catch (error) {
+            const fallback =
+              req &&
+              Date.now() - req.receivedAt <= REPLY_WINDOW_MS &&
+              !combinedSignal.aborted &&
+              !(error instanceof ChannelError && error.failure === "taken_by_other_computer");
+            if (!fallback) throw error;
+          }
+          // The doc's aibot_send_msg field table names only markdown and template cards, while
+          // aibot_respond_msg lists image and file explicitly; try that before giving up.
+          await sendChecked("aibot_respond_msg", req.reqId, media, combinedSignal);
+          return taskId;
         },
         async edit(chatId, messageId, message, editSignal) {
           const combinedSignal = AbortSignal.any([signal, editSignal]);

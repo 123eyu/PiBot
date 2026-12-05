@@ -318,7 +318,13 @@ export class ReplyDelivery {
               module: "channels.delivery",
               code: error instanceof ChannelError ? error.failure : "internal",
             });
-            missed.push({ name: file.name, reason: t["channels.im.file.failed"] });
+            missed.push({
+              name: file.name,
+              reason:
+                error instanceof ChannelError && error.failure === "unsupported"
+                  ? t["channels.im.file.format"]
+                  : t["channels.im.file.failed"],
+            });
           }
         }
         if (!missed.length) return;

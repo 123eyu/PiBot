@@ -7,12 +7,17 @@ import {
   ChannelError,
   type InboundMessage,
   type OutboundButton,
+  type OutboundFile,
   type OutboundMessage,
   type SuggestionItem,
 } from "./types.ts";
 
 const DEFAULT_API = "https://discord.com";
 const REQUEST_TIMEOUT_MS = 20_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
+// Discord's documented default per-file limit; servers with Boosts may allow more, but a bot cannot
+// see that cheaply, and an oversize upload would only fail after sending every byte.
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 const GATEWAY_READY_TIMEOUT_MS = 15_000;
 const DEFAULT_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 60_000;
@@ -202,7 +207,7 @@ interface SentWebhookRecord {
   threadId?: string;
 }
 
-function senderLabel(message: OutboundMessage): string | undefined {
+function senderLabel(message: Pick<OutboundMessage, "label" | "sender">): string | undefined {
   const name = message.sender?.name ?? message.label;
   return name?.trim() ? name.trim() : undefined;
 }
@@ -336,17 +341,20 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
         body: unknown,
         reqSignal: AbortSignal,
         auth = true,
+        timeoutMs = REQUEST_TIMEOUT_MS,
       ): Promise<unknown> => {
         const headers: Record<string, string> = { "user-agent": USER_AGENT };
         if (auth) headers.authorization = `Bot ${token}`;
-        if (body !== undefined) headers["content-type"] = "application/json";
+        // Multipart uploads leave the content type to fetch, which adds the boundary.
+        const multipart = body instanceof FormData;
+        if (body !== undefined && !multipart) headers["content-type"] = "application/json";
         let response: Response;
         try {
           response = await options.fetch(`${apiBase}${path}`, {
             method,
             headers,
-            ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-            signal: AbortSignal.any([reqSignal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+            ...(multipart ? { body } : body !== undefined ? { body: JSON.stringify(body) } : {}),
+            signal: AbortSignal.any([reqSignal, AbortSignal.timeout(timeoutMs)]),
           });
         } catch (error) {
           if (reqSignal.aborted) throw error;
@@ -1006,6 +1014,40 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
               ...(components !== undefined ? { components } : {}),
             },
             reqSignal,
+          );
+          const created = CreatedMessageSchema.parse(raw);
+          rememberBounded(sentChannelForMessage, created.id, targetChannel, MAX_CACHE);
+          return created.id;
+        },
+
+        maxFileBytes: MAX_UPLOAD_BYTES,
+        async sendFile(chatId, file: OutboundFile, fileSignal) {
+          const targetChannel = file.topic || chatId;
+          const botName = senderLabel(file);
+          const form = new FormData();
+          form.set(
+            "payload_json",
+            JSON.stringify({
+              ...(botName ? { content: `**【${botName}】**` } : {}),
+              ...(file.replyTo
+                ? {
+                    message_reference: {
+                      message_id: file.replyTo,
+                      fail_if_not_exists: false,
+                    },
+                  }
+                : {}),
+              attachments: [{ id: 0, filename: file.name }],
+            }),
+          );
+          form.set("files[0]", new Blob([file.data], { type: file.mimeType }), file.name);
+          const raw = await restCall(
+            "POST",
+            `/api/v10/channels/${targetChannel}/messages`,
+            form,
+            AbortSignal.any([signal, fileSignal]),
+            true,
+            UPLOAD_TIMEOUT_MS,
           );
           const created = CreatedMessageSchema.parse(raw);
           rememberBounded(sentChannelForMessage, created.id, targetChannel, MAX_CACHE);

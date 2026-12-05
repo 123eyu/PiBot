@@ -16,6 +16,7 @@ import {
   type ChannelConnection,
   ChannelError,
   type InboundMessage,
+  type OutboundFile,
 } from "./types.ts";
 import { type ChannelSocket, openWebSocket } from "./ws.ts";
 
@@ -25,6 +26,24 @@ const REQUEST_TIMEOUT_MS = 20_000;
 const DEFAULT_PING_INTERVAL_MS = 120_000;
 const CARD_ACK_WAIT_MS = 2_000;
 const MAX_TEXT = 4000;
+/** Uploads carry up to 30 MB, so they get far longer than a JSON call. */
+const UPLOAD_TIMEOUT_MS = 120_000;
+/** im/v1/files rejects anything above 30 MB; im/v1/images above 10 MB. */
+const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+/** Formats im/v1/images accepts; anything else (SVG, AVIF…) is sent as a file instead. */
+const IMAGE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/bmp",
+  "image/x-icon",
+  "image/vnd.microsoft.icon",
+  "image/tiff",
+  "image/heic",
+]);
 const MAX_TRACKED_IDS = 1000;
 
 export const FEISHU_CAPABILITIES: ChannelAdapterCapabilities = {
@@ -83,6 +102,14 @@ const SendResponseSchema = z.object({
   code: z.number(),
   msg: z.string().optional(),
   data: z.object({ message_id: z.string().optional() }).optional(),
+});
+
+const ImageUploadResponseSchema = z.object({
+  data: z.object({ image_key: z.string().min(1) }),
+});
+
+const FileUploadResponseSchema = z.object({
+  data: z.object({ file_key: z.string().min(1) }),
 });
 
 const OpenIdSetSchema = z.object({
@@ -170,7 +197,9 @@ const decoder = new TextDecoder();
 const CREDENTIAL_ERROR_CODES = new Set([
   10003, 10014, 99991663, 99991664, 99991668, 1000040343, 1000040345, 1000040350,
 ]);
-const PERMISSION_ERROR_CODES = new Set([99991671, 99991672, 99991679, 230001, 230027, 1000040351]);
+const PERMISSION_ERROR_CODES = new Set([
+  99991671, 99991672, 99991679, 230001, 230027, 234007, 1000040351,
+]);
 const UNPUBLISHED_ERROR_CODES = new Set([10004, 10015, 99991401, 1000040344, 1000040346]);
 const RATE_LIMIT_CODES = new Set([99991400, 99991429]);
 const TOKEN_EXPIRED_CODES = new Set([99991663, 99991664]);
@@ -309,19 +338,26 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
           body?: unknown;
         },
         signal: AbortSignal,
+        timeoutMs = REQUEST_TIMEOUT_MS,
       ): Promise<{ status: number; retryAfter?: number; json: unknown }> => {
+        // Uploads are multipart; fetch sets that content type with its boundary.
+        const multipart = init.body instanceof FormData;
         let response: Response;
         try {
           response = await options.fetch(`${apiBase}${path}`, {
             method: init.method,
             headers: {
-              ...(init.body !== undefined
+              ...(init.body !== undefined && !multipart
                 ? { "content-type": "application/json; charset=utf-8" }
                 : {}),
               ...(init.headers ?? {}),
             },
-            ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-            signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+            ...(init.body instanceof FormData
+              ? { body: init.body }
+              : init.body !== undefined
+                ? { body: JSON.stringify(init.body) }
+                : {}),
+            signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
           });
         } catch (error) {
           if (signal.aborted) throw error;
@@ -370,9 +406,10 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
       const callApi = async (
         method: "GET" | "POST" | "PATCH",
         path: string,
-        body: Record<string, unknown> | undefined,
+        body: Record<string, unknown> | FormData | undefined,
         signal: AbortSignal,
         retried = false,
+        timeoutMs = REQUEST_TIMEOUT_MS,
       ): Promise<unknown> => {
         const token = await getTenantToken(signal, retried);
         const res = await fetchJson(
@@ -383,6 +420,7 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
             ...(body !== undefined ? { body } : {}),
           },
           signal,
+          timeoutMs,
         );
         const envelope = z
           .object({ code: z.number(), msg: z.string().optional() })
@@ -392,7 +430,7 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
         if (envelope.data.code !== 0) {
           if (!retried && TOKEN_EXPIRED_CODES.has(envelope.data.code)) {
             cachedToken = undefined;
-            return callApi(method, path, body, signal, true);
+            return callApi(method, path, body, signal, true, timeoutMs);
           }
           throw mapFeishuFailure(res.status, envelope.data.code, res.retryAfter);
         }
@@ -457,27 +495,29 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
       let pingTimer: ReturnType<typeof setInterval> | undefined;
       let pingSeq = 1n;
 
-      const sendCardRaw = async (
+      /** Topics, quoted replies and plain sends share one route so files land beside the text. */
+      const sendRaw = async (
         chatId: string,
-        card: Record<string, unknown>,
+        msgType: "interactive" | "image" | "file",
+        payload: Record<string, unknown>,
         route: { replyTo?: string; topic?: string },
         sendSignal: AbortSignal,
       ): Promise<string> => {
-        const content = JSON.stringify(card);
+        const content = JSON.stringify(payload);
         let raw: unknown;
         if (route.topic) {
           const targetMessageId = threadRoots.get(route.topic) ?? route.topic;
           raw = await callApi(
             "POST",
             `/open-apis/im/v1/messages/${encodeURIComponent(targetMessageId)}/reply`,
-            { msg_type: "interactive", content, reply_in_thread: true },
+            { msg_type: msgType, content, reply_in_thread: true },
             sendSignal,
           );
         } else if (route.replyTo) {
           raw = await callApi(
             "POST",
             `/open-apis/im/v1/messages/${encodeURIComponent(route.replyTo)}/reply`,
-            { msg_type: "interactive", content, reply_in_thread: false },
+            { msg_type: msgType, content, reply_in_thread: false },
             sendSignal,
           );
         } else {
@@ -485,7 +525,7 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
           raw = await callApi(
             "POST",
             `/open-apis/im/v1/messages?receive_id_type=${idType}`,
-            { receive_id: chatId, msg_type: "interactive", content },
+            { receive_id: chatId, msg_type: msgType, content },
             sendSignal,
           );
         }
@@ -494,6 +534,50 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
         if (!messageId) throw new ChannelError("internal");
         trackBoundedSet(sentMessageIds, messageId);
         return messageId;
+      };
+
+      const sendCardRaw = (
+        chatId: string,
+        card: Record<string, unknown>,
+        route: { replyTo?: string; topic?: string },
+        sendSignal: AbortSignal,
+      ): Promise<string> => sendRaw(chatId, "interactive", card, route, sendSignal);
+
+      const uploadImage = async (file: OutboundFile, uploadSignal: AbortSignal) => {
+        const form = new FormData();
+        form.set("image_type", "message");
+        form.set("image", new Blob([file.data], { type: file.mimeType }), file.name);
+        const raw = await callApi(
+          "POST",
+          "/open-apis/im/v1/images",
+          form,
+          uploadSignal,
+          false,
+          UPLOAD_TIMEOUT_MS,
+        );
+        const parsed = ImageUploadResponseSchema.safeParse(raw);
+        if (!parsed.success) throw new ChannelError("internal");
+        return parsed.data.data.image_key;
+      };
+
+      const uploadFile = async (file: OutboundFile, uploadSignal: AbortSignal) => {
+        const form = new FormData();
+        // `stream` is Feishu's catch-all type; the typed values (pdf, doc, opus, mp4…) only add
+        // format checks the reply's arbitrary attachments could fail.
+        form.set("file_type", "stream");
+        form.set("file_name", file.name);
+        form.set("file", new Blob([file.data], { type: file.mimeType }), file.name);
+        const raw = await callApi(
+          "POST",
+          "/open-apis/im/v1/files",
+          form,
+          uploadSignal,
+          false,
+          UPLOAD_TIMEOUT_MS,
+        );
+        const parsed = FileUploadResponseSchema.safeParse(raw);
+        if (!parsed.success) throw new ChannelError("internal");
+        return parsed.data.data.file_key;
       };
 
       const patchCardRaw = async (
@@ -871,6 +955,35 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
             },
             AbortSignal.any([signal, sendSignal]),
           );
+        },
+        maxFileBytes: MAX_UPLOAD_BYTES,
+        async sendFile(chatId, file, fileSignal) {
+          // Feishu refuses empty uploads outright; say so instead of a vague platform error.
+          if (file.data.byteLength === 0) throw new ChannelError("unsupported");
+          const combinedSignal = AbortSignal.any([signal, fileSignal]);
+          const route = {
+            ...(file.replyTo ? { replyTo: file.replyTo } : {}),
+            ...(file.topic ? { topic: file.topic } : {}),
+          };
+          // A file message has no caption, so the Bot label is not shown on attachments.
+          const asImage =
+            file.kind === "image" &&
+            file.data.byteLength <= MAX_IMAGE_BYTES &&
+            IMAGE_MIME_TYPES.has(file.mimeType.toLowerCase());
+          if (asImage) {
+            let imageKey: string | undefined;
+            try {
+              imageKey = await uploadImage(file, combinedSignal);
+            } catch (error) {
+              // Unreadable formats and oversized resolutions come back as plain request errors;
+              // the same bytes still arrive as a downloadable file.
+              if (!(error instanceof ChannelError && error.failure === "internal")) throw error;
+            }
+            if (imageKey)
+              return sendRaw(chatId, "image", { image_key: imageKey }, route, combinedSignal);
+          }
+          const fileKey = await uploadFile(file, combinedSignal);
+          return sendRaw(chatId, "file", { file_key: fileKey }, route, combinedSignal);
         },
         async edit(_chatId, messageId, message, editSignal) {
           const card = buildFeishuCard(message, { includeWhoButton: false });

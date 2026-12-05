@@ -8,12 +8,31 @@ import {
   ChannelError,
   type InboundMessage,
   type OutboundButton,
+  type OutboundFile,
   type OutboundMessage,
   type SuggestionItem,
 } from "./types.ts";
 
 const DEFAULT_API = "https://api.dingtalk.com";
+/** Media upload still lives on the legacy oapi host; it accepts the same app access token. */
+const DEFAULT_OAPI = "https://oapi.dingtalk.com";
 const REQUEST_TIMEOUT_MS = 20_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
+/**
+ * media/upload limits: 20 MB for both `image` and `file`, and only these formats; the robot's
+ * `sampleFile` card lists an even shorter set, so anything else is refused before uploading.
+ * https://open.dingtalk.com/document/orgapp/upload-media-files
+ * https://open.dingtalk.com/document/orgapp/the-robot-sends-a-message-type
+ */
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "bmp"]);
+const FILE_EXTENSIONS = new Set(["doc", "docx", "xls", "xlsx", "ppt", "pptx", "pdf", "zip", "rar"]);
+const IMAGE_MIME_EXTENSIONS: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/gif": "gif",
+  "image/bmp": "bmp",
+};
 const CONNECT_WS_TIMEOUT_MS = 15_000;
 const DEFAULT_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 60_000;
@@ -36,6 +55,11 @@ export const DINGTALK_CAPABILITIES: ChannelAdapterCapabilities = {
 export interface DingTalkAdapterConfig {
   /** Overrides the DingTalk OpenAPI origin for local fake-server tests; defaults to api.dingtalk.com. */
   apiBaseUrl?: string;
+  /**
+   * Overrides the legacy oapi origin used for media uploads; defaults to the API override when one
+   * is set (so fake-server tests stay local), else oapi.dingtalk.com.
+   */
+  oapiBaseUrl?: string;
   /** AI / interactive card template ID configured in DingTalk Open Platform. */
   cardTemplateId?: string;
   /** Initial reconnect backoff in milliseconds; defaults to 1000. */
@@ -119,6 +143,11 @@ const CardPrivateContentSchema = z
   })
   .passthrough();
 
+const MediaUploadSchema = z.object({
+  errcode: z.number().optional(),
+  media_id: z.string().min(1).optional(),
+});
+
 const ErrorPayloadSchema = z
   .object({
     code: z.union([z.string(), z.number()]).optional(),
@@ -188,6 +217,39 @@ function mapDingTalkFailure(
     return new ChannelError("unsupported");
   }
   return new ChannelError("internal");
+}
+
+/** Legacy oapi answers HTTP 200 with an `errcode`; only fixed codes leave this adapter. */
+function mapOapiFailure(errcode: number): ChannelError {
+  if (errcode === 40001 || errcode === 40014 || errcode === 42001) {
+    return new ChannelError("credentials_invalid");
+  }
+  // 40004–40006: media type, file type or file size the platform will not take.
+  if (errcode >= 40004 && errcode <= 40006) return new ChannelError("unsupported");
+  if (errcode === 90018) return new ChannelError("rate_limited");
+  if (errcode === -1) return new ChannelError("platform_unavailable");
+  return new ChannelError("internal");
+}
+
+function fileExtension(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+}
+
+/**
+ * Picks how DingTalk can carry the file: images it renders inline, office/archive files as a file
+ * card. Other formats are rejected by media/upload, so they never leave Pi Bot.
+ */
+function dingTalkMedia(file: OutboundFile): { type: "image" | "file"; ext: string; name: string } {
+  const ext = fileExtension(file.name);
+  if (file.kind === "image") {
+    if (IMAGE_EXTENSIONS.has(ext)) return { type: "image", ext, name: file.name };
+    // The upload checks the name's extension, so a bare name gets one from its MIME type.
+    const fromMime = IMAGE_MIME_EXTENSIONS[file.mimeType];
+    if (fromMime) return { type: "image", ext: fromMime, name: `${file.name}.${fromMime}` };
+  }
+  if (FILE_EXTENSIONS.has(ext)) return { type: "file", ext, name: file.name };
+  throw new ChannelError("unsupported");
 }
 
 function parseJsonObject(raw: unknown): unknown {
@@ -289,6 +351,12 @@ export function dingtalkAdapter(config: DingTalkAdapterConfig = {}): ChannelAdap
       if (credentials.platform !== "dingtalk") throw new ChannelError("internal");
       const { clientId, clientSecret } = credentials;
       const apiBase = (options.apiBaseUrl ?? config.apiBaseUrl ?? DEFAULT_API).replace(/\/+$/, "");
+      const oapiBase = (
+        config.oapiBaseUrl ??
+        options.apiBaseUrl ??
+        config.apiBaseUrl ??
+        DEFAULT_OAPI
+      ).replace(/\/+$/, "");
 
       const connection = new AbortController();
       const signal = AbortSignal.any([options.signal, connection.signal]);
@@ -377,6 +445,85 @@ export function dingtalkAdapter(config: DingTalkAdapterConfig = {}): ChannelAdap
             return requestJson(method, path, body, reqSignal, refreshed);
           }
           throw error;
+        }
+      };
+
+      const robotSend = async (
+        chatId: string,
+        msgKey: string,
+        msgParam: Record<string, string>,
+        reqSignal: AbortSignal,
+      ): Promise<string> => {
+        const meta = inferChatMeta(chatId);
+        const group = meta.chatKind === "group";
+        const raw = await authedCall(
+          "POST",
+          group ? "/v1.0/robot/groupMessages/send" : "/v1.0/robot/oToMessages/batchSend",
+          {
+            robotCode: meta.robotCode ?? clientId,
+            ...(group
+              ? { openConversationId: meta.openConversationId ?? chatId }
+              : { userIds: [meta.userId ?? chatId] }),
+            msgKey,
+            msgParam: JSON.stringify(msgParam),
+          },
+          reqSignal,
+        );
+        const parsed = z
+          .object({ processQueryKey: z.string().optional() })
+          .passthrough()
+          .safeParse(raw);
+        return parsed.success && parsed.data.processQueryKey
+          ? parsed.data.processQueryKey
+          : `dt-${group ? "grp" : "dm"}-${randomUUID()}`;
+      };
+
+      const uploadOnce = async (
+        type: "image" | "file",
+        file: OutboundFile,
+        name: string,
+        token: string,
+        reqSignal: AbortSignal,
+      ): Promise<string> => {
+        const form = new FormData();
+        form.set("type", type);
+        form.set("media", new Blob([file.data], { type: file.mimeType }), name);
+        // `type` also goes in the query: some gateways only read it there.
+        const url = `${oapiBase}/media/upload?access_token=${encodeURIComponent(token)}&type=${type}`;
+        let response: Response;
+        try {
+          response = await options.fetch(url, {
+            method: "POST",
+            body: form,
+            signal: AbortSignal.any([reqSignal, AbortSignal.timeout(UPLOAD_TIMEOUT_MS)]),
+          });
+        } catch (error) {
+          if (reqSignal.aborted) throw error;
+          throw new ChannelError("network_unreachable");
+        }
+        const payload = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw mapDingTalkFailure(response.status, payload, response.headers.get("retry-after"));
+        }
+        const parsed = MediaUploadSchema.safeParse(payload);
+        if (!parsed.success) throw new ChannelError("platform_unavailable");
+        if (parsed.data.errcode) throw mapOapiFailure(parsed.data.errcode);
+        if (!parsed.data.media_id) throw new ChannelError("platform_unavailable");
+        return parsed.data.media_id;
+      };
+
+      const uploadMedia = async (
+        type: "image" | "file",
+        file: OutboundFile,
+        name: string,
+        reqSignal: AbortSignal,
+      ): Promise<string> => {
+        try {
+          return await uploadOnce(type, file, name, await getAccessToken(reqSignal), reqSignal);
+        } catch (error) {
+          if (!(error instanceof ChannelError && error.failure === "credentials_invalid"))
+            throw error;
+          return uploadOnce(type, file, name, await getAccessToken(reqSignal, true), reqSignal);
         }
       };
 
@@ -479,46 +626,7 @@ export function dingtalkAdapter(config: DingTalkAdapterConfig = {}): ChannelAdap
           }
         }
 
-        const msgParam = JSON.stringify({ title, text: bodyText });
-        if (meta.chatKind === "group") {
-          const raw = await authedCall(
-            "POST",
-            "/v1.0/robot/groupMessages/send",
-            {
-              robotCode: meta.robotCode ?? clientId,
-              openConversationId: meta.openConversationId ?? chatId,
-              msgKey: "sampleMarkdown",
-              msgParam,
-            },
-            reqSignal,
-          );
-          const parsed = z
-            .object({ processQueryKey: z.string().optional() })
-            .passthrough()
-            .safeParse(raw);
-          return parsed.success && parsed.data.processQueryKey
-            ? parsed.data.processQueryKey
-            : `dt-grp-${randomUUID()}`;
-        }
-
-        const raw = await authedCall(
-          "POST",
-          "/v1.0/robot/oToMessages/batchSend",
-          {
-            robotCode: meta.robotCode ?? clientId,
-            userIds: [meta.userId ?? chatId],
-            msgKey: "sampleMarkdown",
-            msgParam,
-          },
-          reqSignal,
-        );
-        const parsed = z
-          .object({ processQueryKey: z.string().optional() })
-          .passthrough()
-          .safeParse(raw);
-        return parsed.success && parsed.data.processQueryKey
-          ? parsed.data.processQueryKey
-          : `dt-dm-${randomUUID()}`;
+        return robotSend(chatId, "sampleMarkdown", { title, text: bodyText }, reqSignal);
       };
 
       const createAndDeliverCard = async (
@@ -959,6 +1067,23 @@ export function dingtalkAdapter(config: DingTalkAdapterConfig = {}): ChannelAdap
             }
           }
           return sendViaWebhookOrRobot(chatId, message, reqSignal);
+        },
+
+        maxFileBytes: MAX_UPLOAD_BYTES,
+        // The session webhook only carries text, markdown and cards, so files always go through
+        // the robot OpenAPI with an uploaded media_id.
+        async sendFile(chatId, file, fileSignal) {
+          const reqSignal = AbortSignal.any([signal, fileSignal]);
+          const { type, ext, name } = dingTalkMedia(file);
+          const mediaId = await uploadMedia(type, file, name, reqSignal);
+          return type === "image"
+            ? robotSend(chatId, "sampleImageMsg", { photoURL: mediaId }, reqSignal)
+            : robotSend(
+                chatId,
+                "sampleFile",
+                { mediaId, fileName: name, fileType: ext },
+                reqSignal,
+              );
         },
 
         async edit(chatId, messageId, message, editSignal) {
