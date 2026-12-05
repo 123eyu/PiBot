@@ -8,6 +8,7 @@ import {
   AuditRepo,
   BotsRepo,
   GroupsRepo,
+  MessagesRepo,
   resolveAttachmentPath,
 } from "@pibot/storage";
 import { z } from "zod";
