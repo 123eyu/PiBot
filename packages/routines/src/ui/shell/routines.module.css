@@ -873,13 +873,23 @@
   color: var(--text);
   font-weight: 600;
 }
-.modalBackdrop {
+.confirmDialog {
   position: fixed;
   inset: 0;
-  z-index: 20;
-  display: grid;
-  place-items: center;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
   padding: 16px;
+  border: 0;
+  background: transparent;
+  place-items: center;
+}
+.confirmDialog[open] {
+  display: grid;
+}
+.confirmDialog::backdrop {
   background: var(--overlay);
 }
 .modalBackdropDismiss {

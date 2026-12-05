@@ -2,7 +2,6 @@ import type { TranslationKey } from "@pibot/i18n";
 import { useSettings } from "@pibot/renderer-kit";
 import { Button, IconTile } from "@pibot/ui";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import styles from "../shell/routines.module.css";
 
 export interface AutoApproveConfirmModalProps {
@@ -33,9 +32,15 @@ export function AutoApproveConfirmModal({
   const titleId = useId();
   const [windowsAck, setWindowsAck] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
+  // A modal <dialog> joins the top layer: above the routine editor (itself a modal dialog) and
+  // free of the scrolling inbox cards that clipped a fixed backdrop.
   useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
     cancelRef.current?.focus({ preventScroll: true });
+    return () => dialog?.close();
   }, []);
 
   useEffect(() => {
@@ -56,10 +61,16 @@ export function AutoApproveConfirmModal({
     : t("routines.autoApprove.confirmTitle");
   const canConfirm = !busy && (!requiresWindowsWarning || windowsAck);
 
-  // Portalled: the editor also renders inside scrolling cards (the inbox), where a fixed
-  // backdrop is trapped and clipped by the card instead of covering the window.
-  return createPortal(
-    <div className={styles.modalBackdrop}>
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      className={styles.confirmDialog}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onCancel();
+      }}
+    >
       <button
         type="button"
         tabIndex={-1}
@@ -70,12 +81,7 @@ export function AutoApproveConfirmModal({
           if (!busy) onCancel();
         }}
       />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className={styles.confirmModal}
-      >
+      <div className={styles.confirmModal}>
         <div className={styles.confirmModalHeader}>
           <IconTile icon="bolt" tone="amber" size="md" />
           <h3 id={titleId}>{heading}</h3>
@@ -131,7 +137,6 @@ export function AutoApproveConfirmModal({
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+    </dialog>
   );
 }
