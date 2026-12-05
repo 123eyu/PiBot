@@ -100,7 +100,7 @@ export function registerRoutineRpc(handle: RegisterRpc, s: RoutineService) {
     s.require(id);
     return s.runs.list(id, page).map(toRoutineRunView);
   });
-  handle("routines.history", async (query) => routineHistory(s, query));
+  handle("routines.history", async (query, { phone }) => routineHistory(s, query, !phone));
   handle("routines.history.count", async (query) => s.runs.historyCount(query));
   handle("routines.settings.get", async () => s.settings.get());
   handle("routines.settings.set", (patch) =>
