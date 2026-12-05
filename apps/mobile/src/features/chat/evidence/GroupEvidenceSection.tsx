@@ -1,3 +1,5 @@
+import { groupAcceptanceLabel } from "@pibot/client-core";
+import type { GroupPlanProgress } from "@pibot/protocol";
 import { useEffect, useState } from "react";
 import { Image, Pressable, Text, View } from "react-native";
 import { useLinkState, useRuntime, useSharedText, useText } from "../../../runtime/context.tsx";
@@ -42,12 +44,16 @@ export function GroupEvidenceSection({
   stepId,
   attemptId,
   waitingCriteria,
+  acceptanceCriteria,
   stepTitle,
   member,
   onOpen,
 }: Omit<ScreenshotScope, "id"> & {
   attemptId?: string;
   waitingCriteria: readonly Pick<GroupEvidenceCriterion, "id" | "label">[];
+  acceptanceCriteria?: NonNullable<
+    GroupPlanProgress["collaboration"]
+  >["acceptance"][number]["attempts"][number]["criteria"];
   stepTitle: string;
   member: string;
   onOpen: (shot: OpenGroupScreenshot) => void;
@@ -56,6 +62,7 @@ export function GroupEvidenceSection({
   const link = useLinkState();
   const colors = useColors();
   const t = useText();
+  const shared = useSharedText();
   const timeText = useTimeText();
   const supported = runtime.supportsGroupEvidence();
   const evidence = useRemoteValue(
@@ -139,7 +146,10 @@ export function GroupEvidenceSection({
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
                 <StatusTag status={item.status} />
                 <Text style={{ flex: 1, fontSize: 14.5, lineHeight: 21, color: colors.text }}>
-                  {item.label ?? item.id}
+                  {groupAcceptanceLabel(
+                    { ...acceptanceCriteria?.find(({ id }) => id === item.id), ...item },
+                    shared,
+                  )}
                 </Text>
               </View>
               {item.screenshots.map(({ id, createdAt }) => {

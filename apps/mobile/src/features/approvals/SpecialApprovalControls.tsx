@@ -116,9 +116,16 @@ function ComputerControls({
   const [foregroundAsk, setForegroundAsk] = useState(true);
   const [coordinates, setCoordinates] = useState(false);
   const [remember, setRemember] = useState(false);
-  const canPreauthorize = approval.canPreauthorize === true && !coordinates && !paused;
   const external = approval.explanation?.some((step) => step.code === "external_request_approval");
-  const canAlways = !external && !approval.routineRunId && !paused;
+  const isRoutineCard = approval.source === "routine" || approval.source === "trial";
+  const canPreauthorize =
+    !paused &&
+    !external &&
+    approval.source === "routine" &&
+    approval.canPreauthorize === true &&
+    approval.risk !== "danger" &&
+    !(request.modelAcceptsImages === true && coordinates);
+  const canAlways = !external && !isRoutineCard && !approval.routineRunId && !paused;
   const decide = async (allow: boolean) => {
     const response = await approvals.resolveSpecial(
       approval,
@@ -210,6 +217,13 @@ function ComputerControls({
           change={setRemember}
         />
       )}
+      {!canAlways && !canPreauthorize && (
+        <Text style={{ color: colors.text2 }}>
+          {approval.nonPreauthorizableReason && isRoutineCard
+            ? shared(`routines.nonRememberable.${approval.nonPreauthorizableReason}`)
+            : t("rememberNo")}
+        </Text>
+      )}
       <DecisionButtons
         allowLabel={t("allow")}
         disabled={disabled}
@@ -289,6 +303,7 @@ function LoginControls({
           change={setRemember}
         />
       )}
+      {!canRemember && <Text style={{ color: colors.text2 }}>{t("rememberNo")}</Text>}
       <DecisionButtons
         allowLabel={t("allow")}
         disabled={disabled}

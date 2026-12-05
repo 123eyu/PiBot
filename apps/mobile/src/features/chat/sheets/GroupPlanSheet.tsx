@@ -268,6 +268,7 @@ function GroupPlanContent({
             stepId={step.id}
             attemptId={latestAttempt?.runId}
             waitingCriteria={waitingCriteria ?? []}
+            acceptanceCriteria={latestAttempt?.criteria}
             stepTitle={title(step)}
             member={name(latestAttempt?.scope?.botId ?? step.botId)}
             onOpen={onOpenEvidence}

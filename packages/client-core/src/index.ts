@@ -17,7 +17,7 @@ export {
   systemServiceLabel,
 } from "./approvals/facts.ts";
 export { groupTimeline, readGroupApprovals } from "./approvals/group-timeline.ts";
-export { approvalText, routinePreauthScopeText } from "./approvals/text.ts";
+export { approvalRememberHint, approvalText, routinePreauthScopeText } from "./approvals/text.ts";
 export { topicGrantLabel } from "./approvals/topic-grant-label.ts";
 export { collapseRepeats, type RepeatGroup } from "./audit/collapse.ts";
 export * from "./audit/facts.ts";
@@ -64,6 +64,7 @@ export type {
   PendingChatAddition,
   RequestError,
 } from "./chat/types.ts";
+export { groupAcceptanceLabel } from "./groups/acceptance-label.ts";
 export { GroupConversation } from "./groups/controller.ts";
 export { readGroupWindow } from "./groups/history-window.ts";
 export { mentionOptions, mentionQuery, pickedMentions } from "./groups/mentions.ts";

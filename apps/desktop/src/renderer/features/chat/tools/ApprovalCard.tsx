@@ -3,12 +3,12 @@ import {
   approvalDeadline,
   approvalExplanation,
   approvalFactText,
+  approvalRememberHint,
   approvalText,
   connectorToolLabel,
   isDirectRunApproval,
   isolationReasonText,
   isWindowsDirectRunApproval,
-  routinePreauthScopeText,
   systemServiceLabel,
   yoloNotCoveredText,
 } from "@pibot/client-core";
@@ -31,10 +31,6 @@ import { DraftCard } from "./DraftCard.tsx";
 import lively from "./lively.module.css";
 import { ManagerApprovalCard } from "./ManagerApprovalCard.tsx";
 import { useApprovalFolder } from "./use-approval-folder.ts";
-
-// A custom provider's id is a UUID; the brain sends the name people gave it alongside.
-const paidImageModel = (scope: { provider: string; model: string }, providerName?: string) =>
-  `${providerName || scope.provider} / ${scope.model}`;
 
 const isServiceApproval = (approval: Pick<Approval, "explanation">) =>
   approval.explanation?.some(
@@ -434,59 +430,6 @@ function StandardApprovalCard({
           tool: connectorToolLabel(connectorCall, language, t),
         })
       : text.title;
-  // Command and write grants cover the workplace root, which cannot be inferred from cwd.
-  const rememberText = sandboxService
-    ? t("approval.sandboxRemember")
-    : approval.category === "connector"
-      ? t("approval.rememberConnector")
-      : approval.grantScope?.kind === "submit"
-        ? t("approval.rememberSubmit", { scope: approval.grantScope.domain })
-        : approval.grantScope?.kind === "private_origin"
-          ? t("approval.rememberPrivateOrigin", { origin: approval.grantScope.origin })
-          : approval.grantScope?.kind === "web_read"
-            ? t("approval.rememberWebRead")
-            : approval.grantScope?.kind === "paid_image"
-              ? t("approval.rememberPaidImage", {
-                  model: paidImageModel(approval.grantScope, approval.grantScopeProviderName),
-                })
-              : approval.category === "web"
-                ? t("approval.rememberWeb", { scope: approval.domain ?? "" })
-                : approval.category === "run_command"
-                  ? t("approval.rememberPrograms", {
-                      // Same wording as the program rows: a script is named by its content.
-                      programs: approval.facts
-                        .filter(
-                          (fact) =>
-                            fact.kind === "program" && !fact.value.startsWith("script-file:"),
-                        )
-                        .map((fact) => approvalFactText(fact, t))
-                        .join(", "),
-                    })
-                  : approval.category === "write_file"
-                    ? t("approval.rememberWrite")
-                    : t("approval.rememberFolder");
-  const scope = approval.grantScope;
-  const scopeText =
-    scope?.kind === "workplace" || scope?.kind === "programs"
-      ? scope.root
-      : scope?.kind === "folder"
-        ? scope.path
-        : scope?.kind === "domain"
-          ? scope.domain
-          : scope?.kind === "private_origin"
-            ? t("permissions.privateOriginScope", { origin: scope.origin })
-            : scope?.kind === "submit"
-              ? t("permissions.submitScope", { site: scope.domain })
-              : scope?.kind === "web_read"
-                ? t("permissions.webReadScope")
-                : scope?.kind === "paid_image"
-                  ? t("permissions.paidImageScope", {
-                      model: paidImageModel(scope, approval.grantScopeProviderName),
-                    })
-                  : "";
-  const routineScopeText = approval.preauthorizeScope
-    ? routinePreauthScopeText(approval.preauthorizeScope, t, approval.grantScopeProviderName)
-    : scopeText;
   const remoteTarget =
     approval.editorSession === true ||
     approval.isolation.reason === "acp_editor_terminal_unisolated" ||
@@ -740,15 +683,7 @@ function StandardApprovalCard({
           <small>{t("approval.directRunRememberHint", directRunRemember)}</small>
         )}
         {!approval.connectorConsent && (canRemember || canPreauthorize) && (
-          <small>
-            {canPreauthorize
-              ? t("approval.routineRememberHint", {
-                  scope: [t("routines.allowFuture"), routineScopeText].filter(Boolean).join(" · "),
-                })
-              : t(sandboxService ? "approval.sandboxRememberHint" : "approval.alwaysHint", {
-                  scope: rememberText,
-                })}
-          </small>
+          <small>{approvalRememberHint(approval, canPreauthorize, t)}</small>
         )}
         {isRoutineCard && !canPreauthorize && approval.nonPreauthorizableReason && (
           <small>{t(`routines.nonRememberable.${approval.nonPreauthorizableReason}`)}</small>
