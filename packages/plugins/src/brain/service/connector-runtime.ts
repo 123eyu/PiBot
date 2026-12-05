@@ -9,6 +9,7 @@ import {
 import {
   type Connector,
   type ConnectorBlockedSite,
+  type ConnectorCallContext,
   ConnectorCallError,
   type ConnectorConnection,
   type ConnectorConnectionFactory,
@@ -188,7 +189,20 @@ export interface ConnectorTargetOptions {
   oauth?: ConnectorOAuthStorage;
   remoteBearer?: string;
   startupTimeoutMs?: number;
+  /** Per-tool-call timeout budget declared by a trusted built-in stdio plugin. */
+  callTimeoutMs?: number;
   pluginSecretRequest?(input: unknown): Promise<unknown>;
+  /** Trusted built-in stdio plugins only: post/update local-only chat notices. */
+  chatNotice?(
+    params: unknown,
+    callContext: ConnectorCallContext | undefined,
+    signal: AbortSignal,
+  ): Promise<Record<string, unknown>>;
+  /** Trusted built-in stdio plugins only: append structured, output-free audit records. */
+  pluginAudit?(
+    params: unknown,
+    callContext: ConnectorCallContext | undefined,
+  ): Record<string, never>;
   /** Opens a vetted https URL in the system browser for built-in OAuth flows. */
   openExternal?(url: string): Promise<void>;
   enabledPluginTools?(): string[];
@@ -248,6 +262,8 @@ export async function openConnectorConnection(
   let stderr: ReturnType<typeof observeStderr> | undefined;
   let stdio: ConnectorServerStream | undefined;
   const decide = options.sandboxNetwork;
+  let activeCallContext: ConnectorCallContext | undefined;
+  let lastCallContext: ConnectorCallContext | undefined;
   let active:
     | (ConnectorNetworkCall & {
         signal: AbortSignal;
@@ -316,6 +332,9 @@ export async function openConnectorConnection(
     connectionOptions = {
       transport: "stdio",
       startupTimeoutMs: options.startupTimeoutMs ?? connectorStartupSeconds(server) * 1000,
+      ...(options.trustedStdio && options.callTimeoutMs
+        ? { requestTimeoutMs: options.callTimeoutMs }
+        : {}),
       stream: {
         write: stream.write.bind(stream),
         onMessage: options.pluginSecretRequest
@@ -334,6 +353,23 @@ export async function openConnectorConnection(
                     throw new Error("plugin_external_url_denied");
                   await options.openExternal(url);
                   return {};
+                }
+                if (method === "pibot/chat-notice") {
+                  if (!options.trustedStdio || !options.chatNotice)
+                    throw new Error("chat_notice_unavailable");
+                  return options.chatNotice(
+                    (input as { params?: unknown }).params,
+                    activeCallContext ?? lastCallContext,
+                    signal,
+                  );
+                }
+                if (method === "pibot/audit") {
+                  if (!options.trustedStdio || !options.pluginAudit)
+                    throw new Error("plugin_audit_unavailable");
+                  return options.pluginAudit(
+                    (input as { params?: unknown }).params,
+                    activeCallContext ?? lastCallContext,
+                  );
                 }
                 return options.pluginSecretRequest?.(input);
               },
@@ -388,8 +424,13 @@ export async function openConnectorConnection(
         }
       },
       callTool: async (input) => {
-        const { networkApproval, ...callInput } = input;
+        const { networkApproval, callContext, ...callInput } = input;
         const lifetime = new AbortController();
+        const previousContext = activeCallContext;
+        if (callContext) {
+          activeCallContext = callContext;
+          lastCallContext = callContext;
+        }
         if (decide)
           active = {
             signal: AbortSignal.any([input.signal, lifetime.signal]),
@@ -429,6 +470,7 @@ export async function openConnectorConnection(
         } finally {
           lifetime.abort();
           active = undefined;
+          activeCallContext = previousContext;
         }
       },
       onToolsChanged: connection.onToolsChanged.bind(connection),

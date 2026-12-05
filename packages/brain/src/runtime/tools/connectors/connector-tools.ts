@@ -399,13 +399,23 @@ export async function dispatchReadConnector(
       authorize();
       run.recordInputTranslation?.(translation.text);
     }
+    const callTimeoutMs = approvedConnector.callTimeoutMs ?? 30_000;
+    const callContext = run.context.conversationId
+      ? {
+          botId: run.context.botId,
+          conversationId: run.context.conversationId,
+          runId: run.context.runId,
+          interactive: !run.context.routineRunId && !run.context.executionTaskId,
+        }
+      : undefined;
     const value = await (capabilityId ? service.dispatchCapability : service.dispatch)(
       run.context.botId,
       translation?.input ?? input,
       translation?.target ?? approvedConnector,
-      AbortSignal.any([signal, run.context.signal, AbortSignal.timeout(30_000)]),
+      AbortSignal.any([signal, run.context.signal, AbortSignal.timeout(callTimeoutMs)]),
       authorize,
       connectorNetworkApproval(run.local, run.context, prepared.call, authorize),
+      ...(callContext ? [callContext] : []),
     );
     signal.throwIfAborted();
     audit("done");

@@ -27,6 +27,7 @@ import type {
 } from "../../../store/index.ts";
 import type { ConnectorPool } from "../../pool/pool.ts";
 import type { ConnectorService } from "../connector-service.ts";
+import type { PluginChatNoticeHost } from "../plugin-chat-notice.ts";
 
 const discoveryDigest = z.string().regex(/^[a-f0-9]{64}$/);
 export const discoveryCursor = z.strictObject({
@@ -174,4 +175,6 @@ export interface ConnectorServiceDeps {
   dataDir?: string;
   tempDir: string;
   actorBotId: string;
+  /** Optional host bridge enabling trusted built-in plugins to post/update local-only chat notices. */
+  chatNoticeHost?: PluginChatNoticeHost;
 }

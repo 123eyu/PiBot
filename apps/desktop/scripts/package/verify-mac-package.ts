@@ -87,7 +87,7 @@ export async function verifyMacPackage(
   verifyTargetBinary(join(resources, "bin", "rg"), "darwin", arch);
   verifyChildNode(resources, "darwin", arch);
   const archive = join(resources, "app.asar");
-  for (const plugin of ["calendar", "contacts"])
+  for (const plugin of ["calendar", "contacts", "douyin"])
     assert(
       existsSync(join(resources, "plugins", plugin, "pibot.json")),
       `Missing declarative plugin: ${plugin}`,
@@ -105,6 +105,7 @@ export async function verifyMacPackage(
     "out/main/violation-log.js",
     "out/main/plugin-calendar-server.js",
     "out/main/plugin-contacts-server.js",
+    "out/main/plugin-douyin-server.js",
     // The `pibot` MCP relay external agents start.
     "out/main/pibot-mcp-bridge.js",
     "out/preload/index.cjs",

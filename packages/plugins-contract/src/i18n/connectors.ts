@@ -144,6 +144,12 @@ export const connectorsZh = {
   "profile.connections": "连接",
   "profile.manageSecrets": "管理密钥分配",
   "connectors.appUnsupported": "本平台不支持",
+  "connectors.unsupportedReason.eds_driver_unavailable": "Linux 暂不支持本机日历和通讯录",
+  "connectors.unsupportedReason.douyin_linux_pending":
+    "Linux 版暂不支持，请先在 macOS 或 Windows 上使用",
+  "connectors.unsupportedReason.douyin_device_sdk_unsupported":
+    "这台电脑的系统暂不支持（Linux ARM 版官方还不能登录）",
+  "connectors.unsupportedReason.douyin_platform_unsupported": "当前系统暂不支持",
   "connectors.connectionMode": "连接方式",
   "connectors.appToken": "令牌（只写，不会回显）",
   "connectors.gmailEmail": "Gmail 邮箱",
@@ -652,6 +658,12 @@ export const connectorsEn: Record<keyof typeof connectorsZh, string> = {
   "profile.connections": "Connections",
   "profile.manageSecrets": "Manage secret assignment",
   "connectors.appUnsupported": "Not supported on this computer",
+  "connectors.unsupportedReason.eds_driver_unavailable": "Not supported on Linux yet",
+  "connectors.unsupportedReason.douyin_linux_pending":
+    "Not available on Linux yet; use macOS or Windows",
+  "connectors.unsupportedReason.douyin_device_sdk_unsupported":
+    "Not supported on this computer (the Linux ARM build can’t sign in)",
+  "connectors.unsupportedReason.douyin_platform_unsupported": "Not supported on this platform yet",
   "connectors.connectionMode": "Connection method",
   "connectors.appToken": "Token (write-only)",
   "connectors.gmailEmail": "Gmail address",

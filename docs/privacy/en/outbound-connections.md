@@ -24,6 +24,7 @@ This page lists every network connection Pi Bot can make: the desktop app, the p
 | [Websites Bots visit](#websites-bots-visit) | The sites themselves | Yes |
 | [Commands Bots run](#commands-bots-run) | Package registries, your allowed sites, your SSH hosts | Yes, limited |
 | [MCP servers and connected apps](#mcp-servers-and-connected-apps) | The services you connect | No |
+| [Douyin (official CLI)](#douyin-official-cli) | ByteDance / Douyin (`lf-aihub.douyinpic.com`, `open.douyin.com`, `api.amemv.com`) | No |
 | [Gmail](#gmail) (not released yet) | Google, `auth.pibot.space` | No |
 | [Skills](#skills) | GitHub, PyPI, npm | Only when you import or prepare one |
 | [External agents](#external-agents) | npm, then the agent's own vendor | No |
@@ -129,6 +130,17 @@ Off by default. The preview names the model. For cloud models, it also shows est
 - **What is sent:** what each call to that service needs. Writes and outgoing sends are confirmed each time.
 - **When / default:** only after you add a connection and give it to a Bot. **Bring over from other AI tools** only reads settings on this computer.
 - **To stop it:** remove the connection, or take it away from the Bot.
+
+### Douyin (official CLI)
+
+- **Receiver:**
+  - **Program download:** on first use (or after disconnect), Pi Bot downloads the pinned release (`1.0.12`) over HTTPS from `lf-aihub.douyinpic.com` only, verifies its built-in byte length and SHA-256 digest, and stores it read-only inside Pi Bot’s own plugin data folder.
+  - **Sign-in and reads:** `open.douyin.com` (Open Platform API requests and version checks) and `api.amemv.com` (QR sign-in, polling and token refresh). Traffic goes directly between your computer and Douyin and never passes through Pi Bot’s servers.
+  - **Telemetry and metrics note:** Pi Bot launches the official CLI with `DOUYIN_OPEN_CLI_TELEMETRY=0` and `METRICS_LOG_LEVEL=none` to disable event reporting (`mcs.zijieapi.com`); however, Douyin’s closed-source binary may still attempt to contact its metrics endpoint (`bytetsd-router.byted.org`).
+- **What is sent:** during sign-in and refresh, the CLI’s built-in device component sends device information to ByteDance; after sign-in, only read requests for your videos, video text and favourites are sent. Sign-in credentials stay in your system Keychain (or Windows DPAPI encrypted storage) where Pi Bot cannot read them, and QR sign-in images are never forwarded to messaging apps.
+- **Proxy:** if you configure a proxy in Settings › General › Network proxy, both the release download and CLI requests use it.
+- **When / default:** off by default. No network requests occur until you add the Douyin connection and confirm running it outside the sandbox on macOS (or confirm unisolated execution on Windows) in the native system dialog.
+- **To stop it:** disconnect or remove Douyin on the Connections page, or ask a Bot to disconnect Douyin: Pi Bot signs out when possible and deletes the downloaded program and plugin state folder.
 
 ### Gmail
 

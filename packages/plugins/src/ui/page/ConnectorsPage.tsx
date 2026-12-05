@@ -522,11 +522,22 @@ export function ConnectorsPage({
       <Faces bots={resolved.bots} groups={resolved.groups} />
     ) : undefined;
   };
+  const unsupportedText = (reason: string | null) => {
+    const key =
+      reason === "eds_driver_unavailable" ||
+      reason === "douyin_linux_pending" ||
+      reason === "douyin_device_sdk_unsupported" ||
+      reason === "douyin_platform_unsupported"
+        ? (`connectors.unsupportedReason.${reason}` as const)
+        : ("connectors.appUnsupported" as const);
+    return t(key);
+  };
   const appRow = (app: BuiltinApp) => {
     const connector = connectors.find((row) => row.appId === app.id);
     const connected = !!connector && (connector.enabled || connector.status === "stopping");
+    const outside = !!connector && runsOutsideSandbox(connector, hostPlatform());
     const right = !app.supported ? (
-      <span className={styles.note}>{t("connectors.appUnsupported")}</span>
+      <span className={styles.note}>{unsupportedText(app.unsupportedReason)}</span>
     ) : connected && connector && needsKey(connector) ? (
       <Button variant="secondary" onClick={() => setManage(connector.id)}>
         {t("connections.action.check")}
@@ -552,7 +563,9 @@ export function ConnectorsPage({
         card
         who={!!shownFaces}
         status={
-          connected && connector ? (
+          outside ? (
+            <Chip tone="warn">{t("connectors.outsideSandbox.badge")}</Chip>
+          ) : connected && connector ? (
             <Chip tone={connectorTone(connector)}>
               {t(`connectors.status.${connector.status}`)}
             </Chip>

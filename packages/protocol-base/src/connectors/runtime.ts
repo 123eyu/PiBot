@@ -15,6 +15,8 @@ export interface PreparedConnector {
   secretUses?: { name: string; revision: number }[];
   /** Set by the trusted connection registry for the built-in inspiration search only. */
   translateImageInspirationQuery?: true;
+  /** Optional per-call timeout budget declared by a trusted built-in stdio plugin. */
+  callTimeoutMs?: number;
   pluginRevision: number;
   pluginDigest: string;
   connector: Connector;
@@ -51,6 +53,15 @@ export const IDEMPOTENCY_KEY_META = "pibot/idempotencyKey";
 /** Trusted built-in stdio services only: asks the owning connector to enter needs_auth. */
 export const CONNECTOR_AUTH_REQUIRED_META = "pibot/authRequired";
 
+/** In-process conversation context for trusted built-in plugins; never serialized over MCP wire. */
+export interface ConnectorCallContext {
+  botId: string;
+  conversationId: string;
+  runId: string;
+  /** True only for interactive chat runs (never routines or background tasks). */
+  interactive: boolean;
+}
+
 /** A connection belongs to the brain pool, not an SDK session. */
 export interface ConnectorConnection {
   listTools(input: { cursor?: string; signal: AbortSignal }): Promise<ConnectorToolPage>;
@@ -66,6 +77,8 @@ export interface ConnectorConnection {
     idempotencyKey?: string;
     /** Trusted local dispatch callback. The MCP SDK never serializes it. */
     networkApproval?: ConnectorNetworkApproval;
+    /** Trusted local conversation scope for built-in plugins. Never serialized over MCP wire. */
+    callContext?: ConnectorCallContext;
   }): Promise<unknown>;
   onToolsChanged(listener: () => void): () => void;
   /** Resolves only after calls and owned transport/process resources have actually drained. */
@@ -91,6 +104,8 @@ export type ConnectorConnectionOptions = {
       transport: "stdio";
       /** Initialization only; later tool calls retain their normal timeout. */
       startupTimeoutMs?: number;
+      /** Per-tool-call request timeout declared by a trusted built-in stdio plugin. */
+      requestTimeoutMs?: number;
       stream: ConnectorStream;
       /** Only the builtin registry may enable this; remote MCP metadata is otherwise untrusted. */
       trustedAuthErrors?: boolean;

@@ -8,6 +8,7 @@ import {
   AuditRepo,
   BotsRepo,
   GroupsRepo,
+  MessagesRepo,
   resolveAttachmentPath,
 } from "@pibot/storage";
 import { z } from "zod";
@@ -41,10 +42,20 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
       const bots = new BotsRepo(ctx.db);
       const groups = new GroupsRepo(ctx.db);
       const attachments = new AttachmentsRepo(ctx.db);
+      const messages = new MessagesRepo(ctx.db);
       // Only the reply message's own attachments in the Bot's attachment folder: a messaging app
-      // never receives an arbitrary local path through this.
-      const replyFiles = async (messageId: string) =>
-        (attachments.forMessages([messageId]).get(messageId) ?? [])
+      // never receives an arbitrary local path through this, and local-only notice messages
+      // (such as short-lived sign-in QR codes) are never forwarded to messaging apps.
+      const replyFiles = async (messageId: string) => {
+        const message = messages.get(messageId);
+        if (
+          message?.usage &&
+          typeof message.usage === "object" &&
+          !Array.isArray(message.usage) &&
+          (message.usage as { localOnly?: unknown }).localOnly === true
+        )
+          return [];
+        return (attachments.forMessages([messageId]).get(messageId) ?? [])
           .slice(0, MAX_REPLY_ATTACHMENTS)
           .flatMap((attachment) => {
             const stored = attachments.get(attachment.id);
@@ -60,6 +71,7 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
               },
             ];
           });
+      };
       const recordAudit = (
         kind: string,
         platform: ChannelPlatform,

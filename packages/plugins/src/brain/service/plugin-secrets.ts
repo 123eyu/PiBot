@@ -81,6 +81,8 @@ export function pluginSecretStream(
             "pibot/oauth-loopback",
             "pibot/enabled-tools",
             "pibot/open-external",
+            "pibot/chat-notice",
+            "pibot/audit",
           ].includes(String(parsed?.method))
         ) {
           listener(message);

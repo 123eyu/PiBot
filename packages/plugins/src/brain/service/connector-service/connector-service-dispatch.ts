@@ -1,4 +1,4 @@
-import type { ConnectorNetworkApproval } from "@pibot/plugins-contract/full";
+import type { ConnectorCallContext, ConnectorNetworkApproval } from "@pibot/plugins-contract/full";
 // Brain-side connector orchestration: the 13 registered RPCs, lifecycle
 // operations, the connection pool and tool catalog publishing live here. The
 // pool borrows connections; dispatch permissions are enforced per call and
@@ -192,6 +192,10 @@ export function resolveToolStep(
         validation === "invalid" ? "connector_args_invalid" : "connector_schema_unsupported",
       );
   } else validateConnectorArgs(tool.schema, input.args);
+  const builtinCallTimeout =
+    plugin.sourceKind === "builtin"
+      ? this.registry.fromInstallation(plugin)?.mcp?.callTimeoutMs
+      : undefined;
   return {
     ...(groupId ? { groupId } : {}),
     secretUses,
@@ -200,6 +204,7 @@ export function resolveToolStep(
       connector.serverId === "image-inspiration" &&
       tool.tool === "inspiration_search" &&
       tool.readOnly && { translateImageInspirationQuery: true as const }),
+    ...(builtinCallTimeout ? { callTimeoutMs: builtinCallTimeout } : {}),
     pluginRevision: plugin.revision,
     pluginDigest: plugin.digest,
     connector,
@@ -218,6 +223,7 @@ export async function dispatchDraftStep(
   signal: AbortSignal,
   authorize: () => void,
   networkApproval?: ConnectorNetworkApproval,
+  callContext?: ConnectorCallContext,
 ): Promise<unknown> {
   const draft = this.deps.drafts?.get(approvalId);
   if (
@@ -247,6 +253,8 @@ export async function dispatchDraftStep(
     true,
     key,
     networkApproval,
+    false,
+    callContext,
   );
 }
 
@@ -258,6 +266,7 @@ export async function dispatchStep(
   signal: AbortSignal,
   authorize: () => void,
   networkApproval?: ConnectorNetworkApproval,
+  callContext?: ConnectorCallContext,
 ): Promise<unknown> {
   if (!approved.tool.readOnly) throw new ConnectorToolError("connector_tool_denied");
   return this.dispatchChecked(
@@ -269,6 +278,8 @@ export async function dispatchStep(
     false,
     undefined,
     networkApproval,
+    false,
+    callContext,
   );
 }
 
@@ -283,6 +294,7 @@ export async function dispatchCheckedStep(
   idempotencyKey?: string,
   networkApproval?: ConnectorNetworkApproval,
   knowledgeWrite = false,
+  callContext?: ConnectorCallContext,
 ): Promise<unknown> {
   let authorizedSnapshot = approved;
   const verify = () => {
@@ -371,6 +383,7 @@ export async function dispatchCheckedStep(
               }
             : {}),
           ...(idempotencyKey ? { idempotencyKey } : {}),
+          ...(callContext ? { callContext } : {}),
         });
         pooledSignal.throwIfAborted();
         // A successful acknowledgement remains a fact even if access or the catalog changed

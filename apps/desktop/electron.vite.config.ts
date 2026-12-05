@@ -37,6 +37,7 @@ const CHILD_NODE_ENTRIES = [
   "violation-log",
   "plugin-calendar-server",
   "plugin-contacts-server",
+  "plugin-douyin-server",
   "plugin-image-inspiration-server",
   ...(includeLocalGmail ? ["plugin-gmail-server"] : []),
   "linux-sandbox-check",
