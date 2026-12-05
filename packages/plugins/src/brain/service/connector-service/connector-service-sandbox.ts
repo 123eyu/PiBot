@@ -17,19 +17,24 @@ export const OUTSIDE_SANDBOX_ACK = "outside-sandbox-ack";
 const platformOf = (ops: ConnectorServiceOperations) =>
   (ops.deps.platform ?? process.platform) as NodeJS.Platform;
 
-/** Where the switch applies: user-imported stdio MCPs on macOS / Linux. */
+/** Where the switch applies: user-imported stdio MCPs on macOS / Linux; built-in `always` skips consent. */
 export function outsideSandboxAvailability(
   ops: ConnectorServiceOperations,
   connector: Connector,
   server: ConnectorServer | undefined,
 ): ConnectorDiagnostics["outsideSandbox"] {
   if (server?.transport !== "stdio") return "unavailable";
+  const installation = ops.deps.plugins.get(connector.pluginInstallationId);
+  if (
+    installation?.sourceKind === "builtin" &&
+    ops.registry.fromInstallation(installation)?.mcp?.outsideSandboxAlways === true
+  )
+    return "always";
   const platform = platformOf(ops);
   if (platform === "win32") return "windows";
   if (platform !== "darwin" && platform !== "linux") return "unavailable";
   // Built-in apps run fixed, trusted servers inside the sandbox with their own system grants,
-  // unless their manifest asks for the person's consent to run outside it (Douyin's official CLI).
-  const installation = ops.deps.plugins.get(connector.pluginInstallationId);
+  // unless their manifest asks for the person's consent to run outside it.
   if (!installation) return "unavailable";
   if (installation.sourceKind !== "builtin") return "available";
   return ops.registry.fromInstallation(installation)?.mcp?.outsideSandboxConsent

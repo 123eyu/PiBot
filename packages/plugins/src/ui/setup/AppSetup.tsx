@@ -107,9 +107,20 @@ export function AppSetup({
               <Chip>
                 {t(local ? "connections.drawer.chip.local" : "connections.drawer.chip.remote")}
               </Chip>
+              {app.outsideSandbox === "always" && (
+                <Chip tone="warn">{t("connectors.outsideSandbox.badge")}</Chip>
+              )}
             </>
           }
         />
+        {app.outsideSandbox === "always" && (
+          <SettingsSection title={t("connectors.outsideSandbox.alwaysTitle")}>
+            <SettingsLine tone="warn" dot="warn" role="status">
+              {app.outsideSandboxNotice?.[language] ??
+                t("connectors.outsideSandbox.alwaysFallback", { name })}
+            </SettingsLine>
+          </SettingsSection>
+        )}
         {!app.supported && (
           <SettingsLine tone="danger" dot="danger" role="alert">
             {t(
@@ -236,7 +247,11 @@ export function AppSetup({
               icon="globe"
               tone="blue"
               label={t("connections.drawer.sites")}
-              note={t("connections.drawer.sitesNone")}
+              note={
+                app.networkDomains?.length
+                  ? app.networkDomains.join(", ")
+                  : t("connections.drawer.sitesNone")
+              }
             />
           )}
           <SettingsRow

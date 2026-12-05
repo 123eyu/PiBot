@@ -8,7 +8,6 @@ import {
   AuditRepo,
   BotsRepo,
   GroupsRepo,
-  MessagesRepo,
   resolveAttachmentPath,
 } from "@pibot/storage";
 import { z } from "zod";
@@ -72,8 +71,8 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
         return { ...request, ...displayName(record) };
       };
       // Only the reply message's own attachments in the Bot's attachment folder: a messaging app
-      // never receives an arbitrary local path through this, and local-only notice messages
-      // (such as short-lived sign-in QR codes) are never forwarded to messaging apps.
+      // never receives an arbitrary local path through this, and local-only notices (sign-in QR
+      // codes in chats from before they moved to Connections) are never forwarded.
       const localOnly = (id: string) => {
         const usage = messages.get(id)?.usage;
         return (
@@ -110,7 +109,6 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
               },
             ];
           });
-      };
       const recordAudit = (
         kind: string,
         platform: ChannelPlatform,

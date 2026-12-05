@@ -285,6 +285,7 @@ export function ConnectorsPage({
     knowledgeError,
   );
   const [adding, setAdding] = useState<BuiltinApp>();
+  const [autoSignInId, setAutoSignInId] = useState<string>();
   const [importing, setImporting] = useState<
     | { text: string }
     | { custom?: boolean }
@@ -535,12 +536,15 @@ export function ConnectorsPage({
   const appRow = (app: BuiltinApp) => {
     const connector = connectors.find((row) => row.appId === app.id);
     const connected = !!connector && (connector.enabled || connector.status === "stopping");
-    const outside = !!connector && runsOutsideSandbox(connector, hostPlatform());
+    const outside =
+      app.outsideSandbox === "always" ||
+      (!!connector && runsOutsideSandbox(connector, hostPlatform()));
+    const signInStatus = connected && connector ? connector.signInStatus : undefined;
     const right = !app.supported ? (
       <span className={styles.note}>{unsupportedText(app.unsupportedReason)}</span>
     ) : connected && connector && needsKey(connector) ? (
       <Button variant="secondary" onClick={() => setManage(connector.id)}>
-        {t("connections.action.check")}
+        {t(connector.signInStatus ? "connectors.signIn.action.start" : "connections.action.check")}
       </Button>
     ) : connected && connector ? (
       (faces(connector.pluginInstallationId) ?? (
@@ -557,20 +561,34 @@ export function ConnectorsPage({
       connected && connector && !needsKey(connector)
         ? faces(connector.pluginInstallationId)
         : undefined;
+    const statusChip = signInStatus ? (
+      <Chip
+        tone={
+          signInStatus === "signed_in"
+            ? "ok"
+            : signInStatus === "reauth_required"
+              ? "warn"
+              : "neutral"
+        }
+      >
+        {t(`connectors.signIn.status.${signInStatus}`)}
+      </Chip>
+    ) : connected && connector ? (
+      <Chip tone={connectorTone(connector)}>{t(`connectors.status.${connector.status}`)}</Chip>
+    ) : undefined;
+    const badges =
+      outside || statusChip ? (
+        <span className={styles.cardBadges}>
+          {outside && <Chip tone="warn">{t("connectors.outsideSandbox.badge")}</Chip>}
+          {statusChip}
+        </span>
+      ) : undefined;
     return (
       <Row
         key={app.id}
         card
         who={!!shownFaces}
-        status={
-          outside ? (
-            <Chip tone="warn">{t("connectors.outsideSandbox.badge")}</Chip>
-          ) : connected && connector ? (
-            <Chip tone={connectorTone(connector)}>
-              {t(`connectors.status.${connector.status}`)}
-            </Chip>
-          ) : undefined
-        }
+        status={badges}
         name={app.name[language]}
         description={app.description[language]}
         open={
@@ -881,7 +899,9 @@ export function ConnectorsPage({
           close={() => setAdding(undefined)}
           changed={changed}
           connected={(connector: Connector) => {
+            const hasPluginSignIn = adding.modes.some((mode) => mode.auth === "plugin");
             setAdding(undefined);
+            setAutoSignInId(hasPluginSignIn ? connector.id : undefined);
             setManage(connector.id);
             changed();
           }}
@@ -973,6 +993,7 @@ export function ConnectorsPage({
           id={manage}
           initialSection={link?.section}
           requestedTarget={link?.target}
+          autoSignIn={autoSignInId === manage}
           apps={appItems}
           snapshot={snapshot}
           operations={operations}
@@ -981,6 +1002,7 @@ export function ConnectorsPage({
           changed={changed}
           close={() => {
             setManage(undefined);
+            setAutoSignInId(undefined);
             if (link) navigation.navigate({ name: "connectors" });
           }}
         />

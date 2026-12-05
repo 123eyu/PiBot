@@ -1,11 +1,13 @@
-// The plugin's runtime state: platform support, pinned install, serialized CLI queue and audit.
+// The plugin's runtime state: platform support, pinned install with progress, serialized CLI queue and audit.
 import {
+  type InstalledPinnedBinary,
   PinnedBinaryInstaller,
   PinnedInstallError,
   type PinnedInstallerOptions,
   type PinnedInstallFailure,
   type PluginAuditEvent,
   type PluginHost,
+  type PluginSignInProgress,
 } from "@pibot/plugin-sdk";
 import { type DouyinOperation, type DouyinResult, runDouyin } from "./cli.ts";
 import {
@@ -22,28 +24,28 @@ const HINTS: Record<string, string> = {
     "Douyin's official program cannot sign in on Linux ARM computers (its device component is unavailable there).",
   douyin_linux_pending:
     "The Douyin connection is not available on Linux in this Pi Bot version yet.",
-  douyin_needs_outside_sandbox:
-    "Douyin's official program cannot sign in inside Pi Bot's sandbox. Ask the person to open Connections → Douyin → details → Advanced, turn on \"Run outside the sandbox (as you)\", and confirm in the system dialog. Nothing runs until they do.",
-  douyin_interactive_login_required:
-    "Douyin QR sign-in requires an interactive chat window (it cannot run inside a routine or background task). Ask the person to sign in directly in chat.",
+  douyin_data_unavailable:
+    "Douyin's plugin storage is unavailable right now. Ask the person to reconnect Douyin in Connections.",
   douyin_download_failed:
-    "Pi Bot could not download Douyin's program. Ask the person to check the network and try again.",
+    "Pi Bot could not download Douyin's program. Ask the person to check the network and try again in Connections → Douyin.",
   douyin_checksum_mismatch:
-    "The downloaded program did not match the official checksum, so it was deleted and nothing ran. Try again later.",
+    "The downloaded program did not match the official checksum, so it was deleted and nothing ran. Try again later in Connections → Douyin.",
   douyin_archive_invalid:
     "The downloaded Douyin package had unexpected contents, so Pi Bot refused it and ran nothing.",
   douyin_install_changed:
-    "The Douyin program on disk changed since Pi Bot installed it, so it was not run. Tell the person plainly to disconnect and reconnect Douyin (which deletes the altered copy and re-verifies a fresh download).",
+    "The Douyin program on disk changed since Pi Bot installed it, so it was not run. Tell the person plainly to open Connections → Douyin, delete the program, and download it again.",
   AUTH_REQUIRED:
-    "Douyin sign-in is missing or expired. Tell the person plainly and offer to call douyin_login to show a fresh QR code.",
-  AUTH_EXPIRED: "The sign-in QR code expired. Offer a new sign-in with douyin_login.",
+    "Douyin is not signed in. Tell the person plainly to click the Sign in in Connections button to scan the QR code in Connections → Douyin.",
+  AUTH_EXPIRED:
+    "Douyin sign-in expired. Tell the person plainly to click the Sign in in Connections button to sign in again.",
   AUTH_DENIED: "The person declined the sign-in in the Douyin app.",
-  AUTH_NO_PENDING: "No sign-in is waiting. Call douyin_login to start one.",
+  AUTH_NO_PENDING: "No sign-in is waiting. Ask the person to sign in from Connections → Douyin.",
   AUTH_REFRESH_FAILED:
     "Douyin could not renew the sign-in just now; usually temporary. Ask the person to try again shortly, no new QR scan needed.",
   AUTH_DEVICE_UNAVAILABLE:
-    "Douyin's program could not read this computer's device information, which every sign-in needs. On macOS this happens inside the sandbox: ask the person to turn on \"Run outside the sandbox (as you)\" for Douyin in Connections.",
-  AUTH_DEVICE_CHANGED: "This computer's identity changed for Douyin. Call douyin_login with force.",
+    "Douyin's program could not read this computer's device information, which every sign-in needs.",
+  AUTH_DEVICE_CHANGED:
+    "This computer's identity changed for Douyin. Ask the person to sign in again in Connections → Douyin.",
   AUTH_PENDING_CONFLICT:
     "A Douyin sign-in is already waiting for confirmation. Let it finish or cancel it first.",
   REQUEST_TIMEOUT: "Douyin did not answer in time. Try again later.",
@@ -70,8 +72,16 @@ export interface DouyinService {
   readonly platform: NodeJS.Platform;
   readonly installer: PinnedBinaryInstaller | undefined;
   stateDir(): string | undefined;
-  run(operation: DouyinOperation, signal: AbortSignal): Promise<DouyinResult>;
+  installProgress(): PluginSignInProgress | undefined;
+  installedStatus(signal: AbortSignal): Promise<InstalledPinnedBinary | undefined>;
+  ensureInstalled(signal: AbortSignal): Promise<InstalledPinnedBinary>;
+  run(
+    operation: DouyinOperation,
+    signal: AbortSignal,
+    options?: { allowInstall?: boolean },
+  ): Promise<DouyinResult>;
   idle(): Promise<unknown>;
+  signOutOnly(signal: AbortSignal): Promise<{ ok: true; signedOut: boolean }>;
   disconnect(signal: AbortSignal): Promise<{ ok: true; signedOut: boolean; hint: string }>;
 }
 
@@ -81,13 +91,14 @@ export function createDouyinService(options: {
   dataDir?: string;
   env?: NodeJS.ProcessEnv;
   host?: Pick<PluginHost, "audit">;
-  installerOptions?: Omit<PinnedInstallerOptions, "onAudit" | "env">;
+  installerOptions?: Omit<PinnedInstallerOptions, "onAudit" | "env" | "onProgress">;
 }): DouyinService {
   const platform = options.platform ?? process.platform;
   const arch = options.arch ?? process.arch;
   const env = options.env ?? process.env;
   const dataDir = options.dataDir ?? env.CLAUDE_PLUGIN_DATA;
   const support = douyinSupport(platform, arch);
+  let activeProgress: PluginSignInProgress | undefined;
 
   const emitAudit = async (input: {
     kind: "changed" | "called";
@@ -115,24 +126,47 @@ export function createDouyinService(options: {
           {
             ...options.installerOptions,
             env,
+            onProgress: (progress) => {
+              activeProgress = progress;
+            },
             onAudit: ({ event, resultCode }) => emitAudit({ kind: "changed", event, resultCode }),
           },
         )
       : undefined;
 
-  async function ready(signal: AbortSignal) {
+  async function installedStatus(signal: AbortSignal): Promise<InstalledPinnedBinary | undefined> {
     if (!support.supported) throw new Blocked(support.reason);
-    if (!installer) throw new Blocked("douyin_needs_outside_sandbox");
+    if (!installer) throw new Blocked("douyin_data_unavailable");
     try {
-      return (await installer.status(signal)) ?? (await installer.ensure(signal));
+      return await installer.status(signal);
     } catch (error) {
       if (error instanceof PinnedInstallError) throw new Blocked(INSTALL_REASON[error.reason]);
       throw error;
     }
   }
 
-  async function runNow(operation: DouyinOperation, signal: AbortSignal): Promise<DouyinResult> {
-    const installed = await ready(signal);
+  async function ensureInstalled(signal: AbortSignal): Promise<InstalledPinnedBinary> {
+    const existing = await installedStatus(signal);
+    if (existing) return existing;
+    if (!installer) throw new Blocked("douyin_data_unavailable");
+    activeProgress = { phase: "downloading", percent: 0 };
+    try {
+      return await installer.ensure(signal);
+    } catch (error) {
+      if (error instanceof PinnedInstallError) throw new Blocked(INSTALL_REASON[error.reason]);
+      throw error;
+    } finally {
+      activeProgress = undefined;
+    }
+  }
+
+  async function runNow(
+    operation: DouyinOperation,
+    signal: AbortSignal,
+    allowInstall: boolean,
+  ): Promise<DouyinResult> {
+    const installed = allowInstall ? await ensureInstalled(signal) : await installedStatus(signal);
+    if (!installed) return { ok: false, code: "AUTH_REQUIRED", retryable: false };
     const started = performance.now();
     try {
       const result = await runDouyin(installed, operation, platform, signal, env);
@@ -158,10 +192,15 @@ export function createDouyinService(options: {
 
   /** One CLI process at a time: sign-in polling and reads share the keychain entry and temp dir. */
   let queue: Promise<unknown> = Promise.resolve();
-  const run = (operation: DouyinOperation, signal: AbortSignal): Promise<DouyinResult> => {
+  const run = (
+    operation: DouyinOperation,
+    signal: AbortSignal,
+    runOptions: { allowInstall?: boolean } = {},
+  ): Promise<DouyinResult> => {
+    const allowInstall = runOptions.allowInstall ?? false;
     const next = queue.then(
-      () => runNow(operation, signal),
-      () => runNow(operation, signal),
+      () => runNow(operation, signal, allowInstall),
+      () => runNow(operation, signal, allowInstall),
     );
     queue = next.catch(() => undefined);
     return next;
@@ -171,8 +210,17 @@ export function createDouyinService(options: {
     platform,
     installer,
     stateDir: () => installer?.stateDir,
+    installProgress: () => activeProgress,
+    installedStatus,
+    ensureInstalled,
     run,
     idle: () => queue,
+    async signOutOnly(signal: AbortSignal) {
+      let signedOut = false;
+      if (installer && (await installer.status(signal).catch(() => undefined)))
+        signedOut = (await run({ kind: "logout" }, signal).catch(() => ({ ok: false }))).ok;
+      return { ok: true, signedOut };
+    },
     async disconnect(signal: AbortSignal) {
       let signedOut = false;
       if (installer && (await installer.status(signal).catch(() => undefined)))

@@ -347,6 +347,35 @@ export const connectorMethodCases = {
     badParams: change,
     badResult: { connector },
   },
+  "connectors.signIn.status": {
+    params: { id },
+    result: { state: "signed_out" as const, runtimeInstalled: true },
+    badParams: {},
+    badResult: { state: "unknown" },
+  },
+  "connectors.signIn.start": {
+    params: { id, force: false },
+    result: {
+      state: "pending_qr" as const,
+      qrDataUrl: "data:image/png;base64,AAAA",
+      pollIntervalSec: 2,
+      runtimeInstalled: true,
+    },
+    badParams: {},
+    badResult: { state: "pending_qr", qrDataUrl: "https://example.com/qr.png" },
+  },
+  "connectors.signIn.poll": {
+    params: { id },
+    result: { state: "signed_in" as const, accountDisplayName: "Demo", runtimeInstalled: true },
+    badParams: {},
+    badResult: { state: "done" },
+  },
+  "connectors.signIn.signOut": {
+    params: { id, removeRuntime: true },
+    result: { state: "not_installed" as const, runtimeInstalled: false },
+    badParams: {},
+    badResult: { state: "removed" },
+  },
   "connections.discover": {
     params: {},
     result: {

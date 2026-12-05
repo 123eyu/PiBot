@@ -126,6 +126,7 @@ async function readBoundedResponse(
   expectedBytes: number,
   expectedSha256: string,
   signal: AbortSignal,
+  onProgress?: (progress: { receivedBytes: number; totalBytes: number; percent: number }) => void,
 ): Promise<Buffer> {
   if (res.statusCode !== 200) {
     res.resume();
@@ -134,6 +135,8 @@ async function readBoundedResponse(
   const hash = createHash("sha256");
   const chunks: Buffer[] = [];
   let bytes = 0;
+  let lastPercent = -1;
+  onProgress?.({ receivedBytes: 0, totalBytes: expectedBytes, percent: 0 });
   try {
     for await (const chunk of res) {
       signal.throwIfAborted();
@@ -145,6 +148,12 @@ async function readBoundedResponse(
       }
       hash.update(buf);
       chunks.push(buf);
+      const percent =
+        expectedBytes > 0 ? Math.min(100, Math.floor((bytes * 100) / expectedBytes)) : 0;
+      if (percent !== lastPercent) {
+        lastPercent = percent;
+        onProgress?.({ receivedBytes: bytes, totalBytes: expectedBytes, percent });
+      }
     }
   } catch (error) {
     if (error instanceof PinnedDownloadError) throw error;
@@ -164,6 +173,7 @@ export async function downloadPinnedArchive(options: {
   expectedSha256: string;
   signal: AbortSignal;
   env?: NodeJS.ProcessEnv;
+  onProgress?: (progress: { receivedBytes: number; totalBytes: number; percent: number }) => void;
 }): Promise<Buffer> {
   const url = new URL(options.url);
   if (url.protocol !== "https:" || url.hostname !== options.allowedHost)
@@ -213,6 +223,7 @@ export async function downloadPinnedArchive(options: {
       options.expectedBytes,
       options.expectedSha256,
       options.signal,
+      options.onProgress,
     );
   } catch (error) {
     tunnel?.destroy();

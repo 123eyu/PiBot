@@ -1,11 +1,23 @@
 // Tool dispatch table for the Douyin built-in plugin.
-import type { PluginHost } from "@pibot/plugin-sdk";
+// Sign-in happens in Connection Details; any tool called without a signed-in account throws
+// ConnectorAuthenticationError so chat displays a plain-language notice and a "Sign in in Connections" button.
+import { ConnectorAuthenticationError } from "@pibot/plugin-sdk";
 import type { DouyinResult } from "./cli.ts";
-import { createDouyinLogin } from "./login.ts";
+import { extractAccountDisplayName } from "./login.ts";
 import { Blocked, type DouyinService, failure } from "./service.ts";
 
-const reply = (result: DouyinResult) =>
-  result.ok ? { ok: true, data: result.data, untrusted: true } : failure(result.code);
+const AUTH_CODES = new Set([
+  "AUTH_REQUIRED",
+  "AUTH_EXPIRED",
+  "AUTH_NO_PENDING",
+  "AUTH_DEVICE_CHANGED",
+]);
+
+function reply(result: DouyinResult) {
+  if (result.ok) return { ok: true, data: result.data, untrusted: true };
+  if (AUTH_CODES.has(result.code)) throw new ConnectorAuthenticationError();
+  return failure(result.code);
+}
 
 function rangeArgs(args: Record<string, unknown>) {
   return {
@@ -14,31 +26,54 @@ function rangeArgs(args: Record<string, unknown>) {
   };
 }
 
-export function createDouyinDispatcher(
-  service: DouyinService,
-  host: Pick<PluginHost, "postChatNotice" | "updateChatNotice">,
-  loginOptions?: Parameters<typeof createDouyinLogin>[2],
-) {
-  const login = createDouyinLogin(service, host, loginOptions);
-
+export function createDouyinDispatcher(service: DouyinService) {
   return async function call(tool: string, args: Record<string, unknown>, signal: AbortSignal) {
     try {
       switch (tool) {
         case "douyin_status": {
+          const installed = await service.installedStatus(signal);
+          if (!installed) throw new ConnectorAuthenticationError();
           const result = await service.run({ kind: "auth_status" }, signal);
-          if (!result.ok) return failure(result.code);
+          if (!result.ok) {
+            if (AUTH_CODES.has(result.code)) throw new ConnectorAuthenticationError();
+            return failure(result.code);
+          }
           const status = result.data as {
             logged_in?: unknown;
             reauthorization_required?: unknown;
           };
+          const signedIn = status.logged_in === true && status.reauthorization_required !== true;
+          if (!signedIn) throw new ConnectorAuthenticationError();
+          const accountDisplayName = extractAccountDisplayName(status);
           return {
             ok: true,
             ready: true,
-            signedIn: status.logged_in === true && status.reauthorization_required !== true,
+            signedIn: true,
+            ...(accountDisplayName ? { accountDisplayName } : {}),
           };
         }
-        case "douyin_login":
-          return await login(args.force === true, signal);
+        case "douyin_login": {
+          const installed = await service.installedStatus(signal);
+          if (!installed || args.force === true) throw new ConnectorAuthenticationError();
+          const result = await service.run({ kind: "auth_status" }, signal);
+          if (!result.ok) {
+            if (AUTH_CODES.has(result.code)) throw new ConnectorAuthenticationError();
+            return failure(result.code);
+          }
+          const status = result.data as {
+            logged_in?: unknown;
+            reauthorization_required?: unknown;
+          };
+          if (status.logged_in !== true || status.reauthorization_required === true)
+            throw new ConnectorAuthenticationError();
+          const accountDisplayName = extractAccountDisplayName(status);
+          return {
+            ok: true,
+            status: "signed_in",
+            ...(accountDisplayName ? { accountDisplayName } : {}),
+            hint: "Already signed in to Douyin. To switch accounts, open Connections → Douyin.",
+          };
+        }
         case "douyin_videos":
           return reply(await service.run({ kind: "video_list", ...rangeArgs(args) }, signal));
         case "douyin_video_text": {

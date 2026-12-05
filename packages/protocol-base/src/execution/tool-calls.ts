@@ -83,6 +83,8 @@ export const ToolCallRecordSchema = z.strictObject({
     .optional(),
   /** Allowed by the conversation's YOLO switch instead of a card. */
   yolo: z.strictObject({ risk: RiskSchema }).optional(),
+  /** Ran outside the sandbox (e.g. a built-in pinned plugin or approved outside-sandbox command). */
+  outsideSandbox: z.literal(true).optional(),
 });
 export const ToolCallEvents = {
   "chat.tool": z.strictObject({
@@ -115,6 +117,8 @@ export const ToolCallEvents = {
       .optional(),
     /** This step was allowed by the conversation's YOLO switch, without a card. */
     yolo: z.strictObject({ risk: RiskSchema }).optional(),
+    /** Ran outside the sandbox. */
+    outsideSandbox: z.literal(true).optional(),
   }),
 } as const;
 const _botId = z.strictObject({ botId: IdSchema });

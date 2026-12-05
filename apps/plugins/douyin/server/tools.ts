@@ -38,11 +38,11 @@ export const douyinTools: readonly ConnectorRemoteTool[] = [
   },
   {
     name: "douyin_login",
-    title: "抖音扫码登录 / Sign in to Douyin",
+    title: "抖音登录状态 / Douyin sign-in",
     description:
-      "Sign in to Douyin by QR code. Displays the QR code image directly in chat (visible on desktop and phone, never forwarded to messaging apps) with the official usage notice and expiry time, then waits until the person confirms in the Douyin app or the code expires and updates that chat card automatically. Do not start another sign-in while one is pending. Use force only to switch accounts.",
+      "Check whether Douyin is signed in. Never posts a QR code in chat: when not signed in (or when force is true), triggers the Sign in in Connections button so the person can scan the QR code in Connections → Douyin.",
     readOnlyHint: true,
-    idempotentHint: false,
+    idempotentHint: true,
     destructiveHint: false,
     inputSchema: {
       type: "object",

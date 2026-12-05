@@ -1057,3 +1057,10 @@
   color: var(--text);
   font: inherit;
 }
+
+.cardBadges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
