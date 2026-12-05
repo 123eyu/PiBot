@@ -1,3 +1,4 @@
+import { groupAcceptanceLabel } from "@pibot/client-core";
 import type { GroupPlanProgress } from "@pibot/protocol";
 import { useEffect, useState } from "react";
 import { Image, Pressable, Text, View } from "react-native";
@@ -223,13 +224,7 @@ function AttemptEvidence({
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
                 <StatusTag status={item.status} />
                 <Text style={{ flex: 1, fontSize: 14.5, lineHeight: 21, color: colors.text }}>
-                  {item.label ??
-                    shared(
-                      item.programCheck
-                        ? "group.collaboration.programCheck"
-                        : "group.collaboration.reviewVerdict",
-                    )}
-                  {item.programCheck?.relativeFile ? ` · ${item.programCheck.relativeFile}` : ""}
+                  {groupAcceptanceLabel(item, shared)}
                 </Text>
               </View>
               {item.screenshots.map(({ id, createdAt }) => {

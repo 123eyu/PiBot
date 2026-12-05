@@ -1,5 +1,11 @@
 import { approvalDeadline } from "@pibot/client-core";
-import { type Approval, type MethodParams, RpcError, RpcErrorCodes } from "@pibot/protocol";
+import {
+  type Approval,
+  isPiManagerCategory,
+  type MethodParams,
+  RpcError,
+  RpcErrorCodes,
+} from "@pibot/protocol";
 import { useEffect, useRef, useState } from "react";
 import { useLinkState, useRuntime, useText } from "../../runtime/context.tsx";
 import { confirmLocally } from "../../runtime/local-auth.ts";
@@ -19,9 +25,36 @@ export function needsSpecialReview(approval: Approval) {
   return !!(approval.computer || approval.login || approval.draft);
 }
 export function canRemember(approval: Approval) {
-  return approval.canRemember && !approval.rememberOnly && !approval.secretUses?.length;
+  return (
+    approval.category !== "read_ai_config" &&
+    approval.risk !== "danger" &&
+    approval.canRemember &&
+    !approval.rememberOnly &&
+    !approval.secretUses?.length
+  );
+}
+/** The desktop advertises the policy-authorized round choice on this specific card. Old peers omit it. */
+export function canAllowRound(approval: Approval, paused: boolean) {
+  return (
+    !paused &&
+    approval.status === "pending" &&
+    approval.risk !== "danger" &&
+    !needsSpecialReview(approval) &&
+    !isPiManagerCategory(approval.category) &&
+    !approval.connectorNetworkSite &&
+    !!approval.explanation?.some((step) => step.code === "run_allowable")
+  );
+}
+export function canPreauthorize(approval: Approval) {
+  return (
+    approval.category !== "read_ai_config" &&
+    approval.source === "routine" &&
+    !!approval.canPreauthorize &&
+    approval.risk !== "danger"
+  );
 }
 export interface ApprovalDecisionOptions {
+  allowRun?: boolean;
   allowConversation?: boolean;
   remember?: boolean;
   rememberDirectRun?: boolean;
@@ -162,6 +195,7 @@ export function useApprovalsState() {
     options?: ApprovalDecisionOptions,
   ) =>
     action.run(async (signal) => {
+      const allowRun = options?.allowRun === true;
       const allowConversation = options?.allowConversation;
       const rememberDirectRun = options?.rememberDirectRun;
       const rememberChoice = options?.remember ?? !!remember[approval.id];
@@ -180,6 +214,7 @@ export function useApprovalsState() {
       const { paused, expired } = approvalDeadline(approval, Date.now());
       if (
         expired ||
+        (allowRun && (decision !== "allow" || !canAllowRound(approval, paused))) ||
         (paused && allowConversation) ||
         (rememberDirectRun && (paused || !approval.directRunRemember || decision !== "allow"))
       )
@@ -194,21 +229,27 @@ export function useApprovalsState() {
             decision,
             remember:
               !paused &&
+              !allowRun &&
               !allowConversation &&
               decision === "allow" &&
               canRemember(approval) &&
               rememberChoice,
-            ...(options?.preauthorize && decision === "allow" && approval.canPreauthorize
+            ...(!allowRun &&
+            options?.preauthorize &&
+            decision === "allow" &&
+            canPreauthorize(approval)
               ? { preauthorize: true }
               : {}),
-            ...(rememberDirectRun ? { rememberDirectRun: true } : {}),
-            ...(decision === "allow" &&
+            ...(!allowRun && rememberDirectRun ? { rememberDirectRun: true } : {}),
+            ...(allowRun ? { allowRun: true as const } : {}),
+            ...(!allowRun &&
+            decision === "allow" &&
             approval.taskAutoApprove &&
             !expired &&
             !autoTaskOff[approval.id]
               ? { autoApproveTask: true as const }
               : {}),
-            ...(allowConversation
+            ...(!allowRun && allowConversation
               ? approval.taskWebRead
                 ? { allowTaskWeb: true }
                 : { allowConversation: true }

@@ -1,6 +1,6 @@
 import {
   approvalExplanation,
-  approvalFactText,
+  approvalRememberHint,
   approvalText,
   isDirectRunApproval,
   isolationReasonText,
@@ -26,11 +26,22 @@ import { useTimeText } from "../../ui/time.ts";
 import { useToast } from "../../ui/toast.tsx";
 import { ApprovalHeader, CodeBlock, ConnectorNetworkDestination } from "../chat/messages/cards.tsx";
 import { useApprovals } from "./approvals-context.tsx";
-import { approvalLead, approvalTarget, isPiManagerApproval, piRememberText } from "./card-facts.ts";
+import {
+  approvalDisplayFact,
+  approvalLead,
+  approvalTarget,
+  isPiManagerApproval,
+  piRememberText,
+} from "./card-facts.ts";
 import { RiskTag } from "./RiskTag.tsx";
 import { SpecialApprovalControls } from "./SpecialApprovalControls.tsx";
 import { useApprovalDeadline } from "./use-approval-deadline.ts";
-import { canRemember, needsSpecialReview } from "./use-approvals.ts";
+import {
+  canAllowRound,
+  canPreauthorize,
+  canRemember,
+  needsSpecialReview,
+} from "./use-approvals.ts";
 import { useApprovalSource } from "./where.ts";
 
 const mono = new Set(["program", "read", "write", "cwd"]);
@@ -57,13 +68,18 @@ function Facts({ approval }: { approval: Approval }) {
   const directRun = isDirectRunApproval(approval);
   const facts = approvalText(approval, language).facts.filter(
     (fact) =>
-      !directRun ||
-      fact.kind !== "warning" ||
       !(
-        fact.value === "outside_sandbox" ||
-        fact.value === shared("facts.value.outside_sandbox") ||
-        /只放行这一次，不会记住$|Allowed this once only, never remembered$/.test(fact.value)
-      ),
+        canPreauthorize(approval) &&
+        fact.kind === "warning" &&
+        fact.value === "incomplete_analysis"
+      ) &&
+      (!directRun ||
+        fact.kind !== "warning" ||
+        !(
+          fact.value === "outside_sandbox" ||
+          fact.value === shared("facts.value.outside_sandbox") ||
+          /只放行这一次，不会记住$|Allowed this once only, never remembered$/.test(fact.value)
+        )),
   );
   const systemTarget = approval.explanation?.some((step) => step.code === "system_service_once")
     ? approval.facts.findLast((fact) => fact.kind === "network")?.value
@@ -92,7 +108,7 @@ function Facts({ approval }: { approval: Approval }) {
           >
             {systemTarget && fact.kind === "network" && fact.value === systemTarget
               ? systemServiceLabel(systemTarget, shared)
-              : approvalFactText(fact, shared)}
+              : approvalDisplayFact(approval, fact, shared)}
           </Text>
         </View>
       ))}
@@ -181,6 +197,9 @@ function Detail({ approval }: { approval: Approval }) {
   const windowsDirectRun = isWindowsDirectRunApproval(approval);
   const remembered = !deadline.paused && canRemember(approval) && !!approvals.remember[approval.id];
   const directRunRemember = deadline.paused ? undefined : approval.directRunRemember;
+  const canFuture = !deadline.paused && canPreauthorize(approval);
+  const canRound = canAllowRound(approval, deadline.paused);
+  const canRememberStandard = !deadline.paused && !special && canRemember(approval);
   const legacyDirectRun =
     approval.directRunRemember === undefined &&
     (approval.explanation?.some((step) => step.code === "outside_sandbox_once") ?? false);
@@ -189,12 +208,14 @@ function Detail({ approval }: { approval: Approval }) {
     allowConversation = false,
     rememberDirectRun = false,
     preauthorize = false,
+    allowRun = false,
   ) => {
     setFace(undefined);
     const outcome = await approvals.resolve(approval, decision, {
       allowConversation,
       rememberDirectRun,
       preauthorize,
+      allowRun,
     });
     if (outcome === undefined) return;
     toast(
@@ -222,7 +243,7 @@ function Detail({ approval }: { approval: Approval }) {
                 paddingTop: 12,
                 paddingHorizontal: 16,
                 // Room for the floating glass bar, so the last line can scroll clear of it.
-                paddingBottom: 132 + insets.bottom,
+                paddingBottom: 132 + insets.bottom + (canRound ? 48 : 0) + (canFuture ? 48 : 0),
                 gap: 14,
               }}
             >
@@ -310,7 +331,7 @@ function Detail({ approval }: { approval: Approval }) {
                         </Text>
                       </Pressable>
                     )}
-                    {canRemember(approval) && !deadline.paused && !special ? (
+                    {special ? null : canRememberStandard ? (
                       <Pressable
                         accessibilityRole="checkbox"
                         accessibilityState={{ checked: remembered, disabled }}
@@ -360,7 +381,10 @@ function Detail({ approval }: { approval: Approval }) {
                           onPress={() => setFace("remember")}
                         />
                       </View>
-                    ) : (
+                    ) : canFuture ||
+                      canRound ||
+                      (!deadline.paused &&
+                        (approval.conversationWebDomain || approval.taskWebRead)) ? null : (
                       <View
                         style={{
                           flexDirection: "row",
@@ -378,6 +402,18 @@ function Detail({ approval }: { approval: Approval }) {
                         </Text>
                       </View>
                     )}
+                    {canRound && (
+                      <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+                        <SheetText text={shared("approval.allowRoundHint")} />
+                      </View>
+                    )}
+                    {!special &&
+                      (canFuture || canRememberStandard) &&
+                      !isPiManagerApproval(approval) && (
+                        <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+                          <SheetText text={approvalRememberHint(approval, canFuture, shared)} />
+                        </View>
+                      )}
                   </>
                 )}
               </ListCard>
@@ -419,12 +455,22 @@ function Detail({ approval }: { approval: Approval }) {
           </BlurTarget>
           {!special && (
             <ApprovalBar>
-              {approval.preauthorizeDefault && !deadline.paused && (
+              {canFuture && (
                 <Button
-                  variant="prim"
+                  variant={approval.preauthorizeDefault ? "prim" : "default"}
+                  style={{ marginBottom: 8 }}
+                  wrapTitle
                   title={shared("routines.allowFutureScope")}
                   disabled={disabled}
                   onPress={() => void decide("allow", false, false, true)}
+                />
+              )}
+              {canRound && (
+                <Button
+                  title={shared("approval.allowRound")}
+                  style={{ marginBottom: 8 }}
+                  disabled={disabled}
+                  onPress={() => void decide("allow", false, false, false, true)}
                 />
               )}
               {windowsDirectRun && (
@@ -479,7 +525,9 @@ function Detail({ approval }: { approval: Approval }) {
                   ? shared("approval.directRunRememberHint", directRunRemember)
                   : legacyDirectRun
                     ? shared("approval.directRunLegacy")
-                    : t("faceHint", { fact: firstFact ? approvalFactText(firstFact, shared) : "" })
+                    : t("faceHint", {
+                        fact: firstFact ? approvalDisplayFact(approval, firstFact, shared) : "",
+                      })
               }
             />
             <Button

@@ -26,7 +26,7 @@ import {
 } from "./card-facts.ts";
 import { RiskTag } from "./RiskTag.tsx";
 import { useApprovalDeadline } from "./use-approval-deadline.ts";
-import { canRemember, needsSpecialReview } from "./use-approvals.ts";
+import { canAllowRound, canRemember, needsSpecialReview } from "./use-approvals.ts";
 import { useApprovalSource } from "./where.ts";
 
 /**
@@ -62,8 +62,8 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
     : text.facts;
   const lead = approvalLead(approval, language);
   const rememberText = pi ? piRememberText(approval, shared) : t("remember");
-  const decide = async (decision: "allow" | "deny") => {
-    const outcome = await approvals.resolve(approval, decision);
+  const decide = async (decision: "allow" | "deny", allowRun = false) => {
+    const outcome = await approvals.resolve(approval, decision, { allowRun });
     if (outcome === undefined) return;
     toast(
       t(
@@ -250,6 +250,13 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
               disabled={disabled}
               onPress={directRun || securitySettings ? onOpen : () => void decide("allow")}
             />
+            {canAllowRound(approval, deadline.paused) && (
+              <Button
+                title={shared("approval.allowRound")}
+                disabled={disabled}
+                onPress={() => void decide("allow", true)}
+              />
+            )}
             {approval.preauthorizeDefault && !deadline.paused && (
               <Button
                 variant="prim"
