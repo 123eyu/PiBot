@@ -794,8 +794,17 @@ export function auditSummary(
         { actor, title },
       );
     default:
-      return safeAuditText(entry.summary);
+      return summaryInLanguage(safeAuditText(entry.summary), t("audit.summaryLanguage"));
   }
+}
+/**
+ * Many audit rows store their summary as "English / 中文" for exported logs; the records page
+ * showed both halves side by side ("Memory extracted automatically / 自动提炼记忆").
+ */
+function summaryInLanguage(summary: string, language: string) {
+  const halves = /^([^\u3400-\u9fff]+?) \/ (.*[\u3400-\u9fff].*)$/u.exec(summary);
+  if (!halves) return summary;
+  return (language === "zh" ? halves[2] : halves[1]) ?? summary;
 }
 export function auditResult(
   entry: AuditEntry,
@@ -876,7 +885,9 @@ export function auditResult(
   }
   if (entry.kind === "approval.paused")
     return { text: t("execution.pause.approval"), tone: "warn" };
-  if (entry.kind === "approval.requested") return { text: t("activity.waiting"), tone: "warn" };
+  // The request row stays in history after it is answered; its outcome is the resolved row next
+  // to it, so "waiting for you" here read as still pending (what is pending lives in 待办).
+  if (entry.kind === "approval.requested") return { text: t("activity.requested"), tone: "muted" };
   if (entry.kind === "approval.resolved") {
     if (detail.reasonCode === "workspace_folder_added")
       return { text: t("policy.reason.workspace_folder_added"), tone: "muted" };
