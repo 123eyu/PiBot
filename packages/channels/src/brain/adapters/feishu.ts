@@ -12,6 +12,7 @@ import {
   FrameChunkAssembler,
   frameHeader,
 } from "./feishu-proto.ts";
+import { personNameResolver } from "./person-names.ts";
 import {
   type ChannelAdapter,
   type ChannelAdapterCapabilities,
@@ -78,6 +79,14 @@ const BotInfoResponseSchema = z.object({
     .object({
       app_name: z.string().optional(),
       open_id: z.string().optional(),
+    })
+    .optional(),
+});
+
+const UserInfoResponseSchema = z.object({
+  data: z
+    .object({
+      user: z.object({ name: z.string().optional(), open_id: z.string().optional() }).optional(),
     })
     .optional(),
 });
@@ -412,8 +421,10 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
         signal: AbortSignal,
         retried = false,
         timeoutMs = REQUEST_TIMEOUT_MS,
+        tokenSignal = signal,
       ): Promise<unknown> => {
-        const token = await getTenantToken(signal, retried);
+        const token = await getTenantToken(tokenSignal, retried);
+        signal.throwIfAborted();
         const res = await fetchJson(
           path,
           {
@@ -432,7 +443,7 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
         if (envelope.data.code !== 0) {
           if (!retried && TOKEN_EXPIRED_CODES.has(envelope.data.code)) {
             cachedToken = undefined;
-            return callApi(method, path, body, signal, true, timeoutMs);
+            return callApi(method, path, body, signal, true, timeoutMs, tokenSignal);
           }
           throw mapFeishuFailure(res.status, envelope.data.code, res.retryAfter);
         }
@@ -484,9 +495,28 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
       const initialEndpoint = await fetchWsEndpoint(options.signal);
       const connection = new AbortController();
       const signal = AbortSignal.any([options.signal, connection.signal]);
+      const resolvePersonName = personNameResolver(signal, async (id, lookupSignal) => {
+        // A legacy sender can have only a union/user id. Do not query it as an open_id.
+        if (!id.startsWith("ou_")) return undefined;
+        const parsed = UserInfoResponseSchema.safeParse(
+          await callApi(
+            "GET",
+            `/open-apis/contact/v3/users/${encodeURIComponent(id)}?user_id_type=open_id`,
+            undefined,
+            lookupSignal,
+            false,
+            REQUEST_TIMEOUT_MS,
+            // A short optional name read must not cancel a tenant token refresh shared by sends.
+            signal,
+          ),
+        );
+        const user = parsed.success ? parsed.data.data?.user : undefined;
+        return user && (!user.open_id || user.open_id === id) ? user.name : undefined;
+      });
 
       const sentMessageIds = new Set<string>();
       const seenEventIds = new Set<string>();
+      const incoming = new Map<string, Promise<void>>();
       const createdTopics = new Set<string>();
       const threadRoots = new Map<string, string>();
       const chatKinds = new Map<string, "dm" | "group">();
@@ -598,7 +628,7 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
         );
       };
 
-      const handleMessageReceive = (event: Record<string, unknown>) => {
+      const handleMessageReceive = async (event: Record<string, unknown>) => {
         const parsed = MessageReceiveEventSchema.safeParse(event);
         if (!parsed.success) return;
         const { sender, message } = parsed.data;
@@ -647,19 +677,36 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
           topic = message.root_id;
         }
 
-        const inbound: InboundMessage = {
-          chatId: message.chat_id,
-          chatKind,
-          chatTitle: dm ? senderId : message.chat_id,
-          messageId: message.message_id,
-          topic,
-          sender: { id: senderId, name: senderId, isBot: false },
-          text,
-          addressed,
-          ...(message.parent_id ? { replyTo: message.parent_id } : {}),
-          ...(mentionNames.length ? { mentionNames } : {}),
-        };
-        handlers.message(inbound);
+        // Directory requests can finish out of order. Hand messages to the service in arrival
+        // order within each chat, even when a later sender already has a cached name.
+        const lookup = resolvePersonName(senderId, signal);
+        const next = (incoming.get(message.chat_id) ?? Promise.resolve())
+          .catch(() => {
+            // A failed older message must not block later messages in this chat.
+          })
+          .then(async () => {
+            const senderName = (await lookup) ?? senderId;
+            if (signal.aborted) return;
+            const inbound: InboundMessage = {
+              chatId: message.chat_id,
+              chatKind,
+              chatTitle: dm ? senderName : message.chat_id,
+              messageId: message.message_id,
+              topic,
+              sender: { id: senderId, name: senderName, isBot: false },
+              text,
+              addressed,
+              ...(message.parent_id ? { replyTo: message.parent_id } : {}),
+              ...(mentionNames.length ? { mentionNames } : {}),
+            };
+            await handlers.message(inbound);
+          });
+        incoming.set(message.chat_id, next);
+        try {
+          await next;
+        } finally {
+          if (incoming.get(message.chat_id) === next) incoming.delete(message.chat_id);
+        }
       };
 
       const handleBotMenu = async (event: Record<string, unknown>, eventId?: string) => {
@@ -670,7 +717,10 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
           parsed.data.operator?.operator_id?.user_id ??
           parsed.data.operator?.operator_id?.union_id;
         if (!operatorId) return;
-        const operatorName = parsed.data.operator?.operator_name ?? operatorId;
+        const operatorName =
+          (await resolvePersonName(operatorId, signal)) ??
+          (parsed.data.operator?.operator_name?.trim() || operatorId);
+        if (signal.aborted) return;
         // The menu event doesn't include its chat ID. Reuse the paired DM, including after restart,
         // rather than recording the switch under an open_id separate from the incoming chat_id.
         const chatId = handlers.privateChatId?.(operatorId) ?? operatorId;
@@ -729,15 +779,17 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
           } else if (whoAction === "pick") {
             args = typeof value.target_name === "string" ? value.target_name : "";
           }
+          const name = (await resolvePersonName(operatorId, signal)) ?? operatorId;
+          if (signal.aborted) return undefined;
           void Promise.resolve(
             handlers.message({
               chatId,
               chatKind,
-              chatTitle: operatorId,
+              chatTitle: chatKind === "dm" ? name : chatId,
               messageId: `action:${eventId ?? randomUUID()}`,
               ...(messageId ? { rawMeta: { actionMessageId: messageId } } : {}),
               topic: "",
-              sender: { id: operatorId, name: operatorId, isBot: false },
+              sender: { id: operatorId, name, isBot: false },
               text: `/switch ${args}`.trim(),
               command: { name: "switch", args },
               addressed: true,
@@ -750,6 +802,8 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
 
         const actionData = typeof value.pibot_action === "string" ? value.pibot_action : undefined;
         if (!actionData) return undefined;
+        const name = (await resolvePersonName(operatorId, signal)) ?? operatorId;
+        if (signal.aborted) return undefined;
 
         let ackResolve: ((text?: string) => void) | undefined;
         const acked = new Promise<string | undefined>((resolve) => {
@@ -760,7 +814,7 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
           chatKind,
           messageId,
           ...(eventId ? { eventId } : {}),
-          sender: { id: operatorId, name: operatorId },
+          sender: { id: operatorId, name },
           data: actionData,
           ack: async (text) => {
             ackResolve?.(text);
@@ -827,7 +881,7 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
         socket.sendBinary(buildAckFrame(frame, startedAt, { code: 200 }));
         if (eventType === "im.message.receive_v1") {
           try {
-            handleMessageReceive(eventBody);
+            await handleMessageReceive(eventBody);
           } catch {
             // A malformed inbound event must not disrupt the WebSocket loop.
           }
@@ -960,9 +1014,10 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
 
       const result: ChannelConnection = {
         platform: "feishu",
-        label: botLabel,
+        label: botLabel === appId ? null : botLabel,
         maxText: MAX_TEXT,
         capabilities: FEISHU_CAPABILITIES,
+        resolvePersonName,
         async send(chatId, message, sendSignal) {
           const card = buildFeishuCard(message, { includeWhoButton: true, whoLabel: whoLabel() });
           return sendCardRaw(

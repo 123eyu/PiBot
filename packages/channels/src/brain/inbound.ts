@@ -1,10 +1,11 @@
 import type { ChannelTarget } from "@pibot/channels-contract";
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import { z } from "zod";
-import type {
-  ChannelAccountRecord,
-  ChannelConversationRecord,
-  ChannelPersonRecord,
+import {
+  type ChannelAccountRecord,
+  type ChannelConversationRecord,
+  type ChannelPersonRecord,
+  knownChannelName,
 } from "../store/index.ts";
 import { splitText } from "./adapters/markdown.ts";
 import type { ChannelConnection, InboundMessage, OutboundMessage } from "./adapters/types.ts";
@@ -182,7 +183,10 @@ export class InboundHandler {
       accountId: account.id,
       platformChatId: m.chatId,
       kind: m.chatKind,
-      title: m.chatTitle,
+      title:
+        m.chatKind === "dm"
+          ? (knownChannelName(person.platformUserId, person.displayName) ?? m.chatTitle)
+          : m.chatTitle,
       personId: m.chatKind === "dm" ? person.id : null,
     });
     if (conversation.status === "blocked") return;
@@ -633,12 +637,14 @@ export class InboundHandler {
     untrustedContext: boolean,
   ) {
     this.directory.recordUsage(person.id, target);
+    const originName = knownChannelName(person.platformUserId, person.displayName);
     const display = {
+      ...(originName ? { originName } : {}),
       inputOrigin: "channel" as const,
       channel: {
         platform: account.platform,
         role: person.role,
-        ...(person.role === "authorized" ? { senderName: person.displayName } : {}),
+        ...(person.role === "authorized" && originName ? { senderName: originName } : {}),
         // Group chatter in the text is untrusted, even when the owner is the one asking.
         ...(untrustedContext ? { untrustedContext: true as const } : {}),
       },

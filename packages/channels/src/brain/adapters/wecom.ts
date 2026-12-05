@@ -356,7 +356,7 @@ export function wecomAdapter(config: WeComAdapterConfig = {}): ChannelAdapter {
         const isDm = msg.chattype === "single" || !msg.chatid;
         const chatType: "single" | "group" = isDm ? "single" : "group";
         const chatId = isDm ? msg.from.userid : (msg.chatid as string);
-        const senderName = msg.from.name ?? msg.from.userid;
+        const senderName = msg.from.name?.trim() || msg.from.userid;
 
         trackBounded(chatTypes, chatId, chatType);
         trackBounded(activeRequests, chatId, { reqId, chatType, receivedAt: Date.now() });
@@ -397,7 +397,7 @@ export function wecomAdapter(config: WeComAdapterConfig = {}): ChannelAdapter {
         const isDm = chattype === "single" || !chatid;
         const chatType: "single" | "group" = isDm ? "single" : "group";
         const senderId = from?.userid;
-        const senderName = from?.name ?? senderId ?? "?";
+        const senderName = from?.name?.trim() || senderId || "?";
         const chatId = isDm ? senderId : chatid;
         if (!senderId || !chatId) return;
 

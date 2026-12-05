@@ -156,6 +156,8 @@ export interface ChannelConnection {
   /** Longest text one message holds; longer replies are split. */
   readonly maxText: number;
   readonly capabilities: ChannelAdapterCapabilities;
+  /** Optional platform directory lookup. Failure leaves the last known display name unchanged. */
+  resolvePersonName?(id: string, signal: AbortSignal): Promise<string | undefined>;
   /** Platform message id of what was sent. */
   send(chatId: string, message: OutboundMessage, signal: AbortSignal): Promise<string>;
   /** Replaces an earlier message (streaming edits, resolved approval cards). */

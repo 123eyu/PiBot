@@ -251,7 +251,7 @@ export class RunsRepo {
           v.createdAt,
           v.origin === "channel" ? "webhook" : (v.origin ?? null),
           v.origin === "channel" ? null : (v.originDeviceId ?? null),
-          v.origin === "channel" ? null : (v.originLabel ?? null),
+          v.originLabel ?? null,
           v.origin === "channel" ? null : (v.originBotId ?? null),
           v.origin === "channel" ? null : (v.originRoutineId ?? null),
           v.origin === "channel" ? (v.originChannel ?? "unknown") : null,

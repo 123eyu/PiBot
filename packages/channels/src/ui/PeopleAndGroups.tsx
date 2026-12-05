@@ -16,6 +16,7 @@ import {
 import { Button } from "@pibot/ui";
 import { useState } from "react";
 import styles from "./channels.module.css";
+import { channelPersonName, channelPersonNameHint, channelPlatformApp } from "./names.ts";
 
 function formatCode(code: string) {
   return code.length === 8 ? `${code.slice(0, 4)} ${code.slice(4)}` : code;
@@ -74,6 +75,9 @@ export function PeopleAndGroups({
     return account ? t(`channels.platform.${account.platform}`) : "";
   };
 
+  const personName = (person: ChannelPerson | ChannelPairing) =>
+    channelPersonName(t, person, accountMap.get(person.accountId));
+
   const targetName = (target: ChannelTarget) =>
     target.kind === "bot"
       ? (botMap.get(target.botId)?.name ?? "Bot")
@@ -131,7 +135,7 @@ export function PeopleAndGroups({
 
   const imGroups = conversations.filter((c) => c.kind === "group");
   const sortedPeople = [...people].sort((a, b) =>
-    a.role === b.role ? a.displayName.localeCompare(b.displayName) : a.role === "owner" ? -1 : 1,
+    a.role === b.role ? personName(a).localeCompare(personName(b)) : a.role === "owner" ? -1 : 1,
   );
 
   return (
@@ -139,11 +143,12 @@ export function PeopleAndGroups({
       {pairings.length > 0 && (
         <SettingsSection title={t("channels.pairing.section", { count: pairings.length })}>
           {pairings.map((req) => {
-            const pName = platformName(req.accountId);
+            const account = accountMap.get(req.accountId);
+            const pName = channelPlatformApp(t, account);
+            const hint = channelPersonNameHint(t, req, account);
             const mins = minutesLeft(req.expiresAt);
             const code = formatCode(req.code);
             const detail = t("channels.pairing.detail", {
-              platform: pName,
               code: "{code}",
               minutes: mins,
             });
@@ -153,15 +158,25 @@ export function PeopleAndGroups({
                 key={req.id}
                 icon="key"
                 tone="amber"
-                label={t(
-                  req.role === "owner" ? "channels.pairing.owner" : "channels.pairing.person",
-                  { name: req.displayName },
-                )}
+                label={personName(req)}
                 note={
                   <span>
+                    {t(
+                      req.role === "owner"
+                        ? "channels.pairing.ownerNote"
+                        : "channels.pairing.authorizedNote",
+                      { platform: pName },
+                    )}
+                    <br />
                     {beforeCode}
                     <span className={styles.codeInline}>{code}</span>
                     {afterCode}
+                    {hint && (
+                      <>
+                        <br />
+                        {hint}
+                      </>
+                    )}
                   </span>
                 }
               >
@@ -192,20 +207,32 @@ export function PeopleAndGroups({
           <SettingsEmpty icon="user" title={t("channels.people.empty")} />
         ) : (
           sortedPeople.map((person) => {
-            const pName = platformName(person.accountId);
+            const account = accountMap.get(person.accountId);
+            const pName = channelPlatformApp(t, account);
+            const hint = channelPersonNameHint(t, person, account);
+            const detail =
+              person.role === "owner"
+                ? t("channels.people.ownerNote", { platform: pName })
+                : t("channels.people.authorizedNote", {
+                    platform: pName,
+                    scope: scopeLabel(person),
+                  });
             return (
               <SettingsRow
                 key={person.id}
                 icon="user"
                 tone={person.role === "owner" ? "violet" : "neutral"}
-                label={person.displayName}
+                label={personName(person)}
                 note={
-                  person.role === "owner"
-                    ? t("channels.people.ownerNote", { platform: pName })
-                    : t("channels.people.authorizedNote", {
-                        platform: pName,
-                        scope: scopeLabel(person),
-                      })
+                  hint ? (
+                    <span>
+                      {detail}
+                      <br />
+                      {hint}
+                    </span>
+                  ) : (
+                    detail
+                  )
                 }
               >
                 {person.role === "authorized" && (
@@ -250,7 +277,7 @@ export function PeopleAndGroups({
 
       {editingPerson && (
         <Overlay
-          title={t("channels.people.editTitle", { name: editingPerson.displayName })}
+          title={t("channels.people.editTitle", { name: personName(editingPerson) })}
           icon="user"
           tone="violet"
           busy={busy}

@@ -38,7 +38,10 @@ const withoutOrigin: Projections = {
 const withoutChannel: Projections = {
   "chat.runs": (rows) => {
     for (const run of rows) {
-      if (run.origin === "channel") run.origin = "webhook";
+      if (run.origin === "channel") {
+        run.origin = "webhook";
+        delete run.originLabel;
+      }
       delete run.originChannel;
     }
   },
@@ -48,7 +51,10 @@ const withoutChannel: Projections = {
   },
   "audit.list": (rows) => {
     for (const { detail } of rows) {
-      if (detail.origin === "channel") detail.origin = "webhook";
+      if (detail.origin === "channel") {
+        detail.origin = "webhook";
+        delete detail.originLabel;
+      }
       delete detail.originChannel;
     }
   },

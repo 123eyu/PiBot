@@ -8,7 +8,11 @@ import {
 } from "@pibot/channels-contract";
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import { RpcError, RpcErrorCodes } from "@pibot/protocol-base";
-import type { ChannelAccountRecord, ChannelConversationRecord } from "../store/index.ts";
+import {
+  type ChannelAccountRecord,
+  type ChannelConversationRecord,
+  knownChannelName,
+} from "../store/index.ts";
 import { type ChannelAdapterRegistry, createAdapterRegistry } from "./adapters/registry.ts";
 import {
   type ChannelAdapter,
@@ -84,6 +88,7 @@ interface Live {
 export class ChannelsService {
   private readonly registry: ChannelAdapterRegistry;
   private readonly live = new Map<string, Live>();
+  private readonly refreshingNames = new Set<string>();
   private readonly accountChanges = new Map<ChannelPlatform, Promise<unknown>>();
   private readonly lifetime = new AbortController();
   private readonly outbound = new OutboundQueue();
@@ -150,7 +155,11 @@ export class ChannelsService {
       (accountId, approvalId, decision) => {
         const platform = d.repos.accounts.get(accountId)?.platform;
         if (platform)
-          d.audit({ kind: "channels.approval", platform, detail: { approvalId, decision } });
+          d.audit({
+            kind: "channels.approval",
+            platform,
+            detail: { approvalId, decision, personId: d.repos.people.owner(accountId)?.id },
+          });
       },
       d.remindBeforeMs,
     );
@@ -334,6 +343,68 @@ export class ChannelsService {
   }
   list() {
     return { accounts: this.d.repos.accounts.list().map((a) => this.view(a)) };
+  }
+
+  private rememberPersonName(account: ChannelAccountRecord, sender: { id: string; name: string }) {
+    if (this.d.repos.people.updateDisplayName(account.id, sender.id, sender.name))
+      this.d.changed(account.platform);
+  }
+
+  /** Settings reads stay responsive; only unresolved identities on the visible page are refreshed. */
+  refreshPeopleNames(
+    rows: readonly { accountId: string; platformUserId: string; displayName: string }[],
+  ) {
+    const pending = rows.filter((person) => {
+      const key = `${person.accountId}:${person.platformUserId}`;
+      if (
+        knownChannelName(person.platformUserId, person.displayName) ||
+        this.refreshingNames.has(key)
+      )
+        return false;
+      if (!this.live.get(person.accountId)?.connection?.resolvePersonName) return false;
+      this.refreshingNames.add(key);
+      return true;
+    });
+    const changedPlatforms = new Set<ChannelPlatform>();
+    const refresh = async () => {
+      for (;;) {
+        const person = pending.shift();
+        if (!person) return;
+        const key = `${person.accountId}:${person.platformUserId}`;
+        const live = this.live.get(person.accountId);
+        try {
+          if (!live?.connection?.resolvePersonName) continue;
+          const name = await live.connection.resolvePersonName(
+            person.platformUserId,
+            live.abort.signal,
+          );
+          const account = this.d.repos.accounts.get(person.accountId);
+          if (
+            name &&
+            account?.enabled &&
+            this.live.get(account.id) === live &&
+            !live.abort.signal.aborted
+          ) {
+            // A message may already have supplied a newer name while this lookup was pending.
+            if (
+              this.d.repos.people.updateDisplayName(account.id, person.platformUserId, name, true)
+            )
+              changedPlatforms.add(account.platform);
+          }
+        } catch {
+          // Directory lookup is display-only. The next message or settings read can retry it.
+        } finally {
+          this.refreshingNames.delete(key);
+        }
+      }
+    };
+    void Promise.all(Array.from({ length: Math.min(4, pending.length) }, () => refresh())).then(
+      () => {
+        // One refresh notification per account page, rather than reload Settings for every name.
+        if (!this.lifetime.signal.aborted)
+          for (const platform of changedPlatforms) this.d.changed(platform);
+      },
+    );
   }
 
   /** Keep the existing connection and credentials live while a replacement is verified. */
@@ -576,7 +647,9 @@ export class ChannelsService {
     const handleMessage = (m: InboundMessage) =>
       enqueueChat(m.chatId, async () => {
         const current = this.d.repos.accounts.get(account.id);
-        if (current?.enabled) await this.inbound.handle(current, m);
+        if (!current?.enabled) return;
+        if (!m.sender.isBot) this.rememberPersonName(current, m.sender);
+        await this.inbound.handle(current, m);
       });
     let connection: ChannelConnection | undefined;
     try {
@@ -589,6 +662,7 @@ export class ChannelsService {
               if (!active()) return;
               const current = this.d.repos.accounts.get(account.id);
               if (!current?.enabled) return;
+              this.rememberPersonName(current, press.sender);
               if (await this.approvals.press(account.id, press)) return;
               if (await this.onboarding.press(account.id, press)) return;
               if (await this.picker.press(account.id, press)) return;

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { plainCardMarkdown } from "../switch-card.ts";
+import { personNameResolver } from "./person-names.ts";
 import {
   type ChannelAdapter,
   type ChannelAdapterCapabilities,
@@ -24,7 +25,6 @@ const CONNECT_WS_TIMEOUT_MS = 15_000;
 const DEFAULT_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 60_000;
 const MAX_TEXT = 3800;
-const MAX_USER_CACHE = 500;
 const MODAL_CALLBACK_ID = "pibot_ask_modal";
 const WHO_BLOCK_ID = "pibot_who_block";
 const WHO_ACTION_ID = "pibot_who_select";
@@ -454,7 +454,6 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
 
       let customizeSupported = true;
       let activeWs: WebSocket | undefined;
-      const userNames = new Map<string, string>();
 
       const callRaw = async (
         method: string,
@@ -512,37 +511,26 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
         return parsed.data.url;
       };
 
-      const resolveUserName = async (userId: string): Promise<string> => {
-        const cached = userNames.get(userId);
-        if (cached) return cached;
-        try {
-          const raw = await callBot("users.info", { user: userId }, signal);
-          const parsed = UserInfoSchema.safeParse(raw);
-          const u = parsed.success ? parsed.data.user : undefined;
-          const name =
-            u?.profile?.display_name || u?.profile?.real_name || u?.real_name || u?.name || userId;
-          userNames.set(userId, name);
-          if (userNames.size > MAX_USER_CACHE) {
-            const oldest = userNames.keys().next().value;
-            if (oldest !== undefined) userNames.delete(oldest);
-          }
-          return name;
-        } catch {
-          // `users:read` is optional; falling back to the Slack user ID keeps chat working.
-          return userId;
-        }
-      };
+      const resolvePersonName = personNameResolver(signal, async (id, lookupSignal) => {
+        const raw = await callBot("users.info", { user: id }, lookupSignal);
+        const parsed = UserInfoSchema.safeParse(raw);
+        const user = parsed.success ? parsed.data.user : undefined;
+        if (user?.id !== id) return undefined;
+        return [
+          user.profile?.display_name,
+          user.profile?.real_name,
+          user.real_name,
+          user.name,
+        ].find((name) => name?.trim());
+      });
+      const resolveUserName = async (id: string) => (await resolvePersonName(id, signal)) ?? id;
 
       // Validate bot token first so invalid xoxb tokens report credentials_invalid clearly.
       const authRaw = await callBot("auth.test", {}, signal);
       const auth = AuthTestSchema.parse(authRaw);
       const botUserId = auth.user_id ?? "";
       const botId = auth.bot_id ?? "";
-      const label = auth.user
-        ? auth.team
-          ? `${auth.user} (${auth.team})`
-          : auth.user
-        : (auth.team ?? null);
+      const label = auth.user?.trim() || null;
 
       const sendEnvelopeAck = (
         ws: WebSocket,
@@ -576,6 +564,7 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
         if (!text) return;
 
         const senderName = await resolveUserName(event.user);
+        if (signal.aborted) return;
         const topic = event.thread_ts && event.thread_ts !== event.ts ? event.thread_ts : "";
 
         const inbound: InboundMessage = {
@@ -627,12 +616,12 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
         }
         const ix = parsed.data;
         const userId = ix.user?.id ?? "";
-        const userName = ix.user?.name ?? ix.user?.username ?? userId;
 
         if (ix.type === "block_suggestion") {
           let optionsList: ReturnType<typeof buildSuggestionOptions> = [];
           if (handlers.suggest && userId) {
             try {
+              const userName = await resolveUserName(userId);
               const items = await handlers.suggest({
                 sender: { id: userId, name: userName },
                 query: ix.value ?? "",
@@ -665,10 +654,15 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
           const body = values[MSG_BLOCK_ID]?.[MSG_ACTION_ID]?.value?.trim() ?? "";
           const combined = `${selected} ${body}`.trim();
           if (!combined) return;
+          const userName = await resolveUserName(userId);
+          if (signal.aborted) return;
           handlers.message({
             chatId: metaParsed.data.channelId,
             chatKind: metaParsed.data.chatKind,
-            chatTitle: metaParsed.data.channelName || userName,
+            chatTitle:
+              metaParsed.data.chatKind === "dm"
+                ? userName
+                : metaParsed.data.channelName || metaParsed.data.channelId,
             messageId: `action:modal:${envelopeId ?? ix.view.id ?? randomUUID()}`,
             topic: "",
             sender: { id: userId, name: userName, isBot: false },
@@ -690,6 +684,8 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
           const eventId = action?.action_ts
             ? `${userId}:${messageId}:${action.action_ts}`
             : envelopeId;
+          const userName = await resolveUserName(userId);
+          if (signal.aborted) return;
           handlers.action({
             chatId,
             chatKind,
@@ -965,6 +961,7 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
         label,
         maxText: MAX_TEXT,
         capabilities: SLACK_CAPABILITIES,
+        resolvePersonName,
 
         async send(chatId, message, sendSignal) {
           const reqSignal = AbortSignal.any([signal, sendSignal]);

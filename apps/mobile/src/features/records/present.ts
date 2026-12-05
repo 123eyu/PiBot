@@ -4,6 +4,7 @@ import {
   auditGroup,
   auditResult,
   auditSummary,
+  channelAuditOperator,
   isSystemAudit,
   isUserAudit,
   routineRunName,
@@ -75,11 +76,12 @@ export function presentRecord(row: RecordRow, c: PresentContext): RecordView {
   switch (row.type) {
     case "audit": {
       const system = isSystemAudit(row.entry);
-      const user = isUserAudit(row.entry);
+      const channelName = channelAuditOperator(row.entry.detail);
+      const user = !!channelName || isUserAudit(row.entry);
       const who = system
         ? c.shared("audit.actor.system")
         : user
-          ? c.shared("audit.actor.user")
+          ? (channelName ?? c.shared("audit.actor.user"))
           : (name ?? c.shared("audit.actor.bot"));
       const group = auditGroup(row.entry);
       const result = auditResult(row.entry, c.shared);

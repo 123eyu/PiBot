@@ -3,7 +3,11 @@ import { approvalFactText } from "@pibot/client-core";
 import { createTranslator } from "@pibot/i18n";
 import { ApprovalFactSchema, ApprovalSchema } from "@pibot/protocol-base";
 import { z } from "zod";
-import type { ChannelConversationRecord, ChannelPersonRecord } from "../store/index.ts";
+import {
+  type ChannelConversationRecord,
+  type ChannelPersonRecord,
+  knownChannelName,
+} from "../store/index.ts";
 import type {
   ActionPress,
   ChannelConnection,
@@ -304,6 +308,7 @@ export class ApprovalCards {
     )
       return "channels.im.approval.expired";
     this.answeredHere.set(id, this.platformName(accountId));
+    const owner = this.repos.people.owner(accountId);
     try {
       await this.kernel.dispatch(
         "approvals.resolve",
@@ -319,6 +324,9 @@ export class ApprovalCards {
           deviceId: `channel:${accountId}`,
           signal: this.signal,
           channelPlatform: this.repos.accounts.get(accountId)?.platform,
+          channelLabel: owner
+            ? knownChannelName(owner.platformUserId, owner.displayName)
+            : undefined,
         },
       );
       this.answered(accountId, id, choice);

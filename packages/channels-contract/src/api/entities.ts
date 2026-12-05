@@ -72,6 +72,8 @@ export const ChannelPersonSchema = z.strictObject({
   id: IdSchema,
   accountId: IdSchema,
   displayName: z.string().max(200),
+  /** True when the platform has supplied only an account identifier. */
+  nameUnresolved: z.literal(true).optional(),
   role: z.enum(["owner", "authorized"]),
   /** null: every Bot and group (owner); otherwise the allowed targets. Pi is always allowed. */
   allowed: z.array(ChannelTargetSchema).max(500).nullable(),
@@ -85,6 +87,7 @@ export const ChannelPairingSchema = z.strictObject({
   id: IdSchema,
   accountId: IdSchema,
   displayName: z.string().max(200),
+  nameUnresolved: z.literal(true).optional(),
   code: PairingCodeSchema,
   /** The first confirmed request on an account makes its sender the owner. */
   role: z.enum(["owner", "authorized"]),

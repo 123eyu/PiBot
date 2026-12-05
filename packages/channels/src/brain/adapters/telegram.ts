@@ -105,8 +105,11 @@ const UpdateSchema = UpdateIdSchema.extend({
   inline_query: InlineQuerySchema.optional(),
 });
 
-const fullName = (u: { first_name?: string; last_name?: string; username?: string }) =>
-  [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username || "?";
+const fullName = (u: { first_name?: string; last_name?: string; username?: string }) => {
+  const name = [u.first_name, u.last_name].filter(Boolean).join(" ").trim();
+  const handle = u.username ? `@${u.username}` : "";
+  return name && handle ? `${name}（${handle}）` : name || handle || "?";
+};
 
 const escapeHtml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -177,7 +180,7 @@ function identify(me: z.infer<typeof UserSchema>) {
     throw new ChannelError("credentials_invalid");
   return {
     platformAccountId: String(me.id),
-    label: me.username ? `@${me.username}` : me.first_name,
+    label: fullName(me),
   };
 }
 

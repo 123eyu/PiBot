@@ -21,7 +21,12 @@ export interface ChannelKernelPort {
   dispatch(
     method: string,
     params: unknown,
-    context: { deviceId: string; signal: AbortSignal; channelPlatform?: ChannelPlatform },
+    context: {
+      deviceId: string;
+      signal: AbortSignal;
+      channelPlatform?: ChannelPlatform;
+      channelLabel?: string;
+    },
   ): Promise<unknown>;
   subscribe(listener: (event: ChannelKernelEvent) => void): () => void;
 }
@@ -29,6 +34,8 @@ export interface ChannelKernelPort {
 /** What a person typed in a messaging app, as the kernel records it (source badge, Pi's tools). */
 export interface ChannelDisplay {
   inputOrigin: "channel";
+  /** Display-only name for the run receipt, never an authorization identity. */
+  originName?: string;
   channel: {
     platform: ChannelPlatform;
     role: "owner" | "authorized";

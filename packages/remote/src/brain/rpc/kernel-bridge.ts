@@ -22,7 +22,7 @@ const prefix = "pibot-capability:";
  */
 export function remoteKernelBridge(external: Port, owner: "phone" | "channel" = "phone") {
   const origin = new AsyncLocalStorage<
-    { deviceId: string; channelPlatform?: string } | undefined
+    { deviceId: string; channelPlatform?: string; channelLabel?: string } | undefined
   >();
   const pending = new Map<string, Pending>();
   const listeners = new Set<(event: RemoteKernelEvent) => void>();
@@ -138,5 +138,6 @@ export function remoteKernelBridge(external: Port, owner: "phone" | "channel" = 
     phoneRequestDeviceId: () => origin.getStore()?.deviceId,
     channelRequestPlatform: () =>
       owner === "channel" ? origin.getStore()?.channelPlatform : undefined,
+    channelRequestLabel: () => (owner === "channel" ? origin.getStore()?.channelLabel : undefined),
   };
 }

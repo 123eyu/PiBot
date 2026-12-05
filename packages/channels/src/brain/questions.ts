@@ -2,10 +2,11 @@ import { randomBytes } from "node:crypto";
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import { GroupDecisionCategorySchema, UserQuestionPauseSchema } from "@pibot/protocol-base";
 import { z } from "zod";
-import type {
-  ChannelAccountRecord,
-  ChannelConversationRecord,
-  ChannelPersonRecord,
+import {
+  type ChannelAccountRecord,
+  type ChannelConversationRecord,
+  type ChannelPersonRecord,
+  knownChannelName,
 } from "../store/index.ts";
 import type {
   ActionPress,
@@ -345,6 +346,7 @@ export class QuestionCards {
           deviceId: `channel:${accountId}`,
           signal: this.signal,
           channelPlatform: this.repos.accounts.get(accountId)?.platform,
+          channelLabel: knownChannelName(person.platformUserId, person.displayName),
         },
       );
       await this.resolveCards(
@@ -419,6 +421,7 @@ export class QuestionCards {
           deviceId: `channel:${account.id}`,
           signal: this.signal,
           channelPlatform: account.platform,
+          channelLabel: knownChannelName(person.platformUserId, person.displayName),
         },
       );
       await this.resolveCards(

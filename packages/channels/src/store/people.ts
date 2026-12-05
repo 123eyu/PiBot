@@ -45,6 +45,15 @@ const pairing = (row: Row): ChannelPairingRecord => ({
   expiresAt: String(row.expires_at),
 });
 
+/** Display metadata never participates in pairing or authorization. */
+export function knownChannelName(platformUserId: string, name: string): string | undefined {
+  const clean = name
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ")
+    .trim()
+    .slice(0, 200);
+  return clean && clean !== platformUserId ? clean : undefined;
+}
+
 export class ChannelPeopleRepo {
   constructor(private readonly db: DatabaseSync) {}
   find(accountId: string, platformUserId: string): ChannelPersonRecord | undefined {
@@ -76,6 +85,37 @@ export class ChannelPeopleRepo {
       .all(accountId, after ?? "", limit + 1)
       .map((row) => person(row as Row));
     return pageById(rows, limit, (row) => row.id);
+  }
+  updateDisplayName(
+    accountId: string,
+    platformUserId: string,
+    name: string,
+    onlyUnresolved = false,
+  ): boolean {
+    const displayName = knownChannelName(platformUserId, name);
+    if (!displayName) return false;
+    return transaction(this.db, () => {
+      const people = this.db
+        .prepare(
+          `UPDATE channel_people SET display_name=? WHERE account_id=? AND platform_user_id=? AND display_name<>?
+            AND (?=0 OR display_name=platform_user_id OR trim(display_name)='')`,
+        )
+        .run(displayName, accountId, platformUserId, displayName, onlyUnresolved ? 1 : 0);
+      const pairings = this.db
+        .prepare(
+          `UPDATE channel_pairings SET display_name=? WHERE account_id=? AND platform_user_id=? AND display_name<>?
+            AND (?=0 OR display_name=platform_user_id OR trim(display_name)='')`,
+        )
+        .run(displayName, accountId, platformUserId, displayName, onlyUnresolved ? 1 : 0);
+      // A DM title is display metadata as well. Never rewrite group titles or routing fields.
+      if (Number(people.changes) > 0)
+        this.db
+          .prepare(`UPDATE channel_conversations SET title=? WHERE account_id=? AND kind='dm'
+        AND person_id IN (SELECT id FROM channel_people WHERE account_id=? AND platform_user_id=?)
+        AND title<>?`)
+          .run(displayName, accountId, accountId, platformUserId, displayName);
+      return Number(people.changes) + Number(pairings.changes) > 0;
+    });
   }
   setAllowed(id: string, allowed: ChannelTarget[] | null) {
     this.db
@@ -135,7 +175,9 @@ export class ChannelPeopleRepo {
       const request: ChannelPairingRecord = {
         id: randomUUID(),
         ...input,
-        displayName: input.displayName.slice(0, 200),
+        displayName:
+          knownChannelName(input.platformUserId, input.displayName) ??
+          input.platformUserId.slice(0, 200),
         code: Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join(
           "",
         ),

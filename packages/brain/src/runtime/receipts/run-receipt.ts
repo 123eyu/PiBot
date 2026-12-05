@@ -333,11 +333,15 @@ function receiptOrigin(
   redactor: { redact(text: string): string },
 ): ReceiptOrigin | undefined {
   if (!run.origin) return undefined;
-  if (run.origin === "channel")
-    return { kind: "channel", ...(run.originChannel ? { channel: run.originChannel } : {}) };
   const label = run.originLabel
     ? shorten(redactor.redact(run.originLabel)) || undefined
     : undefined;
+  if (run.origin === "channel")
+    return {
+      kind: "channel",
+      ...(run.originChannel ? { channel: run.originChannel } : {}),
+      ...(label ? { label } : {}),
+    };
   const deviceName = run.originDeviceId
     ? shorten(redactor.redact(repo.deviceName(run.originDeviceId) ?? run.originLabel ?? "")) ||
       undefined
