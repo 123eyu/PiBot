@@ -12,6 +12,7 @@ import {
   preauthOperation,
   preauthOperations,
   routineOperationHash,
+  routineOperationMatches,
 } from "@pibot/brain/kit";
 import {
   containsPath,
@@ -432,9 +433,12 @@ export class RoutineAuthorization implements UnattendedAuthorization {
   }
   resumed(context: ToolRunContext, prepared: PreparedTool, isolated: boolean) {
     if (!context.routineRunId) return undefined;
-    const operationHash = routineOperationHash(prepared);
     const held = new RoutineRunsRepo(this.local.deps.db).require(context.routineRunId);
-    if (held?.decisionConsumedAt && held.waitCheckpoint?.operationHash === operationHash) {
+    if (
+      held?.decisionConsumedAt &&
+      held.waitCheckpoint &&
+      routineOperationMatches(prepared, held.waitCheckpoint.operationHash)
+    ) {
       const status = new ApprovalsRepo(this.local.deps.db).get(
         held.waitCheckpoint.approvalId,
       )?.status;
@@ -442,7 +446,7 @@ export class RoutineAuthorization implements UnattendedAuthorization {
     }
     const decision = context.routineResume;
     // Fresh tool IDs are allowed; changed targets, risk, recipients or scope are not the old consent.
-    if (!decision || operationHash !== decision.operationHash) return undefined;
+    if (!decision || !routineOperationMatches(prepared, decision.operationHash)) return undefined;
     if (decision.status !== "allowed") return false;
     if (decision.consumed) return undefined;
     decision.consumed = true;

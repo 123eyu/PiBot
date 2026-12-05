@@ -11,7 +11,9 @@ export const COMMAND_PACKAGE_DOMAINS = [
   "files.pythonhosted.org",
 ] as const;
 
-export function commandNetwork(input: EvaluationInput) {
+export function commandNetwork(
+  input: Pick<EvaluationInput, "boundary" | "settings" | "botOverrides" | "routineAllowedDomains">,
+) {
   const local = !input.boundary?.location || input.boundary.location.target === "local";
   const routineDomains =
     local && effectiveLevel(input.settings.levels.web, input.botOverrides?.web) !== "never"

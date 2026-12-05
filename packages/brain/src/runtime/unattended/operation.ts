@@ -150,3 +150,38 @@ export function routineOperationHash(prepared: PreparedTool) {
     )
     .digest("hex");
 }
+
+/** A parked public-command approval may acquire exactly its own remembered domain scope.
+ * Bind the expected bounded network to the existing operation digest, so a later reentry
+ * still cannot rely on this approval if any part of its preparation or allowlist changes. */
+export function routineBoundReadOperationHash(prepared: PreparedTool): string | undefined {
+  const { result } = prepared;
+  if (
+    prepared.call.tool !== "run_command" ||
+    result.decision !== "allow" ||
+    !["readonly_command", "sandboxed_command"].includes(result.reason) ||
+    result.risk !== "normal" ||
+    result.analysis?.readonly !== true ||
+    result.analysis.incomplete ||
+    !result.analysis.network ||
+    !result.analysis.domains.length ||
+    result.commandNetwork?.allowAll !== false ||
+    !result.analysis.domains.every((domain) => result.commandNetwork?.domains.includes(domain))
+  )
+    return undefined;
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        "routine-approved-bounded-read-v1",
+        routineOperationHash(prepared),
+        [...new Set(result.commandNetwork.domains)].sort(),
+      ]),
+    )
+    .digest("hex");
+}
+
+export function routineOperationMatches(prepared: PreparedTool, hash: string) {
+  return (
+    routineOperationHash(prepared) === hash || routineBoundReadOperationHash(prepared) === hash
+  );
+}

@@ -5,6 +5,7 @@ import { preparePolicyFacts } from "./core/prepare-facts.ts";
 import { parseInput } from "./core/request-input.ts";
 import type { EvaluationInput, Policy, PolicyOptions } from "./core/types.ts";
 
+export { commandNetwork } from "./core/command-consent.ts";
 export {
   DISPATCH_FOLDER_CONFIRM,
   DISPATCH_MODEL_CONFIRM,
