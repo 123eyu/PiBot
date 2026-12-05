@@ -96,7 +96,7 @@ export const channelsZh = {
     "打开 api.slack.com/apps 新建应用，在 Socket Mode 里开启长连接并生成 App-Level Token（xapp- 开头，带 connections:write 权限）。",
   "channels.wizard.slack.step2Title": "开通权限并安装到工作区",
   "channels.wizard.slack.step2Body":
-    "在 OAuth & Permissions 添加聊天读写权限、files:write 和 files:read（收发图片和文件要用）以及 users:read（用于显示名字），订阅私信和 @ 提及事件，安装到工作区后复制 Bot User OAuth Token（xoxb- 开头）。",
+    "① OAuth & Permissions › Bot Token Scopes 添加 chat:write、im:history、app_mentions:read、files:read、files:write、users:read；② Event Subscriptions 打开 Enable Events，在 Subscribe to bot events 添加 message.im 和 app_mention（少了 message.im 私信就收不到）；③ App Home 勾选「Allow users to send Slash commands and messages from the messages tab」。然后安装到工作区（改过权限或事件要点 Reinstall），复制 Bot User OAuth Token（xoxb- 开头）。",
   "channels.wizard.discord.step1Title": "在 Discord Developer Portal 创建应用",
   "channels.wizard.discord.step1Body":
     "打开 discord.com/developers/applications 新建应用，进入 Bot 页面开启 Message Content Intent，然后复制 Bot Token。",
@@ -445,7 +445,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
     "Open api.slack.com/apps, create an app, enable Socket Mode, and generate an App-Level Token (xapp-...) with connections:write.",
   "channels.wizard.slack.step2Title": "Grant permissions and install to workspace",
   "channels.wizard.slack.step2Body":
-    "Add chat scopes, files:write and files:read (needed to send and receive images and files), and users:read (to display names) under OAuth & Permissions, subscribe to DM and mention events, install the app, and copy the Bot User OAuth Token (xoxb-...).",
+    '① Under OAuth & Permissions › Bot Token Scopes add chat:write, im:history, app_mentions:read, files:read, files:write and users:read; ② under Event Subscriptions turn on Enable Events and add the bot events message.im and app_mention (without message.im, DMs never arrive); ③ under App Home tick "Allow users to send Slash commands and messages from the messages tab". Then install the app (Reinstall after changing scopes or events) and copy the Bot User OAuth Token (xoxb-...).',
   "channels.wizard.discord.step1Title": "Create an app in Discord Developer Portal",
   "channels.wizard.discord.step1Body":
     "Open discord.com/developers/applications, create an app, turn on Message Content Intent on the Bot page, and copy the Bot Token.",
