@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import { z } from "zod";
+import { filenameFromContentDisposition, readBoundedBytes } from "./download-bytes.ts";
 import { buildFeishuCard } from "./feishu-cards.ts";
 import {
   decodeFeishuFrame,
@@ -18,6 +19,8 @@ import {
   type ChannelAdapterCapabilities,
   type ChannelConnection,
   ChannelError,
+  type InboundAttachment,
+  InboundAttachmentError,
   type InboundMessage,
   type OutboundFile,
 } from "./types.ts";
@@ -211,9 +214,24 @@ const CREDENTIAL_ERROR_CODES = new Set([
 const PERMISSION_ERROR_CODES = new Set([
   99991671, 99991672, 99991679, 230001, 230027, 234007, 1000040351,
 ]);
+const ATTACHMENT_PERMISSION_CODES = new Set([...PERMISSION_ERROR_CODES, 99991668]);
 const UNPUBLISHED_ERROR_CODES = new Set([10004, 10015, 99991401, 1000040344, 1000040346]);
 const RATE_LIMIT_CODES = new Set([99991400, 99991429]);
 const TOKEN_EXPIRED_CODES = new Set([99991663, 99991664]);
+
+interface FeishuAttachmentDescriptor {
+  hintKind: "image" | "file";
+  resourceType: "image" | "file";
+  fileKey: string;
+  name?: string;
+}
+
+const FeishuErrorCodeSchema = z
+  .object({
+    code: z.number(),
+    msg: z.string().optional(),
+  })
+  .passthrough();
 
 function mapFeishuFailure(httpStatus: number, code?: number, retryAfter?: number): ChannelError {
   if (code !== undefined) {
@@ -252,6 +270,26 @@ function trackBoundedMap<V>(map: Map<string, V>, key: string, value: V): void {
   }
 }
 
+function unwrapPostBody(obj: Record<string, unknown>): { title?: unknown; content?: unknown } {
+  const candidate = obj.zh_cn ?? obj.en_us;
+  if (candidate && typeof candidate === "object") {
+    return candidate as { title?: unknown; content?: unknown };
+  }
+  if (Array.isArray(obj.content) || typeof obj.title === "string") {
+    return obj as { title?: unknown; content?: unknown };
+  }
+  for (const value of Object.values(obj)) {
+    if (
+      value &&
+      typeof value === "object" &&
+      Array.isArray((value as { content?: unknown }).content)
+    ) {
+      return value as { title?: unknown; content?: unknown };
+    }
+  }
+  return obj as { title?: unknown; content?: unknown };
+}
+
 /** Extracts plain text from Feishu `text` and `post` message JSON payloads. */
 function extractMessageText(messageType: string, rawContent: string): string {
   let parsed: unknown;
@@ -266,11 +304,7 @@ function extractMessageText(messageType: string, rawContent: string): string {
     return typeof text === "string" ? text : "";
   }
   if (messageType === "post") {
-    const obj = parsed as Record<string, unknown>;
-    const body = (obj.zh_cn ?? obj.en_us ?? obj) as {
-      title?: unknown;
-      content?: unknown;
-    };
+    const body = unwrapPostBody(parsed as Record<string, unknown>);
     const lines: string[] = [];
     if (typeof body.title === "string" && body.title.trim()) lines.push(body.title.trim());
     if (Array.isArray(body.content)) {
@@ -296,6 +330,65 @@ function extractMessageText(messageType: string, rawContent: string): string {
     return lines.join("\n");
   }
   return "";
+}
+
+/** Extracts lazy inbound image and file descriptors from Feishu message JSON payloads. */
+function extractMessageAttachments(
+  messageType: string,
+  rawContent: string,
+): FeishuAttachmentDescriptor[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawContent);
+  } catch {
+    return [];
+  }
+  if (!parsed || typeof parsed !== "object") return [];
+  const obj = parsed as Record<string, unknown>;
+
+  if (messageType === "image") {
+    const imageKey = obj.image_key;
+    if (typeof imageKey === "string" && imageKey) {
+      return [{ hintKind: "image", resourceType: "image", fileKey: imageKey }];
+    }
+    return [];
+  }
+
+  if (messageType === "file" || messageType === "audio" || messageType === "media") {
+    const fileKey = obj.file_key;
+    if (typeof fileKey === "string" && fileKey) {
+      const rawName = typeof obj.file_name === "string" ? obj.file_name.trim() : "";
+      return [
+        {
+          hintKind: "file",
+          resourceType: "file",
+          fileKey,
+          ...(rawName ? { name: rawName } : {}),
+        },
+      ];
+    }
+    return [];
+  }
+
+  if (messageType === "post") {
+    const body = unwrapPostBody(obj);
+    const out: FeishuAttachmentDescriptor[] = [];
+    if (Array.isArray(body.content)) {
+      for (const paragraph of body.content) {
+        if (!Array.isArray(paragraph)) continue;
+        for (const node of paragraph) {
+          if (!node || typeof node !== "object") continue;
+          const record = node as { tag?: unknown; image_key?: unknown };
+          if (record.tag === "img" && typeof record.image_key === "string" && record.image_key) {
+            out.push({ hintKind: "image", resourceType: "image", fileKey: record.image_key });
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  return [];
 }
 
 function receiveIdTypeFor(chatId: string): "open_id" | "chat_id" {
@@ -628,6 +721,105 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
         );
       };
 
+      const downloadResource = async (
+        messageId: string,
+        descriptor: FeishuAttachmentDescriptor,
+        downloadSignal: AbortSignal,
+        maxBytes: number,
+        retried = false,
+      ): Promise<{ bytes: Uint8Array; filename?: string }> => {
+        const reqSignal = AbortSignal.any([
+          signal,
+          downloadSignal,
+          AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+        ]);
+        let token: string;
+        try {
+          token = await getTenantToken(reqSignal, retried);
+        } catch (error) {
+          if (downloadSignal.aborted) throw error;
+          if (error instanceof ChannelError && error.failure === "permission_missing") {
+            throw new InboundAttachmentError("permission_missing");
+          }
+          throw new InboundAttachmentError("download_failed");
+        }
+
+        const url = `${apiBase}/open-apis/im/v1/messages/${encodeURIComponent(messageId)}/resources/${encodeURIComponent(descriptor.fileKey)}?type=${descriptor.resourceType}`;
+        let response: Response;
+        try {
+          response = await options.fetch(url, {
+            method: "GET",
+            headers: { authorization: `Bearer ${token}` },
+            signal: reqSignal,
+          });
+        } catch (error) {
+          if (downloadSignal.aborted) throw error;
+          throw new InboundAttachmentError("download_failed");
+        }
+
+        if (!response.ok) {
+          const json = await response.json().catch(() => null);
+          const parsedErr = FeishuErrorCodeSchema.safeParse(json);
+          const code = parsedErr.success ? parsedErr.data.code : undefined;
+          if (
+            !retried &&
+            (response.status === 401 || (code !== undefined && TOKEN_EXPIRED_CODES.has(code)))
+          ) {
+            cachedToken = undefined;
+            return downloadResource(messageId, descriptor, downloadSignal, maxBytes, true);
+          }
+          if (
+            response.status === 403 ||
+            (code !== undefined && ATTACHMENT_PERMISSION_CODES.has(code))
+          ) {
+            throw new InboundAttachmentError("permission_missing");
+          }
+          throw new InboundAttachmentError("download_failed");
+        }
+
+        let bytes: Uint8Array;
+        try {
+          bytes = await readBoundedBytes(response, maxBytes, reqSignal);
+        } catch (error) {
+          if (error instanceof InboundAttachmentError) throw error;
+          if (downloadSignal.aborted) throw error;
+          throw new InboundAttachmentError("download_failed");
+        }
+
+        const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+        const contentDisposition = response.headers.get("content-disposition");
+        // Feishu can surface API errors as HTTP 200 JSON without Content-Disposition.
+        if (contentType.includes("application/json") && !contentDisposition) {
+          let maybeJson: unknown;
+          try {
+            maybeJson = JSON.parse(decoder.decode(bytes));
+          } catch {
+            maybeJson = null;
+          }
+          const parsedErr = FeishuErrorCodeSchema.safeParse(maybeJson);
+          if (parsedErr.success && parsedErr.data.code !== 0) {
+            const { code } = parsedErr.data;
+            const looksLikeFeishuEnvelope =
+              typeof parsedErr.data.msg === "string" ||
+              TOKEN_EXPIRED_CODES.has(code) ||
+              ATTACHMENT_PERMISSION_CODES.has(code);
+            if (looksLikeFeishuEnvelope) {
+              if (!retried && TOKEN_EXPIRED_CODES.has(code)) {
+                cachedToken = undefined;
+                return downloadResource(messageId, descriptor, downloadSignal, maxBytes, true);
+              }
+              if (ATTACHMENT_PERMISSION_CODES.has(code)) {
+                throw new InboundAttachmentError("permission_missing");
+              }
+              throw new InboundAttachmentError("download_failed");
+            }
+          }
+        }
+
+        const filename = descriptor.name ?? filenameFromContentDisposition(contentDisposition);
+        return { bytes, ...(filename ? { filename } : {}) };
+      };
+
       const handleMessageReceive = async (event: Record<string, unknown>) => {
         const parsed = MessageReceiveEventSchema.safeParse(event);
         if (!parsed.success) return;
@@ -640,7 +832,8 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
         if (isBot) return;
 
         const rawText = extractMessageText(message.message_type, message.content);
-        if (!rawText.trim()) return;
+        const descriptors = extractMessageAttachments(message.message_type, message.content);
+        if (!rawText.trim() && descriptors.length === 0) return;
 
         const dm = message.chat_type === "p2p";
         const chatKind = dm ? "dm" : "group";
@@ -677,6 +870,13 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
           topic = message.root_id;
         }
 
+        const attachments: InboundAttachment[] = descriptors.map((descriptor) => ({
+          hintKind: descriptor.hintKind,
+          ...(descriptor.name ? { name: descriptor.name } : {}),
+          download: (downloadSignal, maxBytes) =>
+            downloadResource(message.message_id, descriptor, downloadSignal, maxBytes),
+        }));
+
         // Directory requests can finish out of order. Hand messages to the service in arrival
         // order within each chat, even when a later sender already has a cached name.
         const lookup = resolvePersonName(senderId, signal);
@@ -698,6 +898,7 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
               addressed,
               ...(message.parent_id ? { replyTo: message.parent_id } : {}),
               ...(mentionNames.length ? { mentionNames } : {}),
+              ...(attachments.length ? { attachments } : {}),
             };
             await handlers.message(inbound);
           });

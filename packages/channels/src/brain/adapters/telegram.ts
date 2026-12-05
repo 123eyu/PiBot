@@ -2,6 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { ChannelCredentials } from "@pibot/channels-contract";
 import { z } from "zod";
 import { plainCardMarkdown } from "../switch-card.ts";
+import { filenameFromContentDisposition, readBoundedBytes } from "./download-bytes.ts";
 import { markdownToTelegramHtml } from "./markdown.ts";
 import {
   type ChannelAdapter,
@@ -10,6 +11,8 @@ import {
   type ChannelConnection,
   ChannelError,
   type ChannelHandlers,
+  type InboundAttachment,
+  InboundAttachmentError,
   type InboundMessage,
   type OutboundMessage,
 } from "./types.ts";
@@ -63,6 +66,23 @@ const ChatSchema = z.object({
   last_name: z.string().optional(),
 });
 const EntitySchema = z.object({ type: z.string(), offset: z.number(), length: z.number() });
+const TelegramPhotoSizeSchema = z.object({
+  file_id: z.string(),
+  file_size: z.number().optional(),
+});
+const TelegramFileSchema = z.object({
+  file_id: z.string(),
+  file_name: z.string().optional(),
+  file_size: z.number().optional(),
+});
+const TelegramMediaSchema = z.object({
+  file_id: z.string(),
+  file_size: z.number().optional(),
+});
+const GetFileResultSchema = z.object({
+  file_path: z.string().optional(),
+  file_size: z.number().optional(),
+});
 const MessageSchema = z.object({
   message_id: z.number(),
   message_thread_id: z.number().optional(),
@@ -74,6 +94,13 @@ const MessageSchema = z.object({
   entities: z.array(EntitySchema).optional(),
   caption_entities: z.array(EntitySchema).optional(),
   reply_to_message: z.object({ message_id: z.number(), from: UserSchema.optional() }).optional(),
+  photo: z.array(TelegramPhotoSizeSchema).optional(),
+  document: TelegramFileSchema.optional(),
+  video: TelegramFileSchema.optional(),
+  audio: TelegramFileSchema.optional(),
+  voice: TelegramMediaSchema.optional(),
+  animation: TelegramFileSchema.optional(),
+  sticker: TelegramMediaSchema.optional(),
 });
 const InlineQuerySchema = z.object({
   id: z.string(),
@@ -132,6 +159,24 @@ function failure(status: number | undefined, retryAfter?: number): ChannelError 
   if (status === 429) return new ChannelError("rate_limited", retryAfter);
   if (status !== undefined && status >= 500) return new ChannelError("platform_unavailable");
   return new ChannelError("internal");
+}
+
+function pickLargestPhoto(
+  photos: z.infer<typeof TelegramPhotoSizeSchema>[],
+): z.infer<typeof TelegramPhotoSizeSchema> | undefined {
+  if (photos.length === 0) return undefined;
+  const sized = photos.filter((p) => p.file_size !== undefined);
+  if (sized.length === 0) return photos[photos.length - 1];
+  return sized.reduce((best, item) =>
+    (item.file_size ?? 0) >= (best.file_size ?? 0) ? item : best,
+  );
+}
+
+function isSafeTelegramFilePath(filePath: string): boolean {
+  if (!filePath) return false;
+  if (filePath.startsWith("/") || filePath.includes("\\") || filePath.includes("..")) return false;
+  if (/[\r\n?#]/.test(filePath)) return false;
+  return true;
 }
 
 function senderLabel(message: Pick<OutboundMessage, "label" | "sender">): string | undefined {
@@ -194,6 +239,9 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
       return identify(UserSchema.parse(await call("getMe", {}, options.signal)));
     },
     async connect(credentials, handlers, options) {
+      if (credentials.platform !== "telegram") throw new ChannelError("internal");
+      const { token } = credentials;
+      const base = (options.apiBaseUrl ?? config.apiBaseUrl ?? DEFAULT_API).replace(/\/+$/, "");
       const pollSeconds = defaultPollSeconds;
       const call = api(credentials, options, config);
       const me = UserSchema.parse(await call("getMe", {}, options.signal));
@@ -210,16 +258,137 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
           : undefined;
       let draftSupported = true;
 
+      const makeAttachment = (
+        fileId: string,
+        hintKind: "image" | "file",
+        name?: string,
+        size?: number,
+      ): InboundAttachment => ({
+        hintKind,
+        ...(name ? { name } : {}),
+        ...(size !== undefined ? { size } : {}),
+        async download(downloadSignal, maxBytes) {
+          const reqSignal = AbortSignal.any([signal, downloadSignal]);
+          reqSignal.throwIfAborted();
+          let metaRes: Response;
+          try {
+            metaRes = await options.fetch(`${base}/bot${token}/getFile`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ file_id: fileId }),
+              signal: reqSignal,
+            });
+          } catch (error) {
+            if (reqSignal.aborted) throw error;
+            throw new InboundAttachmentError("download_failed");
+          }
+          const metaParsed = ResponseSchema.safeParse(await metaRes.json().catch(() => null));
+          if (!metaParsed.success) throw new InboundAttachmentError("download_failed");
+          if (!metaParsed.data.ok) {
+            const desc = metaParsed.data.description?.toLowerCase() ?? "";
+            if (desc.includes("too big") || desc.includes("too large")) {
+              throw new InboundAttachmentError("too_large");
+            }
+            throw new InboundAttachmentError("download_failed");
+          }
+          const fileInfo = GetFileResultSchema.safeParse(metaParsed.data.result);
+          if (!fileInfo.success) throw new InboundAttachmentError("download_failed");
+          if (fileInfo.data.file_size !== undefined && fileInfo.data.file_size > maxBytes) {
+            throw new InboundAttachmentError("too_large");
+          }
+          const filePath = fileInfo.data.file_path?.trim() ?? "";
+          if (!isSafeTelegramFilePath(filePath)) {
+            throw new InboundAttachmentError("download_failed");
+          }
+          let fileRes: Response;
+          try {
+            fileRes = await options.fetch(`${base}/file/bot${token}/${filePath}`, {
+              method: "GET",
+              signal: reqSignal,
+            });
+          } catch (error) {
+            if (reqSignal.aborted) throw error;
+            throw new InboundAttachmentError("download_failed");
+          }
+          if (fileRes.status === 413) {
+            await fileRes.body?.cancel().catch(() => undefined);
+            throw new InboundAttachmentError("too_large");
+          }
+          if (!fileRes.ok) {
+            await fileRes.body?.cancel().catch(() => undefined);
+            throw new InboundAttachmentError("download_failed");
+          }
+          let bytes: Uint8Array;
+          try {
+            bytes = await readBoundedBytes(fileRes, maxBytes, reqSignal);
+          } catch (error) {
+            if (error instanceof InboundAttachmentError) throw error;
+            if (reqSignal.aborted) throw error;
+            throw new InboundAttachmentError("download_failed");
+          }
+          const filename =
+            name ||
+            filenameFromContentDisposition(fileRes.headers.get("content-disposition")) ||
+            filePath.split("/").at(-1);
+          return { bytes, ...(filename ? { filename } : {}) };
+        },
+      });
+
+      const extractAttachments = (message: z.infer<typeof MessageSchema>): InboundAttachment[] => {
+        const list: InboundAttachment[] = [];
+        const seen = new Set<string>();
+        const push = (fileId: string, hintKind: "image" | "file", name?: string, size?: number) => {
+          if (!fileId || seen.has(fileId)) return;
+          seen.add(fileId);
+          list.push(makeAttachment(fileId, hintKind, name, size));
+        };
+        if (message.photo?.length) {
+          const largest = pickLargestPhoto(message.photo);
+          if (largest) push(largest.file_id, "image", undefined, largest.file_size);
+        }
+        if (message.document) {
+          push(
+            message.document.file_id,
+            "file",
+            message.document.file_name,
+            message.document.file_size,
+          );
+        }
+        if (message.video) {
+          push(message.video.file_id, "file", message.video.file_name, message.video.file_size);
+        }
+        if (message.audio) {
+          push(message.audio.file_id, "file", message.audio.file_name, message.audio.file_size);
+        }
+        if (message.voice) {
+          push(message.voice.file_id, "file", undefined, message.voice.file_size);
+        }
+        if (message.animation) {
+          push(
+            message.animation.file_id,
+            "file",
+            message.animation.file_name,
+            message.animation.file_size,
+          );
+        }
+        if (message.sticker) {
+          push(message.sticker.file_id, "file", undefined, message.sticker.file_size);
+        }
+        return list;
+      };
+
       const toInbound = (message: z.infer<typeof MessageSchema>): InboundMessage | undefined => {
-        const raw = message.text ?? message.caption;
-        if (!raw || !message.from) return undefined;
+        if (!message.from) return undefined;
+        const attachments = extractAttachments(message);
+        const raw = message.text ?? message.caption ?? "";
+        if (!raw && attachments.length === 0) return undefined;
         const dm = message.chat.type === "private";
         const entities = message.entities ?? message.caption_entities ?? [];
         let addressed = dm;
         let text = raw;
         let command: InboundMessage["command"];
         const first = entities[0];
-        if (first?.type === "bot_command" && first.offset === 0) {
+        if (raw && first?.type === "bot_command" && first.offset === 0) {
           const [name = "", target] = raw.slice(1, first.length).toLowerCase().split("@");
           // `/cmd@otherbot` belongs to another bot in the same group.
           if (!target || target === username) {
@@ -229,13 +398,17 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
             return undefined;
           }
         }
-        for (const entity of entities) {
-          if (entity.type !== "mention") continue;
-          if (
-            raw.slice(entity.offset + 1, entity.offset + entity.length).toLowerCase() === username
-          ) {
-            addressed = true;
-            text = (raw.slice(0, entity.offset) + raw.slice(entity.offset + entity.length)).trim();
+        if (raw) {
+          for (const entity of entities) {
+            if (entity.type !== "mention") continue;
+            if (
+              raw.slice(entity.offset + 1, entity.offset + entity.length).toLowerCase() === username
+            ) {
+              addressed = true;
+              text = (
+                raw.slice(0, entity.offset) + raw.slice(entity.offset + entity.length)
+              ).trim();
+            }
           }
         }
         if (message.reply_to_message?.from?.id === me.id) addressed = true;
@@ -264,6 +437,7 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
             ? { replyTo: String(message.reply_to_message.message_id) }
             : {}),
           ...(command ? { command } : {}),
+          ...(attachments.length > 0 ? { attachments } : {}),
         };
       };
 

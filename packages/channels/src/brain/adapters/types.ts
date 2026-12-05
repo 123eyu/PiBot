@@ -19,7 +19,40 @@ export interface ChannelAdapterCapabilities {
   groups: boolean;
 }
 
-/** A message someone sent where Pi can see it. Text only; media arrive in a later step. */
+export type InboundAttachmentErrorCode =
+  | "too_large"
+  | "permission_missing"
+  | "download_failed"
+  | "decrypt_failed";
+
+/** Fixed error thrown by an adapter's inbound downloader (never contains URLs or tokens). */
+export class InboundAttachmentError extends Error {
+  constructor(readonly code: InboundAttachmentErrorCode) {
+    super(`inbound_attachment_${code}`);
+    this.name = "InboundAttachmentError";
+  }
+}
+
+/**
+ * Lazy descriptor for one inbound image or file attached to a messaging-app message.
+ * `download()` is invoked only after access control, dedup and routing succeed, so strangers and
+ * unaddressed group chatter never trigger network downloads.
+ */
+export interface InboundAttachment {
+  /** Platform hint ("image" for photos, "file" for documents/audio/video); content sniffing decides final kind. */
+  hintKind: "image" | "file";
+  /** Raw filename reported by the platform, if any (sanitized before storage). */
+  name?: string;
+  /** Approximate size in bytes reported by the platform, if any (checked before downloading). */
+  size?: number;
+  /** Downloads raw bytes through `options.fetch` with timeout and `AbortSignal`. */
+  download(
+    signal: AbortSignal,
+    maxBytes: number,
+  ): Promise<{ bytes: Uint8Array; filename?: string }>;
+}
+
+/** A message someone sent where Pi can see it (text and/or inbound images and files). */
 export interface InboundMessage {
   chatId: string;
   chatKind: "dm" | "group";
@@ -38,6 +71,8 @@ export interface InboundMessage {
   command?: { name: string; args: string };
   /** Structured mention names extracted by the platform, if available. */
   mentionNames?: string[];
+  /** Lazy inbound images and files attached to this message, if any. */
+  attachments?: InboundAttachment[];
   /** Opaque per-message platform routing fields (e.g. reply tokens); never logged or stored. */
   rawMeta?: Record<string, string>;
 }

@@ -137,6 +137,7 @@ export interface CapabilityContext {
       text: string,
       display: import("../conversations/chat/user-message-display.ts").UserMessageDisplay,
       confirmation?: import("../conversations/chat/chat-confirmation.ts").ChatConfirmation,
+      attachments?: import("@pibot/protocol-base").AttachmentInput[],
     ): Promise<KernelMethodResults["chat.send"]>;
     /**
      * The same as `groups.topics.create` with the current folders kept; refused while the

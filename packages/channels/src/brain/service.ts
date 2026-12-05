@@ -49,6 +49,7 @@ export interface ChannelAuditFacts {
   botId?: string;
   contentLength?: number;
   conversationId?: string;
+  fileCount?: number;
   decision?: "once" | "round" | "always" | "deny";
   personId?: string;
   role?: "owner" | "authorized";
@@ -241,6 +242,7 @@ export class ChannelsService {
       () => d.changed(),
       d.log,
       signal,
+      d.audit,
     );
   }
 

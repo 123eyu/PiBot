@@ -12,6 +12,7 @@ import type { ChannelConnection, InboundMessage, OutboundMessage } from "./adapt
 import type { ChannelChatPort, ChannelKernelPort, ChannelLog, ChannelRepos } from "./context.ts";
 import type { ReplyDelivery } from "./delivery.ts";
 import type { ChannelDirectory } from "./directory.ts";
+import { attachmentSendErrorNotice, prepareInboundAttachments } from "./inbound-files.ts";
 import type { OnboardingCards } from "./onboarding.ts";
 import type { OutboundQueue } from "./outbound.ts";
 import type { PendingPicker, PickerCards } from "./picker.ts";
@@ -67,6 +68,16 @@ export class InboundHandler {
     private readonly changed: () => void,
     private readonly log: ChannelLog,
     private readonly signal: AbortSignal,
+    private readonly audit?: (event: {
+      kind: string;
+      platform: ChannelAccountRecord["platform"];
+      detail?: {
+        botId?: string;
+        conversationId?: string;
+        fileCount?: number;
+        contentLength?: number;
+      };
+    }) => void,
   ) {
     this.menus = new ScopedCommandMenus(repos, kernel, log);
   }
@@ -357,7 +368,8 @@ export class InboundHandler {
     // Directing an IM group never widens what an authorized person may reach (spec §6).
     if (!this.allowed(person, target, directory.pi.target))
       return this.reply(account, m, t["channels.im.notAllowed"].replace("{name}", name));
-    if (!decided.text) return this.reply(account, m, channelHello(account.platform, language));
+    if (!decided.text && !m.attachments?.length)
+      return this.reply(account, m, channelHello(account.platform, language));
 
     const contextPrefix =
       conversation.kind === "group" && !decided.text.trimStart().startsWith("/")
@@ -417,7 +429,7 @@ export class InboundHandler {
       );
     }
     const text = pending.text.trim();
-    if (!text) {
+    if (!text && !pending.originalMessage.attachments?.length) {
       this.reply(
         pending.account,
         pending.originalMessage,
@@ -551,7 +563,7 @@ export class InboundHandler {
         return;
       }
     }
-    if (!text) {
+    if (!text && !m.attachments?.length) {
       this.reply(account, m, channelHello(account.platform, this.chat.language()));
       return;
     }
@@ -655,34 +667,70 @@ export class InboundHandler {
       topic: m.topic,
     };
     this.connection(account.id)?.typing?.(m.chatId, m.topic);
-    try {
+    const t = this.t();
+    let attachments: import("@pibot/protocol-base").AttachmentInput[] = [];
+    if (m.attachments?.length) {
+      const prepared = await prepareInboundAttachments({
+        items: m.attachments,
+        platform: account.platform,
+        t,
+        signal: this.signal,
+      });
+      attachments = prepared.accepted;
+      if (prepared.notices.length) {
+        const suffix =
+          text.trim() || attachments.length
+            ? `\n${t["channels.im.inboundFile.textKept"].replace("{name}", name)}`
+            : "";
+        this.reply(account, m, `${prepared.notices.join("\n")}${suffix}`);
+      }
+      if (!text.trim() && !attachments.length) return;
+      if (attachments.length) {
+        this.audit?.({
+          kind: "channels.inbound_attachments",
+          platform: account.platform,
+          detail: {
+            ...(target.kind === "bot" ? { botId: target.botId } : {}),
+            fileCount: attachments.length,
+            contentLength: prepared.totalBytes,
+          },
+        });
+      }
+    }
+    const dispatch = (
+      outgoingText: string,
+      outgoingAttachments: import("@pibot/protocol-base").AttachmentInput[],
+    ) => {
       const authorized = person.role === "authorized";
       const own = person.role === "owner" && kind === "dm" && !m.topic;
       const existing =
         !authorized &&
         !own &&
         this.repos.conversations.thread(channelConversationId, m.topic, target);
-      const result =
-        target.kind === "group"
-          ? await this.chat.toGroup({
-              groupId: target.groupId,
-              text,
-              display,
-              ...(authorized ? { guest: scope } : {}),
-            })
-          : await this.chat.toBot({
-              botId: target.botId,
-              text,
-              display,
-              ...(authorized
-                ? { guest: scope }
-                : own
-                  ? {}
-                  : existing
-                    ? { topicId: existing }
-                    : { newTopic: true }),
-            });
-      if (!authorized && result.conversationId)
+      return target.kind === "group"
+        ? this.chat.toGroup({
+            groupId: target.groupId,
+            text: outgoingText,
+            ...(outgoingAttachments.length ? { attachments: outgoingAttachments } : {}),
+            display,
+            ...(authorized ? { guest: scope } : {}),
+          })
+        : this.chat.toBot({
+            botId: target.botId,
+            text: outgoingText,
+            ...(outgoingAttachments.length ? { attachments: outgoingAttachments } : {}),
+            display,
+            ...(authorized
+              ? { guest: scope }
+              : own
+                ? {}
+                : existing
+                  ? { topicId: existing }
+                  : { newTopic: true }),
+          });
+    };
+    const track = (result: Awaited<ReturnType<typeof dispatch>>) => {
+      if (person.role !== "authorized" && result.conversationId)
         this.repos.conversations.setThread(
           channelConversationId,
           m.topic,
@@ -699,9 +747,43 @@ export class InboundHandler {
           ? { unlabelledBotId: target.botId }
           : {}),
       });
+    };
+    try {
+      track(await dispatch(text, attachments));
     } catch (error) {
       const code = (error as { code?: unknown }).code;
-      const t = this.t();
+      const attachmentNotice = attachments.length
+        ? attachmentSendErrorNotice(code, name, t)
+        : undefined;
+      if (attachmentNotice) {
+        if (text.trim()) {
+          this.reply(
+            account,
+            m,
+            `${attachmentNotice}\n${t["channels.im.inboundFile.textKept"].replace("{name}", name)}`,
+          );
+          try {
+            track(await dispatch(text, []));
+            return;
+          } catch (retryError) {
+            const retryCode = (retryError as { code?: unknown }).code;
+            this.log.warn({
+              module: "channels.inbound",
+              code: typeof retryCode === "number" ? retryCode : "internal",
+            });
+            this.reply(
+              account,
+              m,
+              retryCode === INTERACTIVE_CLOSED
+                ? t["channels.im.offline"]
+                : t["channels.im.failed"].replace("{name}", name),
+            );
+            return;
+          }
+        }
+        this.reply(account, m, attachmentNotice);
+        return;
+      }
       this.log.warn({
         module: "channels.inbound",
         code: typeof code === "number" ? code : "internal",

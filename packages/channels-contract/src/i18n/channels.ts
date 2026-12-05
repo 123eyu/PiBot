@@ -72,7 +72,7 @@ export const channelsZh = {
     "打开飞书开放平台（或海外版 Lark Developer Console），新建企业自建应用，在「添加应用能力」里开启「机器人」。",
   "channels.wizard.feishu.step2Title": "开启长连接并开通消息权限",
   "channels.wizard.feishu.step2Body":
-    "在「事件与回调」选择「使用长连接接收事件」并订阅接收消息事件（im.message.receive_v1），在「权限管理」开通收发消息权限、「上传、下载图片或文件资源」（发图片和文件要用）和「获取用户基本信息」（contact:user.base:readonly，用于显示名字），然后发布一个版本。",
+    "在「事件与回调」选择「使用长连接接收事件」并订阅接收消息事件（im.message.receive_v1），在「权限管理」开通收发消息权限、「上传、下载图片或文件资源」（收发图片和文件要用）和「获取用户基本信息」（contact:user.base:readonly，用于显示名字），然后发布一个版本。",
   "channels.wizard.feishu.step3Title": "可选：添加机器人菜单",
   "channels.wizard.feishu.step3Body":
     "在开发者后台「机器人 › 自定义菜单」添加以下三项并填写对应 Event Key。在「事件与回调」订阅机器人菜单事件（application.bot.menu_v6），发布新版本后即可点击菜单操作。不配置也可以发送「切换」「回到 Pi」「命令」。",
@@ -96,7 +96,7 @@ export const channelsZh = {
     "打开 api.slack.com/apps 新建应用，在 Socket Mode 里开启长连接并生成 App-Level Token（xapp- 开头，带 connections:write 权限）。",
   "channels.wizard.slack.step2Title": "开通权限并安装到工作区",
   "channels.wizard.slack.step2Body":
-    "在 OAuth & Permissions 添加聊天读写权限、files:write（发图片和文件要用）和 users:read（用于显示名字），订阅私信和 @ 提及事件，安装到工作区后复制 Bot User OAuth Token（xoxb- 开头）。",
+    "在 OAuth & Permissions 添加聊天读写权限、files:write 和 files:read（收发图片和文件要用）以及 users:read（用于显示名字），订阅私信和 @ 提及事件，安装到工作区后复制 Bot User OAuth Token（xoxb- 开头）。",
   "channels.wizard.discord.step1Title": "在 Discord Developer Portal 创建应用",
   "channels.wizard.discord.step1Body":
     "打开 discord.com/developers/applications 新建应用，进入 Bot 页面开启 Message Content Intent，然后复制 Bot Token。",
@@ -199,7 +199,7 @@ export const channelsZh = {
   "channels.notify.event.background_done": "后台任务结束",
   "channels.privacy.title": "隐私详情",
   "channels.privacy.body":
-    "通讯软件接入默认关闭。开启后，本机直接向对应平台官方服务器建立出站连接，不经过 Pi Bot 的中继或任何第三方服务器。发出的消息、回复和通知会经过该平台的服务器，并受其隐私政策约束。机器人令牌与密钥只保存在系统钥匙串里，消息正文不写入数据库或审计日志。",
+    "通讯软件接入默认关闭。开启后，本机直接向对应平台官方服务器建立出站连接，不经过 Pi Bot 的中继或任何第三方服务器。发出的消息、回复和通知会经过该平台的服务器，并受其隐私政策约束。你发给 Bot 的图片和文件会下载到这台电脑的 Pi Bot 数据目录。机器人令牌与密钥只保存在系统钥匙串里，消息正文不写入数据库或审计日志。",
   "channels.profile.title": "在哪能找到我",
   "channels.profile.empty":
     "还没有连接通讯软件。在设置 › 远程访问 › 通讯软件里连接后，就能在那里切换到这个 Bot 或输入它的名字直达。",
@@ -311,6 +311,24 @@ export const channelsZh = {
   "channels.im.file.unsupported": "这个平台暂时不能发文件",
   "channels.im.file.failed": "上传失败",
   "channels.im.file.format": "这个平台不收这种格式的文件",
+  "channels.im.inboundFile.skipped": "附件「{name}」未能收到（{reason}）。",
+  "channels.im.inboundFile.skippedUnnamed": "有附件未能收到（{reason}）。",
+  "channels.im.inboundFile.tooLargeImage": "图片超过 10 MB 上限",
+  "channels.im.inboundFile.tooLargeFile": "文件超过 20 MB 上限",
+  "channels.im.inboundFile.unsupported": "暂不支持这种文件类型",
+  "channels.im.inboundFile.downloadFailed": "下载失败，请稍后重发",
+  "channels.im.inboundFile.decryptFailed": "媒体解密失败，请重新发送",
+  "channels.im.inboundFile.tooMany": "一次最多只能发 {max} 个附件，超出的部分未收取。",
+  "channels.im.inboundFile.permissionFeishu":
+    "飞书应用尚未开通资源下载权限，请在飞书开放平台 › 权限管理里开通「上传、下载图片或文件资源」并重新发布版本",
+  "channels.im.inboundFile.permissionSlack":
+    "Slack 应用缺少文件读取权限，请在 api.slack.com/apps › OAuth & Permissions 里添加 files:read 并重新安装到工作区",
+  "channels.im.inboundFile.permissionGeneric":
+    "这个平台的应用尚未开通下载附件所需的权限，请在开发者后台开通后再试",
+  "channels.im.inboundFile.imageUnsupported": "{name} 当前使用的模型不支持看图片。",
+  "channels.im.inboundFile.scannedPdf": "这份 PDF 是扫描件，暂时无法直接读取其中的文字。",
+  "channels.im.inboundFile.invalid": "附件格式无效或解析失败。",
+  "channels.im.inboundFile.textKept": "你的文字消息已照常交给 {name} 处理。",
   "channels.im.notice.run_failed": "{bot}：运行失败",
   "channels.im.notice.routine_done": "例行任务「{title}」已完成",
   "channels.im.notice.routine_failed": "例行任务「{title}」运行失败",
@@ -403,7 +421,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
     "Open the Feishu Open Platform (or Lark Developer Console), create a custom enterprise app, and enable the Bot capability.",
   "channels.wizard.feishu.step2Title": "Enable long connection and message permissions",
   "channels.wizard.feishu.step2Body":
-    "Under Events & Callbacks, choose persistent connection and subscribe to im.message.receive_v1. Grant message read/send permissions and the permissions to upload images and files (needed to send them) and get basic user information (contact:user.base:readonly, to display names), then publish a version.",
+    "Under Events & Callbacks, choose persistent connection and subscribe to im.message.receive_v1. Grant message read/send permissions and the permissions to upload and download images and files (needed to send and receive them) and get basic user information (contact:user.base:readonly, to display names), then publish a version.",
   "channels.wizard.feishu.step3Title": "Optional: add a bot menu",
   "channels.wizard.feishu.step3Body":
     "Under Bot › Custom menu in the developer console, add the three items below with their Event Keys. Subscribe to the bot menu event (application.bot.menu_v6) under Events & Callbacks, then publish a new version. You can also send “switch”, “back to Pi”, or “commands” without a menu.",
@@ -427,7 +445,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
     "Open api.slack.com/apps, create an app, enable Socket Mode, and generate an App-Level Token (xapp-...) with connections:write.",
   "channels.wizard.slack.step2Title": "Grant permissions and install to workspace",
   "channels.wizard.slack.step2Body":
-    "Add chat scopes, files:write (needed to send images and files), and users:read (to display names) under OAuth & Permissions, subscribe to DM and mention events, install the app, and copy the Bot User OAuth Token (xoxb-...).",
+    "Add chat scopes, files:write and files:read (needed to send and receive images and files), and users:read (to display names) under OAuth & Permissions, subscribe to DM and mention events, install the app, and copy the Bot User OAuth Token (xoxb-...).",
   "channels.wizard.discord.step1Title": "Create an app in Discord Developer Portal",
   "channels.wizard.discord.step1Body":
     "Open discord.com/developers/applications, create an app, turn on Message Content Intent on the Bot page, and copy the Bot Token.",
@@ -542,7 +560,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.notify.event.background_done": "Background task finished",
   "channels.privacy.title": "Privacy details",
   "channels.privacy.body":
-    "Messaging app connections are off by default. When enabled, this computer connects directly to each platform's official servers — never through Pi Bot's relay or any third-party service. Messages, replies and notifications pass through that platform's servers under its privacy policy. Bot tokens and secrets stay in your system keychain, and message text is never saved to the channel database or audit log.",
+    "Messaging app connections are off by default. When enabled, this computer connects directly to each platform's official servers — never through Pi Bot's relay or any third-party service. Messages, replies and notifications pass through that platform's servers under its privacy policy. Images and files you send to a Bot are downloaded to Pi Bot's data folder on this computer. Bot tokens and secrets stay in your system keychain, and message text is never saved to the channel database or audit log.",
   "channels.profile.title": "Where to find me",
   "channels.profile.empty":
     "No messaging apps connected yet. Connect one in Settings › Remote access › Messaging apps to switch to this Bot or reach it by name.",
@@ -662,6 +680,27 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.im.file.unsupported": "this platform cannot take files yet",
   "channels.im.file.failed": "upload failed",
   "channels.im.file.format": "this platform does not accept this file type",
+  "channels.im.inboundFile.skipped": 'Could not receive "{name}" ({reason}).',
+  "channels.im.inboundFile.skippedUnnamed": "Could not receive an attachment ({reason}).",
+  "channels.im.inboundFile.tooLargeImage": "image exceeds the 10 MB limit",
+  "channels.im.inboundFile.tooLargeFile": "file exceeds the 20 MB limit",
+  "channels.im.inboundFile.unsupported": "file type is not supported yet",
+  "channels.im.inboundFile.downloadFailed": "download failed; please try sending it again",
+  "channels.im.inboundFile.decryptFailed": "failed to decrypt media; please try sending it again",
+  "channels.im.inboundFile.tooMany":
+    "At most {max} attachments can be sent at once; extra attachments were skipped.",
+  "channels.im.inboundFile.permissionFeishu":
+    "the Feishu/Lark app lacks resource download permission — enable image/file resource upload & download in the developer console and publish a new version",
+  "channels.im.inboundFile.permissionSlack":
+    "the Slack app lacks files:read — add files:read under OAuth & Permissions at api.slack.com/apps and reinstall the app",
+  "channels.im.inboundFile.permissionGeneric":
+    "this platform app lacks permission to download attachments — grant it in the developer console and try again",
+  "channels.im.inboundFile.imageUnsupported": "{name}'s current model does not support images.",
+  "channels.im.inboundFile.scannedPdf":
+    "This PDF appears to be a scanned image and cannot be read directly yet.",
+  "channels.im.inboundFile.invalid":
+    "The attachment could not be read or has an unsupported format.",
+  "channels.im.inboundFile.textKept": "Your text message was still sent to {name}.",
   "channels.im.notice.run_failed": "{bot}: run failed",
   "channels.im.notice.routine_done": 'Routine "{title}" finished',
   "channels.im.notice.routine_failed": 'Routine "{title}" failed',
