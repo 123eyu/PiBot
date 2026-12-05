@@ -147,6 +147,7 @@ export async function startBrain(opts: BrainOptions) {
       port: bridge.port,
       phoneRequestDeviceId: bridge.phoneRequestDeviceId,
       isPhoneRequest: bridge.isPhoneRequest,
+      channelRequestPlatform: channels.channelRequestPlatform,
       capabilities: capabilities({
         routineDev,
         embeddingArtifact,

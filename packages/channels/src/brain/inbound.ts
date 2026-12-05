@@ -400,7 +400,7 @@ export class InboundHandler {
               botIds,
               coordinatorBotId: botIds[0],
             },
-            { deviceId: "channels", signal: this.signal },
+            { deviceId: "channels", signal: this.signal, channelPlatform: account.platform },
           ),
         );
         this.directory.invalidate();

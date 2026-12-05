@@ -243,6 +243,7 @@ export async function startBrain(opts: {
   /** True while the paired phone's own request is being handled (the remote kernel bridge). */
   isPhoneRequest?: () => boolean;
   phoneRequestDeviceId?: () => string | undefined;
+  channelRequestPlatform?: () => string | undefined;
   acp?: import("@pibot/protocol-base").AcpAttachmentPort;
   host: BrainHost;
   dataDir: string;

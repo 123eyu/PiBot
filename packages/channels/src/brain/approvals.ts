@@ -315,7 +315,11 @@ export class ApprovalCards {
           ...(conversationId ? { conversationId } : {}),
           ...(choice === "round" ? { allowRun: true } : {}),
         },
-        { deviceId: `channel:${accountId}`, signal: this.signal },
+        {
+          deviceId: `channel:${accountId}`,
+          signal: this.signal,
+          channelPlatform: this.repos.accounts.get(accountId)?.platform,
+        },
       );
       this.answered(accountId, id, choice);
       return undefined;

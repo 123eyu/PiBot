@@ -10,6 +10,9 @@ export function restrictRunMemory(runs: RunsRepo, runId: string, resumedFrom?: s
     "runner",
     "bot",
     "system",
+    // The transport describes neither ownership nor authority. Channel contact/role restrictions
+    // are independently persisted as external_request, with untrusted chatter tracked separately.
+    "channel",
   ]);
   const pending = [runId, ...(resumedFrom ? [resumedFrom] : [])];
   const checked = new Set<string>();

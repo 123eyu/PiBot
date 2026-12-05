@@ -11,8 +11,13 @@ export const RunOriginSchema = z.enum([
   "bot",
   "webhook",
   "system",
+  "channel",
 ]);
 export type RunOrigin = z.infer<typeof RunOriginSchema>;
+
+/** Stable messaging-platform code from the trusted adapter, never an account or chat name. */
+export const OriginChannelSchema = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
+export type OriginChannel = z.infer<typeof OriginChannelSchema>;
 
 /**
  * Structured origin metadata carried on work receipts. Every field beyond `kind` is optional so
@@ -20,6 +25,7 @@ export type RunOrigin = z.infer<typeof RunOriginSchema>;
  */
 export const ReceiptOriginSchema = z.strictObject({
   kind: RunOriginSchema,
+  channel: OriginChannelSchema.optional(),
   /** Paired remote device id (`remote_devices.id`) when initiated from a phone or runner. */
   deviceId: IdSchema.optional(),
   /** Redacted device name when initiated from a phone or runner. */
@@ -47,6 +53,7 @@ export type ReceiptRunnerDevice = z.infer<typeof ReceiptRunnerDeviceSchema>;
 /** Internal origin snapshot passed between RPC transport, queue admission and storage. */
 export interface RunOriginRecord {
   origin: RunOrigin;
+  originChannel?: OriginChannel | null;
   originDeviceId?: string | null;
   originLabel?: string | null;
   originBotId?: string | null;

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { IdSchema } from "../core/ids.ts";
-import { RunOriginSchema } from "./run-origin.ts";
+import { OriginChannelSchema, RunOriginSchema } from "./run-origin.ts";
 
 export const RunStopCauseSchema = z.strictObject({
   code: z.enum([
@@ -60,6 +60,7 @@ export const RunSchema = z.strictObject({
   startedAt: z.iso.datetime().nullable(),
   finishedAt: z.iso.datetime().nullable(),
   origin: RunOriginSchema.optional(),
+  originChannel: OriginChannelSchema.optional(),
   originDeviceId: IdSchema.optional(),
   originLabel: z.string().min(1).max(200).optional(),
   originBotId: IdSchema.optional(),

@@ -371,6 +371,9 @@ export class RunQueue {
       ancestry: input.ancestry ?? [],
       triggerKey: input.triggerKey ?? null,
       ...(resolvedOrigin?.origin ? { origin: resolvedOrigin.origin } : {}),
+      ...(resolvedOrigin?.origin === "channel" && resolvedOrigin.originChannel
+        ? { originChannel: resolvedOrigin.originChannel }
+        : {}),
       ...(resolvedOrigin?.originDeviceId ? { originDeviceId: resolvedOrigin.originDeviceId } : {}),
       ...(originLabel ? { originLabel } : {}),
       ...(resolvedOrigin?.originBotId ? { originBotId: resolvedOrigin.originBotId } : {}),

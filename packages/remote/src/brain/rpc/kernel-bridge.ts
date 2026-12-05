@@ -21,7 +21,9 @@ const prefix = "pibot-capability:";
  * phone's ("channel"), and each only answers its own.
  */
 export function remoteKernelBridge(external: Port, owner: "phone" | "channel" = "phone") {
-  const origin = new AsyncLocalStorage<string | undefined>();
+  const origin = new AsyncLocalStorage<
+    { deviceId: string; channelPlatform?: string } | undefined
+  >();
   const pending = new Map<string, Pending>();
   const listeners = new Set<(event: RemoteKernelEvent) => void>();
   const cancelListeners = new Set<(id: string) => void>();
@@ -45,9 +47,7 @@ export function remoteKernelBridge(external: Port, owner: "phone" | "channel" = 
         pending.set(id, { resolve, reject, cleanup });
         context.signal.addEventListener("abort", abort, { once: true });
         // Accepted mutations settle at the real response, even after the socket/caller cancels.
-        origin.run(context.deviceId, () =>
-          receive?.({ jsonrpc: "2.0", id: requestId, method, params }),
-        );
+        origin.run(context, () => receive?.({ jsonrpc: "2.0", id: requestId, method, params }));
         if (context.signal.aborted) abort();
       });
     },
@@ -135,6 +135,8 @@ export function remoteKernelBridge(external: Port, owner: "phone" | "channel" = 
     port,
     kernel,
     isPhoneRequest: () => !!origin.getStore(),
-    phoneRequestDeviceId: () => origin.getStore(),
+    phoneRequestDeviceId: () => origin.getStore()?.deviceId,
+    channelRequestPlatform: () =>
+      owner === "channel" ? origin.getStore()?.channelPlatform : undefined,
   };
 }
