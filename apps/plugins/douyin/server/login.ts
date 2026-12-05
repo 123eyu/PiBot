@@ -198,7 +198,38 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
     return work;
   }
 
-  async function poll(signal: AbortSignal): Promise<PluginSignInStatus> {
+  // The official CLI forbids concurrent `--complete` calls; two open drawers (or a slow check
+  // overlapping the next tick) would otherwise race, and the loser's error would replace the
+  // winner's success on screen.
+  let polling: Promise<PluginSignInStatus> | undefined;
+  function poll(signal: AbortSignal): Promise<PluginSignInStatus> {
+    if (polling) return polling;
+    const work = pollNow(signal).finally(() => {
+      if (polling === work) polling = undefined;
+    });
+    polling = work;
+    return work;
+  }
+
+  /** A failed check may still have finished the sign-in (another check won the race). */
+  async function settledAfterFailure(
+    fallback: PluginSignInStatus,
+    signal: AbortSignal,
+  ): Promise<PluginSignInStatus> {
+    const auth = await service.run({ kind: "auth_status" }, signal).catch(() => undefined);
+    if (!auth?.ok) return fallback;
+    const data = auth.data as AuthStatusData;
+    if (data.logged_in !== true || data.reauthorization_required === true) return fallback;
+    activeQr = undefined;
+    const accountDisplayName = extractAccountDisplayName(data);
+    return {
+      state: "signed_in",
+      ...(accountDisplayName ? { accountDisplayName } : {}),
+      runtimeInstalled: true,
+    };
+  }
+
+  async function pollNow(signal: AbortSignal): Promise<PluginSignInStatus> {
     const progress = service.installProgress();
     if (progress) return { state: "installing", progress, runtimeInstalled: false };
     if (!activeQr) return status(signal);
@@ -211,7 +242,7 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
       if (!check.ok) {
         if (check.code === "AUTH_EXPIRED" || check.code === "AUTH_NO_PENDING") {
           activeQr = undefined;
-          return { state: "expired", runtimeInstalled: true };
+          return settledAfterFailure({ state: "expired", runtimeInstalled: true }, signal);
         }
         if (check.code === "AUTH_DENIED") {
           activeQr = undefined;
@@ -228,7 +259,10 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
           };
         }
         activeQr = undefined;
-        return { state: "error", errorCode: check.code, runtimeInstalled: true };
+        return settledAfterFailure(
+          { state: "error", errorCode: check.code, runtimeInstalled: true },
+          signal,
+        );
       }
       const data = check.data as LoginState;
       if (data.status === "success") {
