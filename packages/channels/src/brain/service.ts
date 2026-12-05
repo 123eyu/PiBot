@@ -18,7 +18,7 @@ import {
 } from "./adapters/types.ts";
 import { ApprovalCards } from "./approvals.ts";
 import type { ChannelChatPort, ChannelKernelPort, ChannelLog, ChannelRepos } from "./context.ts";
-import { ReplyDelivery } from "./delivery.ts";
+import { ReplyDelivery, type ReplyFile } from "./delivery.ts";
 import { ChannelDirectory } from "./directory.ts";
 import { InboundHandler } from "./inbound.ts";
 import { Notices } from "./notices.ts";
@@ -65,6 +65,8 @@ export interface ChannelServiceDeps {
   /** `channels.changed` to the desktop. */
   changed(platform?: ChannelPlatform): void;
   audit(event: { kind: string; platform: ChannelPlatform; detail?: ChannelAuditFacts }): void;
+  /** A reply message's images and files, sent after its text. */
+  replyFiles?: (messageId: string) => Promise<ReplyFile[]>;
 }
 interface Live {
   status: ChannelAccount["status"];
@@ -130,6 +132,7 @@ export class ChannelsService {
           });
       },
       (runId) => this.rememberRun(runId),
+      d.replyFiles,
     );
     this.approvals = new ApprovalCards(
       d.repos,

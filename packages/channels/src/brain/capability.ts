@@ -1,6 +1,14 @@
+import { readFile } from "node:fs/promises";
+import { isAbsolute } from "node:path";
 import type { BrainCapability } from "@pibot/brain/kit";
-import { RpcError, RpcErrorCodes } from "@pibot/protocol-base";
-import { AuditRepo, BotsRepo, GroupsRepo } from "@pibot/storage";
+import { MAX_REPLY_ATTACHMENTS, RpcError, RpcErrorCodes } from "@pibot/protocol-base";
+import {
+  AttachmentsRepo,
+  AuditRepo,
+  BotsRepo,
+  GroupsRepo,
+  resolveAttachmentPath,
+} from "@pibot/storage";
 import { z } from "zod";
 import { type ChannelAdapterRegistry, createAdapterRegistry } from "./adapters/registry.ts";
 import type { ChannelAdapter } from "./adapters/types.ts";
@@ -31,6 +39,26 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
       const audit = new AuditRepo(ctx.db, ctx.redactor);
       const bots = new BotsRepo(ctx.db);
       const groups = new GroupsRepo(ctx.db);
+      const attachments = new AttachmentsRepo(ctx.db);
+      // Only the reply message's own attachments in the Bot's attachment folder: a messaging app
+      // never receives an arbitrary local path through this.
+      const replyFiles = async (messageId: string) =>
+        (attachments.forMessages([messageId]).get(messageId) ?? [])
+          .slice(0, MAX_REPLY_ATTACHMENTS)
+          .flatMap((attachment) => {
+            const stored = attachments.get(attachment.id);
+            if (!stored || isAbsolute(stored.path)) return [];
+            const path = resolveAttachmentPath(ctx.dataDir, stored.path);
+            return [
+              {
+                kind: attachment.kind,
+                name: attachment.name,
+                mimeType: attachment.mimeType,
+                size: attachment.size,
+                read: async () => new Uint8Array(await readFile(path)),
+              },
+            ];
+          });
       const recordAudit = (kind: string, platform: string, detail: ChannelAuditFacts = {}) => {
         const botId = detail.botId ?? bots.getMain()?.id;
         if (!botId) return;
@@ -101,6 +129,7 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
             },
             changed: (platform) => ctx.peer.emit("channels.changed", platform ? { platform } : {}),
             audit: ({ kind, platform, detail }) => recordAudit(kind, platform, detail),
+            replyFiles,
           })
         : undefined;
       const require = () => {

@@ -19,6 +19,10 @@ const DEFAULT_POLL_SECONDS = 30;
 const REQUEST_TIMEOUT_MS = 20_000;
 /** Escaped HTML can grow a little; replies are split before this. */
 const MAX_TEXT = 3800;
+/** Bot API limits: 50 MB per uploaded file, 10 MB for a photo. */
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const UPLOAD_TIMEOUT_MS = 120_000;
 
 export const TELEGRAM_CAPABILITIES: ChannelAdapterCapabilities = {
   streaming: "draft",
@@ -126,7 +130,7 @@ function failure(status: number | undefined, retryAfter?: number): ChannelError 
   return new ChannelError("internal");
 }
 
-function senderLabel(message: OutboundMessage): string | undefined {
+function senderLabel(message: Pick<OutboundMessage, "label" | "sender">): string | undefined {
   const name = message.sender?.name ?? message.label;
   return name?.trim() ? name.trim() : undefined;
 }
@@ -141,7 +145,7 @@ function api(
   const base = (options.apiBaseUrl ?? config.apiBaseUrl ?? DEFAULT_API).replace(/\/+$/, "");
   return async (
     method: string,
-    body: Record<string, unknown>,
+    body: Record<string, unknown> | FormData,
     signal: AbortSignal,
     timeoutMs = REQUEST_TIMEOUT_MS,
   ) => {
@@ -149,8 +153,10 @@ function api(
     try {
       response = await options.fetch(`${base}/bot${token}/${method}`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
+        // Uploads are multipart; fetch sets that content type with its boundary.
+        ...(body instanceof FormData
+          ? { body }
+          : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
         signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
       });
     } catch (error) {
@@ -428,6 +434,36 @@ export function telegramAdapter(config: TelegramAdapterConfig = {}): ChannelAdap
               plain ? plainBody(chatId, message) : body(chatId, message),
               AbortSignal.any([signal, sendSignal]),
             ),
+          );
+          return String(z.object({ message_id: z.number() }).parse(sent).message_id);
+        },
+        maxFileBytes: MAX_UPLOAD_BYTES,
+        async sendFile(chatId, file, fileSignal) {
+          // Photos above Telegram's photo limit still arrive, as a document.
+          const photo = file.kind === "image" && file.data.byteLength <= MAX_PHOTO_BYTES;
+          const form = new FormData();
+          form.set("chat_id", chatId);
+          form.set(
+            photo ? "photo" : "document",
+            new Blob([file.data], { type: file.mimeType }),
+            file.name,
+          );
+          const label = senderLabel(file);
+          if (label) form.set("caption", `【${label}】`);
+          if (file.topic) form.set("message_thread_id", file.topic);
+          if (file.replyTo)
+            form.set(
+              "reply_parameters",
+              JSON.stringify({
+                message_id: Number(file.replyTo),
+                allow_sending_without_reply: true,
+              }),
+            );
+          const sent = await call(
+            photo ? "sendPhoto" : "sendDocument",
+            form,
+            AbortSignal.any([signal, fileSignal]),
+            UPLOAD_TIMEOUT_MS,
           );
           return String(z.object({ message_id: z.number() }).parse(sent).message_id);
         },

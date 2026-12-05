@@ -104,6 +104,18 @@ export interface OutboundMessage {
   topic?: string;
 }
 
+/** One image or file a Bot's reply carried (its own attachments, never an arbitrary local path). */
+export interface OutboundFile {
+  kind: "image" | "file";
+  name: string;
+  mimeType: string;
+  data: Uint8Array;
+  label?: string;
+  sender?: OutboundSender;
+  replyTo?: string;
+  topic?: string;
+}
+
 export interface ChannelHandlers {
   /** Resolves once the service has accepted the update, so a polled adapter can checkpoint it. */
   message(message: InboundMessage): void | Promise<void>;
@@ -164,6 +176,13 @@ export interface ChannelConnection {
     message: OutboundMessage,
     signal: AbortSignal,
   ): Promise<string>;
+  /**
+   * Uploads one image or file and returns the platform message id. Absent when the adapter cannot
+   * upload; the reply then says the file stays in Pi Bot.
+   */
+  sendFile?(chatId: string, file: OutboundFile, signal: AbortSignal): Promise<string>;
+  /** Largest upload a bot may send on this platform, in bytes. */
+  readonly maxFileBytes?: number;
   /** Creates a platform topic/thread when the chat supports it; returns null when unsupported. */
   createTopic?(chatId: string, title: string, signal: AbortSignal): Promise<string | null>;
   /** Shows "typing…" where the platform has it; best effort. */

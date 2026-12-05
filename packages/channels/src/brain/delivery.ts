@@ -1,7 +1,7 @@
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import type { ChannelReplyRoutesRepo, ReplySource } from "../store/index.ts";
 import { splitText } from "./adapters/markdown.ts";
-import { type ChannelConnection, ChannelError } from "./adapters/types.ts";
+import { type ChannelConnection, ChannelError, type OutboundFile } from "./adapters/types.ts";
 import type { ChannelKernelEvent, ChannelLog, ChannelRepos } from "./context.ts";
 import type { OutboundQueue } from "./outbound.ts";
 import { sameTarget } from "./router.ts";
@@ -10,6 +10,15 @@ import { sameTarget } from "./router.ts";
 const EDIT_INTERVAL_MS = 1000;
 /** Events of a run whose `chat.send` has not returned yet are held this long. */
 const EARLY_MS = 10_000;
+
+/** A reply attachment, loaded only when it is about to be sent. */
+export interface ReplyFile {
+  kind: "image" | "file";
+  name: string;
+  mimeType: string;
+  size: number;
+  read(): Promise<Uint8Array>;
+}
 
 type ReplyRoute = NonNullable<ReturnType<ChannelReplyRoutesRepo["resolve"]>>;
 interface Bubble {
@@ -45,6 +54,8 @@ export class ReplyDelivery {
       length: number;
     }) => void,
     private readonly onChannelRun?: (runId: string) => void,
+    /** The images and files a reply message carries (this round's deliverables). */
+    private readonly replyFiles?: (messageId: string) => Promise<ReplyFile[]>,
   ) {}
 
   trackRequest(userMessageId: string, runId: string, source: ReplySource) {
@@ -110,6 +121,7 @@ export class ReplyDelivery {
     clearTimeout(bubble.timer);
     bubble.timer = undefined;
     this.flush(delivery, payload.botId ?? "", bubble, true);
+    if (event.method === "chat.done") this.sendFiles(delivery, payload.botId ?? "", bubble);
     this.runs.delete(payload.runId);
   }
 
@@ -235,6 +247,96 @@ export class ReplyDelivery {
       })
       .catch((error: unknown) => {
         // The reply stays in Pi Bot; a failed IM copy is logged with its fixed code only.
+        this.log.warn({
+          module: "channels.delivery",
+          code: error instanceof ChannelError ? error.failure : "internal",
+        });
+      });
+  }
+
+  /**
+   * After the reply text: the reply's own images and files, one upload each. A file the platform
+   * cannot take (no upload support, over its size limit, refused) becomes one short line saying it
+   * stays in Pi Bot, so the person is never left guessing.
+   */
+  private sendFiles(delivery: Delivery, botId: string, bubble: Bubble) {
+    const load = this.replyFiles;
+    if (!load) return;
+    const chatKey = `${delivery.route.accountId}:${delivery.route.chatId}`;
+    bubble.chain = bubble.chain
+      .then(async () => {
+        const files = await load(bubble.messageId);
+        if (!files.length || !this.routeAllowed(delivery.route)) return;
+        const connection = this.connection(delivery.route.accountId);
+        if (!connection) return;
+        const t = this.language() === "zh" ? channelsZh : channelsEn;
+        const label = delivery.route.unlabelledBotId === botId ? undefined : delivery.route.botName;
+        const sender = label ? { botId, name: label } : undefined;
+        const topic = delivery.route.topic ? { topic: delivery.route.topic } : {};
+        const missed: { name: string; reason: string }[] = [];
+        for (const file of files) {
+          const send = connection.sendFile;
+          if (!send) {
+            missed.push({ name: file.name, reason: t["channels.im.file.unsupported"] });
+            continue;
+          }
+          if (connection.maxFileBytes !== undefined && file.size > connection.maxFileBytes) {
+            missed.push({ name: file.name, reason: t["channels.im.file.tooLarge"] });
+            continue;
+          }
+          try {
+            const data = await file.read();
+            const quote = delivery.first ? delivery.route.replyTo : undefined;
+            delivery.first = false;
+            const outbound: OutboundFile = {
+              kind: file.kind,
+              name: file.name,
+              mimeType: file.mimeType,
+              data,
+              ...(label ? { label, sender } : {}),
+              ...(quote ? { replyTo: quote } : {}),
+              ...topic,
+            };
+            const id = await this.outbound.enqueue(chatKey, this.signal, () =>
+              send(delivery.route.chatId, outbound, this.signal),
+            );
+            this.repos.conversations.recordMessage(delivery.route.channelConversationId, id, {
+              direction: "out",
+              pibotConversationId: delivery.route.pibotConversationId ?? null,
+              runId: null,
+              target: delivery.route.target,
+            });
+            this.onSent?.({
+              accountId: delivery.route.accountId,
+              channelConversationId: delivery.route.channelConversationId,
+              botId,
+              length: data.byteLength,
+            });
+          } catch (error) {
+            if (this.signal.aborted) return;
+            this.log.warn({
+              module: "channels.delivery",
+              code: error instanceof ChannelError ? error.failure : "internal",
+            });
+            missed.push({ name: file.name, reason: t["channels.im.file.failed"] });
+          }
+        }
+        if (!missed.length) return;
+        const markdown = missed
+          .map(({ name, reason }) =>
+            t["channels.im.file.notSent"].replace("{name}", name).replace("{reason}", reason),
+          )
+          .join("\n");
+        await this.outbound.enqueue(chatKey, this.signal, () =>
+          connection.send(
+            delivery.route.chatId,
+            { markdown, ...(label ? { label, sender } : {}), ...topic },
+            this.signal,
+          ),
+        );
+      })
+      .catch((error: unknown) => {
+        // The files stay in Pi Bot; a failed IM copy is logged with its fixed code only.
         this.log.warn({
           module: "channels.delivery",
           code: error instanceof ChannelError ? error.failure : "internal",
