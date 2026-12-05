@@ -24,7 +24,8 @@ export const GroupEvidenceExportSchema = source.extend({
 });
 export const RemoteGroupEvidenceMethods = {
   "remote.groupEvidence.list": {
-    params: step,
+    // Older phones still read the latest attempt; newer phones can also open the previous check.
+    params: step.extend({ attemptRunId: IdSchema.optional() }),
     result: z
       .array(
         z.strictObject({

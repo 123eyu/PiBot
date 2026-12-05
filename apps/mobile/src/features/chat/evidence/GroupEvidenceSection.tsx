@@ -1,3 +1,4 @@
+import type { GroupPlanProgress } from "@pibot/protocol";
 import { useEffect, useState } from "react";
 import { Image, Pressable, Text, View } from "react-native";
 import { useLinkState, useRuntime, useSharedText, useText } from "../../../runtime/context.tsx";
@@ -7,11 +8,7 @@ import { Button, ListCard, Separator } from "../../../ui/controls.tsx";
 import { Icon } from "../../../ui/icons.tsx";
 import { SheetLabel, SheetText } from "../../../ui/sheet.tsx";
 import { useTimeText } from "../../../ui/time.ts";
-import {
-  type GroupEvidenceCriterion,
-  readGroupEvidence,
-  readGroupEvidenceThumbnail,
-} from "../controls/group-evidence.ts";
+import { readGroupEvidence, readGroupEvidenceThumbnail } from "../controls/group-evidence.ts";
 import { useRemoteValue } from "../controls/use-remote-value.ts";
 import type { OpenGroupScreenshot, ScreenshotScope } from "./GroupScreenshotViewer.tsx";
 
@@ -35,19 +32,95 @@ function StatusTag({ status }: { status: "pass" | "fail" | "unverified" }) {
   );
 }
 
-/** Each read stays inside the selected plan step and its authenticated evidence. */
+type Acceptance = NonNullable<GroupPlanProgress["collaboration"]>["acceptance"][number];
+type Attempt = Acceptance["attempts"][number];
+type Criterion = Attempt["criteria"][number];
+type SectionScope = Omit<ScreenshotScope, "id">;
+
+/** The desktop and phone use the same recorded acceptance facts, even if screenshots cannot load. */
 export function GroupEvidenceSection({
+  attempts,
+  collaborationAvailable,
+  waitingCriteria,
+  retryPlan,
+  planBusy,
+  ...props
+}: SectionScope & {
+  attempts: readonly Attempt[];
+  collaborationAvailable: boolean;
+  waitingCriteria: readonly Pick<Criterion, "id" | "label">[];
+  retryPlan: () => void;
+  planBusy: boolean;
+  stepTitle: string;
+  member: (botId?: string) => string;
+  onOpen: (shot: OpenGroupScreenshot) => void;
+}) {
+  const t = useText();
+  const shared = useSharedText();
+  const runtime = useRuntime();
+  const supported = runtime.supportsGroupEvidence();
+  if (!collaborationAvailable) {
+    // Older desktops may not understand collaboration facts. A current desktop that advertised
+    // evidence must not turn a failed progress read into an apparently evidence-free step.
+    if (!supported) return null;
+    return (
+      <>
+        <SheetLabel text={t("gpEvidenceTitle")} />
+        <SheetText text={t(planBusy ? "gpEvidenceLoading" : "gpEvidenceFailed")} />
+        {!planBusy && <Button variant="ghost" title={t("gpRetry")} onPress={retryPlan} />}
+      </>
+    );
+  }
+  if (!attempts.length && !waitingCriteria.length) return null;
+  return (
+    <>
+      <SheetLabel text={t("gpEvidenceTitle")} />
+      {attempts.map((attempt, index) => (
+        <View key={attempt.runId} style={{ gap: 8 }}>
+          {attempts.length > 1 && (
+            <SheetText
+              text={shared(index ? "group.collaboration.latest" : "group.collaboration.previous")}
+            />
+          )}
+          <AttemptEvidence
+            {...props}
+            member={props.member(attempt.scope?.botId)}
+            attemptRunId={attempt.runId}
+            previous={index < attempts.length - 1}
+            facts={attempt.criteria}
+          />
+        </View>
+      ))}
+      {!attempts.length && (
+        <AttemptEvidence
+          {...props}
+          member={props.member()}
+          facts={waitingCriteria.map((criterion) => ({
+            ...criterion,
+            status: "unverified",
+            evidenceIds: [],
+          }))}
+        />
+      )}
+    </>
+  );
+}
+
+/** Read picture metadata for this attempt only; the standard/result itself is already loaded. */
+function AttemptEvidence({
   groupId,
   workflowRunId,
   stepId,
-  attemptId,
-  waitingCriteria,
+  attemptRunId,
+  previous,
+  facts,
   stepTitle,
   member,
   onOpen,
-}: Omit<ScreenshotScope, "id"> & {
-  attemptId?: string;
-  waitingCriteria: readonly Pick<GroupEvidenceCriterion, "id" | "label">[];
+}: SectionScope & {
+  attemptRunId?: string;
+  previous?: boolean;
+  facts: readonly Criterion[];
   stepTitle: string;
   member: string;
   onOpen: (shot: OpenGroupScreenshot) => void;
@@ -56,22 +129,36 @@ export function GroupEvidenceSection({
   const link = useLinkState();
   const colors = useColors();
   const t = useText();
+  const shared = useSharedText();
   const timeText = useTimeText();
   const supported = runtime.supportsGroupEvidence();
+  const linked = facts.some((criterion) => criterion.evidenceIds.length > 0);
+  const read = supported && !!attemptRunId && linked;
   const evidence = useRemoteValue(
-    supported ? `groupEvidence:${groupId}:${workflowRunId}:${stepId}:${attemptId}` : undefined,
-    (signal) => readGroupEvidence(runtime, { groupId, workflowRunId, stepId }, signal),
+    read
+      ? `groupEvidence:${groupId}:${workflowRunId}:${stepId}:${attemptRunId}:${previous ? "previous" : "latest"}`
+      : undefined,
+    (signal) =>
+      readGroupEvidence(
+        runtime,
+        { groupId, workflowRunId, stepId, ...(previous ? { attemptRunId } : {}) },
+        signal,
+      ),
     ["group.task", "groups.plan.changed"],
   );
-  const criteria =
-    !attemptId && evidence.value?.length === 0
-      ? waitingCriteria.map(
-          (item): GroupEvidenceCriterion => ({ ...item, status: "unverified", screenshots: [] }),
-        )
-      : evidence.value;
+  const criteria = facts.map((criterion) => ({
+    ...criterion,
+    // Older gateways read the latest attempt by default. Never show a picture from another
+    // attempt even if the plan advanced between progress and metadata reads.
+    screenshots: read
+      ? (evidence.value
+          ?.find((item) => item.id === criterion.id)
+          ?.screenshots.filter(({ id }) => criterion.evidenceIds.includes(id)) ?? [])
+      : [],
+  }));
   const thumbnailIds = JSON.stringify([
     ...new Set(
-      criteria?.flatMap((item) =>
+      criteria.flatMap((item) =>
         item.screenshots.filter((shot) => shot.available).map(({ id }) => id),
       ),
     ),
@@ -115,22 +202,19 @@ export function GroupEvidenceSection({
     workflowRunId,
   ]);
 
-  if (!supported) return null;
-  if (!criteria?.length) {
-    if (!evidence.action.busy && !evidence.action.error) return null;
-    return (
-      <>
-        <SheetLabel text={t("gpEvidenceTitle")} />
-        <SheetText text={t(evidence.action.error ? "gpEvidenceFailed" : "gpEvidenceLoading")} />
-        {evidence.action.error && (
-          <Button variant="ghost" title={t("gpRetry")} onPress={() => void evidence.load()} />
-        )}
-      </>
-    );
-  }
   return (
     <>
-      <SheetLabel text={t("gpEvidenceTitle")} />
+      {read && (evidence.action.busy || evidence.action.error) && (
+        <>
+          <SheetText text={t(evidence.action.error ? "gpEvidenceFailed" : "gpEvidenceLoading")} />
+          {evidence.action.error && (
+            <Button variant="ghost" title={t("gpRetry")} onPress={() => void evidence.load()} />
+          )}
+        </>
+      )}
+      {((!supported && linked) || evidence.value === null) && (
+        <SheetText text={t("gpEvidenceDesktopPictures")} />
+      )}
       <ListCard flush>
         {criteria.map((item, index) => (
           <View key={item.id}>
@@ -139,7 +223,13 @@ export function GroupEvidenceSection({
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
                 <StatusTag status={item.status} />
                 <Text style={{ flex: 1, fontSize: 14.5, lineHeight: 21, color: colors.text }}>
-                  {item.label ?? item.id}
+                  {item.label ??
+                    shared(
+                      item.programCheck
+                        ? "group.collaboration.programCheck"
+                        : "group.collaboration.reviewVerdict",
+                    )}
+                  {item.programCheck?.relativeFile ? ` · ${item.programCheck.relativeFile}` : ""}
                 </Text>
               </View>
               {item.screenshots.map(({ id, createdAt }) => {

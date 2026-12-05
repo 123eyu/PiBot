@@ -49,6 +49,7 @@ export const groupPlanZh = {
   gpEvidenceTitle: "验收证据",
   gpEvidenceLoading: "正在读取验收证据…",
   gpEvidenceFailed: "暂时读不到验收证据，请重试。",
+  gpEvidenceDesktopPictures: "此连接暂不支持手机查看截图。如有截图，请在电脑上查看。",
   gpEvidenceScreenshot: "截图",
   gpEvidenceScreenshotTime: "截图 · {time}",
   gpEvidenceViewLoading: "正在打开截图…",
@@ -139,6 +140,8 @@ export const groupPlanEn: Record<keyof typeof groupPlanZh, string> = {
   gpEvidenceTitle: "Acceptance evidence",
   gpEvidenceLoading: "Loading acceptance evidence…",
   gpEvidenceFailed: "Acceptance evidence couldn't be loaded. Try again.",
+  gpEvidenceDesktopPictures:
+    "Screenshot viewing is unavailable on this connection. View screenshots on your computer.",
   gpEvidenceScreenshot: "Screenshot",
   gpEvidenceScreenshotTime: "Screenshot · {time}",
   gpEvidenceViewLoading: "Opening screenshot…",
