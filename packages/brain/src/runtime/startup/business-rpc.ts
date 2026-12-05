@@ -33,6 +33,7 @@ interface StartupContext {
     isPhoneRequest?: () => boolean;
     phoneRequestDeviceId?: () => string | undefined;
     channelRequestPlatform?: () => string | undefined;
+    channelRequestLabel?: () => string | undefined;
     acp?: AcpAttachmentPort;
   };
   requestOrigin?: AsyncLocalStorage<RunOriginRecord | undefined>;
@@ -107,7 +108,14 @@ function resolveRpcOrigin(
 ): RunOriginRecord {
   if (preset) return preset;
   const channel = OriginChannelSchema.safeParse(ctx.opts?.channelRequestPlatform?.());
-  if (channel.success) return { origin: "channel", originChannel: channel.data };
+  if (channel.success) {
+    const label = sanitizeOriginLabel(ctx.opts?.channelRequestLabel?.(), ctx.redactor);
+    return {
+      origin: "channel",
+      originChannel: channel.data,
+      ...(label ? { originLabel: label } : {}),
+    };
+  }
   if (isPhone) {
     let deviceName: string | undefined;
     if (phoneDeviceId) {

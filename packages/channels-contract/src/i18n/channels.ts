@@ -72,7 +72,7 @@ export const channelsZh = {
     "打开飞书开放平台（或海外版 Lark Developer Console），新建企业自建应用，在「添加应用能力」里开启「机器人」。",
   "channels.wizard.feishu.step2Title": "开启长连接并开通消息权限",
   "channels.wizard.feishu.step2Body":
-    "在「事件与回调」选择「使用长连接接收事件」并订阅接收消息事件（im.message.receive_v1），在「权限管理」开通收发消息权限和「上传、下载图片或文件资源」（发图片和文件要用），然后发布一个版本。",
+    "在「事件与回调」选择「使用长连接接收事件」并订阅接收消息事件（im.message.receive_v1），在「权限管理」开通收发消息权限、「上传、下载图片或文件资源」（发图片和文件要用）和「获取用户基本信息」（contact:user.base:readonly，用于显示名字），然后发布一个版本。",
   "channels.wizard.dingtalk.step1Title": "在钉钉开放平台创建企业内部应用",
   "channels.wizard.dingtalk.step1Body":
     "打开钉钉开放平台，创建企业内部应用并添加「机器人」能力，消息接收模式选择「Stream 模式」。",
@@ -90,7 +90,7 @@ export const channelsZh = {
     "打开 api.slack.com/apps 新建应用，在 Socket Mode 里开启长连接并生成 App-Level Token（xapp- 开头，带 connections:write 权限）。",
   "channels.wizard.slack.step2Title": "开通权限并安装到工作区",
   "channels.wizard.slack.step2Body":
-    "在 OAuth & Permissions 添加聊天读写权限和 files:write（发图片和文件要用），订阅私信和 @ 提及事件，安装到工作区后复制 Bot User OAuth Token（xoxb- 开头）。",
+    "在 OAuth & Permissions 添加聊天读写权限、files:write（发图片和文件要用）和 users:read（用于显示名字），订阅私信和 @ 提及事件，安装到工作区后复制 Bot User OAuth Token（xoxb- 开头）。",
   "channels.wizard.discord.step1Title": "在 Discord Developer Portal 创建应用",
   "channels.wizard.discord.step1Body":
     "打开 discord.com/developers/applications 新建应用，进入 Bot 页面开启 Message Content Intent，然后复制 Bot Token。",
@@ -126,9 +126,9 @@ export const channelsZh = {
   "channels.pairing.section": "等你确认 · {count}",
   "channels.pairing.hint": "核对对方在{platform}里收到的配对码，一致再允许。",
   "channels.pairing.detail":
-    "{platform} · 配对码 {code} · {minutes} 分钟内有效。核对对方收到的配对码，一致再允许。",
-  "channels.pairing.owner": "{name} 想成为主人",
-  "channels.pairing.person": "{name} 想用 Pi",
+    "配对码 {code} · {minutes} 分钟内有效。核对对方收到的配对码，一致再允许。",
+  "channels.pairing.ownerNote": "申请成为主人 · {platform} · 获准后能找所有 Bot 和群，能审批",
+  "channels.pairing.authorizedNote": "申请授权 · {platform} · 获准后只能找 Pi",
   "channels.pairing.approve": "允许",
   "channels.pairing.reject": "拒绝",
   "channels.people.title": "能找 Pi 的人",
@@ -138,6 +138,13 @@ export const channelsZh = {
   "channels.people.authorized": "已授权",
   "channels.people.ownerNote": "主人 · {platform} · 能找所有 Bot 和群，能审批",
   "channels.people.authorizedNote": "已授权 · {platform} · {scope}",
+  "channels.people.platformApp": "{platform}「{app}」",
+  "channels.people.unknownFeishu": "飞书用户 …{suffix}",
+  "channels.people.unknownSlack": "Slack 用户 …{suffix}",
+  "channels.people.unknownWecom": "企业微信账号 {id}",
+  "channels.people.nameHintFeishu": "在飞书开发者后台开通「获取用户基本信息」后显示名字。",
+  "channels.people.nameHintSlack":
+    "在 Slack 应用后台添加 users:read 权限并重新安装应用后显示名字。",
   "channels.people.allowed": "能找：{list}",
   "channels.people.allowedPi": "只能找 Pi",
   "channels.people.allowedAll": "所有 Bot 和群",
@@ -363,7 +370,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
     "Open the Feishu Open Platform (or Lark Developer Console), create a custom enterprise app, and enable the Bot capability.",
   "channels.wizard.feishu.step2Title": "Enable long connection and message permissions",
   "channels.wizard.feishu.step2Body":
-    "Under Events & Callbacks, choose persistent connection and subscribe to im.message.receive_v1. Grant message read/send permissions and the permission to upload images and files (needed to send them), then publish a version.",
+    "Under Events & Callbacks, choose persistent connection and subscribe to im.message.receive_v1. Grant message read/send permissions and the permissions to upload images and files (needed to send them) and get basic user information (contact:user.base:readonly, to display names), then publish a version.",
   "channels.wizard.dingtalk.step1Title": "Create an enterprise app in DingTalk",
   "channels.wizard.dingtalk.step1Body":
     "Open the DingTalk Open Platform, create an internal enterprise app, add the Bot capability, and select Stream mode.",
@@ -381,7 +388,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
     "Open api.slack.com/apps, create an app, enable Socket Mode, and generate an App-Level Token (xapp-...) with connections:write.",
   "channels.wizard.slack.step2Title": "Grant permissions and install to workspace",
   "channels.wizard.slack.step2Body":
-    "Add chat scopes and files:write (needed to send images and files) under OAuth & Permissions, subscribe to DM and mention events, install the app, and copy the Bot User OAuth Token (xoxb-...).",
+    "Add chat scopes, files:write (needed to send images and files), and users:read (to display names) under OAuth & Permissions, subscribe to DM and mention events, install the app, and copy the Bot User OAuth Token (xoxb-...).",
   "channels.wizard.discord.step1Title": "Create an app in Discord Developer Portal",
   "channels.wizard.discord.step1Body":
     "Open discord.com/developers/applications, create an app, turn on Message Content Intent on the Bot page, and copy the Bot Token.",
@@ -425,9 +432,10 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.pairing.hint":
     "Check that the code matches the one they received in {platform} before you allow it.",
   "channels.pairing.detail":
-    "{platform} · pairing code {code} · valid {minutes} more minutes. Check it matches the code they received.",
-  "channels.pairing.owner": "{name} wants to become the owner",
-  "channels.pairing.person": "{name} wants to use Pi",
+    "Pairing code {code} · valid for {minutes} more minutes. Check it matches the code they received.",
+  "channels.pairing.ownerNote":
+    "Owner request · {platform} · all Bots and groups, can approve if allowed",
+  "channels.pairing.authorizedNote": "Access request · {platform} · Pi only if allowed",
   "channels.pairing.approve": "Allow",
   "channels.pairing.reject": "Decline",
   "channels.people.title": "People who can reach Pi",
@@ -438,6 +446,14 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.people.authorized": "Authorized",
   "channels.people.ownerNote": "Owner · {platform} · all Bots and groups, can approve",
   "channels.people.authorizedNote": "Authorized · {platform} · {scope}",
+  "channels.people.platformApp": "{platform} “{app}”",
+  "channels.people.unknownFeishu": "Feishu user …{suffix}",
+  "channels.people.unknownSlack": "Slack user …{suffix}",
+  "channels.people.unknownWecom": "WeCom account {id}",
+  "channels.people.nameHintFeishu":
+    "To display names, grant “Get basic user information” in the Feishu / Lark Developer Console.",
+  "channels.people.nameHintSlack":
+    "To display names, grant users:read in the Slack app settings and reinstall the app.",
   "channels.people.allowed": "Can reach: {list}",
   "channels.people.allowedPi": "Pi only",
   "channels.people.allowedAll": "All Bots and groups",

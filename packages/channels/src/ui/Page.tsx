@@ -15,6 +15,7 @@ import { useContext, useState } from "react";
 import { ConnectWizard } from "./ConnectWizard.tsx";
 import styles from "./channels.module.css";
 import { NotifySettings } from "./NotifySettings.tsx";
+import { channelPersonName } from "./names.ts";
 import { PeopleAndGroups } from "./PeopleAndGroups.tsx";
 import { PLATFORM_VISUALS } from "./platforms.ts";
 import { useChannels } from "./use-channels.ts";
@@ -37,7 +38,7 @@ export function ChannelsSettingsPage() {
 
   const byPlatform = new Map(channels.accounts.map((a) => [a.platform, a]));
   const ownerByAccount = new Map(
-    channels.people.filter((p) => p.role === "owner").map((p) => [p.accountId, p.displayName]),
+    channels.people.filter((p) => p.role === "owner").map((p) => [p.accountId, p]),
   );
   const connectedCount = channels.accounts.filter(
     (a) => a.enabled && a.status === "connected",
@@ -76,7 +77,8 @@ export function ChannelsSettingsPage() {
         {PLATFORM_VISUALS.map((visual) => {
           const account = byPlatform.get(visual.platform);
           const platformName = t(`channels.platform.${visual.platform}`);
-          const owner = account ? ownerByAccount.get(account.id) : undefined;
+          const ownerRecord = account ? ownerByAccount.get(account.id) : undefined;
+          const owner = ownerRecord ? channelPersonName(t, ownerRecord, account) : undefined;
           const letter = language === "zh" ? visual.letterZh : visual.letterEn;
 
           const note = !account ? (

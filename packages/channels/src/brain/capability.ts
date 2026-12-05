@@ -12,6 +12,11 @@ import {
   resolveAttachmentPath,
 } from "@pibot/storage";
 import { z } from "zod";
+import {
+  type ChannelPairingRecord,
+  type ChannelPersonRecord,
+  knownChannelName,
+} from "../store/index.ts";
 import { type ChannelAdapterRegistry, createAdapterRegistry } from "./adapters/registry.ts";
 import type { ChannelAdapter } from "./adapters/types.ts";
 import { type ChannelChatPort, type ChannelKernelPort, channelRepos } from "./context.ts";
@@ -43,6 +48,29 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
       const groups = new GroupsRepo(ctx.db);
       const attachments = new AttachmentsRepo(ctx.db);
       const messages = new MessagesRepo(ctx.db);
+      const displayName = (record: {
+        accountId: string;
+        displayName: string;
+        platformUserId: string;
+      }) => {
+        const platform = repos.accounts.get(record.accountId)?.platform;
+        const name = knownChannelName(record.platformUserId, record.displayName);
+        if (name) return { displayName: name };
+        if (platform === "feishu" || platform === "slack")
+          return { displayName: record.platformUserId.slice(-5), nameUnresolved: true as const };
+        return {
+          displayName: record.displayName,
+          ...(platform === "wecom" ? { nameUnresolved: true as const } : {}),
+        };
+      };
+      const personView = (record: ChannelPersonRecord) => {
+        const { platformUserId: _u, ...person } = record;
+        return { ...person, ...displayName(record) };
+      };
+      const pairingView = (record: ChannelPairingRecord) => {
+        const { platformUserId: _u, platformChatId: _c, ...request } = record;
+        return { ...request, ...displayName(record) };
+      };
       // Only the reply message's own attachments in the Bot's attachment folder: a messaging app
       // never receives an arbitrary local path through this, and local-only notice messages
       // (such as short-lived sign-in QR codes) are never forwarded to messaging apps.
@@ -80,13 +108,26 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
         const botId = detail.botId ?? bots.getMain()?.id;
         if (!botId) return;
         const action = detail.decision ?? detail.role ?? detail.status ?? detail.scopeCount;
+        const person =
+          kind === "channels.approval" && detail.personId
+            ? repos.people.get(detail.personId)
+            : undefined;
+        const originName = person
+          ? knownChannelName(person.platformUserId, person.displayName)
+          : undefined;
         audit.append({
           botId,
           kind: kind === "channels.approval" ? "channel.request" : "channel.changed",
           summary: "Messaging app / 通讯软件",
           detail: {
             actor: "user",
-            ...(kind === "channels.approval" ? { origin: "channel", originChannel: platform } : {}),
+            ...(kind === "channels.approval"
+              ? {
+                  origin: "channel",
+                  originChannel: platform,
+                  ...(originName ? { originLabel: originName } : {}),
+                }
+              : {}),
             target: detail.personId ? `${kind}:${detail.personId}` : kind,
             reasonCode: action === undefined ? platform : `${platform}_${action}`,
             approvalId: detail.approvalId,
@@ -114,7 +155,11 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
             undefined,
             {
               ...display,
-              runOrigin: { origin: "channel", originChannel: display.channel.platform },
+              runOrigin: {
+                origin: "channel",
+                originChannel: display.channel.platform,
+                ...(display.originName ? { originLabel: display.originName } : {}),
+              },
             },
           );
           return SendResult.parse(result);
@@ -128,7 +173,11 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
             throw new RpcError(RpcErrorCodes.invalidParams, "channel_group_topic_unavailable");
           const result = await ctx.groups.send(group.id, group.conversationId, text, {
             ...display,
-            runOrigin: { origin: "channel", originChannel: display.channel.platform },
+            runOrigin: {
+              origin: "channel",
+              originChannel: display.channel.platform,
+              ...(display.originName ? { originLabel: display.originName } : {}),
+            },
           });
           return { ...SendResult.parse(result), conversationId: group.conversationId };
         },
@@ -167,18 +216,19 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
       );
       ctx.rpc.handle("channels.setEnabled", ({ id, enabled }) => require().setEnabled(id, enabled));
       ctx.rpc.handle("channels.remove", ({ id }) => require().remove(id));
-      ctx.rpc.handle("channels.pairing.list", async ({ accountId }) => ({
-        requests: repos.people
-          .pendingPairings(accountId)
-          .map(({ platformUserId: _u, platformChatId: _c, ...request }) => request),
-      }));
+      ctx.rpc.handle("channels.pairing.list", async ({ accountId }) => {
+        const requests = repos.people.pendingPairings(accountId);
+        service?.refreshPeopleNames(requests);
+        return { requests: requests.map(pairingView) };
+      });
       ctx.rpc.handle("channels.pairing.resolve", ({ id, approve }) =>
         require().resolvePairing(id, approve),
       );
       ctx.rpc.handle("channels.people.list", async ({ accountId, after, limit }) => {
         const page = repos.people.page(accountId, after, limit);
+        service?.refreshPeopleNames(page.items);
         return {
-          items: page.items.map(({ platformUserId: _u, ...person }) => person),
+          items: page.items.map(personView),
           nextAfter: page.nextAfter,
         };
       });
@@ -194,9 +244,8 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
             personId: id,
             scopeCount: allowed === null ? "all" : allowed.length,
           });
-        const { platformUserId: _u, ...view } = person;
         ctx.peer.emit("channels.changed", {});
-        return view;
+        return personView(person);
       });
       ctx.rpc.handle("channels.people.remove", async ({ id }) => {
         const existing = repos.people.get(id);

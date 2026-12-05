@@ -10,7 +10,11 @@ export function storedRunOrigin(
   deviceName?: string,
 ): ReceiptOrigin | undefined {
   if (run.origin === "channel")
-    return { kind: "channel", ...(run.originChannel ? { channel: run.originChannel } : {}) };
+    return {
+      kind: "channel",
+      ...(run.originChannel ? { channel: run.originChannel } : {}),
+      ...(run.originLabel ? { label: run.originLabel } : {}),
+    };
   return run.origin ? { kind: run.origin, label: deviceName || run.originLabel } : undefined;
 }
 
@@ -24,7 +28,11 @@ function originName(origin: ReceiptOrigin) {
 function originValue(origin: ReceiptOrigin, t: T) {
   if (origin.kind === "channel") {
     const key = `channels.platform.${origin.channel}`;
-    return Object.hasOwn(zh, key) ? t(key as TranslationKey) : t("receipt.origin.channel");
+    const platform = Object.hasOwn(zh, key)
+      ? t(key as TranslationKey)
+      : t("receipt.origin.channel");
+    const name = originName(origin);
+    return [platform, name].filter(Boolean).join(" · ");
   }
   const name = originName(origin);
   const kind = t(`receipt.origin.${origin.kind}`);
@@ -52,6 +60,10 @@ function originSentence(origin: ReceiptOrigin, t: T) {
   if (origin.kind === "routine")
     return name ? t("receipt.origin.routineNamed", { name }) : t("receipt.origin.routineStarted");
   if (origin.kind === "system") return t("receipt.origin.systemStarted");
+  if (origin.kind === "channel") {
+    const platform = originValue({ ...origin, label: undefined }, t);
+    return [t("receipt.origin.by", { origin: platform }), name].filter(Boolean).join(" · ");
+  }
   return t("receipt.origin.by", { origin: originValue(origin, t) });
 }
 

@@ -2,6 +2,7 @@ import {
   auditGroup,
   auditResult,
   auditSummary,
+  channelAuditOperator,
   isSystemAudit,
   isUserAudit,
 } from "@pibot/client-core";
@@ -31,11 +32,12 @@ export function AuditRow({
   const group = auditGroup(entry);
   const result = auditResult(entry, t);
   const system = isSystemAudit(entry);
-  const user = isUserAudit(entry);
+  const channelName = channelAuditOperator(entry.detail);
+  const user = !!channelName || isUserAudit(entry);
   const name = system
     ? t("audit.actor.system")
     : user
-      ? t("audit.actor.user")
+      ? (channelName ?? t("audit.actor.user"))
       : (bot?.name ?? t("audit.actor.deletedBot"));
   const what = auditSummary(entry, t, { source, botName: name });
   const mark = activityMark(group);

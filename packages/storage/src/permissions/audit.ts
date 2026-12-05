@@ -267,7 +267,7 @@ export class AuditRepo {
         entry.runId,
         colOrigin === "channel" ? "webhook" : (colOrigin ?? null),
         colOrigin === "channel" ? null : (colDeviceId ?? null),
-        colOrigin === "channel" ? null : (colLabel ?? colDeviceName ?? null),
+        colLabel ?? colDeviceName ?? null,
         colOrigin === "channel" ? null : (colBotId ?? null),
         colOrigin === "channel" ? null : (colRoutineId ?? null),
         colOrigin === "channel" ? (colChannel ?? "unknown") : null,

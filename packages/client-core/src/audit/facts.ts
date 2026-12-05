@@ -22,6 +22,12 @@ export function safeAuditText(value: string | undefined, limit = 200): string {
     ? text
     : `${text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/u, "")}…`;
 }
+/** A messaging-account name is the human actor only on a human action, not Bot work it started. */
+export function channelAuditOperator(detail: AuditDetail): string | undefined {
+  return detail.origin === "channel" && detail.actor === "user"
+    ? safeAuditText(detail.originLabel) || undefined
+    : undefined;
+}
 function leaf(value: string | undefined) {
   return safeAuditText(
     value
@@ -360,7 +366,7 @@ export function auditFactRows(entry: AuditEntry, t: AuditT, fallbackName?: strin
     detail.actor === "phone"
       ? t("audit.actor.phone")
       : detail.actor === "user"
-        ? t("audit.actor.user")
+        ? (channelAuditOperator(detail) ?? t("audit.actor.user"))
         : detail.actor === "system"
           ? t("audit.actor.system")
           : detail.actor === "automatic"

@@ -8,6 +8,7 @@ export {
   type ChannelPairingRecord,
   ChannelPeopleRepo,
   type ChannelPersonRecord,
+  knownChannelName,
   MAX_PENDING_PAIRINGS,
 } from "./people.ts";
 export { ChannelReplyRoutesRepo, type GuestScope, type ReplySource } from "./reply-routes.ts";

@@ -16,6 +16,7 @@ import {
 import { Button, Switch } from "@pibot/ui";
 import { useState } from "react";
 import styles from "./channels.module.css";
+import { channelPersonName, channelPlatformApp } from "./names.ts";
 
 const NOTIFY_EVENTS: readonly ChannelNotifyEvent[] = [
   "approval",
@@ -66,15 +67,17 @@ export function NotifySettings({
   const [quietTo, setQuietTo] = useState("07:00");
 
   const accountMap = new Map(accounts.map((a) => [a.id, a]));
-  const ownerIds = new Set(people.filter((p) => p.role === "owner").map((p) => p.id));
+  const ownerMap = new Map(people.filter((p) => p.role === "owner").map((p) => [p.id, p]));
   const ownerDms = conversations.filter(
-    (c) => c.kind === "dm" && c.status === "active" && c.personId && ownerIds.has(c.personId),
+    (c) => c.kind === "dm" && c.status === "active" && c.personId && ownerMap.has(c.personId),
   );
 
   const dmLabel = (dm: ChannelConversation) => {
     const account = accountMap.get(dm.accountId);
-    const pName = account ? t(`channels.platform.${account.platform}`) : "";
-    return pName ? `${pName} · ${dm.title}` : dm.title;
+    const pName = channelPlatformApp(t, account);
+    const owner = dm.personId ? ownerMap.get(dm.personId) : undefined;
+    const name = owner ? channelPersonName(t, owner, account) : dm.title;
+    return pName ? `${pName} · ${name}` : name;
   };
 
   const activeTargets = notify.targets.length

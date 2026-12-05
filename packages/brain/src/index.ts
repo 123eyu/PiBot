@@ -244,6 +244,7 @@ export async function startBrain(opts: {
   isPhoneRequest?: () => boolean;
   phoneRequestDeviceId?: () => string | undefined;
   channelRequestPlatform?: () => string | undefined;
+  channelRequestLabel?: () => string | undefined;
   acp?: import("@pibot/protocol-base").AcpAttachmentPort;
   host: BrainHost;
   dataDir: string;
