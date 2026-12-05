@@ -133,6 +133,11 @@ function GroupPlanContent({
   // load is recreated each render (it closes over the scope and link state); poll the latest one.
   const load = useRef(plan.load);
   load.current = plan.load;
+  // A completed plan also needs a fresh read on reopening: its facts might have arrived after
+  // the last progress event, or a previous connection used the compatibility response.
+  useEffect(() => {
+    if (page.online) void load.current();
+  }, [page.online]);
   useEffect(() => {
     if (!live) return;
     const timer = setInterval(() => void load.current(), POLL_MS);
@@ -239,7 +244,6 @@ function GroupPlanContent({
   const selectedApproval = step && stepApproval(step);
   const progress = plan.value?.progress;
   const acceptance = progress?.collaboration?.acceptance.find(({ stepId }) => stepId === step?.id);
-  const latestAttempt = acceptance?.attempts.at(-1);
   const waitingCriteria = plan.value?.card.plan.steps
     .find(({ id }) => id === step?.id)
     ?.acceptance.map(({ id, text }) => ({ id, label: text }));
@@ -260,16 +264,19 @@ function GroupPlanContent({
           </>
         )}
         <StepResult groupId={page.scope.id} step={step} />
-        {progress && (latestAttempt || waitingCriteria?.length) ? (
+        {progress ? (
           <GroupEvidenceSection
-            key={`${progress.workflowRunId}:${step.id}:${latestAttempt?.runId ?? ""}`}
+            key={`${progress.workflowRunId}:${step.id}`}
             groupId={page.scope.id}
             workflowRunId={progress.workflowRunId}
             stepId={step.id}
-            attemptId={latestAttempt?.runId}
+            attempts={acceptance?.attempts ?? []}
+            collaborationAvailable={!!progress.collaboration}
+            retryPlan={() => void plan.load()}
+            planBusy={plan.action.busy}
             waitingCriteria={waitingCriteria ?? []}
             stepTitle={title(step)}
-            member={name(latestAttempt?.scope?.botId ?? step.botId)}
+            member={(botId) => name(botId ?? step.botId)}
             onOpen={onOpenEvidence}
           />
         ) : null}

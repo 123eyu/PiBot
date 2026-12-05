@@ -1,6 +1,7 @@
 import type { GroupPlanCard, GroupPlanProgress, GroupTask } from "@pibot/protocol";
 import { RpcError, RpcErrorCodes, visibleTaskText } from "@pibot/protocol-base";
 import type { MobileKey } from "../../../i18n/messages.ts";
+import { reportLinkEvent } from "../../../transport/diagnostics.ts";
 import type { Caller } from "./scope.ts";
 
 // The group chat's task progress: the same durable plan card and live program facts the desktop
@@ -47,7 +48,10 @@ async function readGroupPlanProgress(
     );
   } catch (error) {
     if (!(error instanceof RpcError) || error.code !== RpcErrorCodes.invalidParams) throw error;
-    // Earlier paired hosts reject unknown fields in the progress request.
+    // Earlier paired hosts reject unknown fields in the progress request. Keep their ordinary
+    // progress readable, but record the fallback; the section shows a retry when the computer
+    // negotiated evidence and the reply no longer carries collaboration facts.
+    reportLinkEvent("group_plan_collaboration_fallback");
     return await c.call("groups.plan.progress", params, signal, 15_000);
   }
 }
