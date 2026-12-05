@@ -30,7 +30,14 @@ export function GroupStepEvidence({ attempts }: { attempts?: Attempts }) {
                     <span className={styles.evidenceStatus} data-state={item.status}>
                       {t(`group.collaboration.${item.status}`)}
                     </span>{" "}
-                    {item.label ?? item.id}
+                    {/* A criterion the plan gave no text is a program check or the reviewer's
+                        verdict; its id is planner shorthand ("verdict", "v1"), not words. */}
+                    {item.label ??
+                      t(
+                        item.programCheck
+                          ? "group.collaboration.programCheck"
+                          : "group.collaboration.reviewVerdict",
+                      )}
                     {item.programCheck?.relativeFile && <> · {item.programCheck.relativeFile}</>}
                     {item.evidenceIds.map((id) =>
                       attempt.scope ? (
