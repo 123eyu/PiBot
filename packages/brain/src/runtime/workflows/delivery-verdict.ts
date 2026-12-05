@@ -53,8 +53,9 @@ export function reportVerdict(text: string): ReportVerdict | undefined {
     if (verdict.verdict === "fail" && verdict.failures.length < 10) {
       const item =
         /^\s*(?:[-+*]|\d+[.)、])\s+(.+)$/u.exec(line)?.[1]?.trim() ?? failedTableRow(line);
-      if (item) verdict.failures.push(item.slice(0, 200));
-      else if (!reason && /\S/u.test(line) && !/^\s*(?:#|\||verdict|结论)/iu.test(line))
+      if (item) {
+        if (!passedItem(item)) verdict.failures.push(item.slice(0, 200));
+      } else if (!reason && /\S/u.test(line) && !/^\s*(?:#|\||verdict|结论)/iu.test(line))
         reason = line.replace(/\*\*/gu, "").trim();
     }
   }
@@ -63,6 +64,18 @@ export function reportVerdict(text: string): ReportVerdict | undefined {
   if (verdict?.verdict === "fail" && !verdict.failures.length && reason)
     verdict.failures.push(reason.slice(0, 200));
   return verdict;
+}
+
+/**
+ * 2026-12-04 real run: a FAIL report listed each check, passed ones included
+ * (「**KeePassXC 导出损失：通过。** …」), and the passed checks went back to the author as failures.
+ * An item whose lead sentence ends in a pass word is a passed check.
+ */
+function passedItem(item: string) {
+  const lead = (item.replace(/\*\*/gu, "").split(/[。!！]/u)[0] ?? "").trim();
+  return (
+    /(?:^|[:：\s—–-])(?:已)?(?:通过|PASS(?:ED)?)$/iu.test(lead) && !/(?:不|未)通过$/u.test(lead)
+  );
 }
 
 /** A table row whose cells mark it failed, e.g. `| 离线读取 | **不通过。** 改为… |`. */
