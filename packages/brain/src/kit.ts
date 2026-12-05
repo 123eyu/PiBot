@@ -217,6 +217,7 @@ export {
   createProtectedReadPathCheck,
   createReadPathBoundary,
 } from "./runtime/tools/local-read-boundary.ts";
+export { predictRoutineCommandConsent } from "./runtime/tools/routine-consent-recheck.ts";
 export type {
   BuiltinMethodsPort,
   PluginSkillInput,
@@ -233,6 +234,7 @@ export {
   preauthOperation,
   preauthOperations,
   routineOperationHash,
+  routineOperationMatches,
 } from "./runtime/unattended/operation.ts";
 export {
   explicitWorkplace,

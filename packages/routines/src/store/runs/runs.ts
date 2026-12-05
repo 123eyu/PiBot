@@ -17,6 +17,8 @@ import {
   RoutineTimingDefaults,
   RoutineTimingSchema,
   RoutineTriggerInputSchema,
+  type RoutineWaitCheckpoint,
+  RoutineWaitCheckpointSchema,
 } from "@pibot/protocol";
 import { readPage, transaction } from "@pibot/storage";
 import { routineHistory, routineHistoryCount } from "./history.ts";
@@ -368,6 +370,27 @@ export class RoutineRunsRepo {
   }
   claim(...args: Parameters<RoutineRunLifecycleRepo["claim"]>) {
     return new RoutineRunLifecycleRepo(this.db).claim(...args);
+  }
+  /** Rebind the exact still-pending parked checkpoint inside the consent transaction. */
+  rebindApprovedWait(id: string, checkpoint: RoutineWaitCheckpoint, operationHash: string) {
+    const next = RoutineWaitCheckpointSchema.parse({ ...checkpoint, operationHash });
+    const current = this.require(id);
+    if (
+      current.status !== "waiting" ||
+      current.ownerToken ||
+      current.decisionConsumedAt ||
+      !current.waitCheckpoint?.drain ||
+      JSON.stringify(current.waitCheckpoint) !== JSON.stringify(checkpoint)
+    )
+      return false;
+    return (
+      this.db
+        .prepare(`UPDATE routine_runs SET wait_checkpoint=? WHERE id=? AND status='waiting'
+      AND owner_token IS NULL AND decision_consumed_at IS NULL AND EXISTS (
+        SELECT 1 FROM approvals WHERE id=? AND routine_run_id=? AND status='pending'
+      )`)
+        .run(JSON.stringify(next), id, checkpoint.approvalId, id).changes === 1
+    );
   }
   beginWaiting(...args: Parameters<RoutineRunLifecycleRepo["beginWaiting"]>) {
     return new RoutineRunLifecycleRepo(this.db).beginWaiting(...args);

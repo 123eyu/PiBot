@@ -58,6 +58,7 @@ import {
 import type { LocalRunOperations } from "../local-run.ts";
 import { policyWebsiteGuidance } from "../policy-website-notices.ts";
 import { openPrivateTargets } from "../private-network.ts";
+import { routineConsentRecheck } from "../routine-consent-recheck.ts";
 import { linkSandboxApproval } from "../sandbox-notices.ts";
 import { RunnerToolUnsupportedError, runnerFailure } from "../target-tools.ts";
 import { authorizationCheckText } from "../tool-error-text.ts";
@@ -603,6 +604,12 @@ export async function authorizeStep(
     if (invalid) return refuse(invalid.code, invalid.text);
     let original = prepared;
     let approvedFingerprint = fingerprint(original);
+    const routineRecheck = routineConsentRecheck(
+      this.local,
+      this.context,
+      original,
+      isolation.available,
+    );
     const originalInput = JSON.stringify(original.call.input);
     const modelOptions = original.capabilityModelOptions?.();
     const shownModel = modelOptions?.find(
@@ -772,13 +779,15 @@ export async function authorizeStep(
         ...(routineConsent?.nonRememberable
           ? { nonRememberableReason: routineConsent.nonRememberable }
           : {}),
-        allow: (approval) =>
+        allow: (approval) => {
           this.local.unattendedAuthorization.remember(
             this.context,
             original,
             approval,
             isolation.available,
-          ),
+          );
+          routineRecheck.remembered();
+        },
       },
       {
         ...card,
@@ -887,7 +896,7 @@ export async function authorizeStep(
       if (
         prepared.result.decision === "deny" ||
         (windowsYoloCard && !allowedByYolo(prepared.result)) ||
-        !approvedUnchanged(prepared, original, approvedFingerprint)
+        !routineRecheck.unchanged(prepared, original, approvedFingerprint)
       )
         return refuse("changed", blockedReason("changed"));
       // The card was let through by YOLO turning on; its step says so while live.
