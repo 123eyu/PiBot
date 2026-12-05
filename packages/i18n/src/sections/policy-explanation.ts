@@ -127,7 +127,8 @@ export const policyExplanationZh = {
   "policy.reason.sandboxed_command": "命令在安全隔离环境内运行，仅开放常用软件源网络和已有写入范围",
   "policy.reason.privilege_escalation_denied": "不能提升系统权限",
   "policy.reason.incomplete_analysis": "命令无法完整分析，需要逐次确认",
-  "policy.reason.windows_requires_approval": "当前 Windows 命令需要逐次确认",
+  "policy.reason.windows_requires_approval": "无法确认这条 Windows 命令的影响范围，需要逐次确认",
+  "policy.reason.windows_consent_missing": "这台电脑尚未同意直接运行普通命令",
   "policy.reason.windows_ordinary_command":
     "普通 Windows 命令仍需确认，除非已开启自动批准模式并同意直接运行",
   "policy.reason.windows_read_only": "已检查 Windows 命令的只读操作和读取范围",
@@ -478,7 +479,10 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "The command runs in isolation with package-repository access and existing write boundaries",
   "policy.reason.privilege_escalation_denied": "System privilege escalation is prohibited",
   "policy.reason.incomplete_analysis": "The command cannot be fully analyzed and needs approval",
-  "policy.reason.windows_requires_approval": "This Windows command needs approval",
+  "policy.reason.windows_requires_approval":
+    "The effects of this Windows command cannot be verified; each run needs approval",
+  "policy.reason.windows_consent_missing":
+    "This computer has not agreed to run ordinary commands directly",
   "policy.reason.windows_ordinary_command":
     "This Windows command needs approval unless Auto-approve and consent to direct commands are both enabled",
   "policy.reason.windows_read_only":

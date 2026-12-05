@@ -95,6 +95,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   windows_requires_approval: "policy.reason.windows_requires_approval",
   windows_ordinary_command: "policy.reason.windows_ordinary_command",
   windows_read_only: "policy.reason.windows_read_only",
+  windows_file_read_confirmation: "policy.reason.windows_file_read_confirmation",
   windows_unisolated: "policy.reason.windows_unisolated",
   outside_sandbox_once: "policy.reason.outside_sandbox_once",
   outside_sandbox_strict: "policy.reason.outside_sandbox_strict",
@@ -239,8 +240,26 @@ export function policyCodeText(code: string, t: ReturnType<typeof createTranslat
   return translated ? t(translated) : undefined;
 }
 
+/** Use the saved device consent only for a card whose final policy reason is an ordinary command. */
+function windowsMissingConsent(
+  approval: Pick<Approval, "explanation"> & Partial<Pick<Approval, "isolation">>,
+): boolean {
+  const chain = approval.explanation ?? [];
+  const lastAsk = chain.findLast(
+    (step) =>
+      step.effect === "ask" && !["current_policy_decision", "yolo_not_covered"].includes(step.code),
+  );
+  return (
+    approval.isolation?.reason === "windows_unisolated" &&
+    approval.isolation.windowsYoloConsent === false &&
+    chain.some((step) => step.code === "yolo_not_covered") &&
+    chain.some((step) => step.code === "windows_ordinary_command") &&
+    ["windows_ordinary_command", "windows_unisolated"].includes(lastAsk?.code ?? "")
+  );
+}
+
 export function approvalExplanation(
-  approval: Pick<Approval, "explanation" | "draft">,
+  approval: Pick<Approval, "explanation" | "draft"> & Partial<Pick<Approval, "isolation">>,
   t: ReturnType<typeof createTranslator>,
 ) {
   const chain = approval.explanation ?? [];
@@ -254,7 +273,11 @@ export function approvalExplanation(
       "draft_confirmation_required",
     ].includes(step.code)
       ? t("draft.calendar.confirmation")
-      : policyStepText(step, t);
+      : windowsMissingConsent(approval) &&
+          step.effect === "ask" &&
+          ["windows_unisolated", "windows_ordinary_command"].includes(step.code)
+        ? t("policy.reason.windows_consent_missing")
+        : policyStepText(step, t);
   const last = chain.findLast(
     (step) =>
       ["allow", "ask", "deny"].includes(step.effect) &&
@@ -288,12 +311,14 @@ export function approvalExplanation(
  * of action auto-approve never answers, so the person does not think the switch is broken.
  */
 export function yoloNotCoveredText(
-  approval: Pick<Approval, "explanation" | "risk">,
+  approval: Pick<Approval, "explanation" | "risk"> & Partial<Pick<Approval, "isolation">>,
   t: ReturnType<typeof createTranslator>,
 ): string | undefined {
   const chain = approval.explanation ?? [];
   if (!chain.some((step) => step.code === "yolo_not_covered")) return undefined;
   const codes = new Set(chain.map((step) => step.code));
+  if (approval.risk !== "danger" && windowsMissingConsent(approval))
+    return t("approval.yoloSkip.windowsConsent");
   const kind: TranslationKey =
     approval.risk === "danger"
       ? "approval.yoloSkip.danger"
@@ -305,8 +330,12 @@ export function yoloNotCoveredText(
             ? "approval.yoloSkip.stop"
             : codes.has("external_agent_request")
               ? "approval.yoloSkip.unknownAgentAction"
-              : codes.has("windows_requires_approval") || codes.has("windows_unisolated")
-                ? "approval.yoloSkip.windows"
-                : "approval.yoloSkip.other";
+              : codes.has("windows_file_read_confirmation")
+                ? "approval.yoloSkip.windowsRead"
+                : codes.has("windows_requires_approval")
+                  ? "approval.yoloSkip.windowsCommand"
+                  : codes.has("windows_unisolated") || codes.has("windows_ordinary_command")
+                    ? "approval.yoloSkip.windows"
+                    : "approval.yoloSkip.other";
   return t("approval.yoloSkip", { reason: t(kind) });
 }

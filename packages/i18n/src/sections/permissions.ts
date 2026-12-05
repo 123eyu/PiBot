@@ -249,7 +249,11 @@ export const permissionsZh = {
   "approval.yoloSkip.paid": "这一步会花钱",
   "approval.yoloSkip.stop": "这一步会停掉正在进行的任务",
   "approval.yoloSkip.unknownAgentAction": "这是外部 agent 的操作，Pi Bot 认不出它要做什么",
-  "approval.yoloSkip.windows": "Windows 上这一步不在沙箱里运行",
+  "approval.yoloSkip.windows": "Windows 上这一步没有安全隔离",
+  "approval.yoloSkip.windowsConsent":
+    "自动批准开着，但这台电脑还没有同意直接运行普通命令。请在对话的自动批准说明中查看并确认这项同意。",
+  "approval.yoloSkip.windowsCommand": "无法确认这条 Windows 命令的影响范围",
+  "approval.yoloSkip.windowsRead": "这条 Windows 命令会读取工作文件夹之外的文件",
   "approval.yoloSkip.other": "这类操作",
   "approval.connectorTitle": "{bot}想用 {name} 读取：{tool}",
   "approval.secretChanged": "密钥已在别处更新，需要重新确认。请刷新待审批请求。",
@@ -893,7 +897,11 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.yoloSkip.stop": "this step stops work in progress",
   "approval.yoloSkip.unknownAgentAction":
     "this is an external agent's action Pi Bot cannot identify",
-  "approval.yoloSkip.windows": "on Windows this step runs outside the sandbox",
+  "approval.yoloSkip.windows": "this step runs without Windows command isolation",
+  "approval.yoloSkip.windowsConsent":
+    "Auto-approve is on, but this computer has not agreed to run ordinary commands directly. Review this consent in the conversation’s Auto-approve confirmation.",
+  "approval.yoloSkip.windowsCommand": "the effects of this Windows command cannot be verified",
+  "approval.yoloSkip.windowsRead": "this Windows command reads files outside the working folders",
   "approval.yoloSkip.other": "this kind of action",
   "approval.connectorTitle": "{bot} wants to use {name} to read: {tool}",
   "approval.secretChanged":
