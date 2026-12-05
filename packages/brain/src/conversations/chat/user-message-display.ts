@@ -44,6 +44,11 @@ export interface UserMessageDisplay {
   repairRequest?: { check: string; item: string; action: string };
   /** The user's answer without the prompt and option description supplied to the model. */
   questionAnswerText?: string;
+  /**
+   * The message whose question this answers. A messaging app follows it back to the run that
+   * asked, so the continuation replies in the chat where the question was shown.
+   */
+  questionMessageId?: string;
   /** Internal run origin override (e.g. Pi dispatch); persisted on `runs`, never on message usage. */
   runOrigin?: RunOriginRecord;
 }
@@ -61,6 +66,7 @@ export function userMessageUsage(quote: MessageQuote | undefined, display?: User
     ...(display?.questionAnswerText !== undefined
       ? { questionAnswerText: display.questionAnswerText }
       : {}),
+    ...(display?.questionMessageId ? { questionMessageId: display.questionMessageId } : {}),
     ...(display?.routineNotice ? { systemEvent: true, routineNotice: display.routineNotice } : {}),
   };
   return Object.keys(usage).length ? { usage } : {};

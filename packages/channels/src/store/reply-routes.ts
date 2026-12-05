@@ -28,6 +28,7 @@ interface RunSource {
   resumedFrom: string | null;
   dispatchFrom: string | null;
   taskOrigin: string | null;
+  answerOf: string | null;
 }
 
 /** Follow committed execution links, with a fixed bound even on invalid historical data. */
@@ -115,12 +116,14 @@ export class ChannelReplyRoutesRepo {
           rootTarget,
         };
       }
-      // A new typed message is a new source. Only a committed hand-off or a recovery
-      // receipt can cross that boundary. Never use the topic, clock, or after_run_id.
+      // A new typed message is a new source. Only a committed hand-off, a recovery receipt or
+      // an answer to the run's own question can cross that boundary. Never use the topic,
+      // clock, or after_run_id.
       if (current.dispatchFrom) dispatched = true;
       id =
         current.dispatchFrom ??
         current.resumedFrom ??
+        current.answerOf ??
         (current.automatic && !current.userInput ? current.parentRunId : null);
       current = id ? this.runSource(id) : undefined;
     }
@@ -185,7 +188,9 @@ export class ChannelReplyRoutesRepo {
       r.conversation_id AS conversationId, r.group_id AS groupId, r.bot_id AS botId,
       b.name AS botName, r.automatic, COALESCE(m.role='user',0) AS userInput,
       rr.resumed_from AS resumedFrom, o.source_message_id AS taskOrigin,
-      (SELECT d.pi_run_id FROM pi_dispatches d WHERE d.target_run_id=r.id LIMIT 1) AS dispatchFrom
+      (SELECT d.pi_run_id FROM pi_dispatches d WHERE d.target_run_id=r.id LIMIT 1) AS dispatchFrom,
+      (SELECT q.run_id FROM messages q WHERE m.role='user'
+        AND q.id=json_extract(m.usage,'$.questionMessageId')) AS answerOf
       FROM runs r
       LEFT JOIN bots b ON b.id=r.bot_id
       LEFT JOIN messages m ON m.id=r.user_message_id
