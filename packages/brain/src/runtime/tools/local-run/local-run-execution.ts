@@ -310,16 +310,20 @@ export async function executeStep(
           progress.count = 0;
         }
       }
-      if (["read_file", "search_text", "code_navigate"].includes(call.tool)) {
-        const args = call.input as Record<string, unknown>;
-        if (typeof args?.path === "string")
-          progress.reads = [
-            ...new Set([
-              ...progress.reads,
-              this.local.deps.redactor.redact(args.path).slice(0, 160),
-            ]),
-          ].slice(-5);
-      }
+      // Fetched pages fill the window as much as files do; naming only files blamed two small
+      // ones for what fifty-kilobyte pages took (2026-12-04 real run).
+      const args = call.input as Record<string, unknown>;
+      const read = ["read_file", "search_text", "code_navigate"].includes(call.tool)
+        ? typeof args?.path === "string"
+          ? args.path
+          : undefined
+        : call.tool === "web_fetch" && typeof args?.url === "string"
+          ? URL.parse(args.url)?.hostname
+          : undefined;
+      if (read)
+        progress.reads = [
+          ...new Set([...progress.reads, this.local.deps.redactor.redact(read).slice(0, 160)]),
+        ].slice(-5);
     }
     // A replay answer or refusal changed nothing: it is neither progress nor a code change.
     if (
