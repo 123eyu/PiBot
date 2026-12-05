@@ -21,7 +21,7 @@ export interface ChannelKernelPort {
   dispatch(
     method: string,
     params: unknown,
-    context: { deviceId: string; signal: AbortSignal },
+    context: { deviceId: string; signal: AbortSignal; channelPlatform?: ChannelPlatform },
   ): Promise<unknown>;
   subscribe(listener: (event: ChannelKernelEvent) => void): () => void;
 }

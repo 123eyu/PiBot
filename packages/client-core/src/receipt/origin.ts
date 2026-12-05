@@ -1,4 +1,4 @@
-import type { createTranslator } from "@pibot/i18n";
+import { type createTranslator, type TranslationKey, zh } from "@pibot/i18n";
 import type { ReceiptOrigin, Run, RunReceipt } from "@pibot/protocol";
 import { safeAuditText } from "../audit/facts.ts";
 
@@ -6,9 +6,11 @@ type T = ReturnType<typeof createTranslator>;
 type Provenance = Pick<RunReceipt, "origin" | "runnerDevice">;
 
 export function storedRunOrigin(
-  run: Pick<Run, "origin" | "originLabel">,
+  run: Pick<Run, "origin" | "originLabel" | "originChannel">,
   deviceName?: string,
 ): ReceiptOrigin | undefined {
+  if (run.origin === "channel")
+    return { kind: "channel", ...(run.originChannel ? { channel: run.originChannel } : {}) };
   return run.origin ? { kind: run.origin, label: deviceName || run.originLabel } : undefined;
 }
 
@@ -20,6 +22,10 @@ function originName(origin: ReceiptOrigin) {
 }
 
 function originValue(origin: ReceiptOrigin, t: T) {
+  if (origin.kind === "channel") {
+    const key = `channels.platform.${origin.channel}`;
+    return Object.hasOwn(zh, key) ? t(key as TranslationKey) : t("receipt.origin.channel");
+  }
   const name = originName(origin);
   const kind = t(`receipt.origin.${origin.kind}`);
   return name ? t("receipt.origin.named", { kind, name }) : kind;

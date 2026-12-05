@@ -16,7 +16,7 @@ import { readPage } from "../database/paging.ts";
 import { auditCounts, auditGroupSql, auditKindSql } from "./audit-counts.ts";
 
 const retentionMs = 90 * 24 * 60 * 60 * 1000;
-const columns = `id, at, bot_id AS botId, ${auditKindSql} AS kind, summary, detail, run_id AS runId, origin, origin_device_id AS originDeviceId, origin_label AS originLabel, origin_bot_id AS originBotId, origin_routine_id AS originRoutineId`;
+const columns = `id, at, bot_id AS botId, ${auditKindSql} AS kind, summary, detail, run_id AS runId, CASE WHEN origin_channel IS NOT NULL THEN 'channel' ELSE origin END AS origin, origin_channel AS originChannel, origin_device_id AS originDeviceId, origin_label AS originLabel, origin_bot_id AS originBotId, origin_routine_id AS originRoutineId`;
 
 /** Per-database ambient RPC origin callback; isolated per DatabaseSync and GC-collected with it. */
 const originResolvers = new WeakMap<DatabaseSync, () => RunOriginRecord | undefined>();
@@ -71,7 +71,8 @@ function deviceNamesByIds(db: DatabaseSync, ids: readonly string[]): Map<string,
 function runOriginById(db: DatabaseSync, runId: string): RunOriginRecord | undefined {
   const row = db
     .prepare(
-      `SELECT origin, origin_device_id AS originDeviceId, origin_label AS originLabel,
+      `SELECT CASE WHEN origin_channel IS NOT NULL THEN 'channel' ELSE origin END AS origin,
+      origin_channel AS originChannel, origin_device_id AS originDeviceId, origin_label AS originLabel,
       origin_bot_id AS originBotId, origin_routine_id AS originRoutineId
       FROM runs WHERE id=?`,
     )
@@ -80,6 +81,7 @@ function runOriginById(db: DatabaseSync, runId: string): RunOriginRecord | undef
   if (!origin || !row) return undefined;
   return {
     origin,
+    originChannel: typeof row.originChannel === "string" ? row.originChannel : null,
     originDeviceId: typeof row.originDeviceId === "string" ? row.originDeviceId : null,
     originLabel: typeof row.originLabel === "string" ? row.originLabel : null,
     originBotId: typeof row.originBotId === "string" ? row.originBotId : null,
@@ -133,6 +135,7 @@ function resolveOrigin(
       (detail.origin === "phone" || detail.origin === "runner" ? detail.deviceId : undefined);
     return {
       origin: detail.origin,
+      originChannel: detail.originChannel ?? null,
       originDeviceId: deviceId ?? null,
       originLabel: detail.originLabel ?? detail.originDeviceName ?? null,
       originBotId: detail.originBotId ?? null,
@@ -154,6 +157,7 @@ function parseEntry(
 ): AuditEntry {
   const {
     origin,
+    originChannel,
     originDeviceId,
     originLabel,
     originBotId,
@@ -176,6 +180,7 @@ function parseEntry(
     detail: {
       ...detail,
       ...(parsedOrigin && detail.origin === undefined ? { origin: parsedOrigin } : {}),
+      ...(parsedOrigin === "channel" && typeof originChannel === "string" ? { originChannel } : {}),
       ...(deviceId && detail.originDeviceId === undefined ? { originDeviceId: deviceId } : {}),
       ...(deviceName && detail.originDeviceName === undefined
         ? { originDeviceName: deviceName }
@@ -217,6 +222,9 @@ export class AuditRepo {
     const mergedDetail: AuditDetail = {
       ...input.detail,
       ...(resolved?.origin ? { origin: resolved.origin } : {}),
+      ...(resolved?.origin === "channel" && resolved.originChannel
+        ? { originChannel: resolved.originChannel }
+        : {}),
       ...(deviceId ? { originDeviceId: deviceId } : {}),
       ...(deviceName ? { originDeviceName: deviceName } : {}),
       ...(label ? { originLabel: label } : {}),
@@ -237,6 +245,7 @@ export class AuditRepo {
     // older build opening the same database still validates audit_log.detail cleanly.
     const {
       origin: colOrigin,
+      originChannel: colChannel,
       originDeviceId: colDeviceId,
       originDeviceName: colDeviceName,
       originLabel: colLabel,
@@ -246,7 +255,7 @@ export class AuditRepo {
     } = entry.detail;
     this.db
       .prepare(
-        `INSERT INTO audit_log(id, at, bot_id, kind, summary, detail, run_id, origin, origin_device_id, origin_label, origin_bot_id, origin_routine_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO audit_log(id, at, bot_id, kind, summary, detail, run_id, origin, origin_device_id, origin_label, origin_bot_id, origin_routine_id, origin_channel) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         entry.id,
@@ -256,11 +265,12 @@ export class AuditRepo {
         entry.summary,
         JSON.stringify(persistedDetail),
         entry.runId,
-        colOrigin ?? null,
-        colDeviceId ?? null,
-        colLabel ?? colDeviceName ?? null,
-        colBotId ?? null,
-        colRoutineId ?? null,
+        colOrigin === "channel" ? "webhook" : (colOrigin ?? null),
+        colOrigin === "channel" ? null : (colDeviceId ?? null),
+        colOrigin === "channel" ? null : (colLabel ?? colDeviceName ?? null),
+        colOrigin === "channel" ? null : (colBotId ?? null),
+        colOrigin === "channel" ? null : (colRoutineId ?? null),
+        colOrigin === "channel" ? (colChannel ?? "unknown") : null,
       );
     return entry;
   }

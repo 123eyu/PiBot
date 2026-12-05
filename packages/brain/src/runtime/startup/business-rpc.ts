@@ -8,6 +8,7 @@ import {
   type KernelMethodParams,
   type KernelMethodResults,
   type KernelMethods,
+  OriginChannelSchema,
   RpcError,
   RpcErrorCodes,
   type RunOriginRecord,
@@ -31,6 +32,7 @@ interface StartupContext {
     requestSource?: () => "acp" | "desktop-main" | undefined;
     isPhoneRequest?: () => boolean;
     phoneRequestDeviceId?: () => string | undefined;
+    channelRequestPlatform?: () => string | undefined;
     acp?: AcpAttachmentPort;
   };
   requestOrigin?: AsyncLocalStorage<RunOriginRecord | undefined>;
@@ -104,6 +106,8 @@ function resolveRpcOrigin(
   preset: RunOriginRecord | undefined,
 ): RunOriginRecord {
   if (preset) return preset;
+  const channel = OriginChannelSchema.safeParse(ctx.opts?.channelRequestPlatform?.());
+  if (channel.success) return { origin: "channel", originChannel: channel.data };
   if (isPhone) {
     let deviceName: string | undefined;
     if (phoneDeviceId) {

@@ -116,7 +116,7 @@ export const RemoteMethods = {
     params: z
       .strictObject({
         extendedThinking: z.literal(1).optional(),
-        runOrigin: z.literal(1).optional(),
+        runOrigin: z.union([z.literal(1), z.literal(2)]).optional(),
         groupEvidence: z.literal(1).optional(),
       })
       .optional(),

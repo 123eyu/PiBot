@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import type { BrainCapability } from "@pibot/brain/kit";
+import type { ChannelPlatform } from "@pibot/channels-contract";
 import { MAX_REPLY_ATTACHMENTS, RpcError, RpcErrorCodes } from "@pibot/protocol-base";
 import {
   AttachmentsRepo,
@@ -59,7 +60,11 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
               },
             ];
           });
-      const recordAudit = (kind: string, platform: string, detail: ChannelAuditFacts = {}) => {
+      const recordAudit = (
+        kind: string,
+        platform: ChannelPlatform,
+        detail: ChannelAuditFacts = {},
+      ) => {
         const botId = detail.botId ?? bots.getMain()?.id;
         if (!botId) return;
         const action = detail.decision ?? detail.role ?? detail.status ?? detail.scopeCount;
@@ -69,6 +74,7 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
           summary: "Messaging app / 通讯软件",
           detail: {
             actor: "user",
+            ...(kind === "channels.approval" ? { origin: "channel", originChannel: platform } : {}),
             target: detail.personId ? `${kind}:${detail.personId}` : kind,
             reasonCode: action === undefined ? platform : `${platform}_${action}`,
             approvalId: detail.approvalId,
@@ -94,7 +100,10 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
             undefined,
             undefined,
             undefined,
-            display,
+            {
+              ...display,
+              runOrigin: { origin: "channel", originChannel: display.channel.platform },
+            },
           );
           return SendResult.parse(result);
         },
@@ -105,7 +114,10 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
               : groups.get(groupId);
           if (!group || group.archivedAt)
             throw new RpcError(RpcErrorCodes.invalidParams, "channel_group_topic_unavailable");
-          const result = await ctx.groups.send(group.id, group.conversationId, text, display);
+          const result = await ctx.groups.send(group.id, group.conversationId, text, {
+            ...display,
+            runOrigin: { origin: "channel", originChannel: display.channel.platform },
+          });
           return { ...SendResult.parse(result), conversationId: group.conversationId };
         },
         openedConversationId: () => ctx.chat.openedConversationId(),

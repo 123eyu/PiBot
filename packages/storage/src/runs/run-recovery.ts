@@ -159,7 +159,8 @@ export class RunRecoveryRepo {
         r.cycle_id AS cycleId,r.automatic,r.parent_run_id AS parentRunId,r.after_run_id AS afterRunId,
         r.ancestry,r.trigger_key AS triggerKey,r.session_file AS sessionFile,r.stop_reason AS stopReason,
         r.error_code AS errorCode,r.created_at AS createdAt,r.started_at AS startedAt,
-        r.finished_at AS finishedAt,r.origin,r.origin_device_id AS originDeviceId,
+        r.finished_at AS finishedAt,CASE WHEN r.origin_channel IS NOT NULL THEN 'channel' ELSE r.origin END AS origin,
+        r.origin_channel AS originChannel,r.origin_device_id AS originDeviceId,
         r.origin_label AS originLabel,r.origin_bot_id AS originBotId,
         r.origin_routine_id AS originRoutineId,x.workflow_json AS workflow
         FROM runs r JOIN run_recovery x ON x.run_id=r.id
@@ -170,6 +171,7 @@ export class RunRecoveryRepo {
         const {
           workflow,
           origin,
+          originChannel,
           originDeviceId,
           originLabel,
           originBotId,
@@ -182,6 +184,7 @@ export class RunRecoveryRepo {
             automatic: run.automatic === 1,
             ancestry: JSON.parse(String(run.ancestry)),
             ...(origin != null ? { origin } : {}),
+            ...(originChannel != null ? { originChannel } : {}),
             ...(originDeviceId != null ? { originDeviceId } : {}),
             ...(originLabel != null ? { originLabel } : {}),
             ...(originBotId != null ? { originBotId } : {}),

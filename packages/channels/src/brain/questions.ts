@@ -341,7 +341,11 @@ export class QuestionCards {
       await this.kernel.dispatch(
         "execution.question.answer",
         { messageId: pending.messageId, reply: { optionId: option.id } },
-        { deviceId: `channel:${accountId}`, signal: this.signal },
+        {
+          deviceId: `channel:${accountId}`,
+          signal: this.signal,
+          channelPlatform: this.repos.accounts.get(accountId)?.platform,
+        },
       );
       await this.resolveCards(
         pending,
@@ -411,7 +415,11 @@ export class QuestionCards {
       await this.kernel.dispatch(
         "execution.question.answer",
         { messageId: pending.messageId, reply },
-        { deviceId: `channel:${account.id}`, signal: this.signal },
+        {
+          deviceId: `channel:${account.id}`,
+          signal: this.signal,
+          channelPlatform: account.platform,
+        },
       );
       await this.resolveCards(
         pending,

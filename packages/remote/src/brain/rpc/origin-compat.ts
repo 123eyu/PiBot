@@ -3,13 +3,14 @@ import type { MethodResults } from "@pibot/protocol";
 type Projections = { [K in keyof MethodResults]?: (value: MethodResults[K]) => void };
 
 /**
- * Strip run-origin fields for older mobile clients that did not negotiate `runOrigin: 1`
+ * Strip run-origin fields for older mobile clients that did not negotiate the feature
  * in `devices.self`, so strict result schemas on those clients keep validating cleanly.
  */
-const results: Projections = {
+const withoutOrigin: Projections = {
   "chat.runs": (rows) => {
     for (const run of rows) {
       delete run.origin;
+      delete run.originChannel;
       delete run.originDeviceId;
       delete run.originLabel;
       delete run.originBotId;
@@ -23,6 +24,7 @@ const results: Projections = {
   "audit.list": (rows) => {
     for (const { detail } of rows) {
       delete detail.origin;
+      delete detail.originChannel;
       delete detail.originDeviceId;
       delete detail.originDeviceName;
       delete detail.originLabel;
@@ -32,9 +34,30 @@ const results: Projections = {
   },
 };
 
+/** A v1 phone knows external origins (webhook), but has no messaging-platform variant. */
+const withoutChannel: Projections = {
+  "chat.runs": (rows) => {
+    for (const run of rows) {
+      if (run.origin === "channel") run.origin = "webhook";
+      delete run.originChannel;
+    }
+  },
+  "runs.receipt": (receipt) => {
+    if (receipt.origin?.kind === "channel") receipt.origin = { kind: "webhook" };
+    else if (receipt.origin) delete receipt.origin.channel;
+  },
+  "audit.list": (rows) => {
+    for (const { detail } of rows) {
+      if (detail.origin === "channel") detail.origin = "webhook";
+      delete detail.originChannel;
+    }
+  },
+};
+
 export function projectLegacyOriginResult<K extends keyof MethodResults>(
   method: K,
   value: MethodResults[K],
+  version: 0 | 1,
 ): void {
-  results[method]?.(value);
+  (version === 0 ? withoutOrigin : withoutChannel)[method]?.(value);
 }

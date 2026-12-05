@@ -98,6 +98,9 @@ export async function writeReviewedProjectNotes(
       ancestry: [],
       triggerKey: null,
       ...(ambientOrigin?.origin ? { origin: ambientOrigin.origin } : {}),
+      ...(ambientOrigin?.origin === "channel" && ambientOrigin.originChannel
+        ? { originChannel: ambientOrigin.originChannel }
+        : {}),
       ...(ambientOrigin?.originDeviceId ? { originDeviceId: ambientOrigin.originDeviceId } : {}),
       ...(ambientOrigin?.originLabel ? { originLabel: ambientOrigin.originLabel } : {}),
       ...(ambientOrigin?.originBotId ? { originBotId: ambientOrigin.originBotId } : {}),
