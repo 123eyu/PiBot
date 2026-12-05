@@ -109,6 +109,12 @@ function seatbelt(detail: string, context: ViolationContext): ViolationItem | un
   }
   if (operation.startsWith("file-write")) {
     if (!isAbsolute(target)) return undefined;
+    // zsh writes its completion dump and session files on every login shell an agent starts
+    // (Codex runs commands through `zsh -l`); the write stays refused, but a notice after every
+    // command about a file the person never asked for only teaches them to ignore notices.
+    const name = target.split(sep).at(-1) ?? "";
+    if (name.startsWith(".zcompdump") || target.split(sep).includes(".zsh_sessions"))
+      return undefined;
     if (target === "/dev" || target.startsWith(`/dev${sep}`))
       return {
         item: { kind: "system_service", rule: "dev_write", target: "/dev" },
