@@ -294,7 +294,9 @@ export async function markStaleVerdicts(
   const workflow = workflowOf(record);
   if (workflow.source.kind !== "dynamic") return false;
   const progress = progressOf(record);
-  if (progress.hold || progress.requested || progress.stoppedReason) return false;
+  // Runs under a hold too: independent steps still start then, and a stale PASS must make its
+  // dependents wait; the recheck itself is planned once the hold is answered.
+  if (progress.requested || progress.stoppedReason) return false;
   const definitions = new Map(workflow.contract.steps?.map((step) => [step.id, step]));
   const due = candidates(service, service.workflows.repo.steps(record.id), definitions, progress);
   if (!due.length) return false;

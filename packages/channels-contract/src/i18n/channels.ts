@@ -237,6 +237,8 @@ export const channelsZh = {
   "channels.im.question.answered": "已回答：{answer}",
   "channels.im.question.answeredElsewhere": "已在其他端回答。",
   "channels.im.question.expired": "这个问题已经回答或失效。",
+  "channels.im.question.batchMore":
+    "另有 {count} 个决定在 Pi Bot 的「需要你」里等你，按挡住的步数排好了。",
   "channels.im.notAllowed": "你还不能找{name}。可以请主人在 Pi Bot 里给你开通。",
   "channels.im.multiBotNoGroup":
     "这几个 Bot 还没有共同的群。请主人在 Pi Bot 里建好群，再在这里找它们。",
@@ -539,6 +541,8 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.im.question.answered": "Answered: {answer}",
   "channels.im.question.answeredElsewhere": "Answered elsewhere.",
   "channels.im.question.expired": "This question was already answered or expired.",
+  "channels.im.question.batchMore":
+    "More decisions waiting in Needs you in Pi Bot: {count}, sorted by how many steps each one blocks.",
   "channels.im.notAllowed": "You can't reach {name} yet. Ask the owner to allow it in Pi Bot.",
   "channels.im.multiBotNoGroup":
     "These Bots don't share a group yet. Ask the owner to create one in Pi Bot, then reach them here.",

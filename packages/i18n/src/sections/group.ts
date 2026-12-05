@@ -104,6 +104,7 @@ export const groupZh = {
     "只有范围、安全、权限和不可撤销的决定会停下来问你。挡住步骤最多的排在前面。",
   "group.collaboration.noDecisions": "目前没有需要你决定的事。",
   "group.collaboration.blocked": "这个决定挡住了 {count} 步",
+  "group.collaboration.blocked.one": "这个决定挡住了 {count} 步",
   "group.collaboration.scope": "范围",
   "group.collaboration.security": "安全",
   "group.collaboration.permission": "权限",
@@ -666,7 +667,8 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.collaboration.explainer":
     "Scope, safety, permission, and irreversible decisions need your input. Decisions blocking the most steps come first.",
   "group.collaboration.noDecisions": "There are no decisions waiting for you.",
-  "group.collaboration.blocked": "Steps blocked by this decision: {count}",
+  "group.collaboration.blocked": "This decision is blocking {count} steps",
+  "group.collaboration.blocked.one": "This decision is blocking {count} step",
   "group.collaboration.scope": "Scope",
   "group.collaboration.security": "Safety",
   "group.collaboration.permission": "Permission",

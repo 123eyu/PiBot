@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
-import { UserQuestionPauseSchema } from "@pibot/protocol-base";
+import { GroupDecisionCategorySchema, UserQuestionPauseSchema } from "@pibot/protocol-base";
 import { z } from "zod";
 import type {
   ChannelAccountRecord,
@@ -19,8 +19,11 @@ import type { ReplyDelivery } from "./delivery.ts";
 import type { ChannelDirectory } from "./directory.ts";
 import type { OutboundQueue } from "./outbound.ts";
 
+type UserQuestionPause = z.infer<typeof UserQuestionPauseSchema>;
+
 const QUESTION_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_OPEN_QUESTIONS = 200;
+const MAX_BATCHED_DECISIONS = 50;
 
 const ChatMessageEventSchema = z.object({
   botId: z.string(),
@@ -58,6 +61,19 @@ interface PendingQuestion {
     messageId: string;
   }[];
   markdown: string;
+  buttons: OutboundButton[][];
+  title: string;
+  /** A group plan's scope/safety/permission/irreversible question, notified once per batch. */
+  groupDecision: boolean;
+  createdAt: number;
+}
+
+interface QueuedDecision {
+  botId: string;
+  conversationId: string;
+  runId: string;
+  messageId: string;
+  pause: UserQuestionPause;
   createdAt: number;
 }
 
@@ -69,6 +85,12 @@ export class QuestionCards {
   private readonly open = new Map<string, PendingQuestion>();
   private readonly seenMessageIds = new Set<string>();
   private readonly answeredLocally = new Set<string>();
+  /**
+   * Owner 2026-12-04 (A109 §5): group decisions that came while an earlier one of the same batch
+   * was still unanswered. They are already in the app's single 「需要你」 card; IM is told once
+   * per batch, and the next card follows only after the person answers one in IM.
+   */
+  private batch: QueuedDecision[] = [];
 
   constructor(
     private readonly repos: ChannelRepos,
@@ -97,6 +119,7 @@ export class QuestionCards {
       const oldest = this.open.keys().next().value;
       if (oldest !== undefined) this.open.delete(oldest);
     }
+    this.batch = this.batch.filter((item) => item.createdAt >= cutoff);
     while (this.seenMessageIds.size > 500) {
       const oldest = this.seenMessageIds.values().next().value;
       if (oldest !== undefined) this.seenMessageIds.delete(oldest);
@@ -125,6 +148,52 @@ export class QuestionCards {
     if (this.seenMessageIds.has(messageId)) return;
     this.seenMessageIds.add(messageId);
 
+    const item = { botId, conversationId, runId, messageId, pause: pause.data };
+    // Only desktop-started group decisions batch; a run started from IM answers where it began.
+    const groupDecision =
+      !this.delivery.routeForRun(runId) &&
+      GroupDecisionCategorySchema.safeParse((usage as Record<string, unknown>).groupDecision)
+        .success;
+    if (groupDecision && this.batchOpen()) {
+      this.queueDecision({ ...item, createdAt: this.now() });
+      return;
+    }
+    await this.send(item, groupDecision);
+  }
+
+  private batchOpen() {
+    return this.batch.length > 0 || [...this.open.values()].some((q) => q.groupDecision);
+  }
+
+  /** Editing the open card is not a new notification; it says how many more wait in the app. */
+  private queueDecision(item: QueuedDecision) {
+    if (this.batch.length >= MAX_BATCHED_DECISIONS) return;
+    this.batch.push(item);
+    const line = this.t()["channels.im.question.batchMore"].replace(
+      "{count}",
+      String(this.batch.length),
+    );
+    for (const pending of this.open.values())
+      if (pending.groupDecision) void this.editCards(pending, `${pending.markdown}\n\n${line}`);
+  }
+
+  /** After an answer given in IM the person is already there, so the next card is a reply. */
+  private async sendNextDecision() {
+    const next = this.batch.shift();
+    if (next) await this.send(next, true);
+  }
+
+  private async send(
+    item: {
+      botId: string;
+      conversationId: string;
+      runId: string;
+      messageId: string;
+      pause: UserQuestionPause;
+    },
+    groupDecision: boolean,
+  ) {
+    const { botId, conversationId, runId, messageId } = item;
     // The persisted reply route decides where an IM-started run answers; never the topic alone.
     const route = this.delivery.routeForRun(runId);
     const fromChannel = !!route;
@@ -132,8 +201,8 @@ export class QuestionCards {
     const bot =
       (await this.directory.name({ kind: "bot", botId }, this.signal).catch(() => undefined)) ??
       "Pi";
-    const question = pause.data.question;
-    const fixedOptions = pause.data.fixedOptions === true;
+    const question = item.pause.question;
+    const fixedOptions = item.pause.fixedOptions === true;
 
     if (!fromChannel) {
       const settings = this.repos.settings.notify();
@@ -232,6 +301,9 @@ export class QuestionCards {
       ...(route ? { requesterPersonId: route.personId } : {}),
       cards: sentCards,
       markdown,
+      buttons,
+      title: t["channels.im.question.title"].replace("{bot}", bot),
+      groupDecision,
       createdAt: this.now(),
     });
   }
@@ -276,6 +348,7 @@ export class QuestionCards {
         t["channels.im.question.answered"].replace("{answer}", option.label),
       );
       await press.ack();
+      if (pending.groupDecision) await this.sendNextDecision();
     } catch {
       this.answeredLocally.delete(pending.conversationId);
       await this.resolveCards(pending, t["channels.im.question.expired"]);
@@ -344,6 +417,7 @@ export class QuestionCards {
         pending,
         t["channels.im.question.answered"].replace("{answer}", answerLabel),
       );
+      if (pending.groupDecision) await this.sendNextDecision();
       return true;
     } catch {
       this.answeredLocally.delete(pending.conversationId);
@@ -369,6 +443,8 @@ export class QuestionCards {
     const parsed = QuestionAnsweredEventSchema.safeParse(payload);
     if (!parsed.success) return;
     const convs = new Set(parsed.data.conversationIds);
+    // An answered decision leaves the batch wherever it was answered.
+    this.batch = this.batch.filter((item) => !convs.has(item.conversationId));
     for (const id of convs) {
       if (this.answeredLocally.delete(id)) continue;
       for (const [token, q] of [...this.open.entries()]) {
@@ -376,6 +452,30 @@ export class QuestionCards {
         this.open.delete(token);
         await this.resolveCards(q, this.t()["channels.im.question.answeredElsewhere"]);
       }
+    }
+  }
+
+  /** Same card, same buttons: only the text under the question changes. */
+  private async editCards(pending: PendingQuestion, markdown: string) {
+    for (const card of pending.cards) {
+      const conn = this.connection(card.accountId);
+      if (!conn) continue;
+      await this.outbound
+        .enqueue(`${card.accountId}:${card.chatId}`, this.signal, () =>
+          conn.edit(
+            card.chatId,
+            card.messageId,
+            {
+              markdown,
+              card: { kind: "picker", title: pending.title, status: "pending" },
+              ...(conn.capabilities.buttons ? { buttons: pending.buttons } : {}),
+            },
+            this.signal,
+          ),
+        )
+        .catch(() => {
+          // Best effort: the count line is a courtesy; every decision stays in the app's card.
+        });
     }
   }
 
@@ -406,5 +506,6 @@ export class QuestionCards {
     this.open.clear();
     this.seenMessageIds.clear();
     this.answeredLocally.clear();
+    this.batch = [];
   }
 }

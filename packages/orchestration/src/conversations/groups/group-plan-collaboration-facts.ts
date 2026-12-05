@@ -44,7 +44,8 @@ function graph(service: GroupService, record: GroupWorkflowRunRecord, states: re
   const successors = new Map<string, string[]>();
   for (const step of workflowOf(record).contract.steps ?? []) {
     if (!open.has(step.id)) continue;
-    for (const name of step.dependsOn) {
+    // An input is a dependency too: the hold that blocks its source blocks this step (heldSteps).
+    for (const name of new Set([...step.dependsOn, ...(step.inputs ?? []).map((i) => i.stepId)])) {
       const dependency = effectiveDependency(progress, name, step.id);
       const next = successors.get(dependency) ?? [];
       next.push(step.id);

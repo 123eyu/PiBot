@@ -35,6 +35,7 @@ import { changedCodeFiles } from "./group-verification-facts.ts";
 import { stepHandoff, stepInstructions } from "./group-workflow-brief.ts";
 import { reviewPrompt, reviewRequirements, summaryStep } from "./group-workflow-delivery-review.ts";
 import { stepExecution } from "./group-workflow-execution.ts";
+import { heldSteps } from "./group-workflow-hold.ts";
 import { progressOf } from "./group-workflow-progress.ts";
 import type { StoredWorkflow, WorkflowEngine } from "./group-workflow-snapshot.ts";
 
@@ -531,7 +532,12 @@ export class GroupWorkflowDispatcher {
         }
       }
       const latest = repo.steps(record.id).find((item) => item.stepId === state.stepId);
-      if (workflow.source.kind === "dynamic" && progressOf(active).hold) return undefined;
+      // Only the held steps and their downstream wait for the plan's choice card.
+      if (
+        workflow.source.kind === "dynamic" &&
+        heldSteps(workflow.contract.steps, progressOf(active).hold).has(definition.id)
+      )
+        return undefined;
       if (latest?.status !== "ready" || !service.interactive || service.pausedFor(record.groupId))
         return undefined;
       if (interruption === "wake") {
