@@ -131,17 +131,18 @@ export function parseDeclarativePlugin(input: DeclarativePluginFiles): Plugin {
   return {
     id: manifest.id,
     version: claude.version ?? "0.0.0",
-    card(platform) {
-      const { platforms: _platforms, ...publicCard } = manifest.card;
+    card(platform, arch = process.arch) {
+      const { platforms: _platforms, unsupportedReasonByTarget, ...publicCard } = manifest.card;
       const supported =
         !manifest.card.platforms || manifest.card.platforms.includes(platform as never);
+      const targetReason = unsupportedReasonByTarget?.[`${platform}-${arch}`];
       return {
         ...publicCard,
         id: manifest.id,
         supported,
         unsupportedReason: supported
           ? null
-          : (manifest.card.unsupportedReason ?? "unsupported_platform"),
+          : (targetReason ?? manifest.card.unsupportedReason ?? "unsupported_platform"),
       };
     },
     ...(mcp
@@ -176,6 +177,12 @@ export function parseDeclarativePlugin(input: DeclarativePluginFiles): Plugin {
                   trustedStdio: { machLookup: trustedStdio.machLookup },
                   ...(trustedStdio.openTimeoutMs
                     ? { openTimeoutMs: trustedStdio.openTimeoutMs }
+                    : {}),
+                  ...(trustedStdio.callTimeoutMs
+                    ? { callTimeoutMs: trustedStdio.callTimeoutMs }
+                    : {}),
+                  ...(trustedStdio.outsideSandbox === "consent"
+                    ? { outsideSandboxConsent: true }
                     : {}),
                   legacyBuiltinMode: (server: ConnectorServer) =>
                     server.transport === "builtin" &&

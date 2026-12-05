@@ -37,7 +37,7 @@ export const PiBotServerPresetSchema = z.discriminatedUnion("transport", [
     ...commonPreset,
     transport: z.literal("stdio"),
     /** Resolved only through the host's compiled-in service table. */
-    fixedService: z.enum(["calendar", "contacts", "gmail", "image-inspiration"]),
+    fixedService: z.enum(["calendar", "contacts", "douyin", "gmail", "image-inspiration"]),
     env: z.record(z.string().min(1).max(64), z.string().max(4096)).default({}),
   }),
 ]);
@@ -69,6 +69,8 @@ export const PiBotPluginManifestSchema = z.strictObject({
       .max(3)
       .optional(),
     unsupportedReason: plain.optional(),
+    /** Optional per-target (`${platform}-${arch}`) override when one architecture has a distinct reason. */
+    unsupportedReasonByTarget: z.record(plain, plain).optional(),
   }),
   mcp: z
     .strictObject({
@@ -101,6 +103,14 @@ export const PiBotPluginManifestSchema = z.strictObject({
               legacyBuiltinId: id.optional(),
               legacyMode: id.optional(),
               openTimeoutMs: z.number().int().min(1).max(300_000).optional(),
+              /** Per-tool-call timeout budget for long-running built-in flows (downloads, interactive sign-in). */
+              callTimeoutMs: z.number().int().min(1).max(660_000).optional(),
+              /**
+               * The server needs the person's own environment when sandboxed execution cannot work.
+               * Offers the same "run outside the sandbox (as you)" switch and native confirmation
+               * as an imported MCP; off until the person turns it on.
+               */
+              outsideSandbox: z.literal("consent").optional(),
             })
             .optional(),
         })
@@ -188,7 +198,7 @@ export interface TrustedStdioBoundary {
 export interface Plugin {
   id: string;
   version: string;
-  card(platform: NodeJS.Platform): BuiltinApp;
+  card(platform: NodeJS.Platform, arch?: string): BuiltinApp;
   mcp?: {
     server(input: { mode: string; credentialName?: string }): ConnectorServer;
     requiresToken?(mode: string): boolean;
@@ -205,6 +215,10 @@ export interface Plugin {
     capability?: McpCapability;
     trustedStdio?: TrustedStdioBoundary;
     openTimeoutMs?: number;
+    /** Optional per-tool-call timeout budget declared by a trusted built-in stdio plugin. */
+    callTimeoutMs?: number;
+    /** Built-in server that may run outside the sandbox after the person's native confirmation. */
+    outsideSandboxConsent?: boolean;
     legacyBuiltinMode?(server: ConnectorServer): string | undefined;
   };
   skills?: readonly PluginSkill[];

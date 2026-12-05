@@ -16,6 +16,7 @@ import { ConnectorOpenError, openConnectorConnection } from "../connector-runtim
 import { connectorSecretUses } from "../connector-secrets.ts";
 import type { ConnectorServiceOperations } from "../connector-service.ts";
 import { classifyStartFailure, startFailureLog } from "../connector-start-failure.ts";
+import { createPluginAuditHandler, createPluginChatNoticeHandler } from "../plugin-chat-notice.ts";
 import {
   outsideSandboxAvailability,
   outsideSandboxConfirmed,
@@ -80,8 +81,15 @@ export async function confirmWindowsServerStep(
   signal?.throwIfAborted();
   if (!receipt)
     throw new RpcError(RpcErrorCodes.connectorUnavailable, "connector_confirmation_unavailable");
-  if (!receipt.approved)
+  if (!receipt.approved) {
+    this.deps.audit.append({
+      botId: this.deps.actorBotId,
+      kind: "connector.changed",
+      summary: connectorAuditEvents.windowsDenied,
+      detail: { connectorId: connector.id, revision: connector.revision, decision: "deny" },
+    });
     throw new RpcError(RpcErrorCodes.connectorUnavailable, "connector_confirmation_cancelled");
+  }
   const commit = await this.deps.secrets.prepareSet(
     scope,
     "windows-ack",
@@ -225,6 +233,24 @@ export function buildTargetStep(
             })
           : undefined;
       const useOAuth = oauth && (server.auth.kind === "oauth" || !!(await oauth.load()));
+      // A built-in server allowed outside the sandbox gets its own data folder, named like the
+      // Claude Code plugin variable. Sandboxed runs never receive it, so the server can tell the
+      // person to turn the switch on instead of failing inside the sandbox.
+      const unisolated = outsideSandbox || (this.deps.platform ?? process.platform) === "win32";
+      const launchServer =
+        server.transport === "stdio" &&
+        unisolated &&
+        installation?.sourceKind === "builtin" &&
+        mcp?.outsideSandboxConsent &&
+        this.deps.dataDir
+          ? {
+              ...server,
+              env: {
+                ...server.env,
+                CLAUDE_PLUGIN_DATA: join(this.deps.dataDir, "plugin-data", installation.id),
+              },
+            }
+          : server;
       const connection = await openConnectorConnection(
         {
           connector: row,
@@ -232,7 +258,7 @@ export function buildTargetStep(
           ...(this.deps.displayRedact ? { displayRedact: this.deps.displayRedact } : {}),
           reportStartFailure: (failure) => recordStartFailure(this, row.id, failure),
           logStderr: this.deps.logStderr,
-          server,
+          server: launchServer,
           ...(server.transport === "stdio" &&
           !outsideSandbox &&
           ["darwin", "linux"].includes(this.deps.platform ?? process.platform)
@@ -244,6 +270,7 @@ export function buildTargetStep(
           factory: this.deps.factory,
           proxy: this.deps.proxy,
           startupTimeoutMs: startupMs(storedServer, mcp?.openTimeoutMs),
+          ...(mcp?.callTimeoutMs ? { callTimeoutMs: mcp.callTimeoutMs } : {}),
           registerProxySecret: this.deps.registerSecret,
           pluginSecretRequest: this.pluginSecretHandlers(row.pluginInstallationId, () => {
             signal.throwIfAborted();
@@ -253,6 +280,18 @@ export function buildTargetStep(
             )
               throw new Error("plugin_connection_changed");
           }),
+          ...(installation?.sourceKind === "builtin" && mcp?.trustedStdio
+            ? {
+                ...(this.deps.chatNoticeHost
+                  ? { chatNotice: createPluginChatNoticeHandler(this.deps.chatNoticeHost) }
+                  : {}),
+                pluginAudit: createPluginAuditHandler({
+                  audit: this.deps.audit,
+                  connectorId: row.id,
+                  actorBotId: this.deps.actorBotId,
+                }),
+              }
+            : {}),
           openExternal: this.deps.openExternal,
           enabledPluginTools: () => {
             const current = this.deps.connectors.get(row.id);

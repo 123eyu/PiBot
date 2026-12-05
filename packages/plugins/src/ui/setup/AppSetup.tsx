@@ -112,7 +112,14 @@ export function AppSetup({
         />
         {!app.supported && (
           <SettingsLine tone="danger" dot="danger" role="alert">
-            {t("connectors.appUnsupported")}
+            {t(
+              app.unsupportedReason === "eds_driver_unavailable" ||
+                app.unsupportedReason === "douyin_linux_pending" ||
+                app.unsupportedReason === "douyin_device_sdk_unsupported" ||
+                app.unsupportedReason === "douyin_platform_unsupported"
+                ? (`connectors.unsupportedReason.${app.unsupportedReason}` as const)
+                : ("connectors.appUnsupported" as const),
+            )}
           </SettingsLine>
         )}
         {mode && (

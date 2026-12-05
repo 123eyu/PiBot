@@ -21,12 +21,53 @@ export interface PluginSecrets {
   delete(name: string): Promise<void>;
 }
 
+export type PluginLocalizedText = string | { zh: string; en: string };
+
+export interface PluginChatNoticeImage {
+  /** Base64-encoded image bytes (max 1 MB decoded). */
+  data: string;
+  mimeType: "image/png" | "image/jpeg" | "image/webp";
+  name: string;
+}
+
+export type PluginAuditEvent =
+  | "runtime_installed"
+  | "runtime_install_failed"
+  | "runtime_tampered"
+  | "runtime_disconnected"
+  | "runtime_operation";
+
 export interface PluginHost {
   enabledTools(): Promise<string[]>;
   openExternal(url: string): Promise<void>;
   startOAuthCallback(state: string): Promise<{ session: string; redirectUri: string }>;
   waitOAuthCallback(session: string): Promise<{ code: string }>;
   cancelOAuthCallback(): Promise<void>;
+  /**
+   * Post a standalone local-only notice message (optionally with an image) into the active
+   * interactive chat conversation. Visible on desktop and paired mobile; never forwarded to IM.
+   */
+  postChatNotice(input: {
+    text: PluginLocalizedText;
+    image?: PluginChatNoticeImage;
+  }): Promise<{ noticeId: string }>;
+  /**
+   * Update a previously posted notice message in place (and optionally remove its attachments,
+   * e.g. to invalidate a temporary QR code image once sign-in finishes or expires).
+   */
+  updateChatNotice(input: {
+    noticeId: string;
+    text: PluginLocalizedText;
+    clearAttachments?: boolean;
+  }): Promise<void>;
+  /** Record a structured, output-free lifecycle or operation audit event on the host. */
+  audit(input: {
+    kind: "changed" | "called";
+    event: PluginAuditEvent;
+    operation?: string;
+    resultCode?: string;
+    durationMs?: number;
+  }): Promise<void>;
 }
 
 export function createStdioServer(name: string, version = "0.0.1") {
@@ -168,6 +209,25 @@ export async function serveStdio(input: {
         z.object({}),
         { signal: lifetime.signal },
       );
+    },
+    postChatNotice: (notice) =>
+      server.server.request(
+        { method: "pibot/chat-notice", params: { action: "create", ...notice } },
+        z.object({ noticeId: z.string().min(1).max(128) }),
+        { timeout: 15_000, signal: lifetime.signal },
+      ),
+    updateChatNotice: async (notice) => {
+      await server.server.request(
+        { method: "pibot/chat-notice", params: { action: "update", ...notice } },
+        z.object({}),
+        { timeout: 15_000, signal: lifetime.signal },
+      );
+    },
+    audit: async (event) => {
+      await server.server.request({ method: "pibot/audit", params: event }, z.object({}), {
+        timeout: 10_000,
+        signal: lifetime.signal,
+      });
     },
   };
   delete process.env.PIBOT_MCP_TOKEN;

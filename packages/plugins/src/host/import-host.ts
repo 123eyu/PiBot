@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { cp, lstat, mkdir, open, opendir, realpath, rename, rm } from "node:fs/promises";
+import { chmod, cp, lstat, mkdir, open, opendir, realpath, rename, rm } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   PortablePiBotApplicationSchema,
@@ -1043,9 +1043,25 @@ export function createConnectorImportHost(options: {
     },
     async remove({ installationId }) {
       const id = IdSchema.parse(installationId);
+      const pluginData = join(options.dataDir, "plugin-data", id);
+      // Plugins that lock downloaded runtimes read-only (0500) must still uninstall cleanly.
+      if ((options.platform ?? process.platform) !== "win32") {
+        const makeWritable = async (dir: string, depth: number) => {
+          if (depth > 8) return;
+          const info = await lstat(dir).catch(() => undefined);
+          if (!info || info.isSymbolicLink() || !info.isDirectory()) return;
+          await chmod(dir, 0o700).catch(() => undefined);
+          const stream = await opendir(dir).catch(() => undefined);
+          if (!stream) return;
+          for await (const entry of stream) {
+            if (entry.isDirectory()) await makeWritable(join(dir, entry.name), depth + 1);
+          }
+        };
+        await makeWritable(pluginData, 0);
+      }
       await Promise.all([
         rm(join(privateRoot, id), { recursive: true, force: true }),
-        rm(join(options.dataDir, "plugin-data", id), { recursive: true, force: true }),
+        rm(pluginData, { recursive: true, force: true }),
       ]);
       return { ok: true };
     },

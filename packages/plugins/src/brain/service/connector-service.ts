@@ -1,4 +1,4 @@
-import type { ConnectorNetworkApproval } from "@pibot/plugins-contract/full";
+import type { ConnectorCallContext, ConnectorNetworkApproval } from "@pibot/plugins-contract/full";
 import {
   finalizeConnectorPreview,
   importSavedKeys,
@@ -1045,6 +1045,7 @@ export class ConnectorService {
     signal: AbortSignal,
     authorize: () => void,
     networkApproval?: ConnectorNetworkApproval,
+    callContext?: ConnectorCallContext,
   ): Promise<unknown> {
     return dispatchDraftStep.call(
       this.operationContext(),
@@ -1055,6 +1056,7 @@ export class ConnectorService {
       signal,
       authorize,
       networkApproval,
+      callContext,
     );
   }
 
@@ -1065,6 +1067,7 @@ export class ConnectorService {
     signal: AbortSignal,
     authorize: () => void,
     networkApproval?: ConnectorNetworkApproval,
+    callContext?: ConnectorCallContext,
   ): Promise<unknown> {
     if (!approved.tool.capabilityId || approved.tool.capabilityReadOnly !== true)
       throw new ConnectorToolError("connector_tool_denied");
@@ -1077,6 +1080,8 @@ export class ConnectorService {
       false,
       undefined,
       networkApproval,
+      false,
+      callContext,
     );
   }
 
@@ -1087,6 +1092,7 @@ export class ConnectorService {
     signal: AbortSignal,
     authorize: () => void,
     networkApproval?: ConnectorNetworkApproval,
+    callContext?: ConnectorCallContext,
   ): Promise<unknown> {
     return dispatchStep.call(
       this.operationContext(),
@@ -1096,6 +1102,7 @@ export class ConnectorService {
       signal,
       authorize,
       networkApproval,
+      callContext,
     );
   }
 
@@ -1135,6 +1142,7 @@ export class ConnectorService {
     idempotencyKey?: string,
     networkApproval?: ConnectorNetworkApproval,
     knowledgeWrite = false,
+    callContext?: ConnectorCallContext,
   ): Promise<unknown> {
     return dispatchCheckedStep.call(
       this.operationContext(),
@@ -1147,6 +1155,7 @@ export class ConnectorService {
       idempotencyKey,
       networkApproval,
       knowledgeWrite,
+      callContext,
     );
   }
 
