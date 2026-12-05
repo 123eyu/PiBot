@@ -48,6 +48,7 @@ export async function verifyTargetPackage(
     "out/main/violation-log.js",
     "out/main/plugin-calendar-server.js",
     "out/main/plugin-contacts-server.js",
+    "out/main/plugin-douyin-server.js",
     // The `pibot` MCP relay external agents start.
     "out/main/pibot-mcp-bridge.js",
     "out/preload/index.cjs",

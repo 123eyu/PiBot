@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "id": "douyin",
+  "order": 60,
+  "card": {
+    "name": {
+      "zh": "抖音",
+      "en": "Douyin"
+    },
+    "category": "local",
+    "platforms": ["darwin", "win32"],
+    "unsupportedReason": "douyin_linux_pending",
+    "unsupportedReasonByTarget": {
+      "linux-arm64": "douyin_device_sdk_unsupported"
+    },
+    "description": {
+      "zh": "用抖音官方程序读取你的作品、作品文本和收藏",
+      "en": "Read your Douyin videos, their text and your favourites with Douyin's official program"
+    },
+    "modes": [
+      {
+        "id": "official",
+        "auth": "system",
+        "capability": {
+          "zh": "使用抖音开放平台的官方命令行程序（字节跳动出品，闭源），扫码登录后读取你的作品、作品文本和收藏。现在的官方版本不能发布、评论或私信。",
+          "en": "Uses the Douyin Open Platform's official command-line program (by ByteDance, closed source). After you sign in by QR code it reads your videos, their text and your favourites. The current official version cannot publish, comment or send messages."
+        },
+        "help": {
+          "zh": "第一次使用时，Pi Bot 从抖音官方地址下载固定的 1.0.12 版，核对内置校验值后放在 Pi Bot 自己的文件夹里，设为只读，每次运行前再核对。官方程序在沙箱里无法登录：macOS 上需要在连接详情的「高级」里打开「在沙箱外运行（以你的身份）」并在系统对话框里确认；Windows 上会先问你是否允许不隔离运行。请求直接发给抖音（open.douyin.com、api.amemv.com），登录信息存在系统钥匙串（Windows：系统加密存储），Pi Bot 拿不到；登录时程序会向字节跳动发送设备信息，Pi Bot 关掉了它的事件上报，但官方说明指标可能仍会发送。说「断开抖音」会退出登录并删除程序。",
+          "en": "On first use Pi Bot downloads the pinned version 1.0.12 from Douyin's official address, checks it against a built-in checksum, keeps it read-only in Pi Bot's own folder and checks it again before every run. The official program cannot sign in inside the sandbox: on macOS turn on \"Run outside the sandbox (as you)\" under Advanced in the connection details and confirm in the system dialog; on Windows Pi Bot first asks whether it may run without isolation. Requests go straight to Douyin (open.douyin.com, api.amemv.com); the sign-in stays in the system Keychain (Windows: encrypted system storage), where Pi Bot cannot read it. Signing in sends device information to ByteDance; Pi Bot turns off its event reporting, but Douyin says metrics may still be sent. Saying \"disconnect Douyin\" signs out and deletes the program."
+        },
+        "documentationUrl": "https://lf-aihub.douyinpic.com/obj/developer/douyin-open-cli/douyin-open-cli-installation-guide.md"
+      }
+    ]
+  },
+  "mcp": {
+    "presets": {
+      "official": {
+        "id": "douyin",
+        "transport": "stdio",
+        "fixedService": "douyin",
+        "env": {},
+        "auth": {
+          "kind": "system"
+        },
+        "networkDomains": ["lf-aihub.douyinpic.com", "open.douyin.com", "api.amemv.com"]
+      }
+    },
+    "readOnlyTools": [
+      "douyin_status",
+      "douyin_login",
+      "douyin_videos",
+      "douyin_video_text",
+      "douyin_favorites"
+    ],
+    "disabledTools": [],
+    "draftBindings": [],
+    "trusted": {
+      "stdio": {
+        "outsideSandbox": "consent",
+        "openTimeoutMs": 30000,
+        "callTimeoutMs": 660000
+      }
+    },
+    "toolDescriptions": {
+      "douyin_status": {
+        "zh": "查看抖音连接：程序是否就绪、是否已登录",
+        "en": "Check the Douyin connection: whether the program is ready and an account is signed in"
+      },
+      "douyin_login": {
+        "zh": "扫码登录抖音：在对话里展示二维码并等待确认完成",
+        "en": "Sign in to Douyin by QR code: shows the QR code in chat and waits until confirmed"
+      },
+      "douyin_videos": {
+        "zh": "列出你自己的抖音作品",
+        "en": "List your own Douyin videos"
+      },
+      "douyin_video_text": {
+        "zh": "读取一条作品的文本",
+        "en": "Read the text of one of your videos"
+      },
+      "douyin_favorites": {
+        "zh": "列出你收藏的作品",
+        "en": "List the videos you saved to Favourites"
+      },
+      "douyin_disconnect": {
+        "zh": "退出抖音登录并删除 Pi Bot 下载的程序",
+        "en": "Sign out of Douyin and delete the program Pi Bot downloaded"
+      }
+    }
+  }
+}

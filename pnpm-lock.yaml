@@ -724,6 +724,12 @@ importers:
         specifier: workspace:0.0.0
         version: link:../../../sdk/plugin-sdk
 
+  apps/plugins/douyin:
+    dependencies:
+      '@pibot/plugin-sdk':
+        specifier: workspace:0.0.0
+        version: link:../../../sdk/plugin-sdk
+
   apps/plugins/gmail:
     dependencies:
       '@pibot/plugin-sdk':

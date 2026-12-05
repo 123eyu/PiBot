@@ -37,6 +37,7 @@ export function desktopMainInputs(root: string, includeLocalGmail = false) {
     "violation-log": join(root, "../../packages/execution/src/sandbox/violation-log.ts"),
     "plugin-calendar-server": join(root, "../plugins/calendar/server/index.ts"),
     "plugin-contacts-server": join(root, "../plugins/contacts/server/index.ts"),
+    "plugin-douyin-server": join(root, "../plugins/douyin/server/index.ts"),
     "plugin-image-inspiration-server": join(root, "../plugins/image-inspiration/server/index.ts"),
     // The relay an external agent starts as its `pibot` MCP server (helper Node, sandboxed).
     "pibot-mcp-bridge": join(root, "../../packages/external-agents/src/bridge/pibot-mcp-bridge.ts"),
