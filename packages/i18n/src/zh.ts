@@ -204,6 +204,9 @@ const common = {
   "startup.refreshing": "正在更新界面…",
   "startup.readonly": "连接完成前无法发送、审批或修改设置。缓存不代表已发送。",
   "startup.clearFailed": "界面缓存未能清除，旧预览可能仍在磁盘上。请重试；运行历史尚未清理。",
+  "startup.installIncomplete":
+    "Pi Bot 的安装不完整，缺了一部分程序文件（常见原因是更新时安装被打断）。重新下载安装包覆盖安装就能恢复，聊天、Bot 和设置都在，不会丢。",
+  "startup.installDownload": "下载安装包",
   "startup.newerData":
     "此数据由更新版本的 Pi Bot 创建，当前版本无法打开。请升级 Pi Bot 后重试；不要删除数据。",
   "startup.clear": "清除启动快速预览",

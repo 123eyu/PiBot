@@ -454,7 +454,21 @@ export function startBrainProcess(
       logger.error(JSON.stringify({ module: "startup", event: "database_newer_than_app" }));
       parent.postMessage({ type: "startup-failed", reason: "database_newer_than_app" });
     }
-    logger.error("brain startup failed");
+    // Issue #47: without the cause the log only said this line three times. The logger redacts.
+    const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
+    logger.error(
+      JSON.stringify({
+        module: "startup",
+        event: "brain_startup_failed",
+        ...(error instanceof Error
+          ? {
+              name: error.name,
+              ...(typeof code === "string" ? { code } : {}),
+              message: error.message.slice(0, 300),
+            }
+          : {}),
+      }),
+    );
     rtcBridge.dispose();
     hostPeer.dispose();
     process.exit(1);

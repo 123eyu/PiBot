@@ -218,6 +218,9 @@ const common = {
     "Sending, approvals and settings are disabled until connected. Cached messages are not send receipts.",
   "startup.clearFailed":
     "The interface cache could not be cleared; old previews may remain on disk. Retry; run history has not been cleaned.",
+  "startup.installIncomplete":
+    "Pi Bot's installation is incomplete: some program files are missing (usually because an update was interrupted). Download the installer and install over it to fix this. Your chats, Bots and settings stay as they are.",
+  "startup.installDownload": "Download installer",
   "startup.newerData":
     "This data was created by a newer version of Pi Bot and cannot be opened by this version. Update Pi Bot and retry; do not delete the data.",
   "startup.clear": "Clear startup preview cache",
