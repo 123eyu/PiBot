@@ -387,6 +387,21 @@ export async function createCommandAnalyzer(options: PolicyOptions) {
                 args: words.slice(1) as string[],
               };
           }
+          // A bare Bash lookup inspects the shell's command table; it does not invoke
+          // the named program. Only recognize this exact standalone literal form.
+          // The ordinary wrapper analysis still handles execution, options and compound text.
+          if (
+            depth === 0 &&
+            single?.type === "command" &&
+            !tree.rootNode.hasError &&
+            /^(?:command[ \t]+-v|type)[ \t]+[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(text.trim()) &&
+            result.literalCommand
+          ) {
+            result.commands.push(result.literalCommand);
+            result.programs.push(result.literalCommand.program);
+            result.readonly = true;
+            return;
+          }
           // Assignments, compound commands and nested shells can change HOME before expansion.
           // Keep them opaque rather than showing a path inferred from the initial environment.
           const body =

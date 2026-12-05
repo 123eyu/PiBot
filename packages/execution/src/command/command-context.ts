@@ -231,6 +231,7 @@ export async function commandResources(
           temp,
           input.pathEntries,
           options.resourcesDir,
+          options.systemHome,
         ),
     input.secretEnv,
   );
