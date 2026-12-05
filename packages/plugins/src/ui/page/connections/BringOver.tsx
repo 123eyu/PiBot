@@ -561,7 +561,8 @@ export function BringOverDialog({
     }
   };
 
-  const importCount = (previews?.length ?? 0) + (pending?.otherKeys.length ?? 0);
+  const importable = previews?.filter(({ preview }) => !preview.installationTemplate) ?? [];
+  const importCount = importable.length + (pending?.otherKeys.length ?? 0);
   const importAll = async () => {
     if (
       !peer ||
@@ -582,7 +583,7 @@ export function BringOverDialog({
     const runtimes: ImportedRuntimeSkill[] = [];
     let unknownName: string | undefined;
     try {
-      for (const { row, preview } of previews) {
+      for (const { row, preview } of importable) {
         try {
           const skill = await peer.call(
             "skills.import",
@@ -695,7 +696,7 @@ export function BringOverDialog({
           <div className={styles.dialogFoot}>
             <span>{t("connections.preview.note")}</span>
             <Button variant="secondary" onClick={requestClose}>
-              {t(note ? "skills.preview.close" : "common.cancel")}
+              {t(note || !importCount ? "skills.preview.close" : "common.cancel")}
             </Button>
             {!note && (
               <Button

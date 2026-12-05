@@ -366,6 +366,8 @@ export const skillsZh = {
   "skills.error.skill_bot_unavailable": "这个 Bot 已归档，不能修改技能。",
   "skills.error.skill_import_invalid":
     "文件里没有可用的技能：需要一个 SKILL.md，开头写好 name 和 description，下面写步骤。",
+  "skills.error.skill_installation_template":
+    "这是安装模板。请先安装它的程序，再导入程序生成的技能。",
   "skills.error.skill_import_unsupported":
     "只能导入 SKILL.md（或其他 .md、.txt 文本）、.zip 技能包，或一个技能文件夹。",
   "skills.error.skill_import_too_large": `技能包总共超过 ${mb(SKILL_IMPORT_MAX_BYTES)}。`,
@@ -443,6 +445,24 @@ export const skillsZh = {
   "skills.preview.largestValue": "{name} · {size}",
   "skills.preview.storage": "导入后保存到 Pi Bot 数据目录，只给分配给它的 Bot 用。",
   "skills.preview.runtime": "运行环境",
+  "skills.preview.cli.title": "需要的程序",
+  "skills.preview.cli.refresh": "重新检查",
+  "skills.preview.cli.template":
+    "这是安装模板，还不能直接导入。请先安装 {names}，让程序生成可用的技能，再从这台电脑上带过来。",
+  "skills.preview.cli.templateShort": "安装模板（需要先安装程序）",
+  "skills.preview.cli.templateUnknown":
+    "这是安装模板，还不能直接导入。请按照来源项目的安装说明，让程序生成可用的技能，再从这台电脑上带过来。",
+  "skills.preview.cli.instructions": "请查看技能来源的安装说明，安装后再使用。",
+  "skills.preview.cli.openPermissions": "打开 Bot 权限",
+  "skills.preview.cli.found": "需要 {name}，已在这台电脑上找到。",
+  "skills.preview.cli.missing": "这个技能要用 {name} 程序，这台电脑上还没有找到。",
+  "skills.preview.cli.unknown": "这个技能要用 {name} 程序，目前无法确认是否已安装。",
+  "skills.preview.cli.install":
+    "来源文档提供了安装命令。请先核对来源和安装内容；Pi Bot 不会替你运行它。",
+  "skills.preview.cli.copy": "复制安装命令",
+  "skills.preview.cli.copied": "已复制",
+  "skills.preview.cli.configFolder":
+    "技能文档提到了 {path}。如果程序需要写入这里，请在 Bot 的权限里单独允许这个文件夹。",
   "skills.preview.runtimeValue": "{name} {version}",
   "skills.preview.packages": "依赖：{names}",
   "skills.preview.environment": "可能读取的环境变量（仅名称）：{names}",
@@ -907,6 +927,8 @@ export const skillsEn: { [K in keyof typeof skillsZh]: string } = {
   "skills.error.skill_bot_unavailable": "This Bot is archived; its skills cannot be changed.",
   "skills.error.skill_import_invalid":
     "No usable skill in this file: it needs a SKILL.md starting with name and description, followed by the steps.",
+  "skills.error.skill_installation_template":
+    "This is an installation template. Install its program first, then import the generated skill.",
   "skills.error.skill_import_unsupported":
     "Only a SKILL.md (or another .md or .txt text file), a .zip skill package or a skill folder can be imported.",
   "skills.error.skill_import_too_large": `The skill package is larger than ${mb(SKILL_IMPORT_MAX_BYTES)} in total.`,
@@ -992,6 +1014,25 @@ export const skillsEn: { [K in keyof typeof skillsZh]: string } = {
   "skills.preview.storage":
     "Saved into Pi Bot's data folder and usable only by the Bot it is assigned to.",
   "skills.preview.runtime": "Runtime",
+  "skills.preview.cli.title": "Required programs",
+  "skills.preview.cli.refresh": "Check again",
+  "skills.preview.cli.template":
+    "This is an installation template, not a ready-to-use skill. Install {names} first so it can generate the skill, then bring it over from this computer.",
+  "skills.preview.cli.templateShort": "Installation template (install its program first)",
+  "skills.preview.cli.templateUnknown":
+    "This is an installation template, not a ready-to-use skill. Follow the source project's installation instructions to generate the skill, then bring it over from this computer.",
+  "skills.preview.cli.instructions":
+    "Check the skill source's installation instructions and install the program before using it.",
+  "skills.preview.cli.openPermissions": "Open Bot permissions",
+  "skills.preview.cli.found": "Needs {name}; found on this computer.",
+  "skills.preview.cli.missing": "This skill needs {name}, which was not found on this computer.",
+  "skills.preview.cli.unknown": "This skill needs {name}; its installation could not be checked.",
+  "skills.preview.cli.install":
+    "The source documents provide an installation command. Review the source and what it installs first; Pi Bot will not run it for you.",
+  "skills.preview.cli.copy": "Copy installation command",
+  "skills.preview.cli.copied": "Copied",
+  "skills.preview.cli.configFolder":
+    "The skill documents mention {path}. If the program needs to write there, grant that folder separately in the Bot’s permissions.",
   "skills.preview.runtimeValue": "{name} {version}",
   "skills.preview.packages": "Needs: {names}",
   "skills.preview.environment": "Environment variables it may read (names only): {names}",

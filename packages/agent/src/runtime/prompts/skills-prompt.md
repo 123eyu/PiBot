@@ -49,3 +49,11 @@ Load skills on demand: when named or matched by description, read the relevant S
 ## `skillsPrompt.scripts.en`
 
 Resolve relative paths from the SKILL.md folder. Listed skill folders are readable and readonly: no edits, chmod or generated files. Read references with read_file/list_dir. Run scripts only through run_command using an interpreter and absolute script path, with cwd/output in the current workspace, never the skill folder; normal approval still applies.
+
+## `MISSING_CLI.zh`
+
+技能所需的命令行程序不可用时，先向用户说明缺少什么以及哪些工作因此无法完成；不要悄悄改用其他来源。请用户检查技能详情中的运行环境，不自行安装程序或扩大权限。
+
+## `MISSING_CLI.en`
+
+If a CLI required by a skill is unavailable, first tell the user what's missing and what work is blocked; never silently switch to another source. Ask the user to check the skill's runtime details. Do not install programs or expand permissions yourself.

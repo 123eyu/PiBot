@@ -327,8 +327,24 @@ export const SkillPackageSummarySchema = z.strictObject({
  * skills and the plugins contracts can describe the same bring-over payload without one capability
  * contract depending on another.
  */
+/** Advisory dependency checks. Neither these names nor the source instructions grant access. */
+export const SkillCliProgramListSchema = z
+  .array(
+    z.strictObject({
+      name: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/),
+      status: z.enum(["found", "missing", "unknown"]),
+      install: z.string().max(440).optional(),
+      configFolder: z
+        .string()
+        .regex(/^~\/\.[A-Za-z][A-Za-z0-9_-]{0,63}$/)
+        .optional(),
+    }),
+  )
+  .max(20);
 export const SkillImportDetailsSchema = SkillImportPreviewSchema.extend({
   summary: SkillPackageSummarySchema.optional(),
+  installationTemplate: z.literal(true).optional(),
+  cliPrograms: SkillCliProgramListSchema.optional(),
 });
 /** Skill as carried in a version-2 `.pibot` team file. */
 export const TeamSkillSchema = SkillDocumentSchema.extend({ enabled: z.boolean() });

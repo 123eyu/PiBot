@@ -1,4 +1,6 @@
 export const toolNamesZh = {
+  "tool.skillCliUnavailable": "技能「{name}」需要的命令行程序可能无法运行。",
+  "tool.checkSkillRuntime": "检查技能运行环境",
   "tool.syntaxApproximate": "语法级近似",
   "tool.syntaxApproximateNote": "按名字匹配，可能有误报或漏报；不是类型检查。",
   "tool.inputTranslation": "已翻译为英文：{text}",
@@ -37,6 +39,9 @@ export const toolNamesZh = {
 } as const;
 
 export const toolNamesEn = {
+  "tool.skillCliUnavailable":
+    "A command-line program required by the skill “{name}” may be unavailable.",
+  "tool.checkSkillRuntime": "Check skill runtime",
   "tool.syntaxApproximate": "Syntax-level approximation",
   "tool.inputTranslation": "Translated to English: {text}",
   "tool.syntaxApproximateNote":

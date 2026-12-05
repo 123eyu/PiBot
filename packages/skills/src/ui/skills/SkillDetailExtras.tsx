@@ -2,6 +2,7 @@ import type { TranslationKey, TranslationVars } from "@pibot/i18n";
 import { useAction, useNavigation, useRpc, useRpcEvent, useSettings } from "@pibot/renderer-kit";
 import type {
   SkillCompatibilityEntry,
+  SkillImportDetails,
   SkillLinkOrigin,
   SkillManagedRuntime,
   SkillRuntimeStatus,
@@ -92,6 +93,65 @@ function compatibilityText(t: T, entry: SkillCompatibilityEntry) {
   if (entry.code === "allowed_tools" && entry.params.tools?.length)
     return t("skills.compatibility.allowed_tools.values", vars);
   return t(`skills.compatibility.${entry.code}` as TranslationKey, vars);
+}
+
+function CliDependency({
+  program,
+  botId,
+}: {
+  botId: string;
+  program: NonNullable<SkillImportDetails["cliPrograms"]>[number];
+}) {
+  const { t } = useSettings();
+  const navigation = useNavigation();
+  const [copied, setCopied] = useState(false);
+  return (
+    <div>
+      <p className={styles.note}>
+        {t(`skills.preview.cli.${program.status}`, { name: program.name })}
+      </p>
+      {program.status !== "found" && program.install && (
+        <>
+          <p className={styles.note}>{t("skills.preview.cli.install")}</p>
+          <p className={`${styles.note} ${styles.cliCommand}`}>
+            <code>{program.install}</code>
+          </p>
+          <Button
+            variant="secondary"
+            className={styles.mini}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(program.install ?? "");
+                setCopied(true);
+              } catch {
+                // The command remains selectable even if clipboard access was denied.
+                setCopied(false);
+              }
+            }}
+          >
+            {t(copied ? "skills.preview.cli.copied" : "skills.preview.cli.copy")}
+          </Button>
+        </>
+      )}
+      {program.status !== "found" && !program.install && (
+        <p className={styles.note}>{t("skills.preview.cli.instructions")}</p>
+      )}
+      {program.configFolder && (
+        <>
+          <p className={styles.note}>
+            {t("skills.preview.cli.configFolder", { path: program.configFolder })}
+          </p>
+          <Button
+            variant="secondary"
+            className={styles.mini}
+            onClick={() => navigation.openBotPermissions(botId)}
+          >
+            {t("skills.preview.cli.openPermissions")}
+          </Button>
+        </>
+      )}
+    </div>
+  );
 }
 
 function reasonText(t: T, reason: string | null) {
@@ -775,6 +835,26 @@ export function SkillDetailExtras({
               onClick={reloadRuntime}
             >
               {t("skills.runtime.retry")}
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {!!resourceRead.data?.cliPrograms?.length && !resourceRead.error && (
+        <section className={styles.card}>
+          <div className={styles.cardHead}>{t("skills.preview.cli.title")}</div>
+          <div className={styles.cardBody}>
+            {resourceRead.data.cliPrograms.map((program) => (
+              <CliDependency key={program.name} program={program} botId={botId} />
+            ))}
+            <Button
+              variant="secondary"
+              className={styles.mini}
+              loading={resourceRead.loading}
+              disabled={resourceRead.loading}
+              onClick={resourceRead.load}
+            >
+              {t("skills.preview.cli.refresh")}
             </Button>
           </div>
         </section>

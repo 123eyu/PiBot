@@ -7,6 +7,7 @@ import {
   SKILL_IMPORT_MAX_FILES,
   SKILL_TEXT_FILE_MAX_BYTES,
   SkillBuiltinKeySchema,
+  SkillCliProgramListSchema,
   SkillCompatibilityReportSchema,
   SkillDescriptionSchema,
   SkillDocumentBaseSchema,
@@ -35,7 +36,12 @@ export const SKILL_DROP_MAX_BYTES = SKILL_ATTACHMENT_MAX_BYTES;
 export type { SkillImportDetails };
 // The import payload lives in protocol-base so the plugins contract can describe the same
 // bring-over preview without one capability contract depending on another.
-export { SkillImportDetailsSchema, SkillPackageSummarySchema, SkillRuntimeRequirementSchema };
+export {
+  SkillCliProgramListSchema,
+  SkillImportDetailsSchema,
+  SkillPackageSummarySchema,
+  SkillRuntimeRequirementSchema,
+};
 
 export const SkillRuntimeStateSchema = z.enum([
   "not_required",
@@ -267,6 +273,7 @@ export const SkillMethods = {
       skill: SkillSchema,
       document: SkillDocumentSchema,
       compatibility: SkillCompatibilityReportSchema.optional(),
+      cliPrograms: SkillCliProgramListSchema.optional(),
       /** Source version and update / rollback state; absent for skills never checked. */
       update: SkillUpdateStateSchema.optional(),
       /**

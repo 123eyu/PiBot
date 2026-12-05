@@ -29,6 +29,7 @@ import {
   SKILL_IMPORT_MAX_FILES,
   SKILL_PACKAGE_VERIFY_TIMEOUT_MS,
   type Skill,
+  SkillCliProgramListSchema,
   type SkillCompatibilityReport,
   SkillContractSchema,
   SkillDirSchema,
@@ -37,6 +38,7 @@ import {
   type SkillDocumentPatch,
   SkillDocumentSchema,
   type SkillFileChange,
+  type SkillImportDetails,
   type SkillImportSource,
   type SkillLabels,
   type SkillPackageFile,
@@ -60,6 +62,7 @@ import {
 } from "../../store/index.ts";
 import { BuiltinSkillInstaller } from "./builtin-skills.ts";
 import { SharedSkillPackages } from "./shared-packages.ts";
+import { previewCliPrograms } from "./skill-cli.ts";
 import {
   allowedToolValues,
   compatibilityFrontmatter,
@@ -93,7 +96,10 @@ type SkillDeps = Pick<
 > & {
   packages?: SharedSkillPackages;
   local?: Pick<CapabilityContext["local"], "userSecrets"> & {
-    deps?: Pick<CapabilityContext["local"]["deps"], "platform">;
+    deps?: Pick<CapabilityContext["local"]["deps"], "platform"> &
+      Partial<
+        Pick<CapabilityContext["local"]["deps"], "env" | "userHome" | "tempDir" | "resourcesDir">
+      >;
   };
   roleSkillLabels?: (botId: string, name: string, description: string) => SkillLabels | undefined;
   builtinMethods?: (
@@ -478,6 +484,7 @@ export class SkillService {
     document: SkillDocument;
     files: (SkillPackageFile & { text: boolean })[];
     compatibility?: SkillCompatibilityReport;
+    cliPrograms?: SkillImportDetails["cliPrograms"];
     update?: SkillUpdateState;
   }> {
     const record = this.require(id);
@@ -497,14 +504,28 @@ export class SkillService {
       filesUnavailable = true;
       this.deps.logger.warn(JSON.stringify({ module: "skills", event: "files_unreadable" }));
     }
+    const documents = await this.referencedDocuments(record, document, files, signal);
+    const cliPrograms = SkillCliProgramListSchema.safeParse(
+      redactValue(
+        await previewCliPrograms(
+          document.body,
+          documents,
+          undefined,
+          this.deps.local?.deps,
+          signal ?? AbortSignal.timeout(30_000),
+        ),
+        this.deps.redactor,
+      ),
+    );
     return {
       ...detail,
       files,
+      ...(cliPrograms.success && cliPrograms.data.length ? { cliPrograms: cliPrograms.data } : {}),
       compatibility: skillCompatibility({
         frontmatter: compatibilityFrontmatter(document.sourceFields ?? sourceFields),
         body: document.body,
         allowedTools: allowedToolValues(fields["allowed-tools"]),
-        documents: await this.referencedDocuments(record, document, files, signal),
+        documents,
         files,
         filesUnavailable,
       }),

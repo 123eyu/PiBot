@@ -19,6 +19,7 @@ import {
   registerSkillCatalogRpc,
   SkillCatalogRepo,
 } from "./service/skill-catalog.ts";
+import { skillProgramNames } from "./service/skill-cli.ts";
 import { readSkillReference } from "./service/skill-reference.ts";
 import { registerSkillRpc } from "./service/skill-rpc.ts";
 import { SkillServices } from "./service/skill-services.ts";
@@ -81,6 +82,33 @@ export function skillsCapability(): BrainCapability {
             before = page.at(-1)?.id;
           }
         },
+        cliSkill: (botId, groupId, program, requestSignal) =>
+          track(async () => {
+            const service = services.effectiveFor(botId, groupId);
+            const deadline = AbortSignal.any([signal, requestSignal, AbortSignal.timeout(3000)]);
+            service.activeBot(botId);
+            for (const row of service.repo.enabledForPrompt(botId).slice(0, 50)) {
+              deadline.throwIfAborted();
+              const document = await service.document(row, deadline).catch(() => {
+                // A concurrently removed or unreadable skill is not evidence of a dependency.
+                deadline.throwIfAborted();
+                return undefined;
+              });
+              if (!document || !skillProgramNames(document.body).includes(program)) continue;
+              if (
+                !service.repo
+                  .enabledForPrompt(botId)
+                  .some((current) => current.id === row.id && current.updatedAt === row.updatedAt)
+              )
+                continue;
+              return {
+                skillId: row.id,
+                name: ctx.redactor.redact(row.name),
+                ...(service !== services.skills && groupId ? { groupId } : {}),
+              };
+            }
+            return undefined;
+          }),
         readReference: (botId, name, groupId, language, requestSignal) =>
           track(() =>
             readSkillReference(
