@@ -46,7 +46,7 @@ If your version has no in-app update option, you can download the new APK from t
 
 ## Turn on remote access on the computer
 
-1. On the computer, open Settings › Devices.
+1. On the computer, open Settings › Remote access.
 2. Turn on **Allow paired devices to connect**.
 
 ![Devices](../images/en/devices.png)
@@ -59,7 +59,7 @@ The text below the switch explains what the relay sees: IP addresses, connection
 
 **Direct connection** defaults to **Across networks (automatic)**: on the same local network the devices connect directly over the LAN; on different networks both ends ask a STUN service for their public address and try a direct connection through NAT; only when neither works does traffic go through the relay. STUN only sees the public IP and never handles data; chats and files stay end-to-end encrypted.
 
-- **Choose the STUN service**: Settings › Devices › Advanced › **Public address lookup (STUN)** has four choices. **Auto** (the default for new installs) compares Cloudflare's (`stun:stun.cloudflare.com:3478`) and Bilibili's (`stun:stun.chat.bilibili.com:3478`) public STUN once on each network and then uses whichever answered faster, usually Bilibili from mainland China. **Cloudflare** (the earlier default, kept after upgrading) and **Bilibili** ask only that service. **Custom** takes `stun:host[:port]`, for example `stun:stun.example.com:3478`, without a user name, password, path or query; TURN is not supported. **Test speed** sends one lookup to each service and shows the response times; nothing is measured until you press it. Phones and runners use the service this computer chose.
+- **Choose the STUN service**: Settings › Remote access › Advanced › **Public address lookup (STUN)** has four choices. **Auto** (the default for new installs) compares Cloudflare's (`stun:stun.cloudflare.com:3478`) and Bilibili's (`stun:stun.chat.bilibili.com:3478`) public STUN once on each network and then uses whichever answered faster, usually Bilibili from mainland China. **Cloudflare** (the earlier default, kept after upgrading) and **Bilibili** ask only that service. **Custom** takes `stun:host[:port]`, for example `stun:stun.example.com:3478`, without a user name, password, path or query; TURN is not supported. **Test speed** sends one lookup to each service and shows the response times; nothing is measured until you press it. Phones and runners use the service this computer chose.
   The Docker self-hosting image includes a coturn STUN endpoint; use its `stun:` address.
 - **Send no STUN requests at all**: set Direct connection to **Same network only**. Devices then connect directly only on the same local network and use the relay otherwise.
 - **See which path is in use**: on the devices page, each paired device shows whether it is connected directly or through the relay, why it uses the relay and how to get a direct connection, and the measured latency of both. When both ends have public IPv6, IPv6 direct connections work too.
@@ -67,7 +67,7 @@ The text below the switch explains what the relay sees: IP addresses, connection
 
 ## Pair
 
-1. On the computer: Settings › Devices › **Add device** › **Phone (scan)**. A QR code appears, valid for 10 minutes.
+1. On the computer: Settings › Remote access › **Add device** › **Phone (scan)**. A QR code appears, valid for 10 minutes.
 
    ![Scan with the phone](../images/en/devices-qr.png)
 
@@ -113,7 +113,7 @@ When the computer is off, asleep or without network, the phone shows "Computer o
 
 If you turned on offline replies for this phone on the computer, private chats with Bots are answered by the phone while the computer is offline: it calls the model directly with that Bot's persona from the computer and selected memories, using only the phone's capabilities. To set it up on the computer:
 
-1. Settings › Devices › click this phone › **When this computer is offline** tab.
+1. Settings › Remote access › click this phone › **When this computer is offline** tab.
 2. Check **Models the phone uses directly**: the config and keys of the models your Bots use sync to this phone automatically and follow changes made on the computer.
 3. Under **Bots that can reply offline**, switch each Bot on or off.
 
@@ -127,7 +127,7 @@ Limits:
 - The phone's privacy ledger lists requests sent from the phone while offline: which provider, which model, how many messages, never the content.
 - Revoking or unpairing clears the keys on the phone.
 
-If the phone is authorized for a runner (**Runners it can direct** on the devices page), it can also direct that runner to run commands and read or write files while the computer is offline. Every operation is confirmed on the phone; auto-approve mode and remembered approvals can't answer. The authorization lasts 24 hours and is renewed early while the computer is online.
+If the phone is authorized for a runner (**Runners it can direct** for this phone in Settings › Remote access on the computer), it can also direct that runner to run commands and read or write files while the computer is offline. Every operation is confirmed on the phone; auto-approve mode and remembered approvals can't answer. The authorization lasts 24 hours and is renewed early while the computer is online.
 
 ## Notifications, wake-up and staying connected
 
@@ -140,7 +140,7 @@ If the phone is authorized for a runner (**Runners it can direct** on the device
 
 ## Unpair
 
-On the phone, open **Devices** and switch to the computer if you have more than one. Scroll to **Connection**, tap **Unpair**, then read the confirmation and tap **Unpair** again. This deletes the keys, cache and pending messages on the phone. Revoke the device record separately on the computer under **Settings › Devices**. When switching computers, scan the QR code from the new computer after unpairing.
+On the phone, open **Devices** and switch to the computer if you have more than one. Scroll to **Connection**, tap **Unpair**, then read the confirmation and tap **Unpair** again. This deletes the keys, cache and pending messages on the phone. Revoke the device record separately on the computer under **Settings › Remote access**. When switching computers, scan the QR code from the new computer after unpairing.
 
 ![The Unpair confirmation in Devices explains which data will be removed from this phone.](../images/en/android-unpair-guide.png)
 

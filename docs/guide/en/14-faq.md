@@ -117,10 +117,10 @@ It's waiting for an approval. Handle it in the Inbox, or add **Preauthorizations
 Codes expire after 10 minutes and work once. Run `pibot runner pair` again on the runner and copy the whole code.
 
 **The phone keeps showing "Computer offline".**
-The computer must be on with Pi Bot running (closing the window is fine, quitting completely isn't), and **Allow paired devices to connect** must be on in Settings › Devices. If the phone uses a VPN, let Pi Bot bypass it, otherwise only the relay path works. Android battery saving can cut background connections: set the app's Battery setting to Unrestricted, or turn on **Stay connected**.
+The computer must be on with Pi Bot running (closing the window is fine, quitting completely isn't), and **Allow paired devices to connect** must be on in Settings › Remote access. If the phone uses a VPN, let Pi Bot bypass it, otherwise only the relay path works. Android battery saving can cut background connections: set the app's Battery setting to Unrestricted, or turn on **Stay connected**.
 
 **A Bot doesn't reply while the computer is offline.**
-That Bot doesn't have offline replies on, or its model can't run on the phone (subscription sign-ins, cloud provider credentials and custom request headers stay on the computer). Check on the computer under Settings › Devices › this phone › **When this computer is offline**.
+That Bot doesn't have offline replies on, or its model can't run on the phone (subscription sign-ins, cloud provider credentials and custom request headers stay on the computer). Check on the computer under Settings › Remote access › this phone › **When this computer is offline**.
 
 ## Other
 
