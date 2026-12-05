@@ -202,6 +202,7 @@ export async function completeStep(this: RunQueueOperations, entry: Entry): Prom
     await this.drainResources(entry, current);
     if (current) this.deps.local?.tasks.settled(current);
     this.entries.delete(record.id);
+    if (current) this.notifyEnded(record.id);
     if (!record.groupId) this.busy.delete(this.executionKey(record));
     this.status(record, "idle");
     if (!record.groupId) this.notifyAvailable();

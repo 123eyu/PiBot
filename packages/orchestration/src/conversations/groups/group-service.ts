@@ -63,6 +63,7 @@ import { postProgramNotice } from "./group-chat-control.ts";
 import { GroupCleanup } from "./group-cleanup.ts";
 import { GroupCompletion } from "./group-completion.ts";
 import { agentStepBrief, groupPrompt, guardGroupRun } from "./group-context.ts";
+import { recordStoppedReply } from "./group-continuation.ts";
 import { groupExecutionReceipt } from "./group-execution-receipt.ts";
 import { handoffPaths } from "./group-handoff-check.ts";
 import { GroupHandoffs } from "./group-handoffs.ts";
@@ -216,6 +217,8 @@ export class GroupService implements CollaborationPort {
       }
     };
     deps.chat.queue.available = () => this.wakes.schedule();
+    // A member question that failed or was cancelled still answers the waiting asker.
+    deps.chat.queue.ended = (record) => recordStoppedReply(this, record);
     this.cleanup.start();
     void this.purge.sweep();
   }
@@ -230,6 +233,16 @@ export class GroupService implements CollaborationPort {
       this.interactive &&
       !!context.groupId &&
       this.deps.chat.queue.hasPendingMemberReply(context.runId)
+    );
+  }
+  /**
+   * The pending-question ledger is the live queue: reply-producing questions this coordinator
+   * turn admitted that have not run yet. Only the coordinator's turn turns it into a wait.
+   */
+  awaitsMemberReplies(context: ToolRunContext): boolean {
+    return (
+      this.hasPendingMemberReply(context) &&
+      this.groups.get(context.groupId as string)?.coordinatorBotId === context.botId
     );
   }
   changing(groupId: string) {

@@ -84,6 +84,7 @@ export function cancelQueuedStep(this: RunQueueOperations, entry: Entry): void {
     });
   if (current) this.deps.local?.tasks.settled(current);
   this.entries.delete(entry.record.id);
+  if (current) this.notifyEnded(entry.record.id);
   if (!entry.input.executionTaskId)
     this.deps.peer.emit("chat.error", {
       botId: entry.record.botId,

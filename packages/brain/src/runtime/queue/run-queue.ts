@@ -183,6 +183,11 @@ export class RunQueue {
   guard?: (record: Run) => boolean | undefined;
   available?: () => void;
   settled?: (record: Run, input: QueueInput) => Promise<void>;
+  /**
+   * Every run this queue ends, however it ended (finished, cancelled while queued, reclaimed),
+   * once its row is final. Synchronous bookkeeping only; a throw is logged and ignored.
+   */
+  ended?: (record: Run) => void;
   beforeUser?: (botId: string, conversationId: string) => Promise<void>;
   interactive = true;
   constructor(
@@ -613,6 +618,7 @@ export class RunQueue {
     if (this.entries.has(record.id)) return;
     const reclaimed = transaction(this.deps.db, () => this.repo.abandonQueued(record.id, reason));
     if (!reclaimed) return;
+    this.notifyEnded(record.id);
     this.deps.peer.emit("chat.error", {
       botId: record.botId,
       conversationId: record.conversationId,
@@ -624,6 +630,16 @@ export class RunQueue {
       message: "aborted",
     });
     this.status(record, "idle");
+  }
+  private notifyEnded(id: string) {
+    const record = this.ended && this.repo.get(id);
+    if (!record) return;
+    try {
+      this.ended?.(record);
+    } catch {
+      // Bookkeeping for a run that already ended; the run itself is unaffected.
+      this.deps.logger.warn(JSON.stringify({ module: "runs", event: "run_ended_hook_failed" }));
+    }
   }
   /** Whether a queue entry (a queued, running or draining worker) owns this run right now. */
   owns(id: string): boolean {
@@ -812,6 +828,7 @@ export class RunQueue {
       set settled(value: RunQueue["settled"]) {
         owner.settled = value;
       },
+      notifyEnded: owner.notifyEnded.bind(owner),
       get settling() {
         return owner.settling;
       },

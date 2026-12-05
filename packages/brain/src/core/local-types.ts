@@ -243,6 +243,8 @@ export interface ToolRunContext {
 export interface CollaborationPort {
   /** A reply-producing ask_bot run accepted for this source turn. */
   hasPendingMemberReply?(context: ToolRunContext): boolean;
+  /** The group coordinator's turn still owes member replies it asked for (the A109 ledger). */
+  awaitsMemberReplies?(context: ToolRunContext): boolean;
   /** Bounded, redacted context for an external-agent group step. */
   agentStepBrief?(context: ToolRunContext, signal: AbortSignal): Promise<string | undefined>;
   /** Live persisted group task/plan identity; absent once its authority has ended. */

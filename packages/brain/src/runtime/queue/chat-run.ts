@@ -73,7 +73,10 @@ import { deliveryOnlyInReply } from "../continuation/delivery-reply.ts";
 import { promisedWithoutTools } from "../continuation/execution-observation.ts";
 import { attachNamedOutputs } from "../continuation/named-outputs.ts";
 import { textToolCallCorrection, textToolCallMarker } from "../continuation/text-tool-call.ts";
-import { TodoFollowThrough } from "../continuation/todo-follow-through.ts";
+import {
+  awaitPendingMemberReplies,
+  TodoFollowThrough,
+} from "../continuation/todo-follow-through.ts";
 import { failAgentRun } from "../external-agents/unavailable-run.ts";
 import { detectDeliveredFileEdits } from "../memory/delivered-file-edits.ts";
 import { memoryProjectPath } from "../memory/project.ts";
@@ -1621,6 +1624,10 @@ export async function generateRun(
             }
           : {}),
       };
+      // A turn that ends cleanly with member replies still owed waits for them (A109 ledger);
+      // follow-through may not have run (no plan, plan mode), so the end of the turn decides.
+      if (result.stopReason === "stop" && !run.aborted && !run.signal.aborted)
+        awaitPendingMemberReplies(deps.local, toolContext);
       // Final state of this run, including pauses raised by tool boundaries (browser takeover).
       deps.local.noteParentContinuation(toolContext);
       if (toolContext.todoRun?.paused) replies.pause(toolContext.todoRun.paused);
