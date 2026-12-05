@@ -74,16 +74,27 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
       // Only the reply message's own attachments in the Bot's attachment folder: a messaging app
       // never receives an arbitrary local path through this, and local-only notice messages
       // (such as short-lived sign-in QR codes) are never forwarded to messaging apps.
+      const localOnly = (id: string) => {
+        const usage = messages.get(id)?.usage;
+        return (
+          !!usage &&
+          typeof usage === "object" &&
+          !Array.isArray(usage) &&
+          (usage as { localOnly?: unknown }).localOnly === true
+        );
+      };
       const replyFiles = async (messageId: string) => {
-        const message = messages.get(messageId);
-        if (
-          message?.usage &&
-          typeof message.usage === "object" &&
-          !Array.isArray(message.usage) &&
-          (message.usage as { localOnly?: unknown }).localOnly === true
-        )
-          return [];
-        return (attachments.forMessages([messageId]).get(messageId) ?? [])
+        if (localOnly(messageId)) return [];
+        // Files the Bot sent with send_file sit on the bubble that was open when it called the
+        // tool, usually an earlier one than the bubble the run finishes on.
+        const runId = messages.get(messageId)?.runId;
+        const ids = runId
+          ? messages.assistantIdsForRun(runId).filter((id) => id === messageId || !localOnly(id))
+          : [messageId];
+        if (!ids.includes(messageId)) ids.push(messageId);
+        const byMessage = attachments.forMessages(ids);
+        return ids
+          .flatMap((id) => byMessage.get(id) ?? [])
           .slice(0, MAX_REPLY_ATTACHMENTS)
           .flatMap((attachment) => {
             const stored = attachments.get(attachment.id);

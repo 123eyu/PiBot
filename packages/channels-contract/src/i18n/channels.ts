@@ -286,7 +286,9 @@ export const channelsZh = {
   "channels.im.help.pi": "发 /pi（回到 Pi）回到 Pi，群里回到这个群默认的目标。",
   "channels.im.help.list": "当前 Bot 的命令：",
   "channels.im.help.empty": "当前 Bot 暂无其他命令。",
-  "channels.im.help.more": "发 /help（命令）看全部",
+  "channels.im.help.more": "发 /help（命令）看常用命令",
+  "channels.im.help.rest":
+    "……还有 {count} 个，直接发 /命令名 就能用，全部列表在 Pi Bot 里这个 Bot 的输入框打 / 查看。",
   "channels.im.command.unknown": "当前 Bot 没有 /{name} 这个命令。",
   "channels.im.failed": "没能交给{name}，请稍后再试。",
   "channels.im.approval.title": "{bot} 需要你确认",
@@ -632,7 +634,9 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
     "Send /pi (back to Pi) to return to Pi, or to the group’s default destination in a group chat.",
   "channels.im.help.list": "Current Bot’s commands:",
   "channels.im.help.empty": "The current Bot has no other commands.",
-  "channels.im.help.more": "Send /help (commands) for the full list.",
+  "channels.im.help.more": "Send /help (commands) for the main ones.",
+  "channels.im.help.rest":
+    "…and {count} more. Send /name to use one; type / in this Bot’s message box in Pi Bot for the full list.",
   "channels.im.command.unknown": "The current Bot doesn’t have a /{name} command.",
   "channels.im.failed": "Couldn't pass this to {name}. Try again in a moment.",
   "channels.im.approval.title": "{bot} needs your OK",

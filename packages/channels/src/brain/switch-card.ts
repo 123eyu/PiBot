@@ -11,14 +11,36 @@ function ownCommands(commands: readonly Command[]): Command[] {
   return commands.filter((c) => !RESERVED.has(c.name.toLowerCase()));
 }
 
-function commandLines(commands: readonly Command[], language: Language): string[] {
+/** A chat message, not a manual: agents such as Codex bring a hundred skills with paragraph-long descriptions. */
+const HELP_LIMIT = 15;
+const DESCRIPTION_LIMIT = 60;
+
+function shortDescription(description: string): string {
+  const first = description.split(/(?<=[.。!！?？])\s/u)[0]?.trim() ?? "";
+  return first.length > DESCRIPTION_LIMIT ? `${first.slice(0, DESCRIPTION_LIMIT - 1)}…` : first;
+}
+
+function commandLines(
+  commands: readonly Command[],
+  language: Language,
+  limit = HELP_LIMIT,
+): string[] {
   const copy = t(language);
-  return commands.length
-    ? [
-        copy["channels.im.help.list"],
-        ...commands.map((c) => `/${c.name}${c.description ? ` — ${c.description}` : ""}`),
-      ]
-    : [copy["channels.im.help.empty"]];
+  if (!commands.length) return [copy["channels.im.help.empty"]];
+  // The agent's own commands before its skills ("$name"), which are the long tail.
+  const ordered = [...commands].sort(
+    (a, b) => Number(a.name.startsWith("$")) - Number(b.name.startsWith("$")),
+  );
+  const shown = ordered.slice(0, limit);
+  const rest = ordered.length - shown.length;
+  return [
+    copy["channels.im.help.list"],
+    ...shown.map((c) => {
+      const description = shortDescription(c.description);
+      return `/${c.name}${description ? ` — ${description}` : ""}`;
+    }),
+    ...(rest > 0 ? [copy["channels.im.help.rest"].replace("{count}", String(rest))] : []),
+  ];
 }
 
 export function channelHello(platform: ChannelPlatform, language: Language): string {
@@ -65,7 +87,7 @@ export function channelUnknownCommand(
   const copy = t(language);
   return [
     copy["channels.im.command.unknown"].replace("{name}", name),
-    ...commandLines(ownCommands(commands).slice(0, 10), language),
+    ...commandLines(ownCommands(commands), language, 10),
     copy["channels.im.help.more"],
   ].join("\n");
 }
