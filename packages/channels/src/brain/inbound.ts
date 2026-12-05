@@ -804,9 +804,11 @@ export class InboundHandler {
    * per stranger, max 3 pending).
    */
   private stranger(account: ChannelAccountRecord, m: InboundMessage) {
+    // Pairing only happens in a private chat; a group message must not spend the hourly reply,
+    // or the stranger's next private message would get no answer.
+    if (m.chatKind !== "dm") return;
     if (!this.repos.people.claimPairingReply(account.id, m.sender.id)) return;
     const t = this.t();
-    if (m.chatKind !== "dm") return;
     const request = this.repos.people.requestPairing({
       accountId: account.id,
       platformUserId: m.sender.id,
