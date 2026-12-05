@@ -57,6 +57,7 @@ export function GroupEvidenceSection({
   const link = useLinkState();
   const colors = useColors();
   const t = useText();
+  const shared = useSharedText();
   const timeText = useTimeText();
   const supported = runtime.supportsGroupEvidence();
   const evidence = useRemoteValue(
