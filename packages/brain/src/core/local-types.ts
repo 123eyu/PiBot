@@ -95,8 +95,11 @@ export interface ToolRunContext {
   };
   /** Server-issued SCM review intent; never parsed from model tool arguments. */
   worktreeReview?: import("../runtime/workspaces/types.ts").WorktreeReceipt;
-  /** Applied compactions since a confirmed write or TODO completion, with locations only. */
-  compactionProgress?: { count: number; reads: string[] };
+  /**
+   * Applied compactions since a confirmed write, TODO completion or newly read source, with
+   * locations only. `sources` holds digests of pages and searches already read this run.
+   */
+  compactionProgress?: { count: number; reads: string[]; sources?: Set<string> };
   /** Per-run notice budget; cross-run circuit metadata belongs to CodeNavigationService. */
   editDiagnostics?: import("../runtime/review/post-edit-diagnostics.ts").EditDiagnosticsState;
   /** Run-owned repeated read-only command answers; a cached answer never leaves the run. */

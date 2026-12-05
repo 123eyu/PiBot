@@ -56,6 +56,9 @@ import {
 } from "./repeated-read.ts";
 import { parallelToolCall } from "./tool-batch.ts";
 
+/** Tools whose successful call brings in outside material; a new one counts as progress. */
+const NEW_SOURCE_TOOLS = new Set(["web_fetch", "web_search", "browser_open"]);
+
 export async function executeStep(
   this: LocalRunOperations,
   call: LocalToolCall,
@@ -291,6 +294,22 @@ export async function executeStep(
         advancedTodo
       )
         progress.count = 0;
+      // 2026-12-04 real run: a reviewer checking sources writes nothing until its verdict, and
+      // on a 128K model each fetched page refilled the window within a minute, so three
+      // compactions stopped it as "no progress". A source it has not read before is progress;
+      // re-reading the same file or page is not.
+      const source = NEW_SOURCE_TOOLS.has(call.tool)
+        ? createHash("sha256")
+            .update(JSON.stringify([call.tool, call.input]))
+            .digest("hex")
+        : undefined;
+      if (source) {
+        progress.sources ??= new Set();
+        if (!progress.sources.has(source) && progress.sources.size < 512) {
+          progress.sources.add(source);
+          progress.count = 0;
+        }
+      }
       if (["read_file", "search_text", "code_navigate"].includes(call.tool)) {
         const args = call.input as Record<string, unknown>;
         if (typeof args?.path === "string")
