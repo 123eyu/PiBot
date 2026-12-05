@@ -47,6 +47,8 @@ export interface ActionPress {
   chatId: string;
   chatKind: "dm" | "group";
   messageId: string;
+  /** Platform interaction ID; distinct for each press, stable across event retries. */
+  eventId?: string;
   topic?: string;
   sender: { id: string; name: string };
   data: string;
@@ -68,7 +70,7 @@ export interface SuggestionItem {
   name: string;
   alias?: string;
   description?: string;
-  /** Text inserted or submitted when the person picks this item (e.g. `@BotName `). */
+  /** Text inserted or submitted when the person picks this item (e.g. `BotName `). */
   insertText: string;
 }
 
@@ -123,6 +125,9 @@ export interface ChannelHandlers {
   action(press: ActionPress): void | Promise<void>;
   /** Returns Bots and groups this sender may reach, filtered by `query`. */
   suggest?(query: SuggestionQuery): Promise<SuggestionItem[]>;
+  /** Resolve the platform DM for menu events that carry a user ID but not a chat ID. */
+  privateChatId?(senderId: string): string | undefined;
+  language?(): "zh" | "en";
   /** Connected, or a failure the person needs to see; adapters keep retrying transient ones. */
   status(state: { connected: true } | { connected: false; failure: ChannelFailure }): void;
   /** Persist so a restart resumes after the last handled update instead of replaying. */
@@ -188,10 +193,11 @@ export interface ChannelConnection {
   createTopic?(chatId: string, title: string, signal: AbortSignal): Promise<string | null>;
   /** Shows "typing…" where the platform has it; best effort. */
   typing?(chatId: string, topic: string): void;
-  /** The `/` menu: Bots and groups that can be called directly. */
+  /** The `/` menu: reserved and current Bot commands, scoped where the platform supports it. */
   setCommands?(
     commands: { name: string; description: string }[],
     signal: AbortSignal,
+    scope?: { chatId: string; chatKind: "dm" | "group"; senderId: string },
   ): Promise<void>;
   close(): Promise<void>;
 }

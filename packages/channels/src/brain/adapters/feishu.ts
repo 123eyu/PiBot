@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import { z } from "zod";
-import { buildFeishuCard, buildFeishuPickerCard } from "./feishu-cards.ts";
+import { buildFeishuCard } from "./feishu-cards.ts";
 import {
   decodeFeishuFrame,
   encodeFeishuFrame,
@@ -536,6 +538,9 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
         return messageId;
       };
 
+      const whoLabel = () =>
+        (handlers.language?.() === "en" ? channelsEn : channelsZh)["channels.im.switch.menu"];
+
       const sendCardRaw = (
         chatId: string,
         card: Record<string, unknown>,
@@ -657,29 +662,40 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
         handlers.message(inbound);
       };
 
-      const handleBotMenu = async (event: Record<string, unknown>) => {
+      const handleBotMenu = async (event: Record<string, unknown>, eventId?: string) => {
         const parsed = BotMenuEventSchema.safeParse(event);
-        if (!parsed.success || !handlers.suggest) return;
+        if (!parsed.success) return;
         const operatorId =
           parsed.data.operator?.operator_id?.open_id ??
           parsed.data.operator?.operator_id?.user_id ??
           parsed.data.operator?.operator_id?.union_id;
         if (!operatorId) return;
         const operatorName = parsed.data.operator?.operator_name ?? operatorId;
-        const items = await handlers.suggest({
-          sender: { id: operatorId, name: operatorName },
-          query: "",
+        // The menu event doesn't include its chat ID. Reuse the paired DM, including after restart,
+        // rather than recording the switch under an open_id separate from the incoming chat_id.
+        const chatId = handlers.privateChatId?.(operatorId) ?? operatorId;
+        const name =
+          parsed.data.event_key === "pibot_pi"
+            ? "pi"
+            : parsed.data.event_key === "pibot_help"
+              ? "help"
+              : "switch";
+        await handlers.message({
+          chatId,
           chatKind: "dm",
-          chatId: operatorId,
-        });
-        const card = buildFeishuPickerCard(items, "");
-        await sendCardRaw(operatorId, card, {}, signal).catch(() => {
-          // Menu picker delivery is best-effort if the user has not opened a bot DM yet.
+          chatTitle: operatorName,
+          messageId: `menu:${eventId ?? randomUUID()}`,
+          topic: "",
+          sender: { id: operatorId, name: operatorName, isBot: false },
+          text: `/${name}`,
+          command: { name, args: "" },
+          addressed: true,
         });
       };
 
       const handleCardAction = async (
         event: Record<string, unknown>,
+        eventId?: string,
       ): Promise<Record<string, unknown> | undefined> => {
         const parsed = CardActionEventSchema.safeParse(event);
         if (!parsed.success) return undefined;
@@ -692,42 +708,44 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
         const value = parsed.data.action?.value ?? {};
         if (!operatorId || !chatId) return undefined;
 
-        const chatKind = chatKinds.get(chatId) ?? "dm";
+        const chatKind =
+          chatKinds.get(chatId) ??
+          (handlers.privateChatId && handlers.privateChatId(operatorId) !== chatId
+            ? "group"
+            : "dm");
 
         const whoAction = typeof value.pibot_who === "string" ? value.pibot_who : undefined;
-        if (whoAction && handlers.suggest) {
-          if (whoAction === "open" || whoAction === "search") {
-            const rawQuery =
+        if (whoAction && ["open", "search", "pick"].includes(whoAction)) {
+          // Old cards remain clickable. All switching goes through normal message admission,
+          // not an adapter-local selection that only changes the card text.
+          let args = "";
+          if (whoAction === "search") {
+            args =
               typeof parsed.data.action?.input_value === "string"
                 ? parsed.data.action.input_value
                 : typeof parsed.data.action?.form_value?.who_query === "string"
                   ? parsed.data.action.form_value.who_query
                   : "";
-            const items = await handlers.suggest({
-              sender: { id: operatorId, name: operatorId },
-              query: rawQuery,
-              chatKind,
+          } else if (whoAction === "pick") {
+            args = typeof value.target_name === "string" ? value.target_name : "";
+          }
+          void Promise.resolve(
+            handlers.message({
               chatId,
-            });
-            const card = buildFeishuPickerCard(items, rawQuery);
-            if (whoAction === "open") {
-              await sendCardRaw(chatId, card, {}, signal).catch(() => {
-                // Fallback to inline card response if proactive send fails.
-              });
-              return { toast: { type: "info", content: "请选择要联系的 Bot 或群" } };
-            }
-            return { card: { type: "raw", data: card } };
-          }
-          if (whoAction === "pick") {
-            const targetName = typeof value.target_name === "string" ? value.target_name : "Pi";
-            const insertText =
-              typeof value.insert_text === "string" ? value.insert_text : `@${targetName} `;
-            const card = buildFeishuPickerCard([], "", { name: targetName, insertText });
-            return {
-              toast: { type: "success", content: `已选择 ${targetName}` },
-              card: { type: "raw", data: card },
-            };
-          }
+              chatKind,
+              chatTitle: operatorId,
+              messageId: `action:${eventId ?? randomUUID()}`,
+              ...(messageId ? { rawMeta: { actionMessageId: messageId } } : {}),
+              topic: "",
+              sender: { id: operatorId, name: operatorId, isBot: false },
+              text: `/switch ${args}`.trim(),
+              command: { name: "switch", args },
+              addressed: true,
+            }),
+          ).catch(() => {
+            // Legacy picker actions are ACKed before the new card is delivered.
+          });
+          return undefined;
         }
 
         const actionData = typeof value.pibot_action === "string" ? value.pibot_action : undefined;
@@ -741,6 +759,7 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
           chatId,
           chatKind,
           messageId,
+          ...(eventId ? { eventId } : {}),
           sender: { id: operatorId, name: operatorId },
           data: actionData,
           ack: async (text) => {
@@ -793,7 +812,7 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
         if (type === "card" || eventType === "card.action.trigger") {
           let cardResponse: Record<string, unknown> | undefined;
           try {
-            cardResponse = await handleCardAction(eventBody);
+            cardResponse = await handleCardAction(eventBody, eventId);
           } catch {
             // Card callback errors still ACK cleanly so Feishu does not show a transport error.
           }
@@ -813,7 +832,7 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
             // A malformed inbound event must not disrupt the WebSocket loop.
           }
         } else if (eventType === "application.bot.menu_v6") {
-          void handleBotMenu(eventBody).catch(() => {
+          void handleBotMenu(eventBody, eventId).catch(() => {
             // Best-effort menu response.
           });
         }
@@ -945,7 +964,7 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
         maxText: MAX_TEXT,
         capabilities: FEISHU_CAPABILITIES,
         async send(chatId, message, sendSignal) {
-          const card = buildFeishuCard(message, { includeWhoButton: true });
+          const card = buildFeishuCard(message, { includeWhoButton: true, whoLabel: whoLabel() });
           return sendCardRaw(
             chatId,
             card,
@@ -1027,7 +1046,11 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
           const combinedSignal = AbortSignal.any([signal, finishSignal]);
           const existing = streamMessages.get(streamId);
           streamMessages.delete(streamId);
-          const card = buildFeishuCard(message, { streaming: false, includeWhoButton: true });
+          const card = buildFeishuCard(message, {
+            streaming: false,
+            includeWhoButton: true,
+            whoLabel: whoLabel(),
+          });
           if (existing) {
             await patchCardRaw(existing, card, combinedSignal);
             return existing;

@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { SuggestionItem } from "./adapters/types.ts";
 import type { ChannelKernelPort } from "./context.ts";
 import { defaultAlias, toPinyin } from "./pinyin.ts";
-import { type Directory, type DirectoryEntry, sameTarget } from "./router.ts";
+import { addressKey, type Directory, type DirectoryEntry, sameTarget } from "./router.ts";
 
 const BotRow = z.object({
   id: z.string(),
@@ -119,7 +119,15 @@ export class ChannelDirectory {
     const keys = [
       ...new Set([...fuzzyKeys, ...(py.initials.length >= 2 ? [py.initials] : [])]),
     ].filter(Boolean);
-    return { target, name, keys, fuzzyKeys };
+    return {
+      target,
+      name,
+      keys,
+      fuzzyKeys,
+      addressKeys: [...new Set([addressKey(name), ...explicit, defaultAlias(name) ?? ""])].filter(
+        Boolean,
+      ),
+    };
   }
 
   async forPerson(person: Pick<ChannelPerson, "allowed">, signal: AbortSignal): Promise<Directory> {
@@ -186,7 +194,7 @@ export class ChannelDirectory {
           name: entry.name,
           ...(alias ? { alias } : {}),
           ...(botDesc ? { description: botDesc } : {}),
-          insertText: `@${entry.name} `,
+          insertText: `${entry.name} `,
         },
       });
     }
@@ -260,39 +268,5 @@ export class ChannelDirectory {
   async isPi(botId: string, signal: AbortSignal) {
     await this.load(signal);
     return this.bots.find((b) => b.id === botId)?.isMain === true;
-  }
-
-  /**
-   * The `/` menu: Bots and groups with a usable command name (explicit alias, else auto-generated
-   * pinyin/ASCII alias). Duplicates are suffixed (`_2`, `_3`) so platforms never reject the list.
-   */
-  async commands(signal: AbortSignal) {
-    await this.load(signal);
-    const aliases = this.aliases();
-    const named = [
-      ...this.bots
-        .filter((b) => !b.isMain)
-        .map((b) => ({ target: { kind: "bot", botId: b.id } as ChannelTarget, name: b.name })),
-      ...this.groups.map((g) => ({
-        target: { kind: "group", groupId: g.id } as ChannelTarget,
-        name: g.name,
-      })),
-    ];
-    const used = new Set<string>(["start", "help", "pi"]);
-    const out: { name: string; description: string }[] = [];
-    for (const { target, name } of named) {
-      const explicit = aliases.find((a) => sameTarget(a.target, target))?.alias;
-      const base = explicit ?? defaultAlias(name);
-      if (!base || !/^[a-z][a-z0-9_]{0,31}$/.test(base)) continue;
-      let candidate = base;
-      let suffix = 2;
-      while (used.has(candidate)) {
-        const tag = `_${suffix++}`;
-        candidate = `${base.slice(0, 32 - tag.length)}${tag}`;
-      }
-      used.add(candidate);
-      out.push({ name: candidate, description: name });
-    }
-    return out;
   }
 }

@@ -257,3 +257,7 @@
   flex: 1;
   min-width: 0;
 }
+
+.menuKey {
+  user-select: all;
+}

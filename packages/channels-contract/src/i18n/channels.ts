@@ -4,7 +4,7 @@ export const channelsZh = {
   "channels.tab.devices": "手机和电脑",
   "channels.tab.messaging": "通讯软件",
   "channels.lead":
-    "在常用的通讯软件里找 Pi：私聊 Pi 派活，@ Bot 或群直达，审批和通知也能在那里处理。电脑需要开着。",
+    "在常用的通讯软件里找 Pi：发送「切换」或 /switch 换 Bot，直接输入「名字 + 空格 + 内容」只发一条，审批和通知也能在那里处理。电脑需要开着。",
   "channels.subtitle": "在 Telegram、飞书、钉钉、企业微信、Slack、Discord 里找 Pi 和其他 Bot。",
   "channels.section.platforms": "通讯软件",
   "channels.section.platformsConnected": "通讯软件 · {count} 个已连接",
@@ -66,13 +66,19 @@ export const channelsZh = {
     "打开 Telegram，搜索官方账号 @BotFather 并开始对话，发送 /newbot，按提示给机器人起名字（例如 Pi）和用户名（以 bot 结尾）。",
   "channels.wizard.telegram.step2Title": "可选：开启话题与内联候选",
   "channels.wizard.telegram.step2Body":
-    "如果想在私聊里按话题区分不同 Bot，或在输入框打 @ 名字自动列出 Bot，可以在 @BotFather 里打开对应开关（Inline Mode / Topics）。不开也能正常使用。",
+    "如果想在私聊里按话题区分不同 Bot，或在输入框用机器人的用户名打开内联候选，可以在 @BotFather 里打开对应开关（Inline Mode / Topics）。不开也能正常使用 /switch。",
   "channels.wizard.feishu.step1Title": "在飞书开放平台创建企业自建应用",
   "channels.wizard.feishu.step1Body":
     "打开飞书开放平台（或海外版 Lark Developer Console），新建企业自建应用，在「添加应用能力」里开启「机器人」。",
   "channels.wizard.feishu.step2Title": "开启长连接并开通消息权限",
   "channels.wizard.feishu.step2Body":
     "在「事件与回调」选择「使用长连接接收事件」并订阅接收消息事件（im.message.receive_v1），在「权限管理」开通收发消息权限和「上传、下载图片或文件资源」（发图片和文件要用），然后发布一个版本。",
+  "channels.wizard.feishu.step3Title": "可选：添加机器人菜单",
+  "channels.wizard.feishu.step3Body":
+    "在开发者后台「机器人 › 自定义菜单」添加以下三项并填写对应 Event Key。在「事件与回调」订阅机器人菜单事件（application.bot.menu_v6），发布新版本后即可点击菜单操作。不配置也可以发送「切换」「回到 Pi」「命令」。",
+  "channels.wizard.feishu.menuSwitch": "切换 Bot",
+  "channels.wizard.feishu.menuPi": "回到 Pi",
+  "channels.wizard.feishu.menuHelp": "命令",
   "channels.wizard.dingtalk.step1Title": "在钉钉开放平台创建企业内部应用",
   "channels.wizard.dingtalk.step1Body":
     "打开钉钉开放平台，创建企业内部应用并添加「机器人」能力，消息接收模式选择「Stream 模式」。",
@@ -189,10 +195,11 @@ export const channelsZh = {
     "通讯软件接入默认关闭。开启后，本机直接向对应平台官方服务器建立出站连接，不经过 Pi Bot 的中继或任何第三方服务器。发出的消息、回复和通知会经过该平台的服务器，并受其隐私政策约束。机器人令牌与密钥只保存在系统钥匙串里，消息正文不写入数据库或审计日志。",
   "channels.profile.title": "在哪能找到我",
   "channels.profile.empty":
-    "还没有连接通讯软件。在设置 › 远程访问 › 通讯软件里连接后，就能在那里 @ 这个 Bot。",
-  "channels.profile.connected": "已可在 {platforms} 里通过 @{name} 找到它",
+    "还没有连接通讯软件。在设置 › 远程访问 › 通讯软件里连接后，就能在那里切换到这个 Bot 或输入它的名字直达。",
+  "channels.profile.connected":
+    "已可在 {platforms} 里发「切换 {name}」，或输入「{name} + 空格 + 内容」找它",
   "channels.profile.alias": "通讯软件别名",
-  "channels.profile.aliasHint": "小写字母、数字和下划线（如 xiaoyan），用于 / 命令和快速点名。",
+  "channels.profile.aliasHint": "小写字母、数字和下划线（如 xiaoyan），用于 /switch 和快速点名。",
   "channels.profile.aliasPlaceholder": "例如 xiaoyan",
   "channels.profile.aliasInvalid": "请以小写字母开头，2–32 位，只用小写字母、数字和下划线。",
   "channels.profile.aliasTaken": "这个别名已被其他 Bot 或群占用。",
@@ -249,7 +256,31 @@ export const channelsZh = {
   "channels.im.openInPiBot": "在 Pi Bot 里打开",
   "channels.im.offline": "电脑上的 Pi Bot 没在运行，打开后再说。",
   "channels.im.hello":
-    "你好，我是 Pi。直接说事就行；想找别的 Bot 或群，就 @ 它的名字，或者点 / 菜单。",
+    "你好，我是 Pi。直接说事就行；发 /switch 换 Bot，或输入「名字 + 空格 + 内容」只发一条。",
+  "channels.im.hello.text":
+    "你好，我是 Pi。直接说事就行；发「切换」换 Bot，或直接输入「名字 + 空格 + 内容」只发一条。",
+  "channels.im.hello.feishuMenu": "也可以点下方菜单。",
+  "channels.im.hello.slashMenu": "也可以点 / 菜单。",
+  "channels.im.slackHint":
+    "Slack 可能拦截未注册的斜杠命令。可以直接输入「名字 + 空格 + 内容」，或在 /pi 后面写命令再提交。",
+  "channels.im.switch.heading": "选择要切换的 Bot 或群。",
+  "channels.im.selectionGone": "上次选择的 Bot 或群已不可用，发「切换」重新选择，或发「回到 Pi」。",
+  "channels.im.switch.title": "已切到 {name}",
+  "channels.im.switch.body":
+    "现在在和 {name} 说话，之后的消息都发给它；回到 Pi 点下面或发「回到 Pi」（/pi）。",
+  "channels.im.switch.again": "换一个",
+  "channels.im.switch.pi": "回到 Pi",
+  "channels.im.switch.menu": "切换 Bot",
+  "channels.im.switch.help": "命令和帮助",
+  "channels.im.help.switch":
+    "发 /switch（切换）选择 Bot，或发 /switch 名字（切换 名字）直接切换；之后的消息都发给它。",
+  "channels.im.help.once":
+    "只想发一条：输入「名字 + 空格 + 内容」，不会切换 Bot。在群里先 @ 本平台的机器人。",
+  "channels.im.help.pi": "发 /pi（回到 Pi）回到 Pi，群里回到这个群默认的目标。",
+  "channels.im.help.list": "当前 Bot 的命令：",
+  "channels.im.help.empty": "当前 Bot 暂无其他命令。",
+  "channels.im.help.more": "发 /help（命令）看全部",
+  "channels.im.command.unknown": "当前 Bot 没有 /{name} 这个命令。",
   "channels.im.failed": "没能交给{name}，请稍后再试。",
   "channels.im.approval.title": "{bot} 需要你确认",
   "channels.im.approval.once": "允许这一次",
@@ -293,7 +324,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.tab.devices": "Phones & computers",
   "channels.tab.messaging": "Messaging apps",
   "channels.lead":
-    "Reach Pi from the messaging apps you already use: message Pi to hand out work, @ a Bot or group to go straight to it, and handle approvals and notices there too. This computer must be on.",
+    "Reach Pi in the messaging apps you already use. Send /switch to change Bots, or type a name, a space, and your message to reach one for a single message. Handle approvals and notices there too. This computer must be on.",
   "channels.subtitle":
     "Reach Pi and your other Bots from Telegram, Feishu / Lark, DingTalk, WeCom, Slack and Discord.",
   "channels.section.platforms": "Messaging apps",
@@ -357,13 +388,19 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
     "Open Telegram, search for @BotFather, send /newbot, and choose a display name (such as Pi) and a username ending in bot.",
   "channels.wizard.telegram.step2Title": "Optional: turn on topics and inline mode",
   "channels.wizard.telegram.step2Body":
-    "If you want separate topics per Bot or typing @Pi to list your Bots, enable Inline Mode and Topics in @BotFather. Everything still works without them.",
+    "If you want separate topics per Bot or inline suggestions using your robot’s username, enable Inline Mode and Topics in @BotFather. /switch works without them.",
   "channels.wizard.feishu.step1Title": "Create an internal app in Feishu / Lark",
   "channels.wizard.feishu.step1Body":
     "Open the Feishu Open Platform (or Lark Developer Console), create a custom enterprise app, and enable the Bot capability.",
   "channels.wizard.feishu.step2Title": "Enable long connection and message permissions",
   "channels.wizard.feishu.step2Body":
     "Under Events & Callbacks, choose persistent connection and subscribe to im.message.receive_v1. Grant message read/send permissions and the permission to upload images and files (needed to send them), then publish a version.",
+  "channels.wizard.feishu.step3Title": "Optional: add a bot menu",
+  "channels.wizard.feishu.step3Body":
+    "Under Bot › Custom menu in the developer console, add the three items below with their Event Keys. Subscribe to the bot menu event (application.bot.menu_v6) under Events & Callbacks, then publish a new version. You can also send “switch”, “back to Pi”, or “commands” without a menu.",
+  "channels.wizard.feishu.menuSwitch": "Switch Bot",
+  "channels.wizard.feishu.menuPi": "Back to Pi",
+  "channels.wizard.feishu.menuHelp": "Commands",
   "channels.wizard.dingtalk.step1Title": "Create an enterprise app in DingTalk",
   "channels.wizard.dingtalk.step1Body":
     "Open the DingTalk Open Platform, create an internal enterprise app, add the Bot capability, and select Stream mode.",
@@ -490,11 +527,12 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
     "Messaging app connections are off by default. When enabled, this computer connects directly to each platform's official servers — never through Pi Bot's relay or any third-party service. Messages, replies and notifications pass through that platform's servers under its privacy policy. Bot tokens and secrets stay in your system keychain, and message text is never saved to the channel database or audit log.",
   "channels.profile.title": "Where to find me",
   "channels.profile.empty":
-    "No messaging apps connected yet. Connect one in Settings › Remote access › Messaging apps to @ this Bot there.",
-  "channels.profile.connected": "Reachable in {platforms} by mentioning @{name}",
+    "No messaging apps connected yet. Connect one in Settings › Remote access › Messaging apps to switch to this Bot or reach it by name.",
+  "channels.profile.connected":
+    "Reachable in {platforms}: send /switch {name} or type {name}, a space, and your message",
   "channels.profile.alias": "Messaging app alias",
   "channels.profile.aliasHint":
-    "Lowercase letters, digits and underscores (e.g. mia), used for / commands and quick mentions.",
+    "Lowercase letters, digits and underscores (e.g. mia), used by /switch and for one-off messages.",
   "channels.profile.aliasPlaceholder": "e.g. mia",
   "channels.profile.aliasInvalid":
     "Start with a lowercase letter, 2–32 characters using only a-z, 0-9 and _.",
@@ -553,7 +591,33 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.im.openInPiBot": "Open in Pi Bot",
   "channels.im.offline": "Pi Bot isn't running on the computer. Try again once it's open.",
   "channels.im.hello":
-    "Hi, I'm Pi. Just tell me what you need; to reach another Bot or group, @ its name or use the / menu.",
+    "Hi, I'm Pi. Just tell me what you need; send /switch to change Bots, or type a name, a space, and your message to reach a Bot for one message.",
+  "channels.im.hello.text":
+    "Hi, I'm Pi. Just tell me what you need. Send “switch” to change Bots, or type a name, a space, and your message for a one-off message.",
+  "channels.im.hello.feishuMenu": "You can also tap the menu below.",
+  "channels.im.hello.slashMenu": "You can also use the / menu.",
+  "channels.im.slackHint":
+    "Slack may block slash commands that aren't registered. Type a name, a space and your message, or enter the command after /pi and submit it.",
+  "channels.im.switch.heading": "Choose the Bot or group to switch to.",
+  "channels.im.selectionGone":
+    "The selected Bot or group is no longer available. Send “switch” to choose another or “back to Pi” to go back.",
+  "channels.im.switch.title": "Switched to {name}",
+  "channels.im.switch.body":
+    "You’re talking to {name} now. Future messages go there; tap below or send “back to Pi” (/pi) to return.",
+  "channels.im.switch.again": "Switch again",
+  "channels.im.switch.pi": "Back to Pi",
+  "channels.im.switch.menu": "Switch Bot",
+  "channels.im.switch.help": "Commands and help",
+  "channels.im.help.switch":
+    "Send /switch (switch) to choose a Bot, or /switch name (switch name) to switch directly. Future messages go there.",
+  "channels.im.help.once":
+    "For one message only: type a name, a space, and your message. This won’t switch Bots. In a group, @ the platform’s robot first.",
+  "channels.im.help.pi":
+    "Send /pi (back to Pi) to return to Pi, or to the group’s default destination in a group chat.",
+  "channels.im.help.list": "Current Bot’s commands:",
+  "channels.im.help.empty": "The current Bot has no other commands.",
+  "channels.im.help.more": "Send /help (commands) for the full list.",
+  "channels.im.command.unknown": "The current Bot doesn’t have a /{name} command.",
   "channels.im.failed": "Couldn't pass this to {name}. Try again in a moment.",
   "channels.im.approval.title": "{bot} needs your OK",
   "channels.im.approval.once": "Allow once",

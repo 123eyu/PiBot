@@ -10,11 +10,7 @@ import {
   type OutboundFile,
   type OutboundMessage,
 } from "./types.ts";
-import {
-  buildWeComPickerCard,
-  buildWeComTemplateCard,
-  formatWeComStreamMarkdown,
-} from "./wecom-cards.ts";
+import { buildWeComTemplateCard, formatWeComStreamMarkdown } from "./wecom-cards.ts";
 import { type ChannelSocket, openWebSocket } from "./ws.ts";
 
 const DEFAULT_WECOM_WS = "wss://openws.work.weixin.qq.com";
@@ -415,44 +411,27 @@ export function wecomAdapter(config: WeComAdapterConfig = {}): ChannelAdapter {
           trackBounded(cardEventReqIds, taskId, { reqId, at: Date.now() });
         }
 
-        // "找谁" picker trigger from menu or card button.
+        // Legacy menu and picker cards also use the shared switch flow instead of an adapter-local
+        // picker that merely told the person to type a name.
         if (
-          (eventKey === "who" || eventKey === "pibot_who" || eventKey === "pibot_who_open") &&
-          handlers.suggest
+          eventKey === "who" ||
+          eventKey === "pibot_who" ||
+          eventKey === "pibot_who_open" ||
+          eventKey.startsWith("pibot_who_pick:")
         ) {
-          const items = await handlers.suggest({
-            sender: { id: senderId, name: senderName },
-            query: "",
-            chatKind: isDm ? "dm" : "group",
+          const args = eventKey.startsWith("pibot_who_pick:")
+            ? eventKey.slice("pibot_who_pick:".length).trim()
+            : "";
+          await handlers.message({
             chatId,
-          });
-          const pickerTaskId = `pibot_who_${randomUUID().slice(0, 12)}`;
-          const card = buildWeComPickerCard(items, pickerTaskId);
-          await sendChecked(
-            "aibot_respond_msg",
-            reqId,
-            { msgtype: "template_card", template_card: card },
-            signal,
-          ).catch(() => {
-            // Best-effort picker card reply.
-          });
-          return;
-        }
-
-        if (eventKey.startsWith("pibot_who_pick:")) {
-          const pickedName = eventKey.slice("pibot_who_pick:".length).trim() || "Pi";
-          const updatedCard = buildWeComPickerCard(
-            [],
-            taskId || `pibot_who_${randomUUID().slice(0, 12)}`,
-            pickedName,
-          );
-          await sendChecked(
-            "aibot_respond_update_msg",
-            reqId,
-            { response_type: "update_template_card", template_card: updatedCard },
-            signal,
-          ).catch(() => {
-            // Card update is best-effort.
+            chatKind: isDm ? "dm" : "group",
+            chatTitle: senderName,
+            messageId: `action:${reqId}`,
+            topic: "",
+            sender: { id: senderId, name: senderName, isBot: false },
+            text: `/switch ${args}`.trim(),
+            command: { name: "switch", args },
+            addressed: true,
           });
           return;
         }
@@ -462,6 +441,7 @@ export function wecomAdapter(config: WeComAdapterConfig = {}): ChannelAdapter {
             chatId,
             chatKind: isDm ? "dm" : "group",
             messageId: taskId,
+            eventId: reqId,
             sender: { id: senderId, name: senderName },
             data: eventKey,
             ack: async (text) => {

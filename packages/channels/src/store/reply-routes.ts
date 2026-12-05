@@ -108,7 +108,10 @@ export class ChannelReplyRoutesRepo {
           platformAccountId: text(found.platform_account_id),
           chatId: String(found.platform_chat_id),
           topic: String(found.topic),
-          replyTo: found.kind === "group" ? String(found.platform_message_id) : undefined,
+          replyTo:
+            found.kind === "group" && !String(found.platform_message_id).startsWith("action:")
+              ? String(found.platform_message_id)
+              : undefined,
           pibotConversationId: start.conversationId,
           unlabelledBotId: text(found.unlabelled_bot_id),
           botName: start.botName,
@@ -151,6 +154,17 @@ export class ChannelReplyRoutesRepo {
       WHERE channel_conversation_id=? AND person_id=? AND topic=? LIMIT 1`)
       .get(scope.channelConversationId, scope.personId, scope.topic);
     return parseTarget(row?.target);
+  }
+
+  /** The existing private session for a target, without creating a conversation to list commands. */
+  guestConversation(scope: GuestScope, target: ChannelTarget): string | undefined {
+    const row = this.db
+      .prepare(`SELECT t.pibot_conversation_id FROM channel_guest_topics t
+        JOIN conversations c ON c.id=t.pibot_conversation_id
+        WHERE t.channel_conversation_id=? AND t.person_id=? AND t.topic=? AND t.target=?
+          AND c.archived_at IS NULL`)
+      .get(scope.channelConversationId, scope.personId, scope.topic, targetKey(target));
+    return row ? String(row.pibot_conversation_id) : undefined;
   }
 
   guestDm(scope: GuestScope, botId: string) {

@@ -175,6 +175,7 @@ describe("database and migrations", () => {
       "channel_pairings",
       "channel_people",
       "channel_reply_routes",
+      "channel_selected_targets",
       "channel_settings",
       "channel_threads",
       "chat_approval_pauses",

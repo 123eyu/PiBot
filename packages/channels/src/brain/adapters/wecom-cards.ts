@@ -1,5 +1,5 @@
 import { markdownToPlain } from "./markdown.ts";
-import type { OutboundButton, OutboundMessage, SuggestionItem } from "./types.ts";
+import type { OutboundButton, OutboundMessage } from "./types.ts";
 
 /** Maximum UTF-8 bytes allowed in one WeCom `replyStream` chunk is 20,480; keep a safe margin. */
 const MAX_STREAM_UTF8_BYTES = 19_500;
@@ -45,7 +45,16 @@ export function buildWeComTemplateCard(
   const title = (message.card?.title ?? lines[0] ?? name).slice(0, 64);
   const bodyLines = message.card?.title ? lines : lines.slice(1);
   const body = (bodyLines.length ? bodyLines.join("\n") : plain).slice(0, 512);
-  const flatButtons = (message.buttons ?? []).flat().slice(0, 6);
+  const buttons = (message.buttons ?? []).flat();
+  // A switch card can have six command buttons plus two navigation buttons. Keep both
+  // navigation buttons within WeCom's six-button limit.
+  const navigation = buttons.filter((b) => b.data === "im:/switch" || b.data === "im:/pi");
+  const flatButtons = navigation.length
+    ? [
+        ...buttons.filter((b) => !navigation.includes(b)).slice(0, 6 - navigation.length),
+        ...navigation,
+      ]
+    : buttons.slice(0, 6);
 
   if (flatButtons.length > 0) {
     return {
@@ -68,54 +77,5 @@ export function buildWeComTemplateCard(
     main_title: { title, desc: body.slice(0, 128) },
     ...(body.length > 128 ? { sub_title_text: body } : {}),
     task_id: taskId,
-  };
-}
-
-/**
- * Builds a WeCom Smart Bot "找谁" candidate picker template card. WeCom allows up to 6 buttons
- * on a `button_interaction` card; extra candidates are listed in the body text as `@Name` hints.
- */
-export function buildWeComPickerCard(
-  items: readonly SuggestionItem[],
-  taskId: string,
-  selectedName?: string,
-): Record<string, unknown> {
-  if (selectedName) {
-    return {
-      card_type: "text_notice",
-      source: { desc: "Pi", desc_color: 0 },
-      main_title: {
-        title: `已选择：${selectedName}`.slice(0, 64),
-        desc: `发送「@${selectedName} 你的问题」即可直达。`,
-      },
-      task_id: taskId,
-    };
-  }
-
-  if (!items.length) {
-    return {
-      card_type: "text_notice",
-      source: { desc: "Pi", desc_color: 0 },
-      main_title: { title: "找谁", desc: "暂无可联系的 Bot 或群。" },
-      task_id: taskId,
-    };
-  }
-
-  const buttonItems = items.slice(0, 6);
-  const extraNames = items.slice(6, 16).map((item) => `@${item.name}`);
-  const desc = extraNames.length
-    ? `点击选择，或直接输入：${extraNames.join(" ")}`
-    : "点击要联系的 Bot 或群：";
-
-  return {
-    card_type: "button_interaction",
-    source: { desc: "Pi", desc_color: 0 },
-    main_title: { title: "找谁", desc: desc.slice(0, 128) },
-    task_id: taskId,
-    button_list: buttonItems.map((item) => ({
-      text: item.name.slice(0, 20),
-      style: 2,
-      key: `pibot_who_pick:${item.name}`.slice(0, 60),
-    })),
   };
 }

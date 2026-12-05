@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import { menuCommands, plainCardMarkdown } from "../switch-card.ts";
 import {
   type ChannelAdapter,
   type ChannelAdapterCapabilities,
@@ -280,28 +281,6 @@ function buildAutocompleteChoices(items: SuggestionItem[]) {
   }));
 }
 
-function askCommandDefinition() {
-  return {
-    name: "ask",
-    description: "Reach a Bot or group in Pi Bot",
-    options: [
-      {
-        type: 3,
-        name: "who",
-        description: "Which Bot or group to reach",
-        required: true,
-        autocomplete: true,
-      },
-      {
-        type: 3,
-        name: "message",
-        description: "What you want to say",
-        required: true,
-      },
-    ],
-  };
-}
-
 function rememberBounded<K, V>(map: Map<K, V>, key: K, value: V, limit: number) {
   map.set(key, value);
   if (map.size > limit) {
@@ -377,28 +356,32 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
       let appId = me.id;
       const baseGatewayUrl = gatewayInfo.url;
 
-      const syncAskCommand = async (extra: { name: string; description: string }[] = []) => {
-        const commands = [
-          askCommandDefinition(),
-          ...extra
-            .filter((c) => c.name !== "ask" && /^[a-z0-9_-]{1,32}$/.test(c.name))
-            .slice(0, 99)
-            .map((c) => ({
-              name: c.name,
-              description: (c.description || c.name).slice(0, 100),
-              options: [
-                {
-                  type: 3,
-                  name: "message",
-                  description: "Message to send",
-                  required: true,
-                },
-              ],
-            })),
-        ];
-        await restCall("PUT", `/api/v10/applications/${appId}/commands`, commands, signal).catch(
+      const syncCommands = async (commands = menuCommands([], handlers.language?.() ?? "en")) => {
+        // Discord native commands are shared globally (or by guild), never personal to one
+        // conversation/sender. Don't publish one person's Bot-specific commands to other users.
+        const reserved = commands
+          .filter((c) => ["switch", "pi", "help"].includes(c.name))
+          .map((c) => ({
+            name: c.name,
+            description: (c.description || c.name).slice(0, 100),
+            ...(c.name === "switch"
+              ? {
+                  options: [
+                    {
+                      type: 3,
+                      name: "who",
+                      description:
+                        handlers.language?.() === "zh" ? "Bot 或群的名字" : "Bot or group name",
+                      required: false,
+                      autocomplete: true,
+                    },
+                  ],
+                }
+              : {}),
+          }));
+        await restCall("PUT", `/api/v10/applications/${appId}/commands`, reserved, signal).catch(
           () => {
-            // Slash command sync is a convenience; @mentions and DMs work regardless.
+            // Slash command sync is a convenience; text and replies work regardless.
           },
         );
       };
@@ -540,10 +523,10 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
             false,
           );
 
-        // Type 4: APPLICATION_COMMAND_AUTOCOMPLETE (`/ask` `who` option).
+        // Type 4: APPLICATION_COMMAND_AUTOCOMPLETE (the `who` option on switch).
         if (ix.type === 4) {
-          if (ix.data?.name !== "ask" || !handlers.suggest) return;
-          const focused = ix.data.options?.find((opt) => opt.focused);
+          if (!["switch", "ask"].includes(ix.data?.name ?? "") || !handlers.suggest) return;
+          const focused = ix.data?.options?.find((opt) => opt.focused);
           if (focused && focused.name !== "who") return;
           const query = focused?.value !== undefined ? String(focused.value) : "";
           void handlers
@@ -565,18 +548,22 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
           return;
         }
 
-        // Type 2: APPLICATION_COMMAND (`/ask` or Bot alias command).
+        // Type 2: APPLICATION_COMMAND (including stale /ask and alias commands).
         if (ix.type === 2) {
           if (!chatId || !ix.data?.name) return;
           const opts = ix.data.options ?? [];
+          const name = ix.data.name;
           let text = "";
-          if (ix.data.name === "ask") {
+          let args = "";
+          if (name === "ask") {
             const who = String(opts.find((o) => o.name === "who")?.value ?? "").trim();
             const body = String(opts.find((o) => o.name === "message")?.value ?? "").trim();
             text = `${who} ${body}`.trim();
           } else {
-            const body = String(opts.find((o) => o.name === "message")?.value ?? "").trim();
-            text = body;
+            args = String(
+              opts.find((o) => o.name === (name === "switch" ? "who" : "message"))?.value ?? "",
+            ).trim();
+            text = `/${name} ${args}`.trim();
           }
           // Ephemeral ACK clears Discord's loading state while the real reply streams to the channel.
           void respondCallback({
@@ -590,12 +577,12 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
             chatId,
             chatKind: isGuild ? "group" : "dm",
             chatTitle: isGuild ? (ix.channel?.name ?? chatId) : sender.name,
-            messageId: `ix:${ix.id}`,
+            messageId: `action:ix:${ix.id}`,
             topic,
             sender: { ...sender, isBot: Boolean(user.bot) },
             text,
             addressed: true,
-            ...(ix.data.name !== "ask" ? { command: { name: ix.data.name, args: text } } : {}),
+            ...(name !== "ask" ? { command: { name, args } } : {}),
           });
           return;
         }
@@ -610,6 +597,7 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
             chatId,
             chatKind: isGuild ? "group" : "dm",
             messageId,
+            eventId: ix.id,
             ...(topic ? { topic } : {}),
             sender,
             data,
@@ -875,7 +863,7 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
       };
 
       const initialSocket = await openGatewayOnce(baseGatewayUrl, signal);
-      void syncAskCommand();
+      void syncCommands();
 
       const supervise = async () => {
         let currentClosed = initialSocket.closed;
@@ -963,7 +951,7 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
                   "POST",
                   `/api/v10/webhooks/${webhook.id}/${webhook.token}?${query}`,
                   {
-                    content: message.markdown,
+                    content: plainCardMarkdown(message),
                     username: botName.slice(0, 80),
                     ...(components !== undefined ? { components } : {}),
                   },
@@ -997,7 +985,8 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
           }
 
           const targetChannel = message.topic || chatId;
-          const content = botName ? `**【${botName}】**\n${message.markdown}` : message.markdown;
+          const markdown = plainCardMarkdown(message);
+          const content = botName ? `**【${botName}】**\n${markdown}` : markdown;
           const raw = await restCall(
             "POST",
             `/api/v10/channels/${targetChannel}/messages`,
@@ -1065,7 +1054,7 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
               "PATCH",
               `/api/v10/webhooks/${wh.id}/${wh.token}/messages/${messageId}${query}`,
               {
-                content: message.markdown,
+                content: plainCardMarkdown(message),
                 ...(components !== undefined ? { components } : {}),
               },
               reqSignal,
@@ -1074,7 +1063,8 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
             return;
           }
           const targetChannel = message.topic || sentChannelForMessage.get(messageId) || chatId;
-          const content = botName ? `**【${botName}】**\n${message.markdown}` : message.markdown;
+          const markdown = plainCardMarkdown(message);
+          const content = botName ? `**【${botName}】**\n${markdown}` : markdown;
           await restCall(
             "PATCH",
             `/api/v10/channels/${targetChannel}/messages/${messageId}`,
@@ -1118,9 +1108,9 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
           );
         },
 
-        async setCommands(commands, commandSignal) {
-          if (commandSignal.aborted) return;
-          await syncAskCommand(commands);
+        async setCommands(commands, commandSignal, scope) {
+          if (commandSignal.aborted || scope) return;
+          await syncCommands(commands);
         },
 
         async close() {
