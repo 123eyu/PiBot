@@ -113,9 +113,11 @@ export function resolveToolStep(
   );
   if (availability.reason !== "available")
     throw new ConnectorToolError(
-      availability.reason === "tool_disabled" || availability.reason === "read_only_mode"
-        ? "connector_tool_denied"
-        : "connector_unavailable",
+      availability.reason === "needs_auth"
+        ? "connector_auth_required"
+        : availability.reason === "tool_disabled" || availability.reason === "read_only_mode"
+          ? "connector_tool_denied"
+          : "connector_unavailable",
     );
   const connector = this.deps.connectors.get(input.connectorId);
   const plugin = connector ? this.deps.plugins.get(connector.pluginInstallationId) : undefined;
@@ -196,6 +198,11 @@ export function resolveToolStep(
     plugin.sourceKind === "builtin"
       ? this.registry.fromInstallation(plugin)?.mcp?.callTimeoutMs
       : undefined;
+  const effectiveOutsideSandbox =
+    connector.outsideSandbox ||
+    (plugin.sourceKind === "builtin" &&
+      this.registry.fromInstallation(plugin)?.mcp?.outsideSandboxAlways === true) ||
+    (connector.kind === "mcp_stdio" && (this.deps.platform ?? process.platform) === "win32");
   return {
     ...(groupId ? { groupId } : {}),
     secretUses,
@@ -207,7 +214,7 @@ export function resolveToolStep(
     ...(builtinCallTimeout ? { callTimeoutMs: builtinCallTimeout } : {}),
     pluginRevision: plugin.revision,
     pluginDigest: plugin.digest,
-    connector,
+    connector: effectiveOutsideSandbox ? { ...connector, outsideSandbox: true } : connector,
     access,
     tool,
     argsDigest: connectorDigest(input.args),

@@ -11,7 +11,7 @@ import {
 import { EnableVideoModel } from "@pibot/models/ui";
 import type { ToolCallRecord } from "@pibot/protocol";
 import { approvalStyles as styles, useNavigation, useRpc, useT } from "@pibot/renderer-kit";
-import { Button, Icon } from "@pibot/ui";
+import { Button, Chip, Icon } from "@pibot/ui";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useHistoryOutput } from "../../run-log/use-history-output.ts";
 import { RunLogButton } from "../../run-log/Viewer.tsx";
@@ -166,6 +166,12 @@ export function ToolCallRow({
       </span>
       <small className={styles.stepStatus}>
         {statusLabel}
+        {tool.outsideSandbox && (
+          <>
+            {" "}
+            <Chip tone="warn">{t("receipt.chip.outsideSandbox")}</Chip>
+          </>
+        )}
         {tool.codeAnalysis && (
           <>
             {" "}

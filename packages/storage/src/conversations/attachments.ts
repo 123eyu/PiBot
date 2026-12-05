@@ -240,10 +240,4 @@ export class AttachmentsRepo {
       }
     }
   }
-  /** Remove every attachment belonging to one message (disk files and database rows). */
-  removeForMessage(messageId: string, dataDir?: string) {
-    this.removeFiles(messageId, dataDir);
-    this.db.prepare("DELETE FROM message_attachment_links WHERE message_id = ?").run(messageId);
-    this.db.prepare("DELETE FROM attachments WHERE message_id = ?").run(messageId);
-  }
 }

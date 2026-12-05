@@ -68,6 +68,7 @@ export const connectorsZh = {
   "connectors.noDestinations": "没有可列出的去向。",
   "connectors.reason.not_connected": "{name} 未连接",
   "connectors.reason.needs_auth": "{name} 需要重新授权",
+  "connectors.reason.needs_sign_in": "{name} 尚未登录",
   "connectors.reason.error": "{name} 连接出错",
   "connectors.reason.platform_unsupported": "本平台不支持 {name}",
   "connectors.reason.disabled": "{name} 已停用",
@@ -81,6 +82,7 @@ export const connectorsZh = {
   // What the chat card asks the person to do on the Connections page, per reason.
   "connectors.needed.do.not_connected": "到连接页连接 {name}，Bot 才能使用它。",
   "connectors.needed.do.needs_auth": "{name} 的授权已失效，到连接页重新授权。",
+  "connectors.needed.do.needs_sign_in": "请先到连接页的 {name} 详情里扫码登录。",
   "connectors.needed.do.error": "到连接页查看 {name} 出了什么问题，然后重新连接。",
   "connectors.needed.do.disabled": "到连接页重新启用 {name}。",
   "connectors.needed.do.no_access_bot": "到连接页，在 {name} 的「谁能用」里加上这个 Bot。",
@@ -89,6 +91,7 @@ export const connectorsZh = {
   "connectors.needed.do.read_only_mode": "到连接页调整 {name} 的确认方式，Bot 才能修改数据。",
   "connectors.action.allow": "允许",
   "connectors.action.reauthorize": "重新授权",
+  "connectors.action.signIn": "去连接页登录",
   "connectors.action.settings": "去设置",
   "connectors.action.connect": "去连接",
   "connectors.allowTargetNote": "已选中这次运行的 Bot 或群。确认后允许它使用此连接。",
@@ -574,6 +577,7 @@ export const connectorsEn: Record<keyof typeof connectorsZh, string> = {
   "connectors.noDestinations": "No destinations to list.",
   "connectors.reason.not_connected": "{name} is not connected",
   "connectors.reason.needs_auth": "{name} needs reauthorization",
+  "connectors.reason.needs_sign_in": "{name} is not signed in",
   "connectors.reason.error": "{name} connection failed",
   "connectors.reason.platform_unsupported": "{name} is not supported on this platform",
   "connectors.reason.disabled": "{name} is disabled",
@@ -588,6 +592,8 @@ export const connectorsEn: Record<keyof typeof connectorsZh, string> = {
     "Connect {name} on the Connections page so the Bot can use it.",
   "connectors.needed.do.needs_auth":
     "{name}'s authorization has expired. Reauthorize it on the Connections page.",
+  "connectors.needed.do.needs_sign_in":
+    "Open {name} in Connections and scan the QR code to sign in.",
   "connectors.needed.do.error":
     "Check what went wrong with {name} on the Connections page, then reconnect it.",
   "connectors.needed.do.disabled": "Turn {name} back on on the Connections page.",
@@ -600,6 +606,7 @@ export const connectorsEn: Record<keyof typeof connectorsZh, string> = {
     "Change {name}'s confirmation setting on the Connections page so the Bot can change data.",
   "connectors.action.allow": "Allow",
   "connectors.action.reauthorize": "Reauthorize",
+  "connectors.action.signIn": "Sign in in Connections",
   "connectors.action.settings": "Settings",
   "connectors.action.connect": "Connect",
   "connectors.allowTargetNote":

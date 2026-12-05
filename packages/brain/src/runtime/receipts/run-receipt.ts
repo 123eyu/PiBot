@@ -167,6 +167,7 @@ export class RunReceiptService {
         commands: totals.commands,
         failedCommands: totals.failedCommands,
         ...(sandboxScanBlocked ? { sandboxScanBlocked } : {}),
+        ...(totals.outsideSandbox ? { outsideSandbox: totals.outsideSandbox } : {}),
         sentDrafts: totals.sentDrafts,
         delegated: totals.delegated,
         blocked: totals.blocked,

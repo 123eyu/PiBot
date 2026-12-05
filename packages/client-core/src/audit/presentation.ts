@@ -454,9 +454,12 @@ export function auditSummary(
       } as const;
       const key = entry.detail.reasonCode as keyof typeof status;
       if (Object.hasOwn(status, key)) return t(`draft.status.${status[key]}`);
-      return entry.detail.reasonCode?.startsWith("draft_")
+      const base = entry.detail.reasonCode?.startsWith("draft_")
         ? t("audit.connector.draft")
         : t("audit.connector.read");
+      return entry.detail.outsideSandbox
+        ? `${base} · ${t("connectors.outsideSandbox.badge")}`
+        : base;
     }
     case "connector.changed":
     case "plugin.changed": {

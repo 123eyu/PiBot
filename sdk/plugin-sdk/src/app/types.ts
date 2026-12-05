@@ -1,4 +1,10 @@
-import type { BuiltinApp, CapabilityId, ConnectorServer, DraftBinding } from "@pibot/protocol-base";
+import type {
+  BuiltinApp,
+  CapabilityId,
+  ConnectorServer,
+  DraftBinding,
+  PluginSignInDeclaration,
+} from "@pibot/protocol-base";
 import { BuiltinAppSchema, CapabilityIdSchema, DraftBindingSchema } from "@pibot/protocol-base";
 import { z } from "zod";
 
@@ -16,7 +22,7 @@ const secretTarget = z.strictObject({
   prefix: z.string().max(64).default(""),
 });
 const auth = z.strictObject({
-  kind: z.enum(["none", "bearer", "oauth", "system"]),
+  kind: z.enum(["none", "bearer", "oauth", "system", "plugin"]),
   credential: secretTarget.optional(),
 });
 const commonPreset = {
@@ -63,7 +69,13 @@ export const PiBotPluginManifestSchema = z.strictObject({
   schemaVersion: z.literal(1),
   id,
   order: z.number().int().min(0).max(10_000),
-  card: BuiltinAppSchema.omit({ id: true, supported: true, unsupportedReason: true }).extend({
+  card: BuiltinAppSchema.omit({
+    id: true,
+    supported: true,
+    unsupportedReason: true,
+    outsideSandbox: true,
+    networkDomains: true,
+  }).extend({
     platforms: z
       .array(z.enum(["darwin", "win32", "linux"]))
       .max(3)
@@ -106,11 +118,12 @@ export const PiBotPluginManifestSchema = z.strictObject({
               /** Per-tool-call timeout budget for long-running built-in flows (downloads, interactive sign-in). */
               callTimeoutMs: z.number().int().min(1).max(660_000).optional(),
               /**
-               * The server needs the person's own environment when sandboxed execution cannot work.
-               * Offers the same "run outside the sandbox (as you)" switch and native confirmation
-               * as an imported MCP; off until the person turns it on.
+               * `consent`: offers the same "run outside the sandbox (as you)" switch and native
+               * confirmation as an imported MCP.
+               * `always`: built-in, pinned, SHA-256-verified plugins only; runs outside the sandbox
+               * by default with clear user disclosure and audit logging, without a toggle.
                */
-              outsideSandbox: z.literal("consent").optional(),
+              outsideSandbox: z.enum(["consent", "always"]).optional(),
             })
             .optional(),
         })
@@ -219,6 +232,10 @@ export interface Plugin {
     callTimeoutMs?: number;
     /** Built-in server that may run outside the sandbox after the person's native confirmation. */
     outsideSandboxConsent?: boolean;
+    /** Built-in pinned, verified server that runs outside the sandbox by default with disclosure. */
+    outsideSandboxAlways?: boolean;
+    /** Declared in-drawer sign-in flow for `auth: "plugin"` modes. */
+    signIn?: PluginSignInDeclaration;
     legacyBuiltinMode?(server: ConnectorServer): string | undefined;
   };
   skills?: readonly PluginSkill[];

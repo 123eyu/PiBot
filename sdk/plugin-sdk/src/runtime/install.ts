@@ -14,6 +14,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative } from "node:path";
+import type { PluginSignInProgress } from "@pibot/protocol-base";
 import type { PluginAuditEvent } from "../server/stdio.ts";
 import {
   extractPinnedTarGz,
@@ -63,11 +64,13 @@ export interface PinnedInstallerOptions {
     expectedSha256: string;
     signal: AbortSignal;
     env?: NodeJS.ProcessEnv;
+    onProgress?: (progress: { receivedBytes: number; totalBytes: number; percent: number }) => void;
   }) => Promise<Buffer>;
   /** Optional extra-file subdirectory name inside the version directory (default "skill"). */
   extraDirName?: string;
   /** Source env for proxy resolution during download. */
   env?: NodeJS.ProcessEnv;
+  onProgress?: (progress: PluginSignInProgress) => void;
   onAudit?: (event: { event: PluginAuditEvent; resultCode?: string }) => Promise<void> | void;
 }
 
@@ -98,6 +101,7 @@ export class PinnedBinaryInstaller {
   private readonly downloadArchive: NonNullable<PinnedInstallerOptions["downloadArchive"]>;
   private readonly extraDirName: string;
   private readonly env?: NodeJS.ProcessEnv;
+  private readonly onProgress?: PinnedInstallerOptions["onProgress"];
   private readonly onAudit?: PinnedInstallerOptions["onAudit"];
 
   constructor(
@@ -115,6 +119,7 @@ export class PinnedBinaryInstaller {
     this.downloadArchive = options.downloadArchive ?? downloadPinnedArchive;
     this.extraDirName = options.extraDirName ?? "skill";
     this.env = options.env;
+    this.onProgress = options.onProgress;
     this.onAudit = options.onAudit;
   }
 
@@ -204,6 +209,12 @@ export class PinnedBinaryInstaller {
     try {
       let archive: Buffer;
       try {
+        this.onProgress?.({
+          phase: "downloading",
+          receivedBytes: 0,
+          totalBytes: this.release.bytes,
+          percent: 0,
+        });
         archive = await this.downloadArchive({
           url: this.release.url,
           allowedHost: this.release.allowedHost,
@@ -211,6 +222,7 @@ export class PinnedBinaryInstaller {
           expectedSha256: this.release.sha256,
           signal,
           env: this.env,
+          onProgress: (progress) => this.onProgress?.({ phase: "downloading", ...progress }),
         });
       } catch (error) {
         if (error instanceof PinnedDownloadError) {
@@ -219,6 +231,7 @@ export class PinnedBinaryInstaller {
         }
         throw error;
       }
+      this.onProgress?.({ phase: "extracting", percent: 100 });
       let extracted: ReturnType<typeof extractPinnedZip>;
       try {
         extracted =
@@ -232,6 +245,7 @@ export class PinnedBinaryInstaller {
         }
         throw error;
       }
+      this.onProgress?.({ phase: "verifying", percent: 100 });
       const publish = join(stage, this.version);
       await mkdir(join(publish, this.extraDirName), { recursive: true, mode: 0o700 });
       await writeFile(join(publish, this.release.binary), extracted.binary, {

@@ -24,6 +24,8 @@ import {
   ConnectorUpdateSchema,
   IdSchema,
   PluginInstallationSchema,
+  PluginSignInDeclarationSchema,
+  PluginSignInStatusSchema,
 } from "@pibot/protocol-base";
 import { z } from "zod";
 
@@ -342,7 +344,9 @@ export const ConnectorMethods = {
     result: z.strictObject({
       connector: ConnectorSchema,
       access: ConnectorAccessSchema,
-      auth: z.enum(["none", "bearer", "oauth", "system"]).optional(),
+      auth: z.enum(["none", "bearer", "oauth", "system", "plugin"]).optional(),
+      signIn: PluginSignInDeclarationSchema.optional(),
+      outsideSandboxNotice: z.strictObject({ zh: plain, en: plain }).optional(),
       canReplaceCredential: z.boolean().optional(),
       canAuthorizeInBrowser: z.boolean().optional(),
       canAddRemoteKey: z.boolean().optional(),
@@ -415,6 +419,25 @@ export const ConnectorMethods = {
       /** The running connection restarts so the new setting takes effect. */
       operationId: IdSchema.nullable(),
     }),
+  },
+  /** Desktop-only plugin sign-in RPCs; never exposed to mobile or messaging apps. */
+  "connectors.signIn.status": {
+    params: z.strictObject({ id: IdSchema }),
+    result: PluginSignInStatusSchema,
+  },
+  "connectors.signIn.start": {
+    params: z.strictObject({ id: IdSchema, force: z.boolean().optional() }),
+    timeoutMs: 210_000,
+    result: PluginSignInStatusSchema,
+  },
+  "connectors.signIn.poll": {
+    params: z.strictObject({ id: IdSchema }),
+    result: PluginSignInStatusSchema,
+  },
+  "connectors.signIn.signOut": {
+    params: z.strictObject({ id: IdSchema, removeRuntime: z.boolean().optional() }),
+    timeoutMs: 30_000,
+    result: PluginSignInStatusSchema,
   },
 } as const;
 const connectorVersion = { connectorId: IdSchema, revision, catalogVersion: count };

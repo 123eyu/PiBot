@@ -256,13 +256,6 @@ export function pluginsCapability(
         dataDir: ctx.dataDir,
         tempDir: local.deps.tempDir,
         actorBotId: mainBot.id,
-        chatNoticeHost: {
-          db,
-          dataDir: ctx.dataDir,
-          attachments: ctx.host.attachments,
-          language: () => (ctx.chat.currentLanguage() === "en" ? "en" : "zh"),
-          emitChatMessage: (payload) => ctx.peer.emit("chat.message", payload),
-        },
       });
       registerPluginInstall(ctx, service);
       const originOf = (installationId: string) => {

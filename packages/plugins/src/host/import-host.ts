@@ -521,6 +521,18 @@ export function createConnectorImportHost(options: {
           ),
         )
       : undefined;
+    // Non-builtin plugins may never opt into outsideSandbox: "always" (ADR-0081).
+    const rejectsAlways = (node: unknown): boolean => {
+      if (!node || typeof node !== "object") return false;
+      if (Array.isArray(node)) return node.some(rejectsAlways);
+      for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+        if (key === "outsideSandbox" && value === "always") return true;
+        if (rejectsAlways(value)) return true;
+      }
+      return false;
+    };
+    if (rejectsAlways(manifest) || rejectsAlways(applicationSource))
+      throw new RpcError(RpcErrorCodes.pluginImportInvalid, "outside_sandbox_always_builtin_only");
     const application =
       applicationSource?.format === "pibot-application"
         ? PortablePiBotApplicationSchema.parse(applicationSource)

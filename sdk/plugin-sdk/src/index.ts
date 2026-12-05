@@ -5,6 +5,10 @@ export type {
   ConnectorRemoteTool,
   ConnectorServer,
   DraftBinding,
+  PluginSignInDeclaration,
+  PluginSignInProgress,
+  PluginSignInRequest,
+  PluginSignInStatus,
 } from "@pibot/protocol-base";
 export {
   ConnectorAuthenticationError,
@@ -50,10 +54,9 @@ export {
 export {
   createStdioServer,
   type PluginAuditEvent,
-  type PluginChatNoticeImage,
   type PluginHost,
-  type PluginLocalizedText,
   type PluginSecrets,
+  type PluginSignInController,
   serveStdio,
 } from "./server/stdio.ts";
 export {

@@ -1,203 +1,286 @@
-// QR sign-in through the official non-blocking flow:
-// 1. `auth login --begin` produces a PNG inside Pi Bot's state/tmp folder.
-// 2. Validate path containment, regular file, size <= 1 MB and PNG magic bytes via @pibot/plugin-sdk.
-// 3. Post a local-only chat message with the QR image + official notice + expiry (desktop + mobile;
-//    never forwarded to messaging apps).
-// 4. Poll `auth login --complete` serially (>= 2 s interval, <= 10 min, cancellable) and update that
-//    chat message in place to "Signed in" / "QR code expired" while removing the QR image.
-import { delay, type PluginHost, readVerifiedTempPng, removeTempFile } from "@pibot/plugin-sdk";
-import type { DouyinService } from "./service.ts";
-import { failure } from "./service.ts";
+// Connection-details QR sign-in controller for Douyin's official CLI.
+// QR PNG bytes stay strictly in memory as a data URL returned to the desktop Connection Details
+// panel — never written to chat, never logged, never audited, and never sent to mobile or IM.
+import {
+  type PluginSignInController,
+  type PluginSignInStatus,
+  readVerifiedTempPng,
+  removeTempFile,
+} from "@pibot/plugin-sdk";
+import { Blocked, type DouyinService } from "./service.ts";
 
 const MAX_LOGIN_WINDOW_MS = 10 * 60_000;
 const MIN_INTERVAL_S = 2;
 const MAX_QR_BYTES = 1024 * 1024;
-/** The official usage notes the CLI's skill requires next to every sign-in prompt. */
+/** The official usage notes the CLI requires next to every sign-in QR code. */
 const USAGE_NOTES =
   "https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/microapp/86028a46-aa98-44d8-96eb-7b6add11cbe9.html";
 
 interface LoginState {
   status?: unknown;
+  scanned?: unknown;
   qr_image_path?: unknown;
   expires_at?: unknown;
   retry_after_seconds?: unknown;
   interval_seconds?: unknown;
-  verification_url?: unknown;
+  nickname?: unknown;
+  display_name?: unknown;
+  account_name?: unknown;
+  user?: { nickname?: unknown; display_name?: unknown };
+}
+
+interface AuthStatusData {
+  logged_in?: unknown;
+  reauthorization_required?: unknown;
+  nickname?: unknown;
+  display_name?: unknown;
+  account_name?: unknown;
+  user?: { nickname?: unknown; display_name?: unknown };
 }
 
 const pollSeconds = (value: unknown, fallback = MIN_INTERVAL_S) =>
-  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 600
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 60
     ? Math.max(value, MIN_INTERVAL_S)
     : Math.max(fallback, MIN_INTERVAL_S);
 
-function httpsUrl(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length > 2048) return undefined;
-  try {
-    return new URL(value).protocol === "https:" ? value : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function parseExpiry(value: unknown): { label?: string; deadlineMs: number } {
+function parseExpiry(value: unknown): { iso?: string; deadlineMs: number } {
   const maxDeadline = Date.now() + MAX_LOGIN_WINDOW_MS;
-  if (typeof value !== "string" || !value.trim()) return { deadlineMs: maxDeadline };
-  const trimmed = value.trim().slice(0, 64);
-  const parsed = Date.parse(trimmed);
-  if (Number.isNaN(parsed)) return { label: trimmed, deadlineMs: maxDeadline };
-  const date = new Date(parsed);
-  const label = date.toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
-  return { label, deadlineMs: Math.min(Math.max(parsed, Date.now() + 5_000), maxDeadline) };
+  if (typeof value !== "string" || !value.trim())
+    return { iso: new Date(maxDeadline).toISOString(), deadlineMs: maxDeadline };
+  const parsed = Date.parse(value.trim().slice(0, 64));
+  if (Number.isNaN(parsed))
+    return { iso: new Date(maxDeadline).toISOString(), deadlineMs: maxDeadline };
+  const bounded = Math.min(Math.max(parsed, Date.now() + 5_000), maxDeadline);
+  return { iso: new Date(bounded).toISOString(), deadlineMs: bounded };
 }
 
-function pendingNoticeText(expiryLabel: string | undefined, link: string | undefined) {
-  const zhExpiry = expiryLabel ? `（${expiryLabel} 前有效）` : "（约 10 分钟内有效）";
-  const enExpiry = expiryLabel ? ` (valid until ${expiryLabel})` : " (valid for about 10 minutes)";
-  const zhLink = link ? `\n也可以在装有抖音的手机上打开登录链接：${link}` : "";
-  const enLink = link
-    ? `\nYou can also open the sign-in link on the phone where Douyin is signed in: ${link}`
-    : "";
-  return {
-    zh: `请用抖音「扫一扫」扫描下方二维码完成登录${zhExpiry}。使用前请阅读[CLI使用说明](${USAGE_NOTES})并知悉可能风险。${zhLink}`,
-    en: `Scan the QR code below with Douyin's Scan to sign in${enExpiry}. Before using it, read the [CLI usage notes](${USAGE_NOTES}) and understand the risks.${enLink}`,
-  };
+export function extractAccountDisplayName(data: unknown): string | undefined {
+  if (!data || typeof data !== "object") return undefined;
+  const record = data as AuthStatusData;
+  for (const candidate of [
+    record.nickname,
+    record.display_name,
+    record.account_name,
+    record.user?.nickname,
+    record.user?.display_name,
+  ]) {
+    if (typeof candidate === "string") {
+      const trimmed = candidate.trim().slice(0, 120);
+      if (trimmed) return trimmed;
+    }
+  }
+  return undefined;
 }
 
-const SETTLED_TEXT = {
-  signedIn: {
-    zh: "已登录抖音。",
-    en: "Signed in to Douyin.",
-  },
-  expired: {
-    zh: "抖音登录二维码已失效，如需登录请重新发起扫码。",
-    en: "Douyin QR code expired. Start sign-in again if you want to connect.",
-  },
-  denied: {
-    zh: "抖音登录已取消，二维码已失效。",
-    en: "Douyin sign-in was declined and the QR code has expired.",
-  },
-} as const;
+interface ActiveQrSession {
+  qrDataUrl: string;
+  expiresAt?: string;
+  deadlineMs: number;
+  pollIntervalSec: number;
+  scanned: boolean;
+}
 
-export function createDouyinLogin(
-  service: DouyinService,
-  host: Pick<PluginHost, "postChatNotice" | "updateChatNotice">,
-  options: { sleepMs?: (ms: number, signal: AbortSignal) => Promise<void> } = {},
-) {
-  let polling = false;
-  const wait = options.sleepMs ?? delay;
+export function createDouyinSignIn(service: DouyinService): PluginSignInController {
+  let activeQr: ActiveQrSession | undefined;
+  let starting: Promise<PluginSignInStatus> | undefined;
 
-  return async function douyinLogin(force: boolean, signal: AbortSignal) {
-    if (polling) return failure("AUTH_PENDING_CONFLICT");
-    polling = true;
-    let noticeId: string | undefined;
-    let qrFilePath: string | undefined;
-    let settled = false;
+  async function readSignedInAccount(signal: AbortSignal): Promise<string | undefined> {
+    const status = await service.run({ kind: "auth_status" }, signal).catch(() => undefined);
+    return status?.ok ? extractAccountDisplayName(status.data) : undefined;
+  }
 
-    const finalizeNotice = async (state: keyof typeof SETTLED_TEXT) => {
-      if (settled) return;
-      settled = true;
-      if (qrFilePath) await removeTempFile(qrFilePath);
-      if (!noticeId) return;
-      // Uses the server's lifetime signal inside PluginHost so even a cancelled turn clears the QR.
-      await host
-        .updateChatNotice({ noticeId, text: SETTLED_TEXT[state], clearAttachments: true })
-        .catch(() => undefined);
-    };
-
+  async function status(signal: AbortSignal): Promise<PluginSignInStatus> {
+    const progress = service.installProgress();
+    if (progress) return { state: "installing", progress, runtimeInstalled: false };
     try {
-      const begin = await service.run({ kind: "login_begin", force }, signal);
-      if (!begin.ok) return failure(begin.code);
-      const state = begin.data as LoginState;
-      if (state.status === "success") return { ok: true, status: "success" };
-      if (state.status !== "pending") return failure("INVALID_RESPONSE");
+      const installed = await service.installedStatus(signal);
+      if (!installed) {
+        activeQr = undefined;
+        return { state: "not_installed", runtimeInstalled: false };
+      }
+      if (activeQr && Date.now() < activeQr.deadlineMs) {
+        return {
+          state: activeQr.scanned ? "scanned" : "pending_qr",
+          qrDataUrl: activeQr.qrDataUrl,
+          ...(activeQr.expiresAt ? { expiresAt: activeQr.expiresAt } : {}),
+          pollIntervalSec: activeQr.pollIntervalSec,
+          usageNotesUrl: USAGE_NOTES,
+          runtimeInstalled: true,
+        };
+      }
+      const result = await service.run({ kind: "auth_status" }, signal);
+      if (!result.ok) {
+        if (result.code === "AUTH_REQUIRED") return { state: "signed_out", runtimeInstalled: true };
+        if (result.code === "AUTH_EXPIRED" || result.code === "AUTH_DEVICE_CHANGED")
+          return { state: "reauth_required", runtimeInstalled: true };
+        return { state: "error", errorCode: result.code, runtimeInstalled: true };
+      }
+      const auth = result.data as AuthStatusData;
+      if (auth.reauthorization_required === true)
+        return { state: "reauth_required", runtimeInstalled: true };
+      if (auth.logged_in === true) {
+        activeQr = undefined;
+        const accountDisplayName = extractAccountDisplayName(auth);
+        return {
+          state: "signed_in",
+          ...(accountDisplayName ? { accountDisplayName } : {}),
+          runtimeInstalled: true,
+        };
+      }
+      return { state: "signed_out", runtimeInstalled: true };
+    } catch (error) {
+      if (error instanceof Blocked)
+        return { state: "error", errorCode: error.message, runtimeInstalled: false };
+      throw error;
+    }
+  }
 
-      const link = httpsUrl(state.verification_url);
-      const { label: expiryLabel, deadlineMs } = parseExpiry(state.expires_at);
-      let interval = pollSeconds(state.retry_after_seconds ?? state.interval_seconds);
+  async function startNow(force: boolean, signal: AbortSignal): Promise<PluginSignInStatus> {
+    try {
+      await service.ensureInstalled(signal);
+      const begin = await service.run({ kind: "login_begin", force }, signal);
+      if (!begin.ok) return { state: "error", errorCode: begin.code, runtimeInstalled: true };
+      const data = begin.data as LoginState;
+      if (data.status === "success") {
+        activeQr = undefined;
+        const accountDisplayName =
+          extractAccountDisplayName(data) ?? (await readSignedInAccount(signal));
+        return {
+          state: "signed_in",
+          ...(accountDisplayName ? { accountDisplayName } : {}),
+          runtimeInstalled: true,
+        };
+      }
+      if (data.status !== "pending")
+        return { state: "error", errorCode: "INVALID_RESPONSE", runtimeInstalled: true };
 
       const stateDir = service.stateDir();
       const qr = stateDir
         ? await readVerifiedTempPng({
-            filePath: state.qr_image_path,
+            filePath: data.qr_image_path,
             stateDir,
             platform: service.platform,
             signal,
             maxBytes: MAX_QR_BYTES,
           })
         : undefined;
-      if (!qr) return failure("INVALID_RESPONSE");
-      qrFilePath = qr.path;
+      if (!qr) return { state: "error", errorCode: "INVALID_RESPONSE", runtimeInstalled: true };
+      // Immediately remove the temporary PNG on disk once encoded into the in-memory data URL.
+      await removeTempFile(qr.path);
 
-      const noticeText = pendingNoticeText(expiryLabel, link);
-      try {
-        const posted = await host.postChatNotice({
-          text: noticeText,
-          image: {
-            data: qr.base64,
-            mimeType: "image/png",
-            name: "douyin-login-qr.png",
-          },
-        });
-        noticeId = posted.noticeId;
-      } catch {
-        await removeTempFile(qrFilePath);
-        return failure("douyin_interactive_login_required");
-      }
-
-      for (;;) {
-        if (Date.now() + interval * 1000 > deadlineMs) {
-          await finalizeNotice("expired");
-          return {
-            ok: true,
-            status: "expired",
-            hint: "The Douyin QR code expired before confirmation. Tell the person plainly and offer to start sign-in again.",
-          };
-        }
-        await wait(interval * 1000, signal);
-        const check = await service.run({ kind: "login_complete" }, signal);
-        if (!check.ok) {
-          if (check.code === "AUTH_EXPIRED" || check.code === "AUTH_NO_PENDING") {
-            await finalizeNotice("expired");
-            return {
-              ok: true,
-              status: "expired",
-              hint: "The Douyin QR code expired. Offer to start a fresh QR code sign-in.",
-            };
-          }
-          if (check.code === "AUTH_DENIED") {
-            await finalizeNotice("denied");
-            return failure("AUTH_DENIED");
-          }
-          if (!check.retryable && check.code !== "REQUEST_TIMEOUT") {
-            await finalizeNotice("expired");
-            return failure(check.code);
-          }
-          continue;
-        }
-        const pollState = check.data as LoginState;
-        if (pollState.status === "success") {
-          await finalizeNotice("signedIn");
-          return {
-            ok: true,
-            status: "success",
-            hint: "Douyin is now signed in and the QR card has been updated to signed in.",
-          };
-        }
-        interval = pollSeconds(
-          pollState.retry_after_seconds ?? pollState.interval_seconds,
-          interval,
-        );
-      }
+      const { iso: expiresAt, deadlineMs } = parseExpiry(data.expires_at);
+      const pollIntervalSec = pollSeconds(data.retry_after_seconds ?? data.interval_seconds);
+      const qrDataUrl = `data:image/png;base64,${qr.base64}`;
+      activeQr = { qrDataUrl, expiresAt, deadlineMs, pollIntervalSec, scanned: false };
+      return {
+        state: "pending_qr",
+        qrDataUrl,
+        ...(expiresAt ? { expiresAt } : {}),
+        pollIntervalSec,
+        usageNotesUrl: USAGE_NOTES,
+        runtimeInstalled: true,
+      };
     } catch (error) {
-      await finalizeNotice("expired");
+      if (error instanceof Blocked) {
+        const installed = Boolean(await service.installedStatus(signal).catch(() => undefined));
+        return { state: "error", errorCode: error.message, runtimeInstalled: installed };
+      }
       throw error;
-    } finally {
-      polling = false;
     }
-  };
+  }
+
+  function start(input: { force?: boolean }, signal: AbortSignal): Promise<PluginSignInStatus> {
+    if (starting) return starting;
+    const work = startNow(input.force === true, signal).finally(() => {
+      if (starting === work) starting = undefined;
+    });
+    starting = work;
+    return work;
+  }
+
+  async function poll(signal: AbortSignal): Promise<PluginSignInStatus> {
+    const progress = service.installProgress();
+    if (progress) return { state: "installing", progress, runtimeInstalled: false };
+    if (!activeQr) return status(signal);
+    if (Date.now() >= activeQr.deadlineMs) {
+      activeQr = undefined;
+      return { state: "expired", runtimeInstalled: true };
+    }
+    try {
+      const check = await service.run({ kind: "login_complete" }, signal);
+      if (!check.ok) {
+        if (check.code === "AUTH_EXPIRED" || check.code === "AUTH_NO_PENDING") {
+          activeQr = undefined;
+          return { state: "expired", runtimeInstalled: true };
+        }
+        if (check.code === "AUTH_DENIED") {
+          activeQr = undefined;
+          return { state: "error", errorCode: "AUTH_DENIED", runtimeInstalled: true };
+        }
+        if (check.retryable || check.code === "REQUEST_TIMEOUT") {
+          return {
+            state: activeQr.scanned ? "scanned" : "pending_qr",
+            qrDataUrl: activeQr.qrDataUrl,
+            ...(activeQr.expiresAt ? { expiresAt: activeQr.expiresAt } : {}),
+            pollIntervalSec: activeQr.pollIntervalSec,
+            usageNotesUrl: USAGE_NOTES,
+            runtimeInstalled: true,
+          };
+        }
+        activeQr = undefined;
+        return { state: "error", errorCode: check.code, runtimeInstalled: true };
+      }
+      const data = check.data as LoginState;
+      if (data.status === "success") {
+        activeQr = undefined;
+        const accountDisplayName =
+          extractAccountDisplayName(data) ?? (await readSignedInAccount(signal));
+        return {
+          state: "signed_in",
+          ...(accountDisplayName ? { accountDisplayName } : {}),
+          runtimeInstalled: true,
+        };
+      }
+      const scanned =
+        data.scanned === true || data.status === "scanned" || data.status === "confirming";
+      activeQr.scanned = scanned || activeQr.scanned;
+      activeQr.pollIntervalSec = pollSeconds(
+        data.retry_after_seconds ?? data.interval_seconds,
+        activeQr.pollIntervalSec,
+      );
+      return {
+        state: activeQr.scanned ? "scanned" : "pending_qr",
+        qrDataUrl: activeQr.qrDataUrl,
+        ...(activeQr.expiresAt ? { expiresAt: activeQr.expiresAt } : {}),
+        pollIntervalSec: activeQr.pollIntervalSec,
+        usageNotesUrl: USAGE_NOTES,
+        runtimeInstalled: true,
+      };
+    } catch (error) {
+      if (error instanceof Blocked) {
+        activeQr = undefined;
+        return { state: "error", errorCode: error.message, runtimeInstalled: false };
+      }
+      throw error;
+    }
+  }
+
+  async function signOut(
+    input: { removeRuntime?: boolean },
+    signal: AbortSignal,
+  ): Promise<PluginSignInStatus> {
+    activeQr = undefined;
+    if (input.removeRuntime) {
+      await service.disconnect(signal);
+      return { state: "not_installed", runtimeInstalled: false };
+    }
+    await service.signOutOnly(signal);
+    const installed = Boolean(await service.installedStatus(signal).catch(() => undefined));
+    return {
+      state: installed ? "signed_out" : "not_installed",
+      runtimeInstalled: installed,
+    };
+  }
+
+  return { status, start, poll, signOut };
 }
