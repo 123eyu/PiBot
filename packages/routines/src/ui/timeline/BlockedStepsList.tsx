@@ -75,7 +75,11 @@ export function BlockedStepsList({
                       disabled={action.disabled}
                       onClick={() => rerun(step)}
                     >
-                      {t("routines.blockedSteps.rerun")}
+                      {t(
+                        remember
+                          ? "routines.blockedSteps.rerunAndRemember"
+                          : "routines.blockedSteps.rerun",
+                      )}
                     </Button>
                     {canRemember && (
                       <label className={styles.checkRow}>
