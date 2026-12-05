@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
+import { connect as netConnect } from "node:net";
 import type { Duplex } from "node:stream";
 import { connect as tlsConnect } from "node:tls";
 import { ChannelError } from "./types.ts";
@@ -23,6 +24,12 @@ export interface OpenWebSocketOptions {
   signal: AbortSignal;
   proxyUrl?: string;
   timeoutMs?: number;
+  /**
+   * Send the upgrade request ourselves with conventionally capitalised header names. WeCom's
+   * Smart Bot server answers Node's all-lowercase handshake (`upgrade: websocket`) with 404,
+   * although HTTP header names are case-insensitive.
+   */
+  handwrittenHandshake?: boolean;
 }
 
 function isLoopbackHost(hostname: string): boolean {
@@ -39,6 +46,7 @@ export function openWebSocket(url: string, options: OpenWebSocketOptions): Promi
   if (options.proxyUrl && !isLoopbackHost(target.hostname)) {
     return openProxiedWebSocket(target, options.proxyUrl, options);
   }
+  if (options.handwrittenHandshake) return openProxiedWebSocket(target, undefined, options);
   return openNativeWebSocket(url, options);
 }
 
@@ -217,19 +225,63 @@ function encodeClientFrame(opcode: number, payload: Uint8Array): Buffer {
   return frame;
 }
 
-/** Minimal RFC 6455 client over an HTTP(S) CONNECT tunnel for manual proxy environments. */
+/** A plain TCP connection to the target, for the hand-written handshake without a proxy. */
+function openDirectStream(
+  host: string,
+  port: number,
+  timeoutMs: number,
+  signal: AbortSignal,
+): Promise<Duplex> {
+  return new Promise<Duplex>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason ?? new ChannelError("internal"));
+      return;
+    }
+    const socket = netConnect({ host, port });
+    const fail = (error: unknown) => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+      socket.destroy();
+      reject(error);
+    };
+    const onAbort = () => fail(signal.reason ?? new ChannelError("internal"));
+    const timer = setTimeout(() => fail(new ChannelError("network_unreachable")), timeoutMs);
+    signal.addEventListener("abort", onAbort, { once: true });
+    socket.once("error", () => fail(new ChannelError("network_unreachable")));
+    socket.once("connect", () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+      socket.removeAllListeners("error");
+      resolve(socket);
+    });
+  });
+}
+
+/** Hand-written WebSocket client, over an HTTP CONNECT tunnel or (without a proxy) plain TCP. */
 async function openProxiedWebSocket(
   target: URL,
-  proxyUrl: string,
+  proxyUrl: string | undefined,
   options: OpenWebSocketOptions,
 ): Promise<ChannelSocket> {
-  const proxy = new URL(proxyUrl);
   const secure = target.protocol === "wss:";
   const port = target.port ? Number(target.port) : secure ? 443 : 80;
   const authority = `${target.hostname}:${port}`;
   const timeoutMs = options.timeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
 
-  const rawStream = await new Promise<Duplex>((resolve, reject) => {
+  const rawStream = proxyUrl
+    ? await openTunnel(new URL(proxyUrl), authority, timeoutMs, options.signal)
+    : await openDirectStream(target.hostname, port, timeoutMs, options.signal);
+  return upgradeStream(target, rawStream, secure, timeoutMs, options);
+}
+
+function openTunnel(
+  proxy: URL,
+  authority: string,
+  timeoutMs: number,
+  signal: AbortSignal,
+): Promise<Duplex> {
+  const options = { signal };
+  return new Promise<Duplex>((resolve, reject) => {
     if (options.signal.aborted) {
       reject(options.signal.reason ?? new ChannelError("internal"));
       return;
@@ -275,7 +327,15 @@ async function openProxiedWebSocket(
     });
     req.end();
   });
+}
 
+async function upgradeStream(
+  target: URL,
+  rawStream: Duplex,
+  secure: boolean,
+  timeoutMs: number,
+  options: OpenWebSocketOptions,
+): Promise<ChannelSocket> {
   const stream: Duplex = secure
     ? await new Promise<Duplex>((resolve, reject) => {
         const tlsSocket = tlsConnect({ socket: rawStream, servername: target.hostname });

@@ -16,7 +16,7 @@ export const channelsZh = {
   "channels.platform.discord": "Discord",
   "channels.tagline.telegram": "在 @BotFather 创建机器人，粘贴令牌",
   "channels.tagline.feishu": "粘贴应用 ID 和密钥，按引导开通权限",
-  "channels.tagline.dingtalk": "粘贴应用的 Client ID 和密钥",
+  "channels.tagline.dingtalk": "粘贴应用的 AppKey 和 AppSecret",
   "channels.tagline.wecom": "智能机器人，粘贴 Bot ID 和密钥",
   "channels.tagline.slack": "粘贴两个令牌，按引导创建应用",
   "channels.tagline.discord": "粘贴机器人令牌",
@@ -82,9 +82,9 @@ export const channelsZh = {
   "channels.wizard.dingtalk.step1Title": "在钉钉开放平台创建企业内部应用",
   "channels.wizard.dingtalk.step1Body":
     "打开钉钉开放平台，创建企业内部应用并添加「机器人」能力，消息接收模式选择「Stream 模式」。",
-  "channels.wizard.dingtalk.step2Title": "获取 Client ID 和 Client Secret",
+  "channels.wizard.dingtalk.step2Title": "复制 AppKey 和 AppSecret",
   "channels.wizard.dingtalk.step2Body":
-    "在「凭证与基础信息」复制 Client ID 和 Client Secret，并发布应用使企业成员可见。",
+    "应用的「凭证与基础信息」里有 AgentId、AppKey、AppSecret 三项：只复制 AppKey 和 AppSecret（新版页面叫 Client ID 和 Client Secret），AgentId 不用填。然后发布应用，让企业成员能找到它。",
   "channels.wizard.wecom.step1Title": "在企业微信后台创建智能机器人",
   "channels.wizard.wecom.step1Body":
     "打开企业微信管理后台，进入「智能机器人」，创建一个新机器人并启用长连接模式。",
@@ -108,8 +108,8 @@ export const channelsZh = {
   "channels.field.feishuAppId": "App ID",
   "channels.field.feishuAppSecret": "App Secret",
   "channels.field.feishuLark": "使用海外版 Lark",
-  "channels.field.dingtalkClientId": "Client ID",
-  "channels.field.dingtalkClientSecret": "Client Secret",
+  "channels.field.dingtalkClientId": "AppKey（Client ID）",
+  "channels.field.dingtalkClientSecret": "AppSecret（Client Secret）",
   "channels.field.wecomBotId": "Bot ID",
   "channels.field.wecomSecret": "Secret",
   "channels.field.slackBotToken": "Bot Token（xoxb-）",
@@ -364,7 +364,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.platform.discord": "Discord",
   "channels.tagline.telegram": "Create a bot in @BotFather and paste its token",
   "channels.tagline.feishu": "Paste the app ID and secret, then follow the permission guide",
-  "channels.tagline.dingtalk": "Paste the app's client ID and secret",
+  "channels.tagline.dingtalk": "Paste the app's AppKey and AppSecret",
   "channels.tagline.wecom": "Smart bot: paste its bot ID and secret",
   "channels.tagline.slack": "Paste two tokens; the guide creates the app",
   "channels.tagline.discord": "Paste the bot token",
@@ -431,9 +431,9 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.wizard.dingtalk.step1Title": "Create an enterprise app in DingTalk",
   "channels.wizard.dingtalk.step1Body":
     "Open the DingTalk Open Platform, create an internal enterprise app, add the Bot capability, and select Stream mode.",
-  "channels.wizard.dingtalk.step2Title": "Copy Client ID and Client Secret",
+  "channels.wizard.dingtalk.step2Title": "Copy the AppKey and AppSecret",
   "channels.wizard.dingtalk.step2Body":
-    "Copy the Client ID and Client Secret from Credentials & Basic Info, then publish the app so members can reach it.",
+    "Credentials & Basic Info shows three values: AgentId, AppKey and AppSecret. Copy only the AppKey and AppSecret (called Client ID and Client Secret on newer pages); the AgentId is not needed. Then publish the app so members can reach it.",
   "channels.wizard.wecom.step1Title": "Create a smart bot in WeCom",
   "channels.wizard.wecom.step1Body":
     "Open the WeCom admin console, go to Smart Bots, create a bot, and enable persistent connection mode.",
@@ -457,8 +457,8 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.field.feishuAppId": "App ID",
   "channels.field.feishuAppSecret": "App Secret",
   "channels.field.feishuLark": "Use international Lark",
-  "channels.field.dingtalkClientId": "Client ID",
-  "channels.field.dingtalkClientSecret": "Client Secret",
+  "channels.field.dingtalkClientId": "AppKey (Client ID)",
+  "channels.field.dingtalkClientSecret": "AppSecret (Client Secret)",
   "channels.field.wecomBotId": "Bot ID",
   "channels.field.wecomSecret": "Secret",
   "channels.field.slackBotToken": "Bot Token (xoxb-)",

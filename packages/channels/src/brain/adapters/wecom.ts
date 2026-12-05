@@ -152,7 +152,7 @@ const EventCallbackBodySchema = z.object({
 });
 
 const CREDENTIAL_ERRCODES = new Set([
-  40001, 40013, 40014, 40056, 41001, 42001, 48002, 93001, 93002,
+  40001, 40013, 40014, 40056, 41001, 42001, 48002, 93001, 93002, 853000,
 ]);
 const PERMISSION_ERRCODES = new Set([48001, 60011, 60020]);
 const CONFLICT_ERRCODES = new Set([40058, 93010, 93011]);
@@ -699,6 +699,7 @@ export function wecomAdapter(config: WeComAdapterConfig = {}): ChannelAdapter {
       ): Promise<{ socket: ChannelSocket; closed: Promise<{ code: number; reason: string }> }> => {
         const socket = await openWebSocket(wsUrl, {
           signal: connectSignal,
+          handwrittenHandshake: true,
           ...(options.proxyUrl ? { proxyUrl: options.proxyUrl } : {}),
         });
         currentSocket = socket;
