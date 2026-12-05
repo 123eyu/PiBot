@@ -657,6 +657,16 @@ export async function generateRun(
         displayPath(place.boundary.primaryPath),
         displayPath(place.cwd),
         place.boundary.writeRoots.map(displayPath),
+        // Without these a Bot asked about "my Documents" searched its own folder and then asked
+        // the person to paste the path (Mac acceptance 12-04).
+        place.boundary.location?.target === "local"
+          ? {
+              home: displayPath(local.deps.userHome),
+              desktop: displayPath(join(local.deps.userHome, "Desktop")),
+              documents: displayPath(join(local.deps.userHome, "Documents")),
+              downloads: displayPath(join(local.deps.userHome, "Downloads")),
+            }
+          : undefined,
       );
       if (run.workflow) {
         workflowPlace = await resolveWorkflowFolder(
