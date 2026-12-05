@@ -109,7 +109,8 @@ export interface OutboundFile {
   kind: "image" | "file";
   name: string;
   mimeType: string;
-  data: Uint8Array;
+  /** Backed by a plain ArrayBuffer so it can go straight into a Blob for upload. */
+  data: Uint8Array<ArrayBuffer>;
   label?: string;
   sender?: OutboundSender;
   replyTo?: string;

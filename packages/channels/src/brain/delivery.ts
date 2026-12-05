@@ -285,7 +285,12 @@ export class ReplyDelivery {
             continue;
           }
           try {
-            const data = await file.read();
+            const read = await file.read();
+            // A view into a shared buffer cannot go into a Blob as is; copy only in that case.
+            const data =
+              read.buffer instanceof ArrayBuffer
+                ? (read as Uint8Array<ArrayBuffer>)
+                : new Uint8Array(read);
             const quote = delivery.first ? delivery.route.replyTo : undefined;
             delivery.first = false;
             const outbound: OutboundFile = {
