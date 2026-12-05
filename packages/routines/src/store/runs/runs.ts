@@ -80,8 +80,8 @@ export class RoutineRunsRepo {
       ["routine_id", IdSchema.parse(routineId)],
     ]).map(parse);
   }
-  history(query: RoutineHistoryQuery = {}) {
-    return routineHistory(this.db, query);
+  history(query: RoutineHistoryQuery = {}, includeAvatarImage = true) {
+    return routineHistory(this.db, query, includeAvatarImage);
   }
   historyCount(query: Parameters<typeof routineHistoryCount>[1]) {
     return routineHistoryCount(this.db, query);

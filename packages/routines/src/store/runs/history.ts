@@ -21,8 +21,7 @@ const columns = `r.id,r.routine_id AS routineId,r.bot_id AS botId,r.trigger_id A
   r.wait_expires_at AS waitExpiresAt,r.created_at AS createdAt,
   t.name AS taskName,t.deleted_at AS taskDeletedAt,b.name AS botName,
   b.avatar_shape AS avatarShape,b.avatar_color AS avatarColor,b.avatar_eyes AS avatarEyes,
-  b.archived_at AS archivedAt,
-  (SELECT value FROM settings WHERE key='avatar:bot:' || b.id) AS avatarImage`;
+  b.archived_at AS archivedAt`;
 
 export function routineHistoryCount(
   db: DatabaseSync,
@@ -47,7 +46,11 @@ export function routineHistoryCount(
   );
 }
 
-export function routineHistory(db: DatabaseSync, input: RoutineHistoryQuery) {
+export function routineHistory(
+  db: DatabaseSync,
+  input: RoutineHistoryQuery,
+  includeAvatarImage = true,
+) {
   const query = RoutineHistoryQuerySchema.parse(input);
   const predicates: string[] = [];
   const values: SQLInputValue[] = [];
@@ -76,8 +79,13 @@ export function routineHistory(db: DatabaseSync, input: RoutineHistoryQuery) {
     predicates.push("(r.created_at<? OR (r.created_at=? AND r.id<?))");
     values.push(String(cursor.at), String(cursor.at), query.before);
   }
+  // Phone history renders the existing shape/color/eyes portrait. Avoid reading a full PNG
+  // for every occurrence of the same Bot, before the RPC validation and redaction passes.
+  const avatarImage = includeAvatarImage
+    ? ", (SELECT value FROM settings WHERE key='avatar:bot:' || b.id) AS avatarImage"
+    : "";
   return db
-    .prepare(`SELECT ${columns} FROM routine_runs r
+    .prepare(`SELECT ${columns}${avatarImage} FROM routine_runs r
     LEFT JOIN routines t ON t.id=r.routine_id LEFT JOIN bots b ON b.id=r.bot_id
     ${predicates.length ? `WHERE ${predicates.join(" AND ")}` : ""}
     ORDER BY r.created_at DESC,r.id DESC LIMIT ?`)
