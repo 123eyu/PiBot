@@ -464,8 +464,9 @@ export function pluginsCapability(
           const bot = new BotsRepo(db).get(botId);
           if (!bot || bot.archivedAt) throw new RpcError(-32602, "bot_unavailable");
           if (groupId) activeGroup(db, groupId, botId);
+          // Agent Bots reach the same connections through the bridged connector tools.
           const commands =
-            bot.kind === "agent" || bot.category === "image"
+            bot.category === "image"
               ? []
               : local.connectionCommands(botId, groupId, readOnly ?? false, signal);
           const start = cursor ? commands.findIndex((command) => command.id === cursor) + 1 : 0;

@@ -710,7 +710,12 @@ export async function runExternalAgent(
       service.bots.defaults(bot.id).preferences.shareUserMemory === true
         ? (local.memory.sharedUser?.(bot.id, signal) ?? "")
         : "";
-    const promptText = [memoryText, skillText, body, note].filter(Boolean).join("\n\n");
+    const connectionText = selectedSkill
+      ? ""
+      : selectedConnectionText(local, bot.id, run.groupId, text, deps.language(), signal);
+    const promptText = [memoryText, skillText, connectionText, body, note]
+      .filter(Boolean)
+      .join("\n\n");
     const prompt = process.connection.request(
       "session/prompt",
       {
@@ -1019,4 +1024,37 @@ export async function runExternalAgent(
       deps.finished(run);
     }
   }
+}
+
+/**
+ * A Pi Bot app picked from the agent Bot's `/` menu means "use this connection", as it does for
+ * Pi Bot's own Bots; the agent reaches it through the bridged connector tools. Only connections
+ * this Bot may use are listed, and every call is still checked at dispatch.
+ */
+function selectedConnectionText(
+  local: LocalService,
+  botId: string,
+  groupId: string | undefined,
+  text: string,
+  language: "zh" | "en",
+  signal: AbortSignal,
+): string {
+  if (!text.startsWith("/")) return "";
+  const typed = text.slice(1).toLowerCase();
+  const command = local
+    .connectionCommands(botId, groupId, false, signal)
+    .filter(({ token }) => {
+      const lower = token.toLowerCase();
+      return (
+        typed.startsWith(lower) &&
+        (typed.length === lower.length || /^\s/u.test(typed.slice(lower.length)))
+      );
+    })
+    .toSorted((a, b) => b.token.length - a.token.length)[0];
+  if (!command) return "";
+  const name = JSON.stringify(command.name);
+  const id = JSON.stringify(command.id);
+  return language === "zh"
+    ? `用户指定使用 Pi Bot 的应用 ${name}。用 connector_discover（connectorId: ${id}）查看它的工具，再用 connector_call 调用。`
+    : `The user selected the Pi Bot app ${name}. Use connector_discover (connectorId: ${id}) to see its tools, then connector_call.`;
 }
