@@ -154,21 +154,46 @@ export async function authorizeDelegatedAction(
   return { allowed: status === "allowed", reason: status === "allowed" ? "approved" : status };
 }
 
+export interface DelegatedReach {
+  /** Files the command changes outside the agent's folders. */
+  outsideWrites: readonly string[];
+  /** Websites the command names that the agent's own sandbox does not let through. */
+  domains: readonly string[];
+}
+
+/** The agent sandbox proxy's rule: `*.name` covers subdomains only, anything else one exact host. */
+function agentAllows(host: string, allowlist: readonly string[]) {
+  const name = host.toLowerCase().replace(/\.$/, "");
+  return allowlist.some((entry) => {
+    const allowed = entry.toLowerCase();
+    return allowed.startsWith("*.") ? name.endsWith(allowed.slice(1)) : name === allowed;
+  });
+}
+
 /**
- * Files a command would change outside the agent's folders, as Pi Bot's own command policy sees
- * them. A sandboxed agent's terminal can never write there (its sandbox is fixed at launch), so
- * allowing its request would only let it fail; Pi Bot runs such a command itself instead (owner
- * 2026-12-02). Empty when the command stays inside or policy refuses it outright.
+ * What a command reaches that a sandboxed agent's own terminal cannot, as Pi Bot's own command
+ * policy sees it: files outside the agent's folders, and websites outside the network allowlist
+ * its sandbox was launched with. That sandbox is fixed at launch, so allowing the agent's request
+ * would only let it fail; Pi Bot runs such a command itself instead (owner 2026-12-02). Both are
+ * empty when the command stays inside or policy refuses it outright. A command whose websites
+ * are unknown is not counted: there is nothing to name on a card or to limit the run to.
  */
-export async function delegatedOutsideWrites(
+export async function delegatedCommandReach(
   local: LocalService,
   context: ToolRunContext,
   call: LocalToolCall,
+  /** Undefined: the caller does not know the agent's allowlist, so websites are not counted. */
+  agentNetwork: readonly string[] | undefined,
   signal: AbortSignal,
-): Promise<readonly string[]> {
-  if (call.tool !== "run_command") return [];
-  const prepared = await prepareTool(local, { ...context, signal }, call, signal);
-  return prepared.result.decision === "deny" ? [] : (prepared.result.outsideWrites ?? []);
+): Promise<DelegatedReach> {
+  if (call.tool !== "run_command") return { outsideWrites: [], domains: [] };
+  const { result } = await prepareTool(local, { ...context, signal }, call, signal);
+  if (result.decision === "deny") return { outsideWrites: [], domains: [] };
+  const domains =
+    agentNetwork && result.analysis?.network
+      ? [...new Set(result.analysis.domains)].filter((domain) => !agentAllows(domain, agentNetwork))
+      : [];
+  return { outsideWrites: result.outsideWrites ?? [], domains };
 }
 
 /**

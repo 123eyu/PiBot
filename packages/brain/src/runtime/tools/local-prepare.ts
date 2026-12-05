@@ -1214,6 +1214,13 @@ async function prepareToolCurrent(
       ...memoryApprovalFacts(local, context.botId, memoryFacts),
       ...finalResult.facts.filter((fact) => fact.value !== "memory_scope_user"),
     ];
+  // A command Pi Bot runs for an external agent because of websites the agent's sandbox blocks
+  // reaches exactly the websites its card names, whatever the Bot's network setting allows.
+  if (input.tool === "run_command" && context.delegatedNetworkCalls?.has(call.id))
+    finalResult.commandNetwork = {
+      allowAll: false,
+      domains: [...new Set(finalResult.analysis?.domains ?? [])],
+    };
   const capabilityBinding = inspected?.binding ?? capability.binding;
   const refusalText = inspected?.refusalText ?? capability.refusalText;
   return {

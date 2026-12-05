@@ -55,6 +55,12 @@ export interface ToolRunContext {
   endpointPhoneId?: string;
   /** The external agent's real HOME; its delegated requests expand `~` to it. */
   delegatedHome?: string;
+  /**
+   * Kernel-issued ids of commands Pi Bot runs for an external agent because they reach websites
+   * the agent's sandbox cannot: each reaches only the websites its own card names. Never taken
+   * from tool or RPC arguments.
+   */
+  delegatedNetworkCalls?: Set<string>;
   /** Live reply text before throttled persistence; can only tighten plan confirmation. */
   currentReplyText?(): string;
   /** Actual session model capability, set before registering its tools; unknown is not image-capable. */

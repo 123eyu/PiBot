@@ -10,7 +10,8 @@ import {
   auditText,
   authorizeDelegatedAction,
   type DelegatedDecision,
-  delegatedOutsideWrites,
+  type DelegatedReach,
+  delegatedCommandReach,
   type LocalService,
   type ToolRunContext,
 } from "@pibot/brain/kit";
@@ -114,7 +115,8 @@ function inputFacts(rawInput: unknown, locations: Requested["locations"], kind?:
 
 /**
  * Audit reason of an agent's command Pi Bot ran itself because it writes outside the agent's
- * folders; the run, its card and its audit are Pi Bot's own, so it is not counted again here.
+ * folders or reaches websites its sandbox blocks; the run, its card and its audit are Pi Bot's
+ * own, so it is not counted again here.
  */
 export const PIBOT_RAN_FOR_AGENT = "pibot_ran_for_agent";
 /** The same, when the person or policy refused Pi Bot's run: its card already counted it. */
@@ -322,6 +324,16 @@ function mappedCalls(
   return [];
 }
 
+/** A command Pi Bot runs for a sandboxed agent, and why its own terminal could not. */
+export interface AgentCommand {
+  command: string;
+  cwd: string;
+  /** It changes files outside the agent's folders. */
+  outsideWrites: boolean;
+  /** Websites it names that the agent's sandbox blocks; the run reaches only its card's websites. */
+  domains: readonly string[];
+}
+
 export interface PermissionScope {
   local: LocalService;
   context: ToolRunContext;
@@ -334,10 +346,16 @@ export interface PermissionScope {
   announcedCalls?: TurnPermissionCalls;
   beforeWrite?: (path: string) => Promise<void>;
   /**
-   * Sandboxed agents: runs a command that writes outside the agent's folders as Pi Bot's own
-   * command (card, executor, audit) and hands the result to the agent; false when it did not run.
+   * Sandboxed agents: the network allowlist the agent's sandbox was launched with. A command that
+   * names a website outside it is run by Pi Bot (`runForAgent`), never by widening the list.
    */
-  runForAgent?: (input: { command: string; cwd: string }) => Promise<boolean>;
+  agentNetwork?: readonly string[];
+  /**
+   * Sandboxed agents: runs a command that writes outside the agent's folders or reaches websites
+   * outside `agentNetwork` as Pi Bot's own command (card, executor, audit), limited to the
+   * websites its card names, and hands the result to the agent; false when it did not run.
+   */
+  runForAgent?: (input: AgentCommand) => Promise<boolean>;
   audit(decision: DelegatedDecision, kind: ToolKind, mapped: boolean): void;
 }
 
@@ -456,9 +474,10 @@ export async function answerPermission(
     scope.audit({ allowed: false, reason: "authorization_failed" }, kind, false);
     return chooseOption(params, ["reject_once", "reject_always"]);
   }
-  // A sandboxed agent's terminal is fixed to its folders at launch, so a card allowing it to write
-  // elsewhere could only let it fail (owner 2026-12-02): Pi Bot runs that command itself, after
-  // its own card, and the agent's own attempt is refused so the command never runs twice.
+  // A sandboxed agent's terminal is fixed at launch to its folders and its network allowlist, so a
+  // card allowing it to write elsewhere or reach another website could only let it fail (owner
+  // 2026-12-02): Pi Bot runs that command itself, after its own card, and the agent's own attempt
+  // is refused so the command never runs twice. The agent's allowlist itself never widens.
   const single = calls.length === 1 ? calls[0] : undefined;
   if (
     !scope.unisolated &&
@@ -468,16 +487,27 @@ export async function answerPermission(
     typeof single.input.command === "string" &&
     typeof single.input.cwd === "string"
   ) {
-    let writes: readonly string[] = [];
+    let reach: DelegatedReach = { outsideWrites: [], domains: [] };
     try {
-      writes = await delegatedOutsideWrites(local, context, { ...single, id }, signal);
+      reach = await delegatedCommandReach(
+        local,
+        context,
+        { ...single, id },
+        scope.agentNetwork,
+        signal,
+      );
     } catch {
       // Not judged here: the ordinary gate below judges the same call and fails closed.
     }
-    if (writes.length) {
+    if (reach.outsideWrites.length || reach.domains.length) {
       let ran = false;
       try {
-        ran = await scope.runForAgent({ command: single.input.command, cwd: single.input.cwd });
+        ran = await scope.runForAgent({
+          command: single.input.command,
+          cwd: single.input.cwd,
+          outsideWrites: reach.outsideWrites.length > 0,
+          domains: reach.domains,
+        });
       } catch {
         // Pi Bot's own run recorded its failure; the agent's request is refused either way.
       }

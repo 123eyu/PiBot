@@ -175,21 +175,33 @@ export class BridgeTurn {
 
   /**
    * A command the agent's own terminal cannot run because it changes files outside the agent's
-   * folders: Pi Bot runs it as its own `run_command`, through the same gate, card, executor and
-   * audit as for its own Bots, in this turn's queue so it never overlaps a bridge call.
+   * folders or reaches websites outside its sandbox's allowlist: Pi Bot runs it as its own
+   * `run_command`, through the same gate, card, executor and audit as for its own Bots, in this
+   * turn's queue so it never overlaps a bridge call. With `limitNetwork` the run reaches only the
+   * websites its card names, however widely the Bot's own network setting is open.
    */
-  runForAgent(input: { command: string; cwd: string }) {
+  runForAgent(input: { command: string; cwd: string }, limitNetwork: boolean) {
     const work = this.queue.then(async () => {
       if (!this.live) return { allowed: false as const, reason: OUTSIDE_TURN };
       this.run ??= this.toolRun();
       const started = performance.now();
-      const outcome = await this.run.runSynthetic(
-        { id: `agent_outside_${randomUUID()}`, tool: "run_command", input },
-        this.context.signal,
-      );
+      const id = `agent_outside_${randomUUID()}`;
+      if (limitNetwork) this.context.delegatedNetworkCalls ??= new Set();
+      const limited = limitNetwork ? this.context.delegatedNetworkCalls : undefined;
+      limited?.add(id);
+      let outcome: Awaited<ReturnType<ToolRun["runSynthetic"]>>;
+      try {
+        outcome = await this.run.runSynthetic(
+          { id, tool: "run_command", input },
+          this.context.signal,
+        );
+      } finally {
+        limited?.delete(id);
+      }
       this.note({
         event: "agent_outside_command",
         outcome: !outcome.allowed ? "refused" : outcome.result.isError ? "error" : "ok",
+        ...(limitNetwork ? { network: "limited" } : {}),
         ms: Math.round(performance.now() - started),
       });
       return outcome;

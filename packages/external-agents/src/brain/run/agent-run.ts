@@ -20,7 +20,12 @@ import {
 } from "@pibot/brain/kit";
 import type { SandboxBlockItem } from "@pibot/execution";
 import type { AgentErrorCode } from "@pibot/external-agents-contract/full";
-import { agentDescriptor, type Bot, MessageSchema } from "@pibot/external-agents-contract/full";
+import {
+  agentAllowances,
+  agentDescriptor,
+  type Bot,
+  MessageSchema,
+} from "@pibot/external-agents-contract/full";
 import { agentLaunchPolicy, EXTERNAL_AGENT_EXPLICIT_ALWAYS_REQUIRED } from "@pibot/policy";
 import { ChatNoticesRepo, RunsRepo, SettingsRepo, transaction } from "@pibot/storage";
 import { z } from "zod";
@@ -32,6 +37,7 @@ import { agentFileChanges } from "./agent-file-changes.ts";
 import { attachCreatedFiles } from "./agent-outputs.ts";
 import { runAgentReview } from "./agent-review.ts";
 import {
+  type AgentCommand,
   answerPermission,
   PIBOT_BRIDGE_GATED,
   PIBOT_RAN_FOR_AGENT,
@@ -127,10 +133,11 @@ const NOTE_RESULT_CHARS = 8_000;
 
 /**
  * Tells the agent what Pi Bot ran for it. Fixed wording, so the agent knows its own request was
- * refused only because its terminal cannot write there, and does not try the command again.
+ * refused only because its terminal cannot write there or reach those websites, and does not try
+ * the command again.
  */
 function ranForAgentNote(
-  command: string,
+  input: AgentCommand,
   result: { text: string; isError?: boolean },
   language: "zh" | "en",
 ) {
@@ -138,10 +145,26 @@ function ranForAgentNote(
     result.text.length > NOTE_RESULT_CHARS
       ? `${result.text.slice(0, NOTE_RESULT_CHARS)}\n…`
       : result.text;
+  const { command } = input;
   const shown = command.length > 2_000 ? `${command.slice(0, 2_000)}…` : command;
+  const sites = input.domains.slice(0, 8).join(", ");
+  const why =
+    language === "zh"
+      ? [
+          ...(input.outsideWrites ? ["会改工作文件夹以外的文件，你自己的终端写不到那里"] : []),
+          ...(input.domains.length ? [`要访问 ${sites}，你自己的终端连不到这些网站`] : []),
+        ].join("，还")
+      : [
+          ...(input.outsideWrites
+            ? ["changes files outside your work folder, which your own terminal cannot write to"]
+            : []),
+          ...(input.domains.length
+            ? [`reaches ${sites}, which your own terminal cannot connect to`]
+            : []),
+        ].join(", and ");
   return language === "zh"
-    ? `[Pi Bot] 你刚才要运行的命令会改工作文件夹以外的文件，你自己的终端写不到那里，所以拒绝了你的那次运行；用户在 Pi Bot 里允许后，Pi Bot 已替你运行${result.isError ? "，但没有成功" : ""}。不要再自己运行这条命令，按下面的结果继续。\n命令：${shown}\n结果：\n${output}`
-    : `[Pi Bot] The command you just asked to run changes files outside your work folder, which your own terminal cannot write to, so your run was refused. The user allowed it in Pi Bot and Pi Bot ran it for you${result.isError ? ", but it did not succeed" : ""}. Do not run this command again yourself; continue from this result.\nCommand: ${shown}\nResult:\n${output}`;
+    ? `[Pi Bot] 你刚才要运行的命令${why}，所以拒绝了你的那次运行；用户在 Pi Bot 里允许后，Pi Bot 已替你运行${result.isError ? "，但没有成功" : ""}。不要再自己运行这条命令，按下面的结果继续。\n命令：${shown}\n结果：\n${output}`
+    : `[Pi Bot] The command you just asked to run ${why}, so your run was refused. The user allowed it in Pi Bot and Pi Bot ran it for you${result.isError ? ", but it did not succeed" : ""}. Do not run this command again yourself; continue from this result.\nCommand: ${shown}\nResult:\n${output}`;
 }
 
 /** Holds additions while an ACP turn is active; Agent Bots only admit after-turn prompts. */
@@ -599,12 +622,20 @@ export async function runExternalAgent(
             cardContext: service.delegations.from(run.runId),
             announcedCalls: permissionCalls,
             beforeWrite: files?.before,
+            // What the process was launched with (agent-sessions relaunches when it changes).
+            agentNetwork: agentAllowances(
+              { id: record.agentId, custom: record.custom },
+              local.deps.platform,
+            ).network,
             runForAgent: async (input) => {
               const current = bridgeTurn;
               if (!current) return false;
-              const outcome = await current.runForAgent(input);
+              const outcome = await current.runForAgent(
+                { command: input.command, cwd: input.cwd },
+                input.domains.length > 0,
+              );
               if (!outcome.allowed) return false;
-              agentNotes.push(ranForAgentNote(input.command, outcome.result, deps.language()));
+              agentNotes.push(ranForAgentNote(input, outcome.result, deps.language()));
               return true;
             },
             audit: (decision, kind, mapped) => {
