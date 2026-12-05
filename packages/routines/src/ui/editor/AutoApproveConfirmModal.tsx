@@ -2,6 +2,7 @@ import type { TranslationKey } from "@pibot/i18n";
 import { useSettings } from "@pibot/renderer-kit";
 import { Button, IconTile } from "@pibot/ui";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import styles from "../shell/routines.module.css";
 
 export interface AutoApproveConfirmModalProps {
@@ -55,7 +56,9 @@ export function AutoApproveConfirmModal({
     : t("routines.autoApprove.confirmTitle");
   const canConfirm = !busy && (!requiresWindowsWarning || windowsAck);
 
-  return (
+  // Portalled: the editor also renders inside scrolling cards (the inbox), where a fixed
+  // backdrop is trapped and clipped by the card instead of covering the window.
+  return createPortal(
     <div className={styles.modalBackdrop}>
       <button
         type="button"
@@ -128,6 +131,7 @@ export function AutoApproveConfirmModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
