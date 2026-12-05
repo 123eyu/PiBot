@@ -209,8 +209,8 @@ const details: [prefix: string, text: string][] = [
   [
     // The vaguer window_not_found text left the model retrying instead of telling the user.
     "window_on_other_space",
-    "这个窗口在另一个桌面（空间）上，或当前桌面是一个全屏应用，Pi Bot 看不到也操作不了它。不要重试同样的调用，也不要自己切换桌面：直接告诉用户切换到这个窗口所在的桌面，或先退出全屏，然后再继续 / " +
-      "The window is on another desktop (Space), or the current desktop is a full-screen app, so Pi Bot can neither see nor operate it. Do not retry the same call or switch desktops yourself: tell the user plainly to switch to the desktop that window is on, or exit full screen, then continue",
+    "这个窗口现在不在屏幕上：可能收在台前调度的侧边条带里、在另一个桌面（空间）上，或当前桌面是一个全屏应用，Pi Bot 看不到也操作不了它。不要重试同样的调用，也不要自己切换：直接告诉用户把这个窗口点到前面（台前调度里点侧边的它，或切到它所在的桌面、退出全屏），然后再继续 / " +
+      "The window is not on screen: it may sit in Stage Manager's side strip, on another desktop (Space), or the current desktop is a full-screen app, so Pi Bot can neither see nor operate it. Do not retry the same call or switch yourself: tell the user plainly to bring that window forward (click it in Stage Manager's strip, or switch to its desktop or exit full screen), then continue",
   ],
   [
     "window_not_capturable",
