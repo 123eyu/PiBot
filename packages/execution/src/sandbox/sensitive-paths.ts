@@ -1,5 +1,6 @@
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { commandHomePath, verifyBotHomeLayout } from "../command/command-home.ts";
+import { userCommandDirectories } from "../command/command-paths.ts";
 import { skillNodeDirectory, skillPythonPaths } from "../command/skill-python.ts";
 import { createDenyTargetResolver, within } from "../core/paths.ts";
 import { ExecError } from "../core/types.ts";
@@ -138,6 +139,7 @@ export async function sensitiveReadBoundary(
   homes: string[],
   env: Readonly<NodeJS.ProcessEnv>,
   context?: SandboxReadContext,
+  commandSearchHome?: string,
 ) {
   const entries = SENSITIVE_PATHS[platform as keyof typeof SENSITIVE_PATHS] ?? common;
   const resolveDenyTargets = createDenyTargetResolver();
@@ -186,7 +188,19 @@ export async function sensitiveReadBoundary(
   protectedRoots.push(...aiConfig.roots.filter((path) => !protectedRoots.includes(path)));
   const dataRoot = context ? await profileRoot(context.dataDir, "profile_data_root") : undefined;
   const allowRead: string[] = [];
-  const readOnly: string[] = [];
+  // Discovering host executables must not turn a broad writable workspace grant into
+  // permission to replace the executables themselves. Keep aliases and targets read-only.
+  const readOnly = commandSearchHome
+    ? [
+        ...new Set(
+          (
+            await Promise.all(
+              userCommandDirectories(platform, commandSearchHome).map(resolveDenyTargets),
+            )
+          ).flat(),
+        ),
+      ]
+    : [];
   if (dataRoot && context?.botHome !== undefined) {
     const bot = context;
     const home = await profileRoot(bot.botHome, "profile_bot_home");

@@ -89,6 +89,14 @@ export interface SkillsPort {
     signal: AbortSignal,
   ): readonly { name: string; description: string }[];
 
+  /** Advisory dependency match in the currently enabled, effective skill scope. */
+  cliSkill?(
+    botId: string,
+    groupId: string | undefined,
+    program: string,
+    signal: AbortSignal,
+  ): Promise<{ skillId: string; name: string; groupId?: string } | undefined>;
+
   /** Effective, enabled skill body with the shared reference fence; no caller-supplied paths. */
   readReference?(
     botId: string,

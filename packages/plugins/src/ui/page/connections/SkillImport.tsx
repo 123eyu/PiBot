@@ -32,6 +32,7 @@ type Candidate = SkillLinkListing["skills"][number];
  */
 const CODES = new Set([
   "skill_import_invalid",
+  "skill_installation_template",
   "skill_secret_invalid",
   "skill_secret_windows",
   "skill_import_unsupported",
@@ -79,6 +80,7 @@ function errorKey(error: unknown): TranslationKey {
  */
 const NOTHING_WRITTEN = new Set([
   "skill_import_invalid",
+  "skill_installation_template",
   "skill_secret_invalid",
   "skill_import_unsupported",
   "skill_import_too_large",
@@ -170,6 +172,54 @@ function Compatibility({ report }: { report: Compat | undefined }) {
   );
 }
 
+function CliProgram({
+  program,
+  template,
+}: {
+  program: NonNullable<SkillImportDetails["cliPrograms"]>[number];
+  template: boolean;
+}) {
+  const { t } = useSettings();
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className={styles.summaryCard}>
+      <p className={styles.note}>
+        {t(`skills.preview.cli.${program.status}`, { name: program.name })}
+      </p>
+      {(template || program.status !== "found") && program.install && (
+        <>
+          <p className={styles.note}>{t("skills.preview.cli.install")}</p>
+          <p className={`${styles.note} ${styles.cliCommand}`}>
+            <code>{program.install}</code>
+          </p>
+          <Button
+            variant="secondary"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(program.install ?? "");
+                setCopied(true);
+              } catch {
+                // The displayed command remains selectable when clipboard access is unavailable.
+                setCopied(false);
+              }
+            }}
+          >
+            {t(copied ? "skills.preview.cli.copied" : "skills.preview.cli.copy")}
+          </Button>
+        </>
+      )}
+      {(template || program.status !== "found") && !program.install && (
+        <p className={styles.note}>{t("skills.preview.cli.instructions")}</p>
+      )}
+      {program.configFolder && (
+        <p className={styles.note}>
+          {t("skills.preview.cli.configFolder", { path: program.configFolder })}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /**
  * One preview for every source — folder, zip and link all read the same details.
  * 带过来 (another AI tool's skill) reuses it too, so every way in shows the same facts.
@@ -215,7 +265,17 @@ export function PreviewBody({
             )}
           </>
         )}
-        <p className={styles.note}>{t("skills.preview.storage")}</p>
+        {details.installationTemplate ? (
+          <p role="alert" className={styles.error}>
+            {details.cliPrograms?.length
+              ? t("skills.preview.cli.template", {
+                  names: details.cliPrograms.map((program) => program.name).join(", "),
+                })
+              : t("skills.preview.cli.templateUnknown")}
+          </p>
+        ) : (
+          <p className={styles.note}>{t("skills.preview.storage")}</p>
+        )}
       </section>
       <section className={styles.card}>
         <h3>{t("skills.preview.runtime")}</h3>
@@ -231,9 +291,16 @@ export function PreviewBody({
                 : ""}
             </p>
           ))
-        ) : (
+        ) : !details.cliPrograms?.length ? (
           <p className={styles.note}>{t("skills.preview.noRuntime")}</p>
-        )}
+        ) : null}
+        {details.cliPrograms?.map((program) => (
+          <CliProgram
+            key={program.name}
+            program={program}
+            template={!!details.installationTemplate}
+          />
+        ))}
         {environment.length > 0 && (
           <p className={styles.note}>
             {t("skills.preview.environment", {
@@ -700,7 +767,7 @@ export function SkillImportDialog({
   };
 
   const runImport = async () => {
-    if (!peer || phase.at !== "preview") return;
+    if (!peer || phase.at !== "preview" || phase.details.installationTemplate) return;
     const { details, source, rest } = phase;
     const controller = beginCall();
     setBusy("import");
@@ -937,6 +1004,9 @@ export function SkillImportDialog({
                 <span>
                   {skill.name}
                   <small>{skill.description}</small>
+                  {skill.installationTemplate && (
+                    <small>{t("skills.preview.cli.templateShort")}</small>
+                  )}
                 </span>
                 <span className={styles.tag}>
                   {[size(skill.bytes), ...skill.runtimes].join(" · ")}
@@ -1020,9 +1090,44 @@ export function SkillImportDialog({
                 : t("skills.preview.only")}
             </span>
             <Button variant="secondary" disabled={cancelling} onClick={requestClose}>
-              {t("common.cancel")}
+              {t(
+                phase.details.installationTemplate && !phase.rest.length
+                  ? "skills.preview.close"
+                  : "common.cancel",
+              )}
             </Button>
-            {uncertain ? (
+            {phase.details.installationTemplate ? (
+              phase.rest.length > 0 && (
+                <Button
+                  variant="secondary"
+                  disabled={!!busy || cancelling}
+                  onClick={async () => {
+                    const [next, ...rest] = phase.rest;
+                    const sourceId = live.current.sourceId;
+                    if (!peer || !next || !sourceId || call.current || stopping.current) return;
+                    const controller = beginCall();
+                    setBusy("preview");
+                    try {
+                      await peer.call(
+                        "skills.cancelPreview",
+                        { previewId: phase.details.previewId },
+                        { timeoutMs: 30_000, signal: controller.signal },
+                      );
+                      if (!alive.current || controller.signal.aborted) return;
+                      live.current.previewId = undefined;
+                      await previewOf(sourceId, next, rest, phase.source);
+                    } catch (failure) {
+                      if (alive.current && !controller.signal.aborted) setError(errorKey(failure));
+                    } finally {
+                      if (call.current === controller) call.current = undefined;
+                      settle();
+                    }
+                  }}
+                >
+                  {t("common.skip")}
+                </Button>
+              )
+            ) : uncertain ? (
               <Button variant="secondary" onClick={() => requestClose()}>
                 {t("skills.preview.close")}
               </Button>

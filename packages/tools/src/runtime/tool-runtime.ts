@@ -106,6 +106,7 @@ export interface ToolResult {
     backgroundStatus?: "running" | "exited" | "stopped" | "failed";
     /** Program metadata only; never extracted from a text result. */
     errorCode?: string;
+    settingsAction?: import("@pibot/protocol-base").ToolSettingsAction;
     resultCount?: number | null;
     fallback?: "browser";
     fallbackReason?: "http_status" | "anti_bot_page" | "js_required";
@@ -302,6 +303,12 @@ export interface ToolRuntime {
     signal: AbortSignal,
   ): Promise<void>;
   assertDockerDispatch(prepared: PreparedToolView): void;
+  missingSkillCli?(
+    program: string,
+    signal: AbortSignal,
+  ): Promise<
+    Extract<import("@pibot/protocol-base").ToolSettingsAction, { kind: "open_skill" }> | undefined
+  >;
   commandFailureGuidance(
     literal: CommandLiteralView | undefined,
     output: string,

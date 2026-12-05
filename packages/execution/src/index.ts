@@ -22,6 +22,8 @@ export type {
 } from "./command/background.ts";
 export { createExec } from "./command/command.ts";
 export { commandHomePath, commandLogRoot } from "./command/command-home.ts";
+export { hasCommandOnPath } from "./command/command-lookup.ts";
+
 export { commandPaths, discoverCommandPaths } from "./command/command-paths.ts";
 export type { DenialSignal } from "./command/output-notices.ts";
 export {

@@ -370,6 +370,11 @@
   margin: 0 0 10px;
   font-size: 13px;
 }
+.cliCommand {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  user-select: text;
+}
 .summaryRow {
   display: flex;
   flex-wrap: wrap;

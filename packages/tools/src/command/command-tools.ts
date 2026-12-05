@@ -333,6 +333,45 @@ export async function executeRunCommand(
           isolation.available && !outsideSandbox && !prepared.docker,
         )
       : undefined;
+  const queriedProgram =
+    literal?.program === "command" && literal.args.length === 2 && literal.args[0] === "-v"
+      ? literal.args[1]
+      : literal && ["which", "type"].includes(literal.program) && literal.args.length === 1
+        ? literal.args[0]
+        : undefined;
+  const missingLookup =
+    !!queriedProgram &&
+    /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(queriedProgram) &&
+    result.exitCode === 1;
+  const missingProgramHint =
+    failed &&
+    !block &&
+    !result.stopped &&
+    !result.timedOut &&
+    (result.exitCode === 127 ||
+      missingLookup ||
+      /(?:command not found|not recognized as the name of a cmdlet)/i.test(result.truncatedOutput))
+      ? runtime.context.language === "zh"
+        ? "命令行程序可能未安装或无法从当前运行环境找到。若当前技能依赖它，请先向用户说明缺失原因，请用户检查技能详情的运行环境，不要悄悄换用其他来源或自行安装。"
+        : "A command-line program may be missing or unavailable on the current PATH. If the current skill requires it, tell the user first and ask them to check the skill's runtime details. Do not silently substitute another source or install anything yourself."
+      : undefined;
+  // On Windows PowerShell's analysis is intentionally opaque for approval. This narrow
+  // first-word parse is advisory navigation only; it never changes a policy decision.
+  const missingProgram =
+    (missingLookup ? queriedProgram : undefined) ??
+    literal?.program ??
+    (runtime.platform === "win32"
+      ? /^([A-Za-z][A-Za-z0-9_-]{0,63})(?:[ \t]+[A-Za-z0-9._-]+)*$/.exec(args.command.trim())?.[1]
+      : undefined);
+  const missingSkillAction =
+    missingProgramHint && missingProgram
+      ? await runtime.missingSkillCli?.(missingProgram, signal)
+      : undefined;
+  const skillDependencyHint = missingSkillAction
+    ? runtime.context.language === "zh"
+      ? `已启用技能 ${JSON.stringify(missingSkillAction.name)} 声明使用程序 ${JSON.stringify(missingProgram)}；先告知用户此次程序调用失败，技能详情可检查运行环境。`
+      : `Enabled skill ${JSON.stringify(missingSkillAction.name)} references program ${JSON.stringify(missingProgram)}; tell the user this call failed before proceeding. The skill details offer runtime checks.`
+    : undefined;
   const repeatCount = block ? (runtime.sandboxBlockRepeatCount?.(prepared, block) ?? 0) : 0;
   const repeatHint =
     repeatCount >= 3
@@ -350,7 +389,7 @@ export async function executeRunCommand(
         ? "没有匹配 / no matches (exit 1)"
         : `退出码 / Exit code: ${result.exitCode ?? "unknown"}`;
   return {
-    text: `${prepared.docker && runtime.platform !== "darwin" ? "注意：本次 Docker 客户端未隔离，Docker 可访问工作文件夹外的宿主文件，容器可能继续运行 / Warning: this Docker client is not isolated; Docker can access host files outside the workspace and containers may keep running.\n" : ""}${result.truncatedOutput}${dockerHint ? `\n\n诊断提示 / Diagnostic note: ${dockerHint}` : ""}${commandHint ? `\n\n${commandHint}` : ""}${repeatHint ? `\n\n${repeatHint}` : ""}${readHint ? `\n\n${readHint}` : ""}${browserHint ? `\n\n${browserHint}` : ""}\n${outcome}`,
+    text: `${prepared.docker && runtime.platform !== "darwin" ? "注意：本次 Docker 客户端未隔离，Docker 可访问工作文件夹外的宿主文件，容器可能继续运行 / Warning: this Docker client is not isolated; Docker can access host files outside the workspace and containers may keep running.\n" : ""}${result.truncatedOutput}${dockerHint ? `\n\n诊断提示 / Diagnostic note: ${dockerHint}` : ""}${commandHint ? `\n\n${commandHint}` : ""}${missingProgramHint ? `\n\n${missingProgramHint}` : ""}${skillDependencyHint ? `\n\n${skillDependencyHint}` : ""}${repeatHint ? `\n\n${repeatHint}` : ""}${readHint ? `\n\n${readHint}` : ""}${browserHint ? `\n\n${browserHint}` : ""}\n${outcome}`,
     untrustedContent: result.truncatedOutput.length > 0,
     isError: result.stopped || result.timedOut || (!noMatches && result.exitCode !== 0),
     details: {
@@ -359,6 +398,7 @@ export async function executeRunCommand(
       stopped: result.stopped,
       durationMs: result.durationMs,
       logPath: result.logPath,
+      ...(missingSkillAction ? { settingsAction: missingSkillAction } : {}),
     },
   };
 }

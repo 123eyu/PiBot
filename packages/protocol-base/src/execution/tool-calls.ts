@@ -28,6 +28,13 @@ export type CodeAnalysis = z.infer<typeof CodeAnalysisSchema>;
 /** A navigation or recovery action emitted by the brain, never parsed from tool or message text. */
 export const ToolSettingsActionSchema = z.union([
   z.strictObject({
+    kind: z.literal("open_skill"),
+    skillId: IdSchema,
+    botId: IdSchema,
+    groupId: IdSchema.optional(),
+    name: text,
+  }),
+  z.strictObject({
     kind: z.literal("open_settings"),
     page: z.enum(["models", "connections", "passwords"]),
   }),

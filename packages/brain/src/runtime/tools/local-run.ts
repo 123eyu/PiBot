@@ -1042,6 +1042,24 @@ export class LocalRun implements ToolRuntime {
     )
       throw new ExecError("docker_permission_changed");
   }
+  async missingSkillCli(program: string, signal: AbortSignal) {
+    if (this.remote || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(program)) return;
+    try {
+      const found = await this.local.skills?.cliSkill?.(
+        this.context.botId,
+        this.context.groupId,
+        program,
+        signal,
+      );
+      if (found) return { kind: "open_skill" as const, botId: this.context.botId, ...found };
+    } catch {
+      signal.throwIfAborted();
+      // Advice is best-effort; never replace the result of a command with a failed lookup.
+      this.local.deps.logger.warn(
+        JSON.stringify({ module: "execution", event: "skill_cli_lookup_failed" }),
+      );
+    }
+  }
   commandFailureGuidance(
     literal: { program: string; args: string[] } | undefined,
     output: string,

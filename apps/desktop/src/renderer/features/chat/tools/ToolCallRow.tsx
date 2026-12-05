@@ -230,6 +230,28 @@ export function ToolCallRow({
       {settingsAction?.kind === "enable_video_model" && (
         <EnableVideoModel providerId={settingsAction.providerId} model={settingsAction.model} />
       )}
+      {settingsAction?.kind === "open_skill" && (
+        <div className={styles.actions} role="alert">
+          <span>{t("tool.skillCliUnavailable", { name: settingsAction.name })}</span>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              openPage("connectors");
+              navigate({
+                name: "connectors",
+                skillConnection: {
+                  skillId: settingsAction.skillId,
+                  botId: settingsAction.botId,
+                  groupId: settingsAction.groupId,
+                  name: settingsAction.name,
+                },
+              });
+            }}
+          >
+            {t("tool.checkSkillRuntime")}
+          </Button>
+        </div>
+      )}
       {settingsAction?.kind === "open_settings" && (
         <Button
           variant="ghost"
