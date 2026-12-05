@@ -91,16 +91,20 @@ uses the Noise protocol (X25519, ChaCha20-Poly1305, SHA-256, HKDF, through `@nob
 WebRTC DataChannels use DTLS. Communication apps do not qualify for the "primary function is not
 information security" exemption, so:
 
-- `ITSAppUsesNonExemptEncryption` = `true` (`app.config.ts` › `ios.config.usesNonExemptEncryption`).
-- In App Store Connect: proprietary or non-standard algorithms: **No**; standard algorithms
-  instead of, or in addition to, the operating system's: **Yes**.
-- Available in France: if Yes, App Store Connect asks for the French encryption declaration
-  (ANSSI) before the build can be released there.
-- U.S.: mass-market encryption (ECCN 5D992.c) using only standard algorithms; no annual
-  self-classification report is expected, but the publisher should confirm.
-
-Each uploaded build shows "Missing Compliance" until these questions are answered, unless App
-Store Connect later issues an `ITSEncryptionExportComplianceCode` to put in the config.
+- Info.plist carries **no** `ITSAppUsesNonExemptEncryption` key. `false` would claim the
+  exemption, which is untrue; `true` without an `ITSEncryptionExportComplianceCode` is refused at
+  upload (ITMS-90592, "export compliance key value []"). Apple issues a code only for approved
+  documentation, and standard algorithms need documentation only for France.
+- App Encryption Documentation (answered 2026-12): proprietary algorithms **No**; standard
+  algorithms instead of or in addition to the OS's **Yes**; available in France **No**. No
+  document is required, so no code exists.
+- Each build therefore shows "Missing Compliance": answer the same way (uses encryption, standard
+  algorithms, not France).
+- **France is excluded** from availability (Pricing and Availability) until a French encryption
+  declaration (ANSSI) is filed and uploaded; then set `ios.config.usesNonExemptEncryption: true`
+  and `ios.infoPlist.ITSEncryptionExportComplianceCode` (the issued code) in `app.config.ts`, and
+  add France back.
+- U.S.: mass-market encryption (ECCN 5D992.c) using only standard algorithms.
 
 ## Permission strings
 

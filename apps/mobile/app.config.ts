@@ -140,10 +140,12 @@ export default {
     // a Personal Team, which cannot release it.
     bundleIdentifier: "space.pibot.app",
     buildNumber: iosBuildNumber,
-    // The phone link implements standard cryptography itself (Noise with X25519, ChaCha20-Poly1305
-    // and SHA-256 in @pibot/link, plus WebRTC's DTLS), not only the system's TLS, so it does not
-    // qualify for the "exempt" answer. apps/mobile/store/ios/README.md has the export answers.
-    config: { usesNonExemptEncryption: true },
+    // No ITSAppUsesNonExemptEncryption on purpose. The phone link implements standard
+    // cryptography itself (Noise with X25519, ChaCha20-Poly1305 and SHA-256 in @pibot/link, plus
+    // WebRTC's DTLS), so "false" (exempt) would be untrue, and "true" without an
+    // ITSEncryptionExportComplianceCode is refused at upload (ITMS-90592). Standard algorithms
+    // outside France need no documentation, so Apple issues no code: leaving the key out makes
+    // App Store Connect ask the export questions per build. apps/mobile/store/ios/README.md.
     // Union of the required-reason APIs declared by React Native and the Expo modules in use.
     // Precompiled Expo modules are not reliably merged by CocoaPods' aggregation, and a missing
     // reason makes App Store Connect reject the upload. No data is collected and nothing tracks.
