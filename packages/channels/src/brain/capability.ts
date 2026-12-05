@@ -92,12 +92,13 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
             approvalId: detail.approvalId,
             conversationId: detail.conversationId,
             contentLength: detail.contentLength,
+            ...(detail.fileCount !== undefined ? { fileCount: detail.fileCount } : {}),
             ...(detail.decision ? { decision: detail.decision === "deny" ? "deny" : "allow" } : {}),
           },
         });
       };
       const chat: ChannelChatPort = {
-        async toBot({ botId, text, topicId, newTopic, guest, display }) {
+        async toBot({ botId, text, attachments, topicId, newTopic, guest, display }) {
           const isolated = display.channel.role === "authorized";
           if (isolated && !guest)
             throw new RpcError(RpcErrorCodes.invalidParams, "channel_reply_source");
@@ -105,7 +106,7 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
           const result = await ctx.chat.send(
             botId,
             text,
-            [],
+            attachments ?? [],
             [],
             selected,
             !isolated && (newTopic ?? false),
@@ -119,17 +120,24 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
           );
           return SendResult.parse(result);
         },
-        async toGroup({ groupId, text, display, guest }) {
+        async toGroup({ groupId, text, attachments, display, guest }) {
           const group =
             display.channel.role === "authorized"
               ? guest && groups.channelTopic(groupId, guest)
               : groups.get(groupId);
           if (!group || group.archivedAt)
             throw new RpcError(RpcErrorCodes.invalidParams, "channel_group_topic_unavailable");
-          const result = await ctx.groups.send(group.id, group.conversationId, text, {
-            ...display,
-            runOrigin: { origin: "channel", originChannel: display.channel.platform },
-          });
+          const result = await ctx.groups.send(
+            group.id,
+            group.conversationId,
+            text,
+            {
+              ...display,
+              runOrigin: { origin: "channel", originChannel: display.channel.platform },
+            },
+            undefined,
+            attachments,
+          );
           return { ...SendResult.parse(result), conversationId: group.conversationId };
         },
         openedConversationId: () => ctx.chat.openedConversationId(),

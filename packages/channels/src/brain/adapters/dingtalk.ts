@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import { filenameFromContentDisposition, readBoundedBytes } from "./download-bytes.ts";
 import {
   type ChannelAdapter,
   type ChannelAdapterCapabilities,
   type ChannelConnection,
   ChannelError,
+  type InboundAttachment,
+  InboundAttachmentError,
   type InboundMessage,
   type OutboundButton,
   type OutboundFile,
@@ -92,6 +95,16 @@ const StreamFrameSchema = z.object({
   data: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
 });
 
+const RichTextItemSchema = z
+  .object({
+    text: z.string().optional(),
+    type: z.string().optional(),
+    downloadCode: z.string().optional(),
+    pictureDownloadCode: z.string().optional(),
+    fileName: z.string().optional(),
+  })
+  .passthrough();
+
 const BotMessageDataSchema = z
   .object({
     msgId: z.string().optional(),
@@ -109,13 +122,22 @@ const BotMessageDataSchema = z
     text: z.object({ content: z.string() }).optional(),
     content: z
       .object({
-        richText: z.array(z.object({ text: z.string().optional() }).passthrough()).optional(),
+        downloadCode: z.string().optional(),
+        pictureDownloadCode: z.string().optional(),
+        fileName: z.string().optional(),
+        richText: z.array(RichTextItemSchema).optional(),
       })
       .passthrough()
       .optional(),
     isInAtList: z.boolean().optional(),
     originalMsgId: z.string().optional(),
     repliedMsg: z.object({ msgId: z.string().optional() }).passthrough().optional(),
+  })
+  .passthrough();
+
+const DownloadUrlResponseSchema = z
+  .object({
+    downloadUrl: z.string().min(1),
   })
   .passthrough();
 
@@ -261,6 +283,12 @@ function parseJsonObject(raw: unknown): unknown {
   }
 }
 
+interface DingTalkAttachmentDescriptor {
+  hintKind: "image" | "file";
+  downloadCode: string;
+  name?: string;
+}
+
 function extractMessageText(data: z.infer<typeof BotMessageDataSchema>): string {
   if (data.text?.content !== undefined) return data.text.content;
   const parts = data.content?.richText
@@ -268,6 +296,65 @@ function extractMessageText(data: z.infer<typeof BotMessageDataSchema>): string 
     .filter(Boolean)
     .join("");
   return parts ?? "";
+}
+
+function extractMessageAttachments(
+  data: z.infer<typeof BotMessageDataSchema>,
+): DingTalkAttachmentDescriptor[] {
+  const msgtype = data.msgtype;
+  const content = data.content;
+  if (!content) return [];
+
+  if (msgtype === "picture") {
+    const downloadCode = content.downloadCode ?? content.pictureDownloadCode;
+    return downloadCode ? [{ hintKind: "image", downloadCode }] : [];
+  }
+
+  if (msgtype === "file" || msgtype === "audio" || msgtype === "video") {
+    if (!content.downloadCode) return [];
+    const name = content.fileName?.trim() || undefined;
+    return [
+      {
+        hintKind: "file",
+        downloadCode: content.downloadCode,
+        ...(name ? { name } : {}),
+      },
+    ];
+  }
+
+  if (msgtype === "richText" || content.richText?.length) {
+    const out: DingTalkAttachmentDescriptor[] = [];
+    for (const item of content.richText ?? []) {
+      const downloadCode = item.downloadCode ?? item.pictureDownloadCode;
+      if (!downloadCode) continue;
+      const itemType = item.type?.toLowerCase();
+      if (itemType === undefined || itemType === "picture" || itemType === "image") {
+        out.push({ hintKind: "image", downloadCode });
+      }
+    }
+    return out;
+  }
+
+  return [];
+}
+
+function isAllowedDownloadUrl(rawUrl: string, apiBaseUrl?: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol === "https:") return true;
+  if (apiBaseUrl) {
+    try {
+      const base = new URL(apiBaseUrl);
+      if (parsed.origin === base.origin) return true;
+    } catch {
+      // Ignore malformed override URL.
+    }
+  }
+  return false;
 }
 
 function stripLeadingBotMention(text: string): string {
@@ -666,12 +753,75 @@ export function dingtalkAdapter(config: DingTalkAdapterConfig = {}): ChannelAdap
         );
       };
 
+      const downloadAttachment = async (
+        descriptor: DingTalkAttachmentDescriptor,
+        robotCode: string,
+        downloadSignal: AbortSignal,
+        maxBytes: number,
+      ): Promise<{ bytes: Uint8Array; filename?: string }> => {
+        const reqSignal = AbortSignal.any([
+          signal,
+          downloadSignal,
+          AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+        ]);
+        let raw: unknown;
+        try {
+          raw = await authedCall(
+            "POST",
+            "/v1.0/robot/messageFiles/download",
+            { downloadCode: descriptor.downloadCode, robotCode },
+            reqSignal,
+          );
+        } catch (error) {
+          if (downloadSignal.aborted) throw error;
+          if (error instanceof ChannelError && error.failure === "permission_missing") {
+            throw new InboundAttachmentError("permission_missing");
+          }
+          throw new InboundAttachmentError("download_failed");
+        }
+
+        const parsed = DownloadUrlResponseSchema.safeParse(raw);
+        const overrideBase = options.apiBaseUrl ?? config.apiBaseUrl;
+        if (!parsed.success || !isAllowedDownloadUrl(parsed.data.downloadUrl, overrideBase)) {
+          throw new InboundAttachmentError("download_failed");
+        }
+
+        let response: Response;
+        try {
+          response = await options.fetch(parsed.data.downloadUrl, { signal: reqSignal });
+        } catch (error) {
+          if (downloadSignal.aborted) throw error;
+          throw new InboundAttachmentError("download_failed");
+        }
+
+        if (!response.ok) {
+          await response.body?.cancel().catch(() => undefined);
+          if (response.status === 403) {
+            throw new InboundAttachmentError("permission_missing");
+          }
+          throw new InboundAttachmentError("download_failed");
+        }
+
+        try {
+          const bytes = await readBoundedBytes(response, maxBytes, reqSignal);
+          const filename =
+            descriptor.name ??
+            filenameFromContentDisposition(response.headers.get("content-disposition"));
+          return { bytes, ...(filename ? { filename } : {}) };
+        } catch (error) {
+          if (error instanceof InboundAttachmentError) throw error;
+          if (downloadSignal.aborted) throw error;
+          throw new InboundAttachmentError("download_failed");
+        }
+      };
+
       const handleBotMessage = (rawData: unknown) => {
         const parsed = BotMessageDataSchema.safeParse(parseJsonObject(rawData));
         if (!parsed.success) return;
         const msg = parsed.data;
         const rawText = extractMessageText(msg);
-        if (!rawText.trim()) return;
+        const descriptors = extractMessageAttachments(msg);
+        if (!rawText.trim() && descriptors.length === 0) return;
 
         const dm = msg.conversationType !== "2";
         const senderId = msg.senderStaffId ?? msg.senderId;
@@ -702,6 +852,14 @@ export function dingtalkAdapter(config: DingTalkAdapterConfig = {}): ChannelAdap
         if (msg.robotCode) rawMeta.robotCode = msg.robotCode;
         if (msg.conversationId) rawMeta.conversationId = msg.conversationId;
 
+        const robotCode = msg.robotCode ?? clientId;
+        const attachments: InboundAttachment[] = descriptors.map((descriptor) => ({
+          hintKind: descriptor.hintKind,
+          ...(descriptor.name ? { name: descriptor.name } : {}),
+          download: (downloadSignal, maxBytes) =>
+            downloadAttachment(descriptor, robotCode, downloadSignal, maxBytes),
+        }));
+
         const inbound: InboundMessage = {
           chatId,
           chatKind,
@@ -716,6 +874,7 @@ export function dingtalkAdapter(config: DingTalkAdapterConfig = {}): ChannelAdap
           text,
           addressed: dm || msg.isInAtList !== false,
           ...(replyTo ? { replyTo } : {}),
+          ...(attachments.length ? { attachments } : {}),
           ...(Object.keys(rawMeta).length ? { rawMeta } : {}),
         };
         handlers.message(inbound);

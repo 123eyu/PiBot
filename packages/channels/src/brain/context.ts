@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { ChannelPlatform } from "@pibot/channels-contract";
+import type { AttachmentInput } from "@pibot/protocol-base";
 import {
   ChannelAccountsRepo,
   ChannelConversationsRepo,
@@ -48,6 +49,7 @@ export interface ChannelChatPort {
   toBot(input: {
     botId: string;
     text: string;
+    attachments?: AttachmentInput[];
     topicId?: string;
     newTopic?: boolean;
     guest?: GuestScope;
@@ -56,6 +58,7 @@ export interface ChannelChatPort {
   toGroup(input: {
     groupId: string;
     text: string;
+    attachments?: AttachmentInput[];
     display: ChannelDisplay;
     guest?: GuestScope;
   }): Promise<SendResult>;

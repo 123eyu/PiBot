@@ -1,11 +1,14 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createDecipheriv, createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import { filenameFromContentDisposition, readBoundedBytes } from "./download-bytes.ts";
 import {
   type ChannelAdapter,
   type ChannelAdapterCapabilities,
   type ChannelConnection,
   ChannelError,
+  type InboundAttachment,
+  InboundAttachmentError,
   type InboundMessage,
   type OutboundFile,
   type OutboundMessage,
@@ -70,6 +73,22 @@ const FrameSchema = z.object({
 const UploadInitAckSchema = z.object({ upload_id: z.string().min(1) });
 const UploadFinishAckSchema = z.object({ media_id: z.string().min(1) });
 
+const WeComImageSchema = z
+  .object({
+    url: z.string().optional(),
+    aeskey: z.string().optional(),
+  })
+  .passthrough();
+
+const WeComFileSchema = z
+  .object({
+    url: z.string().optional(),
+    aeskey: z.string().optional(),
+    filename: z.string().optional(),
+    name: z.string().optional(),
+  })
+  .passthrough();
+
 const MsgCallbackBodySchema = z.object({
   msgid: z.string(),
   aibotid: z.string().optional(),
@@ -82,14 +101,20 @@ const MsgCallbackBodySchema = z.object({
   }),
   msgtype: z.string().optional(),
   text: z.object({ content: z.string().optional() }).optional(),
+  image: WeComImageSchema.optional(),
+  file: WeComFileSchema.optional(),
   mixed: z
     .object({
       msg_item: z
         .array(
-          z.object({
-            msgtype: z.string().optional(),
-            text: z.object({ content: z.string().optional() }).optional(),
-          }),
+          z
+            .object({
+              msgtype: z.string().optional(),
+              text: z.object({ content: z.string().optional() }).optional(),
+              image: WeComImageSchema.optional(),
+              file: WeComFileSchema.optional(),
+            })
+            .passthrough(),
         )
         .optional(),
     })
@@ -172,6 +197,13 @@ function trackBounded<V>(map: Map<string, V>, key: string, value: V): void {
   }
 }
 
+interface WeComAttachmentDescriptor {
+  hintKind: "image" | "file";
+  url: string;
+  aeskey?: string;
+  name?: string;
+}
+
 function extractWeComText(body: z.infer<typeof MsgCallbackBodySchema>): string {
   if (body.text?.content) return body.text.content;
   if (body.mixed?.msg_item?.length) {
@@ -181,6 +213,123 @@ function extractWeComText(body: z.infer<typeof MsgCallbackBodySchema>): string {
       .join("\n");
   }
   return "";
+}
+
+function extractWeComAttachments(
+  body: z.infer<typeof MsgCallbackBodySchema>,
+): WeComAttachmentDescriptor[] {
+  const out: WeComAttachmentDescriptor[] = [];
+
+  if (body.msgtype === "image" || (!body.msgtype && body.image)) {
+    if (body.image?.url) {
+      out.push({
+        hintKind: "image",
+        url: body.image.url,
+        ...(body.image.aeskey ? { aeskey: body.image.aeskey } : {}),
+      });
+    }
+    return out;
+  }
+
+  if (body.msgtype === "file" || (!body.msgtype && body.file)) {
+    if (body.file?.url) {
+      const name = (body.file.filename ?? body.file.name)?.trim() || undefined;
+      out.push({
+        hintKind: "file",
+        url: body.file.url,
+        ...(body.file.aeskey ? { aeskey: body.file.aeskey } : {}),
+        ...(name ? { name } : {}),
+      });
+    }
+    return out;
+  }
+
+  if (body.msgtype === "mixed" || body.mixed?.msg_item?.length) {
+    for (const item of body.mixed?.msg_item ?? []) {
+      if ((item.msgtype === "image" || (!item.msgtype && item.image)) && item.image?.url) {
+        out.push({
+          hintKind: "image",
+          url: item.image.url,
+          ...(item.image.aeskey ? { aeskey: item.image.aeskey } : {}),
+        });
+      } else if ((item.msgtype === "file" || (!item.msgtype && item.file)) && item.file?.url) {
+        const name = (item.file.filename ?? item.file.name)?.trim() || undefined;
+        out.push({
+          hintKind: "file",
+          url: item.file.url,
+          ...(item.file.aeskey ? { aeskey: item.file.aeskey } : {}),
+          ...(name ? { name } : {}),
+        });
+      }
+    }
+  }
+
+  return out;
+}
+
+function isAllowedDownloadUrl(rawUrl: string, apiBaseUrl?: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol === "https:") return true;
+  if (apiBaseUrl) {
+    try {
+      const base = new URL(apiBaseUrl);
+      if (base.protocol === "ws:") base.protocol = "http:";
+      else if (base.protocol === "wss:") base.protocol = "https:";
+      if (parsed.origin === base.origin) return true;
+    } catch {
+      // Ignore malformed override URL.
+    }
+  }
+  return false;
+}
+
+function decodeWeComAesKey(raw: string): Buffer {
+  const trimmed = raw.trim();
+  if (!trimmed || !/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed)) {
+    throw new InboundAttachmentError("decrypt_failed");
+  }
+  const rem = trimmed.length % 4;
+  if (rem === 1) throw new InboundAttachmentError("decrypt_failed");
+  const padded = rem === 0 ? trimmed : `${trimmed}${"=".repeat(4 - rem)}`;
+  const key = Buffer.from(padded, "base64");
+  if (key.byteLength !== 32) {
+    throw new InboundAttachmentError("decrypt_failed");
+  }
+  return key;
+}
+
+function decryptWeComMedia(ciphertext: Uint8Array, aeskey: string): Uint8Array {
+  const key = decodeWeComAesKey(aeskey);
+  if (ciphertext.byteLength === 0 || ciphertext.byteLength % 16 !== 0) {
+    throw new InboundAttachmentError("decrypt_failed");
+  }
+  let decrypted: Buffer;
+  try {
+    const iv = key.subarray(0, 16);
+    const decipher = createDecipheriv("aes-256-cbc", key, iv);
+    decipher.setAutoPadding(false);
+    decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  } catch {
+    throw new InboundAttachmentError("decrypt_failed");
+  }
+  if (decrypted.byteLength === 0) {
+    throw new InboundAttachmentError("decrypt_failed");
+  }
+  const pad = decrypted[decrypted.byteLength - 1];
+  if (pad === undefined || pad < 1 || pad > 32 || pad > decrypted.byteLength) {
+    throw new InboundAttachmentError("decrypt_failed");
+  }
+  for (let i = decrypted.byteLength - pad; i < decrypted.byteLength; i++) {
+    if (decrypted[i] !== pad) {
+      throw new InboundAttachmentError("decrypt_failed");
+    }
+  }
+  return new Uint8Array(decrypted.buffer, decrypted.byteOffset, decrypted.byteLength - pad);
 }
 
 /**
@@ -350,12 +499,64 @@ export function wecomAdapter(config: WeComAdapterConfig = {}): ChannelAdapter {
         socket?.close(1000, "taken_over");
       };
 
+      const downloadAttachment = async (
+        descriptor: WeComAttachmentDescriptor,
+        downloadSignal: AbortSignal,
+        maxBytes: number,
+      ): Promise<{ bytes: Uint8Array; filename?: string }> => {
+        const overrideBase = options.apiBaseUrl ?? config.apiBaseUrl;
+        if (!isAllowedDownloadUrl(descriptor.url, overrideBase)) {
+          throw new InboundAttachmentError("download_failed");
+        }
+        const reqSignal = AbortSignal.any([
+          signal,
+          downloadSignal,
+          AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+        ]);
+        let response: Response;
+        try {
+          response = await options.fetch(descriptor.url, { signal: reqSignal });
+        } catch (error) {
+          if (downloadSignal.aborted) throw error;
+          throw new InboundAttachmentError("download_failed");
+        }
+        if (!response.ok) {
+          await response.body?.cancel().catch(() => undefined);
+          if (response.status === 403) {
+            throw new InboundAttachmentError("permission_missing");
+          }
+          throw new InboundAttachmentError("download_failed");
+        }
+
+        // Allow up to 64 extra bytes before decrypting to accommodate PKCS#7 padding.
+        const readLimit = descriptor.aeskey ? maxBytes + 64 : maxBytes;
+        let rawBytes: Uint8Array;
+        try {
+          rawBytes = await readBoundedBytes(response, readLimit, reqSignal);
+        } catch (error) {
+          if (error instanceof InboundAttachmentError) throw error;
+          if (downloadSignal.aborted) throw error;
+          throw new InboundAttachmentError("download_failed");
+        }
+
+        const bytes = descriptor.aeskey ? decryptWeComMedia(rawBytes, descriptor.aeskey) : rawBytes;
+        if (bytes.byteLength > maxBytes) {
+          throw new InboundAttachmentError("too_large");
+        }
+
+        const filename =
+          descriptor.name ??
+          filenameFromContentDisposition(response.headers.get("content-disposition"));
+        return { bytes, ...(filename ? { filename } : {}) };
+      };
+
       const handleMsgCallback = (reqId: string, body: Record<string, unknown>) => {
         const parsed = MsgCallbackBodySchema.safeParse(body);
         if (!parsed.success) return;
         const msg = parsed.data;
         const rawText = extractWeComText(msg);
-        if (!rawText.trim()) return;
+        const descriptors = extractWeComAttachments(msg);
+        if (!rawText.trim() && descriptors.length === 0) return;
 
         const isDm = msg.chattype === "single" || !msg.chatid;
         const chatType: "single" | "group" = isDm ? "single" : "group";
@@ -367,7 +568,14 @@ export function wecomAdapter(config: WeComAdapterConfig = {}): ChannelAdapter {
         trackBounded(replyRequests, chatId, { reqId, chatType, receivedAt: Date.now() });
 
         const text = isDm ? rawText.trim() : stripLeadingGroupMention(rawText);
-        if (!text) return;
+        if (!text && descriptors.length === 0) return;
+
+        const attachments: InboundAttachment[] = descriptors.map((descriptor) => ({
+          hintKind: descriptor.hintKind,
+          ...(descriptor.name ? { name: descriptor.name } : {}),
+          download: (downloadSignal, maxBytes) =>
+            downloadAttachment(descriptor, downloadSignal, maxBytes),
+        }));
 
         const inbound: InboundMessage = {
           chatId,
@@ -379,6 +587,7 @@ export function wecomAdapter(config: WeComAdapterConfig = {}): ChannelAdapter {
           text,
           addressed: true,
           ...(msg.quote?.msgid ? { replyTo: msg.quote.msgid } : {}),
+          ...(attachments.length ? { attachments } : {}),
           rawMeta: { reqId, chattype: chatType },
         };
         handlers.message(inbound);

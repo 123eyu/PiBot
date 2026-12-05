@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import { filenameFromContentDisposition, readBoundedBytes } from "./download-bytes.ts";
 import {
   type ChannelAdapter,
   type ChannelAdapterCapabilities,
   type ChannelConnection,
   ChannelError,
+  type InboundAttachment,
+  InboundAttachmentError,
   type InboundMessage,
   type OutboundButton,
   type OutboundFile,
@@ -24,6 +27,7 @@ const DEFAULT_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 60_000;
 const MAX_TEXT = 3800;
 const MAX_USER_CACHE = 500;
+const MAX_DOWNLOAD_REDIRECTS = 3;
 const MODAL_CALLBACK_ID = "pibot_ask_modal";
 const WHO_BLOCK_ID = "pibot_who_block";
 const WHO_ACTION_ID = "pibot_who_select";
@@ -123,6 +127,18 @@ const SocketEnvelopeSchema = z
   })
   .passthrough();
 
+const SlackInboundFileSchema = z
+  .object({
+    id: z.string().optional(),
+    name: z.string().optional(),
+    title: z.string().optional(),
+    size: z.number().optional(),
+    mimetype: z.string().optional(),
+    url_private_download: z.string().optional(),
+    url_private: z.string().optional(),
+  })
+  .passthrough();
+
 const SlackEventPayloadSchema = z
   .object({
     event: z
@@ -136,6 +152,7 @@ const SlackEventPayloadSchema = z
         text: z.string().optional(),
         ts: z.string().optional(),
         thread_ts: z.string().optional(),
+        files: z.array(SlackInboundFileSchema).optional(),
       })
       .passthrough()
       .optional(),
@@ -436,6 +453,43 @@ function stripBotMention(text: string, botUserId: string): string {
   return text.replace(new RegExp(`<@${escaped}>`, "g"), "").trim();
 }
 
+function isAllowedDownloadUrl(parsed: URL, allowedTestOrigin: string | null): boolean {
+  if (parsed.protocol === "https:") return true;
+  if (
+    parsed.protocol === "http:" &&
+    allowedTestOrigin !== null &&
+    parsed.origin === allowedTestOrigin
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function parseAllowedDownloadUrl(rawUrl: string, allowedTestOrigin: string | null): URL | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  return isAllowedDownloadUrl(parsed, allowedTestOrigin) ? parsed : null;
+}
+
+function inferAttachmentHintKind(filename?: string, mimeType?: string): "image" | "file" {
+  const ct = mimeType?.toLowerCase() ?? "";
+  if (
+    ct.startsWith("image/png") ||
+    ct.startsWith("image/jpeg") ||
+    ct.startsWith("image/jpg") ||
+    ct.startsWith("image/gif") ||
+    ct.startsWith("image/webp")
+  ) {
+    return "image";
+  }
+  if (filename && /\.(png|jpe?g|gif|webp)$/i.test(filename)) return "image";
+  return "file";
+}
+
 export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
   const initialBackoffMs = config.initialBackoffMs ?? DEFAULT_BACKOFF_MS;
 
@@ -445,7 +499,16 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
     async connect(credentials, handlers, options) {
       if (credentials.platform !== "slack") throw new ChannelError("internal");
       const { botToken, appToken } = credentials;
-      const apiBase = (options.apiBaseUrl ?? config.apiBaseUrl ?? DEFAULT_API).replace(/\/+$/, "");
+      const overrideApiBase = options.apiBaseUrl ?? config.apiBaseUrl;
+      const apiBase = (overrideApiBase ?? DEFAULT_API).replace(/\/+$/, "");
+      const allowedTestOrigin = (() => {
+        if (!overrideApiBase) return null;
+        try {
+          return new URL(overrideApiBase).origin;
+        } catch {
+          return null;
+        }
+      })();
 
       const connection = new AbortController();
       const signal = AbortSignal.any([options.signal, connection.signal]);
@@ -551,12 +614,112 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
         ws.send(JSON.stringify({ envelope_id: envelopeId, ...(payload ? { payload } : {}) }));
       };
 
+      const buildInboundAttachments = (
+        files: z.infer<typeof SlackInboundFileSchema>[] | undefined,
+      ): InboundAttachment[] => {
+        if (!files?.length) return [];
+        const list: InboundAttachment[] = [];
+        for (const file of files) {
+          const downloadUrl = file.url_private_download || file.url_private;
+          if (!downloadUrl) continue;
+          const name = file.name || file.title || undefined;
+          list.push({
+            hintKind: inferAttachmentHintKind(name, file.mimetype),
+            ...(name ? { name } : {}),
+            ...(file.size !== undefined ? { size: file.size } : {}),
+            async download(downloadSignal, maxBytes) {
+              const reqSignal = AbortSignal.any([signal, downloadSignal]);
+              reqSignal.throwIfAborted();
+              const initialUrl = parseAllowedDownloadUrl(downloadUrl, allowedTestOrigin);
+              if (!initialUrl) throw new InboundAttachmentError("download_failed");
+
+              let currentUrl = initialUrl;
+              let sendAuth = true;
+              let res: Response;
+              for (let redirects = 0; ; redirects++) {
+                let nextRes: Response;
+                try {
+                  nextRes = await options.fetch(currentUrl.toString(), {
+                    method: "GET",
+                    headers: sendAuth ? { authorization: `Bearer ${botToken}` } : {},
+                    redirect: "manual",
+                    signal: reqSignal,
+                  });
+                } catch (error) {
+                  if (reqSignal.aborted) throw error;
+                  throw new InboundAttachmentError("download_failed");
+                }
+                if (nextRes.status >= 300 && nextRes.status < 400) {
+                  const location = nextRes.headers.get("location");
+                  await nextRes.body?.cancel().catch(() => undefined);
+                  if (!location || redirects >= MAX_DOWNLOAD_REDIRECTS) {
+                    throw new InboundAttachmentError("download_failed");
+                  }
+                  let resolved: URL;
+                  try {
+                    resolved = new URL(location, currentUrl);
+                  } catch {
+                    throw new InboundAttachmentError("download_failed");
+                  }
+                  if (!isAllowedDownloadUrl(resolved, allowedTestOrigin)) {
+                    throw new InboundAttachmentError("download_failed");
+                  }
+                  // Strip Authorization on cross-host redirects so the bot token never leaks.
+                  if (
+                    resolved.hostname.toLowerCase() !== initialUrl.hostname.toLowerCase() ||
+                    resolved.protocol !== initialUrl.protocol
+                  ) {
+                    sendAuth = false;
+                  }
+                  currentUrl = resolved;
+                  continue;
+                }
+                res = nextRes;
+                break;
+              }
+
+              if (res.status === 401 || res.status === 403) {
+                await res.body?.cancel().catch(() => undefined);
+                throw new InboundAttachmentError("permission_missing");
+              }
+              if (res.status === 413) {
+                await res.body?.cancel().catch(() => undefined);
+                throw new InboundAttachmentError("too_large");
+              }
+              if (!res.ok) {
+                await res.body?.cancel().catch(() => undefined);
+                throw new InboundAttachmentError("download_failed");
+              }
+              // Slack serves an HTML login page when the app lacks the `files:read` scope.
+              const contentType =
+                res.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+              if (contentType === "text/html") {
+                await res.body?.cancel().catch(() => undefined);
+                throw new InboundAttachmentError("permission_missing");
+              }
+              let bytes: Uint8Array;
+              try {
+                bytes = await readBoundedBytes(res, maxBytes, reqSignal);
+              } catch (error) {
+                if (error instanceof InboundAttachmentError) throw error;
+                if (reqSignal.aborted) throw error;
+                throw new InboundAttachmentError("download_failed");
+              }
+              const filename =
+                name ?? filenameFromContentDisposition(res.headers.get("content-disposition"));
+              return { bytes, ...(filename ? { filename } : {}) };
+            },
+          });
+        }
+        return list;
+      };
+
       const handleEvent = async (payload: unknown) => {
         const parsed = SlackEventPayloadSchema.safeParse(payload);
         if (!parsed.success || !parsed.data.event) return;
         const event = parsed.data.event;
         if (event.type !== "message" && event.type !== "app_mention") return;
-        if (!event.channel || !event.user || !event.ts || !event.text) return;
+        if (!event.channel || !event.user || !event.ts) return;
         if (event.bot_id || (botId && event.bot_id === botId) || event.user === botUserId) return;
         if (
           event.type === "message" &&
@@ -567,11 +730,15 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
           return;
         }
 
+        const rawText = event.text ?? "";
+        const attachments = buildInboundAttachments(event.files);
+        if (!rawText && attachments.length === 0) return;
+
         const dm = event.channel_type === "im" || event.channel.startsWith("D");
-        const mentionsBot = Boolean(botUserId && event.text.includes(`<@${botUserId}>`));
+        const mentionsBot = Boolean(botUserId && rawText.includes(`<@${botUserId}>`));
         const addressed = dm || event.type === "app_mention" || mentionsBot;
-        const text = botUserId ? stripBotMention(event.text, botUserId) : event.text.trim();
-        if (!text) return;
+        const text = botUserId ? stripBotMention(rawText, botUserId) : rawText.trim();
+        if (!text && attachments.length === 0) return;
 
         const senderName = await resolveUserName(event.user);
         const topic = event.thread_ts && event.thread_ts !== event.ts ? event.thread_ts : "";
@@ -585,6 +752,7 @@ export function slackAdapter(config: SlackAdapterConfig = {}): ChannelAdapter {
           sender: { id: event.user, name: senderName, isBot: false },
           text,
           addressed,
+          ...(attachments.length > 0 ? { attachments } : {}),
         };
         handlers.message(inbound);
       };

@@ -1,10 +1,13 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import { filenameFromContentDisposition, readBoundedBytes } from "./download-bytes.ts";
 import {
   type ChannelAdapter,
   type ChannelAdapterCapabilities,
   type ChannelConnection,
   ChannelError,
+  type InboundAttachment,
+  InboundAttachmentError,
   type InboundMessage,
   type OutboundButton,
   type OutboundFile,
@@ -104,6 +107,17 @@ const GuildCreateSchema = z
   })
   .passthrough();
 
+const DiscordAttachmentSchema = z
+  .object({
+    id: z.string(),
+    filename: z.string().optional(),
+    size: z.number().optional(),
+    url: z.string(),
+    proxy_url: z.string().optional(),
+    content_type: z.string().optional(),
+  })
+  .passthrough();
+
 const MessageCreateSchema = z
   .object({
     id: z.string(),
@@ -112,9 +126,10 @@ const MessageCreateSchema = z
     parent_id: z.string().optional(),
     channel_type: z.number().optional(),
     author: UserSchema,
-    content: z.string(),
+    content: z.string().optional().default(""),
     webhook_id: z.string().optional(),
     mentions: z.array(z.object({ id: z.string() }).passthrough()).optional(),
+    attachments: z.array(DiscordAttachmentSchema).optional(),
     message_reference: z
       .object({
         message_id: z.string().optional(),
@@ -302,6 +317,39 @@ function askCommandDefinition() {
   };
 }
 
+function isAllowedDownloadUrl(rawUrl: string, allowedTestOrigin: string | null): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol === "https:") return true;
+  if (
+    parsed.protocol === "http:" &&
+    allowedTestOrigin !== null &&
+    parsed.origin === allowedTestOrigin
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function inferAttachmentHintKind(filename?: string, contentType?: string): "image" | "file" {
+  const ct = contentType?.toLowerCase() ?? "";
+  if (
+    ct.startsWith("image/png") ||
+    ct.startsWith("image/jpeg") ||
+    ct.startsWith("image/jpg") ||
+    ct.startsWith("image/gif") ||
+    ct.startsWith("image/webp")
+  ) {
+    return "image";
+  }
+  if (filename && /\.(png|jpe?g|gif|webp)$/i.test(filename)) return "image";
+  return "file";
+}
+
 function rememberBounded<K, V>(map: Map<K, V>, key: K, value: V, limit: number) {
   map.set(key, value);
   if (map.size > limit) {
@@ -319,7 +367,16 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
     async connect(credentials, handlers, options) {
       if (credentials.platform !== "discord") throw new ChannelError("internal");
       const { token } = credentials;
-      const apiBase = (options.apiBaseUrl ?? config.apiBaseUrl ?? DEFAULT_API).replace(/\/+$/, "");
+      const overrideApiBase = options.apiBaseUrl ?? config.apiBaseUrl;
+      const apiBase = (overrideApiBase ?? DEFAULT_API).replace(/\/+$/, "");
+      const allowedTestOrigin = (() => {
+        if (!overrideApiBase) return null;
+        try {
+          return new URL(overrideApiBase).origin;
+        } catch {
+          return null;
+        }
+      })();
 
       const connection = new AbortController();
       const signal = AbortSignal.any([options.signal, connection.signal]);
@@ -461,12 +518,63 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
         return null;
       };
 
+      const buildInboundAttachments = (
+        rawAttachments: z.infer<typeof DiscordAttachmentSchema>[] | undefined,
+      ): InboundAttachment[] => {
+        if (!rawAttachments?.length) return [];
+        return rawAttachments.map((att) => ({
+          hintKind: inferAttachmentHintKind(att.filename, att.content_type),
+          ...(att.filename ? { name: att.filename } : {}),
+          ...(att.size !== undefined ? { size: att.size } : {}),
+          async download(downloadSignal, maxBytes) {
+            const reqSignal = AbortSignal.any([signal, downloadSignal]);
+            reqSignal.throwIfAborted();
+            if (!isAllowedDownloadUrl(att.url, allowedTestOrigin)) {
+              throw new InboundAttachmentError("download_failed");
+            }
+            let res: Response;
+            try {
+              // Discord CDN URLs are pre-signed; never send the Bot Authorization header to them.
+              res = await options.fetch(att.url, { signal: reqSignal });
+            } catch (error) {
+              if (reqSignal.aborted) throw error;
+              throw new InboundAttachmentError("download_failed");
+            }
+            if (res.status === 403) {
+              await res.body?.cancel().catch(() => undefined);
+              throw new InboundAttachmentError("permission_missing");
+            }
+            if (res.status === 413) {
+              await res.body?.cancel().catch(() => undefined);
+              throw new InboundAttachmentError("too_large");
+            }
+            if (!res.ok) {
+              await res.body?.cancel().catch(() => undefined);
+              throw new InboundAttachmentError("download_failed");
+            }
+            let bytes: Uint8Array;
+            try {
+              bytes = await readBoundedBytes(res, maxBytes, reqSignal);
+            } catch (error) {
+              if (error instanceof InboundAttachmentError) throw error;
+              if (reqSignal.aborted) throw error;
+              throw new InboundAttachmentError("download_failed");
+            }
+            const filename =
+              att.filename ||
+              filenameFromContentDisposition(res.headers.get("content-disposition"));
+            return { bytes, ...(filename ? { filename } : {}) };
+          },
+        }));
+      };
+
       const handleMessageCreate = (raw: unknown) => {
         const parsed = MessageCreateSchema.safeParse(raw);
         if (!parsed.success) return;
         const msg = parsed.data;
         if (msg.author.bot || msg.author.id === botUserId || msg.webhook_id) return;
-        if (!msg.content.trim()) return;
+        const attachments = buildInboundAttachments(msg.attachments);
+        if (!msg.content.trim() && attachments.length === 0) return;
 
         if (msg.thread?.id && msg.thread.parent_id) {
           rememberBounded(threadParents, msg.thread.id, msg.thread.parent_id, MAX_CACHE);
@@ -489,7 +597,7 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
         const repliedToBot = msg.referenced_message?.author?.id === botUserId;
         const addressed = !isGuild || mentioned || repliedToBot;
         const text = stripBotMention(msg.content, botUserId);
-        if (!text) return;
+        if (!text && attachments.length === 0) return;
 
         const inbound: InboundMessage = {
           chatId,
@@ -507,6 +615,7 @@ export function discordAdapter(config: DiscordAdapterConfig = {}): ChannelAdapte
           ...(msg.message_reference?.message_id
             ? { replyTo: msg.message_reference.message_id }
             : {}),
+          ...(attachments.length > 0 ? { attachments } : {}),
         };
         handlers.message(inbound);
       };
