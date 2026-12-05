@@ -6,6 +6,12 @@ import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { connect as tlsConnect } from "node:tls";
 
+type LookupCallback = (
+  error: NodeJS.ErrnoException | null,
+  address: string | { address: string; family: number }[],
+  family?: number,
+) => void;
+
 export type PinnedDownloadFailure = "download_failed" | "checksum_mismatch";
 
 export class PinnedDownloadError extends Error {
@@ -42,6 +48,15 @@ export function isPublicIp(address: string): boolean {
     return true;
   }
   return false;
+}
+
+/** 198.18.0.0/15: the benchmarking range proxy apps hand out as placeholder DNS answers. */
+function isProxyFakeIp(address: string): boolean {
+  const ip = address.toLowerCase();
+  const mapped = ip.startsWith("::ffff:") ? ip.slice(7) : ip;
+  if (isIP(mapped) !== 4) return false;
+  const [a, b] = mapped.split(".").map(Number);
+  return a === 198 && (b === 18 || b === 19);
 }
 
 function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
@@ -187,8 +202,12 @@ export async function downloadPinnedArchive(options: {
     tunnel = await openConnectTunnel(proxy, url.hostname, port, options.signal);
   } else {
     const resolved = await lookup(url.hostname, { all: true, verbatim: true }).catch(() => []);
-    const publicTarget = resolved.find((entry) => isPublicIp(entry.address));
-    if (!publicTarget || resolved.some((entry) => !isPublicIp(entry.address)))
+    // Clash / Surge in TUN mode answer every name with a 198.18.0.0/15 "fake IP" and forward
+    // the connection themselves. The host, TLS name and SHA-256 are pinned, so that answer is
+    // accepted here, like the policy layer does; other private answers still stop the download.
+    const usable = (address: string) => isPublicIp(address) || isProxyFakeIp(address);
+    const publicTarget = resolved.find((entry) => usable(entry.address));
+    if (!publicTarget || resolved.some((entry) => !usable(entry.address)))
       throw new PinnedDownloadError("download_failed");
     verifiedAddress = { address: publicTarget.address, family: publicTarget.family === 6 ? 6 : 4 };
   }
@@ -208,8 +227,12 @@ export async function downloadPinnedArchive(options: {
             ? { createConnection: () => tunnel as ReturnType<typeof tlsConnect> }
             : verifiedAddress
               ? {
-                  lookup: (_host, _opts, cb) =>
-                    cb(null, verifiedAddress.address, verifiedAddress.family),
+                  // Node's happy-eyeballs connect asks for every address (`all: true`) and
+                  // fails on a bare string; answer in the shape it asked for.
+                  lookup: ((_host: string, opts: { all?: boolean }, cb: LookupCallback) =>
+                    opts.all
+                      ? cb(null, [verifiedAddress])
+                      : cb(null, verifiedAddress.address, verifiedAddress.family)) as never,
                 }
               : {}),
         },
