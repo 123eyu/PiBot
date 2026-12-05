@@ -15,8 +15,24 @@ const NON_DEPENDENCIES = new Set(
 const SHELL = /^(?:|sh|shell|bash|zsh|fish|console|terminal|powershell|pwsh|cmd|bat|dos)$/i;
 const MAX_PROGRAMS = 20;
 
+/**
+ * An installer's unrendered copy uses constant-style placeholders in the prose or front matter
+ * (`{{VERSION}}`, `{{CHANNEL_TABLE}}`). Skills about Jinja, Vue or Handlebars show `{{ name }}` in
+ * their examples, so code blocks, inline code and lowercase expressions never count.
+ */
 export function isInstallationTemplate(text: string): boolean {
-  return /\{\{[^{}\r\n]{1,128}\}\}/.test(text);
+  let fence: string | undefined;
+  for (const line of text.split(/\r?\n/)) {
+    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    if (marker) {
+      if (!fence) fence = marker;
+      else if (marker.startsWith(fence)) fence = undefined;
+      continue;
+    }
+    if (fence) continue;
+    if (/\{\{\s*[A-Z][A-Z0-9_]{1,63}\s*\}\}/.test(line.replace(/`[^`]*`/g, ""))) return true;
+  }
+  return false;
 }
 
 /** Only code spans and lines in shell-like fenced blocks; ordinary prose/data is not a command. */

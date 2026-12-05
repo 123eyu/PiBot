@@ -234,7 +234,14 @@ export async function extractLinkArchive(
           continue;
         const directory = file.path.slice(0, -basename(file.path).length);
         if (!(root ? `${root}/` : "").startsWith(directory)) continue;
-        installDocs.push((await readScannedFile(file, signal, 256 * 1024, touch)).toString("utf8"));
+        try {
+          installDocs.push(
+            (await readScannedFile(file, signal, 256 * 1024, touch)).toString("utf8"),
+          );
+        } catch {
+          // Installation hints are advisory; an unreadable README must not block the skills.
+          signal.throwIfAborted();
+        }
       }
     }
     const commands = installationCommands(installDocs, programs);
