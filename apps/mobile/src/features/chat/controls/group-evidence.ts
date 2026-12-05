@@ -1,7 +1,7 @@
 import {
   type GroupEvidenceExport,
   type GroupEvidenceSource,
-  type MethodParams,
+  type GroupEvidenceStep,
   PREVIEW_DATA_CHUNK,
   RpcError,
   RpcErrorCodes,
@@ -27,25 +27,9 @@ export function isGroupEvidenceUnavailable(error: unknown) {
   );
 }
 
-export async function readGroupEvidence(
-  c: Caller,
-  scope: MethodParams["remote.groupEvidence.list"],
-  signal?: AbortSignal,
-) {
-  try {
-    return await c.call("remote.groupEvidence.list", scope, signal);
-  } catch (error) {
-    // An older evidence-capable computer only accepts the latest-attempt request. Keep its
-    // historical criteria visible with a desktop-view hint. Other failures must offer a retry.
-    if (
-      scope.attemptRunId &&
-      error instanceof RpcError &&
-      error.code === RpcErrorCodes.invalidParams &&
-      error.message === "Schema validation failed"
-    )
-      return null;
-    throw error;
-  }
+export function readGroupEvidence(c: Caller, scope: GroupEvidenceStep, signal?: AbortSignal) {
+  // The caller already checks the negotiated capability. A refused read should offer a retry.
+  return c.call("remote.groupEvidence.list", scope, signal);
 }
 
 export function readGroupEvidenceThumbnail(

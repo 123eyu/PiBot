@@ -128,15 +128,8 @@ export function groupEvidence(dispatch: Dispatch) {
   return {
     clear,
     source,
-    async list(
-      input: MethodParams["remote.groupEvidence.list"],
-      signal: AbortSignal,
-    ): Promise<GroupEvidenceCriterion[]> {
-      const completed = await attempts(input, signal);
-      const attempt = input.attemptRunId
-        ? completed.find((item) => item.runId === input.attemptRunId)
-        : completed.at(-1);
-      if (input.attemptRunId && !attempt) throw unavailable();
+    async list(input: GroupEvidenceStep, signal: AbortSignal): Promise<GroupEvidenceCriterion[]> {
+      const attempt = (await attempts(input, signal)).at(-1);
       if (!attempt) return [];
       const criteria: GroupEvidenceCriterion[] = [];
       const known = new Map<string, Screenshot | undefined>();
