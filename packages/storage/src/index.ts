@@ -54,6 +54,7 @@ export * from "./database/data-dir.ts";
 export * from "./database/database.ts";
 /** Keyset paging shared with capability stores (`readPage(db, table, columns, time, page)`). */
 export { readPage } from "./database/paging.ts";
+export { deleteArchivedTopic } from "./database/topic-cleanup.ts";
 export * from "./execution/execution.ts";
 export * from "./execution/execution-budget.ts";
 export * from "./execution/execution-checkpoint.ts";

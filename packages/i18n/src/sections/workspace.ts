@@ -38,8 +38,15 @@ export const workspaceZh = {
   "topic.archiveBusy": "这个话题还有运行、审批或后台命令，请先处理或停止后再归档。",
   "topic.archiveRoutine": "这个话题属于例行任务，请到例行任务里处理。",
   "topic.unavailable": "这个话题已不可用，请重新打开话题列表。",
+  "topic.deleteTitle": "彻底删除这个话题？",
+  "topic.deleteBody":
+    "聊天记录、附件和运行记录会从这台电脑上删除，无法恢复。Bot 记住的内容不受影响。",
+  "topic.deleteNotArchived": "请先归档这个话题，再彻底删除。",
+  "topic.deleteBusy": "这个话题还有运行、审批或后台命令，请先处理或停止后再删除。",
+  "topic.deleteRoutine": "这个话题属于例行任务，请到例行任务里处理。",
   "topic.auditArchived": "归档了话题",
   "topic.auditRestored": "恢复了话题",
+  "topic.auditDeleted": "彻底删除了话题",
 
   "workspace.recentActivity": "最近操作",
   "workspace.allActivity": "查看 {name} 的全部操作记录",
@@ -429,8 +436,16 @@ export const workspaceEn = {
     "This topic has active work, approvals or background commands. Finish or stop them before archiving.",
   "topic.archiveRoutine": "Routine topics are managed in Scheduling. Manage this routine there.",
   "topic.unavailable": "This topic is unavailable. Reopen the topic list.",
+  "topic.deleteTitle": "Delete this topic permanently?",
+  "topic.deleteBody":
+    "Its messages, attachments and run history are removed from this computer and can't be recovered. What the Bot remembers is kept.",
+  "topic.deleteNotArchived": "Archive this topic before deleting it permanently.",
+  "topic.deleteBusy":
+    "This topic has active work, approvals or background commands. Finish or stop them before deleting.",
+  "topic.deleteRoutine": "This topic belongs to a routine. Manage that routine in Scheduling.",
   "topic.auditArchived": "Archived a topic",
   "topic.auditRestored": "Restored a topic",
+  "topic.auditDeleted": "Permanently deleted a topic",
 
   "workspace.recentActivity": "Recent activity",
   "workspace.allActivity": "All of {name}’s activity",

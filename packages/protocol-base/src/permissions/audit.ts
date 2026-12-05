@@ -146,6 +146,7 @@ export const AuditKindSchema = z.enum([
   "yolo.changed",
   "topic.archived",
   "topic.restored",
+  "topic.deleted",
   "execution.changed",
   "execution.todo.changed",
   "execution.todo.paused",

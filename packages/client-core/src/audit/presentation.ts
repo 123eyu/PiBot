@@ -174,6 +174,7 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "yolo.changed": ["approval"],
   "topic.archived": ["collaboration"],
   "topic.restored": ["collaboration"],
+  "topic.deleted": ["collaboration"],
   "execution.changed": ["run"],
   "execution.todo.changed": ["run"],
   "execution.todo.paused": ["run"],
@@ -563,6 +564,8 @@ export function auditSummary(
       return t("topic.auditArchived");
     case "topic.restored":
       return t("topic.auditRestored");
+    case "topic.deleted":
+      return t("topic.auditDeleted");
     case "execution.changed":
       return t("execution.auditMode");
     case "personal_todo.changed":

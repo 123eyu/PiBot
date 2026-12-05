@@ -1427,6 +1427,12 @@ const methodCases = {
     badParams: { botId: id },
     badResult: { unexpected: true },
   },
+  "topics.delete": {
+    params: { botId: id, topicId: id },
+    result: { ok: true },
+    badParams: { botId: id },
+    badResult: { ok: false },
+  },
   "topics.create": {
     params: { botId: id },
     result: conversation,
