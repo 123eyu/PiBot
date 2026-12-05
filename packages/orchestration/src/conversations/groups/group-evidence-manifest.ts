@@ -21,6 +21,8 @@ export async function exportEvidenceManifest(
   result: HandoffResult,
   links: ReadonlyMap<string, readonly string[]>,
   parent: AbortSignal,
+  /** Content digests of the files the verdict checked, when recorded. */
+  checked?: Readonly<Record<string, string>>,
 ) {
   if (!scope || !result.items.length) return;
   const run = service.runs.get(runId);
@@ -96,6 +98,14 @@ export async function exportEvidenceManifest(
           };
         }),
       observations,
+      ...(checked
+        ? {
+            checkedFiles: Object.entries(checked).map(([file, digest]) => ({
+              file: service.deps.redactor.redact(file),
+              digest,
+            })),
+          }
+        : {}),
     },
     null,
     2,

@@ -10,7 +10,7 @@ import { pendingStepDecision } from "./group-step-question.ts";
 import { stepExecution } from "./group-workflow-execution.ts";
 import { progressOf, type WorkflowProgress } from "./group-workflow-progress.ts";
 import { workflowOf } from "./group-workflow-snapshot.ts";
-import { verdictResolution } from "./group-workflow-verdicts.ts";
+import { verdictFailing, verdictResolution } from "./group-workflow-verdicts.ts";
 
 type Facts = NonNullable<GroupPlanProgress["collaboration"]>;
 type State = GroupWorkflowStepRecord;
@@ -20,7 +20,7 @@ function effectiveDependency(progress: WorkflowProgress, dependency: string, can
   let step = dependency;
   while (
     !seen.has(step) &&
-    progress.verdicts[step]?.verdict === "fail" &&
+    verdictFailing(progress, step) &&
     !verdictResolution(progress, step) &&
     progress.verdictFixes[step] !== candidate &&
     progress.verdictRepairs[step]

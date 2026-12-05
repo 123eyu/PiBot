@@ -38,6 +38,7 @@ import { inputsFromText } from "./group-handoff-inputs.ts";
 import { handoffBrief, signOffText } from "./group-handoff-text.ts";
 import type { GroupService } from "./group-service.ts";
 import { attemptAcceptanceUnverified } from "./group-verdict-evidence.ts";
+import { recordVerdictFiles } from "./group-verdict-freshness.ts";
 import { boundedReportItems } from "./group-verdict-results.ts";
 
 type AssignArgs = Extract<ToolInput, { tool: "assign_task" }>["args"];
@@ -382,6 +383,25 @@ export class GroupHandoffs {
         stage = "check";
         const items = await this.checks.check(finishedRunId, prepared, signal);
         this.checks.delete(finishedRunId);
+        // Right after the check, while the files are the ones the verdict was given on.
+        const checked = await recordVerdictFiles(
+          this.service,
+          task.id,
+          finishedRunId,
+          prepared,
+          signal,
+        ).catch(() => {
+          this.service.signal.throwIfAborted();
+          // Without digests the verdict simply is not rechecked for freshness; it still counts.
+          this.service.deps.logger.warn(
+            JSON.stringify({
+              module: "group",
+              event: "verdict_files_unrecorded",
+              runId: finishedRunId,
+            }),
+          );
+          return undefined;
+        });
         stage = "artifacts";
         result = {
           items: boundedReportItems(redactValue(items, this.service.deps.redactor) as typeof items),
@@ -397,6 +417,7 @@ export class GroupHandoffs {
           result,
           proof,
           signal,
+          checked,
         ).catch(() => {
           // Workspace export is optional even if its metadata cannot be read; keep the proof.
           this.service.deps.logger.warn(

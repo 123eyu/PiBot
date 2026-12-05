@@ -22,6 +22,7 @@ import { stepMerged } from "./group-plan-step-workspaces.ts";
 import { planStepNames, planSummaryText } from "./group-plan-summary.ts";
 import type { GroupService } from "./group-service.ts";
 import { stepAcceptanceUnverified } from "./group-verdict-evidence.ts";
+import { markStaleVerdicts } from "./group-verdict-freshness.ts";
 import { settlePlanWebConsent } from "./group-web-consent.ts";
 import { GroupWorkflowDecisions } from "./group-workflow-decisions.ts";
 import {
@@ -362,8 +363,21 @@ export class GroupWorkflowScheduler implements WorkflowEngine {
       this.progress.stop(record, "verdict_failed");
       return;
     }
+    if (workflow.source.kind === "dynamic") {
+      // A PASS whose checked files changed since it was given must not let a dependent start or
+      // the plan end; marking it stale sends it down the repair path below as a recheck.
+      await markStaleVerdicts(
+        this.service,
+        this.repo.get(id) ?? record,
+        AbortSignal.any([this.service.signal, this.shutdown.signal]),
+      );
+      const fresh = this.repo.get(id);
+      if (!fresh || !["running", "waiting"].includes(fresh.status) || progressOf(fresh).hold)
+        return;
+    }
     const definitions = new Map(workflow.contract.steps?.map((step) => [step.id, step]));
     transaction(this.service.deps.db, () => {
+      const ledger = progressOf(this.repo.get(id) ?? record);
       const current = new Map(this.repo.steps(id).map((item) => [item.stepId, item]));
       for (const item of current.values()) {
         if (item.status !== "waiting") continue;
@@ -376,12 +390,7 @@ export class GroupWorkflowScheduler implements WorkflowEngine {
               !!upstream &&
               ["passed", "skipped"].includes(upstream.status) &&
               stepMerged(this.service, upstream) &&
-              verdictDependencyReady(
-                progressOf(record),
-                dependency,
-                definition,
-                workflow.contract.steps ?? [],
-              )
+              verdictDependencyReady(ledger, dependency, definition, workflow.contract.steps ?? [])
             );
           })
         )
