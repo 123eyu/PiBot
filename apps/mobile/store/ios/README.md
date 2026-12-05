@@ -132,6 +132,8 @@ Set in `app.config.ts`:
   second upload of the same version, set `PIBOT_IOS_BUILD=1`, `2`, … before `expo prebuild` to get
   `104.1`, `104.2`. TestFlight external testing reviews the first build of each version; later
   builds of the same version usually go to the public link without another review.
+- Signing team: set `PIBOT_APPLE_TEAM_ID` (the 10-character Team ID) before `expo prebuild`, or
+  the regenerated project shows Team "None" and must be picked by hand in Signing & Capabilities.
 - `supportsTablet: true`: the app runs natively on iPad, so iPad screenshots are required.
 - No `UIBackgroundModes`: the iOS app registers no background task (the push wake task is
   Android-only), so `plugins/with-ios-foreground-only.ts` removes the `fetch` mode

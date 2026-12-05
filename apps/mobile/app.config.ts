@@ -26,6 +26,10 @@ const iosBuildNumber = iosBuildCounter ? `${buildNumber}.${iosBuildCounter}` : S
 // environment so each build uses its own account; without a project id the app runs with
 // push turned off (src/push/notifications.ts reports "unconfigured").
 const expoOwner = process.env.EXPO_OWNER || undefined;
+// The signing team is the builder's too: without it a regenerated project shows Team "None".
+const appleTeamId = process.env.PIBOT_APPLE_TEAM_ID || undefined;
+if (appleTeamId && !/^[A-Z0-9]{10}$/u.test(appleTeamId))
+  throw new Error(`invalid_apple_team_id ${appleTeamId}`);
 const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID || process.env.EAS_PROJECT_ID || undefined;
 if (projectId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(projectId))
   throw new Error("invalid_eas_project_id");
@@ -139,6 +143,7 @@ export default {
     // Not space.pibot.mobile like Android: an early free-account test build registered that ID to
     // a Personal Team, which cannot release it.
     bundleIdentifier: "space.pibot.app",
+    ...(appleTeamId ? { appleTeamId } : {}),
     buildNumber: iosBuildNumber,
     // No ITSAppUsesNonExemptEncryption on purpose. The phone link implements standard
     // cryptography itself (Noise with X25519, ChaCha20-Poly1305 and SHA-256 in @pibot/link, plus
