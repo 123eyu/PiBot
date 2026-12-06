@@ -250,6 +250,7 @@ export async function startEmbeddedDesktop(options: {
   });
   computer = createComputerHost({
     logger,
+    outputDir,
     blocked: computerGuard.blocked,
     officeBlocked: computerGuard.listed,
     withHiddenOverlay: (fn) => ownedIsland.withHiddenForScreenshot(fn),

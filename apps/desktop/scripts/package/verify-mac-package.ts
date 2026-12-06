@@ -99,6 +99,7 @@ export async function verifyMacPackage(
   const required = [
     "out/main/index.js",
     "out/main/brain.js",
+    "out/main/win-app-list-worker.js",
     // exec spawns it per background command; without it isolated background commands fail.
     "out/main/sandbox-host.js",
     // Supervises the Seatbelt `log stream`; without it blocks go unreported.

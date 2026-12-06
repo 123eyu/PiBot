@@ -5,7 +5,7 @@ import { offscreenDetail, unreachableDetail } from "../core/window-visibility.ts
 import { windowsPackagedAppId } from "../core/windows-app-id.ts";
 import type { Cua } from "../cua/loader.ts";
 import { createCuaComputerDriver, parkedRect, runningAppRows } from "./cua-driver.ts";
-import { createWindowsAppList } from "./win-app-list.ts";
+import { createWindowsAppList, type WindowsAppListSource } from "./win-app-list.ts";
 import {
   packagedAppIdForImage,
   resolveWindowsAppName,
@@ -43,7 +43,10 @@ export function createWindowsDriver(options: {
   session(signal?: AbortSignal): Promise<SessionState>;
   timeoutMs?: number;
   windowsProgramFiles?: string;
+  /** Off-main-thread Cua list_apps reader injected by the desktop host to avoid stalling Electron. */
+  appList?: WindowsAppListSource;
 }): ComputerDriver {
+  const enrichApps = createWindowsProcessPaths();
   const cua = createCuaComputerDriver({
     platform: "win32",
     load: options.load,
@@ -56,12 +59,18 @@ export function createWindowsDriver(options: {
       secureTree: false,
     },
     appId: (app, apps) => windowsAppId(app, apps, options.windowsProgramFiles),
-    enrichApps: createWindowsProcessPaths(),
+    enrichApps,
     session: options.session,
   });
   const secure = createWindowsSecureFocus();
   const frames = createWindowsFrameHosts();
-  const appList = createWindowsAppList(async () => (await (await cua.cua()).listApps()).apps);
+  const externalAppList = options.appList;
+  const appList = createWindowsAppList(
+    externalAppList
+      ? async (signal) => enrichApps(await externalAppList.read(signal), signal)
+      : async () => (await (await cua.cua()).listApps()).apps,
+    externalAppList ? { onRelease: () => externalAppList.release?.() } : undefined,
+  );
   const startNames = createWindowsStartApps();
   /** The installed rows and the Start-menu names, asked for together (two separate sources). */
   const installedRows = (signal?: AbortSignal) =>
@@ -226,9 +235,10 @@ export function createWindowsDriver(options: {
     // real pointer onto the row and back.
     selectElement: secure.selectElement,
     async release() {
-      // The resident PowerShell helpers outlive a single call; stop them with the driver.
+      // The resident PowerShell helpers and off-thread app-list worker outlive a single call; stop them with the driver.
       frames.release();
       secure.release();
+      await appList.release();
       await cua.driver.release?.();
     },
     async resolveAppName(name, signal) {

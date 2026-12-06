@@ -44,6 +44,7 @@ export async function verifyTargetPackage(
   for (const name of [
     "out/main/index.js",
     "out/main/brain.js",
+    "out/main/win-app-list-worker.js",
     "out/main/sandbox-host.js",
     "out/main/violation-log.js",
     "out/main/plugin-calendar-server.js",
