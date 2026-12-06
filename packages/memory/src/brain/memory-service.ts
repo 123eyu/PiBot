@@ -90,6 +90,7 @@ import {
   assertScopeMoveUndo,
 } from "./memory-scope-move-guard.ts";
 import { MemoryUsage } from "./memory-usage.ts";
+import { storageErrorCode } from "./memory-write-errors.ts";
 import type { SemanticMemory } from "./semantic/semantic-service.ts";
 
 export class MemoryService {
@@ -593,20 +594,12 @@ export class MemoryService {
         )
       )
         throw new RpcError(-32602, error.message);
-      const expected =
-        error instanceof Error &&
-        (error.message === "Memory quota exceeded" ||
-          [
-            "Unknown owned memory",
-            "Unknown active Bot",
-            "Source message is outside Bot conversations",
-            "Proposal target no longer exists",
-          ].includes(error.message));
-      if (expected)
-        throw new RpcError(
-          -32602,
-          "Memory unavailable or quota exceeded (100 notes / 8000 characters); consolidate first",
-        );
+      // Distinct codes: one sentence for "full" and "gone" sent a full notebook to the window as
+      // "check the connection", and extraction counted it as a scope refusal.
+      if (error instanceof Error) {
+        const code = storageErrorCode(error.message);
+        if (code) throw new RpcError(-32602, code);
+      }
       throw error;
     }
   }
