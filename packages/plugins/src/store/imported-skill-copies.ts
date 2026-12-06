@@ -92,12 +92,12 @@ export class ImportedSkillCopiesRepo {
       AND target_kind||':'||target_id||':'||bot_id>? ORDER BY cursor LIMIT 50`)
       .all(id, after) as unknown as (SkillCopyTarget & { cursor: string })[];
   }
-  has(key: SkillCopyKey) {
-    return !!this.db
-      .prepare(
-        `SELECT 1 FROM plugin_skill_copies WHERE installation_id=? AND skill_path=? AND target_kind=? AND target_id=? AND bot_id=?`,
-      )
-      .get(...key);
+  /** Points a recorded copy at a fresh skill, after the one it named was deleted. */
+  rerecord(key: SkillCopyKey, digest: string, skillId: string) {
+    this.db
+      .prepare(`UPDATE plugin_skill_copies SET content_hash=?,skill_id=?,created_at=?,available_hash=NULL
+      WHERE installation_id=? AND skill_path=? AND target_kind=? AND target_id=? AND bot_id=?`)
+      .run(digest, skillId, new Date().toISOString(), ...key);
   }
   /** The skill a recorded copy became (the earlier copy's id when that one was reused). */
   skillIdOf(key: SkillCopyKey): string | undefined {

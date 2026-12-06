@@ -199,7 +199,8 @@ export class ImportedSkillCopies {
     const { prepared } = await this.prepare(id, loaded, deadline, touch);
     const first = prepared[0];
     if (!first) throw copyFailed();
-    if (await this.copyTo(installation, target, [first], deadline, touch, port)) throw copyFailed();
+    if (await this.copyTo(installation, target, [first], deadline, touch, port, true))
+      throw copyFailed();
     const skillId = this.repo.skillIdOf([id, first.source.sourcePath, "bot", botId, botId]);
     if (!skillId) throw copyFailed();
     this.changed(id);
@@ -295,9 +296,19 @@ export class ImportedSkillCopies {
     deadline: AbortSignal,
     touch: () => void,
     port: ReturnType<ImportedSkillCopies["writer"]>,
+    /**
+     * The person asked for this copy (「给 Bot 用」 on one skill): a recorded or earlier copy only
+     * counts while that skill still exists. Automatic and whole-package copies keep treating a
+     * copy the user deleted as given, so a re-import never brings it back.
+     */
+    explicit = false,
   ) {
     const id = installation.id;
     let failed = false;
+    const groupId = target.target_kind === "group" ? target.target_id : undefined;
+    // Without the check (an older skills capability) a recorded copy is trusted, as before.
+    const stillThere = (skillId: string) =>
+      !explicit || (port.hasSkill?.(skillId, target.bot_id, groupId) ?? true);
     for (const { source, digest } of prepared) {
       deadline.throwIfAborted();
       const key: SkillCopyKey = [
@@ -307,11 +318,12 @@ export class ImportedSkillCopies {
         target.target_id,
         target.bot_id,
       ];
-      if (this.repo.has(key)) continue;
+      const recorded = this.repo.skillIdOf(key);
+      if (recorded !== undefined && stillThere(recorded)) continue;
       // A re-import reuses the copy this target already has; a changed package is only
       // reported as an update, never a second "X (2)" skill or an overwrite of user edits.
       const earlier = this.repo.earlierCopy(installation.pluginId, key);
-      if (earlier) {
+      if (earlier && recorded === undefined && stillThere(earlier.skillId)) {
         this.repo.record(
           key,
           earlier.contentHash,
@@ -322,13 +334,16 @@ export class ImportedSkillCopies {
       }
       try {
         await port.copyImported(target.bot_id, source, {
-          groupId: target.target_kind === "group" ? target.target_id : undefined,
+          groupId,
           signal: deadline,
           onProgress: touch,
           assertCurrent: () => {
             this.current(id);
           },
-          afterInsert: (skillId) => this.repo.record(key, digest, skillId),
+          afterInsert: (skillId) =>
+            recorded === undefined
+              ? this.repo.record(key, digest, skillId)
+              : this.repo.rerecord(key, digest, skillId),
         });
       } catch {
         deadline.throwIfAborted();
