@@ -217,6 +217,7 @@ export {
   connectorNetworkSite,
 } from "./sandbox/connector-network.ts";
 export { type IsolationRemedy, linuxIsolationRemedy } from "./sandbox/isolation-remedy.ts";
+export { isSharedTempItem } from "./sandbox/sandbox-block.ts";
 export { sensitiveReadBoundary } from "./sandbox/sensitive-paths.ts";
 export { rememberableSystemService } from "./sandbox/system-services.ts";
 export { directoryIdentity } from "./sandbox/workspace.ts";

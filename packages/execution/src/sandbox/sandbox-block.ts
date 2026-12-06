@@ -13,6 +13,7 @@ import type { SandboxBlock, SandboxBlockItem, SandboxBlockKind } from "../core/t
 import { violationItems } from "./sandbox-violations.ts";
 
 const MAX_ITEMS = 8;
+const OWN_DESCRIPTOR = /^\/(?:dev\/(?:fd\/\d+|stdin|stdout|stderr)|proc\/(?:self|\d+)\/fd\/\d+)$/;
 const dangerousFiles = new Set<string>(DANGEROUS_FILES);
 const dangerousDirectories = getDangerousDirectories();
 const dependencyDirectories = new Set<string>(DEPENDENCY_DIRECTORIES);
@@ -96,6 +97,19 @@ function classifyPath(
       target: path,
     };
   if (!allowWrite.some((root) => within(root, path))) {
+    // Pi Bot's own temp folders sit in the system temp folder (pibot-a<uid> holds every external
+    // agent's private TMPDIR, pibot-run-/pibot-job- every command's). This command's own folder is
+    // in allowWrite above; anything else there belongs to other runs, so opening it on a card would
+    // hand them over. Never a path to allow, only one plain rule.
+    if (
+      tempRoots.some(
+        (root) =>
+          within(root, path) &&
+          path !== root &&
+          (relative(root, path).split(sep)[0] ?? "").startsWith("pibot-"),
+      )
+    )
+      return { kind: "other", rule: "shared_temp", target: "sandbox" };
     // A file straight in the system temp folder (Apple's diff writes /tmp//diff.XXXXXXXX whatever
     // TMPDIR says) or that folder itself. As a write target the only root a card could open is the
     // whole shared folder, where other runs keep their private temp folders; so it is never named
@@ -181,6 +195,15 @@ export function classifySandboxBlock(input: {
   for (const candidate of input.candidates) {
     // `~` in output is the Bot's own HOME, not a path this call can attribute reliably.
     if (candidate.startsWith("~/")) continue;
+    // The command's own descriptor (`diff <(…)` reads /dev/fd/11) is never what was refused, and
+    // canonicalizing it here would resolve this process's descriptor instead. Apple's diff copies
+    // such an operand to /tmp//diff.XXXXXXXX whatever TMPDIR says and then names the operand in
+    // the error, so on macOS it stands for that system temp write; elsewhere it names nothing.
+    if (OWN_DESCRIPTOR.test(candidate)) {
+      if ((input.platform ?? process.platform) === "darwin")
+        push({ kind: "other", rule: "system_temp", target: "sandbox" });
+      continue;
+    }
     const path = canonical(isAbsolute(candidate) ? resolve(candidate) : resolve(cwd, candidate));
     const item = classifyPath(
       path,
@@ -203,6 +226,15 @@ export function classifySandboxBlock(input: {
     push({ kind: "system_service", rule: "pasteboard", target: pasteboard });
   if (!items.length) return undefined;
   return { kinds: kindsOf(items), items };
+}
+
+/**
+ * A write into a temp folder shared with other runs (the system temp folder or Pi Bot's own temp
+ * namespaces). It is never turned into a path a card opens: the only root to open would be the
+ * shared folder itself.
+ */
+export function isSharedTempItem(item: SandboxBlockItem) {
+  return item.rule === "system_temp" || item.rule === "shared_temp";
 }
 
 const kindsOf = (items: readonly SandboxBlockItem[]) => [

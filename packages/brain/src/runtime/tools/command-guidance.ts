@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { rememberableSystemService, type SandboxBlock } from "@pibot/execution";
+import { isSharedTempItem, rememberableSystemService, type SandboxBlock } from "@pibot/execution";
 import type { CommandInvocation, Platform } from "@pibot/policy";
 import { sandboxSignatureGuidance } from "./sandbox-signatures.ts";
 
@@ -51,7 +51,7 @@ const CREDENTIAL_TAIL =
  * file; without this the model listed the file and the card offered the whole folder.
  */
 const SYSTEM_TEMP_ADVICE =
-  "系统临时文件夹（/tmp、/private/tmp、/var/folders/…/T）本身在沙箱里不能写，也不要把其中的文件写进 writePaths。有的程序不管 TMPDIR 直接往那里写临时文件（macOS 的 diff 读管道或 <(…) 时）：先把内容写到 $TMPDIR 下的文件，再比较两个普通文件。 / The system temp folder itself (/tmp, /private/tmp, /var/folders/…/T) cannot be written in the sandbox; do not list files in it in writePaths. Some programs write their temp files there whatever TMPDIR says (macOS diff reading a pipe or <(…)): write the content to a file under $TMPDIR first, then compare two plain files.";
+  "系统临时文件夹（/tmp、/private/tmp、/var/folders/…/T）本身和里面别的 pibot-* 文件夹在沙箱里都不能写，也不要把其中的文件写进 writePaths；只有 $TMPDIR 里面可以写（它以 / 结尾，后面直接接文件名或再加一个 / 都在里面）。有的程序不管 TMPDIR 直接往 /tmp 写临时文件（macOS 的 diff 读管道或 <(…) 时）：先把内容写到 $TMPDIR 下的文件，再比较两个普通文件。 / The system temp folder itself (/tmp, /private/tmp, /var/folders/…/T) and the other pibot-* folders in it cannot be written in the sandbox; do not list files there in writePaths. Only the inside of $TMPDIR is writable (it ends in /, so a file name right after it, or after one more /, is inside). Some programs write their temp files to /tmp whatever TMPDIR says (macOS diff reading a pipe or <(…)): write the content to a file under $TMPDIR first, then compare two plain files.";
 
 /** MacOS can open one named system service for this folder and program on a card. */
 const SYSTEM_SERVICE_RETRY =
@@ -100,7 +100,7 @@ export function sandboxBlockGuidance(
               ? [WEBSITE_RETRY]
               : (BLOCK_ADVICE[kind] ?? []),
   );
-  if (block.items.some((item) => item.rule === "system_temp")) advice.push(SYSTEM_TEMP_ADVICE);
+  if (block.items.some(isSharedTempItem)) advice.push(SYSTEM_TEMP_ADVICE);
   if (
     block.items.some(
       (item) =>

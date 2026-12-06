@@ -6,7 +6,12 @@
 // once outside the sandbox itself, after the person's card, and hands the result to the agent.
 import { resolve } from "node:path";
 import type { SessionUpdate } from "@pibot/acp-schemas";
-import type { AgentCommandOutcome, SandboxBlock, SandboxBlockItem } from "@pibot/execution";
+import {
+  type AgentCommandOutcome,
+  isSharedTempItem,
+  type SandboxBlock,
+  type SandboxBlockItem,
+} from "@pibot/execution";
 import type { TurnPermissionCalls } from "./permission-bridge.ts";
 
 type CallUpdate = Extract<SessionUpdate, { sessionUpdate: "tool_call" | "tool_call_update" }>;
@@ -152,10 +157,10 @@ function blockedText(block: SandboxBlock, language: "zh" | "en") {
   };
   const named = block.items.filter((item) => item.kind !== "other").slice(0, 4);
   if (!named.length)
-    return block.items.some((item) => item.rule === "system_temp")
+    return block.items.some(isSharedTempItem)
       ? language === "zh"
-        ? "往系统临时文件夹里写临时文件"
-        : "writing a temporary file into the system temp folder"
+        ? "往 $TMPDIR 以外的临时文件夹里写临时文件"
+        : "writing a temporary file into a temp folder outside $TMPDIR"
       : language === "zh"
         ? "一项沙箱规则"
         : "a sandbox rule";
@@ -183,10 +188,10 @@ function rerunNote(
   // Only the person's writes were opened, never the system temp folder: a tool that puts its temp
   // file there (macOS diff on a pipe) fails again, and the agent can avoid it.
   const temp =
-    !outside && block.items.some((item) => item.rule === "system_temp")
+    !outside && block.items.some(isSharedTempItem)
       ? language === "zh"
-        ? "\n系统临时文件夹（/tmp）不会放开：要比较内容时，先把它写到 $TMPDIR 下的文件，再比较两个普通文件（不要用 diff - 或 diff <(…)）。"
-        : "\nThe system temp folder (/tmp) is not opened: to compare content, write it to a file under $TMPDIR first and compare two plain files (not diff - or diff <(…))."
+        ? "\n$TMPDIR 以外的临时文件夹（/tmp 等）不会放开：临时文件写在 $TMPDIR 里面；要比较内容时，先把它写到 $TMPDIR 下的文件，再比较两个普通文件（不要用 diff - 或 diff <(…)）。"
+        : "\nTemp folders outside $TMPDIR (/tmp and the like) are not opened: keep temp files inside $TMPDIR; to compare content, write it to a file under $TMPDIR first and compare two plain files (not diff - or diff <(…))."
       : "";
   return language === "zh"
     ? `[Pi Bot] 你刚才运行的命令被沙箱拦下了（${blocked}），你自己的终端放不开这个限制。经 Pi Bot 放行后，Pi Bot 已${outside ? "在沙箱外" : "放开被拦的写入位置"}替你运行了一次${result.isError ? "，但没有成功" : ""}。不要再自己运行这条命令，按下面的结果继续。${temp}\n命令：${shown}\n结果：\n${output}`

@@ -436,8 +436,10 @@ export function openCommandLog(path: string) {
     0o600,
   );
 }
+// The trailing "/" is macOS's own TMPDIR convention: `${TMPDIR}name` (what models write) otherwise
+// lands beside the run's folder in the system temp folder, which the sandbox refuses.
 export const tempCommand = (command: string, temp: string) =>
-  `export TMPDIR='${temp.replaceAll("'", "'\\''")}'\n${command}`;
+  `export TMPDIR='${temp.replaceAll("'", "'\\''")}/'\n${command}`;
 
 function proxyCredentials(proxy: NetworkProxy | undefined) {
   if (!proxy) return false;
