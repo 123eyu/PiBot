@@ -50,6 +50,7 @@ function failureReason(failure: ComputerFailure): ComputerStepReason | undefined
   )
     return "input_unverified";
   if (failure.detail?.startsWith("focus_check_occluded")) return "window_covered";
+  if (failure.detail === "foreground_retry_unavailable") return "still_failing_in_front";
   switch (failure.code) {
     case "app_not_running":
       return "app_not_running";

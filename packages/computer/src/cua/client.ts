@@ -78,7 +78,13 @@ const INPUT_TOOLS: ReadonlySet<string> = new Set([
  * bring-to-front recovery (which only follows a refusal that is safe to retry) from starting.
  */
 function refusedBeforeSending(error: ComputerError) {
-  return error.code === "window_not_found" && error.detail === "window_minimized";
+  return (
+    (error.code === "window_not_found" && error.detail === "window_minimized") ||
+    // Cua's "this input has no background route" (a key combination into a classic Windows
+    // window) is likewise a refusal, not a half-sent input; reading it as "may have gone through"
+    // appended that warning to a step that never reached the app.
+    (error.code === "needs_foreground" && error.detail === "background_unsupported")
+  );
 }
 
 /** The app list can take far longer than one action when Windows enumerates it for the first time. */

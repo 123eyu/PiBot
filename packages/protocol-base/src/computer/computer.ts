@@ -122,6 +122,8 @@ export const ComputerStepReasonSchema = z.union([
     "driver_error",
     // Keys / a value were not sent: the target could not be confirmed as not a password field.
     "input_unverified",
+    // The window was brought to the front, but the step still had no way to run there.
+    "still_failing_in_front",
   ]),
 ]);
 export type ComputerStepReason = z.infer<typeof ComputerStepReasonSchema>;

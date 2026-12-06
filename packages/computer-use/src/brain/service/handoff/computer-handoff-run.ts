@@ -281,14 +281,31 @@ export function handoffCall(
             recovery.activated = true;
             // Reuse the original delivery and its normal security checks; never force pointer
             // injection or replay a partially delivered operation.
-            const retry = await send({
-              ...params,
-              app: appId,
-              window: brought.window,
-              token,
-            } as typeof params);
+            const again = { ...params, app: appId, window: brought.window, token } as typeof params;
+            let retry = await send(again);
             if (!unconfirmed(retry) && !signal.aborted) lock.renew(context.runId);
             observe(retry);
+            // A key combination has no background route on Windows (Cua refuses the hotkey), so
+            // the background retry above can only fail the way an unminimized window's first try
+            // does. The person already confirmed this foreground step on the card, the window is
+            // in front, and the driver re-checks that before every key, so send it there now
+            // instead of asking again. Only for keys, and only when nothing went through yet:
+            // pointer injection is never forced, and a partial send is never replayed.
+            if (
+              failed(retry) &&
+              retry.code === "needs_foreground" &&
+              method === "host.computer.keys" &&
+              again &&
+              "delivery" in again &&
+              again.delivery !== "foreground" &&
+              retry.disposition?.delivered !== "yes" &&
+              !retry.completed &&
+              !signal.aborted &&
+              !local.computerGrants.stoppedByUser(context.runId)
+            ) {
+              retry = await send({ ...again, delivery: "foreground" } as typeof params);
+              observe(retry);
+            }
             // A second foreground prompt here would ask twice for the same failed step.
             if (failed(retry) && retry.code === "needs_foreground")
               return {

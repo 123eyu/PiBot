@@ -130,6 +130,7 @@ export const computerUseZh = {
   "computerUse.stepReason.timed_out": "操作超时",
   "computerUse.stepReason.driver_error": "电脑操作组件出错",
   "computerUse.stepReason.input_unverified": "没能确认输入框不是密码框，没有输入",
+  "computerUse.stepReason.still_failing_in_front": "窗口已拉到前面，这一步仍然做不了",
   "computerUse.foreground.skip": "跳过这步",
   "computerUse.foreground.asking": "等你确认在前台操作 {app}",
   "computerUse.foreground.queued": "等前台：另一个 Bot 正在用，排第 {position} 个",
@@ -339,6 +340,8 @@ export const computerUseEn: { [K in keyof typeof computerUseZh]: string } = {
   "computerUse.stepReason.driver_error": "The computer control component failed",
   "computerUse.stepReason.input_unverified":
     "Couldn't confirm the field isn't a password field; nothing was typed",
+  "computerUse.stepReason.still_failing_in_front":
+    "The window is in front, but this step still couldn't run there",
   "computerUse.foreground.skip": "Skip this step",
   "computerUse.foreground.asking": "Waiting for you to confirm foreground use of {app}",
   "computerUse.foreground.queued":
