@@ -24,6 +24,17 @@ const NOISE =
 // Security.framework talks to these for the login keychain (gh, git-credential-osxkeychain, aws
 // SSO caches); a refusal there reads to the tool like "no saved login".
 const KEYCHAIN = /^com\.apple\.(?:SecurityServer|securityd(?:\..+)?|security\..+|secd)$/;
+/**
+ * lsof and fuser stat every open file of every process they list, so each run is refused metadata
+ * of whatever other apps keep open in protected locations (browser profiles, Pi Bot's own data,
+ * gpg's keyboxd socket in ~/.gnupg, other apps' temp folders). The refusal stays; reporting it only
+ * told the Bot its check was incomplete and offered no way on (Mac, 2026-12-06: a cleanup the user
+ * had approved ended with nothing deleted). A program merely named lsof gains nothing either: the
+ * read is still refused, only the note about it is dropped.
+ */
+const OPEN_FILE_LISTERS = new Set(["lsof", "fuser"]);
+/** pgrep, pkill and ps-like tools ask sysmond for the process list; refused, they see nothing. */
+const PROCESS_LIST_SERVICE = "com.apple.sysmond";
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1"]);
 function isLocalService(target: string) {
   const value = target.replace(/^\[/, "").replace(/\]$/, "");
@@ -97,6 +108,8 @@ function seatbelt(detail: string, context: ViolationContext): ViolationItem | un
   const target = (match[3] ?? "").trim();
   if (operation.startsWith("file-read")) {
     if (!isAbsolute(target)) return undefined;
+    if (operation === "file-read-metadata" && OPEN_FILE_LISTERS.has((match[1] ?? "").trim()))
+      return undefined;
     // Security.framework probes this file's metadata on completed agy/Codex turns. Keep
     // data denials, other Keychain paths, and startup/failure diagnostics visible.
     if (
@@ -136,6 +149,9 @@ function seatbelt(detail: string, context: ViolationContext): ViolationItem | un
   }
   if (operation === "mach-lookup") {
     if (!SERVICE.test(target)) return undefined;
+    // Strong: `pgrep node | wc -l` exits 0 and prints 0, which reads as "nothing is running".
+    if (target === PROCESS_LIST_SERVICE)
+      return { item: { kind: "system_service", rule: "process_list", target }, strong: true };
     if (KEYCHAIN.test(target))
       return { item: { kind: "system_service", rule: "keychain", target }, strong: true };
     if (target.startsWith("com.apple.pasteboard"))
