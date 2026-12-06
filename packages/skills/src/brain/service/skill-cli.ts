@@ -318,7 +318,15 @@ const SYSTEM_TABLE: Readonly<Record<string, SystemPackages>> = {
   qpdf: { brew: "qpdf", winget: "QPDF.QPDF", apt: "qpdf", dnf: "qpdf" },
   ffmpeg: { brew: "ffmpeg", winget: "Gyan.FFmpeg", apt: "ffmpeg" },
   pandoc: { brew: "pandoc", winget: "JohnMacFarlane.Pandoc", apt: "pandoc", dnf: "pandoc" },
-  poppler: { brew: "poppler", apt: "poppler-utils", dnf: "poppler-utils" },
+  // winget-pkgs manifests/o/oschwartz10612/Poppler: a portable zip whose pdf*.exe files winget
+  // links into its Links folder on the user PATH (a first portable install adds that folder, which
+  // Pi Bot then sees only after it restarts; the still-missing line says so).
+  poppler: {
+    brew: "poppler",
+    winget: "oschwartz10612.Poppler",
+    apt: "poppler-utils",
+    dnf: "poppler-utils",
+  },
   jq: { brew: "jq", winget: "jqlang.jq", apt: "jq", dnf: "jq" },
   ripgrep: { brew: "ripgrep", winget: "BurntSushi.ripgrep.MSVC", apt: "ripgrep", dnf: "ripgrep" },
   imagemagick: {
@@ -345,6 +353,9 @@ const SYSTEM_PROGRAMS: Readonly<Record<string, string>> = {
   pdftoppm: "poppler",
   pdfinfo: "poppler",
   pdfimages: "poppler",
+  pdftocairo: "poppler",
+  pdfunite: "poppler",
+  pdfseparate: "poppler",
   rg: "ripgrep",
   magick: "imagemagick",
   dot: "graphviz",
