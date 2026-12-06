@@ -5,8 +5,10 @@ import {
   type ComputerFailure,
   type ComputerHandoffMessage,
   type ComputerStepMethod,
+  type ComputerStepReason,
   type HostComputerMethods,
   sameAppId,
+  windowVisibilityReason,
 } from "@pibot/computer-use-contract/full";
 import type { ComputerExecutionRun } from "../../context.ts";
 import type { StepInput } from "../steps/computer-steps.ts";
@@ -65,6 +67,7 @@ export function handoffCall(
   let card: Card | undefined;
   let written = false;
   let restriction: string | undefined;
+  let recovery: { reason: ComputerStepReason; skipped?: boolean; activated?: boolean } | undefined;
   const appId = (input.args as { app?: string }).app;
   const app = (): ComputerApp => {
     if (!appId) return { id: DISPLAY_APP_ID, name: zh ? "屏幕" : "Screen" };
@@ -119,6 +122,7 @@ export function handoffCall(
   const host: HostCall<typeof HostComputerMethods> = {
     async call(method, params, signal) {
       const foreground = !!params && "delivery" in params && params.delivery === "foreground";
+      let dispatchedApp: string | undefined;
       const send = async (next: typeof params) => {
         const target = next && "target" in next ? next.target : undefined;
         const raw =
@@ -131,6 +135,7 @@ export function handoffCall(
                 : undefined;
         if (typeof raw === "string") {
           const checked = await local.computerGrants.dispatchApp(context, input.tool, raw, signal);
+          dispatchedApp = checked.app;
           const reason = local.connectionRestriction(context, input.tool, [checked.app]);
           if (reason) {
             restriction = reason;
@@ -156,7 +161,15 @@ export function handoffCall(
         if (foreground && !unconfirmed(answer) && !signal.aborted) lock.renew(context.runId);
         return answer;
       };
-      const result = await send(params);
+      let result = await send(params);
+      if (
+        failed(result) &&
+        result.code === "needs_foreground" &&
+        windowVisibilityReason(result.detail) &&
+        (!result.disposition || result.disposition.retry === "safe") &&
+        !context.runWorkplace?.boundary.location?.target.startsWith("runner:")
+      )
+        result = { ...result, code: "window_not_found" } as typeof result;
       observe(result);
       // The user just took computer control away: never ask them to come and help with it.
       if (local.computerGrants.stoppedByUser(context.runId)) return result;
@@ -167,6 +180,136 @@ export function handoffCall(
       if (result.completed !== undefined && result.completed > 0) return result;
       // These failures carry a corrective next step; let the model choose before asking a human.
       if (result.windows?.length || result.detail === "no_focused_text_input") return result;
+      const visibilityReason = windowVisibilityReason(result.detail);
+      const canRecover =
+        visibilityReason &&
+        result.code === "window_not_found" &&
+        dispatchedApp &&
+        [
+          "host.computer.screenshot",
+          "host.computer.uiAction",
+          "host.computer.pointer",
+          "host.computer.keys",
+          "host.computer.uiTree",
+        ].includes(method) &&
+        (!result.disposition || result.disposition.retry === "safe") &&
+        !context.runWorkplace?.boundary.location?.target.startsWith("runner:");
+      if (canRecover && visibilityReason && dispatchedApp) {
+        const appId = dispatchedApp;
+        const key = `foreground_visibility\u0000${appId.toLowerCase()}`;
+        if (!context.computerHandoffDeclined?.has(key)) {
+          context.computerHandoffDeclined ??= new Set();
+          context.computerHandoffDeclined.add(key);
+          recovery = { reason: visibilityReason };
+          const lock = local.computerGrants.runs.lock;
+          if (foreground) lock.release(context.runId);
+          const answer = await local.computerGrants.foreground(
+            context,
+            {
+              app: appId,
+              description: zh ? "将窗口拉到前面" : "Bring window to front",
+              visibilityReason,
+            },
+            signal,
+          );
+          if (answer !== "allow") {
+            recovery.skipped = true;
+            // Skipping the automatic remedy is not a request to show another help card.
+            for (const message of [
+              "window_minimized",
+              "window_other_space",
+              "window_other",
+            ] as const)
+              context.computerHandoffDeclined.add(declinedKey(message, app()));
+            return result;
+          }
+          // A grant may expire while the user is considering the card. Never expand its
+          // scope to another app or authorize an alias that now names a different app.
+          let dispatched = false;
+          try {
+            if (
+              !local.computerGrants.token(context.runId) ||
+              !local.computerGrants
+                .grantedApps(context.runId)
+                .some((held) => sameAppId(held.id, appId))
+            ) {
+              lock.release(context.runId);
+              return result;
+            }
+            const decision = await local.computerGrants.authorize(
+              context,
+              { ...prepared.call, input: { ...prepared.call.input, app: appId } },
+              signal,
+            );
+            const token = local.computerGrants.token(context.runId);
+            if (
+              !decision.allow ||
+              !token ||
+              !local.computerGrants
+                .grantedApps(context.runId)
+                .some((held) => sameAppId(held.id, appId))
+            ) {
+              lock.release(context.runId);
+              return result;
+            }
+            const blocked = local.connectionRestriction(context, input.tool, [appId]);
+            if (blocked) {
+              restriction = blocked;
+              lock.release(context.runId);
+              return result;
+            }
+            signal.throwIfAborted();
+            if (!lock.pin(context.runId)) return result;
+            const target = params as { window?: string; screenshotId?: string };
+            dispatched = true;
+            const brought = await direct.call(
+              "host.computer.bringToFront",
+              {
+                token,
+                app: appId,
+                reason: visibilityReason,
+                ...(target.window ? { window: target.window } : {}),
+                ...(target.screenshotId ? { screenshotId: target.screenshotId } : {}),
+              },
+              signal,
+            );
+            if (unconfirmed(brought) || signal.aborted) return brought as typeof result;
+            if (!brought.ok) {
+              lock.release(context.runId);
+              return result;
+            }
+            recovery.activated = true;
+            // Reuse the original delivery and its normal security checks; never force pointer
+            // injection or replay a partially delivered operation.
+            const retry = await send({
+              ...params,
+              app: appId,
+              window: brought.window,
+              token,
+            } as typeof params);
+            if (!unconfirmed(retry) && !signal.aborted) lock.renew(context.runId);
+            observe(retry);
+            // A second foreground prompt here would ask twice for the same failed step.
+            if (failed(retry) && retry.code === "needs_foreground")
+              return {
+                ...retry,
+                code: "unsupported",
+                detail: "foreground_retry_unavailable",
+              } as typeof result;
+            return retry;
+          } catch (error) {
+            // Before dispatch there is nothing to drain; after it, a thrown RPC error is
+            // not a receipt. Run cleanup retains responsibility for releasing that lease.
+            if (
+              !dispatched &&
+              !signal.aborted &&
+              !local.computerGrants.stoppedByUser(context.runId)
+            )
+              lock.release(context.runId);
+            throw error;
+          }
+        }
+      }
       // The failed call has drained. Handing the computer to the user ends its old lease.
       if (foreground) local.computerGrants.runs.lock.release(context.runId);
       const asked = await ask(result, signal);
@@ -199,6 +342,17 @@ export function handoffCall(
     host,
     /** Step recording for the call: the card's waiting row takes the step's outcome. */
     record(step: StepInput) {
+      if (recovery)
+        step = {
+          ...step,
+          app: app(),
+          ...(recovery.skipped ? { result: "skipped" as const } : {}),
+          ...(recovery.activated ? { stage: "foreground" as const } : {}),
+          reason:
+            step.result === "done" && recovery.activated
+              ? "brought_to_front"
+              : (step.reason ?? (recovery.activated ? undefined : recovery.reason)),
+        };
       if (card?.stepId && !written) {
         written = true;
         return local.computerSteps.finishHandoff(context, card.stepId, {
@@ -206,11 +360,39 @@ export function handoffCall(
           handoff: outcome(),
         });
       }
+      written = true;
       return local.computerSteps.record(context, step);
     },
     /** The tool result after a card: the retry's own result, or a fixed instruction. */
     async finish(result: LocalToolResult): Promise<LocalToolResult> {
       if (restriction) return { ...result, text: restriction, isError: true };
+      if (recovery && !written) {
+        written = true;
+        const [zhTarget, enTarget] = waitingTarget[input.tool];
+        await local.computerSteps.record(context, {
+          toolCallId: prepared.call.id,
+          app: app(),
+          method: methodOf(input.tool),
+          stage: recovery.activated ? "foreground" : "background",
+          target: zh ? zhTarget : enTarget,
+          result: recovery.skipped ? "skipped" : result.isError ? "error" : "done",
+          reason: !result.isError && recovery.activated ? "brought_to_front" : recovery.reason,
+        });
+      }
+      if (recovery && result.isError)
+        return {
+          ...result,
+          text: `${result.text}\n${
+            recovery.activated
+              ? "不要重试这一步。 / Do not retry this step."
+              : "不要重试这一步；请告诉用户手动将窗口拉到前面。 / Do not retry this step; ask the user to bring the window forward manually."
+          }`,
+        };
+      if (recovery?.activated && !result.isError)
+        return {
+          ...result,
+          text: `${result.text}\n已将窗口拉到前面并完成这一步。 / Brought the window to the front and completed this step.`,
+        };
       if (!card) return result.isError ? { ...result, text: guard.annotate(result.text) } : result;
       if (card.stepId && !written) {
         written = true;

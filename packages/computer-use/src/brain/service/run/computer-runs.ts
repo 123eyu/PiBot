@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ComputerRunContext } from "@pibot/brain/kit";
-import { resolvePersonaLanguage } from "@pibot/brain/kit";
+import { auditText, resolvePersonaLanguage } from "@pibot/brain/kit";
 import {
   type ComputerApp,
   type ComputerGuardAction,
@@ -164,7 +164,11 @@ export class ComputerRuns {
    */
   async foreground(
     context: ComputerRunContext,
-    step: { app: string; description: string },
+    step: {
+      app: string;
+      description: string;
+      visibilityReason?: NonNullable<ComputerState["foreground"]>["visibilityReason"];
+    },
     signal: AbortSignal,
   ): Promise<"allow" | "skip"> {
     if (context.runWorkplace?.boundary.location?.target.startsWith("runner:")) return "skip";
@@ -191,32 +195,36 @@ export class ComputerRuns {
       app,
       action,
       status: "queued",
+      ...(step.visibilityReason ? { visibilityReason: step.visibilityReason } : {}),
     };
     run.foreground = request;
     run.step = action;
     this.changed(run);
+    const skip = () => {
+      run.foreground = null;
+      this.lock.release(run.runId);
+      this.changed(run);
+      return "skip" as const;
+    };
     try {
       await this.lock.acquire(run.runId, signal);
       // Confirmation/idle waits can outlast the between-step lease without certifying drain.
       this.lock.pin(run.runId);
-      if (grant.row.foregroundAsk && !held) {
-        if (this.local.isYolo(context)) {
+      if (step.visibilityReason || (grant.row.foregroundAsk && !held)) {
+        if (!step.visibilityReason && this.local.isYolo(context)) {
           if (!(await this.allowForegroundYolo(run, signal))) {
-            this.lock.release(run.runId);
-            return "skip";
+            return skip();
           }
           this.auditForegroundYolo(run);
         } else {
           request.status = "asking";
           if (!(await this.confirm(run, request.requestId, action, signal))) {
-            this.lock.release(run.runId);
-            return "skip";
+            return skip();
           }
         }
       }
       if (!(await this.waitForUser(run, grant, request, signal))) {
-        this.lock.release(run.runId);
-        return "skip";
+        return skip();
       }
       request.status = "running";
       run.app = app;
@@ -224,7 +232,7 @@ export class ComputerRuns {
       this.changed(run);
       return "allow";
     } catch (error) {
-      this.lock.release(run.runId);
+      skip();
       if (signal.aborted) throw error;
       this.local.deps.logger.warn(`computer foreground wait failed run=${run.runId}`);
       return "skip";
@@ -240,7 +248,8 @@ export class ComputerRuns {
   /** A mode switch releases only this conversation's application confirmation, never OS consent. */
   async releaseForYolo(): Promise<void> {
     for (const run of this.map.values()) {
-      if (!run.confirm || !this.local.isYolo(run.context)) continue;
+      if (!run.confirm || run.foreground?.visibilityReason || !this.local.isYolo(run.context))
+        continue;
       const request = run.confirm;
       const allowed = await this.allowForegroundYolo(run, run.context.signal);
       if (run.confirm === request && this.local.isYolo(run.context))
@@ -316,7 +325,10 @@ export class ComputerRuns {
             reasonCode:
               actor === "automatic" && allow && this.local.isYolo(run.context)
                 ? "yolo"
-                : "computer_foreground",
+                : (run.foreground?.visibilityReason ?? "computer_foreground"),
+            ...(run.foreground?.visibilityReason
+              ? { target: auditText(run.foreground.app.id, this.local.deps.redactor) }
+              : {}),
             source: run.context.routineSource ?? "chat",
           },
         });
@@ -489,7 +501,16 @@ export class ComputerRuns {
           pausedBy: run.paused ? "user" : run.pausedBy,
           step: run.step,
           confirm: run.confirm
-            ? { requestId: run.confirm.requestId, action: run.confirm.action }
+            ? {
+                requestId: run.confirm.requestId,
+                action: run.confirm.action,
+                ...(run.foreground?.visibilityReason
+                  ? {
+                      visibilityReason: run.foreground.visibilityReason,
+                      windowApp: run.foreground.app.name,
+                    }
+                  : {}),
+              }
             : null,
         };
       });

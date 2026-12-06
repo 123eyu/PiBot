@@ -26,7 +26,7 @@ export type GuardRenderState = {
     canResume: boolean;
     /** Shown on actively running rows (hidden when paused so mouse and keyboard return to user). */
     showEscHint: boolean;
-    confirm: { requestId: string; text: string } | null;
+    confirm: { requestId: string; text: string; allowLabel?: string } | null;
   }[];
 };
 

@@ -54,6 +54,7 @@ export const IslandGuardRowSchema = z.strictObject({
     .strictObject({
       requestId: z.string().min(1).max(200),
       text: line,
+      allowLabel: line.optional(),
     })
     .nullable(),
 });

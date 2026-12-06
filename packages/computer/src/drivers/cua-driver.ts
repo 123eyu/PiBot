@@ -20,6 +20,7 @@ import type {
   WindowCapture,
   WindowInfo,
 } from "../core/types.ts";
+import { offscreenDetail } from "../core/window-visibility.ts";
 import { type CuaArgs, type CuaClient, createCuaClient } from "../cua/client.ts";
 import type { Cua } from "../cua/loader.ts";
 import { assertAppShortcut, normalizedKeys } from "../guard/foreground.ts";
@@ -101,10 +102,7 @@ function degraded(reason: string): ComputerError {
  * owner's Notes screenshots failed this way as an opaque driver_error.
  */
 function uncapturable(window: WindowInfo): string {
-  if (window.minimized) return "window_minimized_restore_or_open_a_window";
-  if (!window.onCurrentSpace) return "window_on_other_space_or_full_screen";
-  if (!window.onScreen) return "window_hidden_or_closed_open_a_window";
-  return "window_not_capturable";
+  return offscreenDetail(window) ?? "window_not_capturable";
 }
 
 function decodeBase64(data: string): Uint8Array {
@@ -184,7 +182,11 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
         signal,
       );
     } catch (error) {
-      if (error instanceof ComputerError && error.code === "window_not_found")
+      if (
+        error instanceof ComputerError &&
+        (error.code === "window_not_found" ||
+          (error.code === "needs_foreground" && offscreenDetail(window)))
+      )
         throw new ComputerError("window_not_found", uncapturable(window), error.diagnostic);
       throw error;
     }
@@ -285,7 +287,21 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
             signal,
           ),
         );
-      let state = await readState();
+      const read = async () => {
+        try {
+          return await readState();
+        } catch (error) {
+          const detail = offscreenDetail(window);
+          if (
+            detail &&
+            error instanceof ComputerError &&
+            (error.code === "window_not_found" || error.code === "needs_foreground")
+          )
+            throw notDelivered("window_not_found", detail, error.diagnostic);
+          throw error;
+        }
+      };
+      let state = await read();
       // Task asks about a window Cua cannot find yet (ax_window_unresolved). A window that was just
       // created is registered with the window server before Accessibility, and answers a moment
       // later; only a window in Stage Manager's side strip keeps failing. One short retry tells the
@@ -294,7 +310,7 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
         // Cancellable: this wait sits inside an action the user can stop, and a bare timer would
         // keep the read alive for another 400 ms after that.
         await setTimeout(400, undefined, { signal });
-        state = await readState();
+        state = await read();
       }
       const elements = (state.elements ?? []).map(
         (e): RawElement => ({
@@ -312,7 +328,13 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
           frame: e.frame && { x: e.frame.x, y: e.frame.y, width: e.frame.w, height: e.frame.h },
         }),
       );
-      if (!elements.length && state.degradedReason) throw degraded(state.degradedReason);
+      if (!elements.length && state.degradedReason) {
+        const error = degraded(state.degradedReason);
+        const detail = offscreenDetail(window);
+        if (detail && (error.code === "needs_foreground" || error.code === "window_not_found"))
+          throw notDelivered("window_not_found", detail);
+        throw error;
+      }
       const truncated = state.truncated === true || state.elementsComplete === false;
       const total = state.totalElementCount === undefined ? NaN : Number(state.totalElementCount);
       return {

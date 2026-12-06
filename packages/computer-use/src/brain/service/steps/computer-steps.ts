@@ -9,6 +9,7 @@ import {
   type ComputerStepHandoff,
   type ComputerStepMethod,
   type ComputerStepPage,
+  type ComputerStepReason,
   type ComputerStepResult,
   EVIDENCE_SCREENSHOT_MAX_EDGE,
   EVIDENCE_SCREENSHOT_MAX_PIXELS,
@@ -50,6 +51,7 @@ export interface StepInput {
   page?: ComputerStepPage;
   /** The step waits on (or waited on) a "come help for a moment" card. */
   handoff?: ComputerStepHandoff;
+  reason?: ComputerStepReason;
 }
 
 /**
@@ -122,6 +124,7 @@ export class ComputerSteps {
             }
           : {}),
         ...(input.handoff ? { handoff: input.handoff } : {}),
+        ...(input.reason ? { reason: input.reason } : {}),
       });
       this.local.deps.peer.emit("computer.step", { step });
       this.local.observeStep(context, step);
@@ -139,7 +142,7 @@ export class ComputerSteps {
   async finishHandoff(
     context: ComputerRunContext,
     stepId: string,
-    input: Pick<StepInput, "stage" | "target" | "result" | "image" | "action"> & {
+    input: Pick<StepInput, "stage" | "target" | "result" | "image" | "action" | "reason"> & {
       handoff: ComputerStepHandoff;
     },
   ): Promise<ComputerStep | undefined> {
@@ -151,6 +154,7 @@ export class ComputerSteps {
         stage: input.stage,
         target: plain(this.local.deps.redactor.redact(input.target), 500),
         screenshotPath: await this.saveImage(context.botId, input.image),
+        ...(input.reason ? { reason: input.reason } : {}),
         ...(action ? { action } : {}),
       });
       if (step) {

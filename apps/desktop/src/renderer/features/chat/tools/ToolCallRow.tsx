@@ -34,6 +34,7 @@ export function ToolCallRow({
   botId,
   step,
   target,
+  computerReason,
   paths = {},
   current = false,
   forceOpen = false,
@@ -50,6 +51,7 @@ export function ToolCallRow({
   botId: string;
   step: number;
   target?: string;
+  computerReason?: string;
   paths?: ToolPaths;
   current?: boolean;
   forceOpen?: boolean;
@@ -180,6 +182,7 @@ export function ToolCallRow({
           </>
         )}
         {denial && waitingFor === undefined && ` · ${denial}`}
+        {computerReason && ` · ${computerReason}`}
       </small>
     </>
   );

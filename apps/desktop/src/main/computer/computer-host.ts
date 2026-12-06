@@ -322,6 +322,7 @@ export function createComputerHost(options: {
         options.withHiddenOverlay
           ? options.withHiddenOverlay(() => s.screenshot(p))
           : s.screenshot(p),
+      "host.computer.bringToFront": () => s.bringToFront(p, signal),
       "host.computer.uiTree": () => s.uiTree(p),
       "host.computer.uiAction": () => s.uiAction(p),
       "host.computer.pointer": () => s.pointer(p),

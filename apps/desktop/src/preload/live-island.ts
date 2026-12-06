@@ -302,7 +302,7 @@ function guardRows(current: IslandState) {
           requestId: row.confirm.requestId,
           allow: false,
         }),
-        guardButton(guard.labels.allow, true, {
+        guardButton(row.confirm.allowLabel ?? guard.labels.allow, true, {
           kind: "foreground",
           requestId: row.confirm.requestId,
           allow: true,

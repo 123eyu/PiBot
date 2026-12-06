@@ -46,7 +46,12 @@ export function ComputerRunNotice({
       <section className={styles.foregroundAsk} aria-label={t("computerUse.foreground.label")}>
         <IconTile icon="hand" tone="amber" size="sm" />
         <span>
-          {t("computerUse.foreground.ask", { app: foreground.app.name, action: foreground.action })}
+          {t(
+            foreground.visibilityReason
+              ? "computerUse.foreground.bringAsk"
+              : "computerUse.foreground.ask",
+            { app: foreground.app.name, action: foreground.action },
+          )}
           {error && <> · {t(error)}</>}
         </span>
         <div className={styles.foregroundActions}>
@@ -59,7 +64,11 @@ export function ComputerRunNotice({
             disabled={!peer}
             onClick={() => void answer(true)}
           >
-            {t("computerUse.foreground.allow")}
+            {t(
+              foreground.visibilityReason
+                ? "computerUse.foreground.bringAllow"
+                : "computerUse.foreground.allow",
+            )}
           </Button>
         </div>
       </section>

@@ -5,6 +5,7 @@ import {
   isDesktopComputerTool,
   lastDesktopToolCall,
   StepList,
+  stepReason,
   useRunSteps,
 } from "@pibot/computer-use/ui";
 import type { Approval, Message, ToolCallRecord } from "@pibot/protocol";
@@ -110,6 +111,10 @@ export function ToolActivity({
       messageId={messageId}
       step={step.number}
       target={step.target}
+      computerReason={(computerSteps.byToolCall.get(step.tool.toolCallId) ?? [])
+        .map((item) => stepReason(item, t))
+        .filter(Boolean)
+        .at(-1)}
       paths={paths}
       forceOpen={forceOpen}
       expanded={opened.has(step.tool.toolCallId)}

@@ -10,6 +10,7 @@ import {
 } from "../core/context.ts";
 import { ComputerError, notDelivered } from "../core/errors.ts";
 import type { Point, Rect, WindowInfo } from "../core/types.ts";
+import { offscreenDetail } from "../core/window-visibility.ts";
 import { menuPathRefusal } from "../guard/blocklist.ts";
 import { assertAppShortcut, assertFrontmost, isNonTextShortcut } from "../guard/foreground.ts";
 import { focusValue } from "./focus-value.ts";
@@ -22,6 +23,18 @@ import { explainUiFailure, planUiAction } from "./ui-plan.ts";
 
 type P<K extends keyof HostComputerParams> = HostComputerParams[K];
 type R<K extends keyof HostComputerResults> = HostComputerResults[K];
+
+function visibleRefusal(error: unknown, window: WindowInfo): unknown {
+  const detail = offscreenDetail(window);
+  if (
+    detail &&
+    error instanceof ComputerError &&
+    ["needs_foreground", "window_not_found"].includes(error.code) &&
+    (!error.disposition || error.disposition.retry === "safe")
+  )
+    return notDelivered("window_not_found", detail, error.diagnostic);
+  return error;
+}
 
 function center(rect: Rect): Point {
   return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
@@ -145,10 +158,16 @@ async function menuAction(ctx: ServiceContext, call: Call, p: MenuParams) {
   const refusal = menuPathRefusal(app, p.path);
   if (refusal) throw new ComputerError(refusal.code, refusal.detail);
   const window = await resolveWindow(ctx, call, app, p.window);
+  const detail = ctx.driver.platform === "darwin" && offscreenDetail(window);
+  if (detail) throw notDelivered("window_not_found", detail);
   const delivery = p.delivery ?? "auto";
   if (delivery === "foreground" && (await ctx.driver.session(call.signal)).locked)
     throw new ComputerError("screen_locked");
-  const done = await ctx.driver.invokeMenu(window, p.path, delivery, call.signal);
+  const done = await ctx.driver
+    .invokeMenu(window, p.path, delivery, call.signal)
+    .catch((error: unknown) => {
+      throw visibleRefusal(error, window);
+    });
   // A menu command can open or close windows; the next resolution must see that.
   forgetWindows(ctx, window.pid);
   return { ok: true, ...done } satisfies R<"host.computer.uiAction">;
@@ -210,7 +229,7 @@ export async function uiAction(
     const effect = await ctx.driver.uiAction(window, step.token, step.action, p.value, call.signal);
     return { ok: true, effect } satisfies R<"host.computer.uiAction">;
   } catch (error) {
-    throw explainUiFailure(error, facts, step.ax);
+    throw explainUiFailure(visibleRefusal(error, window), facts, step.ax);
   }
 }
 
@@ -226,8 +245,11 @@ async function pointerTarget(ctx: ServiceContext, call: Call, p: P<"host.compute
   let window: WindowInfo;
   if (frame.kind === "window") {
     if (frame.pid !== app.pid) throw notDelivered("stale_screenshot", "screenshot_of_other_app");
+    forgetWindows(ctx, app.pid);
     window = await resolveWindow(ctx, call, app, frame.windowId);
     if (window.id !== frame.windowId) throw notDelivered("target_moved", "window_closed");
+    const detail = offscreenDetail(window);
+    if (detail) throw notDelivered("window_not_found", detail);
   } else {
     // Pointer coordinates are judged against where the window is now, so this list is never
     // reused from the cache.
@@ -276,6 +298,8 @@ export async function keys(ctx: ServiceContext, call: Call, p: P<"host.computer.
     throw notDelivered("driver_error", "text_or_combo_required");
   const app = await resolveApp(ctx, call, p.app);
   const window = await resolveWindow(ctx, call, app, p.window);
+  const detail = ctx.driver.platform === "darwin" && offscreenDetail(window);
+  if (detail) throw notDelivered("window_not_found", detail);
   if (p.delivery === "foreground") {
     assertAppShortcut(ctx.driver.platform, p.combo);
     assertFrontmost(await ctx.driver.frontmostApp(call.signal), app);
@@ -317,7 +341,7 @@ export async function keys(ctx: ServiceContext, call: Call, p: P<"host.computer.
       !error.detail?.startsWith("no_focused_text_input") ||
       p.text === undefined
     )
-      throw error;
+      throw visibleRefusal(error, window);
     const snapshot = ctx.elements.get(windowKey(window));
     const focusTargets =
       snapshot?.secureScanIncomplete || snapshot?.grantKey !== call.grantKey

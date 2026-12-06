@@ -218,6 +218,13 @@ export function createMacDriver(options: {
       const app = await worker.call<AppInfo | null>("frontmost", {}, signal);
       return app && { ...app, id: app.id || app.name };
     },
+    async bringToFront(window, signal) {
+      if (window.minimized || !window.onCurrentSpace || !window.onScreen) {
+        await worker.call("raise", { pid: window.pid, ...window.bounds, restore: true }, signal);
+      } else {
+        await raise(window, signal);
+      }
+    },
     async invokeMenu(window, path, delivery, signal) {
       if (delivery !== "foreground")
         return { effect: await base.invokeMenu(window, path, signal), delivery: "background" };

@@ -1,4 +1,5 @@
 // Keep Windows computer actions tied to the host’s Windows app identities.
+import { ComputerError } from "../core/errors.ts";
 import type { AppInfo, ComputerDriver, SessionState } from "../core/types.ts";
 import { windowsPackagedAppId } from "../core/windows-app-id.ts";
 import type { Cua } from "../cua/loader.ts";
@@ -13,6 +14,7 @@ import {
 import { createWindowsFrameHosts, isFrameHostApp } from "./win-frame-hosts.ts";
 import { createWindowsProcessPaths } from "./win-process-paths.ts";
 import { createWindowsSecureFocus } from "./win-secure-focus.ts";
+import { restoreWindowsWindow } from "./win-window-foreground.ts";
 
 /**
  * Windows: Cua for everything including background coordinate input (20/20 hits
@@ -124,6 +126,30 @@ export function createWindowsDriver(options: {
         const frame = byWindow.get(`${window.pid}:${window.id}`);
         return frame ? { ...window, pid: frame.appPid, hostPid: frame.hostPid } : window;
       });
+    },
+    async bringToFront(window, signal) {
+      try {
+        // Cua is preferred. Some Windows builds do not restore a minimized HWND.
+        await (await cua.cua()).tool(
+          "bring_to_front",
+          { pid: window.hostPid ?? window.pid, window_id: BigInt(window.id) },
+          signal,
+        );
+        if (!window.minimized && window.onScreen) return;
+        const current = (await driver.windows(window.pid, signal)).find((w) => w.id === window.id);
+        if (current?.onScreen && !current.minimized) return;
+      } catch (error) {
+        if (
+          !(error instanceof ComputerError) ||
+          signal.aborted ||
+          !["unsupported", "window_not_found", "needs_foreground", "driver_error"].includes(
+            error.code,
+          ) ||
+          /drain_unconfirmed|client_retired/.test(error.detail ?? "")
+        )
+          throw error;
+      }
+      await restoreWindowsWindow(window, signal);
     },
     // A covered window has no usable point, but its elements can still be identified.
     secureElement: secure.secureElement,
