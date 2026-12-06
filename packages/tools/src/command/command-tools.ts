@@ -3,6 +3,7 @@ import { dockerFailureHint, ExecError, SECRET_OUTPUT_WITHHELD } from "@pibot/exe
 import type { AuditDetail } from "@pibot/protocol-base";
 import type { PreparedToolView, ToolResult, ToolRuntime } from "../runtime/tool-runtime.ts";
 import { type BackgroundTextValues, backgroundText } from "./background-text.ts";
+import { looksLikeMissingProgram, missingProgramFromOutput } from "./missing-program.ts";
 import { searchNoMatch } from "./no-match.ts";
 
 export interface RunCommandArgs {
@@ -351,17 +352,19 @@ export async function executeRunCommand(
     !block &&
     !result.stopped &&
     !result.timedOut &&
-    (result.exitCode === 127 ||
-      missingLookup ||
-      /(?:command not found|not recognized as the name of a cmdlet)/i.test(result.truncatedOutput))
+    (missingLookup ||
+      looksLikeMissingProgram(result.truncatedOutput, result.exitCode, runtime.platform))
       ? runtime.context.language === "zh"
         ? "命令行程序可能未安装或无法从当前运行环境找到。若当前技能依赖它，请先向用户说明缺失原因，请用户检查技能详情的运行环境，不要悄悄换用其他来源或自行安装。"
         : "A command-line program may be missing or unavailable on the current PATH. If the current skill requires it, tell the user first and ask them to check the skill's runtime details. Do not silently substitute another source or install anything yourself."
       : undefined;
   // On Windows PowerShell's analysis is intentionally opaque for approval. This narrow
   // first-word parse is advisory navigation only; it never changes a policy decision.
+  // The name the shell itself reported wins over the first word: it is the program that was
+  // actually missing, and a quoted Windows path in the command defeats the first-word parse.
   const missingProgram =
     (missingLookup ? queriedProgram : undefined) ??
+    (missingProgramHint ? missingProgramFromOutput(result.truncatedOutput) : undefined) ??
     literal?.program ??
     (runtime.platform === "win32"
       ? /^([A-Za-z][A-Za-z0-9_-]{0,63})(?:[ \t]+[A-Za-z0-9._-]+)*$/.exec(args.command.trim())?.[1]
