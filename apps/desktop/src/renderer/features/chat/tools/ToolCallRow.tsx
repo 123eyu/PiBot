@@ -242,7 +242,16 @@ export function ToolCallRow({
       )}
       {settingsAction?.kind === "open_skill" && (
         <div className={styles.actions} role="alert">
-          <span>{t("tool.skillCliUnavailable", { name: settingsAction.name })}</span>
+          <span>
+            {/* Name the missing program when the check knows it; "may be unavailable" was all the
+                person saw even when the failure was plainly "not installed". */}
+            {settingsAction.program
+              ? t("tool.skillProgramMissing", {
+                  name: settingsAction.name,
+                  program: settingsAction.program,
+                })
+              : t("tool.skillCliUnavailable", { name: settingsAction.name })}
+          </span>
           <Button
             variant="ghost"
             onClick={() => {
