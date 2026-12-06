@@ -258,6 +258,19 @@ export function ConnectorsPage({
     ),
   );
   const discovery = useDiscovery(changed);
+  // Bringing a skill over (or deleting one that was) changes what is left to bring over, but a
+  // skills-only bring-over never goes through `connections.bringOver`, which is what re-looks.
+  // The skill count moving is the cheap signal; the look itself reads only names and keys.
+  const skillTotal = skillCountRead.value?.total;
+  const seenSkillTotal = useRef<number | undefined>(undefined);
+  const lookedBefore = discovery.result?.consent === true;
+  const reloadDiscovery = discovery.load;
+  useEffect(() => {
+    if (skillTotal === undefined) return;
+    const before = seenSkillTotal.current;
+    seenSkillTotal.current = skillTotal;
+    if (before !== undefined && before !== skillTotal && lookedBefore) void reloadDiscovery();
+  }, [skillTotal, lookedBefore, reloadDiscovery]);
   // The knowledge tab owns its own list: it has its own codes and its own empty state, and the
   // page only needs the count for the tab label. Paged like every other list, so a person with
   // more than one page of sources still sees all of them instead of a silent cut at 100.

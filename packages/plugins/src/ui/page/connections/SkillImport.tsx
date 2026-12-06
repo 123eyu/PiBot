@@ -187,17 +187,24 @@ function CliProgram({
   const { t } = useSettings();
   const { SkillProgramSetup } = useConnectorsPorts();
   const [copied, setCopied] = useState(false);
+  // This preview is not read again after an install; the card's own line then says it is here.
+  const [resolved, setResolved] = useState(false);
   // An installation template is not imported at all, so nothing is offered for it.
   if (SkillProgramSetup && !template)
     return (
       <div className={styles.summaryCard}>
-        {!program.managed && (
+        {!program.managed && !resolved && (
           <p className={styles.note}>
             {t(`skills.preview.cli.${program.status}`, { name: program.name })}
           </p>
         )}
         {(program.status !== "found" || program.managed) && (
-          <SkillProgramSetup botId={botId} skillName={skillName} program={program} />
+          <SkillProgramSetup
+            botId={botId}
+            skillName={skillName}
+            program={program}
+            onResolved={() => setResolved(true)}
+          />
         )}
         {program.configFolder && (
           <p className={styles.note}>
