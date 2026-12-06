@@ -36,6 +36,35 @@ function StatusTag({ status }: { status: "pass" | "fail" | "unverified" }) {
   );
 }
 
+interface CriterionFact {
+  id: string;
+  label?: string;
+  programCheck?: { relativeFile: string | null };
+}
+/**
+ * The evidence list names a criterion only by id and an optional label, so a program check read
+ * "通过 exists". The plan progress the sheet already holds carries the program check, which the
+ * desktop words for the same row; the plan's own criterion text is the last fallback before the id.
+ * No wire change, so no version of either side has to understand a new field.
+ */
+function criterionLabel(
+  item: Pick<GroupEvidenceCriterion, "id" | "label">,
+  fact: CriterionFact | undefined,
+  planText: string | undefined,
+  shared: ReturnType<typeof useSharedText>,
+) {
+  const label = item.label ?? fact?.label;
+  if (!label && !fact?.programCheck && item.id !== "verdict") return planText ?? item.id;
+  return groupAcceptanceLabel(
+    {
+      id: item.id,
+      ...(label ? { label } : {}),
+      ...(fact?.programCheck ? { programCheck: fact.programCheck } : {}),
+    },
+    shared,
+  );
+}
+
 /** Each read stays inside the selected plan step and its authenticated evidence. */
 export function GroupEvidenceSection({
   groupId,
@@ -43,12 +72,15 @@ export function GroupEvidenceSection({
   stepId,
   attemptId,
   waitingCriteria,
+  facts,
   stepTitle,
   member,
   onOpen,
 }: Omit<ScreenshotScope, "id"> & {
   attemptId?: string;
   waitingCriteria: readonly Pick<GroupEvidenceCriterion, "id" | "label">[];
+  /** The same attempt's criteria from the plan progress the sheet already read. */
+  facts?: readonly CriterionFact[];
   stepTitle: string;
   member: string;
   onOpen: (shot: OpenGroupScreenshot) => void;
@@ -141,7 +173,12 @@ export function GroupEvidenceSection({
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
                 <StatusTag status={item.status} />
                 <Text style={{ flex: 1, fontSize: 14.5, lineHeight: 21, color: colors.text }}>
-                  {groupAcceptanceLabel(item, shared)}
+                  {criterionLabel(
+                    item,
+                    facts?.find((fact) => fact.id === item.id),
+                    waitingCriteria.find((criterion) => criterion.id === item.id)?.label,
+                    shared,
+                  )}
                 </Text>
               </View>
               {item.screenshots.map(({ id, createdAt }) => {

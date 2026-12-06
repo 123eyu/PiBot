@@ -13,6 +13,7 @@ import { Button, ErrorLine, ListCard, Separator } from "../../../ui/controls.tsx
 import { Icon } from "../../../ui/icons.tsx";
 import { OptionRow, SheetLabel, SheetText, SheetTitle } from "../../../ui/sheet.tsx";
 import { useToast } from "../../../ui/toast.tsx";
+import { plainText } from "../../conversations/model.ts";
 import {
   type PlanStepView,
   readGroupTasks,
@@ -277,6 +278,7 @@ function GroupPlanContent({
             stepId={step.id}
             attemptId={latestAttempt?.runId}
             waitingCriteria={waitingCriteria ?? []}
+            facts={latestAttempt?.criteria}
             stepTitle={title(step)}
             member={name(latestAttempt?.scope?.botId ?? step.botId)}
             onOpen={onOpenEvidence}
@@ -318,11 +320,12 @@ function GroupPlanContent({
     </>
   );
 }
+/** A Bot's task or result text: written as Markdown, shown here without the renderer. */
 function BodyText({ text }: { text: string }) {
   const colors = useColors();
   return (
     <Text selectable style={{ fontSize: 14.5, lineHeight: 21, color: colors.text }}>
-      {text}
+      {plainText(text)}
     </Text>
   );
 }
