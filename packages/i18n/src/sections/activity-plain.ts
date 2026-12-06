@@ -2,6 +2,17 @@
 // name: messaging apps, phone and remote devices, external agents and editors.
 export const activityPlainZh = {
   "activity.kind.messaging": "通讯软件",
+  "activity.kind.memory": "记忆",
+  "activity.kind.conversation": "话题与计划",
+  "audit.result.thisRun": "仅限本次",
+  "audit.computer.foreground": "{actor}要在前台操作电脑",
+  "audit.computer.foregroundApp": "{actor}要在前台操作{app}",
+  "audit.reason.appIdentity": "没能确认要操作的是哪个应用，所以没有弹出审批",
+  "audit.reason.policyTimeout": "电脑太忙，权限检查超时了；这一步没有执行，也没有被拒绝",
+  "audit.reason.foreground": "这一步要把应用切到前台才能做",
+  "audit.reason.windowMinimized": "应用窗口被最小化了，要先恢复到前台",
+  "audit.reason.windowHidden": "应用窗口被隐藏了，要先显示到前台",
+  "audit.reason.windowOtherSpace": "应用窗口在另一个桌面上，要先切过来",
   "audit.summary.generic": "其他记录",
   "audit.botUpdated": "修改了 Bot 的设置",
   "audit.capabilityChanged": "修改了一项能力设置",
@@ -161,6 +172,19 @@ export const activityPlainZh = {
 
 export const activityPlainEn = {
   "activity.kind.messaging": "Messaging apps",
+  "activity.kind.memory": "Memory",
+  "activity.kind.conversation": "Topics & plans",
+  "audit.result.thisRun": "This time only",
+  "audit.computer.foreground": "{actor} needed to work in the foreground",
+  "audit.computer.foregroundApp": "{actor} needed to bring {app} to the foreground",
+  "audit.reason.appIdentity": "couldn't confirm which app was meant, so no approval was asked for",
+  "audit.reason.policyTimeout":
+    "the permission check took too long (the computer was busy); nothing ran and nothing was refused",
+  "audit.reason.foreground": "this step needed the app in the foreground",
+  "audit.reason.windowMinimized": "the app window was minimized and had to be restored first",
+  "audit.reason.windowHidden": "the app window was hidden and had to be shown first",
+  "audit.reason.windowOtherSpace":
+    "the app window was on another desktop and had to be brought over",
   "audit.summary.generic": "Other record",
   "audit.botUpdated": "Changed the Bot's settings",
   "audit.capabilityChanged": "Changed a capability setting",

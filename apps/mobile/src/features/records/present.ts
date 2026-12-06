@@ -88,7 +88,10 @@ export function presentRecord(row: RecordRow, c: PresentContext): RecordView {
       const group = auditGroup(row.entry);
       const result = auditResult(row.entry, c.shared);
       view = {
-        what: auditSummary(row.entry, c.shared, { botName: who }),
+        // The Bot the record belongs to, even when the row shows the person or the app.
+        what: auditSummary(row.entry, c.shared, {
+          botName: name ?? (system || user ? undefined : who),
+        }),
         who,
         look: system || user ? undefined : look,
         ...(system || user ? { face: system ? "settings" : channelName ? "message" : "user" } : {}),
@@ -181,7 +184,7 @@ export function recordFacts(
   const lines: { label: string; value: string | undefined }[] = [];
   switch (row.type) {
     case "audit":
-      return auditFactRows(row.entry, c.shared, view.who);
+      return auditFactRows(row.entry, c.shared, c.bots.get(row.botId)?.name ?? view.who);
     case "routine": {
       const run = row.run;
       lines.push(

@@ -34,12 +34,15 @@ export function AuditRow({
   const system = isSystemAudit(entry);
   const channelName = channelAuditOperator(entry.detail);
   const user = !!channelName || isUserAudit(entry);
+  const botName = bot?.name ?? t("audit.actor.deletedBot");
   const name = system
     ? t("audit.actor.system")
     : user
       ? (channelName ?? t("audit.actor.user"))
-      : (bot?.name ?? t("audit.actor.deletedBot"));
-  const what = auditSummary(entry, t, { source, botName: name });
+      : botName;
+  // Titles and details still need the Bot the record belongs to (「把技能给了 Win测试」) when the
+  // row itself shows the person or the app.
+  const what = auditSummary(entry, t, { source, botName });
   const mark = activityMark(group);
   const kind = t(group === "identity" ? "audit.kind.oauth.changed" : `activity.kind.${group}`);
   return (
@@ -87,7 +90,7 @@ export function AuditRow({
         />
       </button>
       <div id={id} hidden={!expanded}>
-        {expanded && <AuditDetails entry={entry} loadedSource={source} botName={name} />}
+        {expanded && <AuditDetails entry={entry} loadedSource={source} botName={botName} />}
       </div>
     </article>
   );
