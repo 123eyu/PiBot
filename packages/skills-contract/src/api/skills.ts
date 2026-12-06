@@ -158,6 +158,8 @@ export const SkillUpdateStateSchema = z.strictObject({
 export type SkillUpdateState = z.output<typeof SkillUpdateStateSchema>;
 
 const ok = z.strictObject({ ok: z.literal(true) });
+/** Imported sibling skills (`../<name>/` references) turned on together with the one given. */
+const alsoEnabled = z.array(SkillNameSchema).max(30).optional();
 /**
  * K2: one change to a skill's supporting files, saved together with SKILL.md in one atomic write.
  * Uploaded bytes stay in brain (`skills.pickFiles`); the editor only names them.
@@ -353,7 +355,10 @@ export const SkillMethods = {
     result: SkillSchema,
   },
   "skills.delete": { params: skillId.extend({ confirmed: z.literal(true) }), result: ok },
-  "skills.setEnabled": { params: skillId.extend({ enabled: z.boolean() }), result: SkillSchema },
+  "skills.setEnabled": {
+    params: skillId.extend({ enabled: z.boolean() }),
+    result: SkillSchema.extend({ alsoEnabled }),
+  },
   // Opens the file (SKILL.md / .zip) or folder picker; null when the user cancels.
   "skills.secretChoices": {
     params: z.strictObject({ botId: IdSchema }),
@@ -466,7 +471,7 @@ export const SkillMethods = {
       botId: IdSchema,
       enabled: z.boolean(),
     }),
-    result: ok,
+    result: ok.extend({ alsoEnabled }),
   },
   /**
    * Delete every copy of a catalog row's skill, the Bots' own and every group's (not

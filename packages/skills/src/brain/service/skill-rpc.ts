@@ -109,9 +109,6 @@ export function registerSkillRpc(
     ),
   );
   handle("skills.delete", ({ groupId, skillId }) => owner.skillsFor(groupId).remove(skillId));
-  handle("skills.setEnabled", async ({ groupId, skillId, enabled }) =>
-    owner.skillsFor(groupId).setEnabled(skillId, enabled),
-  );
   /**
    * A picker or a first copy runs before any preview id exists, so a dialog that stops
    * during this call has nothing to cancel by. The caller names the batch before dispatch and

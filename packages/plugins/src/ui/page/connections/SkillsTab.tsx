@@ -182,15 +182,19 @@ function SkillPanel({
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Imported sibling skills the last 「给 Bot 用」 also turned on (`../<name>/` references).
+  const [alsoOn, setAlsoOn] = useState<string[]>([]);
   // Built-in methods stay read-only; user-created, imported, brought-over and team skills can be edited.
   const editable = item.origin !== "builtin";
   const allBotsOn = bots.length > 0 && bots.every((bot) => item.bots.includes(bot.id));
   const toggleAllBots = (on: boolean) => {
     const targets = bots.filter((bot) => item.bots.includes(bot.id) !== on);
     if (!targets.length) return;
+    setAlsoOn([]);
     void action.run(async (peer, signal) => {
+      const also = new Set<string>();
       for (const bot of targets) {
-        await peer.call(
+        const result = await peer.call(
           "skills.catalogAssign",
           {
             skillId: item.skillId,
@@ -202,6 +206,8 @@ function SkillPanel({
           // the default 30 s aborted it and left the toggle half-applied.
           { signal, timeoutMs: 30 * 60_000 },
         );
+        for (const name of result.alsoEnabled ?? []) also.add(name);
+        setAlsoOn([...also]);
       }
       return { ok: true as const };
     });
@@ -271,25 +277,33 @@ function SkillPanel({
           note: t("connections.skill.allBotsNote"),
         }}
         isOn={(_kind, id) => item.bots.includes(id)}
-        toggle={(_kind, botId) =>
-          void action.run((peer, signal) =>
-            peer.call(
-              "skills.catalogAssign",
-              {
-                skillId: item.skillId,
-                ...(item.groupId ? { groupId: item.groupId } : {}),
-                botId,
-                enabled: !item.bots.includes(botId),
-              },
-              // Assigning a large skill copies thousands of files (minutes);
-              // the default 30 s aborted it and left the toggle half-applied.
-              { signal, timeoutMs: 30 * 60_000 },
-            ),
-          )
-        }
+        toggle={(_kind, botId) => {
+          setAlsoOn([]);
+          void action
+            .run((peer, signal) =>
+              peer.call(
+                "skills.catalogAssign",
+                {
+                  skillId: item.skillId,
+                  ...(item.groupId ? { groupId: item.groupId } : {}),
+                  botId,
+                  enabled: !item.bots.includes(botId),
+                },
+                // Assigning a large skill copies thousands of files (minutes);
+                // the default 30 s aborted it and left the toggle half-applied.
+                { signal, timeoutMs: 30 * 60_000 },
+              ),
+            )
+            .then((result) => setAlsoOn(result?.alsoEnabled ?? []));
+        }}
         disabled={action.disabled}
       >
         <ConnectorFeedback loading={false} error={action.error} retry={changed} />
+        {alsoOn.length > 0 && (
+          <p role="status" className={styles.note}>
+            {t("skills.alsoEnabled", { names: alsoOn.join(", ") })}
+          </p>
+        )}
       </WhoCanUse>
       <p className={styles.note}>{t("connections.skill.note")}</p>
       {usedBy.length > 0 && (

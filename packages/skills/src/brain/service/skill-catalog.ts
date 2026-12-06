@@ -6,6 +6,7 @@ import { skillFolder } from "./skill-files.ts";
 import { readImportSource } from "./skill-import.ts";
 import type { SkillService } from "./skill-service.ts";
 import type { SkillServices } from "./skill-services.ts";
+import { enableSiblingSkills } from "./skill-siblings.ts";
 
 const invalid = (message: string) => new RpcError(RpcErrorCodes.invalidParams, message);
 
@@ -216,19 +217,66 @@ export function registerSkillCatalogRpc(
       services,
     );
   });
+  /** After a skill is turned on for a Bot, the imported siblings it points at follow it. */
+  const withSiblings = async (
+    targetGroupId: string | undefined,
+    botId: string,
+    name: string,
+    requestSignal: AbortSignal,
+    budgetMs: number,
+  ) => {
+    const target = services.skillsFor(targetGroupId);
+    const record = target.repo.findByName(botId, name);
+    if (!record?.enabled) return [];
+    return enableSiblingSkills(
+      target,
+      catalog,
+      record,
+      (skillId, siblingSignal) =>
+        assign(
+          services,
+          catalog,
+          methods,
+          { skillId, botId, enabled: true, ...(targetGroupId ? { targetGroupId } : {}) },
+          siblingSignal,
+        ),
+      requestSignal,
+      budgetMs,
+    );
+  };
+  handle("skills.setEnabled", async ({ groupId, skillId, enabled }, context) => {
+    const skill = services.skillsFor(groupId).setEnabled(skillId, enabled);
+    if (!enabled) return skill;
+    const alsoEnabled = await withSiblings(
+      groupId,
+      skill.botId,
+      skill.name,
+      AbortSignal.any([signal, context.signal]),
+      // Inside the panel switch's default 30 s call; the catalog path waits for copies longer.
+      15_000,
+    );
+    return alsoEnabled.length ? { ...skill, alsoEnabled } : skill;
+  });
   handle("skills.catalogAssign", async (params, context) => {
     const started = performance.now();
     let outcome = "failed";
     try {
-      const result = await assign(
-        services,
-        catalog,
-        methods,
-        params,
-        AbortSignal.any([signal, context.signal]),
-      );
+      const requestSignal = AbortSignal.any([signal, context.signal]);
+      const result = await assign(services, catalog, methods, params, requestSignal);
       outcome = "ok";
-      return result;
+      if (!params.enabled) return result;
+      const source = services.skillsFor(params.groupId).repo.get(params.skillId);
+      const alsoEnabled =
+        source && !source.builtinKey
+          ? await withSiblings(
+              params.targetGroupId,
+              params.botId,
+              source.name,
+              requestSignal,
+              60_000,
+            )
+          : [];
+      return alsoEnabled.length ? { ...result, alsoEnabled } : result;
     } finally {
       services.skills.deps.logger.info(
         JSON.stringify({

@@ -143,6 +143,7 @@ export const skillsZh = {
   "skills.import": "导入文件",
   "skills.importFolder": "导入文件夹",
   "skills.note": "在聊天里说一声就会用；停用的技能不会出现在{bot}的提示里。",
+  "skills.alsoEnabled": "它要用到的这些技能也一起打开了：{names}",
   "skills.empty": "还没有技能。可以教它做一次、从连接选择，或者在聊天里让{bot}把做过的事存成技能。",
   "skills.failed": "技能没能读取。",
   "skills.more": "更多技能",
@@ -681,6 +682,7 @@ export const skillsEn: { [K in keyof typeof skillsZh]: string } = {
   "skills.import": "Import file",
   "skills.importFolder": "Import folder",
   "skills.note": "Mention it in chat and it is used; disabled skills stay out of {bot}'s prompt.",
+  "skills.alsoEnabled": "Also turned on the skills it relies on: {names}",
   "skills.empty":
     "No skills yet. Teach it once, choose one from connections, or ask {bot} in chat to save what it did as a skill.",
   "skills.failed": "Skills could not be loaded.",
