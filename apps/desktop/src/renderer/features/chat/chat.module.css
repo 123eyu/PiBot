@@ -186,8 +186,11 @@
 }
 /*
  * The topic title is the longest and least needed item (the topic list names it too), so it gives
- * way first; the folder and model keep a readable width before they truncate. At 1280 px in
- * English with YOLO on, an equal share cut them to "Bot's own fol…" / "Default mo…".
+ * way first; the folder and model keep their width up to a cap and do not shrink at all above
+ * 900 px (flex-shrink is proportional, so any shrink factor still cut them by a pixel and showed an
+ * ellipsis while the title had room). At 1280 px in English with YOLO on, an equal share cut them
+ * to "Bot's own fol…" / "Default mo…". The caps keep title + folder + model inside the narrowest
+ * header above 900 px.
  */
 .headerTopic {
   display: flex;
@@ -203,10 +206,9 @@
   -webkit-app-region: no-drag;
 }
 .headerSubline .modelOverride {
-  flex: 0 1 auto;
+  flex: none;
   margin-inline-start: 0;
-  /* A short model name stays whole; a long one keeps 8em and the chevron before truncating. */
-  min-width: calc-size(max-content, min(size, 8em + var(--subtitle-trigger-chevron-size) + 11px));
+  max-width: 12em;
 }
 .modelOverrideError {
   display: block;
@@ -229,12 +231,11 @@
 }
 .headerFolder {
   display: flex;
-  flex: 0 1 auto;
-  min-width: calc-size(max-content, min(size, 9em + 22px));
-  max-width: 100%;
+  flex: none;
+  max-width: min(14em, 100%);
 }
 .headerTopic ~ .headerFolder {
-  max-width: calc(100% - 5em - 44px);
+  max-width: min(14em, calc(100% - 5em - 44px));
 }
 .headerFolder > .subtitleText {
   min-width: 0;
@@ -305,6 +306,7 @@
   }
   .headerFolder,
   .headerSubline .modelOverride {
+    flex: 0 1 auto;
     min-width: calc(var(--subtitle-trigger-chevron-size) + 30px);
   }
   .newTopicLabel {
