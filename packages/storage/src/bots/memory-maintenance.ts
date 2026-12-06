@@ -7,6 +7,7 @@ export function memoryStatus(db: DatabaseSync, owner: MemoryOwner) {
   const row = db
     .prepare(`SELECT COUNT(*) FILTER(WHERE archived_at IS NULL) AS active,
     COUNT(*) FILTER(WHERE archived_at IS NOT NULL) AS archived,
+    COUNT(*) FILTER(WHERE archived_at IS NULL AND layer IS NOT NULL) AS reference,
     COUNT(*) FILTER(WHERE r.measured_since IS NOT NULL
       AND COALESCE(r.last_used_at,r.measured_since)<?) AS unused
     FROM scoped_memories m LEFT JOIN memory_recall_metrics r ON r.memory_id=m.id
@@ -27,10 +28,14 @@ export function memoryStatus(db: DatabaseSync, owner: MemoryOwner) {
     archivedCount: Number(row?.archived ?? 0),
     unusedCount: Number(row?.unused ?? 0),
     needsOrganization: !!automatic,
+    referenceCount: Number(row?.reference ?? 0),
   };
 }
 
-/** Called under the mutation's write transaction; any later failure rolls archiving back too. */
+/**
+ * Called under the mutation's write transaction; any later failure rolls archiving back too.
+ * Only resident notes count: reference notes have their own, larger cap.
+ */
 export function makeMemoryRoom(
   db: DatabaseSync,
   owner: MemoryOwner,
@@ -41,7 +46,7 @@ export function makeMemoryRoom(
 ) {
   const row = db
     .prepare(
-      "SELECT COUNT(*) AS n,COALESCE(SUM(length(text)),0) AS size FROM scoped_memories WHERE scope=? AND owner_id=? AND archived_at IS NULL AND id<>?",
+      "SELECT COUNT(*) AS n,COALESCE(SUM(length(text)),0) AS size FROM scoped_memories WHERE scope=? AND owner_id=? AND archived_at IS NULL AND layer IS NULL AND id<>?",
     )
     .get(owner.scope, owner.ownerId, id);
   let count = Number(row?.n ?? 0) + 1;
@@ -52,7 +57,7 @@ export function makeMemoryRoom(
   while (count > 100 || size > 8000) {
     const candidates = db
       .prepare(`SELECT id,length(text) AS size FROM scoped_memories
-      WHERE scope=? AND owner_id=? AND archived_at IS NULL AND id<>?
+      WHERE scope=? AND owner_id=? AND archived_at IS NULL AND layer IS NULL AND id<>?
       AND (category='work' OR category IS NULL)
       AND source IN ('inferred','execution','dream') AND confirmed_at IS NULL
       AND (memory_type IS NULL OR memory_type NOT IN ('preference','constraint'))

@@ -10,6 +10,7 @@ export * from "./bots/bot.ts";
 export * from "./bots/builtin.ts";
 export * from "./bots/memory.ts";
 export * from "./bots/memory-graph.ts";
+export * from "./bots/memory-layer.ts";
 export * from "./bots/memory-local-model.ts";
 export * from "./bots/memory-semantic.ts";
 export * from "./bots/methods.ts";

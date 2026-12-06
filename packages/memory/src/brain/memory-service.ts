@@ -36,6 +36,7 @@ import {
   MEMORY_SEARCH_LIMIT,
   MemoriesRepo,
   type MemoryFeedbackDelta,
+  type MemoryListState,
   MemoryProjectsRepo,
   MemoryUndoRepo,
   memoryRecallSnapshot,
@@ -804,10 +805,15 @@ export class MemoryService {
     scope?: MemoryOwner["scope"],
     ownerId?: string,
     page?: Page,
-    state?: "active" | "archived" | "all",
+    state?: MemoryListState,
   ) {
     this.active(botId);
-    if (scope === undefined) return this.repo.visible(botId, page, state);
+    if (scope === undefined)
+      return this.repo.visible(
+        botId,
+        page,
+        state === "reference" || state === "resident" ? "active" : state,
+      );
     return this.repoFor(this.owner(botId, scope, ownerId)).page(
       botId,
       { limit: 100, ...page },
@@ -1510,6 +1516,11 @@ export class MemoryService {
       throw new RpcError(-32011, "memory_conflict");
     this.undoOne(proposal, repo);
     this.audit(owner, botId, "memory_dream_undo", proposal.memoryId ?? undefined, proposalId);
+  }
+
+  /** Automatic layer moves change what is resident; both list and graph views reload. */
+  layerChanged(botId: string, owner: MemoryOwner) {
+    this.changed(botId, "updated", undefined, undefined, owner);
   }
 
   dreamChanged(botId: string) {

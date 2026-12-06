@@ -72,7 +72,12 @@ export function applyManagedMemory(
       });
       return { status: "updated" as const, memory: restored };
     }
-    if (change.action === "update" || change.action === "remove" || change.action === "archive") {
+    if (
+      change.action === "update" ||
+      change.action === "remove" ||
+      change.action === "archive" ||
+      change.action === "layer"
+    ) {
       const prior = repo.get(actor, change.id);
       if (!prior) throw new RpcError(-32602, "memory_unavailable");
       if (!sameMemoryRevision(prior, change.expected))
@@ -85,7 +90,9 @@ export function applyManagedMemory(
           ? repo.update(actor, change.id, { text: change.text, category: change.category })
           : change.action === "archive"
             ? repo.archive(actor, change.id, change.archived)
-            : undefined;
+            : change.action === "layer"
+              ? repo.setLayer(actor, change.id, change.layer)
+              : undefined;
     let undoProposalId: string | undefined;
     if (change.action === "remove") {
       const before = repo.get(actor, change.id);
@@ -111,13 +118,21 @@ export function applyManagedMemory(
     new AuditRepo(db, redactor).append({
       botId: owner.scope === "bot" ? owner.ownerId : actor,
       kind: "memory.changed",
-      summary: "Memory managed by user / 用户管理记忆",
+      summary:
+        change.action === "layer"
+          ? change.layer === "reference"
+            ? "Memory moved to reference by user / 用户把记忆移到参考"
+            : "Memory made resident by user / 用户把记忆设为常驻"
+          : "Memory managed by user / 用户管理记忆",
       detail: {
         actor: "user",
         memoryScope: scope,
         memoryOwnerId: ownerId,
         ...(scope === "group" ? { groupId: ownerId } : {}),
-        reasonCode: `memory_user_${change.action}`,
+        reasonCode:
+          change.action === "layer"
+            ? `memory_user_layer_${change.layer}`
+            : `memory_user_${change.action}`,
         ...(value
           ? { memoryId: value.id }
           : change.action === "remove"
@@ -129,7 +144,7 @@ export function applyManagedMemory(
       status:
         change.action === "import"
           ? ("added" as const)
-          : change.action === "update" || change.action === "archive"
+          : change.action === "update" || change.action === "archive" || change.action === "layer"
             ? ("updated" as const)
             : change.action === "remove"
               ? ("removed" as const)

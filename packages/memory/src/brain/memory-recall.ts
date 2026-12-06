@@ -98,16 +98,18 @@ export function selectMemory(
   }
   // Keyword recall misses paraphrases (about 60% on tools/probes/memory/recall-zh.ts),
   // so a scope whose remaining active notes are small enough is kept whole; only larger scopes
-  // fall back to recall. The per-scope cap bounds the extra prompt.
+  // fall back to recall. The per-scope cap bounds the extra prompt. Reference notes never take
+  // part: a scope that has any is recalled, never pulled in wholesale.
   const residentIds = new Set(resident.map((note) => note.id));
   for (const [key, repo] of repos) {
     if (key.startsWith("user:")) continue;
+    if (repo.page(botId, { limit: 1 }, "reference").length) continue;
     const rest: Memory[] = [];
     let total = 0;
     let before: string | undefined;
     scan: for (;;) {
       request?.signal.throwIfAborted();
-      const page = repo.page(botId, { limit: 100, ...(before ? { before } : {}) }, "active");
+      const page = repo.page(botId, { limit: 100, ...(before ? { before } : {}) }, "resident");
       for (const note of page) {
         if (residentIds.has(note.id) || (note.expiresAt && Date.parse(note.expiresAt) <= nowMs))
           continue;
@@ -207,11 +209,13 @@ export function largeMemoryScopes(
 ) {
   return owners.filter((owner) => {
     const repo = new MemoriesRepo(db, (text) => redactor.redact(text), owner);
+    // Reference notes are only ever recalled, so their scope stays searchable.
+    if (repo.page(botId, { limit: 1 }, "reference").length) return true;
     let total = 0;
     let before: string | undefined;
     for (;;) {
       signal?.throwIfAborted();
-      const notes = repo.page(botId, { limit: 32, ...(before ? { before } : {}) }, "active");
+      const notes = repo.page(botId, { limit: 32, ...(before ? { before } : {}) }, "resident");
       for (const note of notes) {
         total += tokens(redactor.redact(recalledMemoryText([note]))) + 1;
         if (total > SMALL_SCOPE_TOKENS) return true;

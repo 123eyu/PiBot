@@ -1,35 +1,14 @@
 // Deterministic classification, confidence scoring and permission-rule detection for memory notes.
-import type {
-  Memory,
-  MemoryPermissionSuggestion,
-  MemorySource,
-  MemoryType,
+import {
+  looksLikeConstraint,
+  type Memory,
+  type MemoryPermissionSuggestion,
+  type MemorySource,
+  type MemoryType,
 } from "@pibot/protocol-base";
 
-const CONSTRAINT_PATTERNS: readonly RegExp[] = [
-  /(?:永远不要|绝不要|绝对不要|禁止|不许|不能|不得|严禁|必须先|一定要先|未经[^。！？；.!?;\r\n]{0,20}不|先确认再)/u,
-  /\b(?:never|must\s+not|must\s+always|do\s+not\s+ever|forbidden|prohibited|always\s+ask\s+before|without\s+(?:my\s+)?confirmation)\b/i,
-];
-
-const EPISODIC_PATTERNS: readonly RegExp[] = [
-  /(?:上次|之前遇到|那次|踩坑|当时|某次运行|失败后重试)/u,
-  /\b(?:last\s+time|previously\s+encountered|on\s+retry|worked\s+around\s+when|failed\s+with)\b/i,
-];
-
-/** Derives the orthogonal memory type from an explicit type, legacy kind/category, or text cues. */
-export function deriveMemoryType(input: {
-  memoryType?: MemoryType | null;
-  kind?: Memory["kind"] | null;
-  category?: Memory["category"] | null;
-  text: string;
-}): MemoryType {
-  if (input.memoryType) return input.memoryType;
-  if (CONSTRAINT_PATTERNS.some((pattern) => pattern.test(input.text))) return "constraint";
-  if (input.kind === "preference" || input.category === "about_you") return "preference";
-  if (input.kind === "method" || input.category === "how_to") return "procedural";
-  if (EPISODIC_PATTERNS.some((pattern) => pattern.test(input.text))) return "episodic";
-  return "semantic";
-}
+// Shared with the import's layer rules so both read a note the same way.
+export { deriveMemoryType } from "@pibot/protocol-base";
 
 /** Keeps legacy category columns populated for older builds and UI grouping. */
 export function deriveLegacyCategory(memoryType: MemoryType): NonNullable<Memory["category"]> {
@@ -91,8 +70,7 @@ export function detectPermissionRuleSuggestion(
   text: string,
   memoryType: MemoryType,
 ): MemoryPermissionSuggestion | null {
-  const looksLikeRule =
-    memoryType === "constraint" || CONSTRAINT_PATTERNS.some((pattern) => pattern.test(text));
+  const looksLikeRule = memoryType === "constraint" || looksLikeConstraint(text);
   if (!looksLikeRule) return null;
   for (const rule of PERMISSION_SUGGESTION_RULES) {
     if (rule.pattern.test(text)) return rule.suggestion;

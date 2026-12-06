@@ -3,6 +3,7 @@ import { z } from "zod";
 import { IdSchema } from "../core/ids.ts";
 import { PageSchema } from "../core/page.ts";
 import { DefaultModelSchema } from "../providers/providers.ts";
+import { MemoryLayerSchema } from "./memory-layer.ts";
 
 /** Shared with the phone's offline snapshot; whole notes must fit this bound. */
 export const USER_MEMORY_MAX_CHARS = 12_000;
@@ -103,6 +104,11 @@ export const MemorySchema = z.strictObject({
   archivedAt: time.nullable().optional(),
   lastUsedAt: time.nullable().optional(),
   useCount: z.number().int().nonnegative().optional(),
+  /**
+   * Present only on reference notes; absent means resident. Kept off resident notes so stored
+   * snapshots and older readers see the shape they already parse.
+   */
+  layer: MemoryLayerSchema.optional(),
 });
 export const MemoryPatchSchema = z
   .strictObject({
@@ -227,6 +233,12 @@ const manageChange = z.discriminatedUnion("action", [
     expected: MemorySchema,
     archived: z.boolean(),
   }),
+  z.strictObject({
+    action: z.literal("layer"),
+    id: IdSchema,
+    expected: MemorySchema,
+    layer: MemoryLayerSchema,
+  }),
   z.strictObject({ action: z.literal("undo"), proposalId: IdSchema }),
   z.strictObject({ action: z.literal("clear"), expectedRevision: z.number().int().nonnegative() }),
 ]);
@@ -235,6 +247,8 @@ const memoryStatus = z.strictObject({
   archivedCount: z.number().int().nonnegative(),
   unusedCount: z.number().int().nonnegative(),
   needsOrganization: z.boolean(),
+  /** Active reference notes, part of `activeCount`. */
+  referenceCount: z.number().int().nonnegative().optional(),
 });
 const memoryModelRef = DefaultModelSchema.pick({ provider: true, id: true });
 export const MemoryModelFallbackSchema = z.strictObject({
@@ -389,7 +403,10 @@ export const MemoryMethods = {
       proposalsBefore: IdSchema.optional(),
       undoBefore: IdSchema.optional(),
       expectedRevision: z.number().int().nonnegative().optional(),
-      state: z.enum(["active", "archived", "all"]),
+      /** `reference` and `resident` list only the active notes of that layer. */
+      state: z.enum(["active", "archived", "all", "reference", "resident"]),
+      /** Words to find in this notebook (both layers); results are not paged. */
+      query: z.string().trim().max(200).optional(),
     }),
     result: z.strictObject({
       items: z.array(MemorySchema).max(50),
@@ -412,6 +429,7 @@ export const MemoryMethods = {
       archivedCount: z.number().int().nonnegative(),
       unusedCount: z.number().int().nonnegative(),
       needsOrganization: z.boolean(),
+      referenceCount: z.number().int().nonnegative().optional(),
     }),
   },
   "memory.details": {

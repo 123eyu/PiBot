@@ -28,6 +28,8 @@ export const MemoryGraphNodeSchema = z.strictObject({
   usedCount: z.number().int().nonnegative(),
   lastUsedAt: z.iso.datetime().nullable(),
   community: community.nullable(),
+  /** A reference note: recalled when relevant, never resident. Absent on resident notes. */
+  reference: z.literal(true).optional(),
 });
 export type MemoryGraphNode = z.infer<typeof MemoryGraphNodeSchema>;
 
