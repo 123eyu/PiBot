@@ -13,6 +13,7 @@ import {
   type PlanMemory,
   type Preview,
   type ProjectChoice,
+  placeMemories,
   type Quote,
   type Review,
   reviewOptions,
@@ -20,6 +21,7 @@ import {
   sameFolder,
   selectionPreviewOptions,
   startError,
+  targetSpace,
 } from "./import-state.ts";
 
 type Action = "list" | "preview" | "plan" | "persona" | "project" | "quote" | "pick";
@@ -81,6 +83,7 @@ export function useImportDraft() {
   const [conversations, setConversations] = useState(true);
   const [projects, setProjects] = useState<Record<string, ProjectChoice>>({});
   const [memoryChoices, setMemoryChoices] = useState<Record<string, MemoryChoice>>({});
+  const [noRoom, setNoRoom] = useState<string>();
   const [persona, setPersona] = useState<{
     on: boolean;
     botId: string;
@@ -126,6 +129,7 @@ export function useImportDraft() {
     setPlan(undefined);
     setProjects({});
     setMemoryChoices({});
+    setNoRoom(undefined);
     setPersona({ on: false, botId: "", open: false });
     setQuoteResult(undefined);
     setConsent(undefined);
@@ -424,6 +428,18 @@ export function useImportDraft() {
   }
 
   const memories = plan?.memories ?? [];
+  const placementFor = (choices: Record<string, MemoryChoice>) =>
+    placeMemories(
+      plan,
+      memories
+        .filter((memory) => memoryOn(memory))
+        .map((memory) => ({
+          memory,
+          target: memoryTarget(memory),
+          layer: choices[memory.id]?.layer,
+        })),
+    );
+  const placed = placementFor(memoryChoices);
   return {
     preview,
     plan,
@@ -441,6 +457,14 @@ export function useImportDraft() {
     memories,
     memoryTarget,
     memoryOn,
+    /** Where an included memory will be saved: resident, reference, or skipped when both are full. */
+    memoryLayer: (memory: PlanMemory) => placed.placement.get(memory.id),
+    /** Asked for resident (by the rules or by the person) but no resident room is left. */
+    memoryOverflow: (memory: PlanMemory) => placed.overflow.has(memory.id),
+    /** Resident room left in a destination after this review's resident memories. */
+    residentLeft: (target: Destination) =>
+      placed.left.get(target) ?? targetSpace(plan, target).resident,
+    noRoom,
     persona,
     quote,
     distillationOn: !!quote && consent === quote.quoteId,
@@ -508,7 +532,21 @@ export function useImportDraft() {
       );
     },
     setMemory(id: string, change: MemoryChoice) {
+      setNoRoom(undefined);
       setMemoryChoices((current) => ({ ...current, [id]: { ...current[id], ...change } }));
+    },
+    /**
+     * Switches one memory between layers. A switch to resident that would not fit is refused
+     * here, with the reason shown on the row, instead of failing when the import writes.
+     */
+    setMemoryLayer(memory: PlanMemory, layer: "resident" | "reference") {
+      const next = { ...memoryChoices, [memory.id]: { ...memoryChoices[memory.id], layer } };
+      if (layer === "resident" && placementFor(next).placement.get(memory.id) !== "resident") {
+        setNoRoom(memory.id);
+        return;
+      }
+      setNoRoom(undefined);
+      setMemoryChoices(next);
     },
     setPersona(change: { on?: boolean; botId?: string; open?: boolean }) {
       if (change.botId && change.botId !== persona.botId) {

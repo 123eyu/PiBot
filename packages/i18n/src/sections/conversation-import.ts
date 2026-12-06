@@ -141,6 +141,20 @@ export const conversationImportZh = {
   "conversationImport.confirmWrite": "看过了，写入",
   "conversationImport.writeLogged": "写入会记进操作记录",
   "conversationImport.prefTitle": "偏好和习惯",
+  "conversationImport.residentTitle": "常驻记忆（每次对话都带）：{count} 条",
+  "conversationImport.residentSplit": "关于你 {about} · 工作 {work}",
+  "conversationImport.referenceTitle": "参考记忆（聊到相关的才自动调出）：{count} 条",
+  "conversationImport.space": "{target}的常驻记忆还能放 {entries} 条、{chars} 字",
+  "conversationImport.layerResident": "常驻",
+  "conversationImport.layerReference": "参考",
+  "conversationImport.layerSwitch": "放在常驻还是参考",
+  "conversationImport.residentNoRoom":
+    "常驻放不下了：{target}还剩 {entries} 条、{chars} 字。先把别的常驻记忆改成参考，再换这一条。",
+  "conversationImport.movedToReference": "常驻放不下，会存为参考",
+  "conversationImport.referenceSkipped": "参考记忆也已满，这条不会导入",
+  "conversationImport.memoryResult":
+    "完成：{resident} 条常驻，{reference} 条作参考，都在「记忆」里能看。",
+  "conversationImport.memorySkipped": "另有 {count} 条超出了参考记忆的上限，没有导入。",
   "conversationImport.prefHint": "默认放进「关于你」，所有 Bot 都能用",
   "conversationImport.methodTitle": "做事方法",
   "conversationImport.methodHint": "默认放进负责这件事的 Bot",
@@ -219,7 +233,8 @@ export const conversationImportZh = {
   "conversationImport.distillationReason.overloaded": "模型服务暂时繁忙，请稍后再试",
   "conversationImport.distillationReason.no_model": "没有可用的记忆提炼模型",
   "conversationImport.distillationReason.provider": "模型服务返回错误",
-  "conversationImport.distillationReason.memory_quota": "记忆空间已满，无法保存更多记忆",
+  "conversationImport.distillationReason.memory_quota":
+    "当时常驻记忆已满。现在重新导入，放不下的会存为参考记忆",
   "conversationImport.distillationReason.internal": "发生意外错误，详情见日志",
   "conversationImport.skippedRecords": "已跳过 {count} 条无法识别的记录。",
   "conversationImport.skippedTooLong": "{count} 个对话太长，已跳过",
@@ -293,7 +308,8 @@ export const conversationImportZh = {
   "conversationImport.error.interrupted": "导入被中断。",
   "conversationImport.error.internal": "暂时无法完成此操作，请重试。",
   "conversationImport.error.memory_conflict": "记忆内容有变化，请重新核对后导入。",
-  "conversationImport.error.memory_quota": "所选记忆位置已达到容量上限。",
+  "conversationImport.error.memory_quota":
+    "这批记忆当时没保存：常驻记忆已满。现在重新导入，放不下的会自动存为参考记忆。",
   "conversationImport.error.distillation": "本机记忆提炼未完成。可关闭提炼后重试。",
   "conversationImport.error.project":
     "无法写入或恢复项目文件。请核对目标目录、文件改动和待处理审批。",
@@ -458,6 +474,24 @@ export const conversationImportEn: Record<keyof typeof conversationImportZh, str
   "conversationImport.confirmWrite": "Looks right, write it",
   "conversationImport.writeLogged": "The write is recorded in the activity log",
   "conversationImport.prefTitle": "Preferences and habits",
+  "conversationImport.residentTitle": "Always-on memories (sent with every chat): {count}",
+  "conversationImport.residentSplit": "About you {about} · Work {work}",
+  "conversationImport.referenceTitle":
+    "Reference memories (brought up when a chat touches on them): {count}",
+  "conversationImport.space":
+    "{target} has room for {entries} more always-on notes ({chars} characters)",
+  "conversationImport.layerResident": "Always-on",
+  "conversationImport.layerReference": "Reference",
+  "conversationImport.layerSwitch": "Always-on or reference",
+  "conversationImport.residentNoRoom":
+    "This won't fit in always-on memory: {target} has {entries} notes and {chars} characters left. Move another always-on memory to reference first.",
+  "conversationImport.movedToReference": "No always-on room left, so it will be saved as reference",
+  "conversationImport.referenceSkipped":
+    "Reference memory is full too, so this one won't be imported",
+  "conversationImport.memoryResult":
+    "Done: {resident} always-on and {reference} reference memories, all in Memory.",
+  "conversationImport.memorySkipped":
+    "{count} more didn't fit within the reference memory limit and weren't imported.",
   "conversationImport.prefHint": "Go to About you by default — every Bot can use them",
   "conversationImport.methodTitle": "Working methods",
   "conversationImport.methodHint": "Go to the Bot that does that work by default",
@@ -544,7 +578,8 @@ export const conversationImportEn: Record<keyof typeof conversationImportZh, str
     "the model service is temporarily busy — try again later",
   "conversationImport.distillationReason.no_model": "no model is available for distillation",
   "conversationImport.distillationReason.provider": "the model service returned an error",
-  "conversationImport.distillationReason.memory_quota": "memory storage is full",
+  "conversationImport.distillationReason.memory_quota":
+    "always-on memory was full then; import again and what doesn't fit is saved as reference",
   "conversationImport.distillationReason.internal":
     "an unexpected error occurred — check the log for details",
   "conversationImport.skippedRecords": "{count} unrecognized records were skipped.",
@@ -623,7 +658,8 @@ export const conversationImportEn: Record<keyof typeof conversationImportZh, str
   "conversationImport.error.internal": "Could not complete this action. Try again.",
   "conversationImport.error.memory_conflict":
     "The memories changed. Review them again before importing.",
-  "conversationImport.error.memory_quota": "The selected memory location has reached its capacity.",
+  "conversationImport.error.memory_quota":
+    "These memories weren't saved then because always-on memory was full. Import again: what doesn't fit is now saved as reference memory.",
   "conversationImport.error.distillation":
     "Local memory distillation did not finish. You can turn it off and try again.",
   "conversationImport.error.project":

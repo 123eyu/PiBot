@@ -1,6 +1,19 @@
 import { AGENT_LOGOS } from "@pibot/external-agents-contract/logos";
 import type { TranslationKey } from "@pibot/i18n";
-import { type MethodParams, type MethodResults, RpcError, RpcErrorCodes } from "@pibot/protocol";
+import {
+  type ImportLayerSpace,
+  type LayerCandidate,
+  type MemoryLayer,
+  type MethodParams,
+  type MethodResults,
+  planMemoryLayers,
+  REFERENCE_MEMORY_CHARS,
+  REFERENCE_MEMORY_ENTRIES,
+  RESIDENT_MEMORY_CHARS,
+  RESIDENT_MEMORY_ENTRIES,
+  RpcError,
+  RpcErrorCodes,
+} from "@pibot/protocol";
 
 export const consumerSources = ["chatgpt", "claude", "gemini"] as const;
 export type ConsumerSource = (typeof consumerSources)[number];
@@ -82,7 +95,60 @@ export type ProjectChoice = {
   open: boolean;
 };
 
-export type MemoryChoice = { on?: boolean; target?: Destination };
+export type MemoryChoice = { on?: boolean; target?: Destination; layer?: MemoryLayer };
+export type MemoryPlacement = MemoryLayer | "skipped";
+
+const emptySpace: ImportLayerSpace = {
+  resident: { entries: RESIDENT_MEMORY_ENTRIES, chars: RESIDENT_MEMORY_CHARS },
+  reference: { entries: REFERENCE_MEMORY_ENTRIES, chars: REFERENCE_MEMORY_CHARS },
+};
+
+export function targetSpace(plan: Plan | undefined, target: Destination): ImportLayerSpace {
+  const found = plan?.space?.find((entry) => entry.target === target);
+  return found ? { resident: found.resident, reference: found.reference } : emptySpace;
+}
+
+/**
+ * The same placement the import makes when it writes (planMemoryLayers), per destination: what
+ * the review shows is what will be saved, unless the notebook changes before confirming.
+ */
+export function placeMemories(
+  plan: Plan | undefined,
+  items: readonly { memory: PlanMemory; target: Destination; layer?: MemoryLayer }[],
+) {
+  const byTarget = new Map<Destination, LayerCandidate[]>();
+  for (const { memory, target, layer } of items) {
+    const list = byTarget.get(target) ?? [];
+    list.push({
+      id: memory.id,
+      chars: Array.from(memory.text).length,
+      layer: layer ?? memory.layer ?? "resident",
+      tier: memory.tier ?? "procedural",
+      order: memory.order ?? 0,
+    });
+    byTarget.set(target, list);
+  }
+  const placement = new Map<string, MemoryPlacement>();
+  const overflow = new Set<string>();
+  const left = new Map<Destination, ImportLayerSpace["resident"]>();
+  for (const [target, candidates] of byTarget) {
+    const space = targetSpace(plan, target);
+    const result = planMemoryLayers(candidates, space);
+    let entries = space.resident.entries;
+    let chars = space.resident.chars;
+    for (const candidate of candidates) {
+      const layer = result.layers.get(candidate.id) ?? "skipped";
+      placement.set(candidate.id, layer);
+      if (result.overflow.has(candidate.id)) overflow.add(candidate.id);
+      if (layer === "resident") {
+        entries--;
+        chars -= candidate.chars;
+      }
+    }
+    left.set(target, { entries, chars });
+  }
+  return { placement, overflow, left };
+}
 
 export function known(memory: PlanMemory, target: Destination) {
   return memory.known.find((entry) => entry.target === target);
@@ -103,7 +169,7 @@ export function startParams({
   botId: string;
   conversations: boolean;
   projects: Record<string, ProjectChoice>;
-  memories: { id: string; target: Destination }[];
+  memories: { id: string; target: Destination; layer?: MemoryLayer }[];
   persona?: { reviewId: string; botId: string };
   quote?: Quote;
 }): MethodParams["import.start"] | undefined {

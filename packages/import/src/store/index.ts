@@ -94,6 +94,7 @@ export class ImportStore {
         CASE cleanup_phase WHEN 'undoing' THEN 'undoing' WHEN 'discarding' THEN 'running'
           ELSE state END AS state, topics, messages, reason, cleanup_phase,
         removed_topics, removed_messages, removed_memories, added_memories, distillation_result,
+        reference_memories, skipped_memories,
         skipped_too_long,
         EXISTS(SELECT 1 FROM import_personas WHERE import_id=import_jobs.id) AS applied_persona,
         (SELECT COUNT(*) FROM import_project_notes
@@ -115,6 +116,8 @@ export class ImportStore {
       removed_memories,
       removed_project_files,
       added_memories,
+      reference_memories,
+      skipped_memories,
       applied_persona,
       project_files,
       kept_files,
@@ -140,6 +143,8 @@ export class ImportStore {
       ...(importedTopics?.length ? { importedTopics } : {}),
       ...(cleanup_phase ? { cleanup: cleanup_phase } : {}),
       ...(added_memories ? { memories: added_memories } : {}),
+      ...(reference_memories ? { referenceMemories: reference_memories } : {}),
+      ...(skipped_memories ? { skippedMemories: skipped_memories } : {}),
       ...(typeof distillation_result === "string"
         ? { distillation: JSON.parse(distillation_result) }
         : {}),

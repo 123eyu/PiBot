@@ -1,5 +1,5 @@
 import { SettingsRow, SettingsSection, useSettings, useT } from "@pibot/renderer-kit";
-import { Button, Icon, Switch } from "@pibot/ui";
+import { Button, Icon, SegmentedControl, Switch } from "@pibot/ui";
 import { useState } from "react";
 import styles from "./conversation-import.module.css";
 import { DestinationChip } from "./DestinationMenus.tsx";
@@ -14,38 +14,86 @@ export function formatQuoteCost(costUsd: number | null): string {
 
 type Props = { draft: ImportDraft; disabled: boolean };
 
-/** 偏好和习惯 and 做事方法: one row per memory with its own destination and switch. */
+/**
+ * Two lists: 常驻 (sent with every chat, limited room) and 参考 (recalled when relevant). Each row
+ * keeps its destination, a 常驻 ↔ 参考 switch and its include switch.
+ */
 export function MemoryRows({ draft, plan, disabled }: Props & { plan: Plan }) {
   const t = useT();
-  const groups = [
-    {
-      kind: "preference" as const,
-      title: t("conversationImport.prefTitle"),
-      hint: t("conversationImport.prefHint"),
-    },
-    {
-      kind: "method" as const,
-      title: t("conversationImport.methodTitle"),
-      hint: t("conversationImport.methodHint"),
-    },
-  ];
+  const { language } = useSettings();
+  const number = (value: number) => value.toLocaleString(language === "zh" ? "zh-CN" : "en");
+  const section = (memory: PlanMemory) =>
+    draft.memoryOn(memory)
+      ? draft.memoryLayer(memory) === "resident"
+        ? "resident"
+        : "reference"
+      : (memory.layer ?? "resident");
+  const resident = plan.memories.filter((memory) => section(memory) === "resident");
+  const reference = plan.memories.filter((memory) => section(memory) === "reference");
+  const included = resident.filter((memory) => draft.memoryOn(memory));
+  const targets = [...new Set(included.map((memory) => draft.memoryTarget(memory)))];
+  const targetName = (target: string) =>
+    target === "user"
+      ? t("appMenu.aboutYou")
+      : (draft.bots.find((bot) => bot.id === target)?.name ?? target);
   return (
     <>
-      {groups.map(({ kind, title, hint }) => {
-        const items = plan.memories.filter((memory) => memory.kind === kind);
-        if (!items.length) return null;
-        return (
-          <SettingsSection
-            key={kind}
-            title={title}
-            action={<span className={styles.hint}>{hint}</span>}
-          >
-            {items.map((memory) => (
-              <MemoryRow key={memory.id} memory={memory} draft={draft} disabled={disabled} />
-            ))}
-          </SettingsSection>
-        );
-      })}
+      {resident.length > 0 && (
+        <SettingsSection
+          title={t("conversationImport.residentTitle", { count: included.length })}
+          action={
+            <span className={styles.hint}>
+              {t("conversationImport.residentSplit", {
+                about: included.filter((memory) => memory.kind === "preference").length,
+                work: included.filter((memory) => memory.kind === "method").length,
+              })}
+            </span>
+          }
+        >
+          {resident.map((memory) => (
+            <MemoryRow
+              key={memory.id}
+              memory={memory}
+              draft={draft}
+              disabled={disabled}
+              targetName={targetName}
+              number={number}
+            />
+          ))}
+        </SettingsSection>
+      )}
+      {resident.length > 0 && targets.length > 0 && (
+        <p className={styles.meta} data-memory-space>
+          {targets
+            .map((target) => {
+              const left = draft.residentLeft(target);
+              return t("conversationImport.space", {
+                target: targetName(target),
+                entries: number(Math.max(0, left.entries)),
+                chars: number(Math.max(0, left.chars)),
+              });
+            })
+            .join(language === "zh" ? "；" : "; ")}
+        </p>
+      )}
+      {reference.length > 0 && (
+        <SettingsSection
+          title={t("conversationImport.referenceTitle", {
+            count: reference.filter((memory) => draft.memoryOn(memory)).length,
+          })}
+        >
+          {reference.map((memory) => (
+            <MemoryRow
+              key={memory.id}
+              memory={memory}
+              draft={draft}
+              disabled={disabled}
+              targetName={targetName}
+              number={number}
+            />
+          ))}
+        </SettingsSection>
+      )}
       {plan.omitted > 0 && (
         <p className={styles.meta}>{t("conversationImport.omitted", { count: plan.omitted })}</p>
       )}
@@ -53,17 +101,41 @@ export function MemoryRows({ draft, plan, disabled }: Props & { plan: Plan }) {
   );
 }
 
-function MemoryRow({ memory, draft, disabled }: Props & { memory: PlanMemory }) {
+function MemoryRow({
+  memory,
+  draft,
+  disabled,
+  targetName,
+  number,
+}: Props & {
+  memory: PlanMemory;
+  targetName(target: string): string;
+  number(value: number): string;
+}) {
   const t = useT();
   const target = draft.memoryTarget(memory);
   const entry = known(memory, target);
   const duplicate = entry?.outcome === "duplicate";
   const on = draft.memoryOn(memory);
+  const placed = on ? draft.memoryLayer(memory) : undefined;
+  const layer =
+    placed === "resident" ? "resident" : on ? "reference" : (memory.layer ?? "resident");
+  const left = draft.residentLeft(target);
   const note = duplicate
     ? t("conversationImport.alreadyKnown")
     : entry?.outcome === "conflict"
       ? t("conversationImport.conflict", { text: entry.existingText ?? "" })
-      : undefined;
+      : draft.noRoom === memory.id
+        ? t("conversationImport.residentNoRoom", {
+            target: targetName(target),
+            entries: number(Math.max(0, left.entries)),
+            chars: number(Math.max(0, left.chars)),
+          })
+        : placed === "skipped"
+          ? t("conversationImport.referenceSkipped")
+          : on && draft.memoryOverflow(memory)
+            ? t("conversationImport.movedToReference")
+            : undefined;
   return (
     <div className={styles.item} data-off={duplicate || !on || undefined}>
       <SettingsRow
@@ -83,6 +155,16 @@ function MemoryRow({ memory, draft, disabled }: Props & { memory: PlanMemory }) 
           label={t("conversationImport.memoryDestination")}
           disabled={disabled}
           onChange={(next) => draft.setMemory(memory.id, { target: next })}
+        />
+        <SegmentedControl
+          label={t("conversationImport.layerSwitch")}
+          value={layer}
+          disabled={disabled || duplicate || !on}
+          options={[
+            { value: "resident", label: t("conversationImport.layerResident") },
+            { value: "reference", label: t("conversationImport.layerReference") },
+          ]}
+          onValueChange={(value) => draft.setMemoryLayer(memory, value)}
         />
         <Switch
           label={t("conversationImport.includeMemory")}
