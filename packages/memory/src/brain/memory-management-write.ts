@@ -17,6 +17,7 @@ import {
   transaction,
 } from "@pibot/storage";
 import { memoryChanged } from "./memory-context.ts";
+import { storageErrorCode } from "./memory-write-errors.ts";
 
 export function applyManagedMemory(
   db: DatabaseSync,
@@ -176,8 +177,8 @@ function write<T>(db: DatabaseSync, action: () => T): T {
   try {
     return transaction(db, action);
   } catch (error) {
-    if (error instanceof Error && error.message === "Memory quota exceeded")
-      throw new RpcError(-32602, "memory_quota");
+    const code = error instanceof Error ? storageErrorCode(error.message) : undefined;
+    if (code === "memory_quota" || code === "memory_full") throw new RpcError(-32602, code);
     if (error instanceof TypeError && error.message === "group_memory_unavailable")
       throw new RpcError(-32602, "group_memory_unavailable");
     throw error;

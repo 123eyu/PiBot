@@ -23,7 +23,7 @@ import {
 } from "@pibot/protocol-base";
 import { transaction } from "../database/database.ts";
 import { readPage } from "../database/paging.ts";
-import { makeMemoryRoom } from "./memory-maintenance.ts";
+import { makeMemoryRoom, newMemoryLayer } from "./memory-maintenance.ts";
 import {
   normalizeMemory,
   SimilarMemoryError,
@@ -426,8 +426,15 @@ export class MemoriesRepo {
   private insert(m: Memory) {
     const o = this.target(m.botId);
     const text = this.redact(m.text);
-    if (!m.archivedAt && m.layer !== "reference")
-      makeMemoryRoom(this.db, o, m.botId, m.id, text, this.redact);
+    let reference = m.layer === "reference";
+    if (!m.archivedAt && !reference) {
+      // A full resident layer sends the note to reference, the same overflow rule imports use,
+      // instead of refusing a note the person confirmed or asked to move.
+      const layer = newMemoryLayer(this.db, o, m.id, text);
+      if (layer === "full") throw new Error("Memory notebook full");
+      if (layer === "reference") reference = true;
+      else makeMemoryRoom(this.db, o, m.botId, m.id, text, this.redact);
+    }
     const memoryType = m.memoryType ?? defaultMemoryType(m.category, m.kind);
     const source: MemorySource = m.source ?? "explicit";
     const evidence = mergeEvidence([], m.evidence, m.sourceMessageId);
@@ -465,7 +472,7 @@ export class MemoriesRepo {
         m.archivedAt ?? null,
         m.lastUsedAt ?? null,
         m.useCount ?? 0,
-        m.layer === "reference" ? "reference" : null,
+        reference ? "reference" : null,
       );
   }
   update(

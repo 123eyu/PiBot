@@ -1,5 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { MemoryOwner } from "@pibot/protocol-base";
+import {
+  type MemoryOwner,
+  REFERENCE_MEMORY_CHARS,
+  REFERENCE_MEMORY_ENTRIES,
+  RESIDENT_MEMORY_CHARS,
+  RESIDENT_MEMORY_ENTRIES,
+} from "@pibot/protocol-base";
 import { transaction } from "../database/database.ts";
 import { AuditRepo } from "../permissions/audit.ts";
 
@@ -32,6 +38,57 @@ export function memoryStatus(db: DatabaseSync, owner: MemoryOwner) {
   };
 }
 
+// Only unconfirmed program-created facts are eligible. A saved human note must survive an
+// unrelated write even when both share the same notebook's capacity limit.
+const ARCHIVABLE = `scope=? AND owner_id=? AND archived_at IS NULL AND layer IS NULL AND id<>?
+      AND (category='work' OR category IS NULL)
+      AND source IN ('inferred','execution','dream') AND confirmed_at IS NULL
+      AND (memory_type IS NULL OR memory_type NOT IN ('preference','constraint'))`;
+
+/**
+ * Where a new note can be stored without refusing it: the resident layer when it fits there
+ * (possibly after makeMemoryRoom archives eligible facts), otherwise the reference layer when that
+ * has room. Read-only, so a note that ends up in reference never archives anything first.
+ * Real data (2026-12-06): a Bot's resident layer held 8,000 of 8,000 characters, all of them
+ * protected notes, so every extraction and every move into it failed while its reference layer
+ * had room for 1,500 more notes.
+ */
+export function newMemoryLayer(
+  db: DatabaseSync,
+  owner: MemoryOwner,
+  id: string,
+  text: string,
+): "resident" | "reference" | "full" {
+  const size = Array.from(text).length;
+  const resident = db
+    .prepare(
+      "SELECT COUNT(*) AS n,COALESCE(SUM(length(text)),0) AS size FROM scoped_memories WHERE scope=? AND owner_id=? AND archived_at IS NULL AND layer IS NULL AND id<>?",
+    )
+    .get(owner.scope, owner.ownerId, id);
+  const count = Number(resident?.n ?? 0) + 1;
+  const chars = Number(resident?.size ?? 0) + size;
+  if (count <= RESIDENT_MEMORY_ENTRIES && chars <= RESIDENT_MEMORY_CHARS) return "resident";
+  const archivable = db
+    .prepare(
+      `SELECT COUNT(*) AS n,COALESCE(SUM(length(text)),0) AS size FROM scoped_memories WHERE ${ARCHIVABLE}`,
+    )
+    .get(owner.scope, owner.ownerId, id);
+  if (
+    count - Number(archivable?.n ?? 0) <= RESIDENT_MEMORY_ENTRIES &&
+    chars - Number(archivable?.size ?? 0) <= RESIDENT_MEMORY_CHARS
+  )
+    return "resident";
+  const reference = db
+    .prepare(
+      "SELECT COUNT(*) AS n,COALESCE(SUM(length(text)),0) AS size FROM scoped_memories WHERE scope=? AND owner_id=? AND archived_at IS NULL AND layer IS NOT NULL AND id<>?",
+    )
+    .get(owner.scope, owner.ownerId, id);
+  return Number(reference?.n ?? 0) < REFERENCE_MEMORY_ENTRIES &&
+    Number(reference?.size ?? 0) + size <= REFERENCE_MEMORY_CHARS
+    ? "reference"
+    : "full";
+}
+
 /**
  * Called under the mutation's write transaction; any later failure rolls archiving back too.
  * Only resident notes count: reference notes have their own, larger cap.
@@ -52,15 +109,9 @@ export function makeMemoryRoom(
   let count = Number(row?.n ?? 0) + 1;
   let size = Number(row?.size ?? 0) + Array.from(text).length;
   const now = new Date().toISOString();
-  // Only unconfirmed program-created facts are eligible. A saved human note must survive an
-  // unrelated write even when both share the same notebook's capacity limit.
-  while (count > 100 || size > 8000) {
+  while (count > RESIDENT_MEMORY_ENTRIES || size > RESIDENT_MEMORY_CHARS) {
     const candidates = db
-      .prepare(`SELECT id,length(text) AS size FROM scoped_memories
-      WHERE scope=? AND owner_id=? AND archived_at IS NULL AND layer IS NULL AND id<>?
-      AND (category='work' OR category IS NULL)
-      AND source IN ('inferred','execution','dream') AND confirmed_at IS NULL
-      AND (memory_type IS NULL OR memory_type NOT IN ('preference','constraint'))
+      .prepare(`SELECT id,length(text) AS size FROM scoped_memories WHERE ${ARCHIVABLE}
       ORDER BY COALESCE(last_used_at,created_at),created_at,id LIMIT 100`)
       .all(owner.scope, owner.ownerId, id);
     if (!candidates.length) throw new Error("Memory quota exceeded");
@@ -83,7 +134,7 @@ export function makeMemoryRoom(
       });
       count--;
       size -= Number(candidate.size);
-      if (count <= 100 && size <= 8000) break;
+      if (count <= RESIDENT_MEMORY_ENTRIES && size <= RESIDENT_MEMORY_CHARS) break;
     }
   }
 }

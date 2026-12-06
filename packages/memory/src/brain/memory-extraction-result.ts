@@ -187,6 +187,8 @@ export function candidateErrorCode(error: unknown): string {
     return error.message;
   if (error.name === "ZodError") return "candidate_invalid";
   if (error.message === "memory_similar") return "candidate_duplicate";
+  // Before the scope patterns: a full notebook once read as a scope refusal.
+  if (error.message === "memory_quota" || error.message === "memory_full") return "candidate_quota";
   if (/Unknown owned memory|target no longer exists/.test(error.message))
     return "candidate_target_missing";
   if (

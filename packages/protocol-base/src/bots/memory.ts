@@ -266,6 +266,8 @@ export const MemoryFailureReasonSchema = z.enum([
   "configuration",
   "budget_exhausted",
   "draft_invalid",
+  "memory_full",
+  "not_saved",
   "failed",
 ]);
 export type MemoryFailureReason = z.infer<typeof MemoryFailureReasonSchema>;
@@ -306,6 +308,9 @@ export function memoryFailureReason(reason: unknown, localOnly = false): MemoryF
       return "configuration";
     case "candidates_invalid":
       return "draft_invalid";
+    // Found notes that every write refused (conflict, target gone): not an unknown fault.
+    case "candidates_not_applied":
+      return "not_saved";
     default:
       return MemoryFailureReasonSchema.safeParse(reason).data ?? "failed";
   }
@@ -324,6 +329,8 @@ export const MemoryMaintenanceIssueSchema = z.strictObject({
   reason: MemoryFailureReasonSchema,
   count: z.number().int().positive(),
   task: z.enum(["extraction", "organization"]),
+  /** The Bot whose maintenance failed: 关于你 shows every Bot's issue and opens that notebook. */
+  botId: IdSchema.optional(),
 });
 export const MemoryMaintenanceStatusSchema = z.strictObject({
   lastExtractionAt: time.nullable(),
