@@ -18,9 +18,11 @@ const SERVICE = /^[A-Za-z0-9._-]{1,128}$/;
 // `kern.iossupportversion` is read by every process at start (measured: bash, adb, nc).
 // Apple's command-line shims (/usr/bin/python3 and other xcrun tools) look up coreservicesd at
 // start and run fine without it; blamed for an unrelated failure it offered a "run outside the
-// sandbox" card for a plain file read (Mac acceptance 2026-12-06).
+// sandbox" card for a plain file read (Mac acceptance 2026-12-06). containermanagerd is asked
+// the same way by Python's Foundation bridge; an external agent's successful python3 heredoc left
+// a "blocked a connection to another system service" notice for it.
 const NOISE =
-  /mDNSResponder|com\.apple\.(?:diagnosticd|analyticsd|CoreServices\.coreservicesd)\b|sysctl-read kern\.iossupportversion/;
+  /mDNSResponder|com\.apple\.(?:diagnosticd|analyticsd|CoreServices\.coreservicesd|containermanagerd)\b|sysctl-read kern\.iossupportversion/;
 // Security.framework talks to these for the login keychain (gh, git-credential-osxkeychain, aws
 // SSO caches); a refusal there reads to the tool like "no saved login".
 const KEYCHAIN = /^com\.apple\.(?:SecurityServer|securityd(?:\..+)?|security\..+|secd)$/;
