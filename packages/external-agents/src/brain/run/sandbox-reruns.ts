@@ -150,7 +150,14 @@ function blockedText(block: SandboxBlock, language: "zh" | "en") {
     credential_read: ["读取登录信息", "reading the login in"],
   };
   const named = block.items.filter((item) => item.kind !== "other").slice(0, 4);
-  if (!named.length) return language === "zh" ? "一项沙箱规则" : "a sandbox rule";
+  if (!named.length)
+    return block.items.some((item) => item.rule === "system_temp")
+      ? language === "zh"
+        ? "往系统临时文件夹里写临时文件"
+        : "writing a temporary file into the system temp folder"
+      : language === "zh"
+        ? "一项沙箱规则"
+        : "a sandbox rule";
   return named
     .map((item) => {
       const [zh, en] = words[item.kind] ?? ["访问", "access to"];
@@ -172,7 +179,15 @@ function rerunNote(
       : result.text;
   const shown = command.length > 2_000 ? `${command.slice(0, 2_000)}…` : command;
   const blocked = blockedText(block, language);
+  // Only the person's writes were opened, never the system temp folder: a tool that puts its temp
+  // file there (macOS diff on a pipe) fails again, and the agent can avoid it.
+  const temp =
+    !outside && block.items.some((item) => item.rule === "system_temp")
+      ? language === "zh"
+        ? "\n系统临时文件夹（/tmp）不会放开：要比较内容时，先把它写到 $TMPDIR 下的文件，再比较两个普通文件（不要用 diff - 或 diff <(…)）。"
+        : "\nThe system temp folder (/tmp) is not opened: to compare content, write it to a file under $TMPDIR first and compare two plain files (not diff - or diff <(…))."
+      : "";
   return language === "zh"
-    ? `[Pi Bot] 你刚才运行的命令被沙箱拦下了（${blocked}），你自己的终端放不开这个限制。经 Pi Bot 放行后，Pi Bot 已${outside ? "在沙箱外" : "放开被拦的写入位置"}替你运行了一次${result.isError ? "，但没有成功" : ""}。不要再自己运行这条命令，按下面的结果继续。\n命令：${shown}\n结果：\n${output}`
-    : `[Pi Bot] The command you just ran was blocked by the sandbox (${blocked}), which your own terminal cannot get past. Pi Bot allowed it and ran it once for you ${outside ? "outside the sandbox" : "with the blocked write locations opened"}${result.isError ? ", but it did not succeed" : ""}. Do not run this command again yourself; continue from this result.\nCommand: ${shown}\nResult:\n${output}`;
+    ? `[Pi Bot] 你刚才运行的命令被沙箱拦下了（${blocked}），你自己的终端放不开这个限制。经 Pi Bot 放行后，Pi Bot 已${outside ? "在沙箱外" : "放开被拦的写入位置"}替你运行了一次${result.isError ? "，但没有成功" : ""}。不要再自己运行这条命令，按下面的结果继续。${temp}\n命令：${shown}\n结果：\n${output}`
+    : `[Pi Bot] The command you just ran was blocked by the sandbox (${blocked}), which your own terminal cannot get past. Pi Bot allowed it and ran it once for you ${outside ? "outside the sandbox" : "with the blocked write locations opened"}${result.isError ? ", but it did not succeed" : ""}. Do not run this command again yourself; continue from this result.${temp}\nCommand: ${shown}\nResult:\n${output}`;
 }

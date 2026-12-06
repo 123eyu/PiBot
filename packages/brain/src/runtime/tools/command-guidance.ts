@@ -46,6 +46,13 @@ const BLOCK_ADVICE: Partial<Record<SandboxBlock["kinds"][number], string>> = {
 const CREDENTIAL_TAIL =
   "要用用户真实的登录和配置，只有两种做法：(a) 用 run_command 的 outsideSandbox: true 重跑同一条命令（同一工作目录），会请用户确认在沙箱外运行这一次，那次使用用户自己的主目录和配置，没有文件和网络隔离；(b) 请用户在设置的「固定在沙箱外运行的命令」里加上这个程序（例如 aws *），以后每次仍会请用户确认。 / To use the user's real login and config there are only two ways: (a) rerun the same command in the same folder with run_command outsideSandbox: true; the user is asked to confirm running it once outside the sandbox, with the user's own home folder and config and without file or network isolation; (b) ask the user to add the program to Settings → \"Commands that run outside the sandbox\" (for example aws *); each run is still confirmed.";
 
+/**
+ * The system temp folder is shared by every run, so writePaths never opens it for a tool's own temp
+ * file; without this the model listed the file and the card offered the whole folder.
+ */
+const SYSTEM_TEMP_ADVICE =
+  "系统临时文件夹（/tmp、/private/tmp、/var/folders/…/T）本身在沙箱里不能写，也不要把其中的文件写进 writePaths。有的程序不管 TMPDIR 直接往那里写临时文件（macOS 的 diff 读管道或 <(…) 时）：先把内容写到 $TMPDIR 下的文件，再比较两个普通文件。 / The system temp folder itself (/tmp, /private/tmp, /var/folders/…/T) cannot be written in the sandbox; do not list files in it in writePaths. Some programs write their temp files there whatever TMPDIR says (macOS diff reading a pipe or <(…)): write the content to a file under $TMPDIR first, then compare two plain files.";
+
 /** MacOS can open one named system service for this folder and program on a card. */
 const SYSTEM_SERVICE_RETRY =
   "这一项系统服务可以单独放行：原样再运行同一条命令（同一工作目录，不加 outsideSandbox），会请用户允许这个程序使用这一项系统服务；钥匙串、剪贴板、Apple Events 等不能这样放行。 / This system service can be allowed on its own: run the same command again unchanged (same folder, without outsideSandbox) and the user is asked to allow this program to use this one service; the keychain, clipboard, Apple Events and similar are never offered this way.";
@@ -93,6 +100,7 @@ export function sandboxBlockGuidance(
               ? [WEBSITE_RETRY]
               : (BLOCK_ADVICE[kind] ?? []),
   );
+  if (block.items.some((item) => item.rule === "system_temp")) advice.push(SYSTEM_TEMP_ADVICE);
   if (
     block.items.some(
       (item) =>

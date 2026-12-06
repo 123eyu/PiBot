@@ -544,6 +544,7 @@ export const permissionsZh = {
   "tool.sandboxRule.write_root": "超出当前工作文件夹范围",
   "tool.sandboxRule.explicit_deny": "受保护的位置不可修改",
   "tool.sandboxRule.file_write": "不允许写入该位置",
+  "tool.sandboxRule.system_temp": "系统临时文件夹里的临时文件（如 diff 自动建的）不能写",
   "tool.sandboxRule.git_metadata": "受保护的 Git 配置不可修改",
   "tool.sandboxRule.git_hooks": "受保护的 Git 钩子不可修改",
   "tool.sandboxRule.git_config": "受保护的 Git 配置不可修改",
@@ -1211,6 +1212,8 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "tool.sandboxRule.write_root": "outside the current working folder",
   "tool.sandboxRule.explicit_deny": "protected location cannot be changed",
   "tool.sandboxRule.file_write": "writing to this location is not allowed",
+  "tool.sandboxRule.system_temp":
+    "temporary files in the system temp folder (such as ones diff creates) cannot be written",
   "tool.sandboxRule.git_metadata": "protected Git metadata cannot be changed",
   "tool.sandboxRule.git_hooks": "protected Git hooks cannot be changed",
   "tool.sandboxRule.git_config": "protected Git config cannot be changed",

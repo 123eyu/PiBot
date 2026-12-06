@@ -264,7 +264,14 @@ export async function recordDelegatedSandboxBlock(
     (local.deps.platform !== "darwin" && local.deps.platform !== "linux")
   )
     return { noticed };
-  if (context.sandboxBlocks.record({ command, cwd }, prepared.cwd, block))
+  // A temp file the command's tool dropped straight into the system temp folder (Apple's diff)
+  // cannot be opened on its own. Beside writes the person can allow it must not turn the rerun
+  // into a run outside the sandbox; alone it stays an unexplained refusal, offered that way.
+  const routed = block.items.filter((item) => item.rule !== "system_temp");
+  const route: SandboxBlock = routed.some((item) => item.kind === "outside_workplace_write")
+    ? { kinds: [...new Set(routed.map((item) => item.kind))], items: routed }
+    : block;
+  if (context.sandboxBlocks.record({ command, cwd }, prepared.cwd, route))
     return { noticed, rerun: { outsideSandbox: true } };
   if (block.kinds.includes("protected_path") || block.kinds.includes("protected_read"))
     return { noticed };

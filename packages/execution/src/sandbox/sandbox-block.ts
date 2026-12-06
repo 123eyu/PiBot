@@ -1,4 +1,5 @@
 import { existsSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
 // The SDK's own tables (pinned 0.0.81): naming them twice would let the two drift apart.
@@ -81,6 +82,7 @@ function classifyPath(
   denyWrite: readonly string[],
   platform?: NodeJS.Platform,
   profileCwd = cwd,
+  tempRoots: readonly string[] = [],
 ): SandboxBlockItem | undefined {
   // Seatbelt's mandatory literal .git/hooks rule also pins its parent against creation.
   if (platform === "darwin" && path === join(profileCwd, ".git"))
@@ -93,8 +95,15 @@ function classifyPath(
       rule: "explicit_deny",
       target: path,
     };
-  if (!allowWrite.some((root) => within(root, path)))
+  if (!allowWrite.some((root) => within(root, path))) {
+    // A file straight in the system temp folder (Apple's diff writes /tmp//diff.XXXXXXXX whatever
+    // TMPDIR says) or that folder itself. As a write target the only root a card could open is the
+    // whole shared folder, where other runs keep their private temp folders; so it is never named
+    // as a path to allow, only as one plain rule. The target is a placeholder the chat hides.
+    if (tempRoots.some((root) => path === root || dirname(path) === root))
+      return { kind: "other", rule: "system_temp", target: "sandbox" };
     return { kind: "outside_workplace_write", rule: "write_root", target: path };
+  }
   // Writable and no deny rule: an ordinary permission error, not the sandbox.
   return undefined;
 }
@@ -132,6 +141,11 @@ export function classifySandboxBlock(input: {
   const cwd = canonical(input.cwd);
   const allowWrite = literalPaths(input.config.filesystem?.allowWrite).map(canonical);
   const denyWrite = literalPaths(input.config.filesystem?.denyWrite).map(canonical);
+  // The real paths of /tmp and the OS temp folder (/private/tmp, /private/var/folders/…/T).
+  const tempRoots =
+    (input.platform ?? process.platform) === "win32"
+      ? []
+      : [...new Set(["/tmp", tmpdir()].map(canonical))];
   const items: SandboxBlockItem[] = [];
   const seen = new Set<string>();
   const push = (item: SandboxBlockItem) => {
@@ -147,7 +161,15 @@ export function classifySandboxBlock(input: {
       platform: input.platform ?? process.platform,
       ...(input.quietLoginKeychainMetadata ? { quietLoginKeychainMetadata: true } : {}),
       classifyWrite: (path) =>
-        classifyPath(canonical(path), cwd, allowWrite, denyWrite, input.platform, input.profileCwd),
+        classifyPath(
+          canonical(path),
+          cwd,
+          allowWrite,
+          denyWrite,
+          input.platform,
+          input.profileCwd,
+          tempRoots,
+        ),
       ...(input.listening ? { listening: input.listening } : {}),
     });
     // Reads first: a missing login explains the rest of a failure better than a cache write.
@@ -160,7 +182,15 @@ export function classifySandboxBlock(input: {
     // `~` in output is the Bot's own HOME, not a path this call can attribute reliably.
     if (candidate.startsWith("~/")) continue;
     const path = canonical(isAbsolute(candidate) ? resolve(candidate) : resolve(cwd, candidate));
-    const item = classifyPath(path, cwd, allowWrite, denyWrite, input.platform, input.profileCwd);
+    const item = classifyPath(
+      path,
+      cwd,
+      allowWrite,
+      denyWrite,
+      input.platform,
+      input.profileCwd,
+      tempRoots,
+    );
     if (item) push(item);
   }
   // Path-less signals come from fixed patterns of a command that failed inside the sandbox.
