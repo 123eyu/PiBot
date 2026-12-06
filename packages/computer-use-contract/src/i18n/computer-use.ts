@@ -104,6 +104,16 @@ export const computerUseZh = {
   "computerUse.foreground.label": "前台操作确认",
   "computerUse.foreground.ask": "要在前台操作 {app}：{action}。会移动你的鼠标。",
   "computerUse.foreground.allow": "允许",
+  "computerUse.foreground.bringAsk":
+    "「{app}」的窗口现在不在屏幕上（可能在台前调度侧边、另一个桌面、全屏或被最小化）。让 Pi Bot 把它拉到前面吗？",
+  "computerUse.foreground.bringAllow": "拉到前面",
+  "computerUse.stepReason.window_on_other_space":
+    "窗口不在屏幕上（台前调度侧边 / 另一个桌面 / 全屏）",
+  "computerUse.stepReason.window_minimized": "窗口已最小化",
+  "computerUse.stepReason.window_hidden": "窗口当前未显示",
+  "computerUse.stepReason.window_covered": "窗口被其他窗口挡住",
+  "computerUse.stepReason.window_not_capturable": "系统未能提供窗口截图",
+  "computerUse.stepReason.brought_to_front": "已拉到前面后完成",
   "computerUse.foreground.skip": "跳过这步",
   "computerUse.foreground.asking": "等你确认在前台操作 {app}",
   "computerUse.foreground.queued": "等前台：另一个 Bot 正在用，排第 {position} 个",
@@ -284,6 +294,16 @@ export const computerUseEn: { [K in keyof typeof computerUseZh]: string } = {
   "computerUse.foreground.ask":
     "Wants to work in {app} in the foreground: {action}. This moves your mouse.",
   "computerUse.foreground.allow": "Allow",
+  "computerUse.foreground.bringAsk":
+    "The window of {app} is not on screen (it may be in Stage Manager, on another desktop, behind a full-screen app, or minimized). Let Pi Bot bring it to the front?",
+  "computerUse.foreground.bringAllow": "Bring to front",
+  "computerUse.stepReason.window_on_other_space":
+    "Window not on screen (Stage Manager / another desktop / full screen)",
+  "computerUse.stepReason.window_minimized": "Window minimized",
+  "computerUse.stepReason.window_hidden": "Window hidden",
+  "computerUse.stepReason.window_covered": "Window covered by other windows",
+  "computerUse.stepReason.window_not_capturable": "The system could not capture the window",
+  "computerUse.stepReason.brought_to_front": "Completed after bringing the window to the front",
   "computerUse.foreground.skip": "Skip this step",
   "computerUse.foreground.asking": "Waiting for you to confirm foreground use of {app}",
   "computerUse.foreground.queued":

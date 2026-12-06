@@ -6,10 +6,12 @@ import type {
   ComputerDelivery,
   ComputerFailure,
   ComputerStepAction,
+  ComputerStepReason,
   HostComputerMethods,
   ImageContent,
   Result,
 } from "@pibot/computer-use-contract/full";
+import { windowVisibilityReason } from "@pibot/computer-use-contract/full";
 import type { ComputerExecutionRun } from "../../context.ts";
 import { STOPPED_BY_USER } from "../grants/computer-grants.ts";
 import { handoffCall } from "../handoff/computer-handoff-run.ts";
@@ -116,6 +118,7 @@ async function executeWith(
     stage: "background" | "foreground" = "background",
     image?: ImageContent,
     action?: ComputerStepAction,
+    reason?: ComputerStepReason,
   ) =>
     record({
       toolCallId: prepared.call.id,
@@ -126,6 +129,7 @@ async function executeWith(
       result,
       ...(image ? { image } : {}),
       ...(action ? { action } : {}),
+      ...(reason ? { reason } : {}),
     });
   const refused = async (
     failure: ComputerFailure,
@@ -146,6 +150,12 @@ async function executeWith(
       "background",
       undefined,
       action,
+      windowVisibilityReason(failure.detail) ??
+        (failure.detail?.startsWith("window_covered_by_other_windows")
+          ? "window_covered"
+          : failure.detail === "window_not_capturable"
+            ? "window_not_capturable"
+            : undefined),
     );
     return {
       text: `${failureText(failure)}${
@@ -251,7 +261,11 @@ async function executeWith(
       },
       signal,
     );
-    if (!result.ok) return { text: failureText(result), isError: true };
+    if (!result.ok) {
+      if (windowVisibilityReason(result.detail))
+        return refused(result, appOf(app), "ui", window ?? "window");
+      return { text: failureText(result), isError: true };
+    }
     // Step descriptions name elements by role and name, never by values or typed text.
     elements.clear();
     for (const e of result.elements) elements.set(e.id, `${e.role}${e.name ? ` ${e.name}` : ""}`);

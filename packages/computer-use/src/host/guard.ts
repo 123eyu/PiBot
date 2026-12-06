@@ -215,10 +215,17 @@ export function createComputerGuard(options: {
           confirm: entry.confirm
             ? {
                 requestId: entry.confirm.requestId,
-                text: t("computerGuard.confirm", {
-                  bot: entry.botName,
-                  action: entry.confirm.action,
-                }),
+                ...(entry.confirm.visibilityReason && entry.confirm.windowApp
+                  ? {
+                      text: t("computerUse.foreground.bringAsk", { app: entry.confirm.windowApp }),
+                      allowLabel: t("computerUse.foreground.bringAllow"),
+                    }
+                  : {
+                      text: t("computerGuard.confirm", {
+                        bot: entry.botName,
+                        action: entry.confirm.action,
+                      }),
+                    }),
               }
             : null,
         };

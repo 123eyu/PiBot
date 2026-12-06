@@ -79,10 +79,15 @@ export function ComputerRequests({ view }: { view: ReturnType<typeof useComputer
           style={{ marginHorizontal: space.page, padding: 12, gap: 10 }}
         >
           <Text style={{ color: colors.text }}>
-            {shared("computerUse.foreground.ask", {
-              app: request.app.name,
-              action: request.action,
-            })}
+            {shared(
+              request.visibilityReason
+                ? "computerUse.foreground.bringAsk"
+                : "computerUse.foreground.ask",
+              {
+                app: request.app.name,
+                action: request.action,
+              },
+            )}
           </Text>
           <View
             style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}
@@ -94,7 +99,11 @@ export function ComputerRequests({ view }: { view: ReturnType<typeof useComputer
             />
             <Button
               variant="prim"
-              title={shared("computerUse.foreground.allow")}
+              title={shared(
+                request.visibilityReason
+                  ? "computerUse.foreground.bringAllow"
+                  : "computerUse.foreground.allow",
+              )}
               disabled={foreground.write.busy}
               onPress={() => void answer(request.requestId, true)}
             />

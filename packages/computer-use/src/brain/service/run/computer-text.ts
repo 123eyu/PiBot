@@ -213,6 +213,18 @@ const details: [prefix: string, text: string][] = [
       "The window is not on screen: it may sit in Stage Manager's side strip, on another desktop (Space), or the current desktop is a full-screen app, so Pi Bot can neither see nor operate it. Do not retry the same call or switch yourself: tell the user plainly to bring that window forward (click it in Stage Manager's strip, or switch to its desktop or exit full screen), then continue",
   ],
   [
+    "foreground_retry_unavailable",
+    "窗口已经拉到前面，但原步骤仍无法执行。不要重试；请告诉用户手动完成这一步 / The window has been brought to the front, but the original step still cannot be performed. Do not retry; ask the user to complete it manually",
+  ],
+  [
+    "window_minimized",
+    "窗口已最小化。不要重试同样的调用；请告诉用户还原窗口，再继续 / The window is minimized. Do not retry the same call; ask the user to restore the window before continuing",
+  ],
+  [
+    "window_hidden",
+    "窗口当前未显示。不要重试同样的调用；请告诉用户把窗口拉到前面，再继续 / The window is hidden. Do not retry the same call; ask the user to bring the window forward before continuing",
+  ],
+  [
     "window_not_capturable",
     "窗口在屏幕上，但系统没有给出它的截图。改用 ui_tree 读界面，不要重试截图 / " +
       "The window is on screen but the system returned no picture of it. Read it with ui_tree instead; do not retry the screenshot",

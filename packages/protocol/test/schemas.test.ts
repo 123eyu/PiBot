@@ -4328,6 +4328,12 @@ const hostCases = {
     badParams: { token: computerToken, maxEdge: 10 },
     badResult: { ok: true, screenshotId: "x" },
   },
+  "host.computer.bringToFront": {
+    params: { token: computerToken, app: "Keynote", reason: "window_minimized" },
+    result: { ok: true, window: "123" },
+    badParams: { token: computerToken, app: "Keynote" },
+    badResult: { ok: true, extra: true },
+  },
   "host.computer.uiTree": {
     params: { token: computerToken, app: "Keynote", depth: 8 },
     result: {

@@ -9,6 +9,8 @@ import {
   plainText,
 } from "./apps.ts";
 
+import { ComputerWindowVisibilitySchema } from "./host.ts";
+
 export * from "./apps.ts";
 
 const time = z.iso.datetime();
@@ -104,6 +106,13 @@ export const ComputerStepPageSchema = z.strictObject({
   url: z.string().max(2048).refine(plainText),
   title: z.string().max(500).refine(plainText),
 });
+/** Known, localizable step facts. Raw driver details are never persisted here. */
+export const ComputerStepReasonSchema = z.union([
+  ComputerWindowVisibilitySchema,
+  z.enum(["brought_to_front", "window_covered", "window_not_capturable"]),
+]);
+export type ComputerStepReason = z.infer<typeof ComputerStepReasonSchema>;
+
 /**
  * One recorded action. Screenshots are referenced, never inlined: the renderer fetches the
  * thumbnail with `computer.screenshot.thumbnail` only when the step is on screen.
@@ -124,6 +133,7 @@ export const ComputerStepSchema = z.strictObject({
   action: ComputerStepActionSchema.optional(),
   page: ComputerStepPageSchema.optional(),
   handoff: ComputerStepHandoffSchema.optional(),
+  reason: ComputerStepReasonSchema.optional(),
 });
 /** A foreground step waiting on its conditions (ask, user idle, screen unlocked, foreground lock). */
 export const ComputerForegroundSchema = z.strictObject({
@@ -132,6 +142,7 @@ export const ComputerForegroundSchema = z.strictObject({
   action: z.string().trim().min(1).max(200).refine(plainText),
   status: z.enum(["asking", "queued", "waiting_idle", "waiting_unlock", "running"]),
   queuePosition: z.number().int().positive().optional(),
+  visibilityReason: ComputerWindowVisibilitySchema.optional(),
 });
 export const ComputerRunStateSchema = z.enum([
   "idle",

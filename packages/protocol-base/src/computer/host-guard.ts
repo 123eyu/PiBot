@@ -8,6 +8,8 @@ import { ComputerAppIdSchema, MAX_COMPUTER_APPS, plainText } from "./apps.ts";
 // consent warm-up and the user-editable blocklist mirror. The host never decides anything
 // here: it shows what brain says and reports the user's clicks back through `actions`.
 
+import { ComputerWindowVisibilitySchema } from "./host.ts";
+
 const label = (max: number) => z.string().trim().min(1).max(max).refine(plainText);
 
 export const ComputerGuardModeSchema = z.enum(["background", "foreground", "paused", "waiting"]);
@@ -36,7 +38,14 @@ export const ComputerGuardEntrySchema = z.strictObject({
   /** Short description of the current or pending foreground step; never typed text. */
   step: label(200).nullable(),
   /** A foreground step waiting for "Allow / Skip" (foregroundAsk). */
-  confirm: z.strictObject({ requestId: IdSchema, action: label(200) }).nullable(),
+  confirm: z
+    .strictObject({
+      requestId: IdSchema,
+      action: label(200),
+      windowApp: label(200).optional(),
+      visibilityReason: ComputerWindowVisibilitySchema.optional(),
+    })
+    .nullable(),
 });
 export const ComputerGuardActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.enum(["pause", "resume", "stop"]), botId: IdSchema }),

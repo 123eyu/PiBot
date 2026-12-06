@@ -15,6 +15,7 @@ import {
   type ComputerGrant,
   type ComputerGrantResolve,
   ComputerGrantResolveSchema,
+  type ComputerState,
   RpcError,
   sameAppId,
 } from "@pibot/computer-use-contract/full";
@@ -67,7 +68,11 @@ export interface ComputerGrantGate {
   // Before a foreground step: foreground lock, "Allow / Skip" when asked for, idle / unlocked.
   foreground(
     context: ComputerRunContext,
-    step: { app: string; description: string },
+    step: {
+      app: string;
+      description: string;
+      visibilityReason?: NonNullable<ComputerState["foreground"]>["visibilityReason"];
+    },
     signal: AbortSignal,
   ): Promise<"allow" | "skip">;
   // Run end / stop: revokes the run's grant (host registry and `revoked_at`).
@@ -164,7 +169,11 @@ export class ComputerGrantService implements ComputerGrantGate {
 
   foreground(
     context: ComputerRunContext,
-    step: { app: string; description: string },
+    step: {
+      app: string;
+      description: string;
+      visibilityReason?: NonNullable<ComputerState["foreground"]>["visibilityReason"];
+    },
     signal: AbortSignal,
   ): Promise<"allow" | "skip"> {
     const run = this.runs.map.get(context.runId);

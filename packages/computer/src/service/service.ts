@@ -11,6 +11,7 @@ import { launchCommand, runLaunch } from "../actions/launch.ts";
 import { checkedOpenTarget } from "../actions/open-target.ts";
 import { uiTree } from "../actions/tree-read.ts";
 import { uiBatch } from "../actions/ui-batch.ts";
+import { bringToFront } from "../actions/window-foreground.ts";
 import { resolveAppName } from "../core/app-names.ts";
 import { categoryHint } from "../core/categories.ts";
 import {
@@ -303,6 +304,13 @@ export function createComputerService(options: ComputerServiceOptions) {
       }),
     screenshot: (p: HostComputerParams["host.computer.screenshot"]) =>
       run("host.computer.screenshot", p, (call) => screenshot(ctx, call, p)),
+    bringToFront: (p: HostComputerParams["host.computer.bringToFront"], signal?: AbortSignal) =>
+      run(
+        "host.computer.bringToFront",
+        p,
+        (call) => onApp(call, p.app, () => bringToFront(ctx, call, p, signal)),
+        p.reason,
+      ),
     uiTree: (p: HostComputerParams["host.computer.uiTree"]) =>
       run("host.computer.uiTree", p, (call) => onApp(call, p.app, () => uiTree(ctx, call, p))),
     uiAction: (p: HostComputerParams["host.computer.uiAction"]) =>
