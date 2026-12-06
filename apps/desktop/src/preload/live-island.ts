@@ -413,6 +413,8 @@ function render() {
   if (!host || !state) return;
   document.documentElement.dataset.theme = state.theme;
   document.documentElement.style.setProperty("--island-opacity", String(state.opacity / 100));
+  // The pill's own width decides the window's; main still clamps the window to the work area.
+  document.documentElement.style.setProperty("--island-room", `${window.screen.availWidth}px`);
   if (pointerDown) {
     // Replacing `.pill` between pointerdown and pointerup causes Chromium to drop the click event.
     pendingRender = true;
