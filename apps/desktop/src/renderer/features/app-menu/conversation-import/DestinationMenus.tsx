@@ -15,12 +15,15 @@ function ChipMenu({
   title,
   chip,
   disabled,
+  plain,
   children,
 }: {
   label: string;
   title?: string;
   chip: ReactNode;
   disabled?: boolean;
+  /** Text only, no leading avatar or icon. */
+  plain?: boolean;
   children(close: () => void): ReactNode;
 }) {
   const [menu, setMenu] = useState<{ opener: HTMLElement; x: number; y: number }>();
@@ -30,6 +33,7 @@ function ChipMenu({
       <button
         type="button"
         className={styles.chip}
+        data-plain={plain || undefined}
         aria-label={label}
         title={title ?? label}
         aria-haspopup="menu"
@@ -93,6 +97,48 @@ function roleLine(bot: Bot) {
   return bot.description?.split(/\r?\n/u)[0]?.slice(0, 80) || undefined;
 }
 
+/** The destination menu body: 关于你 first when allowed, then every Bot. */
+function DestinationItems({
+  value,
+  bots,
+  aboutYou,
+  choose,
+}: {
+  value: Destination | undefined;
+  bots: readonly Bot[];
+  aboutYou: boolean;
+  choose(next: Destination): void;
+}) {
+  const t = useT();
+  return (
+    <>
+      {aboutYou && (
+        <>
+          <MenuItem
+            lead={<IconTile icon="user" tone="pink" size="lg" className={styles.person} />}
+            name={t("appMenu.aboutYou")}
+            note={t("conversationImport.aboutYouNote")}
+            current={value === "user"}
+            onClick={() => choose("user")}
+          />
+          <div className={appStyles.separator} />
+          <div className={styles.menuLabel}>{t("conversationImport.onlyOneBot")}</div>
+        </>
+      )}
+      {bots.map((item) => (
+        <MenuItem
+          key={item.id}
+          lead={<BotAvatar bot={item} size={30} />}
+          name={item.name}
+          note={roleLine(item)}
+          current={item.id === value}
+          onClick={() => choose(item.id)}
+        />
+      ))}
+    </>
+  );
+}
+
 /**
  * Where something goes: 关于你 (every Bot can use it) or one Bot. Without `aboutYou` it is the
  * plain Bot choice used for project, chat and role owners.
@@ -132,39 +178,54 @@ export function DestinationChip({
         </>
       }
     >
-      {(close) => {
-        const choose = (next: Destination) => {
-          close();
-          onChange(next);
-        };
-        return (
-          <>
-            {aboutYou && (
-              <>
-                <MenuItem
-                  lead={<IconTile icon="user" tone="pink" size="lg" className={styles.person} />}
-                  name={t("appMenu.aboutYou")}
-                  note={t("conversationImport.aboutYouNote")}
-                  current={value === "user"}
-                  onClick={() => choose("user")}
-                />
-                <div className={appStyles.separator} />
-                <div className={styles.menuLabel}>{t("conversationImport.onlyOneBot")}</div>
-              </>
-            )}
-            {bots.map((item) => (
-              <MenuItem
-                key={item.id}
-                lead={<BotAvatar bot={item} size={30} />}
-                name={item.name}
-                note={roleLine(item)}
-                current={item.id === value}
-                onClick={() => choose(item.id)}
-              />
-            ))}
-          </>
-        );
-      }}
+      {(close) => (
+        <DestinationItems
+          value={value}
+          bots={bots}
+          aboutYou={aboutYou}
+          choose={(next) => {
+            close();
+            onChange(next);
+          }}
+        />
+      )}
+    </ChipMenu>
+  );
+}
+
+/** 「整组改到 ▾」: the same destination menu, applied to every memory of one group. */
+export function MoveGroupMenu({
+  current,
+  bots,
+  label,
+  disabled,
+  onChange,
+}: {
+  current: Destination;
+  bots: readonly Bot[];
+  label: string;
+  disabled?: boolean;
+  onChange(value: Destination): void;
+}) {
+  const t = useT();
+  return (
+    <ChipMenu
+      label={label}
+      disabled={disabled}
+      plain
+      chip={<span className={styles.chipLabel}>{t("conversationImport.moveGroup")}</span>}
+    >
+      {(close) => (
+        <DestinationItems
+          value={current}
+          bots={bots}
+          aboutYou
+          choose={(next) => {
+            close();
+            if (next !== current) onChange(next);
+          }}
+        />
+      )}
     </ChipMenu>
   );
 }

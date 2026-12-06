@@ -461,9 +461,8 @@ export function useImportDraft() {
     memoryLayer: (memory: PlanMemory) => placed.placement.get(memory.id),
     /** Asked for resident (by the rules or by the person) but no resident room is left. */
     memoryOverflow: (memory: PlanMemory) => placed.overflow.has(memory.id),
-    /** Resident room left in a destination after this review's resident memories. */
-    residentLeft: (target: Destination) =>
-      placed.left.get(target) ?? targetSpace(plan, target).resident,
+    /** Room left in a destination (both layers) after the memories this review places there. */
+    spaceLeft: (target: Destination) => placed.left.get(target) ?? targetSpace(plan, target),
     noRoom,
     persona,
     quote,
@@ -534,6 +533,18 @@ export function useImportDraft() {
     setMemory(id: string, change: MemoryChoice) {
       setNoRoom(undefined);
       setMemoryChoices((current) => ({ ...current, [id]: { ...current[id], ...change } }));
+    },
+    /**
+     * Moves a whole destination group in one update. Placement, overflow and duplicate checks
+     * are derived from the choices on render, so they follow exactly as for a single row.
+     */
+    moveMemories(ids: readonly string[], target: Destination) {
+      setNoRoom(undefined);
+      setMemoryChoices((current) => {
+        const next = { ...current };
+        for (const id of ids) next[id] = { ...current[id], target };
+        return next;
+      });
     },
     /**
      * Switches one memory between layers. A switch to resident that would not fit is refused

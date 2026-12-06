@@ -141,10 +141,14 @@ export const conversationImportZh = {
   "conversationImport.confirmWrite": "看过了，写入",
   "conversationImport.writeLogged": "写入会记进操作记录",
   "conversationImport.prefTitle": "偏好和习惯",
-  "conversationImport.residentTitle": "常驻记忆（每次对话都带）：{count} 条",
-  "conversationImport.residentSplit": "关于你 {about} · 工作 {work}",
-  "conversationImport.referenceTitle": "参考记忆（聊到相关的才自动调出）：{count} 条",
-  "conversationImport.space": "{target}的常驻记忆还能放 {entries} 条、{chars} 字",
+  "conversationImport.layerSummary":
+    "常驻 {resident} 条（每次对话都带）· 参考 {reference} 条（聊到相关的才自动调出）",
+  "conversationImport.groupAboutYou": "关于你（每个 Bot 都能用）· {count} 条",
+  "conversationImport.groupBot": "给 {name} · {count} 条",
+  "conversationImport.moveGroup": "整组改到",
+  "conversationImport.moveGroupLabel": "把「{target}」这一组记忆整组改到别处",
+  "conversationImport.groupSpace":
+    "剩余：常驻 {entries} 条、{chars} 字；参考 {referenceEntries} 条、{referenceChars} 字",
   "conversationImport.layerResident": "常驻",
   "conversationImport.layerReference": "参考",
   "conversationImport.layerSwitch": "放在常驻还是参考",
@@ -474,12 +478,14 @@ export const conversationImportEn: Record<keyof typeof conversationImportZh, str
   "conversationImport.confirmWrite": "Looks right, write it",
   "conversationImport.writeLogged": "The write is recorded in the activity log",
   "conversationImport.prefTitle": "Preferences and habits",
-  "conversationImport.residentTitle": "Always-on memories (sent with every chat): {count}",
-  "conversationImport.residentSplit": "About you {about} · Work {work}",
-  "conversationImport.referenceTitle":
-    "Reference memories (brought up when a chat touches on them): {count}",
-  "conversationImport.space":
-    "{target} has room for {entries} more always-on notes ({chars} characters)",
+  "conversationImport.layerSummary":
+    "Always-on {resident} (sent with every chat) · Reference {reference} (brought up when a chat touches on them)",
+  "conversationImport.groupAboutYou": "About you (every Bot can use it) · {count}",
+  "conversationImport.groupBot": "For {name} · {count}",
+  "conversationImport.moveGroup": "Move all to",
+  "conversationImport.moveGroupLabel": "Move every memory in “{target}” somewhere else",
+  "conversationImport.groupSpace":
+    "Room left: always-on {entries} notes, {chars} characters; reference {referenceEntries} notes, {referenceChars} characters",
   "conversationImport.layerResident": "Always-on",
   "conversationImport.layerReference": "Reference",
   "conversationImport.layerSwitch": "Always-on or reference",

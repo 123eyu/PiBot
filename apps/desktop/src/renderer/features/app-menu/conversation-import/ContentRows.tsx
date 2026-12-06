@@ -2,8 +2,14 @@ import { SettingsRow, SettingsSection, useSettings, useT } from "@pibot/renderer
 import { Button, Icon, SegmentedControl, Switch } from "@pibot/ui";
 import { useState } from "react";
 import styles from "./conversation-import.module.css";
-import { DestinationChip } from "./DestinationMenus.tsx";
-import { known, type Plan, type PlanMemory, type Preview } from "./import-state.ts";
+import { DestinationChip, MoveGroupMenu } from "./DestinationMenus.tsx";
+import {
+  type Destination,
+  known,
+  type Plan,
+  type PlanMemory,
+  type Preview,
+} from "./import-state.ts";
 import type { ImportDraft } from "./use-import-draft.ts";
 
 export function formatQuoteCost(costUsd: number | null): string {
@@ -14,86 +20,114 @@ export function formatQuoteCost(costUsd: number | null): string {
 
 type Props = { draft: ImportDraft; disabled: boolean };
 
+type MemoryGroup = { target: Destination; memories: PlanMemory[]; included: number };
+
 /**
- * Two lists: 常驻 (sent with every chat, limited room) and 参考 (recalled when relevant). Each row
- * keeps its destination, a 常驻 ↔ 参考 switch and its include switch.
+ * Grouped by where each memory goes now: 关于你 first, then each Bot in menu order (a Bot that
+ * is no longer listed comes last). Each group can move as a whole; 常驻 / 参考 is chosen per row.
  */
 export function MemoryRows({ draft, plan, disabled }: Props & { plan: Plan }) {
   const t = useT();
   const { language } = useSettings();
   const number = (value: number) => value.toLocaleString(language === "zh" ? "zh-CN" : "en");
-  const section = (memory: PlanMemory) =>
-    draft.memoryOn(memory)
-      ? draft.memoryLayer(memory) === "resident"
-        ? "resident"
-        : "reference"
-      : (memory.layer ?? "resident");
-  const resident = plan.memories.filter((memory) => section(memory) === "resident");
-  const reference = plan.memories.filter((memory) => section(memory) === "reference");
-  const included = resident.filter((memory) => draft.memoryOn(memory));
-  const targets = [...new Set(included.map((memory) => draft.memoryTarget(memory)))];
   const targetName = (target: string) =>
     target === "user"
       ? t("appMenu.aboutYou")
       : (draft.bots.find((bot) => bot.id === target)?.name ?? target);
+  // One pass over the memories per render: a review can hold a whole notebook (200+ rows).
+  const groups = new Map<Destination, MemoryGroup>();
+  const later: { memory: PlanMemory; group: MemoryGroup }[] = [];
+  let resident = 0;
+  let reference = 0;
+  for (const memory of plan.memories) {
+    const target = draft.memoryTarget(memory);
+    let group = groups.get(target);
+    if (!group) {
+      group = { target, memories: [], included: 0 };
+      groups.set(target, group);
+    }
+    const on = draft.memoryOn(memory);
+    const layer = on ? draft.memoryLayer(memory) : (memory.layer ?? "resident");
+    if (on) {
+      group.included++;
+      if (layer === "resident") resident++;
+      else if (layer === "reference") reference++;
+    }
+    // Always-on rows lead their group, as they did when the two layers were separate lists.
+    if (layer === "resident") group.memories.push(memory);
+    else later.push({ memory, group });
+  }
+  for (const { memory, group } of later) group.memories.push(memory);
+  const rank = new Map<Destination, number>([
+    ["user", -1],
+    ...draft.bots.map((bot, index) => [bot.id, index] as const),
+  ]);
+  const ordered = [...groups.values()].sort(
+    (left, right) =>
+      (rank.get(left.target) ?? draft.bots.length) - (rank.get(right.target) ?? draft.bots.length),
+  );
   return (
     <>
-      {resident.length > 0 && (
-        <SettingsSection
-          title={t("conversationImport.residentTitle", { count: included.length })}
-          action={
-            <span className={styles.hint}>
-              {t("conversationImport.residentSplit", {
-                about: included.filter((memory) => memory.kind === "preference").length,
-                work: included.filter((memory) => memory.kind === "method").length,
-              })}
-            </span>
-          }
-        >
-          {resident.map((memory) => (
-            <MemoryRow
-              key={memory.id}
-              memory={memory}
-              draft={draft}
-              disabled={disabled}
-              targetName={targetName}
-              number={number}
-            />
-          ))}
-        </SettingsSection>
-      )}
-      {resident.length > 0 && targets.length > 0 && (
-        <p className={styles.meta} data-memory-space>
-          {targets
-            .map((target) => {
-              const left = draft.residentLeft(target);
-              return t("conversationImport.space", {
-                target: targetName(target),
-                entries: number(Math.max(0, left.entries)),
-                chars: number(Math.max(0, left.chars)),
-              });
-            })
-            .join(language === "zh" ? "；" : "; ")}
+      {plan.memories.length > 0 && (
+        <p className={styles.meta} data-memory-layers>
+          {t("conversationImport.layerSummary", {
+            resident: number(resident),
+            reference: number(reference),
+          })}
         </p>
       )}
-      {reference.length > 0 && (
-        <SettingsSection
-          title={t("conversationImport.referenceTitle", {
-            count: reference.filter((memory) => draft.memoryOn(memory)).length,
-          })}
-        >
-          {reference.map((memory) => (
-            <MemoryRow
-              key={memory.id}
-              memory={memory}
-              draft={draft}
-              disabled={disabled}
-              targetName={targetName}
-              number={number}
-            />
-          ))}
-        </SettingsSection>
-      )}
+      {ordered.map((group) => {
+        const left = draft.spaceLeft(group.target);
+        return (
+          <div key={group.target} className={styles.memoryGroup} data-memory-group={group.target}>
+            <SettingsSection
+              title={
+                group.target === "user"
+                  ? t("conversationImport.groupAboutYou", { count: number(group.included) })
+                  : t("conversationImport.groupBot", {
+                      name: targetName(group.target),
+                      count: number(group.included),
+                    })
+              }
+              action={
+                <MoveGroupMenu
+                  current={group.target}
+                  bots={draft.bots}
+                  label={t("conversationImport.moveGroupLabel", {
+                    target: targetName(group.target),
+                  })}
+                  disabled={disabled}
+                  onChange={(next) =>
+                    draft.moveMemories(
+                      group.memories.map(({ id }) => id),
+                      next,
+                    )
+                  }
+                />
+              }
+            >
+              {group.memories.map((memory) => (
+                <MemoryRow
+                  key={memory.id}
+                  memory={memory}
+                  draft={draft}
+                  disabled={disabled}
+                  targetName={targetName}
+                  number={number}
+                />
+              ))}
+            </SettingsSection>
+            <p className={styles.meta} data-memory-space>
+              {t("conversationImport.groupSpace", {
+                entries: number(Math.max(0, left.resident.entries)),
+                chars: number(Math.max(0, left.resident.chars)),
+                referenceEntries: number(Math.max(0, left.reference.entries)),
+                referenceChars: number(Math.max(0, left.reference.chars)),
+              })}
+            </p>
+          </div>
+        );
+      })}
       {plan.omitted > 0 && (
         <p className={styles.meta}>{t("conversationImport.omitted", { count: plan.omitted })}</p>
       )}
@@ -120,7 +154,7 @@ function MemoryRow({
   const placed = on ? draft.memoryLayer(memory) : undefined;
   const layer =
     placed === "resident" ? "resident" : on ? "reference" : (memory.layer ?? "resident");
-  const left = draft.residentLeft(target);
+  const left = draft.spaceLeft(target).resident;
   const note = duplicate
     ? t("conversationImport.alreadyKnown")
     : entry?.outcome === "conflict"
