@@ -40,6 +40,7 @@ import { runAgentReview } from "./agent-review.ts";
 import {
   existsForAgentNote,
   outsideChangeNote,
+  requestRefusedNote,
   writeRefusedForAgentNote,
   wroteForAgentNote,
 } from "./agent-write-notes.ts";
@@ -133,6 +134,8 @@ const ImagePartSchema = z.object({
 
 /** After `session/cancel` the agent has this long to end its turn before its process is stopped. */
 const CANCEL_GRACE_MS = 10_000;
+/** Refusals explained to the agent per turn; past this a refusal that cancels its turn stops the run. */
+const MAX_REFUSAL_NOTES = 3;
 
 /** The image parts an addition carries, as the session API types them (pi stays in @pibot/agent). */
 type Images = Parameters<NonNullable<BotSession["append"]>>[3];
@@ -595,6 +598,9 @@ export async function runExternalAgent(
     const agentNotes: string[] = [];
     /** Steps whose request Pi Bot refused or ran itself: a failure there is not the sandbox's. */
     const refusedSteps = new Set<string>();
+    /** Refusals not explained otherwise, told to an agent that ended its turn over one. */
+    const refusals: string[] = [];
+    let refusalNotes = 0;
     // Windows runs agents unisolated: nothing refuses their commands, so there is nothing to rerun.
     const reruns =
       isolation === "sandbox" &&
@@ -667,8 +673,15 @@ export async function runExternalAgent(
           reasonCode: "authorization_failed",
         });
       },
-      permission: (params, permissionSignal) =>
-        answerPermission(
+      permission: (params, permissionSignal) => {
+        /** This request already got its own note (Pi Bot ran or wrote for it, or explained). */
+        let noted = false;
+        let refusal: string | undefined;
+        const tell = (text: string) => {
+          noted = true;
+          agentNotes.push(text);
+        };
+        return answerPermission(
           {
             local,
             context,
@@ -693,14 +706,14 @@ export async function runExternalAgent(
                 input.domains.length > 0,
               );
               if (!outcome.allowed) return false;
-              agentNotes.push(ranForAgentNote(input, outcome.result, deps.language()));
+              tell(ranForAgentNote(input, outcome.result, deps.language()));
               return true;
             },
             writeForAgent: async (input) => {
               const current = bridgeTurn;
               if (!current) return false;
               if (input.createOnly && (await lstat(input.path).then(Boolean, () => false))) {
-                agentNotes.push(existsForAgentNote(input.path, deps.language()));
+                tell(existsForAgentNote(input.path, deps.language()));
                 return false;
               }
               const outcome = await current.writeForAgent({
@@ -708,10 +721,10 @@ export async function runExternalAgent(
                 content: input.content,
               });
               if (!outcome.allowed) {
-                agentNotes.push(writeRefusedForAgentNote(input.path, deps.language()));
+                tell(writeRefusedForAgentNote(input.path, deps.language()));
                 return false;
               }
-              agentNotes.push(
+              tell(
                 wroteForAgentNote(
                   input.path,
                   Buffer.byteLength(input.content, "utf8"),
@@ -721,8 +734,7 @@ export async function runExternalAgent(
               );
               return !outcome.result.isError;
             },
-            cannotChangeForAgent: (paths) =>
-              agentNotes.push(outsideChangeNote(paths, deps.language())),
+            cannotChangeForAgent: (paths) => tell(outsideChangeNote(paths, deps.language())),
             audit: (decision, kind, mapped) => {
               // A call of Pi Bot's own tool is decided (and counted) by Pi Bot's gate in the bridge,
               // and so is a command or file Pi Bot ran or wrote for the agent.
@@ -737,6 +749,7 @@ export async function runExternalAgent(
                 if (decision.allowed) approvals.allowed++;
                 else approvals.denied++;
               }
+              if (!decision.allowed) refusal = decision.reason;
               audit(
                 "external_agent.permission",
                 "External agent permission / 外部 Agent 请求权限",
@@ -759,9 +772,20 @@ export async function runExternalAgent(
             outcome.outcome === "selected"
               ? params.options.find((option) => option.optionId === outcome.optionId)
               : undefined;
-          if (!chosen?.kind.startsWith("allow")) refusedSteps.add(params.toolCall.toolCallId);
+          if (!chosen?.kind.startsWith("allow")) {
+            refusedSteps.add(params.toolCall.toolCallId);
+            if (
+              !noted &&
+              refusal &&
+              refusal !== "stopped" &&
+              !signal.aborted &&
+              !permissionSignal.aborted
+            )
+              refusals.push(requestRefusedNote(refusal, deps.language()));
+          }
           return answer;
-        }),
+        });
+      },
     };
     publishActivity(context.messageId, { phase: "waiting_model" });
     const brief =
@@ -871,6 +895,22 @@ export async function runExternalAgent(
         throw signal.reason ?? new AgentRunError("aborted");
       }
       const result = promptResult.safeParse(outcome).data;
+      // Codex ends its whole turn as cancelled when a request is refused; with no reason to
+      // carry on, the run stopped as if the person had pressed Stop (2026-12-06: a protected-
+      // location refusal ended the turn "stopped"). Agents that carry on by themselves already
+      // saw the refusal, so nothing more is sent to them. Bounded so a refusal loop still ends.
+      const refused = refusals.at(-1);
+      refusals.length = 0;
+      if (
+        result?.stopReason === "cancelled" &&
+        refused &&
+        !agentNotes.length &&
+        !signal.aborted &&
+        refusalNotes < MAX_REFUSAL_NOTES
+      ) {
+        refusalNotes++;
+        agentNotes.push(refused);
+      }
       // Codex ends its turn as cancelled when its own request is refused. When Pi Bot refused it
       // because it ran the command itself, the result note goes next (loop below); only a
       // cancel nobody explained that way stops the run. A person's Stop is handled above.

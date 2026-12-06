@@ -1,6 +1,6 @@
 // What an external agent is told when Pi Bot handled one of its file changes outside its folders
-// instead of letting it try (its sandbox would refuse the write). Sent as the next prompt of the
-// turn, like the note of a command Pi Bot ran for it.
+// instead of letting it try (its sandbox would refuse the write), or refused one of its requests.
+// Sent as the next prompt of the turn, like the note of a command Pi Bot ran for it.
 
 const RESULT_CHARS = 2_000;
 const MAX_LISTED = 8;
@@ -45,4 +45,29 @@ export function outsideChangeNote(paths: readonly string[], language: "zh" | "en
   return language === "zh"
     ? `[Pi Bot] 这些文件在你的工作文件夹以外，你改不了它们（局部修改、删除和移动都不行），所以拒绝了你的那次修改。如果确实要改，请用户在 Pi Bot 里把它所在的文件夹加为工作文件夹，然后再改。\n${listed}`
     : `[Pi Bot] These files are outside your work folder, so you cannot change them (no partial edits, deletes or moves), and your change was refused. If it must be changed, ask the user to add its folder as a work folder in Pi Bot, then try again.\n${listed}`;
+}
+
+/** Refusals the person made on a card, as opposed to Pi Bot's own rules. */
+const PERSON_DECLINED = new Set(["denied", "declined", "permission_never", "user_stopped"]);
+/** Limits nobody can lift from a card: protected places, privilege escalation. */
+const HARD_LIMIT = /protected|privilege_escalation|cloud_metadata|pibot_local_service/;
+
+/**
+ * A request of the agent's that was refused without Pi Bot doing it instead. Fixed words by kind
+ * (the reason code itself is not shown to the agent), so it can take another way instead of
+ * repeating the request or ending its turn.
+ */
+export function requestRefusedNote(reason: string, language: "zh" | "en") {
+  const kind = PERSON_DECLINED.has(reason) ? "person" : HARD_LIMIT.test(reason) ? "hard" : "rule";
+  const why = {
+    person: ["用户在 Pi Bot 里拒绝了这个请求", "the user declined it in Pi Bot"],
+    hard: [
+      "它碰到了 Pi Bot 的硬限制（根目录、主目录本身、系统目录、Pi Bot 数据目录、凭据位置或提权），用户也放不开",
+      "it hit one of Pi Bot's hard limits (the root or home folder itself, system folders, Pi Bot's data, credentials or privilege escalation), which the user cannot lift either",
+    ],
+    rule: ["Pi Bot 的安全规则没有允许它", "Pi Bot's safety rules did not allow it"],
+  }[kind];
+  return language === "zh"
+    ? `[Pi Bot] 你刚才的请求没有执行：${why[0]}。不要重复同样的请求；换一种不需要它的做法接着做（例如只读、改在工作文件夹里做），做不到就告诉用户需要什么、为什么。`
+    : `[Pi Bot] Your last request was not carried out: ${why[1]}. Do not repeat the same request; carry on another way that does not need it (for example read-only, or inside your work folder), or tell the user what you need and why.`;
 }
