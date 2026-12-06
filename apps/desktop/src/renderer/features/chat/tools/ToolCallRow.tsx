@@ -11,7 +11,7 @@ import {
 import { EnableVideoModel } from "@pibot/models/ui";
 import type { ToolCallRecord } from "@pibot/protocol";
 import { approvalStyles as styles, useNavigation, useRpc, useT } from "@pibot/renderer-kit";
-import { SkillProgramSetup } from "@pibot/skills/ui";
+import { SkillProgramForStep } from "@pibot/skills/ui";
 import { Button, Chip, Icon } from "@pibot/ui";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useHistoryOutput } from "../../run-log/use-history-output.ts";
@@ -271,16 +271,14 @@ export function ToolCallRow({
           </Button>
         </div>
       )}
-      {settingsAction?.kind === "open_skill" && settingsAction.offer && settingsAction.program && (
-        <SkillProgramSetup
-          compact
+      {settingsAction?.kind === "open_skill" && settingsAction.program && (
+        <SkillProgramForStep
           botId={settingsAction.botId}
+          skillId={settingsAction.skillId}
+          {...(settingsAction.groupId ? { groupId: settingsAction.groupId } : {})}
           skillName={settingsAction.name}
-          program={{
-            name: settingsAction.program,
-            status: "missing",
-            offer: settingsAction.offer,
-          }}
+          program={settingsAction.program}
+          {...(settingsAction.offer ? { offer: settingsAction.offer } : {})}
         />
       )}
       {settingsAction?.kind === "open_settings" && (

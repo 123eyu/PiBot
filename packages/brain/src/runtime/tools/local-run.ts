@@ -1076,7 +1076,9 @@ export class LocalRun implements ToolRuntime {
           kind: "open_skill" as const,
           botId: this.context.botId,
           ...found,
-          ...(found.offer ? { program } : {}),
+          // Named for system programs too: the card then says which program is missing and
+          // offers the copy-able install command and a re-check, not just "may be unavailable".
+          program,
         };
     } catch {
       signal.throwIfAborted();

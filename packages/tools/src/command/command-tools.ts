@@ -379,8 +379,8 @@ export async function executeRunCommand(
         ? `已启用技能 ${JSON.stringify(missingSkillAction.name)} 需要程序 ${JSON.stringify(missingProgram)}，这台电脑上还没有。Pi Bot 已在这一步下方给用户显示安装卡片（${missingSkillAction.offer.package}，装到 Pi Bot 自己的文件夹）。请告诉用户点卡片上的「让 Pi Bot 安装」，等用户装好后再重试；不要自己安装或换用其他来源。`
         : `Enabled skill ${JSON.stringify(missingSkillAction.name)} needs program ${JSON.stringify(missingProgram)}, which this computer does not have yet. Pi Bot has shown the user an install card under this step (${missingSkillAction.offer.package}, into Pi Bot's own folder). Ask the user to choose "Let Pi Bot install it" on that card and retry once it is installed; do not install it yourself or use another source.`
       : runtime.context.language === "zh"
-        ? `已启用技能 ${JSON.stringify(missingSkillAction.name)} 声明使用程序 ${JSON.stringify(missingProgram)}；先告知用户此次程序调用失败，技能详情可检查运行环境。`
-        : `Enabled skill ${JSON.stringify(missingSkillAction.name)} references program ${JSON.stringify(missingProgram)}; tell the user this call failed before proceeding. The skill details offer runtime checks.`
+        ? `已启用技能 ${JSON.stringify(missingSkillAction.name)} 需要程序 ${JSON.stringify(missingProgram)}，这台电脑上还找不到。Pi Bot 已在这一步下方给用户显示卡片：怎么安装，以及「我装好了，再查一次」。请告诉用户按卡片装好后再重试；不要自己安装或换用其他来源。`
+        : `Enabled skill ${JSON.stringify(missingSkillAction.name)} needs program ${JSON.stringify(missingProgram)}, which this computer can't find yet. Pi Bot has shown the user a card under this step with how to install it and an "I installed it, check again" button. Ask the user to install it from that card and retry afterwards; do not install it yourself or use another source.`
     : undefined;
   const repeatCount = block ? (runtime.sandboxBlockRepeatCount?.(prepared, block) ?? 0) : 0;
   const repeatHint =

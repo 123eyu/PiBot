@@ -6,6 +6,7 @@ export {
   type SkillExtrasSlot,
 } from "./skills/SkillDetailExtras.tsx";
 export { SkillEditor } from "./skills/SkillEditor.tsx";
+export { SkillProgramForStep } from "./skills/SkillProgramForStep.tsx";
 export {
   type SkillCliProgram,
   SkillProgramSetup,
