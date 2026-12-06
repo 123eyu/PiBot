@@ -1,4 +1,4 @@
-import type { CapabilityContext } from "@pibot/brain/kit";
+import type { CapabilityContext, SkillsPort } from "@pibot/brain/kit";
 import { ImportedSkillCopiesRepo } from "../store/imported-skill-copies.ts";
 import type { PluginsRepo } from "../store/index.ts";
 import { importedPluginSkillList } from "./imported-plugin-skills.ts";
@@ -6,8 +6,10 @@ import { importedPluginSkillList } from "./imported-plugin-skills.ts";
 const MAX_ROWS = 2000;
 
 /**
- * The 技能 tab lists a plugin package's skills beside the ones Bots already have. Only skills never
- * given to anyone are returned: a given skill is already a row of the skills catalog.
+ * The 技能 tab lists a plugin package's skills beside the ones Bots already have. Only skills no Bot
+ * or group holds a copy of are returned: a given skill is already a row of the skills catalog. A
+ * copy the person deleted keeps its record (re-imports must not bring it back) but is in nobody's
+ * list, so its skill is offered again; counting the record hid it from the tab for good.
  */
 export function packageSkillReader(ctx: CapabilityContext, plugins: PluginsRepo) {
   const copies = new ImportedSkillCopiesRepo(ctx.db);
@@ -40,7 +42,14 @@ export function packageSkillReader(ctx: CapabilityContext, plugins: PluginsRepo)
           items.push({ installationId: id, skill: null });
           continue;
         }
-        const given = copies.copiedPaths(id);
+        const port = ctx.ports.get<SkillsPort>("imported-skills");
+        const given = new Set(
+          copies
+            .copies(id)
+            // Without the check (an older skills capability) a recorded copy is trusted, as before.
+            .filter((copy) => port?.hasSkill?.(copy.skillId, copy.botId, copy.groupId) ?? true)
+            .map((copy) => copy.path),
+        );
         for (const skill of skills) {
           if (given.has(skill.path)) continue;
           items.push({ installationId: id, skill });

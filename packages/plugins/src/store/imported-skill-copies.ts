@@ -60,12 +60,18 @@ export class ImportedSkillCopiesRepo {
         .get(id)?.n ?? 0,
     );
   }
-  /** Package paths of this installation's skills that were ever given to someone. */
-  copiedPaths(id: string): Set<string> {
-    const rows = this.db
-      .prepare("SELECT DISTINCT skill_path FROM plugin_skill_copies WHERE installation_id=?")
-      .all(id);
-    return new Set(rows.map((row) => String(row.skill_path)));
+  /** Every recorded copy of this installation's skills, deleted copies included. */
+  copies(id: string) {
+    return this.db
+      .prepare(`SELECT skill_path,target_kind,target_id,bot_id,skill_id FROM plugin_skill_copies
+      WHERE installation_id=?`)
+      .all(id)
+      .map((row) => ({
+        path: String(row.skill_path),
+        groupId: row.target_kind === "group" ? String(row.target_id) : undefined,
+        botId: String(row.bot_id),
+        skillId: String(row.skill_id),
+      }));
   }
   /** The still-installed package a skill copy was made from, if any. */
   installationOfSkill(skillId: string): string | undefined {
