@@ -54,7 +54,7 @@ export function YoloControl({
   return (
     <span className={styles.control}>
       {state?.enabled && (
-        <span className={styles.badge} role="status" title={notice}>
+        <span className={styles.badge} role="status" title={notice} data-yolo-badge>
           <span className={styles.badgeLabel}>{t("yolo.badge")}</span>
           <button
             type="button"
