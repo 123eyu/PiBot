@@ -1,5 +1,6 @@
 import { realpath } from "node:fs/promises";
 import { findPackageJSON, getCompileCacheDir } from "node:module";
+import { dirname } from "node:path";
 import { Worker } from "node:worker_threads";
 import type { PiSdkLoadEvent } from "../core/types.ts";
 import { moduleImportStages } from "./pi-sdk-stages.ts";
@@ -125,6 +126,14 @@ export function warmPiSdkCompileCache(): Promise<void> {
       resolve();
       return;
     }
+    // getCompileCacheDir() is the per-runtime subfolder Node adds under the folder it was given
+    // (`v24.21.0-x64-<flags>-<uid>`). Passing it back to enableCompileCache() nested a second one,
+    // so the worker filled a folder the brain never reads: in a packaged test copy the brain still
+    // compiled and wrote all 1,372 SDK entries itself, and its idle flush took 0.76-1.29 s on a Mac
+    // (6.6 s on a Windows VM). With the parent folder the brain finds the worker's entries and its
+    // flush of the SDK dropped from 482-538 ms to 2 ms (Electron 44 / Node 24.21, Intel Mac). The
+    // worker checks it landed in the brain's folder, so a different layout is logged, not wasted.
+    const cacheRoot = dirname(cacheDir);
     // Resolve here, not in the worker: an eval worker resolves bare specifiers from the process
     // working directory, which in the packaged app is not the app folder, so the import would fail
     // and the warm-up would silently do nothing.
@@ -132,9 +141,9 @@ export function warmPiSdkCompileCache(): Promise<void> {
     // specifier, other than import(), as a static import of the SDK into the startup bundle.
     const sdk = import.meta.resolve(PI_SDK_SPECIFIER);
     const worker = new Worker(
-      'const { parentPort, workerData } = require("node:worker_threads"); const m = require("node:module"); m.enableCompileCache(workerData.cacheDir); import(workerData.sdk).then(() => { m.flushCompileCache(); parentPort.postMessage("ready"); }, () => parentPort.postMessage("failed"));',
+      'const { parentPort, workerData } = require("node:worker_threads"); const m = require("node:module"); m.enableCompileCache(workerData.cacheRoot); if (m.getCompileCacheDir() !== workerData.cacheDir) parentPort.postMessage("dir_mismatch"); else import(workerData.sdk).then(() => { m.flushCompileCache(); parentPort.postMessage("ready"); }, () => parentPort.postMessage("failed"));',
       // The worker needs nothing else: no credentials, paths beyond the cache, or runtime state.
-      { eval: true, workerData: { sdk, cacheDir } },
+      { eval: true, workerData: { sdk, cacheRoot, cacheDir } },
     );
     const timeout = setTimeout(() => {
       void worker.terminate();
@@ -148,7 +157,15 @@ export function warmPiSdkCompileCache(): Promise<void> {
       else resolve();
     };
     worker.once("message", (message: unknown) => {
-      finish(message === "ready" ? undefined : new Error("pi_sdk_compile_cache_failed"));
+      finish(
+        message === "ready"
+          ? undefined
+          : new Error(
+              message === "dir_mismatch"
+                ? "pi_sdk_compile_cache_dir_mismatch"
+                : "pi_sdk_compile_cache_failed",
+            ),
+      );
     });
     worker.once("error", (error: unknown) =>
       finish(error instanceof Error ? error : new Error("pi_sdk_compile_cache_worker_error")),
@@ -166,6 +183,7 @@ export function warmPiSdkCompileCache(): Promise<void> {
 const WARMUP_CODES = new Set([
   "pi_sdk_compile_cache_timeout",
   "pi_sdk_compile_cache_failed",
+  "pi_sdk_compile_cache_dir_mismatch",
   "pi_sdk_compile_cache_worker_error",
   "pi_sdk_compile_cache_worker_exit",
 ]);
