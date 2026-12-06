@@ -12,7 +12,7 @@ const NON_DEPENDENCIES = new Set(
     "error success name description title example setup status version help " +
     // Output, prose and placeholders that show up in examples, never a program to install.
     "not no yes missing invalid permission denied rate from await async my the and or to of " +
-    "in on at by with is are be this that it check warning note see use"
+    "in on at by with is are be this that it check warning note see use origin upstream"
   ).split(" "),
 );
 const SHELL = /^(?:sh|shell|bash|zsh|fish|console|terminal|powershell|pwsh|cmd|bat|dos)$/i;

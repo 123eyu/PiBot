@@ -96,7 +96,7 @@ export const connectionsZh = {
   "connections.preview.failed": "「{name}」没法预览：{reason}",
   "connections.preview.missingPrograms":
     "有些技能要用的程序这台电脑上还没找到。可以先带过来，装好再用；安装方法见下面对应的技能。",
-  "connections.preview.missingProgram": "「{name}」要用 {programs}",
+  "connections.preview.missingProgram": "{program}：{skills} 要用",
   "connections.preview.uncertain":
     "「{name}」的导入结果未知，可能已经成功。请刷新后确认，不要重复导入。",
   "connections.dialog.rescan": "重新看看",
@@ -264,7 +264,7 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.preview.failed": "「{name}」 could not be previewed: {reason}",
   "connections.preview.missingPrograms":
     "Some skills use programs not found on this computer. You can bring them over now and install the programs before using them; see each skill below for how.",
-  "connections.preview.missingProgram": '"{name}" uses {programs}',
+  "connections.preview.missingProgram": "{program}: used by {skills}",
   "connections.preview.uncertain":
     "「{name}」 may or may not have been imported. Refresh and check before importing again.",
   "connections.dialog.rescan": "Look again",

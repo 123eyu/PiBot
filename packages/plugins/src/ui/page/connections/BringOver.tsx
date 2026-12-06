@@ -602,21 +602,21 @@ export function BringOverDialog({
   };
 
   const importable = previews?.filter(({ preview }) => !preview.installationTemplate) ?? [];
-  // With dozens of skills the per-skill program cards sit far down the list; name them up front.
-  const missingPrograms = (previews ?? []).flatMap(({ preview }) => {
-    const programs = (preview.cliPrograms ?? [])
-      .filter((program) => program.status === "missing")
-      .map((program) => program.name);
-    return programs.length
-      ? [
-          {
-            previewId: preview.previewId,
-            name: preview.document.name,
-            programs: programs.join(", "),
-          },
-        ]
-      : [];
-  });
+  // With dozens of skills the per-skill program cards sit far down the list; name them up front,
+  // one line per program (28 lark-* skills all need lark-cli: one line, not 28).
+  const missingPrograms = [
+    ...(previews ?? [])
+      .reduce((byProgram, { preview }) => {
+        for (const program of preview.cliPrograms ?? [])
+          if (program.status === "missing")
+            byProgram.set(program.name, [
+              ...(byProgram.get(program.name) ?? []),
+              preview.document.name,
+            ]);
+        return byProgram;
+      }, new Map<string, string[]>())
+      .entries(),
+  ].map(([program, skills]) => ({ program, skills: [...new Set(skills)].join(", ") }));
   const importCount = importable.length + (pending?.otherKeys.length ?? 0);
   const importAll = async () => {
     if (
@@ -719,9 +719,9 @@ export function BringOverDialog({
           {missingPrograms.length > 0 && (
             <div role="note" className={styles.summaryCard}>
               <span>{t("connections.preview.missingPrograms")}</span>
-              {missingPrograms.map(({ previewId, name, programs }) => (
-                <span key={previewId} className={styles.note}>
-                  {t("connections.preview.missingProgram", { name, programs })}
+              {missingPrograms.map(({ program, skills }) => (
+                <span key={program} className={styles.note}>
+                  {t("connections.preview.missingProgram", { program, skills })}
                 </span>
               ))}
             </div>
