@@ -130,7 +130,7 @@ export function createRuntimeContext(deps: AgentRuntimeDeps) {
   const sdk = async () => {
     await waitForSdkAdmission();
     sanitizeBrainEnv(process.env, dataDir);
-    return loadPiSdk();
+    return loadPiSdk(deps.sdkLoad);
   };
   const catalog = listProviderCatalog();
   const customModels = createCustomModelResolver();
