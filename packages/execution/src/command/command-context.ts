@@ -67,7 +67,14 @@ export interface CommandStage {
  * A CommandStage that also keeps how long each stage took, reported once per command. Windows
  * commands took 4–23 s for trivial lines on a slow VM; this says which part was ours.
  */
-export function stageClock(onTiming: ExecOptions["onTiming"], runId: string) {
+export function stageClock(options: Pick<ExecOptions, "onTiming" | "onStage">, runId: string) {
+  const mark = (stage: Parameters<NonNullable<ExecOptions["onStage"]>>[0]) => {
+    try {
+      options.onStage?.(stage);
+    } catch {
+      // A diagnostics sink must never change a command's result or its cleanup.
+    }
+  };
   const started = performance.now();
   const stages: CommandTiming["stages"] = {};
   let current: CommandStage["stage"] = "workspace";
@@ -86,12 +93,15 @@ export function stageClock(onTiming: ExecOptions["onTiming"], runId: string) {
     set stage(next) {
       close();
       current = next;
+      mark(next);
     },
   };
   return {
     state,
     exited() {
-      exitedAt ??= performance.now();
+      if (exitedAt !== undefined) return;
+      exitedAt = performance.now();
+      mark("exited");
     },
     report(outcome: CommandTiming["outcome"]) {
       if (reported) return;
@@ -99,7 +109,7 @@ export function stageClock(onTiming: ExecOptions["onTiming"], runId: string) {
       close();
       const now = performance.now();
       try {
-        onTiming?.({
+        options.onTiming?.({
           runId,
           outcome,
           totalMs: Math.round(now - started),

@@ -669,7 +669,7 @@ export function createCommandRunner(deps: CommandDependencies) {
       )
     ) {
       return runPromotableCommand(deps, input, async (signal, onProcess, onOutput, onExit) => {
-        const clock = stageClock(deps.options.onTiming, input.runId);
+        const clock = stageClock(deps.options, input.runId);
         const state = clock.state;
         try {
           await verifyWorkspace(input.rootIdentities, signal);
@@ -704,7 +704,7 @@ export function createCommandRunner(deps: CommandDependencies) {
         }
       });
     }
-    const clock = stageClock(deps.options.onTiming, input.runId);
+    const clock = stageClock(deps.options, input.runId);
     const state = clock.state;
     const started = performance.now(),
       timeout = new AbortController();

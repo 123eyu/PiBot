@@ -440,6 +440,7 @@ export class LocalService {
                 ...event,
               }),
             ),
+          onStage: (stage) => deps.markPhase?.(`exec.${stage}`),
           // Stage durations only, never command text: which part of a slow command was ours.
           onTiming: (event) =>
             deps.logger.info(

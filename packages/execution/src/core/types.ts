@@ -52,6 +52,8 @@ export interface CommandTiming {
 export interface ExecOptions {
   onDiagnostic?(event: CommandDiagnostic): void;
   onTiming?(event: CommandTiming): void;
+  /** A foreground command entered a stage (or exited); a loop-stall report then names it. */
+  onStage?(stage: CommandDiagnostic["stage"] | "exited"): void;
   /** Report background cleanup health so callers can log and explain it. */
   onBackgroundDrain?(event: import("../command/background/types.ts").BackgroundDrainEvent): void;
   aliasFileSystem?: AliasFileSystem;
