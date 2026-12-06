@@ -215,7 +215,17 @@ export async function startBackgroundOwner(options: {
     platform: process.platform,
     health: {
       ready: () => !stopped && gate.ready(),
-      failed: () => recovery.failed(),
+      failed: (reason) => {
+        // A timeout while a GUI window is attached or auto-restart is unsupported typically means
+        // the OS keyring is waiting for the user to create or unlock it—do not ask for a restart.
+        if (reason === "timeout" && (!sleepOwner || clients.size > 0)) {
+          options.logger.info(
+            JSON.stringify({ module: "host", event: "keyring_timeout_waiting", audit: true }),
+          );
+          return;
+        }
+        recovery.failed(reason);
+      },
       healthy: () => recovery.healthy(),
     },
   });

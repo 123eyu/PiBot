@@ -28,11 +28,13 @@ export async function verifyTargetPackage(
   await verifyPackageFuses(packagedElectron(directory, platform), mode);
   const resources = join(directory, "resources");
   const archive = join(resources, "app.asar");
-  assert.equal(
-    JSON.parse(extractFile(archive, "package.json").toString()).pibotBuildMode,
-    mode,
-    "Wrong package mode",
-  );
+  const pkgMeta = JSON.parse(extractFile(archive, "package.json").toString()) as {
+    pibotBuildMode?: unknown;
+    desktopName?: unknown;
+  };
+  assert.equal(pkgMeta.pibotBuildMode, mode, "Wrong package mode");
+  if (platform === "linux")
+    assert.equal(pkgMeta.desktopName, "pi-bot.desktop", "Missing Linux desktopName");
   const files = new Set(
     listPackage(archive, { isPack: false }).map((file) => file.replaceAll("\\", "/")),
   );
