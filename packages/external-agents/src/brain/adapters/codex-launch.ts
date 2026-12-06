@@ -37,7 +37,10 @@ export async function codexLauncher(dataDir: string, program: string) {
     // own config can set a proxy there (Mac acceptance: HTTP(S)_PROXY=127.0.0.1:7890, unreachable
     // inside the sandbox). They get the sandbox's own proxy instead, read here at start; the
     // names are fixed and each value is passed as one argument (printenv), never evaluated.
-    "for name in HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy NO_PROXY no_proxy; do",
+    // The policy also drops the private temp names Pi Bot sets for the agent: without TMPPREFIX
+    // zsh put every here-document in /tmp and the sandbox refused it (Mac acceptance 2026-12-06),
+    // and npm in a command wrote its cache and logs outside the agent's folders.
+    "for name in HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy NO_PROXY no_proxy TMPPREFIX npm_config_cache npm_config_logs_dir; do",
     '  value=$(printenv "$name")',
     '  [ -n "$value" ] && set -- -c "shell_environment_policy.set.$name=$value" "$@"',
     "done",
