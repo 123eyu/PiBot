@@ -277,6 +277,10 @@ export async function createCommandAnalyzer(options: PolicyOptions) {
   const language = await Language.load(paths.bash);
   const parser = new Parser();
   parser.setLanguage(language);
+  // The first parse pays the wasm's lazy compilation (25–100+ ms on a busy machine, then
+  // ~0.3 ms). Paying it here keeps it out of the 100 ms analysis budget, which otherwise
+  // turned the first command after start-up into a spurious "incomplete analysis" card.
+  parser.parse("true")?.delete();
   let disposed = false;
   return {
     analyze(
