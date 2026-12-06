@@ -1,3 +1,4 @@
+import { importProjectTarget, importTargetProject } from "@pibot/protocol";
 import { useRpc, useT, useWorkspace } from "@pibot/renderer-kit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -13,7 +14,9 @@ import {
   type PlanMemory,
   type Preview,
   type ProjectChoice,
+  type ProjectDestination,
   placeMemories,
+  projectFolderName,
   type Quote,
   type Review,
   reviewOptions,
@@ -325,13 +328,32 @@ export function useImportDraft() {
     }).catch(() => undefined);
   }, [peer, preview, plan, pendingKey, pendingFolder, busy, run, updateProject]);
 
-  /** Preferences go to 关于你, ways of working to the Bot that does that project. */
-  const defaultTarget = (memory: PlanMemory): Destination =>
-    memory.kind === "preference"
-      ? "user"
-      : ((memory.project && projects[memory.project]?.botId) ?? botId);
-  const memoryTarget = (memory: PlanMemory) =>
-    memoryChoices[memory.id]?.target ?? defaultTarget(memory);
+  // Projects imported now with a work folder; each can hold project memory for that folder.
+  const projectTargets: ProjectDestination[] = [];
+  for (const { key } of preview?.projects ?? []) {
+    const choice = projects[key];
+    const name = choice?.on && plan ? projectFolderName(choice.folder, plan, key) : undefined;
+    if (name) projectTargets.push({ target: importProjectTarget(key), key, name });
+  }
+  const projectAvailable = (target: Destination) =>
+    projectTargets.some((project) => project.target === target);
+  /**
+   * Preferences go to 关于你; ways of working from a project imported with a folder go to that
+   * folder's project memory, otherwise to the Bot that does that project.
+   */
+  const defaultTarget = (memory: PlanMemory): Destination => {
+    if (memory.kind === "preference") return "user";
+    if (memory.project && projectAvailable(importProjectTarget(memory.project)))
+      return importProjectTarget(memory.project);
+    return (memory.project && projects[memory.project]?.botId) || botId;
+  };
+  // A project chosen earlier that is no longer imported with a folder falls back to the default.
+  const memoryTarget = (memory: PlanMemory) => {
+    const chosen = memoryChoices[memory.id]?.target;
+    return chosen && (importTargetProject(chosen) === undefined || projectAvailable(chosen))
+      ? chosen
+      : defaultTarget(memory);
+  };
   const memoryOn = (memory: PlanMemory) => {
     const target = memoryTarget(memory);
     if (known(memory, target)?.outcome === "duplicate") return false;
@@ -454,6 +476,7 @@ export function useImportDraft() {
     botId,
     conversations,
     projects,
+    projectTargets,
     memories,
     memoryTarget,
     memoryOn,

@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 import appStyles from "../app-menu.module.css";
 import { MenuPopover } from "../MenuPopover.tsx";
 import styles from "./conversation-import.module.css";
-import type { Destination, FolderTarget, Plan } from "./import-state.ts";
+import type { Destination, FolderTarget, Plan, ProjectDestination } from "./import-state.ts";
 
 const MENU_WIDTH = 300;
 
@@ -97,16 +97,18 @@ function roleLine(bot: Bot) {
   return bot.description?.split(/\r?\n/u)[0]?.slice(0, 80) || undefined;
 }
 
-/** The destination menu body: 关于你 first when allowed, then every Bot. */
+/** The destination menu body: 关于你 first when allowed, then this batch's projects, then Bots. */
 function DestinationItems({
   value,
   bots,
   aboutYou,
+  projects = [],
   choose,
 }: {
   value: Destination | undefined;
   bots: readonly Bot[];
   aboutYou: boolean;
+  projects?: readonly ProjectDestination[];
   choose(next: Destination): void;
 }) {
   const t = useT();
@@ -122,8 +124,26 @@ function DestinationItems({
             onClick={() => choose("user")}
           />
           <div className={appStyles.separator} />
-          <div className={styles.menuLabel}>{t("conversationImport.onlyOneBot")}</div>
         </>
+      )}
+      {projects.length > 0 && (
+        <>
+          <div className={styles.menuLabel}>{t("conversationImport.projectsMenu")}</div>
+          {projects.map((project) => (
+            <MenuItem
+              key={project.target}
+              lead={<IconTile icon="folder" tone="orange" size="lg" />}
+              name={<span dir="auto">{project.name}</span>}
+              note={t("conversationImport.projectMemoryNote")}
+              current={value === project.target}
+              onClick={() => choose(project.target)}
+            />
+          ))}
+          <div className={appStyles.separator} />
+        </>
+      )}
+      {(aboutYou || projects.length > 0) && (
+        <div className={styles.menuLabel}>{t("conversationImport.onlyOneBot")}</div>
       )}
       {bots.map((item) => (
         <MenuItem
@@ -147,6 +167,7 @@ export function DestinationChip({
   value,
   bots,
   aboutYou = false,
+  projects,
   label,
   disabled,
   onChange,
@@ -154,6 +175,8 @@ export function DestinationChip({
   value: Destination;
   bots: readonly Bot[];
   aboutYou?: boolean;
+  /** Projects of this batch whose folder can hold project memory (memories only). */
+  projects?: readonly ProjectDestination[];
   label: string;
   disabled?: boolean;
   onChange(value: Destination): void;
@@ -161,6 +184,7 @@ export function DestinationChip({
   const t = useT();
   const bot = bots.find(({ id }) => id === value);
   const user = aboutYou && value === "user";
+  const project = projects?.find(({ target }) => target === value);
   return (
     <ChipMenu
       label={label}
@@ -169,11 +193,15 @@ export function DestinationChip({
         <>
           {user ? (
             <IconTile icon="user" tone="pink" size="sm" className={styles.person} />
+          ) : project ? (
+            <IconTile icon="folder" tone="orange" size="sm" />
           ) : (
             <BotAvatar bot={bot} unknown={!bot} size={18} />
           )}
-          <span className={styles.chipLabel}>
-            {user ? t("appMenu.aboutYou") : (bot?.name ?? t("conversationImport.selectBot"))}
+          <span className={styles.chipLabel} dir="auto">
+            {user
+              ? t("appMenu.aboutYou")
+              : (project?.name ?? bot?.name ?? t("conversationImport.selectBot"))}
           </span>
         </>
       }
@@ -183,6 +211,7 @@ export function DestinationChip({
           value={value}
           bots={bots}
           aboutYou={aboutYou}
+          projects={projects}
           choose={(next) => {
             close();
             onChange(next);
@@ -197,12 +226,14 @@ export function DestinationChip({
 export function MoveGroupMenu({
   current,
   bots,
+  projects,
   label,
   disabled,
   onChange,
 }: {
   current: Destination;
   bots: readonly Bot[];
+  projects: readonly ProjectDestination[];
   label: string;
   disabled?: boolean;
   onChange(value: Destination): void;
@@ -220,6 +251,7 @@ export function MoveGroupMenu({
           value={current}
           bots={bots}
           aboutYou
+          projects={projects}
           choose={(next) => {
             close();
             if (next !== current) onChange(next);

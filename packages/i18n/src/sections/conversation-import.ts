@@ -59,7 +59,7 @@ export const conversationImportZh = {
   "conversationImport.listBack": "返回来源",
   "conversationImport.listNext": "预览导入",
   "conversationImport.includeLocalMemory": "同时导入 {source} 记忆",
-  "conversationImport.includeLocalMemoryNote": "导入前逐条核对去向（关于你或指定 Bot）",
+  "conversationImport.includeLocalMemoryNote": "导入前逐条核对去向（关于你、项目或指定 Bot）",
   "conversationImport.includeProjectRules": "同时导入项目规则",
   "conversationImport.includeProjectRulesNote":
     "检测工作文件夹中的项目说明，导入前可先预览即将写入的内容",
@@ -145,6 +145,9 @@ export const conversationImportZh = {
     "常驻 {resident} 条（每次对话都带）· 参考 {reference} 条（聊到相关的才自动调出）",
   "conversationImport.groupAboutYou": "关于你（每个 Bot 都能用）· {count} 条",
   "conversationImport.groupBot": "给 {name} · {count} 条",
+  "conversationImport.groupProject": "项目 · {name}（在这个文件夹工作的 Bot 都能用）· {count} 条",
+  "conversationImport.projectsMenu": "项目",
+  "conversationImport.projectMemoryNote": "项目记忆，在这个文件夹工作的 Bot 都能用",
   "conversationImport.moveGroup": "整组改到",
   "conversationImport.moveGroupLabel": "把「{target}」这一组记忆整组改到别处",
   "conversationImport.groupSpace": "剩余：{resident} · {reference}",
@@ -396,7 +399,7 @@ export const conversationImportEn: Record<keyof typeof conversationImportZh, str
   "conversationImport.listNext": "Preview import",
   "conversationImport.includeLocalMemory": "Include {source} memory",
   "conversationImport.includeLocalMemoryNote":
-    "Review each item’s destination before importing (About you or a Bot)",
+    "Review each item’s destination before importing (About you, a project or a Bot)",
   "conversationImport.includeProjectRules": "Include project rules",
   "conversationImport.includeProjectRulesNote":
     "Find project notes in work folders and preview what will be written before importing",
@@ -485,6 +488,10 @@ export const conversationImportEn: Record<keyof typeof conversationImportZh, str
     "Always-on {resident} (sent with every chat) · Reference {reference} (brought up when a chat touches on them)",
   "conversationImport.groupAboutYou": "About you (every Bot can use it) · {count}",
   "conversationImport.groupBot": "For {name} · {count}",
+  "conversationImport.groupProject": "Project · {name} (any Bot working in this folder) · {count}",
+  "conversationImport.projectsMenu": "Projects",
+  "conversationImport.projectMemoryNote":
+    "Project memory: any Bot working in this folder can use it",
   "conversationImport.moveGroup": "Move all to",
   "conversationImport.moveGroupLabel": "Move every memory in “{target}” somewhere else",
   "conversationImport.groupSpace": "Left: {resident} · {reference}",

@@ -164,6 +164,30 @@ export function charsTight(
 
 export const layerLimits: ImportLayerSpace = emptySpace;
 
+/** One project of this batch whose work folder can hold project memory. */
+export type ProjectDestination = { target: Destination; key: string; name: string };
+
+function basename(path: string) {
+  return (
+    path
+      .split(/[\\/]+/u)
+      .filter(Boolean)
+      .at(-1) ?? path
+  );
+}
+
+/** The folder a project goes to, by name; the Bot's own folder holds no project memory. */
+export function projectFolderName(folder: FolderTarget, plan: Plan, key: string) {
+  const target = plan.projects.find((project) => project.key === key);
+  if (folder.kind === "home") return undefined;
+  if (folder.kind === "folder") {
+    const entry = plan.folders.find(({ id }) => id === folder.folderId);
+    return entry ? entry.name || basename(entry.display) : undefined;
+  }
+  if (folder.kind === "source") return target?.source ? basename(target.source) : undefined;
+  return target ? basename(target.newDisplay) : undefined;
+}
+
 export function known(memory: PlanMemory, target: Destination) {
   return memory.known.find((entry) => entry.target === target);
 }

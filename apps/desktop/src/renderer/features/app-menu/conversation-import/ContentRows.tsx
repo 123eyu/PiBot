@@ -25,17 +25,20 @@ type Props = { draft: ImportDraft; disabled: boolean };
 type MemoryGroup = { target: Destination; memories: PlanMemory[]; included: number };
 
 /**
- * Grouped by where each memory goes now: 关于你 first, then each Bot in menu order (a Bot that
- * is no longer listed comes last). Each group can move as a whole; 常驻 / 参考 is chosen per row.
+ * Grouped by where each memory goes now: 关于你 first, then this batch's project folders, then
+ * each Bot in menu order (a Bot that is no longer listed comes last). Each group can move as a
+ * whole; 常驻 / 参考 is chosen per row.
  */
 export function MemoryRows({ draft, plan, disabled }: Props & { plan: Plan }) {
   const t = useT();
   const { language } = useSettings();
   const number = (value: number) => value.toLocaleString(language === "zh" ? "zh-CN" : "en");
+  const projectName = (target: string) =>
+    draft.projectTargets.find((project) => project.target === target)?.name;
   const targetName = (target: string) =>
     target === "user"
       ? t("appMenu.aboutYou")
-      : (draft.bots.find((bot) => bot.id === target)?.name ?? target);
+      : (projectName(target) ?? draft.bots.find((bot) => bot.id === target)?.name ?? target);
   const layerSpace = (
     layer: "resident" | "reference",
     left: { entries: number; chars: number },
@@ -82,12 +85,13 @@ export function MemoryRows({ draft, plan, disabled }: Props & { plan: Plan }) {
   }
   for (const { memory, group } of later) group.memories.push(memory);
   const rank = new Map<Destination, number>([
-    ["user", -1],
-    ...draft.bots.map((bot, index) => [bot.id, index] as const),
+    ["user", 0],
+    ...draft.projectTargets.map(({ target }, index) => [target, 1 + index] as const),
+    ...draft.bots.map((bot, index) => [bot.id, 1 + draft.projectTargets.length + index] as const),
   ]);
+  const last = rank.size;
   const ordered = [...groups.values()].sort(
-    (left, right) =>
-      (rank.get(left.target) ?? draft.bots.length) - (rank.get(right.target) ?? draft.bots.length),
+    (left, right) => (rank.get(left.target) ?? last) - (rank.get(right.target) ?? last),
   );
   return (
     <>
@@ -107,15 +111,18 @@ export function MemoryRows({ draft, plan, disabled }: Props & { plan: Plan }) {
               title={
                 group.target === "user"
                   ? t("conversationImport.groupAboutYou", { count: number(group.included) })
-                  : t("conversationImport.groupBot", {
-                      name: targetName(group.target),
-                      count: number(group.included),
-                    })
+                  : t(
+                      projectName(group.target)
+                        ? "conversationImport.groupProject"
+                        : "conversationImport.groupBot",
+                      { name: targetName(group.target), count: number(group.included) },
+                    )
               }
               action={
                 <MoveGroupMenu
                   current={group.target}
                   bots={draft.bots}
+                  projects={draft.projectTargets}
                   label={t("conversationImport.moveGroupLabel", {
                     target: targetName(group.target),
                   })}
@@ -207,6 +214,7 @@ function MemoryRow({
           value={target}
           bots={draft.bots}
           aboutYou
+          projects={draft.projectTargets}
           label={t("conversationImport.memoryDestination")}
           disabled={disabled}
           onChange={(next) => draft.setMemory(memory.id, { target: next })}
