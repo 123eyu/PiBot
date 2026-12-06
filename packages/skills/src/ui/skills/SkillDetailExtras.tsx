@@ -109,9 +109,15 @@ function CliDependency({
 }) {
   const { t } = useSettings();
   const navigation = useNavigation();
+  // The card below already says the program is here once it installs or turns up; the
+  // "not found" line above it must not wait for the details to be read again.
+  // Tied to the read it answered, so a fresh read that says otherwise is shown as it is.
+  const read = `${program.status}\n${program.managed?.version ?? ""}`;
+  const [resolvedRead, setResolvedRead] = useState<string>();
+  const resolved = resolvedRead === read;
   return (
     <div>
-      {!program.managed && (
+      {!program.managed && !resolved && (
         <p className={styles.note}>
           {t(`skills.preview.cli.${program.status}`, { name: program.name })}
         </p>
@@ -121,7 +127,10 @@ function CliDependency({
           botId={botId}
           skillName={skillName}
           program={program}
-          onResolved={onResolved}
+          onResolved={() => {
+            setResolvedRead(read);
+            onResolved();
+          }}
         />
       )}
       {program.configFolder && (

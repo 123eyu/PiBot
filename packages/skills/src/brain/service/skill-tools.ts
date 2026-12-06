@@ -7,6 +7,7 @@ import {
   directoryIdentity,
   ExecError,
   hasCommandOnPath,
+  skillToolBinDirectory,
   skillToolDirectory,
   skillToolDomains,
   skillToolPaths,
@@ -166,7 +167,10 @@ export class SkillToolService implements SkillToolLookup {
     const states: ToolState[] = [];
     for (const name of names.filter((entry) => /^[a-f0-9]{16}$/.test(entry)).slice(0, 200)) {
       const state = await this.readState(name);
-      if (state) states.push(state);
+      if (!state) continue;
+      // Installs made before the shims were dropped at install time get the same treatment here.
+      await this.dropPowerShellShims(skillToolBinDirectory(this.deps.dataDir, state.toolId));
+      states.push(state);
     }
     return states;
   }
@@ -614,6 +618,7 @@ export class SkillToolService implements SkillToolLookup {
       if (result.timedOut) throw new SkillToolError("install_timed_out");
       if (result.exitCode !== 0)
         throw new SkillToolError(installFailure(result.truncatedOutput || output));
+      await this.dropPowerShellShims(paths.bin);
       if (!(await this.launcher(paths.bin, plan.program)))
         throw new SkillToolError("program_missing_after_install");
       await this.writeState(plan);
@@ -684,6 +689,44 @@ export class SkillToolService implements SkillToolLookup {
         // Not this launcher form; the next one may exist.
       }
     return false;
+  }
+
+  /**
+   * npm writes `x`, `x.cmd` and `x.ps1` for each program. PowerShell picks `.ps1` first, and
+   * Windows' default execution policy refuses to run it, so a Bot typing `x` got "running scripts
+   * is disabled". Removing the `.ps1` from Pi Bot's own folder lets PowerShell fall back to
+   * `x.cmd`, which runs the same program, without loosening the person's execution policy. Only
+   * a `.ps1` with a `.cmd` beside it goes, so no program disappears. uv writes `.exe` launchers
+   * and is untouched.
+   */
+  private async dropPowerShellShims(bin: string) {
+    if (this.platform !== "win32") return;
+    let names: string[];
+    try {
+      names = await readdir(bin);
+    } catch {
+      // No bin folder means no launchers to fix; the launcher check reports a missing program.
+      return;
+    }
+    const lower = new Set(names.map((name) => name.toLowerCase()));
+    for (const name of names.slice(0, 500)) {
+      if (!/\.ps1$/i.test(name)) continue;
+      if (!lower.has(`${name.slice(0, -4).toLowerCase()}.cmd`)) continue;
+      try {
+        const info = await lstat(join(bin, name));
+        if (info.isFile()) await rm(join(bin, name), { force: true });
+      } catch (error) {
+        // A shim that cannot be removed only means PowerShell keeps refusing that one name; the
+        // `.cmd` still works, so the install itself stands.
+        this.deps.logger.warn(
+          JSON.stringify({
+            module: "skills",
+            event: "tool_shim_not_removed",
+            error: (error as NodeJS.ErrnoException).code ?? "unexpected",
+          }),
+        );
+      }
+    }
   }
 
   private async writeState(plan: Plan) {

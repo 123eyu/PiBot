@@ -317,7 +317,8 @@ export function SkillProgramSetup({
             })}
           </p>
           <p className={styles.line}>{t("skills.tools.cardWhere")}</p>
-          {stage.plan.installScripts && (
+          {/* The isolated-setup promise holds only where the install is isolated; Windows has its own line. */}
+          {stage.plan.installScripts && !stage.plan.requiresUnisolatedConfirmation && (
             <p className={styles.line}>{t("skills.tools.cardScripts")}</p>
           )}
           {stage.plan.requiresUnisolatedConfirmation && (
