@@ -135,6 +135,9 @@ function imageFacts(call: LocalToolCall, zh: boolean, providerName?: string): Ap
     { kind: "warning", value: cost },
   ];
 }
+// The verbs windows-command-scan.ts reports (delete, elevation); its other pieces are places.
+const windowsRiskyAction =
+  /^(?:(?:remove-item|ri|rm|rmdir|rd|del|erase|sudo|runas|foreach-object)(?:\.exe)?\b|%\s)|^[-\u2013-\u2015]verb\b|(?:\.|::)\s*delete\w*\s*\($/i;
 /** `bot` is the asking Bot's (already redacted) name; titles used to be hard-coded to "Pi". */
 export function approvalDisplay(
   call: LocalToolCall,
@@ -293,7 +296,28 @@ export function approvalDisplay(
             value: `${language === "zh" ? "命令的初始 Bot 主目录" : "Initial command Bot home"}: ${fact.value.slice("command_home:".length)}`,
           };
         const warning = warnings[fact.value];
-        return warning ? { ...fact, value: warning[index] ?? fact.value } : fact;
+        if (warning)
+          return {
+            ...fact,
+            value: warning[index] ?? fact.value,
+            ...(fact.value === "windows_unisolated"
+              ? { label: language === "zh" ? "运行方式" : "How it runs" }
+              : {}),
+          };
+        // The Windows command scan lists the risky pieces of the command text itself; every row
+        // was labelled "Note", so a delete verb and the path it deletes read the same.
+        if (call.tool === "run_command" && fact.risk === "danger")
+          return {
+            ...fact,
+            label: windowsRiskyAction.test(fact.value.trim())
+              ? language === "zh"
+                ? "危险操作"
+                : "Risky action"
+              : language === "zh"
+                ? "涉及位置"
+                : "Location",
+          };
+        return fact;
       }),
     ],
   };
