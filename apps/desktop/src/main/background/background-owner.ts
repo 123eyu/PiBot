@@ -972,6 +972,7 @@ export async function startBackgroundOwner(options: {
     lifetime.own(() => computerGuard.dispose());
     const computer = createComputerHost({
       logger: options.logger,
+      outputDir: options.outputDir,
       blocked: computerGuard.blocked,
       officeBlocked: computerGuard.listed,
       withHiddenOverlay: (fn) => ownedIsland.withHiddenForScreenshot(fn),
