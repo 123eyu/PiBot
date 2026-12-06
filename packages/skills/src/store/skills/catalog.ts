@@ -250,7 +250,9 @@ export class SkillCatalogRepo {
     const originKeys = new Set(
       this.db
         .prepare(
-          "SELECT DISTINCT origin_key AS key FROM skills WHERE origin_key IS NOT NULL LIMIT 10000",
+          // A deleted skill is archived, not removed; it can be brought over again.
+          `SELECT DISTINCT origin_key AS key FROM skills
+           WHERE origin_key IS NOT NULL AND archived_at IS NULL LIMIT 10000`,
         )
         .all()
         .map((row) => String(row.key)),
