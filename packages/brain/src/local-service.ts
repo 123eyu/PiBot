@@ -16,6 +16,7 @@ import { DraftService } from "./conversations/drafts/drafts.ts";
 import { abortable } from "./core/abort.ts";
 import { ApprovalService } from "./core/approvals.ts";
 import { defaultCapabilityResolver } from "./core/capability-resolver.ts";
+import { isolationView } from "./core/isolation-view.ts";
 import type {
   CollaborationPort,
   LocalDependencies,
@@ -498,7 +499,7 @@ export class LocalService {
             AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(20_000)]),
           ),
           this.shutdown.signal,
-        ),
+        ).then(isolationView),
       (value) => deps.peer.emit("permissions.changed", value),
       (fields, scope) =>
         this.approvals.audit.append({

@@ -26,6 +26,7 @@ import type { LocalService } from "../local-service.ts";
 import { abortable } from "./abort.ts";
 import { auditText, auditToolFields } from "./audit-fields.ts";
 import { externalRequest } from "./external-request.ts";
+import { isolationView } from "./isolation-view.ts";
 import type { ToolRunContext } from "./local-types.ts";
 
 /**
@@ -297,7 +298,7 @@ export class YoloService {
     const signal = AbortSignal.any([this.local.shutdown.signal, AbortSignal.timeout(20_000)]);
     try {
       const target = this.local.targetFor(this.executionLocation(conversationId));
-      const isolation = await abortable(target.isolationStatus(signal), signal);
+      const isolation = isolationView(await abortable(target.isolationStatus(signal), signal));
       return isolation.reason === "windows_unisolated"
         ? {
             ...isolation,

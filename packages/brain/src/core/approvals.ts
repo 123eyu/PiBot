@@ -50,6 +50,7 @@ import type {
 import { approvalNotification } from "./approval-notification.ts";
 import { approvalCallHash, approvalFactsHash } from "./approval-pause.ts";
 import { auditLeaf, auditText, auditToolFields } from "./audit-fields.ts";
+import { isolationView } from "./isolation-view.ts";
 import type { LocalDependencies, ToolRunContext } from "./local-types.ts";
 import { resolvePersonaLanguage } from "./personas/language.ts";
 import { redactValue } from "./privacy.ts";
@@ -705,10 +706,10 @@ export class ApprovalService {
       isolation:
         isolation.reason === "windows_unisolated"
           ? {
-              ...isolation,
+              ...isolationView(isolation),
               windowsYoloConsent: this.settings.get().yoloUnisolatedCommands === true,
             }
-          : isolation,
+          : isolationView(isolation),
       ...(result.command && !fileRead ? { command: result.command } : {}),
       ...(result.url ? { url: result.url } : {}),
       ...(result.domain ? { domain: result.domain } : {}),
