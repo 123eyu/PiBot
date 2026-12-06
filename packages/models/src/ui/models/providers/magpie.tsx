@@ -61,11 +61,13 @@ export function MagpieProviderForm({
   refresh,
   task,
   onDirtyChange,
+  onVerified,
 }: {
   provider: Provider;
   refresh(): Promise<void>;
   task: Task;
   onDirtyChange?(dirty: boolean): void;
+  onVerified?(verified: boolean): void;
 }) {
   const t = useT();
   const { peer } = useRpc();
@@ -87,6 +89,7 @@ export function MagpieProviderForm({
     const request = new AbortController();
     active.current = request;
     try {
+      onVerified?.(false);
       const { count, imageCount, videoCount } = await rpc.call(
         "local.configureMagpie",
         { port: portNumber },
@@ -94,6 +97,7 @@ export function MagpieProviderForm({
       );
       await refresh();
       if (!request.signal.aborted) {
+        onVerified?.(true);
         setPort(String(portNumber));
         const media = [
           ...(imageCount ? [t("models.magpie.imageCount", { count: imageCount })] : []),

@@ -15,11 +15,13 @@ export function CloudProviderForm({
   task,
   refresh,
   onDirtyChange,
+  onVerified,
 }: {
   provider: Provider;
   task: Task;
   refresh(): Promise<void>;
   onDirtyChange?(dirty: boolean): void;
+  onVerified?(verified: boolean): void;
 }) {
   const { peer } = useRpc();
   const t = useT();
@@ -139,6 +141,7 @@ export function CloudProviderForm({
           if (localIdentity && !identityAcknowledged) return;
           try {
             const parsed = CloudCredentialsSchema.parse(input);
+            onVerified?.(false);
             await writeCredential(() =>
               requirePeer(peer).call(
                 "providers.setCredentials",

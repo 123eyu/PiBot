@@ -54,9 +54,13 @@ export function ProviderForm({
   const t = useT();
   const [key, setKey] = useState("");
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [verified, setVerified] = useState(false);
   useEffect(() => {
     if (provider.auth === "apiKey") onDirtyChange?.(!!key);
   }, [key, provider.auth, onDirtyChange]);
+  useEffect(() => {
+    if (!provider.configured) setVerified(false);
+  }, [provider.configured]);
   if (!provider.available)
     return (
       <aside className={styles.panel}>
@@ -74,7 +78,9 @@ export function ProviderForm({
     saved !== undefined && provider.auth === "apiKey" && provider.configured && !key;
   const test = async () => {
     const rpc = requirePeer(peer);
+    setVerified(false);
     const result = await testProvider(rpc, provider.id, testModelId);
+    setVerified(true);
     task.setSuccess(
       t(
         result.verification === "credentials" ? "media.credentialsVerified" : "models.testSuccess",
@@ -82,6 +88,20 @@ export function ProviderForm({
       ),
     );
   };
+  // Saved API/custom/cloud credentials are not confirmed connected until a live test passes.
+  const statusChip = !provider.configured
+    ? undefined
+    : provider.auth === "oauth"
+      ? provider.chatgpt?.state === "reauthRequired"
+        ? { tone: "warn" as const, label: t("auth.state.reauthRequired") }
+        : provider.chatgpt?.state === "error"
+          ? { tone: "danger" as const, label: t("auth.state.error") }
+          : { tone: "ok" as const, label: t("auth.state.connected") }
+      : task.error
+        ? { tone: "danger" as const, label: t("auth.state.disconnected") }
+        : verified && !task.busy
+          ? { tone: "ok" as const, label: t("auth.state.connected") }
+          : { tone: "neutral" as const, label: t("setup.saved") };
   return (
     <aside
       aria-label={t("models.providerSettings")}
@@ -109,9 +129,9 @@ export function ProviderForm({
               {t(`models.auth.${provider.auth}`)} · {modelCountText(provider, t)}
             </p>
           </div>
-          {provider.configured && (
-            <Chip tone="ok" className={detailStyles.connected}>
-              {t("auth.state.connected")}
+          {statusChip && (
+            <Chip tone={statusChip.tone} className={detailStyles.connected}>
+              {statusChip.label}
             </Chip>
           )}
         </div>
@@ -165,6 +185,7 @@ export function ProviderForm({
               void task.run(async () => {
                 const rpc = requirePeer(peer);
                 if (task.blocked) return;
+                setVerified(false);
                 try {
                   await saveKey(rpc, provider.id, key);
                 } finally {
@@ -197,6 +218,7 @@ export function ProviderForm({
                   disabled={task.busy || task.blocked || !peer}
                   onClick={() =>
                     void task.run(async () => {
+                      setVerified(false);
                       await writeCredential(() =>
                         requirePeer(peer).call("providers.importFromEnv", {
                           providerId: provider.id,
@@ -237,6 +259,7 @@ export function ProviderForm({
           refresh={refresh}
           task={task}
           onDirtyChange={onDirtyChange}
+          onVerified={setVerified}
         />
       ) : provider.auth === "custom" ? (
         <CustomProviderForm
@@ -246,6 +269,7 @@ export function ProviderForm({
           task={task}
           refresh={refresh}
           onDirtyChange={onDirtyChange}
+          onVerified={setVerified}
         />
       ) : provider.available && provider.auth === "cloud" ? (
         <CloudProviderForm
@@ -253,6 +277,7 @@ export function ProviderForm({
           task={task}
           refresh={refresh}
           onDirtyChange={onDirtyChange}
+          onVerified={setVerified}
         />
       ) : (
         <>
@@ -268,6 +293,7 @@ export function ProviderForm({
               disabled={task.busy || !peer}
               onClick={() =>
                 void task.run(async () => {
+                  setVerified(false);
                   await requirePeer(peer).call("providers.selectAuth", {
                     providerId: provider.id,
                     auth: "apiKey",
@@ -304,6 +330,7 @@ export function ProviderForm({
                           ? { auth: provider.auth }
                           : {}),
                       });
+                      setVerified(false);
                       setKey("");
                       setConfirmRemove(false);
                       await refresh();

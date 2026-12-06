@@ -24,6 +24,7 @@ export function CustomProviderForm({
   refresh,
   onDirtyChange,
   addModelIds,
+  onVerified,
 }: {
   provider: Provider;
   testModelId?: string;
@@ -31,10 +32,11 @@ export function CustomProviderForm({
   task: Task;
   refresh(): Promise<void>;
   onDirtyChange?(dirty: boolean): void;
+  onVerified?(verified: boolean): void;
 }) {
   const t = useT();
   const { peer } = useRpc();
-  const editor = useCustomProvider(provider, task, refresh, testModelId, addModelIds);
+  const editor = useCustomProvider(provider, task, refresh, testModelId, addModelIds, onVerified);
   const { form, saved, setField } = editor;
   const preset = customPresets[provider.id];
   const comfy = form.imageApi === "comfyui-images";

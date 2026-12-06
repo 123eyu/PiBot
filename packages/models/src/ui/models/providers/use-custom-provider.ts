@@ -84,6 +84,7 @@ export function useCustomProvider(
   refresh: () => Promise<void>,
   testModelId?: string,
   addModelIds?: string[],
+  onVerified?: (verified: boolean) => void,
 ) {
   const { peer } = useRpc();
   const t = useT();
@@ -317,6 +318,7 @@ export function useCustomProvider(
         : {}),
     });
     const rpc = requirePeer(peer);
+    onVerified?.(false);
     const result = await writeCredential(() => rpc.call("customProviders.upsert", payload));
     // Reset one-shot credential actions as soon as upsert succeeds, even if testing later fails.
     const committed = { ...form, key: "", headers: [], clearHeaders: false };
@@ -336,6 +338,7 @@ export function useCustomProvider(
       return;
     }
     const tested = await testProvider(rpc, result.id, testModelId);
+    onVerified?.(true);
     task.setSuccess(
       t(
         tested.verification === "credentials" ? "media.credentialsVerified" : "models.testSuccess",
