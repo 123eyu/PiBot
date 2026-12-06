@@ -110,6 +110,17 @@ export const ComputerStepPageSchema = z.strictObject({
 export const ComputerStepReasonSchema = z.union([
   ComputerWindowVisibilitySchema,
   z.enum(["brought_to_front", "window_covered", "window_not_capturable"]),
+  // Plain causes of the remaining failures, so a failed row says why. Older readers drop a
+  // reason they do not know (storage parses it on its own) and keep the row.
+  z.enum([
+    "app_still_starting",
+    "app_not_running",
+    "window_not_found",
+    "screenshot_expired",
+    "ui_changed",
+    "timed_out",
+    "driver_error",
+  ]),
 ]);
 export type ComputerStepReason = z.infer<typeof ComputerStepReasonSchema>;
 

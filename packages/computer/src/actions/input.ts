@@ -10,7 +10,7 @@ import {
 } from "../core/context.ts";
 import { ComputerError, notDelivered } from "../core/errors.ts";
 import type { Point, Rect, WindowInfo } from "../core/types.ts";
-import { offscreenDetail } from "../core/window-visibility.ts";
+import { offscreenDetail, unreachableDetail } from "../core/window-visibility.ts";
 import { menuPathRefusal } from "../guard/blocklist.ts";
 import { assertAppShortcut, assertFrontmost, isNonTextShortcut } from "../guard/foreground.ts";
 import { focusValue } from "./focus-value.ts";
@@ -158,7 +158,7 @@ async function menuAction(ctx: ServiceContext, call: Call, p: MenuParams) {
   const refusal = menuPathRefusal(app, p.path);
   if (refusal) throw new ComputerError(refusal.code, refusal.detail);
   const window = await resolveWindow(ctx, call, app, p.window);
-  const detail = ctx.driver.platform === "darwin" && offscreenDetail(window);
+  const detail = unreachableDetail(ctx.driver.platform, window);
   if (detail) throw notDelivered("window_not_found", detail);
   const delivery = p.delivery ?? "auto";
   if (delivery === "foreground" && (await ctx.driver.session(call.signal)).locked)
@@ -298,7 +298,7 @@ export async function keys(ctx: ServiceContext, call: Call, p: P<"host.computer.
     throw notDelivered("driver_error", "text_or_combo_required");
   const app = await resolveApp(ctx, call, p.app);
   const window = await resolveWindow(ctx, call, app, p.window);
-  const detail = ctx.driver.platform === "darwin" && offscreenDetail(window);
+  const detail = unreachableDetail(ctx.driver.platform, window);
   if (detail) throw notDelivered("window_not_found", detail);
   if (p.delivery === "foreground") {
     assertAppShortcut(ctx.driver.platform, p.combo);

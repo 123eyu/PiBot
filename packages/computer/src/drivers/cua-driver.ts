@@ -62,6 +62,14 @@ export function runningAppRows(
     .map((a) => ({ id: appId(a, apps), name: a.name, pid: a.pid, active: a.active }));
 }
 
+/**
+ * Win32 parks a minimized window at (-32000, -32000); frame-bounds readings land a few pixels
+ * off it, and no display reaches that far. Cua's Windows rows document `minimized`, but the
+ * position is Windows' own answer and costs nothing, so a row that leaves the flag out is not
+ * taken for a visible window.
+ */
+const PARKED_AT_OR_BELOW = -31_900;
+
 function windowOf(w: CuaWindowInfo): WindowInfo {
   return {
     id: w.windowId.toString(),
@@ -69,7 +77,9 @@ function windowOf(w: CuaWindowInfo): WindowInfo {
     title: w.title,
     bounds: { x: w.bounds.x, y: w.bounds.y, width: w.bounds.width, height: w.bounds.height },
     onScreen: w.isOnScreen,
-    minimized: w.minimized ?? false,
+    minimized:
+      w.minimized === true ||
+      (w.bounds.x <= PARKED_AT_OR_BELOW && w.bounds.y <= PARKED_AT_OR_BELOW),
     onCurrentSpace: w.onCurrentSpace ?? w.isOnScreen,
     layer: w.layer ?? 0,
     ...(w.zIndex == null ? {} : { z: Number(w.zIndex) }),
@@ -216,6 +226,69 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
     return { x: (at.x - window.bounds.x) * scale, y: (at.y - window.bounds.y) * scale };
   }
 
+  /** One window-local pointer step through Cua, in the pixels of its last capture. */
+  async function sendPointer(
+    c: CuaClient,
+    window: WindowInfo,
+    step: PointerStep,
+    mode: "background",
+    signal?: AbortSignal,
+  ): Promise<"background"> {
+    const at = await localPixel(window, step.at, signal);
+    const base = {
+      target: { kind: "window", ...target(window) },
+      x: at.x,
+      y: at.y,
+      delivery_mode: mode,
+    };
+    switch (step.kind) {
+      case "click":
+      case "doubleClick":
+      case "rightClick":
+        await c.click(
+          {
+            target: { pid: window.hostPid ?? window.pid, windowId: BigInt(window.id) },
+            position: at,
+            delivery: mode,
+            count: step.kind === "doubleClick" ? 2 : 1,
+            button: step.kind === "rightClick" ? "right" : "left",
+          },
+          signal,
+        );
+        break;
+      case "drag": {
+        if (!step.to) throw notDelivered("driver_error", "drag_needs_to");
+        const to = await localPixel(window, step.to, signal);
+        await c.tool(
+          "drag",
+          {
+            target: { kind: "window", ...target(window) },
+            from_x: at.x,
+            from_y: at.y,
+            to_x: to.x,
+            to_y: to.y,
+            delivery_mode: mode,
+          },
+          signal,
+        );
+        break;
+      }
+      case "scroll": {
+        const dy = step.dy ?? 0;
+        const dx = step.dx ?? 0;
+        const vertical = Math.abs(dy) >= Math.abs(dx);
+        const amount = Math.max(1, Math.min(50, Math.abs(vertical ? dy : dx) || 3));
+        const direction = vertical ? (dy < 0 ? "up" : "down") : dx < 0 ? "left" : "right";
+        await c.tool("scroll", { ...base, direction, amount }, signal);
+        break;
+      }
+      case "move":
+        // Cua's move_cursor drives its overlay cursor, not a hover; nothing useful to offer.
+        throw new ComputerError("unsupported", "move_unsupported");
+    }
+    return mode;
+  }
+
   const driver: ComputerDriver = {
     platform: options.platform,
     features: options.features,
@@ -331,7 +404,15 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
       if (!elements.length && state.degradedReason) {
         const error = degraded(state.degradedReason);
         const detail = offscreenDetail(window);
-        if (detail && (error.code === "needs_foreground" || error.code === "window_not_found"))
+        // Cua on Windows answers an empty tree from a window that is not shown with a "launching"
+        // reason. For a window known to be minimized or hidden that is not a start-up the app will
+        // finish on its own; naming the real cause lets the user bring it forward.
+        if (
+          detail &&
+          (error.code === "needs_foreground" ||
+            error.code === "window_not_found" ||
+            error.detail === "app_launching_retry")
+        )
           throw notDelivered("window_not_found", detail);
         throw error;
       }
@@ -420,59 +501,18 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
       if (mode === "foreground")
         throw new ComputerError("unsupported", "foreground_occlusion_check_unavailable");
       const c = await cua();
-      const at = await localPixel(window, step.at, signal);
-      const base = {
-        target: { kind: "window", ...target(window) },
-        x: at.x,
-        y: at.y,
-        delivery_mode: mode,
-      };
-      switch (step.kind) {
-        case "click":
-        case "doubleClick":
-        case "rightClick":
-          await c.click(
-            {
-              target: { pid: window.hostPid ?? window.pid, windowId: BigInt(window.id) },
-              position: at,
-              delivery: mode,
-              count: step.kind === "doubleClick" ? 2 : 1,
-              button: step.kind === "rightClick" ? "right" : "left",
-            },
-            signal,
-          );
-          break;
-        case "drag": {
-          if (!step.to) throw notDelivered("driver_error", "drag_needs_to");
-          const to = await localPixel(window, step.to, signal);
-          await c.tool(
-            "drag",
-            {
-              target: { kind: "window", ...target(window) },
-              from_x: at.x,
-              from_y: at.y,
-              to_x: to.x,
-              to_y: to.y,
-              delivery_mode: mode,
-            },
-            signal,
-          );
-          break;
-        }
-        case "scroll": {
-          const dy = step.dy ?? 0;
-          const dx = step.dx ?? 0;
-          const vertical = Math.abs(dy) >= Math.abs(dx);
-          const amount = Math.max(1, Math.min(50, Math.abs(vertical ? dy : dx) || 3));
-          const direction = vertical ? (dy < 0 ? "up" : "down") : dx < 0 ? "left" : "right";
-          await c.tool("scroll", { ...base, direction, amount }, signal);
-          break;
-        }
-        case "move":
-          // Cua's move_cursor drives its overlay cursor, not a hover; nothing useful to offer.
-          throw new ComputerError("unsupported", "move_unsupported");
+      try {
+        return await sendPointer(c, window, step, mode, signal);
+      } catch (error) {
+        // Cua 0.71 places coordinates against its own latest screenshot of the window and refuses
+        // when that snapshot has no picture (seen on Windows after a tree read of the window).
+        // The refusal comes before any input is sent, so one fresh capture and one retry are
+        // safe; a second refusal reaches the model as "take a new screenshot".
+        if (!(error instanceof ComputerError) || error.detail !== "screenshot_context_missing")
+          throw error;
+        await captureWindow(window, signal);
+        return await sendPointer(c, window, step, mode, signal);
       }
-      return mode;
     },
     async keys(window, step: KeysStep, signal) {
       const c = await cua();

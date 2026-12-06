@@ -1,6 +1,7 @@
 // Keep Windows computer actions tied to the host’s Windows app identities.
-import { ComputerError } from "../core/errors.ts";
-import type { AppInfo, ComputerDriver, SessionState } from "../core/types.ts";
+import { ComputerError, notDelivered } from "../core/errors.ts";
+import type { AppInfo, ComputerDriver, SessionState, WindowInfo } from "../core/types.ts";
+import { offscreenDetail, unreachableDetail } from "../core/window-visibility.ts";
 import { windowsPackagedAppId } from "../core/windows-app-id.ts";
 import type { Cua } from "../cua/loader.ts";
 import { createCuaComputerDriver, runningAppRows } from "./cua-driver.ts";
@@ -27,6 +28,12 @@ import { restoreWindowsWindow } from "./win-window-foreground.ts";
  * Classic store apps (Calculator, Settings) draw inside an ApplicationFrameHost.exe window and
  * were therefore listed as a process that belongs to no app; win-frame-hosts pairs each frame
  * window with the process drawing inside it and the rows below report that process.
+ *
+ * A minimized store app is suspended: its content window leaves the frame and waits, cloaked, as a
+ * top-level window of the app's process. Cua listed that leftover as the app's window, so a
+ * screenshot "worked" (a stale picture), the tree read failed as "app launching" and clicks lost
+ * their screenshot context, and the "bring it forward" card never appeared. win-frame-hosts now
+ * pairs the minimized frame itself and names the leftovers so they are never used.
  */
 export function createWindowsDriver(options: {
   load(): Promise<Cua>;
@@ -52,6 +59,19 @@ export function createWindowsDriver(options: {
   });
   const secure = createWindowsSecureFocus();
   const frames = createWindowsFrameHosts();
+  const detachedOut = (detached: ReadonlySet<string>) => (window: WindowInfo) =>
+    !detached.has(`${window.pid}:${window.id}`);
+  /**
+   * A minimized window has nothing to capture, and a minimized store app is suspended, so nothing
+   * reads or types into it either. Refusing before Cua is asked names the real cause, which is what
+   * lets the user bring the window forward instead of the model reporting a driver error.
+   */
+  const offscreen = (window: WindowInfo, always: boolean) => {
+    const detail = always
+      ? window.minimized && offscreenDetail(window)
+      : unreachableDetail("win32", window);
+    if (detail) throw notDelivered("window_not_found", detail);
+  };
 
   /**
    * The frame host row names no app the user can grant ("applicationframehost.exe"). Each frame it
@@ -105,8 +125,10 @@ export function createWindowsDriver(options: {
       return (await driver.listApps(signal)).find((app) => app.active) ?? null;
     },
     async windows(pid, signal) {
-      const own = (await frames.frames(signal)).filter((frame) => frame.appPid === pid);
-      if (!own.length) return cua.driver.windows(pid, signal);
+      const answer = await frames.answer(signal);
+      const own = answer.frames.filter((frame) => frame.appPid === pid);
+      if (!own.length)
+        return (await cua.driver.windows(pid, signal)).filter(detachedOut(answer.detached));
       const hostPid = own[0]?.hostPid;
       if (hostPid === undefined) return [];
       const listed = await cua.driver.windows(hostPid, signal);
@@ -114,18 +136,51 @@ export function createWindowsDriver(options: {
       return listed.flatMap((window) => {
         const frame = byWindow.get(window.id);
         // The frame host may also carry windows we did not pair; they stay out of this app.
-        return frame ? [{ ...window, pid: frame.appPid, hostPid: frame.hostPid }] : [];
+        return frame
+          ? [
+              {
+                ...window,
+                pid: frame.appPid,
+                hostPid: frame.hostPid,
+                // Windows' own answer, in case Cua's row for the frame does not say it.
+                minimized: window.minimized || frame.minimized,
+              },
+            ]
+          : [];
       });
     },
     async onScreenWindows(signal) {
       const listed = await cua.driver.onScreenWindows(signal);
-      const pairs = await frames.frames(signal);
-      if (!pairs.length) return listed;
-      const byWindow = new Map(pairs.map((frame) => [`${frame.hostPid}:${frame.windowId}`, frame]));
-      return listed.map((window) => {
+      const answer = await frames.answer(signal);
+      if (!answer.frames.length && !answer.detached.size) return listed;
+      const byWindow = new Map(
+        answer.frames.map((frame) => [`${frame.hostPid}:${frame.windowId}`, frame]),
+      );
+      // A cloaked leftover is not on screen; counting it would unmask its area in a display shot.
+      return listed.filter(detachedOut(answer.detached)).map((window) => {
         const frame = byWindow.get(`${window.pid}:${window.id}`);
         return frame ? { ...window, pid: frame.appPid, hostPid: frame.hostPid } : window;
       });
+    },
+    async captureWindow(window, signal) {
+      offscreen(window, true);
+      return cua.driver.captureWindow(window, signal);
+    },
+    async readTree(window, limits, signal) {
+      offscreen(window, false);
+      return cua.driver.readTree(window, limits, signal);
+    },
+    async uiAction(window, token, action, value, signal) {
+      offscreen(window, false);
+      return cua.driver.uiAction(window, token, action, value, signal);
+    },
+    async keys(window, step, signal) {
+      offscreen(window, false);
+      return cua.driver.keys(window, step, signal);
+    },
+    async pointer(window, step, signal) {
+      offscreen(window, false);
+      return cua.driver.pointer(window, step, signal);
     },
     async bringToFront(window, signal) {
       try {

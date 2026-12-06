@@ -36,6 +36,33 @@ const DISPLAY_APP_ID = "pibot.display";
 // Recent screenshots per run, for attaching to the pointer steps that click on them.
 const SHOTS_KEPT = 3;
 
+/** The plain cause a failed step row shows; raw driver details never reach Records. */
+function failureReason(failure: ComputerFailure): ComputerStepReason | undefined {
+  const visibility = windowVisibilityReason(failure.detail);
+  if (visibility) return visibility;
+  if (failure.detail?.startsWith("window_covered_by_other_windows")) return "window_covered";
+  if (failure.detail === "window_not_capturable") return "window_not_capturable";
+  if (failure.detail?.startsWith("app_launching")) return "app_still_starting";
+  switch (failure.code) {
+    case "app_not_running":
+      return "app_not_running";
+    case "window_not_found":
+      return "window_not_found";
+    case "stale_screenshot":
+      return "screenshot_expired";
+    case "stale_element":
+      return "ui_changed";
+    case "timeout":
+      return "timed_out";
+    case "driver_error":
+      return "driver_error";
+    default:
+      // Grants, blocklist, permissions and refusals already read as "denied" or carry their own
+      // card; a generic cause would only repeat them.
+      return undefined;
+  }
+}
+
 /**
  * Executes an operating-the-computer tool through `host.computer.*` with the run's
  * grant token. Refusals come back as text for the model; `needs_foreground` goes through the
@@ -150,12 +177,7 @@ async function executeWith(
       "background",
       undefined,
       action,
-      windowVisibilityReason(failure.detail) ??
-        (failure.detail?.startsWith("window_covered_by_other_windows")
-          ? "window_covered"
-          : failure.detail === "window_not_capturable"
-            ? "window_not_capturable"
-            : undefined),
+      failureReason(failure),
     );
     return {
       text: `${failureText(failure)}${
