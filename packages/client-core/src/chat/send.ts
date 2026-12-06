@@ -133,6 +133,9 @@ export async function send(
         (error instanceof RpcError && error.message === "message_quote_unavailable"
           ? "quote_unavailable"
           : undefined) ??
+        (error instanceof RpcError && error.message === "attachment_context_full"
+          ? "attachment_context_full"
+          : undefined) ??
         imageError ??
         (code === RpcErrorCodes.noModel
           ? "no_model"

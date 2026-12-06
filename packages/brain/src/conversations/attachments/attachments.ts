@@ -290,6 +290,7 @@ export class AttachmentService {
     if (inputs.length + ids.length > 5 || new Set(ids).size !== ids.length) invalidAttachment();
     const root = inputs.length || ids.length ? await attachmentDirectory(this.dataDir, botId) : "";
     const batch = new AttachmentBatch(root, model, this.host, signal, this.office);
+    batch.expect(inputs.length + ids.length);
     try {
       for (const input of inputs) await batch.add({ input: AttachmentInputSchema.parse(input) });
       for (const id of ids) await batch.add(await this.saved(root, botId, id, signal, groupId));

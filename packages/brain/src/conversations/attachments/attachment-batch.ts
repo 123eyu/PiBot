@@ -44,6 +44,11 @@ export function attachedImagePrompt(
   return `图片：${JSON.stringify(name)}（${image.mimeType}，${size} bytes）已随消息附上，你能直接看到它；只有要把文件交给工具（编辑、发送、放进文档）时才用这个路径：${path}（附件 ID：${id}），不要为了查看而读取或打开它 / Image: ${JSON.stringify(name)} (${image.mimeType}, ${size} bytes) is attached and you can see it directly. Use this path only to hand the file to a tool (edit, send, place in a document): ${path}; don't read or open it to view it. Attachment ID: ${id}`;
 }
 
+/** Matches the agent's UNKNOWN_WINDOW_FOR_SUMMARY: an unknown window is treated as a small one. */
+const UNKNOWN_CONTEXT_WINDOW = 32_000;
+/** Below this much room a text preview is useless; the send is refused with the real reason. */
+const MIN_FILE_PREVIEW_BYTES = 512;
+
 export class AttachmentBatch {
   private readonly paths: string[] = [];
   private readonly images: ImageContent[] = [];
@@ -51,6 +56,7 @@ export class AttachmentBatch {
   private readonly sections: string[] = [];
   private remaining: number;
   private readonly perFile: number;
+  private pending = 1;
   constructor(
     private readonly root: string,
     private readonly model: Pick<ModelInfo, "input" | "contextWindow">,
@@ -58,9 +64,20 @@ export class AttachmentBatch {
     private readonly signal: AbortSignal,
     private readonly office?: () => OfficePort,
   ) {
+    // Some paths hand over a model whose window is unknown (0). A zero budget sent an empty
+    // attachment labelled "first 0% sent"; plan for a small window instead, as the agent's
+    // checkpoint planning does for an unknown window.
+    const window =
+      Number.isFinite(model.contextWindow) && model.contextWindow > 0
+        ? model.contextWindow
+        : UNKNOWN_CONTEXT_WINDOW;
     // One UTF-8 byte per token is conservative across CJK, code and mixed text.
-    this.remaining = Math.max(0, Math.min(200_000, Math.floor(model.contextWindow * 0.5)) - 2048);
-    this.perFile = Math.max(0, Math.min(100_000, Math.floor(model.contextWindow * 0.25)) - 512);
+    this.remaining = Math.max(0, Math.min(200_000, Math.floor(window * 0.5)) - 2048);
+    this.perFile = Math.max(0, Math.min(100_000, Math.floor(window * 0.25)) - 512);
+  }
+  /** How many attachments this batch will receive, so a large first file cannot starve the rest. */
+  expect(count: number) {
+    this.pending = Math.max(1, count);
   }
   private async save(path: string, data: string | Buffer) {
     this.paths.push(path);
@@ -70,6 +87,7 @@ export class AttachmentBatch {
     this.signal.throwIfAborted();
     if (source.input.kind === "image") await this.image({ ...source, input: source.input });
     else await this.file(source);
+    this.pending = Math.max(1, this.pending - 1);
   }
   async addOutput(
     input: AttachmentInput | { kind: "file"; name: string; mimeType: string; data: string },
@@ -150,17 +168,27 @@ export class AttachmentBatch {
   }
   private truncate(extracted: ExtractedAttachment, metadata: Attachment) {
     const bytes = Buffer.from(extracted.text, "utf8");
+    const limit = Math.min(Math.floor(this.remaining / this.pending), this.perFile);
+    // With no room left the message used to go out with an empty attachment marked "first 0%
+    // sent", which blamed the file. Refuse instead, so the person can send fewer files at once or
+    // pick a model with a larger window.
+    if (limit < Math.min(MIN_FILE_PREVIEW_BYTES, bytes.length))
+      throw new RpcError(RpcErrorCodes.attachmentConversion, "attachment_context_full");
     let body = bytes
-      .subarray(0, Math.min(this.remaining, this.perFile))
+      .subarray(0, limit)
       .toString("utf8")
       .replace(/\uFFFD$/, "");
     metadata.truncated = body.length < extracted.totalChars;
-    metadata.sentPercent = extracted.totalChars
-      ? Math.floor((body.length / extracted.totalChars) * 100)
-      : 100;
+    // 0 is kept only for "less than 1%" of a very long file; the text is never empty here.
+    metadata.sentPercent =
+      metadata.truncated && extracted.totalChars
+        ? Math.floor((body.length / extracted.totalChars) * 100)
+        : 100;
     this.remaining = Math.max(0, this.remaining - Buffer.byteLength(body));
-    if (metadata.truncated)
-      body += `\n[已截断：只发送了前 ${metadata.sentPercent}% / Truncated: first ${metadata.sentPercent}% sent]`;
+    if (metadata.truncated) {
+      const sent = metadata.sentPercent ? `${metadata.sentPercent}%` : "<1%";
+      body += `\n[已截断：只发送了前 ${sent} / Truncated: first ${sent} sent]`;
+    }
     return body;
   }
   private async cachedPages(
@@ -197,7 +225,7 @@ export class AttachmentBatch {
       extracted.pages,
     );
     if (pages < 1)
-      throw new RpcError(RpcErrorCodes.attachmentConversion, "attachment_image_budget");
+      throw new RpcError(RpcErrorCodes.attachmentConversion, "attachment_context_full");
     const cached = await this.cachedPages(source, pages);
     const rendered = cached
       ? { images: cached, totalPages: extracted.pages }
