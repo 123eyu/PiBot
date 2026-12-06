@@ -317,6 +317,7 @@ export function ConnectorsPage({
   const [results, setResults] = useState<BringOverResult[]>();
   const [resultsBatch, setResultsBatch] = useState(0);
   const [importedRuntimes, setImportedRuntimes] = useState<ImportedRuntimeSkill[]>([]);
+  const [broughtSkills, setBroughtSkills] = useState<ImportedRuntimeSkill[]>([]);
   const [manage, setManage] = useState<string | undefined>(
     tokensLink ? undefined : link?.connectorId,
   );
@@ -812,6 +813,7 @@ export function ConnectorsPage({
               operations={operations.rows}
               openConnector={(id) => setManage(id)}
               enableAndAssign={enableAndAssignBroughtOver}
+              skills={broughtSkills}
             />
           )}
           <RuntimePrepareSuggestions
@@ -965,7 +967,8 @@ export function ConnectorsPage({
             setSetupError(undefined);
             setBringing(undefined);
           }}
-          done={(value, runtimes) => {
+          done={(value, runtimes, skills) => {
+            setBroughtSkills(skills ?? []);
             setResults(value);
             setResultsBatch((batch) => batch + 1);
             setSetupError(undefined);

@@ -18,6 +18,7 @@ import type { SkillImportDetails } from "@pibot/skills-contract";
 import { Button } from "@pibot/ui";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { type OperationRow, operationPending } from "../../shell/operations.ts";
+import { BroughtSkills } from "./BroughtSkills.tsx";
 import styles from "./connections.module.css";
 import { FacePicker } from "./Faces.tsx";
 import {
@@ -33,6 +34,11 @@ export type ListKind = "plugins" | "mcp" | "skills";
 /** Matches the per-RPC 100-item cap on `connections.previewBringOver` and `connections.bringOver`. */
 const MAX_BATCH_PER_KIND = 100;
 
+/** Can be ticked: not here already, no settings to fill in first, and not known to be unusable. */
+function offerable(row: DiscoveredRow) {
+  return row.conflict !== "imported" && !row.needsSetup && !row.unavailable;
+}
+
 function addReadyBounded(
   rows: readonly DiscoveredRow[],
   choices: ReadonlyMap<string, boolean>,
@@ -43,13 +49,13 @@ function addReadyBounded(
   let readySkillCount = 0;
   let readyOtherCount = 0;
   for (const row of rows) {
-    if (choices.get(row.key) !== true || row.conflict === "imported" || row.needsSetup) continue;
+    if (choices.get(row.key) !== true || !offerable(row)) continue;
     next.add(row.key);
     if (row.kind === "skill") skillCount += 1;
     else otherCount += 1;
   }
   for (const row of rows) {
-    if (row.conflict !== "none" || row.needsSetup) continue;
+    if (row.conflict !== "none" || !offerable(row)) continue;
     if (row.kind === "skill") {
       if (
         ++readySkillCount > MAX_BATCH_PER_KIND ||
@@ -140,7 +146,7 @@ export function BringBar({
   open(): void;
 }) {
   const { t, language } = useSettings();
-  const left = rows.filter((row) => row.conflict === "none");
+  const left = rows.filter((row) => row.conflict === "none" && !row.unavailable);
   if (!left.length) return null;
   const sources = [...new Map(left.map((row) => [row.sourceId, row.sourceName]))];
   return (
@@ -181,7 +187,9 @@ export function EmptyState({
   const { t } = useSettings();
   const consent = discovery.result?.consent === true;
   const tab = kind === "skills" ? "skills" : "mcp";
-  const left = discovery.rows().filter((row) => row.conflict === "none" && offeredIn(row, tab));
+  const left = discovery
+    .rows()
+    .filter((row) => row.conflict === "none" && !row.unavailable && offeredIn(row, tab));
   const yourself = t(
     kind === "skills"
       ? "connections.empty.writeSkill"
@@ -215,7 +223,10 @@ export function EmptyState({
               void discovery.consent(true).then((found) => {
                 if (
                   found?.sources.some((source) =>
-                    source.items.some((item) => item.conflict === "none" && offeredIn(item, tab)),
+                    source.items.some(
+                      (item) =>
+                        item.conflict === "none" && !item.unavailable && offeredIn(item, tab),
+                    ),
                   )
                 )
                   open();
@@ -256,7 +267,12 @@ export function BringOverDialog({
   setupError?: TranslationKey;
   clearSetupError?(): void;
   close(): void;
-  done(results: BringOverResult[], runtimes?: ImportedRuntimeSkill[]): void;
+  /** `skills`: every skill this batch saved (they start turned off and unassigned). */
+  done(
+    results: BringOverResult[],
+    runtimes?: ImportedRuntimeSkill[],
+    skills?: ImportedRuntimeSkill[],
+  ): void;
   openTokens(): void;
 }) {
   const { t } = useSettings();
@@ -268,7 +284,7 @@ export function BringOverDialog({
   const selected = addReadyBounded(rows, choices);
   const sources = discovery.result?.sources ?? [];
   const consent = discovery.result?.consent === true;
-  const selectableRows = rows.filter((row) => row.conflict !== "imported" && !row.needsSetup);
+  const selectableRows = rows.filter((row) => offerable(row));
   const selectedRows = selectableRows.filter((row) => selected.has(row.key));
   const selectedSkillCount = selectedRows.filter((row) => row.kind === "skill").length;
   const selectedOtherCount = selectedRows.length - selectedSkillCount;
@@ -286,9 +302,7 @@ export function BringOverDialog({
   // Ticks or unticks every selectable row of `target` (one tool, or the whole list); ticking stops
   // at the per-kind batch cap, counting what stays ticked outside `target`.
   const setAll = (target: readonly DiscoveredRow[], value: boolean) => {
-    const keys = new Set(
-      target.filter((row) => row.conflict !== "imported" && !row.needsSetup).map((row) => row.key),
-    );
+    const keys = new Set(target.filter((row) => offerable(row)).map((row) => row.key));
     const next = new Map(choices);
     for (const key of keys) next.set(key, false);
     let full = false;
@@ -311,7 +325,7 @@ export function BringOverDialog({
     setChoices(next);
   };
   const selectLinks = (target: readonly DiscoveredRow[]) => {
-    const ready = target.filter((row) => row.conflict !== "imported" && !row.needsSetup);
+    const ready = target.filter((row) => offerable(row));
     if (!ready.length) return null;
     const ticked = ready.filter((row) => selected.has(row.key)).length;
     return (
@@ -338,11 +352,13 @@ export function BringOverDialog({
   const detail = (row: DiscoveredRow) =>
     row.conflict === "imported"
       ? t("connections.dialog.imported")
-      : row.needsSetup
-        ? [row.description, t("connections.dialog.needsSetup")].filter(Boolean).join(" · ")
-        : row.conflict === "same_name"
-          ? t("connections.dialog.sameName", { name: row.name })
-          : [row.description, ...keyNotes(row)].filter(Boolean).join(" · ");
+      : row.unavailable
+        ? t(`connections.dialog.${row.unavailable}`, { tool: row.sourceName })
+        : row.needsSetup
+          ? [row.description, t("connections.dialog.needsSetup")].filter(Boolean).join(" · ")
+          : row.conflict === "same_name"
+            ? t("connections.dialog.sameName", { name: row.name })
+            : [row.description, ...keyNotes(row)].filter(Boolean).join(" · ");
   // Keys by name: written-in ones are saved into Pi Bot, environment ones must be filled in
   // afterwards unless Pi Bot already holds one of that name.
   const keyNotes = (row: DiscoveredRow) => {
@@ -464,8 +480,7 @@ export function BringOverDialog({
     setStage(undefined);
   };
 
-  const chosenKeys = () =>
-    rows.filter((row) => selected.has(row.key) && row.conflict !== "imported" && !row.needsSetup);
+  const chosenKeys = () => rows.filter((row) => selected.has(row.key) && offerable(row));
 
   const submit = async () => {
     if (
@@ -562,6 +577,21 @@ export function BringOverDialog({
   };
 
   const importable = previews?.filter(({ preview }) => !preview.installationTemplate) ?? [];
+  // With dozens of skills the per-skill program cards sit far down the list; name them up front.
+  const missingPrograms = (previews ?? []).flatMap(({ preview }) => {
+    const programs = (preview.cliPrograms ?? [])
+      .filter((program) => program.status === "missing")
+      .map((program) => program.name);
+    return programs.length
+      ? [
+          {
+            previewId: preview.previewId,
+            name: preview.document.name,
+            programs: programs.join(", "),
+          },
+        ]
+      : [];
+  });
   const importCount = importable.length + (pending?.otherKeys.length ?? 0);
   const importAll = async () => {
     if (
@@ -581,6 +611,7 @@ export function BringOverDialog({
     setNote(undefined);
     const results: BringOverResult[] = [...previewFailures];
     const runtimes: ImportedRuntimeSkill[] = [];
+    const saved: ImportedRuntimeSkill[] = [];
     let unknownName: string | undefined;
     try {
       for (const { row, preview } of importable) {
@@ -596,6 +627,7 @@ export function BringOverDialog({
           if (!alive.current || controller.signal.aborted) return;
           outstanding.current.delete(preview.previewId);
           results.push({ key: row.key, outcome: "imported", name: skill.name });
+          saved.push({ skillId: skill.id, botId: skill.botId, name: skill.name });
           if (preview.summary?.runtimeRequirements?.length)
             runtimes.push({ skillId: skill.id, botId: skill.botId, name: skill.name });
         } catch (error) {
@@ -636,7 +668,7 @@ export function BringOverDialog({
         setStopUnconfirmed(true);
         return;
       }
-      done(results, runtimes);
+      done(results, runtimes, saved);
     } finally {
       if (call.current === controller) call.current = undefined;
       settle();
@@ -659,6 +691,16 @@ export function BringOverDialog({
       )}
       {previews ? (
         <>
+          {missingPrograms.length > 0 && (
+            <div role="note" className={styles.summaryCard}>
+              <span>{t("connections.preview.missingPrograms")}</span>
+              {missingPrograms.map(({ previewId, name, programs }) => (
+                <span key={previewId} className={styles.note}>
+                  {t("connections.preview.missingProgram", { name, programs })}
+                </span>
+              ))}
+            </div>
+          )}
           {previews.map(({ row, preview }) => (
             <Fragment key={preview.previewId}>
               <PreviewBody
@@ -756,21 +798,25 @@ export function BringOverDialog({
                     </div>
                     <div>
                       {items.map((row) => {
-                        const checked =
-                          row.conflict !== "imported" && !row.needsSetup && selected.has(row.key);
+                        const checked = offerable(row) && selected.has(row.key);
                         const bucketFull =
                           !checked &&
                           (row.kind === "skill"
                             ? selectedSkillCount >= MAX_BATCH_PER_KIND
                             : selectedOtherCount >= MAX_BATCH_PER_KIND);
                         return (
-                          <label key={row.key} className={styles.check}>
+                          <label
+                            key={row.key}
+                            className={styles.check}
+                            data-unavailable={row.unavailable ? "" : undefined}
+                          >
                             <input
                               type="checkbox"
                               checked={checked}
                               disabled={
                                 row.conflict === "imported" ||
                                 !!row.needsSetup ||
+                                !!row.unavailable ||
                                 discovery.busy ||
                                 bucketFull
                               }
@@ -779,18 +825,22 @@ export function BringOverDialog({
                             <span>
                               {row.name}
                               <small>{detail(row)}</small>
-                              {!!row.registrySites?.length && row.conflict !== "imported" && (
-                                <small>
-                                  {t("connectors.paste.registrySites", {
-                                    sites: row.registrySites.join(", "),
-                                  })}
-                                </small>
-                              )}
-                              {row.workingDirectory && row.conflict !== "imported" && (
-                                <small>
-                                  {t("connectors.startup.cwd", { cwd: row.workingDirectory })}
-                                </small>
-                              )}
+                              {!!row.registrySites?.length &&
+                                row.conflict !== "imported" &&
+                                !row.unavailable && (
+                                  <small>
+                                    {t("connectors.paste.registrySites", {
+                                      sites: row.registrySites.join(", "),
+                                    })}
+                                  </small>
+                                )}
+                              {row.workingDirectory &&
+                                row.conflict !== "imported" &&
+                                !row.unavailable && (
+                                  <small>
+                                    {t("connectors.startup.cwd", { cwd: row.workingDirectory })}
+                                  </small>
+                                )}
                             </span>
                             {row.needsSetup && row.conflict !== "imported" && setupPlugin && (
                               <Button
@@ -941,8 +991,11 @@ export function BringOverSummary({
   operations = [],
   openConnector,
   enableAndAssign,
+  skills = [],
 }: {
   results: BringOverResult[];
+  /** Skills this batch saved; they start turned off, so the summary offers to give them. */
+  skills?: ImportedRuntimeSkill[];
   rows: DiscoveredRow[];
   setupPlugin?(key: string): void;
   setupBusy?: boolean;
@@ -1138,6 +1191,7 @@ export function BringOverSummary({
             </p>
           )
         ))}
+      <BroughtSkills skills={skills} bots={bots} />
       {[...assigned].map(([installationId, targets]) => {
         const servers = batchConnectors.filter(
           (connector) => connector.pluginInstallationId === installationId,

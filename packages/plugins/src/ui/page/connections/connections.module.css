@@ -1064,3 +1064,7 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+/* Known up front that it cannot come over (another tool's internal service, nothing usable). */
+.check[data-unavailable] {
+  opacity: 0.55;
+}
