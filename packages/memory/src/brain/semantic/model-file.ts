@@ -8,8 +8,9 @@ import { open, type ZipFile } from "yauzl";
 
 export const builtinModelKey = "blink-multilingual-64m-int8-be9afd08";
 const artifact = "pibot-memory-blink-multilingual-64m-int8-be9afd08.zip";
-// The download site serves only versioned release folders; the file stays in the release that
-// introduced it, and later releases keep pointing at it (the name and SHA-256 pin the content).
+// The download site serves only versioned release folders. The file was uploaded under 0.1.4
+// while that release was being prepared (it shipped as 0.2.0) and stays there; later releases
+// keep pointing at it (the name and SHA-256 pin the content).
 export const builtinModelUrl = `https://pibot.space/downloads/0.1.4/${artifact}`;
 const artifactBytes = 47_484_246;
 const artifactSha = "52365ba0b716f8af5bc21d2807c1a7e4e7995827ba5e3d5d55bf500106392388";

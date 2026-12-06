@@ -16,7 +16,7 @@ const buildNumber = Number(major) * 10000 + Number(minor) * 100 + Number(patch);
 // Keep that offset: 0.0.3 shipped as 5, and 0.1.0 and 0.2.0 map to 102 and 202.
 const androidBuildNumber = buildNumber + 2;
 // App Store Connect refuses a second upload with the same build number, so fixes within one
-// version add a counter: PIBOT_IOS_BUILD=2 turns 0.1.4 into build 104.2.
+// version add a counter: PIBOT_IOS_BUILD=2 turns 0.2.0 into build 200.2.
 const iosBuildCounter = process.env.PIBOT_IOS_BUILD;
 if (iosBuildCounter !== undefined && !/^[1-9]\d{0,3}$/u.test(iosBuildCounter))
   throw new Error(`invalid_ios_build ${iosBuildCounter}`);

@@ -128,9 +128,9 @@ WebRTC for data only and never records audio), location, contacts, calendars, tr
 Set in `app.config.ts`:
 
 - Bundle ID `space.pibot.app` (Android keeps `space.pibot.mobile`); version from the desktop `package.json`; build number
-  `major*10000 + minor*100 + patch` (0.1.4 → 104). Each upload needs a new build number: for a
+  `major*10000 + minor*100 + patch` (0.2.0 → 200). Each upload needs a new build number: for a
   second upload of the same version, set `PIBOT_IOS_BUILD=1`, `2`, … before `expo prebuild` to get
-  `104.1`, `104.2`. TestFlight external testing reviews the first build of each version; later
+  `200.1`, `200.2`. TestFlight external testing reviews the first build of each version; later
   builds of the same version usually go to the public link without another review.
 - Signing team: set `PIBOT_APPLE_TEAM_ID` (the 10-character Team ID) before `expo prebuild`, or
   the regenerated project shows Team "None" and must be picked by hand in Signing & Capabilities.
