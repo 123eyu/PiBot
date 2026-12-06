@@ -1,5 +1,6 @@
 {
   "name": "@pibot/desktop",
+  "desktopName": "pi-bot.desktop",
   "version": "0.1.3",
   "private": true,
   "homepage": "https://pibot.space",

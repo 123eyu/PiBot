@@ -124,6 +124,8 @@ if (process.argv.includes("--sandbox-doctor")) {
     }
     app.setName(dev ? "Pi Bot Dev" : "Pi Bot");
     if (process.platform === "win32" && !dev) app.setAppUserModelId("app.pibot.desktop");
+    // Align Wayland app_id and X11 WM_CLASS with /usr/share/applications/pi-bot.desktop before ready.
+    if (process.platform === "linux" && !dev) app.setDesktopName("pi-bot.desktop");
     const roleDir = background || embedded ? dataDir : join(dataDir, "gui-instance");
     mkdirSync(roleDir, { recursive: true, mode: 0o700 });
     app.setPath("userData", roleDir);
