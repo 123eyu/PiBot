@@ -1,4 +1,6 @@
+import { isAbsolute } from "node:path";
 import type { LocalToolCall } from "@pibot/agent";
+import type { SandboxBlock } from "@pibot/execution";
 import {
   applyWindowsCommandConsent,
   applyYolo,
@@ -15,6 +17,8 @@ import type { ToolRunContext } from "../../core/local-types.ts";
 import { runYolo } from "../../core/yolo.ts";
 import type { LocalService } from "../../local-service.ts";
 import { prepareTool } from "../tools/local-prepare.ts";
+import { SandboxBlockRegistry } from "../tools/outside-sandbox.ts";
+import { recordSandboxNotices } from "../tools/sandbox-notices.ts";
 
 export interface DelegatedDecision {
   allowed: boolean;
@@ -194,6 +198,69 @@ export async function delegatedCommandReach(
       ? [...new Set(result.analysis.domains)].filter((domain) => !agentAllows(domain, agentNetwork))
       : [];
   return { outsideWrites: result.outsideWrites ?? [], domains };
+}
+
+/**
+ * Whether a file change a sandboxed agent asks for lands outside the agent's folders, where its
+ * own process cannot write whatever a card allows (the sandbox is fixed at launch). False when
+ * policy refuses the change outright: the ordinary gate then refuses it with its own reason.
+ */
+export async function delegatedWriteOutside(
+  local: LocalService,
+  context: ToolRunContext,
+  call: LocalToolCall,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (call.tool !== "write_file") return false;
+  const { result } = await prepareTool(local, { ...context, signal }, call, signal);
+  return result.decision !== "deny" && !!result.path && !result.path.root;
+}
+
+/** How Pi Bot reruns an agent's command its sandbox refused: outside it, or with these writes. */
+export type DelegatedRerun = { outsideSandbox: true } | { writePaths: string[] };
+
+/**
+ * A sandboxed agent's own command that its sandbox refused while it ran. That sandbox is fixed at
+ * launch and never widens, so (owner 2026-12-05) Pi Bot shows the block in the chat as it does
+ * after a blocked command of its own Bots, and records it for exactly this command and folder in
+ * this run, so that Pi Bot's own rerun of the command (`rerun`) can offer the card a person
+ * confirms for that one run. No rerun when policy refuses the command, the block touches what
+ * stays closed even outside the sandbox (Pi Bot's data, other Bots, protected stores), the strict
+ * sandbox setting is on, or this platform has no run outside the sandbox (Windows runs agents
+ * unisolated). `noticed`: the chat already shows the block.
+ */
+export async function recordDelegatedSandboxBlock(
+  local: LocalService,
+  context: ToolRunContext,
+  call: LocalToolCall,
+  block: SandboxBlock,
+  signal: AbortSignal,
+): Promise<{ noticed: boolean; rerun?: DelegatedRerun }> {
+  const command = call.input.command;
+  const cwd = call.input.cwd;
+  if (call.tool !== "run_command" || typeof command !== "string" || typeof cwd !== "string")
+    return { noticed: false };
+  context.sandboxBlocks ??= new SandboxBlockRegistry();
+  const prepared = await prepareTool(local, { ...context, signal }, call, signal);
+  if (prepared.result.decision === "deny") return { noticed: false };
+  recordSandboxNotices(local, context, prepared, block);
+  const noticed = !!context.conversationId;
+  if (
+    new SettingsRepo(local.deps.db).get().strictSandbox === true ||
+    (local.deps.platform !== "darwin" && local.deps.platform !== "linux")
+  )
+    return { noticed };
+  if (context.sandboxBlocks.record({ command, cwd }, prepared.cwd, block))
+    return { noticed, rerun: { outsideSandbox: true } };
+  if (block.kinds.includes("protected_path") || block.kinds.includes("protected_read"))
+    return { noticed };
+  // Only writes outside the agent's folders: Pi Bot's own outside-write card names each path.
+  const writes = block.items
+    .filter((item) => item.kind === "outside_workplace_write" && isAbsolute(item.target))
+    .map((item) => item.target);
+  return writes.length
+    ? { noticed, rerun: { writePaths: [...new Set(writes)].slice(0, 8) } }
+    : { noticed };
 }
 
 /**

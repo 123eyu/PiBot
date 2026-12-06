@@ -154,7 +154,10 @@ export {
   authorizeDelegatedAction,
   type DelegatedDecision,
   type DelegatedReach,
+  type DelegatedRerun,
   delegatedCommandReach,
+  delegatedWriteOutside,
+  recordDelegatedSandboxBlock,
 } from "./runtime/external-agents/delegated-authorization.ts";
 export {
   type AgentReplayCapabilities,

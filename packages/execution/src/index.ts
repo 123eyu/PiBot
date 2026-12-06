@@ -59,6 +59,7 @@ export {
   startUnisolatedConnectorServer,
   type UnisolatedServerOptions,
 } from "./connectors/connector-unisolated.ts";
+export type { AgentCommandOutcome } from "./connectors/stdio-host.ts";
 export * from "./core/file-identity.ts";
 export {
   canonicalExistingPathSync,
