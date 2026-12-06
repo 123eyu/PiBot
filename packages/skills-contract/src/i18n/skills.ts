@@ -541,6 +541,7 @@ export const skillsZh = {
   "skills.preview.licenseWarn": "这些文件带 GPL / AGPL 许可，使用前要先确认：{files}",
   "skills.preview.licenseOk": "未发现 GPL / AGPL 许可文件。",
   "skills.preview.assign": "分配给",
+  "skills.preview.startsOff": "带过来后先关着，不给任何 Bot 用；之后点「给 Bot 用」选谁来用。",
   "skills.preview.uncertain":
     "「{name}」的导入结果未知：可能已经成功。请关闭后重新检查技能列表，不要重复导入。",
   "skills.preview.progress": "已复制 {done}/{total} 个文件",
@@ -1203,6 +1204,8 @@ export const skillsEn: { [K in keyof typeof skillsZh]: string } = {
   "skills.preview.licenseWarn": "These files carry GPL / AGPL licences; check before use: {files}",
   "skills.preview.licenseOk": "No GPL / AGPL licence files found.",
   "skills.preview.assign": "Assigned to",
+  "skills.preview.startsOff":
+    'Comes over turned off and given to no Bot; choose who uses it afterwards with "Give to a Bot".',
   "skills.preview.uncertain":
     "「{name}」 may or may not have been imported. Close this and check the skill list before importing again.",
   "skills.preview.progress": "Copied {done}/{total} files",

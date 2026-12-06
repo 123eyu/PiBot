@@ -274,17 +274,29 @@ export function handoffCall(
               signal,
             );
             if (unconfirmed(brought) || signal.aborted) return brought as typeof result;
-            if (!brought.ok) {
+            // A slow machine can restore the window and still run out of time confirming it is
+            // in front (Windows VM: restored, then the 6 s check timed out). A read changes
+            // nothing and refuses a still-minimized window by itself before reading, so it is
+            // tried once anyway; input keeps waiting for a confirmed front window.
+            const readsOnly =
+              method === "host.computer.uiTree" || method === "host.computer.screenshot";
+            if (!brought.ok && !(readsOnly && brought.code === "timeout")) {
               lock.release(context.runId);
               return result;
             }
-            recovery.activated = true;
+            recovery.activated = brought.ok;
             // Reuse the original delivery and its normal security checks; never force pointer
             // injection or replay a partially delivered operation.
-            const again = { ...params, app: appId, window: brought.window, token } as typeof params;
+            const again = {
+              ...params,
+              app: appId,
+              ...(brought.ok ? { window: brought.window } : {}),
+              token,
+            } as typeof params;
             let retry = await send(again);
             if (!unconfirmed(retry) && !signal.aborted) lock.renew(context.runId);
             observe(retry);
+            if (!brought.ok && !failed(retry)) recovery.activated = true;
             // A key combination has no background route on Windows (Cua refuses the hotkey), so
             // the background retry above can only fail the way an unminimized window's first try
             // does. The person already confirmed this foreground step on the card, the window is

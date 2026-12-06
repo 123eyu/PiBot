@@ -101,7 +101,13 @@ const SkillRow = memo(function SkillRow({
       </button>
       {open && (
         <div className={styles.previewRowBody}>
-          <PreviewBody details={preview} source={row.sourceName} botName={botName} hidePrograms />
+          <PreviewBody
+            details={preview}
+            source={row.sourceName}
+            botName={botName}
+            hidePrograms
+            startsOff
+          />
           {needs.key && <p className={styles.note}>{t("connections.preview.keyLater")}</p>}
         </div>
       )}

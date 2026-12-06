@@ -367,6 +367,19 @@ export function toolDenialReason(
   return last ? policyStepText(last, t) : policyCodeText(tool.denialReason ?? "", t);
 }
 
+/**
+ * Steps a chat leaves out of its list and count: the Bot looking up which of its own tools to load
+ * (「查找工具」) runs, reads and sends nothing, and the activity log already files it with the
+ * internal records. One still waiting on a person stays visible so no card is ever hidden.
+ */
+const quietStepTools = new Set(["tool_discover"]);
+export function isQuietStep(tool: {
+  tool: string;
+  approval?: Pick<Approval, "status"> | undefined;
+}): boolean {
+  return quietStepTools.has(tool.tool) && tool.approval?.status !== "pending";
+}
+
 export function toolGroupSummary(
   tools: (Pick<ToolCallRecord, "tool" | "status" | "exitCode" | "denialReason"> & {
     approval?: Pick<Approval, "status" | "explanation">;

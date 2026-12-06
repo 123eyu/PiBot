@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import type {
   BackgroundStartOptions,
   CommandDiagnostic,
+  CommandTiming,
   ExecOptions,
   RunCommandOptions,
 } from "../core/types.ts";
@@ -61,6 +62,65 @@ export interface CommandDependencies {
 }
 export interface CommandStage {
   stage: CommandDiagnostic["stage"];
+}
+/**
+ * A CommandStage that also keeps how long each stage took, reported once per command. Windows
+ * commands took 4–23 s for trivial lines on a slow VM; this says which part was ours.
+ */
+export function stageClock(options: Pick<ExecOptions, "onTiming" | "onStage">, runId: string) {
+  const mark = (stage: Parameters<NonNullable<ExecOptions["onStage"]>>[0]) => {
+    try {
+      options.onStage?.(stage);
+    } catch {
+      // A diagnostics sink must never change a command's result or its cleanup.
+    }
+  };
+  const started = performance.now();
+  const stages: CommandTiming["stages"] = {};
+  let current: CommandStage["stage"] = "workspace";
+  let since = started;
+  let exitedAt: number | undefined;
+  let reported = false;
+  const close = () => {
+    const now = performance.now();
+    stages[current] = (stages[current] ?? 0) + Math.round(now - since);
+    since = now;
+  };
+  const state: CommandStage = {
+    get stage() {
+      return current;
+    },
+    set stage(next) {
+      close();
+      current = next;
+      mark(next);
+    },
+  };
+  return {
+    state,
+    exited() {
+      if (exitedAt !== undefined) return;
+      exitedAt = performance.now();
+      mark("exited");
+    },
+    report(outcome: CommandTiming["outcome"]) {
+      if (reported) return;
+      reported = true;
+      close();
+      const now = performance.now();
+      try {
+        options.onTiming?.({
+          runId,
+          outcome,
+          totalMs: Math.round(now - started),
+          stages,
+          ...(exitedAt !== undefined ? { afterExitMs: Math.round(now - exitedAt) } : {}),
+        });
+      } catch {
+        // A timing sink must never change a command's result or its cleanup.
+      }
+    },
+  };
 }
 type Input = RunCommandOptions | BackgroundStartOptions;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

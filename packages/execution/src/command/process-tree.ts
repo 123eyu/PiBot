@@ -15,9 +15,14 @@ const POLL_INTERVAL_MS = { win32: 1_000, default: 100 };
 const POLL_FAILURE_LIMIT = 3;
 // Windows membership only sees children of a parent that is still alive in a snapshot, so a gap
 // without a successful snapshot lets short-lived intermediates start descendants that final
-// cleanup never learns about. Time counts even before the failure limit is reached (W6-1 review):
-// two timed-out snapshots put the real blind window at roughly 11s, not the 6s threshold alone.
-const POLL_BLIND_MS = 6_000;
+// cleanup never learns about. Time counts even before the failure limit is reached: the bound
+// tolerates one timed-out snapshot and fails on the second. Sized when the Windows snapshot limit
+// was 5 s; once that became 10 s, a single slow PowerShell start on a loaded VM already crossed
+// 6 s and failed a command that was running fine, so Windows' bound follows its own limit.
+const POLL_BLIND_MS = {
+  win32: SNAPSHOT_TIMEOUT_MS.win32 + POLL_INTERVAL_MS.win32 + 1_000,
+  default: 6_000,
+};
 /** .NET ticks (100 ns since 0001-01-01) of the Unix epoch, the unit of Windows CreationDate. */
 const EPOCH_TICKS = 621355968000000000n;
 
@@ -198,7 +203,15 @@ export function trackProcessTree(
   // A scan already running may have read the table before the exit or kill it must confirm.
   const fresh = async () => {
     await scanning?.catch(() => {});
-    return scan();
+    try {
+      return await scan();
+    } catch (error) {
+      if (disposed || !(error instanceof ExecError) || error.reason !== "process_snapshot_timeout")
+        throw error;
+      // The kill and exit checks need a snapshot; one PowerShell that started too slowly under
+      // load is not proof the tree is unknown, so read once more before reporting a failure.
+      return scan();
+    }
   };
   // Only the kill paths below are hard errors: they cannot afford to guess without a snapshot.
   const poll = () =>
@@ -217,7 +230,8 @@ export function trackProcessTree(
           `process snapshot failed (${reason}, attempt ${pollFailures}/${POLL_FAILURE_LIMIT})`,
           "PibotProcessMonitor",
         );
-        if (pollFailures >= POLL_FAILURE_LIMIT || Date.now() - lastSuccess >= POLL_BLIND_MS) {
+        const blindMs = platform === "win32" ? POLL_BLIND_MS.win32 : POLL_BLIND_MS.default;
+        if (pollFailures >= POLL_FAILURE_LIMIT || Date.now() - lastSuccess >= blindMs) {
           monitorFailed = true;
           // The command may still be alive and even finish; only the monitor is lost. Wrap the
           // reason so the desktop does not read this as "the command already ran" (W6-1 review).

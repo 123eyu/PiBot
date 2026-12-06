@@ -280,7 +280,18 @@ export function createRuntimeContext(deps: AgentRuntimeDeps) {
     const providers = [...runtime.getProviders()].sort(
       (a, b) => Number(b.id === "google-vertex") - Number(a.id === "google-vertex"),
     );
+    // Registering every provider and its catalog is one synchronous block right after the SDK
+    // loads; on a Windows VM the brain stalled 3.7 s and then 1.9 s there with every RPC waiting.
+    // Callers share this build and nobody holds the runtime yet, so letting other work run
+    // between providers changes nothing they see.
+    let slice = performance.now();
+    const breathe = async () => {
+      if (performance.now() - slice < 20) return;
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      slice = performance.now();
+    };
     for (const provider of providers) {
+      await breathe();
       if (!builtinIds.has(provider.id)) {
         // unregisterProvider restores the SDK builtin. A tombstone must replace that builtin instead.
         runtime.registerNativeProvider({
@@ -364,6 +375,7 @@ export function createRuntimeContext(deps: AgentRuntimeDeps) {
       },
     });
     for (const config of custom) {
+      await breathe();
       const endpoint = customProviderEndpoints(config);
       const headers =
         config.headers &&

@@ -434,14 +434,29 @@ export function startBrainProcess(
     // After a fresh install or update that is still ~640 brain modules (8 MB) once the SDK's come
     // from the warm-up worker. So it waits for a long quiet and is never forced: a session without
     // one is covered by the flush on shutdown.
-    const flushWhenQuiet = () => {
+    //
+    // A quiet brain is not enough: on a Windows VM the first flush after install still blocked
+    // the loop 3.7 s at 60 s quiet, where the next click would have waited it out (later
+    // sessions flush in ~30 ms; the shutdown flush took 4.2 s where nobody waits). So it also
+    // waits until nobody has touched the keyboard or mouse for as long; a busy person gets the
+    // flush on shutdown instead.
+    const later = (ms: number) => {
+      cacheTimer = setTimeout(flushWhenQuiet, ms);
+      cacheTimer.unref();
+    };
+    const flushWhenQuiet = async () => {
       if (stopping) return;
       const quiet = brain?.quietForMs() ?? Number.POSITIVE_INFINITY;
-      if (quiet < CACHE_FLUSH_QUIET_MS) {
-        cacheTimer = setTimeout(flushWhenQuiet, CACHE_FLUSH_QUIET_MS - quiet + 250);
-        cacheTimer.unref();
-        return;
-      }
+      if (quiet < CACHE_FLUSH_QUIET_MS) return later(CACHE_FLUSH_QUIET_MS - quiet + 250);
+      const idleMs = await hostPeer
+        .call("host.memoryDreamActivity", undefined, { timeoutMs: 2000 })
+        .then(
+          (activity) => (activity ? activity.idleSeconds * 1000 : Number.POSITIVE_INFINITY),
+          // No answer from the host: someone may be using the app, so try again later.
+          () => 0,
+        );
+      if (stopping) return;
+      if (idleMs < CACHE_FLUSH_QUIET_MS) return later(CACHE_FLUSH_QUIET_MS - idleMs + 250);
       brain?.markPhase("compile_cache.flush");
       const began = performance.now();
       try {
@@ -452,6 +467,7 @@ export function startBrainProcess(
             event: "compile_cache_flushed",
             durationMs: Math.round(performance.now() - began),
             quietMs: Math.round(quiet),
+            ...(Number.isFinite(idleMs) ? { idleMs: Math.round(idleMs) } : {}),
           }),
         );
       } catch {
@@ -467,7 +483,7 @@ export function startBrainProcess(
               JSON.stringify({ module: "startup", event: "compile_cache_cleanup_failed" }),
             );
         });
-      flushWhenQuiet();
+      void flushWhenQuiet();
     }, 30_000);
     cacheTimer.unref();
   })().catch((error: unknown) => {

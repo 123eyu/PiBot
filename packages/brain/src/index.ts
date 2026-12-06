@@ -854,6 +854,7 @@ export async function startBrain(opts: {
       executionLocation: opts.executionLocation,
       liveActivityChanged: liveActivity.schedule,
       liveActivityReplying: liveActivity.replying,
+      markPhase: (phase) => loopWatch?.mark(phase),
       capabilityTools: composition.tools,
       orchestration: opts.orchestration,
       db,
