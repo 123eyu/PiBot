@@ -79,6 +79,9 @@ export const connectionsZh = {
   "connections.dialog.keysReused": "可以在设置中选择 Pi Bot 里已有的同名密钥 {names}",
   "connections.dialog.sameName": "已经有一个同名的，不带也行（带过来会叫「{name} 2」）",
   "connections.dialog.imported": "已经带过来了",
+  "connections.dialog.internal": "这是 {tool} 自己内部用的，只能在 {tool} 里用",
+  "connections.dialog.empty": "里面没有 Pi Bot 能用的技能或 MCP",
+  "connections.dialog.invalid": "配置 Pi Bot 读不了，带不过来。可以继续在原来的工具里用",
   "connections.dialog.notInstalled": "没装",
   "connections.dialog.none": "没有发现",
   "connections.dialog.footer": "连接导入后默认停用且未分配。单独带过来的技能会在预览里显示交给谁。",
@@ -90,6 +93,9 @@ export const connectionsZh = {
   "connections.preview.title": "带过来之前先看一眼",
   "connections.preview.note": "确认后才会导入；来源工具的文件保持只读，不会改动。",
   "connections.preview.failed": "「{name}」没法预览：{reason}",
+  "connections.preview.missingPrograms":
+    "有些技能要用的程序这台电脑上还没找到。可以先带过来，装好再用；安装方法见下面对应的技能。",
+  "connections.preview.missingProgram": "「{name}」要用 {programs}",
   "connections.preview.uncertain":
     "「{name}」的导入结果未知，可能已经成功。请刷新后确认，不要重复导入。",
   "connections.dialog.rescan": "重新看看",
@@ -102,6 +108,12 @@ export const connectionsZh = {
   "connections.result.failed": "「{name}」没带过来：{reason}",
   "connections.result.needsSetup": "「{name}」需要先填写设置才能导入。",
   "connections.result.assignPrompt": "新带过来的连接默认先停用、未分配给任何 Bot。",
+  "connections.result.skillsOff": "带过来的 {count} 个技能先是关着的，要给 Bot 之后它才会用。",
+  "connections.result.giveSkills": "全部给 Bot 用",
+  "connections.result.confirmGive": "确认给这些 Bot",
+  "connections.result.skillsGiven": "已把 {count} 个技能给了 {names}。",
+  "connections.result.skillsGiveFailed":
+    "有 {count} 个技能没给成功，可以在「技能」里逐个点「给 Bot 用」。",
   "connections.result.enableAssign": "启用并分配给 Bot",
   "connections.result.confirmAssign": "确认启用并分配",
   "connections.result.recipientsSaved": "已分配给 {names}。",
@@ -112,7 +124,9 @@ export const connectionsZh = {
   "connections.reason.no_consent": "还没同意查看其他 AI 工具",
   "connections.reason.changed": "原来的文件变了，请重新看看",
   "connections.reason.unsupported": "这一项带不过来",
-  "connections.reason.invalid": "配置 Pi Bot 读不了",
+  "connections.reason.invalid":
+    "配置 Pi Bot 读不了（可能用到了只有原来工具才有的设置），可以继续在原来的工具里用",
+  "connections.reason.internal": "这是原来工具自己内部用的，只能在那个工具里用",
   "connections.reason.unsafe": "包里有出于安全原因不能导入的链接或文件",
   "connections.reason.too_large": "太大了",
   "connections.reason.needs_setup": "需要先填写设置才能导入",
@@ -228,6 +242,10 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.dialog.sameName":
     'You already have one with this name; fine to skip (it would come over as "{name} 2")',
   "connections.dialog.imported": "Already brought over",
+  "connections.dialog.internal": "{tool}'s own internal service; it only works inside {tool}",
+  "connections.dialog.empty": "Nothing in it Pi Bot can use (no skills or MCP servers)",
+  "connections.dialog.invalid":
+    "Pi Bot can't read its settings, so it can't come over. Keep using it in the original tool",
   "connections.dialog.notInstalled": "Not installed",
   "connections.dialog.none": "Nothing found",
   "connections.dialog.footer":
@@ -242,6 +260,9 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.preview.note":
     "Nothing is imported until you confirm; the source tool's files stay read-only.",
   "connections.preview.failed": "「{name}」 could not be previewed: {reason}",
+  "connections.preview.missingPrograms":
+    "Some skills use programs not found on this computer. You can bring them over now and install the programs before using them; see each skill below for how.",
+  "connections.preview.missingProgram": '"{name}" uses {programs}',
   "connections.preview.uncertain":
     "「{name}」 may or may not have been imported. Refresh and check before importing again.",
   "connections.dialog.rescan": "Look again",
@@ -255,6 +276,13 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.result.needsSetup": '"{name}" needs settings before it can be imported.',
   "connections.result.assignPrompt":
     "Newly brought-over connections start turned off and unassigned.",
+  "connections.result.skillsOff":
+    "The {count} brought-over skills start turned off; a Bot uses them once you give them to it.",
+  "connections.result.giveSkills": "Give all to a Bot",
+  "connections.result.confirmGive": "Give to these Bots",
+  "connections.result.skillsGiven": "Gave {count} skills to {names}.",
+  "connections.result.skillsGiveFailed":
+    '{count} skills couldn\'t be given; give them one by one with "Give to Bot" under Skills.',
   "connections.result.enableAssign": "Enable & assign to a Bot",
   "connections.result.confirmAssign": "Confirm & enable",
   "connections.result.recipientsSaved": "Assigned to {names}.",
@@ -266,7 +294,10 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.reason.no_consent": "looking at other AI tools isn't allowed yet",
   "connections.reason.changed": "its file changed, look again",
   "connections.reason.unsupported": "this one can't be brought over",
-  "connections.reason.invalid": "Pi Bot can't read its settings",
+  "connections.reason.invalid":
+    "Pi Bot can't read its settings (it may rely on something only the original tool provides); keep using it there",
+  "connections.reason.internal":
+    "it's the original tool's own internal service and only works inside that tool",
   "connections.reason.unsafe": "the package holds a link or file that can't be imported for safety",
   "connections.reason.too_large": "too large",
   "connections.reason.needs_setup": "needs settings before importing",
