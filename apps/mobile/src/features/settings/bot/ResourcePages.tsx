@@ -102,9 +102,14 @@ export function MemoryPage({ state }: Props) {
                       <Text style={{ fontSize: 15, lineHeight: 21, color: colors.text }}>
                         {memory.text}
                       </Text>
-                      {memory.category && (
+                      {(memory.category || memory.layer === "reference") && (
                         <Text style={{ fontSize: 12, color: colors.text2 }}>
-                          {shared(`workspace.category.${memory.category}`)}
+                          {[
+                            memory.category && shared(`workspace.category.${memory.category}`),
+                            memory.layer === "reference" && shared("memorySettings.reference"),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </Text>
                       )}
                     </View>

@@ -24,6 +24,7 @@ import {
   restrictPhoneParams,
 } from "./allowlist.ts";
 import { groupEvidence } from "./group-evidence.ts";
+import { projectLegacyMemoryResult } from "./memory-compat.ts";
 import { projectLegacyOriginResult } from "./origin-compat.ts";
 import { phoneCaller } from "./phone-caller.ts";
 import type { RemoteKernelPort } from "./port.ts";
@@ -93,6 +94,7 @@ interface GatewayOptions {
 const messageKey = (id: unknown) => JSON.stringify([typeof id, id]);
 export function phoneGateway(options: GatewayOptions) {
   let extendedThinking = false;
+  let memoryLayers = false;
   let runOrigin: 0 | 1 | 2 = 0;
   let evidenceEnabled = false;
   const forPhone = (event: BufferedEvent) =>
@@ -239,6 +241,7 @@ export function phoneGateway(options: GatewayOptions) {
     if (method === "devices.self") {
       const selfParams = input as MethodParams["devices.self"];
       extendedThinking = selfParams?.extendedThinking === 1;
+      memoryLayers = selfParams?.memoryLayers === 1;
       runOrigin = selfParams?.runOrigin ?? 0;
       evidenceEnabled = selfParams?.groupEvidence === 1;
       if (!evidenceEnabled) evidence.clear();
@@ -365,6 +368,7 @@ export function phoneGateway(options: GatewayOptions) {
       try {
         const value = Methods[method].result.parse(await work);
         if (!extendedThinking) projectLegacyResult(method, value);
+        if (!memoryLayers) projectLegacyMemoryResult(method, value);
         if (runOrigin !== 2) projectLegacyOriginResult(method, value, runOrigin);
         if (!quiet(method)) options.audit(method, "allowed", params);
         return value as never;
