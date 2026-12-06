@@ -55,6 +55,7 @@ import { scriptPreauthScope } from "./script-consent.ts";
 import type { CommandAnalysis, EvaluationInput, PathContext, PolicyResult } from "./types.ts";
 import { proveWindowsReadOnly } from "./windows-command-approval.ts";
 import { prepareWindowsCommandScan } from "./windows-command-scan.ts";
+import { windowsHiddenWrite, windowsOpaqueVariables } from "./windows-variable-scan.ts";
 
 export interface RequestFacts {
   gitHook?: true;
@@ -320,7 +321,10 @@ export async function prepareRequestFacts(
       !scan.needsConfirmation &&
       !scan.mappedDrive &&
       !scan.fragments.length &&
-      !/\$|(?:^|[\s"'])~(?=[\\/\s"']|$)/.test(request.command) &&
+      // `~` is the home folder, which the scan cannot see behind the tilde.
+      !/(?:^|[\s"'])~(?=[\\/\s"']|$)/.test(request.command) &&
+      !windowsOpaqueVariables(request.command) &&
+      !windowsHiddenWrite(request.command) &&
       (!local || !scan.readShape || scan.readShape.git.length > 0) &&
       !request.stdin &&
       !request.outsideSandbox &&

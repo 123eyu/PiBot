@@ -14,7 +14,8 @@ type Piece = ReturnType<typeof powershellSegments>["pieces"][number];
 const pipeOnly =
   /^(?:select-object|select|sort-object|sort|measure-object|measure|group-object|group|compare-object|format-(?:table|list|wide|custom|hex)|ft|fl|fw|out-string|out-null|out-host|write-host|select-string|test-path|get-item|get-content|gc|cat|type|get-childitem|ls|dir|pwd|get-location|write-output|echo)$/i;
 
-const mutator =
+/** Cmdlets that write; their target operands are read below. */
+export const powershellWriter =
   /^(?:touch|mkdir|md|new-item|ni|set-item|si|set-content|sc|add-content|ac|out-file|tee-object|export-csv|clear-content|clc|clear-item|cli|remove-item|ri|rm|del|erase|new-itemproperty|set-itemproperty|sp|remove-itemproperty|rp|clear-itemproperty|clp|rename-itemproperty|rnp|copy-itemproperty|cpp|move-itemproperty|mp|copy-item|cp|copy|move-item|mv|move|rename-item|ren)$/i;
 
 const directoryChange = /^(?:cd|chdir|sl|set-location|pushd|push-location|popd|pop-location)$/i;
@@ -150,7 +151,7 @@ function exempt(piece: Piece) {
   const raw = piece.tokens;
   if (!raw.length) return true;
   const program = literal(raw[0])?.toLowerCase();
-  if (directoryChange.test(program ?? "") || mutator.test(program ?? "")) return true;
+  if (directoryChange.test(program ?? "") || powershellWriter.test(program ?? "")) return true;
   if (raw.some((value) => /^(?:\d|\*)?>>?/.test(value))) return true;
   return readonly(piece, program);
 }
@@ -203,7 +204,7 @@ export async function powershellDirectoryWrites(
       unknown = true;
     }
     const redirect = raw.findIndex((value) => /^(?:\d|\*)?>>?/.test(value));
-    if (!mutator.test(program ?? "") && redirect < 0) {
+    if (!powershellWriter.test(program ?? "") && redirect < 0) {
       if (changed) {
         // Even at a verified directory, an expression can change the location before writing.
         const opaqueCode =
