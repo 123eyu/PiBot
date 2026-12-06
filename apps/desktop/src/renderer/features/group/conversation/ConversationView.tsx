@@ -1,6 +1,6 @@
 import type { ChatPeer } from "@pibot/client-core";
 import { GroupConversation, type GroupTarget, groupTimeline, replyCards } from "@pibot/client-core";
-import { KeychainErrorCard, useNavigation, useT } from "@pibot/renderer-kit";
+import { groupColor, KeychainErrorCard, useNavigation, useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import {
   Fragment,
@@ -90,8 +90,12 @@ export function GroupConversationView({
     controller.getSnapshot,
     controller.getSnapshot,
   );
+  const coordinatorColor = data.bots.find(
+    (bot) => bot.id === data.group?.coordinatorBotId,
+  )?.avatarColor;
   useDisplayConversation({
     groupId: target.groupId,
+    color: groupColor({ avatarColor: coordinatorColor }),
     topicId: target.conversationId,
     name: data.group?.name ?? "Pi Bot",
     bots: data.bots,
@@ -311,7 +315,7 @@ export function GroupConversationView({
     <div
       data-sandbox-scope
       className={target.threadId ? styles.threadConversation : chatStyles.chatColumn}
-      style={userBubbleStyle(undefined, "group")}
+      style={userBubbleStyle(coordinatorColor, "group")}
     >
       {messageFocus.notice && (
         <p className={chatStyles.focusNotice} role="status">
@@ -332,7 +336,7 @@ export function GroupConversationView({
           <div
             ref={messageContent}
             className={target.threadId ? styles.threadMessages : chatStyles.messages}
-            style={userBubbleStyle(undefined, "group")}
+            style={userBubbleStyle(coordinatorColor, "group")}
           >
             {target.threadId && (
               // The thread opens with its title card.

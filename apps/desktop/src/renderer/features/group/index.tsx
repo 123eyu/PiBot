@@ -18,6 +18,7 @@ import { AutoCheckFolderMenu } from "../autocheck/AutoCheckFolderMenu.tsx";
 import { ChatHeader } from "../chat/ChatHeader.tsx";
 import chatStyles from "../chat/chat.module.css";
 import { MessageReplyProvider } from "../chat/messages/MessageReply.tsx";
+import { userBubbleStyle } from "../chat/messages/user-bubble.ts";
 import { YoloControl } from "../chat/status/YoloControl.tsx";
 import { ModelOverrideControl } from "../chat/topics/ModelOverrideControl.tsx";
 import { TasksPane } from "../execution/TasksPane.tsx";
@@ -295,7 +296,8 @@ export function GroupChat({
       : "";
   // Reply cards read the sidebar link from context; `body` keeps the chat markup unindented.
   const body = (
-    <main className={chatStyles.main}>
+    // Like a DM's Bot colour, the coordinator's colour tints the header band, strip and panel.
+    <main className={chatStyles.main} style={userBubbleStyle(coordinator?.avatarColor, "group")}>
       <ChatHeader
         name={group?.name ?? t("group.title")}
         state={running ? "working" : "idle"}

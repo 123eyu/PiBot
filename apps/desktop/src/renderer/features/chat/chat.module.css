@@ -36,8 +36,8 @@
   display: flex;
   flex-direction: column;
   overflow-wrap: anywhere;
-  /* The conversation's colour washes the top of the chat; a group main has no --chat-c on
-     itself, so it falls back to the group teal. */
+  /* The conversation's colour (a DM's Bot, a group's coordinator) washes the top of the chat;
+     without --chat-c it falls back to the group teal. */
   background-image: linear-gradient(
     180deg,
     color-mix(in srgb, var(--chat-c, var(--avatar-teal)) 15%, transparent),
