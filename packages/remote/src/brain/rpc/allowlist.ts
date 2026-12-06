@@ -325,7 +325,9 @@ export function restrictPhoneParams(method: string, params: unknown) {
       throw new RpcError(RpcErrorCodes.invalidParams, "remote_side_effect_verification_required");
   }
   // Paired phones may answer routine approvals with "Always allow for this routine" (`preauthorize: true`);
-  // older phones omit `preauthorize` and remain one-time decisions.
+  // older phones omit `preauthorize` and remain one-time decisions. `grantWindowsConsent` stays
+  // open: the phone sends it only after the same native unlock it asks before a dangerous allow,
+  // and the brain accepts it only on the card that offered it.
   if (method === "approvals.resolve") denied(["rememberSecrets", "connectorConsent"]);
   if (method === "drafts.resolve") denied(["content", "rememberTarget", "rememberTool"]);
   // The phone shows a read-only summary: changing any detail or filling a missing one needs

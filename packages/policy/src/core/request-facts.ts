@@ -317,10 +317,22 @@ export async function prepareRequestFacts(
       }
       return { result, incomplete: false };
     }
+    if (scan.systemReads.length) {
+      // Named Windows' own trees without a proven read (an alias, a missing path, a shape the proof
+      // refused): the text alone cannot rule out a change there, so it keeps the danger card.
+      result.risk = "danger";
+      result.facts.push(
+        ...scan.systemReads.map(
+          (value): ApprovalFact => ({ kind: "warning", value, risk: "danger" }),
+        ),
+      );
+      trace.step("danger", "windows_command_scan", "info");
+    }
     const ordinary =
       !scan.needsConfirmation &&
       !scan.mappedDrive &&
       !scan.fragments.length &&
+      !scan.systemReads.length &&
       // `~` is the home folder, which the scan cannot see behind the tilde.
       !/(?:^|[\s"'])~(?=[\\/\s"']|$)/.test(request.command) &&
       !windowsOpaqueVariables(request.command) &&

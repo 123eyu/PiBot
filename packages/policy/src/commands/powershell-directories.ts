@@ -1,4 +1,5 @@
 import { win32 } from "node:path";
+import { powershellEnvAssignment } from "./powershell-env-assignment.ts";
 import { powershellSegments } from "./powershell-segments.ts";
 import { windowsLiteralPath } from "./windows-approval-shape.ts";
 
@@ -137,6 +138,9 @@ function readonly(piece: Piece, program: string | undefined) {
   const raw = piece.tokens;
   if (runsCode(raw)) return false;
   if (pipeOnly.test(program ?? "") && !argumentRuns.test(raw.slice(1).join(" "))) return true;
+  // `cd app; $env:JAVA_HOME="D:\jdk"; .\gradlew.bat test` is how builds pick a toolchain; a
+  // literal environment assignment cannot move the location or write anything.
+  if (!piece.afterPipeOrCall && powershellEnvAssignment(raw)) return true;
   // Only a lone literal can be data; `'a' + (Set-Content …)` is an expression.
   return raw.length === 1 && !piece.afterPipeOrCall && dataHead(raw[0] ?? "");
 }

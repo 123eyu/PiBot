@@ -31,6 +31,7 @@ import { DraftCard } from "./DraftCard.tsx";
 import lively from "./lively.module.css";
 import { ManagerApprovalCard } from "./ManagerApprovalCard.tsx";
 import { useApprovalFolder } from "./use-approval-folder.ts";
+import { WindowsConsentPanel } from "./WindowsConsentPanel.tsx";
 
 const isServiceApproval = (approval: Pick<Approval, "explanation">) =>
   approval.explanation?.some(
@@ -147,10 +148,12 @@ function StandardApprovalCard({
   const [quoteChanged, setQuoteChanged] = useState(false);
   const [secretChanged, setSecretChanged] = useState(false);
   const [connectorChoice, setConnectorChoice] = useState<"once" | "bot" | "all">("once");
+  const [consenting, setConsenting] = useState(false);
   const choiceApproval = useRef(approval.id);
   if (choiceApproval.current !== approval.id) {
     choiceApproval.current = approval.id;
     setConnectorChoice("once");
+    setConsenting(false);
   }
   const secretVersion = JSON.stringify(approval.secretUses ?? []);
   const secretKey = `${approval.id}:${secretVersion}`;
@@ -177,6 +180,11 @@ function StandardApprovalCard({
     };
   }, []);
   const { remaining, pauses, paused, expired } = approvalDeadline(approval, now);
+  // The offer comes with the round answer, so it shows only where "allow this round" does.
+  const windowsConsentOffer =
+    !paused &&
+    approval.windowsConsentOffer === true &&
+    !!approval.explanation?.some((step) => step.code === "run_allowable");
   const modelOption = paused
     ? undefined
     : approval.modelOptions?.find((option) => option.id === modelOptionId);
@@ -233,6 +241,7 @@ function StandardApprovalCard({
     allowConversation = false,
     rememberSecrets = false,
     allowRound = false,
+    grantWindowsConsent = false,
   ) => {
     if (
       !peer ||
@@ -259,6 +268,9 @@ function StandardApprovalCard({
           decision,
           remember: false,
           allowRun: true,
+          ...(grantWindowsConsent && approval.windowsConsentOffer
+            ? { grantWindowsConsent: true as const }
+            : {}),
           ...((approval.conversationId ?? conversationId)
             ? { conversationId: approval.conversationId ?? conversationId }
             : {}),
@@ -674,6 +686,14 @@ function StandardApprovalCard({
         />
       )}
 
+      {!paused && windowsConsentOffer && consenting && (
+        <WindowsConsentPanel
+          busy={busy}
+          disabled={!peer || busy || expired}
+          cancel={() => setConsenting(false)}
+          agree={() => void resolve("allow", false, false, false, true, true)}
+        />
+      )}
       {!paused && approval.taskWebRead && <p>{t("approval.taskWebsiteHint")}</p>}
       {!paused && approval.conversationWebDomain && (
         <p>{t("approval.conversationWebsiteHint", { domain: approval.conversationWebDomain })}</p>
@@ -786,6 +806,15 @@ function StandardApprovalCard({
               onClick={() => void resolve("allow", false, false, false, true)}
             >
               {t("approval.allowRound")}
+            </Button>
+          )}
+          {windowsConsentOffer && !consenting && (
+            <Button
+              variant="secondary"
+              disabled={!peer || busy || expired}
+              onClick={() => setConsenting(true)}
+            >
+              {t("approval.windowsConsentAgree")}
             </Button>
           )}
           {!paused && (approval.conversationWebDomain || approval.taskWebRead) && (

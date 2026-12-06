@@ -55,6 +55,8 @@ export function canPreauthorize(approval: Approval) {
 }
 export interface ApprovalDecisionOptions {
   allowRun?: boolean;
+  /** With `allowRun`: also record the computer's Windows direct-run consent (after the unlock). */
+  grantWindowsConsent?: boolean;
   allowConversation?: boolean;
   remember?: boolean;
   rememberDirectRun?: boolean;
@@ -196,6 +198,7 @@ export function useApprovalsState() {
   ) =>
     action.run(async (signal) => {
       const allowRun = options?.allowRun === true;
+      const grantWindowsConsent = allowRun && options?.grantWindowsConsent === true;
       const allowConversation = options?.allowConversation;
       const rememberDirectRun = options?.rememberDirectRun;
       const rememberChoice = options?.remember ?? !!remember[approval.id];
@@ -204,7 +207,10 @@ export function useApprovalsState() {
       // reload (v0.0.2: 14 s from the tap to the computer).
       if (needsSpecialReview(approval)) throw new Error("approval_changed");
       if (decision === "allow") await currentApproval(approval, signal);
-      if (decision === "allow" && approval.risk === "danger") {
+      if (grantWindowsConsent && !approval.windowsConsentOffer) throw new Error("approval_changed");
+      // The device consent outlives this card, so it takes the same native unlock as a dangerous
+      // allow even though the command itself is ordinary.
+      if (decision === "allow" && (approval.risk === "danger" || grantWindowsConsent)) {
         await confirmLocally(t("unlockApproval"), t("cancel"), signal);
         // A native unlock may take long enough for a desktop action to replace the card.
         await currentApproval(approval, signal);
@@ -242,6 +248,7 @@ export function useApprovalsState() {
               : {}),
             ...(!allowRun && rememberDirectRun ? { rememberDirectRun: true } : {}),
             ...(allowRun ? { allowRun: true as const } : {}),
+            ...(grantWindowsConsent ? { grantWindowsConsent: true as const } : {}),
             ...(!allowRun &&
             decision === "allow" &&
             approval.taskAutoApprove &&

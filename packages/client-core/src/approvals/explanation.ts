@@ -240,9 +240,14 @@ export function policyCodeText(code: string, t: ReturnType<typeof createTranslat
   return translated ? t(translated) : undefined;
 }
 
-/** Use the saved device consent only for a card whose final policy reason is an ordinary command. */
+/**
+ * Use the saved device consent only for a card whose final policy reason is an ordinary command:
+ * with auto-approve on, or on a card that offers "Agree and run directly", so the reason and the
+ * button say the same thing.
+ */
 function windowsMissingConsent(
-  approval: Pick<Approval, "explanation"> & Partial<Pick<Approval, "isolation">>,
+  approval: Pick<Approval, "explanation"> &
+    Partial<Pick<Approval, "isolation" | "windowsConsentOffer">>,
 ): boolean {
   const chain = approval.explanation ?? [];
   const lastAsk = chain.findLast(
@@ -252,14 +257,16 @@ function windowsMissingConsent(
   return (
     approval.isolation?.reason === "windows_unisolated" &&
     approval.isolation.windowsYoloConsent === false &&
-    chain.some((step) => step.code === "yolo_not_covered") &&
+    (approval.windowsConsentOffer === true ||
+      chain.some((step) => step.code === "yolo_not_covered")) &&
     chain.some((step) => step.code === "windows_ordinary_command") &&
     ["windows_ordinary_command", "windows_unisolated"].includes(lastAsk?.code ?? "")
   );
 }
 
 export function approvalExplanation(
-  approval: Pick<Approval, "explanation" | "draft"> & Partial<Pick<Approval, "isolation">>,
+  approval: Pick<Approval, "explanation" | "draft"> &
+    Partial<Pick<Approval, "isolation" | "windowsConsentOffer">>,
   t: ReturnType<typeof createTranslator>,
 ) {
   const chain = approval.explanation ?? [];

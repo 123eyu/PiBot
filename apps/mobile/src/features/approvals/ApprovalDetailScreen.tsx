@@ -187,7 +187,7 @@ function Detail({ approval }: { approval: Approval }) {
     mobile = useLinkState(),
     approvals = useApprovals(),
     source = useApprovalSource()(approval);
-  const [face, setFace] = useState<"once" | "remember">();
+  const [face, setFace] = useState<"once" | "remember" | "consent">();
   const deadline = useApprovalDeadline(approval);
   const online = mobile.status === "online";
   const special = needsSpecialReview(approval);
@@ -199,6 +199,8 @@ function Detail({ approval }: { approval: Approval }) {
   const directRunRemember = deadline.paused ? undefined : approval.directRunRemember;
   const canFuture = !deadline.paused && canPreauthorize(approval);
   const canRound = canAllowRound(approval, deadline.paused);
+  // Comes with the round answer, so only where "allow this round" is offered.
+  const consentOffer = canRound && approval.windowsConsentOffer === true;
   const canRememberStandard = !deadline.paused && !special && canRemember(approval);
   const legacyDirectRun =
     approval.directRunRemember === undefined &&
@@ -209,6 +211,7 @@ function Detail({ approval }: { approval: Approval }) {
     rememberDirectRun = false,
     preauthorize = false,
     allowRun = false,
+    grantWindowsConsent = false,
   ) => {
     setFace(undefined);
     const outcome = await approvals.resolve(approval, decision, {
@@ -216,6 +219,7 @@ function Detail({ approval }: { approval: Approval }) {
       rememberDirectRun,
       preauthorize,
       allowRun,
+      grantWindowsConsent,
     });
     if (outcome === undefined) return;
     toast(
@@ -331,6 +335,14 @@ function Detail({ approval }: { approval: Approval }) {
                         </Text>
                       </Pressable>
                     )}
+                    {approval.taskAutoApprove &&
+                      approval.windowsCommandsAsk &&
+                      !deadline.expired &&
+                      !special && (
+                        <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+                          <SheetText small text={shared("approval.windowsCommandsAsk")} />
+                        </View>
+                      )}
                     {special ? null : canRememberStandard ? (
                       <Pressable
                         accessibilityRole="checkbox"
@@ -473,6 +485,15 @@ function Detail({ approval }: { approval: Approval }) {
                   onPress={() => void decide("allow", false, false, false, true)}
                 />
               )}
+              {consentOffer && (
+                <Button
+                  icon="face"
+                  title={shared("approval.windowsConsentAgree")}
+                  style={{ marginBottom: 8 }}
+                  disabled={disabled}
+                  onPress={() => setFace("consent")}
+                />
+              )}
               {windowsDirectRun && (
                 <Text style={[type.caption, { color: colors.text, paddingBottom: 8 }]}>
                   {shared("facts.value.windows_unisolated")}
@@ -517,17 +538,28 @@ function Detail({ approval }: { approval: Approval }) {
           )}
           <Sheet visible={!!face} onClose={() => setFace(undefined)}>
             <SheetIcon name="face" />
-            <SheetTitle center text={t("faceTitle")} />
-            <SheetText
+            <SheetTitle
               center
+              text={face === "consent" ? shared("approval.windowsConsentTitle") : t("faceTitle")}
+            />
+            {face === "consent" && (
+              <>
+                <SheetText text={shared("approval.windowsConsentBody")} />
+                <SheetText text={shared("approval.windowsConsentStillAsks")} />
+              </>
+            )}
+            <SheetText
+              center={face !== "consent"}
               text={
-                face === "remember" && directRunRemember
-                  ? shared("approval.directRunRememberHint", directRunRemember)
-                  : legacyDirectRun
-                    ? shared("approval.directRunLegacy")
-                    : t("faceHint", {
-                        fact: firstFact ? approvalDisplayFact(approval, firstFact, shared) : "",
-                      })
+                face === "consent"
+                  ? shared("approval.windowsConsentScope")
+                  : face === "remember" && directRunRemember
+                    ? shared("approval.directRunRememberHint", directRunRemember)
+                    : legacyDirectRun
+                      ? shared("approval.directRunLegacy")
+                      : t("faceHint", {
+                          fact: firstFact ? approvalDisplayFact(approval, firstFact, shared) : "",
+                        })
               }
             />
             <Button
@@ -535,7 +567,11 @@ function Detail({ approval }: { approval: Approval }) {
               variant="prim"
               title={face === "remember" ? shared("approval.directRunRemember") : t("faceConfirm")}
               disabled={disabled}
-              onPress={() => void decide("allow", false, face === "remember")}
+              onPress={() =>
+                face === "consent"
+                  ? void decide("allow", false, false, false, true, true)
+                  : void decide("allow", false, face === "remember")
+              }
             />
             <Button
               size="lg"

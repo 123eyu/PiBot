@@ -203,7 +203,7 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
   );
   handle(
     "approvals.resolve",
-    (
+    async (
       {
         id,
         decision,
@@ -217,12 +217,23 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         allowTaskWeb,
         allowSession,
         allowRun,
+        grantWindowsConsent,
         autoApproveTask,
         conversationId,
       },
       { source, phone },
     ) => {
       const approval = approvals.repo.get(id);
+      // The device consent rides only on the round answer of the card that offered it, from the
+      // person on this computer or the paired phone; an editor (ACP) never gives it.
+      if (
+        grantWindowsConsent &&
+        (decision !== "allow" ||
+          allowRun !== true ||
+          source === "acp" ||
+          approval?.windowsConsentOffer !== true)
+      )
+        throw new RpcError(-32602, "approval_changed");
       if (modelOptionId && phone) throw new RpcError(-32602, "video_approval_changed");
       if (conversationId && approval?.conversationId !== conversationId)
         throw new RpcError(-32602, "Approval conversation changed");
@@ -238,7 +249,7 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
       if (phone && (approval?.computer || approval?.login))
         throw new RpcError(-32602, "approval_changed");
       if (approval?.draft) throw new RpcError(-32602, "Use drafts.resolve for send drafts");
-      return approvals.resolve(
+      const answered = await approvals.resolve(
         id,
         decision,
         remember,
@@ -254,6 +265,11 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         allowRun === true,
         autoApproveTask === true,
       );
+      // Recorded only once the round answer was accepted for a live card; a superseded card ran
+      // nothing, so the person agreed to nothing that happened.
+      if (grantWindowsConsent && !answered.superseded)
+        local.yolo.grantWindowsConsentFromCard(id, phone ? "phone" : "user");
+      return answered;
     },
   );
   handle("grants.list", (params, { signal }) => grantList(local, params, signal));
