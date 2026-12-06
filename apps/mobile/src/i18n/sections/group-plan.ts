@@ -72,6 +72,8 @@ export const groupPlanZh = {
   gpEvidenceMaskLimit: "遮挡框已达上限。可以撤销或清除后再画。",
   gpEvidenceShareUnavailable: "这部手机无法打开系统分享。",
   gpEvidenceShareFailed: "没有成功打开系统分享，请重试。",
+  gpEvidenceShareNotShown:
+    "手机系统没有弹出分享面板，遮挡副本没有发出去。系统可能暂时限制了分享（比如手机还没完成开机设置），可以稍后再点一次导出。",
   gpEvidenceAuditFailed: "这次导出暂时无法记入操作记录。",
   gpHeldTitle: "计划等你选择",
   gpHeldReplanLimit:
@@ -166,6 +168,8 @@ export const groupPlanEn: Record<keyof typeof groupPlanZh, string> = {
   gpEvidenceMaskLimit: "You've reached the cover limit. Undo or clear one before drawing another.",
   gpEvidenceShareUnavailable: "System sharing isn't available on this phone.",
   gpEvidenceShareFailed: "System sharing couldn't be opened. Try again.",
+  gpEvidenceShareNotShown:
+    "Your phone's system didn't open the share panel, so the redacted copy wasn't sent. The system may be limiting sharing for now (for example, if phone setup isn't finished). Tap Export again later.",
   gpEvidenceAuditFailed: "This export couldn't be added to the activity log.",
   gpHeldTitle: "A plan needs your choice",
   gpHeldReplanLimit:

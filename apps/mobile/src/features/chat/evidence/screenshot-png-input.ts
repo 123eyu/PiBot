@@ -12,7 +12,8 @@ export type ScreenshotErrorCode =
   | "image_changed"
   | "invalid_masks"
   | "share_unavailable"
-  | "share_failed";
+  | "share_failed"
+  | "share_not_shown";
 
 export class ScreenshotError extends Error {
   constructor(readonly code: ScreenshotErrorCode) {

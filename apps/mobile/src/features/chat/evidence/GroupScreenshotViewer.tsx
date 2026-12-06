@@ -46,6 +46,7 @@ function errorText(error: unknown, fallback: MobileKey): MobileKey {
     invalid_masks: "gpEvidenceMasksInvalid",
     share_unavailable: "gpEvidenceShareUnavailable",
     share_failed: "gpEvidenceShareFailed",
+    share_not_shown: "gpEvidenceShareNotShown",
   } as const;
   return messages[error.code];
 }
