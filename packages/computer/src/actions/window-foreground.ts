@@ -18,9 +18,11 @@ export async function bringToFront(
   p: HostComputerParams["host.computer.bringToFront"],
   callerSignal?: AbortSignal,
 ) {
+  // Resolving, raising and re-reading are several driver round trips; a slow Windows VM spent
+  // 5.97 s on a success and timed out at 6 s on a window it had in fact restored.
   const signal = AbortSignal.any([
     call.signal,
-    AbortSignal.timeout(6000),
+    AbortSignal.timeout(15_000),
     ...(callerSignal ? [callerSignal] : []),
   ]);
   const active = { ...call, signal };
