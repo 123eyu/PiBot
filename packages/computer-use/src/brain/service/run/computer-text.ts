@@ -171,6 +171,10 @@ const details: [prefix: string, text: string][] = [
     "无法确认键盘焦点在哪个输入框（目标窗口在后台或焦点不在文本框里），没有发送按键。改用带 elementId 的 ui_action setValue 写入，或带 elementId 的 keys；也可以把窗口放到前台后重试 / Which input has the keyboard could not be verified (the window is in the background or the focus is not a text box), so no keys were sent. Write with ui_action setValue and an elementId instead, or pass elementId to keys; alternatively bring the window to the front and retry",
   ],
   [
+    "password_check_unavailable_for_element",
+    "无法确认这个元素不是密码框，所以没有发送任何输入。不要重试同样的调用：先用 ui_action 的 focus 或 press 让它获得焦点，再用不带 elementId 的 keys 输入；还不行就请用户把窗口放到前面后重试，或请用户自己输入 / Whether this element is a password field could not be confirmed, so nothing was typed. Do not retry the same call: give it focus first with ui_action focus or press, then send keys without elementId; if that still fails, ask the user to bring the window to the front and retry, or to type it themselves",
+  ],
+  [
     "element_value_not_settable",
     "这个元素的值不能直接设置；先 press 或 focus 它，再用 keys 输入 / The element's value cannot be set directly; press or focus it, then type with keys",
   ],

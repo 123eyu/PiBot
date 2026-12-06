@@ -1,5 +1,6 @@
 import { type ChildProcess, execFile } from "node:child_process";
 import {
+  bringAskKey,
   type ComputerGuardAction,
   ComputerGuardActionSchema,
   type ComputerGuardEntry,
@@ -217,7 +218,9 @@ export function createComputerGuard(options: {
                 requestId: entry.confirm.requestId,
                 ...(entry.confirm.visibilityReason && entry.confirm.windowApp
                   ? {
-                      text: t("computerUse.foreground.bringAsk", { app: entry.confirm.windowApp }),
+                      text: t(bringAskKey(entry.confirm.visibilityReason, platform), {
+                        app: entry.confirm.windowApp,
+                      }),
                       allowLabel: t("computerUse.foreground.bringAllow"),
                     }
                   : {

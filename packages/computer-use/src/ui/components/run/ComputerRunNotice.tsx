@@ -1,4 +1,5 @@
-import { useRpc, useT } from "@pibot/renderer-kit";
+import { bringAskKey } from "@pibot/computer-use-contract/full";
+import { hostPlatform, useRpc, useT } from "@pibot/renderer-kit";
 import { Button, IconTile, StatusDot } from "@pibot/ui";
 import { useRef, useState } from "react";
 import styles from "../computer.module.css";
@@ -48,7 +49,7 @@ export function ComputerRunNotice({
         <span>
           {t(
             foreground.visibilityReason
-              ? "computerUse.foreground.bringAsk"
+              ? bringAskKey(foreground.visibilityReason, hostPlatform())
               : "computerUse.foreground.ask",
             { app: foreground.app.name, action: foreground.action },
           )}

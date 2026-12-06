@@ -70,6 +70,11 @@ export function runningAppRows(
  */
 const PARKED_AT_OR_BELOW = -31_900;
 
+/** Whether a rectangle sits where Win32 parks a minimized window (nothing on screen reaches it). */
+export function parkedRect(rect: { x: number; y: number }): boolean {
+  return rect.x <= PARKED_AT_OR_BELOW && rect.y <= PARKED_AT_OR_BELOW;
+}
+
 function windowOf(w: CuaWindowInfo): WindowInfo {
   return {
     id: w.windowId.toString(),
@@ -77,9 +82,7 @@ function windowOf(w: CuaWindowInfo): WindowInfo {
     title: w.title,
     bounds: { x: w.bounds.x, y: w.bounds.y, width: w.bounds.width, height: w.bounds.height },
     onScreen: w.isOnScreen,
-    minimized:
-      w.minimized === true ||
-      (w.bounds.x <= PARKED_AT_OR_BELOW && w.bounds.y <= PARKED_AT_OR_BELOW),
+    minimized: w.minimized === true || parkedRect(w.bounds),
     onCurrentSpace: w.onCurrentSpace ?? w.isOnScreen,
     layer: w.layer ?? 0,
     ...(w.zIndex == null ? {} : { z: Number(w.zIndex) }),
