@@ -34,6 +34,7 @@ export function portConnection(input: {
   let modern = false;
   let supportsRelayReason = false;
   let supportsGroupEvidence = false;
+  let supportsRoutineProposals = false;
   let lastSession: { foreground: boolean; language: "zh" | "en" } | undefined;
   let pendingDirectSkip: "lan_only" | null | undefined;
   // Set once on unpair: no phone read on this connection may be admitted again, whatever
@@ -115,6 +116,7 @@ export function portConnection(input: {
   return {
     supportsEndpointCapabilities: () => modern,
     supportsGroupEvidence: () => supportsGroupEvidence,
+    supportsRoutineProposals: () => supportsRoutineProposals,
     port: split.port,
     path: input.path ?? "relay",
     ...(input.path === "direct" && (input.pathKind === "lan" || input.pathKind === "punched")
@@ -148,6 +150,7 @@ export function portConnection(input: {
       modern = value.endpointCapabilities === 1;
       supportsRelayReason = value.relayReason === 1;
       supportsGroupEvidence = value.groupEvidence === 1;
+      supportsRoutineProposals = value.routineProposals === 1;
       input.onDirectSettings?.(value.direct);
       if (value.linkKeepalive === 1) input.onKeepalive?.();
       notifyInteractive(value.interactive ?? "available");

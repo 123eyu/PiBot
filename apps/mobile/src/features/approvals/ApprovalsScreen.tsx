@@ -11,6 +11,7 @@ import { ApprovalCard } from "./ApprovalCard.tsx";
 import { useApprovals } from "./approvals-context.tsx";
 import { ComputerRequests, useComputerRequests } from "./ComputerRequests.tsx";
 import { HeldPlans } from "./HeldPlans.tsx";
+import { RoutineProposals } from "./RoutineProposals.tsx";
 
 export function ApprovalsScreen() {
   const colors = useColors(),
@@ -37,6 +38,7 @@ export function ApprovalsScreen() {
             onRefresh={() => {
               void approvals.load();
               void approvals.held.load();
+              void approvals.proposals.load();
             }}
             tintColor={colors.text2}
           />
@@ -51,6 +53,8 @@ export function ApprovalsScreen() {
         {/* The computer's inbox lists plans waiting for a choice; the phone shows them here too. */}
         <HeldPlans online={mobile.status === "online"} />
         <ComputerRequests view={computer} />
+        {/* A Bot's routine proposals: the same card as under its message in the chat. */}
+        <RoutineProposals />
         {items.length > 0 ? (
           <>
             {items.map((approval) => (
@@ -75,6 +79,7 @@ export function ApprovalsScreen() {
         ) : (
           !approvals.action.busy &&
           !approvals.held.plans.length &&
+          !approvals.proposals.items.length &&
           !computer.requests.length &&
           !computer.notices.length && (
             <EmptyState icon="inbox" title={t("approvalsEmpty")} hint={t("approvalsEmptyHint")} />

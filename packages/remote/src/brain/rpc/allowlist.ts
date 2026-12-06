@@ -65,6 +65,10 @@ export const phoneMethods = [
   "routines.rerunBlockedStep",
   "routines.firstRun.summary",
   "routines.firstRun.promote",
+  // Owner 2026-12-05: a Bot's routine proposal card can be confirmed or declined on the phone,
+  // exactly as proposed (edits and answers are refused below and stay on the computer).
+  "routines.proposals",
+  "routines.proposal.resolve",
   "runs.retry",
   // The work receipt under a reply and in task detail (counts and labels, no content).
   "runs.receipt",
@@ -191,6 +195,7 @@ const phoneReads = new Set<string>([
   "routines.permissions.get",
   "routines.autoApprove.get",
   "routines.firstRun.summary",
+  "routines.proposals",
   "runs.receipt",
   "teams.dispatches",
   // The default Pi's health-check list card under its reply (ids, names, states, reason codes).
@@ -323,6 +328,9 @@ export function restrictPhoneParams(method: string, params: unknown) {
   // older phones omit `preauthorize` and remain one-time decisions.
   if (method === "approvals.resolve") denied(["rememberSecrets", "connectorConsent"]);
   if (method === "drafts.resolve") denied(["content", "rememberTarget", "rememberTool"]);
+  // The phone shows a read-only summary: changing any detail or filling a missing one needs
+  // the computer's editor, so a phone answer is always the card exactly as the Bot proposed it.
+  if (method === "routines.proposal.resolve") denied(["edits", "answers"]);
   // The phone retries a step that waits for the user, as the desktop decision card does; skip,
   // reassign and the final acceptance change what the plan delivers and stay on the computer.
   if (method === "groups.workflow.resolve" && (input.action !== "retry" || input.ownerBotId))

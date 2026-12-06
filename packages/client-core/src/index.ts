@@ -83,6 +83,12 @@ export * from "./memory/memory-graph.ts";
 export { runOriginFacts, runOriginLine, storedRunOrigin } from "./receipt/origin.ts";
 export * from "./receipt/presentation.ts";
 export { relaxationText, visibleRelaxations } from "./receipt/relaxations.ts";
+export {
+  cronText,
+  onceText,
+  routineScheduleText,
+  routineTime,
+} from "./routines/schedule-text.ts";
 export type { ClientPeer } from "./rpc/peer.ts";
 export { waitRpc } from "./rpc/wait.ts";
 export { type ReplyCards, replyCards } from "./tasks/reply-cards.ts";

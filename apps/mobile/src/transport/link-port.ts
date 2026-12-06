@@ -123,6 +123,8 @@ export interface LinkConnection {
   /** Which data switches this phone has on for this computer (display only there). */
   supportsEndpointCapabilities?(): boolean;
   supportsGroupEvidence?(): boolean;
+  /** The computer lets this phone confirm or decline routine proposal cards. */
+  supportsRoutineProposals?(): boolean;
   /**
    * A local switch changed. Synchronously aborts every in-flight computer call and drops
    * the enabled list, so nothing read under the old switches is sent; the next report restores it.

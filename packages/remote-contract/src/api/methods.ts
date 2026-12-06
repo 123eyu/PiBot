@@ -131,6 +131,9 @@ export const RemoteMethods = {
       // Desktop accepts optional `directSkip` in remote.session.update; older phones strip it unread.
       relayReason: z.literal(1).optional(),
       groupEvidence: z.literal(1).optional(),
+      // The phone may read and answer routine proposal cards (routines.proposals / .proposal.resolve).
+      // Older phones strip it unread; a newer phone without it keeps saying "confirm on the computer".
+      routineProposals: z.literal(1).optional(),
       // This phone's event stream on this desktop: one per paired phone and brain lifetime, so a
       // phone that reconnects resumes from its last sequence instead of reloading every screen.
       // `seq` is the stream's last sequence when this answer was made. Older phones strip it.
