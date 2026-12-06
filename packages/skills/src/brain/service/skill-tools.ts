@@ -527,6 +527,8 @@ export class SkillToolService implements SkillToolLookup {
       throw new RpcError(RpcErrorCodes.invalidParams, "skill_tool_confirmation_required");
     const running = this.active.get(plan.toolId);
     if (running) return running;
+    // One confirmation, one install: a replayed request cannot reinstall after a removal.
+    this.plans.delete(planHash);
     const work = this.run(plan, signal).finally(() => {
       this.active.delete(plan.toolId);
       this.cache = undefined;

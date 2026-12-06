@@ -290,7 +290,9 @@ export async function commandResources(
     }
   }
   // Programs Pi Bot installed for this Bot's skills. npm launchers start `node`, so the bundled
-  // child Node goes with them; a prepared skill runtime below still takes precedence over both.
+  // child Node goes with them. Both come after the ordinary PATH: a package that also ships a
+  // `git` or `ls` must not stand in for the system's (the program itself is missing there by
+  // definition). A prepared skill runtime below still takes precedence over everything.
   if (input.skillToolIds?.length) {
     const bins = input.skillToolIds.map((id) => skillToolBinDirectory(input.dataDir, id));
     let node: string | undefined;
@@ -301,7 +303,7 @@ export async function commandResources(
       // `node` the way a missing program is already explained.
       node = undefined;
     }
-    env.PATH = [...bins, node, env.PATH]
+    env.PATH = [env.PATH, ...bins, node]
       .filter((part) => part !== undefined && part !== "")
       .join(options.platform === "win32" ? ";" : ":");
   }
