@@ -18,7 +18,7 @@ import { runYolo } from "../../core/yolo.ts";
 import type { LocalService } from "../../local-service.ts";
 import { prepareTool } from "../tools/local-prepare.ts";
 import { SandboxBlockRegistry } from "../tools/outside-sandbox.ts";
-import { recordSandboxNotices } from "../tools/sandbox-notices.ts";
+import { markSandboxRerun, recordSandboxNotices } from "../tools/sandbox-notices.ts";
 
 export interface DelegatedDecision {
   allowed: boolean;
@@ -249,7 +249,12 @@ export async function recordDelegatedSandboxBlock(
   call: LocalToolCall,
   block: SandboxBlock,
   signal: AbortSignal,
-): Promise<{ noticed: boolean; rerun?: DelegatedRerun }> {
+): Promise<{
+  noticed: boolean;
+  rerun?: DelegatedRerun;
+  /** How Pi Bot's run ended, shown on the agent's step beside its block. */
+  finish?: (outcome: "done" | "failed" | "refused") => void;
+}> {
   const command = call.input.command;
   const cwd = call.input.cwd;
   if (call.tool !== "run_command" || typeof command !== "string" || typeof cwd !== "string")
@@ -264,6 +269,8 @@ export async function recordDelegatedSandboxBlock(
     (local.deps.platform !== "darwin" && local.deps.platform !== "linux")
   )
     return { noticed };
+  const finish = (outcome: "done" | "failed" | "refused") =>
+    markSandboxRerun(local, context, { command, cwd }, prepared.cwd, outcome);
   // A temp file the command's tool dropped into a temp folder shared with other runs (Apple's
   // diff in /tmp, a sibling of Pi Bot's own temp folders) cannot be opened on its own. Beside
   // writes the person can allow it must not turn the rerun into a run outside the sandbox; alone
@@ -273,7 +280,7 @@ export async function recordDelegatedSandboxBlock(
     ? { kinds: [...new Set(routed.map((item) => item.kind))], items: routed }
     : block;
   if (context.sandboxBlocks.record({ command, cwd }, prepared.cwd, route))
-    return { noticed, rerun: { outsideSandbox: true } };
+    return { noticed, rerun: { outsideSandbox: true }, finish };
   if (block.kinds.includes("protected_path") || block.kinds.includes("protected_read"))
     return { noticed };
   // Only writes outside the agent's folders: Pi Bot's own outside-write card names each path.
@@ -287,7 +294,7 @@ export async function recordDelegatedSandboxBlock(
     )
     .map((item) => item.target);
   return writes.length
-    ? { noticed, rerun: { writePaths: [...new Set(writes)].slice(0, 8) } }
+    ? { noticed, rerun: { writePaths: [...new Set(writes)].slice(0, 8) }, finish }
     : { noticed };
 }
 

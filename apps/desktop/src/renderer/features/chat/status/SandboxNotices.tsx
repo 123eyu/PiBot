@@ -105,7 +105,13 @@ export function SandboxBlockLine({ notices }: { notices: readonly BlockWarning[]
             · <BlockedWebsite notice={notice} />
           </>
         )}
-        {approval && (
+        {block.rerun && (
+          <>
+            {" · "}
+            {t(`tool.sandboxRerun.${block.rerun}`)}
+          </>
+        )}
+        {!block.rerun && approval && (
           <>
             {" · "}
             <button
@@ -124,7 +130,7 @@ export function SandboxBlockLine({ notices }: { notices: readonly BlockWarning[]
             </button>
           </>
         )}
-        {!block.website && !approval && (
+        {!block.website && !approval && block.rerun !== "done" && (
           <>
             {" · "}
             <button
