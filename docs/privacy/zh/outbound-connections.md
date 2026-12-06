@@ -98,7 +98,7 @@ Pi Bot 自己的服务器只走 HTTPS 或 WSS。STUN 是一次很小的 UDP 查�
   - **Brave Search API**（`api.search.brave.com`）、**Tavily**（`api.tavily.com`）或 **Keenable**（`api.keenable.ai`），需要填你的 API Key。
   - **You.com**：没有 Key 时使用 `api.you.com`（免费额度大约每天 100 次）；保存 API Key 后使用 `ydc-index.io`。Key 是可选的。
   - **自建 SearXNG**：只连你填的地址。
-- **发什么：** Bot 写的查询词；用 Brave、Tavily、Keenable 或 You.com（已保存 Key）时还有你的 Key。用 Keenable 时，请求头 `X-Keenable-Title` 里只带应用名 `Pi Bot`；用 You.com 时只在发给 You.com 的请求上带 User-Agent `youdotcom-integration/w01fb0ss-pibot`，不带任何关于你或你设备的信息。Keenable 在默认数据政策下会记录搜索请求（查询词、结果，以及请求的 IP 地址和 user agent），填 Key 不会关闭记录；只有与 Keenable 签订企业版零数据留存协议才会不同。详见 [Keenable 的数据与隐私说明](https://docs.keenable.ai/data-privacy)。 详见 [You.com 的隐私政策](https://you.com/privacy)。
+- **发什么：** Bot 写的查询词；用 Brave、Tavily、Keenable 或 You.com（已保存 Key）时还有你的 Key。用 Keenable 时，请求头 `X-Keenable-Title` 里只带应用名 `Pi Bot`；用 You.com 时只在发给 You.com 的请求上带 User-Agent `youdotcom-integration/w01fb0ss-pibot`，不带任何关于你或你设备的信息。Keenable 在默认数据政策下会记录搜索请求（查询词、结果，以及请求的 IP 地址和 user agent），填 Key 不会关闭记录；只有与 Keenable 签订企业版零数据留存协议才会不同。详见 [Keenable 的数据与隐私说明](https://docs.keenable.ai/data-privacy)。详见 [You.com 的隐私政策](https://you.com/privacy)。
 - **什么时候：** Bot 联网搜索时。免 Key 服务第一次使用会在聊天里问你。
 - **怎么关：** 在 设置 › 权限 里把「访问网站」设为「不允许」（可以对全部 Bot，也可以只对某个 Bot），搜索也会一起被拦下。
 
