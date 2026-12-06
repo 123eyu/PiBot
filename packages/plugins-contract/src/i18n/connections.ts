@@ -88,6 +88,7 @@ export const connectionsZh = {
   "connections.dialog.submit": "带过来 {count} 样",
   "connections.dialog.selectAll": "全选",
   "connections.dialog.selectNone": "取消全选",
+  "connections.dialog.selectGroup": "勾选或取消 {tool} 的全部",
   "connections.dialog.selectedCount": "已选 {count} / {total}",
   "connections.dialog.selectAllCapped": "一次最多带 {max} 个技能和 {max} 个 MCP，超出的没有勾上",
   "connections.preview.title": "带过来之前先看一眼",
@@ -253,6 +254,7 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.dialog.submit": "Bring over {count}",
   "connections.dialog.selectAll": "Select all",
   "connections.dialog.selectNone": "Deselect all",
+  "connections.dialog.selectGroup": "Select or clear everything from {tool}",
   "connections.dialog.selectedCount": "{count} of {total} selected",
   "connections.dialog.selectAllCapped":
     "Up to {max} skills and {max} MCP servers come over at a time; the rest were left unticked",

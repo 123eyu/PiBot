@@ -349,6 +349,31 @@ export function BringOverDialog({
       </span>
     );
   };
+  // One checkbox per tool (ticked / partly / empty) so it never reads as a second 「全选」 pair.
+  const groupCheck = (target: readonly DiscoveredRow[], tool: string) => {
+    const ready = target.filter((row) => offerable(row));
+    if (!ready.length) return null;
+    const ticked = ready.filter((row) => selected.has(row.key)).length;
+    return (
+      <input
+        type="checkbox"
+        className={styles.groupCheck}
+        aria-label={t("connections.dialog.selectGroup", { tool })}
+        checked={ticked === ready.length}
+        ref={(element) => {
+          if (element) element.indeterminate = ticked > 0 && ticked < ready.length;
+        }}
+        disabled={discovery.busy}
+        onChange={() => setAll(target, ticked < ready.length)}
+      />
+    );
+  };
+  const groupCount = (target: readonly DiscoveredRow[]) => {
+    const ready = target.filter((row) => offerable(row));
+    if (!ready.length) return null;
+    const ticked = ready.filter((row) => selected.has(row.key)).length;
+    return <span className={styles.groupCount}>{`${ticked} / ${ready.length}`}</span>;
+  };
   const detail = (row: DiscoveredRow) =>
     row.conflict === "imported"
       ? t("connections.dialog.imported")
@@ -781,11 +806,12 @@ export function BringOverDialog({
                 return (
                   <Fragment key={source.id}>
                     <div className={styles.group}>
+                      {groupCheck(items, source.name)}
                       <span className={styles.source} aria-hidden="true">
                         {sourceMark[source.id]}
                       </span>
                       {source.name}
-                      {items.length > 1 && selectLinks(items)}
+                      {groupCount(items)}
                       {!items.length && (
                         <span className={styles.note}>
                           {t(

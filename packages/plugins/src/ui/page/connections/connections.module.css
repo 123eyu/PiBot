@@ -601,6 +601,24 @@
   font-weight: 600;
   margin-top: 4px;
 }
+.groupCheck {
+  width: 16px;
+  height: 16px;
+  margin: 0 4px 0 0;
+  accent-color: var(--prim);
+  flex: none;
+}
+.groupCheck:focus-visible {
+  outline: 2px solid var(--prim);
+  outline-offset: 2px;
+}
+.groupCount {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text2);
+  font-variant-numeric: tabular-nums;
+}
 .selectBar {
   display: flex;
   align-items: center;
