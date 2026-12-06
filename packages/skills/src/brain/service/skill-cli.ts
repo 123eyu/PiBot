@@ -12,7 +12,13 @@ const NON_DEPENDENCIES = new Set(
     "error success name description title example setup status version help " +
     // Output, prose and placeholders that show up in examples, never a program to install.
     "not no yes missing invalid permission denied rate from await async my the and or to of " +
-    "in on at by with is are be this that it check warning note see use origin upstream"
+    "in on at by with is are be this that it check warning note see use origin upstream " +
+    // Git's subcommands quoted alone (`clean -fdx` in a "never run" list) are not programs.
+    "clean checkout rebase stash commit push pull fetch merge branch reset restore switch " +
+    "cherry-pick revert clone worktree " +
+    // Package managers show how to install something else (`winget install Python…` on a Mac);
+    // what the skill needs is the package, which the install-line reader handles.
+    "brew port winget choco scoop apt apt-get dnf yum pacman zypper apk snap flatpak"
   ).split(" "),
 );
 const SHELL = /^(?:sh|shell|bash|zsh|fish|console|terminal|powershell|pwsh|cmd|bat|dos)$/i;
