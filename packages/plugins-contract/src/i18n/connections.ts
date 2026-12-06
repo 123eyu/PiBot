@@ -3,7 +3,7 @@
 export const connectionsZh = {
   "connections.subtitle": "你的 Bot 能用的应用、MCP 和技能，都装在这台电脑上。",
   "connections.fromPackage": "插件包",
-  "connections.skillPackages": "这些插件包只带了技能，技能已经列在上面；在这里管理或删除整个包。",
+  "connections.skillPackages": "这些插件包只带了技能。技能给了 Bot 才会列在上面；点开包可以分配、管理或删除整个包。",
   "connections.add": "添加",
   "connections.add.bringOver": "从其他 AI 工具带过来",
   "connections.add.mcp": "添加 MCP",
@@ -186,7 +186,7 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.subtitle": "Apps, MCP servers and skills your Bots can use, all on this computer.",
   "connections.fromPackage": "Plugin package",
   "connections.skillPackages":
-    "These plugin packages carry only skills, listed above; manage or remove the whole package here.",
+    "These plugin packages carry only skills. A skill shows above once it is given to a Bot; open a package to assign, manage or remove it.",
   "connections.add": "Add",
   "connections.add.bringOver": "Bring over from other AI tools",
   "connections.add.mcp": "Add MCP",
