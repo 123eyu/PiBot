@@ -5,7 +5,11 @@ import type { ApprovalFact } from "@pibot/protocol-base";
 import { powershellDirectoryWrites } from "../commands/powershell-directories.ts";
 import { windowsReadShape } from "../commands/windows-approval-shape.ts";
 import { canonicalPath, expandHome } from "../paths/paths.ts";
-import { windowsProtectedPathNames } from "../paths/protected-paths.ts";
+import {
+  windowsProtectedPathNames,
+  windowsSystemDirectoryNames,
+  windowsSystemTree,
+} from "../paths/protected-paths.ts";
 import {
   type CommandPathScope,
   commandLiteralPaths,
@@ -37,8 +41,13 @@ export function scanWindowsCommand(
   directoryWrites?: Awaited<ReturnType<typeof powershellDirectoryWrites>>,
   verifiedDelete = false,
   ownRoots: readonly string[] = [],
+  readShape = false,
 ) {
   const fragments = new Set<string>();
+  // Windows' own trees named by a command whose shape only reads: not danger by themselves, but
+  // only a full read proof may release them, so the caller keeps them apart from `fragments`.
+  const systemReads = new Set<string>();
+  const systemTreeNames = new Set(windowsSystemDirectoryNames());
   let privilegeEscalation = false;
   const add = (value: string) => {
     if (fragments.size < MAX_FRAGMENTS) fragments.add(value.slice(0, MAX_FRAGMENT_LENGTH));
@@ -86,6 +95,14 @@ export function scanWindowsCommand(
           isWritableCommandPath(literal.path, "win32", scope)
         )
           continue;
+        if (
+          readShape &&
+          (systemTreeNames.has(name) || (protectedRoots.includes(name) && windowsSystemTree(name)))
+        ) {
+          if (systemReads.size < MAX_FRAGMENTS)
+            systemReads.add(command.slice(start, end).slice(0, MAX_FRAGMENT_LENGTH));
+          continue;
+        }
         add(command.slice(start, end));
       }
     }
@@ -103,7 +120,7 @@ export function scanWindowsCommand(
         add(path);
     if (directoryWrites.unknownWrite) add("unknown_command_directory");
   }
-  return { privilegeEscalation, fragments: [...fragments] };
+  return { privilegeEscalation, fragments: [...fragments], systemReads: [...systemReads] };
 }
 
 export async function prepareWindowsCommandScan(
@@ -171,10 +188,12 @@ export async function prepareWindowsCommandScan(
     directoryWrites,
     confirmed.verifiedDelete,
     ownRoots,
+    !!readShape,
   );
   return {
     privilegeEscalation: scan.privilegeEscalation,
     fragments: [...new Set([...scan.fragments, ...confirmed.fragments])].slice(0, MAX_FRAGMENTS),
+    systemReads: scan.systemReads,
     needsConfirmation,
     mappedDrive,
     facts: confirmed.facts,
