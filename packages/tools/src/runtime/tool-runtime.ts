@@ -416,6 +416,8 @@ export interface ToolRuntime {
   postWrite(call: ToolCallView, signal: AbortSignal): Promise<string | undefined>;
   afterEdit(root: string, path: string, signal: AbortSignal): Promise<unknown>;
   markSkillUsed(path: string): string | undefined;
+  /** Pi Bot's note for an enabled skill's SKILL.md read (sibling folders, programs); never throws. */
+  skillReadNote?(path: string, signal: AbortSignal): Promise<string | undefined>;
   redactAiConfig(path: string, text: string): { ok: true; text: string } | { ok: false };
   extractPdf(
     bytes: Uint8Array,

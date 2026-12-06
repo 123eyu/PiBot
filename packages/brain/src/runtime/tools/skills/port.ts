@@ -213,6 +213,18 @@ export interface SkillsPort {
     groupId?: string,
     language?: "zh" | "en",
   ): string | undefined;
+  /**
+   * A factual note for the read_file result of an enabled skill's SKILL.md (where the sibling
+   * skills it points at with `../<name>/` really are, whether its programs are installed).
+   * Advisory; resolves undefined when there is nothing to say or the check failed.
+   */
+  readNote?(
+    botId: string,
+    path: string,
+    groupId: string | undefined,
+    language: "zh" | "en",
+    signal: AbortSignal,
+  ): Promise<string | undefined>;
   create(
     botId: string,
     input: SkillDocumentInput,

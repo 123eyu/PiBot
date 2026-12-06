@@ -62,7 +62,7 @@ import {
 } from "../../store/index.ts";
 import { BuiltinSkillInstaller } from "./builtin-skills.ts";
 import { SharedSkillPackages } from "./shared-packages.ts";
-import { previewCliPrograms } from "./skill-cli.ts";
+import { declaredSkillBins, previewCliPrograms } from "./skill-cli.ts";
 import {
   allowedToolValues,
   compatibilityFrontmatter,
@@ -488,7 +488,7 @@ export class SkillService {
     update?: SkillUpdateState;
   }> {
     const record = this.require(id);
-    const { document, sourceFields, fields } = await this.readDocument(record, signal);
+    const { document, sourceFields, fields, text } = await this.readDocument(record, signal);
     const [skill = toSkill(record)] = this.present(record.botId, [record]);
     const update = this.updateView(record.id);
     const detail = { skill, document, ...(update ? { update } : {}) };
@@ -513,6 +513,7 @@ export class SkillService {
           undefined,
           this.deps.local?.deps,
           signal ?? AbortSignal.timeout(30_000),
+          declaredSkillBins(text),
         ),
         this.deps.redactor,
       ),
@@ -657,13 +658,18 @@ export class SkillService {
   async document(record: SkillRecord, signal?: AbortSignal): Promise<SkillDocument> {
     return (await this.readDocument(record, signal)).document;
   }
+  /** The document plus the SKILL.md text, for checks that need front-matter lists it drops. */
+  async documentWithText(record: SkillRecord, signal?: AbortSignal) {
+    const { document, text } = await this.readDocument(record, signal);
+    return { document, text };
+  }
   private async readDocument(record: SkillRecord, signal?: AbortSignal) {
     const location = await this.readLocation(record, signal);
     let parsed: ReturnType<typeof parseSkillFile>;
+    let text: string;
     try {
-      parsed = parseSkillFile(
-        await readSkillFile(this.deps.dataDir, record.botId, location, signal),
-      );
+      text = await readSkillFile(this.deps.dataDir, record.botId, location, signal);
+      parsed = parseSkillFile(text);
     } catch {
       signal?.throwIfAborted();
       throw new RpcError(-32603, "skill_file_unavailable");
@@ -689,6 +695,8 @@ export class SkillService {
         document,
         sourceFields: document.sourceFields ?? parsed.sourceFields,
         fields: parsed.fields,
+        // Front-matter lists (declared programs) that the parsed document drops.
+        text,
       };
     } catch {
       throw new RpcError(-32603, "skill_file_unavailable");

@@ -26,7 +26,7 @@ import {
   type SkillImportDetails,
   SkillImportDetailsSchema,
 } from "@pibot/skills-contract/full";
-import { isInstallationTemplate, previewCliPrograms } from "./skill-cli.ts";
+import { declaredSkillBins, isInstallationTemplate, previewCliPrograms } from "./skill-cli.ts";
 import {
   allowedToolValues,
   compatibilityFrontmatter,
@@ -247,6 +247,7 @@ export class SkillImports {
       options?.installCommands,
       this.skills.deps.local?.deps,
       deadline,
+      declaredSkillBins(source.pack.skillText),
     );
     const document = SkillDocumentSchema.parse(
       redactValue(source.document, this.skills.deps.redactor),

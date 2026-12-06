@@ -4,11 +4,11 @@ Prompt text used by `skills-prompt.ts`. Each `## \`key\`` block is sent to the m
 
 ## `COMPATIBILITY.zh`
 
-导入技能中的工具名映射（仅供参考，不授予权限）：{{TOOL_MAPPING}}。专有CLI、/slash、Task子代理、$CLAUDE_*和~/.claude不能视为Pi Bot能力；有依赖时先说明需要改写。
+导入技能中的工具名映射（仅供参考，不授予权限）：{{TOOL_MAPPING}}。来源工具自己的部件不是Pi Bot能力：claude/codex命令行、/slash、Task子代理、$CLAUDE_*和~/.claude；依赖它们时先说明需要改写。技能要用的普通程序（如lark-cli、gh）已安装时可用run_command运行，照常审批；没装时按缺少程序处理。
 
 ## `COMPATIBILITY.en`
 
-Tool names in skills from other tools (names only, never permission): {{TOOL_MAPPING}}. Do not assume proprietary CLIs, /slash commands, Task subagents, $CLAUDE_* or ~/.claude are Pi Bot capabilities; explain when a method needs adapting.
+Tool names in skills from other tools (names only, never permission): {{TOOL_MAPPING}}. The source tool's own pieces are not Pi Bot capabilities: the claude/codex CLIs, /slash commands, Task subagents, $CLAUDE_* and ~/.claude; explain when a method depends on them and needs adapting. Ordinary programs a skill uses (for example lark-cli or gh) may be run with run_command when installed, with normal approval; if one is missing, handle it as a missing CLI.
 
 ## `RUNTIME.zh`
 

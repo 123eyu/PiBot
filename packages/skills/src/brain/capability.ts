@@ -20,6 +20,7 @@ import {
   SkillCatalogRepo,
 } from "./service/skill-catalog.ts";
 import { skillProgramNames } from "./service/skill-cli.ts";
+import { skillReadNote } from "./service/skill-read-note.ts";
 import { readSkillReference } from "./service/skill-reference.ts";
 import { registerSkillRpc } from "./service/skill-rpc.ts";
 import { SkillServices } from "./service/skill-services.ts";
@@ -31,6 +32,9 @@ import {
   workflowSkill,
 } from "./service/skill-workflows.ts";
 import { createTeach, registerTeachRpc } from "./teach/teach-rpc.ts";
+
+/** The note waits on a few PATH lookups; a slow disk must not hold up the read itself. */
+const READ_NOTE_TIMEOUT_MS = 3000;
 
 export function skillsCapability(): BrainCapability {
   return {
@@ -230,6 +234,33 @@ export function skillsCapability(): BrainCapability {
           const record = service.skillAt(botId, path);
           if (record) service.markUsed(record);
           return record?.name;
+        },
+        readNote: async (botId, path, groupId, language, requestSignal) => {
+          try {
+            return await track(async () => {
+              const note = await skillReadNote(
+                services.effectiveFor(botId, groupId),
+                catalog,
+                botId,
+                path,
+                language,
+                AbortSignal.any([signal, requestSignal, AbortSignal.timeout(READ_NOTE_TIMEOUT_MS)]),
+              );
+              return note === undefined ? undefined : ctx.redactor.redact(note);
+            });
+          } catch (error) {
+            // The note only adds context to a read that already succeeded; losing it must not
+            // fail that read, so the failure is logged (no path or content) and dropped.
+            ctx.logger.warn(
+              JSON.stringify({
+                module: "skills",
+                event: "read_note_failed",
+                botId,
+                reason: error instanceof Error ? error.name : "unknown",
+              }),
+            );
+            return undefined;
+          }
         },
         create: (...args) => track(() => services.skills.create(...args)),
         bringOver: (botId, folder, origin, requestSignal) =>

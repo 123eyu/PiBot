@@ -36,7 +36,7 @@ export function isInstallationTemplate(text: string): boolean {
 }
 
 /** Only code spans and lines in shell-like fenced blocks; ordinary prose/data is not a command. */
-function* commandLines(text: string): Generator<string> {
+function* commandLines(text: string): Generator<{ text: string; inline: boolean }> {
   let fence: { marker: string; shell: boolean } | undefined;
   for (const line of text.split(/\r?\n/)) {
     const marker = /^\s*(`{3,}|~{3,})([^\s`~]*)\s*$/.exec(line);
@@ -47,9 +47,10 @@ function* commandLines(text: string): Generator<string> {
       continue;
     }
     if (fence) {
-      if (fence.shell) yield line;
+      if (fence.shell) yield { text: line, inline: false };
     } else {
-      for (const span of line.matchAll(/(?<!`)`([^`]+)`(?!`)/g)) if (span[1]) yield span[1];
+      for (const span of line.matchAll(/(?<!`)`([^`]+)`(?!`)/g))
+        if (span[1]) yield { text: span[1], inline: true };
     }
   }
 }
@@ -62,18 +63,110 @@ function commandText(line: string) {
  * word in backticks. All results are advisory and never used as an execution plan. */
 export function skillProgramNames(body: string): string[] {
   const names = new Set<string>();
+  const bare: string[] = [];
+  const argumentWords = new Set<string>();
   for (const line of commandLines(body)) {
-    const command = commandText(line);
+    // Inline prose such as `page job → composition move` describes steps; it is not a command.
+    if (line.inline && /[^\x20-\x7e]/.test(line.text)) continue;
+    const command = commandText(line.text);
     const match = /^([A-Za-z][A-Za-z0-9_-]{0,63})(?:[ \t]+(\S.*))?$/.exec(command);
     if (!match?.[1] || NON_DEPENDENCIES.has(match[1].toLowerCase())) continue;
     // Bare identifiers like `items`, `author` or `raw` are usually data fields.
     if (!match[2] && !match[1].includes("-")) continue;
+    // Region names and resource ids (`us-east-1`, `i-0132ffcc…`) have a part starting with a digit.
+    if (!match[2] && match[1].split("-").some((part) => /^\d/.test(part))) continue;
     if (match[2] && !/^(?:--?[A-Za-z0-9]|[A-Za-z0-9_][\w-]*(?:[ \t]|$)|<[^>]+>)/.test(match[2]))
       continue;
-    names.add(match[1]);
+    if (match[2]) for (const word of match[2].split(/[ \t]+/)) argumentWords.add(word);
+    if (!match[2] && line.inline) bare.push(match[1]);
+    else names.add(match[1]);
     if (names.size >= MAX_PROGRAMS) break;
   }
+  // A bare name the skill also passes to another command (`lark-cli auth revoke-self`) is a
+  // subcommand mentioned in prose, not a program of its own.
+  for (const name of bare) {
+    if (names.size >= MAX_PROGRAMS) break;
+    if (!argumentWords.has(name)) names.add(name);
+  }
   return [...names];
+}
+
+const BIN = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
+const MAX_DECLARED = 10;
+
+/**
+ * Programs a SKILL.md declares in the common front-matter form `metadata: requires: bins: [...]`
+ * (inline or `- item` list), or the JSON-valued `metadata: {"<tool>": {"requires": {"bins": [...]}}}`
+ * some tools write. Only that one list is read; the shared front-matter parser ignores lists on
+ * purpose, and a declared name is still only an advisory check, never permission.
+ */
+export function declaredSkillBins(skillText: string): string[] {
+  const normalized = skillText.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
+  if (!normalized.startsWith("---\n")) return [];
+  const end = normalized.indexOf("\n---", 3);
+  if (end < 0) return [];
+  const lines = normalized.slice(4, end).split("\n");
+  const found = new Set<string>();
+  const add = (values: unknown) => {
+    if (!Array.isArray(values)) return;
+    for (const value of values)
+      if (typeof value === "string" && BIN.test(value.trim()) && found.size < MAX_DECLARED)
+        found.add(value.trim());
+  };
+  const unquote = (value: string) => value.trim().replace(/^["']|["']$/g, "");
+  const indent = (line: string) => line.length - line.trimStart().length;
+  for (let i = 0; i < lines.length; i++) {
+    const top = /^metadata:\s*(.*)$/.exec(lines[i] as string);
+    if (!top) continue;
+    const value = (top[1] ?? "").trim();
+    if (value.startsWith("{")) {
+      add(jsonBins(value));
+      continue;
+    }
+    let requiresIndent: number | undefined;
+    for (let j = i + 1; j < lines.length; j++) {
+      const child = lines[j] as string;
+      if (!child.trim() || child.trimStart().startsWith("#")) continue;
+      if (indent(child) === 0) break;
+      const key = /^\s*([A-Za-z0-9_.-]+):\s*(.*)$/.exec(child);
+      if (requiresIndent !== undefined && indent(child) <= requiresIndent)
+        requiresIndent = undefined;
+      if (key?.[1] === "requires") {
+        requiresIndent = indent(child);
+        continue;
+      }
+      if (requiresIndent === undefined || key?.[1] !== "bins") continue;
+      const raw = (key[2] ?? "").trim();
+      if (raw.startsWith("[") && raw.endsWith("]")) add(raw.slice(1, -1).split(",").map(unquote));
+      else if (!raw) {
+        const items: string[] = [];
+        while (j + 1 < lines.length && /^\s*-\s+/.test(lines[j + 1] as string))
+          items.push(unquote((lines[++j] as string).replace(/^\s*-\s+/, "")));
+        add(items);
+      }
+    }
+  }
+  return [...found];
+}
+
+function jsonBins(text: string): unknown[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    // Not JSON: an ordinary scalar metadata value carries no program list.
+    return [];
+  }
+  if (!parsed || typeof parsed !== "object") return [];
+  const bins: unknown[] = [];
+  for (const item of [parsed, ...Object.values(parsed)]) {
+    const requires =
+      item && typeof item === "object" ? (item as { requires?: unknown }).requires : undefined;
+    const list =
+      requires && typeof requires === "object" ? (requires as { bins?: unknown }).bins : undefined;
+    if (Array.isArray(list)) bins.push(...list);
+  }
+  return bins;
 }
 
 function packageIdentity(value: string) {
@@ -109,7 +202,7 @@ export function installationCommands(texts: readonly string[], programs: readonl
     for (const line of commandLines(text)) {
       const match =
         /^(uv\s+tool\s+install|pipx\s+install|pip\s+install|npm\s+(?:i|install)\s+-g)\s+(\S+)(?:\s+#.*)?$/.exec(
-          commandText(line),
+          commandText(line.text),
         );
       if (!match?.[1] || !match[2] || match[2].length > 400) continue;
       for (const program of programs)
@@ -162,8 +255,10 @@ export async function previewCliPrograms(
   extraCommands: Readonly<Record<string, string>> | undefined,
   environment: Partial<Parameters<typeof hasCommandOnPath>[1]> | undefined,
   signal: AbortSignal,
+  /** Programs the front matter declares (`declaredSkillBins`); listed first. */
+  declared: readonly string[] = [],
 ): Promise<SkillImportDetails["cliPrograms"]> {
-  const names = skillProgramNames(body);
+  const names = [...new Set([...declared, ...skillProgramNames(body)])].slice(0, MAX_PROGRAMS);
   const text = [body, ...documents];
   const commands = installationCommands(text, names);
   return Promise.all(

@@ -2,9 +2,9 @@
 export const skillsPromptPrompts = {
   COMPATIBILITY: {
     zh: (v: { TOOL_MAPPING: string | number }) =>
-      `导入技能中的工具名映射（仅供参考，不授予权限）：${v.TOOL_MAPPING}。专有CLI、/slash、Task子代理、$CLAUDE_*和~/.claude不能视为Pi Bot能力；有依赖时先说明需要改写。`,
+      `导入技能中的工具名映射（仅供参考，不授予权限）：${v.TOOL_MAPPING}。来源工具自己的部件不是Pi Bot能力：claude/codex命令行、/slash、Task子代理、$CLAUDE_*和~/.claude；依赖它们时先说明需要改写。技能要用的普通程序（如lark-cli、gh）已安装时可用run_command运行，照常审批；没装时按缺少程序处理。`,
     en: (v: { TOOL_MAPPING: string | number }) =>
-      `Tool names in skills from other tools (names only, never permission): ${v.TOOL_MAPPING}. Do not assume proprietary CLIs, /slash commands, Task subagents, $CLAUDE_* or ~/.claude are Pi Bot capabilities; explain when a method needs adapting.`,
+      `Tool names in skills from other tools (names only, never permission): ${v.TOOL_MAPPING}. The source tool's own pieces are not Pi Bot capabilities: the claude/codex CLIs, /slash commands, Task subagents, $CLAUDE_* and ~/.claude; explain when a method depends on them and needs adapting. Ordinary programs a skill uses (for example lark-cli or gh) may be run with run_command when installed, with normal approval; if one is missing, handle it as a missing CLI.`,
   },
   RUNTIME: {
     zh: "技能说明里提到 Python 或 JavaScript 脚本时，用普通命令 python 或 node，传入技能源目录中脚本的带引号绝对路径。Pi Bot 会识别脚本并为这次命令选用该技能的运行环境。需要运行两种脚本时，分别调用 run_command。若出现准备提示，请用户确认准备，完成后再试。不要自行安装依赖。",

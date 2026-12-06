@@ -258,6 +258,27 @@ export class SkillCatalogRepo {
     return { names, originKeys };
   }
 
+  /** Whether any live Bot or group has a skill of this name (catalog rows, case-insensitive). */
+  hasName(name: string): boolean {
+    return !!this.db
+      .prepare(`SELECT 1 FROM (${COPIES}) WHERE lower(name)=lower(?) LIMIT 1`)
+      .get(name);
+  }
+
+  /**
+   * A private copy of a skill brought in as an import (another tool, a folder, a link) under this
+   * name, preferring `botId`'s own; the source for turning on a skill's sibling skills.
+   */
+  importedByName(name: string, botId: string): string | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT id FROM (${COPIES}) WHERE grp IS NULL AND source='imported' AND builtin IS NULL
+         AND lower(name)=lower(?) ORDER BY bot=? DESC, id LIMIT 1`,
+      )
+      .get(name, botId);
+    return row ? String(row.id) : undefined;
+  }
+
   /** A clashing name gets " 2", " 3"…, checked against every Bot so a later copy never clashes. */
   freeName(name: string): string {
     const taken = this.db.prepare(

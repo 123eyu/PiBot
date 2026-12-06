@@ -1608,6 +1608,17 @@ export class LocalRun implements ToolRuntime {
       this.context.language,
     );
   }
+  async skillReadNote(path: string, signal: AbortSignal) {
+    // A remote workplace reads its own copy of the skill; local skill rows say nothing about it.
+    if (this.remote) return undefined;
+    return this.local.skills?.readNote?.(
+      this.context.botId,
+      path,
+      runPermissionScope(this.local, this.context),
+      this.context.language,
+      signal,
+    );
+  }
   redactAiConfig(path: string, text: string) {
     return redactAiConfig(path, text);
   }
