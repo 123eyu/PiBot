@@ -141,6 +141,8 @@ export interface SkillsPort {
       afterInsert(skillId: string): void;
     },
   ): Promise<void>;
+  /** Whether `botId` (in `groupId`'s store, if given) still has this skill; false once deleted. */
+  hasSkill?(skillId: string, botId: string, groupId?: string): boolean;
   /**
    * Saves a skill folder another AI tool keeps on this computer as one of `botId`'s own
    * skills, turned off (nobody uses it until the user gives it to a Bot). Same untrusted-package

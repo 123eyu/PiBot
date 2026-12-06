@@ -34,7 +34,7 @@ export const ToolSettingsActionSchema = z.union([
     botId: IdSchema,
     groupId: IdSchema.optional(),
     name: text,
-    /** The missing program, when Pi Bot can offer to install it from the card. */
+    /** The missing program; with `offer` Pi Bot can install it, otherwise the card shows how to. */
     program: z
       .string()
       .regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/)

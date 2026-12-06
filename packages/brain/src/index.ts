@@ -711,6 +711,12 @@ export async function startBrain(opts: {
         ),
       sdkWarmupFailed: (code) =>
         logger.warn(JSON.stringify({ module: "agent", event: "pi_sdk_warmup_failed", code })),
+      // Whichever request triggers the first load, a later stall log can then name it.
+      sdkLoad: (event) => {
+        loopWatch?.mark(`pi_sdk.${event.phase}`);
+        if (event.phase === "done")
+          logger.info(JSON.stringify({ module: "agent", event: "pi_sdk_loaded", ...event }));
+      },
       get auth() {
         return models().auth;
       },
@@ -848,6 +854,7 @@ export async function startBrain(opts: {
       executionLocation: opts.executionLocation,
       liveActivityChanged: liveActivity.schedule,
       liveActivityReplying: liveActivity.replying,
+      markPhase: (phase) => loopWatch?.mark(phase),
       capabilityTools: composition.tools,
       orchestration: opts.orchestration,
       db,

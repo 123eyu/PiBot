@@ -188,6 +188,32 @@ export const connectorMethodCases = {
     badParams: { installationId: id },
     badResult: {},
   },
+  "plugins.packageSkills": {
+    params: { installationIds: [id] },
+    result: {
+      items: [
+        {
+          installationId: id,
+          skill: { path: "skills/pdf/SKILL.md", name: "pdf", description: "" },
+        },
+        { installationId: id, skill: null },
+      ],
+    },
+    badParams: { installationIds: [] },
+    badResult: { items: [{ installationId: id }] },
+  },
+  "plugins.assignSkill": {
+    params: { installationId: id, path: "skills/pdf/SKILL.md", botId: id },
+    result: { skillId: id },
+    badParams: { installationId: id, path: "", botId: id },
+    badResult: {},
+  },
+  "plugins.skillPackage": {
+    params: { skillId: id },
+    result: { installationId: null },
+    badParams: {},
+    badResult: {},
+  },
   "plugins.import": {
     params: { previewId: id, enable: false, expectedDigest: "a".repeat(64), useSavedKeys: true },
     result: { installation, connectors: [connector] },

@@ -36,6 +36,7 @@ import {
   MEMORY_SEARCH_LIMIT,
   MemoriesRepo,
   type MemoryFeedbackDelta,
+  type MemoryListState,
   MemoryProjectsRepo,
   MemoryUndoRepo,
   memoryRecallSnapshot,
@@ -89,6 +90,7 @@ import {
   assertScopeMoveUndo,
 } from "./memory-scope-move-guard.ts";
 import { MemoryUsage } from "./memory-usage.ts";
+import { storageErrorCode } from "./memory-write-errors.ts";
 import type { SemanticMemory } from "./semantic/semantic-service.ts";
 
 export class MemoryService {
@@ -592,20 +594,12 @@ export class MemoryService {
         )
       )
         throw new RpcError(-32602, error.message);
-      const expected =
-        error instanceof Error &&
-        (error.message === "Memory quota exceeded" ||
-          [
-            "Unknown owned memory",
-            "Unknown active Bot",
-            "Source message is outside Bot conversations",
-            "Proposal target no longer exists",
-          ].includes(error.message));
-      if (expected)
-        throw new RpcError(
-          -32602,
-          "Memory unavailable or quota exceeded (100 notes / 8000 characters); consolidate first",
-        );
+      // Distinct codes: one sentence for "full" and "gone" sent a full notebook to the window as
+      // "check the connection", and extraction counted it as a scope refusal.
+      if (error instanceof Error) {
+        const code = storageErrorCode(error.message);
+        if (code) throw new RpcError(-32602, code);
+      }
       throw error;
     }
   }
@@ -804,10 +798,15 @@ export class MemoryService {
     scope?: MemoryOwner["scope"],
     ownerId?: string,
     page?: Page,
-    state?: "active" | "archived" | "all",
+    state?: MemoryListState,
   ) {
     this.active(botId);
-    if (scope === undefined) return this.repo.visible(botId, page, state);
+    if (scope === undefined)
+      return this.repo.visible(
+        botId,
+        page,
+        state === "reference" || state === "resident" ? "active" : state,
+      );
     return this.repoFor(this.owner(botId, scope, ownerId)).page(
       botId,
       { limit: 100, ...page },
@@ -1069,6 +1068,21 @@ export class MemoryService {
     );
     this.changed(proposal.botId, "resolved", result.memory?.id, proposalId, owner);
     return result;
+  }
+  /**
+   * Reads from the suggestion's own notebook, any layer and archived included, so the review card
+   * shows exactly the note `resolve` will check rather than whatever one list page holds.
+   */
+  proposalTarget(proposalId: string) {
+    const proposal = this.repo.proposal(proposalId);
+    if (!proposal) throw new RpcError(-32602, "Unknown proposal");
+    if (proposal.scope === "group") requireGroupMember({ db: this.db }, proposal.ownerId as string);
+    if (!proposal.memoryId) return { memory: null };
+    const owner: MemoryOwner = {
+      scope: proposal.scope ?? "bot",
+      ownerId: proposal.ownerId ?? proposal.botId,
+    };
+    return { memory: this.repoFor(owner).get(proposal.botId, proposal.memoryId) ?? null };
   }
   private moveTarget(proposalId: string): MemoryProposal | undefined {
     const move = this.db
@@ -1512,6 +1526,11 @@ export class MemoryService {
     this.audit(owner, botId, "memory_dream_undo", proposal.memoryId ?? undefined, proposalId);
   }
 
+  /** Automatic layer moves change what is resident; both list and graph views reload. */
+  layerChanged(botId: string, owner: MemoryOwner) {
+    this.changed(botId, "updated", undefined, undefined, owner);
+  }
+
   dreamChanged(botId: string) {
     this.changed(botId, "updated", undefined, undefined, { scope: "bot", ownerId: botId });
   }
@@ -1671,4 +1690,5 @@ export function registerMemoryRpc(handle: RegisterRpc, memory: MemoryService) {
   );
   handle("memory.clear", async ({ botId, scope, ownerId }) => memory.clear(botId, scope, ownerId));
   handle("memory.resolve", async ({ proposalId, accept }) => memory.resolve(proposalId, accept));
+  handle("memory.proposalTarget", async ({ proposalId }) => memory.proposalTarget(proposalId));
 }

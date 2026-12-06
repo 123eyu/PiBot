@@ -118,6 +118,8 @@ export const RemoteMethods = {
         extendedThinking: z.literal(1).optional(),
         runOrigin: z.union([z.literal(1), z.literal(2)]).optional(),
         groupEvidence: z.literal(1).optional(),
+        // The phone reads memory layers (`layer`, `referenceCount`, graph `reference`).
+        memoryLayers: z.literal(1).optional(),
       })
       .optional(),
     result: z.strictObject({

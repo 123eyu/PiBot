@@ -1,4 +1,4 @@
-import type { InboxItem, Memory } from "@pibot/protocol";
+import type { InboxItem } from "@pibot/protocol";
 import {
   locateConversation,
   useAction,
@@ -39,16 +39,12 @@ function InboxCardBody({
   refresh,
   record,
   forget,
-  memories,
-  memoriesLoading,
 }: {
   item: InboxDisplayItem;
   close(): void;
   refresh(): Promise<void>;
   record(item: InboxItem): void;
   forget?(cursor: string): void;
-  memories?: Memory[];
-  memoriesLoading: boolean;
 }) {
   const { peer } = useRpc();
   const { t } = useSettings();
@@ -179,10 +175,7 @@ function InboxCardBody({
             <MemoryProposalReview
               proposal={item.proposal}
               titled={false}
-              memories={memories}
-              loading={memoriesLoading}
               busy={task.busy}
-              retry={() => void refresh()}
               resolve={(accept) => {
                 if (peer)
                   void task

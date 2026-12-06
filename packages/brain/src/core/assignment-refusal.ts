@@ -20,6 +20,8 @@ const reasons = {
     "附件无效或格式不支持，请选择当前会话中可读取的附件 / Attachment invalid or unsupported; select a readable attachment from this conversation",
   assignment_attachment_conversion:
     "附件转换失败或当前主机不支持，请换成可读取的文件再分派 / Attachment conversion failed or is unavailable on this host; use a readable file before assigning",
+  assignment_attachment_context_full:
+    "附件加起来太长，负责人当前模型一次放不下，请少带几个附件或拆开分派 / Attachments too long for the owner's current model at once; attach fewer files or split the assignment",
   assignment_attachment_too_large:
     "附件过大，请拆分或减小文件后再分派 / Attachment too large; split or reduce the file before assigning",
   assignment_no_model:
@@ -106,6 +108,13 @@ const typedReasons = new Map<string, { rpcCode: number; reason: keyof typeof rea
         },
       ] as const,
   ),
+  [
+    "attachment_context_full",
+    {
+      rpcCode: RpcErrorCodes.attachmentConversion,
+      reason: "assignment_attachment_context_full",
+    },
+  ],
   [
     "image_host_unavailable",
     { rpcCode: RpcErrorCodes.unsupported, reason: "assignment_attachment_conversion" },

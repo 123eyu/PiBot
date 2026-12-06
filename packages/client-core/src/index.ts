@@ -119,6 +119,7 @@ export {
   connectorToolLabel,
   displayToolTarget,
   isPlanReadOnly,
+  isQuietStep,
   type RunActivityText,
   runActivityText,
   type ToolPaths,

@@ -181,27 +181,32 @@ export async function windowsRuntimeCases(dataDir: string) {
         allowed.windowsReadProven !== true
       )
         throw new Error(`The listing grant did not allow ${command}`);
-      const content = await evaluate(
-        { category: "run_command", command: `Get-Content '${win32.join(path, "file.txt")}'` },
-        true,
-        "ask",
-        [grant],
-      );
+      const contentRequest = {
+        category: "run_command",
+        command: `Get-Content '${win32.join(path, "file.txt")}'`,
+      } as const;
+      const content = await evaluate(contentRequest, false, "ask", [grant]);
       if (content.decision !== "ask" || content.category !== "read_file")
         throw new Error(`The listing grant also allowed file contents at ${path}`);
-      for (const consent of [false, true]) {
-        const ask = await evaluate(request, consent);
-        if (
-          ask.decision !== "ask" ||
-          ask.reason !== "windows_file_read_confirmation" ||
-          ask.category !== "list_dir" ||
-          !ask.canRemember ||
-          JSON.stringify(ask.grantScope) !== JSON.stringify(scope) ||
-          ask.command !== allowed.command ||
-          ask.facts[0]?.value !== path
-        )
-          throw new Error(`Expected the same listing approval for ${command}`);
-      }
+      const autoContent = await evaluate(contentRequest, true, "ask", [grant]);
+      if (
+        autoContent.decision !== "allow" ||
+        autoContent.reason !== "yolo" ||
+        autoContent.risk !== "normal"
+      )
+        throw new Error(`Expected auto-approved file content at ${path}`);
+      const ask = await evaluate(request, false);
+      if (
+        ask.decision !== "ask" ||
+        ask.reason !== "windows_file_read_confirmation" ||
+        ask.category !== "list_dir" ||
+        !ask.canRemember ||
+        JSON.stringify(ask.grantScope) !== JSON.stringify(scope) ||
+        ask.command !== allowed.command ||
+        ask.facts[0]?.value !== path
+      )
+        throw new Error(`Expected the same listing approval for ${command}`);
+      await check(command, true, ["allow", "yolo", "normal"]);
       if (
         /[~$]/.test(command) &&
         (allowed.command !== `get-childitem -LiteralPath '${path}'` ||
@@ -209,13 +214,8 @@ export async function windowsRuntimeCases(dataDir: string) {
       )
         throw new Error(`Expected the approved literal path to be used for ${command}`);
     }
-    const multi = await evaluate(
-      {
-        category: "run_command",
-        command: `gci "${desktop}"; gci "${documents}"`,
-      },
-      true,
-    );
+    const multiCommand = `gci "${desktop}"; gci "${documents}"`;
+    const multi = await evaluate({ category: "run_command", command: multiCommand }, false);
     if (
       multi.decision !== "ask" ||
       multi.category !== "list_dir" ||
@@ -224,6 +224,7 @@ export async function windowsRuntimeCases(dataDir: string) {
       multi.facts.length !== 2
     )
       throw new Error("A compound read can't remember two folders as one grant");
+    await check(multiCommand, true, ["allow", "yolo", "normal"]);
     const write = "Set-Content -Path qa-out.txt -Value QA";
     await check(write, false, ["ask", "windows_unisolated", "normal"]);
     for (const ordinary of [write, "npm test", "node build.js"])
@@ -235,6 +236,7 @@ export async function windowsRuntimeCases(dataDir: string) {
       `Set-Content -Path '${protectedFile}' -Value QA`,
       String.raw`Set-Content -Path junction\settings.json -Value QA`,
       `type '${protectedFile}'`,
+      String.raw`Get-Content "$env:USERPROFILE\.ssh\id_rsa"`,
     ])
       await check(danger, true, ["ask", "dangerous_operation", "danger"]);
     for (const opaque of [

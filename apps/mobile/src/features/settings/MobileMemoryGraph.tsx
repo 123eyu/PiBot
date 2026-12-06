@@ -4,6 +4,7 @@ import {
   memoryGraphLayout,
   memoryGraphPages,
   memoryGraphRadius,
+  memoryGraphShown,
   memoryGraphTone,
 } from "@pibot/client-core";
 import type { MemoryGraphNode } from "@pibot/protocol";
@@ -85,10 +86,12 @@ function GraphPane({ scope, ownerId }: { scope: "bot" | "group"; ownerId: string
   }, [open, scope, ownerId, runtime, graph.value?.rebuilding, graph.action.error, graph.online]);
   const viewport = Math.max(280, Math.floor(window.width - 34));
   const width = Math.max(460, viewport);
-  const layout = useMemo(
-    () => memoryGraphLayout(graph.value?.nodes ?? [], width, collapsed),
-    [graph.value, width],
+  // Every resident note is drawn; past the limit only the best-connected reference notes are.
+  const drawn = useMemo(
+    () => memoryGraphShown(graph.value?.nodes ?? [], graph.value?.edges ?? []),
+    [graph.value],
   );
+  const layout = useMemo(() => memoryGraphLayout(drawn.nodes, width, collapsed), [drawn, width]);
   return (
     <Group>
       <View style={{ padding: 12, gap: 8 }}>
@@ -161,7 +164,7 @@ function GraphPane({ scope, ownerId }: { scope: "bot" | "group"; ownerId: string
                         </SvgText>
                       </G>
                     ))}
-                    {graph.value.edges.map((edge) => {
+                    {drawn.edges.map((edge) => {
                       const a = layout.points.get(edge.sourceId);
                       const b = layout.points.get(edge.targetId);
                       if (!a || !b) return null;
@@ -206,7 +209,18 @@ function GraphPane({ scope, ownerId }: { scope: "bot" | "group"; ownerId: string
                               colors,
                               item.memoryType ? memoryGraphTone[item.memoryType] : "blue",
                             )}
-                            stroke={item.id === node?.id ? colors.text : colors.card}
+                            fillOpacity={item.reference ? 0.35 : 1}
+                            stroke={
+                              item.id === node?.id
+                                ? colors.text
+                                : item.reference
+                                  ? avatarColor(
+                                      colors,
+                                      item.memoryType ? memoryGraphTone[item.memoryType] : "blue",
+                                    )
+                                  : colors.card
+                            }
+                            strokeDasharray={item.reference ? "3 2" : undefined}
                             strokeWidth={2}
                           />
                           <SvgText
@@ -224,6 +238,9 @@ function GraphPane({ scope, ownerId }: { scope: "bot" | "group"; ownerId: string
                   </Svg>
                 </ScrollView>
               </ScrollView>
+            )}
+            {drawn.hidden > 0 && (
+              <Note text={t("memoryGraph.referenceHidden", { count: drawn.hidden })} />
             )}
             {graph.value && !graph.value.semantic && <Note text={t("memoryGraph.noSemantic")} />}
             {node &&

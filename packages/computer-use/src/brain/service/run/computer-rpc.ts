@@ -20,6 +20,9 @@ import {
 import type { ComputerContext } from "../../context.ts";
 
 const HOST_TIMEOUT_MS = 15_000;
+// Installed-app enumeration on cold Windows machines runs off the main thread with a 20 s worker
+// timeout; allow slightly longer here so the host's structured timeout result reaches the UI.
+const INSTALLED_APPS_TIMEOUT_MS = 25_000;
 
 function permissions(
   platform: ComputerPermissions["platform"],
@@ -164,7 +167,11 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
     return { ok: true };
   });
   handle("computer.installedApps", async () => {
-    const result = await host().call("host.computer.installedApps", {}, signal());
+    const result = await host().call(
+      "host.computer.installedApps",
+      {},
+      AbortSignal.any([local.shutdown.signal, AbortSignal.timeout(INSTALLED_APPS_TIMEOUT_MS)]),
+    );
     return result.supported
       ? {
           supported: true as const,

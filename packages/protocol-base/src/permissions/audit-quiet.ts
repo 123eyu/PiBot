@@ -124,6 +124,9 @@ export const quietAuditRules: readonly QuietAuditRule[] = [
     not: { reasonCode: ["pibot_reran_blocked_command", "no_action"] },
   },
   { kind: "command.logs.prune" },
+  // The Bot looking up which of its own tools to load: nothing ran, nothing was read or sent, and
+  // filed under the command kind it read as a command (「运行命令 · 查找工具」).
+  { kind: "exec.finished", is: { toolName: ["tool_discover"] } },
   // Schema bookkeeping at startup: nothing a person can act on, and nothing they did.
   { kind: "group.workflow.migrated" },
   { kind: "group.workflow.recovered" },

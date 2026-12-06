@@ -9,7 +9,11 @@ import { useRuntimeHealth } from "../../../app/runtime-health.ts";
 import { useDisplayConversation } from "../../../app/startup-display.tsx";
 import { useChatFolders } from "../../folders/use-chat-folders.ts";
 import { useCatalog } from "../../workspace/profile/catalog.ts";
-import { useComposerDraft, useRetryDraft } from "../composer/composer-drafts.tsx";
+import {
+  useComposerDraft,
+  useDraftTopicOptions,
+  useRetryDraft,
+} from "../composer/composer-drafts.tsx";
 import { useAttachmentDrop } from "../composer/useAttachmentDrop.ts";
 import { useAttachments } from "../composer/useAttachments.ts";
 import { useInputHistory } from "../composer/useInputHistory.ts";
@@ -85,14 +89,15 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     view.focus,
     navigate,
   ]);
-  const [text, setText] = useComposerDraft(
+  const draftKey = JSON.stringify([
+    "dm",
+    targetBotId ?? state.bot?.id,
+    draftId ?? state.conversationId ?? topicId,
+  ]);
+  const [text, setText] = useComposerDraft(peer, draftKey, controller.pendingAddition()?.text);
+  const [draftOptions, setDraftOptions, clearDraftOptions] = useDraftTopicOptions(
     peer,
-    JSON.stringify([
-      "dm",
-      targetBotId ?? state.bot?.id,
-      draftId ?? state.conversationId ?? topicId,
-    ]),
-    controller.pendingAddition()?.text,
+    draftId ? JSON.stringify(["dm", targetBotId ?? state.bot?.id, draftId]) : undefined,
   );
   const retryDraft = useRetryDraft(
     peer,
@@ -229,12 +234,13 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     state.historyError ||
     state.metadataLoading ||
     state.metadataError;
+  const activeModelOverride = isDraft ? draftOptions?.modelOverride : topic.modelOverride;
   const overrideImages = useOverrideModels(
     peer,
-    state.bot?.category === "image" && topic.modelOverride ? "image" : undefined,
+    state.bot?.category === "image" && activeModelOverride ? "image" : undefined,
   );
-  const model = topic.modelOverride
-    ? findOverrideModel([...state.models, ...overrideImages.models], topic.modelOverride)
+  const model = activeModelOverride
+    ? findOverrideModel([...state.models, ...overrideImages.models], activeModelOverride)
     : state.bot?.category === "image"
       ? currentImageModel(state)
       : state.models.find(
@@ -279,6 +285,9 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     state,
     text,
     setText,
+    draftOptions,
+    setDraftOptions,
+    clearDraftOptions,
     retryDraft,
     reply,
     mediaError,

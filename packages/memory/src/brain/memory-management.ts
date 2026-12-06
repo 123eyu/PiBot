@@ -17,6 +17,7 @@ import {
   MemoryProjectsRepo,
   MemoryUndoRepo,
   memoryStatus,
+  searchMemoryIds,
 } from "@pibot/storage";
 import { applyManagedMemory } from "./memory-management-write.ts";
 import { undoableMemory } from "./memory-reversal.ts";
@@ -69,7 +70,7 @@ export function registerMemoryManagement(
   register(
     "memory.browse",
     async (
-      { scope, ownerId, before, proposalsBefore, undoBefore, expectedRevision, state },
+      { scope, ownerId, before, proposalsBefore, undoBefore, expectedRevision, state, query },
       { signal },
     ) => {
       signal.throwIfAborted();
@@ -95,7 +96,17 @@ export function registerMemoryManagement(
           undoableMemory(db, botId, repoFor(owner), new MemoryUndoRepo(db), redactor, [...ids]),
         )
         .sort((a, b) => b.id.localeCompare(a.id));
-      const items = repoFor(owner).page(actor, { before, limit: 50 }, state);
+      const items = query
+        ? searchMemoryIds(db, [owner], query, 50, signal).flatMap((hit) => {
+            const note = repoFor(owner).get(actor, hit.id);
+            const shown =
+              state === "all" ||
+              ((state === "archived" ? !!note?.archivedAt : !note?.archivedAt) &&
+                (state !== "reference" || note?.layer === "reference") &&
+                (state !== "resident" || note?.layer !== "reference"));
+            return note && shown ? [note] : [];
+          })
+        : repoFor(owner).page(actor, { before, limit: 50 }, state);
       return {
         presentation: metadata.presentation(items.map((m) => m.id)).map((item) => ({
           ...item,

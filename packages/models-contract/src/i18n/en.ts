@@ -256,6 +256,8 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
     "Delete the configuration for {provider}? Its models will be unavailable until you configure it again.",
   "models.keyInvalid":
     "The key must not be empty, contain line breaks or surrounding whitespace, or start with !.",
+  "models.secretStoreTimeout":
+    "Your system may be asking you to set a keyring password or unlock it. Once done, click Retry.",
   "models.secretStoreTemporary":
     "The system key store is temporarily unavailable. Try again shortly.",
   "models.noSecretStore":

@@ -21,7 +21,7 @@ import type { OrganizationDeps } from "./memory-organization-queue.ts";
 import type { MemoryService } from "./memory-service.ts";
 import { dreamReflectionPrompts } from "./prompts/dream-reflection.ts";
 
-interface RecallObservation {
+export interface RecallObservation {
   memoryId: string;
   usedCount: number | null;
   measuredSince: string | null;
@@ -51,7 +51,7 @@ function metrics(memory: DreamMemory, botId: string, notes: Memory[], signal: Ab
   return new Map(snapshots?.map((record) => [record.memoryId, record]));
 }
 
-function longUnused(note: Memory, snapshot: RecallObservation | undefined, at: number) {
+export function longUnused(note: Memory, snapshot: RecallObservation | undefined, at: number) {
   if (!snapshot?.measuredSince || snapshot.usedCount === null) return false;
   if (snapshot.usedCount > 0 && !snapshot.lastUsedAt) return false;
   // The age of the current note matters even when a previous revision shared its id.
@@ -127,10 +127,9 @@ export async function draftDreamOwner(
   }
   let processedFactSequence: number | undefined;
   const observations = metrics(deps.memory as DreamMemory, botId, active, signal);
-  const unused = active.filter(
-    (note) => longUnused(note, observations.get(note.id), now) && !keepWhenUnused(note),
-  );
-  const suggestions = unused.map((note) => note.id);
+  // A resident note unused for 60 days moves to reference in the program pass instead of being
+  // offered for deletion; only reference notes become deletion candidates (after 180 days).
+  const suggestions: string[] = [];
   const route = memoryModelRoute(deps.db, botId, run.fallback);
   let fallback: MemoryModelFallback | undefined;
   const settings = new SettingsRepo(deps.db).get();

@@ -191,7 +191,8 @@ export function renderChatComposer(screen: ChatScreenModel) {
               {(state.requestError === "no_model" ||
                 state.requestError === "quota_exhausted" ||
                 state.requestError === "image_unsupported" ||
-                state.requestError === "scanned_pdf_unsupported") && (
+                state.requestError === "scanned_pdf_unsupported" ||
+                state.requestError === "attachment_context_full") && (
                 <Button variant="ghost" onClick={modelsSettings}>
                   {t(
                     state.requestError === "quota_exhausted"

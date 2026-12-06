@@ -274,21 +274,50 @@ export function handoffCall(
               signal,
             );
             if (unconfirmed(brought) || signal.aborted) return brought as typeof result;
-            if (!brought.ok) {
+            // A slow machine can restore the window and still run out of time confirming it is
+            // in front (Windows VM: restored, then the 6 s check timed out). A read changes
+            // nothing and refuses a still-minimized window by itself before reading, so it is
+            // tried once anyway; input keeps waiting for a confirmed front window.
+            const readsOnly =
+              method === "host.computer.uiTree" || method === "host.computer.screenshot";
+            if (!brought.ok && !(readsOnly && brought.code === "timeout")) {
               lock.release(context.runId);
               return result;
             }
-            recovery.activated = true;
+            recovery.activated = brought.ok;
             // Reuse the original delivery and its normal security checks; never force pointer
             // injection or replay a partially delivered operation.
-            const retry = await send({
+            const again = {
               ...params,
               app: appId,
-              window: brought.window,
+              ...(brought.ok ? { window: brought.window } : {}),
               token,
-            } as typeof params);
+            } as typeof params;
+            let retry = await send(again);
             if (!unconfirmed(retry) && !signal.aborted) lock.renew(context.runId);
             observe(retry);
+            if (!brought.ok && !failed(retry)) recovery.activated = true;
+            // A key combination has no background route on Windows (Cua refuses the hotkey), so
+            // the background retry above can only fail the way an unminimized window's first try
+            // does. The person already confirmed this foreground step on the card, the window is
+            // in front, and the driver re-checks that before every key, so send it there now
+            // instead of asking again. Only for keys, and only when nothing went through yet:
+            // pointer injection is never forced, and a partial send is never replayed.
+            if (
+              failed(retry) &&
+              retry.code === "needs_foreground" &&
+              method === "host.computer.keys" &&
+              again &&
+              "delivery" in again &&
+              again.delivery !== "foreground" &&
+              retry.disposition?.delivered !== "yes" &&
+              !retry.completed &&
+              !signal.aborted &&
+              !local.computerGrants.stoppedByUser(context.runId)
+            ) {
+              retry = await send({ ...again, delivery: "foreground" } as typeof params);
+              observe(retry);
+            }
             // A second foreground prompt here would ask twice for the same failed step.
             if (failed(retry) && retry.code === "needs_foreground")
               return {

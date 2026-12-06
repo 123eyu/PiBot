@@ -2163,6 +2163,12 @@ const methodCases = {
     badParams: { unexpected: true },
     badResult: { unexpected: true },
   },
+  "memory.proposalTarget": {
+    params: { proposalId: id },
+    result: { memory: null },
+    badParams: { proposalId: id, unexpected: true },
+    badResult: {},
+  },
   "personalTodos.create": {
     params: { requestId: id, title: "Item", dueAt: null },
     result: {
@@ -3481,6 +3487,17 @@ const methodCases = {
     params: { conversationId: id },
     result: { conversationId: id, enabled: false, enabledAt: null, isolation: { available: true } },
     badParams: { botId: id },
+    badResult: {
+      conversationId: id,
+      enabled: "yes",
+      enabledAt: null,
+      isolation: { available: true },
+    },
+  },
+  "conversations.yolo.draftScope": {
+    params: { draftId: id, botId: id },
+    result: { conversationId: id, enabled: false, enabledAt: null, isolation: { available: true } },
+    badParams: { draftId: id },
     badResult: {
       conversationId: id,
       enabled: "yes",

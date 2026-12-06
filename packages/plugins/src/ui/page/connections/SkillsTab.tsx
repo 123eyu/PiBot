@@ -2,13 +2,21 @@ import type { Bot, Group } from "@pibot/plugins-contract/full";
 import { type Peer, useRpcEvent, useSettings, useWorkspace } from "@pibot/renderer-kit";
 import { type SkillCatalogItem, skillLabels } from "@pibot/skills-contract/full";
 import { Button, Icon } from "@pibot/ui";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useConnectorsPorts } from "../../shell/ports.tsx";
 import { useConnectorAction, useConnectorPage } from "../../shell/remote.ts";
 import { ConnectorFeedback, ConnectorPagination } from "../ConnectorFeedback.tsx";
 import { ConnectorPanel } from "../ConnectorPanel.tsx";
 import styles from "./connections.module.css";
 import { Faces, GroupFace, letterTone, monogram } from "./Faces.tsx";
+import { PackagedSkillPanel } from "./PackagedSkillPanel.tsx";
+import {
+  catalogSortKey,
+  matchesSkillQuery,
+  mergeSkillPage,
+  type PackagedSkillRow,
+  sortPackagedRows,
+} from "./packaged-skills.ts";
 import { WhoCanUse } from "./WhoCanUse.tsx";
 import type { SkillEditorSlot, SkillExtrasSlot } from "./WriteSkillPanel.tsx";
 
@@ -40,6 +48,8 @@ function useOrigin() {
 /**
  * Every skill the Bots and groups have plus the brought-over ones, one row each; the
  * right side is who uses it, or 「给 Bot 用」 when nobody does. Search appears once the list is long.
+ * Skills a plugin package brought that nobody has yet are rows of the same list (owner 2026-12-06:
+ * a second list under the pager read as two lists), tagged 插件包 and assigned per package.
  */
 export function SkillsTab({
   snapshot,
@@ -47,12 +57,23 @@ export function SkillsTab({
   bar,
   editor,
   extras,
+  packaged,
+  openPackage,
+  packageActions,
+  packageOf,
 }: {
   snapshot: number;
   empty: ReactNode;
   bar: ReactNode;
   editor: SkillEditorSlot;
   extras: SkillExtrasSlot;
+  packaged: readonly PackagedSkillRow[];
+  /** The package's own panel, for a package whose skill list could not be read. */
+  openPackage(installationId: string): void;
+  /** Which package a packaged skill is in, with the package's own actions. */
+  packageActions(installationId: string): ReactNode;
+  /** Where a given skill came from when that was a plugin package, with the package's actions. */
+  packageOf(skillId: string): ReactNode;
 }) {
   const { t, language } = useSettings();
   const { UnusedProgramsNotice } = useConnectorsPorts();
@@ -61,26 +82,48 @@ export function SkillsTab({
   const [query, setQuery] = useState("");
   const [version, setVersion] = useState(0);
   const [open, setOpen] = useState<SkillCatalogItem>();
+  // Kept while its panel is open: the row leaves the list as soon as one Bot has the skill.
+  const [openPackaged, setOpenPackaged] = useState<PackagedSkillRow & { path: string }>();
   useRpcEvent("skills.changed", () => setVersion((value) => value + 1));
   // The unfiltered total decides whether the search box is worth showing.
   const [total, setTotal] = useState(0);
+  // The sort key of the last row of the page each cursor follows: packaged rows that sort between
+  // two pages belong to the later one.
+  const pageEnds = useRef(new Map<string, string>());
   const load = useCallback(
     async (peer: Peer, signal: AbortSignal, cursor?: string) => {
+      const trimmed = query.trim();
       const page = await peer.call(
         "skills.catalog",
-        { cursor, limit: 50, ...(query.trim() ? { query: query.trim() } : {}) },
+        { cursor, limit: 50, ...(trimmed ? { query: trimmed } : {}) },
         { signal },
       );
-      if (!query.trim()) setTotal(page.total);
+      if (!trimmed) setTotal(page.total);
+      const last = page.items.at(-1);
+      if (page.nextCursor && last)
+        pageEnds.current.set(`${trimmed}\0${page.nextCursor}`, catalogSortKey(last.name));
       return page;
     },
     [query],
   );
   const page = useConnectorPage(load, snapshot + version);
   const items = page.value?.items ?? [];
+  const sortedPackaged = useMemo(
+    () => sortPackagedRows(packaged.filter((row) => matchesSkillQuery(row, query))),
+    [packaged, query],
+  );
+  const rows = page.value
+    ? mergeSkillPage(items, sortedPackaged, {
+        after:
+          page.cursor === undefined
+            ? null
+            : pageEnds.current.get(`${query.trim()}\0${page.cursor}`),
+        last: !page.value.nextCursor,
+      })
+    : [];
   const bots = workspace.bots.filter((bot) => !bot.archivedAt);
   const groups = workspace.groups.filter((group) => !group.archivedAt);
-  const searchable = total > SEARCH_AFTER || !!query;
+  const searchable = total + packaged.length > SEARCH_AFTER || !!query;
   // A renamed or redescribed skill moves to another row key; the copy it opened stays the same.
   const current =
     open &&
@@ -88,7 +131,7 @@ export function SkillsTab({
       items.find((item) => item.skillId === open.skillId));
   // Same tree position in both branches, so removing the last skill keeps the removal offer.
   const notice = UnusedProgramsNotice ? <UnusedProgramsNotice /> : null;
-  if (!page.loading && !page.error && !items.length && !query)
+  if (!page.loading && !page.error && !rows.length && !query)
     return (
       <>
         {notice}
@@ -118,7 +161,35 @@ export function SkillsTab({
       )}
       <ConnectorFeedback loading={page.loading} error={page.error} retry={page.refresh} />
       <div className={styles.rows}>
-        {items.map((item) => {
+        {rows.map((entry) => {
+          if (entry.kind === "package") {
+            const row = entry.row;
+            const path = row.path;
+            const give = () =>
+              path === undefined
+                ? openPackage(row.installationId)
+                : setOpenPackaged({ ...row, path });
+            return (
+              <div key={`package:${row.key}`} className={styles.row}>
+                <button type="button" className={styles.rowOpen} onClick={give}>
+                  <span className={styles.icon} data-tone={letterTone(row.name)} aria-hidden="true">
+                    {monogram(row.name)}
+                  </span>
+                  <span className={styles.rowText}>
+                    <span className={styles.rowTitle}>
+                      <b>{row.name}</b>
+                      <span className={styles.tag}>{t("connections.fromPackage")}</span>
+                    </span>
+                    {row.description && <div>{row.description}</div>}
+                  </span>
+                </button>
+                <Button variant="secondary" onClick={give}>
+                  {t("connections.action.give")}
+                </Button>
+              </div>
+            );
+          }
+          const item = entry.item;
           // A built-in skill reads in the interface language; other skills keep their one name.
           const label = skillLabels(item, language);
           const users = bots.filter((bot) => item.bots.includes(bot.id));
@@ -147,10 +218,21 @@ export function SkillsTab({
           );
         })}
       </div>
-      {!page.loading && !page.error && !items.length && (
+      {!page.loading && !page.error && !rows.length && (
         <p className={styles.note}>{t("connections.skill.noMatch")}</p>
       )}
       <ConnectorPagination previous={page.previous} next={page.next} disabled={page.loading} />
+      {openPackaged && (
+        <PackagedSkillPanel
+          key={openPackaged.key}
+          row={openPackaged}
+          packageName={openPackaged.packageName}
+          bots={bots}
+          packageActions={packageActions(openPackaged.installationId)}
+          changed={page.refresh}
+          close={() => setOpenPackaged(undefined)}
+        />
+      )}
       {current && (
         <SkillPanel
           item={current}
@@ -159,6 +241,7 @@ export function SkillsTab({
           groups={groups}
           editor={editor}
           extras={extras}
+          packageOf={packageOf}
           changed={page.refresh}
           close={() => setOpen(undefined)}
         />
@@ -174,6 +257,7 @@ function SkillPanel({
   groups,
   editor,
   extras,
+  packageOf,
   changed,
   close,
 }: {
@@ -183,6 +267,7 @@ function SkillPanel({
   groups: Group[];
   editor: SkillEditorSlot;
   extras: SkillExtrasSlot;
+  packageOf(skillId: string): ReactNode;
   changed(): void;
   close(): void;
 }) {
@@ -278,6 +363,7 @@ function SkillPanel({
         botId: item.botId,
         name: label.name,
       })}
+      {item.origin === "imported" && packageOf(item.skillId)}
       <WhoCanUse
         bots={bots}
         groups={[]}

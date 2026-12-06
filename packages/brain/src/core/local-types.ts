@@ -348,6 +348,8 @@ export interface LocalDependencies {
   modelRequest?(runId: string, request: ModelRequestMetrics): void;
   liveActivityChanged?(): void;
   liveActivityReplying?(runId: string, replying: boolean): void;
+  /** Names what the brain is doing for its loop-stall report (a command's stage). */
+  markPhase?(phase: string): void;
   /** L4 orchestration is composed outside the L3 kernel; the kernel only owns this factory port. */
   orchestration: import("./orchestration.ts").OrchestrationFactory;
   aliasFileSystem?: AliasFileSystem;

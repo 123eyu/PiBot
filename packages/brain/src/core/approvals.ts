@@ -50,6 +50,7 @@ import type {
 import { approvalNotification } from "./approval-notification.ts";
 import { approvalCallHash, approvalFactsHash } from "./approval-pause.ts";
 import { auditLeaf, auditText, auditToolFields } from "./audit-fields.ts";
+import { isolationView } from "./isolation-view.ts";
 import type { LocalDependencies, ToolRunContext } from "./local-types.ts";
 import { resolvePersonaLanguage } from "./personas/language.ts";
 import { redactValue } from "./privacy.ts";
@@ -178,6 +179,15 @@ export class ApprovalService {
   private readonly runCategories = new Map<string, Set<string>>();
   /** Dispatch cards the person allowed with "auto-approve this task"; taken once by the dispatch. */
   private readonly taskAutoApproved = new Set<string>();
+  /**
+   * Runs whose "allow this round" was answered on an ordinary Windows command card. Only that
+   * answer lets the run's later ordinary commands run directly; a round taken on a read card
+   * covers reads and leaves commands asking.
+   */
+  private readonly runDirect = new Set<string>();
+  runAllowsDirect(context: ToolRunContext): boolean {
+    return !this.isExternalRequest(context) && this.runDirect.has(context.runId);
+  }
   runAllows(context: ToolRunContext, category: string | undefined): boolean {
     return (
       !!category &&
@@ -216,11 +226,15 @@ export class ApprovalService {
       // An external agent's unmapped request has no policy to judge later calls by.
       result.reason !== "external_agent_request" &&
       !result.secretUses?.length &&
-      applyYolo(result, true).decision === "allow"
+      // An ordinary Windows command is offered the round too: unlike the conversation switch it
+      // needs no device consent, because the person answers this run's own card.
+      applyYolo(result, true, { unisolatedCommands: result.reason === "windows_unisolated" })
+        .decision === "allow"
     );
   }
   clearWebDomains() {
     this.runCategories.clear();
+    this.runDirect.clear();
     this.conversationSites.clear();
     this.taskWebScopes.clear();
     this.editorSessions.clear();
@@ -595,6 +609,19 @@ export class ApprovalService {
           : (context.routineSource ?? context.auditSource ?? ("chat" as const)),
       ...(context.routineRunId ? { routineRunId: context.routineRunId } : {}),
     };
+    const roundAllowable = this.runAllowable(
+      context,
+      result,
+      !card?.computer &&
+        !card?.login &&
+        !card?.connectorNetworkSite &&
+        !connector &&
+        !card?.modelOptions?.length,
+      this.cardCategory(call, result),
+    );
+    // This computer runs Windows and has not agreed to run ordinary commands directly.
+    const windowsWithoutConsent =
+      deps.platform === "win32" && this.settings.get().yoloUnisolatedCommands !== true;
     const input = {
       botId: context.botId,
       runId: context.runId,
@@ -628,7 +655,19 @@ export class ApprovalService {
       ...(result.reason === ACP_CREATE_CONFIRM ? { pibotConfirmation: true as const } : {}),
       // Routines run unattended in their own topic, which never takes YOLO.
       ...(!guest && card?.text?.("en").taskAutoApprove && !context.routineRunId
-        ? { taskAutoApprove: true as const }
+        ? {
+            taskAutoApprove: true as const,
+            ...(windowsWithoutConsent ? { windowsCommandsAsk: true as const } : {}),
+          }
+        : {}),
+      // Offered with the round consent it comes with, so only where "allow this round" is.
+      ...(!guest &&
+      windowsWithoutConsent &&
+      isolation.reason === "windows_unisolated" &&
+      result.reason === "windows_unisolated" &&
+      result.risk === "normal" &&
+      roundAllowable
+        ? { windowsConsentOffer: true as const }
         : {}),
       ...(card?.computer ? { computer: card.computer } : {}),
       ...(card?.login ? { login: card.login } : {}),
@@ -646,16 +685,7 @@ export class ApprovalService {
       facts,
       ...(result.videoModel ? { videoModel: result.videoModel } : {}),
       ...(card?.modelOptions ? { modelOptions: card.modelOptions } : {}),
-      explanation: this.runAllowable(
-        context,
-        result,
-        !card?.computer &&
-          !card?.login &&
-          !card?.connectorNetworkSite &&
-          !connector &&
-          !card?.modelOptions?.length,
-        this.cardCategory(call, result),
-      )
+      explanation: roundAllowable
         ? [...(result.explanation ?? []), { axis: "grant", code: RUN_ALLOWABLE, effect: "info" }]
         : result.explanation,
       ...(!guest && result.canRemember && result.grantScope
@@ -705,10 +735,10 @@ export class ApprovalService {
       isolation:
         isolation.reason === "windows_unisolated"
           ? {
-              ...isolation,
+              ...isolationView(isolation),
               windowsYoloConsent: this.settings.get().yoloUnisolatedCommands === true,
             }
-          : isolation,
+          : isolationView(isolation),
       ...(result.command && !fileRead ? { command: result.command } : {}),
       ...(result.url ? { url: result.url } : {}),
       ...(result.domain ? { domain: result.domain } : {}),
@@ -1525,6 +1555,15 @@ export class ApprovalService {
         const categories = this.runCategories.get(runId) ?? new Set<string>();
         categories.add(waiter.approval.category);
         this.runCategories.set(runId, categories);
+        if (
+          waiter.approval.isolation.reason === "windows_unisolated" &&
+          waiter.approval.explanation?.some((step) => step.code === "windows_ordinary_command")
+        ) {
+          const first = this.runDirect.values().next().value;
+          if (!this.runDirect.has(runId) && this.runDirect.size >= 512 && first)
+            this.runDirect.delete(first);
+          this.runDirect.add(runId);
+        }
       }
       const sessionKey = allowSession ? this.webScope(waiter.context) : undefined;
       if (sessionKey && waiter.editorSessionShape) {

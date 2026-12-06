@@ -249,12 +249,17 @@ export class BridgeTurn {
    * in this turn's queue. The agent's sandbox stays as launched. `offered` is false when no rerun
    * may be offered (policy, strict sandbox, platform, protected locations).
    */
-  runBlockedForAgent(input: { command: string; cwd: string; stepId: string }, block: SandboxBlock) {
+  runBlockedForAgent(
+    input: { command: string; cwd: string; stepId: string },
+    block: SandboxBlock,
+    /** Called once Pi Bot will run the command (card or not), before it waits for the card. */
+    offering?: () => void,
+  ) {
     const work = this.queue.then(async () => {
       if (!this.live) return { offered: false as const, noticed: false };
       this.run ??= this.toolRun();
       const started = performance.now();
-      const { noticed, rerun } = await recordDelegatedSandboxBlock(
+      const { noticed, rerun, finish } = await recordDelegatedSandboxBlock(
         this.local,
         this.context,
         {
@@ -266,6 +271,7 @@ export class BridgeTurn {
         this.context.signal,
       );
       if (!rerun) return { offered: false as const, noticed };
+      offering?.();
       const outcome = await this.run.runSynthetic(
         {
           id: `agent_rerun_${randomUUID()}`,
@@ -274,6 +280,7 @@ export class BridgeTurn {
         },
         this.context.signal,
       );
+      finish?.(!outcome.allowed ? "refused" : outcome.result.isError ? "failed" : "done");
       this.note({
         event: "agent_sandbox_rerun",
         route: "outsideSandbox" in rerun ? "outside" : "writes",

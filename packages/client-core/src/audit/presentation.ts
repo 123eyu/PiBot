@@ -21,6 +21,7 @@ import {
   auditProvider,
   auditReason,
   auditTarget,
+  commandOperation,
   gitInstallReason,
   isKnownImageReason,
   safeAuditText,
@@ -30,6 +31,8 @@ import { remoteAuditResult, remoteAuditSummary } from "./remote-audit.ts";
 import { isRoutineAuditKind, routineAuditResult, routineAuditSummary } from "./routine-audit.ts";
 
 type T = AuditT;
+
+export { auditActor, auditOwnerHidden, isSystemAudit, isUserAudit } from "./actor.ts";
 export const auditFilters = [
   "all",
   "approval",
@@ -42,6 +45,8 @@ export const auditFilters = [
   "phone",
   "messaging",
   "collaboration",
+  "conversation",
+  "memory",
   "identity",
 ] as const;
 export type AuditFilter = (typeof auditFilters)[number];
@@ -145,7 +150,7 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "collaboration.completed": ["collaboration"],
   "collaboration.cancelled": ["collaboration"],
   "group.task.quiet": ["collaboration"],
-  "topic.model_override": ["run"],
+  "topic.model_override": ["conversation"],
   "group.task.model_override": ["collaboration"],
   "group.workflow.started": ["collaboration"],
   "group.workflow.migrated": ["collaboration"],
@@ -172,7 +177,8 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "skill.downloaded": ["connectors"],
   // A system installer the user started from a Git card; it ran outside the sandbox.
   "git.install": ["run"],
-  "memory.changed": ["run"],
+  // Memory and a topic's work mode / plan were filed under 运行命令 although no command ran.
+  "memory.changed": ["memory"],
   "credential.saved": ["web"],
   "credential.updated": ["web"],
   "credential.deleted": ["web"],
@@ -181,18 +187,18 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "exec.background.started": ["run"],
   "exec.background.stopped": ["run"],
   "yolo.changed": ["approval"],
-  "topic.archived": ["collaboration"],
-  "topic.restored": ["collaboration"],
-  "topic.deleted": ["collaboration"],
-  "execution.changed": ["run"],
-  "execution.todo.changed": ["run"],
-  "execution.todo.paused": ["run"],
-  "execution.continuation.limited": ["run"],
-  "execution.continuation.restored": ["run"],
+  "topic.archived": ["conversation"],
+  "topic.restored": ["conversation"],
+  "topic.deleted": ["conversation"],
+  "execution.changed": ["conversation"],
+  "execution.todo.changed": ["conversation"],
+  "execution.todo.paused": ["conversation"],
+  "execution.continuation.limited": ["conversation"],
+  "execution.continuation.restored": ["conversation"],
   "runtime.drain_failed": ["run"],
   "runtime.force_release": ["run"],
   "runtime.commands_paused": ["run"],
-  "execution.task.changed": ["run"],
+  "execution.task.changed": ["conversation"],
   "team.created": ["collaboration"],
   "pi.managed": ["collaboration"],
   "pi.dispatched": ["collaboration"],
@@ -251,19 +257,6 @@ export function auditGroup(entry: Pick<AuditEntry, "kind" | "detail">): AuditGro
   // A denied send and a connector call that sent are sends first (second-Mac test: it read
   // 审批 · 执行操作); their other candidate covers the remaining rows.
   return groups.length > 1 && entry.detail.category === "send_out" ? "send" : groups[0];
-}
-/** A client-wide failure has no owning Bot; the record is filed under main but belongs to the system. */
-export function isSystemAudit(entry: AuditEntry): boolean {
-  return (
-    entry.kind === "runtime.drain_failed" && entry.detail.reasonCode === "interactive_drain_failed"
-  );
-}
-/**
- * Rows a person did themselves are filed under main (the audit table needs a Bot) but belong to
- * the user: today the Git install, which only a click on its card starts.
- */
-export function isUserAudit(entry: Pick<AuditEntry, "kind" | "detail">): boolean {
-  return entry.kind === "git.install" && entry.detail.actor === "user";
 }
 function gitInstallSummary(entry: AuditEntry, t: T): string {
   const code = entry.detail.reasonCode;
@@ -524,6 +517,12 @@ export function auditSummary(
       return t("audit.summary.approval.paused");
     case "approval.requested":
     case "approval.resolved":
+      if (isForegroundStep(entry)) {
+        const app = auditTarget(detail);
+        return app
+          ? t("audit.computer.foregroundApp", { actor, app })
+          : t("audit.computer.foreground", { actor });
+      }
       return t("audit.describe.approval", { actor, operation });
     case "policy.denied":
       if (detail.reasonCode === "workspace_folder_added")
@@ -595,7 +594,7 @@ export function auditSummary(
     case "exec.started":
     case "exec.finished":
     case "exec.background.started":
-      return auditOperation({ ...detail, toolName: detail.toolName ?? "run_command" }, t);
+      return commandOperation(detail, t);
     case "exec.promoted_to_background":
       return t("background.promoted");
     case "exec.background.stopped":
@@ -710,7 +709,15 @@ export function auditSummary(
     }
     case "skill.downloaded":
       return t("skills.audit.downloaded", { host: safeAuditText(detail.skillDownload?.host) });
+    case "skill.tool.installed":
+      return skillToolSummary(entry, t);
     case "skill.changed":
+      // The Bot it was given to is the row's Bot; the row itself now shows the person.
+      if (detail.reasonCode === "assigned" || detail.reasonCode === "unassigned")
+        return t(`skills.audit.${detail.reasonCode}`, {
+          name: safeAuditText(detail.target),
+          bot: safeAuditText(context.botName) || t("audit.actor.bot"),
+        });
       if (detail.reasonCode === "imported" && detail.fileCount !== undefined)
         return t("skills.audit.importedPackage", {
           name: safeAuditText(detail.target),
@@ -993,6 +1000,8 @@ function recordOutcome(entry: AuditEntry, t: T): AuditOutcome {
   if (entry.kind === "group.task.quiet") return { text: t("audit.result.recorded"), tone: "muted" };
   if (entry.kind.startsWith("group.workflow."))
     return { text: t("audit.result.changed"), tone: "muted" };
+  if (entry.kind === "skill.tool.installed" && detail.skillTool?.result === "failed")
+    return { text: t("audit.result.failed"), tone: "danger" };
   if (entry.kind === "skill.downloaded") {
     const reason = detail.reasonCode;
     return {
@@ -1016,7 +1025,13 @@ function recordOutcome(entry: AuditEntry, t: T): AuditOutcome {
   }
   if (entry.kind === "grant.created" || entry.kind === "grant.revoked")
     return {
-      text: t(entry.kind === "grant.created" ? "audit.result.remembered" : "audit.result.revoked"),
+      text: t(
+        entry.kind === "grant.revoked"
+          ? "audit.result.revoked"
+          : runScopedGrants.has(detail.reasonCode ?? "")
+            ? "audit.result.thisRun"
+            : "audit.result.remembered",
+      ),
       tone: "muted",
     };
   if (entry.kind === "network.changed") return { text: t("network.saved"), tone: "muted" };
@@ -1163,6 +1178,61 @@ export function auditDays<TEntry extends { at: string }>(
     group.entries.push(entry);
   }
   return [...groups.entries()];
+}
+
+/**
+ * Operation grants that last for one run (the computer card's 「本次允许」, YOLO, the always-list or
+ * a routine preauthorization covering it); only the always-list update and a remembered approval
+ * are kept, so only those may read 「已记住」.
+ */
+const runScopedGrants = new Set([
+  "computer_card",
+  "yolo",
+  "computer_always_list",
+  "routine_preauth",
+]);
+
+/** A foreground step's answer is filed as an approval but has no card of its own. */
+function isForegroundStep(entry: AuditEntry): boolean {
+  const detail = entry.detail;
+  return (
+    entry.kind === "approval.resolved" &&
+    detail.category === "computer" &&
+    !detail.approvalId &&
+    !detail.toolCallId
+  );
+}
+
+/** Which program, from which package, for which skill; the stored summary named none of them. */
+function skillToolSummary(entry: AuditEntry, t: T): string {
+  const tool = entry.detail.skillTool;
+  const program = safeAuditText(tool?.program) || t("audit.summary.generic");
+  const vars = {
+    program,
+    skill: safeAuditText(entry.detail.target),
+    package: safeAuditText([tool?.package, tool?.version].filter(Boolean).join(" ")) || program,
+  };
+  switch (tool?.result) {
+    case "requested":
+      return t("skills.audit.tool.requested", vars);
+    case "approved":
+      return t(
+        tool.reasonCode === "windows_install_scripts"
+          ? "skills.audit.tool.approvedScripts"
+          : "skills.audit.tool.approved",
+        vars,
+      );
+    case "declined":
+      return t("skills.audit.tool.declined", vars);
+    case "installed":
+      return t("skills.audit.tool.installed", vars);
+    case "failed":
+      return t("skills.audit.tool.failed", vars);
+    case "removed":
+      return t("skills.audit.tool.removed", vars);
+    default:
+      return summaryInLanguage(safeAuditText(entry.summary), t);
+  }
 }
 
 const skillAuditReasons = [

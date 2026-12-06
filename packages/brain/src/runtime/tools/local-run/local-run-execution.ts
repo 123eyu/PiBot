@@ -446,7 +446,9 @@ export function assertDispatchStep(this: LocalRunOperations, prepared: PreparedT
       !runYoloStillAllows(this.local, this.context, prepared.result, prepared.call)) ||
     (allowedByYolo(prepared.result) &&
       prepared.result.explanation.some((step) => step.code === WINDOWS_ORDINARY_COMMAND) &&
-      new SettingsRepo(this.local.deps.db).get().yoloUnisolatedCommands !== true)
+      new SettingsRepo(this.local.deps.db).get().yoloUnisolatedCommands !== true &&
+      // This round's consent answers ordinary Windows commands without the device consent.
+      !this.local.approvals.runAllowsDirect(this.context))
   )
     throw new ToolAuthorizationError("Tool authorization changed");
   if (

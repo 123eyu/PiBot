@@ -541,6 +541,7 @@ export const skillsZh = {
   "skills.preview.licenseWarn": "这些文件带 GPL / AGPL 许可，使用前要先确认：{files}",
   "skills.preview.licenseOk": "未发现 GPL / AGPL 许可文件。",
   "skills.preview.assign": "分配给",
+  "skills.preview.startsOff": "带过来后先关着，不给任何 Bot 用；之后点「给 Bot 用」选谁来用。",
   "skills.preview.uncertain":
     "「{name}」的导入结果未知：可能已经成功。请关闭后重新检查技能列表，不要重复导入。",
   "skills.preview.progress": "已复制 {done}/{total} 个文件",
@@ -568,6 +569,16 @@ export const skillsZh = {
   "skills.audit.created": "新建了技能「{name}」",
   "skills.audit.imported": "导入了技能「{name}」",
   "skills.audit.importedPackage": "导入了技能「{name}」（{files} 个文件，其中 {scripts} 个脚本）",
+  "skills.audit.assigned": "把技能「{name}」给了{bot}",
+  "skills.audit.unassigned": "不再让{bot}用技能「{name}」",
+  "skills.audit.tool.requested": "提议为技能「{skill}」安装{program}（{package}）",
+  "skills.audit.tool.approved": "确认为技能「{skill}」安装{program}（{package}）",
+  "skills.audit.tool.approvedScripts":
+    "确认为技能「{skill}」安装{program}（{package}），它的安装步骤在 Windows 上不经隔离运行",
+  "skills.audit.tool.declined": "没有为技能「{skill}」安装{program}",
+  "skills.audit.tool.installed": "为技能「{skill}」安装了{program}（{package}）",
+  "skills.audit.tool.failed": "为技能「{skill}」安装{program}没有成功",
+  "skills.audit.tool.removed": "移除了 Pi Bot 安装的{program}（{package}）",
   "skills.detail.files": "附带文件 · {count}",
   "skills.detail.loadFiles": "查看附带文件",
   "skills.detail.filesNote": "这些文件{bot}只能读、不能改；运行其中的脚本照常要经过审批。",
@@ -1193,6 +1204,8 @@ export const skillsEn: { [K in keyof typeof skillsZh]: string } = {
   "skills.preview.licenseWarn": "These files carry GPL / AGPL licences; check before use: {files}",
   "skills.preview.licenseOk": "No GPL / AGPL licence files found.",
   "skills.preview.assign": "Assigned to",
+  "skills.preview.startsOff":
+    'Comes over turned off and given to no Bot; choose who uses it afterwards with "Give to a Bot".',
   "skills.preview.uncertain":
     "「{name}」 may or may not have been imported. Close this and check the skill list before importing again.",
   "skills.preview.progress": "Copied {done}/{total} files",
@@ -1220,6 +1233,17 @@ export const skillsEn: { [K in keyof typeof skillsZh]: string } = {
   "skills.audit.imported": 'Imported the skill "{name}"',
   "skills.audit.importedPackage":
     'Imported the skill "{name}" ({files} files, {scripts} of them scripts)',
+  "skills.audit.assigned": 'Gave the skill "{name}" to {bot}',
+  "skills.audit.unassigned": 'Took the skill "{name}" away from {bot}',
+  "skills.audit.tool.requested": 'Offered to install {program} ({package}) for the skill "{skill}"',
+  "skills.audit.tool.approved":
+    'Confirmed installing {program} ({package}) for the skill "{skill}"',
+  "skills.audit.tool.approvedScripts":
+    'Confirmed installing {program} ({package}) for the skill "{skill}"; its install steps run without isolation on Windows',
+  "skills.audit.tool.declined": 'Did not install {program} for the skill "{skill}"',
+  "skills.audit.tool.installed": 'Installed {program} ({package}) for the skill "{skill}"',
+  "skills.audit.tool.failed": 'Installing {program} for the skill "{skill}" failed',
+  "skills.audit.tool.removed": "Removed {program} ({package}), which Pi Bot had installed",
   "skills.detail.files": "Bundled files · {count}",
   "skills.detail.loadFiles": "View supporting files",
   "skills.detail.filesNote":

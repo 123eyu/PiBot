@@ -251,6 +251,8 @@ export function skillsCapability(): BrainCapability {
         waitForPackageMaintenance: (requestSignal) =>
           abortable(maintenance, AbortSignal.any([signal, requestSignal])),
         copyImported: (...args) => track(() => copyImportedSkill(services, ...args)),
+        hasSkill: (skillId, botId, groupId) =>
+          services.skillsFor(groupId).repo.get(skillId)?.botId === botId,
         markUsedAt: (botId, path, groupId) => {
           const service = services.effectiveFor(botId, groupId);
           const record = service.skillAt(botId, path);

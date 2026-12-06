@@ -123,8 +123,14 @@ async function refuseSecure(
   }
   // Windows' tree reports password edits as plain Edit, so an element target is not evidence
   // there: an inconclusive OS answer must refuse instead of letting the input through.
-  if (options.requireProof && secure !== false)
-    throw new ComputerError("unsupported", "focus_check_unavailable_use_elementId");
+  if (options.requireProof && secure !== false) {
+    // The point said nothing (it lands outside any window, or focus is elsewhere); the element
+    // itself may still answer. Telling the model to "use elementId" here was wrong: it already
+    // had, and kept retrying the same call.
+    const byElement = await elementProof(ctx, call, window, facts);
+    if (byElement === false) return false;
+    throw new ComputerError("unsupported", "password_check_unavailable_for_element");
+  }
   return secure;
 }
 

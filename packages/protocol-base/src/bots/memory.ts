@@ -3,6 +3,7 @@ import { z } from "zod";
 import { IdSchema } from "../core/ids.ts";
 import { PageSchema } from "../core/page.ts";
 import { DefaultModelSchema } from "../providers/providers.ts";
+import { MemoryLayerSchema } from "./memory-layer.ts";
 
 /** Shared with the phone's offline snapshot; whole notes must fit this bound. */
 export const USER_MEMORY_MAX_CHARS = 12_000;
@@ -103,6 +104,11 @@ export const MemorySchema = z.strictObject({
   archivedAt: time.nullable().optional(),
   lastUsedAt: time.nullable().optional(),
   useCount: z.number().int().nonnegative().optional(),
+  /**
+   * Present only on reference notes; absent means resident. Kept off resident notes so stored
+   * snapshots and older readers see the shape they already parse.
+   */
+  layer: MemoryLayerSchema.optional(),
 });
 export const MemoryPatchSchema = z
   .strictObject({
@@ -227,6 +233,12 @@ const manageChange = z.discriminatedUnion("action", [
     expected: MemorySchema,
     archived: z.boolean(),
   }),
+  z.strictObject({
+    action: z.literal("layer"),
+    id: IdSchema,
+    expected: MemorySchema,
+    layer: MemoryLayerSchema,
+  }),
   z.strictObject({ action: z.literal("undo"), proposalId: IdSchema }),
   z.strictObject({ action: z.literal("clear"), expectedRevision: z.number().int().nonnegative() }),
 ]);
@@ -235,6 +247,8 @@ const memoryStatus = z.strictObject({
   archivedCount: z.number().int().nonnegative(),
   unusedCount: z.number().int().nonnegative(),
   needsOrganization: z.boolean(),
+  /** Active reference notes, part of `activeCount`. */
+  referenceCount: z.number().int().nonnegative().optional(),
 });
 const memoryModelRef = DefaultModelSchema.pick({ provider: true, id: true });
 export const MemoryModelFallbackSchema = z.strictObject({
@@ -252,6 +266,8 @@ export const MemoryFailureReasonSchema = z.enum([
   "configuration",
   "budget_exhausted",
   "draft_invalid",
+  "memory_full",
+  "not_saved",
   "failed",
 ]);
 export type MemoryFailureReason = z.infer<typeof MemoryFailureReasonSchema>;
@@ -292,6 +308,9 @@ export function memoryFailureReason(reason: unknown, localOnly = false): MemoryF
       return "configuration";
     case "candidates_invalid":
       return "draft_invalid";
+    // Found notes that every write refused (conflict, target gone): not an unknown fault.
+    case "candidates_not_applied":
+      return "not_saved";
     default:
       return MemoryFailureReasonSchema.safeParse(reason).data ?? "failed";
   }
@@ -310,6 +329,8 @@ export const MemoryMaintenanceIssueSchema = z.strictObject({
   reason: MemoryFailureReasonSchema,
   count: z.number().int().positive(),
   task: z.enum(["extraction", "organization"]),
+  /** The Bot whose maintenance failed: 关于你 shows every Bot's issue and opens that notebook. */
+  botId: IdSchema.optional(),
 });
 export const MemoryMaintenanceStatusSchema = z.strictObject({
   lastExtractionAt: time.nullable(),
@@ -389,7 +410,10 @@ export const MemoryMethods = {
       proposalsBefore: IdSchema.optional(),
       undoBefore: IdSchema.optional(),
       expectedRevision: z.number().int().nonnegative().optional(),
-      state: z.enum(["active", "archived", "all"]),
+      /** `reference` and `resident` list only the active notes of that layer. */
+      state: z.enum(["active", "archived", "all", "reference", "resident"]),
+      /** Words to find in this notebook (both layers); results are not paged. */
+      query: z.string().trim().max(200).optional(),
     }),
     result: z.strictObject({
       items: z.array(MemorySchema).max(50),
@@ -412,6 +436,7 @@ export const MemoryMethods = {
       archivedCount: z.number().int().nonnegative(),
       unusedCount: z.number().int().nonnegative(),
       needsOrganization: z.boolean(),
+      referenceCount: z.number().int().nonnegative().optional(),
     }),
   },
   "memory.details": {
@@ -486,6 +511,15 @@ export const MemoryMethods = {
   "memory.resolve": {
     params: z.strictObject({ proposalId: IdSchema, accept: z.boolean() }),
     result: z.strictObject({ proposal: MemoryProposalSchema, memory: MemorySchema.nullable() }),
+  },
+  /**
+   * The one note a pending suggestion changes, read from the suggestion's own notebook. A review
+   * card cannot find it in a list page once a notebook holds hundreds of notes in two layers.
+   * `null` means the note is gone; an archived note comes back with `archivedAt` set.
+   */
+  "memory.proposalTarget": {
+    params: z.strictObject({ proposalId: IdSchema }),
+    result: z.strictObject({ memory: MemorySchema.nullable() }),
   },
 } as const;
 export const MemoryEvents = {

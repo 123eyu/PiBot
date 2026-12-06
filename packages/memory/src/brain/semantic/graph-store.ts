@@ -199,7 +199,7 @@ export const graphNodeJoin = `LEFT JOIN memory_recall_metrics r ON r.memory_id=m
   LEFT JOIN memory_graph_communities gc ON gc.id=gm.community_id AND gc.scope=m.scope AND gc.owner_id=m.owner_id
   AND NOT EXISTS(SELECT 1 FROM memory_graph_dirty d WHERE d.scope=m.scope AND d.owner_id=m.owner_id)`;
 export const graphNodeColumns = `m.id,m.scope,m.owner_id,m.bot_id,m.text,m.normalized_text,m.memory_type,
-  m.archived_at,r.used_count,r.last_used_at,gc.id AS community_id,COALESCE(gc.custom_name,gc.generated_name) AS community_name`;
+  m.archived_at,m.layer,r.used_count,r.last_used_at,gc.id AS community_id,COALESCE(gc.custom_name,gc.generated_name) AS community_name`;
 
 export function graphNode(
   row: Record<string, unknown>,
@@ -219,6 +219,7 @@ export function graphNode(
       typeof row.community_id === "string" && typeof row.community_name === "string"
         ? { id: row.community_id, name: redact(row.community_name).trim().slice(0, 160) || "…" }
         : null,
+    ...(row.layer === "reference" ? { reference: true as const } : {}),
   };
 }
 

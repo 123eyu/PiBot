@@ -17,6 +17,7 @@ function knownSystemServiceLabel(
   if (/^com\.apple\.(?:SecurityServer|securityd(?:\..+)?|security\..+|secd)$/.test(service))
     return t("permissions.serviceKeychain");
   if (/^com\.apple\.pasteboard(?:\.|$)/.test(service)) return t("permissions.servicePasteboard");
+  if (service === "com.apple.sysmond") return t("permissions.serviceProcessList");
   return undefined;
 }
 

@@ -19,6 +19,8 @@ import { DreamDailyBudgetError, draftDreamOwner, dreamConflict } from "./memory-
 import { programDreamOwner } from "./memory-dream-program.ts";
 import { proposeDreamReflection } from "./memory-dream-reflection.ts";
 import { dayStart } from "./memory-extraction-attempt.ts";
+import { applyLayerMoves, referenceNotes, staleReferenceNotes } from "./memory-layer-moves.ts";
+import { ORGANIZATION_PROPOSALS } from "./memory-organization.ts";
 import { organizationErrorDetails } from "./memory-organization-errors.ts";
 import type { OrganizationDeps } from "./memory-organization-queue.ts";
 
@@ -373,17 +375,44 @@ export class MemoryDream {
     if (!this.canContinue(manual, signal)) return false;
     const memory = this.deps.memory;
     const owner = scope === "user" ? "user" : botId;
-    const notes = memory.list(botId, scope, owner, { limit: 100 }, "active");
+    // Resident notes are bounded by their cap; the model only ever sees these.
+    let notes = memory.list(botId, scope, owner, { limit: 100 }, "resident");
     const factOwner = { scope, ownerId: owner };
     if (run.stage === "program") {
-      const program = programDreamOwner(
-        this.deps.db,
-        factOwner,
-        notes,
-        Date.now(),
-        run.changedSince,
+      const now = Date.now();
+      const observations = new Map(
+        (memory.recallSnapshot(botId, { ids: notes.map((note) => note.id), signal }) ?? []).map(
+          (entry) => [entry.memoryId, entry],
+        ),
       );
-      this.applyProgram(run, botId, factOwner, cursor, notes, program, signal);
+      const moves = applyLayerMoves(this.deps, botId, factOwner, notes, observations, now, signal);
+      if (moves.promoted || moves.demoted) {
+        notes = memory.list(botId, scope, owner, { limit: 100 }, "resident");
+        memory.layerChanged(botId, factOwner);
+      }
+      // Reference notes join only the program comparison (duplicates and conflicts across layers);
+      // stale ones are offered for deletion (again only after another 180 days), never removed.
+      const all = [
+        ...notes,
+        ...referenceNotes(this.deps.db, this.deps.redactor, botId, factOwner, signal),
+      ];
+      const program = programDreamOwner(this.deps.db, factOwner, all, now, run.changedSince);
+      if (run.mode === "full") {
+        const offered = new Set(
+          program.proposals.flatMap((proposal) => [...proposal.ids, proposal.comparisonId ?? ""]),
+        );
+        for (const note of staleReferenceNotes(
+          this.deps.db,
+          this.deps.redactor,
+          botId,
+          factOwner,
+          now,
+        )) {
+          if (program.proposals.length >= ORGANIZATION_PROPOSALS) break;
+          if (!offered.has(note.id)) program.proposals.push({ action: "remove", ids: [note.id] });
+        }
+      }
+      this.applyProgram(run, botId, factOwner, cursor, all, program, signal);
       return true;
     }
     const plan = await draftDreamOwner(this.deps, this.repo, run, botId, factOwner, notes, signal);

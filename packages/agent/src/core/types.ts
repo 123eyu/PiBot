@@ -784,6 +784,10 @@ export type ImageUrlFetch = (input: {
   signal: AbortSignal;
 }) => Promise<{ data: Uint8Array }>;
 
+export type PiSdkLoadEvent =
+  | { phase: "start" }
+  | { phase: "done"; durationMs: number; stages: number; yields: number };
+
 export interface AgentRuntimeDeps {
   network?: AgentNetwork;
   /** Without it, an image service's link results fail with `image_url_unavailable`. */
@@ -799,6 +803,8 @@ export interface AgentRuntimeDeps {
   auxiliaryModelFallback?(purpose: AuxiliaryPurpose, code: AgentErrorCode): void;
   /** A failed background compile-cache warm-up, as a fixed reason code. */
   sdkWarmupFailed?(code: string): void;
+  /** The SDK's first main-thread load: a mark before it, timings after (no paths or content). */
+  sdkLoad?(event: PiSdkLoadEvent): void;
   /** Persist a provider-advertised limit; never overrides a user-specified model field. */
   onCustomModelLimit?(
     providerId: string,

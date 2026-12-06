@@ -21,6 +21,7 @@ import {
   REVEAL_CONFIRMATION_REASON,
   ROUTINE_AUTO_APPROVE_REASON,
   recordPolicyStep,
+  WINDOWS_FILE_READ_CONFIRMATION,
   WINDOWS_ORDINARY_COMMAND,
   WINDOWS_READ_ONLY,
 } from "@pibot/policy";
@@ -99,6 +100,11 @@ export function applyExplicitUnisolatedTarget(
   const consent =
     runYolo(this.local, this.context) &&
     new SettingsRepo(this.local.deps.db).get().yoloUnisolatedCommands === true;
+  // "Allow this round" on a Windows command card answers that run's later ordinary commands
+  // without the device-wide consent: the person saw this run's card and chose it, and it ends
+  // with the run. Danger and the other Windows confirmations still ask.
+  const round =
+    reason === "windows_unisolated" && this.local.approvals.runAllowsDirect(this.context);
   const bounded =
     reason === EDITOR_TERMINAL_UNISOLATED
       ? applyYolo(
@@ -109,7 +115,7 @@ export function applyExplicitUnisolatedTarget(
           consent,
           { unisolatedCommands: true },
         )
-      : applyWindowsCommandConsent(prepared.result, consent);
+      : applyWindowsCommandConsent(prepared.result, consent || round);
   prepared.result = browserSecretPolicy(bounded, prepared.browserSecretUses?.length ?? 0);
 }
 
@@ -455,7 +461,16 @@ export async function authorizeStep(
       "browser_login_choose",
       loginChoiceText(prepared.login?.accounts.map((account) => account.label) ?? []),
     );
+  const windowsFileRead =
+    isCommandCall(call.tool) &&
+    !isolation.available &&
+    !prepared.docker &&
+    isolation.reason === "windows_unisolated" &&
+    prepared.result.reason === WINDOWS_FILE_READ_CONFIRMATION;
   prepared.result = applyRunYolo(this.local, this.context, prepared.result, prepared.call);
+  // A proven read outside the work folder that YOLO or this round answered runs like the card
+  // the person would have allowed: still pinned to the proven read-only command.
+  if (windowsFileRead && allowedByYolo(prepared.result)) state.unisolatedApproved = true;
   // A capability tool served by a connection asks about the connection first. Secrets the
   // connection's own configuration references ride on that answer (`secret_connector_config`).
   if (

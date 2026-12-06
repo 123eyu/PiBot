@@ -42,6 +42,7 @@ import {
 import {
   computerPreauthorized,
   evaluateComputerCall,
+  type IdentityUnavailable,
   resolveComputerApps,
 } from "./computer-grants-checks.ts";
 import {
@@ -108,7 +109,25 @@ const PERMISSION_MISSING =
   "这台电脑还没给 Pi Bot 打开「辅助功能」和「屏幕录制」权限，所以不能操作电脑。不要换应用名重试；请告诉用户到「设置 › 操作电脑」按提示在系统设置里打开这两项，打开后再继续 / Pi Bot does not have Accessibility and Screen Recording permission on this computer, so it cannot operate apps. Do not retry with other app names; ask the user to open Settings › Computer use and turn both on in System Settings as prompted, then continue";
 const BLOCKED =
   "该应用在不能操作的应用名单里，请换办法 / This app is on the do-not-operate list; use another approach";
+const IDENTITY_LIST_LOADING =
+  "这台电脑的应用列表还没读出来（开机后第一次读取可能要几十秒），尚未生成审批。不要换名字反复猜：稍等片刻再用同一个名字试一次 / No approval was created because this computer's app list has not been read yet (the first read after start-up can take tens of seconds). Do not keep guessing other names: wait a moment and retry with the same name";
+
+/** The model's next step after a refused app name: pick from real names, or wait for the list. */
+function identityUnavailable(data: unknown): string {
+  const facts = data as Partial<IdentityUnavailable> | undefined;
+  if (facts?.listed === false) return IDENTITY_LIST_LOADING;
+  const names = Array.isArray(facts?.suggestions)
+    ? facts.suggestions.filter((name): name is string => typeof name === "string").slice(0, 5)
+    : [];
+  if (!names.length) return IDENTITY_UNAVAILABLE;
+  // App names are text from the computer's own app list; quoted so they read as data.
+  return `${IDENTITY_UNAVAILABLE}\n这台电脑上名字相近的应用（选一个原样填写；都不对就请用户说明是哪个应用）/ Installed apps with similar names (use one exactly as written; if none fits, ask the user which app they mean): ${names.map((name) => JSON.stringify(name)).join(", ")}`;
+}
 const INSTALLED_TTL_MS = 5 * 60_000;
+// Windows enumerates its installed apps slowly the first time after start-up (over 30 s seen);
+// the host shares that one enumeration, so waiting for it beats refusing with "unknown app".
+const IDENTITY_LIST_WAIT_MS = 45_000;
+const NAME_LOOKUP_WAIT_MS = 15_000;
 /**
  * The overlay's / indicator's 停止 takes computer control away; the task itself goes on (owner
  * 2026-11-14), so the model is told what happened and what it can still do.
@@ -243,7 +262,8 @@ export class ComputerGrantService implements ComputerGrantGate {
             tool: call.tool,
           }),
         );
-        return deny(IDENTITY_UNAVAILABLE);
+        // The code lets the records page name the reason instead of 「未记录原因」.
+        return deny(identityUnavailable(error.data), "computer_app_identity_unavailable");
       }
       throw error;
     }
@@ -352,15 +372,35 @@ export class ComputerGrantService implements ComputerGrantGate {
       raw,
       byName,
       [...this.grantedApps(context.runId)],
-      () => this.installedApps(AbortSignal.any([signal, AbortSignal.timeout(15_000)]), context),
+      () =>
+        this.installedApps(
+          AbortSignal.any([signal, AbortSignal.timeout(IDENTITY_LIST_WAIT_MS)]),
+          context,
+        ),
       async (name) => {
-        const result = await host.call(
-          "host.computer.resolveAppName",
-          { name },
-          AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
-        );
-        signal.throwIfAborted();
-        return result.id ?? undefined;
+        try {
+          const result = await host.call(
+            "host.computer.resolveAppName",
+            { name },
+            AbortSignal.any([signal, AbortSignal.timeout(NAME_LOOKUP_WAIT_MS)]),
+          );
+          signal.throwIfAborted();
+          return result.id ?? undefined;
+        } catch (error) {
+          signal.throwIfAborted();
+          // A lookup that timed out or failed proves no identity; the caller refuses the name with
+          // a plain reason (and close names) instead of failing the whole permission check.
+          this.local.deps.logger.warn(
+            JSON.stringify({
+              module: "computer-grants",
+              event: "app_name_lookup_failed",
+              error: error instanceof Error ? error.name : typeof error,
+              botId: context.botId,
+              runId: context.runId,
+            }),
+          );
+          return undefined;
+        }
       },
       true,
     );

@@ -54,6 +54,8 @@ export function settleExtraction(
     !counts.reasons.candidate_session_only &&
     !counts.reasons.candidate_ephemeral_project &&
     !counts.reasons.candidate_sensitive_dropped;
+  // Naming the full notebook lets the window offer to open it instead of an unknown error.
+  const notApplied = counts.reasons.candidate_quota ? "memory_full" : "candidates_not_applied";
   repo.finish(row.id, {
     status: failed ? "failed" : "done",
     coverageMessageId: replyId ? null : source.watermarkId,
@@ -66,7 +68,7 @@ export function settleExtraction(
       : !counts.valid
         ? "candidates_invalid"
         : !accepted
-          ? "candidates_not_applied"
+          ? notApplied
           : null,
   });
   if (!failed && !replyId)
@@ -76,11 +78,7 @@ export function settleExtraction(
   // their models and keys for a working job (v0.0.2 test, 2026-11-14). It stays in the log line
   // above; only invalid or unapplied candidates, a real fault, count against health.
   if (failed)
-    health.fail(
-      "memory_extraction",
-      row.botId,
-      !counts.valid ? "candidates_invalid" : "candidates_not_applied",
-    );
+    health.fail("memory_extraction", row.botId, !counts.valid ? "candidates_invalid" : notApplied);
   else health.recover("memory_extraction", row.botId);
   if (!receipt?.notes.length) return undefined;
   return recordCorrectionReceipt(deps.db, receipt.replyId, receipt.notes, deps.redactor);

@@ -601,6 +601,21 @@ export async function runExternalAgent(
     /** Refusals not explained otherwise, told to an agent that ended its turn over one. */
     const refusals: string[] = [];
     let refusalNotes = 0;
+    /** A prompt of this turn is running in the agent. */
+    let prompting = false;
+    /** Pi Bot stopped that prompt itself to hand over a rerun's result: not the person's Stop. */
+    let paused = false;
+    const pause = () => {
+      if (!prompting || signal.aborted) return false;
+      if (!paused) {
+        paused = true;
+        // The same ACP stop as the person's; the rerun's note then goes as the next prompt.
+        void process.connection
+          .notify("session/cancel", { sessionId: process.sessionId }, AbortSignal.timeout(2_000))
+          .catch(() => undefined);
+      }
+      return true;
+    };
     // Windows runs agents unisolated: nothing refuses their commands, so there is nothing to rerun.
     const reruns =
       isolation === "sandbox" &&
@@ -608,10 +623,11 @@ export async function runExternalAgent(
         ? new SandboxReruns(
             {
               commandBlock: (input) => process.connection.commandBlock(input),
-              rerun: async (input, block) =>
+              rerun: async (input, block, offering) =>
                 bridgeTurn
-                  ? bridgeTurn.runBlockedForAgent(input, block)
+                  ? bridgeTurn.runBlockedForAgent(input, block, offering)
                   : { offered: false, noticed: false },
+              pause,
               outcome: (id) => turn.takeOutcome(id),
               note: (text) => agentNotes.push(text),
               audit: (allowed, reasonCode) =>
@@ -874,7 +890,12 @@ export async function runExternalAgent(
     const promptUsages: PromptUsage[] = [];
     const promptCosts: ReturnType<typeof agentCost>[] = [];
     const settle = async (pending: Promise<unknown>) => {
-      let outcome = await Promise.race([pending, cancelled, expired]);
+      prompting = true;
+      let outcome = await Promise.race([pending, cancelled, expired]).finally(() => {
+        prompting = false;
+      });
+      const pausedHere = paused;
+      paused = false;
       if (outcome === "cancelled" || outcome === "expired") {
         const timedOut = outcome === "expired";
         // ACP stop: ask the agent to end the turn, then give it a bounded moment to answer.
@@ -914,7 +935,11 @@ export async function runExternalAgent(
       // Codex ends its turn as cancelled when its own request is refused. When Pi Bot refused it
       // because it ran the command itself, the result note goes next (loop below); only a
       // cancel nobody explained that way stops the run. A person's Stop is handled above.
-      if (result?.stopReason === "cancelled" && (!agentNotes.length || signal.aborted))
+      // Pi Bot's own pause for a rerun waits for that rerun's note (loop below), which always comes.
+      if (
+        result?.stopReason === "cancelled" &&
+        (signal.aborted || (!agentNotes.length && !pausedHere))
+      )
         throw new AgentRunError("aborted");
       promptUsages.push(result?.usage);
       promptCosts.push(agentCost(outcome));

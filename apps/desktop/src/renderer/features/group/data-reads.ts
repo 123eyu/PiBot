@@ -1,24 +1,20 @@
 import type { ChatPeer } from "@pibot/client-core";
-import { type Bot, type Group, type GroupTask, RpcError, RpcErrorCodes } from "@pibot/protocol";
+import type { Group, GroupTask } from "@pibot/protocol";
 import { waitRpc } from "@pibot/renderer-kit";
+import { findBots } from "../workspace/bot-directory.ts";
 import type { PublicRun } from "./data.ts";
 
 export async function readGroupBots(peer: ChatPeer, group: Group, signal: AbortSignal) {
-  const profiles = await Promise.all(
-    group.members.map(({ botId }) =>
-      waitRpc(() => peer.call("bots.profile", { botId }, { signal }), signal)
-        .then(({ bot }) => {
-          if (bot.id !== botId) throw new Error("Wrong member identity");
-          return bot;
-        })
-        .catch((error: unknown) => {
-          // Archived/missing members retain history without becoming the main Pi.
-          if (error instanceof RpcError && error.code === RpcErrorCodes.invalidParams) return;
-          throw error;
-        }),
-    ),
+  const found = await findBots(
+    group.members.map((member) => member.botId),
+    (page) => waitRpc(() => peer.call("bots.list", page, { signal }), signal),
+    signal,
   );
-  return profiles.filter((bot): bot is Bot => !!bot);
+  // Archived/missing members retain history without becoming the main Pi.
+  return group.members.flatMap(({ botId }) => {
+    const bot = found.get(botId);
+    return bot && !bot.archivedAt ? [bot] : [];
+  });
 }
 
 export async function readGroupTasks(

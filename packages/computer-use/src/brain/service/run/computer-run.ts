@@ -43,6 +43,14 @@ function failureReason(failure: ComputerFailure): ComputerStepReason | undefined
   if (failure.detail?.startsWith("window_covered_by_other_windows")) return "window_covered";
   if (failure.detail === "window_not_capturable") return "window_not_capturable";
   if (failure.detail?.startsWith("app_launching")) return "app_still_starting";
+  // No input was sent because the target field could not be cleared as "not a password field".
+  if (
+    failure.detail?.startsWith("focus_check_unavailable") ||
+    failure.detail?.startsWith("password_check_unavailable")
+  )
+    return "input_unverified";
+  if (failure.detail?.startsWith("focus_check_occluded")) return "window_covered";
+  if (failure.detail === "foreground_retry_unavailable") return "still_failing_in_front";
   switch (failure.code) {
     case "app_not_running":
       return "app_not_running";

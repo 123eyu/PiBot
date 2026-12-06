@@ -103,6 +103,10 @@ const YOLO_RELEASABLE = new Set([
   "command_install_confirmation",
   "command_background_confirmation",
   "command_network_confirmation",
+  // A proven read-only Windows command reading outside the work folder is the same read the file
+  // tools make, and YOLO answers theirs; asking only here made the stricter proof the noisier
+  // path. Credential stores and other sensitive reads never reach this reason.
+  WINDOWS_FILE_READ_CONFIRMATION,
 ]);
 
 /** `mustAskNow` as seen by YOLO: the same list minus the command consents above. */

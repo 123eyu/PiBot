@@ -13,6 +13,8 @@ const marks: Record<Exclude<ActivityType, "all">, { icon: IconName; tone: Tone }
   phone: { icon: "phone", tone: "pink" },
   messaging: { icon: "message", tone: "blue" },
   collaboration: { icon: "users", tone: "teal" },
+  conversation: { icon: "plan", tone: "blue" },
+  memory: { icon: "memoryGraph", tone: "violet" },
   identity: { icon: "key", tone: "violet" },
   computer: { icon: "hand", tone: "pink" },
   background: { icon: "server", tone: "teal" },

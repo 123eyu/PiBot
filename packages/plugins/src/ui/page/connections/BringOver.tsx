@@ -741,6 +741,7 @@ export function BringOverDialog({
                     details={preview}
                     source={row.sourceName}
                     botName={bots.find((bot) => bot.id === preview.botId)?.name ?? ""}
+                    startsOff
                   />
                   <PreviewSecretBindings
                     details={preview}

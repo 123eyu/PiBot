@@ -17,6 +17,7 @@ import { useDisplayConversation } from "../../app/startup-display.tsx";
 import { AutoCheckFolderMenu } from "../autocheck/AutoCheckFolderMenu.tsx";
 import { ChatHeader } from "../chat/ChatHeader.tsx";
 import chatStyles from "../chat/chat.module.css";
+import { groupDraftKey, useDraftTopicOptions } from "../chat/composer/composer-drafts.tsx";
 import { MessageReplyProvider } from "../chat/messages/MessageReply.tsx";
 import { userBubbleStyle } from "../chat/messages/user-bubble.ts";
 import { YoloControl } from "../chat/status/YoloControl.tsx";
@@ -137,6 +138,10 @@ export function GroupChat({
   ]);
   const isDraft = !!draftId;
   const draftFolders = useGroupTopicDraft(peer, group, draftId);
+  const [draftOptions, setDraftOptions] = useDraftTopicOptions(
+    peer,
+    draftId ? groupDraftKey(groupId, draftId) : undefined,
+  );
   const readonly = !isDraft && (linkedHistory || !!selectedTopic || !!group?.topicArchivedAt);
   const viewConversationId = draftId ?? linkedTopicId ?? selectedTopic?.id ?? group?.conversationId;
   const chooseTopic = (topic?: GroupTopic) => {
@@ -331,19 +336,28 @@ export function GroupChat({
         modelOverride={
           group &&
           !readonly &&
-          !isDraft &&
           coordinator &&
           coordinator.kind !== "agent" && (
             <ModelOverrideControl
-              key={group.conversationId}
+              key={isDraft ? draftId : group.conversationId}
               peer={peer}
               kind="topic"
               category={coordinator.category ?? "chat"}
-              override={group.topicModelOverride}
+              override={isDraft ? draftOptions?.modelOverride : group.topicModelOverride}
               disabled={!data.identityReady}
-              save={(override) =>
-                peer.call("chat.topicModel.set", { conversationId: group.conversationId, override })
-              }
+              save={async (override) => {
+                if (isDraft) {
+                  setDraftOptions((current) => ({
+                    ...current,
+                    modelOverride: override ?? undefined,
+                  }));
+                  return;
+                }
+                await peer.call("chat.topicModel.set", {
+                  conversationId: group.conversationId,
+                  override,
+                });
+              }}
             />
           )
         }
@@ -404,10 +418,28 @@ export function GroupChat({
         yolo={
           !readonly && (
             <YoloControl
+              key={`${groupId}:${isDraft ? draftId : (group?.conversationId ?? "current")}`}
               peer={data.identityReady ? peer : null}
               conversationId={isDraft ? undefined : group?.conversationId}
               topicGroupId={groupId}
               group
+              draft={
+                isDraft && draftId && group
+                  ? {
+                      draftId,
+                      groupId,
+                      location: draftFolders.model.primary.location,
+                      enabled: draftOptions?.yolo === true,
+                      disabled: !data.identityReady,
+                      onChange: ({ enabled, windowsAcknowledged }) =>
+                        setDraftOptions((current) => ({
+                          ...current,
+                          yolo: enabled ? true : undefined,
+                          windowsYoloAcknowledged: enabled ? windowsAcknowledged : undefined,
+                        })),
+                    }
+                  : undefined
+              }
             />
           )
         }
@@ -539,7 +571,9 @@ export function GroupChat({
               target={{
                 groupId,
                 conversationId: viewConversationId ?? group.conversationId,
-                ...(draftId ? { draftId, draftSelection: draftFolders.selection } : {}),
+                ...(draftId
+                  ? { draftId, draftSelection: draftFolders.selection, draftOptions }
+                  : {}),
               }}
               draftFolders={
                 isDraft ? (

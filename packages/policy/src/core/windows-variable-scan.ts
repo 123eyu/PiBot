@@ -3,6 +3,7 @@
 // can still hide what a command touches, because the Windows scan only reads the text: those uses
 // keep the card. These checks only ever make a command ask; they never prove one safe.
 import { powershellWriter } from "../commands/powershell-directories.ts";
+import { powershellEnvAssignment } from "../commands/powershell-env-assignment.ts";
 import { powershellSegments } from "../commands/powershell-segments.ts";
 
 /** PowerShell verbs that change something outside the shell. */
@@ -21,7 +22,7 @@ const DIRECTORY_CHANGE = /^(?:cd|chdir|sl|set-location|pushd|push-location)$/;
 const DYNAMIC_NAME =
   /\b(?:invoke-expression|invoke-command|invoke-item|start-process|start-job|start-threadjob|new-alias|set-alias|import-module|new-module|add-type|register-(?:objectevent|engineevent|wmievent)|set-psbreakpoint)\b/i;
 /** `& $x`, `. $x`, `& "…"`, `& { … }`: a call whose target is not a plain program name. */
-const DYNAMIC_CALL = /(?:^|[;|&\r\n{(=,])\s*[.&]\s*[$("'{[]/;
+const DYNAMIC_CALL = /(?:^|[;|&\r\n{(=,])\s*([.&])\s*([$("'{[])/g;
 const SPLAT = /(?<![\w@`])@[\p{L}_]/u;
 /** A variable followed by a path separator builds a location from a value the scan cannot read. */
 const VARIABLE_PATH = /\$(?:\{[^}]*\}|[\p{L}\p{N}_?:]+)[\\/]/u;
@@ -160,13 +161,45 @@ export function windowsHiddenWrite(command: string) {
   );
 }
 
+/**
+ * A call whose target the text scan cannot read. `& "D:\tools\gradle.bat"` names a literal
+ * program as plainly as `D:\tools\gradle.bat` does, so only an interpolating double-quoted
+ * target (`$`, a backtick, `$(…)`) counts; single-quoted text never expands. Dot-sourcing keeps
+ * the card: it can redefine what later names in the same shell mean.
+ */
+function dynamicCall(masked: string) {
+  for (const match of masked.matchAll(DYNAMIC_CALL)) {
+    const quote = match[2];
+    if (match[1] !== "&" || (quote !== '"' && quote !== "'")) return true;
+    const start = (match.index ?? 0) + match[0].length;
+    const end = masked.indexOf(quote, start);
+    // An unclosed or doubled (escaped) quote is not a plain literal.
+    if (end < 0 || masked[end + 1] === quote) return true;
+    if (quote === '"' && /[$`]/.test(masked.slice(start, end))) return true;
+  }
+  return false;
+}
+
+/** The first `=` of a token outside double-quoted text (single quotes arrive blanked). */
+function unquotedEquals(token: string) {
+  let quoted = false;
+  for (let index = 0; index < token.length; index++) {
+    const char = token[index];
+    if (quoted && char === "`") index++;
+    else if (char === '"') quoted = !quoted;
+    else if (char === "=" && !quoted) return index;
+  }
+  return -1;
+}
+
 /** Whether a location variable in this statement piece is only shown, not used or stored. */
 function locationShown(tokens: readonly string[], index: number, at: number, head: string) {
   if (!/^["$]/.test(tokens[0] ?? "") && !PRINTER.test(head)) return false;
   const assignment = tokens.findIndex((token) => ASSIGNMENT.test(token));
   if (assignment >= 0 && index > assignment) return false;
-  // `$x=$env:Y` in one token stores it; `$env:X='y'` assigns to it, which is fine.
-  const equals = tokens[index]?.indexOf("=") ?? -1;
+  // `$x=$env:Y` in one token stores it; `$env:X='y'` assigns to it, which is fine. An `=` inside
+  // printed text (`echo "JAVA_HOME=$env:JAVA_HOME"`) is part of the text, not an assignment.
+  const equals = unquotedEquals(tokens[index] ?? "");
   return equals < 0 || equals > at;
 }
 
@@ -189,7 +222,7 @@ function writeValuesOnly(tokens: readonly string[]) {
 export function windowsOpaqueVariables(command: string) {
   const masked = maskSingleQuotes(command);
   if (!masked.includes("$")) return false;
-  if (DYNAMIC_NAME.test(command) || DYNAMIC_CALL.test(masked) || SPLAT.test(masked)) return true;
+  if (DYNAMIC_NAME.test(command) || dynamicCall(masked) || SPLAT.test(masked)) return true;
   if (DYNAMIC_MEMBER.test(command)) return true;
   if (VARIABLE_PATH.test(masked) || ENV_PROVIDER.test(masked) || MEMBER_ASSIGNMENT.test(masked))
     return true;
@@ -206,6 +239,8 @@ export function windowsOpaqueVariables(command: string) {
     const continues = separator === "|" || separator === "&";
     if (!continues) locationFlows = false;
     if (!tokens.length) continue;
+    // `$env:Path = "D:\jdk\bin;" + $env:Path` reads the variable only to extend it.
+    if (!continues && powershellEnvAssignment(tokens)) continue;
     const positions = commandPositions(tokens);
     const head = positions[0]?.name ?? "";
     if (locationFlows && !FORMAT_TAIL.test(head)) return true;

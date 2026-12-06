@@ -304,7 +304,7 @@ export async function executeProcess(options: {
         } else if (line === "ready" && hostPrepared && !hostReady) {
           hostReady = true;
           host.onProbeStage?.("run_sandbox");
-          publishControl();
+          void publishControl();
           clearTimeout(startupTimer);
         } else return failHost();
       }
@@ -320,29 +320,47 @@ export async function executeProcess(options: {
     child.stdout?.resume();
     child.stderr?.resume();
   });
-  const publishControl = () => {
+  const publishControl = async () => {
     if (!tree || !hostReady || rootClosed || failed) return;
     if (!options.onProcess) return;
-    void tree
-      .members()
-      .then(() => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await tree.members();
+        break;
+      } catch (error: unknown) {
         if (rootClosed || failed || options.signal.aborted) return;
-        options.onProcess?.({
-          record: tree.record,
-          output: () => output.snapshot(),
-          lines: () => output.progress.lines,
-          running: () => !commandExited && !rootClosed && !failed && !killTask,
-          drained: () => drained,
-        });
-      })
-      .catch((error: unknown) => {
-        if (rootClosed || options.signal.aborted) return;
-        processFailure = error instanceof ExecError ? error : new ExecError("command_failed");
+        // A snapshot that failed or timed out under load is the monitor's to judge (it tolerates
+        // a transient one); failing here made one slow PowerShell start on a busy Windows VM end
+        // a command that was running fine. Without a snapshot the control is simply not offered.
+        if (
+          error instanceof ExecError &&
+          /^process_snapshot_(?:timeout|failed)$/.test(error.reason ?? "")
+        ) {
+          if (attempt < 3) continue;
+          return;
+        }
+        processFailure ??= error instanceof ExecError ? error : new ExecError("command_failed");
         failed = true;
         terminate();
+        return;
+      }
+    }
+    if (rootClosed || failed || options.signal.aborted) return;
+    try {
+      options.onProcess({
+        record: tree.record,
+        output: () => output.snapshot(),
+        lines: () => output.progress.lines,
+        running: () => !commandExited && !rootClosed && !failed && !killTask,
+        drained: () => drained,
       });
+    } catch (error: unknown) {
+      processFailure ??= error instanceof ExecError ? error : new ExecError("command_failed");
+      failed = true;
+      terminate();
+    }
   };
-  if (!options.host) child.once("spawn", publishControl);
+  if (!options.host) child.once("spawn", () => void publishControl());
   const flushChannels: (() => void)[] = [];
   for (const source of [child.stdout, child.stderr]) {
     if (!source) continue;

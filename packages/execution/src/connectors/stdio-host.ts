@@ -195,9 +195,11 @@ export async function openSandboxedStdio(
   // `exec` replaces the wrapping shell so signals hit the server directly and
   // the group stays small; the server keeps the inherited request/response fds.
   // SRT replaces the payload's TMPDIR with its shared /tmp/claude; set ours again in the shell.
+  // TMPDIR ends in "/" as macOS's own does: agents write `${TMPDIR}name`, which without it put
+  // the file beside this folder, in the shared parent every sandbox hides (Mac retest 2026-12-06).
   const line = [
     `export ${[
-      ...variables.map((name) => `${name}=${quote(temp)}`),
+      ...variables.map((name) => `${name}=${quote(name === "TMPDIR" ? `${temp}/` : temp)}`),
       ...Object.entries(options.agentTemp?.subfolders ?? {}).map(
         ([name, folder]) => `${name}=${quote(join(temp, folder))}`,
       ),

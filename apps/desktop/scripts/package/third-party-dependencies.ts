@@ -20,6 +20,7 @@ export function desktopMainInputs(root: string, includeLocalGmail = false) {
     "sandbox-doctor": join(root, "src/main/sandbox-doctor-cli.ts"),
     "linux-sandbox-check": join(root, "src/main/linux/sandbox-check.ts"),
     brain: join(root, "src/brain/index.ts"),
+    "win-app-list-worker": join(root, "src/main/computer/win-app-list-worker.ts"),
     "attachment-worker": join(
       root,
       "../../packages/brain/src/conversations/attachments/attachment-worker.ts",

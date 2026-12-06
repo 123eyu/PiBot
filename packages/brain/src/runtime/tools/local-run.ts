@@ -107,6 +107,7 @@ import { isBrowserTool, visualBrowserTools } from "./browser/browser-tools.ts";
 import {
   commandBrowserOpenGuidance,
   commandFailureGuidance,
+  commandProcessGuidance,
   commandReadGuidance,
 } from "./command-guidance.ts";
 import { connectorCapabilityDefinition } from "./connectors/capability-adapter.ts";
@@ -198,6 +199,7 @@ export class LocalRun implements ToolRuntime {
   /** One read hint per run; a run is one conversation turn, not one tool call. */
   private readHintShown = false;
   private browserOpenHintShown = false;
+  private processHintShown = false;
   private closed = false;
   folderChange(prepared: PreparedTool, committed: () => void) {
     return approvalFolderChange(
@@ -1076,7 +1078,9 @@ export class LocalRun implements ToolRuntime {
           kind: "open_skill" as const,
           botId: this.context.botId,
           ...found,
-          ...(found.offer ? { program } : {}),
+          // Named for system programs too: the card then says which program is missing and
+          // offers the copy-able install command and a re-check, not just "may be unavailable".
+          program,
         };
     } catch {
       signal.throwIfAborted();
@@ -1134,6 +1138,12 @@ export class LocalRun implements ToolRuntime {
     if (this.browserOpenHintShown) return undefined;
     const hint = commandBrowserOpenGuidance(this.context.language, literal);
     if (hint) this.browserOpenHintShown = true;
+    return hint;
+  }
+  commandProcessGuidance(programs: readonly string[]) {
+    if (this.processHintShown || this.remote || this.local.deps.executionLocation) return undefined;
+    const hint = commandProcessGuidance(this.context.language, this.platform, programs);
+    if (hint) this.processHintShown = true;
     return hint;
   }
   async retrySandboxWebsite(prepared: PreparedToolView, block: SandboxBlock, signal: AbortSignal) {

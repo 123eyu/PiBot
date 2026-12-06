@@ -4,6 +4,7 @@ import {
   type Memory,
   type MemoryEvidenceRef,
   MemoryEvidenceRefSchema,
+  type MemoryLayer,
   type MemoryOwner,
   MemoryPatchSchema,
   type MemoryPermissionSuggestion,
@@ -15,10 +16,14 @@ import {
   type MemoryType,
   type Page,
   PageSchema,
+  REFERENCE_MEMORY_CHARS,
+  REFERENCE_MEMORY_ENTRIES,
+  RESIDENT_MEMORY_CHARS,
+  RESIDENT_MEMORY_ENTRIES,
 } from "@pibot/protocol-base";
 import { transaction } from "../database/database.ts";
 import { readPage } from "../database/paging.ts";
-import { makeMemoryRoom } from "./memory-maintenance.ts";
+import { makeMemoryRoom, newMemoryLayer } from "./memory-maintenance.ts";
 import {
   normalizeMemory,
   SimilarMemoryError,
@@ -28,7 +33,7 @@ import {
 } from "./memory-search.ts";
 
 const columns =
-  "id,scope,owner_id AS ownerId,bot_id AS botId,text,category,kind,memory_type AS memoryType,source,evidence_json,confidence,supersedes_id AS supersedesId,superseded_by_id AS supersededById,condition_note AS conditionNote,why,how,source_message_id AS sourceMessageId,sources_json,created_at AS createdAt,updated_at AS updatedAt,confirmed_at AS confirmedAt,expires_at AS expiresAt,archived_at AS archivedAt,last_used_at AS lastUsedAt,use_count AS useCount";
+  "id,scope,owner_id AS ownerId,bot_id AS botId,text,category,kind,memory_type AS memoryType,source,evidence_json,confidence,supersedes_id AS supersedesId,superseded_by_id AS supersededById,condition_note AS conditionNote,why,how,source_message_id AS sourceMessageId,sources_json,created_at AS createdAt,updated_at AS updatedAt,confirmed_at AS confirmedAt,expires_at AS expiresAt,archived_at AS archivedAt,last_used_at AS lastUsedAt,use_count AS useCount,layer";
 // A proposal knows only the message it was read from; its topic is joined here so review screens
 // can name and reopen it without a second round trip.
 const sourceColumns = ["id", "group_id", "title"]
@@ -64,6 +69,8 @@ export type MemoryNote = {
   supersedesId?: string | null;
   conditionNote?: string | null;
   permissionSuggestion?: MemoryPermissionSuggestion | null;
+  /** Only `add` reads it: a new note may start in the reference layer. */
+  layer?: MemoryLayer;
 };
 const MAX_EVIDENCE_REFS = 5;
 function parseEvidence(raw: unknown): MemoryEvidenceRef[] {
@@ -151,12 +158,24 @@ function parseProposal(row: Record<string, unknown>): MemoryProposal {
   return { ...parsed, card: proposalCard(parsed) };
 }
 function memory(row: Record<string, unknown>): Memory {
-  const { sources_json, evidence_json, ...value } = row;
+  const { sources_json, evidence_json, layer, ...value } = row;
   return MemorySchema.parse({
     ...value,
+    // Resident is the absence of a layer, so resident notes keep their earlier shape.
+    ...(layer === "reference" ? { layer: "reference" } : {}),
     sources: JSON.parse(String(sources_json)),
     evidence: parseEvidence(evidence_json),
   });
+}
+/** Which active notes a page lists; `reference` and `resident` split the active notes by layer. */
+export type MemoryListState = "active" | "archived" | "all" | "reference" | "resident";
+function stateFilter(state: MemoryListState) {
+  if (state === "all") return [];
+  if (state === "archived") return [["(archived_at IS NULL)", 0] as const];
+  const active = ["(archived_at IS NULL)", 1] as const;
+  if (state === "reference") return [active, ["(layer IS NOT NULL)", 1] as const];
+  if (state === "resident") return [active, ["(layer IS NULL)", 1] as const];
+  return [active];
 }
 export class MemoriesRepo {
   constructor(
@@ -176,22 +195,59 @@ export class MemoriesRepo {
       .all(o.scope, o.ownerId)
       .map(memory);
   }
-  page(botId: string, page: Page = {}, state: "active" | "archived" | "all" = "active") {
+  page(botId: string, page: Page = {}, state: MemoryListState = "active") {
     const o = this.target(botId);
     return readPage(this.db, "scoped_memories", columns, "created_at", page, [
       ["scope", o.scope],
       ["owner_id", o.ownerId],
-      ...(state === "all" ? [] : [["(archived_at IS NULL)", state === "active" ? 1 : 0] as const]),
+      ...stateFilter(state),
     ]).map(memory);
   }
+  /** Reference notes are never resident: they reach a turn only through recall. */
   residentPage(botId: string, page: Page = {}) {
     const o = this.target(botId);
     return readPage(this.db, "scoped_memories", columns, "created_at", page, [
       ["scope", o.scope],
       ["owner_id", o.ownerId],
       ["archived_at", null],
+      ["layer", null],
       ...(o.scope === "user" ? [] : [["(category IN ('about_you','how_to'))", 1] as const]),
     ]).map(memory);
+  }
+  /** What is left of this owner's resident and reference caps, in notes and characters. */
+  space(botId: string) {
+    const o = this.target(botId);
+    const row = this.db
+      .prepare(`SELECT COUNT(*) FILTER(WHERE layer IS NULL) AS residentCount,
+      COALESCE(SUM(length(text)) FILTER(WHERE layer IS NULL),0) AS residentChars,
+      COUNT(*) FILTER(WHERE layer IS NOT NULL) AS referenceCount,
+      COALESCE(SUM(length(text)) FILTER(WHERE layer IS NOT NULL),0) AS referenceChars
+      FROM scoped_memories WHERE scope=? AND owner_id=? AND archived_at IS NULL`)
+      .get(o.scope, o.ownerId);
+    return {
+      resident: {
+        entries: Math.max(0, RESIDENT_MEMORY_ENTRIES - Number(row?.residentCount ?? 0)),
+        chars: Math.max(0, RESIDENT_MEMORY_CHARS - Number(row?.residentChars ?? 0)),
+      },
+      reference: {
+        entries: Math.max(0, REFERENCE_MEMORY_ENTRIES - Number(row?.referenceCount ?? 0)),
+        chars: Math.max(0, REFERENCE_MEMORY_CHARS - Number(row?.referenceChars ?? 0)),
+      },
+    };
+  }
+  /**
+   * Moves a note between layers. Placement is not an edit: `updated_at`, revisions and recall
+   * observations stay, so an import can still be undone and use counts keep counting. The
+   * database triggers refuse a move that would overfill the destination's cap.
+   */
+  setLayer(botId: string, id: string, layer: MemoryLayer): Memory | undefined {
+    const o = this.target(botId);
+    this.db
+      .prepare(
+        "UPDATE scoped_memories SET layer=? WHERE scope=? AND owner_id=? AND id=? AND archived_at IS NULL",
+      )
+      .run(layer === "reference" ? "reference" : null, o.scope, o.ownerId, id);
+    return this.get(botId, id);
   }
   visible(botId: string, page: Page = {}, state: "active" | "archived" | "all" = "active") {
     const { before, limit = 100 } = PageSchema.parse(page);
@@ -341,6 +397,7 @@ export class MemoriesRepo {
         updatedAt: now,
         confirmedAt: isConfirmed ? now : null,
         expiresAt,
+        ...(note.layer === "reference" ? { layer: "reference" } : {}),
       });
       this.insert(value);
       if (value.supersedesId) {
@@ -369,7 +426,15 @@ export class MemoriesRepo {
   private insert(m: Memory) {
     const o = this.target(m.botId);
     const text = this.redact(m.text);
-    if (!m.archivedAt) makeMemoryRoom(this.db, o, m.botId, m.id, text, this.redact);
+    let reference = m.layer === "reference";
+    if (!m.archivedAt && !reference) {
+      // A full resident layer sends the note to reference, the same overflow rule imports use,
+      // instead of refusing a note the person confirmed or asked to move.
+      const layer = newMemoryLayer(this.db, o, m.id, text);
+      if (layer === "full") throw new Error("Memory notebook full");
+      if (layer === "reference") reference = true;
+      else makeMemoryRoom(this.db, o, m.botId, m.id, text, this.redact);
+    }
     const memoryType = m.memoryType ?? defaultMemoryType(m.category, m.kind);
     const source: MemorySource = m.source ?? "explicit";
     const evidence = mergeEvidence([], m.evidence, m.sourceMessageId);
@@ -378,7 +443,7 @@ export class MemoriesRepo {
       m.confidence ?? defaultConfidence(source, evidence.length, confirmedAt != null);
     this.db
       .prepare(
-        "INSERT INTO scoped_memories(id,scope,owner_id,bot_id,text,category,kind,memory_type,source,evidence_json,confidence,supersedes_id,superseded_by_id,condition_note,why,how,source_message_id,sources_json,created_at,updated_at,confirmed_at,expires_at,normalized_text,archived_at,last_used_at,use_count) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO scoped_memories(id,scope,owner_id,bot_id,text,category,kind,memory_type,source,evidence_json,confidence,supersedes_id,superseded_by_id,condition_note,why,how,source_message_id,sources_json,created_at,updated_at,confirmed_at,expires_at,normalized_text,archived_at,last_used_at,use_count,layer) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
       )
       .run(
         m.id,
@@ -407,6 +472,7 @@ export class MemoriesRepo {
         m.archivedAt ?? null,
         m.lastUsedAt ?? null,
         m.useCount ?? 0,
+        reference ? "reference" : null,
       );
   }
   update(
@@ -462,7 +528,11 @@ export class MemoriesRepo {
         updatedAt: now,
       });
       const o = this.target(botId);
-      if (!prior.archivedAt && Array.from(m.text).length > Array.from(prior.text).length)
+      if (
+        !prior.archivedAt &&
+        prior.layer !== "reference" &&
+        Array.from(m.text).length > Array.from(prior.text).length
+      )
         makeMemoryRoom(this.db, o, botId, m.id, m.text, this.redact);
       this.db
         .prepare(
@@ -495,7 +565,7 @@ export class MemoriesRepo {
     if (!prior) return undefined;
     const o = this.target(botId);
     return transaction(this.db, () => {
-      if (makeRoom && !archived && prior.archivedAt)
+      if (makeRoom && !archived && prior.archivedAt && prior.layer !== "reference")
         makeMemoryRoom(this.db, o, botId, prior.id, prior.text, this.redact);
       this.db
         .prepare(

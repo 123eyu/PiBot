@@ -9,10 +9,15 @@ export function offscreenDetail(window: WindowInfo): string | undefined {
 
 /**
  * The offscreen detail when input cannot reach the window at all, checked before anything is
- * sent. macOS refuses any offscreen window; elsewhere a minimized window still takes background
- * input, except a minimized store app on Windows (frame-hosted), which is suspended.
+ * sent. macOS refuses any offscreen window. Windows refuses any minimized window: a minimized
+ * store app (frame-hosted) is suspended, and Cua refuses input into a minimized classic window
+ * itself ("input would miss") while its tree still reads, with every element parked near
+ * (-32000, -32000) where nothing can be clicked. Refusing here, before the tree read, gives both
+ * kinds the same bring-to-front flow. Linux keeps sending to a minimized window, which its
+ * toolkits accept in the background.
  */
 export function unreachableDetail(platform: Platform, window: WindowInfo): string | undefined {
   if (platform === "darwin") return offscreenDetail(window);
-  return window.minimized && window.hostPid !== undefined ? offscreenDetail(window) : undefined;
+  if (platform === "win32") return window.minimized ? offscreenDetail(window) : undefined;
+  return undefined;
 }

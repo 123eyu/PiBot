@@ -1,4 +1,5 @@
 import type {
+  MemoryGraphEdge,
   MemoryGraphEdgeKind,
   MemoryGraphNode,
   MemoryType,
@@ -52,6 +53,49 @@ export function memoryGraphLabel(text: string, columns: number) {
 
 export function memoryGraphRadius(node: MemoryGraphNode) {
   return Math.min(17, 6 + Math.log2(1 + node.usedCount) * 2.1);
+}
+
+/**
+ * Reference notes drawn at most; a notebook can hold 2,000 per owner and the plot is an SVG.
+ * Resident notes are always drawn.
+ */
+export const MEMORY_GRAPH_REFERENCE_LIMIT = 300;
+
+/**
+ * The nodes and edges a graph draws: every resident note, then the reference notes with the most
+ * connections, then the most recently used. `hidden` is how many reference notes were left out.
+ */
+export function memoryGraphShown(
+  nodes: readonly MemoryGraphNode[],
+  edges: readonly MemoryGraphEdge[],
+  limit = MEMORY_GRAPH_REFERENCE_LIMIT,
+) {
+  const reference = nodes.filter((node) => node.reference);
+  if (reference.length <= limit) return { nodes, edges, hidden: 0 };
+  const degree = new Map<string, number>();
+  for (const edge of edges) {
+    degree.set(edge.sourceId, (degree.get(edge.sourceId) ?? 0) + 1);
+    degree.set(edge.targetId, (degree.get(edge.targetId) ?? 0) + 1);
+  }
+  const kept = new Set(
+    reference
+      .sort(
+        (a, b) =>
+          (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0) ||
+          (b.lastUsedAt ?? "").localeCompare(a.lastUsedAt ?? "") ||
+          b.usedCount - a.usedCount ||
+          a.id.localeCompare(b.id),
+      )
+      .slice(0, limit)
+      .map((node) => node.id),
+  );
+  const shown = nodes.filter((node) => !node.reference || kept.has(node.id));
+  const ids = new Set(shown.map((node) => node.id));
+  return {
+    nodes: shown,
+    edges: edges.filter((edge) => ids.has(edge.sourceId) && ids.has(edge.targetId)),
+    hidden: reference.length - kept.size,
+  };
 }
 
 export type MemoryGraphPage = MethodResults["memory.graph.list"];

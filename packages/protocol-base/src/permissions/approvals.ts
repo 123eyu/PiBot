@@ -161,6 +161,16 @@ export const ApprovalSchema = z
      * chooses on the card ("auto-approve this task"), answered with `autoApproveTask`.
      */
     taskAutoApprove: z.literal(true).optional(),
+    /**
+     * Windows only, set when this computer has not agreed to run ordinary commands directly: on a
+     * dispatch card, auto-approve would still leave the task's commands asking.
+     */
+    windowsCommandsAsk: z.literal(true).optional(),
+    /**
+     * An ordinary Windows command card on a computer without that consent: "Agree and run
+     * directly" records the consent and allows this round, answered with `grantWindowsConsent`.
+     */
+    windowsConsentOffer: z.literal(true).optional(),
     expiresAt: time,
     isolation: IsolationSchema,
     status: ApprovalStatusSchema,
@@ -299,6 +309,8 @@ export const ApprovalMethods = {
       allowSession: z.boolean().optional(),
       /** "Allow this kind for the rest of this round": the card's category, this run only. */
       allowRun: z.literal(true).optional(),
+      /** With `allowRun` on a `windowsConsentOffer` card: also record this computer's consent. */
+      grantWindowsConsent: z.literal(true).optional(),
       /** Dispatch card: turn YOLO on in the topic the dispatched task opens. */
       autoApproveTask: z.literal(true).optional(),
       conversationId: IdSchema.optional(),
