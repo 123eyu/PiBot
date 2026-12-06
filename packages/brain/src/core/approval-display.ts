@@ -268,6 +268,10 @@ export function approvalDisplay(
         : [`${bot} 想使用系统服务`, `${bot} wants to use a system service`];
   const extra =
     call.tool === "image_generation" ? imageFacts(call, index === 0, about.imageProvider) : [];
+  // Only the Windows command scan puts raw command pieces among the danger rows.
+  const windowsScan = facts.some(
+    (fact) => fact.kind === "warning" && fact.value === "windows_unisolated",
+  );
   return {
     title:
       titles[about.fileRead ?? call.tool]?.[index] ??
@@ -306,7 +310,13 @@ export function approvalDisplay(
           };
         // The Windows command scan lists the risky pieces of the command text itself; every row
         // was labelled "Note", so a delete verb and the path it deletes read the same.
-        if (call.tool === "run_command" && fact.risk === "danger")
+        if (
+          call.tool === "run_command" &&
+          fact.risk === "danger" &&
+          windowsScan &&
+          // Policy reason codes (protected_command_path, …) are not pieces of the command text.
+          !/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(fact.value)
+        )
           return {
             ...fact,
             label: windowsRiskyAction.test(fact.value.trim())
