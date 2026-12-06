@@ -2163,6 +2163,12 @@ const methodCases = {
     badParams: { unexpected: true },
     badResult: { unexpected: true },
   },
+  "memory.proposalTarget": {
+    params: { proposalId: id },
+    result: { memory: null },
+    badParams: { proposalId: id, unexpected: true },
+    badResult: {},
+  },
   "personalTodos.create": {
     params: { requestId: id, title: "Item", dueAt: null },
     result: {

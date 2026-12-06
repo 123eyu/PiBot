@@ -102,10 +102,7 @@ export function MemoryScopeView({
               <article className={`${styles.card} ${styles.proposal}`} key={proposal.id}>
                 <MemoryProposalReview
                   proposal={proposal}
-                  memories={data.items}
-                  loading={loading}
                   busy={disabled || loading}
-                  retry={reload}
                   showSource
                   resolve={(accept) =>
                     void operation(async (signal) => {
