@@ -120,33 +120,47 @@ export async function authorizeDelegatedAction(
       { unisolatedCommands: true },
     );
   };
-  const result = await judge();
-  if (result.decision === "deny") return { allowed: false, reason: result.reason };
-  if (result.decision === "allow") {
-    auditAutoAllow(local, context, call, result);
-    return { allowed: true, reason: result.reason };
-  }
+  const decided = (result: PolicyResult): DelegatedDecision | undefined => {
+    if (result.decision === "deny") return { allowed: false, reason: result.reason };
+    if (result.decision === "allow") {
+      auditAutoAllow(local, context, call, result);
+      return { allowed: true, reason: result.reason };
+    }
+    return undefined;
+  };
+  // Settled without a card: no need to wait behind a card that is open.
+  const settled = decided(await judge());
+  if (settled) return settled;
   let answeredByYolo = false;
   const isolation =
     options.unisolated && call.tool === "run_command" && local.deps.platform === "win32"
       ? { available: false, reason: "windows_unisolated" }
       : { available: !options.unisolated };
-  const status = await local.approvals.request(
-    cardScope(context, options.cardContext, signal),
-    call,
-    options.cardContext ? { ...result, canRemember: false } : result,
-    isolation,
-    judge,
-    undefined,
-    {
-      requested() {},
-      resolved: (_approval, by) => {
-        answeredByYolo = by === "yolo";
+  const scope = cardScope(context, options.cardContext, signal);
+  const status = await queuedCard(local, scope, async () => {
+    // Judged again after the wait: the earlier card's answer (allow this round, a remembered
+    // grant) may already settle this request.
+    const result = await judge();
+    const now = decided(result);
+    if (now) return now;
+    return local.approvals.request(
+      scope,
+      call,
+      options.cardContext ? { ...result, canRemember: false } : result,
+      isolation,
+      judge,
+      undefined,
+      {
+        requested() {},
+        resolved: (_approval, by) => {
+          answeredByYolo = by === "yolo";
+        },
       },
-    },
-    undefined,
-    { title: options.title, facts: requestedFacts(call, result) },
-  );
+      undefined,
+      { title: options.title, facts: requestedFacts(call, result) },
+    );
+  });
+  if (typeof status !== "string") return status;
   if (
     status === "allowed" &&
     options.unisolated &&
@@ -304,18 +318,31 @@ export async function askForUnmappedAction(
     "boundary",
     reason,
   );
-  const status = await local.approvals.request(
-    cardScope(context, options.cardContext, options.signal),
-    call,
-    result,
-    windowsDirectRun ? { available: false, reason: "windows_unisolated" } : { available: true },
-    async () => result,
-    undefined,
-    undefined,
-    undefined,
-    { title: options.title },
+  const scope = cardScope(context, options.cardContext, options.signal);
+  const status = await queuedCard(local, scope, () =>
+    local.approvals.request(
+      scope,
+      call,
+      result,
+      windowsDirectRun ? { available: false, reason: "windows_unisolated" } : { available: true },
+      async () => result,
+      undefined,
+      undefined,
+      undefined,
+      { title: options.title },
+    ),
   );
   return { allowed: status === "allowed", reason: status === "allowed" ? "approved" : status };
+}
+
+/**
+ * A run shows one pending card at a time (the approvals table allows one per run and topic), and
+ * Pi Bot's own steps wait for theirs in this run's approval queue. An agent's request waits in the
+ * same queue: asked while another card of the run was open (Pi Bot's offer to rerun the agent's
+ * blocked command), creating its card failed and the request was refused without one.
+ */
+function queuedCard<T>(local: LocalService, scope: ToolRunContext, card: () => Promise<T>) {
+  return local.approvals.serial(scope.runId, scope.signal, card);
 }
 
 /**

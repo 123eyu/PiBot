@@ -58,6 +58,12 @@ const HARD_LIMIT = /protected|privilege_escalation|cloud_metadata|pibot_local_se
  * repeating the request or ending its turn.
  */
 export function requestRefusedNote(reason: string, language: "zh" | "en") {
+  // Nothing judged the request (its input could not be read, or the check itself failed): calling
+  // that a rule refusal made an agent tell the user a folder was forbidden when it was not.
+  if (reason === "authorization_failed")
+    return language === "zh"
+      ? "[Pi Bot] 你刚才的请求没有执行：Pi Bot 没能检查它，所以没有放行。这不是安全规则拒绝，也不说明那个文件或文件夹不能用。可以换一条更短、更直接的命令或单独的读写步骤再试一次；仍然不行就告诉用户 Pi Bot 没能检查这一步。"
+      : "[Pi Bot] Your last request was not carried out: Pi Bot could not check it, so it was not allowed. This is not a safety-rule refusal and does not mean that file or folder is off limits. You may try once more with a shorter, more direct command or a separate read or write step; if that also fails, tell the user Pi Bot could not check this step.";
   const kind = PERSON_DECLINED.has(reason) ? "person" : HARD_LIMIT.test(reason) ? "hard" : "rule";
   const why = {
     person: ["用户在 Pi Bot 里拒绝了这个请求", "the user declined it in Pi Bot"],

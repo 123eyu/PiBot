@@ -548,6 +548,19 @@ function chooseOption(
   return { outcome: { outcome: "cancelled" } };
 }
 
+/** An error's name and code for the log (SQLite, RPC and exec errors carry fixed codes). */
+function errorKind(error: unknown) {
+  if (!(error instanceof Error)) return { errorName: typeof error };
+  const { code, errcode } = error as { code?: unknown; errcode?: unknown };
+  return {
+    errorName: error.name.slice(0, 64),
+    ...(typeof code === "string" || typeof code === "number"
+      ? { code: String(code).slice(0, 64) }
+      : {}),
+    ...(typeof errcode === "number" ? { errcode } : {}),
+  };
+}
+
 export async function answerPermission(
   scope: PermissionScope,
   params: RequestPermissionParams,
@@ -769,9 +782,21 @@ export async function answerPermission(
         );
         if (!decision.allowed) break;
       }
-  } catch {
+  } catch (error) {
     // Fail closed: nothing below may leave an earlier "allowed" standing.
     decision = { allowed: false, reason: "authorization_failed" };
+    // Only the error's kind: its message may carry the command or a path.
+    if (!signal.aborted)
+      local.deps.logger.warn(
+        JSON.stringify({
+          module: "external-agent",
+          event: "permission_authorization_failed",
+          botId: context.botId,
+          runId: context.runId,
+          actionKind: kind,
+          ...errorKind(error),
+        }),
+      );
     try {
       // Command preparation must succeed before command policy can allow the request.
       if (!signal.aborted && kind !== "execute" && !unisolatedCommand) decision = await ask();
