@@ -83,6 +83,12 @@ function commandInput(raw: unknown) {
     "filepath",
     "path",
     "Path",
+    // Antigravity's own argument names (write/edit, view, list, grep, find).
+    "TargetFile",
+    "AbsolutePath",
+    "DirectoryPath",
+    "SearchPath",
+    "SearchDirectory",
     "pattern",
     "url",
     "searchTerm",

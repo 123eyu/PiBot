@@ -3,6 +3,7 @@
 // danger rules, the approval card and the audit all apply unchanged. Pi Bot only answers; the
 // agent performs the action itself, inside its outer sandbox (none on Windows).
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { RequestPermissionParams, SessionUpdate, ToolKind } from "@pibot/acp-schemas";
 import type { LocalToolCall } from "@pibot/agent";
 import {
@@ -76,17 +77,71 @@ interface InputFacts {
   directories: string[];
   /** OpenCode's web search reports which service answers it. */
   provider?: string;
+  /** What Antigravity's own argument names say the step does, for a request reported as "other". */
+  namedKind?: "edit" | "read" | "search";
 }
 
-function inputFacts(rawInput: unknown, locations: Requested["locations"], kind?: ToolKind | null) {
+/**
+ * Antigravity sends its tools' own arguments as rawInput (as it sends `CommandLine` / `Cwd` for
+ * commands): `TargetFile` for write_to_file / replace_file_content / multi_replace_file_content,
+ * `AbsolutePath` for view_file, `DirectoryPath` for list_dir, `SearchPath` for grep_search and
+ * `SearchDirectory` for find_by_name; its file permission interaction names the file as
+ * `absolutePathUri`. Each also says what the step does when the request reports no kind. A file
+ * permission ask does not say whether it reads or writes, so it is judged as a write, the stricter
+ * check.
+ */
+const NAMED_KINDS = [
+  ["TargetFile", "edit"],
+  ["absolutePathUri", "edit"],
+  ["AbsolutePathUri", "edit"],
+  ["AbsolutePath", "read"],
+  ["DirectoryPath", "search"],
+  ["SearchPath", "search"],
+  ["SearchDirectory", "search"],
+] as const;
+
+/** A `file://` URI as a path; any other scheme names nothing on this computer. */
+function localPath(value: string | undefined) {
+  if (!value || !/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return value;
+  if (!/^file:\/\//i.test(value)) return undefined;
+  try {
+    return fileURLToPath(value);
+  } catch {
+    // A malformed or remote-host file URI names no file here; without a path the card stays.
+    return undefined;
+  }
+}
+
+/** Files an ACP `diff` content block changes (Antigravity attaches one to its edit asks). */
+function diffPaths(content: unknown) {
+  if (!Array.isArray(content)) return [];
+  return content
+    .slice(0, MAX_PATHS)
+    .map((item) =>
+      item && typeof item === "object" && (item as { type?: unknown }).type === "diff"
+        ? string((item as { path?: unknown }).path)
+        : undefined,
+    )
+    .filter((path): path is string => !!path && path.length <= 4096);
+}
+
+function inputFacts(
+  rawInput: unknown,
+  locations: Requested["locations"],
+  kind?: ToolKind | null,
+  content?: unknown,
+) {
   const located = (locations ?? []).map((location) => location.path);
   const named = [
     field(rawInput, "file_path", "filePath", "filepath", "path", "Path", "notebook_path"),
+    ...NAMED_KINDS.map(([name]) => localPath(field(rawInput, name))),
     // A move writes its destination too (security review: judge both ends).
     ...(kind === "move"
       ? [field(rawInput, "new_path", "newPath", "destination", "target", "to")]
       : []),
+    ...diffPaths(content),
   ].filter((path): path is string => !!path);
+  const namedKind = NAMED_KINDS.find(([name]) => field(rawInput, name))?.[1];
   const raw = rawInput && typeof rawInput === "object" ? (rawInput as Record<string, unknown>) : {};
   const directories = [
     field(rawInput, "parentDir"),
@@ -107,6 +162,7 @@ function inputFacts(rawInput: unknown, locations: Requested["locations"], kind?:
   const query = field(rawInput, "query", "searchTerm");
   const provider = field(rawInput, "provider");
   if (cwd) facts.cwd = cwd;
+  if (namedKind) facts.namedKind = namedKind;
   if (url) facts.url = url.slice(0, 32_768);
   if (query) facts.query = query.slice(0, 2000);
   if (provider) facts.provider = provider;
@@ -236,7 +292,7 @@ export class TurnPermissionCalls {
       return false;
     }
     const kind = update.kind ?? previous?.kind;
-    const own = inputFacts(update.rawInput, update.locations, kind);
+    const own = inputFacts(update.rawInput, update.locations, kind, update.content);
     const facts = mergeFacts(previous?.facts, own);
     const commandReported = previous?.commandReported === true || own.commandReported;
     const executes = previous?.executes === true || kind === "execute" || commandReported;
@@ -382,7 +438,12 @@ export async function answerPermission(
   const announced =
     announcedCalls?.get(requested.toolCallId) ??
     (webId ? announcedCalls?.inFlight(webId) : undefined);
-  const own = inputFacts(requested.rawInput, requested.locations, requested.kind);
+  const own = inputFacts(
+    requested.rawInput,
+    requested.locations,
+    requested.kind,
+    (requested as { content?: unknown }).content,
+  );
   // The request's own fields win; what it omits comes from the step the agent announced.
   const facts = mergeFacts(announced?.facts, own);
   const command = facts.command;
@@ -394,8 +455,12 @@ export async function answerPermission(
     outside && !command && announced?.kind && LOCAL_KINDS.has(announced.kind)
       ? announced.kind
       : undefined;
+  // Antigravity asks about a file outside its workspace as "other" (titled `File <path>`); the
+  // argument names of its tool say what the step does with that file.
+  const namedKind = reportedKind === "other" && !outside ? facts.namedKind : undefined;
   // Some adapters label commands by what they do, such as reading a file or searching a folder.
-  const kind: ToolKind = announced?.executes || command ? "execute" : (outsideKind ?? reportedKind);
+  const kind: ToolKind =
+    announced?.executes || command ? "execute" : (outsideKind ?? namedKind ?? reportedKind);
   // A command runs where the request says, else where the announced same command said, else in
   // the session folder. OpenCode's outside-folder ask names the folder; with several, the card.
   const announcedCwd = announced?.facts.command === command ? announced?.facts.cwd : undefined;
