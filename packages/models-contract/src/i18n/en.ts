@@ -140,6 +140,7 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
   "auth.cloudNote":
     "Secrets are encrypted and never shown again. Enter all credentials when replacing them. Vertex JSON is validated and compacted without plaintext temporary files.",
   "auth.state.disconnected": "Disconnected",
+  "auth.state.notConnected": "Not connected",
   "auth.state.connecting": "Signing in",
   "auth.state.connected": "Connected",
   "auth.state.reauthRequired": "Sign in again",
