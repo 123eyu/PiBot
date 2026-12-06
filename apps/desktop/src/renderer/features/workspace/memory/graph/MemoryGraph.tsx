@@ -1,4 +1,9 @@
-import { memoryGraphEdgeKinds, memoryGraphTone, memoryGraphTypes } from "@pibot/client-core";
+import {
+  memoryGraphEdgeKinds,
+  memoryGraphShown,
+  memoryGraphTone,
+  memoryGraphTypes,
+} from "@pibot/client-core";
 import type { MemoryGraphEdge, MemoryGraphNode } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
@@ -20,14 +25,24 @@ export function MemoryGraph() {
   const nodes = data?.nodes ?? noNodes;
   const edges = data?.edges ?? noEdges;
   const groups = new Set(nodes.flatMap((node) => (node.community ? [node.community.id] : [])));
-  const shownNodes = useMemo(
-    () => nodes.filter((node) => !disabled.has(node.memoryType ?? "semantic")),
-    [nodes, disabled],
-  );
-  const shownEdges = useMemo(
-    () => edges.filter((edge) => !disabled.has(edge.kind)),
-    [edges, disabled],
-  );
+  // Every resident note is drawn; past the limit only the best-connected reference notes are.
+  const drawn = useMemo(() => {
+    const filtered = nodes.filter(
+      (node) =>
+        !disabled.has(node.memoryType ?? "semantic") &&
+        !(node.reference && disabled.has("reference")),
+    );
+    const ids = new Set(filtered.map((node) => node.id));
+    return memoryGraphShown(
+      filtered,
+      edges.filter(
+        (edge) => !disabled.has(edge.kind) && ids.has(edge.sourceId) && ids.has(edge.targetId),
+      ),
+    );
+  }, [nodes, edges, disabled]);
+  const shownNodes = drawn.nodes;
+  const shownEdges = drawn.edges;
+  const hasReference = nodes.some((node) => node.reference);
   const toggle = (kind: string) => {
     setDisabled((before) => {
       const after = new Set(before);
@@ -51,6 +66,17 @@ export function MemoryGraph() {
               {t(type === "semantic" ? "memoryGraph.fact" : `memoryGraph.${type}`)}
             </Button>
           ))}
+          {hasReference && (
+            <Button
+              variant="pill"
+              aria-pressed={!disabled.has("reference")}
+              title={t("memorySettings.referenceHint")}
+              onClick={() => toggle("reference")}
+            >
+              <span className={styles.dot} data-tone="blue" data-reference />
+              {t("memoryGraph.reference")}
+            </Button>
+          )}
         </div>
         <div className={styles.filters}>
           {memoryGraphEdgeKinds.map((kind) => (
@@ -140,6 +166,11 @@ export function MemoryGraph() {
           />
         )}
       </div>
+      {drawn.hidden > 0 && (
+        <p className={styles.footnote}>
+          {t("memoryGraph.referenceHidden", { count: drawn.hidden })}
+        </p>
+      )}
       {data && !data.semantic && <p className={styles.footnote}>{t("memoryGraph.noSemantic")}</p>}
     </section>
   );

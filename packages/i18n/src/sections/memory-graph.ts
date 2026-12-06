@@ -21,6 +21,8 @@ export const memoryGraphZh = {
   "memoryGraph.fact": "事实",
   "memoryGraph.procedural": "方法",
   "memoryGraph.constraint": "约束",
+  "memoryGraph.reference": "参考",
+  "memoryGraph.referenceHidden": "还有 {count} 条参考记忆没有画出来，在列表里都能看到。",
   "memoryGraph.type": "类型",
   "memoryGraph.used": "用到",
   "memoryGraph.usedCount": "{count} 次",
@@ -67,6 +69,9 @@ export const memoryGraphEn = {
   "memoryGraph.fact": "Fact",
   "memoryGraph.procedural": "Procedure",
   "memoryGraph.constraint": "Constraint",
+  "memoryGraph.reference": "Reference",
+  "memoryGraph.referenceHidden":
+    "{count} more reference memories aren't drawn; the list shows them all.",
   "memoryGraph.type": "Type",
   "memoryGraph.used": "Used",
   "memoryGraph.usedCount": "{count} times",

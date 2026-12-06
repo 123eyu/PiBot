@@ -137,6 +137,7 @@ export function MemoryGraphPlot({
               key={node.id}
               className={styles.node}
               data-tone={graphTone(node)}
+              data-reference={node.reference || undefined}
               data-active={active || undefined}
               opacity={direct && !direct.has(node.id) ? 0.3 : 1}
               role="button"
@@ -147,7 +148,9 @@ export function MemoryGraphPlot({
               onKeyDown={(event) => graphKey(event, open)}
               transform={`translate(${x}, ${y})`}
             >
-              <title>{node.label}</title>
+              <title>
+                {node.reference ? `${node.label} · ${t("memoryGraph.reference")}` : node.label}
+              </title>
               <circle r={radius} />
               <text y={radius + 14}>{memoryGraphLabel(node.label, 13)}</text>
             </g>

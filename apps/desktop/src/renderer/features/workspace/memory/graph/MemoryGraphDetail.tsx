@@ -128,6 +128,20 @@ export function MemoryGraphDetail({
       onChange();
     });
   };
+  const moveLayer = () => {
+    if (!data || !peer) return;
+    const memory = data.memory;
+    const layer = memory.layer === "reference" ? ("resident" as const) : ("reference" as const);
+    void task.run(async () => {
+      const signal = lifetime.current?.signal;
+      await peer.call(
+        "memory.manage",
+        { ...owner, confirmed: true, change: { action: "layer", id, expected: memory, layer } },
+        { signal },
+      );
+      onChange();
+    });
+  };
   const keep = () => {
     if (!peer || !conflict?.edge.proposalId) return;
     const proposalId = conflict.edge.proposalId;
@@ -171,6 +185,7 @@ export function MemoryGraphDetail({
                   ? "memoryGraph.fact"
                   : `memoryGraph.${data.memory.memoryType}`,
               )}
+              {data.memory.layer === "reference" && ` · ${t("memoryGraph.reference")}`}
             </dd>
             <dt>{t("memoryGraph.used")}</dt>
             <dd>
@@ -213,6 +228,15 @@ export function MemoryGraphDetail({
             <Button variant="pill" onClick={() => edit("edit")} disabled={task.busy}>
               {t("memorySettings.edit")}
             </Button>
+            {!data.memory.archivedAt && (
+              <Button variant="pill" onClick={moveLayer} disabled={task.busy}>
+                {t(
+                  data.memory.layer === "reference"
+                    ? "memorySettings.makeResident"
+                    : "memorySettings.makeReference",
+                )}
+              </Button>
+            )}
             {!data.memory.archivedAt && (
               <Button variant="pill" onClick={() => edit("archive")} disabled={task.busy}>
                 {t("memoryGraph.archive")}

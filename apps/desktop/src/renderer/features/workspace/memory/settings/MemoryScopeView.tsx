@@ -1,7 +1,7 @@
 // Shares the owner-scoped memory list between profile, project and About You views.
 import type { MemoryMaintenanceStatus, MemoryOwner } from "@pibot/protocol";
 import { SettingsSection, useSettings } from "@pibot/renderer-kit";
-import { Button, IconTile, SegmentedControl } from "@pibot/ui";
+import { Button, IconTile, SegmentedControl, TextField } from "@pibot/ui";
 import { MemoryFallbackNotice } from "../MemoryFallbackNotice.tsx";
 import { MemoryMaintenanceNotice } from "../MemoryMaintenanceNotice.tsx";
 import { MemoryProposalReview } from "../MemoryProposalReview.tsx";
@@ -26,6 +26,8 @@ export function MemoryScopeView({
     data,
     state,
     setState,
+    query,
+    setQuery,
     itemsCursor,
     proposalsCursor,
     undoCursor,
@@ -135,6 +137,21 @@ export function MemoryScopeView({
           />
         </SettingsSection>
       )}
+      {(!!data?.activeCount || query) && (
+        <TextField
+          type="search"
+          label={t("memorySettings.search")}
+          hideLabel
+          value={query}
+          maxLength={200}
+          placeholder={t("memorySettings.search")}
+          onChange={(event) => {
+            setQuery(event.currentTarget.value);
+            itemsCursor.reset();
+          }}
+        />
+      )}
+      {state === "reference" && <p className={styles.meta}>{t("memorySettings.referenceHint")}</p>}
       <section aria-label={t("memorySettings.title")} className={styles.list}>
         {/* Same four categories the editor offers and the chat card names. */}
         {(["about_you", "work", "how_to", "other"] as const).map((category) => {
@@ -161,7 +178,10 @@ export function MemoryScopeView({
             </section>
           );
         })}
-        {data && !loading && !data.items.length && !adding && (
+        {data && !loading && !data.items.length && query.trim() && (
+          <p className={styles.meta}>{t("memorySettings.searchEmpty")}</p>
+        )}
+        {data && !loading && !data.items.length && !adding && !query.trim() && (
           <div className={styles.empty}>
             <IconTile icon="star" tone="violet" size="lg" className={styles.emptyMark} />
             <strong>
@@ -191,7 +211,7 @@ export function MemoryScopeView({
         )}
         <MemoryPagination
           cursor={itemsCursor}
-          next={data?.items.length === 50 ? data.items.at(-1)?.id : null}
+          next={!query.trim() && data?.items.length === 50 ? data.items.at(-1)?.id : null}
           disabled={disabled || loading}
         />
       </section>
@@ -225,7 +245,7 @@ export function MemoryScopeView({
         />
       )}
       <div className={styles.footer}>
-        {!!data?.archivedCount && (
+        {(!!data?.archivedCount || !!data?.referenceCount) && (
           <SegmentedControl
             label={t("memorySettings.archiveView")}
             value={state}
@@ -235,18 +255,36 @@ export function MemoryScopeView({
                 value: "active",
                 label: t("memorySettings.activeCount", { count: data.activeCount }),
               },
-              {
-                value: "archived",
-                label: t("memorySettings.archivedCount", { count: data.archivedCount }),
-              },
+              ...(data.referenceCount
+                ? [
+                    {
+                      value: "resident" as const,
+                      label: t("memorySettings.residentCount", {
+                        count: data.activeCount - data.referenceCount,
+                      }),
+                    },
+                    {
+                      value: "reference" as const,
+                      label: t("memorySettings.referenceCount", { count: data.referenceCount }),
+                    },
+                  ]
+                : []),
+              ...(data.archivedCount
+                ? [
+                    {
+                      value: "archived" as const,
+                      label: t("memorySettings.archivedCount", { count: data.archivedCount }),
+                    },
+                  ]
+                : []),
             ]}
             onValueChange={(value) => {
-              setState(value === "archived" ? "archived" : "active");
+              setState(value);
               itemsCursor.reset();
             }}
           />
         )}
-        {state === "archived" && !data?.archivedCount && (
+        {state !== "active" && state !== "all" && !data?.archivedCount && !data?.referenceCount && (
           <Button
             variant="ghost"
             onClick={() => {
