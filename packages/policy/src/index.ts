@@ -44,6 +44,7 @@ export async function createPolicy(options: PolicyOptions): Promise<
 }
 export { createCommandAnalyzer } from "./commands/commands.ts";
 export { DANGEROUS_RULES, dangerousReasons } from "./commands/dangerous.ts";
+export { powershellCommandNames } from "./commands/powershell-segments.ts";
 export { isReadonlyCommand, READONLY_PROGRAMS } from "./commands/readonly-programs.ts";
 export {
   scriptLanguage,
