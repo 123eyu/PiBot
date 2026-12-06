@@ -211,8 +211,7 @@ export const routinesEn = {
   "routines.enable": "Enable",
   "routines.discard": "Discard changes",
   "routines.globalSettings": "Routines",
-  "routines.timelineNote":
-    "Loaded runs, planned points and confirmed sleep intervals are shown.",
+  "routines.timelineNote": "Loaded runs, planned points and confirmed sleep intervals are shown.",
   "routines.morePower": "Load more power records",
   "routines.liveCounts": "Running {running} · Waiting {waiting} · Queued {queued}",
   "routines.disabled": "Disabled",
