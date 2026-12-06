@@ -115,6 +115,10 @@ function seatbelt(detail: string, context: ViolationContext): ViolationItem | un
     const name = target.split(sep).at(-1) ?? "";
     if (name.startsWith(".zcompdump") || target.split(sep).includes(".zsh_sessions"))
       return undefined;
+    // The login record a shell tries to update (Codex's `zsh -l`): no command needs it, and as a
+    // system-folder write it made Pi Bot refuse every "run once outside the sandbox" of that
+    // command (Mac acceptance 2026-12-06).
+    if (target === "/private/var/run/utmpx" || target === "/var/run/utmpx") return undefined;
     if (target === "/dev" || target.startsWith(`/dev${sep}`))
       return {
         item: { kind: "system_service", rule: "dev_write", target: "/dev" },
