@@ -37,6 +37,11 @@ export const memorySettingsZh = {
   "memorySettings.maintenance.budget_exhausted":
     "今日记忆预算不足。每日额度将在当地时间明天零点重置。",
   "memorySettings.maintenance.draft_invalid": "模型返回的记忆格式无法读取。",
+  "memorySettings.maintenance.memory_full":
+    "记忆已满，新记的存不进去。打开记忆，删掉或移走一些不用的就能恢复。",
+  "memorySettings.maintenance.not_saved":
+    "找到的记忆没能保存：和已有记忆冲突，或要改的那条已经不在了。不影响聊天，下次对话后会再试。",
+  "memorySettings.maintenance.openMemory": "打开记忆",
   "memorySettings.maintenance.failed": "记忆维护遇到未知错误。",
   "memorySettings.maintenance.fallback": "{provider} 正忙，已改用 {model} 完成。",
   "memorySettings.maintenance.fallbackPartial": "{provider} 正忙，已改用 {model} 完成部分整理。",
@@ -165,6 +170,9 @@ export const memorySettingsZh = {
   "memorySettings.undo": "撤销此操作",
   "memorySettings.refresh": "刷新",
   "memorySettings.failed": "未能完成操作，请检查连接后重试。",
+  "memorySettings.notebookFull":
+    "要放进去的记忆已满（常驻和参考都放不下）。先删掉一些不用的记忆，再试一次。",
+  "memorySettings.unavailable": "这条记忆或它所属的 Bot 已经不在了。列表已刷新，请核对后再试。",
   "memorySettings.pending": "待确认的记忆",
   "memorySettings.summary": "当前 {active} 条 · 归档 {archived} 条 · 很久没用到 {unused} 条",
   "memorySettings.organize": "需要整理：一些记忆已归档，仍可按需召回。",
@@ -254,6 +262,11 @@ export const memorySettingsEn = {
     "There’s not enough memory budget left under the daily limit. It resets tonight at local midnight.",
   "memorySettings.maintenance.draft_invalid":
     "The model returned a memory draft that could not be read.",
+  "memorySettings.maintenance.memory_full":
+    "Memory is full, so new notes can't be saved. Open memory and delete or move some you no longer need.",
+  "memorySettings.maintenance.not_saved":
+    "The notes it found couldn't be saved: they conflicted with existing memories, or the note to change was gone. Chats aren't affected; it tries again after the next conversation.",
+  "memorySettings.maintenance.openMemory": "Open memory",
   "memorySettings.maintenance.failed": "Memory maintenance failed for an unknown reason.",
   "memorySettings.maintenance.fallback": "{provider} was busy — finished with {model}",
   "memorySettings.maintenance.fallbackPartial":
@@ -402,6 +415,10 @@ export const memorySettingsEn = {
   "memorySettings.undo": "Undo this operation",
   "memorySettings.refresh": "Refresh",
   "memorySettings.failed": "Could not complete the operation. Check the connection and retry.",
+  "memorySettings.notebookFull":
+    "The memory it goes into is full (always-on and reference both). Delete some memories you no longer need, then try again.",
+  "memorySettings.unavailable":
+    "That memory or the Bot it belongs to is no longer there. The list has been refreshed; check it and try again.",
   "memorySettings.pending": "Pending memories",
   "memorySettings.summary":
     "{active} active · {archived} archived · {unused} unused for a long time",
