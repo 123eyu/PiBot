@@ -4,8 +4,10 @@ import { useState } from "react";
 import styles from "./conversation-import.module.css";
 import { DestinationChip, MoveGroupMenu } from "./DestinationMenus.tsx";
 import {
+  charsTight,
   type Destination,
   known,
+  layerLimits,
   type Plan,
   type PlanMemory,
   type Preview,
@@ -34,6 +36,27 @@ export function MemoryRows({ draft, plan, disabled }: Props & { plan: Plan }) {
     target === "user"
       ? t("appMenu.aboutYou")
       : (draft.bots.find((bot) => bot.id === target)?.name ?? target);
+  const layerSpace = (
+    layer: "resident" | "reference",
+    left: { entries: number; chars: number },
+  ) => {
+    const resident = layer === "resident";
+    const values = {
+      entries: number(Math.max(0, left.entries)),
+      chars: number(Math.max(0, left.chars)),
+    };
+    return charsTight(left, layerLimits[layer])
+      ? t(
+          resident
+            ? "conversationImport.spaceResidentChars"
+            : "conversationImport.spaceReferenceChars",
+          values,
+        )
+      : t(
+          resident ? "conversationImport.spaceResident" : "conversationImport.spaceReference",
+          values,
+        );
+  };
   // One pass over the memories per render: a review can hold a whole notebook (200+ rows).
   const groups = new Map<Destination, MemoryGroup>();
   const later: { memory: PlanMemory; group: MemoryGroup }[] = [];
@@ -119,10 +142,8 @@ export function MemoryRows({ draft, plan, disabled }: Props & { plan: Plan }) {
             </SettingsSection>
             <p className={styles.meta} data-memory-space>
               {t("conversationImport.groupSpace", {
-                entries: number(Math.max(0, left.resident.entries)),
-                chars: number(Math.max(0, left.resident.chars)),
-                referenceEntries: number(Math.max(0, left.reference.entries)),
-                referenceChars: number(Math.max(0, left.reference.chars)),
+                resident: layerSpace("resident", left.resident),
+                reference: layerSpace("reference", left.reference),
               })}
             </p>
           </div>

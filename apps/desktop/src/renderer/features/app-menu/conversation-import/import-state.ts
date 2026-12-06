@@ -149,6 +149,21 @@ export function placeMemories(
   return { placement, overflow, left };
 }
 
+/**
+ * Whether a layer's character room deserves a mention next to its count: under a tenth of the
+ * limit is left, or the characters would run out before the count at the layer's average note
+ * size. Otherwise the count alone says how much fits.
+ */
+export function charsTight(
+  left: ImportLayerSpace["resident"],
+  limit: ImportLayerSpace["resident"],
+): boolean {
+  if (left.entries <= 0) return false;
+  return left.chars < limit.chars / 10 || left.chars < left.entries * (limit.chars / limit.entries);
+}
+
+export const layerLimits: ImportLayerSpace = emptySpace;
+
 export function known(memory: PlanMemory, target: Destination) {
   return memory.known.find((entry) => entry.target === target);
 }
