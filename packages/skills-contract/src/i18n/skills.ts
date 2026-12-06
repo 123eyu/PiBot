@@ -461,6 +461,12 @@ export const skillsZh = {
     "安装时它会运行自带的安装步骤（比如下载它的程序文件）。这一步在隔离环境里进行，只能写它自己的文件夹，只能连软件源和 GitHub 下载地址。",
   "skills.tools.cardWindows":
     "Windows 上安装过程不在隔离环境里运行，所以 Pi Bot 不会运行它自带的安装步骤，只放入它本身的文件。",
+  "skills.tools.cardWindowsScripts":
+    "Windows 上安装过程不在隔离环境里运行。这个包安装时要运行它自带的安装步骤，下一步会再请你确认一次。",
+  "skills.tools.scriptsTitle": "再确认一次：{name} 的安装步骤不在隔离环境里",
+  "skills.tools.scriptsBody":
+    "{package} 自带的安装步骤会在这台 Windows 电脑上直接运行，不受隔离：它可以联网，也能改动你的账户能改的文件。Pi Bot 会把这一次记进活动记录。只在你信任这个包时继续；不确定就取消，改为自己安装。",
+  "skills.tools.scriptsConfirm": "仍然安装",
   "skills.tools.confirm": "安装",
   "skills.tools.notNow": "先不装",
   "skills.tools.installing": "正在安装 {name}，通常要一两分钟…",
@@ -491,8 +497,6 @@ export const skillsZh = {
   "skills.tools.reason.install_wheel_missing":
     "这个 Python 程序没有现成的安装文件，Pi Bot 不在你的电脑上编译它。请自己安装。",
   "skills.tools.reason.install_timed_out": "安装太久没完成，已停止。可以重试。",
-  "skills.tools.reason.install_scripts_windows":
-    "这个程序安装时要运行自带的安装步骤，Windows 上 Pi Bot 没法把这一步隔离起来，所以不替你装。请自己安装。",
   "skills.tools.reason.program_not_in_package":
     "这个安装包里没有名为 {name} 的程序，Pi Bot 不会装一个名字相似的包。请按技能来源的说明自己安装。",
   "skills.tools.reason.program_missing_after_install":
@@ -1098,6 +1102,12 @@ export const skillsEn: { [K in keyof typeof skillsZh]: string } = {
     "While installing it runs its own setup step (for example, downloading its program file). That runs isolated: it can write only its own folder and reach only the package registry and GitHub downloads.",
   "skills.tools.cardWindows":
     "On Windows the install does not run isolated, so Pi Bot skips the package’s own setup step and only puts its files in place.",
+  "skills.tools.cardWindowsScripts":
+    "On Windows the install does not run isolated. This package runs its own setup step while installing, so you will be asked once more.",
+  "skills.tools.scriptsTitle": "Confirm again: {name}’s setup step will not run isolated",
+  "skills.tools.scriptsBody":
+    "{package}’s own setup step runs directly on this Windows computer, without isolation: it can reach the network and change any file your account can. Pi Bot records this in the activity log. Continue only if you trust this package; if unsure, cancel and install it yourself.",
+  "skills.tools.scriptsConfirm": "Install anyway",
   "skills.tools.confirm": "Install",
   "skills.tools.notNow": "Not now",
   "skills.tools.installing": "Installing {name}; this usually takes a minute or two…",
@@ -1132,8 +1142,6 @@ export const skillsEn: { [K in keyof typeof skillsZh]: string } = {
   "skills.tools.reason.install_wheel_missing":
     "This Python program has no ready-made install file, and Pi Bot doesn’t compile it on your computer. Please install it yourself.",
   "skills.tools.reason.install_timed_out": "The install took too long and was stopped. Try again.",
-  "skills.tools.reason.install_scripts_windows":
-    "This program runs its own setup step while installing, and Pi Bot can’t isolate that on Windows, so it won’t install it for you. Please install it yourself.",
   "skills.tools.reason.program_not_in_package":
     "This package doesn’t contain a program called {name}, and Pi Bot won’t install a lookalike. Follow the skill source’s instructions to install it yourself.",
   "skills.tools.reason.program_missing_after_install":

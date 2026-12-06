@@ -283,20 +283,24 @@ export function registerSkillRpc(
       AbortSignal.any([signal, context.signal]),
     );
   });
-  handle("skills.tools.install", ({ requestId, planHash, confirmWithoutIsolation }, context) => {
-    local(context.source);
-    return owner.idempotentWrite(
-      requestId,
-      { method: "skills.tools.install", planHash, confirmWithoutIsolation },
-      context.signal,
-      (queueSignal) =>
-        owner.tools.install(
-          planHash,
-          confirmWithoutIsolation === true,
-          AbortSignal.any([signal, queueSignal]),
-        ),
-    );
-  });
+  handle(
+    "skills.tools.install",
+    ({ requestId, planHash, confirmWithoutIsolation, confirmScripts }, context) => {
+      local(context.source);
+      return owner.idempotentWrite(
+        requestId,
+        { method: "skills.tools.install", planHash, confirmWithoutIsolation, confirmScripts },
+        context.signal,
+        (queueSignal) =>
+          owner.tools.install(
+            planHash,
+            confirmWithoutIsolation === true,
+            AbortSignal.any([signal, queueSignal]),
+            confirmScripts === true,
+          ),
+      );
+    },
+  );
   handle("skills.tools.decline", async ({ planHash }, context) => {
     local(context.source);
     owner.tools.decline(planHash);

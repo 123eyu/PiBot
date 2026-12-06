@@ -119,6 +119,8 @@ export const SkillToolPlanSchema = z.strictObject({
   /** The package runs its own setup step (inside the same isolation, never on Windows). */
   installScripts: z.boolean(),
   requiresUnisolatedConfirmation: z.literal(true).optional(),
+  /** Windows: the package's own setup code would run unisolated; asks a second time. */
+  requiresScriptsConfirmation: z.literal(true).optional(),
   networkDomains: z.array(DomainSchema).max(16),
   /** Pi Bot's folder for this program, for the 「高级」 details only. */
   folder: z.string().max(4096).nullable(),
@@ -614,6 +616,8 @@ export const SkillMethods = {
       requestId: IdSchema,
       planHash: z.string().regex(/^[a-f0-9]{64}$/),
       confirmWithoutIsolation: z.literal(true).optional(),
+      /** The second confirmation for a package's setup code running unisolated (Windows). */
+      confirmScripts: z.literal(true).optional(),
     }),
     result: SkillToolResultSchema,
   },

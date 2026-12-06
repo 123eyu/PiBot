@@ -18,7 +18,6 @@ const REASONS = new Set([
   "install_package_missing",
   "install_wheel_missing",
   "install_timed_out",
-  "install_scripts_windows",
   "program_not_in_package",
   "program_missing_after_install",
   "registry_unavailable",
@@ -72,6 +71,7 @@ type Stage =
   | { at: "idle" }
   | { at: "planning" }
   | { at: "confirm"; plan: SkillToolPlan }
+  | { at: "confirmScripts"; plan: SkillToolPlan }
   | { at: "installing"; plan: SkillToolPlan }
   | { at: "installed"; version: string | null }
   | { at: "failed"; reason: string; manual: string | null; retry: boolean }
@@ -180,6 +180,7 @@ export function SkillProgramSetup({
           ...(current.requiresUnisolatedConfirmation
             ? { confirmWithoutIsolation: true as const }
             : {}),
+          ...(current.requiresScriptsConfirmation ? { confirmScripts: true as const } : {}),
         },
         { timeoutMs: 15 * 60_000 },
       );
@@ -320,7 +321,13 @@ export function SkillProgramSetup({
             <p className={styles.line}>{t("skills.tools.cardScripts")}</p>
           )}
           {stage.plan.requiresUnisolatedConfirmation && (
-            <p className={styles.line}>{t("skills.tools.cardWindows")}</p>
+            <p className={styles.line}>
+              {t(
+                stage.plan.requiresScriptsConfirmation
+                  ? "skills.tools.cardWindowsScripts"
+                  : "skills.tools.cardWindows",
+              )}
+            </p>
           )}
           <details className={styles.advanced}>
             <summary>{t("skills.tools.advanced")}</summary>
@@ -355,7 +362,14 @@ export function SkillProgramSetup({
             </p>
           ) : (
             <div className={styles.actions}>
-              <Button className={styles.mini} onClick={() => void install(stage.plan)}>
+              <Button
+                className={styles.mini}
+                onClick={() =>
+                  stage.plan.requiresScriptsConfirmation
+                    ? setStage({ at: "confirmScripts", plan: stage.plan })
+                    : void install(stage.plan)
+                }
+              >
                 {t("skills.tools.confirm")}
               </Button>
               <Button variant="ghost" className={styles.mini} onClick={() => decline(stage.plan)}>
@@ -363,6 +377,26 @@ export function SkillProgramSetup({
               </Button>
             </div>
           )}
+        </section>
+      )}
+      {stage.at === "confirmScripts" && (
+        <section
+          className={styles.card}
+          role="alertdialog"
+          aria-label={t("skills.tools.scriptsTitle", { name })}
+        >
+          <h4>{t("skills.tools.scriptsTitle", { name })}</h4>
+          <p className={styles.line}>
+            {t("skills.tools.scriptsBody", { package: stage.plan.package })}
+          </p>
+          <div className={styles.actions}>
+            <Button className={styles.mini} onClick={() => void install(stage.plan)}>
+              {t("skills.tools.scriptsConfirm")}
+            </Button>
+            <Button variant="ghost" className={styles.mini} onClick={() => decline(stage.plan)}>
+              {t("common.cancel")}
+            </Button>
+          </div>
         </section>
       )}
       {stage.at === "failed" && (

@@ -333,13 +333,12 @@ export class SkillToolService implements SkillToolLookup {
       throw error;
     }
     const windows = this.platform === "win32";
-    // Windows commands run without isolation, so a package's own setup code never runs there.
-    if (windows && resolved.installScripts)
-      return this.unsupported(program, offer, "install_scripts_windows", resolved.version);
+    // Windows commands run without isolation: a package's own setup code runs there only after a
+    // second, explicit confirmation (owner 2026-12-06), which `install` checks.
     const pinned = { ...offer, version: resolved.version };
     const toolId = this.toolId(pinned);
     const domains = skillToolDomains(offer.manager === "npm" ? "npm" : "uv");
-    const command = this.command(pinned, toolId);
+    const command = this.command(pinned, toolId, resolved.installScripts);
     const hash = createHash("sha256")
       .update(
         JSON.stringify({
@@ -387,6 +386,7 @@ export class SkillToolService implements SkillToolLookup {
       planHash: hash,
       installScripts: resolved.installScripts,
       ...(windows ? { requiresUnisolatedConfirmation: true as const } : {}),
+      ...(windows && resolved.installScripts ? { requiresScriptsConfirmation: true as const } : {}),
       networkDomains: windows ? [] : domains,
       folder: skillToolDirectory(this.deps.dataDir, toolId),
       command,
@@ -486,14 +486,20 @@ export class SkillToolService implements SkillToolLookup {
     };
   }
 
-  private command(offer: SkillToolOffer & { version: string }, toolId: string): string {
+  private command(
+    offer: SkillToolOffer & { version: string },
+    toolId: string,
+    installScripts: boolean,
+  ): string {
     const dir = skillToolDirectory(this.deps.dataDir, toolId);
     if (offer.manager === "npm") {
       const npm = this.npm()?.command ?? "npm";
       const windows = this.platform === "win32";
       // A global install into the program's own prefix links only this package's programs. On
       // Windows npm puts launchers in the prefix itself, so the prefix is the bin folder there.
-      return `${npm} install --global --prefix ${this.quote(windows ? join(dir, "bin") : dir)} ${this.quote(`${offer.package}@${offer.version}`)} --omit=dev --no-audit --no-fund --no-update-notifier${windows ? " --ignore-scripts --allow-git=none" : ""}`;
+      // There setup scripts run only for a package that needs them and was confirmed twice.
+      const flags = windows ? `${installScripts ? "" : " --ignore-scripts"} --allow-git=none` : "";
+      return `${npm} install --global --prefix ${this.quote(windows ? join(dir, "bin") : dir)} ${this.quote(`${offer.package}@${offer.version}`)} --omit=dev --no-audit --no-fund --no-update-notifier${flags}`;
     }
     const invoke = this.platform === "win32" ? "& " : "";
     return `${invoke}${this.quote(this.deps.uv.path)} tool install --no-build --python ${PYTHON_REQUEST} ${this.quote(`${offer.package}==${offer.version}`)}`;
@@ -519,11 +525,12 @@ export class SkillToolService implements SkillToolLookup {
     planHash: string,
     confirmWithoutIsolation: boolean,
     signal: AbortSignal,
+    confirmScripts = false,
   ): Promise<SkillToolResult> {
     const plan = this.plans.get(planHash);
     if (!plan || Date.now() - plan.createdAt > PLAN_TTL_MS)
       throw new RpcError(RpcErrorCodes.invalidParams, "skill_tool_plan_changed");
-    if (plan.windows && !confirmWithoutIsolation)
+    if (plan.windows && (!confirmWithoutIsolation || (plan.installScripts && !confirmScripts)))
       throw new RpcError(RpcErrorCodes.invalidParams, "skill_tool_confirmation_required");
     const running = this.active.get(plan.toolId);
     if (running) return running;
@@ -550,7 +557,8 @@ export class SkillToolService implements SkillToolLookup {
         result,
         ...(reasonCode ? { reasonCode } : {}),
       });
-    audit("approved");
+    // The record says when a package's own setup code ran without isolation (Windows).
+    audit("approved", plan.windows && plan.installScripts ? "windows_install_scripts" : undefined);
     const manager = plan.offer.manager === "npm" ? "npm" : "uv";
     const install = {
       toolId: plan.toolId,
@@ -583,7 +591,7 @@ export class SkillToolService implements SkillToolLookup {
       }
       let output = "";
       const result = await this.deps.local.target.runCommand({
-        command: this.command(plan.offer, plan.toolId),
+        command: this.command(plan.offer, plan.toolId, plan.installScripts),
         cwd: paths.tool,
         rootIdentities: [await directoryIdentity(paths.tool)],
         dataDir: this.deps.dataDir,
