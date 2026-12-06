@@ -243,7 +243,8 @@ export class ComputerGrantService implements ComputerGrantGate {
             tool: call.tool,
           }),
         );
-        return deny(IDENTITY_UNAVAILABLE);
+        // The code lets the records page name the reason instead of 「未记录原因」.
+        return deny(IDENTITY_UNAVAILABLE, "computer_app_identity_unavailable");
       }
       throw error;
     }
