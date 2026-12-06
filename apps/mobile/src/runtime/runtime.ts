@@ -798,6 +798,11 @@ export class MobileRuntime {
     if (this.state.status !== "online") return false;
     return this.session.current().connection.supportsGroupEvidence?.() === true;
   }
+  /** An older computer keeps routine proposals on its own screen; the phone says so instead. */
+  supportsRoutineProposals() {
+    if (this.state.status !== "online") return false;
+    return this.session.current().connection.supportsRoutineProposals?.() === true;
+  }
   async reportGroupEvidenceExport(
     computerId: string,
     source: GroupEvidenceSource,

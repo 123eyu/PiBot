@@ -114,10 +114,12 @@ export function registerRoutineRpc(handle: RegisterRpc, s: RoutineService) {
     if (!s.proposals) throw new RpcError(-32019, "routine_proposal_unavailable");
     return s.proposals.list(query);
   });
-  handle("routines.proposal.resolve", (params) =>
+  // A paired phone answers the card as proposed (its gateway refuses edits and answers); its
+  // device goes into the receipt so the computer shows where the decision was made.
+  handle("routines.proposal.resolve", (params, { origin }) =>
     mutate(async () => {
       if (!s.proposals) throw new RpcError(-32019, "routine_proposal_unavailable");
-      return s.proposals.resolve(params);
+      return s.proposals.resolve(params, origin?.origin === "phone" ? origin : undefined);
     }),
   );
   handle("routines.preauth.list", async ({ routineId, botId, ...page }) =>
