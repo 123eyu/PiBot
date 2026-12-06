@@ -261,10 +261,16 @@ export function PreviewBody({
   source,
   botName,
   hidePrograms = false,
+  startsOff = false,
 }: {
   details: SkillImportDetails;
   source: string;
   botName: string;
+  /**
+   * 带过来 saves skills turned off and unassigned (the result card then offers 「给 Bot 用」), so
+   * naming the owning Bot here contradicted what happened next.
+   */
+  startsOff?: boolean;
   /** The batch preview handles programs once per program above its list. */
   hidePrograms?: boolean;
 }) {
@@ -299,7 +305,7 @@ export function PreviewBody({
                 })
               : t("skills.preview.cli.templateUnknown")}
           </p>
-        ) : (
+        ) : startsOff ? null : (
           <p className={styles.note}>{t("skills.preview.storage")}</p>
         )}
       </section>
@@ -366,9 +372,13 @@ export function PreviewBody({
         </section>
       )}
       <Compatibility report={details.compatibility} />
-      <p className={styles.note}>
-        <strong>{t("skills.preview.assign")}</strong> · {botName}
-      </p>
+      {startsOff ? (
+        <p className={styles.note}>{t("skills.preview.startsOff")}</p>
+      ) : (
+        <p className={styles.note}>
+          <strong>{t("skills.preview.assign")}</strong> · {botName}
+        </p>
+      )}
       {details.skipped > 0 && (
         <p className={styles.note}>{t("skills.import.skipped", { count: details.skipped })}</p>
       )}

@@ -85,7 +85,7 @@ export const connectionsZh = {
   "connections.dialog.invalid": "配置 Pi Bot 读不了，带不过来。可以继续在原来的工具里用",
   "connections.dialog.notInstalled": "没装",
   "connections.dialog.none": "没有发现",
-  "connections.dialog.footer": "连接导入后默认停用且未分配。单独带过来的技能会在预览里显示交给谁。",
+  "connections.dialog.footer": "带过来的连接和技能都先关着、不给任何 Bot 用，之后再选谁来用。",
   "connections.dialog.submit": "带过来 {count} 样",
   "connections.dialog.selectAll": "全选",
   "connections.dialog.selectNone": "取消全选",
@@ -274,7 +274,7 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.dialog.notInstalled": "Not installed",
   "connections.dialog.none": "Nothing found",
   "connections.dialog.footer":
-    "Connections start turned off and unassigned. Standalone skill previews show who gets the skill.",
+    "Brought-over connections and skills start turned off and given to no Bot; choose who uses them afterwards.",
   "connections.dialog.submit": "Bring over {count}",
   "connections.dialog.selectAll": "Select all",
   "connections.dialog.selectNone": "Deselect all",
