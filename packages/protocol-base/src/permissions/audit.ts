@@ -129,6 +129,9 @@ export const AuditKindSchema = z.enum([
   "skill.downloaded",
   // A skill runtime approval or outcome. The command and its output stay in the environment log.
   "skill.runtime.prepared",
+  // A command-line program a skill needs: offered, confirmed or declined, installed into Pi Bot's
+  // own folder, failed or removed. Package, version and source only; never the installer output.
+  "skill.tool.installed",
   // The user asked Pi Bot to install Git system-wide (started, then how it ended); the command
   // text and outcome only, never the installer's output.
   "git.install",
@@ -305,6 +308,17 @@ export const AuditDetailSchema = z.strictObject({
         .string()
         .regex(/^[a-f0-9]{64}$/)
         .optional(),
+    })
+    .optional(),
+  skillTool: z
+    .strictObject({
+      program: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/),
+      manager: z.enum(["npm", "pypi"]),
+      package: z.string().min(1).max(214),
+      version: z.string().min(1).max(64).optional(),
+      source: z.enum(["registry.npmjs.org", "pypi.org"]),
+      result: z.enum(["requested", "approved", "declined", "installed", "failed", "removed"]),
+      reasonCode: z.string().max(64).optional(),
     })
     .optional(),
   memoryScope: z.enum(["user", "bot", "group", "project"]).optional(),

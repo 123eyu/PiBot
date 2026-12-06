@@ -3,6 +3,7 @@ import { type Peer, useRpcEvent, useSettings, useWorkspace } from "@pibot/render
 import { type SkillCatalogItem, skillLabels } from "@pibot/skills-contract/full";
 import { Button, Icon } from "@pibot/ui";
 import { type ReactNode, useCallback, useState } from "react";
+import { useConnectorsPorts } from "../../shell/ports.tsx";
 import { useConnectorAction, useConnectorPage } from "../../shell/remote.ts";
 import { ConnectorFeedback, ConnectorPagination } from "../ConnectorFeedback.tsx";
 import { ConnectorPanel } from "../ConnectorPanel.tsx";
@@ -54,6 +55,7 @@ export function SkillsTab({
   extras: SkillExtrasSlot;
 }) {
   const { t, language } = useSettings();
+  const { UnusedProgramsNotice } = useConnectorsPorts();
   const workspace = useWorkspace();
   const origin = useOrigin();
   const [query, setQuery] = useState("");
@@ -84,9 +86,18 @@ export function SkillsTab({
     open &&
     (items.find((item) => item.key === open.key) ??
       items.find((item) => item.skillId === open.skillId));
-  if (!page.loading && !page.error && !items.length && !query) return <>{empty}</>;
+  // Same tree position in both branches, so removing the last skill keeps the removal offer.
+  const notice = UnusedProgramsNotice ? <UnusedProgramsNotice /> : null;
+  if (!page.loading && !page.error && !items.length && !query)
+    return (
+      <>
+        {notice}
+        {empty}
+      </>
+    );
   return (
     <>
+      {notice}
       {bar}
       {/* Maintainers 2026-11-13: writing a skill starts from the page's ＋ 添加 menu only; a second
           「写技能」 button here duplicated it. */}

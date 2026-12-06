@@ -151,6 +151,8 @@ async function phaseConfig(e: Execution, roots: string[], phase?: Phase) {
       managedSkillPython: Boolean(input.skillEnv?.python),
       skillPythonPreparation: input.skillPythonPreparation,
       skillNodePreparation: input.skillNodePreparation?.envId,
+      skillToolInstall: input.skillToolInstall,
+      skillToolIds: input.skillToolIds,
     },
     {
       tempDir: resources.temp,

@@ -238,6 +238,158 @@ function configFolder(text: string, program: string): string | undefined {
     if (match[0] === expected) return expected;
 }
 
+/** A package Pi Bot may install into its own folder, after a person confirms name and version. */
+export interface SkillToolOffer {
+  manager: "npm" | "pypi";
+  package: string;
+  /** Exact version the skill itself pins; otherwise the registry's current release is resolved. */
+  version?: string;
+}
+
+/** What the skill checks borrow from the installer, so a program Pi Bot installed counts. */
+export interface SkillToolLookup {
+  installed(program: string): Promise<{ version: string; toolId: string } | undefined>;
+  /** Remembers an offer derived from a skill, so only those can be planned and installed. */
+  issue(program: string, offer: SkillToolOffer): void;
+  readonly platform: NodeJS.Platform;
+}
+
+const NPM_PACKAGE = /^(?:@[a-z0-9][a-z0-9._-]{0,100}\/)?[a-z0-9][a-z0-9._-]{0,100}$/;
+const PYPI_PACKAGE = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?$/;
+const EXACT_VERSION = /^\d+(?:\.\d+){1,3}(?:[-.+]?[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*)?$/;
+
+export function validToolPackage(manager: SkillToolOffer["manager"], name: string) {
+  return manager === "npm" ? NPM_PACKAGE.test(name) : PYPI_PACKAGE.test(name);
+}
+
+/**
+ * Programs whose official package is not named after the program. Only packages published by the
+ * program's own maintainers belong here: a guess from the program name could install a lookalike.
+ */
+const KNOWN_TOOLS: Readonly<Record<string, SkillToolOffer>> = {
+  "lark-cli": { manager: "npm", package: "@larksuite/cli" },
+};
+
+export function knownToolOffer(program: string): SkillToolOffer | undefined {
+  return Object.hasOwn(KNOWN_TOOLS, program) ? KNOWN_TOOLS[program] : undefined;
+}
+
+/**
+ * The package behind one validated install line (`installationCommands`). Links, local paths and
+ * anything but an exact version or none at all are not offered; those stay a command to copy.
+ */
+export function installOffer(command: string): SkillToolOffer | undefined {
+  const match = /^(npm (?:i|install) -g|pipx install|uv tool install|pip install) (\S+)$/.exec(
+    command,
+  );
+  const target = match?.[2];
+  if (!match?.[1] || !target || target.includes(":")) return undefined;
+  if (match[1].startsWith("npm")) {
+    const at = target.lastIndexOf("@");
+    const [name, version] = at > 0 ? [target.slice(0, at), target.slice(at + 1)] : [target, ""];
+    if (!NPM_PACKAGE.test(name)) return undefined;
+    if (version && version !== "latest" && !EXACT_VERSION.test(version)) return undefined;
+    return {
+      manager: "npm",
+      package: name,
+      ...(version && version !== "latest" ? { version } : {}),
+    };
+  }
+  if (target.includes("@")) return undefined;
+  const [name = "", version, extra] = target.split("==");
+  if (extra !== undefined || !PYPI_PACKAGE.test(name)) return undefined;
+  if (version !== undefined && !EXACT_VERSION.test(version)) return undefined;
+  return { manager: "pypi", package: name, ...(version ? { version } : {}) };
+}
+
+interface SystemPackages {
+  brew?: string;
+  winget?: string;
+  apt?: string;
+  dnf?: string;
+}
+const SYSTEM_TABLE: Readonly<Record<string, SystemPackages>> = {
+  qpdf: { brew: "qpdf", winget: "QPDF.QPDF", apt: "qpdf", dnf: "qpdf" },
+  ffmpeg: { brew: "ffmpeg", winget: "Gyan.FFmpeg", apt: "ffmpeg" },
+  pandoc: { brew: "pandoc", winget: "JohnMacFarlane.Pandoc", apt: "pandoc", dnf: "pandoc" },
+  poppler: { brew: "poppler", apt: "poppler-utils", dnf: "poppler-utils" },
+  jq: { brew: "jq", winget: "jqlang.jq", apt: "jq", dnf: "jq" },
+  ripgrep: { brew: "ripgrep", winget: "BurntSushi.ripgrep.MSVC", apt: "ripgrep", dnf: "ripgrep" },
+  imagemagick: {
+    brew: "imagemagick",
+    winget: "ImageMagick.ImageMagick",
+    apt: "imagemagick",
+    dnf: "ImageMagick",
+  },
+  tesseract: {
+    brew: "tesseract",
+    winget: "UB-Mannheim.TesseractOCR",
+    apt: "tesseract-ocr",
+    dnf: "tesseract",
+  },
+  graphviz: { brew: "graphviz", winget: "Graphviz.Graphviz", apt: "graphviz", dnf: "graphviz" },
+  exiftool: { brew: "exiftool", apt: "libimage-exiftool-perl", dnf: "perl-Image-ExifTool" },
+  gh: { brew: "gh", winget: "GitHub.cli" },
+  trufflehog: { brew: "trufflehog" },
+};
+/** Programs that come with a differently named system package. */
+const SYSTEM_PROGRAMS: Readonly<Record<string, string>> = {
+  ffprobe: "ffmpeg",
+  pdftotext: "poppler",
+  pdftoppm: "poppler",
+  pdfinfo: "poppler",
+  pdfimages: "poppler",
+  rg: "ripgrep",
+  magick: "imagemagick",
+  dot: "graphviz",
+};
+
+/**
+ * Commands a person can copy to install a system program (Pi Bot never runs them): the skill's own
+ * simple `brew` / `winget` / `apt` / `dnf` line for this platform, else a small fixed table.
+ */
+export function systemInstallCommands(
+  texts: readonly string[],
+  program: string,
+  platform: NodeJS.Platform,
+): string[] {
+  const managers =
+    platform === "darwin"
+      ? ["brew"]
+      : platform === "win32"
+        ? ["winget"]
+        : platform === "linux"
+          ? ["apt", "dnf"]
+          : [];
+  const key = Object.hasOwn(SYSTEM_PROGRAMS, program) ? SYSTEM_PROGRAMS[program] : program;
+  const table = key && Object.hasOwn(SYSTEM_TABLE, key) ? SYSTEM_TABLE[key] : undefined;
+  const names = new Set(
+    [program, key, ...Object.values(table ?? {})].map((name) => name?.toLowerCase()),
+  );
+  const found: string[] = [];
+  for (const text of texts)
+    for (const line of commandLines(text)) {
+      const match =
+        /^(?:sudo\s+)?(brew install|winget install|apt(?:-get)? install|dnf install)(?:\s+-y)?\s+(?:--id\s+)?([A-Za-z0-9][A-Za-z0-9._+-]{0,99})(?:\s+-e)?$/.exec(
+          commandText(line.text),
+        );
+      const tool = match?.[1]?.split(" ")[0]?.replace("apt-get", "apt");
+      if (!match?.[2] || !tool || !managers.includes(tool)) continue;
+      const id = match[2].toLowerCase();
+      if (!names.has(id) && !names.has(id.split(".").at(-1))) continue;
+      const command = commandText(line.text).replace(/\s+/g, " ");
+      if (!found.includes(command)) found.push(command);
+    }
+  if (found.length || !table) return found.slice(0, 3);
+  return managers.flatMap((manager) => {
+    const name = table[manager as keyof SystemPackages];
+    if (!name) return [];
+    if (manager === "brew") return [`brew install ${name}`];
+    if (manager === "winget") return [`winget install --id ${name} -e`];
+    return [`sudo ${manager} install ${name}`];
+  });
+}
+
 async function programStatus(
   program: string,
   environment: Partial<Parameters<typeof hasCommandOnPath>[1]> | undefined,
@@ -274,6 +426,7 @@ export async function previewCliPrograms(
   signal: AbortSignal,
   /** Programs the front matter declares (`declaredSkillBins`); when present they are the list. */
   declared: readonly string[] = [],
+  tools?: SkillToolLookup,
 ): Promise<SkillImportDetails["cliPrograms"]> {
   // A skill that declares its programs knows them better than a guess from its examples, which
   // also quote subcommands on their own (`auth status --verify`).
@@ -291,11 +444,26 @@ export async function previewCliPrograms(
           ? extraCommands[name]
           : undefined;
       const folder = text.map((source) => configFolder(source, name)).find(Boolean);
+      const managed = await tools?.installed(name).catch(() => {
+        // An unreadable tools folder only means the program is checked on the system PATH.
+        signal.throwIfAborted();
+        return undefined;
+      });
+      const status = managed ? "found" : await programStatus(name, environment, signal);
+      const offer = (install ? installOffer(install) : undefined) ?? knownToolOffer(name);
+      if (offer) tools?.issue(name, offer);
+      const system =
+        !offer && status !== "found" && tools
+          ? systemInstallCommands(text, name, tools.platform)
+          : [];
       return {
         name,
-        status: await programStatus(name, environment, signal),
+        status,
         ...(install ? { install } : {}),
         ...(folder ? { configFolder: folder } : {}),
+        ...(managed ? { managed: { version: managed.version } } : {}),
+        ...(offer && tools ? { offer } : {}),
+        ...(system.length ? { systemCommands: system } : {}),
       };
     }),
   );

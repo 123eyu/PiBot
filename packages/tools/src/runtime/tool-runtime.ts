@@ -289,6 +289,7 @@ export interface ToolRuntime {
    */
   commandPrivateHosts?(): readonly string[];
   commandSkillPackageIds?(): readonly string[] | undefined;
+  commandSkillToolIds?(signal: AbortSignal): Promise<readonly string[] | undefined>;
   watchCommandRoots(prepared: PreparedToolView, serial?: boolean): Promise<void>;
   clearCommandChecks(): void;
   beginCommandCheck(

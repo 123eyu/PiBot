@@ -39,6 +39,10 @@ const text = {
     notFound: (name: string) => `- ${name}：这台电脑上没有找到`,
     unknown: (name: string) => `- ${name}：无法确认是否已安装`,
     install: (command: string) => `（技能给出的安装命令：${command}）`,
+    managed: (name: string, version: string) =>
+      `- ${name}：Pi Bot 已把它装在自己的文件夹里（版本 ${version}），直接运行即可`,
+    offer: (pkg: string) =>
+      `（Pi Bot 可以替用户安装 ${pkg}：请告诉用户在技能详情里点「让 Pi Bot 安装」，不要自己安装）`,
   },
   en: {
     title: "[Pi Bot's check, not part of the skill]",
@@ -54,6 +58,10 @@ const text = {
     notFound: (name: string) => `- ${name}: not found on this computer`,
     unknown: (name: string) => `- ${name}: could not check whether it is installed`,
     install: (command: string) => ` (the skill's install command: ${command})`,
+    managed: (name: string, version: string) =>
+      `- ${name}: installed by Pi Bot in its own folder (version ${version}); run it directly`,
+    offer: (pkg: string) =>
+      ` (Pi Bot can install ${pkg} for the user: ask them to choose "Let Pi Bot install it" in the skill details; do not install it yourself)`,
   },
 } as const;
 
@@ -97,6 +105,7 @@ export async function skillReadNote(
       service.deps.local?.deps,
       signal,
       declaredSkillBins(source),
+      service.deps.tools,
     )) ?? [];
   if (!siblings.length && !programs.length) return undefined;
   const words = text[language];
@@ -115,6 +124,10 @@ export async function skillReadNote(
   if (programs.length) {
     lines.push(words.programs);
     for (const program of programs) {
+      if (program.managed) {
+        lines.push(words.managed(program.name, program.managed.version));
+        continue;
+      }
       const line =
         program.status === "found"
           ? words.found(program.name)
@@ -122,9 +135,11 @@ export async function skillReadNote(
             ? words.notFound(program.name)
             : words.unknown(program.name);
       lines.push(
-        program.status !== "found" && program.install
-          ? line + words.install(program.install)
-          : line,
+        program.status !== "found" && program.offer
+          ? line + words.offer(program.offer.package)
+          : program.status !== "found" && program.install
+            ? line + words.install(program.install)
+            : line,
       );
     }
   }

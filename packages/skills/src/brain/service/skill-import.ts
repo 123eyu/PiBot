@@ -248,6 +248,7 @@ export class SkillImports {
       this.skills.deps.local?.deps,
       deadline,
       declaredSkillBins(source.pack.skillText),
+      this.skills.deps.tools,
     );
     const document = SkillDocumentSchema.parse(
       redactValue(source.document, this.skills.deps.redactor),

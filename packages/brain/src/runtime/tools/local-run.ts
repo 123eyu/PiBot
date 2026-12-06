@@ -971,6 +971,26 @@ export class LocalRun implements ToolRuntime {
           runPermissionScope(this.local, this.context),
         );
   }
+  /** Programs Pi Bot installed for this Bot's skills; best-effort, never blocks the command. */
+  async commandSkillToolIds(signal: AbortSignal) {
+    if (this.remote || !this.local.skills?.toolIds) return undefined;
+    try {
+      const ids = await this.local.skills.toolIds(
+        this.context.botId,
+        runPermissionScope(this.local, this.context),
+        signal,
+      );
+      return ids.length ? ids : undefined;
+    } catch {
+      signal.throwIfAborted();
+      // Without the list the command runs with the ordinary PATH; a missing program then gets
+      // the usual explanation and install card.
+      this.local.deps.logger.warn(
+        JSON.stringify({ module: "execution", event: "skill_tool_lookup_failed" }),
+      );
+      return undefined;
+    }
+  }
   async commandSkillSecrets(prepared: PreparedToolView, signal: AbortSignal) {
     const checked = prepared as PreparedTool;
     const uses = checked.skillSecretUses;
@@ -1051,7 +1071,13 @@ export class LocalRun implements ToolRuntime {
         program,
         signal,
       );
-      if (found) return { kind: "open_skill" as const, botId: this.context.botId, ...found };
+      if (found)
+        return {
+          kind: "open_skill" as const,
+          botId: this.context.botId,
+          ...found,
+          ...(found.offer ? { program } : {}),
+        };
     } catch {
       signal.throwIfAborted();
       // Advice is best-effort; never replace the result of a command with a failed lookup.

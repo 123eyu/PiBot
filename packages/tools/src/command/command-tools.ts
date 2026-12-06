@@ -153,6 +153,8 @@ export async function executeRunCommand(
     prepared.result.commandNetwork ?? prepared.settings.network,
     privateHosts,
   );
+  // A prepared skill runtime that a confirmed outside run drops would not want these either.
+  const skillToolIds = outsideSandbox ? undefined : await runtime.commandSkillToolIds?.(signal);
   const result = await runtime.target
     .runCommand({
       ...(foreground ? { promotion: foreground.promotion } : {}),
@@ -167,6 +169,7 @@ export async function executeRunCommand(
       botHome: prepared.home,
       skillGroupId: runtime.commandGroupId(),
       skillPackageIds: runtime.commandSkillPackageIds?.(),
+      ...(skillToolIds?.length ? { skillToolIds } : {}),
       // Settings can send a prepared skill command outside after confirmation. Drop its runtime.
       ...(skillEnv && !outsideSandbox ? { skillEnv } : {}),
       runId: runtime.context.runId,
@@ -368,9 +371,13 @@ export async function executeRunCommand(
       ? await runtime.missingSkillCli?.(missingProgram, signal)
       : undefined;
   const skillDependencyHint = missingSkillAction
-    ? runtime.context.language === "zh"
-      ? `已启用技能 ${JSON.stringify(missingSkillAction.name)} 声明使用程序 ${JSON.stringify(missingProgram)}；先告知用户此次程序调用失败，技能详情可检查运行环境。`
-      : `Enabled skill ${JSON.stringify(missingSkillAction.name)} references program ${JSON.stringify(missingProgram)}; tell the user this call failed before proceeding. The skill details offer runtime checks.`
+    ? missingSkillAction.offer
+      ? runtime.context.language === "zh"
+        ? `已启用技能 ${JSON.stringify(missingSkillAction.name)} 需要程序 ${JSON.stringify(missingProgram)}，这台电脑上还没有。Pi Bot 已在这一步下方给用户显示安装卡片（${missingSkillAction.offer.package}，装到 Pi Bot 自己的文件夹）。请告诉用户点卡片上的「让 Pi Bot 安装」，等用户装好后再重试；不要自己安装或换用其他来源。`
+        : `Enabled skill ${JSON.stringify(missingSkillAction.name)} needs program ${JSON.stringify(missingProgram)}, which this computer does not have yet. Pi Bot has shown the user an install card under this step (${missingSkillAction.offer.package}, into Pi Bot's own folder). Ask the user to choose "Let Pi Bot install it" on that card and retry once it is installed; do not install it yourself or use another source.`
+      : runtime.context.language === "zh"
+        ? `已启用技能 ${JSON.stringify(missingSkillAction.name)} 声明使用程序 ${JSON.stringify(missingProgram)}；先告知用户此次程序调用失败，技能详情可检查运行环境。`
+        : `Enabled skill ${JSON.stringify(missingSkillAction.name)} references program ${JSON.stringify(missingProgram)}; tell the user this call failed before proceeding. The skill details offer runtime checks.`
     : undefined;
   const repeatCount = block ? (runtime.sandboxBlockRepeatCount?.(prepared, block) ?? 0) : 0;
   const repeatHint =
