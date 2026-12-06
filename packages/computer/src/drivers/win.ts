@@ -4,7 +4,8 @@ import type { AppInfo, ComputerDriver, SessionState, WindowInfo } from "../core/
 import { offscreenDetail, unreachableDetail } from "../core/window-visibility.ts";
 import { windowsPackagedAppId } from "../core/windows-app-id.ts";
 import type { Cua } from "../cua/loader.ts";
-import { createCuaComputerDriver, runningAppRows } from "./cua-driver.ts";
+import { createCuaComputerDriver, parkedRect, runningAppRows } from "./cua-driver.ts";
+import { createWindowsAppList } from "./win-app-list.ts";
 import {
   packagedAppIdForImage,
   resolveWindowsAppName,
@@ -15,6 +16,7 @@ import {
 import { createWindowsFrameHosts, isFrameHostApp } from "./win-frame-hosts.ts";
 import { createWindowsProcessPaths } from "./win-process-paths.ts";
 import { createWindowsSecureFocus } from "./win-secure-focus.ts";
+import { createWindowsStartApps } from "./win-start-apps.ts";
 import { restoreWindowsWindow } from "./win-window-foreground.ts";
 
 /**
@@ -59,12 +61,18 @@ export function createWindowsDriver(options: {
   });
   const secure = createWindowsSecureFocus();
   const frames = createWindowsFrameHosts();
+  const appList = createWindowsAppList(async () => (await (await cua.cua()).listApps()).apps);
+  const startNames = createWindowsStartApps();
+  /** The installed rows and the Start-menu names, asked for together (two separate sources). */
+  const installedRows = (signal?: AbortSignal) =>
+    Promise.all([appList.installed(signal), startNames()]);
   const detachedOut = (detached: ReadonlySet<string>) => (window: WindowInfo) =>
     !detached.has(`${window.pid}:${window.id}`);
   /**
-   * A minimized window has nothing to capture, and a minimized store app is suspended, so nothing
-   * reads or types into it either. Refusing before Cua is asked names the real cause, which is what
-   * lets the user bring the window forward instead of the model reporting a driver error.
+   * A minimized window has nothing to capture, a minimized store app is suspended, and Cua refuses
+   * input into a minimized classic window, so none of them is read or typed into. Refusing before
+   * Cua is asked names the real cause, which is what lets the user bring the window forward
+   * instead of the model reporting a driver error.
    */
   const offscreen = (window: WindowInfo, always: boolean) => {
     const detail = always
@@ -104,7 +112,7 @@ export function createWindowsDriver(options: {
     async listApps(signal) {
       // One Cua list feeds both the running rows and the hosted identity; asking Cua twice would
       // add a full round trip to every list_apps.
-      const listed = await (await cua.cua()).listApps(signal);
+      const listed = { apps: await appList.current(signal) };
       const apps = runningAppRows(listed.apps, windowsAppId);
       // Only a listed frame host can hide a store app, so the usual list_apps never pays for the
       // query at all.
@@ -168,7 +176,13 @@ export function createWindowsDriver(options: {
     },
     async readTree(window, limits, signal) {
       offscreen(window, false);
-      return cua.driver.readTree(window, limits, signal);
+      const tree = await cua.driver.readTree(window, limits, signal);
+      // A window list read moments ago can still call a window visible that was minimized since;
+      // Cua reads its tree anyway, parked at (-32000, -32000), and every point in it would miss.
+      const root = tree.elements.find((element) => element.frame)?.frame;
+      if (root && parkedRect(root))
+        throw notDelivered("window_not_found", offscreenDetail({ ...window, minimized: true }));
+      return tree;
     },
     async uiAction(window, token, action, value, signal) {
       offscreen(window, false);
@@ -218,25 +232,36 @@ export function createWindowsDriver(options: {
       await cua.driver.release?.();
     },
     async resolveAppName(name, signal) {
-      const result = await (await cua.cua()).listApps(signal);
-      return resolveWindowsAppName(name, result.apps, options.windowsProgramFiles);
+      const [apps, start] = await installedRows(signal);
+      return resolveWindowsAppName(name, apps, options.windowsProgramFiles, start);
     },
     async installedApps(limit, signal) {
-      const result = await (await cua.cua()).listApps(signal);
+      const [rows, start] = await installedRows(signal);
       const apps = new Map<string, { id: string; name: string }>();
-      for (const app of uniqueWindowsApps(result.apps, options.windowsProgramFiles)) {
-        const id = windowsAppId(app, result.apps, options.windowsProgramFiles);
+      for (const app of uniqueWindowsApps(rows, options.windowsProgramFiles)) {
+        const id = windowsAppId(app, rows, options.windowsProgramFiles);
         const key = id.toLowerCase();
-        // The installed (AppsFolder) row names a packaged app the way the Start menu does; its
-        // running process row shares the id but may carry the bare exe name.
+        // The installed (AppsFolder) row names a packaged app by its package; its running process
+        // row shares the id but may carry the bare exe name. The Start menu's own name ("计算器"
+        // rather than the package's "Windows 计算器") is what the user and the model know it by.
         const launcher = !!app.launchPath && windowsPackagedAppId(app.launchPath) === key;
-        if (!apps.has(key) || launcher) apps.set(key, { id, name: app.name || id });
+        if (!apps.has(key) || launcher)
+          apps.set(key, { id, name: start.get(key) ?? (app.name || id) });
       }
       return { apps: [...apps.values()].slice(0, limit), truncated: apps.size > limit };
     },
     async launchPath(id, signal) {
-      const result = await (await cua.cua()).listApps(signal);
-      return windowsLaunchPath(id, result.apps, options.windowsProgramFiles);
+      return windowsLaunchPath(id, await appList.installed(signal), options.windowsProgramFiles);
+    },
+    async unavailableReason(signal) {
+      const reason = await cua.driver.unavailableReason(signal);
+      // Settings · Computer and the grant check ask this first; enumerating the installed apps now
+      // keeps the first grant check from waiting for Windows' cold app enumeration.
+      if (!reason) {
+        appList.warm();
+        void startNames();
+      }
+      return reason;
     },
   };
   return driver;
