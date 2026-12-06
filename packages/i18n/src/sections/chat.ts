@@ -239,10 +239,14 @@ export const chatZh = {
   "attachments.previewReleased": "预览已释放，请重试",
   "attachments.openFailed": "无法打开这个文件，请检查本地副本和默认程序。",
   "attachments.truncated": "文件太长，只发送了前 {percent}%。",
+  "attachments.truncatedTiny":
+    "文件很长，只发送了开头一小段（不到 1%）。完整文件已保存，Bot 需要时可以读取。",
   "errors.image_unsupported": "当前模型不支持这项图片能力，请选择支持当前模式的模型。",
   "errors.attachment_invalid": "附件无效：请检查文件类型、文件头和 UTF-8 编码。",
   "errors.scanned_pdf_unsupported": "这个 PDF 是扫描件，当前模型无法读取。请换成支持图片的模型。",
   "errors.attachment_conversion": "附件转换失败或超时。请检查文件是否损坏、加密或过于复杂。",
+  "errors.attachment_context_full":
+    "附件加起来太长，当前模型这一次放不下，所以没有发出去。请少放几个文件分开发送，或换一个上下文更大的模型。",
   "errors.mention_unresolved":
     "这个 @ 对应不上群里唯一的一个 Bot。请从 @ 列表里选出要找的 Bot 再发送。",
   "chat.metadataError": "无法加载 Bot 和模型信息，请重试。",
@@ -540,6 +544,8 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "attachments.previewReleased": "Preview released; retry to reload",
   "attachments.openFailed": "Couldn’t open this file. Check the saved copy and default app.",
   "attachments.truncated": "The file is too long. Only the first {percent}% was sent.",
+  "attachments.truncatedTiny":
+    "The file is very long. Only its opening (under 1%) was sent. The full file is saved, and the Bot can read it when needed.",
   "errors.image_unsupported":
     "The current model does not support this image capability. Choose a model supporting the current mode.",
   "errors.attachment_invalid":
@@ -548,6 +554,8 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
     "This PDF is a scan. The current model can’t read it. Choose an image-capable model.",
   "errors.attachment_conversion":
     "Attachment conversion failed or timed out. Check for damage, encryption, or excessive complexity.",
+  "errors.attachment_context_full":
+    "These attachments are too long for the current model to take in at once, so nothing was sent. Send fewer files at a time, or choose a model with a larger context window.",
   "errors.mention_unresolved":
     "This @mention doesn’t match exactly one Bot in the group. Pick the Bot from the @ list, then send again.",
   "chat.metadataError": "Couldn’t load the Bot and model information. Please try again.",

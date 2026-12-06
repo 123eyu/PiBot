@@ -314,7 +314,9 @@ export function MessageAttachments({
           )}
           {attachment.truncated && (
             <p className={styles.warning}>
-              {t("attachments.truncated", { percent: attachment.sentPercent ?? 0 })}
+              {attachment.sentPercent
+                ? t("attachments.truncated", { percent: attachment.sentPercent })
+                : t("attachments.truncatedTiny")}
             </p>
           )}
         </div>
