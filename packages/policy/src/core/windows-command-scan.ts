@@ -21,6 +21,7 @@ import {
   windowsNetworkOrDevicePath,
   windowsObfuscatedCommand,
 } from "./windows-command-exceptions.ts";
+import { maskWindowsDataQuotes } from "./windows-data-quotes.ts";
 
 const MAX_FRAGMENTS = 16;
 const MAX_FRAGMENT_LENGTH = 160;
@@ -49,7 +50,8 @@ export function scanWindowsCommand(
     add(match[0]);
   }
   if (!verifiedDelete) {
-    for (const match of command.matchAll(
+    // A delete is the program run, not the word inside a commit message or echoed text.
+    for (const match of maskWindowsDataQuotes(command).matchAll(
       /\b(?:remove-item|ri|rm|rmdir|rd|del|erase)\b(?:[ \t]+(?:-recurse\b|-force\b|-[rf]+\b|\/[sq]\b))*/gi,
     ))
       add(match[0]);
