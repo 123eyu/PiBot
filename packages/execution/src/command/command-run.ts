@@ -24,6 +24,7 @@ import {
   listeningLoopbackPorts,
   namedLoopbackServices,
 } from "../sandbox/loopback-probe.ts";
+import { processInspectionItems } from "../sandbox/process-inspection.ts";
 import { classifySandboxBlock } from "../sandbox/sandbox-block.ts";
 import { verifyCommandAliases, verifyWorkspace } from "../sandbox/workspace.ts";
 import { verifyPreparedHostSsh } from "../ssh/ssh-config.ts";
@@ -339,16 +340,26 @@ async function executePhase(
               signal,
             )
           : [];
+      // Their "nothing found" is not an answer, whatever the exit code; see process-inspection.ts.
+      const processes =
+        input.hostSsh || e.docker
+          ? []
+          : processInspectionItems(input.command, deps.options.platform);
       const sandboxBlock =
         result.exitCode !== null &&
         !signal.aborted &&
-        (denials || violations.length || credentials.length || namespaced.length)
+        (denials ||
+          violations.length ||
+          credentials.length ||
+          namespaced.length ||
+          processes.length)
           ? classifySandboxBlock({
               candidates: denials?.paths ?? [],
               signals: [...(denials?.signals ?? []), ...namespaced],
               violations,
               ...(listening ? { listening } : {}),
               credentials,
+              processes,
               homes: [deps.options.systemHome, r.commandHome ?? r.home],
               succeeded: result.exitCode === 0,
               command: input.command,

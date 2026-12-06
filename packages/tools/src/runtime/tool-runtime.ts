@@ -327,6 +327,8 @@ export interface ToolRuntime {
   commandReadGuidance(literal: CommandLiteralView | undefined): string | undefined;
   /** One hint after a successful system-browser command. */
   commandBrowserOpenGuidance(literal: CommandLiteralView | undefined): string | undefined;
+  /** One hint per run that a sandboxed process check's result can be trusted (macOS lsof/fuser). */
+  commandProcessGuidance?(programs: readonly string[]): string | undefined;
   /** Remember a block of this call; true when running outside the sandbox may be offered. */
   retrySandboxWebsite?(
     prepared: PreparedToolView,

@@ -10,6 +10,7 @@ import {
 } from "@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.js";
 import { within } from "../core/paths.ts";
 import type { SandboxBlock, SandboxBlockItem, SandboxBlockKind } from "../core/types.ts";
+import { refusedProcessTool } from "./process-inspection.ts";
 import { violationItems } from "./sandbox-violations.ts";
 
 const MAX_ITEMS = 8;
@@ -140,6 +141,8 @@ export function classifySandboxBlock(input: {
   listening?: ReadonlySet<number>;
   /** Credential tools that ran without the user's login (credential-tools.ts); always strong. */
   credentials?: readonly SandboxBlockItem[];
+  /** Process tools that cannot see outside the sandbox (process-inspection.ts); always strong. */
+  processes?: readonly SandboxBlockItem[];
   /** The user's and the Bot's homes, for `~/…` names of credential stores. */
   homes?: readonly string[];
   /** Exit 0: only strong violation evidence is a block; output hints are not collected then. */
@@ -168,6 +171,7 @@ export function classifySandboxBlock(input: {
     items.push(item);
   };
   for (const item of input.credentials ?? []) push(item);
+  for (const item of input.processes ?? []) push(item);
   if (input.violations?.length) {
     const found = violationItems(input.violations, {
       homes: [...new Set((input.homes ?? []).map(canonical))],
@@ -205,6 +209,11 @@ export function classifySandboxBlock(input: {
       continue;
     }
     const path = canonical(isAbsolute(candidate) ? resolve(candidate) : resolve(cwd, candidate));
+    const refused = refusedProcessTool(path, input.platform ?? process.platform);
+    if (refused) {
+      push(refused);
+      continue;
+    }
     const item = classifyPath(
       path,
       cwd,

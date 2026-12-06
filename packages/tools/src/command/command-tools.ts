@@ -391,6 +391,19 @@ export async function executeRunCommand(
   // command already carries its own diagnostic and must not be drowned out.
   const readHint = succeeded ? runtime.commandReadGuidance(literal) : undefined;
   const browserHint = succeeded ? runtime.commandBrowserOpenGuidance(literal) : undefined;
+  // Exit 1 is lsof's "no match"; that answer is what the hint vouches for.
+  const processHint =
+    !block &&
+    !result.stopped &&
+    !result.timedOut &&
+    isolation.available &&
+    !outsideSandbox &&
+    !prepared.docker &&
+    (result.exitCode === 0 || result.exitCode === 1)
+      ? runtime.commandProcessGuidance?.(
+          (prepared.result.analysis?.commands ?? []).map(({ program }) => program),
+        )
+      : undefined;
   const outcome = result.stopped
     ? "已停止 / Stopped"
     : result.timedOut
@@ -399,7 +412,7 @@ export async function executeRunCommand(
         ? "没有匹配 / no matches (exit 1)"
         : `退出码 / Exit code: ${result.exitCode ?? "unknown"}`;
   return {
-    text: `${prepared.docker && runtime.platform !== "darwin" ? "注意：本次 Docker 客户端未隔离，Docker 可访问工作文件夹外的宿主文件，容器可能继续运行 / Warning: this Docker client is not isolated; Docker can access host files outside the workspace and containers may keep running.\n" : ""}${result.truncatedOutput}${dockerHint ? `\n\n诊断提示 / Diagnostic note: ${dockerHint}` : ""}${commandHint ? `\n\n${commandHint}` : ""}${missingProgramHint ? `\n\n${missingProgramHint}` : ""}${skillDependencyHint ? `\n\n${skillDependencyHint}` : ""}${repeatHint ? `\n\n${repeatHint}` : ""}${readHint ? `\n\n${readHint}` : ""}${browserHint ? `\n\n${browserHint}` : ""}\n${outcome}`,
+    text: `${prepared.docker && runtime.platform !== "darwin" ? "注意：本次 Docker 客户端未隔离，Docker 可访问工作文件夹外的宿主文件，容器可能继续运行 / Warning: this Docker client is not isolated; Docker can access host files outside the workspace and containers may keep running.\n" : ""}${result.truncatedOutput}${dockerHint ? `\n\n诊断提示 / Diagnostic note: ${dockerHint}` : ""}${commandHint ? `\n\n${commandHint}` : ""}${missingProgramHint ? `\n\n${missingProgramHint}` : ""}${skillDependencyHint ? `\n\n${skillDependencyHint}` : ""}${repeatHint ? `\n\n${repeatHint}` : ""}${readHint ? `\n\n${readHint}` : ""}${browserHint ? `\n\n${browserHint}` : ""}${processHint ? `\n\n${processHint}` : ""}\n${outcome}`,
     untrustedContent: result.truncatedOutput.length > 0,
     isError: result.stopped || result.timedOut || (!noMatches && result.exitCode !== 0),
     details: {
