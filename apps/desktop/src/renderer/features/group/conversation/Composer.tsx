@@ -22,7 +22,11 @@ import {
   AttachmentDropOverlay,
   AttachmentIssues,
 } from "../../chat/composer/Attachments.tsx";
-import { groupDraftKey, useComposerDraft } from "../../chat/composer/composer-drafts.tsx";
+import {
+  groupDraftKey,
+  useComposerDraft,
+  useDraftTopicOptions,
+} from "../../chat/composer/composer-drafts.tsx";
 import { shouldSend } from "../../chat/composer/input.ts";
 import { ModeSwitch } from "../../chat/composer/ModeSwitch.tsx";
 import {
@@ -123,6 +127,12 @@ export function GroupComposer({
       controller.target.draftId ?? controller.target.conversationId,
       controller.target.threadId,
     ),
+  );
+  const [, , clearDraftOptions] = useDraftTopicOptions(
+    controller.peer,
+    controller.target.draftId
+      ? groupDraftKey(controller.target.groupId, controller.target.draftId)
+      : undefined,
   );
   const [caret, setCaret] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -283,6 +293,7 @@ export function GroupComposer({
       attachments.clear();
       if (reply?.draft) reply.clear(reply.draft.message.id);
       setText((current) => (current === value ? "" : current));
+      clearDraftOptions();
       accepted();
     }
   };

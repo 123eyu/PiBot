@@ -317,7 +317,7 @@ export function restrictPhoneParams(method: string, params: unknown) {
   // Attachments arrive only as `attachmentIds` of this session's uploads (gateway.ts
   // checks each); inline data would bypass the frame-sized upload and its accounting.
   if (method === "chat.send")
-    denied(["attachments", "workplace", "initialMode", "replyToMessageId"]);
+    denied(["attachments", "workplace", "initialMode", "replyToMessageId", "draftOptions"]);
   if (method === "runs.retry") {
     denied(["model", "thinkingLevel"]);
     // A phone cannot attest that local side effects have been inspected on this computer.
@@ -345,7 +345,8 @@ export function restrictPhoneParams(method: string, params: unknown) {
   if (method === "execution.set") denied(["limits"]);
   if (method === "chat.append") denied(["attachments", "attachmentIds"]);
   // Choosing folders opens a dialog on the computer; a phone topic inherits the current folders.
-  if (method === "groups.topics.create") denied(["selectFolder", "folderChoiceId", "selection"]);
+  if (method === "groups.topics.create")
+    denied(["selectFolder", "folderChoiceId", "selection", "draftOptions"]);
   // A phone sees a diff only through a run's own recorded snapshots (the same authority as the
   // { runId, path } preview source), never the working tree or arbitrary commits of a folder.
   if ((method === "changes.diff" || method === "changes.lines") && input.scope !== "turn")

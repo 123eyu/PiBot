@@ -3494,6 +3494,17 @@ const methodCases = {
       isolation: { available: true },
     },
   },
+  "conversations.yolo.draftScope": {
+    params: { draftId: id, botId: id },
+    result: { conversationId: id, enabled: false, enabledAt: null, isolation: { available: true } },
+    badParams: { draftId: id },
+    badResult: {
+      conversationId: id,
+      enabled: "yes",
+      enabledAt: null,
+      isolation: { available: true },
+    },
+  },
   "execution.get": {
     params: { botId: id, conversationId: id },
     result: {

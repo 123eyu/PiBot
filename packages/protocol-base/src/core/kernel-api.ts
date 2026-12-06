@@ -55,6 +55,7 @@ import {
   DiagnosticsMethods,
   DraftEvents,
   DraftMethods,
+  DraftTopicOptionsSchema,
   ExecutionCollectionEvents,
   ExecutionCollectionMethods,
   ExecutionEvents,
@@ -399,6 +400,7 @@ export const KernelMethods = {
         attachments: z.array(AttachmentInputSchema).max(MAX_ATTACHMENTS).optional(),
         attachmentIds: z.array(IdSchema).max(MAX_ATTACHMENTS).optional(),
         workplace: FolderSelectionSchema.optional(),
+        draftOptions: DraftTopicOptionsSchema.optional(),
         mentions: z.array(IdSchema).max(6).optional(),
         imageGeneration: ImageGenerationOptionsSchema.optional(),
       })
@@ -409,6 +411,7 @@ export const KernelMethods = {
           (!p.newTopic || (!!p.botId && !p.topicId && !p.groupId && !p.threadId)) &&
           (!p.workplace || !!p.newTopic) &&
           (!p.initialMode || !!p.newTopic) &&
+          (!p.draftOptions || !!p.newTopic) &&
           (!p.mentions || (!!p.groupId && !p.threadId)) &&
           (!p.imageGeneration || (!!p.botId && !p.groupId && !p.threadId)),
         "Invalid chat target",
