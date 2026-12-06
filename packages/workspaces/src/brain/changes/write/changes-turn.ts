@@ -132,6 +132,10 @@ export function turnIgnored(path: string) {
     // acceptance 2026-11-20: twelve files a command wrote into .pibot/out were never seen).
     (path.startsWith(".pibot/") && path !== ".pibot/out" && !path.startsWith(".pibot/out/")) ||
     path.split("/").includes("node_modules") ||
+    // npm's own cache and logs: an agent's MCP servers start through npx with only the
+    // variables the agent passes on, so npm writes .cache/npm/_logs into the Bot home and every
+    // turn showed "changed 2 files" (Mac acceptance 2026-12-06).
+    /(?:^|\/)\.cache\/npm(?:\/|$)/.test(path) ||
     /(?:^|\/)\.pibot-[0-9a-f-]{36}\.tmp$/.test(path) ||
     // Windows acceptance: every PowerShell run rewrites its own startup cache in the Bot home,
     // which then showed up as "changed 1 file" after each approved command.
