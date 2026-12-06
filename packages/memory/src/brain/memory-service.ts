@@ -1076,6 +1076,21 @@ export class MemoryService {
     this.changed(proposal.botId, "resolved", result.memory?.id, proposalId, owner);
     return result;
   }
+  /**
+   * Reads from the suggestion's own notebook, any layer and archived included, so the review card
+   * shows exactly the note `resolve` will check rather than whatever one list page holds.
+   */
+  proposalTarget(proposalId: string) {
+    const proposal = this.repo.proposal(proposalId);
+    if (!proposal) throw new RpcError(-32602, "Unknown proposal");
+    if (proposal.scope === "group") requireGroupMember({ db: this.db }, proposal.ownerId as string);
+    if (!proposal.memoryId) return { memory: null };
+    const owner: MemoryOwner = {
+      scope: proposal.scope ?? "bot",
+      ownerId: proposal.ownerId ?? proposal.botId,
+    };
+    return { memory: this.repoFor(owner).get(proposal.botId, proposal.memoryId) ?? null };
+  }
   private moveTarget(proposalId: string): MemoryProposal | undefined {
     const move = this.db
       .prepare("SELECT target_proposal_id FROM memory_scope_moves WHERE removal_id=?")
@@ -1682,4 +1697,5 @@ export function registerMemoryRpc(handle: RegisterRpc, memory: MemoryService) {
   );
   handle("memory.clear", async ({ botId, scope, ownerId }) => memory.clear(botId, scope, ownerId));
   handle("memory.resolve", async ({ proposalId, accept }) => memory.resolve(proposalId, accept));
+  handle("memory.proposalTarget", async ({ proposalId }) => memory.proposalTarget(proposalId));
 }

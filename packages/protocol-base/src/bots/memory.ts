@@ -505,6 +505,15 @@ export const MemoryMethods = {
     params: z.strictObject({ proposalId: IdSchema, accept: z.boolean() }),
     result: z.strictObject({ proposal: MemoryProposalSchema, memory: MemorySchema.nullable() }),
   },
+  /**
+   * The one note a pending suggestion changes, read from the suggestion's own notebook. A review
+   * card cannot find it in a list page once a notebook holds hundreds of notes in two layers.
+   * `null` means the note is gone; an archived note comes back with `archivedAt` set.
+   */
+  "memory.proposalTarget": {
+    params: z.strictObject({ proposalId: IdSchema }),
+    result: z.strictObject({ memory: MemorySchema.nullable() }),
+  },
 } as const;
 export const MemoryEvents = {
   "memory.dream.finished": z.strictObject({ id: IdSchema }),

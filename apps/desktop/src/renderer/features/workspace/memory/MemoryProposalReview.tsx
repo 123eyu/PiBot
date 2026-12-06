@@ -1,4 +1,4 @@
-import type { Memory, MemoryProposal } from "@pibot/protocol";
+import type { MemoryProposal } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import { type ReactNode, useId, useState } from "react";
@@ -9,24 +9,19 @@ import {
   memoryProposalFolder,
   memoryProposalHeadingKey,
 } from "./memory-card.ts";
+import { useProposalTarget } from "./use-proposal-target.ts";
 
 export function MemoryProposalReview({
   proposal,
-  memories,
-  loading = false,
   busy,
   resolve,
-  retry,
   showSource = false,
   mark,
   titled = true,
 }: {
   proposal: MemoryProposal;
-  memories?: Memory[];
-  loading?: boolean;
   busy: boolean;
   resolve(accept: boolean): void;
-  retry?(): void;
   /** The inbox header already names the origin; other review screens ask for this line. */
   showSource?: boolean;
   /** A small tile before the heading puts both on one line (chat notices). */
@@ -38,11 +33,10 @@ export function MemoryProposalReview({
   const { open, busy: opening, error: sourceError } = useTopicReference();
   const [showFile, setShowFile] = useState(false);
   const fileId = useId();
-  const target = memories?.find(
-    (memory) =>
-      memory.id === proposal.memoryId &&
-      (memory.scope === "user" ? proposal.scope === "user" : memory.botId === proposal.botId),
-  );
+  const lookup = useProposalTarget(proposal);
+  const target = lookup.target.status === "ready" ? lookup.target.memory : undefined;
+  const gone = lookup.target.status === "gone";
+  const loading = lookup.target.status === "loading";
   const action = proposal.action;
   const destination = memoryProposalDestination(proposal);
   const folder = memoryProposalFolder(proposal);
@@ -54,10 +48,16 @@ export function MemoryProposalReview({
   const moveTarget = proposal.moveTargetBotName ?? "Bot";
   const heading = <strong>{t(memoryProposalHeadingKey(proposal, "heading"))}</strong>;
   const targetMissing = (
-    <p role={loading ? "status" : "alert"}>
-      {t(loading ? "common.loading" : "workspace.memoryTargetUnavailable")}
-      {!loading && retry && (
-        <Button variant="ghost" disabled={busy} onClick={retry}>
+    <p role={loading || gone ? "status" : "alert"}>
+      {t(
+        loading
+          ? "common.loading"
+          : gone
+            ? "workspace.memoryTargetGone"
+            : "workspace.memoryTargetUnavailable",
+      )}
+      {lookup.target.status === "failed" && (
+        <Button variant="ghost" disabled={busy} onClick={lookup.retry}>
           {t("common.retry")}
         </Button>
       )}
@@ -132,7 +132,7 @@ export function MemoryProposalReview({
           {quote(proposal.comparison.text, t("workspace.memoryCard.otherMemory"))}
         </>
       )}
-      {where && <p className={styles.memoryWhere}>{where}</p>}
+      {where && !gone && <p className={styles.memoryWhere}>{where}</p>}
       {showSource && proposal.sourceConversationId && (
         <p className={styles.memoryWhere}>
           {t("workspace.memorySource")}{" "}
@@ -179,17 +179,26 @@ export function MemoryProposalReview({
         </div>
       )}
       <div className={styles.actions}>
-        <Button
-          disabled={busy || (action !== "add" && action !== "move" && (!target || loading))}
-          onClick={() => resolve(true)}
-        >
-          {proposal.comparison
-            ? t("workspace.memoryCard.archiveDuplicate")
-            : t(`workspace.confirmMemory.${action}`)}
-        </Button>
-        <Button variant="pill" disabled={busy} onClick={() => resolve(false)}>
-          {t(action === "move" ? "workspace.memoryMoveKeep" : "workspace.reject")}
-        </Button>
+        {gone ? (
+          // Nothing is left to change, so declining is the only way on; it touches no note.
+          <Button disabled={busy} onClick={() => resolve(false)}>
+            {t("workspace.memoryTargetDismiss")}
+          </Button>
+        ) : (
+          <>
+            <Button
+              disabled={busy || (action !== "add" && action !== "move" && !target)}
+              onClick={() => resolve(true)}
+            >
+              {proposal.comparison
+                ? t("workspace.memoryCard.archiveDuplicate")
+                : t(`workspace.confirmMemory.${action}`)}
+            </Button>
+            <Button variant="pill" disabled={busy} onClick={() => resolve(false)}>
+              {t(action === "move" ? "workspace.memoryMoveKeep" : "workspace.reject")}
+            </Button>
+          </>
+        )}
       </div>
     </>
   );

@@ -338,7 +338,9 @@ export const workspaceZh = {
   "workspace.memoryCard.ask.update": "{name} 想改一条记忆",
   "workspace.memoryCard.ask.remove": "{name} 想删掉一条记忆",
   "workspace.memoryCard.ask.move": "{name} 想挪动一条记忆",
-  "workspace.memoryTargetUnavailable": "无法读取目标记忆，请刷新后重试。",
+  "workspace.memoryTargetUnavailable": "暂时读不到这条记忆，点「重试」再读一次。",
+  "workspace.memoryTargetGone": "这条记忆已经不在了（可能已被删掉或归档），这条建议不用再处理。",
+  "workspace.memoryTargetDismiss": "关掉这条建议",
   "workspace.confirmMemory.add": "记住",
   "workspace.confirmMemory.update": "确认修改",
   "workspace.confirmMemory.remove": "确认删除",
@@ -761,7 +763,11 @@ export const workspaceEn = {
   "workspace.memoryCard.ask.update": "{name} wants to change a memory",
   "workspace.memoryCard.ask.remove": "{name} wants to delete a memory",
   "workspace.memoryCard.ask.move": "{name} wants to move a memory",
-  "workspace.memoryTargetUnavailable": "Cannot read the target memory. Refresh and try again.",
+  "workspace.memoryTargetUnavailable":
+    "Couldn't read this memory just now. Select Retry to read it again.",
+  "workspace.memoryTargetGone":
+    "This memory is no longer there (it may have been deleted or archived), so this suggestion has nothing left to change.",
+  "workspace.memoryTargetDismiss": "Dismiss this suggestion",
   "workspace.confirmMemory.add": "Remember",
   "workspace.confirmMemory.update": "Confirm update",
   "workspace.confirmMemory.remove": "Confirm deletion",
