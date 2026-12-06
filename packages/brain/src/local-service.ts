@@ -440,6 +440,16 @@ export class LocalService {
                 ...event,
               }),
             ),
+          // Stage durations only, never command text: which part of a slow command was ours.
+          onTiming: (event) =>
+            deps.logger.info(
+              JSON.stringify({
+                module: "exec",
+                event: "command.timing",
+                botId: this.runContexts.get(event.runId)?.botId,
+                ...event,
+              }),
+            ),
           onBackgroundDrain: (event) => {
             // Include the affected Bot and topic when available, without logging command data.
             const row = event.jobId ? this.background.repo.get(event.jobId) : undefined;

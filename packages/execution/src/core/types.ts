@@ -38,8 +38,20 @@ export interface CommandDiagnostic {
   profileWriteRootKind?: ProfileWriteRootDiagnostic["kind"];
   reason?: ExecError["reason"];
 }
+/**
+ * Where one foreground command's time went, per stage, with no command data. `afterExitMs` is
+ * the time from the command's own exit to the result (process-tree cleanup, output finalization).
+ */
+export interface CommandTiming {
+  runId: string;
+  outcome: "done" | "failed";
+  totalMs: number;
+  stages: Partial<Record<CommandDiagnostic["stage"], number>>;
+  afterExitMs?: number;
+}
 export interface ExecOptions {
   onDiagnostic?(event: CommandDiagnostic): void;
+  onTiming?(event: CommandTiming): void;
   /** Report background cleanup health so callers can log and explain it. */
   onBackgroundDrain?(event: import("../command/background/types.ts").BackgroundDrainEvent): void;
   aliasFileSystem?: AliasFileSystem;

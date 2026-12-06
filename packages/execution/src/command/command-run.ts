@@ -38,6 +38,7 @@ import {
   dockerResources,
   invalidBoundary,
   openCommandLog,
+  stageClock,
   tempCommand,
 } from "./command-context.ts";
 import { commandFailure } from "./command-diagnostics.ts";
@@ -668,26 +669,43 @@ export function createCommandRunner(deps: CommandDependencies) {
       )
     ) {
       return runPromotableCommand(deps, input, async (signal, onProcess, onOutput, onExit) => {
-        const state: CommandStage = { stage: "workspace" };
-        await verifyWorkspace(input.rootIdentities, signal);
-        const isolation = await commandIsolation(deps, input, signal, state);
-        const resources = await commandResources(
-          deps,
-          input,
-          await deps.temps.forRun(input.runId),
-          signal,
-        );
-        return loggedCommand(
-          deps,
-          { ...input, onProcess, onOutput, onExit },
-          resources,
-          signal,
-          state,
-          isolation,
-        );
+        const clock = stageClock(deps.options.onTiming, input.runId);
+        const state = clock.state;
+        try {
+          await verifyWorkspace(input.rootIdentities, signal);
+          const isolation = await commandIsolation(deps, input, signal, state);
+          const resources = await commandResources(
+            deps,
+            input,
+            await deps.temps.forRun(input.runId),
+            signal,
+          );
+          const result = await loggedCommand(
+            deps,
+            {
+              ...input,
+              onProcess,
+              onOutput,
+              onExit: () => {
+                clock.exited();
+                onExit();
+              },
+            },
+            resources,
+            signal,
+            state,
+            isolation,
+          );
+          clock.report("done");
+          return result;
+        } catch (error) {
+          clock.report("failed");
+          throw error;
+        }
       });
     }
-    const state: CommandStage = { stage: "workspace" };
+    const clock = stageClock(deps.options.onTiming, input.runId);
+    const state = clock.state;
     const started = performance.now(),
       timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), timeoutSec * 1000);
@@ -703,13 +721,20 @@ export function createCommandRunner(deps: CommandDependencies) {
       const r = await commandResources(deps, input, await deps.temps.forRun(input.runId), signal);
       const result = await loggedCommand(
         deps,
-        { ...input, onExit: clear },
+        {
+          ...input,
+          onExit: () => {
+            clear();
+            clock.exited();
+          },
+        },
         r,
         signal,
         state,
         isolation,
       );
       const timedOut = timeout.signal.aborted && result.exitCode === null;
+      clock.report("done");
       return {
         ...result,
         truncatedOutput:
@@ -721,6 +746,7 @@ export function createCommandRunner(deps: CommandDependencies) {
         durationMs: Math.round(performance.now() - started),
       };
     } catch (error) {
+      clock.report("failed");
       commandFailure(
         deps.options,
         {
