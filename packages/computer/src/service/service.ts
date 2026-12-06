@@ -89,6 +89,31 @@ export interface ComputerServiceOptions {
  * maps expected refusals to `{ ok: false, code }`. Resident helpers are released as soon as the
  * last grant goes away (run ended, stopped, or brain exited).
  */
+/**
+ * macOS reports a window in Stage Manager's hidden side strip as on screen and on this Space, yet
+ * parks it off every display (seen: 47×98 at x = -239). Such a window is not visible: it is marked
+ * off this Space, so a screenshot names Stage Manager and the person is offered to bring it forward.
+ */
+function offDisplayAware(driver: ComputerDriver, displays: DisplayCapture | undefined) {
+  const displayFor = displays?.displayFor;
+  if (driver.platform !== "darwin" || !displayFor) return driver;
+  return {
+    ...driver,
+    async windows(pid: number, signal?: AbortSignal) {
+      const list = await driver.windows(pid, signal);
+      return list.map((window) =>
+        window.onScreen &&
+        window.onCurrentSpace &&
+        !window.minimized &&
+        window.layer === 0 &&
+        displayFor(window.bounds) === undefined
+          ? { ...window, onCurrentSpace: false }
+          : window,
+      );
+    },
+  } satisfies ComputerDriver;
+}
+
 export function createComputerService(options: ComputerServiceOptions) {
   const now = options.now ?? Date.now;
   let releasing: Promise<void> | undefined;
@@ -119,7 +144,7 @@ export function createComputerService(options: ComputerServiceOptions) {
     },
   });
   const ctx: ServiceContext = {
-    driver: options.driver,
+    driver: offDisplayAware(options.driver, options.displays),
     grants,
     codec: options.codec,
     displays: options.displays,
