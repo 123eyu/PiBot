@@ -5,6 +5,7 @@ import { PI_MANAGER_CATEGORIES, RpcError } from "@pibot/protocol-base";
 import { BotsRepo, transaction } from "@pibot/storage";
 import { registerDraftRpc } from "../../conversations/drafts/drafts.ts";
 import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
+import { draftYoloScope } from "../../core/draft-yolo.ts";
 import type { LocalService } from "../../local-service.ts";
 import { grantList } from "../../resources/workplaces/grant-list.ts";
 import { revealWorkingFolder } from "../../resources/workplaces/reveal-folder.ts";
@@ -94,6 +95,9 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
     local.openLog(runId, toolCallId, signal),
   );
   handle("conversations.yolo.get", ({ conversationId }) => local.yolo.get(conversationId));
+  handle("conversations.yolo.draftScope", (params, { signal }) =>
+    draftYoloScope(local, params, signal),
+  );
   handle("conversations.yolo.enableOnWindows", ({ conversationId, acknowledged }, { signal }) =>
     local.yolo.enableOnWindows(conversationId, acknowledged === true, signal),
   );

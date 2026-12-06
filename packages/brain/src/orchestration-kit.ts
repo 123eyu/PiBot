@@ -31,6 +31,11 @@ export { abortable } from "./core/abort.ts";
 export { auditText, collaborationAuditFields } from "./core/audit-fields.ts";
 export type { KernelRegisterRpc } from "./core/business-rpc.ts";
 export { GroupToolError } from "./core/collaboration-tool-error.ts";
+export {
+  assertDraftYoloSupported,
+  type DraftYoloCommit,
+  enableDraftConversationYolo,
+} from "./core/draft-yolo.ts";
 export { activeGroup, visibleGroupMessage } from "./core/group-access.ts";
 export type { CollaborationPort, ToolRunContext } from "./core/local-types.ts";
 export type {
