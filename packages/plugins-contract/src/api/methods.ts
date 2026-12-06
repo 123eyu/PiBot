@@ -275,6 +275,35 @@ export const ConnectorMethods = {
     }),
     result: skillAssignments,
   },
+  /**
+   * The skills of these packages that were never given to anyone, one row each, so the 技能 tab
+   * can list them beside the skills Bots already have. A package whose skill list cannot be read
+   * comes back as one row with `skill: null`, so it stays visible and removable.
+   */
+  "plugins.packageSkills": {
+    params: z.strictObject({ installationIds: z.array(IdSchema).min(1).max(100) }),
+    result: z.strictObject({
+      items: z
+        .array(
+          z.strictObject({
+            installationId: IdSchema,
+            skill: z
+              .strictObject({
+                path: plain,
+                name: plain,
+                description: z.string().max(4096),
+              })
+              .nullable(),
+          }),
+        )
+        .max(2000),
+    }),
+  },
+  /** The installed package a skill copy came from, for the skill's details. */
+  "plugins.skillPackage": {
+    params: z.strictObject({ skillId: IdSchema }),
+    result: z.strictObject({ installationId: IdSchema.nullable() }),
+  },
   "plugins.import": {
     params: z.strictObject({
       previewId: IdSchema,

@@ -3,8 +3,6 @@
 export const connectionsZh = {
   "connections.subtitle": "你的 Bot 能用的应用、MCP 和技能，都装在这台电脑上。",
   "connections.fromPackage": "插件包",
-  "connections.skillPackages":
-    "这些插件包只带了技能。技能给了 Bot 才会列在上面；点开包可以分配、管理或删除整个包。",
   "connections.add": "添加",
   "connections.add.bringOver": "从其他 AI 工具带过来",
   "connections.add.mcp": "添加 MCP",
@@ -74,6 +72,7 @@ export const connectionsZh = {
   "connections.panel.kindMcp": "MCP",
   "connections.panel.kindPlugin": "插件",
   "connections.panel.skillsNote": "这个插件带的技能在「技能」里给 Bot 用。",
+  "connections.panel.skillInPackage": "「{name}」在这个插件包里。分配时，包里的技能会一起给出。",
   "connections.dialog.title": "带过来",
   "connections.dialog.keysStored": "会把密钥 {names} 存进 Pi Bot",
   "connections.dialog.keysNeeded": "带过来后需要补密钥 {names}",
@@ -167,6 +166,9 @@ export const connectionsZh = {
   "connections.skill.team": "随群模板带来",
   "connections.skill.imported": "导入的",
   "connections.skill.from": "从 {tool} 带过来",
+  "connections.skill.fromPackage": "来自插件包「{name}」",
+  "connections.skill.managePackage": "管理插件包",
+  "connections.skill.removePackage": "删除插件包",
   "connections.skill.note": "给 Bot 用就是复制一份到它的技能里；取消只是关掉它那份，不删除。",
   "connections.skill.allBotsNote": "仅对现有 Bot 生效；以后新建的 Bot 不会自动获得",
   "connections.skill.groups": "群里的技能在群资料里管：",
@@ -186,8 +188,6 @@ export const connectionsZh = {
 export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.subtitle": "Apps, MCP servers and skills your Bots can use, all on this computer.",
   "connections.fromPackage": "Plugin package",
-  "connections.skillPackages":
-    "These plugin packages carry only skills. A skill shows above once it is given to a Bot; open a package to assign, manage or remove it.",
   "connections.add": "Add",
   "connections.add.bringOver": "Bring over from other AI tools",
   "connections.add.mcp": "Add MCP",
@@ -257,6 +257,8 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.panel.kindMcp": "MCP",
   "connections.panel.kindPlugin": "Plugin",
   "connections.panel.skillsNote": "Give this plugin's skills to Bots under Skills.",
+  "connections.panel.skillInPackage":
+    "“{name}” is part of this plugin package. Assigning gives the package's skills together.",
   "connections.dialog.title": "Bring over",
   "connections.dialog.keysStored": "Saves key {names} in Pi Bot",
   "connections.dialog.keysNeeded": "Needs key {names} filled in afterwards",
@@ -361,6 +363,9 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.skill.team": "From a group template",
   "connections.skill.imported": "Imported",
   "connections.skill.from": "Brought over from {tool}",
+  "connections.skill.fromPackage": "From the plugin package “{name}”",
+  "connections.skill.managePackage": "Manage plugin package",
+  "connections.skill.removePackage": "Delete plugin package",
   "connections.skill.note":
     "Giving it to a Bot copies it into that Bot's skills; taking it away only turns that copy off.",
   "connections.skill.allBotsNote":

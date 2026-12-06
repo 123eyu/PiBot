@@ -10,7 +10,10 @@
   background: var(--bg);
   color: var(--text);
 }
+/* Header and tabs never give up height to the list: only `.scroll` shrinks, so the tabs cannot
+   ride up over a subtitle that wrapped or drew taller with another platform's fonts. */
 .header {
+  flex: none;
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -43,6 +46,7 @@
 }
 /* Where the shared tabs sit on this page; their look comes from @pibot/ui Tabs. */
 .tabs {
+  flex: none;
   width: min(560px, calc(100% - 72px));
   margin: 14px 36px 0;
 }
@@ -260,6 +264,19 @@
 .rowText b {
   font-size: 14px;
   font-weight: 600;
+}
+/* A name with a small tag after it (a skill a plugin package brought). */
+.rowTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.rowTitle b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .rowText div {
   font-size: 12.5px;

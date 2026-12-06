@@ -60,6 +60,22 @@ export class ImportedSkillCopiesRepo {
         .get(id)?.n ?? 0,
     );
   }
+  /** Package paths of this installation's skills that were ever given to someone. */
+  copiedPaths(id: string): Set<string> {
+    const rows = this.db
+      .prepare("SELECT DISTINCT skill_path FROM plugin_skill_copies WHERE installation_id=?")
+      .all(id);
+    return new Set(rows.map((row) => String(row.skill_path)));
+  }
+  /** The still-installed package a skill copy was made from, if any. */
+  installationOfSkill(skillId: string): string | undefined {
+    const row = this.db
+      .prepare(`SELECT c.installation_id FROM plugin_skill_copies c
+      JOIN plugin_installations p ON p.id=c.installation_id
+      WHERE c.skill_id=? AND p.status='installed' ORDER BY c.created_at DESC LIMIT 1`)
+      .get(skillId);
+    return row ? String(row.installation_id) : undefined;
+  }
   /** Number of this installation's skills whose target already held an older copy. */
   updateCount(id: string) {
     return Number(

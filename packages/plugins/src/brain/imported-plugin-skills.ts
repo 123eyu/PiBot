@@ -53,6 +53,38 @@ async function safeRead(root: string, path: string, remaining: number, signal?: 
   }
 }
 
+async function readDescriptor(dataDir: string, installationId: string, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const requestedRoot = join(dataDir, "plugins", IdSchema.parse(installationId));
+  if (!(await lstat(requestedRoot)).isDirectory()) throw new Error("Invalid plugin root");
+  const root = await realpath(requestedRoot);
+  const descriptor = descriptorSchema.parse(
+    JSON.parse(
+      (await safeRead(root, join(root, ".pibot-plugin.json"), 1024 * 1024, signal)).toString(
+        "utf8",
+      ),
+    ),
+  );
+  return { root, descriptor };
+}
+
+/**
+ * The package's skill list as the import host reviewed it, without reading any skill body. The
+ * name is the one the copy will carry: a command becomes a skill named after its id.
+ */
+export async function importedPluginSkillList(
+  dataDir: string,
+  installationId: string,
+  signal?: AbortSignal,
+): Promise<{ path: string; name: string; description: string }[]> {
+  const { descriptor } = await readDescriptor(dataDir, installationId, signal);
+  return descriptor.skills.map((skill) => ({
+    path: packagePath(skill.path),
+    name: (skill.kind === "command" ? skill.id : skill.name.trim()) || skill.id,
+    description: skill.description,
+  }));
+}
+
 /** Loads only the reviewed skill paths copied by the import host; scripts stay inert resources. */
 export async function loadImportedPluginSkills(
   dataDir: string,
@@ -75,17 +107,7 @@ async function loadWithProgress(
   onFailure?: (sourcePath: string) => void,
   activity?: () => void,
 ): Promise<(PluginSkillInput & { sourcePath: string })[]> {
-  signal?.throwIfAborted();
-  const requestedRoot = join(dataDir, "plugins", IdSchema.parse(installationId));
-  if (!(await lstat(requestedRoot)).isDirectory()) throw new Error("Invalid plugin root");
-  const root = await realpath(requestedRoot);
-  const descriptor = descriptorSchema.parse(
-    JSON.parse(
-      (await safeRead(root, join(root, ".pibot-plugin.json"), 1024 * 1024, signal)).toString(
-        "utf8",
-      ),
-    ),
-  );
+  const { root, descriptor } = await readDescriptor(dataDir, installationId, signal);
   let files = 1;
   let bytes = 0;
   const result: (PluginSkillInput & { sourcePath: string })[] = [];

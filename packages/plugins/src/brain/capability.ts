@@ -53,6 +53,7 @@ import { knowledgeWrites } from "./knowledge/write.ts";
 import { isKnowledgeWrite } from "./knowledge/write-input.ts";
 import { mcpDescription } from "./mcp-description.ts";
 import { cleanupOrphanPluginDirectories } from "./orphan-cleanup.ts";
+import { packageSkillReader } from "./package-skills.ts";
 import { ConnectorPool } from "./pool/pool.ts";
 import { connectionDestinations } from "./service/connection-destinations.ts";
 import { USER_SECRET_SCOPE } from "./service/connector-import.ts";
@@ -517,6 +518,16 @@ export function pluginsCapability(
         "plugins.assignSkills",
         ({ installationId, expectedRevision, targets }, context) =>
           skillCopies.assign(installationId, expectedRevision, targets, context.signal),
+      );
+      const packageSkills = packageSkillReader(ctx, plugins);
+      ctx.rpc.handle("plugins.packageSkills", ({ installationIds }, context) =>
+        packageSkills.unassigned(
+          installationIds,
+          AbortSignal.any([context.signal, local.shutdown.signal]),
+        ),
+      );
+      ctx.rpc.handle("plugins.skillPackage", ({ skillId }) =>
+        Promise.resolve(packageSkills.packageOf(skillId)),
       );
       const discovery = new DiscoveryService({
         db,

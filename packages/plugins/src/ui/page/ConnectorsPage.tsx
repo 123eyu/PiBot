@@ -39,11 +39,13 @@ import { ConnectionPanel, needsKey } from "./connections/ConnectionPanel.tsx";
 import styles from "./connections/connections.module.css";
 import { Faces, letterTone, monogram, resolveAccess } from "./connections/Faces.tsx";
 import { localText } from "./connections/local-text.ts";
+import type { PackagedSkillRow } from "./connections/packaged-skills.ts";
 import {
   type ImportedRuntimeSkill,
   RuntimePrepareSuggestions,
   SkillImportDialog,
 } from "./connections/SkillImport.tsx";
+import { SkillPackage } from "./connections/SkillPackage.tsx";
 import { SkillsTab } from "./connections/SkillsTab.tsx";
 import { TokensDialog, type TokensSlot } from "./connections/TokensDialog.tsx";
 import { offeredIn, useDiscovery } from "./connections/use-discovery.ts";
@@ -192,6 +194,7 @@ export function ConnectorsPage({
     setTabState(next);
     // A details panel belongs to the tab it was opened from (second-Mac test).
     setPanel(undefined);
+    setPanelSkill(undefined);
     setRemovedName(undefined);
     try {
       localStorage.setItem(TAB_KEY, next);
@@ -335,6 +338,8 @@ export function ConnectorsPage({
     tokensLink ? undefined : link?.connectorId,
   );
   const [panel, setPanel] = useState<string>();
+  // The skill whose row opened the package panel, so the panel says where that skill lives.
+  const [panelSkill, setPanelSkill] = useState<string>();
   // The summary row vanishes as soon as removal lands, so the name shown while the panel is open
   // is captured when it opens rather than looked up live (it fell back to 「扩展」 otherwise).
   const [uninstalling, setUninstalling] = useState<{
@@ -385,11 +390,53 @@ export function ConnectorsPage({
   const skillPackages = byKind("directory").filter(
     (summary) => !summary.application && !connectorsOf(summary.installationId).length,
   );
+  // Which packages carry only skills is known once both lists are in; until then no package's
+  // skills are asked for, so an MCP package's skills never flash into the skills list.
+  const skillPackageIds =
+    summariesRead.value && connectorsRead.value
+      ? JSON.stringify(skillPackages.map((summary) => summary.installationId))
+      : undefined;
+  const packageSkillsRead = useConnectorRead(
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a changed snapshot still re-reads which skills were given out, even though the call only sends the package ids.
+    useCallback(
+      async (peer: Peer, signal: AbortSignal) => {
+        if (skillPackageIds === undefined) return undefined;
+        const installationIds = JSON.parse(skillPackageIds) as string[];
+        if (!installationIds.length) return { items: [] };
+        return peer.call("plugins.packageSkills", { installationIds }, { signal });
+      },
+      [skillPackageIds, snapshot],
+    ),
+  );
+  const skillPackageById = new Map(
+    skillPackages.map((summary) => [summary.installationId, summary] as const),
+  );
+  const packagedSkills: PackagedSkillRow[] = (packageSkillsRead.value?.items ?? []).flatMap(
+    (item) => {
+      const summary = skillPackageById.get(item.installationId);
+      if (!summary) return [];
+      return [
+        {
+          key: `${item.installationId}:${item.skill?.path ?? ""}`,
+          installationId: item.installationId,
+          name: item.skill?.name ?? localText(summary.name[language], language),
+          description:
+            item.skill?.description ?? localText(summary.description[language], language),
+          isSkill: !!item.skill,
+        },
+      ];
+    },
+  );
+  const summaryById = new Map(summaries.map((summary) => [summary.installationId, summary]));
   const counts: Record<Tab, number | undefined> = {
     apps: apps.value ? appItems.length + pluginAppItems.length : undefined,
     plugins: undefined,
     mcp: summariesRead.value ? mcpItems.length : undefined,
-    skills: skillCountRead.value?.total,
+    // The tab counts what the list shows: the catalog plus the packaged skills nobody has yet.
+    skills:
+      skillCountRead.value && packageSkillsRead.value
+        ? skillCountRead.value.total + packagedSkills.length
+        : undefined,
     // Only a fully loaded list is a truthful count; while pages remain the tab shows no number
     // rather than the size of the first page.
     knowledge: knowledge.value && !knowledge.next ? knowledge.value.items.length : undefined,
@@ -398,6 +445,7 @@ export function ConnectorsPage({
   // only skills) opens the package panel that lists them.
   const openInstallation = (installationId: string) => {
     const rows = connectorsOf(installationId);
+    setPanelSkill(undefined);
     if (rows.length === 1 && rows[0]) setManage(rows[0].id);
     else setPanel(installationId);
   };
@@ -731,7 +779,7 @@ export function ConnectorsPage({
     tab === "apps"
       ? [apps]
       : tab === "skills"
-        ? [skillCountRead, summariesRead, installationsRead, connectorsRead]
+        ? [skillCountRead, summariesRead, installationsRead, connectorsRead, packageSkillsRead]
         : tab === "mcp"
           ? [summariesRead, installationsRead, connectorsRead]
           : [];
@@ -866,13 +914,20 @@ export function ConnectorsPage({
                   addYourself={() => choose("skill")}
                 />
               }
+              packaged={packagedSkills}
+              openPackage={(row) => {
+                setPanel(row.installationId);
+                setPanelSkill(row.isSkill ? row.name : undefined);
+              }}
+              packageOf={(skillId) => (
+                <SkillPackage
+                  skillId={skillId}
+                  summaryOf={(id) => summaryById.get(id)}
+                  manage={openInstallation}
+                  remove={startUninstall}
+                />
+              )}
             />
-          )}
-          {tab === "skills" && skillPackages.length > 0 && (
-            <div className={styles.rows}>
-              <p className={styles.note}>{t("connections.skillPackages")}</p>
-              {skillPackages.map(installationRow)}
-            </div>
           )}
           {tab === "knowledge" && (
             <KnowledgeTab
@@ -1000,7 +1055,11 @@ export function ConnectorsPage({
           changed={changed}
           manage={(id) => setManage(id)}
           remove={() => startUninstall(panelSummary)}
-          close={() => setPanel(undefined)}
+          close={() => {
+            setPanel(undefined);
+            setPanelSkill(undefined);
+          }}
+          fromSkill={panelSkill}
         />
       )}
       {manage && !tokens && (
