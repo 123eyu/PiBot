@@ -16,8 +16,11 @@ const HOST_PORT = /^\[?[A-Za-z0-9.:-]{1,253}\]?(?::\d{1,5})?$/;
 const SERVICE = /^[A-Za-z0-9._-]{1,128}$/;
 // SRT's own monitor drops these as noise every program makes (name resolution, diagnostics).
 // `kern.iossupportversion` is read by every process at start (measured: bash, adb, nc).
+// Apple's command-line shims (/usr/bin/python3 and other xcrun tools) look up coreservicesd at
+// start and run fine without it; blamed for an unrelated failure it offered a "run outside the
+// sandbox" card for a plain file read (Mac acceptance 2026-12-06).
 const NOISE =
-  /mDNSResponder|com\.apple\.(?:diagnosticd|analyticsd)|sysctl-read kern\.iossupportversion/;
+  /mDNSResponder|com\.apple\.(?:diagnosticd|analyticsd|CoreServices\.coreservicesd)\b|sysctl-read kern\.iossupportversion/;
 // Security.framework talks to these for the login keychain (gh, git-credential-osxkeychain, aws
 // SSO caches); a refusal there reads to the tool like "no saved login".
 const KEYCHAIN = /^com\.apple\.(?:SecurityServer|securityd(?:\..+)?|security\..+|secd)$/;
