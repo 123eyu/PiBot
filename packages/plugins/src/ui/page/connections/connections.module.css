@@ -1086,3 +1086,139 @@
 .check[data-unavailable] {
   opacity: 0.55;
 }
+/* Bring-over batch preview: a summary, programs to install once each, then one row per item. */
+.previewSummary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--b1);
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.previewSummaryLine {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  color: var(--text2);
+  font-size: 12.5px;
+}
+.previewSummaryLine > span {
+  flex: none;
+  width: 12px;
+  font-weight: 700;
+}
+.previewSummaryLine[data-tone="ok"] > span {
+  color: var(--ok);
+}
+.previewSummaryLine[data-tone="warn"] > span {
+  color: var(--warn);
+}
+.previewSection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.previewSection h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.previewProgram {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+  border-top: 1px solid var(--b1);
+}
+.previewProgram:first-of-type {
+  border-top: 0;
+}
+.previewProgramHead {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 13.5px;
+}
+.previewProgramHead small {
+  color: var(--text2);
+  font-size: 12px;
+}
+.previewList {
+  display: flex;
+  flex-direction: column;
+}
+.previewRow {
+  border-top: 1px solid var(--b1);
+}
+.previewRow:first-child {
+  border-top: 0;
+}
+.previewRowButton {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 2px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: start;
+  cursor: pointer;
+}
+.previewRowButton[data-static] {
+  cursor: default;
+}
+.previewRowButton:hover:not([data-static]) {
+  background: var(--hover);
+}
+.previewRowButton:focus-visible {
+  outline: 2px solid var(--prim);
+  outline-offset: -2px;
+}
+.previewRowText {
+  flex: 1;
+  min-width: 0;
+}
+.previewRowText b {
+  font-weight: 500;
+}
+.previewRowText small {
+  display: block;
+  color: var(--text2);
+  font-size: 12px;
+}
+.previewChip {
+  flex: none;
+  font-size: 11.5px;
+  border-radius: var(--radius-pill);
+  padding: 1px 8px;
+  background: var(--tert);
+  color: var(--text2);
+}
+.previewChip[data-tone="warn"] {
+  background: var(--warnBg);
+  color: var(--warn);
+}
+.previewRowBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 12px 12px;
+}
+.previewDetails summary {
+  font-size: 12.5px;
+  color: var(--text2);
+  cursor: pointer;
+  margin: 0 0 6px;
+}
+.previewFootNote {
+  flex: 1 1 200px;
+  font-size: 12.5px;
+  color: var(--text2);
+}

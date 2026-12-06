@@ -19,6 +19,7 @@ import type {
 import { Button, Combobox, TextField } from "@pibot/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ImportPlugin } from "../../setup/ImportPlugin.tsx";
+import { useConnectorsPorts } from "../../shell/ports.tsx";
 import { useConnectorRead } from "../../shell/remote.ts";
 import styles from "./connections.module.css";
 
@@ -96,7 +97,7 @@ function writtenState(error: unknown): "none" | "unknown" {
 }
 
 /** People read sizes; bytes stay internal and exact. */
-function size(bytes: number): string {
+export function size(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const units = ["KB", "MB", "GB"];
   let value = bytes / 1024;
@@ -175,12 +176,36 @@ function Compatibility({ report }: { report: Compat | undefined }) {
 function CliProgram({
   program,
   template,
+  botId,
+  skillName,
 }: {
   program: NonNullable<SkillImportDetails["cliPrograms"]>[number];
   template: boolean;
+  botId: string;
+  skillName: string;
 }) {
   const { t } = useSettings();
+  const { SkillProgramSetup } = useConnectorsPorts();
   const [copied, setCopied] = useState(false);
+  // An installation template is not imported at all, so nothing is offered for it.
+  if (SkillProgramSetup && !template)
+    return (
+      <div className={styles.summaryCard}>
+        {!program.managed && (
+          <p className={styles.note}>
+            {t(`skills.preview.cli.${program.status}`, { name: program.name })}
+          </p>
+        )}
+        {(program.status !== "found" || program.managed) && (
+          <SkillProgramSetup botId={botId} skillName={skillName} program={program} />
+        )}
+        {program.configFolder && (
+          <p className={styles.note}>
+            {t("skills.preview.cli.configFolder", { path: program.configFolder })}
+          </p>
+        )}
+      </div>
+    );
   return (
     <div className={styles.summaryCard}>
       <p className={styles.note}>
@@ -228,10 +253,13 @@ export function PreviewBody({
   details,
   source,
   botName,
+  hidePrograms = false,
 }: {
   details: SkillImportDetails;
   source: string;
   botName: string;
+  /** The batch preview handles programs once per program above its list. */
+  hidePrograms?: boolean;
 }) {
   const { t } = useSettings();
   const summary = details.summary;
@@ -254,15 +282,6 @@ export function PreviewBody({
                 count: summary.fileCount,
               })}
             </p>
-            {largest && (
-              <p className={styles.note}>
-                <strong>{t("skills.preview.largest")}</strong> ·{" "}
-                {t("skills.preview.largestValue", {
-                  name: largest.name,
-                  size: size(largest.bytes),
-                })}
-              </p>
-            )}
           </>
         )}
         {details.installationTemplate ? (
@@ -294,21 +313,38 @@ export function PreviewBody({
         ) : !details.cliPrograms?.length ? (
           <p className={styles.note}>{t("skills.preview.noRuntime")}</p>
         ) : null}
-        {details.cliPrograms?.map((program) => (
-          <CliProgram
-            key={program.name}
-            program={program}
-            template={!!details.installationTemplate}
-          />
-        ))}
-        {environment.length > 0 && (
-          <p className={styles.note}>
-            {t("skills.preview.environment", {
-              names: environment.map((item) => item.name).join(", "),
-            })}
-          </p>
-        )}
+        {!hidePrograms &&
+          details.cliPrograms?.map((program) => (
+            <CliProgram
+              key={program.name}
+              program={program}
+              template={!!details.installationTemplate}
+              botId={details.botId}
+              skillName={details.document.name}
+            />
+          ))}
       </section>
+      {(largest || environment.length > 0) && (
+        <details className={styles.previewDetails}>
+          <summary>{t("skills.preview.moreDetails")}</summary>
+          {largest && (
+            <p className={styles.note}>
+              <strong>{t("skills.preview.largest")}</strong> ·{" "}
+              {t("skills.preview.largestValue", {
+                name: largest.name,
+                size: size(largest.bytes),
+              })}
+            </p>
+          )}
+          {environment.length > 0 && (
+            <p className={styles.note}>
+              {t("skills.preview.environment", {
+                names: environment.map((item) => item.name).join(", "),
+              })}
+            </p>
+          )}
+        </details>
+      )}
       {licenses.length > 0 && (
         <section className={styles.card}>
           <p className={styles.note}>{t("skills.preview.licenseImpact")}</p>

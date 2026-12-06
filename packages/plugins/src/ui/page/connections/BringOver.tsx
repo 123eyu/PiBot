@@ -18,6 +18,7 @@ import type { SkillImportDetails } from "@pibot/skills-contract";
 import { Button } from "@pibot/ui";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { type OperationRow, operationPending } from "../../shell/operations.ts";
+import { BatchPreview } from "./BringOverPreview.tsx";
 import { BroughtSkills } from "./BroughtSkills.tsx";
 import styles from "./connections.module.css";
 import { FacePicker } from "./Faces.tsx";
@@ -602,21 +603,9 @@ export function BringOverDialog({
   };
 
   const importable = previews?.filter(({ preview }) => !preview.installationTemplate) ?? [];
-  // With dozens of skills the per-skill program cards sit far down the list; name them up front,
-  // one line per program (28 lark-* skills all need lark-cli: one line, not 28).
-  const missingPrograms = [
-    ...(previews ?? [])
-      .reduce((byProgram, { preview }) => {
-        for (const program of preview.cliPrograms ?? [])
-          if (program.status === "missing")
-            byProgram.set(program.name, [
-              ...(byProgram.get(program.name) ?? []),
-              preview.document.name,
-            ]);
-        return byProgram;
-      }, new Map<string, string[]>())
-      .entries(),
-  ].map(([program, skills]) => ({ program, skills: [...new Set(skills)].join(", ") }));
+  const otherRows = pending ? rows.filter((row) => pending.otherKeys.includes(row.key)) : [];
+  // More than one item gets the compact batch view (owner 2026-12-06); one keeps the full preview.
+  const batchView = !!previews && previews.length + otherRows.length + previewFailures.length > 1;
   const importCount = importable.length + (pending?.otherKeys.length ?? 0);
   const importAll = async () => {
     if (
@@ -708,60 +697,11 @@ export function BringOverDialog({
       close={requestClose}
       // A stop is already under way once the receipts are being awaited; no second start.
       busy={stoppingState}
-    >
-      {stopUnconfirmed && (
-        <p role="alert" className={styles.error}>
-          {t("skills.preview.stopUnconfirmed")}
-        </p>
-      )}
-      {previews ? (
-        <>
-          {missingPrograms.length > 0 && (
-            <div role="note" className={styles.summaryCard}>
-              <span>{t("connections.preview.missingPrograms")}</span>
-              {missingPrograms.map(({ program, skills }) => (
-                <span key={program} className={styles.note}>
-                  {t("connections.preview.missingProgram", { program, skills })}
-                </span>
-              ))}
-            </div>
-          )}
-          {previews.map(({ row, preview }) => (
-            <Fragment key={preview.previewId}>
-              <PreviewBody
-                details={preview}
-                source={row.sourceName}
-                botName={bots.find((bot) => bot.id === preview.botId)?.name ?? ""}
-              />
-              <PreviewSecretBindings
-                details={preview}
-                draft={secretDrafts[preview.previewId]}
-                disabled={stage !== undefined || stoppingState || stopUnconfirmed}
-                openTokens={openTokens}
-                onChange={(name, value) =>
-                  setSecretDrafts((current) => ({
-                    ...current,
-                    [preview.previewId]: { ...current[preview.previewId], [name]: value },
-                  }))
-                }
-              />
-            </Fragment>
-          ))}
-          {previewFailures.map((failure) => (
-            <p key={failure.key} role="alert" className={styles.error}>
-              {t("connections.preview.failed", {
-                name: rows.find((row) => row.key === failure.key)?.name ?? "",
-                reason: t(`connections.reason.${failure.reason}`),
-              })}
-            </p>
-          ))}
-          {note && (
-            <p role="alert" className={styles.error}>
-              {t(note.key, note.vars)}
-            </p>
-          )}
-          <div className={styles.dialogFoot}>
-            <span>{t("connections.preview.note")}</span>
+      // The preview's buttons stay in view while a long list scrolls.
+      footer={
+        previews ? (
+          <>
+            <span className={styles.previewFootNote}>{t("connections.preview.note")}</span>
             <Button variant="secondary" onClick={requestClose}>
               {t(note || !importCount ? "skills.preview.close" : "common.cancel")}
             </Button>
@@ -774,7 +714,63 @@ export function BringOverDialog({
                 {t("connections.dialog.submit", { count: importCount })}
               </Button>
             )}
-          </div>
+          </>
+        ) : undefined
+      }
+    >
+      {stopUnconfirmed && (
+        <p role="alert" className={styles.error}>
+          {t("skills.preview.stopUnconfirmed")}
+        </p>
+      )}
+      {previews ? (
+        <>
+          {batchView ? (
+            <BatchPreview
+              previews={previews}
+              others={otherRows}
+              failures={previewFailures}
+              failureName={(key) => rows.find((row) => row.key === key)?.name ?? ""}
+              bots={bots}
+            />
+          ) : (
+            <>
+              {previews.map(({ row, preview }) => (
+                <Fragment key={preview.previewId}>
+                  <PreviewBody
+                    details={preview}
+                    source={row.sourceName}
+                    botName={bots.find((bot) => bot.id === preview.botId)?.name ?? ""}
+                  />
+                  <PreviewSecretBindings
+                    details={preview}
+                    draft={secretDrafts[preview.previewId]}
+                    disabled={stage !== undefined || stoppingState || stopUnconfirmed}
+                    openTokens={openTokens}
+                    onChange={(name, value) =>
+                      setSecretDrafts((current) => ({
+                        ...current,
+                        [preview.previewId]: { ...current[preview.previewId], [name]: value },
+                      }))
+                    }
+                  />
+                </Fragment>
+              ))}
+              {previewFailures.map((failure) => (
+                <p key={failure.key} role="alert" className={styles.error}>
+                  {t("connections.preview.failed", {
+                    name: rows.find((row) => row.key === failure.key)?.name ?? "",
+                    reason: t(`connections.reason.${failure.reason}`),
+                  })}
+                </p>
+              ))}
+            </>
+          )}
+          {note && (
+            <p role="alert" className={styles.error}>
+              {t(note.key, note.vars)}
+            </p>
+          )}
         </>
       ) : (
         <>
