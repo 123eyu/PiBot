@@ -202,6 +202,16 @@ export const permissionsZh = {
   "approval.deny": "拒绝",
   "approval.allowOnce": "本次允许",
   "approval.allowRound": "这一轮都允许",
+  "approval.windowsConsentAgree": "同意并直接运行",
+  "approval.windowsConsentTitle": "在这台电脑上直接运行普通命令？",
+  "approval.windowsConsentBody":
+    "Windows 没有命令沙箱。同意后，Bot 在工作文件夹里运行的普通命令（比如构建、测试、git、安装依赖）可以直接运行，不用每条都确认。这些命令以你的 Windows 账户运行，能读写你有权访问的文件，也能联网。",
+  "approval.windowsConsentStillAsks":
+    "以下情况仍会先问你：删除工作文件夹以外或无法确认的文件、需要管理员权限、写到工作文件夹以外、涉及密钥或凭据目录、更改系统设置。",
+  "approval.windowsConsentScope":
+    "只在开启了自动批准、或选了「这一轮都允许」的对话里生效；同意后这一轮里的普通命令也会直接运行。每条直接运行的命令都会写进操作记录，随时可以在「设置 › 权限」撤回。",
+  "approval.windowsCommandsAsk":
+    "这台电脑尚未同意直接运行普通命令：开启自动批准后，这个任务里的普通命令仍会逐条询问。",
   "approval.allowRoundHint":
     "这一轮里同一类操作不再问你；危险、花钱、以你名义发送的仍会问。这一轮结束就恢复，不会记住。",
   "approval.allowAlways": "一直允许",
@@ -854,6 +864,16 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.deny": "Deny",
   "approval.allowOnce": "Allow this time",
   "approval.allowRound": "Allow for this round",
+  "approval.windowsConsentAgree": "Agree and run directly",
+  "approval.windowsConsentTitle": "Run ordinary commands directly on this computer?",
+  "approval.windowsConsentBody":
+    "Windows has no command sandbox. If you agree, ordinary commands a Bot runs in its work folder (such as builds, tests, git and installing dependencies) can run without asking each time. They run under your Windows account, so they can read and change files you can access and use the network.",
+  "approval.windowsConsentStillAsks":
+    "Pi Bot still asks first before deleting files outside the work folder or files it can’t confirm, using administrator rights, writing outside the work folder, touching keys or credential folders, or changing system settings.",
+  "approval.windowsConsentScope":
+    "This applies only in conversations where Auto-approve is on or you chose “Allow for this round”; agreeing also lets this round’s ordinary commands run directly. Every command that runs directly is logged, and you can withdraw this anytime in Settings › Permissions.",
+  "approval.windowsCommandsAsk":
+    "This computer hasn’t agreed to run ordinary commands directly: with auto-approve on, this task’s ordinary commands still ask each time.",
   "approval.allowRoundHint":
     "Don't ask again about this kind of action until this round ends. Risky, paid and sent-as-you steps still ask. Nothing is remembered.",
   "approval.allowAlways": "Always allow",
