@@ -36,13 +36,25 @@ describe("defaultModelFor", () => {
     expect(defaultModelFor(models)?.id).toBe("claude-haiku-5-5");
   });
 
-  it("falls back to contributor-tier priced models when no standard priced model exists", () => {
+  it("prefers a general free model over a priced contributor model when no standard priced model exists", () => {
     const models = [
+      model("muse-spark-1.3-contributor", 0.1, 0.3),
+      model("muse-spark-1.2-contributor", 0.1, 0.2),
       model("beam-free", 0, 0),
+    ];
+    expect(defaultModelFor(models)?.id).toBe("beam-free");
+  });
+
+  it("falls back to contributor-tier models only when no general model exists", () => {
+    const pricedOnly = [
+      model("iceman-contributor-free", 0, 0),
       model("muse-spark-1.3-contributor", 0.1, 0.3),
       model("muse-spark-1.2-contributor", 0.1, 0.2),
     ];
-    expect(defaultModelFor(models)?.id).toBe("muse-spark-1.2-contributor");
+    expect(defaultModelFor(pricedOnly)?.id).toBe("muse-spark-1.2-contributor");
+
+    const freeOnly = [model("iceman-contributor-free", 0, 0)];
+    expect(defaultModelFor(freeOnly)?.id).toBe("iceman-contributor-free");
   });
 
   it("prefers a general free model over a contributor free model when all models are free", () => {

@@ -131,6 +131,7 @@ export const providersZh = {
   "auth.cloudNote":
     "秘密加密保存，不再显示。修改时请填写完整凭据。Vertex JSON 会先校验并紧凑序列化，不写临时明文文件。",
   "auth.state.disconnected": "未连接",
+  "auth.state.notConnected": "未连接",
   "auth.state.connecting": "正在登录",
   "auth.state.connected": "已连接",
   "auth.state.reauthRequired": "需要重新登录",

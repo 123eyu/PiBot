@@ -3,6 +3,10 @@ import type { ModelInfoSchema } from "./providers.ts";
 
 type ModelInfo = z.infer<typeof ModelInfoSchema>;
 
+// OpenCode Go blocks `*-contributor` endpoints by default until a workspace admin turns on
+// "Allow paid endpoints that train on request data" under Settings › Privacy
+// (https://opencode.ai/docs/console/go/#enable-restricted-models). Deprioritise them in
+// automatic model selection so default tests pick a generally available model first.
 const RESTRICTED_MODEL_ID = /(?:^|[-/_])contributor(?:$|[-/_])/i;
 
 function isRestrictedModel(model: ModelInfo): boolean {
@@ -30,8 +34,6 @@ function pickPriced(models: readonly ModelInfo[]): ModelInfo | undefined {
 }
 
 export function defaultModelFor(models: readonly ModelInfo[]): ModelInfo | undefined {
-  // Restricted contributor-tier models (e.g. `*-contributor`) require special account access, so
-  // prefer a standard model when available and fall back to them only if nothing else remains.
   const general = models.filter((model) => !isRestrictedModel(model));
-  return pickPriced(general) ?? pickPriced(models) ?? general[0] ?? models[0];
+  return pickPriced(general) ?? general[0] ?? pickPriced(models) ?? models[0];
 }

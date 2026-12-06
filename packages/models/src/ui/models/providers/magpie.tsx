@@ -17,7 +17,7 @@ import {
 import { Button, TextField } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import { useMagpieDetection } from "./magpie-detection.ts";
-import type { Task } from "./provider-form.tsx";
+import type { ConnectionState, Task } from "./provider-form.tsx";
 
 export function MagpieDiscovery({
   provider,
@@ -61,13 +61,13 @@ export function MagpieProviderForm({
   refresh,
   task,
   onDirtyChange,
-  onVerified,
+  onConnectionChange,
 }: {
   provider: Provider;
   refresh(): Promise<void>;
   task: Task;
   onDirtyChange?(dirty: boolean): void;
-  onVerified?(verified: boolean): void;
+  onConnectionChange?(state: ConnectionState): void;
 }) {
   const t = useT();
   const { peer } = useRpc();
@@ -89,7 +89,7 @@ export function MagpieProviderForm({
     const request = new AbortController();
     active.current = request;
     try {
-      onVerified?.(false);
+      onConnectionChange?.("unknown");
       const { count, imageCount, videoCount } = await rpc.call(
         "local.configureMagpie",
         { port: portNumber },
@@ -97,7 +97,7 @@ export function MagpieProviderForm({
       );
       await refresh();
       if (!request.signal.aborted) {
-        onVerified?.(true);
+        onConnectionChange?.("ok");
         setPort(String(portNumber));
         const media = [
           ...(imageCount ? [t("models.magpie.imageCount", { count: imageCount })] : []),
@@ -110,8 +110,10 @@ export function MagpieProviderForm({
         );
       }
     } catch (error) {
-      if (error instanceof Error && error.message === "magpie_models_unavailable")
+      if (error instanceof Error && error.message === "magpie_models_unavailable") {
+        if (!request.signal.aborted) onConnectionChange?.("failed");
         throw new SetupError("models.magpie.modelsUnavailable");
+      }
       throw error;
     } finally {
       if (active.current === request) active.current = undefined;

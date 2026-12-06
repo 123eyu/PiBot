@@ -176,7 +176,9 @@ describe("provider test model selection and connection status", () => {
         resolveTest?.({ ok: false, error: "provider_rejected" });
       });
       expect(chip()?.getAttribute("data-tone")).toBe("danger");
-      expect(chip()?.textContent).toBe(t("auth.state.disconnected"));
+      expect(chip()?.textContent).toBe(t("auth.state.notConnected"));
+      expect(createTranslator("en")("auth.state.notConnected")).toBe("Not connected");
+      expect(createTranslator("zh")("auth.state.notConnected")).toBe("未连接");
       expect(dom.container.textContent).toContain(t("errors.provider_rejected"));
     } finally {
       await dom.cleanup();
@@ -222,7 +224,7 @@ describe("provider test model selection and connection status", () => {
         testButton.click();
       });
       expect(chip()?.getAttribute("data-tone")).toBe("danger");
-      expect(chip()?.textContent).toBe(t("auth.state.disconnected"));
+      expect(chip()?.textContent).toBe(t("auth.state.notConnected"));
 
       testOk = true;
       await act(async () => {
@@ -236,7 +238,210 @@ describe("provider test model selection and connection status", () => {
         testButton.click();
       });
       expect(chip()?.getAttribute("data-tone")).toBe("danger");
-      expect(chip()?.textContent).toBe(t("auth.state.disconnected"));
+      expect(chip()?.textContent).toBe(t("auth.state.notConnected"));
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it("ignores unrelated task errors (such as AddedModels or remove failures) in the connection chip", async () => {
+    const dom = mount();
+    state.peerCall.mockImplementation(async (method: string) => {
+      if (method === "providers.test") return { ok: true, modelCount: 2 };
+      if (method === "providers.remove") throw new Error("internal");
+      throw new Error(`Unexpected RPC: ${method}`);
+    });
+
+    function Harness() {
+      const task = useTask("opencode-go");
+      return (
+        <>
+          <ProviderForm provider={opencodeGo} task={task} refresh={async () => {}} />
+          <button
+            type="button"
+            data-testid="unrelated-error"
+            onClick={() =>
+              void task.run(async () => {
+                throw new Error("unrelated_model_action_failed");
+              })
+            }
+          >
+            Trigger unrelated error
+          </button>
+        </>
+      );
+    }
+
+    try {
+      await act(async () => {
+        dom.root.render(<Harness />);
+      });
+      const chip = () => dom.container.querySelector<HTMLElement>("[data-tone]");
+      const trigger = () =>
+        dom.container.querySelector<HTMLButtonElement>("[data-testid='unrelated-error']");
+
+      // Before any connection test, an unrelated task error keeps the chip at Saved.
+      assert(trigger());
+      await act(async () => {
+        trigger()?.click();
+      });
+      expect(chip()?.getAttribute("data-tone")).toBe("neutral");
+      expect(chip()?.textContent).toBe(t("setup.saved"));
+      expect(dom.container.querySelector("[role='alert']")).not.toBeNull();
+
+      // After a passing live test, another unrelated task error or remove failure keeps Connected.
+      const testButton = [...dom.container.querySelectorAll("button")].find(
+        (button) => button.textContent === t("models.test"),
+      );
+      assert(testButton);
+      await act(async () => {
+        testButton.click();
+      });
+      expect(chip()?.getAttribute("data-tone")).toBe("ok");
+      expect(chip()?.textContent).toBe(t("auth.state.connected"));
+
+      await act(async () => {
+        trigger()?.click();
+      });
+      expect(chip()?.getAttribute("data-tone")).toBe("ok");
+      expect(chip()?.textContent).toBe(t("auth.state.connected"));
+
+      // A failed providers.remove also shares `task` and must not mark the provider Not connected.
+      const removeButton = [...dom.container.querySelectorAll("button")].find(
+        (button) => button.textContent === t("setup.remove"),
+      );
+      assert(removeButton);
+      await act(async () => {
+        removeButton.click();
+      });
+      const confirmRemove = [...dom.container.querySelectorAll("button")].find(
+        (button) => button.textContent === t("setup.confirmRemove"),
+      );
+      assert(confirmRemove);
+      await act(async () => {
+        confirmRemove.click();
+      });
+      expect(chip()?.getAttribute("data-tone")).toBe("ok");
+      expect(chip()?.textContent).toBe(t("auth.state.connected"));
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it("keeps the chip at Saved when providers.test only verifies credentials (no live request)", async () => {
+    const dom = mount();
+    state.peerCall.mockImplementation(async (method: string) => {
+      if (method === "providers.test")
+        return { ok: true, verification: "credentials", modelCount: 1 };
+      throw new Error(`Unexpected RPC: ${method}`);
+    });
+
+    function Harness() {
+      const task = useTask("image-only");
+      return (
+        <ProviderForm
+          provider={{ ...opencodeGo, id: "image-only", name: "Image Only" }}
+          task={task}
+          refresh={async () => {}}
+        />
+      );
+    }
+
+    try {
+      await act(async () => {
+        dom.root.render(<Harness />);
+      });
+      const chip = () => dom.container.querySelector<HTMLElement>("[data-tone]");
+      const testButton = [...dom.container.querySelectorAll("button")].find(
+        (button) => button.textContent === t("models.test"),
+      );
+      assert(testButton);
+      await act(async () => {
+        testButton.click();
+      });
+      expect(chip()?.getAttribute("data-tone")).toBe("neutral");
+      expect(chip()?.textContent).toBe(t("setup.saved"));
+      expect(dom.container.textContent).toContain(t("media.credentialsVerified"));
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it("drives the chip from custom provider test results and keeps credentials-only checks at Saved", async () => {
+    const dom = mount();
+    let testResult: {
+      ok: boolean;
+      error?: string;
+      verification?: "credentials";
+      modelCount?: number;
+    } = { ok: false, error: "provider_rejected" };
+    state.peerCall.mockImplementation(async (method: string) => {
+      if (method === "customProviders.get")
+        return {
+          id: "my-custom",
+          name: "My Custom",
+          baseUrl: "https://example.invalid/v1",
+          api: "openai-completions",
+          hasApiKey: true,
+          hasHeaders: false,
+          headerNames: [],
+          models: [{ id: "m1" }],
+        };
+      if (method === "customProviders.upsert") return { id: "my-custom" };
+      if (method === "providers.test") return testResult;
+      throw new Error(`Unexpected RPC: ${method}`);
+    });
+
+    const customProvider: Provider = {
+      id: "my-custom",
+      name: "My Custom",
+      group: "local",
+      auth: "custom",
+      modelCount: 1,
+      configured: true,
+      envDetected: false,
+      available: true,
+    };
+
+    function Harness() {
+      const task = useTask("my-custom");
+      return <ProviderForm provider={customProvider} task={task} refresh={async () => {}} />;
+    }
+
+    try {
+      await act(async () => {
+        dom.root.render(<Harness />);
+      });
+      const chip = () => dom.container.querySelector<HTMLElement>("[data-tone]");
+      expect(chip()?.getAttribute("data-tone")).toBe("neutral");
+      expect(chip()?.textContent).toBe(t("setup.saved"));
+      // Avoid duplicating a bare "Saved" paragraph right under the neutral "Saved" chip.
+      const savedParagraphs = [...dom.container.querySelectorAll("p")].filter(
+        (p) => p.textContent === t("setup.saved"),
+      );
+      expect(savedParagraphs).toHaveLength(0);
+
+      const form = () => dom.container.querySelector<HTMLFormElement>("form");
+      assert(form());
+      await act(async () => {
+        form()?.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+      });
+      expect(chip()?.getAttribute("data-tone")).toBe("danger");
+      expect(chip()?.textContent).toBe(t("auth.state.notConnected"));
+
+      testResult = { ok: true, verification: "credentials", modelCount: 1 };
+      await act(async () => {
+        form()?.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+      });
+      expect(chip()?.getAttribute("data-tone")).toBe("neutral");
+      expect(chip()?.textContent).toBe(t("setup.saved"));
+
+      testResult = { ok: true, modelCount: 1 };
+      await act(async () => {
+        form()?.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+      });
+      expect(chip()?.getAttribute("data-tone")).toBe("ok");
+      expect(chip()?.textContent).toBe(t("auth.state.connected"));
     } finally {
       await dom.cleanup();
     }

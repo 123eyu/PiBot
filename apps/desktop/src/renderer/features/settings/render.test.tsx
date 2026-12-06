@@ -177,7 +177,7 @@ describe("welcome and settings static rendering", () => {
     expect(html).not.toContain("fake-key");
   });
   it.each(["zh", "en"] as const)(
-    "shows a disconnected danger chip instead of connected when testing fails in %s",
+    "keeps a neutral saved chip on unrelated task errors without showing connected or not connected in %s",
     (language) => {
       context.language = language;
       const t = createTranslator(language);
@@ -188,9 +188,12 @@ describe("welcome and settings static rendering", () => {
           refresh={async () => {}}
         />,
       );
-      expect(html).toContain(`data-tone="danger"`);
-      expect(html).toContain(t("auth.state.disconnected"));
+      expect(html).toContain('data-tone="neutral"');
+      expect(html).toContain(`>${t("setup.saved")}<`);
+      expect(html).not.toContain('data-tone="danger"');
+      expect(html).not.toContain(`>${t("auth.state.notConnected")}<`);
       expect(html).not.toContain(`>${t("auth.state.connected")}<`);
+      expect(html).toContain('role="alert"');
     },
   );
   it("disables credential entry when safe storage has failed", () => {
