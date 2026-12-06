@@ -545,6 +545,12 @@ export function ConnectorDetails({
                 signIn={pluginSignIn}
                 autoStart={autoSignIn}
                 disabled={blocked}
+                // "signed_out" is also the fallback for a connection still starting or failing;
+                // only a recorded sign-in answer is shown before the live check.
+                {...(connector.signInStatus === "signed_in" ||
+                (connector.signInStatus && connector.status === "needs_auth")
+                  ? { known: connector.signInStatus }
+                  : {})}
                 changed={refresh}
               />
             )}

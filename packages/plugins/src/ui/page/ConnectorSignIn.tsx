@@ -39,18 +39,26 @@ export function ConnectorSignIn({
   signIn,
   autoStart = false,
   disabled = false,
+  known,
   changed,
 }: {
   connectorId: string;
   name: string;
   signIn: PluginSignInDeclaration;
+  /**
+   * The state Pi Bot last recorded. Shown at once, because the live check may first have to start
+   * the plugin and its program (seconds); the live answer replaces it.
+   */
+  known?: "signed_in" | "signed_out" | "reauth_required";
   autoStart?: boolean;
   disabled?: boolean;
   changed(): void;
 }) {
   const { t } = useSettings();
   const { peer } = useRpc();
-  const [status, setStatus] = useState<PluginSignInStatus>();
+  const [status, setStatus] = useState<PluginSignInStatus | undefined>(() =>
+    known ? { state: known, runtimeInstalled: true } : undefined,
+  );
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
