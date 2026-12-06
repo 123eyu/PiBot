@@ -113,7 +113,9 @@ async function shutdownAndExit() {
       new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS)),
     ]);
     try {
-      current.uniffiDestroy?.();
+      if ("uniffiDestroy" in current && typeof current.uniffiDestroy === "function") {
+        current.uniffiDestroy();
+      }
     } catch {
       // Process is exiting immediately after.
     }
