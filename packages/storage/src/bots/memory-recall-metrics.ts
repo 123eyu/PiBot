@@ -164,3 +164,46 @@ export function memoryRecallSnapshot(
     negativeCount: row.negativeCount == null ? null : Number(row.negativeCount),
   }));
 }
+
+/**
+ * Reference notes injected into at least `min` runs since `since`, most often first: candidates to
+ * become resident. Each run counts once, so a long conversation cannot promote a note alone.
+ */
+export function frequentReferenceIds(
+  db: DatabaseSync,
+  owner: MemoryOwner,
+  since: string,
+  min: number,
+  limit: number,
+): string[] {
+  return db
+    .prepare(`SELECT o.memory_id AS id,COUNT(*) AS runs FROM memory_recall_observations o
+      JOIN scoped_memories m ON m.id=o.memory_id
+      WHERE m.scope=? AND m.owner_id=? AND m.archived_at IS NULL AND m.layer IS NOT NULL
+        AND o.injected_at>=?
+      GROUP BY o.memory_id HAVING COUNT(*)>=? ORDER BY runs DESC,o.memory_id LIMIT ?`)
+    .all(owner.scope, owner.ownerId, since, min, limit)
+    .map((row) => String(row.id));
+}
+
+/**
+ * Reference notes nobody changed, confirmed or recalled since `before`, oldest use first; a note
+ * already offered for deletion in that time is not offered again.
+ */
+export function staleReferenceIds(
+  db: DatabaseSync,
+  owner: MemoryOwner,
+  before: string,
+  limit: number,
+): string[] {
+  return db
+    .prepare(`SELECT m.id FROM scoped_memories m LEFT JOIN memory_recall_metrics r ON r.memory_id=m.id
+      WHERE m.scope=? AND m.owner_id=? AND m.archived_at IS NULL AND m.layer IS NOT NULL
+        AND max(m.updated_at,COALESCE(m.confirmed_at,''),COALESCE(m.last_used_at,''),
+          COALESCE(r.last_used_at,''))<?
+        AND NOT EXISTS(SELECT 1 FROM scoped_memory_proposals p WHERE p.memory_id=m.id
+          AND p.action='remove' AND p.created_at>=?)
+      ORDER BY COALESCE(r.last_used_at,m.last_used_at,m.created_at),m.id LIMIT ?`)
+    .all(owner.scope, owner.ownerId, before, before, limit)
+    .map((row) => String(row.id));
+}

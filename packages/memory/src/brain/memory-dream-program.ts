@@ -32,6 +32,12 @@ function automaticKey(note: Memory) {
   ]);
 }
 
+/** Across layers the resident note is the one kept; otherwise the usual authority order. */
+function compareKeep(a: Memory, b: Memory) {
+  const layer = Number(a.layer !== "reference") - Number(b.layer !== "reference");
+  return layer || compareNoteAuthority(a, b);
+}
+
 function eligibleForAutomaticChange(note: Memory) {
   return note.scope === "bot" && note.source != null && !isProtectedFromAutoRetire(note);
 }
@@ -120,7 +126,7 @@ function comparisonPairs(
         ));
     if (!other) continue;
     const [head, candidate] =
-      compareNoteAuthority(note, other.note) >= 0 ? [note, other.note] : [other.note, note];
+      compareKeep(note, other.note) >= 0 ? [note, other.note] : [other.note, note];
     // A person sees the competing note before deciding whether to retire either one.
     proposals.push({
       action: "remove",
@@ -164,6 +170,7 @@ export function programDreamOwner(
       continue;
     const [head, ...copies] = group.sort(
       (a, b) =>
+        Number(a.layer === "reference") - Number(b.layer === "reference") ||
         Number(eligibleForAutomaticChange(a)) - Number(eligibleForAutomaticChange(b)) ||
         compareNoteAuthority(b, a),
     );
@@ -195,7 +202,7 @@ export function programDreamOwner(
       const b = byId.get(String(pair.target_id));
       if (!a || !b || seen.has(a.id) || seen.has(b.id) || haveDifferentConditions(a, b)) continue;
       if (changedSince && a.updatedAt < changedSince && b.updatedAt < changedSince) continue;
-      const [head, candidate] = compareNoteAuthority(a, b) >= 0 ? [a, b] : [b, a];
+      const [head, candidate] = compareKeep(a, b) >= 0 ? [a, b] : [b, a];
       proposals.push({
         action: "remove",
         ids: [candidate.id],
