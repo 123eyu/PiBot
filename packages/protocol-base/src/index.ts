@@ -138,6 +138,7 @@ export * from "./office/ooxml.ts";
 export * from "./office/structure.ts";
 export * from "./permissions/approvals.ts";
 export * from "./permissions/audit.ts";
+export * from "./permissions/audit-quiet.ts";
 export * from "./permissions/auth-interaction.ts";
 export * from "./permissions/grants.ts";
 export * from "./permissions/policy-explain.ts";

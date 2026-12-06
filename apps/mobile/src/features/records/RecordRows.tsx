@@ -23,6 +23,8 @@ const lookState: Record<Tone, AvatarState> = {
 /** The outcome as the task center shows states; a neutral one stays plain text. */
 export function Outcome({ outcome }: { outcome: RecordView["outcome"] }) {
   const colors = useColors();
+  // Most records carry no badge: the sentence already says what happened.
+  if (!outcome.text) return null;
   const kind = tagKind[outcome.tone];
   if (kind) return <StateTag kind={kind} label={outcome.text} />;
   return <Text style={[type.caption, { color: colors.text2 }]}>{outcome.text}</Text>;

@@ -31,6 +31,7 @@ import { videoZh } from "@pibot/videos-contract/i18n";
 import { changesZh, managedResourcesZh } from "@pibot/workspaces-contract/i18n";
 import { mergeTranslations } from "./merge-translations.ts";
 import { activityZh } from "./sections/activity.ts";
+import { activityPlainZh } from "./sections/activity-plain.ts";
 import { agentReviewZh } from "./sections/agent-review.ts";
 import { agentWorkZh } from "./sections/agent-work.ts";
 import { appMenuZh } from "./sections/app-menu.ts";
@@ -428,6 +429,7 @@ export const zhSections = {
   piHealthZh,
   builtinZh,
   activityZh,
+  activityPlainZh,
   providerAuthZh,
   providerImportZh,
   receiptZh,

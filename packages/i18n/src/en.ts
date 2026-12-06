@@ -31,6 +31,7 @@ import { videoEn } from "@pibot/videos-contract/i18n";
 import { changesEn, managedResourcesEn } from "@pibot/workspaces-contract/i18n";
 import { mergeTranslations } from "./merge-translations.ts";
 import { activityEn } from "./sections/activity.ts";
+import { activityPlainEn } from "./sections/activity-plain.ts";
 import { agentReviewEn } from "./sections/agent-review.ts";
 import { agentWorkEn } from "./sections/agent-work.ts";
 import { appMenuEn } from "./sections/app-menu.ts";
@@ -464,6 +465,7 @@ export const enSections = {
   piHealthEn,
   builtinEn,
   activityEn,
+  activityPlainEn,
   providerAuthEn,
   providerImportEn,
   receiptEn,

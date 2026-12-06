@@ -4,11 +4,14 @@ import {
   type AuditKind,
   connectorAuditEvent,
   internalConnectorAuditEvents,
+  isQuietAudit,
   PI_REPAIR_ACTIONS,
   type PiRepairAction,
 } from "@pibot/protocol";
 import { toolNameKey } from "../tools/presentation.ts";
-import { checkpointAuditResult, isFileCheckpoint } from "./checkpoint.ts";
+import { agentAuditResult, agentAuditSummary, isAgentAudit } from "./agent-audit.ts";
+import { channelAuditResult, channelAuditSummary, isChannelAudit } from "./channel-audit.ts";
+import { checkpointAuditResult, checkpointAuditSummary, isFileCheckpoint } from "./checkpoint.ts";
 import {
   type AuditT,
   auditAuth,
@@ -22,6 +25,7 @@ import {
   safeAuditText,
 } from "./facts.ts";
 import { groupWorkflowSummary } from "./group-workflow.ts";
+import { remoteAuditResult, remoteAuditSummary } from "./remote-audit.ts";
 import { isRoutineAuditKind, routineAuditResult, routineAuditSummary } from "./routine-audit.ts";
 
 type T = AuditT;
@@ -35,6 +39,7 @@ export const auditFilters = [
   "send",
   "connectors",
   "phone",
+  "messaging",
   "collaboration",
   "identity",
 ] as const;
@@ -68,8 +73,9 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "hook.finished": ["run"],
   "remote.request": ["phone"],
   "remote.changed": ["phone"],
-  "channel.changed": ["phone"],
-  "channel.request": ["phone"],
+  // Messaging apps are their own place, not the phone (Telegram, 飞书, Slack…).
+  "channel.changed": ["messaging"],
+  "channel.request": ["messaging"],
   "phone.data_read": ["phone"],
   "phone.wake": ["phone"],
   "personal_todo.changed": ["run"],
@@ -277,6 +283,7 @@ export function isInternalAudit(entry: Pick<AuditEntry, "kind" | "detail" | "sum
   const connector = connectorEvent(entry);
   return (
     detail.internal === true ||
+    isQuietAudit(entry) ||
     isDeliveryEvidence(entry) ||
     // Every side-effect call writes a started + finished pair; the command / write rows
     // already tell the story, so only replay refusals and unknown outcomes reach the list.
@@ -321,46 +328,22 @@ export function singleLine(value: string): string {
     .replace(/\s+/gu, " ")
     .trim();
 }
-/** Phone requests worth a readable title; the rest show a generic phone action. */
-const phoneActions: Record<string, TranslationKey> = {
-  "chat.send": "activity.phone.send",
-  "chat.append": "activity.phone.send",
-  "chat.abort": "activity.phone.stop",
-  "approvals.resolve": "activity.phone.approval",
-  "runs.retry": "activity.phone.retry",
-  "chat.retryFromMessage": "activity.phone.retry",
-  "changes.checkpoints.restore": "activity.phone.restore",
-  "conversations.yolo.set": "activity.phone.yolo",
-  "execution.set": "activity.phone.mode",
-  "topics.create": "activity.phone.topic",
-  "groups.topics.create": "activity.phone.topic",
-  "remote.browser.takeover": "activity.phone.takeover",
-  "remote.browser.view": "activity.phone.browser",
-  "remote.share.upload": "activity.phone.share",
-  "remote.session.update": "activity.phone.push",
-  "permissions.set": "activity.phone.settings",
-  "bots.update": "activity.phone.settings",
-  "groups.update": "activity.phone.settings",
-  "groups.create": "activity.phone.settings",
-  // Offline grants (computer side), and what a phone did by itself while offline.
-  "remote.offline": "activity.phone.offlineModels",
-  "offline.tool": "activity.phone.offlineTool",
-  "offline.model_request": "activity.phone.offlineModel",
-  "remote.offline.upload": "activity.phone.offlineUpload",
-};
 export function auditSummary(
   entry: AuditEntry,
   t: T,
   context: { botName?: string; source?: AuditEntry } = {},
 ): string {
-  if (isFileCheckpoint(entry)) return t("audit.checkpoint.automatic");
+  if (isFileCheckpoint(entry)) return checkpointAuditSummary(entry, t);
+  if (isChannelAudit(entry)) return channelAuditSummary(entry, t);
+  if (isAgentAudit(entry)) return agentAuditSummary(entry, t);
+  if (entry.kind === "remote.request" || entry.kind === "remote.changed")
+    return remoteAuditSummary(entry, t);
   const workflow = groupWorkflowSummary(entry, t);
   if (workflow) return workflow;
   if (entry.kind === "import.changed") return t("audit.conversationImport");
   if (entry.kind === "feedback.opened") return t("appMenu.feedbackOpened");
   // The stored summary carries both languages for exports; the page shows the reader's own.
   if (entry.kind === "git.install") return gitInstallSummary(entry, t);
-  if (entry.kind === "external_agent.prewarmed") return t("audit.externalAgent.prewarmed");
   if (isRoutineAuditKind(entry.kind)) return routineAuditSummary(entry, t);
   const detail = { ...context.source?.detail, ...entry.detail };
   if (isDeliveryEvidence(entry)) return t("audit.result.recorded");
@@ -417,33 +400,6 @@ export function auditSummary(
         detail.reasonCode === "budget_raised" ? "audit.run.resumedBudget" : "audit.run.resumed",
         { count: detail.entryCount ?? 0 },
       );
-    case "remote.request":
-    case "remote.changed": {
-      if (detail.offlineRunner) return t("activity.phone.offlineControl");
-      const method = typeof detail.target === "string" ? detail.target : "";
-      // A resume the computer could not serve (it restarted, or the gap left its buffer) is how
-      // reconnecting works: the phone reloads its screens. Read as a refusal, it looked like a
-      // security block (phone test 2026-11-16). A request refused at the gate still says refused.
-      if (method === "events.resume" && detail.reasonCode === "failed")
-        return t("activity.phone.resumeReload");
-      const action = phoneActions[method];
-      const refused = detail.reasonCode === "refused" || detail.reasonCode === "failed";
-      const key =
-        method === "devices.runnerPair"
-          ? refused
-            ? "activity.runner.refused"
-            : "activity.runner.paired"
-          : entry.kind === "remote.changed"
-            ? refused
-              ? "activity.remote.refused"
-              : "activity.remote.action"
-            : refused
-              ? "activity.phone.refused"
-              : "activity.phone.action";
-      return t(key, {
-        action: action ? t(action) : t("activity.phone.other"),
-      });
-    }
     case "connector.called": {
       if (entry.detail.reasonCode === "draft_duplicate") return t("draft.duplicateSkipped");
       const status = {
@@ -484,7 +440,22 @@ export function auditSummary(
     case "bot.updated":
       return detail.reasonCode === "builtin_thinking_low"
         ? t("builtin.audit.thinkingLow")
-        : t("audit.result.changed");
+        : t("audit.botUpdated");
+    // These store one English line for every action ("Group topic updated").
+    case "group.topic.created":
+      return t("audit.groupTopic.created");
+    case "group.topic.switched":
+      return t("audit.groupTopic.switched");
+    case "group.topic.renamed":
+      return t("audit.groupTopic.renamed");
+    case "group.topic.restored":
+      return t("audit.groupTopic.restored");
+    case "group.topic.archived":
+      return t("audit.groupTopic.archived");
+    case "group.reference.purged":
+      return t("audit.groupReferencePurged");
+    case "capability.changed":
+      return t("audit.capabilityChanged");
     case "builtin.catalog":
       return t(
         detail.reasonCode === "catalog_installed"
@@ -802,23 +773,38 @@ export function auditSummary(
         { actor, title },
       );
     default:
-      return summaryInLanguage(safeAuditText(entry.summary), t("audit.summaryLanguage"));
+      return summaryInLanguage(safeAuditText(entry.summary), t);
   }
 }
 /**
- * Many audit rows store their summary as "English / 中文" for exported logs; the records page
- * showed both halves side by side ("Memory extracted automatically / 自动提炼记忆").
+ * Many audit rows store their summary as "English / 中文" (or "中文 / English") for exported
+ * logs; the records page showed both halves side by side ("Memory extracted automatically /
+ * 自动提炼记忆"). A summary that is only an event name ("acp.attach") is never shown as a title.
  */
-function summaryInLanguage(summary: string, language: string) {
-  const halves = /^([^\u3400-\u9fff]+?) \/ (.*[\u3400-\u9fff].*)$/u.exec(summary);
-  if (!halves) return summary;
-  return (language === "zh" ? halves[2] : halves[1]) ?? summary;
+function summaryInLanguage(summary: string, t: T) {
+  if (!summary || /^[a-z][\w-]*(\.[\w-]+)+$/u.test(summary)) return t("audit.summary.generic");
+  const language = t("audit.summaryLanguage");
+  const english = /^([^\u3400-\u9fff]+?) \/ (.*[\u3400-\u9fff].*)$/u.exec(summary);
+  if (english) return (language === "zh" ? english[2] : english[1]) ?? summary;
+  const chinese = /^(.*[\u3400-\u9fff].*?) \/ ([^\u3400-\u9fff]+)$/u.exec(summary);
+  if (chinese) return (language === "zh" ? chinese[1] : chinese[2]) ?? summary;
+  return summary;
 }
-export function auditResult(
-  entry: AuditEntry,
-  t: T,
-): { text: string; tone: "ok" | "warn" | "danger" | "muted" } {
+type AuditOutcome = { text: string; tone: "ok" | "warn" | "danger" | "muted" };
+/**
+ * The row's badge. "Updated" / "Recorded" sat on almost every row and told the person nothing,
+ * so those become no badge at all; the title already says what happened.
+ */
+export function auditResult(entry: AuditEntry, t: T): AuditOutcome {
+  const result = recordOutcome(entry, t);
+  return result.text === t("audit.result.changed") || result.text === t("audit.result.recorded")
+    ? { text: "", tone: result.tone }
+    : result;
+}
+function recordOutcome(entry: AuditEntry, t: T): AuditOutcome {
   if (isFileCheckpoint(entry)) return checkpointAuditResult(entry, t);
+  if (isChannelAudit(entry)) return channelAuditResult(entry, t);
+  if (isAgentAudit(entry)) return agentAuditResult(entry, t);
   if (isRoutineAuditKind(entry.kind)) return routineAuditResult(entry, t);
   const detail = entry.detail;
   if (detail.offlineRunner) {
@@ -831,6 +817,8 @@ export function auditResult(
           ? { text: t("activity.deniedUnknown"), tone: "danger" }
           : { text: t("audit.toolJournal.result.unknown"), tone: "warn" };
   }
+  if (entry.kind === "remote.request" || entry.kind === "remote.changed")
+    return remoteAuditResult(entry, t);
   if (isDeliveryEvidence(entry)) return { text: t("audit.result.recorded"), tone: "muted" };
   if (entry.kind === "tool.journal.started")
     return {

@@ -1,27 +1,13 @@
 import { type createTranslator, policyReasonKey, type TranslationKey } from "@pibot/i18n";
 import type { AuditDetail, AuditEntry } from "@pibot/protocol";
-import { checkpointAuditResult, isFileCheckpoint } from "./checkpoint.ts";
+import { agentAuditFacts, isAgentAudit } from "./agent-audit.ts";
+import { channelAuditFacts, isChannelAudit } from "./channel-audit.ts";
+import { checkpointAuditNote, isFileCheckpoint } from "./checkpoint.ts";
 import { isRoutineAuditKind, routineAuditReason } from "./routine-audit.ts";
+import { safeAuditText } from "./text.ts";
 
 export type AuditT = ReturnType<typeof createTranslator>;
-export function safeAuditText(value: string | undefined, limit = 200): string {
-  const text = (value ?? "")
-    // Only characters a URL can hold: text written right after a link without a space (common
-    // in Chinese) would otherwise become part of the host and show as punycode.
-    .replace(/https?:\/\/[\w\-.~:/?#[\]@!$&'()*+,;=%]+/giu, (site) => {
-      try {
-        return new URL(site).hostname;
-      } catch {
-        return "";
-      }
-    })
-    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ")
-    .replace(/\s+/gu, " ")
-    .trim();
-  return text.length <= limit
-    ? text
-    : `${text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/u, "")}…`;
-}
+export { safeAuditText };
 /** A messaging-account name is the human actor only on a human action, not Bot work it started. */
 export function channelAuditOperator(detail: AuditDetail): string | undefined {
   return detail.origin === "channel" && detail.actor === "user"
@@ -94,6 +80,7 @@ const operationKeys: Record<string, TranslationKey> = {
   list_dir: "audit.operation.list",
   write_file: "audit.operation.write",
   edit_file: "audit.operation.edit",
+  apply_patch: "audit.operation.edit",
   web: "audit.operation.web",
   web_fetch: "audit.operation.web",
   web_search: "audit.operation.search",
@@ -327,10 +314,10 @@ export function auditFactRows(entry: AuditEntry, t: AuditT, fallbackName?: strin
   };
   if (isFileCheckpoint(entry)) {
     add("audit.detail.operator", t("audit.actor.automatic"));
-    add("audit.detail.operation", t("audit.checkpoint.automatic"));
-    add("audit.checkpoint.result", checkpointAuditResult(entry, t).text);
+    add("audit.checkpoint.result", checkpointAuditNote(entry, t));
     return facts;
   }
+  if (isChannelAudit(entry)) return channelAuditFacts(entry, t);
   if (
     entry.kind === "delivery.evidence" ||
     (entry.kind === "exec.finished" && detail.toolName === "delivery_evidence")
@@ -374,11 +361,19 @@ export function auditFactRows(entry: AuditEntry, t: AuditT, fallbackName?: strin
             : safeAuditText(detail.botName ?? fallbackName),
   );
   add("remote.audit.device", detail.deviceId);
-  if (auditTool(detail)) add("audit.detail.operation", auditOperation(detail, t));
-  add(
-    "audit.detail.target",
-    detail.toolName === "browser_open" && detail.fileExtension ? detail.path : auditTarget(detail),
-  );
+  // Agent, editor and phone records keep a method or event name in their target; the title
+  // already says what it was, and the raw name would only read as jargon here.
+  const plain =
+    isAgentAudit(entry) || entry.kind === "remote.request" || entry.kind === "remote.changed";
+  if (isAgentAudit(entry)) facts.push(...agentAuditFacts(entry, t));
+  else if (auditTool(detail)) add("audit.detail.operation", auditOperation(detail, t));
+  if (!plain)
+    add(
+      "audit.detail.target",
+      detail.toolName === "browser_open" && detail.fileExtension
+        ? detail.path
+        : auditTarget(detail),
+    );
   add("audit.detail.task", detail.taskTitle);
   add("audit.detail.taskSummary", detail.taskSummary);
   add("audit.detail.targetBot", detail.targetBotName);

@@ -67,9 +67,11 @@ export function AuditRow({
         <span className={styles.what} title={what}>
           {what}
         </span>
-        <span className={styles.result} data-tone={result.tone}>
-          {result.text}
-        </span>
+        {result.text && (
+          <span className={styles.result} data-tone={result.tone}>
+            {result.text}
+          </span>
+        )}
         <Icon
           name="chevronRight"
           size={14}

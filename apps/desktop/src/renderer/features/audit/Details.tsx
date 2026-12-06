@@ -104,9 +104,11 @@ export function AuditDetails({
         <Chip tone={activityMark(group).tone}>
           {t(group === "identity" ? "audit.kind.oauth.changed" : `activity.kind.${group}`)}
         </Chip>
-        <span className={styles.result} data-tone={result.tone}>
-          {result.text}
-        </span>
+        {result.text && (
+          <span className={styles.result} data-tone={result.tone}>
+            {result.text}
+          </span>
+        )}
       </div>
       <pre>{content}</pre>
       <dl className={styles.facts}>
