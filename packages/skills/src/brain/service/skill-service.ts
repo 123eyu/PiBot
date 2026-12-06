@@ -112,6 +112,9 @@ type SkillDeps = Pick<
 export type SkillChange =
   | "created"
   | "imported"
+  // Giving a catalog skill to a Bot (or taking it away) is not an import of anything new.
+  | "assigned"
+  | "unassigned"
   | "updated"
   | "removed"
   | "enabled"
@@ -1222,12 +1225,17 @@ export class SkillService {
       return toSkill(this.repo.get(updated.id) ?? updated);
     }, queueSignal);
   }
-  setEnabled(id: string, enabled: boolean): Skill {
+  /** `assignment`: the catalog's 「给 Bot 用」, recorded as giving / taking away, not a toggle. */
+  setEnabled(id: string, enabled: boolean, assignment = false): Skill {
     const record = this.require(id);
     const updated = transaction(this.deps.db, () => {
       const result = this.repo.setEnabled(record.id, enabled);
       if (!result) throw invalid("skill_not_found");
-      this.audit(record.botId, record.name, enabled ? "enabled" : "disabled");
+      this.audit(
+        record.botId,
+        record.name,
+        assignment ? (enabled ? "assigned" : "unassigned") : enabled ? "enabled" : "disabled",
+      );
       return result;
     });
     this.changed(record.botId, enabled ? "enabled" : "disabled", record.id);

@@ -182,6 +182,9 @@ export class SkillServices {
       summary,
       detail: {
         target: input.skillName.slice(0, 200),
+        // Only a click on this computer's card plans, confirms or removes a program (ACP is
+        // refused); the offer and the install itself are Pi Bot's own work.
+        actor: ["approved", "declined", "removed"].includes(input.result) ? "user" : "system",
         skillTool: {
           program: input.program,
           manager: input.manager,

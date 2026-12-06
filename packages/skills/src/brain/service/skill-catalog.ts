@@ -61,7 +61,7 @@ async function assignBuiltin(
 ) {
   const own = target.builtins.repo.get(botId, key);
   if (own) {
-    if (own.enabled !== enabled) target.setEnabled(own.id, enabled);
+    if (own.enabled !== enabled) target.setEnabled(own.id, enabled, true);
     return;
   }
   if (!enabled) return;
@@ -107,7 +107,7 @@ async function assign(
   if (own) {
     if (own.description !== source.description || own.builtinKey)
       throw invalid("skill_name_exists");
-    if (own.enabled !== input.enabled) target.setEnabled(own.id, input.enabled);
+    if (own.enabled !== input.enabled) target.setEnabled(own.id, input.enabled, true);
     return { ok: true as const };
   }
   if (!input.enabled) return { ok: true as const };
@@ -123,7 +123,7 @@ async function assign(
   // The origin label lives on private rows only (`skills.origin_tool`); group rows have no column.
   const origin = input.groupId || input.targetGroupId ? undefined : catalog.origin(source.id);
   await target.create(input.botId, document, source.source, {
-    reason: "imported",
+    reason: "assigned",
     scannedPackage: pack?.pack,
     preserveSource: sourceService.preservesSource(source),
     packageId: source.packageId,
