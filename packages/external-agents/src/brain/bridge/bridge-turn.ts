@@ -216,6 +216,32 @@ export class BridgeTurn {
   }
 
   /**
+   * A whole file the agent asked to create or replace outside its folders, which its own process
+   * cannot write (owner 2026-12-05): Pi Bot writes it as its own `write_file`, through the same
+   * gate, card, checked write path (protected paths, links, size) and audit as for its own Bots,
+   * in this turn's queue.
+   */
+  writeForAgent(input: { path: string; content: string }) {
+    const work = this.queue.then(async () => {
+      if (!this.live) return { allowed: false as const, reason: OUTSIDE_TURN };
+      this.run ??= this.toolRun();
+      const started = performance.now();
+      const outcome = await this.run.runSynthetic(
+        { id: `agent_write_${randomUUID()}`, tool: "write_file", input },
+        this.context.signal,
+      );
+      this.note({
+        event: "agent_outside_write",
+        outcome: !outcome.allowed ? "refused" : outcome.result.isError ? "error" : "ok",
+        ms: Math.round(performance.now() - started),
+      });
+      return outcome;
+    });
+    this.queue = work.catch(() => undefined);
+    return work;
+  }
+
+  /**
    * A command the agent's own terminal ran and its sandbox refused while it ran (owner
    * 2026-12-05). The block is recorded for exactly this command in this turn's run, then Pi Bot
    * reruns it as its own `run_command` outside the sandbox (or with the refused writes outside

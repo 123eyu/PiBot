@@ -200,6 +200,22 @@ export async function delegatedCommandReach(
   return { outsideWrites: result.outsideWrites ?? [], domains };
 }
 
+/**
+ * Whether a file change a sandboxed agent asks for lands outside the agent's folders, where its
+ * own process cannot write whatever a card allows (the sandbox is fixed at launch). False when
+ * policy refuses the change outright: the ordinary gate then refuses it with its own reason.
+ */
+export async function delegatedWriteOutside(
+  local: LocalService,
+  context: ToolRunContext,
+  call: LocalToolCall,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (call.tool !== "write_file") return false;
+  const { result } = await prepareTool(local, { ...context, signal }, call, signal);
+  return result.decision !== "deny" && !!result.path && !result.path.root;
+}
+
 /** How Pi Bot reruns an agent's command its sandbox refused: outside it, or with these writes. */
 export type DelegatedRerun = { outsideSandbox: true } | { writePaths: string[] };
 

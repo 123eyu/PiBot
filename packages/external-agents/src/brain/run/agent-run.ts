@@ -2,6 +2,7 @@
 // and stop; this owns the agent process, the ACP prompt and its translation into Pi Bot's chat,
 // steps, approval cards, the turn's file changes and the receipt facts. Modelled on the image
 // run: the same terminal bookkeeping, the same events, nothing of the pi model loop.
+import { lstat } from "node:fs/promises";
 import { type PromptUsage, promptResult } from "@pibot/acp-schemas";
 import { AgentError, type BotSession } from "@pibot/agent";
 import {
@@ -36,12 +37,15 @@ import type { ExternalAgentsService } from "../service.ts";
 import { agentFileChanges } from "./agent-file-changes.ts";
 import { attachCreatedFiles } from "./agent-outputs.ts";
 import { runAgentReview } from "./agent-review.ts";
+import { existsForAgentNote, outsideChangeNote, wroteForAgentNote } from "./agent-write-notes.ts";
 import {
   type AgentCommand,
   answerPermission,
   PIBOT_BRIDGE_GATED,
   PIBOT_RAN_FOR_AGENT,
   PIBOT_RUN_REFUSED,
+  PIBOT_WRITE_REFUSED,
+  PIBOT_WROTE_FOR_AGENT,
   TurnPermissionCalls,
 } from "./permission-bridge.ts";
 import { SandboxReruns } from "./sandbox-reruns.ts";
@@ -687,13 +691,39 @@ export async function runExternalAgent(
               agentNotes.push(ranForAgentNote(input, outcome.result, deps.language()));
               return true;
             },
+            writeForAgent: async (input) => {
+              const current = bridgeTurn;
+              if (!current) return false;
+              if (input.createOnly && (await lstat(input.path).then(Boolean, () => false))) {
+                agentNotes.push(existsForAgentNote(input.path, deps.language()));
+                return false;
+              }
+              const outcome = await current.writeForAgent({
+                path: input.path,
+                content: input.content,
+              });
+              if (!outcome.allowed) return false;
+              agentNotes.push(
+                wroteForAgentNote(
+                  input.path,
+                  Buffer.byteLength(input.content, "utf8"),
+                  outcome.result,
+                  deps.language(),
+                ),
+              );
+              return !outcome.result.isError;
+            },
+            cannotChangeForAgent: (paths) =>
+              agentNotes.push(outsideChangeNote(paths, deps.language())),
             audit: (decision, kind, mapped) => {
               // A call of Pi Bot's own tool is decided (and counted) by Pi Bot's gate in the bridge,
-              // and so is a command Pi Bot ran for the agent.
+              // and so is a command or file Pi Bot ran or wrote for the agent.
               if (
                 decision.reason !== PIBOT_BRIDGE_GATED &&
                 decision.reason !== PIBOT_RAN_FOR_AGENT &&
-                decision.reason !== PIBOT_RUN_REFUSED
+                decision.reason !== PIBOT_RUN_REFUSED &&
+                decision.reason !== PIBOT_WROTE_FOR_AGENT &&
+                decision.reason !== PIBOT_WRITE_REFUSED
               ) {
                 approvals.asked++;
                 if (decision.allowed) approvals.allowed++;
@@ -900,6 +930,8 @@ export async function runExternalAgent(
       startedAt,
       signal,
       ...(bridgeTurn?.sent.size ? { skip: bridgeTurn.sent } : {}),
+      // What it sent with send_file counts as reported too (and is not repeated as a card).
+      reported: [...permissionCalls.written(place.cwd, refusedSteps), ...(bridgeTurn?.sent ?? [])],
     }).catch((error: unknown) =>
       deps.logger.warn(
         JSON.stringify({
