@@ -173,6 +173,6 @@ function rerunNote(
   const shown = command.length > 2_000 ? `${command.slice(0, 2_000)}…` : command;
   const blocked = blockedText(block, language);
   return language === "zh"
-    ? `[Pi Bot] 你刚才运行的命令被沙箱拦下了（${blocked}），你自己的终端放不开这个限制。用户在 Pi Bot 里允许后，Pi Bot 已${outside ? "在沙箱外" : "放开被拦的写入位置"}替你运行了一次${result.isError ? "，但没有成功" : ""}。不要再自己运行这条命令，按下面的结果继续。\n命令：${shown}\n结果：\n${output}`
-    : `[Pi Bot] The command you just ran was blocked by the sandbox (${blocked}), which your own terminal cannot get past. The user allowed it in Pi Bot and Pi Bot ran it once for you ${outside ? "outside the sandbox" : "with the blocked write locations opened"}${result.isError ? ", but it did not succeed" : ""}. Do not run this command again yourself; continue from this result.\nCommand: ${shown}\nResult:\n${output}`;
+    ? `[Pi Bot] 你刚才运行的命令被沙箱拦下了（${blocked}），你自己的终端放不开这个限制。经 Pi Bot 放行后，Pi Bot 已${outside ? "在沙箱外" : "放开被拦的写入位置"}替你运行了一次${result.isError ? "，但没有成功" : ""}。不要再自己运行这条命令，按下面的结果继续。\n命令：${shown}\n结果：\n${output}`
+    : `[Pi Bot] The command you just ran was blocked by the sandbox (${blocked}), which your own terminal cannot get past. Pi Bot allowed it and ran it once for you ${outside ? "outside the sandbox" : "with the blocked write locations opened"}${result.isError ? ", but it did not succeed" : ""}. Do not run this command again yourself; continue from this result.\nCommand: ${shown}\nResult:\n${output}`;
 }

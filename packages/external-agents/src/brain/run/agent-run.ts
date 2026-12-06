@@ -37,7 +37,12 @@ import type { ExternalAgentsService } from "../service.ts";
 import { agentFileChanges } from "./agent-file-changes.ts";
 import { attachCreatedFiles } from "./agent-outputs.ts";
 import { runAgentReview } from "./agent-review.ts";
-import { existsForAgentNote, outsideChangeNote, wroteForAgentNote } from "./agent-write-notes.ts";
+import {
+  existsForAgentNote,
+  outsideChangeNote,
+  writeRefusedForAgentNote,
+  wroteForAgentNote,
+} from "./agent-write-notes.ts";
 import {
   type AgentCommand,
   answerPermission,
@@ -168,8 +173,8 @@ function ranForAgentNote(
             : []),
         ].join(", and ");
   return language === "zh"
-    ? `[Pi Bot] 你刚才要运行的命令${why}，所以拒绝了你的那次运行；用户在 Pi Bot 里允许后，Pi Bot 已替你运行${result.isError ? "，但没有成功" : ""}。不要再自己运行这条命令，按下面的结果继续。\n命令：${shown}\n结果：\n${output}`
-    : `[Pi Bot] The command you just asked to run ${why}, so your run was refused. The user allowed it in Pi Bot and Pi Bot ran it for you${result.isError ? ", but it did not succeed" : ""}. Do not run this command again yourself; continue from this result.\nCommand: ${shown}\nResult:\n${output}`;
+    ? `[Pi Bot] 你刚才要运行的命令${why}，所以拒绝了你的那次运行；经 Pi Bot 放行后，Pi Bot 已替你运行${result.isError ? "，但没有成功" : ""}。不要再自己运行这条命令，按下面的结果继续。\n命令：${shown}\n结果：\n${output}`
+    : `[Pi Bot] The command you just asked to run ${why}, so your run was refused. Pi Bot allowed it and ran it for you${result.isError ? ", but it did not succeed" : ""}. Do not run this command again yourself; continue from this result.\nCommand: ${shown}\nResult:\n${output}`;
 }
 
 /** Holds additions while an ACP turn is active; Agent Bots only admit after-turn prompts. */
@@ -702,7 +707,10 @@ export async function runExternalAgent(
                 path: input.path,
                 content: input.content,
               });
-              if (!outcome.allowed) return false;
+              if (!outcome.allowed) {
+                agentNotes.push(writeRefusedForAgentNote(input.path, deps.language()));
+                return false;
+              }
               agentNotes.push(
                 wroteForAgentNote(
                   input.path,

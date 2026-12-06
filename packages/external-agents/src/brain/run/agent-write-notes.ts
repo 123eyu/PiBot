@@ -18,11 +18,18 @@ export function wroteForAgentNote(
     result.text.length > RESULT_CHARS ? `${result.text.slice(0, RESULT_CHARS)}…` : result.text;
   if (result.isError)
     return language === "zh"
-      ? `[Pi Bot] 你要写的文件在工作文件夹以外，你自己写不到那里，所以拒绝了你的那次写入；用户在 Pi Bot 里允许后，Pi Bot 替你写入时没有成功。不要再自己写这个文件。\n文件：${shown(path)}\n结果：\n${detail}`
-      : `[Pi Bot] The file you asked to write is outside your work folder, which you cannot write to, so your write was refused. The user allowed it in Pi Bot, but Pi Bot's write for you did not succeed. Do not write this file again yourself.\nFile: ${shown(path)}\nResult:\n${detail}`;
+      ? `[Pi Bot] 你要写的文件在工作文件夹以外，你自己写不到那里，所以拒绝了你的那次写入；经 Pi Bot 放行后，Pi Bot 替你写入时没有成功。不要再自己写这个文件。\n文件：${shown(path)}\n结果：\n${detail}`
+      : `[Pi Bot] The file you asked to write is outside your work folder, which you cannot write to, so your write was refused. Pi Bot allowed it, but its write for you did not succeed. Do not write this file again yourself.\nFile: ${shown(path)}\nResult:\n${detail}`;
   return language === "zh"
-    ? `[Pi Bot] 你要写的文件在工作文件夹以外，你自己写不到那里，所以拒绝了你的那次写入；用户在 Pi Bot 里允许后，Pi Bot 已替你写好（${bytes} 字节）。不要再自己写这个文件，接着往下做。\n文件：${shown(path)}`
-    : `[Pi Bot] The file you asked to write is outside your work folder, which you cannot write to, so your write was refused. The user allowed it in Pi Bot and Pi Bot wrote it for you (${bytes} bytes). Do not write this file again yourself; carry on.\nFile: ${shown(path)}`;
+    ? `[Pi Bot] 你要写的文件在工作文件夹以外，你自己写不到那里，所以拒绝了你的那次写入；经 Pi Bot 放行后，Pi Bot 已替你写好（${bytes} 字节）。不要再自己写这个文件，接着往下做。\n文件：${shown(path)}`
+    : `[Pi Bot] The file you asked to write is outside your work folder, which you cannot write to, so your write was refused. Pi Bot allowed it and wrote it for you (${bytes} bytes). Do not write this file again yourself; carry on.\nFile: ${shown(path)}`;
+}
+
+/** Pi Bot's own write for the agent was refused (the person declined its card, or policy). */
+export function writeRefusedForAgentNote(path: string, language: "zh" | "en") {
+  return language === "zh"
+    ? `[Pi Bot] 你要写的文件在工作文件夹以外，你自己写不到那里；Pi Bot 替你写入的请求没有被允许，文件没有写。不要再试着写这个文件，换个做法或告诉用户需要什么。\n文件：${shown(path)}`
+    : `[Pi Bot] The file you asked to write is outside your work folder, which you cannot write to, and Pi Bot's write for you was not allowed, so the file was not written. Do not try to write it again; take another approach or tell the user what you need.\nFile: ${shown(path)}`;
 }
 
 /** The agent asked to create a file that already exists outside its folders, without replacing. */
