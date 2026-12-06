@@ -91,9 +91,28 @@ const preview = ImportCountsSchema.extend({
 });
 export type ImportPreview = z.infer<typeof preview>;
 
-/** "user" is 关于你 (every Bot can use it); a Bot id keeps the memory for that Bot only. */
-export const ImportMemoryTargetSchema = z.union([z.literal("user"), IdSchema]);
+const PROJECT_TARGET = "project:";
+/**
+ * The project memory of a source project imported in the same batch, named by its project key:
+ * the brain resolves that project's work folder when it writes, so no path crosses the boundary.
+ */
+export const ImportProjectTargetSchema = z
+  .string()
+  .regex(/^project:[\s\S]{1,160}$/u) as z.ZodType<`project:${string}`>;
+/**
+ * "user" is 关于你 (every Bot can use it); a Bot id keeps the memory for that Bot only; a project
+ * target keeps it for every Bot working in that project's folder.
+ */
+export const ImportMemoryTargetSchema = z.union([
+  z.literal("user"),
+  IdSchema,
+  ImportProjectTargetSchema,
+]);
 export type ImportMemoryTarget = z.infer<typeof ImportMemoryTargetSchema>;
+export const importProjectTarget = (key: string): `project:${string}` => `${PROJECT_TARGET}${key}`;
+/** The project key of a project target, or undefined for 关于你 and Bot targets. */
+export const importTargetProject = (target: string) =>
+  target.startsWith(PROJECT_TARGET) ? target.slice(PROJECT_TARGET.length) : undefined;
 const planMemory = z.strictObject({
   id: IdSchema,
   text: MemorySchema.shape.text,

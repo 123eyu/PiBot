@@ -130,24 +130,62 @@ export function placeMemories(
   }
   const placement = new Map<string, MemoryPlacement>();
   const overflow = new Set<string>();
-  const left = new Map<Destination, ImportLayerSpace["resident"]>();
+  const left = new Map<Destination, ImportLayerSpace>();
   for (const [target, candidates] of byTarget) {
     const space = targetSpace(plan, target);
     const result = planMemoryLayers(candidates, space);
-    let entries = space.resident.entries;
-    let chars = space.resident.chars;
+    const room = { resident: { ...space.resident }, reference: { ...space.reference } };
     for (const candidate of candidates) {
       const layer = result.layers.get(candidate.id) ?? "skipped";
       placement.set(candidate.id, layer);
       if (result.overflow.has(candidate.id)) overflow.add(candidate.id);
-      if (layer === "resident") {
-        entries--;
-        chars -= candidate.chars;
+      if (layer !== "skipped") {
+        room[layer].entries--;
+        room[layer].chars -= candidate.chars;
       }
     }
-    left.set(target, { entries, chars });
+    left.set(target, room);
   }
   return { placement, overflow, left };
+}
+
+/**
+ * Whether a layer's character room deserves a mention next to its count: under a tenth of the
+ * limit is left, or the characters would run out before the count at the layer's average note
+ * size. Otherwise the count alone says how much fits.
+ */
+export function charsTight(
+  left: ImportLayerSpace["resident"],
+  limit: ImportLayerSpace["resident"],
+): boolean {
+  if (left.entries <= 0) return false;
+  return left.chars < limit.chars / 10 || left.chars < left.entries * (limit.chars / limit.entries);
+}
+
+export const layerLimits: ImportLayerSpace = emptySpace;
+
+/** One project of this batch whose work folder can hold project memory. */
+export type ProjectDestination = { target: Destination; key: string; name: string };
+
+function basename(path: string) {
+  return (
+    path
+      .split(/[\\/]+/u)
+      .filter(Boolean)
+      .at(-1) ?? path
+  );
+}
+
+/** The folder a project goes to, by name; the Bot's own folder holds no project memory. */
+export function projectFolderName(folder: FolderTarget, plan: Plan, key: string) {
+  const target = plan.projects.find((project) => project.key === key);
+  if (folder.kind === "home") return undefined;
+  if (folder.kind === "folder") {
+    const entry = plan.folders.find(({ id }) => id === folder.folderId);
+    return entry ? entry.name || basename(entry.display) : undefined;
+  }
+  if (folder.kind === "source") return target?.source ? basename(target.source) : undefined;
+  return target ? basename(target.newDisplay) : undefined;
 }
 
 export function known(memory: PlanMemory, target: Destination) {

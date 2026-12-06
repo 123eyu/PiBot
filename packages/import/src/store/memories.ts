@@ -16,7 +16,7 @@ import {
 import { MemoriesRepo } from "@pibot/storage";
 import { ImportFailure } from "./failure.ts";
 
-export type ImportMemoryScope = "user" | "bot";
+export type ImportMemoryScope = "user" | "bot" | "project";
 export type MemoryCandidate = ImportMemoryReview["items"][number];
 export type ReviewedMemory = {
   item: MemoryCandidate;
@@ -29,6 +29,8 @@ export type ReviewedMemory = {
 };
 export type MemorySelection = {
   scope: ImportMemoryScope;
+  /** The memory project (one canonical folder) for scope "project". */
+  projectId?: string;
   selected: ReviewedMemory[];
   /** Skip notes that changed since review instead of failing the batch (distilled notes). */
   bestEffort?: boolean;
@@ -36,6 +38,8 @@ export type MemorySelection = {
 export type AddedMemories = {
   scope: ImportMemoryScope;
   botId: string;
+  /** "user", the Bot id, or the memory project id. */
+  ownerId: string;
   added: number;
   reference: number;
   skipped: number;
@@ -68,21 +72,26 @@ export class ImportMemories {
     private readonly redact: (text: string) => string,
   ) {}
 
-  private owner(botId: string, scope: ImportMemoryScope): MemoryOwner {
+  /** `botId` writes the note; a project note belongs to the project, whoever wrote it. */
+  private owner(botId: string, scope: ImportMemoryScope, projectId?: string): MemoryOwner {
+    if (scope === "project") {
+      if (!projectId) throw new Error("import_memory_project_missing");
+      return { scope, ownerId: projectId };
+    }
     return { scope, ownerId: scope === "user" ? "user" : botId };
   }
 
-  private repo(botId: string, scope: ImportMemoryScope) {
-    return new MemoriesRepo(this.db, this.redact, this.owner(botId, scope));
+  private repo(botId: string, scope: ImportMemoryScope, projectId?: string) {
+    return new MemoriesRepo(this.db, this.redact, this.owner(botId, scope, projectId));
   }
 
   /** Room left in this destination's resident and reference layers. */
-  space(botId: string, scope: ImportMemoryScope) {
-    return this.repo(botId, scope).space(botId);
+  space(botId: string, scope: ImportMemoryScope, projectId?: string) {
+    return this.repo(botId, scope, projectId).space(botId);
   }
 
-  inspection(botId: string, scope: ImportMemoryScope) {
-    const repo = this.repo(botId, scope);
+  inspection(botId: string, scope: ImportMemoryScope, projectId?: string) {
+    const repo = this.repo(botId, scope, projectId);
     const active = repo.list(botId);
     return (candidate: Omit<MemoryCandidate, "outcome" | "existingText">): ReviewedMemory => {
       const duplicate = repo.similar(botId, candidate.text);
@@ -106,16 +115,20 @@ export class ImportMemories {
    * what does not fit the reference cap either is left out (counted as skipped).
    */
   add(importId: string, botId: string, selection: MemorySelection): AddedMemories | undefined {
-    const { scope, selected, bestEffort } = selection;
-    const repo = this.repo(botId, scope);
-    const inspect = this.inspection(botId, scope);
+    const { scope, projectId, selected, bestEffort } = selection;
+    const repo = this.repo(botId, scope, projectId);
+    const inspect = this.inspection(botId, scope, projectId);
+    // The review compared a project target with the folder it suggested; the person may have
+    // picked another folder since, so a different digest there is expected, not a change.
+    const sameConflict = (current: string, reviewed: string) =>
+      scope === "project" || current === reviewed;
     const accepted = new Map<string, { text: string; item: MemoryCandidate }>();
     const candidates: LayerCandidate[] = [];
     const seen = new Set<string>();
     for (const [index, { item, conflict, layer, tier, order }] of selected.entries()) {
       const text = this.redact(item.text);
       const current = inspect({ id: item.id, category: item.category, text });
-      if (text !== item.text || current.conflict !== conflict) {
+      if (text !== item.text || !sameConflict(current.conflict, conflict)) {
         if (bestEffort) continue;
         throw new ImportFailure("memory_conflict");
       }
@@ -136,9 +149,10 @@ export class ImportMemories {
     let added = 0;
     let reference = 0;
     let skipped = 0;
-    const record =
-      this.db.prepare(`INSERT INTO import_memories(import_id,memory_id,scope,revision,owner_id)
-          VALUES(?,?,?,?,?)`);
+    // Project rows keep scope 'bot' (the column's check predates project targets) with the
+    // project in project_id, so a previous release still reads the table it knows.
+    const record = this.db.prepare(`INSERT INTO import_memories
+          (import_id,memory_id,scope,revision,owner_id,project_id) VALUES(?,?,?,?,?,?)`);
     for (const candidate of candidates) {
       const { text, item } = accepted.get(candidate.id) as { text: string; item: MemoryCandidate };
       const layer = plan.layers.get(candidate.id);
@@ -151,7 +165,14 @@ export class ImportMemories {
       const memory = repo.add(botId, text, null, item.category, { layer });
       const saved = repo.get(botId, memory.id);
       if (!saved) throw new Error("import_memory_missing");
-      record.run(importId, memory.id, scope, revision(saved), botId);
+      record.run(
+        importId,
+        memory.id,
+        scope === "user" ? "user" : "bot",
+        revision(saved),
+        botId,
+        projectId ?? null,
+      );
       added++;
       if (layer === "reference") reference++;
     }
@@ -159,26 +180,35 @@ export class ImportMemories {
       .prepare(`UPDATE import_jobs SET added_memories=added_memories+?,
         reference_memories=reference_memories+?,skipped_memories=skipped_memories+? WHERE id=?`)
       .run(added, reference, skipped, importId);
-    return added || skipped ? { scope, botId, added, reference, skipped } : undefined;
+    const ownerId = this.owner(botId, scope, projectId).ownerId;
+    return added || skipped ? { scope, botId, ownerId, added, reference, skipped } : undefined;
   }
 
   /** `botId` is the batch Bot, the owner of rows recorded before per-item destinations. */
   remove(importId: string, botId: string) {
     const rows = this.db
-      .prepare("SELECT memory_id,scope,revision,owner_id FROM import_memories WHERE import_id=?")
+      .prepare(
+        "SELECT memory_id,scope,revision,owner_id,project_id FROM import_memories WHERE import_id=?",
+      )
       .all(importId);
-    const changed = new Map<string, { scope: ImportMemoryScope; botId: string }>();
+    const changed = new Map<string, { scope: ImportMemoryScope; botId: string; ownerId: string }>();
     let removed = 0;
     for (const row of rows) {
-      const scope = row.scope === "user" ? "user" : "bot";
+      const projectId = typeof row.project_id === "string" ? row.project_id : undefined;
+      const scope: ImportMemoryScope = projectId
+        ? "project"
+        : row.scope === "user"
+          ? "user"
+          : "bot";
       const owner = typeof row.owner_id === "string" ? row.owner_id : botId;
       const id = String(row.memory_id);
-      const stored = this.repo(owner, scope).get(owner, id);
+      const stored = this.repo(owner, scope, projectId).get(owner, id);
       if (!stored) continue;
       if (stored.id !== id || revision(stored) !== row.revision)
         throw new RpcError(-32011, "import_memory_conflict");
       removed += Number(this.db.prepare("DELETE FROM scoped_memories WHERE id=?").run(id).changes);
-      changed.set(scope === "user" ? "user" : owner, { scope, botId: owner });
+      const ownerId = this.owner(owner, scope, projectId).ownerId;
+      changed.set(`${scope}:${ownerId}`, { scope, botId: owner, ownerId });
     }
     this.db.prepare("DELETE FROM import_memories WHERE import_id=?").run(importId);
     return { owners: [...changed.values()], removed };

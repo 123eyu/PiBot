@@ -1,6 +1,7 @@
 // Parses Codex and Claude Code markdown memory stores into reviewable memory supplements.
 import { readdir, readFile } from "node:fs/promises";
 import type { MemorySourceLabel } from "@pibot/protocol-base";
+import type { ProjectRef } from "../adapter.ts";
 import type { Supplement } from "../exports/supplement.ts";
 import { authorizeRootedFile, type HostPaths } from "../source.ts";
 import { configRootFor, pathApi, supportsLocalSources } from "./locations.ts";
@@ -238,10 +239,15 @@ export async function hasLocalMemory(
   return files.length > 0;
 }
 
+/**
+ * `projects` names the batch's Claude Code projects by their folder under `projects/`: a memory
+ * kept in that folder belongs to that project, so it can go to the project's memory.
+ */
 export async function readLocalMemories(
   deps: HostPaths,
   source: "codex" | "claude-code",
   signal: AbortSignal,
+  projects?: ReadonlyMap<string, ProjectRef>,
 ): Promise<Supplement[]> {
   if (!supportsLocalSources(deps.platform)) return [];
   const api = pathApi(deps.platform);
@@ -262,6 +268,10 @@ export async function readLocalMemories(
       source === "codex" &&
       api.basename(api.dirname(filePath)).toLowerCase() === "rollout_summaries";
     const defaultKind = source === "codex" && !isRollout ? "preference" : "method";
+    const project =
+      source === "claude-code"
+        ? projects?.get(api.basename(api.dirname(api.dirname(filePath))))
+        : undefined;
     for (const item of parseMemoryMarkdown(file.text, defaultKind)) {
       if (supplements.length >= MAX_MEMORY_ITEMS) break;
       supplements.push({
@@ -270,6 +280,7 @@ export async function readLocalMemories(
         memoryKind: item.memoryKind,
         ...(item.memoryLabel ? { memoryLabel: item.memoryLabel } : {}),
         changedAt: file.changedAt,
+        ...(project ? { project } : {}),
       });
     }
   }

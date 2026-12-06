@@ -1,3 +1,4 @@
+import { importProjectTarget, importTargetProject } from "@pibot/protocol";
 import { useRpc, useT, useWorkspace } from "@pibot/renderer-kit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -13,7 +14,9 @@ import {
   type PlanMemory,
   type Preview,
   type ProjectChoice,
+  type ProjectDestination,
   placeMemories,
+  projectFolderName,
   type Quote,
   type Review,
   reviewOptions,
@@ -325,13 +328,32 @@ export function useImportDraft() {
     }).catch(() => undefined);
   }, [peer, preview, plan, pendingKey, pendingFolder, busy, run, updateProject]);
 
-  /** Preferences go to 关于你, ways of working to the Bot that does that project. */
-  const defaultTarget = (memory: PlanMemory): Destination =>
-    memory.kind === "preference"
-      ? "user"
-      : ((memory.project && projects[memory.project]?.botId) ?? botId);
-  const memoryTarget = (memory: PlanMemory) =>
-    memoryChoices[memory.id]?.target ?? defaultTarget(memory);
+  // Projects imported now with a work folder; each can hold project memory for that folder.
+  const projectTargets: ProjectDestination[] = [];
+  for (const { key } of preview?.projects ?? []) {
+    const choice = projects[key];
+    const name = choice?.on && plan ? projectFolderName(choice.folder, plan, key) : undefined;
+    if (name) projectTargets.push({ target: importProjectTarget(key), key, name });
+  }
+  const projectAvailable = (target: Destination) =>
+    projectTargets.some((project) => project.target === target);
+  /**
+   * Preferences go to 关于你; ways of working from a project imported with a folder go to that
+   * folder's project memory, otherwise to the Bot that does that project.
+   */
+  const defaultTarget = (memory: PlanMemory): Destination => {
+    if (memory.kind === "preference") return "user";
+    if (memory.project && projectAvailable(importProjectTarget(memory.project)))
+      return importProjectTarget(memory.project);
+    return (memory.project && projects[memory.project]?.botId) || botId;
+  };
+  // A project chosen earlier that is no longer imported with a folder falls back to the default.
+  const memoryTarget = (memory: PlanMemory) => {
+    const chosen = memoryChoices[memory.id]?.target;
+    return chosen && (importTargetProject(chosen) === undefined || projectAvailable(chosen))
+      ? chosen
+      : defaultTarget(memory);
+  };
   const memoryOn = (memory: PlanMemory) => {
     const target = memoryTarget(memory);
     if (known(memory, target)?.outcome === "duplicate") return false;
@@ -454,6 +476,7 @@ export function useImportDraft() {
     botId,
     conversations,
     projects,
+    projectTargets,
     memories,
     memoryTarget,
     memoryOn,
@@ -461,9 +484,8 @@ export function useImportDraft() {
     memoryLayer: (memory: PlanMemory) => placed.placement.get(memory.id),
     /** Asked for resident (by the rules or by the person) but no resident room is left. */
     memoryOverflow: (memory: PlanMemory) => placed.overflow.has(memory.id),
-    /** Resident room left in a destination after this review's resident memories. */
-    residentLeft: (target: Destination) =>
-      placed.left.get(target) ?? targetSpace(plan, target).resident,
+    /** Room left in a destination (both layers) after the memories this review places there. */
+    spaceLeft: (target: Destination) => placed.left.get(target) ?? targetSpace(plan, target),
     noRoom,
     persona,
     quote,
@@ -534,6 +556,18 @@ export function useImportDraft() {
     setMemory(id: string, change: MemoryChoice) {
       setNoRoom(undefined);
       setMemoryChoices((current) => ({ ...current, [id]: { ...current[id], ...change } }));
+    },
+    /**
+     * Moves a whole destination group in one update. Placement, overflow and duplicate checks
+     * are derived from the choices on render, so they follow exactly as for a single row.
+     */
+    moveMemories(ids: readonly string[], target: Destination) {
+      setNoRoom(undefined);
+      setMemoryChoices((current) => {
+        const next = { ...current };
+        for (const id of ids) next[id] = { ...current[id], target };
+        return next;
+      });
     },
     /**
      * Switches one memory between layers. A switch to resident that would not fit is refused

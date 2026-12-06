@@ -263,7 +263,8 @@ export async function reviewPlan(input: {
 export function selectPlan(
   review: ReviewedPlan | undefined,
   choice: { reviewId: string; items: { id: string; target: Target; layer?: MemoryLayer }[] },
-  available: (botId: string) => boolean,
+  /** Whether a Bot or project target can receive notes in this batch. */
+  available: (target: string) => boolean,
 ) {
   if (!review || review.reviewId !== choice.reviewId)
     throw new RpcError(RpcErrorCodes.invalidParams, "import_memory_review_expired");
