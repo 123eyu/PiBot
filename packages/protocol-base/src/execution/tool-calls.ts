@@ -6,6 +6,7 @@ import {
 import { IdSchema } from "../core/ids.ts";
 import { ApprovalStatusSchema, RiskSchema } from "../permissions/approvals.ts";
 import { PolicyStepSchema } from "../permissions/policy-explain.ts";
+import { SkillToolOfferSchema } from "../skills/skills.ts";
 
 const text = z.string().min(1);
 const time = z.iso.datetime();
@@ -33,6 +34,12 @@ export const ToolSettingsActionSchema = z.union([
     botId: IdSchema,
     groupId: IdSchema.optional(),
     name: text,
+    /** The missing program, when Pi Bot can offer to install it from the card. */
+    program: z
+      .string()
+      .regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/)
+      .optional(),
+    offer: SkillToolOfferSchema.optional(),
   }),
   z.strictObject({
     kind: z.literal("open_settings"),

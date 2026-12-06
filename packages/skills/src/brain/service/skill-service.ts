@@ -62,7 +62,7 @@ import {
 } from "../../store/index.ts";
 import { BuiltinSkillInstaller } from "./builtin-skills.ts";
 import { SharedSkillPackages } from "./shared-packages.ts";
-import { declaredSkillBins, previewCliPrograms } from "./skill-cli.ts";
+import { declaredSkillBins, previewCliPrograms, type SkillToolLookup } from "./skill-cli.ts";
 import {
   allowedToolValues,
   compatibilityFrontmatter,
@@ -101,6 +101,8 @@ type SkillDeps = Pick<
         Pick<CapabilityContext["local"]["deps"], "env" | "userHome" | "tempDir" | "resourcesDir">
       >;
   };
+  /** Programs Pi Bot installed count as found, and installable ones are offered on the card. */
+  tools?: SkillToolLookup;
   roleSkillLabels?: (botId: string, name: string, description: string) => SkillLabels | undefined;
   builtinMethods?: (
     botId: string,
@@ -514,6 +516,7 @@ export class SkillService {
           this.deps.local?.deps,
           signal ?? AbortSignal.timeout(30_000),
           declaredSkillBins(text),
+          this.deps.tools,
         ),
         this.deps.redactor,
       ),

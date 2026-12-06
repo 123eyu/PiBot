@@ -11,6 +11,7 @@ import {
 import { EnableVideoModel } from "@pibot/models/ui";
 import type { ToolCallRecord } from "@pibot/protocol";
 import { approvalStyles as styles, useNavigation, useRpc, useT } from "@pibot/renderer-kit";
+import { SkillProgramSetup } from "@pibot/skills/ui";
 import { Button, Chip, Icon } from "@pibot/ui";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useHistoryOutput } from "../../run-log/use-history-output.ts";
@@ -257,6 +258,18 @@ export function ToolCallRow({
             {t("tool.checkSkillRuntime")}
           </Button>
         </div>
+      )}
+      {settingsAction?.kind === "open_skill" && settingsAction.offer && settingsAction.program && (
+        <SkillProgramSetup
+          compact
+          botId={settingsAction.botId}
+          skillName={settingsAction.name}
+          program={{
+            name: settingsAction.program,
+            status: "missing",
+            offer: settingsAction.offer,
+          }}
+        />
       )}
       {settingsAction?.kind === "open_settings" && (
         <Button

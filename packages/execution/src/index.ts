@@ -47,6 +47,13 @@ export {
   skillPythonWriteRoots,
 } from "./command/skill-python.ts";
 export {
+  skillToolBinDirectory,
+  skillToolDirectory,
+  skillToolDomains,
+  skillToolPaths,
+  skillToolWriteRoots,
+} from "./command/skill-tools.ts";
+export {
   type ConnectorServerDiagnosis,
   ConnectorStartError,
 } from "./connectors/connector-diagnosis.ts";

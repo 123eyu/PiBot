@@ -26,6 +26,7 @@ import {
   SkillProposalSchema,
   SkillRuntimeRequirementSchema,
   SkillSchema,
+  SkillToolOfferSchema,
 } from "@pibot/protocol-base";
 import { z } from "zod";
 
@@ -97,6 +98,54 @@ export const SkillRuntimeStatusSchema = z.strictObject({
     .nullable(),
 });
 export type SkillRuntimeStatus = z.infer<typeof SkillRuntimeStatusSchema>;
+
+const toolProgram = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
+const toolSource = z.enum(["registry.npmjs.org", "pypi.org"]);
+/**
+ * What the install card shows before anything runs: the package, the exact version resolved from
+ * its registry and where it goes. `planHash` digests all of it; install refuses any other plan.
+ */
+export const SkillToolPlanSchema = z.strictObject({
+  state: z.enum(["ready", "installing", "installed", "unsupported"]),
+  program: toolProgram,
+  manager: SkillToolOfferSchema.shape.manager,
+  package: SkillToolOfferSchema.shape.package,
+  version: z.string().max(64).nullable(),
+  source: toolSource,
+  planHash: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .nullable(),
+  /** The package runs its own setup step (inside the same isolation, never on Windows). */
+  installScripts: z.boolean(),
+  requiresUnisolatedConfirmation: z.literal(true).optional(),
+  networkDomains: z.array(DomainSchema).max(16),
+  /** Pi Bot's folder for this program, for the 「高级」 details only. */
+  folder: z.string().max(4096).nullable(),
+  /** The exact install command, for the 「高级」 details only. */
+  command: z.string().max(2000).nullable(),
+  /** The command the person could run instead (the skill's own line). */
+  manualCommand: z.string().max(440).nullable(),
+  /** Fixed reason code for `unsupported`; never registry or installer text. */
+  reason: z.string().max(64).nullable(),
+});
+export type SkillToolPlan = z.infer<typeof SkillToolPlanSchema>;
+export const SkillToolResultSchema = z.strictObject({
+  state: z.enum(["installed", "failed"]),
+  program: toolProgram,
+  version: z.string().max(64).nullable(),
+  reason: z.string().max(64).nullable(),
+  manualCommand: z.string().max(440).nullable(),
+});
+export type SkillToolResult = z.infer<typeof SkillToolResultSchema>;
+export const SkillInstalledToolSchema = z.strictObject({
+  toolId: z.string().regex(/^[a-f0-9]{16}$/),
+  program: toolProgram,
+  manager: SkillToolOfferSchema.shape.manager,
+  package: SkillToolOfferSchema.shape.package,
+  version: z.string().max(64),
+});
+export type SkillInstalledTool = z.infer<typeof SkillInstalledToolSchema>;
 /** Interpreters a package's files need; a change between versions needs a new environment. */
 export const SkillRuntimeTagSchema = z.enum(["python", "node", "bash", "powershell"]);
 /** Bounded SKILL.md texts: a comparison frame, not a copy of the package. */
@@ -541,6 +590,58 @@ export const SkillMethods = {
       path: z.string().max(4096).nullable(),
       text: z.string().max(200_000),
     }),
+  },
+  /**
+   * The install card for a program a skill needs. Only a package the brain itself derived from a
+   * skill (or its fixed table of official packages) is planned; the exact version is resolved
+   * from the registry now. Read-only: nothing is downloaded but the registry's version record.
+   */
+  "skills.tools.plan": {
+    timeoutMs: 60_000,
+    params: z.strictObject({
+      botId: IdSchema,
+      groupId: IdSchema.optional(),
+      skillName: z.string().min(1).max(200),
+      program: toolProgram,
+      offer: SkillToolOfferSchema,
+    }),
+    result: SkillToolPlanSchema,
+  },
+  /** Installs exactly the plan the card showed into Pi Bot's own folder. */
+  "skills.tools.install": {
+    timeoutMs: 15 * 60_000,
+    params: z.strictObject({
+      requestId: IdSchema,
+      planHash: z.string().regex(/^[a-f0-9]{64}$/),
+      confirmWithoutIsolation: z.literal(true).optional(),
+    }),
+    result: SkillToolResultSchema,
+  },
+  /** The person closed the card without installing; recorded in the activity log. */
+  "skills.tools.decline": {
+    params: z.strictObject({ planHash: z.string().regex(/^[a-f0-9]{64}$/) }),
+    result: ok,
+  },
+  /** 「我装好了，再查一次」: looks the program up again on this computer. */
+  "skills.tools.check": {
+    timeoutMs: 30_000,
+    params: z.strictObject({ program: toolProgram }),
+    result: z.strictObject({ status: z.enum(["found", "missing", "unknown"]) }),
+  },
+  /** Programs Pi Bot installed that no saved skill uses any more (offered for removal). */
+  "skills.tools.unused": {
+    timeoutMs: 60_000,
+    params: z.strictObject({}),
+    result: z.strictObject({ tools: z.array(SkillInstalledToolSchema).max(50) }),
+  },
+  "skills.tools.remove": {
+    params: z.strictObject({
+      toolId: z.string().regex(/^[a-f0-9]{16}$/),
+      /** The Bot whose skill change led here; the activity log files the removal under it. */
+      botId: IdSchema,
+      confirmed: z.literal(true),
+    }),
+    result: ok,
   },
 } as const;
 export const SkillEvents = {

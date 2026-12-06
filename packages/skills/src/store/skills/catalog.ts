@@ -258,6 +258,21 @@ export class SkillCatalogRepo {
     return { names, originKeys };
   }
 
+  /**
+   * Id and scope of live copies (built-in methods excluded: they never name programs to install),
+   * for the check whether any saved skill still uses a program Pi Bot installed.
+   */
+  liveCopies(limit: number): { id: string; botId: string; groupId: string | null }[] {
+    return this.db
+      .prepare(`SELECT id, bot, grp FROM (${COPIES}) WHERE builtin IS NULL LIMIT ?`)
+      .all(limit)
+      .map((row) => ({
+        id: String(row.id),
+        botId: String(row.bot),
+        groupId: row.grp === null ? null : String(row.grp),
+      }));
+  }
+
   /** Whether any live Bot or group has a skill of this name (catalog rows, case-insensitive). */
   hasName(name: string): boolean {
     return !!this.db

@@ -446,6 +446,72 @@ export const skillsZh = {
   "skills.preview.largestValue": "{name} · {size}",
   "skills.preview.storage": "导入后保存到 Pi Bot 数据目录，只给分配给它的 Bot 用。",
   "skills.preview.runtime": "运行环境",
+  "skills.preview.moreDetails": "详细信息",
+  "skills.tools.offer": "这个技能要用 {name}（{source} 上的 {package}）。Pi Bot 可以替你装好。",
+  "skills.tools.install": "让 Pi Bot 安装",
+  "skills.tools.myself": "我自己装",
+  "skills.tools.back": "返回",
+  "skills.tools.copy": "复制命令",
+  "skills.tools.cardTitle": "安装 {name}",
+  "skills.tools.cardBody":
+    "「{skill}」要用 {name}。Pi Bot 会从 {site} 下载 {package} {version}，就这个版本，不会自动升级。",
+  "skills.tools.cardWhere":
+    "它会装进 Pi Bot 自己的文件夹，不改动系统，也不放进你的终端；只有用这个技能的 Bot 运行命令时能用到它。随时可以移除。",
+  "skills.tools.cardScripts":
+    "安装时它会运行自带的安装步骤（比如下载它的程序文件）。这一步在隔离环境里进行，只能写它自己的文件夹，只能连软件源和 GitHub 下载地址。",
+  "skills.tools.cardWindows":
+    "Windows 上安装过程不在隔离环境里运行，所以 Pi Bot 不会运行它自带的安装步骤，只放入它本身的文件。",
+  "skills.tools.confirm": "安装",
+  "skills.tools.notNow": "先不装",
+  "skills.tools.installing": "正在安装 {name}，通常要一两分钟…",
+  "skills.tools.installed": "{name} {version} 装好了。用这个技能的 Bot 现在可以直接运行它。",
+  "skills.tools.managed": "{name} 已由 Pi Bot 安装（版本 {version}）。",
+  "skills.tools.found": "{name} 已在这台电脑上找到。",
+  "skills.tools.recheck": "我装好了，再查一次",
+  "skills.tools.stillMissing": "还是没找到 {name}。装好后可能要重新打开终端或 Pi Bot 才能找到。",
+  "skills.tools.systemCopy":
+    "{name} 是系统程序，Pi Bot 不会替你安装。可以复制下面的命令，在终端里自己装：",
+  "skills.tools.systemNoCommand":
+    "{name} 需要你自己安装，请按它官网的说明来。装好后点「我装好了，再查一次」。",
+  "skills.tools.manualIntro": "也可以自己在终端里运行这条命令安装：",
+  "skills.tools.advanced": "高级",
+  "skills.tools.advanced.manager": "软件源",
+  "skills.tools.advanced.network": "允许连接",
+  "skills.tools.advanced.networkAll": "不受限（Windows 上没有隔离）",
+  "skills.tools.advanced.folder": "安装位置",
+  "skills.tools.advanced.command": "执行的命令",
+  "skills.tools.unused": "已经没有技能在用 {names} 了。要把它从 Pi Bot 的文件夹里一起移除吗？",
+  "skills.tools.remove": "移除",
+  "skills.tools.keep": "留着",
+  "skills.tools.removeFailed": "没能移除，可能正有命令在用它。稍后再试。",
+  "skills.tools.reason.install_failed": "{name} 没装上。可以重试，或者自己用下面的命令装。",
+  "skills.tools.reason.install_network_failed":
+    "连不上软件源，{name} 没装上。检查网络或代理后重试。",
+  "skills.tools.reason.install_package_missing": "软件源里找不到这个安装包或版本。",
+  "skills.tools.reason.install_wheel_missing":
+    "这个 Python 程序没有现成的安装文件，Pi Bot 不在你的电脑上编译它。请自己安装。",
+  "skills.tools.reason.install_timed_out": "安装太久没完成，已停止。可以重试。",
+  "skills.tools.reason.install_scripts_windows":
+    "这个程序安装时要运行自带的安装步骤，Windows 上 Pi Bot 没法把这一步隔离起来，所以不替你装。请自己安装。",
+  "skills.tools.reason.program_not_in_package":
+    "这个安装包里没有名为 {name} 的程序，Pi Bot 不会装一个名字相似的包。请按技能来源的说明自己安装。",
+  "skills.tools.reason.program_missing_after_install":
+    "安装完成了，但没找到 {name} 程序。可以重试，或者自己安装。",
+  "skills.tools.reason.registry_unavailable": "软件源暂时没给出可用的版本信息。稍后重试。",
+  "skills.tools.reason.isolation_unavailable":
+    "这台电脑上现在用不了隔离环境，为了安全没有安装。请自己安装。",
+  "skills.tools.reason.node_not_found": "Pi Bot 自带的 Node.js 不可用，没法安装这个程序。",
+  "skills.tools.reason.platform_unsupported": "这个系统上 Pi Bot 还不能替你安装程序。请自己安装。",
+  "skills.tools.reason.uv_unsupported_platform":
+    "这个系统上 Pi Bot 还不能安装 Python 程序。请自己安装。",
+  "skills.tools.reason.uv_download_failed": "没能下载 Python 程序安装工具。检查网络后重试。",
+  "skills.tools.reason.uv_checksum_mismatch":
+    "下载的安装工具校验不一致，为了安全已丢弃。稍后重试。",
+  "skills.tools.reason.uv_network_failed": "连不上下载地址。检查网络或代理后重试。",
+  "skills.tools.reason.windows_proxy_credentials":
+    "代理需要账号密码，Pi Bot 不会把它交给安装程序。请换成不需要密码的代理，或自己安装。",
+  "skills.tools.reason.cancelled": "安装已取消。",
+  "skills.tools.reason.plan_changed": "信息已经过期，请重新点一次「让 Pi Bot 安装」。",
   "skills.preview.cli.title": "需要的程序",
   "skills.preview.cli.refresh": "重新检查",
   "skills.preview.cli.template":
@@ -1016,6 +1082,83 @@ export const skillsEn: { [K in keyof typeof skillsZh]: string } = {
   "skills.preview.storage":
     "Saved into Pi Bot's data folder and usable only by the Bot it is assigned to.",
   "skills.preview.runtime": "Runtime",
+  "skills.preview.moreDetails": "Details",
+  "skills.tools.offer":
+    "This skill uses {name} ({package} from {source}). Pi Bot can install it for you.",
+  "skills.tools.install": "Let Pi Bot install it",
+  "skills.tools.myself": "I’ll install it myself",
+  "skills.tools.back": "Back",
+  "skills.tools.copy": "Copy command",
+  "skills.tools.cardTitle": "Install {name}",
+  "skills.tools.cardBody":
+    "“{skill}” uses {name}. Pi Bot will download {package} {version} from {site} — exactly this version, never upgraded on its own.",
+  "skills.tools.cardWhere":
+    "It goes into Pi Bot’s own folder, not your system or your terminal, and only Bots that use this skill can run it. You can remove it any time.",
+  "skills.tools.cardScripts":
+    "While installing it runs its own setup step (for example, downloading its program file). That runs isolated: it can write only its own folder and reach only the package registry and GitHub downloads.",
+  "skills.tools.cardWindows":
+    "On Windows the install does not run isolated, so Pi Bot skips the package’s own setup step and only puts its files in place.",
+  "skills.tools.confirm": "Install",
+  "skills.tools.notNow": "Not now",
+  "skills.tools.installing": "Installing {name}; this usually takes a minute or two…",
+  "skills.tools.installed":
+    "{name} {version} is installed. Bots that use this skill can run it now.",
+  "skills.tools.managed": "{name} was installed by Pi Bot (version {version}).",
+  "skills.tools.found": "{name} is on this computer.",
+  "skills.tools.recheck": "I installed it, check again",
+  "skills.tools.stillMissing":
+    "{name} still isn’t found. After installing, you may need to reopen your terminal or Pi Bot.",
+  "skills.tools.systemCopy":
+    "{name} is a system program; Pi Bot doesn’t install those. Copy this command and run it in your terminal:",
+  "skills.tools.systemNoCommand":
+    "{name} needs to be installed by you; follow its official instructions, then choose “I installed it, check again”.",
+  "skills.tools.manualIntro": "You can also install it yourself by running this in a terminal:",
+  "skills.tools.advanced": "Advanced",
+  "skills.tools.advanced.manager": "Registry",
+  "skills.tools.advanced.network": "Allowed connections",
+  "skills.tools.advanced.networkAll": "Unrestricted (no isolation on Windows)",
+  "skills.tools.advanced.folder": "Install location",
+  "skills.tools.advanced.command": "Command run",
+  "skills.tools.unused": "No skill uses {names} any more. Remove it from Pi Bot’s folder too?",
+  "skills.tools.remove": "Remove",
+  "skills.tools.keep": "Keep",
+  "skills.tools.removeFailed": "Couldn’t remove it; a command may be using it. Try again later.",
+  "skills.tools.reason.install_failed":
+    "{name} didn’t install. Try again, or install it yourself with the command below.",
+  "skills.tools.reason.install_network_failed":
+    "Couldn’t reach the package registry, so {name} didn’t install. Check your network or proxy and try again.",
+  "skills.tools.reason.install_package_missing":
+    "The registry doesn’t have this package or version.",
+  "skills.tools.reason.install_wheel_missing":
+    "This Python program has no ready-made install file, and Pi Bot doesn’t compile it on your computer. Please install it yourself.",
+  "skills.tools.reason.install_timed_out": "The install took too long and was stopped. Try again.",
+  "skills.tools.reason.install_scripts_windows":
+    "This program runs its own setup step while installing, and Pi Bot can’t isolate that on Windows, so it won’t install it for you. Please install it yourself.",
+  "skills.tools.reason.program_not_in_package":
+    "This package doesn’t contain a program called {name}, and Pi Bot won’t install a lookalike. Follow the skill source’s instructions to install it yourself.",
+  "skills.tools.reason.program_missing_after_install":
+    "The install finished but {name} wasn’t found. Try again, or install it yourself.",
+  "skills.tools.reason.registry_unavailable":
+    "The registry didn’t return usable version details right now. Try again later.",
+  "skills.tools.reason.isolation_unavailable":
+    "Isolation isn’t available on this computer right now, so nothing was installed. Please install it yourself.",
+  "skills.tools.reason.node_not_found":
+    "Pi Bot’s built-in Node.js isn’t available, so this program can’t be installed.",
+  "skills.tools.reason.platform_unsupported":
+    "Pi Bot can’t install programs on this system yet. Please install it yourself.",
+  "skills.tools.reason.uv_unsupported_platform":
+    "Pi Bot can’t install Python programs on this system yet. Please install it yourself.",
+  "skills.tools.reason.uv_download_failed":
+    "Couldn’t download the Python install tool. Check your network and try again.",
+  "skills.tools.reason.uv_checksum_mismatch":
+    "The downloaded install tool didn’t match its checksum and was discarded. Try again later.",
+  "skills.tools.reason.uv_network_failed":
+    "Couldn’t reach the download site. Check your network or proxy and try again.",
+  "skills.tools.reason.windows_proxy_credentials":
+    "Your proxy needs a username and password, which Pi Bot won’t hand to an installer. Use a proxy without one, or install it yourself.",
+  "skills.tools.reason.cancelled": "The install was cancelled.",
+  "skills.tools.reason.plan_changed":
+    "These details are out of date. Choose “Let Pi Bot install it” again.",
   "skills.preview.cli.title": "Required programs",
   "skills.preview.cli.refresh": "Check again",
   "skills.preview.cli.template":

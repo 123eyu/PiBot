@@ -2,6 +2,7 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import { commandHomePath, verifyBotHomeLayout } from "../command/command-home.ts";
 import { userCommandDirectories } from "../command/command-paths.ts";
 import { skillNodeDirectory, skillPythonPaths } from "../command/skill-python.ts";
+import { skillToolDirectory, skillToolPaths } from "../command/skill-tools.ts";
 import { createDenyTargetResolver, within } from "../core/paths.ts";
 import { ExecError } from "../core/types.ts";
 import { aiConfigReadBoundary } from "./ai-config-paths.ts";
@@ -129,6 +130,9 @@ export interface BotReadContext {
   managedSkillPython?: boolean;
   skillPythonPreparation?: Parameters<typeof skillPythonPaths>[1];
   skillNodePreparation?: string;
+  skillToolInstall?: Parameters<typeof skillToolPaths>[1];
+  /** Programs Pi Bot installed for this Bot's skills: readable and runnable, never writable. */
+  skillToolIds?: readonly string[];
 }
 
 /** A fixed recipe may protect app data without inheriting the Bot's app-data read grants. */
@@ -228,6 +232,20 @@ export async function sensitiveReadBoundary(
       readOnly.push(uv);
       if (bot.skillPythonPreparation.phase !== "create") readOnly.push(paths.python, paths.cache);
       if (bot.skillPythonPreparation.phase === "verify") readOnly.push(paths.env);
+    } else if (bot.skillToolInstall) {
+      // Like a skill runtime preparation: the program's own folder (and uv's managed Python and
+      // cache) only, without the Bot's skill, attachment or group read grants.
+      const paths = skillToolPaths(dataRoot, bot.skillToolInstall);
+      allowRead.push(home, await profilePath(paths.tool, dataRoot, "profile_skill_env"));
+      if (bot.skillToolInstall.manager === "uv") {
+        const uv = await profilePath(paths.uv, dataRoot, "profile_uv_binary");
+        allowRead.push(
+          uv,
+          await profilePath(paths.python, dataRoot, "profile_managed_python"),
+          await profilePath(paths.cache, dataRoot, "profile_uv_cache"),
+        );
+        readOnly.push(uv);
+      }
     } else if (bot.skillNodePreparation) {
       allowRead.push(
         home,
@@ -285,7 +303,22 @@ export async function sensitiveReadBoundary(
         allowRead.push(canonical);
         readOnly.push(canonical);
       }
-      if (bot.managedSkillPython) {
+      if (
+        bot.skillToolIds &&
+        (bot.skillToolIds.length > 20 || bot.skillToolIds.some((id) => !/^[a-f0-9]{16}$/.test(id)))
+      )
+        throw new ExecError("invalid_input");
+      for (const id of new Set(bot.skillToolIds ?? [])) {
+        const canonical = await profilePath(
+          skillToolDirectory(dataRoot, id),
+          dataRoot,
+          "profile_skill_env",
+        );
+        allowRead.push(canonical);
+        readOnly.push(canonical);
+      }
+      // A uv-installed program's environment links to the managed Python it was built with.
+      if (bot.managedSkillPython || bot.skillToolIds?.length) {
         const python = await profilePath(
           join(dataRoot, "runtimes", "python"),
           dataRoot,

@@ -18,6 +18,7 @@ import {
   skillError,
 } from "./presentation.ts";
 import { SkillFileList } from "./SkillFileList.tsx";
+import { SkillProgramSetup } from "./SkillProgramSetup.tsx";
 import { SkillSecretBindings } from "./SkillSecretBindings.tsx";
 import { SkillUpdateDialog } from "./SkillUpdateDialog.tsx";
 import styles from "./skills.module.css";
@@ -98,43 +99,30 @@ function compatibilityText(t: T, entry: SkillCompatibilityEntry) {
 function CliDependency({
   program,
   botId,
+  skillName,
+  onResolved,
 }: {
   botId: string;
+  skillName: string;
   program: NonNullable<SkillImportDetails["cliPrograms"]>[number];
+  onResolved(): void;
 }) {
   const { t } = useSettings();
   const navigation = useNavigation();
-  const [copied, setCopied] = useState(false);
   return (
     <div>
-      <p className={styles.note}>
-        {t(`skills.preview.cli.${program.status}`, { name: program.name })}
-      </p>
-      {program.status !== "found" && program.install && (
-        <>
-          <p className={styles.note}>{t("skills.preview.cli.install")}</p>
-          <p className={`${styles.note} ${styles.cliCommand}`}>
-            <code>{program.install}</code>
-          </p>
-          <Button
-            variant="secondary"
-            className={styles.mini}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(program.install ?? "");
-                setCopied(true);
-              } catch {
-                // The command remains selectable even if clipboard access was denied.
-                setCopied(false);
-              }
-            }}
-          >
-            {t(copied ? "skills.preview.cli.copied" : "skills.preview.cli.copy")}
-          </Button>
-        </>
+      {!program.managed && (
+        <p className={styles.note}>
+          {t(`skills.preview.cli.${program.status}`, { name: program.name })}
+        </p>
       )}
-      {program.status !== "found" && !program.install && (
-        <p className={styles.note}>{t("skills.preview.cli.instructions")}</p>
+      {(program.status !== "found" || program.managed) && (
+        <SkillProgramSetup
+          botId={botId}
+          skillName={skillName}
+          program={program}
+          onResolved={onResolved}
+        />
       )}
       {program.configFolder && (
         <>
@@ -845,7 +833,13 @@ export function SkillDetailExtras({
           <div className={styles.cardHead}>{t("skills.preview.cli.title")}</div>
           <div className={styles.cardBody}>
             {resourceRead.data.cliPrograms.map((program) => (
-              <CliDependency key={program.name} program={program} botId={botId} />
+              <CliDependency
+                key={program.name}
+                program={program}
+                botId={botId}
+                skillName={name}
+                onResolved={resourceRead.load}
+              />
             ))}
             <Button
               variant="secondary"

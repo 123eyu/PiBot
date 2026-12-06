@@ -10,6 +10,7 @@ import { ConnectionPicker } from "./ConnectionPicker.tsx";
 import { skillError } from "./presentation.ts";
 import { SavedPlans } from "./SavedPlans.tsx";
 import { SkillDetail } from "./SkillDetail.tsx";
+import { UnusedProgramsNotice } from "./SkillProgramSetup.tsx";
 import { ListFooter, SkillRow } from "./SkillRowParts.tsx";
 import styles from "./skills.module.css";
 import { useRoleName } from "./use-role-name.ts";
@@ -115,17 +116,20 @@ export function SkillsSection({
   };
   if (open)
     return (
-      <SkillDetail
-        groupId={groupId}
-        skillId={open}
-        botId={botId}
-        botName={botName}
-        send={send}
-        back={() => {
-          setOpen(undefined);
-          reload();
-        }}
-      />
+      <>
+        <UnusedProgramsNotice />
+        <SkillDetail
+          groupId={groupId}
+          skillId={open}
+          botId={botId}
+          botName={botName}
+          send={send}
+          back={() => {
+            setOpen(undefined);
+            reload();
+          }}
+        />
+      </>
     );
   // Saved plans are the own skills saved from a passed dynamic plan (provenance recorded
   // only by that save path); every other own skill, old contract skills included, is here.
@@ -139,6 +143,8 @@ export function SkillsSection({
   const run = allowWorkflowRun ? (skillId: string) => setRunSkill(skillId) : undefined;
   return (
     <>
+      {/* Same position as in the detail branch, so a removal there keeps the offer here. */}
+      <UnusedProgramsNotice />
       <section className={styles.section} aria-label={t("skills.section.mine")}>
         <div className={styles.head}>
           <h2>{t("skills.section.mine")}</h2>

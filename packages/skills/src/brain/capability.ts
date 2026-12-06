@@ -19,7 +19,7 @@ import {
   registerSkillCatalogRpc,
   SkillCatalogRepo,
 } from "./service/skill-catalog.ts";
-import { skillProgramNames } from "./service/skill-cli.ts";
+import { knownToolOffer } from "./service/skill-cli.ts";
 import { skillReadNote } from "./service/skill-read-note.ts";
 import { readSkillReference } from "./service/skill-reference.ts";
 import { registerSkillRpc } from "./service/skill-rpc.ts";
@@ -93,22 +93,36 @@ export function skillsCapability(): BrainCapability {
             service.activeBot(botId);
             for (const row of service.repo.enabledForPrompt(botId).slice(0, 50)) {
               deadline.throwIfAborted();
-              const document = await service.document(row, deadline).catch(() => {
+              const programs = await services.skillPrograms(service, row, deadline).catch(() => {
                 // A concurrently removed or unreadable skill is not evidence of a dependency.
                 deadline.throwIfAborted();
-                return undefined;
+                return [] as readonly string[];
               });
-              if (!document || !skillProgramNames(document.body).includes(program)) continue;
+              if (!programs.includes(program)) continue;
               if (
                 !service.repo
                   .enabledForPrompt(botId)
                   .some((current) => current.id === row.id && current.updatedAt === row.updatedAt)
               )
                 continue;
+              // The same check the skill details run, so the chat card offers exactly what the
+              // details page would (and the offer is issued for planning).
+              const offer =
+                knownToolOffer(program) ??
+                (await service
+                  .get(row.id, deadline)
+                  .then(
+                    (detail) => detail.cliPrograms?.find((item) => item.name === program)?.offer,
+                  )
+                  .catch(() => {
+                    deadline.throwIfAborted();
+                    return undefined;
+                  }));
               return {
                 skillId: row.id,
                 name: ctx.redactor.redact(row.name),
                 ...(service !== services.skills && groupId ? { groupId } : {}),
+                ...(offer ? { offer } : {}),
               };
             }
             return undefined;
@@ -133,6 +147,14 @@ export function skillsCapability(): BrainCapability {
         root: (botId, groupId) => services.effectiveFor(botId, groupId).root(botId),
         roots: (botId, groupId) => services.effectiveFor(botId, groupId).roots(botId),
         packageIds: (botId, groupId) => services.effectiveFor(botId, groupId).packageIds(botId),
+        toolIds: (botId, groupId, requestSignal) =>
+          track(() =>
+            services.commandToolIds(
+              botId,
+              groupId,
+              AbortSignal.any([signal, requestSignal, AbortSignal.timeout(3000)]),
+            ),
+          ),
         commandRuntime: async (botId, groupId, paths, interpreter) => {
           if (!paths.length) return undefined;
           const effective = services.effectiveFor(botId, groupId);
