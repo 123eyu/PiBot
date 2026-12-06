@@ -547,7 +547,7 @@ export const permissionsZh = {
   "tool.sandboxRule.system_temp": "系统临时文件夹里的临时文件（如 diff 自动建的）不能写",
   "tool.sandboxRule.shared_temp": "Pi Bot 留给其他任务的临时文件夹不能写",
   "tool.sandboxRerun.done": "已由 Pi Bot 代为完成",
-  "tool.sandboxRerun.failed": "Pi Bot 代为运行了，但没有成功",
+  "tool.sandboxRerun.failed": "已由 Pi Bot 代为运行，命令返回了非 0 结果，详情看下面的回复",
   "tool.sandboxRerun.refused": "没有获准由 Pi Bot 代为运行",
   "tool.sandboxRule.git_metadata": "受保护的 Git 配置不可修改",
   "tool.sandboxRule.git_hooks": "受保护的 Git 钩子不可修改",
@@ -1220,7 +1220,8 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
     "temporary files in the system temp folder (such as ones diff creates) cannot be written",
   "tool.sandboxRule.shared_temp": "Pi Bot's temp folders for other tasks cannot be written",
   "tool.sandboxRerun.done": "Done by Pi Bot on its behalf",
-  "tool.sandboxRerun.failed": "Pi Bot ran it on its behalf, but it did not succeed",
+  "tool.sandboxRerun.failed":
+    "Run by Pi Bot on its behalf; the command exited non-zero, see the reply below",
   "tool.sandboxRerun.refused": "Pi Bot was not allowed to run it on its behalf",
   "tool.sandboxRule.git_metadata": "protected Git metadata cannot be changed",
   "tool.sandboxRule.git_hooks": "protected Git hooks cannot be changed",
