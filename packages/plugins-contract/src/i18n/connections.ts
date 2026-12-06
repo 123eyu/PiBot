@@ -72,7 +72,8 @@ export const connectionsZh = {
   "connections.panel.kindMcp": "MCP",
   "connections.panel.kindPlugin": "插件",
   "connections.panel.skillsNote": "这个插件带的技能在「技能」里给 Bot 用。",
-  "connections.panel.skillInPackage": "「{name}」在这个插件包里。分配时，包里的技能会一起给出。",
+  "connections.panel.assignAll":
+    "这里的「分配」会把包里的全部技能一起给出。只要其中一个，就在技能列表里点它的「给 Bot 用」。",
   "connections.dialog.title": "带过来",
   "connections.dialog.keysStored": "会把密钥 {names} 存进 Pi Bot",
   "connections.dialog.keysNeeded": "带过来后需要补密钥 {names}",
@@ -257,8 +258,8 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.panel.kindMcp": "MCP",
   "connections.panel.kindPlugin": "Plugin",
   "connections.panel.skillsNote": "Give this plugin's skills to Bots under Skills.",
-  "connections.panel.skillInPackage":
-    "“{name}” is part of this plugin package. Assigning gives the package's skills together.",
+  "connections.panel.assignAll":
+    "“Assign” here gives every skill in the package. For just one, use “Give to a Bot” on that skill in the skills list.",
   "connections.dialog.title": "Bring over",
   "connections.dialog.keysStored": "Saves key {names} in Pi Bot",
   "connections.dialog.keysNeeded": "Needs key {names} filled in afterwards",

@@ -99,6 +99,15 @@ export class ImportedSkillCopiesRepo {
       )
       .get(...key);
   }
+  /** The skill a recorded copy became (the earlier copy's id when that one was reused). */
+  skillIdOf(key: SkillCopyKey): string | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT skill_id FROM plugin_skill_copies WHERE installation_id=? AND skill_path=? AND target_kind=? AND target_id=? AND bot_id=?`,
+      )
+      .get(...key);
+    return row ? String(row.skill_id) : undefined;
+  }
   record(key: SkillCopyKey, digest: string, skillId: string, availableHash: string | null = null) {
     this.db
       .prepare(`INSERT INTO plugin_skill_copies

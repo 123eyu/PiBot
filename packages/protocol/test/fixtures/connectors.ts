@@ -202,6 +202,12 @@ export const connectorMethodCases = {
     badParams: { installationIds: [] },
     badResult: { items: [{ installationId: id }] },
   },
+  "plugins.assignSkill": {
+    params: { installationId: id, path: "skills/pdf/SKILL.md", botId: id },
+    result: { skillId: id },
+    badParams: { installationId: id, path: "", botId: id },
+    badResult: {},
+  },
   "plugins.skillPackage": {
     params: { skillId: id },
     result: { installationId: null },

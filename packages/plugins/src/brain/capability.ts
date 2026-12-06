@@ -526,6 +526,9 @@ export function pluginsCapability(
           AbortSignal.any([context.signal, local.shutdown.signal]),
         ),
       );
+      ctx.rpc.handle("plugins.assignSkill", ({ installationId, path, botId }, context) =>
+        skillCopies.assignOne(installationId, path, botId, context.signal),
+      );
       ctx.rpc.handle("plugins.skillPackage", ({ skillId }) =>
         Promise.resolve(packageSkills.packageOf(skillId)),
       );

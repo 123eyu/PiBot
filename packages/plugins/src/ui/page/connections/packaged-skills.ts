@@ -4,8 +4,10 @@ export interface PackagedSkillRow {
   installationId: string;
   name: string;
   description: string;
-  /** False when the package's skill list could not be read and the row stands for the package. */
-  isSkill: boolean;
+  /** Where the skill sits in the package; absent when the package's skill list could not be
+   * read and the row stands for the whole package. */
+  path?: string;
+  packageName: string;
 }
 
 export type MergedSkillRow<T> =

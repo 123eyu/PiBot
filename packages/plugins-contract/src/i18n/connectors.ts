@@ -365,6 +365,8 @@ export const connectorsZh = {
   "connectors.listFailed": "这个列表读取失败，其他列表不受影响。",
   "connectors.stale": "版本已变化，已重新读取最新状态；请检查后再操作。",
   "connectors.invalid": "配置无效、预览过期或摘要已变化，请重新预览。",
+  "connectors.skillCopyFailed":
+    "这个技能没能给到 Bot：插件包里它的文件读不出来，或里面像是带了密钥。可以删除这个插件包后重新导入再试。",
   "connectors.urlCredentialUnsupported":
     "URL 不能包含用户名、密码或其他凭据。请把凭据改成请求头或 userConfig 敏感项。",
   "connectors.pluginSecretReferenceUnsupported": "插件不能直接引用已有密钥，请改用敏感配置项。",
@@ -903,6 +905,8 @@ export const connectorsEn: Record<keyof typeof connectorsZh, string> = {
   "connectors.stale":
     "The version changed. Current state has been reloaded; review it before trying again.",
   "connectors.invalid": "Invalid configuration, expired preview or changed digest. Preview again.",
+  "connectors.skillCopyFailed":
+    "This skill couldn't be given to the Bot: its files in the plugin package can't be read, or they look like they hold a key. Delete the plugin package, import it again and retry.",
   "connectors.urlCredentialUnsupported":
     "URLs cannot contain usernames, passwords, or other credentials. Move the credential to a request header or a sensitive userConfig field.",
   "connectors.pluginSecretReferenceUnsupported":

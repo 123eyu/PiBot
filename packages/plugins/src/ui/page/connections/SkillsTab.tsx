@@ -9,6 +9,7 @@ import { ConnectorFeedback, ConnectorPagination } from "../ConnectorFeedback.tsx
 import { ConnectorPanel } from "../ConnectorPanel.tsx";
 import styles from "./connections.module.css";
 import { Faces, GroupFace, letterTone, monogram } from "./Faces.tsx";
+import { PackagedSkillPanel } from "./PackagedSkillPanel.tsx";
 import {
   catalogSortKey,
   matchesSkillQuery,
@@ -58,6 +59,7 @@ export function SkillsTab({
   extras,
   packaged,
   openPackage,
+  packageActions,
   packageOf,
 }: {
   snapshot: number;
@@ -66,8 +68,10 @@ export function SkillsTab({
   editor: SkillEditorSlot;
   extras: SkillExtrasSlot;
   packaged: readonly PackagedSkillRow[];
-  /** The package's own panel: assign its skills, manage or remove it. */
-  openPackage(row: PackagedSkillRow): void;
+  /** The package's own panel, for a package whose skill list could not be read. */
+  openPackage(installationId: string): void;
+  /** Which package a packaged skill is in, with the package's own actions. */
+  packageActions(installationId: string): ReactNode;
   /** Where a given skill came from when that was a plugin package, with the package's actions. */
   packageOf(skillId: string): ReactNode;
 }) {
@@ -78,6 +82,8 @@ export function SkillsTab({
   const [query, setQuery] = useState("");
   const [version, setVersion] = useState(0);
   const [open, setOpen] = useState<SkillCatalogItem>();
+  // Kept while its panel is open: the row leaves the list as soon as one Bot has the skill.
+  const [openPackaged, setOpenPackaged] = useState<PackagedSkillRow & { path: string }>();
   useRpcEvent("skills.changed", () => setVersion((value) => value + 1));
   // The unfiltered total decides whether the search box is worth showing.
   const [total, setTotal] = useState(0);
@@ -158,7 +164,11 @@ export function SkillsTab({
         {rows.map((entry) => {
           if (entry.kind === "package") {
             const row = entry.row;
-            const give = () => openPackage(row);
+            const path = row.path;
+            const give = () =>
+              path === undefined
+                ? openPackage(row.installationId)
+                : setOpenPackaged({ ...row, path });
             return (
               <div key={`package:${row.key}`} className={styles.row}>
                 <button type="button" className={styles.rowOpen} onClick={give}>
@@ -212,6 +222,17 @@ export function SkillsTab({
         <p className={styles.note}>{t("connections.skill.noMatch")}</p>
       )}
       <ConnectorPagination previous={page.previous} next={page.next} disabled={page.loading} />
+      {openPackaged && (
+        <PackagedSkillPanel
+          key={openPackaged.key}
+          row={openPackaged}
+          packageName={openPackaged.packageName}
+          bots={bots}
+          packageActions={packageActions(openPackaged.installationId)}
+          changed={page.refresh}
+          close={() => setOpenPackaged(undefined)}
+        />
+      )}
       {current && (
         <SkillPanel
           item={current}

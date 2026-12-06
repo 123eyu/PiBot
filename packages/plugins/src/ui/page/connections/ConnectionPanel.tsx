@@ -40,7 +40,6 @@ export function ConnectionPanel({
   manage,
   remove,
   close,
-  fromSkill,
 }: {
   summary: PluginSummary;
   connectors: Connector[];
@@ -50,8 +49,6 @@ export function ConnectionPanel({
   manage(connectorId: string): void;
   remove(): void;
   close(): void;
-  /** Opened from one of its skills in the skills list: say the package is where it lives. */
-  fromSkill?: string;
 }) {
   const { t, language } = useSettings();
   const workspace = useWorkspace();
@@ -118,9 +115,9 @@ export function ConnectionPanel({
       {summary.skillCount > 0 && (
         <section className={styles.section}>
           <p className={styles.note}>
-            {fromSkill
-              ? t("connections.panel.skillInPackage", { name: fromSkill })
-              : t("connections.panel.skillsNote")}
+            {/* A skills-only package lists each skill in the skills list, where 「给 Bot 用」
+                gives one; 分配 here is the whole package. */}
+            {first ? t("connections.panel.skillsNote") : t("connections.panel.assignAll")}
           </p>
           <ImportedSkillAssignment installationId={summary.installationId} changed={changed} />
         </section>

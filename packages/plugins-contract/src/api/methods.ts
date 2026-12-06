@@ -299,6 +299,16 @@ export const ConnectorMethods = {
         .max(2000),
     }),
   },
+  /**
+   * Gives one Bot one skill of a package (「给 Bot 用」 on its row), recorded like the package's
+   * own copies so the package still knows it. Returns the Bot's new skill. Copying a large skill
+   * moves thousands of files, hence the long deadline.
+   */
+  "plugins.assignSkill": {
+    timeoutMs: 30 * 60_000,
+    params: z.strictObject({ installationId: IdSchema, path: plain, botId: IdSchema }),
+    result: z.strictObject({ skillId: IdSchema }),
+  },
   /** The installed package a skill copy came from, for the skill's details. */
   "plugins.skillPackage": {
     params: z.strictObject({ skillId: IdSchema }),

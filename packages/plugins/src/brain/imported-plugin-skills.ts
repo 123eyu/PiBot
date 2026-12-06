@@ -53,6 +53,15 @@ async function safeRead(root: string, path: string, remaining: number, signal?: 
   }
 }
 
+function samePath(path: string, wanted: string) {
+  try {
+    return packagePath(path) === wanted;
+  } catch {
+    // A path packagePath refuses can never be the wanted one, which came out of packagePath.
+    return false;
+  }
+}
+
 async function readDescriptor(dataDir: string, installationId: string, signal?: AbortSignal) {
   signal?.throwIfAborted();
   const requestedRoot = join(dataDir, "plugins", IdSchema.parse(installationId));
@@ -92,12 +101,21 @@ export async function loadImportedPluginSkills(
   signal?: AbortSignal,
   onFailure?: (sourcePath: string) => void,
   activity?: () => void,
+  /** Only this package path (one skill given on its own); the others are not scanned. */
+  only?: string,
 ): Promise<(PluginSkillInput & { sourcePath: string })[]> {
   return withProgressDeadline(signal ?? new AbortController().signal, (signal, touch) =>
-    loadWithProgress(dataDir, installationId, signal, onFailure, () => {
-      touch();
-      activity?.();
-    }),
+    loadWithProgress(
+      dataDir,
+      installationId,
+      signal,
+      onFailure,
+      () => {
+        touch();
+        activity?.();
+      },
+      only,
+    ),
   );
 }
 async function loadWithProgress(
@@ -106,6 +124,7 @@ async function loadWithProgress(
   signal: AbortSignal,
   onFailure?: (sourcePath: string) => void,
   activity?: () => void,
+  only?: string,
 ): Promise<(PluginSkillInput & { sourcePath: string })[]> {
   const { root, descriptor } = await readDescriptor(dataDir, installationId, signal);
   let files = 1;
@@ -113,6 +132,7 @@ async function loadWithProgress(
   const result: (PluginSkillInput & { sourcePath: string })[] = [];
   for (const skill of descriptor.skills) {
     signal?.throwIfAborted();
+    if (only !== undefined && !samePath(skill.path, only)) continue;
     try {
       const relativePath = packagePath(skill.path);
       const source = resolve(root, ...relativePath.split("/"));

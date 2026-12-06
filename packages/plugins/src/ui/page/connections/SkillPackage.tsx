@@ -23,7 +23,6 @@ export function SkillPackage({
   manage(installationId: string): void;
   remove(summary: PluginSummary): void;
 }) {
-  const { t, language } = useSettings();
   const read = useConnectorRead(
     useCallback(
       (peer: Peer, signal: AbortSignal) =>
@@ -36,6 +35,20 @@ export function SkillPackage({
   const installationId = read.value?.installationId;
   const summary = installationId ? summaryOf(installationId) : undefined;
   if (!summary) return null;
+  return <PackageActions summary={summary} manage={manage} remove={remove} />;
+}
+
+/** Which package a skill belongs to, with 管理插件包 and 删除插件包. */
+export function PackageActions({
+  summary,
+  manage,
+  remove,
+}: {
+  summary: PluginSummary;
+  manage(installationId: string): void;
+  remove(summary: PluginSummary): void;
+}) {
+  const { t, language } = useSettings();
   const name = localText(summary.name[language], language);
   return (
     <section className={styles.block}>

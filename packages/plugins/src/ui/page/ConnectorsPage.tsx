@@ -45,7 +45,7 @@ import {
   RuntimePrepareSuggestions,
   SkillImportDialog,
 } from "./connections/SkillImport.tsx";
-import { SkillPackage } from "./connections/SkillPackage.tsx";
+import { PackageActions, SkillPackage } from "./connections/SkillPackage.tsx";
 import { SkillsTab } from "./connections/SkillsTab.tsx";
 import { TokensDialog, type TokensSlot } from "./connections/TokensDialog.tsx";
 import { offeredIn, useDiscovery } from "./connections/use-discovery.ts";
@@ -194,7 +194,6 @@ export function ConnectorsPage({
     setTabState(next);
     // A details panel belongs to the tab it was opened from (second-Mac test).
     setPanel(undefined);
-    setPanelSkill(undefined);
     setRemovedName(undefined);
     try {
       localStorage.setItem(TAB_KEY, next);
@@ -338,8 +337,6 @@ export function ConnectorsPage({
     tokensLink ? undefined : link?.connectorId,
   );
   const [panel, setPanel] = useState<string>();
-  // The skill whose row opened the package panel, so the panel says where that skill lives.
-  const [panelSkill, setPanelSkill] = useState<string>();
   // The summary row vanishes as soon as removal lands, so the name shown while the panel is open
   // is captured when it opens rather than looked up live (it fell back to 「扩展」 otherwise).
   const [uninstalling, setUninstalling] = useState<{
@@ -415,14 +412,16 @@ export function ConnectorsPage({
     (item) => {
       const summary = skillPackageById.get(item.installationId);
       if (!summary) return [];
+      const packageName = localText(summary.name[language], language);
       return [
         {
           key: `${item.installationId}:${item.skill?.path ?? ""}`,
           installationId: item.installationId,
-          name: item.skill?.name ?? localText(summary.name[language], language),
+          name: item.skill?.name ?? packageName,
           description:
             item.skill?.description ?? localText(summary.description[language], language),
-          isSkill: !!item.skill,
+          ...(item.skill ? { path: item.skill.path } : {}),
+          packageName,
         },
       ];
     },
@@ -445,7 +444,6 @@ export function ConnectorsPage({
   // only skills) opens the package panel that lists them.
   const openInstallation = (installationId: string) => {
     const rows = connectorsOf(installationId);
-    setPanelSkill(undefined);
     if (rows.length === 1 && rows[0]) setManage(rows[0].id);
     else setPanel(installationId);
   };
@@ -915,9 +913,16 @@ export function ConnectorsPage({
                 />
               }
               packaged={packagedSkills}
-              openPackage={(row) => {
-                setPanel(row.installationId);
-                setPanelSkill(row.isSkill ? row.name : undefined);
+              openPackage={openInstallation}
+              packageActions={(installationId) => {
+                const summary = summaryById.get(installationId);
+                return summary ? (
+                  <PackageActions
+                    summary={summary}
+                    manage={openInstallation}
+                    remove={startUninstall}
+                  />
+                ) : null;
               }}
               packageOf={(skillId) => (
                 <SkillPackage
@@ -1055,11 +1060,7 @@ export function ConnectorsPage({
           changed={changed}
           manage={(id) => setManage(id)}
           remove={() => startUninstall(panelSummary)}
-          close={() => {
-            setPanel(undefined);
-            setPanelSkill(undefined);
-          }}
-          fromSkill={panelSkill}
+          close={() => setPanel(undefined)}
         />
       )}
       {manage && !tokens && (
