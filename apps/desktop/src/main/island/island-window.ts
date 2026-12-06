@@ -27,6 +27,9 @@ export type IslandPriority = "normal" | "guard";
 // The page colours invert (--prim pill, --bg text), paused computer-use uses --warn, pill radius,
 // theme shadow, 13 px. Colours come only from the shared theme tokens. Images are the Bots' own
 // re-encoded avatars, so `img-src data:` is the only source the page may load.
+// Wide rows are capped by `--island-room` (the display's width, set by the preload), never by
+// `100vw`: the window is sized from the measured pill, so a viewport cap kept it at the compact
+// avatars width and later full rows (hover, an approval, the "full" setting) stayed truncated.
 export const ISLAND_PAGE_HTML = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
 <style>${tokens}
@@ -37,9 +40,9 @@ html,body{margin:0;background:transparent;overflow:hidden;font-family:var(--font
   border-radius:var(--radius-pill);background:var(--prim);color:var(--bg);box-shadow:var(--shadow);
   font-size:13px;position:relative;z-index:2;cursor:grab;white-space:nowrap}
 body[data-dragging="true"] .pill{cursor:grabbing}
-.pill.full{width:520px;max-width:calc(100vw - 24px)}
+.pill.full{width:520px;max-width:calc(var(--island-room,100vw) - 24px)}
 .pill.avatars{gap:6px;padding:0 12px 0 9px}
-.pill.guard{width:620px;max-width:calc(100vw - 24px);gap:8px;padding:0 7px 0 9px}
+.pill.guard{width:620px;max-width:calc(var(--island-room,100vw) - 24px);gap:8px;padding:0 7px 0 9px}
 .pill.guard .face{background:transparent}
 .pill.guard + .pill.guard{margin-top:6px}
 .pill.guard.paused{background:var(--warn);color:var(--bg)}
@@ -64,14 +67,14 @@ body[data-dragging="true"] .pill{cursor:grabbing}
 .guard-btn:hover{background:color-mix(in srgb,var(--bg) 28%,transparent)}
 .guard-btn.primary{background:var(--bg);color:var(--prim);font-weight:600;padding:0 15px}
 .guard-btn.primary:hover{background:var(--bg);opacity:.9}
-.guard-confirm{display:flex;align-items:center;gap:10px;width:620px;max-width:calc(100vw - 24px);
+.guard-confirm{display:flex;align-items:center;gap:10px;width:620px;max-width:calc(var(--island-room,100vw) - 24px);
   height:42px;box-sizing:border-box;margin-top:6px;padding:0 8px 0 14px;border-radius:var(--radius-pill);
   background:var(--card);color:var(--text);border:1px solid var(--b2);box-shadow:var(--shadow);
   font-size:13px;position:relative;z-index:2;white-space:nowrap}
 .guard-confirm .guard-btn{background:var(--hover);color:var(--text)}
 .guard-confirm .guard-btn:hover{background:var(--b2)}
 .guard-confirm .guard-btn.primary{background:var(--prim);color:var(--bg)}
-.guard-others{display:flex;align-items:center;gap:10px;width:576px;max-width:calc(100vw - 68px);
+.guard-others{display:flex;align-items:center;gap:10px;width:576px;max-width:calc(var(--island-room,100vw) - 68px);
   box-sizing:border-box;margin-top:-10px;padding:14px 14px 7px;border-radius:0 0 16px 16px;
   background:color-mix(in srgb,var(--prim) 62%,var(--bg));color:var(--bg);box-shadow:var(--shadow);
   font-size:12px;position:relative;z-index:1;white-space:nowrap}
