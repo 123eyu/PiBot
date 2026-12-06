@@ -9,10 +9,13 @@ const NON_DEPENDENCIES = new Set(
     "sh sort source sudo tail tar tee test timeout touch tr true type uname uniq unzip uv uvx " +
     "wc wget where which whoami xargs yarn zip zsh export exit function ok true false null " +
     "if else then fi for while done return const let var import select print input run usage " +
-    "error success name description title example setup status version help"
+    "error success name description title example setup status version help " +
+    // Output, prose and placeholders that show up in examples, never a program to install.
+    "not no yes missing invalid permission denied rate from await async my the and or to of " +
+    "in on at by with is are be this that it check warning note see use"
   ).split(" "),
 );
-const SHELL = /^(?:|sh|shell|bash|zsh|fish|console|terminal|powershell|pwsh|cmd|bat|dos)$/i;
+const SHELL = /^(?:sh|shell|bash|zsh|fish|console|terminal|powershell|pwsh|cmd|bat|dos)$/i;
 const MAX_PROGRAMS = 20;
 
 /**
@@ -37,17 +40,24 @@ export function isInstallationTemplate(text: string): boolean {
 
 /** Only code spans and lines in shell-like fenced blocks; ordinary prose/data is not a command. */
 function* commandLines(text: string): Generator<{ text: string; inline: boolean }> {
-  let fence: { marker: string; shell: boolean } | undefined;
+  let fence: { marker: string; shell: boolean; plain: boolean } | undefined;
   for (const line of text.split(/\r?\n/)) {
     const marker = /^\s*(`{3,}|~{3,})([^\s`~]*)\s*$/.exec(line);
     if (marker) {
       if (fence && marker[1]?.startsWith(fence.marker)) fence = undefined;
       else if (!fence && marker[1])
-        fence = { marker: marker[1], shell: SHELL.test(marker[2] ?? "") };
+        fence = {
+          marker: marker[1],
+          shell: SHELL.test(marker[2] ?? ""),
+          plain: !marker[2],
+        };
       continue;
     }
     if (fence) {
-      if (fence.shell) yield { text: line, inline: false };
+      // An unlabelled block is as often output, code or a file tree as a command; only a `$ `
+      // prompt marks a command there.
+      if (fence.shell || (fence.plain && /^\s*\$[ \t]/.test(line)))
+        yield { text: line, inline: false };
     } else {
       for (const span of line.matchAll(/(?<!`)`([^`]+)`(?!`)/g))
         if (span[1]) yield { text: span[1], inline: true };
@@ -62,31 +72,38 @@ function commandText(line: string) {
 /** A bare hyphenated executable or a command with arguments is stronger evidence than an English
  * word in backticks. All results are advisory and never used as an execution plan. */
 export function skillProgramNames(body: string): string[] {
-  const names = new Set<string>();
-  const bare: string[] = [];
-  const argumentWords = new Set<string>();
+  const found: string[] = [];
+  const subcommands = new Set<string>();
   for (const line of commandLines(body)) {
     // Inline prose such as `page job → composition move` describes steps; it is not a command.
     if (line.inline && /[^\x20-\x7e]/.test(line.text)) continue;
     const command = commandText(line.text);
-    const match = /^([A-Za-z][A-Za-z0-9_-]{0,63})(?:[ \t]+(\S.*))?$/.exec(command);
+    // Programs are lowercase; `Save as PDF`, `Use …` or `Invalid value` are prose and output.
+    const match = /^([a-z][A-Za-z0-9_-]{0,63})(?:[ \t]+(\S.*))?$/.exec(command);
     if (!match?.[1] || NON_DEPENDENCIES.has(match[1].toLowerCase())) continue;
+    // A bare word in backticks (`lark-shared`, `cn-hangzhou`, `box-shadow`) is a skill, value or
+    // field name far more often than a program; a program is shown being run.
+    if (!match[2] && line.inline) continue;
     // Bare identifiers like `items`, `author` or `raw` are usually data fields.
     if (!match[2] && !match[1].includes("-")) continue;
     // Region names and resource ids (`us-east-1`, `i-0132ffcc…`) have a part starting with a digit.
     if (!match[2] && match[1].split("-").some((part) => /^\d/.test(part))) continue;
-    if (match[2] && !/^(?:--?[A-Za-z0-9]|[A-Za-z0-9_][\w-]*(?:[ \t]|$)|<[^>]+>)/.test(match[2]))
+    if (match[2] && !/^(?:--?[A-Za-z0-9]|[a-z0-9_][\w-]*(?:[ \t]|$)|<[^>]+>)/.test(match[2]))
       continue;
-    if (match[2]) for (const word of match[2].split(/[ \t]+/)) argumentWords.add(word);
-    if (!match[2] && line.inline) bare.push(match[1]);
-    else names.add(match[1]);
-    if (names.size >= MAX_PROGRAMS) break;
+    const args = (match[2] ?? "").split(/[ \t]+/).filter(Boolean);
+    // Inline `customer value pilot` is prose; an inline command shows a flag, a placeholder or a
+    // path-like argument (`jq .name`, `gh pr view <number>`).
+    if (line.inline && !args.some((arg) => /^-|^<|[./=:@~]/.test(arg))) continue;
+    // Words a program takes are its subcommands, except the package a manager installs.
+    if (!/^(?:install|add|i)$/.test(args[0] ?? ""))
+      for (const arg of args) if (/^[a-z][\w-]*$/.test(arg)) subcommands.add(arg);
+    found.push(match[1]);
   }
-  // A bare name the skill also passes to another command (`lark-cli auth revoke-self`) is a
-  // subcommand mentioned in prose, not a program of its own.
-  for (const name of bare) {
+  // `lark-cli auth status` quoted elsewhere as `auth login` is a subcommand, not a program.
+  const names = new Set<string>();
+  for (const name of found) {
     if (names.size >= MAX_PROGRAMS) break;
-    if (!argumentWords.has(name)) names.add(name);
+    if (!subcommands.has(name)) names.add(name);
   }
   return [...names];
 }
@@ -255,10 +272,15 @@ export async function previewCliPrograms(
   extraCommands: Readonly<Record<string, string>> | undefined,
   environment: Partial<Parameters<typeof hasCommandOnPath>[1]> | undefined,
   signal: AbortSignal,
-  /** Programs the front matter declares (`declaredSkillBins`); listed first. */
+  /** Programs the front matter declares (`declaredSkillBins`); when present they are the list. */
   declared: readonly string[] = [],
 ): Promise<SkillImportDetails["cliPrograms"]> {
-  const names = [...new Set([...declared, ...skillProgramNames(body)])].slice(0, MAX_PROGRAMS);
+  // A skill that declares its programs knows them better than a guess from its examples, which
+  // also quote subcommands on their own (`auth status --verify`).
+  const names = (declared.length ? [...new Set(declared)] : skillProgramNames(body)).slice(
+    0,
+    MAX_PROGRAMS,
+  );
   const text = [body, ...documents];
   const commands = installationCommands(text, names);
   return Promise.all(
