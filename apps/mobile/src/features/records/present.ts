@@ -28,6 +28,8 @@ export interface RecordView {
   what: string;
   who: string;
   look?: AvatarLook;
+  /** Without a Bot face: who acted instead (a person here or in a messaging app, the app). */
+  face?: "user" | "message" | "settings";
   /** The category badge (desktop row badge). */
   badge: string;
   outcome: { text: string; tone: Tone };
@@ -89,6 +91,7 @@ export function presentRecord(row: RecordRow, c: PresentContext): RecordView {
         what: auditSummary(row.entry, c.shared, { botName: who }),
         who,
         look: system || user ? undefined : look,
+        ...(system || user ? { face: system ? "settings" : channelName ? "message" : "user" } : {}),
         badge: c.shared(
           group === "identity" ? "audit.kind.oauth.changed" : `activity.kind.${group}`,
         ),

@@ -126,6 +126,7 @@ export class SandboxReruns {
       return;
     }
     const allowed = result.outcome.allowed;
+    // The reason codes stay visible on the records page (audit-quiet.ts excludes them by name).
     this.ports.audit(allowed, allowed ? "pibot_reran_blocked_command" : "pibot_rerun_refused");
     if (result.outcome.allowed)
       this.ports.note(

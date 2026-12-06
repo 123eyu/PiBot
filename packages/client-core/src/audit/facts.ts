@@ -366,6 +366,10 @@ export function auditFactRows(entry: AuditEntry, t: AuditT, fallbackName?: strin
   const plain =
     isAgentAudit(entry) || entry.kind === "remote.request" || entry.kind === "remote.changed";
   if (isAgentAudit(entry)) facts.push(...agentAuditFacts(entry, t));
+  // A sent file keeps the tool that produced it (an external agent's turn, an image re-share);
+  // the operation is still sending a file.
+  else if (entry.kind === "file.sent")
+    add("audit.detail.operation", auditOperation({ ...detail, toolName: "send_file" }, t));
   else if (auditTool(detail)) add("audit.detail.operation", auditOperation(detail, t));
   if (!plain)
     add(

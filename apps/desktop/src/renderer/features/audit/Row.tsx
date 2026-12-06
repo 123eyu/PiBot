@@ -59,7 +59,14 @@ export function AuditRow({
             hour12: false,
           })}
         </time>
-        <BotAvatar bot={system || user ? undefined : bot} label={name} size={22} state="idle" />
+        {system || user ? (
+          // A person (here or in a messaging app) or the app itself, never a Bot's face.
+          <span className={styles.actorFace} aria-hidden="true">
+            <Icon name={system ? "settings" : channelName ? "message" : "user"} size={13} />
+          </span>
+        ) : (
+          <BotAvatar bot={bot} label={name} size={22} state="idle" />
+        )}
         <span className={styles.botName} title={name}>
           {name}
         </span>

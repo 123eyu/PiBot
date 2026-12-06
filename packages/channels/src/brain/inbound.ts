@@ -76,6 +76,7 @@ export class InboundHandler {
         conversationId?: string;
         fileCount?: number;
         contentLength?: number;
+        label?: string;
       };
     }) => void,
   ) {
@@ -693,6 +694,7 @@ export class InboundHandler {
             ...(target.kind === "bot" ? { botId: target.botId } : {}),
             fileCount: attachments.length,
             contentLength: prepared.totalBytes,
+            ...(originName ? { label: originName } : {}),
           },
         });
       }

@@ -119,32 +119,41 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
         const botId = detail.botId ?? bots.getMain()?.id;
         if (!botId) return;
         const action = detail.decision ?? detail.role ?? detail.status ?? detail.scopeCount;
-        const person =
-          kind === "channels.approval" && detail.personId
-            ? repos.people.get(detail.personId)
+        // The plain name the records page shows: the person who answered an approval, else the
+        // contact, the other party of a conversation, or a name the caller passed.
+        const person = detail.personId ? repos.people.get(detail.personId) : undefined;
+        const conversation =
+          !person && detail.conversationId
+            ? repos.conversations.get(detail.conversationId)
             : undefined;
-        const originName = person
-          ? knownChannelName(person.platformUserId, person.displayName)
-          : undefined;
+        const party = conversation?.personId ? repos.people.get(conversation.personId) : undefined;
+        const label =
+          (detail.label ? knownChannelName("", detail.label) : undefined) ??
+          (person ? knownChannelName(person.platformUserId, person.displayName) : undefined) ??
+          (party ? knownChannelName(party.platformUserId, party.displayName) : undefined) ??
+          (conversation
+            ? knownChannelName(conversation.platformChatId, conversation.title)
+            : undefined);
+        const directors = Number(detail.directorsCount);
         audit.append({
           botId,
           kind: kind === "channels.approval" ? "channel.request" : "channel.changed",
           summary: "Messaging app / 通讯软件",
           detail: {
             actor: "user",
-            ...(kind === "channels.approval"
-              ? {
-                  origin: "channel",
-                  originChannel: platform,
-                  ...(originName ? { originLabel: originName } : {}),
-                }
-              : {}),
+            ...(kind === "channels.approval" ? { origin: "channel", originChannel: platform } : {}),
+            ...(label ? { originLabel: label } : {}),
             target: detail.personId ? `${kind}:${detail.personId}` : kind,
             reasonCode: action === undefined ? platform : `${platform}_${action}`,
             approvalId: detail.approvalId,
             conversationId: detail.conversationId,
             contentLength: detail.contentLength,
             ...(detail.fileCount !== undefined ? { fileCount: detail.fileCount } : {}),
+            ...(kind === "channels.conversation.updated" &&
+            Number.isSafeInteger(directors) &&
+            directors >= 0
+              ? { entryCount: directors }
+              : {}),
             ...(detail.decision ? { decision: detail.decision === "deny" ? "deny" : "allow" } : {}),
           },
         });
@@ -271,7 +280,12 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
         if (!existing) throw new RpcError(RpcErrorCodes.invalidParams, "channel_person_unknown");
         repos.people.remove(id);
         const platform = repos.accounts.get(existing.accountId)?.platform;
-        if (platform) recordAudit("channels.person.removed", platform, { personId: id });
+        const removedName = knownChannelName(existing.platformUserId, existing.displayName);
+        if (platform)
+          recordAudit("channels.person.removed", platform, {
+            personId: id,
+            ...(removedName ? { label: removedName } : {}),
+          });
         ctx.peer.emit("channels.changed", {});
         return null;
       });

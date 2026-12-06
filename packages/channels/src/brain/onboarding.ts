@@ -16,6 +16,7 @@ import type {
 import type { ChannelKernelPort, ChannelLog, ChannelRepos } from "./context.ts";
 import type { ChannelDirectory } from "./directory.ts";
 import type { OutboundQueue } from "./outbound.ts";
+import type { ChannelAuditFacts } from "./service.ts";
 
 /** At most one owner DM reminder per pending group or stranger within an hour. */
 const REMINDER_COOLDOWN_MS = 60 * 60 * 1000;
@@ -70,7 +71,7 @@ export class OnboardingCards {
     private readonly audit: (event: {
       kind: string;
       platform: ChannelPlatform;
-      detail?: Record<string, string>;
+      detail?: ChannelAuditFacts;
     }) => void,
     private readonly log: ChannelLog,
     private readonly signal: AbortSignal,
@@ -316,7 +317,7 @@ export class OnboardingCards {
           detail: {
             conversationId: pending.conversationId,
             status: "active",
-            directorsCount: String(directors.length),
+            directorsCount: directors.length,
           },
         });
         this.changed(account.platform);

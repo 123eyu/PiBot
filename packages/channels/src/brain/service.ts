@@ -55,6 +55,13 @@ export interface ChannelAuditFacts {
   role?: "owner" | "authorized";
   scopeCount?: number | "all";
   status?: "pending" | "active" | "blocked";
+  /**
+   * A plain name for the records page when the caller knows one the record cannot look up
+   * (a removed contact, a declined request, the routine). Never message text.
+   */
+  label?: string;
+  /** conversation.updated: authorised people besides the owner who may direct the group. */
+  directorsCount?: number;
 }
 export interface ChannelServiceDeps {
   repos: ChannelRepos;
@@ -519,10 +526,14 @@ export class ChannelsService {
     if (!request) throw new RpcError(RpcErrorCodes.invalidParams, "channel_pairing_gone");
     const person = this.d.repos.people.resolvePairing(id, approve);
     const account = this.require(request.accountId);
+    const requester = knownChannelName(request.platformUserId, request.displayName);
     this.d.audit({
       kind: approve ? "channels.person.added" : "channels.person.declined",
       platform: account.platform,
-      ...(person ? { detail: { role: person.role, personId: person.id } } : {}),
+      detail: {
+        ...(person ? { role: person.role, personId: person.id } : {}),
+        ...(requester ? { label: requester } : {}),
+      },
     });
     if (person) {
       // Ensure the paired person's DM exists immediately so approval/notification targets see it.

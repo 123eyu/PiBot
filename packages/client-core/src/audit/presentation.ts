@@ -20,6 +20,7 @@ import {
   auditOperation,
   auditProvider,
   auditReason,
+  auditTarget,
   gitInstallReason,
   isKnownImageReason,
   safeAuditText,
@@ -601,8 +602,13 @@ export function auditSummary(
       return t("background.audit.stopped");
     case "image.loaded":
       return t("externalImage.audit", { domain: detail.target ?? "" });
-    case "file.sent":
-      return auditOperation({ ...detail, toolName: "send_file" }, t);
+    // Each sent file is its own record (an image re-share counts its pictures instead).
+    case "file.sent": {
+      const name = auditTarget({ ...detail, toolName: "send_file" });
+      return name
+        ? t("audit.fileSent", { name })
+        : t("audit.fileSent.count", { count: detail.imageCount ?? detail.fileCount ?? 1 });
+    }
     case "file.written":
       return auditOperation({ ...detail, toolName: detail.toolName ?? "write_file" }, t);
     case "file.read":

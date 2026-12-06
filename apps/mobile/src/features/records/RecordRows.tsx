@@ -82,7 +82,7 @@ export function RecordItem({
               justifyContent: "center",
             }}
           >
-            <Icon name="audit" color={colors.text2} size={16} />
+            <Icon name={view.face ?? "audit"} color={colors.text2} size={16} />
           </View>
         ))}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>

@@ -113,7 +113,19 @@ export const quietAuditRules: readonly QuietAuditRule[] = [
       ],
     },
   },
+  // Allowed asks Pi Bot's own gate decided (a policy allow, YOLO, allow-this-round or a card):
+  // each wrote its own approval record naming the file or command, so this generic line only
+  // repeats it. Refusals stay visible, and so do allows decided elsewhere without an approval
+  // record of their own (a blocked command Pi Bot reran for the agent). A new allow path in
+  // permission-bridge.ts that writes no approval record must add its reason code here.
+  {
+    kind: "external_agent.permission",
+    is: { decision: ["allow"] },
+    not: { reasonCode: ["pibot_reran_blocked_command", "no_action"] },
+  },
   { kind: "command.logs.prune" },
+  // Schema bookkeeping at startup: nothing a person can act on, and nothing they did.
+  { kind: "group.workflow.migrated" },
   { kind: "group.workflow.recovered" },
   { kind: "group.reference.purged" },
   { kind: "remote.changed", is: { actor: ["automatic"], target: ["remote.runnerControl"] } },

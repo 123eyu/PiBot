@@ -1,6 +1,7 @@
 import type { TranslationKey } from "@pibot/i18n";
 import type { AuditEntry } from "@pibot/protocol";
 import type { AuditT } from "./facts.ts";
+import { safeAuditText } from "./text.ts";
 
 type Tone = "ok" | "warn" | "danger" | "muted";
 const platforms = ["telegram", "feishu", "dingtalk", "wecom", "slack", "discord"] as const;
@@ -33,10 +34,26 @@ const conversationKeys: Record<string, TranslationKey> = {
   blocked: "audit.channel.conversation.blocked",
   pending: "audit.channel.conversation.pending",
 };
+const namedConversationKeys: Record<string, TranslationKey> = {
+  active: "audit.channel.conversation.activeNamed",
+  blocked: "audit.channel.conversation.blockedNamed",
+  pending: "audit.channel.conversation.pendingNamed",
+};
+
+/**
+ * The plain name stored with the record: on an approval the person who answered (the row's
+ * actor), otherwise the other party, sender, contact, conversation or routine. Older records
+ * have none and keep the generic sentence.
+ */
+function channelLabel(entry: AuditEntry): string {
+  return safeAuditText(entry.detail.originLabel, 200);
+}
 
 export function channelAuditSummary(entry: AuditEntry, t: AuditT): string {
   const { subkind, platform, action } = channelFacts(entry);
   const vars = { platform: channelPlatformName(platform, t) };
+  const name = channelLabel(entry);
+  const named = { ...vars, name };
   switch (subkind) {
     case "channels.connected":
       return t("audit.channel.connected", vars);
@@ -46,44 +63,67 @@ export function channelAuditSummary(entry: AuditEntry, t: AuditT): string {
       return t("audit.channel.enabled", vars);
     case "channels.disabled":
       return t("audit.channel.disabled", vars);
-    // Only that a reply went out: the record never holds the message, and the page never will.
+    // Only that a reply went out and to whom: the record never holds the message.
     case "channels.sent":
-      return t("audit.channel.sent", vars);
+      return name ? t("audit.channel.sentNamed", named) : t("audit.channel.sent", vars);
     // Who answered is the row's actor (the account owner's name), so the title leaves it out.
     case "channels.approval":
       return t("audit.channel.approval", vars);
-    case "channels.inbound_attachments":
-      return t("audit.channel.inbound", { ...vars, count: entry.detail.fileCount ?? 0 });
-    case "channels.routine_delivered":
-      return t(
-        action === "failed" || action === "timeout"
-          ? "audit.channel.routineFailed"
-          : "audit.channel.routine",
-        vars,
-      );
+    case "channels.inbound_attachments": {
+      const count = entry.detail.fileCount ?? 0;
+      return name
+        ? t("audit.channel.inboundNamed", { ...named, count })
+        : t("audit.channel.inbound", { ...vars, count });
+    }
+    case "channels.routine_delivered": {
+      const failed = action === "failed" || action === "timeout";
+      if (name)
+        return t(failed ? "audit.channel.routineFailedNamed" : "audit.channel.routineNamed", named);
+      return t(failed ? "audit.channel.routineFailed" : "audit.channel.routine", vars);
+    }
     case "channels.conversation.updated":
-      return t(conversationKeys[action] ?? "audit.channel.conversation.other", vars);
+      return name
+        ? t(namedConversationKeys[action] ?? "audit.channel.conversation.otherNamed", named)
+        : t(conversationKeys[action] ?? "audit.channel.conversation.other", vars);
     case "channels.person.added":
-      return t(
-        action === "owner" ? "audit.channel.person.owner" : "audit.channel.person.added",
-        vars,
-      );
+      if (action === "owner") return t("audit.channel.person.owner", vars);
+      return name
+        ? t("audit.channel.person.addedNamed", named)
+        : t("audit.channel.person.added", vars);
     case "channels.person.declined":
-      return t("audit.channel.person.declined", vars);
-    case "channels.person.updated":
-      return t("audit.channel.person.updated", {
-        ...vars,
-        scope:
-          action === "all"
-            ? t("audit.channel.scope.all")
-            : t("audit.channel.scope.count", { count: Number(action) || 0 }),
-      });
+      return name
+        ? t("audit.channel.person.declinedNamed", named)
+        : t("audit.channel.person.declined", vars);
+    case "channels.person.updated": {
+      const scope =
+        action === "all"
+          ? t("audit.channel.scope.all")
+          : t("audit.channel.scope.count", { count: Number(action) || 0 });
+      return name
+        ? t("audit.channel.person.updatedNamed", { ...named, scope })
+        : t("audit.channel.person.updated", { ...vars, scope });
+    }
     case "channels.person.removed":
-      return t("audit.channel.person.removed", vars);
+      return name
+        ? t("audit.channel.person.removedNamed", named)
+        : t("audit.channel.person.removed", vars);
     default:
       return t("audit.channel.other", vars);
   }
 }
+
+/** What the stored name is, for the detail line. */
+const labelKeys: Record<string, TranslationKey> = {
+  "channels.approval": "audit.detail.operator",
+  "channels.sent": "audit.channel.conversation",
+  "channels.conversation.updated": "audit.channel.conversation",
+  "channels.inbound_attachments": "audit.channel.sender",
+  "channels.routine_delivered": "audit.channel.routineName",
+  "channels.person.added": "audit.channel.contact",
+  "channels.person.declined": "audit.channel.contact",
+  "channels.person.updated": "audit.channel.contact",
+  "channels.person.removed": "audit.channel.contact",
+};
 
 const decisions: Record<string, { key: TranslationKey; tone: Tone }> = {
   once: { key: "audit.channel.decision.once", tone: "ok" },
@@ -111,8 +151,17 @@ export function channelAuditFacts(entry: AuditEntry, t: AuditT) {
   const facts: { label: string; value: string }[] = [
     { label: t("audit.channel.platform"), value: channelPlatformName(platform, t) },
   ];
-  if (entry.detail.originLabel)
-    facts.push({ label: t("audit.detail.operator"), value: entry.detail.originLabel });
+  const { subkind } = channelFacts(entry);
+  const name = channelLabel(entry);
+  const labelKey = labelKeys[subkind];
+  if (name && labelKey) facts.push({ label: t(labelKey), value: name });
+  if (subkind === "channels.conversation.updated" && entry.detail.entryCount !== undefined)
+    facts.push({
+      label: t("audit.channel.directors"),
+      value: entry.detail.entryCount
+        ? t("audit.channel.directors.some", { count: entry.detail.entryCount })
+        : t("audit.channel.directors.none"),
+    });
   if (entry.detail.contentLength !== undefined && entry.detail.fileCount === undefined)
     facts.push({
       label: t("audit.channel.length"),

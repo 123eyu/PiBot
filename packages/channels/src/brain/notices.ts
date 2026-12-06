@@ -312,6 +312,7 @@ export class Notices {
               botId: routine?.botId ?? botId,
               status,
               length: String(markdown.length),
+              ...(routine?.name ? { label: routine.name } : {}),
             },
           });
         } catch (error) {
