@@ -74,6 +74,18 @@ export function auditTarget(detail: AuditDetail): string {
   // Legacy full commands and URL queries are deliberately excluded from the display contract.
   return leaf(detail.target ?? detail.path);
 }
+/**
+ * A command row's title. With program names it reads 「运行命令 git, pnpm」; without them (a
+ * Windows PowerShell line names none) it used to be the bare 「运行命令」, the same words as the
+ * row's type label. The folder it ran in is already one of the row's facts, so naming it adds no
+ * new content; the command text itself is never shown.
+ */
+export function commandOperation(detail: AuditDetail, t: AuditT): string {
+  const command = { ...detail, toolName: detail.toolName ?? "run_command" };
+  if (command.toolName !== "run_command" || auditTarget(command)) return auditOperation(command, t);
+  const folder = leaf(detail.cwd);
+  return folder ? t("audit.command.inFolder", { folder }) : t("audit.command.unnamed");
+}
 const operationKeys: Record<string, TranslationKey> = {
   git_install: "audit.git.operation",
   tool_discover: "tool.tool_discover",

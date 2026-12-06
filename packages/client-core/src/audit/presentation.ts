@@ -21,6 +21,7 @@ import {
   auditProvider,
   auditReason,
   auditTarget,
+  commandOperation,
   gitInstallReason,
   isKnownImageReason,
   safeAuditText,
@@ -593,7 +594,7 @@ export function auditSummary(
     case "exec.started":
     case "exec.finished":
     case "exec.background.started":
-      return auditOperation({ ...detail, toolName: detail.toolName ?? "run_command" }, t);
+      return commandOperation(detail, t);
     case "exec.promoted_to_background":
       return t("background.promoted");
     case "exec.background.stopped":

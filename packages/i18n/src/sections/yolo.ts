@@ -57,8 +57,8 @@ export const yoloZh = {
   "yolo.windowsConsentSettings": "前往权限设置撤回",
   "yolo.nothingRemembered.windows":
     "关闭后，这个对话恢复正常询问。Windows 直接运行同意可在权限设置里单独撤回。每个自动允许的操作都会写进操作记录。",
-  "yolo.audit.unisolatedOn": "开启了全局自动批准模式无隔离命令直接运行",
-  "yolo.audit.unisolatedOff": "关闭了全局自动批准模式无隔离命令直接运行",
+  "yolo.audit.unisolatedOn": "开启了「Windows 上自动批准模式直接运行命令」",
+  "yolo.audit.unisolatedOff": "关闭了「Windows 上自动批准模式直接运行命令」",
   "yolo.confirm": "开启自动批准模式",
   "yolo.failed": "没能切换自动批准模式，请重试。",
   "yolo.stepAllowed": "自动批准已放行",
@@ -130,8 +130,8 @@ export const yoloEn = {
   "yolo.windowsConsentSettings": "Withdraw in Permissions",
   "yolo.nothingRemembered.windows":
     "Turning this off restores normal prompts in this conversation. You can withdraw Windows direct-run consent separately in Permissions. Every automatically allowed action is logged.",
-  "yolo.audit.unisolatedOn": "Turned on global Auto-approve for unisolated commands",
-  "yolo.audit.unisolatedOff": "Turned off global Auto-approve for unisolated commands",
+  "yolo.audit.unisolatedOn": "Turned on “Auto-approve runs commands directly on Windows”",
+  "yolo.audit.unisolatedOff": "Turned off “Auto-approve runs commands directly on Windows”",
   "yolo.confirm": "Turn on Auto-approve",
   "yolo.failed": "Couldn't switch Auto-approve. Try again.",
   "yolo.stepAllowed": "Auto-approved",
