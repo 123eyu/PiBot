@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 import { lstat, mkdir, open, readdir, readlink, realpath, rm, stat } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -152,29 +152,46 @@ function unignored(watch: Watch) {
 /** How long "this folder has no `.git`" is believed: a checkout being created gets one soon. */
 const NO_REPOSITORY_MS = 1_500;
 const MAX_REMEMBERED_FOLDERS = 20_000;
+/** Clock and file-system timestamps differ slightly; a `.git` this close to the start is new. */
+const BIRTH_SLACK_MS = 2_000;
 
 /**
- * Another repository inside a watched folder: a subfolder with its own `.git` (a file for Git
- * worktrees and submodules, a folder for clones), such as `.claude/worktrees/<name>` that another
- * program checks out while a run is going. Its files are that repository's, not this turn's
- * changes (owner screenshot 2026-12-05: a worktree checkout made a turn "change 500 files"). The
- * watched folder's own `.git` is `turnIgnored`. A folder found to be one stays one for the watch;
- * "not one" is re-checked after a moment, because a checkout writes its `.git` while files are
- * already arriving. Synchronous because the watch and the listing ask synchronously; folders are
- * cached, so each costs one stat at a time.
+ * Another repository checked out inside a watched folder while the run goes: a subfolder whose own
+ * `.git` (a file for Git worktrees and submodules, a folder for clones) appeared during the run,
+ * such as `.claude/worktrees/<name>` another program creates. Its files are that checkout's, not
+ * this turn's changes (owner screenshot 2026-12-05: a worktree checkout made a turn "change 500
+ * files"). Repositories that already existed stay watched: a work folder is often a parent of
+ * several projects, each its own repository, and their edits are the turn's changes. The watched
+ * folder's own `.git` is `turnIgnored`. A folder's answer is kept once its `.git` is seen; "no
+ * `.git`" is re-checked after a moment, because a checkout writes it while files already arrive.
+ * Without a birth time (some Linux file systems) nothing is left out. Synchronous because the
+ * watch and the listing ask synchronously; folders are cached, so each costs one stat at a time.
  */
-function nestedRepositories(root: string) {
-  const found = new Set<string>();
+function newNestedRepositories(root: string, since: number) {
+  const known = new Map<string, boolean>();
   const absentUntil = new Map<string, number>();
   return (path: string) => {
     const parts = path.split("/");
     for (let end = 1; end <= parts.length; end++) {
       const folder = parts.slice(0, end).join("/");
-      if (found.has(folder)) return true;
+      const answer = known.get(folder);
+      if (answer !== undefined) {
+        if (answer) return true;
+        continue;
+      }
       if ((absentUntil.get(folder) ?? 0) > Date.now()) continue;
-      if (existsSync(join(root, ...parts.slice(0, end), ".git"))) {
-        found.add(folder);
-        return true;
+      let born: number | undefined;
+      try {
+        born = statSync(join(root, ...parts.slice(0, end), ".git")).birthtimeMs;
+      } catch {
+        // No `.git` here (yet): asked again after NO_REPOSITORY_MS.
+      }
+      if (born !== undefined) {
+        if (known.size >= MAX_REMEMBERED_FOLDERS) known.clear();
+        const fresh = born > 0 && born >= since - BIRTH_SLACK_MS;
+        known.set(folder, fresh);
+        if (fresh) return true;
+        continue;
       }
       if (absentUntil.size >= MAX_REMEMBERED_FOLDERS) absentUntil.clear();
       absentUntil.set(folder, Date.now() + NO_REPOSITORY_MS);
@@ -443,7 +460,7 @@ export class RunChanges {
     const data = containsPath(root, this.deps.dataDir, this.deps.platform)
       ? relative(root, this.deps.dataDir).split(/[\\/]/).join("/")
       : undefined;
-    const nested = nestedRepositories(root);
+    const nested = newNestedRepositories(root, Date.now());
     const ignore = (path: string) =>
       turnIgnored(path) ||
       (!!data && (path === data || path.startsWith(`${data}/`))) ||
