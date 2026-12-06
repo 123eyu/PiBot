@@ -4,7 +4,12 @@
 // step record, execution and audit, so there is no second way to run a tool.
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import type { LocalService, ToolRunContext } from "@pibot/brain/kit";
+import {
+  type LocalService,
+  recordDelegatedSandboxBlock,
+  type ToolRunContext,
+} from "@pibot/brain/kit";
+import type { SandboxBlock } from "@pibot/execution";
 import type { StreamToolResult } from "@pibot/plugin-sdk";
 import { bridgeToolOffered } from "./bridge-tools.ts";
 
@@ -205,6 +210,51 @@ export class BridgeTurn {
         ms: Math.round(performance.now() - started),
       });
       return outcome;
+    });
+    this.queue = work.catch(() => undefined);
+    return work;
+  }
+
+  /**
+   * A command the agent's own terminal ran and its sandbox refused while it ran (owner
+   * 2026-12-05). The block is recorded for exactly this command in this turn's run, then Pi Bot
+   * reruns it as its own `run_command` outside the sandbox (or with the refused writes outside
+   * the agent's folders), through the same gate, card, executor and audit as for its own Bots and
+   * in this turn's queue. The agent's sandbox stays as launched. `offered` is false when no rerun
+   * may be offered (policy, strict sandbox, platform, protected locations).
+   */
+  runBlockedForAgent(input: { command: string; cwd: string; stepId: string }, block: SandboxBlock) {
+    const work = this.queue.then(async () => {
+      if (!this.live) return { offered: false as const, noticed: false };
+      this.run ??= this.toolRun();
+      const started = performance.now();
+      const { noticed, rerun } = await recordDelegatedSandboxBlock(
+        this.local,
+        this.context,
+        {
+          id: input.stepId,
+          tool: "run_command",
+          input: { command: input.command, cwd: input.cwd },
+        },
+        block,
+        this.context.signal,
+      );
+      if (!rerun) return { offered: false as const, noticed };
+      const outcome = await this.run.runSynthetic(
+        {
+          id: `agent_rerun_${randomUUID()}`,
+          tool: "run_command",
+          input: { command: input.command, cwd: input.cwd, ...rerun },
+        },
+        this.context.signal,
+      );
+      this.note({
+        event: "agent_sandbox_rerun",
+        route: "outsideSandbox" in rerun ? "outside" : "writes",
+        outcome: !outcome.allowed ? "refused" : outcome.result.isError ? "error" : "ok",
+        ms: Math.round(performance.now() - started),
+      });
+      return { offered: true as const, noticed, outside: "outsideSandbox" in rerun, outcome };
     });
     this.queue = work.catch(() => undefined);
     return work;

@@ -44,6 +44,7 @@ import {
   PIBOT_RUN_REFUSED,
   TurnPermissionCalls,
 } from "./permission-bridge.ts";
+import { SandboxReruns } from "./sandbox-reruns.ts";
 import { TurnTranslator } from "./turn-translator.ts";
 
 function sumTokens(parts: PromptUsage[]): PromptUsage {
@@ -583,21 +584,69 @@ export async function runExternalAgent(
     const permissionCalls = new TurnPermissionCalls();
     /** Results of commands Pi Bot ran for the agent, sent as the next prompts of this turn. */
     const agentNotes: string[] = [];
+    /** Steps whose request Pi Bot refused or ran itself: a failure there is not the sandbox's. */
+    const refusedSteps = new Set<string>();
+    // Windows runs agents unisolated: nothing refuses their commands, so there is nothing to rerun.
+    const reruns =
+      isolation === "sandbox" &&
+      (local.deps.platform === "darwin" || local.deps.platform === "linux")
+        ? new SandboxReruns(
+            {
+              commandBlock: (input) => process.connection.commandBlock(input),
+              rerun: async (input, block) =>
+                bridgeTurn
+                  ? bridgeTurn.runBlockedForAgent(input, block)
+                  : { offered: false, noticed: false },
+              outcome: (id) => turn.takeOutcome(id),
+              note: (text) => agentNotes.push(text),
+              audit: (allowed, reasonCode) =>
+                audit(
+                  "external_agent.permission",
+                  "External agent permission / 外部 Agent 请求权限",
+                  {
+                    actionKind: "execute",
+                    mapped: true,
+                    decision: allowed ? "allow" : "deny",
+                    reasonCode,
+                  },
+                ),
+              warn: (reason) =>
+                deps.logger.warn(
+                  JSON.stringify({
+                    module: "external-agent",
+                    event: "sandbox_rerun_failed",
+                    runId: run.runId,
+                    reason,
+                  }),
+                ),
+              language: () => deps.language(),
+            },
+            permissionCalls,
+            place.cwd,
+            refusedSteps,
+            record.agentId === "custom" ? [] : (agentDescriptor(record.agentId).quietDenials ?? []),
+          )
+        : undefined;
     process.turn = {
       update: (update) => {
         timing.firstOutputMs ??= Date.now() - startedAt;
+        const call =
+          update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update"
+            ? update
+            : undefined;
         // Its own step record (the browser step with its screenshot, the sent file) comes from
         // Pi Bot's tool gate; the agent's report of the same call would be a second, blank step.
         if (
-          (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") &&
-          permissionCalls.record(update) &&
+          call &&
+          permissionCalls.record(call) &&
           // Cursor names the tool only in a later update; a step already shown still ends.
-          !turn.hasStep(update.toolCallId)
+          !turn.hasStep(call.toolCallId)
         ) {
           turn.markStep();
           return;
         }
         turn.update(update);
+        if (call) reruns?.stepEnded(call);
       },
       malformedPermission: () => {
         approvals.asked++;
@@ -666,7 +715,15 @@ export async function runExternalAgent(
           },
           params,
           AbortSignal.any([permissionSignal, signal]),
-        ),
+        ).then((answer) => {
+          const outcome: { outcome: string; optionId?: string } = answer.outcome;
+          const chosen =
+            outcome.outcome === "selected"
+              ? params.options.find((option) => option.optionId === outcome.optionId)
+              : undefined;
+          if (!chosen?.kind.startsWith("allow")) refusedSteps.add(params.toolCall.toolCallId);
+          return answer;
+        }),
     };
     publishActivity(context.messageId, { phase: "waiting_model" });
     const brief =
@@ -790,6 +847,9 @@ export async function runExternalAgent(
     // What Pi Bot ran for the agent goes first: the agent saw only its own request refused and
     // needs the result to carry on.
     for (;;) {
+      // A blocked command's card may still be open: its result is the agent's next prompt.
+      await reruns?.settle();
+      if (signal.aborted) throw signal.reason ?? new AgentRunError("aborted");
       const note = agentNotes.shift();
       const next = note === undefined ? followUps.take() : undefined;
       if (note === undefined && !next) break;
@@ -823,7 +883,8 @@ export async function runExternalAgent(
           context,
           agentName,
           deps.language(),
-          items,
+          // A blocked command's own notice already shows these on its step.
+          items.filter((item) => !reruns?.shownInChat(item)),
           record.agentId === "custom" ? [] : (agentDescriptor(record.agentId).quietDenials ?? []),
         ),
       )
