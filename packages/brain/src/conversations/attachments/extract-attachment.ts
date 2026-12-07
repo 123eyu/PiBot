@@ -75,7 +75,7 @@ export async function extractAttachment(
       worker.once("error", (error) =>
         reject(
           new AttachmentExtractionError(
-            "code" in error && error.code === "ERR_WORKER_OUT_OF_MEMORY"
+            error instanceof Error && "code" in error && error.code === "ERR_WORKER_OUT_OF_MEMORY"
               ? "worker_memory"
               : "worker_error",
           ),
