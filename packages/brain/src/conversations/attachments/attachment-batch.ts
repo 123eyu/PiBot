@@ -301,7 +301,13 @@ export class AttachmentBatch {
       const item = await this.addOutputFile(input);
       item.sourceAttachmentId = source.stored?.metadata.id;
       const target = legacyOfficeFormat(input.name)?.target;
-      const section = `附件 / Attachment: ${JSON.stringify(input.name)} (${bytes.length} bytes). 已保存 / Saved as: ${item.path}. 无法提取文本；原文件已保留。可尝试 office_convert 转为 ${target}，该工具会在需要时说明 LibreOffice 的安装或平台限制。 / Text could not be extracted; the original file is preserved. Try office_convert to ${target}; it reports LibreOffice installation or platform limitations when needed.`;
+      // Windows has no converter for these formats (office_convert needs system protection), and
+      // a Bot left to improvise wrote parsing scripts that needed a dangerous-command approval.
+      const hint =
+        process.platform === "win32"
+          ? `这台电脑上无法读取这种老格式。请直接告诉用户：在原来的办公软件里把它另存为 ${target} 或 PDF 后重新发送；不要用脚本或其他工具解析它。 / This computer cannot read this old format. Tell the user to save it as ${target} or PDF in the original office app and send it again; do not parse it with scripts or other tools.`
+          : `可尝试 office_convert 转为 ${target}，该工具会在需要时说明 LibreOffice 的安装或平台限制。 / Try office_convert to ${target}; it reports LibreOffice installation or platform limitations when needed.`;
+      const section = `附件 / Attachment: ${JSON.stringify(input.name)} (${bytes.length} bytes). 已保存 / Saved as: ${item.path}. 无法提取文本；原文件已保留。 / Text could not be extracted; the original file is preserved. ${hint}`;
       this.sections.push(section);
       this.remaining = Math.max(0, this.remaining - Buffer.byteLength(section));
       return;

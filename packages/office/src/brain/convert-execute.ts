@@ -22,7 +22,7 @@ export const LIBREOFFICE_NOTES = {
   libreoffice_missing:
     "Install LibreOffice, then ask Pi Bot to try the conversion again. Pi Bot shows the official download link on the computer doing the conversion.",
   libreoffice_platform_unsupported:
-    "This conversion is available on macOS and Linux with system protection enabled. On Windows, use the source app to save or export the file in the format you need.",
+    "This conversion is available on macOS and Linux with system protection enabled. On Windows, ask the user to save or export the file in the needed format from the source app and send it again; do not parse the file with scripts.",
   libreoffice_ready_to_retry:
     "LibreOffice is now available. Ask the user to retry so Pi Bot can check permission to write the converted file.",
   libreoffice_isolation_unavailable:
