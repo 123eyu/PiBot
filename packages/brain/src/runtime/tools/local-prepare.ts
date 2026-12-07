@@ -1337,6 +1337,9 @@ export function groupAuthorization(local: LocalService, context: ToolRunContext)
           announcement: undefined,
           autoRoundLimit: undefined,
           externalAgentStepContext: undefined,
+          // Starter suggestions are display text generated in the background after a group is
+          // created; storing them mid-run otherwise failed the group's first member steps.
+          quickStarts: undefined,
         }
       : null,
     actual?.kind,
