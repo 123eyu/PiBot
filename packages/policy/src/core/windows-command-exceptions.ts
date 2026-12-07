@@ -285,12 +285,15 @@ export function classifyWindowsDeletePath(
   scope: CommandPathScope,
   cwd: string,
   commandHome?: string,
+  ownRoots: readonly string[] = [],
 ): WindowsDeleteReason | undefined {
   const deleteProtected = commandHome ? [...protectedRoots, commandHome] : protectedRoots;
   if ([cwd, ...scope.writeRoots].some((root) => containsPath(path, root, "win32")))
     return "windows_delete_workplace_root";
+  // The Bot's own folder lives inside the data directory; without `ownRoots` every delete there
+  // counted as a protected one and auto-approve asked for each.
   if (
-    windowsProtectedCommandPath(path, deleteProtected) ||
+    windowsProtectedCommandPath(path, deleteProtected, ownRoots) ||
     scope.denyWriteRoots.some((root) => containsPath(root, path, "win32")) ||
     [...scope.denyWriteRoots, ...deleteProtected].some((root) => containsPath(path, root, "win32"))
   )

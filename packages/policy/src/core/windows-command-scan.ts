@@ -358,6 +358,7 @@ async function checkWindowsWrites(
       scope,
       cwd,
       commandHome,
+      ownRoots,
     );
     if (lexicalFailure) {
       return { facts, fragments, verifiedDelete: false, deleteReason: lexicalFailure };
@@ -377,6 +378,7 @@ async function checkWindowsWrites(
       scope,
       cwd,
       commandHome,
+      ownRoots,
     );
     if (canonicalFailure) {
       return { facts, fragments, verifiedDelete: false, deleteReason: canonicalFailure };
