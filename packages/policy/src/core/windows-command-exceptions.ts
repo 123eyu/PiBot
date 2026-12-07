@@ -12,7 +12,7 @@ import { maskWindowsDataQuotes } from "./windows-data-quotes.ts";
 
 const WINDOWS_DELETE = /^(?:remove-item|ri|rm|rmdir|rd|del|erase)$/i;
 const WINDOWS_DELETE_TEXT =
-  /\b(?:remove-item|ri|rm|rmdir|rd|del|erase)\b(?:[ \t]+(?:-recurse\b|-force\b|-[rf]+\b|\/[sq]\b))*|(?:\.|::)\s*delete\w*\s*\(|(?:\bforeach-object|(?<![\w%])%)\s+(?:-membername\s+)?["']?delete\w*\b/gi;
+  /(?<![\w-])(?:remove-item|ri|rm|rmdir|rd|del|erase)(?![\w-])(?:[ \t]+(?:-recurse\b|-force\b|-[rf]+\b|\/[sq]\b))*|(?:\.|::)\s*delete\w*\s*\(|(?:\bforeach-object|(?<![\w%])%)\s+(?:-membername\s+)?["']?delete\w*\b/gi;
 const WINDOWS_DOTNET_OR_FOREACH_DELETE =
   /(?:\.|::)\s*delete\w*\s*\(|(?:\bforeach-object|(?<![\w%])%)\s+(?:-membername\s+)?["']?delete\w*\b/i;
 const WINDOWS_DYNAMIC_WRAPPER =

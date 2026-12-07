@@ -65,7 +65,7 @@ export function scanWindowsCommand(
     // A delete is the program run, not the word inside a commit message or echoed text. A .NET
     // `Delete` call (`$_.Delete()`, `[IO.File]::Delete(…)`, `% Delete`) deletes just the same.
     for (const match of maskWindowsDataQuotes(command).matchAll(
-      /\b(?:remove-item|ri|rm|rmdir|rd|del|erase)\b(?:[ \t]+(?:-recurse\b|-force\b|-[rf]+\b|\/[sq]\b))*|(?:\.|::)\s*delete\w*\s*\(|(?:\bforeach-object|(?<![\w%])%)\s+(?:-membername\s+)?["']?delete\w*\b/gi,
+      /(?<![\w-])(?:remove-item|ri|rm|rmdir|rd|del|erase)(?![\w-])(?:[ \t]+(?:-recurse\b|-force\b|-[rf]+\b|\/[sq]\b))*|(?:\.|::)\s*delete\w*\s*\(|(?:\bforeach-object|(?<![\w%])%)\s+(?:-membername\s+)?["']?delete\w*\b/gi,
     ))
       add(match[0]);
   }

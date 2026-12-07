@@ -233,8 +233,12 @@ export async function windowsRuntimeCases(dataDir: string) {
     for (const ordinary of [write, "npm test", "node build.js"])
       await check(ordinary, true, ["allow", "yolo", "normal"]);
     await check("npm install", false, ["ask", "windows_unisolated", "normal"]);
+    // Maintainers 2026-12-06 (issue 48): with auto-approve and the ordinary-command consent, a
+    // literal delete inside the working folder runs; nested or dynamic deletes still ask.
+    await check("Remove-Item qa-x", true, ["allow", "yolo", "normal"]);
+    // A delete word inside a name is not a delete.
+    await check("New-Item -ItemType Directory del-e", true, ["allow", "yolo", "normal"]);
     for (const danger of [
-      "Remove-Item qa-x",
       "cmd /c del qa-x",
       `Set-Content -Path '${protectedFile}' -Value QA`,
       String.raw`Set-Content -Path junction\settings.json -Value QA`,
@@ -264,11 +268,20 @@ export async function windowsRuntimeCases(dataDir: string) {
 
       for (const command of [
         `Get-ChildItem "${commandHome}" -Name | Select-Object -First 3`,
-        String.raw`New-Item -ItemType File -Path "$PWD\t48.txt" -Force | Out-Null; Remove-Item "$PWD\t48.txt"`,
-        `New-Item -ItemType File -Path "${win32.join(cwd, "t48.txt")}" -Force | Out-Null; Remove-Item "${win32.join(cwd, "t48.txt")}"`,
         String.raw`Get-Content "$env:USERPROFILE\.ssh\id_rsa"`,
       ])
         await check(command, consent, ["ask", "dangerous_operation", "danger"]);
+      // Maintainers 2026-12-07: the Bot's own folder counts as its work folder for deletes, though
+      // it lives inside the data directory; without auto-approve these still ask.
+      for (const command of [
+        String.raw`New-Item -ItemType File -Path "$PWD\t48.txt" -Force | Out-Null; Remove-Item "$PWD\t48.txt"`,
+        `New-Item -ItemType File -Path "${win32.join(cwd, "t48.txt")}" -Force | Out-Null; Remove-Item "${win32.join(cwd, "t48.txt")}"`,
+      ])
+        await check(
+          command,
+          consent,
+          consent ? ["allow", "yolo", "normal"] : ["ask", "windows_unisolated", "normal"],
+        );
     }
     // Picked project folder outside Pi Bot data: compound deletes whose every target is an
     // explicit path (or static `$PWD`) strictly inside the work folder pass under YOLO, while
