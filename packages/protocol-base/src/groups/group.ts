@@ -74,6 +74,7 @@ export const GroupSchema = z.strictObject({
   archivedAt: time.nullable().optional(),
   coordinatorBotId: IdSchema,
   announcement: z.string().max(8000),
+  quickStarts: GroupQuickStartsSchema.optional(),
   autoRoundLimit: GroupAutoRoundLimitSchema,
   externalAgentStepContext: z.boolean().default(true),
   paused: z.boolean(),

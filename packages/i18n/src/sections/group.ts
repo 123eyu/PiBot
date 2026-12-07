@@ -417,6 +417,7 @@ export const groupZh = {
   "group.thread": "任务线程",
   "group.replyInThread": "在线程中回复：{title}",
   "group.threadNote": "在这里发的消息只给这个任务的 Bot，不打扰群里其他人。",
+  "group.hello": "这里是 {name}",
   "group.empty": "告诉统筹要做什么，或 @ 某个成员让它直接回答。",
   "group.taskEmpty": "还没有分派任务",
   "group.taskCount": "分工 · 已加载 {count} 个任务",
@@ -1017,6 +1018,7 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.replyInThread": "Reply in thread: {title}",
   "group.threadNote":
     "Messages here go only to this task’s Bot without interrupting other members.",
+  "group.hello": "This is {name}",
   "group.empty": "Tell the coordinator what to do, or mention a member to have it answer.",
   "group.taskEmpty": "No tasks assigned yet",
   "group.taskCount": "Assignments · {count} tasks loaded",

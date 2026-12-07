@@ -80,6 +80,7 @@ import { GroupDynamicPlans } from "./group-plans.ts";
 import { continueGroupRounds } from "./group-rounds.ts";
 import { GroupSender } from "./group-send.ts";
 import { soloDeliveryMethods } from "./group-solo-delivery.ts";
+import { GroupStartersService } from "./group-starters.ts";
 import { answerStepQuestion } from "./group-step-question.ts";
 import { GroupTools } from "./group-tools.ts";
 import { GroupTopicsService } from "./group-topics.ts";
@@ -128,6 +129,7 @@ export class GroupService implements CollaborationPort {
   readonly completion: GroupCompletion;
   readonly verification: GroupAutoVerification;
   readonly topics: GroupTopicsService;
+  readonly starters: GroupStartersService;
   readonly handoffs: GroupHandoffs;
   readonly plans: GroupDynamicPlans;
   readonly planAttempts: GroupPlanAttemptsController;
@@ -184,6 +186,7 @@ export class GroupService implements CollaborationPort {
     this.completion = new GroupCompletion(this);
     this.verification = new GroupAutoVerification(this);
     this.topics = new GroupTopicsService(this);
+    this.starters = new GroupStartersService(this);
     this.handoffs = new GroupHandoffs(this);
     this.plans = new GroupDynamicPlans(this);
     this.planAttempts = new GroupPlanAttemptsController(this);
@@ -368,6 +371,7 @@ export class GroupService implements CollaborationPort {
       }),
     );
     this.changed(group.id, "created");
+    this.starters.schedule(group.id, "created");
     return group;
   }
   /**
@@ -565,11 +569,14 @@ export class GroupService implements CollaborationPort {
     )) as Group;
   }
   async addMember(groupId: string, botId: string) {
-    return (await this.mutate(
+    const existed = this.groups.get(groupId)?.members.some((member) => member.botId === botId);
+    const result = (await this.mutate(
       groupId,
       () => this.groups.addMember(groupId, botId),
       "members",
     )) as Group;
+    if (!existed) this.starters.schedule(groupId, "members");
+    return result;
   }
   async removeMember(groupId: string, botId: string) {
     const group = this.groups.get(groupId);
@@ -604,6 +611,7 @@ export class GroupService implements CollaborationPort {
       (row) => row.groupId === groupId && row.botId === botId,
       "left_group",
     );
+    this.starters.schedule(groupId, "members");
     return result;
   }
   archive(groupId: string) {
@@ -613,6 +621,7 @@ export class GroupService implements CollaborationPort {
     return restoreGroup(this, groupId);
   }
   async remove(groupId: string) {
+    this.starters.cancel(groupId);
     // Background servers are stopped before the group's conversations go away (the chat they belong to).
     await this.deps.local.background.stopWhere((row) => row.groupId === groupId, "chat_deleted");
     await this.mutate(
@@ -1153,6 +1162,7 @@ export class GroupService implements CollaborationPort {
     await verificationStopping;
     await this.planAttempts.stop();
     const topicsStopping = this.topics.stop();
+    const startersStopping = this.starters.stop();
     this.deps.local.workspaceServices?.members.cancel();
     await wakesStopping;
     // Abort file reads immediately, without delaying cancellation of group/model preparation.
@@ -1164,6 +1174,7 @@ export class GroupService implements CollaborationPort {
     await filesStopping;
     await foldersStopping;
     await topicsStopping;
+    await startersStopping;
     await this.cleanup.stop();
     await this.purge.stop();
     await this.deps.local.workspaceServices?.members.dispose();

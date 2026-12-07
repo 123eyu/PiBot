@@ -88,6 +88,7 @@ export function registerGroupRpc(handle: KernelRegisterRpc, groups: GroupService
   );
   handle("groups.topics.archive", async (params) => groups.topics.archive(params));
   handle("groups.get", async ({ groupId }) => get(groupId));
+  handle("groups.starters.ensure", async ({ groupId }) => groups.starters.ensure(groupId));
   handle("groups.folders.used", async ({ groupId }) => ({
     folders: (get(groupId).folders ?? []).map(({ id, name }) => ({ id, name })),
   }));

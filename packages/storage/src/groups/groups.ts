@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   type Group,
   GroupPatchSchema,
+  GroupQuickStartsSchema,
   GroupSchema,
   type KernelMethodParams,
   KernelMethods,
@@ -18,8 +19,21 @@ import { type ChannelGroupScope, ChannelGroupScopes } from "./channel-group-scop
 import { GroupFoldersRepo } from "./group-folders.ts";
 import { GroupMemberWorkspacesRepo } from "./group-member-workspaces.ts";
 
+export type GroupQuickStartsSource = "template" | "generated";
+
 const columns =
-  "archived_at AS archivedAt,id,name,coordinator_bot_id AS coordinatorBotId,announcement,auto_round_limit AS autoRoundLimit,external_agent_step_context AS externalAgentStepContext,paused,workplace,created_at AS createdAt,updated_at AS updatedAt";
+  "archived_at AS archivedAt,id,name,coordinator_bot_id AS coordinatorBotId,announcement,quick_starts AS quickStarts,auto_round_limit AS autoRoundLimit,external_agent_step_context AS externalAgentStepContext,paused,workplace,created_at AS createdAt,updated_at AS updatedAt";
+
+function parseStoredQuickStarts(raw: unknown): string[] | undefined {
+  if (typeof raw !== "string") return undefined;
+  try {
+    const parsed = GroupQuickStartsSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    // Ignore malformed legacy metadata so reading a group never fails.
+    return undefined;
+  }
+}
 export class GroupsRepo {
   constructor(private readonly db: DatabaseSync) {}
   get(id: string): Group | undefined {
@@ -40,6 +54,7 @@ export class GroupsRepo {
           ...stored,
           name: source.name ?? null,
           announcement: source.announcement ?? null,
+          quickStarts: source.quickStarts ?? null,
           autoRoundLimit: source.autoRoundLimit ?? null,
           paused: stored.paused === 1 || source.paused === 1 ? 1 : 0,
           archivedAt: null,
@@ -47,8 +62,11 @@ export class GroupsRepo {
       : stored;
     const conversation = new ConversationsRepo(this.db).forGroup(id);
     if (!conversation) throw new TypeError("Missing group conversation");
+    const { quickStarts: rawQuickStarts, ...rowRest } = row;
+    const quickStarts = parseStoredQuickStarts(rawQuickStarts);
     return GroupSchema.parse({
-      ...row,
+      ...rowRest,
+      ...(quickStarts ? { quickStarts } : {}),
       paused: row.paused === 1,
       externalAgentStepContext: row.externalAgentStepContext === 1,
       workplace: JSON.parse(String(row.workplace)),
@@ -158,8 +176,15 @@ export class GroupsRepo {
       .run(archived ? new Date().toISOString() : null, new Date().toISOString(), id);
     return this.get(id) as Group;
   }
-  create(input: KernelMethodParams["groups.create"]): Group {
+  create(
+    input: KernelMethodParams["groups.create"],
+    options?: { quickStarts?: readonly string[]; quickStartsSource?: GroupQuickStartsSource },
+  ): Group {
     const p = KernelMethods["groups.create"].params.parse(input);
+    const quickStarts = options?.quickStarts?.length
+      ? GroupQuickStartsSchema.parse([...options.quickStarts])
+      : undefined;
+    const quickStartsSource = quickStarts ? (options?.quickStartsSource ?? null) : null;
     return transaction(this.db, () => {
       for (const id of p.botIds) this.activeBot(id);
       const coordinator =
@@ -182,13 +207,15 @@ export class GroupsRepo {
         now = new Date().toISOString();
       this.db
         .prepare(
-          "INSERT INTO groups(id,name,coordinator_bot_id,announcement,auto_round_limit,external_agent_step_context,workplace,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO groups(id,name,coordinator_bot_id,announcement,quick_starts,quick_starts_source,auto_round_limit,external_agent_step_context,workplace,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         )
         .run(
           id,
           p.name,
           coordinator,
           p.announcement ?? "",
+          quickStarts ? JSON.stringify(quickStarts) : null,
+          quickStartsSource,
           p.autoRoundLimit,
           Number(p.externalAgentStepContext ?? true),
           JSON.stringify(p.workplace ?? { kind: "coordinator" }),
@@ -297,6 +324,26 @@ export class GroupsRepo {
         );
       return value;
     });
+  }
+  quickStartsSource(id: string): GroupQuickStartsSource | null {
+    const row = this.db
+      .prepare("SELECT quick_starts_source AS source FROM groups WHERE id=?")
+      .get(id);
+    return row?.source === "template" || row?.source === "generated" ? row.source : null;
+  }
+  /** Persist starter suggestions without bumping updated_at, so lazy generation does not reorder the sidebar. */
+  setQuickStarts(
+    id: string,
+    quickStarts: readonly string[],
+    source: GroupQuickStartsSource,
+  ): Group | undefined {
+    const parsed = GroupQuickStartsSchema.parse([...quickStarts]);
+    const current = this.get(id);
+    if (!current) return undefined;
+    this.db
+      .prepare("UPDATE groups SET quick_starts=?,quick_starts_source=? WHERE id=?")
+      .run(JSON.stringify(parsed), source, id);
+    return this.get(id);
   }
   addMember(groupId: string, botId: string): Group {
     return transaction(this.db, () => {

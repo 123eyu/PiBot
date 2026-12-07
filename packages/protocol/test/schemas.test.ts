@@ -1532,6 +1532,12 @@ const methodCases = {
   "groups.archive": { params: { groupId: id }, result: group, badParams: {}, badResult: {} },
   "groups.restore": { params: { groupId: id }, result: group, badParams: {}, badResult: {} },
   "groups.plan.current": { params: { groupId: id }, result: null, badParams: {}, badResult: {} },
+  "groups.starters.ensure": {
+    params: { groupId: id },
+    result: { status: "ready" },
+    badParams: {},
+    badResult: { status: "unknown" },
+  },
   "groups.list": {
     params: {},
     result: [group],

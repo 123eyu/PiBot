@@ -69,6 +69,10 @@ export const GroupMethods = {
     result: z.array(GroupSchema).max(200),
   },
   "groups.get": { params: groupId, result: GroupSchema },
+  "groups.starters.ensure": {
+    params: groupId,
+    result: z.strictObject({ status: z.enum(["ready", "generating", "skipped"]) }),
+  },
   "groups.folders.reveal": {
     params: groupId.extend({ folderId: GroupFolderSelectionSchema.optional() }),
     result: ok,
