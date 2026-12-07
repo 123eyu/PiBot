@@ -256,6 +256,16 @@ export const permissionsZh = {
   "approval.whyAsk": "为什么要问",
   "approval.yoloSkip": "自动批准开着，但{reason}，每次都要你点头。",
   "approval.yoloSkip.danger": "这一步有危险",
+  "approval.yoloSkip.windows_delete_variable": "删除目标用了变量，无法确定要删哪里",
+  "approval.yoloSkip.windows_delete_wildcard": "删除目标包含通配符（* 或 ?），可能删到多个文件",
+  "approval.yoloSkip.windows_delete_piped": "删除目标来自管道，无法提前确定要删哪些文件",
+  "approval.yoloSkip.windows_delete_outside": "删除目标在这次命令的工作文件夹之外",
+  "approval.yoloSkip.windows_delete_protected":
+    "删除目标在受保护目录里（如 Pi Bot 数据目录、命令主目录、只读文件夹或系统目录）",
+  "approval.yoloSkip.windows_delete_workplace_root": "整目录删除的目标是工作文件夹本身或它的上级",
+  "approval.yoloSkip.windows_delete_dynamic":
+    "删除藏在动态写法或子命令里（如 cmd /c、脚本块、Invoke-Expression 或别名）",
+  "approval.yoloSkip.windows_delete_unparsed": "无法解析删除命令的目标路径",
   "approval.yoloSkip.send": "这一步会以你的名义发给别人",
   "approval.yoloSkip.paid": "这一步会花钱",
   "approval.yoloSkip.stop": "这一步会停掉正在进行的任务",
@@ -304,6 +314,19 @@ export const permissionsZh = {
   "facts.value.command_home": "命令里的 ~ / $HOME 指 Bot 自己的文件夹",
   "facts.value.windows_opaque_variables":
     "命令用了变量，Pi Bot 无法确定它会操作哪里或做什么，需要本次确认",
+  "facts.value.windows_delete_variable": "删除目标用了变量，Pi Bot 无法确定要删哪里，需要本次确认",
+  "facts.value.windows_delete_wildcard":
+    "删除目标包含通配符（* 或 ?），无法确定具体会删哪些文件，需要本次确认",
+  "facts.value.windows_delete_piped":
+    "删除目标来自管道传进来的对象，无法提前确定会删哪些文件，需要本次确认",
+  "facts.value.windows_delete_outside": "删除目标在这次命令的工作文件夹之外，需要本次确认",
+  "facts.value.windows_delete_protected":
+    "删除目标在受保护目录里（Pi Bot 数据目录、命令主目录、只读文件夹或系统目录），需要本次确认",
+  "facts.value.windows_delete_workplace_root":
+    "整目录删除的目标是工作文件夹本身或它的上级，需要本次确认",
+  "facts.value.windows_delete_dynamic":
+    "删除藏在动态写法或子命令里（如 cmd /c、-Command、脚本块、Invoke-Expression 或别名），需要本次确认",
+  "facts.value.windows_delete_unparsed": "无法解析删除命令的目标路径，需要本次确认",
   "facts.value.windows_unisolated":
     "Windows 没有命令沙箱。此命令将以你的账户运行，可以读写你有权访问的文件，也可以使用你的网络。",
   "facts.value.local_service":
@@ -923,6 +946,21 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.whyAsk": "Why am I asked?",
   "approval.yoloSkip": "Auto-approve is on, but {reason}, so it always needs your OK.",
   "approval.yoloSkip.danger": "this step is risky",
+  "approval.yoloSkip.windows_delete_variable":
+    "the delete target uses a variable, so Pi Bot cannot tell what will be removed",
+  "approval.yoloSkip.windows_delete_wildcard":
+    "the delete target uses wildcards (* or ?) and could remove multiple files",
+  "approval.yoloSkip.windows_delete_piped":
+    "the delete target comes from a pipeline, so Pi Bot cannot tell in advance what will be removed",
+  "approval.yoloSkip.windows_delete_outside":
+    "the delete target is outside this command’s working folder",
+  "approval.yoloSkip.windows_delete_protected":
+    "the delete target is inside a protected folder (such as Pi Bot data, command home, a read-only root, or a system folder)",
+  "approval.yoloSkip.windows_delete_workplace_root":
+    "the recursive delete targets the working folder itself or one of its parents",
+  "approval.yoloSkip.windows_delete_dynamic":
+    "the delete is inside dynamic or nested syntax (such as cmd /c, a script block, Invoke-Expression, or an alias)",
+  "approval.yoloSkip.windows_delete_unparsed": "the delete target path could not be resolved",
   "approval.yoloSkip.send": "this step sends something to others in your name",
   "approval.yoloSkip.paid": "this step costs money",
   "approval.yoloSkip.stop": "this step stops work in progress",
@@ -975,6 +1013,22 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "facts.value.command_home": "~ / $HOME in the command refers to the Bot’s own folder",
   "facts.value.windows_opaque_variables":
     "The command uses variables, so Pi Bot cannot determine its target or effects; approve this call individually",
+  "facts.value.windows_delete_variable":
+    "The delete target uses a variable, so Pi Bot cannot tell what will be removed; approve this call individually",
+  "facts.value.windows_delete_wildcard":
+    "The delete target uses wildcards (* or ?), so Pi Bot cannot tell exactly which files will be removed; approve this call individually",
+  "facts.value.windows_delete_piped":
+    "The delete target comes from pipeline input, so Pi Bot cannot tell in advance what will be removed; approve this call individually",
+  "facts.value.windows_delete_outside":
+    "The delete target is outside this command’s working folder; approve this call individually",
+  "facts.value.windows_delete_protected":
+    "The delete target is inside a protected folder (Pi Bot data, command home, a read-only root, or a system folder); approve this call individually",
+  "facts.value.windows_delete_workplace_root":
+    "The recursive delete targets the working folder itself or one of its parents; approve this call individually",
+  "facts.value.windows_delete_dynamic":
+    "The delete is inside dynamic or nested syntax (such as cmd /c, -Command, a script block, Invoke-Expression, or an alias); approve this call individually",
+  "facts.value.windows_delete_unparsed":
+    "The delete target path could not be resolved; approve this call individually",
   "facts.value.windows_unisolated":
     "Windows has no command sandbox. This command runs under your account. It can read and write files you can access and use your network.",
   "facts.value.local_service":

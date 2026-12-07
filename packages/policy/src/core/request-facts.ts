@@ -54,6 +54,7 @@ import { judgeOutsideWrites } from "./outside-write.ts";
 import { scriptPreauthScope } from "./script-consent.ts";
 import type { CommandAnalysis, EvaluationInput, PathContext, PolicyResult } from "./types.ts";
 import { proveWindowsReadOnly } from "./windows-command-approval.ts";
+import { canSubstituteWindowsPwd } from "./windows-command-exceptions.ts";
 import { prepareWindowsCommandScan } from "./windows-command-scan.ts";
 import { windowsHiddenWrite, windowsOpaqueVariables } from "./windows-variable-scan.ts";
 
@@ -227,6 +228,7 @@ export async function prepareRequestFacts(
     const scan = await prepareWindowsCommandScan(boundRead ?? request.command, {
       protectedRoots,
       ownRoots,
+      commandHome: input.commandHome,
       scope,
       cwd,
       writePaths: request.writePaths,
@@ -236,6 +238,10 @@ export async function prepareRequestFacts(
     result.facts.push({ kind: "warning", value: "windows_unisolated" });
     if (scan.fragments.length) {
       result.risk = "danger";
+      if (scan.deleteReason) {
+        result.facts.push({ kind: "warning", value: scan.deleteReason, risk: "danger" });
+        trace.step("danger", scan.deleteReason, "info");
+      }
       result.facts.push(
         ...scan.fragments.map(
           (value): ApprovalFact => ({ kind: "warning", value, risk: "danger" }),
@@ -328,7 +334,12 @@ export async function prepareRequestFacts(
       );
       trace.step("danger", "windows_command_scan", "info");
     }
-    const opaqueVariables = windowsOpaqueVariables(request.command);
+    const staticPwd =
+      !scan.needsConfirmation &&
+      !!cwd &&
+      /^[a-z]:[\\/]/i.test(cwd) &&
+      canSubstituteWindowsPwd(request.command);
+    const opaqueVariables = windowsOpaqueVariables(request.command, { staticPwd });
     if (opaqueVariables) result.facts.push({ kind: "warning", value: "windows_opaque_variables" });
     const ordinary =
       !scan.needsConfirmation &&

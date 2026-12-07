@@ -219,8 +219,13 @@ function writeValuesOnly(tokens: readonly string[]) {
  * on), or feeds a command that changes something (`Expand-Archive a.zip $d`, `Set-Content $p x`).
  * Deletes are the delete scan's, which runs on every command first.
  */
-export function windowsOpaqueVariables(command: string) {
-  const masked = maskSingleQuotes(command);
+export function windowsOpaqueVariables(command: string, options: { staticPwd?: boolean } = {}) {
+  let masked = maskSingleQuotes(command);
+  if (!masked.includes("$")) return false;
+  // When the command cannot change directory or assign PWD, standalone `$PWD` / `${PWD}` path
+  // references equal the verified initial `cwd`; `$HOME` and `$env:USERPROFILE` never qualify.
+  if (options.staticPwd)
+    masked = masked.replace(/(?:\$\{pwd\}|\$pwd)(?=[\\/"'\s;|)]|$)/gi, "C:\\__pibot_pwd__");
   if (!masked.includes("$")) return false;
   if (DYNAMIC_NAME.test(command) || dynamicCall(masked) || SPLAT.test(masked)) return true;
   if (DYNAMIC_MEMBER.test(command)) return true;

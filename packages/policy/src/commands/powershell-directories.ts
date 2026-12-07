@@ -38,10 +38,22 @@ const dataHead = (token: string) => /^'(?:[^']|'')*'$/.test(token) || /^"[^"$`]*
  */
 const argumentRuns = /[()@$[\]`{]/;
 
-const literal = (raw: string | undefined) => {
+const literal = (raw: string | undefined, staticPwd?: string) => {
   if (!raw) return undefined;
   if (/^'(?:[^']|'')*'$/.test(raw)) return raw.slice(1, -1).replaceAll("''", "'");
   if (/^"[^"$`]*"$/.test(raw)) return raw.slice(1, -1);
+  if (staticPwd && /^[a-z]:[\\/]/i.test(staticPwd) && !/[$%`*?{}]/.test(staticPwd)) {
+    const base = staticPwd.replace(/[\\/]+$/, "");
+    const quoted = /^"([^"`]*)"$/.exec(raw);
+    if (quoted?.[1] !== undefined && /(?:\$\{pwd\}|\$pwd)(?=[\\/]|$)/i.test(quoted[1])) {
+      const expanded = quoted[1].replace(/(?:\$\{pwd\}|\$pwd)(?=[\\/]|$)/gi, base);
+      return expanded.includes("$") ? undefined : expanded;
+    }
+    if (!/['"]/.test(raw) && /^(?:\$\{pwd\}|\$pwd)(?=[\\/]|$)/i.test(raw)) {
+      const expanded = raw.replace(/^(?:\$\{pwd\}|\$pwd)(?=[\\/]|$)/i, base);
+      return /[\s'"$`*?(){}@%]/.test(expanded) ? undefined : expanded;
+    }
+  }
   return /[\s'"$`*?(){}@%]/.test(raw) ? undefined : raw;
 };
 
@@ -165,6 +177,7 @@ export async function powershellDirectoryWrites(
   command: string,
   cwd: string,
   verifyDirectory: (path: string) => Promise<boolean>,
+  options: { staticPwd?: boolean } = {},
 ) {
   const writes = new Set<string>();
   let directories: string[] = [cwd];
@@ -225,7 +238,7 @@ export async function powershellDirectoryWrites(
     });
     for (const operand of operands) {
       if (redirect >= 0 && /^\$null$/i.test(operand)) continue;
-      const value = literal(operand);
+      const value = literal(operand, !changed && options.staticPwd ? cwd : undefined);
       // A provider target (`HKCU:`, `Env:`, `Function:` …) is outside every folder model, so it is
       // an unknown location even without a directory switch.
       if (value && providerPath.test(value)) {
