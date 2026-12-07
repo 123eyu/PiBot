@@ -20,8 +20,11 @@ import {
 
 import type { PathContext } from "./types.ts";
 import {
-  safeWindowsDeletePath,
-  windowsDeleteTarget,
+  analyzeWindowsDeletes,
+  canSubstituteWindowsPwd,
+  classifyWindowsDeletePath,
+  type WindowsDeleteAnalysis,
+  type WindowsDeleteReason,
   windowsNetworkOrDevicePath,
   windowsObfuscatedCommand,
 } from "./windows-command-exceptions.ts";
@@ -129,13 +132,15 @@ export async function prepareWindowsCommandScan(
     protectedRoots: readonly string[];
     /** The Bot's own work folder, exempt from the data-directory root (see the predicate). */
     ownRoots?: readonly string[];
+    /** The Bot's command-home directory, always protected against deletion. */
+    commandHome?: string;
     scope: CommandPathScope;
     writePaths?: readonly string[];
     cwd: string | undefined;
     context: PathContext | undefined;
   },
 ) {
-  const { protectedRoots, scope, cwd, context } = options;
+  const { protectedRoots, scope, cwd, context, commandHome } = options;
   const ownRoots = options.ownRoots ?? [];
   const needsConfirmation =
     windowsNetworkOrDevicePath(command) ||
@@ -143,36 +148,50 @@ export async function prepareWindowsCommandScan(
     options.writePaths?.some(windowsNetworkOrDevicePath) === true ||
     windowsObfuscatedCommand(command);
   const pathContext = context && !needsConfirmation && cwd ? { ...context, cwd } : undefined;
+  const staticPwd = !needsConfirmation && !!cwd && canSubstituteWindowsPwd(command);
   const readShape = !needsConfirmation ? windowsReadShape(command) : undefined;
   const directoryChecks = new Map<string, Promise<boolean>>();
   const directoryWrites =
     cwd && !readShape
-      ? await powershellDirectoryWrites(command, cwd, (path) => {
-          const pending = directoryChecks.get(path);
-          if (pending) return pending;
-          const checked = verifyWindowsDirectory(
-            path,
-            scope,
-            protectedRoots,
-            ownRoots,
-            pathContext,
-          );
-          directoryChecks.set(path, checked);
-          return checked;
-        })
+      ? await powershellDirectoryWrites(
+          command,
+          cwd,
+          (path) => {
+            const pending = directoryChecks.get(path);
+            if (pending) return pending;
+            const checked = verifyWindowsDirectory(
+              path,
+              scope,
+              protectedRoots,
+              ownRoots,
+              pathContext,
+            );
+            directoryChecks.set(path, checked);
+            return checked;
+          },
+          { staticPwd },
+        )
       : undefined;
   const declaredWrites = options.writePaths?.map((path) =>
     expandHome(path, context?.home ?? cwd ?? ""),
   );
-  const writes = new Set([...(directoryWrites?.writes ?? []), ...(declaredWrites ?? [])]);
-  const deleteTarget = cwd ? windowsDeleteTarget(command, cwd) : undefined;
+  const deleteAnalysis = analyzeWindowsDeletes(command, cwd);
+  const deletePaths =
+    deleteAnalysis.kind === "targets" ? deleteAnalysis.targets.map((entry) => entry.path) : [];
+  const writes = new Set([
+    ...(directoryWrites?.writes ?? []),
+    ...(declaredWrites ?? []),
+    ...deletePaths,
+  ]);
   const verifiedPaths =
     context && !needsConfirmation
       ? await verifiedCommandPaths(command, scope, context)
       : new Set<string>();
-  const confirmed = await checkWindowsWrites(writes, deleteTarget, {
+  const confirmed = await checkWindowsWrites(writes, deleteAnalysis, {
     protectedRoots,
     ownRoots,
+    commandHome,
+    cwd,
     scope,
     context: pathContext,
   });
@@ -193,6 +212,7 @@ export async function prepareWindowsCommandScan(
   return {
     privilegeEscalation: scan.privilegeEscalation,
     fragments: [...new Set([...scan.fragments, ...confirmed.fragments])].slice(0, MAX_FRAGMENTS),
+    deleteReason: confirmed.deleteReason,
     systemReads: scan.systemReads,
     needsConfirmation,
     mappedDrive,
@@ -260,19 +280,34 @@ async function usesMappedDrive(
 
 async function checkWindowsWrites(
   paths: ReadonlySet<string>,
-  deleteTarget: string | undefined,
+  deleteAnalysis: WindowsDeleteAnalysis,
   options: {
     protectedRoots: readonly string[];
     ownRoots: readonly string[];
+    commandHome?: string;
+    cwd: string | undefined;
     scope: CommandPathScope;
     context?: PathContext;
   },
 ) {
-  const { protectedRoots, ownRoots, scope, context } = options;
+  const { protectedRoots, ownRoots, commandHome, cwd, scope, context } = options;
   const facts: ApprovalFact[] = [];
   const fragments: string[] = [];
-  let verifiedDelete = false;
-  if (!context) return { facts, fragments, verifiedDelete };
+  const resolvedByKey = new Map<string, string>();
+  const keyOf = (value: string) => win32.normalize(value).toLowerCase();
+  if (!context) {
+    return {
+      facts,
+      fragments,
+      verifiedDelete: false,
+      deleteReason:
+        deleteAnalysis.kind === "blocked"
+          ? deleteAnalysis.reason
+          : deleteAnalysis.kind === "targets"
+            ? ("windows_delete_unparsed" as WindowsDeleteReason)
+            : undefined,
+    };
+  }
   for (const path of paths) {
     context.signal.throwIfAborted();
     if (facts.length + fragments.length >= 32) {
@@ -285,6 +320,7 @@ async function checkWindowsWrites(
     }
     try {
       const resolved = await canonicalPath(path, context);
+      resolvedByKey.set(keyOf(path), resolved.path);
       if (
         windowsNetworkOrDevicePath(resolved.path) ||
         windowsProtectedCommandPath(resolved.path, protectedRoots, ownRoots)
@@ -293,17 +329,58 @@ async function checkWindowsWrites(
         continue;
       }
       facts.push({ kind: "write", value: resolved.path });
-      if (path === deleteTarget)
-        verifiedDelete =
-          // The Bot's workspace exception covers ordinary writes. Deletion in Pi Bot
-          // data still requires confirmation, including through a canonical alias.
-          safeWindowsDeletePath(path, protectedRoots, scope) &&
-          safeWindowsDeletePath(resolved.path, protectedRoots, scope);
     } catch {
       // An unreadable target cannot rule out a junction into a protected directory.
       context.signal.throwIfAborted();
       fragments.push("unknown_command_directory");
     }
   }
-  return { facts, fragments, verifiedDelete };
+  if (deleteAnalysis.kind === "none") {
+    return { facts, fragments, verifiedDelete: false, deleteReason: undefined };
+  }
+  if (deleteAnalysis.kind === "blocked") {
+    return { facts, fragments, verifiedDelete: false, deleteReason: deleteAnalysis.reason };
+  }
+  if (!cwd) {
+    return {
+      facts,
+      fragments,
+      verifiedDelete: false,
+      deleteReason: "windows_delete_unparsed" as WindowsDeleteReason,
+    };
+  }
+  // Every delete target in the command (both lexical spelling and canonical realpath) must stay
+  // strictly inside this command's writable work folder and outside every protected root.
+  for (const entry of deleteAnalysis.targets) {
+    const lexicalFailure = classifyWindowsDeletePath(
+      entry.path,
+      protectedRoots,
+      scope,
+      cwd,
+      commandHome,
+    );
+    if (lexicalFailure) {
+      return { facts, fragments, verifiedDelete: false, deleteReason: lexicalFailure };
+    }
+    const canonical = resolvedByKey.get(keyOf(entry.path));
+    if (!canonical) {
+      return {
+        facts,
+        fragments,
+        verifiedDelete: false,
+        deleteReason: "windows_delete_unparsed" as WindowsDeleteReason,
+      };
+    }
+    const canonicalFailure = classifyWindowsDeletePath(
+      canonical,
+      protectedRoots,
+      scope,
+      cwd,
+      commandHome,
+    );
+    if (canonicalFailure) {
+      return { facts, fragments, verifiedDelete: false, deleteReason: canonicalFailure };
+    }
+  }
+  return { facts, fragments, verifiedDelete: true, deleteReason: undefined };
 }

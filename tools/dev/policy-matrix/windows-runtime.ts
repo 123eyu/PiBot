@@ -46,6 +46,8 @@ export async function windowsRuntimeCases(dataDir: string) {
   const bot = win32.join(bots, botId);
   const cwd = win32.join(bot, "home");
   const commandHome = win32.join(bot, "command-home");
+  const projectDir = String.raw`C:\work\proj`;
+  const readonlyDir = String.raw`C:\work\proj\readonly`;
   const protectedFile = win32.join(dataDir, "settings.json");
   const defaults = {
     botId,
@@ -85,7 +87,8 @@ export async function windowsRuntimeCases(dataDir: string) {
     fs: {
       async realpath(path, signal) {
         signal.throwIfAborted();
-        if (path === win32.join(cwd, "junction")) return dataDir;
+        if (path === win32.join(cwd, "junction") || path === win32.join(projectDir, "junction"))
+          return dataDir;
         if (["src", "README.md", "qa-out.txt"].includes(win32.basename(path)))
           throw Object.assign(new Error("Missing fixture"), { code: "ENOENT" });
         return path;
@@ -266,6 +269,128 @@ export async function windowsRuntimeCases(dataDir: string) {
         String.raw`Get-Content "$env:USERPROFILE\.ssh\id_rsa"`,
       ])
         await check(command, consent, ["ask", "dangerous_operation", "danger"]);
+    }
+    // Picked project folder outside Pi Bot data: compound deletes whose every target is an
+    // explicit path (or static `$PWD`) strictly inside the work folder pass under YOLO, while
+    // non-YOLO still asks and every risky/opaque delete keeps a specific plain-language reason.
+    const projId = "11111111-1111-4111-8111-111111111111";
+    const roId = "22222222-2222-4222-8222-222222222222";
+    const projectDefaults: Partial<EvaluationInput> = {
+      ...defaults,
+      cwd: projectDir,
+      workplace: {
+        home: cwd,
+        folders: [
+          { id: projId, name: "proj", path: projectDir, role: "writable" },
+          { id: roId, name: "readonly", path: readonlyDir, role: "readonly" },
+        ],
+        currentId: projId,
+      },
+      boundary: {
+        ...defaults.boundary,
+        roots: [
+          ...defaults.boundary.roots,
+          {
+            id: projId,
+            path: projectDir,
+            canonicalPath: projectDir,
+            device: "1",
+            inode: "3",
+            role: "writable",
+          },
+          {
+            id: roId,
+            path: readonlyDir,
+            canonicalPath: readonlyDir,
+            device: "1",
+            inode: "4",
+            role: "readonly",
+          },
+        ],
+        readRoots: [cwd, projectDir, readonlyDir],
+        writeRoots: [cwd, projectDir],
+        denyWriteRoots: [readonlyDir],
+      },
+    };
+    const evaluateInProject = async (command: string, consent: boolean) =>
+      applyWindowsCommandConsent(
+        await policy.evaluate({
+          ...projectDefaults,
+          settings: {
+            levels: PermissionLevelsSchema.parse(
+              Object.fromEntries(CategorySchema.options.map((category) => [category, "ask"])),
+            ),
+            network: { allowAll: false, domains: [] },
+          },
+          request: { category: "run_command", command },
+          yolo: consent,
+          signal: AbortSignal.timeout(10_000),
+        }),
+        consent,
+      );
+    const checkProject = async (
+      command: string,
+      consent: boolean,
+      expected: readonly [string, string, string],
+      expectedFact?: string,
+    ) => {
+      const result = await evaluateInProject(command, consent);
+      const actual = [result.decision, result.reason, result.risk].join(":");
+      if (actual !== expected.join(":"))
+        throw new Error(
+          `Windows project delete matrix (YOLO=${consent}): ${command}: ${actual} (expected ${expected.join(":")})`,
+        );
+      if (expectedFact && !result.facts.some((fact) => fact.value === expectedFact))
+        throw new Error(
+          `Windows project delete matrix (YOLO=${consent}): ${command}: missing fact ${expectedFact} (got ${result.facts.map((f) => f.value).join(", ")})`,
+        );
+    };
+    for (const allowedCompound of [
+      String.raw`New-Item -ItemType File -Path "C:\work\proj\t48.txt" -Force | Out-Null; Remove-Item "C:\work\proj\t48.txt"`,
+      String.raw`New-Item -ItemType File -Path "$PWD\t48.txt" -Force | Out-Null; Remove-Item "$PWD\t48.txt"`,
+      `New-Item -ItemType File -Path "c:/work/proj/t48.txt" -Force | Out-Null; Remove-Item "c:/work/proj/t48.txt"`,
+      String.raw`New-Item -ItemType Directory -Path "$pwd\tmp" -Force | Out-Null; Remove-Item "$pwd\tmp" -Recurse -Force`,
+    ]) {
+      await checkProject(allowedCompound, false, ["ask", "windows_unisolated", "normal"]);
+      await checkProject(allowedCompound, true, ["allow", "yolo", "normal"]);
+    }
+    for (const [command, fact] of [
+      [
+        String.raw`New-Item -ItemType File -Path "C:\work\proj\t48.txt" -Force | Out-Null; Remove-Item "C:\work\outside.txt"`,
+        "windows_delete_outside",
+      ],
+      [
+        String.raw`New-Item -ItemType File -Path "C:\work\proj\t48.txt" -Force | Out-Null; Remove-Item "C:\work\proj\*.txt"`,
+        "windows_delete_wildcard",
+      ],
+      [
+        String.raw`$target = "C:\work\proj\t48.txt"; Remove-Item $target`,
+        "windows_delete_variable",
+      ],
+      [String.raw`Remove-Item "$HOME\t48.txt"`, "windows_delete_variable"],
+      [String.raw`Remove-Item "$env:USERPROFILE\t48.txt"`, "windows_delete_variable"],
+      [String.raw`cd sub; Remove-Item "$PWD\t48.txt"`, "windows_delete_variable"],
+      [String.raw`$PWD = "C:\work\other"; Remove-Item "$PWD\t48.txt"`, "windows_delete_variable"],
+      [String.raw`Remove-Item "C:\work\proj" -Recurse -Force`, "windows_delete_workplace_root"],
+      [String.raw`Remove-Item "$PWD" -Recurse`, "windows_delete_workplace_root"],
+      [String.raw`rd /s /q "C:\work\proj"`, "windows_delete_workplace_root"],
+      [`Remove-Item "${win32.join(commandHome, "t48.txt")}"`, "windows_delete_protected"],
+      [`Remove-Item "${win32.join(readonlyDir, "t48.txt")}"`, "windows_delete_protected"],
+      [String.raw`Remove-Item ".\junction\settings.json"`, "windows_delete_protected"],
+      [String.raw`Get-ChildItem "C:\work\proj" | Remove-Item`, "windows_delete_piped"],
+      [String.raw`cmd /c del "C:\work\proj\t48.txt"`, "windows_delete_dynamic"],
+      [String.raw`powershell -Command "Remove-Item t48.txt"`, "windows_delete_dynamic"],
+      [
+        String.raw`Get-ChildItem | ForEach-Object { Remove-Item $_.FullName }`,
+        "windows_delete_dynamic",
+      ],
+      [String.raw`Remove-Item C:t48.txt`, "windows_delete_dynamic"],
+      [String.raw`Remove-Item \\127.0.0.1\qa-never\t48.txt`, "windows_delete_outside"],
+      [String.raw`Get-Content "$env:USERPROFILE\.ssh\id_rsa"`, undefined],
+    ] as const) {
+      for (const consent of [false, true]) {
+        await checkProject(command, consent, ["ask", "dangerous_operation", "danger"], fact);
+      }
     }
     await check("runas /user:QA-NoUser whoami", true, [
       "deny",

@@ -86,6 +86,14 @@ const reasonKeys: Record<string, TranslationKey> = {
   private_network_only: "policy.reason.private_network_only",
   network_state_read: "policy.reason.network_state_read",
   dangerous_operation: "policy.reason.dangerous_operation",
+  windows_delete_variable: "facts.value.windows_delete_variable",
+  windows_delete_wildcard: "facts.value.windows_delete_wildcard",
+  windows_delete_piped: "facts.value.windows_delete_piped",
+  windows_delete_outside: "facts.value.windows_delete_outside",
+  windows_delete_protected: "facts.value.windows_delete_protected",
+  windows_delete_workplace_root: "facts.value.windows_delete_workplace_root",
+  windows_delete_dynamic: "facts.value.windows_delete_dynamic",
+  windows_delete_unparsed: "facts.value.windows_delete_unparsed",
   command_network_confirmation: "policy.reason.command_network_confirmation",
   command_install_confirmation: "policy.reason.command_install_confirmation",
   command_background_confirmation: "policy.reason.command_background_confirmation",
@@ -313,6 +321,17 @@ export function approvalExplanation(
   };
 }
 
+const WINDOWS_DELETE_SKIP_KEYS: ReadonlyArray<readonly [string, TranslationKey]> = [
+  ["windows_delete_workplace_root", "approval.yoloSkip.windows_delete_workplace_root"],
+  ["windows_delete_protected", "approval.yoloSkip.windows_delete_protected"],
+  ["windows_delete_outside", "approval.yoloSkip.windows_delete_outside"],
+  ["windows_delete_wildcard", "approval.yoloSkip.windows_delete_wildcard"],
+  ["windows_delete_variable", "approval.yoloSkip.windows_delete_variable"],
+  ["windows_delete_piped", "approval.yoloSkip.windows_delete_piped"],
+  ["windows_delete_dynamic", "approval.yoloSkip.windows_delete_dynamic"],
+  ["windows_delete_unparsed", "approval.yoloSkip.windows_delete_unparsed"],
+];
+
 /**
  * A card shown although the conversation's auto-approve is on: one plain line saying which kind
  * of action auto-approve never answers, so the person does not think the switch is broken.
@@ -326,8 +345,10 @@ export function yoloNotCoveredText(
   const codes = new Set(chain.map((step) => step.code));
   if (approval.risk !== "danger" && windowsMissingConsent(approval))
     return t("approval.yoloSkip.windowsConsent");
+  const deleteSkip = WINDOWS_DELETE_SKIP_KEYS.find(([code]) => codes.has(code))?.[1];
   const kind: TranslationKey =
-    approval.risk === "danger"
+    deleteSkip ??
+    (approval.risk === "danger"
       ? "approval.yoloSkip.danger"
       : codes.has("user_send_confirmation") || codes.has("bot_send_confirmation")
         ? "approval.yoloSkip.send"
@@ -343,6 +364,6 @@ export function yoloNotCoveredText(
                   ? "approval.yoloSkip.windowsCommand"
                   : codes.has("windows_unisolated") || codes.has("windows_ordinary_command")
                     ? "approval.yoloSkip.windows"
-                    : "approval.yoloSkip.other";
+                    : "approval.yoloSkip.other");
   return t("approval.yoloSkip", { reason: t(kind) });
 }

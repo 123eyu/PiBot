@@ -42,6 +42,38 @@ const warnings: Record<string, [string, string]> = {
     "命令用了变量，Pi Bot 无法确定它会操作哪里或做什么，需要本次确认",
     "The command uses variables, so Pi Bot cannot determine its target or effects; approve this call individually",
   ],
+  windows_delete_variable: [
+    "删除目标用了变量，Pi Bot 无法确定要删哪里，需要本次确认",
+    "The delete target uses a variable, so Pi Bot cannot tell what will be removed; approve this call individually",
+  ],
+  windows_delete_wildcard: [
+    "删除目标包含通配符（* 或 ?），无法确定具体会删哪些文件，需要本次确认",
+    "The delete target uses wildcards (* or ?), so Pi Bot cannot tell exactly which files will be removed; approve this call individually",
+  ],
+  windows_delete_piped: [
+    "删除目标来自管道传进来的对象，无法提前确定会删哪些文件，需要本次确认",
+    "The delete target comes from pipeline input, so Pi Bot cannot tell in advance what will be removed; approve this call individually",
+  ],
+  windows_delete_outside: [
+    "删除目标在这次命令的工作文件夹之外，需要本次确认",
+    "The delete target is outside this command’s working folder; approve this call individually",
+  ],
+  windows_delete_protected: [
+    "删除目标在受保护目录里（Pi Bot 数据目录、命令主目录、只读文件夹或系统目录），需要本次确认",
+    "The delete target is inside a protected folder (Pi Bot data, command home, a read-only root, or a system folder); approve this call individually",
+  ],
+  windows_delete_workplace_root: [
+    "整目录删除的目标是工作文件夹本身或它的上级，需要本次确认",
+    "The recursive delete targets the working folder itself or one of its parents; approve this call individually",
+  ],
+  windows_delete_dynamic: [
+    "删除藏在动态写法或子命令里（如 cmd /c、-Command、脚本块、Invoke-Expression 或别名），需要本次确认",
+    "The delete is inside dynamic or nested syntax (such as cmd /c, -Command, a script block, Invoke-Expression, or an alias); approve this call individually",
+  ],
+  windows_delete_unparsed: [
+    "无法解析删除命令的目标路径，需要本次确认",
+    "The delete target path could not be resolved; approve this call individually",
+  ],
   windows_unisolated: [
     "Windows 没有命令沙箱。此命令将以你的账户运行，可以读写你有权访问的文件，也可以使用你的网络。",
     "Windows has no command sandbox. This command runs under your account. It can read and write files you can access and use your network.",
