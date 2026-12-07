@@ -88,6 +88,7 @@ export function resumePausedAssignments(service: GroupService, group: Group): Re
     try {
       service.deps.chat.queue.capacity([assignee.id]);
     } catch {
+      // A full queue for this member leaves the task paused; the user can continue again later.
       continue;
     }
 
@@ -148,6 +149,7 @@ export function resumePausedAssignments(service: GroupService, group: Group): Re
       try {
         service.deps.chat.queue.capacity([assignee.id]);
       } catch {
+        // Same as above, re-checked inside the transaction: the task simply stays paused.
         return undefined;
       }
       // Clear commands left uncertain when the pause stopped the previous run so the resumed turn
