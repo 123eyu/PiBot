@@ -207,7 +207,8 @@ export async function opcWeeklyReviewScenario(root: string) {
       const last = (pattern: RegExp) => [...text.matchAll(pattern)].at(-1)?.[1];
       if (route === "coordinator")
         for (const [stepId, file] of [["cash", "cash-flow.md"], ["metrics", "weekly-metrics.md"], ["support", "support-weekly.md"]] as const)
-          if (text.includes(`"stepId":"${stepId}","deliverableId":"report","path":"${file}"`)) inputsSeen.add(stepId);
+          // Inputs carry the upstream file's located path (inside the plan's output folder).
+          if (text.includes(`"stepId":"${stepId}","deliverableId":"report","path":"`) && new RegExp(`"stepId":"${stepId}","deliverableId":"report","path":"[^"]*${file.replace(".", "\\.")}"`).test(text)) inputsSeen.add(stepId);
       for (const call of source.routes?.[route]?.[index]?.toolCalls ?? []) {
         if (call.name === "group_plan") call.arguments.plan = plan;
         if (call.name === "connector_call") {

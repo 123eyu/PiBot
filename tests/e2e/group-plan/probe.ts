@@ -640,7 +640,8 @@ async function scenario(root: string, kind: Kind) {
         }
         if (route === "coordinator" && text.includes(PENDING)) pendingPrompts++;
         const facts = text.lastIndexOf(REPLAN_FACTS);
-        if (text.includes('"stepId":"data","deliverableId":"output","path":"data.md"'))
+        // Inputs carry the upstream file's located path (inside the plan's output folder).
+        if (/"stepId":"data","deliverableId":"output","path":"[^"]*data\.md"/.test(text))
           dependencyPrompts++;
         if (
           route === "researcher" &&
