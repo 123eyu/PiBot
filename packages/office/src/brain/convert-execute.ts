@@ -7,6 +7,7 @@ import {
   owningWriteRoot,
 } from "@pibot/execution";
 import type { OfficeFormat, OfficeToolInput } from "@pibot/office-contract/full";
+import { legacyOfficeFormat } from "@pibot/protocol-base";
 import { OFFICE_FAILURES, OfficeError } from "./errors.ts";
 import { officeFileContext } from "./file-context.ts";
 import type { OfficeWorkers } from "./worker.ts";
@@ -45,7 +46,7 @@ function convertSource(path: string): OfficeFormat | "markdown" | "csv" | "legac
   if (extension === "md" || extension === "markdown") return "markdown";
   if (extension === "csv") return "csv";
   if (extension === "docx" || extension === "xlsx" || extension === "pptx") return extension;
-  if (extension === "doc" || extension === "xls" || extension === "ppt") return "legacy";
+  if (legacyOfficeFormat(extension)) return "legacy";
   return undefined;
 }
 
@@ -73,17 +74,10 @@ async function executeConvertInner(
   const from = convertSource(args.path);
   if (!from) throw new OfficeError("office_unsupported");
   const extension = extname(args.path).toLowerCase().slice(1);
-  const legacyTarget: OfficeFormat | undefined =
-    extension === "doc"
-      ? "docx"
-      : extension === "xls"
-        ? "xlsx"
-        : extension === "ppt"
-          ? "pptx"
-          : undefined;
+  const legacyTarget = legacyOfficeFormat(args.path)?.target;
   if (args.to === "pdf") {
-    // LibreOffice renders any of the six Office sources; the in-process converter has no PDF route.
-    if (!["docx", "xlsx", "pptx", "doc", "xls", "ppt"].includes(extension))
+    // LibreOffice renders any supported Office source; the in-process converter has no PDF route.
+    if (!legacyTarget && !["docx", "xlsx", "pptx"].includes(extension))
       throw new OfficeError("office_unsupported");
   } else if (from === "legacy" ? legacyTarget !== args.to : !PURE_PAIRS.has(`${from}:${args.to}`))
     throw new OfficeError("office_unsupported");
@@ -113,7 +107,12 @@ async function executeConvertInner(
   const source = answer;
   if (source.result.category === "read_ai_config") throw new OfficeError("office_invalid");
   const sourcePath = source.result.path?.path;
-  if (!sourcePath || convertSource(sourcePath) !== from) throw new OfficeError("office_invalid");
+  if (
+    !sourcePath ||
+    convertSource(sourcePath) !== from ||
+    (from === "legacy" && extname(sourcePath).toLowerCase() !== extname(args.path).toLowerCase())
+  )
+    throw new OfficeError("office_invalid");
   const read = await target.readBinary({
     ...officeFileContext(run, source, signal),
     path: sourcePath,
@@ -137,11 +136,7 @@ async function executeConvertInner(
       bytes: read.bytes,
       source: extension as OfficeConvertSource,
       // The checks above only admit PDF or a legacy source's own OOXML target here.
-      target: (to === "pdf" ? "pdf" : (legacyTarget as OfficeConvertSource)) as
-        | "docx"
-        | "xlsx"
-        | "pptx"
-        | "pdf",
+      target: to as "docx" | "xlsx" | "pptx" | "pdf",
       signal,
       assertCurrent,
     });

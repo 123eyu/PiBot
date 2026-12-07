@@ -228,7 +228,8 @@ export const chatZh = {
   "attachments.open": "打开 {name}",
   "attachments.close": "关闭",
   "attachments.tooMany": "一条消息最多添加 5 个附件（图片和文件合计）。",
-  "attachments.unsupported": "暂不支持这种文件。支持文本、代码、PDF 和 Word（.docx）。",
+  "attachments.unsupported":
+    "暂不支持这种文件。支持文本、代码、PDF、Word、Excel、PowerPoint、RTF、OpenDocument、图片及常见音视频文件。",
   "attachments.imageUnsupported": "当前模型不支持这项图片能力，请选择支持当前模式的模型。",
   "attachments.imageTooLarge": "单张图片不能超过 10 MB。",
   "attachments.fileTooLarge": "单个文件不能超过 20 MB。",
@@ -531,7 +532,7 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "attachments.close": "Close",
   "attachments.tooMany": "A message can contain at most 5 attachments, including images and files.",
   "attachments.unsupported":
-    "This file type is not supported yet. Use text, code, PDF, or Word (.docx).",
+    "This file type is not supported yet. Use text, code, PDF, Word, Excel, PowerPoint, RTF, OpenDocument, images, or common audio and video files.",
   "attachments.imageUnsupported":
     "The current model doesn’t support images. Choose an image-capable model in Settings.",
   "attachments.imageTooLarge": "Each image must be 10 MB or smaller.",

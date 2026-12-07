@@ -5,6 +5,7 @@ import {
   type AttachmentInput,
   type ImageContent,
   KernelHostMethods,
+  legacyOfficeFormat,
   type ModelInfo,
   mediaMime,
   RpcError,
@@ -63,6 +64,7 @@ export class AttachmentBatch {
     private readonly host: AttachmentHost | undefined,
     private readonly signal: AbortSignal,
     private readonly office?: () => OfficePort,
+    private readonly botId?: string,
   ) {
     // Some paths hand over a model whose window is unknown (0). A zero budget sent an empty
     // attachment labelled "first 0% sent"; plan for a small window instead, as the agent's
@@ -259,7 +261,23 @@ export class AttachmentBatch {
       );
       return;
     }
-    const extracted = await convertFile(input, bytes, source.cache, this.signal, this.office);
+    const extracted = await convertFile(
+      input,
+      bytes,
+      source.cache,
+      this.signal,
+      this.office,
+      this.botId,
+    );
+    if (!extracted) {
+      const item = await this.addOutputFile(input);
+      item.sourceAttachmentId = source.stored?.metadata.id;
+      const target = legacyOfficeFormat(input.name)?.target;
+      const section = `附件 / Attachment: ${JSON.stringify(input.name)} (${bytes.length} bytes). 已保存 / Saved as: ${item.path}. 无法提取文本；原文件已保留。可尝试 office_convert 转为 ${target}，该工具会在需要时说明 LibreOffice 的安装或平台限制。 / Text could not be extracted; the original file is preserved. Try office_convert to ${target}; it reports LibreOffice installation or platform limitations when needed.`;
+      this.sections.push(section);
+      this.remaining = Math.max(0, this.remaining - Buffer.byteLength(section));
+      return;
+    }
     const id = randomUUID();
     const path = join(this.root, `${id}.${input.name.split(".").at(-1)?.toLowerCase()}`);
     const textPath = join(this.root, `${id}.text.txt`);

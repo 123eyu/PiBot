@@ -12,6 +12,7 @@ import {
   FILE_LIMIT,
   fileMime,
   IMAGE_LIMIT,
+  legacyOfficeFormat,
   MAX_ATTACHMENTS,
   RpcErrorCodes,
   TEXT_EXTENSIONS,
@@ -113,8 +114,18 @@ export function sniffAttachmentContent(
     return { kind: "file", mimeType: "video/mp4", ext: "mp4" };
   }
 
-  // Office OOXML containers (ZIP magic bytes + explicit Office extension).
+  // Compound files and ZIP containers need an explicit Office extension to identify the family.
+  // RTF also commonly arrives with a .doc suffix; let the isolated importer identify its content.
   const { ext } = splitName(cleanName);
+  const legacy = legacyOfficeFormat(cleanName);
+  if (
+    legacy &&
+    ((["doc", "xls", "ppt"].includes(ext) &&
+      startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) ||
+      (["doc", "rtf"].includes(ext) && asciiAt(bytes, 0, 5) === "{\\rtf") ||
+      (["odt", "ods", "odp"].includes(ext) && startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])))
+  )
+    return { kind: "file", mimeType: legacy.mime, ext };
   if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) {
     if (ext === "docx" || ext === "xlsx" || ext === "pptx") {
       const mimeType = fileMime(`f.${ext}`);
