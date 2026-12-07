@@ -312,6 +312,13 @@ export function MessageAttachments({
               </PopupMenu>
             </span>
           )}
+          {attachment.extractionWarning && (
+            <p className={styles.warning}>
+              {t(`attachments.pdfPreview.${attachment.extractionWarning}`, {
+                name: attachment.name,
+              })}
+            </p>
+          )}
           {attachment.truncated && (
             <p className={styles.warning}>
               {attachment.sentPercent

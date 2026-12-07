@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import { opendir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import type { Logger } from "@pibot/observability";
 import {
   type AttachmentInput,
   AttachmentInputSchema,
@@ -45,6 +46,7 @@ export class AttachmentService {
     private readonly dataDir: string,
     private readonly host?: AttachmentHost,
     private readonly office?: () => OfficePort,
+    private readonly logger?: Pick<Logger, "warn">,
   ) {
     this.repo = new AttachmentsRepo(db);
   }
@@ -289,7 +291,11 @@ export class AttachmentService {
   ): Promise<PreparedAttachments> {
     if (inputs.length + ids.length > 5 || new Set(ids).size !== ids.length) invalidAttachment();
     const root = inputs.length || ids.length ? await attachmentDirectory(this.dataDir, botId) : "";
-    const batch = new AttachmentBatch(root, model, this.host, signal, this.office);
+    const batch = new AttachmentBatch(root, model, this.host, signal, this.office, (reason) =>
+      this.logger?.warn(
+        JSON.stringify({ module: "attachments", event: "pdf_preview_unavailable", reason }),
+      ),
+    );
     // Images draw on their own budget, so only the others split the text budget. Saved ids are
     // counted since their kind is known only once loaded; that errs toward a smaller share.
     batch.expect(inputs.filter((input) => input.kind !== "image").length + ids.length);

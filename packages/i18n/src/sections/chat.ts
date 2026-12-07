@@ -238,6 +238,16 @@ export const chatZh = {
   "attachments.imageFailed": "图片加载失败",
   "attachments.previewReleased": "预览已释放，请重试",
   "attachments.openFailed": "无法打开这个文件，请检查本地副本和默认程序。",
+  "attachments.pdfPreview.encrypted": "「{name}」已发送，但文件加密，无法自动读取文字。",
+  "attachments.pdfPreview.scanned":
+    "「{name}」已发送，但扫描件没有可提取的文字。Bot 可能需要使用其他工具读取。",
+  "attachments.pdfPreview.too_large": "「{name}」已发送，但文件过大或过于复杂，无法自动读取文字。",
+  "attachments.pdfPreview.timeout":
+    "「{name}」已发送，但自动读取文字耗时过长。Bot 可以按需再读取。",
+  "attachments.pdfPreview.unreadable":
+    "「{name}」已发送，但无法自动读取文字。Bot 可以尝试使用文件工具。",
+  "attachments.pdfPreview.context_full":
+    "「{name}」已发送，但当前模型没有足够空间接收预览文字。Bot 可以按需读取。",
   "attachments.truncated": "文件太长，只发送了前 {percent}%。",
   "attachments.truncatedTiny":
     "文件很长，只发送了开头一小段（不到 1%）。完整文件已保存，Bot 需要时可以读取。",
@@ -544,6 +554,18 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "attachments.imageFailed": "Image failed to load",
   "attachments.previewReleased": "Preview released; retry to reload",
   "attachments.openFailed": "Couldn’t open this file. Check the saved copy and default app.",
+  "attachments.pdfPreview.encrypted":
+    "“{name}” was sent, but it is encrypted and its text could not be read automatically.",
+  "attachments.pdfPreview.scanned":
+    "“{name}” was sent, but the scan has no extractable text. The Bot may need other tools.",
+  "attachments.pdfPreview.too_large":
+    "“{name}” was sent, but it is too large or complex for automatic text extraction.",
+  "attachments.pdfPreview.timeout":
+    "“{name}” was sent, but reading its text took too long. The Bot can read it when needed.",
+  "attachments.pdfPreview.unreadable":
+    "“{name}” was sent, but its text could not be read automatically. The Bot can try file tools.",
+  "attachments.pdfPreview.context_full":
+    "“{name}” was sent, but the model has no room for its text preview. The Bot can read it when needed.",
   "attachments.truncated": "The file is too long. Only the first {percent}% was sent.",
   "attachments.truncatedTiny":
     "The file is very long. Only its opening (under 1%) was sent. The full file is saved, and the Bot can read it when needed.",

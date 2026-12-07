@@ -32,12 +32,21 @@ export async function convertFile(
     : input.name.toLowerCase().endsWith(".pptx")
       ? "pptx"
       : undefined;
-  if (pdf && bytes.subarray(0, 5).toString("ascii") !== "%PDF-") invalidAttachment();
+  // PDF readers accept a header in the first 1024 bytes, including files with a leading BOM.
+  if (pdf && !bytes.subarray(0, 1024).includes(Buffer.from("%PDF-"))) invalidAttachment();
   if (docx && !bytes.subarray(0, 4).equals(Buffer.from([80, 75, 3, 4]))) invalidAttachment();
   if (cache !== undefined) {
     const line = cache.indexOf("\n");
-    if (line < 0) invalidAttachment();
-    return { ...cacheSchema.parse(JSON.parse(cache.slice(0, line))), text: cache.slice(line + 1) };
+    try {
+      if (line < 0) invalidAttachment();
+      return {
+        ...cacheSchema.parse(JSON.parse(cache.slice(0, line))),
+        text: cache.slice(line + 1),
+      };
+    } catch (error) {
+      // A corrupt preview cache is not a corrupt original PDF; try the original again.
+      if (!pdf) throw error;
+    }
   }
   if (pdf || docx) return extractAttachment(bytes, pdf, signal);
   if (office) {
