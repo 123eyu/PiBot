@@ -220,12 +220,18 @@ function describeIssue(issue: z.core.$ZodIssue, input: unknown): PlanIssue {
 export const GROUP_SHARED_WORK_INSTRUCTION =
   "所有多成员群的成果工作都按专长分工，不由统筹全做；上文可直接做只指只读查询和简单对话。交付后自动推进，由非作者核对来源、数字、准确性、完整性并给结论；不通过交原作者修复和同人复验。 / For artifact work in every multi-member group, distribute work by expertise rather than doing it all as coordinator. Direct work above means read-only queries and simple conversation. Advance automatically, require a non-author verdict checking sources, numbers, accuracy and completeness, and return failures to the author and the same verifier. 重规划只需交新增或未完成步骤，程序从存档保留已完成/跳过步骤，可引用其 id。 / Replans need only new or unfinished steps; the program retains archived completed/skipped steps, whose ids remain valid dependencies.";
 
+// Keep the appended rule identical across full and compact planning profiles.
+const GROUP_SCREENSHOT_INSTRUCTION =
+  "电脑操作截图是本轮凭证，不是文件；用 Markdown 说明作交付，exists 验收的 text 以「截图凭证：」开头。 / Computer-use screenshots are recorded evidence, not files. Deliver a Markdown description with an exists criterion whose text starts 'Screenshot evidence:'.";
+
 /** Built-in methods are references only; normal skill and tool permissions still apply. */
 // Detailed scenario guidance belongs in skills: the fixed profile has a small byte budget.
 export const GROUP_PLAN_COMPACT_INSTRUCTION =
   "If the user asks to review/confirm first, or you promise to wait, set requiresConfirmation:true; never execute before their Start. Use lightweight assign_task as the default for group work: dispatch only steps with the inputs they need, and let independent work run in parallel. Use group_plan for strict development workflows or when the user wants an explicit plan, with current owners, direct dependencies, outputs and program checks. method imports the owner's deliverables/checks; paths are relative to the step output folder. Program validation reports independent format attempts remaining (six initially); accepted plans allow two rewrites. At a limit wait for the user's program card: extend permits planning only; only solo permits coordinator execution. pending waits for Start/Modify; started means registered, never completed. Only the engine dispatches an admitted plan, never bypass via assign_task/ask_bot. Coordinator tool work does not complete plan steps. Replan with new or unfinished steps only; the program keeps passed steps, so do not resubmit them. Relaxed checks need explicit user confirmation, never YOLO. Declared human checks are confirmed together by the user at plan end, never by the coordinator. All permissions and original budgets remain. / 多人协作默认逐步用 assign_task 派活，输入到齐才派后续，独立步骤可并行。严格研发流程或用户要求计划时用 group_plan；上限等用户卡片，延长只能重提计划，自行完成须明确选择；程序派活，重规划只交新的或未完成的步骤（已完成的由程序保留）；人工项在末尾统一由用户核对，不越权或重置预算。" +
   "\n" +
-  GROUP_SHARED_WORK_INSTRUCTION;
+  GROUP_SHARED_WORK_INSTRUCTION +
+  "\n" +
+  GROUP_SCREENSHOT_INSTRUCTION;
 /**
  * Only groups that have an image member get this line, so other groups' planning instructions
  * stay unchanged. The rules match `imageStepIssue`.
@@ -274,6 +280,7 @@ export function groupPlanInstruction(
       : language === "en"
         ? "The interface language is English. By default, give development handoff notes and reports English filenames, headings, and prose. Produce one file per deliverable. Follow the user's filename or language requirements and preserve existing plan filenames."
         : undefined,
+    GROUP_SCREENSHOT_INSTRUCTION,
   ]
     .filter(Boolean)
     .join("\n");

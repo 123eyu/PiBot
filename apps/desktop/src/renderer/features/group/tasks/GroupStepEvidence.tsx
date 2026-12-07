@@ -10,7 +10,11 @@ type Attempts = NonNullable<GroupPlanProgress["collaboration"]>["acceptance"][nu
 export function GroupStepEvidence({ attempts }: { attempts?: Attempts }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  if (!attempts?.some((attempt) => attempt.criteria.some((item) => item.status !== "pass")))
+  if (
+    !attempts?.some((attempt) =>
+      attempt.criteria.some((item) => item.status !== "pass" || item.evidenceIds.length > 0),
+    )
+  )
     return null;
   return (
     <div className={styles.stepEvidence}>
