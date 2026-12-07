@@ -325,6 +325,15 @@ export interface PersonaRequest {
   model: { provider: string; id: string };
   signal: AbortSignal;
 }
+/** Bounded group metadata (already redacted by brain) for generating three starter suggestions. */
+export interface GroupStartersRequest {
+  /** Group name, announcement, and members' roles/quick prompts; untrusted data in the prompt. */
+  context: string;
+  language: "zh" | "en";
+  model: { provider: string; id: string };
+  signal: AbortSignal;
+}
+
 /** The changes sidebar asks the conversation's model to draft a commit message. */
 export interface CommitDraftRequest {
   /** Already redacted and bounded by brain; treated as untrusted data in the prompt. */
@@ -639,6 +648,7 @@ export interface AgentRuntime {
   }): Promise<ImageModelInfo[]>;
   generateImage?(request: ImageGenerationRequest): Promise<ImageGenerationResult>;
   generatePersona(request: PersonaRequest): Promise<{ name: string; systemPrompt: string }>;
+  generateGroupStarters?(request: GroupStartersRequest): Promise<string[]>;
   draftCommitMessage?(request: CommitDraftRequest): Promise<string>;
   transformMessage?(
     request: {
@@ -770,6 +780,7 @@ export type AuxiliaryPurpose =
   | "handoff"
   | "translation"
   | "persona"
+  | "group_starters"
   | "commit"
   | "skill"
   | "memory"
