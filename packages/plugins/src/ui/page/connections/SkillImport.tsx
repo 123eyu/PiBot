@@ -193,7 +193,7 @@ function CliProgram({
   if (SkillProgramSetup && !template)
     return (
       <div className={styles.summaryCard}>
-        {!program.managed && !resolved && (
+        {!program.managed && !resolved && !(program.status === "missing" && program.offer) && (
           <p className={styles.note}>
             {t(`skills.preview.cli.${program.status}`, { name: program.name })}
           </p>

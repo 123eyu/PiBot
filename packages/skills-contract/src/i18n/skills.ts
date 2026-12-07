@@ -447,7 +447,7 @@ export const skillsZh = {
   "skills.preview.storage": "导入后保存到 Pi Bot 数据目录，只给分配给它的 Bot 用。",
   "skills.preview.runtime": "运行环境",
   "skills.preview.moreDetails": "详细信息",
-  "skills.tools.offer": "这个技能要用 {name}（{source} 上的 {package}）。Pi Bot 可以替你装好。",
+  "skills.tools.offer": "这台电脑上还没有 {name}（{source} 上的 {package}），Pi Bot 可以替你装好。",
   "skills.tools.install": "让 Pi Bot 安装",
   "skills.tools.myself": "我自己装",
   "skills.tools.back": "返回",
@@ -1099,7 +1099,7 @@ export const skillsEn: { [K in keyof typeof skillsZh]: string } = {
   "skills.preview.runtime": "Runtime",
   "skills.preview.moreDetails": "Details",
   "skills.tools.offer":
-    "This skill uses {name} ({package} from {source}). Pi Bot can install it for you.",
+    "{name} ({package} from {source}) isn’t on this computer yet; Pi Bot can install it for you.",
   "skills.tools.install": "Let Pi Bot install it",
   "skills.tools.myself": "I’ll install it myself",
   "skills.tools.back": "Back",
