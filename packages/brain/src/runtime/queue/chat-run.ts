@@ -1671,7 +1671,7 @@ export async function generateRun(
     const zeroToolPromise =
       result.stopReason === "stop" &&
       promisedWithoutTools(result.finalText ?? replies.content, modelToolCalls);
-    if (zeroToolPromise && !toolContext.todoRun?.paused)
+    if (zeroToolPromise && !toolContext.todoRun?.paused && !toolContext.todoRun?.yieldedToMembers)
       replies.pause({
         reason: "blocked",
         summary: "",

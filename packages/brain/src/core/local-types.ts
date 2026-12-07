@@ -121,6 +121,8 @@ export interface ToolRunContext {
   todoRun?: {
     armed: boolean;
     completedTask?: boolean;
+    /** The group member owns the next action; yielding is not a blocked execution. */
+    yieldedToMembers?: boolean;
     planVersion?: number;
     paused?: {
       reason: string;
@@ -247,6 +249,8 @@ export interface ToolRunContext {
   language: "zh" | "en";
 }
 export interface CollaborationPort {
+  /** Member work or a member-owned decision in the coordinator's current topic and cycle. */
+  hasActiveDelegation?(context: ToolRunContext): boolean;
   /** A reply-producing ask_bot run accepted for this source turn. */
   hasPendingMemberReply?(context: ToolRunContext): boolean;
   /** The group coordinator's turn still owes member replies it asked for (the A109 ledger). */
