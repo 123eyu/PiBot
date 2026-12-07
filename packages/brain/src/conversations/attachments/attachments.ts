@@ -291,10 +291,17 @@ export class AttachmentService {
   ): Promise<PreparedAttachments> {
     if (inputs.length + ids.length > 5 || new Set(ids).size !== ids.length) invalidAttachment();
     const root = inputs.length || ids.length ? await attachmentDirectory(this.dataDir, botId) : "";
-    const batch = new AttachmentBatch(root, model, this.host, signal, this.office, (reason) =>
-      this.logger?.warn(
-        JSON.stringify({ module: "attachments", event: "pdf_preview_unavailable", reason }),
-      ),
+    const batch = new AttachmentBatch(
+      root,
+      model,
+      this.host,
+      signal,
+      this.office,
+      botId,
+      (reason) =>
+        this.logger?.warn(
+          JSON.stringify({ module: "attachments", event: "pdf_preview_unavailable", reason }),
+        ),
     );
     // Images draw on their own budget, so only the others split the text budget. Saved ids are
     // counted since their kind is known only once loaded; that errs toward a smaller share.

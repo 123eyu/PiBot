@@ -6,6 +6,7 @@ import {
   type AttachmentInput,
   type ImageContent,
   KernelHostMethods,
+  legacyOfficeFormat,
   type ModelInfo,
   mediaMime,
   RpcError,
@@ -66,6 +67,7 @@ export class AttachmentBatch {
     private readonly host: AttachmentHost | undefined,
     private readonly signal: AbortSignal,
     private readonly office?: () => OfficePort,
+    private readonly botId?: string,
     private readonly warn?: (reason: string) => void,
   ) {
     // Some paths hand over a model whose window is unknown (0). A zero budget sent an empty
@@ -280,11 +282,29 @@ export class AttachmentBatch {
     let extracted: ExtractedAttachment | undefined;
     let warning: AttachmentExtractionWarning | undefined;
     try {
-      extracted = await convertFile(input, bytes, source.cache, previewSignal, this.office);
+      extracted = await convertFile(
+        input,
+        bytes,
+        source.cache,
+        previewSignal,
+        this.office,
+        this.botId,
+      );
     } catch (error) {
       this.signal.throwIfAborted();
       if (!pdf || !(error instanceof AttachmentExtractionError)) throw error;
       warning = this.pdfWarning(error.reason);
+    }
+    // A legacy Office file whose text could not be extracted (no converter on this platform)
+    // still travels as the original file, with a note on how to convert it.
+    if (!extracted && !warning) {
+      const item = await this.addOutputFile(input);
+      item.sourceAttachmentId = source.stored?.metadata.id;
+      const target = legacyOfficeFormat(input.name)?.target;
+      const section = `附件 / Attachment: ${JSON.stringify(input.name)} (${bytes.length} bytes). 已保存 / Saved as: ${item.path}. 无法提取文本；原文件已保留。可尝试 office_convert 转为 ${target}，该工具会在需要时说明 LibreOffice 的安装或平台限制。 / Text could not be extracted; the original file is preserved. Try office_convert to ${target}; it reports LibreOffice installation or platform limitations when needed.`;
+      this.sections.push(section);
+      this.remaining = Math.max(0, this.remaining - Buffer.byteLength(section));
+      return;
     }
     const id = randomUUID();
     const path = join(this.root, `${id}.${input.name.split(".").at(-1)?.toLowerCase()}`);
