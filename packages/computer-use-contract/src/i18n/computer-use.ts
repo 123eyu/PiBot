@@ -132,6 +132,7 @@ export const computerUseZh = {
   "computerUse.stepReason.input_unverified": "没能确认输入框不是密码框，没有输入",
   "computerUse.stepReason.still_failing_in_front": "窗口已拉到前面，这一步仍然做不了",
   "computerUse.stepReason.not_frontmost": "目标窗口没能切到最前面，这一步没有发出去",
+  "computerUse.stepReason.screenshot_stale": "截图是旧的或空的",
   "computerUse.foreground.skip": "跳过这步",
   "computerUse.foreground.asking": "等你确认在前台操作 {app}",
   "computerUse.foreground.queued": "等前台：另一个 Bot 正在用，排第 {position} 个",
@@ -345,6 +346,7 @@ export const computerUseEn: { [K in keyof typeof computerUseZh]: string } = {
     "The window is in front, but this step still couldn't run there",
   "computerUse.stepReason.not_frontmost":
     "Couldn't bring the window to the front; nothing was sent",
+  "computerUse.stepReason.screenshot_stale": "The screenshot was stale or empty",
   "computerUse.foreground.skip": "Skip this step",
   "computerUse.foreground.asking": "Waiting for you to confirm foreground use of {app}",
   "computerUse.foreground.queued":

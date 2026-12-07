@@ -1,7 +1,6 @@
 // Keep Windows computer actions tied to the host’s Windows app identities.
 import { ComputerError, notDelivered } from "../core/errors.ts";
 import type { AppInfo, ComputerDriver, SessionState, WindowInfo } from "../core/types.ts";
-import { offscreenDetail, unreachableDetail } from "../core/window-visibility.ts";
 import { windowsPackagedAppId } from "../core/windows-app-id.ts";
 import type { Cua } from "../cua/loader.ts";
 import { createCuaComputerDriver, parkedRect, runningAppRows } from "./cua-driver.ts";
@@ -77,18 +76,6 @@ export function createWindowsDriver(options: {
     Promise.all([appList.installed(signal), startNames()]);
   const detachedOut = (detached: ReadonlySet<string>) => (window: WindowInfo) =>
     !detached.has(`${window.pid}:${window.id}`);
-  /**
-   * A minimized window has nothing to capture, a minimized store app is suspended, and Cua refuses
-   * input into a minimized classic window, so none of them is read or typed into. Refusing before
-   * Cua is asked names the real cause, which is what lets the user bring the window forward
-   * instead of the model reporting a driver error.
-   */
-  const offscreen = (window: WindowInfo, always: boolean) => {
-    const detail = always
-      ? window.minimized && offscreenDetail(window)
-      : unreachableDetail("win32", window);
-    if (detail) throw notDelivered("window_not_found", detail);
-  };
 
   /**
    * The frame host row names no app the user can grant ("applicationframehost.exe"). Each frame it
@@ -180,30 +167,17 @@ export function createWindowsDriver(options: {
       });
     },
     async captureWindow(window, signal) {
-      offscreen(window, true);
-      return cua.driver.captureWindow(window, signal);
-    },
-    async readTree(window, limits, signal) {
-      offscreen(window, false);
-      const tree = await cua.driver.readTree(window, limits, signal);
-      // A window list read moments ago can still call a window visible that was minimized since;
-      // Cua reads its tree anyway, parked at (-32000, -32000), and every point in it would miss.
-      const root = tree.elements.find((element) => element.frame)?.frame;
-      if (root && parkedRect(root))
-        throw notDelivered("window_not_found", offscreenDetail({ ...window, minimized: true }));
-      return tree;
-    },
-    async uiAction(window, token, action, value, signal) {
-      offscreen(window, false);
-      return cua.driver.uiAction(window, token, action, value, signal);
-    },
-    async keys(window, step, signal) {
-      offscreen(window, false);
-      return cua.driver.keys(window, step, signal);
-    },
-    async pointer(window, step, signal) {
-      offscreen(window, false);
-      return cua.driver.pointer(window, step, signal);
+      const shot = await cua.driver.captureWindow(window, signal);
+      // Windows stops repainting iconic (minimized) windows in DWM, so any bitmap returned for
+      // one is a stale pre-minimize surface or a caption stub rather than live content.
+      if (
+        window.minimized ||
+        parkedRect(shot.bounds) ||
+        shot.bounds.width < 2 ||
+        shot.bounds.height < 2
+      )
+        throw notDelivered("window_not_found", "window_minimized_stale_screenshot");
+      return shot;
     },
     async bringToFront(window, signal) {
       const isFrontmost = async () => {

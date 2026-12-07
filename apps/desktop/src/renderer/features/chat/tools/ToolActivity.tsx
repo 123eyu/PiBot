@@ -86,6 +86,16 @@ export function ToolActivity({
     if (!step.target || !isDesktopComputerTool(step.tool.tool)) return step.target;
     return appNames.get(step.target.toLowerCase()) ?? step.target;
   };
+  // Only the active (streaming or running-step) group of a split-message run renders live
+  // foreground / bring-to-front cards so earlier finished messages of the same run never stack
+  // duplicate cards.
+  const activeHere =
+    !ended ||
+    steps.some(
+      (step) =>
+        isDesktopComputerTool(step.tool.tool) &&
+        (step.tool.status === "pending" || step.tool.status === "running"),
+    );
   // The run-level "stopped" line went under every step group of the run (4 times, owner
   // 2026-11-14); it belongs once, under the group whose step was the last to operate the computer.
   const lastDesktop = lastDesktopToolCall(computerSteps.byToolCall);
@@ -131,10 +141,15 @@ export function ToolActivity({
       messageId={messageId}
       step={step.number}
       target={stepTargetFor(step)}
-      computerReason={(computerSteps.byToolCall.get(step.tool.toolCallId) ?? [])
-        .map((item) => stepReason(item, t))
-        .filter(Boolean)
-        .at(-1)}
+      computerReason={
+        [
+          ...new Set(
+            (computerSteps.byToolCall.get(step.tool.toolCallId) ?? [])
+              .map((item) => stepReason(item, t))
+              .filter((reason): reason is string => Boolean(reason)),
+          ),
+        ].join(" · ") || undefined
+      }
       paths={paths}
       forceOpen={forceOpen}
       expanded={opened.has(step.tool.toolCallId)}
@@ -205,7 +220,14 @@ export function ToolActivity({
   if (!steps.length && !unmatched.length) return null;
   return (
     <div className={styles.toolGroup}>
-      {computer && <ComputerRunNotice botId={botId} runId={runId} showStopped={stoppedHere} />}
+      {computer && (
+        <ComputerRunNotice
+          botId={botId}
+          runId={runId}
+          showActive={activeHere}
+          showStopped={stoppedHere}
+        />
+      )}
       {/* Steps read in order: finished ones first, then the one waiting for you or running. */}
       {(grouped.length > 0 || settledUnmatched.length > 0) && (
         <>

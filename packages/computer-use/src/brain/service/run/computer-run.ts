@@ -38,6 +38,11 @@ const SHOTS_KEPT = 3;
 
 /** The plain cause a failed step row shows; raw driver details never reach Records. */
 function failureReason(failure: ComputerFailure): ComputerStepReason | undefined {
+  if (
+    failure.detail === "window_minimized_stale_screenshot" ||
+    failure.detail === "window_screenshot_empty"
+  )
+    return "screenshot_stale";
   const visibility = windowVisibilityReason(failure.detail);
   if (visibility) return visibility;
   if (failure.detail?.startsWith("window_covered_by_other_windows")) return "window_covered";

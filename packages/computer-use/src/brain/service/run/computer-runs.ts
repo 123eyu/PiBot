@@ -3,9 +3,11 @@ import type { ComputerRunContext } from "@pibot/brain/kit";
 import { auditText, resolvePersonaLanguage } from "@pibot/brain/kit";
 import {
   type ComputerApp,
+  type ComputerFailure,
   type ComputerGuardAction,
   type ComputerGuardEntry,
   type ComputerState,
+  type ComputerWindowVisibility,
   RpcError,
   sameAppId,
 } from "@pibot/computer-use-contract/full";
@@ -21,6 +23,15 @@ import { ComputerGuardSync } from "../grants/computer-guard-sync.ts";
 const FOREGROUND_LEASE_MS = 20_000;
 const IDLE_SECONDS = 3;
 const ACTIVITY_POLL_MS = 250;
+
+/** Per-window bring-to-front recovery state shared within one run to avoid duplicate cards. */
+export interface VisibilityRecoveryState {
+  status: "pending" | "brought" | "skipped" | "failed";
+  reason: ComputerWindowVisibility;
+  failure: ComputerFailure;
+  window?: string;
+  promise?: Promise<VisibilityRecoveryState>;
+}
 
 /** In-memory view of one run that has asked to operate the computer. */
 export interface ComputerRun {
@@ -38,6 +49,7 @@ export interface ComputerRun {
   step: string | null;
   stepCount: number;
   foreground: ComputerForeground | null;
+  visibility: Map<string, VisibilityRecoveryState>;
   confirm?: {
     requestId: string;
     action: string;
@@ -106,6 +118,7 @@ export class ComputerRuns {
         step: null,
         stepCount: 0,
         foreground: null,
+        visibility: new Map(),
         resume: new Set(),
         userActive: false,
         screenLocked: false,
@@ -534,6 +547,48 @@ export class ComputerRuns {
   markStopped(runId: string): void {
     const run = this.map.get(runId);
     if (run) run.stoppedByUser = true;
+  }
+
+  getVisibility(
+    runId: string,
+    appId: string,
+    windowId?: string,
+  ): VisibilityRecoveryState | undefined {
+    const run = this.map.get(runId);
+    if (!run) return undefined;
+    const appKey = appId.toLowerCase();
+    if (windowId)
+      return run.visibility.get(`${appKey}\u0000${windowId}`) ?? run.visibility.get(appKey);
+    const direct = run.visibility.get(appKey);
+    if (direct) return direct;
+    const prefix = `${appKey}\u0000`;
+    for (const [key, value] of run.visibility) {
+      if (key.startsWith(prefix)) return value;
+    }
+    return undefined;
+  }
+
+  setVisibility(
+    runId: string,
+    appId: string,
+    windowId: string | undefined,
+    entry: VisibilityRecoveryState,
+  ): void {
+    const run = this.map.get(runId);
+    if (!run) return;
+    const appKey = appId.toLowerCase();
+    run.visibility.set(appKey, entry);
+    if (windowId) run.visibility.set(`${appKey}\u0000${windowId}`, entry);
+  }
+
+  clearVisibility(runId: string, appId: string): void {
+    const run = this.map.get(runId);
+    if (!run) return;
+    const appKey = appId.toLowerCase();
+    const prefix = `${appKey}\u0000`;
+    for (const key of [...run.visibility.keys()]) {
+      if (key === appKey || key.startsWith(prefix)) run.visibility.delete(key);
+    }
   }
 
   /** Revoke local authority immediately, retaining the physical lock until certified drain. */

@@ -197,20 +197,33 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
     } catch (error) {
       if (
         error instanceof ComputerError &&
+        (!error.disposition || error.disposition.retry === "safe") &&
+        !/drain_unconfirmed|client_retired/.test(error.detail ?? "") &&
         (error.code === "window_not_found" ||
-          (error.code === "needs_foreground" && offscreenDetail(window)))
+          (offscreenDetail(window) &&
+            ["needs_foreground", "driver_error", "target_moved"].includes(error.code)))
       )
-        throw new ComputerError("window_not_found", uncapturable(window), error.diagnostic);
+        throw notDelivered("window_not_found", uncapturable(window), error.diagnostic);
       throw error;
     }
     const image = state.images[0];
-    if (!image || !state.screenshotWidth || !state.screenshotHeight)
-      throw new ComputerError(
+    if (
+      !image?.dataBase64 ||
+      !state.screenshotWidth ||
+      !state.screenshotHeight ||
+      state.screenshotWidth < 2 ||
+      state.screenshotHeight < 2
+    )
+      throw notDelivered(
         "window_not_found",
         uncapturable(window),
         `cua degraded: ${(state.degradedReason ?? "no_image").replace(/[^a-z0-9_ ]/gi, "").slice(0, 80)}`,
       );
     const bounds = state.windowBounds ?? window.bounds;
+    // A minimized window parked off screen (e.g. Win32 -32000,-32000) cannot yield live clickable
+    // coordinates or a fresh surface; reject after attempting capture so recovery can restore it.
+    if (parkedRect(bounds) || bounds.width < 2 || bounds.height < 2)
+      throw notDelivered("window_not_found", "window_minimized_stale_screenshot");
     remember({ ...window, bounds }, state.screenshotWidth);
     return {
       bytes: decodeBase64(image.dataBase64),
@@ -371,7 +384,11 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
           if (
             detail &&
             error instanceof ComputerError &&
-            (error.code === "window_not_found" || error.code === "needs_foreground")
+            (!error.disposition || error.disposition.retry === "safe") &&
+            !/drain_unconfirmed|client_retired/.test(error.detail ?? "") &&
+            ["window_not_found", "needs_foreground", "driver_error", "target_moved"].includes(
+              error.code,
+            )
           )
             throw notDelivered("window_not_found", detail, error.diagnostic);
           throw error;
@@ -388,8 +405,20 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
         await setTimeout(400, undefined, { signal });
         state = await read();
       }
-      const elements = (state.elements ?? []).map(
-        (e): RawElement => ({
+      let hadParkedFrame = false;
+      const elements = (state.elements ?? []).map((e): RawElement => {
+        const rawFrame = e.frame && {
+          x: e.frame.x,
+          y: e.frame.y,
+          width: e.frame.w,
+          height: e.frame.h,
+        };
+        // Minimized classic Win32 windows can still expose readable text while parking every
+        // element near (-32000, -32000). Keep the text for the model, but drop parked coordinates
+        // so nothing treats them as clickable screen positions.
+        const parked = !!rawFrame && parkedRect(rawFrame);
+        if (parked) hadParkedFrame = true;
+        return {
           token: e.elementToken,
           index: Number(e.elementIndex),
           parentIndex: e.parentIndex === undefined ? undefined : Number(e.parentIndex),
@@ -401,9 +430,9 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
           enabled: e.enabled,
           selected: e.selected,
           actions: e.actions ?? [],
-          frame: e.frame && { x: e.frame.x, y: e.frame.y, width: e.frame.w, height: e.frame.h },
-        }),
-      );
+          frame: parked ? undefined : rawFrame,
+        };
+      });
       if (!elements.length && state.degradedReason) {
         const error = degraded(state.degradedReason);
         const detail = offscreenDetail(window);
@@ -419,6 +448,19 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
           throw notDelivered("window_not_found", detail);
         throw error;
       }
+      if (!elements.length) {
+        const detail = offscreenDetail(window);
+        if (detail) throw notDelivered("window_not_found", detail);
+      }
+      // If every coordinate was parked off screen and the tree holds no readable content either,
+      // treat the read as unusable rather than handing an empty shell back as success.
+      const hasReadableContent = elements.some((e) =>
+        Boolean(
+          e.value?.trim() || (e.depth > 0 && (e.label?.trim() || e.valueDescription?.trim())),
+        ),
+      );
+      if (hadParkedFrame && !hasReadableContent && !elements.some((e) => e.frame))
+        throw notDelivered("window_not_found", offscreenDetail({ ...window, minimized: true }));
       const truncated = state.truncated === true || state.elementsComplete === false;
       const total = state.totalElementCount === undefined ? NaN : Number(state.totalElementCount);
       return {

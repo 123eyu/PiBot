@@ -221,8 +221,16 @@ const details: [prefix: string, text: string][] = [
     "窗口已经拉到前面，但原步骤仍无法执行。不要重试；请告诉用户手动完成这一步 / The window has been brought to the front, but the original step still cannot be performed. Do not retry; ask the user to complete it manually",
   ],
   [
+    "window_minimized_stale_screenshot",
+    "窗口已最小化，后台截到的画面是旧的或空的，未作为有效截图返回。不要重试同样的截图；请把窗口拉到前面后再截，或改用 ui_tree 读取界面 / The window is minimized, so the background screenshot was stale or empty and was rejected. Do not retry the same screenshot; bring the window to the front first, or read it with ui_tree",
+  ],
+  [
     "window_minimized",
     "窗口已最小化。不要重试同样的调用；请告诉用户还原窗口，再继续 / The window is minimized. Do not retry the same call; ask the user to restore the window before continuing",
+  ],
+  [
+    "window_screenshot_empty",
+    "后台截图拿到的是空白画面，未作为有效截图返回。改用 ui_tree 读界面，或请用户把窗口放到前面后再试 / The background screenshot returned a blank image and was rejected. Read the window with ui_tree, or ask the user to bring the window to the front before retrying",
   ],
   [
     "window_hidden",

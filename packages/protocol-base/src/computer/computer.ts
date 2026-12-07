@@ -126,6 +126,8 @@ export const ComputerStepReasonSchema = z.union([
     "still_failing_in_front",
     // Activation did not leave the target window frontmost, so no foreground input was sent.
     "not_frontmost",
+    // Background screenshot returned an empty or stale surface (e.g. a minimized window).
+    "screenshot_stale",
   ]),
 ]);
 export type ComputerStepReason = z.infer<typeof ComputerStepReasonSchema>;
