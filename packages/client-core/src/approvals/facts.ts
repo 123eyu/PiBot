@@ -114,6 +114,24 @@ export function isWindowsDirectRunApproval(
   );
 }
 
+/** The prominent Windows disclosure replaces these duplicate rows, including older cards. */
+export function isWindowsRunDisclosureFact(
+  fact: ApprovalFact,
+  t: ReturnType<typeof createTranslator>,
+) {
+  return (
+    fact.kind === "warning" &&
+    [
+      "windows_unisolated",
+      "outside_sandbox",
+      t("facts.value.windows_unisolated"),
+      t("facts.value.outside_sandbox"),
+      "此命令将在 Windows 上以你的权限运行，没有系统隔离",
+      "This command runs on Windows with your permissions and without system isolation",
+    ].includes(fact.value)
+  );
+}
+
 const warnings: Record<string, TranslationKey> = {
   command_network_confirmation: "policy.reason.command_network_confirmation",
   command_install_confirmation: "policy.reason.command_install_confirmation",
@@ -128,6 +146,7 @@ const warnings: Record<string, TranslationKey> = {
   topic_writable_scope: "facts.value.topic_writable_scope",
   incomplete_analysis: "facts.value.incomplete_analysis",
   windows_unisolated: "facts.value.windows_unisolated",
+  windows_opaque_variables: "facts.value.windows_opaque_variables",
   outside_sandbox: "facts.value.outside_sandbox",
   outside_sandbox_login: "facts.value.outside_sandbox_login",
   system_service: "facts.value.system_service",
@@ -171,6 +190,12 @@ export function approvalFactText(fact: ApprovalFact, t: ReturnType<typeof create
   if (fact.kind === "network" && fact.value === "network_target_unknown")
     return t("facts.value.network_target_unknown");
   if (fact.kind === "warning") {
+    if (
+      fact.value.startsWith("command_home:") ||
+      fact.value.startsWith("命令的初始 Bot 主目录:") ||
+      fact.value.startsWith("Initial command Bot home:")
+    )
+      return t("facts.value.command_home");
     const key = Object.hasOwn(warnings, fact.value) ? warnings[fact.value] : undefined;
     if (key) return t(key);
     // Preserve already translated prose; a future internal warning must not appear as code.

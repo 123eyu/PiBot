@@ -5,6 +5,7 @@ import {
   isDirectRunApproval,
   isolationReasonText,
   isWindowsDirectRunApproval,
+  isWindowsRunDisclosureFact,
 } from "@pibot/client-core";
 import type { Approval } from "@pibot/protocol";
 import { Pressable, Text, View } from "react-native";
@@ -57,9 +58,11 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
   const remembered = !!approvals.remember[approval.id];
   const pi = isPiManagerApproval(approval);
   const knowledge = text.facts.some((fact) => fact.labelKey === "library");
-  const visibleFacts = knowledge
-    ? text.facts.filter((fact) => fact.labelKey || fact.kind === "warning")
-    : text.facts;
+  const visibleFacts = text.facts.filter(
+    (fact) =>
+      (!knowledge || fact.labelKey || fact.kind === "warning") &&
+      !(windowsDirectRun && isWindowsRunDisclosureFact(fact, shared)),
+  );
   const lead = approvalLead(approval, language);
   const rememberText = pi ? piRememberText(approval, shared) : t("remember");
   const decide = async (decision: "allow" | "deny", allowRun = false) => {
@@ -154,7 +157,11 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
             </View>
           ))}
         {directRun ? (
-          <Text style={muted}>{shared("facts.value.outside_sandbox")}</Text>
+          <Text style={muted}>
+            {shared(
+              windowsDirectRun ? "facts.value.windows_unisolated" : "facts.value.outside_sandbox",
+            )}
+          </Text>
         ) : (
           !!why &&
           !pi &&
@@ -164,7 +171,6 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
             </Text>
           )
         )}
-        {windowsDirectRun && <Text style={muted}>{shared("facts.value.windows_unisolated")}</Text>}
         {!windowsDirectRun &&
           !approval.isolation.available &&
           approval.isolation.reason === "windows_unisolated" &&

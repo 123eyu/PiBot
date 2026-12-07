@@ -11,6 +11,7 @@ export {
   isDirectRunApproval,
   isolationReasonText,
   isWindowsDirectRunApproval,
+  isWindowsRunDisclosureFact,
   runErrorText,
   sandboxRuleText,
   sandboxTargetText,

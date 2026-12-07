@@ -328,6 +328,8 @@ export async function prepareRequestFacts(
       );
       trace.step("danger", "windows_command_scan", "info");
     }
+    const opaqueVariables = windowsOpaqueVariables(request.command);
+    if (opaqueVariables) result.facts.push({ kind: "warning", value: "windows_opaque_variables" });
     const ordinary =
       !scan.needsConfirmation &&
       !scan.mappedDrive &&
@@ -335,7 +337,7 @@ export async function prepareRequestFacts(
       !scan.systemReads.length &&
       // `~` is the home folder, which the scan cannot see behind the tilde.
       !/(?:^|[\s"'])~(?=[\\/\s"']|$)/.test(request.command) &&
-      !windowsOpaqueVariables(request.command) &&
+      !opaqueVariables &&
       !windowsHiddenWrite(request.command) &&
       (!local || !scan.readShape || scan.readShape.git.length > 0) &&
       !request.stdin &&

@@ -247,7 +247,26 @@ export async function windowsRuntimeCases(dataDir: string) {
       'Get-ChildItem "$env:USERPROFILE\\Desktop"; Write-Output $env:UNKNOWN',
       String.raw`dir \\127.0.0.1\qa-never`,
     ])
-      await check(opaque, true, ["ask", "windows_requires_approval", "normal"]);
+      for (const consent of [false, true])
+        await check(opaque, consent, ["ask", "windows_requires_approval", "normal"]);
+    // Unisolated runtime: unbound variables and compound deletes keep their cards, even
+    // with ordinary-command consent. A literal compound delete in the Bot's data directory
+    // is still danger under the existing delete policy.
+    for (const consent of [false, true]) {
+      const listing = "Get-ChildItem $env:USERPROFILE -Name | Select-Object -First 3";
+      await check(listing, consent, ["ask", "windows_requires_approval", "normal"]);
+      const listingResult = await evaluate({ category: "run_command", command: listing }, consent);
+      if (!listingResult.facts.some((fact) => fact.value === "windows_opaque_variables"))
+        throw new Error("Expected the variable confirmation explanation");
+
+      for (const command of [
+        `Get-ChildItem "${commandHome}" -Name | Select-Object -First 3`,
+        String.raw`New-Item -ItemType File -Path "$PWD\t48.txt" -Force | Out-Null; Remove-Item "$PWD\t48.txt"`,
+        `New-Item -ItemType File -Path "${win32.join(cwd, "t48.txt")}" -Force | Out-Null; Remove-Item "${win32.join(cwd, "t48.txt")}"`,
+        String.raw`Get-Content "$env:USERPROFILE\.ssh\id_rsa"`,
+      ])
+        await check(command, consent, ["ask", "dangerous_operation", "danger"]);
+    }
     await check("runas /user:QA-NoUser whoami", true, [
       "deny",
       "privilege_escalation_denied",

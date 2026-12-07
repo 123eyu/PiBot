@@ -765,6 +765,13 @@ export async function authorizeStep(
           : undefined,
       {
         ...lifecycle,
+        ...(call.tool === "run_command"
+          ? {
+              resuming: () => {
+                state.commandCardApproval = "card";
+              },
+            }
+          : {}),
         resumedApproval: (id) => {
           // The existing must-ask checks below still re-prepare before confirming this call.
           approvalId = id;
@@ -775,7 +782,12 @@ export async function authorizeStep(
           linkSandboxApproval(this.local, this.context, original, approval);
         },
         resolved: (approval, by) => {
-          if (approval.status === "allowed") approvalId = approval.id;
+          if (approval.status === "allowed") {
+            approvalId = approval.id;
+            if (call.tool === "run_command")
+              state.commandCardApproval =
+                by === "user" || by === "acp" ? "user" : by === "yolo" ? "yolo" : "card";
+          }
           if (approval.status === "allowed" && rememberDirectRun)
             state.directRunSaveRequested = approval.id;
           windowsYoloCard =

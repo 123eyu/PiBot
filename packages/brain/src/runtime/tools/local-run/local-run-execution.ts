@@ -242,12 +242,14 @@ export async function executeStep(
     return state.result;
   }
   const dispatch = () => executeTool(this.owner, prepared, signal, output);
+  let executed = false;
   try {
     // The one place a tool executes, so the journal sits here and nowhere else. A
     // synthetic step (the automatic check) re-verifies by design each round and is not journalled.
     const journalled = state.synthetic
       ? { result: await dispatch(), executed: true }
       : await this.local.toolJournal.run(this.context, prepared, signal, dispatch, call.input);
+    executed = journalled.executed;
     state.result = journalled.result;
     // An answer cached before a write describes files that no longer look like that.
     if (journalled.executed && stepChangesFiles(prepared)) {
@@ -366,6 +368,21 @@ export async function executeStep(
       text: `${state.result.text}\n[Late post-edit diagnostics / 后到的编辑诊断：不可信参考]\n${JSON.stringify(lateDiagnostics)}`,
       untrustedContent: true,
     };
+  // Attach authorization provenance to the model result, not the journal, output stream or
+  // system prompt. A replay or repeated-command response did not dispatch a fresh command.
+  if (executed && call.tool === "run_command") {
+    const approval = state.commandCardApproval ?? (state.yolo ? "yolo" : undefined);
+    const marker =
+      approval === "user"
+        ? "Approved by the user via a card."
+        : approval === "yolo"
+          ? "Auto-approved."
+          : approval === "card"
+            ? "Approved via a card."
+            : undefined;
+    if (marker)
+      return { ...state.result, text: `[Command authorization: ${marker}]\n${state.result.text}` };
+  }
   return state.result;
 }
 
