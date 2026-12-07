@@ -109,6 +109,7 @@ export class ChatService {
       dataDir,
       attachmentHost,
       local ? () => local.office : undefined,
+      logger,
     );
     this.queue = new RunQueue({
       db,

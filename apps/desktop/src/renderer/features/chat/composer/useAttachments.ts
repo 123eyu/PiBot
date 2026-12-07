@@ -117,6 +117,14 @@ export function useAttachments(
           try {
             const data = await readFile(file, signal);
             if (signal.aborted || capabilities.current.disabled) break;
+            // Report the offending file before sending; the brain still checks the signature.
+            if (
+              mimeType === "application/pdf" &&
+              !atob(data.slice(0, 1368)).slice(0, 1024).includes("%PDF-")
+            ) {
+              report(file, "attachments.invalid");
+              continue;
+            }
             const input = AttachmentInputSchema.safeParse({
               kind: image ? "image" : "file",
               name: file.name,

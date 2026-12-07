@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
   type Attachment,
+  type AttachmentExtractionWarning,
   type AttachmentInput,
   type ImageContent,
   KernelHostMethods,
@@ -15,6 +16,7 @@ import type { OfficePort } from "../../runtime/media/office-port.ts";
 import { convertFile, type ExtractedAttachment, encodeCache } from "./attachment-conversion.ts";
 import { checkedImage, discardFiles, readOwnedFile, saveFile } from "./attachment-files.ts";
 import { type AttachmentHost, requireAttachmentHost } from "./attachment-types.ts";
+import { AttachmentExtractionError, type ExtractionFailure } from "./extract-attachment.ts";
 
 export interface AttachmentSource {
   input: AttachmentInput;
@@ -57,12 +59,14 @@ export class AttachmentBatch {
   private remaining: number;
   private readonly perFile: number;
   private pending = 1;
+  private pdfBudgetMs = 16_000;
   constructor(
     private readonly root: string,
     private readonly model: Pick<ModelInfo, "input" | "contextWindow">,
     private readonly host: AttachmentHost | undefined,
     private readonly signal: AbortSignal,
     private readonly office?: () => OfficePort,
+    private readonly warn?: (reason: string) => void,
   ) {
     // Some paths hand over a model whose window is unknown (0). A zero budget sent an empty
     // attachment labelled "first 0% sent"; plan for a small window instead, as the agent's
@@ -78,6 +82,9 @@ export class AttachmentBatch {
   /** How many attachments this batch will receive, so a large first file cannot starve the rest. */
   expect(count: number) {
     this.pending = Math.max(1, count);
+    // Chat admission has a 25s deadline shared by all files. Reserve time for saving and
+    // committing the message, and give each sequential PDF its own bounded preview attempt.
+    this.pdfBudgetMs = Math.floor(16_000 / this.pending);
   }
   private async save(path: string, data: string | Buffer) {
     this.paths.push(path);
@@ -216,6 +223,7 @@ export class AttachmentBatch {
     source: AttachmentSource,
     extracted: ExtractedAttachment,
     metadata: Attachment,
+    signal: AbortSignal,
   ) {
     if (!this.model.input.includes("image"))
       throw new RpcError(RpcErrorCodes.scannedPdfUnsupported, "scanned_pdf_unsupported");
@@ -226,20 +234,26 @@ export class AttachmentBatch {
     );
     if (pages < 1)
       throw new RpcError(RpcErrorCodes.attachmentConversion, "attachment_context_full");
-    const cached = await this.cachedPages(source, pages);
-    const rendered = cached
-      ? { images: cached, totalPages: extracted.pages }
-      : KernelHostMethods["host.attachments.pdf"].result.parse(
-          await requireAttachmentHost(this.host).pdf(
-            { data: source.input.data, pages },
-            this.signal,
-          ),
-        );
+    let rendered: { images: ImageContent[]; totalPages: number };
+    let pageBytes: Buffer[];
+    try {
+      const cached = await this.cachedPages(source, pages);
+      rendered = cached
+        ? { images: cached, totalPages: extracted.pages }
+        : KernelHostMethods["host.attachments.pdf"].result.parse(
+            await requireAttachmentHost(this.host).pdf({ data: source.input.data, pages }, signal),
+          );
+      // Validate all pages before saving any: an unusable rendered page must not leave a
+      // partially admitted image preview alongside the original PDF.
+      pageBytes = rendered.images.map((image) => checkedImage(image.data, image.mimeType));
+    } catch {
+      this.signal.throwIfAborted();
+      throw new AttachmentExtractionError(signal.aborted ? "timeout" : "scan_render");
+    }
     for (const [index, image] of rendered.images.entries()) {
-      await this.save(
-        join(this.root, `${metadata.id}.page-${index + 1}.png`),
-        checkedImage(image.data, image.mimeType),
-      );
+      const bytes = pageBytes[index];
+      if (!bytes) throw new Error("Missing validated PDF page");
+      await this.save(join(this.root, `${metadata.id}.page-${index + 1}.png`), bytes);
       this.images.push(image);
     }
     this.remaining = Math.max(0, this.remaining - rendered.images.length * 4096);
@@ -259,12 +273,24 @@ export class AttachmentBatch {
       );
       return;
     }
-    const extracted = await convertFile(input, bytes, source.cache, this.signal, this.office);
+    const pdf = input.mimeType === "application/pdf";
+    const previewSignal = pdf
+      ? AbortSignal.any([this.signal, AbortSignal.timeout(this.pdfBudgetMs)])
+      : this.signal;
+    let extracted: ExtractedAttachment | undefined;
+    let warning: AttachmentExtractionWarning | undefined;
+    try {
+      extracted = await convertFile(input, bytes, source.cache, previewSignal, this.office);
+    } catch (error) {
+      this.signal.throwIfAborted();
+      if (!pdf || !(error instanceof AttachmentExtractionError)) throw error;
+      warning = this.pdfWarning(error.reason);
+    }
     const id = randomUUID();
     const path = join(this.root, `${id}.${input.name.split(".").at(-1)?.toLowerCase()}`);
-    const textPath = join(this.root, `${id}.text.txt`);
+    const textPath = extracted ? join(this.root, `${id}.text.txt`) : null;
     await this.save(path, bytes);
-    await this.save(textPath, encodeCache(extracted));
+    if (textPath && extracted) await this.save(textPath, encodeCache(extracted));
     const metadata: Attachment = {
       id,
       kind: "file",
@@ -278,11 +304,50 @@ export class AttachmentBatch {
     const header = `附件：${JSON.stringify(input.name)}（${input.mimeType}，${bytes.length} bytes）\n已保存为：${path}，可以用工具直接读这个文件 / Saved as: ${path} — read it directly with a tool\n<attachment-data-${delimiter}>\n`;
     const footer = `\n</attachment-data-${delimiter}>`;
     this.remaining = Math.max(0, this.remaining - Buffer.byteLength(header + footer) - 256);
-    const body = extracted.scanned
-      ? await this.scan(source, extracted, metadata)
-      : this.truncate(extracted, metadata);
+    let body = "";
+    if (extracted) {
+      try {
+        body = extracted.scanned
+          ? await this.scan(source, extracted, metadata, previewSignal)
+          : this.truncate(extracted, metadata);
+      } catch (error) {
+        this.signal.throwIfAborted();
+        if (!pdf) throw error;
+        if (error instanceof AttachmentExtractionError) {
+          this.warn?.(error.reason);
+          warning = error.reason === "timeout" ? "timeout" : "scanned";
+        } else if (
+          error instanceof RpcError &&
+          error.code === RpcErrorCodes.scannedPdfUnsupported
+        ) {
+          this.warn?.("scanned");
+          warning = "scanned";
+        } else if (error instanceof RpcError && error.message === "attachment_context_full") {
+          this.warn?.("context_full");
+          warning = "context_full";
+        } else throw error;
+      }
+    }
+    if (warning) {
+      metadata.extractionWarning = warning;
+      body = `自动提取未完成（${warning}）；原始 PDF 已附上，请按需使用 PDF/文件读取工具读取。扫描件可能需要 OCR，加密文件可能需要密码。 / Automatic preview unavailable (${warning}); the original PDF is attached. Use your PDF/file tools to read it as needed. Scans may require OCR; encrypted files may require a password.`;
+      this.remaining = Math.max(0, this.remaining - Buffer.byteLength(body));
+    }
     this.items.push({ metadata, path, textPath, sourceAttachmentId: source.stored?.metadata.id });
     this.sections.push(`${header}${body}${footer}`);
+  }
+  private pdfWarning(reason: ExtractionFailure): AttachmentExtractionWarning {
+    this.warn?.(reason);
+    switch (reason) {
+      case "encrypted":
+      case "timeout":
+        return reason;
+      case "page_limit":
+      case "worker_memory":
+        return "too_large";
+      default:
+        return "unreadable";
+    }
   }
   result(): PreparedAttachments {
     return {

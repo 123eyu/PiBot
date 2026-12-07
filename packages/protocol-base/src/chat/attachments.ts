@@ -177,6 +177,15 @@ export const AttachmentInputSchema = z
     (item) => item.kind === "image" || fileMime(item.name) === item.mimeType,
     "Unsupported file",
   );
+export const AttachmentExtractionWarningSchema = z.enum([
+  "encrypted",
+  "scanned",
+  "too_large",
+  "timeout",
+  "unreadable",
+  "context_full",
+]);
+export type AttachmentExtractionWarning = z.infer<typeof AttachmentExtractionWarningSchema>;
 export const AttachmentSchema = z.strictObject({
   id: z.uuidv4(),
   kind: z.enum(["image", "file"]),
@@ -187,6 +196,7 @@ export const AttachmentSchema = z.strictObject({
   height: z.number().int().positive().optional(),
   truncated: z.boolean().optional(),
   sentPercent: z.number().min(0).max(100).optional(),
+  extractionWarning: AttachmentExtractionWarningSchema.optional(),
 });
 export type AttachmentInput = z.infer<typeof AttachmentInputSchema>;
 export type Attachment = z.infer<typeof AttachmentSchema>;
