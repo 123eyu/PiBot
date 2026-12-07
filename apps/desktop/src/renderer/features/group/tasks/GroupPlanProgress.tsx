@@ -11,6 +11,7 @@ import { GroupPlanChoice } from "./GroupPlanChoice.tsx";
 import { GroupPlanDecisionQueue } from "./GroupPlanDecisionQueue.tsx";
 import { GroupStepEvidence } from "./GroupStepEvidence.tsx";
 import styles from "./group-plan.module.css";
+import { PlanOutputFolder } from "./PlanOutputFolder.tsx";
 
 /** Step events are not all broadcast; a slow poll covers them only while the plan is live. */
 const POLL_MS = 4_000;
@@ -96,6 +97,7 @@ export function GroupPlanProgressView({
           groupId: card.groupId,
           workflowRunId: card.id,
           includeBackgroundStatus: true,
+          includeOutputFolder: true,
           ...(taskPanel ? { includeCollaborationFacts: true } : {}),
         },
         { signal: controller.signal, timeoutMs: 10_000 },
@@ -139,7 +141,11 @@ export function GroupPlanProgressView({
         { signal: controller.signal, timeoutMs: 15_000 },
       );
       if (controller.signal.aborted) return;
-      setProgress(value);
+      setProgress((old) =>
+        old?.outputFolder && !value.outputFolder
+          ? { ...value, outputFolder: old.outputFolder }
+          : value,
+      );
       setConfirming(false);
     } catch {
       if (!controller.signal.aborted) setFailed(true);
@@ -205,7 +211,11 @@ export function GroupPlanProgressView({
       titles={titles}
       highlighted={highlighted}
       changed={({ newPlanGoal, ...value }, chosen) => {
-        setProgress(value);
+        setProgress((old) =>
+          old?.outputFolder && !value.outputFolder
+            ? { ...value, outputFolder: old.outputFolder }
+            : value,
+        );
         if (taskPanel) refresh();
         if (chosen !== "new_plan") return;
         const fill = newPlanGoal ? fillComposer : undefined;
@@ -229,9 +239,13 @@ export function GroupPlanProgressView({
         <h3 data-tone="teal">{t("group.collaboration.main", { name: card.plan.name })}</h3>
       )}
       {taskPanel && card.delivery?.folder && (
-        <p className={styles.note}>
-          {t("group.plan.outputFolder", { folder: card.delivery.folder })}
-        </p>
+        <PlanOutputFolder
+          groupId={card.groupId}
+          planName={card.plan.name}
+          folder={card.delivery.folder}
+          outputFolder={progress.outputFolder}
+          checked
+        />
       )}
       {!!facts?.criticalPath.length && (
         <p className={styles.note}>

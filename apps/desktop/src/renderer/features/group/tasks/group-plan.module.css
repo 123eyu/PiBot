@@ -51,6 +51,25 @@
 .card p.error {
   color: var(--danger);
 }
+.outputFolder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 4px 0;
+  color: var(--text2);
+  font-size: 13px;
+}
+.outputFolderButton {
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 10px;
+  font-size: 12px;
+}
+.outputFolderError {
+  color: var(--danger);
+  font-size: 12px;
+}
 .note {
   margin: 4px 0;
   color: var(--text2);

@@ -20,7 +20,7 @@ import {
 } from "../execution/tasks.ts";
 import { ModelOverrideSchema } from "../providers/providers.ts";
 import { GroupPlanCardSchema } from "./dynamic-plan.ts";
-import { GroupFolderSelectionSchema } from "./files.ts";
+import { GroupFolderSelectionSchema, GroupRelativePathSchema } from "./files.ts";
 import {
   DEFAULT_GROUP_AUTO_ROUNDS,
   GroupPatchSchema,
@@ -74,7 +74,10 @@ export const GroupMethods = {
     result: z.strictObject({ status: z.enum(["ready", "generating", "skipped"]) }),
   },
   "groups.folders.reveal": {
-    params: groupId.extend({ folderId: GroupFolderSelectionSchema.optional() }),
+    params: groupId.extend({
+      folderId: GroupFolderSelectionSchema.optional(),
+      path: GroupRelativePathSchema.optional(),
+    }),
     result: ok,
   },
   "groups.folders.used": {

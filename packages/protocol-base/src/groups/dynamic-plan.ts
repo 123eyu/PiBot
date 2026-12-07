@@ -13,6 +13,7 @@ import {
 } from "../skills/contract.ts";
 import { SKILL_CONTRACT_MAX_CHARS, SkillDocumentBaseSchema } from "../skills/skills.ts";
 import { ReportVerdictSchema } from "../skills/verdict.ts";
+import { GroupFolderSelectionSchema, GroupRelativePathSchema } from "./files.ts";
 import { PlanRelaxationsSchema } from "./plan-relaxation.ts";
 import { GroupPlanStartFailureSchema } from "./plan-start-failure.ts";
 import { GroupVerificationSchema } from "./verification.ts";
@@ -362,6 +363,14 @@ export const GroupPlanProgressSchema = z.strictObject({
   costUsd: z.number().finite().nonnegative().nullable(),
   pendingCostRequests: z.number().int().nonnegative().optional(),
   budgetUsd: z.number().positive().max(10_000).nullable(),
+  /** Present when requested by the desktop UI: where this plan's output folder maps in group files. */
+  outputFolder: z
+    .strictObject({
+      folderId: GroupFolderSelectionSchema,
+      path: GroupRelativePathSchema,
+      exists: z.boolean(),
+    })
+    .optional(),
 });
 
 export const GroupPlanMethods = {
@@ -375,6 +384,7 @@ export const GroupPlanMethods = {
       workflowRunId: IdSchema,
       includeBackgroundStatus: z.literal(true).optional(),
       includeCollaborationFacts: z.literal(true).optional(),
+      includeOutputFolder: z.literal(true).optional(),
     }),
     result: GroupPlanProgressSchema,
   },
