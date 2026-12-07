@@ -111,6 +111,9 @@ export class ExternalAgentsService {
     import("@pibot/external-agents-contract").AgentAccountStatus
   >();
 
+  // Keep the last initialize result even after the process idles out.
+  private readonly imageCapabilities = new Map<string, boolean>();
+
   constructor(private readonly deps: ServiceDeps) {
     this.bots = new ExternalAgentBotsRepo(deps.db);
     this.sessionsRepo = new ExternalAgentSessionsRepo(deps.db);
@@ -149,7 +152,18 @@ export class ExternalAgentsService {
         this.rememberBotOptions(key.botId, options);
         deps.optionsChanged?.(key);
       },
+      (botId, acceptsImages) => this.rememberImageCapability(botId, acceptsImages),
     );
+  }
+
+  private rememberImageCapability(botId: string, acceptsImages: boolean) {
+    if (this.imageCapabilities.get(botId) === acceptsImages) return;
+    this.imageCapabilities.set(botId, acceptsImages);
+    this.deps.optionsChanged?.({ botId });
+  }
+
+  acceptsImages(botId: string): boolean | null {
+    return this.imageCapabilities.get(botId) ?? null;
   }
 
   accountStatus(botId: string) {
@@ -593,7 +607,12 @@ export class ExternalAgentsService {
     const cwd = join(this.deps.dataDir, "bots", record.botId, "home");
     await mkdir(cwd, { recursive: true });
     // Discovery also leaves an empty session in the agent's history, even without a prompt.
-    const sessions = new AgentSessions({ ...this.deps, version: this.deps.version }, () => {});
+    const sessions = new AgentSessions(
+      { ...this.deps, version: this.deps.version },
+      () => {},
+      undefined,
+      (botId, acceptsImages) => this.rememberImageCapability(botId, acceptsImages),
+    );
     let options: AgentSessionOptions;
     try {
       const session = await sessions.open({

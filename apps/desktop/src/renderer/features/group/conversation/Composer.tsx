@@ -47,6 +47,7 @@ import type { PublicRun } from "../data.ts";
 import styles from "../group.module.css";
 import { useGroupExecutionMode } from "../tasks/use-group-execution-mode.ts";
 import { groupSendTarget } from "./send-target.ts";
+import { useAgentImageCapabilities } from "./use-agent-image-capabilities.ts";
 
 export function GroupComposer({
   controller,
@@ -178,7 +179,21 @@ export function GroupComposer({
     setText,
     textarea,
   );
-  const attachments = useAttachments(images, disabled);
+  const agentImages = useAgentImageCapabilities(
+    controller.peer,
+    members,
+    controller.target.conversationId,
+  );
+  const agents = members.filter((bot) => bot.kind === "agent");
+  // Like catalog models, only one eligible member needs to accept images to admit a draft.
+  // The run checks the actual recipient, including agents that have not initialized yet.
+  const acceptsImages = images || agents.some((bot) => agentImages[bot.id] !== false);
+  const attachments = useAttachments(
+    acceptsImages,
+    disabled,
+    [],
+    agents.map((bot) => bot.name).join(", ") || undefined,
+  );
   const owners = members.filter((bot) => bot.category !== "image" && !bot.archivedAt);
   const fixedConnectionOwnerId = thread ? threadBotId : reply?.draft?.message.botId;
   const defaultConnectionOwnerId = fixedConnectionOwnerId ?? coordinatorBotId;

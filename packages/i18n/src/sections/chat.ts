@@ -241,6 +241,7 @@ export const chatZh = {
   "attachments.truncated": "文件太长，只发送了前 {percent}%。",
   "attachments.truncatedTiny":
     "文件很长，只发送了开头一小段（不到 1%）。完整文件已保存，Bot 需要时可以读取。",
+  "errors.agentImageUnsupported": "{agent} 不接收图片，可以把图片存成文件后让它读取。",
   "errors.image_unsupported": "当前模型不支持这项图片能力，请选择支持当前模式的模型。",
   "errors.attachment_invalid": "附件无效：请检查文件类型、文件头和 UTF-8 编码。",
   "errors.scanned_pdf_unsupported": "这个 PDF 是扫描件，当前模型无法读取。请换成支持图片的模型。",
@@ -546,6 +547,8 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "attachments.truncated": "The file is too long. Only the first {percent}% was sent.",
   "attachments.truncatedTiny":
     "The file is very long. Only its opening (under 1%) was sent. The full file is saved, and the Bot can read it when needed.",
+  "errors.agentImageUnsupported":
+    "{agent} does not accept images. Save the image as a file and ask it to read the file.",
   "errors.image_unsupported":
     "The current model does not support this image capability. Choose a model supporting the current mode.",
   "errors.attachment_invalid":

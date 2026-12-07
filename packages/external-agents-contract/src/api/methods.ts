@@ -190,6 +190,8 @@ export const ExternalAgentMethods = {
   "externalAgents.sessionOptions": {
     params: z.strictObject({ botId: IdSchema, conversationId: IdSchema.optional() }),
     result: AgentSessionOptionsSchema.extend({
+      /** Last ACP initialize capability; null until the agent has initialized. */
+      acceptsImages: z.boolean().nullable().optional(),
       /** What Pi Bot tells the user about this agent here (Codex command approvals). */
       notices: z
         // no_ask_mode_reset: a no-ask mode saved before confirmations existed is not applied.

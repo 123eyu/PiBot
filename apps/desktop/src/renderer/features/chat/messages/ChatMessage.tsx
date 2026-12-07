@@ -531,7 +531,11 @@ export const ChatMessage = memo(function ChatMessage({
                 ? chatPermissionFailureText(message.usage, !!agentFacts, t)
                 : failureCode === "secrets_unavailable"
                   ? t(keychainShortKey())
-                  : t(`errors.${failureCode ?? "internal"}`)}
+                  : failureCode === "image_unsupported" && (agentFacts || bot?.kind === "agent")
+                    ? t("errors.agentImageUnsupported", {
+                        agent: agentFacts?.name ?? bot?.name ?? "",
+                      })
+                    : t(`errors.${failureCode ?? "internal"}`)}
             </p>
             {(providerFailure || agentFacts?.errorDetail) && (
               <details className={styles.errorDetails}>

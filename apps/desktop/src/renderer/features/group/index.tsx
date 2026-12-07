@@ -152,11 +152,13 @@ export function GroupChat({
   const images =
     !!group &&
     data.bots.length === group.members.length &&
-    data.bots.some((bot) =>
-      catalog.models.some(
-        (m) =>
-          m.id === bot.modelId && m.provider === bot.modelProvider && m.input.includes("image"),
-      ),
+    data.bots.some(
+      (bot) =>
+        bot.kind !== "agent" &&
+        catalog.models.some(
+          (m) =>
+            m.id === bot.modelId && m.provider === bot.modelProvider && m.input.includes("image"),
+        ),
     );
   const openThread = (id?: string) => {
     setPanel(undefined);

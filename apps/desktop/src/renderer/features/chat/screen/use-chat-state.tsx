@@ -246,16 +246,20 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
       : state.models.find(
           (item) => item.provider === state.bot?.modelProvider && item.id === state.bot?.modelId,
         );
-  const attachments = useAttachments(
-    state.bot?.category === "image" ||
-      (model && "input" in model ? model.input.includes("image") : false),
-    draftLocked,
-    controller.pendingAddition()?.attachments,
-  );
-  const attachmentDrop = useAttachmentDrop(attachments.add, visible && !topic.locked);
   const agentBot = state.bot?.kind === "agent";
   // A draft topic has no session yet: the Bot's last known commands stand in.
   const agentOptions = useAgentOptions(state.bot?.id ?? "", state.conversationId, agentBot);
+  const attachments = useAttachments(
+    // Unknown ACP capability must reach the run, which checks the actual initialize result.
+    agentBot
+      ? agentOptions.acceptsImages !== false
+      : state.bot?.category === "image" ||
+          (model && "input" in model ? model.input.includes("image") : false),
+    draftLocked,
+    controller.pendingAddition()?.attachments,
+    agentBot ? state.bot?.name : undefined,
+  );
+  const attachmentDrop = useAttachmentDrop(attachments.add, visible && !topic.locked);
   const modelsSettings = useCallback(() => {
     if (state.bot) openWorkspace({ name: "profile", botId: state.bot.id });
     else openSettings("models", "pi-model");
