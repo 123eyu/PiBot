@@ -324,6 +324,7 @@ export function externalAgentsCapability(): BrainCapability {
           record.agentId === "custom" ? undefined : agentDescriptor(record.agentId);
         return {
           ...service.options(botId, conversationId),
+          acceptsImages: service.acceptsImages(botId),
           notices: [
             ...(descriptor?.codexCommandApprovals && local.deps.platform !== "win32"
               ? ["codex_command_approvals" as const]
