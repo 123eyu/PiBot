@@ -117,7 +117,7 @@ function CliDependency({
   const resolved = resolvedRead === read;
   return (
     <div>
-      {!program.managed && !resolved && (
+      {!program.managed && !resolved && !(program.status === "missing" && program.offer) && (
         <p className={styles.note}>
           {t(`skills.preview.cli.${program.status}`, { name: program.name })}
         </p>
@@ -850,15 +850,19 @@ export function SkillDetailExtras({
                 onResolved={resourceRead.load}
               />
             ))}
-            <Button
-              variant="secondary"
-              className={styles.mini}
-              loading={resourceRead.loading}
-              disabled={resourceRead.loading}
-              onClick={resourceRead.load}
-            >
-              {t("skills.preview.cli.refresh")}
-            </Button>
+            {resourceRead.data.cliPrograms.every(
+              (program) => program.status === "found" || !!program.managed,
+            ) && (
+              <Button
+                variant="secondary"
+                className={styles.mini}
+                loading={resourceRead.loading}
+                disabled={resourceRead.loading}
+                onClick={resourceRead.load}
+              >
+                {t("skills.preview.cli.refresh")}
+              </Button>
+            )}
           </div>
         </section>
       )}

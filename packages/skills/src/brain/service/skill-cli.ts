@@ -94,7 +94,17 @@ export function skillProgramNames(body: string): string[] {
     if (!match[2] && !match[1].includes("-")) continue;
     // Region names and resource ids (`us-east-1`, `i-0132ffcc…`) have a part starting with a digit.
     if (!match[2] && match[1].split("-").some((part) => /^\d/.test(part))) continue;
-    if (match[2] && !/^(?:--?[A-Za-z0-9]|[a-z0-9_][\w-]*(?:[ \t]|$)|<[^>]+>)/.test(match[2]))
+    const inlineFirstArg = /^(?:--?[A-Za-z0-9]|[a-z0-9_][\w-]*(?:[ \t]|$)|<[^>]+>)/;
+    // In fenced shell blocks, commands often start with a file path, `.` filter or quoted path/arg
+    // (`pandoc in.md -o out.docx`, `jq . data.json`, `pandoc "file name"`). Keep inline spans
+    // strict so English prose in backticks does not trigger false positives.
+    const fencedPathOrQuotedArg =
+      /^(?:"[^"\r\n]+"|'[^'\r\n]+'|(?=[A-Za-z0-9_./\\~:-]*[./\\~])[A-Za-z0-9_./\\~:-]+)(?:[ \t]|$)/;
+    if (
+      match[2] &&
+      !inlineFirstArg.test(match[2]) &&
+      (line.inline || !fencedPathOrQuotedArg.test(match[2]))
+    )
       continue;
     const args = (match[2] ?? "").split(/[ \t]+/).filter(Boolean);
     // Inline `customer value pilot` is prose; an inline command shows a flag, a placeholder or a

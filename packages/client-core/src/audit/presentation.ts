@@ -700,8 +700,29 @@ export function auditSummary(
       };
       if (entry.kind === "team.exported") return t("builtin.audit.exported", counts);
       const reason = detail.reasonCode;
+      if (reason === "role") {
+        const bot = safeAuditText(detail.botName ?? context.botName);
+        const role = safeAuditText(detail.target);
+        const hasSkills = counts.skills > 0;
+        if (role && bot)
+          return t(
+            hasSkills
+              ? "builtin.audit.created.role.named"
+              : "builtin.audit.created.role.namedNoSkills",
+            { ...counts, role, bot },
+          );
+        if (bot)
+          return t(
+            hasSkills ? "builtin.audit.created.role.bot" : "builtin.audit.created.role.botNoSkills",
+            { ...counts, bot },
+          );
+        return t(
+          hasSkills ? "builtin.audit.created.role" : "builtin.audit.created.role.noSkills",
+          counts,
+        );
+      }
       return t(
-        reason === "role" || reason === "template" || reason === "profession"
+        reason === "template" || reason === "profession"
           ? `builtin.audit.created.${reason}`
           : "builtin.audit.created.import",
         counts,
