@@ -57,6 +57,7 @@ export class TodoFollowThrough {
     if (
       !state ||
       state.completedTask ||
+      state.yieldedToMembers ||
       state.paused ||
       result.stopReason !== "stop" ||
       run.aborted ||

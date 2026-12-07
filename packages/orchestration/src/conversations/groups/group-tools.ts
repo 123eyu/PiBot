@@ -55,10 +55,7 @@ export class GroupTools {
           "External agent members take assigned tasks, not questions; use assign_task or ask another member / 外部 Agent 成员只接分配的任务，不回答提问：用 assign_task 或问其他成员",
         );
       if (this.service.deps.local.externalAgentProvider?.stepReadiness?.(bot.id) !== "ok")
-        throw new RpcError(
-          -32602,
-          "This external agent cannot run here yet (on Windows the user must confirm it first); give the task to another member / 这个外部 Agent 现在不能运行（Windows 上要用户先确认）：交给其他成员",
-        );
+        throw new GroupToolError("assignment_external_unavailable");
     }
     return bot;
   }

@@ -114,7 +114,7 @@ export type { QueueInput, RunQueue } from "./runtime/queue/run-queue.ts";
 export { groupPlanStartFailure } from "./runtime/tools/group-plan-failure.ts";
 export { groupAuthorization } from "./runtime/tools/local-prepare.ts";
 export { flattenInputIssues, inputIssueFacts } from "./runtime/tools/tool-input-issues.ts";
-export { parseTool, type ToolInput } from "./runtime/tools/tools.ts";
+export { parseTool, type ToolInput, toolInputFailure } from "./runtime/tools/tools.ts";
 export { checkDelivery } from "./runtime/workflows/delivery-check.ts";
 export type { DeliverySources } from "./runtime/workflows/delivery-citations.ts";
 export {

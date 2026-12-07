@@ -99,12 +99,12 @@ export class GroupCompletion {
     )
       return;
     const task = service.tasks.get(run.taskId);
-    // A step that ended with a question for the user stays open; the reconciler also reads the
-    // question from the message's executionPause (acceptance 2026-12-03: the task closed as 完成
-    // while its plan step still waited on the video member's question).
+    // An assigned member's own card is not a delivery, whether the task came from assign_task
+    // or a program-managed plan. Closing here or waking the coordinator loses that ownership.
     if (
       (context.todoRun?.paused?.question || pendingStepQuestion(service, run)) &&
-      service.handoffs.repo.get(run.taskId)?.spec.workflowStep
+      (task?.source?.kind === "coordinator" ||
+        service.handoffs.repo.get(run.taskId)?.spec.workflowStep)
     )
       return;
     if (

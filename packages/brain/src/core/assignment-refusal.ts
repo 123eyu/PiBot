@@ -32,6 +32,16 @@ const reasons = {
     "用户已分别请成员回答，请只完成自己的部分，不要重复分派 / Members are already answering the user's request; finish only your part without reassigning",
   assignment_plan_controls_dispatch:
     "计划已交给程序或等待确认，请等待计划执行，不要另行分派 / The plan belongs to the engine or awaits confirmation; wait for it without assigning independently",
+  assignment_image_unsupported:
+    "imageGeneration 只适用于图像成员，请选择图像成员或移除该字段 / imageGeneration requires an image member; select one or omit the field",
+  assignment_external_unavailable:
+    "外部 Agent 当前未就绪，Windows 上需要用户先确认；请选择可用成员 / The external agent is not ready (Windows requires user confirmation); select an available member",
+  assignment_plan_held:
+    "计划未能提交或正在等待用户选择；请等待计划卡，不要分派 / The plan could not be submitted or awaits a user choice; wait for the plan card without delegating",
+  assignment_plan_solo:
+    "用户已选择单人执行或程序已切换到单人执行；请在现有权限和预算内独自完成 / The group is in solo execution; finish the work yourself under existing permissions and budgets",
+  assignment_planning_only:
+    "当前仅允许重新规划；请提交 group_plan，不要分派 / Only planning is allowed now; submit group_plan instead of assigning",
   assignment_duplicate:
     "这个成员已有未完成的同名任务，请用 ask_bot 提醒，不要重复创建 / This member has an open task with this title; use ask_bot instead of creating it again",
   handoff_serial_required:
@@ -69,6 +79,7 @@ const SCOPE_MESSAGES = [
 const aliases = new Map<string, keyof typeof reasons>([
   ["Unknown or ambiguous member; use UUID", "assignment_member_unavailable"],
   ["Archived member", "assignment_member_archived"],
+  ["image_unsupported", "assignment_image_unsupported"],
   ["Only group coordinator assigns", "assignment_coordinator_required"],
   ["Old user cycle", "assignment_cycle_stale"],
   ["Self request or cyclic collaboration", "assignment_cycle"],

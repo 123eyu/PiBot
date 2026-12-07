@@ -228,6 +228,25 @@ export class GroupService implements CollaborationPort {
     this.workflows.startRecovery();
     this.verification.recover();
   }
+  hasActiveDelegation(context: ToolRunContext): boolean {
+    if (!this.interactive || !context.groupId || !context.conversationId || !context.cycleId)
+      return false;
+    const group = this.groups.get(context.groupId);
+    const cycle = this.cycles.get(context.groupId);
+    return (
+      group?.coordinatorBotId === context.botId &&
+      group.conversationId === context.conversationId &&
+      !this.pausedFor(group.id) &&
+      !cycle.limited &&
+      cycle.cycleId === context.cycleId &&
+      this.tasks.hasActiveDelegation(
+        group.id,
+        context.conversationId,
+        context.cycleId,
+        context.botId,
+      )
+    );
+  }
   hasPendingMemberReply(context: ToolRunContext): boolean {
     return (
       this.interactive &&
