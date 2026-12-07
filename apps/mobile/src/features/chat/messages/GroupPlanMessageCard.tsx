@@ -46,6 +46,11 @@ export function GroupPlanMessageCard({ message }: { message: Message }) {
         <Sheet visible onClose={() => setOpen(false)}>
           <SheetTitle text={plan.name} />
           <SheetText text={state} />
+          {parsed.data.delivery?.folder && (
+            <SheetText
+              text={shared("group.plan.outputFolder", { folder: parsed.data.delivery.folder })}
+            />
+          )}
           {/* History can contain more than one plan; show the steps from this message. */}
           {plan.steps.map((step) => (
             <View key={step.id}>

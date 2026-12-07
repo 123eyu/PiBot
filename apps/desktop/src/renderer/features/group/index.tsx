@@ -485,7 +485,7 @@ export function GroupChat({
                   : roundLimitId
                     ? "group.roundsReached"
                     : data.cycle.limited
-                      ? "group.limited"
+                      ? "group.budgetLimited"
                       : "group.rounds",
               { rounds: data.cycle?.rounds ?? t("network.unknown"), limit: group.autoRoundLimit },
             )}
@@ -522,6 +522,11 @@ export function GroupChat({
                 </Button>
               )}
             </div>
+          )}
+          {!group.paused && data.cycle?.limited && !roundLimitId && (
+            <Button variant="pill" onClick={() => setPanel("details")}>
+              {t("group.budgetSettings")}
+            </Button>
           )}
           <div className={styles.toggle}>
             <span>{t("group.pause")}</span>

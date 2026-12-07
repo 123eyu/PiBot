@@ -274,6 +274,9 @@ export function GroupPlanCard({
       {!!card.droppedDependencies && (
         <p>{t("group.plan.droppedDeps", { count: String(card.droppedDependencies) })}</p>
       )}
+      {card.delivery?.folder && (
+        <p>{t("group.plan.outputFolder", { folder: card.delivery.folder })}</p>
+      )}
       {!!card.delivery?.rewrites.length && <p>{t("group.plan.pathsRelative")}</p>}
       {card.disposition && (
         <p>{t("group.plan.dispositionReason", { reason: card.disposition.reason })}</p>

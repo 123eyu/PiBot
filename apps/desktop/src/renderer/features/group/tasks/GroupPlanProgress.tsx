@@ -228,6 +228,11 @@ export function GroupPlanProgressView({
       {taskPanel && (
         <h3 data-tone="teal">{t("group.collaboration.main", { name: card.plan.name })}</h3>
       )}
+      {taskPanel && card.delivery?.folder && (
+        <p className={styles.note}>
+          {t("group.plan.outputFolder", { folder: card.delivery.folder })}
+        </p>
+      )}
       {!!facts?.criticalPath.length && (
         <p className={styles.note}>
           {t("group.collaboration.criticalPath", {

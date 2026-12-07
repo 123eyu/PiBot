@@ -353,12 +353,6 @@ export class GroupWorkflowDispatcher {
       workflow,
       definition,
     );
-    const requiredContext = dependencies.map(({ summary: _summary, ...dependency }) => dependency);
-    if (JSON.stringify(requiredContext).length > DEPENDENCY_REFERENCES_CHARS)
-      return this.engine.block(record, definition, state, "dependency_context_too_large");
-    const contextText = JSON.stringify({ dependencies, inputs });
-    if (contextText.length > STEP_CONTEXT_CHARS)
-      return this.engine.block(record, definition, state, "dependency_context_too_large");
     const upstreamChecks = definition.dependsOn.length
       ? this.recordedChecks(record, definition.dependsOn, steps)
       : [];
@@ -414,6 +408,41 @@ export class GroupWorkflowDispatcher {
     const ownFolder = workspaceSteps(record, workflow, states).has(definition.id)
       ? workspaceFolder(workflow, definition)
       : undefined;
+    const stepFolder = ownFolder ?? workflow.folder;
+    const displayFolder =
+      service.deps.local.deps.platform === "win32" && place.boundary.location?.target === "local"
+        ? windowsDisplayPath(stepFolder, place.displayFolders ?? place.value.folders)
+        : stepFolder;
+    // Output files are seeded into the same hidden folder in isolated workspaces. Use
+    // the member's view of that folder, not the primary checkout's absolute path.
+    const outputPath = (file: string) =>
+      access.paths.isAbsolute(file) ? file : access.paths.join(displayFolder, file);
+    const locatedDependencies = dependencies.map((dependency) => {
+      const declared = new Set(
+        workflow.contract.steps
+          ?.find((step) => step.id === dependency.id)
+          ?.deliverables.map((file) => file.path),
+      );
+      return {
+        ...dependency,
+        // Observed project changes are already relative to their workspace, not the output folder.
+        artifacts: dependency.artifacts.map((file) =>
+          declared.has(file) ? outputPath(file) : file,
+        ),
+      };
+    });
+    const locatedInputs = inputs.map((input) => ({ ...input, path: outputPath(input.path) }));
+    const requiredContext = locatedDependencies.map(
+      ({ summary: _summary, ...dependency }) => dependency,
+    );
+    if (JSON.stringify(requiredContext).length > DEPENDENCY_REFERENCES_CHARS)
+      return this.engine.block(record, definition, state, "dependency_context_too_large");
+    const contextText = JSON.stringify({
+      dependencies: locatedDependencies,
+      inputs: locatedInputs,
+    });
+    if (contextText.length > STEP_CONTEXT_CHARS)
+      return this.engine.block(record, definition, state, "dependency_context_too_large");
     // A pause or interrupted retry can retain its worktree. Ordinary repair retries start fresh.
     const marker = ledger.resumed?.[definition.id];
     const continued =
@@ -482,11 +511,6 @@ export class GroupWorkflowDispatcher {
       : isSummary
         ? reviewRequirements(service, workflow, record, definition.id)
         : undefined;
-    const stepFolder = ownFolder ?? workflow.folder;
-    const displayFolder =
-      service.deps.local.deps.platform === "win32" && place.boundary.location?.target === "local"
-        ? windowsDisplayPath(stepFolder, place.displayFolders ?? place.value.folders)
-        : stepFolder;
     const brief = (text?: string) =>
       stepInstructions(
         { ...workflow, folder: displayFolder },

@@ -7,6 +7,7 @@ import {
 import { stepMerged } from "./group-plan-step-workspaces.ts";
 import type { GroupService } from "./group-service.ts";
 import { pendingStepDecision } from "./group-step-question.ts";
+import { screenshotEvidenceCriterion } from "./group-verdict-evidence.ts";
 import { stepExecution } from "./group-workflow-execution.ts";
 import { progressOf, type WorkflowProgress } from "./group-workflow-progress.ts";
 import { workflowOf } from "./group-workflow-snapshot.ts";
@@ -135,7 +136,9 @@ function attempts(service: GroupService, record: GroupWorkflowRunRecord, state: 
             const status =
               !checked ||
               checked.status === "manual" ||
-              (checked.check === "verdict" && checked.status === "pass" && !evidenceIds.length)
+              ((checked.check === "verdict" || screenshotEvidenceCriterion(criterion)) &&
+                checked.status === "pass" &&
+                !evidenceIds.length)
                 ? ("unverified" as const)
                 : (checked.verdict?.verdict ?? checked.status);
             const programCheck =

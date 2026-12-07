@@ -59,10 +59,15 @@ export async function prepareHandoffCheck(
     judged.spec.deliveryLocation?.workspaceRoot,
     access,
   );
-  const { links, verifyVerdict } = groupVerdictEvidence(service, finished, record);
+  const { links, verifyVerdict, verifyScreenshot } = await groupVerdictEvidence(
+    service,
+    finished,
+    record,
+    signal,
+  );
   return {
     record: judged,
-    sources: { ...sources, verifyVerdict },
+    sources: { ...sources, verifyVerdict, verifyScreenshot },
     links,
     ...(plan && step
       ? {

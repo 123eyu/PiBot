@@ -118,6 +118,7 @@ function GroupPlanContent({
   onOpenEvidence,
 }: GroupPlanSheetProps & { onOpenEvidence: (shot: OpenGroupScreenshot) => void }) {
   const t = useText(),
+    shared = useSharedText(),
     toast = useToast();
   const runtime = useRuntime();
   const language = useLanguage();
@@ -297,6 +298,11 @@ function GroupPlanContent({
     <>
       <SheetTitle text={t("gpTitle", { done: view.done, total: view.total })} />
       <SheetText text={t(view.status)} />
+      {plan.value?.card.delivery?.folder && (
+        <SheetText
+          text={shared("group.plan.outputFolder", { folder: plan.value.card.delivery.folder })}
+        />
+      )}
       <ErrorLine text={plan.action.error && t(plan.action.error)} />
       <GroupPlanDecisions page={page} openApproval={openApproval} onClose={onClose} />
       <ListCard flush>
