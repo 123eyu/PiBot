@@ -190,6 +190,17 @@ export class RunsRepo {
       .get(id, id);
     return row ? parse(row) : undefined;
   }
+  /** Latest run of a member on a group task, preferring any live run ahead of settled runs. */
+  latestForTask(taskId: string, groupId: string, botId: string): Run | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT ${columns} FROM runs WHERE task_id=? AND group_id=? AND bot_id=?
+         ORDER BY (status='running') DESC,(status='queued') DESC,(status='waiting') DESC,(status='stopping') DESC,
+         created_at DESC,rowid DESC LIMIT 1`,
+      )
+      .get(taskId, groupId, botId);
+    return row ? parse(row) : undefined;
+  }
   /** Every run admitted for one group task (its turns, wakes and continuations), bounded. */
   taskRunIds(taskId: string, limit = 50): string[] {
     return this.db

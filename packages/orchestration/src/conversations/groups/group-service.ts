@@ -58,6 +58,7 @@ import {
   transaction,
 } from "@pibot/storage";
 import { archiveGroup, restoreGroup } from "./group-archive.ts";
+import { resumePausedAssignments } from "./group-assignment-resume.ts";
 import { GroupAutoVerification } from "./group-auto-verification.ts";
 import { postProgramNotice } from "./group-chat-control.ts";
 import { GroupCleanup } from "./group-cleanup.ts";
@@ -521,11 +522,15 @@ export class GroupService implements CollaborationPort {
   /** Groups whose pause came from the chat's words or group_pause, which post their own line. */
   readonly chatPausing = new Set<string>();
   /**
-   * Maintainers 2026-11-20: continuing the group reruns the plan steps its pause stopped. The switch
-   * gets a fixed program line naming the first resumed step; nothing resumed, no line.
+   * Maintainers 2026-11-20: continuing the group reruns the plan steps and lightweight member
+   * assignments its pause stopped. The switch gets a fixed program line naming what resumed;
+   * nothing resumed, no line.
    */
   resumeAfterPause(group: Group, announce: boolean) {
-    const resumed = this.workflows.pause.resume(group.id);
+    const resumed = [
+      ...this.workflows.pause.resume(group.id),
+      ...resumePausedAssignments(this, group),
+    ];
     this.wakes.schedule();
     if (announce && resumed.length)
       postProgramNotice(

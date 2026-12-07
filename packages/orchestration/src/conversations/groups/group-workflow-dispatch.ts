@@ -831,7 +831,7 @@ export class GroupWorkflowDispatcher {
 }
 
 const STOPPED_COMMANDS = new Set(["run_command", "write_stdin"]);
-function settleStoppedCommands(service: GroupService, runId: string) {
+export function settleStoppedCommands(service: GroupService, runId: string) {
   const repo = service.deps.local.toolJournal.repo;
   for (const entry of repo.uncertain(runId))
     if (STOPPED_COMMANDS.has(entry.tool))
