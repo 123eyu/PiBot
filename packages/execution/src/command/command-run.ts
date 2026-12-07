@@ -48,7 +48,12 @@ import { executeHostedCommand } from "./foreground-host.ts";
 import { runPromotableCommand } from "./foreground-promotion.ts";
 import { PERMISSION_OUTPUT_NOTICE, timeoutOutput } from "./output-notices.ts";
 import { consumeOutsideSandboxPermit, pinSystemFilters } from "./outside-sandbox.ts";
-import { cleanupRecord, executeProcess, type ProcessControl } from "./process.ts";
+import {
+  cleanupRecord,
+  executeProcess,
+  ProcessCleanupError,
+  type ProcessControl,
+} from "./process.ts";
 import { createRollingCommandLog } from "./rolling-command-log.ts";
 import { verifyScriptInterpreters } from "./script-interpreters.ts";
 import { verifyScriptPins } from "./script-pins.ts";
@@ -398,6 +403,8 @@ async function executePhase(
       denials: _unclassified,
       loginMissing: _login,
       violations: _violations,
+      cleanupUnverified,
+      cleanupRecord: unverifiedRecord,
       ...direct
     } = await executeProcess({
       shell: directDocker?.program ?? (r.env.SHELL as string),
@@ -417,11 +424,35 @@ async function executePhase(
       onOutput: input.onOutput,
       onProcess: capture,
       onExit: input.onExit,
+      allowUnverifiedCleanup: deps.options.platform === "win32",
       beforeSpawn() {
         input.assertDockerAuthorized?.();
         input.assertAuthorized?.();
       },
     });
+    if (cleanupUnverified) {
+      const unverified = new ProcessCleanupError(
+        unverifiedRecord ?? (control ? { ...control.record(), spawnedAt: Date.now() } : undefined),
+        "unverified",
+      );
+      // Retain background drain tracking, temp-folder pinning, and diagnostic/audit logs while
+      // still returning the exited command's captured output and exit code to the Bot.
+      deps.failDrain(
+        unverified,
+        undefined,
+        cleanupRecord(unverified) ?? control?.record(),
+        input.runId,
+      );
+      commandFailure(
+        deps.options,
+        {
+          runId: input.runId,
+          stage: e.state.stage,
+          readonlyRoots: input.denyWriteRoots?.length ?? 0,
+        },
+        unverified,
+      );
+    }
     return pinnedFilters ? { ...direct, pinnedFilters } : direct;
   } catch (error) {
     if (error instanceof ExecError && error.reason === "cleanup_failed")

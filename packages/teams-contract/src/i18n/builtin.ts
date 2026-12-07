@@ -50,6 +50,7 @@ export const builtinZh = {
   "builtin.role.permissionsNote":
     "运行命令可在隔离内直接执行；全局禁止时不会设置自动运行。安装、非包仓库联网和后台启动仍需确认，其他权限只收紧。已有 Bot 显式询问或禁止的命令设置保留。",
   "builtin.permission.sandboxedCommand": "隔离内自动运行",
+  "builtin.permission.windowsCommand": "每条命令先问你",
   "builtin.role.defaultLabel": "当前默认模型",
   "builtin.role.model": "模型：{model}（默认模型）",
   "builtin.role.noModel": "还没有默认模型，建好后在资料面板里选。",
@@ -273,6 +274,7 @@ export const builtinEn: Record<keyof typeof builtinZh, string> = {
   "builtin.role.permissionsNote":
     "Commands may run directly in isolation; automatic execution is not set when the global default is Never. Installation, non-package network access and background starts need approval. Other permissions only tighten. Existing Bots keep explicit Ask or Never command settings.",
   "builtin.permission.sandboxedCommand": "Run automatically in isolation",
+  "builtin.permission.windowsCommand": "Asks before each command",
   "builtin.role.defaultLabel": "Current default model",
   "builtin.role.model": "Model: {model} (default model)",
   "builtin.role.noModel": "No default model yet; pick one in the profile after creating.",

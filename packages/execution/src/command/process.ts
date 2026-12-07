@@ -11,7 +11,7 @@ import {
   VIOLATIONS_LINE_BYTES,
 } from "../sandbox/violation-report.ts";
 import { CommandOutput } from "./output.ts";
-import { PERMISSION_OUTPUT_NOTICE } from "./output-notices.ts";
+import { CLEANUP_UNVERIFIED_NOTICE, PERMISSION_OUTPUT_NOTICE } from "./output-notices.ts";
 import { trackProcessTree } from "./process-tree.ts";
 import type { SnapshotReporter } from "./windows-snapshot.ts";
 
@@ -133,6 +133,12 @@ export async function executeProcess(options: {
   beforeSpawn?(): void;
   onProcess?(control: ProcessControl): void;
   onExit?(code: number | null): void;
+  /**
+   * When true on Windows, a command that exited cleanly with a known exit code and captured output
+   * returns its result with `cleanupUnverified: true` instead of failing if process monitoring was
+   * lost and no live descendants were confirmed.
+   */
+  allowUnverifiedCleanup?: boolean;
   host?: {
     payload: string;
     prepared(record: ProcessControl["record"] | undefined): Promise<void>;
@@ -171,6 +177,8 @@ export async function executeProcess(options: {
   let killTask: Promise<void> | undefined;
   let windowsTreeDrained = false;
   let windowsCoverageLost = false;
+  let windowsCleanupUnverified = false;
+  let windowsLeftoversConfirmed = false;
   let forceDrain: ReturnType<typeof stallTolerantTimeout> | undefined;
   let finishWait: (() => void) | undefined;
   let rootClosed = false;
@@ -249,8 +257,26 @@ export async function executeProcess(options: {
         await tree?.signal("SIGKILL", deadlineSignal);
       })(),
       budget,
-      new ExecError("command_failed", "process_kill_failed"),
-    ).catch(() => {
+      options.platform === "win32"
+        ? new ExecError("command_failed", "process_snapshot_timeout")
+        : new ExecError("command_failed", "process_kill_failed"),
+    ).catch((error: unknown) => {
+      if (
+        options.platform === "win32" &&
+        !(error instanceof ExecError && error.reason === "process_kill_failed")
+      ) {
+        // Monitoring/snapshot loss during cleanup leaves child cleanup unverified, distinct from
+        // confirmed live descendants (`process_kill_failed`). The post-close checks decide whether
+        // the exited command's output can still be returned.
+        windowsCleanupUnverified = true;
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          // Root process may already have exited; checked via rootClosed and exitCode below.
+        }
+        return;
+      }
+      if (options.platform === "win32") windowsLeftoversConfirmed = true;
       failed = true;
       // The reason names the phase: retrying a command whose cleanup was unconfirmed would
       // duplicate its side effects, while a kill that failed says nothing about the command.
@@ -437,40 +463,75 @@ export async function executeProcess(options: {
     // it must not surface as the transient monitor fault the model is told to retry (found in
     // review).
     const leftovers =
-      tree && !windowsTreeDrained
+      tree && !windowsTreeDrained && !windowsCleanupUnverified
         ? await tree.members(true).then(
             (members) => members.length,
             () => {
+              if (options.platform === "win32") {
+                windowsCleanupUnverified = true;
+                return 0;
+              }
               throw cleanupFailed("unverified");
             },
           )
         : 0;
-    if (!rootClosed || leftovers) throw cleanupFailed();
-    if (windowsCoverageLost) throw cleanupFailed("unverified");
-    drained = true;
+    if (!rootClosed || leftovers || windowsLeftoversConfirmed) throw cleanupFailed();
+    const cleanupUnverified =
+      options.platform === "win32" && (windowsCoverageLost || windowsCleanupUnverified);
+    const canReturnUnverified =
+      cleanupUnverified &&
+      options.allowUnverifiedCleanup === true &&
+      commandExited &&
+      exitCode !== null &&
+      !options.signal.aborted &&
+      !failed &&
+      !hostFailure &&
+      hostReady;
+    if (cleanupUnverified && !canReturnUnverified) throw cleanupFailed("unverified");
+    if (!cleanupUnverified) drained = true;
     for (const flush of flushChannels) flush();
-    const truncatedOutput = await Promise.race([
-      output.finish(),
-      new Promise<never>((_, reject) => {
-        finishTimer = setTimeout(() => {
-          options.log.destroy();
-          reject(new ExecError("output_failed"));
-        }, 1000);
-      }),
-    ]);
+    let truncatedOutput: string;
+    try {
+      truncatedOutput = await Promise.race([
+        output.finish(),
+        new Promise<never>((_, reject) => {
+          finishTimer = setTimeout(() => {
+            options.log.destroy();
+            reject(new ExecError("output_failed"));
+          }, 1000);
+        }),
+      ]);
+    } catch (error) {
+      // Never lose drain tracking when output finalization fails after unverified cleanup.
+      if (cleanupUnverified) throw cleanupFailed("unverified");
+      throw error;
+    }
     if (hostFailure instanceof ExecError) throw hostFailure;
     if (!hostReady && !options.signal.aborted) throw new ExecError("isolation_unavailable");
     if (failed) throw processFailure ?? new ExecError("command_failed", "process_unknown");
     const permissionOnly = output.permissionErrors.finish();
+    const baseOutput =
+      exitCode === 1 && !options.signal.aborted && permissionOnly
+        ? PERMISSION_OUTPUT_NOTICE + truncatedOutput
+        : truncatedOutput;
     return {
       exitCode,
       ...(exitCode !== 0 ? { denials: output.denials.finish() } : {}),
       ...(hostViolations?.length ? { violations: hostViolations } : {}),
       ...(output.loginHints.finish() ? { loginMissing: true as const } : {}),
-      truncatedOutput:
-        exitCode === 1 && !options.signal.aborted && permissionOnly
-          ? PERMISSION_OUTPUT_NOTICE + truncatedOutput
-          : truncatedOutput,
+      ...(cleanupUnverified
+        ? {
+            cleanupUnverified: true as const,
+            cleanupRecord: child.pid
+              ? { group: child.pid, processes: tree?.record().processes ?? [], spawnedAt }
+              : undefined,
+          }
+        : {}),
+      truncatedOutput: cleanupUnverified
+        ? baseOutput
+          ? `${baseOutput}\n${CLEANUP_UNVERIFIED_NOTICE}`
+          : CLEANUP_UNVERIFIED_NOTICE
+        : baseOutput,
     };
   } finally {
     forceDrain?.clear();
