@@ -42,7 +42,7 @@ import {
   stageClock,
   tempCommand,
 } from "./command-context.ts";
-import { commandFailure } from "./command-diagnostics.ts";
+import { commandFailure, snapshotReporter } from "./command-diagnostics.ts";
 import { removeHeredocLeftovers } from "./command-temp.ts";
 import { executeHostedCommand } from "./foreground-host.ts";
 import { runPromotableCommand } from "./foreground-promotion.ts";
@@ -409,6 +409,7 @@ async function executePhase(
       cwd: r.cwd,
       env: r.env,
       monitorEnv: commandMonitorEnvironment(r.env, input.secretEnv),
+      onSnapshotDiagnostic: snapshotReporter(deps.options, input.runId),
       platform: deps.options.platform,
       signal,
       log,

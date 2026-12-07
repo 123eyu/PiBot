@@ -27,6 +27,10 @@ export interface ProfileWriteRootDiagnostic {
 }
 
 export interface CommandDiagnostic {
+  /** Overrides the host's generic command.failed label for process-monitor diagnostics. */
+  event?: "process.snapshot_failed" | "process.snapshot_recovered";
+  transport?: "helper" | "oneshot";
+  elapsedMs?: number;
   /** Fixed recognized probe text only; never raw command output. */
   diagnostic?: string;
   probeStage?: IsolationProbeStage;
