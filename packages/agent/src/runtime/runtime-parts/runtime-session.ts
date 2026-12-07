@@ -455,7 +455,10 @@ export function createSessionOperations({
                       return;
                     const input =
                       response.usage.input + response.usage.cacheRead + response.usage.cacheWrite;
-                    const estimate = historyTokens(scopedRequest.messages);
+                    // Admission already counted this exact projected transcript, including any
+                    // trimming. Reuse its unscaled estimate rather than scanning all retained
+                    // tool results again on the response completion microtask.
+                    const estimate = fitted.estimate;
                     if (estimate > 0 && input > 0) {
                       compaction.estimateScale = Math.max(1, Math.min(4, input / estimate));
                       checkpointCache.scale(
