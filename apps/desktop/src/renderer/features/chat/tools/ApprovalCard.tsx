@@ -9,6 +9,7 @@ import {
   isDirectRunApproval,
   isolationReasonText,
   isWindowsDirectRunApproval,
+  isWindowsRunDisclosureFact,
   systemServiceLabel,
   yoloNotCoveredText,
 } from "@pibot/client-core";
@@ -384,6 +385,7 @@ function StandardApprovalCard({
     );
   const connector = approval.connectorConsent;
   const yoloSkip = yoloNotCoveredText(approval, t);
+  const windowsDirectRun = isWindowsDirectRunApproval(approval);
   const directRun = isDirectRunApproval(approval);
   const outsideWrite = approval.facts.some(
     (fact) => fact.kind === "warning" && fact.value === "outside_workplace_write",
@@ -419,6 +421,7 @@ function StandardApprovalCard({
         fact.kind === "warning" &&
         (fact.value === "outside_sandbox" || fact.value === t("facts.value.outside_sandbox"))
       ) &&
+      !(windowsDirectRun && isWindowsRunDisclosureFact(fact, t)) &&
       !(fact.kind === "program" && fact.value.startsWith("script-file:")),
   );
   const sandboxService = isServiceApproval(approval);
@@ -472,11 +475,11 @@ function StandardApprovalCard({
       )}
       {yoloSkip && <p className={styles.warning}>{yoloSkip}</p>}
       {!approval.isolation.available &&
-        (isWindowsDirectRunApproval(approval) ||
+        (windowsDirectRun ||
           approval.isolation.reason !== "windows_unisolated" ||
           approval.command) && (
           <p className={styles.warning}>
-            {isWindowsDirectRunApproval(approval)
+            {windowsDirectRun
               ? t("facts.value.windows_unisolated")
               : [
                   t(remoteTarget ? "isolation.warning.device" : "isolation.warning"),
@@ -547,7 +550,9 @@ function StandardApprovalCard({
           {t(directRunRemember ? "approval.dangerReview" : "approval.danger")}
         </p>
       )}
-      {directRun && <p className={styles.risk}>{t("facts.value.outside_sandbox")}</p>}
+      {directRun && !windowsDirectRun && (
+        <p className={styles.risk}>{t("facts.value.outside_sandbox")}</p>
+      )}
       {approval.searchDisclosure && (
         <p>
           {t(

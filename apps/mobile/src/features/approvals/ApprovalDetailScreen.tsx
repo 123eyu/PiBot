@@ -5,6 +5,7 @@ import {
   isDirectRunApproval,
   isolationReasonText,
   isWindowsDirectRunApproval,
+  isWindowsRunDisclosureFact,
   systemServiceLabel,
 } from "@pibot/client-core";
 import type { Approval } from "@pibot/protocol";
@@ -65,9 +66,11 @@ function Facts({ approval }: { approval: Approval }) {
   const colors = useColors(),
     language = useLanguage(),
     shared = useSharedText();
-  const directRun = isDirectRunApproval(approval);
+  const windowsDirectRun = isWindowsDirectRunApproval(approval);
+  const directRun = windowsDirectRun || isDirectRunApproval(approval);
   const facts = approvalText(approval, language).facts.filter(
     (fact) =>
+      !(windowsDirectRun && isWindowsRunDisclosureFact(fact, shared)) &&
       !(
         canPreauthorize(approval) &&
         fact.kind === "warning" &&
@@ -296,9 +299,15 @@ function Detail({ approval }: { approval: Approval }) {
                         {approvalLead(approval, language)}
                       </Text>
                     )}
-                    {isDirectRunApproval(approval) && (
+                    {(windowsDirectRun || isDirectRunApproval(approval)) && (
                       <View style={{ marginHorizontal: 16, marginBottom: 12 }}>
-                        <SheetText text={shared("facts.value.outside_sandbox")} />
+                        <SheetText
+                          text={shared(
+                            windowsDirectRun
+                              ? "facts.value.windows_unisolated"
+                              : "facts.value.outside_sandbox",
+                          )}
+                        />
                       </View>
                     )}
                     <Facts approval={approval} />

@@ -301,6 +301,9 @@ export const permissionsZh = {
   "facts.value.topic_writable_scope":
     "选择「以后允许」会覆盖本话题当前的所有可写文件夹，不适用于其他话题；移除文件夹后不再覆盖。",
   "facts.value.incomplete_analysis": "无法完全确定会做什么，不能记住授权",
+  "facts.value.command_home": "命令里的 ~ / $HOME 指 Bot 自己的文件夹",
+  "facts.value.windows_opaque_variables":
+    "命令用了变量，Pi Bot 无法确定它会操作哪里或做什么，需要本次确认",
   "facts.value.windows_unisolated":
     "Windows 没有命令沙箱。此命令将以你的账户运行，可以读写你有权访问的文件，也可以使用你的网络。",
   "facts.value.local_service":
@@ -969,6 +972,9 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
     "Remembering covers this topic’s current writable folders only, not other topics; removing a folder removes it from that scope.",
   "facts.value.incomplete_analysis":
     "The operation cannot be fully determined; permission cannot be remembered",
+  "facts.value.command_home": "~ / $HOME in the command refers to the Bot’s own folder",
+  "facts.value.windows_opaque_variables":
+    "The command uses variables, so Pi Bot cannot determine its target or effects; approve this call individually",
   "facts.value.windows_unisolated":
     "Windows has no command sandbox. This command runs under your account. It can read and write files you can access and use your network.",
   "facts.value.local_service":

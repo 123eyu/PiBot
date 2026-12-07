@@ -661,17 +661,29 @@ export class LocalRun implements ToolRuntime {
     this.context.modelAcceptsImages = input.includes("image");
     this.context.modelMaxTokens = maxTokens;
   }
+  private computerAppName(appId: string): string | undefined {
+    const apps = this.local.computerGrants.grantedApps?.(this.context.runId);
+    if (!apps?.length) return undefined;
+    const lower = appId.toLowerCase();
+    return apps.find((item) => item.id.toLowerCase() === lower)?.name;
+  }
   private state(call: LocalToolCall): State {
     // Unknown names are untrusted model text, not safe diagnostic metadata.
     if (!this.local.toolDefinitions.some((tool) => tool.name === call.tool))
       call = { ...call, tool: "unknown_tool" };
+    const summary = toolSummary(
+      call,
+      this.local.deps.redactor,
+      this.local.deps.capabilityTools,
+      (id) => this.computerAppName(id),
+    );
     let state = this.states.get(call.id);
     if (!state) {
       const record = this.local.tools.create({
         messageId: this.context.messageId,
         toolCallId: call.id,
         tool: call.tool,
-        summary: toolSummary(call, this.local.deps.redactor, this.local.deps.capabilityTools),
+        summary,
         status: "pending",
       });
       state = {
@@ -689,9 +701,7 @@ export class LocalRun implements ToolRuntime {
       this.states.set(call.id, state);
     } else {
       state.call = call;
-      this.local.tools.update(state.recordId, {
-        summary: toolSummary(call, this.local.deps.redactor, this.local.deps.capabilityTools),
-      });
+      this.local.tools.update(state.recordId, { summary });
     }
     return state;
   }

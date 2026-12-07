@@ -13,6 +13,7 @@ import {
 import { CommandOutput } from "./output.ts";
 import { PERMISSION_OUTPUT_NOTICE } from "./output-notices.ts";
 import { trackProcessTree } from "./process-tree.ts";
+import type { SnapshotReporter } from "./windows-snapshot.ts";
 
 export interface ProcessControl {
   record(): { group: number; processes: { pid: number; started: string }[] };
@@ -79,7 +80,9 @@ export async function windowsTree(
 ) {
   // Fresh reads only: a scan started before the exit lists PIDs that may be reused by now, and one
   // started before taskkill would report the processes it just ended as still running.
+  signal.throwIfAborted();
   const members = await tree.members(true);
+  signal.throwIfAborted();
   if (!members.length) return;
   // Explicit descendant PIDs still work after the original PowerShell has exited.
   for (let offset = 0; offset < members.length; offset += 128) {
@@ -108,8 +111,10 @@ export async function windowsTree(
       });
     });
   }
-  if ((await tree.members(true)).length)
-    throw new ExecError("command_failed", "process_kill_failed");
+  signal.throwIfAborted();
+  const remaining = await tree.members(true);
+  signal.throwIfAborted();
+  if (remaining.length) throw new ExecError("command_failed", "process_kill_failed");
 }
 
 export async function executeProcess(options: {
@@ -118,6 +123,7 @@ export async function executeProcess(options: {
   cwd: string;
   env: NodeJS.ProcessEnv;
   monitorEnv?: NodeJS.ProcessEnv;
+  onSnapshotDiagnostic?: SnapshotReporter;
   platform: NodeJS.Platform;
   signal: AbortSignal;
   log: Writable;
@@ -164,6 +170,7 @@ export async function executeProcess(options: {
   };
   let killTask: Promise<void> | undefined;
   let windowsTreeDrained = false;
+  let windowsCoverageLost = false;
   let forceDrain: ReturnType<typeof stallTolerantTimeout> | undefined;
   let finishWait: (() => void) | undefined;
   let rootClosed = false;
@@ -182,6 +189,12 @@ export async function executeProcess(options: {
         monitorEnv,
         options.platform,
         (error) => {
+          if (options.platform === "win32") {
+            // Missing ancestry history cannot be reconstructed from a later empty table. Let
+            // the root finish, but do not certify cleanup across this gap.
+            windowsCoverageLost = true;
+            return;
+          }
           // Once the root exited or termination began, a lost monitor cannot mean "nothing ran":
           // the command may already have done its work, so this is unconfirmed cleanup, never a
           // retryable monitor fault (found in review).
@@ -195,6 +208,7 @@ export async function executeProcess(options: {
           terminate();
         },
         spawnedAt,
+        options.onSnapshotDiagnostic,
       )
     : undefined;
   const cleanupFailed = (reason?: ProcessCleanupError["cleanup"]) =>
@@ -334,7 +348,8 @@ export async function executeProcess(options: {
         // a command that was running fine. Without a snapshot the control is simply not offered.
         if (
           error instanceof ExecError &&
-          /^process_snapshot_(?:timeout|failed)$/.test(error.reason ?? "")
+          (/^process_snapshot_(?:timeout|failed)$/.test(error.reason ?? "") ||
+            (options.platform === "win32" && error.reason === "process_snapshot_limit"))
         ) {
           if (attempt < 3) continue;
           return;
@@ -431,6 +446,7 @@ export async function executeProcess(options: {
           )
         : 0;
     if (!rootClosed || leftovers) throw cleanupFailed();
+    if (windowsCoverageLost) throw cleanupFailed("unverified");
     drained = true;
     for (const flush of flushChannels) flush();
     const truncatedOutput = await Promise.race([

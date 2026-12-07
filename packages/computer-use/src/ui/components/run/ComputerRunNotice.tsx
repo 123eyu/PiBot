@@ -13,10 +13,13 @@ import { useComputerStates } from "../state-store.ts";
 export function ComputerRunNotice({
   botId,
   runId,
+  showActive = true,
   showStopped = true,
 }: {
   botId: string;
   runId: string;
+  /** Only the active step group of a split-message run shows live foreground / pause cards. */
+  showActive?: boolean;
   /** A run has one stop: only the step group where it happened says so (maintainers 2026-11-14). */
   showStopped?: boolean;
 }) {
@@ -28,7 +31,7 @@ export function ComputerRunNotice({
   const locked = useRef(false);
   if (!state || state.runId !== runId) return null;
   const foreground = state.foreground;
-  if (foreground?.status === "asking") {
+  if (showActive && foreground?.status === "asking") {
     const answer = async (allow: boolean) => {
       if (!peer || locked.current) return;
       locked.current = true;
@@ -75,7 +78,7 @@ export function ComputerRunNotice({
       </section>
     );
   }
-  if (foreground && foreground.status !== "running")
+  if (showActive && foreground && foreground.status !== "running")
     return (
       <p className={styles.chatNote} role="status">
         <StatusDot state="waiting" />
@@ -85,7 +88,7 @@ export function ComputerRunNotice({
         })}
       </p>
     );
-  if (state.state === "paused")
+  if (showActive && state.state === "paused")
     return (
       <p className={styles.chatNote} role="status">
         <StatusDot state="waiting" />

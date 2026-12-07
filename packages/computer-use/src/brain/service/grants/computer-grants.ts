@@ -75,7 +75,7 @@ export interface ComputerGrantGate {
       visibilityReason?: NonNullable<ComputerState["foreground"]>["visibilityReason"];
     },
     signal: AbortSignal,
-  ): Promise<"allow" | "skip">;
+  ): Promise<"allow" | "skip" | "timeout">;
   // Run end / stop: revokes the run's grant (host registry and `revoked_at`).
   release(runId: string): Promise<void>;
 }
@@ -194,7 +194,7 @@ export class ComputerGrantService implements ComputerGrantGate {
       visibilityReason?: NonNullable<ComputerState["foreground"]>["visibilityReason"];
     },
     signal: AbortSignal,
-  ): Promise<"allow" | "skip"> {
+  ): Promise<"allow" | "skip" | "timeout"> {
     const run = this.runs.map.get(context.runId);
     const grant = this.runs.valid(run);
     // A blocklist edit after the grant wins over it.
@@ -640,6 +640,7 @@ export class ComputerGrantService implements ComputerGrantGate {
     const run = this.runs.map.get(runId);
     if (!run || this.stoppedRuns.has(runId)) return;
     this.stoppedRuns.add(runId);
+    this.runs.markStopped(runId);
     this.local.approvals.audit.append({
       botId: run.botId,
       runId,

@@ -38,9 +38,13 @@ const warnings: Record<string, [string, string]> = {
     "无法完全确定会做什么，不能记住授权",
     "The operation cannot be fully determined; permission cannot be remembered",
   ],
+  windows_opaque_variables: [
+    "命令用了变量，Pi Bot 无法确定它会操作哪里或做什么，需要本次确认",
+    "The command uses variables, so Pi Bot cannot determine its target or effects; approve this call individually",
+  ],
   windows_unisolated: [
-    "此命令将在 Windows 上以你的权限运行，没有系统隔离",
-    "This command runs on Windows with your permissions and without system isolation",
+    "Windows 没有命令沙箱。此命令将以你的账户运行，可以读写你有权访问的文件，也可以使用你的网络。",
+    "Windows has no command sandbox. This command runs under your account. It can read and write files you can access and use your network.",
   ],
   outside_sandbox_login: [
     "这个程序需要读取你本机的登录凭据或配置（如 aws、gh、kubectl、ssh），在安全隔离里无法运行，因此请你批准直接运行（不受安全隔离限制）",
@@ -297,7 +301,10 @@ export function approvalDisplay(
         if (fact.value.startsWith("command_home:"))
           return {
             ...fact,
-            value: `${language === "zh" ? "命令的初始 Bot 主目录" : "Initial command Bot home"}: ${fact.value.slice("command_home:".length)}`,
+            value:
+              language === "zh"
+                ? "命令里的 ~ / $HOME 指 Bot 自己的文件夹"
+                : "~ / $HOME in the command refers to the Bot’s own folder",
           };
         const warning = warnings[fact.value];
         if (warning)

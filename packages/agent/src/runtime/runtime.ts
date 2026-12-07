@@ -553,6 +553,7 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
     estimateContext: compaction.estimateContext,
     openSession: session.openSession,
     portableModel: portable.portableModel,
+    portableModels: portable.portableModels,
     seedSession: portable.seedSession,
   };
 }

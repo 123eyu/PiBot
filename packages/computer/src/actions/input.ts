@@ -10,7 +10,7 @@ import {
 } from "../core/context.ts";
 import { ComputerError, notDelivered } from "../core/errors.ts";
 import type { Point, Rect, WindowInfo } from "../core/types.ts";
-import { offscreenDetail, unreachableDetail } from "../core/window-visibility.ts";
+import { offscreenDetail } from "../core/window-visibility.ts";
 import { menuPathRefusal } from "../guard/blocklist.ts";
 import { assertAppShortcut, assertFrontmost, isNonTextShortcut } from "../guard/foreground.ts";
 import { focusValue } from "./focus-value.ts";
@@ -29,8 +29,13 @@ function visibleRefusal(error: unknown, window: WindowInfo): unknown {
   if (
     detail &&
     error instanceof ComputerError &&
-    ["needs_foreground", "window_not_found"].includes(error.code) &&
-    (!error.disposition || error.disposition.retry === "safe")
+    (!error.disposition || error.disposition.retry === "safe") &&
+    !/drain_unconfirmed|client_retired/.test(error.detail ?? "") &&
+    (["needs_foreground", "window_not_found", "target_moved", "driver_error"].includes(
+      error.code,
+    ) ||
+      (error.code === "unsupported" &&
+        /^(?:focus_check_|password_check_|element_not_visible)/.test(error.detail ?? "")))
   )
     return notDelivered("window_not_found", detail, error.diagnostic);
   return error;
@@ -164,8 +169,6 @@ async function menuAction(ctx: ServiceContext, call: Call, p: MenuParams) {
   const refusal = menuPathRefusal(app, p.path);
   if (refusal) throw new ComputerError(refusal.code, refusal.detail);
   const window = await resolveWindow(ctx, call, app, p.window);
-  const detail = unreachableDetail(ctx.driver.platform, window);
-  if (detail) throw notDelivered("window_not_found", detail);
   const delivery = p.delivery ?? "auto";
   if (delivery === "foreground" && (await ctx.driver.session(call.signal)).locked)
     throw new ComputerError("screen_locked");
@@ -198,10 +201,14 @@ export async function uiAction(
     throw notDelivered("target_moved", "batch_window_changed");
   const { token, facts, known } = await factsFor(ctx, call, window, p.elementId);
   if (p.action === "setValue" || (p.action === "select" && p.value !== undefined))
-    await refuseSecure(ctx, call, window, facts, {
-      requireProof: p.action === "setValue" && !ctx.driver.features.secureTree,
-      pick: p.action === "select",
-    });
+    try {
+      await refuseSecure(ctx, call, window, facts, {
+        requireProof: p.action === "setValue" && !ctx.driver.features.secureTree,
+        pick: p.action === "select",
+      });
+    } catch (error) {
+      throw visibleRefusal(error, window);
+    }
   const step = planUiAction(known, token, facts, p.action, p.value);
   if (p.action === "setValue") await confirmUnscannedInput(ctx, call, window, token, facts);
   // A platform that can select without the pointer answers here. Cua's Windows "pick"
@@ -209,7 +216,11 @@ export async function uiAction(
   // is not selectable that way the step is refused and pointed at press / keys instead of
   // clicking silently.
   if (step.action === "select" && p.value === undefined && ctx.driver.selectElement) {
-    if (!facts.frame) throw new ComputerError("unsupported", "element_not_visible_scroll_first");
+    if (!facts.frame) {
+      const detail = offscreenDetail(window);
+      if (detail) throw notDelivered("window_not_found", detail);
+      throw new ComputerError("unsupported", "element_not_visible_scroll_first");
+    }
     const answer = await ctx.driver.selectElement(window, facts.frame, call.signal);
     if (answer === "selected")
       return { ok: true, effect: "confirmed" } satisfies R<"host.computer.uiAction">;
@@ -254,8 +265,6 @@ async function pointerTarget(ctx: ServiceContext, call: Call, p: P<"host.compute
     forgetWindows(ctx, app.pid);
     window = await resolveWindow(ctx, call, app, frame.windowId);
     if (window.id !== frame.windowId) throw notDelivered("target_moved", "window_closed");
-    const detail = offscreenDetail(window);
-    if (detail) throw notDelivered("window_not_found", detail);
   } else {
     // Pointer coordinates are judged against where the window is now, so this list is never
     // reused from the cache.
@@ -269,8 +278,11 @@ async function pointerTarget(ctx: ServiceContext, call: Call, p: P<"host.compute
     frame.kind === "window" &&
     (Math.abs(window.bounds.x - frame.origin.x) > 2 ||
       Math.abs(window.bounds.y - frame.origin.y) > 2);
-  if (moved || !contains(window.bounds, at) || (to && !contains(window.bounds, to)))
+  if (moved || !contains(window.bounds, at) || (to && !contains(window.bounds, to))) {
+    const detail = offscreenDetail(window);
+    if (detail) throw notDelivered("window_not_found", detail);
     throw notDelivered("target_moved", "take_a_new_screenshot");
+  }
   return { app, window, at, to };
 }
 
@@ -280,19 +292,23 @@ export async function pointer(ctx: ServiceContext, call: Call, p: P<"host.comput
   const { window, at, to } = await pointerTarget(ctx, call, p);
   if (p.delivery === "foreground" && (await ctx.driver.session(call.signal)).locked)
     throw new ComputerError("screen_locked");
-  const delivery = await ctx.driver.pointer(
-    window,
-    {
-      kind: p.kind,
-      at,
-      to,
-      dx: p.dx,
-      dy: p.dy,
-      delivery: p.delivery,
-      inject: (run) => ctx.activity.injecting(call.scope.runId, run),
-    },
-    call.signal,
-  );
+  const delivery = await ctx.driver
+    .pointer(
+      window,
+      {
+        kind: p.kind,
+        at,
+        to,
+        dx: p.dx,
+        dy: p.dy,
+        delivery: p.delivery,
+        inject: (run) => ctx.activity.injecting(call.scope.runId, run),
+      },
+      call.signal,
+    )
+    .catch((error: unknown) => {
+      throw visibleRefusal(error, window);
+    });
   // A click or drag can move or close this app's windows.
   forgetWindows(ctx, window.pid);
   return { ok: true, delivery } satisfies R<"host.computer.pointer">;
@@ -304,8 +320,6 @@ export async function keys(ctx: ServiceContext, call: Call, p: P<"host.computer.
     throw notDelivered("driver_error", "text_or_combo_required");
   const app = await resolveApp(ctx, call, p.app);
   const window = await resolveWindow(ctx, call, app, p.window);
-  const detail = unreachableDetail(ctx.driver.platform, window);
-  if (detail) throw notDelivered("window_not_found", detail);
   if (p.delivery === "foreground") {
     assertAppShortcut(ctx.driver.platform, p.combo);
     assertFrontmost(await ctx.driver.frontmostApp(call.signal), app);
@@ -313,17 +327,26 @@ export async function keys(ctx: ServiceContext, call: Call, p: P<"host.computer.
   const target = p.elementId ? await factsFor(ctx, call, window, p.elementId) : undefined;
   const facts = target?.facts;
   const shortcut = p.text === undefined && isNonTextShortcut(ctx.driver.platform, p.combo);
-  const secure = shortcut
-    ? false
-    : await refuseSecure(ctx, call, window, facts, {
-        requireProof: !!facts && !ctx.driver.features.secureTree,
-      });
-  // Without an element and without an OS focus check we cannot rule out a password field. Only a
-  // proven "not a password field" lets free-form text through (a platform that cannot see
-  // the real receiver answers "unknown", and its keys used to land in a background password field);
-  // an incomplete scan still gets its separate confirmation in confirmUnscannedInput.
-  if (!facts && secure === "unknown" && !ctx.elements.get(windowKey(window))?.secureScanIncomplete)
-    throw new ComputerError("unsupported", "focus_check_unavailable_use_elementId");
+  let secure: boolean | "unknown" | "occluded";
+  try {
+    secure = shortcut
+      ? false
+      : await refuseSecure(ctx, call, window, facts, {
+          requireProof: !!facts && !ctx.driver.features.secureTree,
+        });
+    // Without an element and without an OS focus check we cannot rule out a password field. Only a
+    // proven "not a password field" lets free-form text through (a platform that cannot see
+    // the real receiver answers "unknown", and its keys used to land in a background password field);
+    // an incomplete scan still gets its separate confirmation in confirmUnscannedInput.
+    if (
+      !facts &&
+      secure === "unknown" &&
+      !ctx.elements.get(windowKey(window))?.secureScanIncomplete
+    )
+      throw new ComputerError("unsupported", "focus_check_unavailable_use_elementId");
+  } catch (error) {
+    throw visibleRefusal(error, window);
+  }
   if (p.delivery === "foreground" && (await ctx.driver.session(call.signal)).locked)
     throw new ComputerError("screen_locked");
   if (!shortcut) await confirmUnscannedInput(ctx, call, window, target?.token, facts);

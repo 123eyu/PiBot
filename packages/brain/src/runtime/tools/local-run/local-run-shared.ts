@@ -65,6 +65,8 @@ export interface State {
   auditFacts?: AuditDetail;
   directRunSaveRequested?: string;
   unisolatedApproved: boolean;
+  /** Actual resolution of this call’s approval card, if there was one. */
+  commandCardApproval?: "user" | "yolo" | "card";
   startSeen: boolean;
   started: boolean;
   finished: boolean;

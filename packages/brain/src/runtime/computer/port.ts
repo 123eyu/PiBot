@@ -124,6 +124,8 @@ export interface ComputerGrantPort {
     call: LocalToolCall,
     signal: AbortSignal,
   ): Promise<{ allow: boolean; reason?: string; reasonCode?: string; yolo?: "normal" | "danger" }>;
+  /** Resolved app display names held by this run's current grant (for step summaries). */
+  grantedApps?(runId: string): readonly ComputerApp[];
   release(runId: string): Promise<void>;
   drained(runId: string): void;
   resolveForYolo(approval: Approval): Promise<unknown>;

@@ -878,6 +878,7 @@ export function toolSummary(
   call: LocalToolCall,
   redactor: { redact(text: string): string },
   registry: CapabilityToolRegistry,
+  resolveAppName?: (appId: string) => string | undefined,
 ): string {
   const failure = toolInputFailure(call.tool, call.input, registry);
   if (failure) return failure.code === "unknown_tool" ? "unknown_tool" : call.tool;
@@ -885,12 +886,16 @@ export function toolSummary(
   if (call.tool === "browser_request" || call.tool === "browser_secret") return call.tool;
   if (call.tool === "write_stdin")
     return `write_stdin: ${call.input.id} (${Buffer.byteLength(call.input.text as string)} bytes${call.input.eof ? ", EOF" : ""})`;
+  const appTarget =
+    typeof call.input.app === "string"
+      ? (resolveAppName?.(call.input.app) ?? call.input.app)
+      : call.input.app;
   const target =
     call.tool === "find_files"
       ? call.input.pattern
       : call.tool === "search_text" || call.tool === "web_search"
         ? call.input.query
-        : (call.input.path ?? call.input.command ?? call.input.url ?? call.input.app);
+        : (call.input.path ?? call.input.command ?? call.input.url ?? appTarget);
   return redactor
     .redact(`${call.tool}${typeof target === "string" ? `: ${target}` : ""}`)
     .slice(0, 1000);

@@ -293,7 +293,7 @@ export const HostComputerMethods = {
   },
   "host.computer.bringToFront": {
     params: ComputerTargetSchema.extend({
-      reason: ComputerWindowVisibilitySchema,
+      reason: z.union([ComputerWindowVisibilitySchema, z.literal("foreground_step")]),
       /** A pointer recovery must raise the window of its original screenshot. */
       screenshotId: z
         .string()

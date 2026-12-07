@@ -8,7 +8,7 @@ import {
   resolveWindow,
   type ServiceContext,
 } from "../core/context.ts";
-import { ComputerError } from "../core/errors.ts";
+import { ComputerError, notDelivered } from "../core/errors.ts";
 import { offscreenDetail } from "../core/window-visibility.ts";
 
 /** Raise only an existing window of the granted app; never launch or switch to another app. */
@@ -46,15 +46,20 @@ export async function bringToFront(
     signal.throwIfAborted();
     await ctx.driver.bringToFront(window, signal);
     // Spaces/Stage Manager animate. Re-read the exact window; a different front window is not success.
+    let visible = false;
     for (let i = 0; i < 10; i++) {
       signal.throwIfAborted();
       if ((await ctx.driver.session(signal)).locked) throw new ComputerError("screen_locked");
       const current = (await ctx.driver.windows(app.pid, signal)).find((w) => w.id === window.id);
       const front = await ctx.driver.frontmostApp(signal);
-      if (current && !offscreenDetail(current) && front?.pid === app.pid)
-        return { ok: true as const, window: window.id };
+      visible = !!current && !offscreenDetail(current);
+      const isFront =
+        front?.pid === app.pid || (window.hostPid !== undefined && front?.pid === window.hostPid);
+      if (visible && isFront) return { ok: true as const, window: window.id };
       await setTimeout(200, undefined, { signal });
     }
+    if (p.reason === "foreground_step" && visible)
+      throw notDelivered("target_moved", "target_app_not_frontmost");
     throw new ComputerError("window_not_found", "window_still_offscreen");
   } catch (error) {
     // Do not turn an unconfirmed driver shutdown into a normal timeout receipt.

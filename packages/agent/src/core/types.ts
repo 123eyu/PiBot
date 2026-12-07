@@ -699,6 +699,8 @@ export interface AgentRuntime {
    * phone runtime has (`@pibot/agent/portable`).
    */
   portableModel?(providerId: string, modelId: string): Promise<PortableModelDescriptor | undefined>;
+  /** Same eligibility as portableModel, indexed by model id for one provider catalog read. */
+  portableModels?(providerId: string): Promise<ReadonlyMap<string, PortableModelDescriptor>>;
   /**
    * Writes a new session file holding an already finished conversation (a phone's offline
    * chat), so later runs in that topic see it as ordinary history. Never overwrites a file;

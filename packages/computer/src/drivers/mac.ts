@@ -243,8 +243,6 @@ export function createMacDriver(options: {
       if (step.kind === "scroll") return cua.pointer(window, step, signal);
       if (step.kind !== "click" && step.kind !== "doubleClick")
         throw new ComputerError("needs_foreground", "background_unsupported");
-      if (window.minimized || !window.onCurrentSpace)
-        throw new ComputerError("needs_foreground", "window_not_visible");
       if (!(await visibleAt(window, step.at, signal)))
         throw new ComputerError("needs_foreground", "target_occluded");
       await worker.call(
