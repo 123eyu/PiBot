@@ -30,6 +30,8 @@ export interface ComputerRun {
   grant?: RunGrant;
   hadGrant: boolean;
   closed: boolean;
+  /** True only when the user actively stopped computer use (button, Esc shortcut, stop RPC). */
+  stoppedByUser: boolean;
   paused: boolean;
   pausedBy: "activity" | "locked" | null;
   app: ComputerApp | null;
@@ -39,7 +41,7 @@ export interface ComputerRun {
   confirm?: {
     requestId: string;
     action: string;
-    settle(allow: boolean, actor?: "user" | "automatic"): void;
+    settle(allow: boolean, actor?: "user" | "automatic", fromDesktop?: boolean): void;
   };
   resume: Set<() => void>;
   userActive: boolean;
@@ -97,6 +99,7 @@ export class ComputerRuns {
         context,
         hadGrant: false,
         closed: false,
+        stoppedByUser: false,
         paused: false,
         pausedBy: null,
         app: null,
@@ -170,7 +173,7 @@ export class ComputerRuns {
       visibilityReason?: NonNullable<ComputerState["foreground"]>["visibilityReason"];
     },
     signal: AbortSignal,
-  ): Promise<"allow" | "skip"> {
+  ): Promise<"allow" | "skip" | "timeout"> {
     if (context.runWorkplace?.boundary.location?.target.startsWith("runner:")) return "skip";
     const run = this.map.get(context.runId);
     const grant = this.valid(run);
@@ -200,31 +203,34 @@ export class ComputerRuns {
     run.foreground = request;
     run.step = action;
     this.changed(run);
-    const skip = () => {
+    const finish = <T extends "skip" | "timeout">(outcome: T) => {
       run.foreground = null;
       this.lock.release(run.runId);
       this.changed(run);
-      return "skip" as const;
+      return outcome;
     };
     try {
       await this.lock.acquire(run.runId, signal);
       // Confirmation/idle waits can outlast the between-step lease without certifying drain.
       this.lock.pin(run.runId);
+      let confirmedOnDesktop = false;
       if (step.visibilityReason || (grant.row.foregroundAsk && !held)) {
         if (!step.visibilityReason && this.local.isYolo(context)) {
           if (!(await this.allowForegroundYolo(run, signal))) {
-            return skip();
+            return finish("skip");
           }
           this.auditForegroundYolo(run);
         } else {
           request.status = "asking";
-          if (!(await this.confirm(run, request.requestId, action, signal))) {
-            return skip();
+          const confirmed = await this.confirm(run, request.requestId, action, signal);
+          if (!confirmed.allow) {
+            return finish(confirmed.timedOut ? "timeout" : "skip");
           }
+          confirmedOnDesktop = confirmed.fromDesktop;
         }
       }
-      if (!(await this.waitForUser(run, grant, request, signal))) {
-        return skip();
+      if (!(await this.waitForUser(run, grant, request, signal, confirmedOnDesktop))) {
+        return finish("skip");
       }
       request.status = "running";
       run.app = app;
@@ -232,17 +238,17 @@ export class ComputerRuns {
       this.changed(run);
       return "allow";
     } catch (error) {
-      skip();
+      finish("skip");
       if (signal.aborted) throw error;
       this.local.deps.logger.warn(`computer foreground wait failed run=${run.runId}`);
       return "skip";
     }
   }
 
-  foregroundResolve(requestId: string, allow: boolean): void {
+  foregroundResolve(requestId: string, allow: boolean, fromDesktop = true): void {
     const run = [...this.map.values()].find((item) => item.confirm?.requestId === requestId);
     if (!run?.confirm) throw new RpcError(-32602, "computer_foreground_unavailable");
-    run.confirm.settle(allow);
+    run.confirm.settle(allow, "user", fromDesktop);
   }
 
   /** A mode switch releases only this conversation's application confirmation, never OS consent. */
@@ -301,7 +307,7 @@ export class ComputerRuns {
     requestId: string,
     action: string,
     signal: AbortSignal,
-  ): Promise<boolean> {
+  ): Promise<{ allow: boolean; fromDesktop: boolean; timedOut: boolean }> {
     run.context.executionClock?.pause("computer_foreground");
     return new Promise((resolve, reject) => {
       const cleanup = () => {
@@ -311,7 +317,11 @@ export class ComputerRuns {
         run.confirm = undefined;
         this.changed(run);
       };
-      const settle = (allow: boolean, actor: "user" | "automatic" = "user") => {
+      const settle = (
+        allow: boolean,
+        actor: "user" | "automatic" = "user",
+        fromDesktop = false,
+      ) => {
         cleanup();
         this.local.approvals.audit.append({
           botId: run.botId,
@@ -332,7 +342,7 @@ export class ComputerRuns {
             source: run.context.routineSource ?? "chat",
           },
         });
-        resolve(allow);
+        resolve({ allow, fromDesktop, timedOut: !allow && actor === "automatic" });
       };
       const abort = () => {
         cleanup();
@@ -351,6 +361,8 @@ export class ComputerRuns {
     grant: RunGrant,
     request: ComputerForeground,
     signal: AbortSignal,
+    /** Clicking Allow inside desktop Pi Bot resets the HID idle clock; do not mistake it for user input in the target app. */
+    skipIdleWait = false,
   ): Promise<boolean> {
     run.context.executionClock?.pause("computer_user_activity");
     try {
@@ -365,7 +377,7 @@ export class ComputerRuns {
         );
         if (!activity.ok) return false;
         run.screenLocked = activity.locked;
-        run.userActive = activity.idleSeconds < IDLE_SECONDS;
+        run.userActive = !skipIdleWait && activity.idleSeconds < IDLE_SECONDS;
         // Injected input into a locked screen lands in the login window's password field.
         run.pausedBy = activity.locked ? "locked" : run.userActive ? "activity" : null;
         request.status = activity.locked
@@ -422,7 +434,9 @@ export class ComputerRuns {
       botId: run.botId,
       runId: run.runId,
       state: final
-        ? "stopped"
+        ? run.stoppedByUser
+          ? "stopped"
+          : "idle"
         : !grant
           ? "idle"
           : run.paused || run.pausedBy
@@ -514,6 +528,12 @@ export class ComputerRuns {
             : null,
         };
       });
+  }
+
+  /** Marks a run as actively stopped by the user so its final state renders the stopped notice. */
+  markStopped(runId: string): void {
+    const run = this.map.get(runId);
+    if (run) run.stoppedByUser = true;
   }
 
   /** Revoke local authority immediately, retaining the physical lock until certified drain. */

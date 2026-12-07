@@ -75,7 +75,7 @@ const details: [prefix: string, text: string][] = [
   ],
   [
     "target_app_not_frontmost",
-    "目标应用不在最前面，未发送按键。请用户将目标应用置前后再继续 / The target app is not frontmost; no keys were sent. Ask the user to bring it forward before continuing",
+    "目标应用没能切到最前面，这一步没有发出去（不是用户打断，操作授权仍然有效）。可以再试一次，或请用户把目标应用点到最前面后再继续 / The target app could not be brought to the front, so nothing was sent (not interrupted by the user; the computer grant is still active). Try again, or ask the user to bring it to the front",
   ],
   [
     "system_shortcut_not_allowed",

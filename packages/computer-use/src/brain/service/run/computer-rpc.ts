@@ -136,8 +136,8 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
     local.computerHandoff.resolve(id, action);
     return { ok: true };
   });
-  handle("computer.foreground.resolve", async ({ requestId, allow }) => {
-    gate.runs.foregroundResolve(requestId, allow);
+  handle("computer.foreground.resolve", async ({ requestId, allow }, { phone }) => {
+    gate.runs.foregroundResolve(requestId, allow, !phone);
     return { ok: true };
   });
   handle("computer.status", async (_params, { phone }) => {

@@ -6,6 +6,7 @@ import {
   lastDesktopToolCall,
   StepList,
   stepReason,
+  useComputerStates,
   useRunSteps,
 } from "@pibot/computer-use/ui";
 import type { Approval, Message, ToolCallRecord } from "@pibot/protocol";
@@ -66,6 +67,25 @@ export function ToolActivity({
   // Computer steps are read once per run and only when the reply used computer or browser tools.
   const computer = steps.some((step) => isComputerTool(step.tool.tool));
   const computerSteps = useRunSteps(runId, computer);
+  const computerState = useComputerStates().get(botId);
+  // Map raw app IDs (e.g. Windows UWP AUMIDs) to user-facing app names from steps, approvals or
+  // the active computer state so every computer step row shows the app's display name consistently.
+  const appNames = new Map<string, string>();
+  if (computer) {
+    for (const app of [computerState?.app, computerState?.foreground?.app])
+      if (app?.name) appNames.set(app.id.toLowerCase(), app.name);
+    for (const approval of approvals)
+      for (const app of approval.computer?.apps ?? [])
+        if (app.name) appNames.set(app.id.toLowerCase(), app.name);
+    for (const list of computerSteps.byToolCall.values())
+      for (const item of list)
+        if (item.app.name && item.app.name.toLowerCase() !== item.app.id.toLowerCase())
+          appNames.set(item.app.id.toLowerCase(), item.app.name);
+  }
+  const stepTargetFor = (step: (typeof steps)[number]) => {
+    if (!step.target || !isDesktopComputerTool(step.tool.tool)) return step.target;
+    return appNames.get(step.target.toLowerCase()) ?? step.target;
+  };
   // The run-level "stopped" line went under every step group of the run (4 times, owner
   // 2026-11-14); it belongs once, under the group whose step was the last to operate the computer.
   const lastDesktop = lastDesktopToolCall(computerSteps.byToolCall);
@@ -110,7 +130,7 @@ export function ToolActivity({
       tool={step.tool}
       messageId={messageId}
       step={step.number}
-      target={step.target}
+      target={stepTargetFor(step)}
       computerReason={(computerSteps.byToolCall.get(step.tool.toolCallId) ?? [])
         .map((item) => stepReason(item, t))
         .filter(Boolean)

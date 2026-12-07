@@ -206,16 +206,31 @@ export function createWindowsDriver(options: {
       return cua.driver.pointer(window, step, signal);
     },
     async bringToFront(window, signal) {
+      const isFrontmost = async () => {
+        const front = await driver.frontmostApp(signal);
+        return (
+          !!front &&
+          (front.pid === window.pid ||
+            (window.hostPid !== undefined && front.pid === window.hostPid))
+        );
+      };
       try {
-        // Cua is preferred. Some Windows builds do not restore a minimized HWND.
+        // Cua is preferred, but Windows' foreground lock can silently reject its activation when
+        // Pi Bot GUI holds focus (e.g. right after clicking Allow on a foreground card). Verify
+        // the target is both visible and actually frontmost before skipping the Win32 fallback.
         await (await cua.cua()).tool(
           "bring_to_front",
           { pid: window.hostPid ?? window.pid, window_id: BigInt(window.id) },
           signal,
         );
-        if (!window.minimized && window.onScreen) return;
-        const current = (await driver.windows(window.pid, signal)).find((w) => w.id === window.id);
-        if (current?.onScreen && !current.minimized) return;
+        if (!window.minimized && window.onScreen) {
+          if (await isFrontmost()) return;
+        } else {
+          const current = (await driver.windows(window.pid, signal)).find(
+            (w) => w.id === window.id,
+          );
+          if (current?.onScreen && !current.minimized && (await isFrontmost())) return;
+        }
       } catch (error) {
         if (
           !(error instanceof ComputerError) ||

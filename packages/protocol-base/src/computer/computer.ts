@@ -124,6 +124,8 @@ export const ComputerStepReasonSchema = z.union([
     "input_unverified",
     // The window was brought to the front, but the step still had no way to run there.
     "still_failing_in_front",
+    // Activation did not leave the target window frontmost, so no foreground input was sent.
+    "not_frontmost",
   ]),
 ]);
 export type ComputerStepReason = z.infer<typeof ComputerStepReasonSchema>;
