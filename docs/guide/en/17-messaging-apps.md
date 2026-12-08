@@ -10,6 +10,8 @@ Every messaging app connection is **off by default**. Your computer makes outbou
 
 Open **Settings › Remote access › Messaging apps** to connect any of these six platforms (one bot account per platform, acting as Pi):
 
+![Messaging apps settings: Telegram, Feishu/Lark, DingTalk, WeCom, Slack and Discord](../images/en/messaging-apps.png)
+
 - **Telegram**: create a bot with `@BotFather` and paste its Bot Token (long polling, streaming drafts, private topics, and inline suggestions).
 - **Feishu / Lark**: create an internal enterprise app with persistent connection enabled, and paste its App ID and App Secret.
 - **DingTalk**: create an internal enterprise app using Stream mode, and paste its Client ID and Client Secret.
@@ -22,7 +24,7 @@ Click **Connect** beside a platform to review what passes through that company's
 ## Owner pairing and authorized people
 
 1. **Link as owner**: after connecting a platform, send Pi a private message there. Pi replies with an 8-character pairing code (valid for 1 hour), and the same request appears under **Settings › Remote access › Messaging apps › Waiting for you**. Verify the code matches and click **Allow** to become the owner on that platform.
-2. **Authorize others**: anyone else who messages Pi privately receives a pairing code and must be allowed by you on your computer. Click **Edit** under **People who can reach Pi** to choose which Bots and groups they can message (Pi only by default).
+2. **Authorize others**: anyone else who messages Pi privately receives a pairing code and must be allowed by you on your computer. People appear by their real names; click **Edit** under **People who can reach Pi** to choose which Bots and groups they can message (Pi only by default).
 3. **Safety boundary**: authorized people can never answer approvals. Any sensitive step they trigger (touching files, running commands, sending outward) still requires the owner's approval.
 
 ## Reaching specific Bots or groups
@@ -34,7 +36,9 @@ Incoming messages follow deterministic routing rules (never guessed by a model),
 3. **Topic / thread**: messages inside a topic or thread bound to a Bot or group keep going to it.
 4. **Default**: private chats default to Pi (which can reply itself or dispatch to another Bot whose reply arrives directly labelled `【BotName】`); IM groups go to the linked Pi Bot group once confirmed by the owner.
 
-In the desktop app, messages sent from a messaging app display a source badge such as `From Telegram`.
+In the desktop app, messages sent from a messaging app display a source badge such as `From Telegram`. Sending and receiving images and files works across all six platforms.
+
+![Set a Bot's messaging alias under Where to find me in its profile panel](../images/en/messaging-profile.png)
 
 ## Approvals and notifications
 

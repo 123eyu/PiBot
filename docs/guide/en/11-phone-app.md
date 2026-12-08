@@ -18,11 +18,11 @@ On this page:
 
 Download the Android app package (APK) from the [official download page](https://pibot.space/en/download/). After installation, open Pi Bot and pair it from the first-launch screen.
 
-### iOS: no download yet, but you can build it
+### iOS: submitted for Apple review (or build it yourself)
 
-The iOS app is open source and shares its code with the Android app (`apps/mobile`). There's no download yet because our Apple Developer account is still under review: without it the app can't go on TestFlight or the App Store, and an app signed with a free Apple ID installs only on the signer's own iPhone, so it can't be shared. A download will follow once the review is through.
+The iOS app is open source and shares its code with the Android app (`apps/mobile`), letting your iPhone pair with your computer, chat with Bots and approve actions with Face ID. The 0.2.0 iOS build has been submitted for Apple review; a TestFlight beta will open on the website once approved.
 
-Until then, if you have a Mac with Xcode you can build it and install it on an iPhone or iPad running iOS 16.4 or later:
+Until TestFlight opens, if you have a Mac with Xcode you can build it and install it on an iPhone or iPad running iOS 16.4 or later:
 
 1. Install Xcode from the App Store and open it once, install CocoaPods (`brew install cocoapods`), and run `pnpm install` at the repository root.
 2. Generate the iOS project: `cd apps/mobile && npx expo prebuild --platform ios --clean`.
@@ -92,7 +92,7 @@ The phone app has five tabs at the bottom:
 
    ![Tasks shows run counts, routines and recent results. No task has been started in this test environment.](../images/en/android-tasks-guide.png)
 
-- **Approvals**: approval cards waiting for you, showing what will happen and why approval is needed, with **Show decision steps**. You can **Allow this kind of action from now on**; dangerous actions can't be remembered and need Face ID / fingerprint or the phone passcode before you allow them. A few approvals (such as computer sign-ins and outgoing drafts) can only be handled on the computer. Unanswered approvals are denied when time runs out, and the Bot tries another way.
+- **Approvals**: every desktop approval can now be handled right on your phone — **computer use** (which app, how long, and whether to unlock to confirm), **choosing a sign-in account**, **drafts sent in your name**, **routine confirmations**, **commands**, and **outside-sandbox runs**. Cards show what will happen and why, with **Show decision steps**. Ordinary actions can be remembered; dangerous actions can't be remembered and require Face ID / fingerprint or your passcode before allowing. Unanswered approvals are denied when time runs out, and the Bot tries another way.
 
    ![An empty Approvals tab. Approval cards appear here when a Bot requests permission.](../images/en/android-approvals-guide.png)
 
@@ -147,6 +147,6 @@ On the phone, open **Devices** and switch to the computer if you have more than 
 ## Example: approve a desktop task from your phone
 
 1. After pairing, test on the same local network. Confirm the computer shows as online in Devices, then send Pi a short message.
-2. Start a task in a test folder. If approval is required, open Approvals and check the Bot, action, and folder before allowing or denying it. Use the computer for desktop-only requests.
+2. Start a task in a test folder. If approval is required, open Approvals and check the Bot, action, and folder before allowing or denying it (dangerous actions require Face ID / fingerprint confirmation).
 3. Follow progress under Tasks and open the result when done. Verify the same task appears in the desktop conversation.
 4. If the computer stays offline, check that Pi Bot is running and paired connections are enabled. Pair again if you switched relays. Ordinary messages queue while the computer is temporarily offline.
