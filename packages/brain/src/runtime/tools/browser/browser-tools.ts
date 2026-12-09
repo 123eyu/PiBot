@@ -22,7 +22,11 @@ const target = BrowserTargetSchema;
 const element = <T extends z.ZodRawShape>(shape: T) =>
   z
     .strictObject({ ref: ref.optional(), target: target.optional(), ...shape })
-    .refine((value) => !!(value.ref || value.target), "Give ref or target");
+    // With a generic shape the inferred output loses its keys, so read the two fixed ones by name.
+    .refine((value) => {
+      const { ref, target } = value as { ref?: string; target?: unknown };
+      return !!(ref || target);
+    }, "Give ref or target");
 const empty = z.strictObject({});
 const after = optionalPageOffset.describe(
   "Omit after for the first page; never pass placeholders. For later pages use the sequence from the previous result.",
