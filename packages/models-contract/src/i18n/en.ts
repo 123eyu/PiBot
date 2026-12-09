@@ -117,7 +117,7 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
   "openrouter.connect.button": "Connect with OpenRouter",
   "openrouter.connect.reconnect": "Reconnect with OpenRouter",
   "openrouter.connect.note":
-    "Sign in on OpenRouter in your browser to create a Pi Bot API key and fill it in automatically — no manual copy-paste. Free models such as openrouter/free work too (enable free endpoints in OpenRouter Privacy settings if prompted).",
+    "Sign in to OpenRouter in your browser and approve: Pi Bot gets its own API key and saves it encrypted, with no copy-paste. Accounts without credit can use the free models (with free in their name); if a free model says your privacy settings do not allow it, turn on free models in OpenRouter's privacy settings.",
   "openrouter.connect.browser": "Finish authorizing Pi Bot in your browser.",
   "openrouter.connect.manual": "Browser didn't return to Pi Bot?",
   "openrouter.connect.manualHint":
@@ -136,6 +136,14 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
   "openrouter.connect.error.secrets_unavailable":
     "Could not save the API key to system secret storage. Retry and approve any system prompt.",
   "openrouter.connect.error.internal": "Could not connect to OpenRouter. Try again.",
+  "openrouter.page.connectedTitle": "Connected to OpenRouter",
+  "openrouter.page.connectedBody":
+    "Your API key is saved encrypted in Pi Bot. You can close this tab and go back to Pi Bot.",
+  "openrouter.page.failedTitle": "Authorization not completed",
+  "openrouter.page.cancelled":
+    "You cancelled the authorization in OpenRouter. You can close this tab.",
+  "openrouter.page.invalid":
+    "Pi Bot could not confirm this authorization. Go back to Pi Bot and connect again.",
   "auth.method": "Authentication",
   "auth.active": "Currently selected",
   "auth.use": "Use this authentication",

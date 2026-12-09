@@ -37,18 +37,19 @@ function sameToken(expected: string, actual: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function callbackHtml(ok: boolean, detail: string): string {
-  const title = ok
-    ? "Connected to OpenRouter · 已连接 OpenRouter"
-    : "OpenRouter sign-in · 授权未完成";
-  const heading = ok
-    ? "Connected to OpenRouter / 已连接 OpenRouter"
-    : "Authorization not completed / 授权未完成";
-  const body = ok
-    ? "Your API key has been saved securely in Pi Bot. You can close this tab and return to Pi Bot. / API Key 已加密保存到 Pi Bot，你可以关闭此标签页并返回应用。"
-    : detail;
+/** Text of the page the browser shows after OpenRouter redirects back, in the app's language. */
+export interface OpenRouterPageText {
+  readonly lang: "zh" | "en";
+  readonly connectedTitle: string;
+  readonly connectedBody: string;
+  readonly failedTitle: string;
+  readonly cancelled: string;
+  readonly invalid: string;
+}
+
+function callbackHtml(lang: string, title: string, body: string): string {
   return `<!doctype html>
-<html lang="en">
+<html lang="${lang === "zh" ? "zh-CN" : "en"}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -78,21 +79,21 @@ function callbackHtml(ok: boolean, detail: string): string {
 </head>
 <body>
   <main>
-    <h1>${heading}</h1>
+    <h1>${title}</h1>
     <p>${body}</p>
   </main>
 </body>
 </html>`;
 }
 
-function sendHtml(res: ServerResponse, status: number, ok: boolean, detail: string) {
+function sendHtml(res: ServerResponse, status: number, lang: string, title: string, body: string) {
   res.writeHead(status, {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-store",
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
     "X-Content-Type-Options": "nosniff",
   });
-  res.end(callbackHtml(ok, detail));
+  res.end(callbackHtml(lang, title, body));
 }
 
 function closeServer(server: Server): Promise<void> {
@@ -127,6 +128,15 @@ function listenOn(server: Server, host: string, port: number): Promise<number> {
     server.listen(port, host);
   });
 }
+
+const ENGLISH_PAGE: OpenRouterPageText = {
+  lang: "en",
+  connectedTitle: "Connected to OpenRouter",
+  connectedBody: "Your API key is saved encrypted in Pi Bot. You can close this tab.",
+  failedTitle: "Authorization not completed",
+  cancelled: "You cancelled the authorization in OpenRouter. You can close this tab.",
+  invalid: "Pi Bot could not confirm this authorization. Go back to Pi Bot and connect again.",
+};
 
 export type OpenRouterPkceErrorCode = "cancelled" | "timeout" | "network" | "auth_failed";
 
@@ -170,6 +180,7 @@ export class OpenRouterPkceFlow implements InteractiveLoginFlow {
     private readonly emit: (step: LoginStep) => void,
     private readonly open: (url: string, signal: AbortSignal) => Promise<void>,
     private readonly fetchImpl: typeof fetch = fetch,
+    private readonly text: () => OpenRouterPageText = () => ENGLISH_PAGE,
   ) {
     this.signal = AbortSignal.any([
       parent,
@@ -197,7 +208,8 @@ export class OpenRouterPkceFlow implements InteractiveLoginFlow {
     try {
       parsed = new URL(rawUrl, `http://localhost:${this.port ?? 0}`);
     } catch {
-      sendHtml(res, 400, false, "Invalid callback request. / 无效的回调请求。");
+      const page = this.text();
+      sendHtml(res, 400, page.lang, page.failedTitle, page.invalid);
       return;
     }
     if (req.method !== "GET" || parsed.pathname !== CALLBACK_PATH) {
@@ -205,34 +217,25 @@ export class OpenRouterPkceFlow implements InteractiveLoginFlow {
       res.end("Not found");
       return;
     }
+    const page = this.text();
     const errParam = parsed.searchParams.get("error");
     if (errParam) {
-      sendHtml(
-        res,
-        200,
-        false,
-        "Authorization was cancelled in OpenRouter. You can close this tab. / 你在 OpenRouter 取消了授权，可以关闭此标签页。",
-      );
+      sendHtml(res, 200, page.lang, page.failedTitle, page.cancelled);
       this.rejectCode(new OpenRouterPkceError("cancelled"));
       return;
     }
     const code = parsed.searchParams.get("code")?.trim() ?? "";
     const returnedState = parsed.searchParams.get("state") ?? "";
     if (!code || !returnedState || !sameToken(this.state, returnedState)) {
-      sendHtml(
-        res,
-        400,
-        false,
-        "Could not verify the OpenRouter callback. Please try again from Pi Bot. / 无法校验 OpenRouter 回调状态，请回到 Pi Bot 重试。",
-      );
+      sendHtml(res, 400, page.lang, page.failedTitle, page.invalid);
       return;
     }
     if (this.claimed) {
-      sendHtml(res, 200, true, "");
+      sendHtml(res, 200, page.lang, page.connectedTitle, page.connectedBody);
       return;
     }
     this.redactor.add(code);
-    sendHtml(res, 200, true, "");
+    sendHtml(res, 200, page.lang, page.connectedTitle, page.connectedBody);
     this.resolveCode(code);
   };
 

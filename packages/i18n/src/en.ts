@@ -159,9 +159,10 @@ const common = {
   "welcome.model.apiKeyNote":
     "Connect to a model provider of your choice. The provider charges for usage.",
   "welcome.model.openrouterShort":
-    "One key for many models; a low-cost model that uses tools is picked.",
+    "One key for many models, free ones included; a low-cost model that uses tools is picked.",
   "welcome.model.chatgptNote": "Use your ChatGPT plan's allowance, no API key needed.",
-  "welcome.model.apiKeyShort": "API key, cloud credentials or a custom URL.",
+  "welcome.model.apiKeyShort":
+    "API key, cloud credentials or a custom URL. OpenRouter connects in one click and has free models.",
   "welcome.model.chatgptBody":
     "Run OpenAI models on your ChatGPT plan: you sign in on OpenAI's page, conversations go straight to OpenAI and count toward your plan's usage, and the sign-in token is stored encrypted on this computer only.",
   "welcome.model.chatgptPlans": "Supported plans",

@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import { chatGPTPlanModels } from "@pibot/agent";
-import { auditProviderName, type BrainCapability, type ModelProvidersPort } from "@pibot/brain/kit";
+import {
+  auditProviderName,
+  type BrainCapability,
+  type ModelProvidersPort,
+  resolvePersonaLanguage,
+} from "@pibot/brain/kit";
 import { RpcError } from "@pibot/models-contract/full";
+import { providersEn, providersZh } from "@pibot/models-contract/i18n";
 import { AuditRepo, BotsRepo, SettingsRepo } from "@pibot/storage";
 import { moveChatGPTPlanOffOpenAI } from "../store/index.ts";
 import { ProviderAuth } from "./auth/provider-auth.ts";
@@ -45,6 +51,21 @@ export function providersCapability(testVideoBases?: TestVideoBaseUrls): BrainCa
           platform: local.deps.platform,
           appData: local.deps.env.APPDATA,
           fetchImpl: ctx.fetch,
+          openRouterPage: () => {
+            const lang = resolvePersonaLanguage(
+              new SettingsRepo(db).get().language,
+              Intl.DateTimeFormat().resolvedOptions().locale,
+            );
+            const table = lang === "zh" ? providersZh : providersEn;
+            return {
+              lang,
+              connectedTitle: table["openrouter.page.connectedTitle"],
+              connectedBody: table["openrouter.page.connectedBody"],
+              failedTitle: table["openrouter.page.failedTitle"],
+              cancelled: table["openrouter.page.cancelled"],
+              invalid: table["openrouter.page.invalid"],
+            };
+          },
         },
         changed,
         {

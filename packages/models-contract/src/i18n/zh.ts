@@ -108,7 +108,7 @@ export const providersZh = {
   "openrouter.connect.button": "通过 OpenRouter 一键连接",
   "openrouter.connect.reconnect": "重新通过 OpenRouter 连接",
   "openrouter.connect.note":
-    "点击后会在浏览器打开 OpenRouter 授权页，自动生成名为 Pi Bot 的专属 API Key 并加密保存，无需手动复制粘贴。免费账号可直接选用 openrouter/free 等 :free 模型（如提示隐私策略不匹配，需在 OpenRouter 隐私设置里允许免费端点）。",
+    "在浏览器里登录 OpenRouter 并点同意，Pi Bot 会自动拿到一把专用的 API Key 并加密保存，不用自己复制粘贴。没充值的账号也能用名字里带 free 的免费模型；如果用免费模型时提示隐私设置不允许，到 OpenRouter 的隐私设置里打开免费模型即可。",
   "openrouter.connect.browser": "请在浏览器里完成 OpenRouter 授权。",
   "openrouter.connect.manual": "浏览器没有自动跳回 Pi Bot？",
   "openrouter.connect.manualHint":
@@ -124,6 +124,11 @@ export const providersZh = {
   "openrouter.connect.error.secrets_unavailable":
     "API Key 暂时无法保存到系统密钥库，请重试并在系统弹窗中选择允许。",
   "openrouter.connect.error.internal": "连接 OpenRouter 失败，请重试。",
+  "openrouter.page.connectedTitle": "已连接 OpenRouter",
+  "openrouter.page.connectedBody": "API Key 已加密保存到 Pi Bot。可以关闭这个标签页，回到 Pi Bot。",
+  "openrouter.page.failedTitle": "授权未完成",
+  "openrouter.page.cancelled": "你在 OpenRouter 取消了授权，可以关闭这个标签页。",
+  "openrouter.page.invalid": "无法确认这次授权来自 Pi Bot，请回到 Pi Bot 重新连接。",
   "auth.method": "认证方式",
   "auth.active": "当前使用",
   "auth.use": "使用此认证",

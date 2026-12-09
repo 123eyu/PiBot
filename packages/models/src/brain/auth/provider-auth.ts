@@ -23,6 +23,7 @@ import { prepareCloud } from "./cloud-credentials.ts";
 import {
   type InteractiveLoginFlow,
   OPENROUTER_PROVIDER,
+  type OpenRouterPageText,
   OpenRouterPkceError,
   OpenRouterPkceFlow,
 } from "./openrouter-pkce.ts";
@@ -79,6 +80,8 @@ export class ProviderAuth {
       platform: string;
       appData?: string;
       fetchImpl?: typeof fetch;
+      /** The OpenRouter return page, in the app's language. */
+      openRouterPage?: () => OpenRouterPageText;
     },
     readonly changed: () => void,
     readonly hooks: ProviderAuthHooks = {},
@@ -328,6 +331,7 @@ export class ProviderAuth {
         await this.hooks.openExternal(url, signal);
       },
       this.options.fetchImpl,
+      this.options.openRouterPage,
     );
     this.flows.set(id, flow);
     try {
