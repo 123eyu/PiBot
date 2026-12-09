@@ -168,7 +168,11 @@ export function normalizeOfficeInput(tool: string, input: unknown): unknown {
   return without(args, (key, value) => {
     if (key === "path") return false;
     if (value === null) return true;
-    if (key === "expectedRevision") return isPlaceholderReadRevision(value);
+    if (key === "expectedRevision")
+      // Reading on from an offset relies on it: a wrong one must be refused, not ignored.
+      return typeof args.offset === "number" && args.offset > 0
+        ? blankString(value)
+        : isPlaceholderReadRevision(value);
     if ((key === "section" || key === "wordReview" || key === "collection") && blankString(value))
       return true;
     if (tool === "office_inspect") {
