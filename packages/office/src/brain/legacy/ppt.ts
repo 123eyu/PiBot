@@ -12,11 +12,14 @@ import {
 
 const RT_DOCUMENT = 0x03e8;
 const RT_SLIDE = 0x03ee;
+const RT_NOTES = 0x03f0;
+const RT_NOTES_ATOM = 0x03f1;
 const RT_ENVIRONMENT = 0x03f2;
 const RT_SLIDE_PERSIST_ATOM = 0x03f3;
 const RT_EX_OBJ_LIST = 0x0409;
 const RT_PP_DRAWING = 0x040c;
 const RT_FONT_COLLECTION = 0x07d5;
+const RT_TEXT_HEADER_ATOM = 0x0f9f;
 const RT_TEXT_CHARS_ATOM = 0x0fa0;
 const RT_TEXT_BYTES_ATOM = 0x0fa8;
 const RT_CSTRING = 0x0fba;
@@ -32,6 +35,7 @@ const MAX_DEPTH = 32;
 const MAX_EDITS = 256;
 const MAX_RECORDS = 500_000;
 const MAX_SLIDES = 2000;
+const TX_TYPE_NOTES = 2;
 
 interface PptHeader {
   recVer: number;
@@ -190,9 +194,12 @@ function collectContainerTexts(
   budget: WalkBudget,
   includeCString: boolean,
   signal?: AbortSignal,
+  onlyTextType?: number,
 ): void {
   if (depth > MAX_DEPTH || budget.chars >= LEGACY_CACHE_LIMIT) return;
   let pos = start;
+  // A TextHeaderAtom precedes its text atom in the same container and says what the text is for.
+  let textType: number | undefined;
 
   while (pos + 8 <= end && budget.records++ < MAX_RECORDS && budget.chars < LEGACY_CACHE_LIMIT) {
     if ((budget.records & 0xff) === 0) checkAborted(signal);
@@ -203,8 +210,13 @@ function collectContainerTexts(
       throw new LegacyExtractionError("encrypted");
     }
 
-    if (header.recType === RT_TEXT_CHARS_ATOM || header.recType === RT_TEXT_BYTES_ATOM) {
-      const text = decodeTextAtom(stream, header);
+    if (header.recType === RT_TEXT_HEADER_ATOM && header.recLen >= 4) {
+      textType = view.getUint32(header.payloadStart, true);
+    } else if (header.recType === RT_TEXT_CHARS_ATOM || header.recType === RT_TEXT_BYTES_ATOM) {
+      const text =
+        onlyTextType === undefined || textType === onlyTextType
+          ? decodeTextAtom(stream, header)
+          : undefined;
       if (text) {
         out.push(text);
         budget.chars += text.length;
@@ -231,6 +243,7 @@ function collectContainerTexts(
         budget,
         includeCString,
         signal,
+        onlyTextType,
       );
     }
 
@@ -240,7 +253,9 @@ function collectContainerTexts(
 
 interface SlideBucket {
   persistIdRef?: number;
+  slideId?: number;
   texts: string[];
+  notes?: string[];
 }
 
 function parseSlideListWithText(
@@ -268,7 +283,9 @@ function parseSlideListWithText(
       if (slides.length >= MAX_SLIDES) break;
       const persistIdRef =
         header.recLen >= 4 ? view.getUint32(header.payloadStart, true) : undefined;
-      current = { persistIdRef, texts: [] };
+      const slideId =
+        header.recLen >= 16 ? view.getUint32(header.payloadStart + 12, true) : undefined;
+      current = { persistIdRef, slideId, texts: [] };
       slides.push(current);
     } else if (
       header.recType === RT_TEXT_CHARS_ATOM ||
@@ -301,6 +318,7 @@ function extractSlidesFromDocument(
   signal?: AbortSignal,
 ): SlideBucket[] {
   let slides: SlideBucket[] = [];
+  let notesPages: SlideBucket[] = [];
   let pos = docHeader.payloadStart;
 
   while (pos + 8 <= docHeader.payloadEnd && budget.records++ < MAX_RECORDS) {
@@ -321,7 +339,15 @@ function extractSlidesFromDocument(
         budget,
         signal,
       );
-      break;
+    } else if (header.recType === RT_SLIDE_LIST_WITH_TEXT && header.recInstance === 2) {
+      notesPages = parseSlideListWithText(
+        stream,
+        view,
+        header.payloadStart,
+        header.payloadEnd,
+        budget,
+        signal,
+      );
     }
 
     pos = header.payloadEnd;
@@ -354,7 +380,48 @@ function extractSlidesFromDocument(
     }
   }
 
+  attachSpeakerNotes(stream, view, slides, notesPages, persistOffsets, budget, signal);
   return slides;
+}
+
+/** Speaker notes live in their own NotesContainers, linked back to a slide by its slide id. */
+function attachSpeakerNotes(
+  stream: Uint8Array,
+  view: DataView,
+  slides: SlideBucket[],
+  notesPages: SlideBucket[],
+  persistOffsets: Map<number, number>,
+  budget: WalkBudget,
+  signal?: AbortSignal,
+): void {
+  const bySlideId = new Map<number, SlideBucket>();
+  for (const slide of slides) if (slide.slideId !== undefined) bySlideId.set(slide.slideId, slide);
+  for (const page of notesPages) {
+    if (page.persistIdRef === undefined) continue;
+    const offset = persistOffsets.get(page.persistIdRef);
+    if (offset === undefined) continue;
+    const notes = readHeader(stream, view, offset, stream.byteLength);
+    if (!notes || notes.recType !== RT_NOTES) continue;
+    const atom = readHeader(stream, view, notes.payloadStart, notes.payloadEnd);
+    if (!atom || atom.recType !== RT_NOTES_ATOM || atom.recLen < 4) continue;
+    const slide = bySlideId.get(view.getUint32(atom.payloadStart, true));
+    if (!slide) continue;
+    // Only the notes body: header, footer and slide-number placeholders carry their own text.
+    const texts: string[] = [];
+    collectContainerTexts(
+      stream,
+      view,
+      notes.payloadStart,
+      notes.payloadEnd,
+      0,
+      texts,
+      budget,
+      false,
+      signal,
+      TX_TYPE_NOTES,
+    );
+    if (texts.length > 0) slide.notes = texts;
+  }
 }
 
 /**
@@ -486,7 +553,10 @@ export function extractPptText(bytes: Uint8Array, signal?: AbortSignal): Extract
 
   const sections = slides
     .map((slide, index) => {
-      const body = slide.texts.join("\n").trim();
+      const notes = slide.notes?.join("\n").trim();
+      const body = [slide.texts.join("\n").trim(), notes ? `[Notes]\n${notes}` : ""]
+        .filter(Boolean)
+        .join("\n\n");
       return body ? `[Slide ${index + 1}]\n${body}` : "";
     })
     .filter(Boolean);
