@@ -16,7 +16,7 @@ import {
   isLockedSecurityKey,
   languagePackTemplate,
 } from "@pibot/i18n";
-import { type LanguagePack, piLanguagePackTools } from "@pibot/protocol";
+import type { LanguagePack, piLanguagePackTools } from "@pibot/protocol";
 import { BotsRepo, SettingsRepo } from "@pibot/storage";
 import { z } from "zod";
 import { SettingsRefusal } from "../settings/plan.ts";
@@ -49,6 +49,19 @@ const DraftSchema = z.strictObject({
   mobileStrings: z.record(z.string(), z.string()),
 });
 type Draft = z.infer<typeof DraftSchema>;
+/**
+ * The pack file a finished run left in the Bot's folder (extra fields such as `version` are
+ * ignored). Read only to reuse its lines when the same language is created again.
+ */
+const PreviousPackSchema = z.object({
+  format: z.literal(1),
+  locale: z.string().min(1).max(32),
+  name: z.string().min(1).max(80),
+  englishName: z.string().min(1).max(80),
+  direction: z.enum(["ltr", "rtl"]).default("ltr"),
+  strings: z.record(z.string(), z.string()),
+  mobileStrings: z.record(z.string(), z.string()).default({}),
+});
 
 export interface CreatePackPlan {
   readonly locale: string;
@@ -85,6 +98,8 @@ function parsePositiveInt(value: string | undefined): number | undefined {
 function draftPath(ctx: CapabilityContext, botId: string, locale: string) {
   return join(ctx.dataDir, "bots", botId, "language-pack-drafts", `${locale}.json`);
 }
+
+const packFileName = (locale: string) => `pibot-locale-${locale}.json`;
 
 function isLocked(table: TableName, key: string) {
   return table === "mobileStrings" ? isLockedMobileSecurityKey(key) : isLockedSecurityKey(key);
@@ -137,7 +152,11 @@ function templateSource(): {
   return { lines, extras };
 }
 
-async function readDraft(path: string, lines: readonly SourceLine[]): Promise<Draft | null> {
+async function readDraft(
+  path: string,
+  lines: readonly SourceLine[],
+  schema: z.ZodType<Draft> = DraftSchema,
+): Promise<Draft | null> {
   let text: string;
   try {
     text = await readFile(path, "utf8");
@@ -145,9 +164,9 @@ async function readDraft(path: string, lines: readonly SourceLine[]): Promise<Dr
     // No draft (or an unreadable one) only means starting over; translated lines are cheap to redo.
     return null;
   }
-  let parsed: ReturnType<typeof DraftSchema.safeParse>;
+  let parsed: ReturnType<typeof schema.safeParse>;
   try {
-    parsed = DraftSchema.safeParse(JSON.parse(text));
+    parsed = schema.safeParse(JSON.parse(text));
   } catch {
     return null;
   }
@@ -170,6 +189,24 @@ async function readDraft(path: string, lines: readonly SourceLine[]): Promise<Dr
     strings: clean("strings", parsed.data.strings),
     mobileStrings: clean("mobileStrings", parsed.data.mobileStrings),
   };
+}
+
+/**
+ * An unfinished draft, else the pack this Bot made for the same language before: after an app
+ * update adds text, asking again translates only the new lines instead of the whole app.
+ */
+async function startingDraft(
+  ctx: CapabilityContext,
+  botId: string,
+  locale: string,
+  lines: readonly SourceLine[],
+  signal?: AbortSignal,
+): Promise<Draft | null> {
+  const draft = await readDraft(draftPath(ctx, botId, locale), lines);
+  if (draft) return draft;
+  const botHome = await ctx.local.workplaces.botHome(botId, signal);
+  const previous = await readDraft(join(botHome, packFileName(locale)), lines, PreviousPackSchema);
+  return previous?.locale === locale ? previous : null;
 }
 
 async function writeAtomic(path: string, content: string) {
@@ -230,7 +267,7 @@ export async function prepareLanguagePackCreate(
   if (!ctx.agent.translateStrings) throw new SettingsRefusal("language_pack_unavailable");
   const model = await resolveModel(ctx, context.botId);
   const { lines } = templateSource();
-  const draft = await readDraft(draftPath(ctx, context.botId, input.locale), lines);
+  const draft = await startingDraft(ctx, context.botId, input.locale, lines);
   const pending = lines.filter((line) => !draft || !Object.hasOwn(draft[line.table], line.key));
   const devMaxBatches = ctx.dev
     ? parsePositiveInt(ctx.local.deps.env[DEV_MAX_BATCHES_ENV])
@@ -422,7 +459,7 @@ export async function executeLanguagePackCreate(
   const t = createTranslator(context.language);
   const { lines, extras } = templateSource();
   const path = draftPath(ctx, context.botId, plan.locale);
-  const existing = await readDraft(path, lines);
+  const existing = await startingDraft(ctx, context.botId, plan.locale, lines, signal);
   const draft: Draft = {
     format: 1,
     locale: plan.locale,
@@ -457,7 +494,7 @@ export async function executeLanguagePackCreate(
   signal.throwIfAborted();
   const json = buildPackJson(plan, draft, extras);
   const loaded = inspectPackJson(json);
-  const filename = `pibot-locale-${plan.locale}.json`;
+  const filename = packFileName(plan.locale);
   const botHome = await ctx.local.workplaces.botHome(context.botId, signal);
   const filePath = join(botHome, filename);
   await writeAtomic(filePath, json);
