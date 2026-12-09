@@ -163,10 +163,31 @@ export function startBrainHost(options: BrainHostOptions) {
     }),
     ...nativeHost,
     logger: options.logger,
-    fallback: (botId, runId, reason) =>
-      void mainPeer
-        ?.call("browserExtension.fallback", { botId, runId, ...(reason ? { reason } : {}) })
-        .catch(() => undefined),
+    fallback: (botId, runId, reason) => {
+      if (!mainPeer) {
+        options.logger.warn(
+          JSON.stringify({ module: "browser-extension", event: "fallback_unsent", botId, runId }),
+        );
+        return;
+      }
+      // The notice is a side line in the chat; a failure must not fail the page step, but it is
+      // logged so a missing line can be traced.
+      mainPeer
+        .call("browserExtension.fallback", { botId, runId, ...(reason ? { reason } : {}) })
+        .catch((error: unknown) =>
+          options.logger.warn(
+            JSON.stringify({
+              module: "browser-extension",
+              event: "fallback_failed",
+              botId,
+              runId,
+              reason: reason ?? null,
+              code: error instanceof RpcError ? error.code : null,
+              message: error instanceof RpcError ? error.message : "internal",
+            }),
+          ),
+        );
+    },
     changed: () => undefined,
   }).then(
     (value) => {

@@ -265,7 +265,14 @@ export async function createUserBrowser(options: {
     fallback: (botId, runId, reason) => {
       // Every page action of a run without the extension lands here; tell the brain once per run.
       const key = `${runId}:${reason ?? ""}`;
-      if (!runId || told.has(key)) return;
+      if (!runId) {
+        // Without a run the brain cannot find the topic for the line.
+        options.logger.warn(
+          JSON.stringify({ module: "browser-extension", event: "fallback_no_run", botId }),
+        );
+        return;
+      }
+      if (told.has(key)) return;
       told.add(key);
       if (told.size > 500) told.delete(told.values().next().value as string);
       options.fallback(botId, runId, reason);
