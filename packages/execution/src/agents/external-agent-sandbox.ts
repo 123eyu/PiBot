@@ -169,6 +169,7 @@ async function knownDevRelayFiles(): Promise<string[]> {
   try {
     runtime = childNodeRuntime();
   } catch {
+    // No helper Node: nothing is opened, and the relay check below refuses the files.
     return [];
   }
   if (runtime.source === "bundled") return [];

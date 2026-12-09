@@ -19,6 +19,8 @@ export interface AuditWarningLogger {
   warn(message: string): void;
 }
 
+const MAX_LIST_BATCHES = 20;
+const MAX_WARNED_ROWS = 1000;
 const retentionMs = 90 * 24 * 60 * 60 * 1000;
 const columns = `id, at, bot_id AS botId, ${auditKindSql} AS kind, summary, detail, run_id AS runId, CASE WHEN origin_channel IS NOT NULL THEN 'channel' ELSE origin END AS origin, origin_channel AS originChannel, origin_device_id AS originDeviceId, origin_label AS originLabel, origin_bot_id AS originBotId, origin_routine_id AS originRoutineId`;
 
@@ -229,6 +231,9 @@ function tryParseEntry(
 }
 
 export class AuditRepo {
+  /** Rows already reported: the page reads them again on every refresh. */
+  private readonly warnedRows = new Set<string>();
+
   constructor(
     private readonly db: DatabaseSync,
     private readonly redactor: Pick<Redactor, "redact">,
@@ -339,7 +344,8 @@ export class AuditRepo {
     const entries: AuditEntry[] = [];
     // Parse rows individually and top up across skipped invalid rows so one malformed row never
     // breaks the activity view or short-circuits caller pagination (which treats < limit as done).
-    while (entries.length < limit) {
+    // Bounded, so a log full of unreadable rows cannot hold up the page.
+    for (let batch = 0; batch < MAX_LIST_BATCHES && entries.length < limit; batch++) {
       const predicates = [...basePredicates];
       const values: SQLInputValue[] = [...baseValues];
       if (cursor !== undefined) {
@@ -391,6 +397,10 @@ export class AuditRepo {
   ) {
     if (!this.logger) return;
     const id = typeof row.id === "string" ? row.id.slice(0, 64) : undefined;
+    if (id !== undefined) {
+      if (this.warnedRows.has(id) || this.warnedRows.size >= MAX_WARNED_ROWS) return;
+      this.warnedRows.add(id);
+    }
     const at = typeof row.at === "string" ? row.at.slice(0, 64) : undefined;
     this.logger.warn(
       this.redactor.redact(
