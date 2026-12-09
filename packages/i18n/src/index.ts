@@ -64,7 +64,9 @@ function lookupBuiltin(key: TranslationKey, language: Language, count: number | 
     }
     if (Object.hasOwn(table, key)) return table[key];
   }
-  return en[key];
+  // Keys built at run time (a value label such as `language.<pack locale>`) can be missing; show
+  // the key rather than throw, which failed the whole tool call that only wanted a label.
+  return en[key] ?? key;
 }
 
 function lookupPack(
