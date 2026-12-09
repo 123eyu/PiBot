@@ -18,7 +18,7 @@ type CallUpdate = Extract<SessionUpdate, { sessionUpdate: "tool_call" | "tool_ca
 
 /** Some agents report neither a failed status nor an exit code; their output still says so. */
 const REFUSED_OUTPUT =
-  /operation not permitted|permission denied|read-only file system|\bEPERM\b|\bEACCES\b/i;
+  /operation not permitted|permission denied|read-only file system|\bEPERM\b|\bEACCES\b|MachPortRendezvousServer|mach_port_rendezvous\.cc|Failed to create [^\n]{0,300}Singleton(?:Socket|Lock)|Trace\/BPT trap|(?:exited with|killed by|terminated with|received|signal[:\s]+['"]?)\s*SIGTRAP\b/i;
 /** A turn that keeps failing new commands must not keep starting checks. */
 const MAX_CHECKS = 32;
 const NOTE_RESULT_CHARS = 8_000;
@@ -107,7 +107,7 @@ export class SandboxReruns {
     // Taken while it is checked, so the agent retrying the same command does not stack a card.
     this.offered.add(key);
     this.checks++;
-    const work: Promise<void> = this.check(id, command, cwd, output, key)
+    const work: Promise<void> = this.check(id, command, cwd, output, exitCode, key)
       .catch((error: unknown) =>
         this.ports.warn(error instanceof Error ? error.name.slice(0, 64) : "unknown"),
       )
@@ -124,7 +124,14 @@ export class SandboxReruns {
     return this.shown.has(itemKey(item));
   }
 
-  private async check(id: string, command: string, cwd: string, output: string, key: string) {
+  private async check(
+    id: string,
+    command: string,
+    cwd: string,
+    output: string,
+    exitCode: number | undefined,
+    key: string,
+  ) {
     // The agent only saw its command fail and would work on from that (Mac retest 2026-12-06:
     // Codex redid an edit Pi Bot's run had already made, and the second run's failure arrived
     // after its final answer). So its turn is stopped while Pi Bot runs the command, and the
@@ -136,7 +143,13 @@ export class SandboxReruns {
       this.ports.note(text);
     };
     try {
-      const found = await this.ports.commandBlock({ command, cwd, output, failed: true });
+      const found = await this.ports.commandBlock({
+        command,
+        cwd,
+        output,
+        failed: true,
+        ...(exitCode !== undefined ? { exitCode } : {}),
+      });
       const items = (found?.items ?? []).filter(
         (item) => !(item.kind === "protected_read" && this.quiet.has(item.target)),
       );
@@ -185,13 +198,17 @@ function blockedText(block: SandboxBlock, language: "zh" | "en") {
   if (!named.length)
     return block.items.some(isSharedTempItem)
       ? language === "zh"
-        ? "往 $TMPDIR 以外的临时文件夹里写临时文件"
-        : "writing a temporary file into a temp folder outside $TMPDIR"
+        ? "访问 $TMPDIR 以外的系统临时文件夹"
+        : "accessing a system temp folder outside $TMPDIR"
       : language === "zh"
         ? "一项沙箱规则"
         : "a sandbox rule";
   return named
     .map((item) => {
+      if (item.rule === "mach_register")
+        return language === "zh"
+          ? "注册系统进程间通信端口（Electron / Chromium 等需要）"
+          : "registering a Mach IPC port (required by Electron / Chromium)";
       const [zh, en] = words[item.kind] ?? ["访问", "access to"];
       return `${language === "zh" ? zh : en} ${item.target}`.slice(0, 300);
     })

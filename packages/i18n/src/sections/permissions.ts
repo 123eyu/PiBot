@@ -572,6 +572,7 @@ export const permissionsZh = {
   "tool.sandboxRule.socket": "不允许直接连接网络",
   "tool.sandboxRule.unix_socket": "安全隔离不允许这个连接",
   "tool.sandboxRule.mach_lookup": "系统服务未开放",
+  "tool.sandboxRule.mach_register": "不允许注册系统进程间通信端口（Electron / Chromium 等需要）",
   "tool.sandboxRule.keychain": "不允许访问系统钥匙串",
   "tool.sandboxRule.pasteboard": "不允许访问系统剪贴板",
   "tool.sandboxRule.process_list": "沙箱里看不到其他程序的进程，查不到不代表没有",
@@ -582,8 +583,8 @@ export const permissionsZh = {
   "tool.sandboxRule.write_root": "超出当前工作文件夹范围",
   "tool.sandboxRule.explicit_deny": "受保护的位置不可修改",
   "tool.sandboxRule.file_write": "不允许写入该位置",
-  "tool.sandboxRule.system_temp": "系统临时文件夹里的临时文件（如 diff 自动建的）不能写",
-  "tool.sandboxRule.shared_temp": "Pi Bot 留给其他任务的临时文件夹不能写",
+  "tool.sandboxRule.system_temp": "系统临时文件夹（/tmp、$TMPDIR 以外的临时目录）不能直接访问",
+  "tool.sandboxRule.shared_temp": "Pi Bot 留给其他任务的临时文件夹不能访问",
   "tool.sandboxRerun.done": "已由 Pi Bot 代为完成",
   "tool.sandboxRerun.failed": "已由 Pi Bot 代为运行，命令返回了非 0 结果，详情看下面的回复",
   "tool.sandboxRerun.refused": "没有获准由 Pi Bot 代为运行",
@@ -1290,6 +1291,8 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "tool.sandboxRule.socket": "direct network connections are not allowed",
   "tool.sandboxRule.unix_socket": "this connection is restricted",
   "tool.sandboxRule.mach_lookup": "system service not allowed",
+  "tool.sandboxRule.mach_register":
+    "registering a system IPC port (required by Electron / Chromium) is not allowed",
   "tool.sandboxRule.keychain": "system keychain access is not allowed",
   "tool.sandboxRule.pasteboard": "system clipboard access is not allowed",
   "tool.sandboxRule.process_list":
@@ -1302,8 +1305,8 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "tool.sandboxRule.explicit_deny": "protected location cannot be changed",
   "tool.sandboxRule.file_write": "writing to this location is not allowed",
   "tool.sandboxRule.system_temp":
-    "temporary files in the system temp folder (such as ones diff creates) cannot be written",
-  "tool.sandboxRule.shared_temp": "Pi Bot's temp folders for other tasks cannot be written",
+    "the system temp folder (/tmp or temp folders outside $TMPDIR) cannot be accessed directly",
+  "tool.sandboxRule.shared_temp": "Pi Bot's temp folders for other tasks cannot be accessed",
   "tool.sandboxRerun.done": "Done by Pi Bot on its behalf",
   "tool.sandboxRerun.failed":
     "Run by Pi Bot on its behalf; the command exited non-zero, see the reply below",
