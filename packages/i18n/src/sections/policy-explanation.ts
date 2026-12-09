@@ -162,6 +162,8 @@ export const policyExplanationZh = {
   "policy.reason.secret_yolo": "当前对话的自动批准模式允许本次密钥使用，不记住授权",
   "policy.reason.secret_grant_required": "本次密钥使用还没有获得授权",
   "policy.reason.secret_grant_matched": "所需密钥已有有效使用授权",
+  "policy.reason.secret_routine_grant_matched":
+    "这项例行任务已获准使用这些访问令牌，令牌的值没有变过",
   "policy.reason.secret_connector_config": "这个连接配置里的令牌随连接一起使用，不再单独授权",
   "policy.reason.secret_write_out": "内容含密钥，不能写出或发送",
   "policy.reason.connector_unavailable": "当前连接不可用",
@@ -526,6 +528,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "Auto-approve permits this secret use without remembering permission",
   "policy.reason.secret_grant_required": "This secret use has not been authorized",
   "policy.reason.secret_grant_matched": "Valid permission covers the required secret use",
+  "policy.reason.secret_routine_grant_matched":
+    "This routine is allowed to use these access tokens, and their values have not changed",
   "policy.reason.secret_connector_config":
     "Tokens in this connection's configuration are used with the connection, without a separate permission",
   "policy.reason.secret_write_out": "Content contains a secret and cannot be written or sent",

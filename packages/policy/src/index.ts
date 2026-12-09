@@ -162,7 +162,11 @@ export {
 } from "./paths/paths.ts";
 export { protectedPaths } from "./paths/protected-paths.ts";
 export { browserSecretPolicy } from "./secrets/browser-secret-policy.ts";
-export { type SecretUsePolicyInput, secretUsePolicy } from "./secrets/secret-use.ts";
+export {
+  SECRET_ROUTINE_GRANT_MATCHED,
+  type SecretUsePolicyInput,
+  secretUsePolicy,
+} from "./secrets/secret-use.ts";
 export { secretWriteOutDenied } from "./secrets/secret-write-out.ts";
 export {
   browserPrivateNetworkHost,

@@ -129,6 +129,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   secret_yolo: "policy.reason.secret_yolo",
   secret_grant_required: "policy.reason.secret_grant_required",
   secret_grant_matched: "policy.reason.secret_grant_matched",
+  secret_routine_grant_matched: "policy.reason.secret_routine_grant_matched",
   secret_connector_config: "policy.reason.secret_connector_config",
   secret_write_out: "policy.reason.secret_write_out",
   connector_unavailable: "policy.reason.connector_unavailable",
