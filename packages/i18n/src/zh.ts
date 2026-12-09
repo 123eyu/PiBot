@@ -12,6 +12,7 @@ import { mediaZh } from "@pibot/images-contract/i18n";
 import { providersZh } from "@pibot/models-contract/i18n";
 import { officeZh } from "@pibot/office-contract/i18n";
 import {
+  builtinAppsZh,
   connectionDrawerZh,
   connectionsZh,
   connectorsZh,
@@ -50,6 +51,7 @@ import { foldersZh } from "./sections/folders.ts";
 import { groupZh } from "./sections/group.ts";
 import { independentBackgroundZh } from "./sections/independent-background.ts";
 import { keychainZh } from "./sections/keychain.ts";
+import { languagePacksZh } from "./sections/language-packs.ts";
 import { linuxStartupZh } from "./sections/linux-startup.ts";
 import { liveIslandZh } from "./sections/live-island.ts";
 import { memoryGraphZh } from "./sections/memory-graph.ts";
@@ -394,6 +396,7 @@ export const zhSections = {
   filePreviewZh,
   messageActionsZh,
   draftsZh,
+  builtinAppsZh,
   connectorsZh,
   knowledgeZh,
   connectionsZh,
@@ -454,6 +457,7 @@ export const zhSections = {
   secretZh,
   settingsPagesZh,
   liveIslandZh,
+  languagePacksZh,
 } as const;
 
 export const zh = mergeTranslations(zhSections);

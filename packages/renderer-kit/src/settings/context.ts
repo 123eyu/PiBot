@@ -1,6 +1,11 @@
 import type { createTranslator, Language } from "@pibot/i18n";
-import type { NetworkProxyConfig, Settings } from "@pibot/protocol";
+import type { LanguagePackState, NetworkProxyConfig, Settings } from "@pibot/protocol";
 import { createContext, useContext } from "react";
+
+export interface AvailableLanguageOption {
+  readonly locale: Language;
+  readonly label: string;
+}
 
 export interface SettingsContextValue {
   /** undefined until the first settings.get after the brain is ready. */
@@ -10,6 +15,9 @@ export interface SettingsContextValue {
   language: Language;
   theme: Settings["theme"];
   t: ReturnType<typeof createTranslator>;
+  languagePacks?: LanguagePackState;
+  /** Imported languages, as the language switch shows them. */
+  availableLanguagePacks?: readonly AvailableLanguageOption[];
 }
 
 /** Filled by the desktop `SettingsProvider`. */

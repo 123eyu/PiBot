@@ -2963,7 +2963,7 @@ const methodCases = {
     params: {},
     result: settings,
     badParams: [],
-    badResult: { ...settings, language: "fr" },
+    badResult: { ...settings, language: "../fr" },
   },
   "settings.set": {
     params: {
@@ -2975,6 +2975,54 @@ const methodCases = {
     result: settings,
     badParams: { defaultModel: { provider: "openai", id: "test-model", thinkingLevel: "extreme" } },
     badResult: { ...settings, openAtLogin: 1 },
+  },
+  "languagePacks.list": {
+    params: {},
+    result: {
+      entries: [
+        {
+          locale: "ja",
+          name: "日本語",
+          englishName: "Japanese",
+          version: 1,
+          coverage: 90,
+          importedAt: date,
+        },
+      ],
+    },
+    badParams: { extra: true },
+    badResult: { entries: [{ locale: "zh" }] },
+  },
+  "languagePacks.import": {
+    params: { json: "{}", coverage: 4 },
+    result: {
+      locale: "ja",
+      name: "日本語",
+      englishName: "Japanese",
+      version: 1,
+      coverage: 90,
+      importedAt: date,
+    },
+    badParams: { json: "" },
+    badResult: { locale: "en" },
+  },
+  "languagePacks.remove": {
+    params: { locale: "ja" },
+    result: { ok: true },
+    badParams: { locale: "system" },
+    badResult: { ok: false },
+  },
+  "languagePacks.read": {
+    params: { locale: "ja", part: 0 },
+    result: {
+      importedAt: date,
+      direction: "ltr",
+      strings: { "common.save": "保存" },
+      mobileStrings: {},
+      next: null,
+    },
+    badParams: { locale: "../ja", part: 0 },
+    badResult: { importedAt: date, direction: "up", strings: {}, mobileStrings: {}, next: null },
   },
   "providerImport.stage": {
     params: { status: "refused" },
@@ -4584,6 +4632,10 @@ const eventCases = {
     },
     bad: { state: "asleep" },
   },
+  "chat.compaction": {
+    payload: { botId: id, conversationId: id, runId: id, current: 2, total: 7 },
+    bad: { botId: id, conversationId: id, current: 0, total: 7 },
+  },
   "chat.status": {
     payload: { botId: id, conversationId: id, runId: id, state: "running" },
     bad: { botId: id, state: "invalid" },
@@ -4748,6 +4800,10 @@ const eventCases = {
     bad: { enabled: true, address: "http://user:password@127.0.0.1:7890/", hasCredentials: true },
   },
   "settings.changed": { payload: settings, bad: { ...settings, theme: "blue" } },
+  "languagePacks.changed": {
+    payload: { entries: [] },
+    bad: { entries: [{ locale: "../ja" }] },
+  },
   "providers.changed": { payload: {}, bad: { apiKey: "secret" } },
   "ui.navigate": { payload: { botId: id, tab: "permissions" }, bad: { botId: id, tab: "shell" } },
   "brain.status": { payload: { state: "ready" }, bad: { state: "running" } },

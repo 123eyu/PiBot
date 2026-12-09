@@ -12,6 +12,7 @@ import { mediaEn } from "@pibot/images-contract/i18n";
 import { providersEn } from "@pibot/models-contract/i18n";
 import { officeEn } from "@pibot/office-contract/i18n";
 import {
+  builtinAppsEn,
   connectionDrawerEn,
   connectionsEn,
   connectorsEn,
@@ -50,6 +51,7 @@ import { foldersEn } from "./sections/folders.ts";
 import { groupEn } from "./sections/group.ts";
 import { independentBackgroundEn } from "./sections/independent-background.ts";
 import { keychainEn } from "./sections/keychain.ts";
+import { languagePacksEn } from "./sections/language-packs.ts";
 import { linuxStartupEn } from "./sections/linux-startup.ts";
 import { liveIslandEn } from "./sections/live-island.ts";
 import { memoryGraphEn } from "./sections/memory-graph.ts";
@@ -430,6 +432,7 @@ export const enSections = {
   filePreviewEn,
   messageActionsEn,
   draftsEn,
+  builtinAppsEn,
   connectorsEn,
   knowledgeEn,
   connectionsEn,
@@ -490,6 +493,7 @@ export const enSections = {
   secretEn,
   settingsPagesEn,
   liveIslandEn,
+  languagePacksEn,
 } as const;
 
 export const en = mergeTranslations(enSections) satisfies TranslationTable;

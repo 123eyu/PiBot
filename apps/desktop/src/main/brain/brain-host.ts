@@ -11,7 +11,7 @@ import { rulesGuard, type UserBrowser } from "@pibot/browser/host";
 import { inboxTotal } from "@pibot/client-core";
 import { childNodeRuntime, unpackedPath } from "@pibot/execution";
 import { matchesFileIdentity } from "@pibot/execution/file-identity";
-import { createTranslator, resolveLanguage } from "@pibot/i18n";
+import { createTranslator, resolveLanguage, toBuiltinLanguage } from "@pibot/i18n";
 import { detectKnowledge, openKnowledgeNote } from "@pibot/plugins/host";
 import {
   BackgroundBrainReplySchema,
@@ -123,7 +123,7 @@ export function startBrainHost(options: BrainHostOptions) {
     },
   });
   const systemLocale = options.systemLocale ?? app.getLocale();
-  let language: "zh" | "en" = resolveLanguage("system", systemLocale);
+  let language: "zh" | "en" = toBuiltinLanguage("system", systemLocale);
   let mainPeer: MainPeer | undefined;
   const requirePeer = () => {
     if (!mainPeer) throw new RpcError(RpcErrorCodes.closed, "brain_disconnected");
@@ -622,7 +622,10 @@ export function startBrainHost(options: BrainHostOptions) {
       ) {
         const settings = SettingsSchema.safeParse(message.settings);
         if (settings.success) {
-          language = resolveLanguage(settings.data.language, systemLocale);
+          language = toBuiltinLanguage(
+            resolveLanguage(settings.data.language, systemLocale),
+            systemLocale,
+          );
           options.onSettings(settings.data);
         }
       }

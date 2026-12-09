@@ -1,3 +1,4 @@
+import { toBuiltinLanguage } from "@pibot/i18n";
 import type { EventPayloads } from "@pibot/protocol";
 import { useGlobalSearchParams, usePathname, useRootNavigationState, useRouter } from "expo-router";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
@@ -193,7 +194,7 @@ function useNotificationsState() {
       try {
         const token = want ? await pushToken.get() : null;
         if (stopped) return;
-        await runtime.registerPush(token, language, computerId);
+        await runtime.registerPush(token, toBuiltinLanguage(language), computerId);
         if (stopped) return;
         synced.current = { peer, want, language };
         const current = live.current.prefs;
