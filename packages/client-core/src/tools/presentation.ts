@@ -108,6 +108,9 @@ const names: Record<string, TranslationKey> = {
   pi_repair: "tool.pi_repair",
   settings_read: "tool.settings_read",
   settings_change: "tool.settings_change",
+  language_pack_import: "tool.language_pack_import",
+  language_pack_remove: "tool.language_pack_remove",
+  language_pack_create: "tool.language_pack_create",
 };
 // A finished phone read names what came back ("读取了手机照片 3 张"), written by the
 // brain in the run's language; the row shows that sentence instead of the generic tool name.
@@ -129,10 +132,21 @@ const summaryLabels = new Set([
   "pi_repair",
   "settings_read",
   "settings_change",
+  "language_pack_import",
+  "language_pack_remove",
+  "language_pack_create",
 ]);
+const liveSummaryLabels = new Set(["language_pack_create"]);
 /** A row label taken from the tool's own summary (a skill use, a finished phone read). */
 export function toolSummaryLabel(tool: { tool: string; status: string; summary: string }) {
   if (tool.tool === "read_file" && /^(?:用了技能「.+」|Used skill ".+")$/.test(tool.summary))
+    return tool.summary;
+  if (
+    liveSummaryLabels.has(tool.tool) &&
+    tool.status === "running" &&
+    tool.summary &&
+    tool.summary !== tool.tool
+  )
     return tool.summary;
   return summaryLabels.has(tool.tool) && tool.status === "done" && tool.summary
     ? tool.summary

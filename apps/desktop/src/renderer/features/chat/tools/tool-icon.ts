@@ -79,6 +79,9 @@ const icons: Record<string, IconName> = {
   pi_repair: "shield",
   settings_read: "settings",
   settings_change: "settings",
+  language_pack_import: "globe",
+  language_pack_remove: "trash",
+  language_pack_create: "globe",
 
   image_generation: "image",
   image_result: "image",

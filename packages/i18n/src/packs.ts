@@ -67,7 +67,7 @@ export function languagePackTemplate() {
     version: 1,
     direction: "ltr",
     strings: unlocked(en, isLockedSecurityKey),
-    mobileStrings: MOBILE_MESSAGES_EN,
+    mobileStrings: unlocked(MOBILE_MESSAGES_EN, isLockedMobileSecurityKey),
   };
   return { filename: "pibot-english.json", json: `${JSON.stringify(template, null, 2)}\n` };
 }

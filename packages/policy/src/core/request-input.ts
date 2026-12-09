@@ -104,7 +104,8 @@ const requestSchema = z.discriminatedUnion("category", [
   }),
   z.strictObject({
     category: z.literal("settings_change"),
-    operation: z.enum(["read", "ordinary", "security"]),
+    operation: z.enum(["read", "ordinary", "security", "language_pack"]),
+    languageOnly: z.literal(true).optional(),
     mainDirect: z.boolean().optional(),
     unattended: z.boolean().optional(),
   }),

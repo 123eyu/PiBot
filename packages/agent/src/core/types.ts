@@ -404,6 +404,30 @@ export interface MemoryDraftResult {
 }
 
 /** Brain fetched the page under policy; agent asks the auxiliary model what answers the question. */
+export interface TranslateStringsTarget {
+  locale: string;
+  name: string;
+  englishName: string;
+  direction?: "ltr" | "rtl";
+}
+
+export interface TranslateStringsRequest {
+  model: { provider: string; id: string };
+  target: TranslateStringsTarget;
+  strings: Record<string, string>;
+  signal: AbortSignal;
+  observer?: AgentRequestObserver;
+}
+
+export interface TranslateStringsResult {
+  strings: Record<string, string>;
+  usage?: {
+    inputTokens: number;
+    outputTokens: number;
+    costUsd?: number;
+  };
+}
+
 export interface PageExtractRequest {
   /** Internal timing scope only; never sent to a provider or persisted. */
   onQueue?(): () => void;
@@ -680,6 +704,8 @@ export interface AgentRuntime {
   draftSkill?(request: SkillDraftRequest): Promise<unknown>;
   /** 0–5 memory candidates plus the cost the daily cap accounts for. */
   draftMemories?(request: MemoryDraftRequest): Promise<MemoryDraftResult>;
+  /** Translate a fixed batch of English interface strings into a target language. */
+  translateStrings?(request: TranslateStringsRequest): Promise<TranslateStringsResult>;
   login?(providerId: string, interaction: LoginInteraction): Promise<void>;
   refreshAuth?(providerId: string, signal: AbortSignal): Promise<void>;
   // Model discovery refreshes credential presence without accessing the system keyring.
