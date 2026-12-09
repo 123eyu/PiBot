@@ -127,7 +127,7 @@ Bot 记一条记忆时会自己选放在哪种里：关于你本人的放进用�
 
 ## 外部 Agent
 
-电脑上已经装好的编程助手（Codex、Claude Agent、Cursor、OpenCode、Antigravity，或任何支持 ACP 的 agent）可以作为 Bot 加入 Pi Bot。在「选一个角色」里选「外部 Agent」分类，Pi Bot 会查看这台电脑上装了哪些（只看程序路径和版本，不读它们的账号和对话），点一个后按「把 … 加为 Bot」的说明创建。
+电脑上已经装好的编程助手（Codex、Claude Agent、Cursor、OpenCode、Antigravity、DeepSeek Harness（开发预览），或任何支持 ACP 的 agent）可以作为 Bot 加入 Pi Bot。在「选一个角色」里选「外部 Agent」分类，Pi Bot 会查看这台电脑上装了哪些（只看程序路径和版本，不读它们的账号和对话），点一个后按「把 … 加为 Bot」的说明创建。
 
 - 它用自己的登录和计费，Pi Bot 不读、不保存它的令牌。
 - 它在 Pi Bot 的沙箱里运行，只能写这个话题的工作文件夹；Windows 上没有命令沙箱，卡片会标「不隔离运行」。

@@ -42,6 +42,8 @@ const EXCEPTIONS: Readonly<Record<string, "readWrite" | "readOnly">> = {
   // servers and plugins there run later outside any sandbox). The rest of ~/.gemini stays hidden.
   ".gemini/antigravity-cli": "readWrite",
   ".gemini/config": "readOnly",
+  // DeepSeek Harness: its profiles, sessions and saved DeepSeek key.
+  ".dsh": "readWrite",
   // The login keychain file only, never the Keychains folder (Claude and Cursor keep
   // their token there). Note: securityd then serves every item this program's ACL allows.
   "Library/Keychains/login.keychain-db": "readOnly",

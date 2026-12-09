@@ -22,4 +22,13 @@ export const AGENT_COLORS = {
   cursor: "ink",
   opencode: "ink",
   antigravity: "blue",
+  dsh: "teal",
 } as const;
+
+/**
+ * An agent's default avatar, if one is bundled. None is for DeepSeek Harness: its Bot gets an
+ * ordinary avatar in its theme colour, and the pickers show a neutral tile.
+ */
+export function agentLogo(id: string): string | undefined {
+  return Object.hasOwn(AGENT_LOGOS, id) ? AGENT_LOGOS[id as keyof typeof AGENT_LOGOS] : undefined;
+}
