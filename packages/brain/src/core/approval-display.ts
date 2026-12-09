@@ -33,6 +33,7 @@ const warnings: Record<string, [string, string]> = {
     "The write location is unknown; safety isolation restricts writes to the working folders. This approval cannot be remembered or used for routine preauthorization",
   ],
   knowledge_move_to_trash: ["移到废纸篓，可恢复", "Moves to Trash and can be restored"],
+  move_to_trash: ["移到回收站，可恢复", "Moves to Trash and can be restored"],
   readonly: ["只读操作", "Read-only operation"],
   incomplete_analysis: [
     "无法完全确定会做什么，不能记住授权",
@@ -254,6 +255,7 @@ export function approvalDisplay(
     write_file: [`${bot} 想写入文件`, `${bot} wants to write a file`],
     edit_file: [`${bot} 想修改文件`, `${bot} wants to edit a file`],
     apply_patch: [`${bot} 想应用文件补丁`, `${bot} wants to apply a file patch`],
+    trash_file: [`${bot} 想将文件移到回收站`, `${bot} wants to move a file to Trash`],
     read_file: [`${bot} 想读取文件`, `${bot} wants to read a file`],
     reveal_in_folder: [`${bot} 想在文件夹中显示文件`, `${bot} wants to show a file in its folder`],
     list_dir: listingTitle,

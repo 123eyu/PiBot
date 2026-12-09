@@ -46,6 +46,7 @@ import { registerHostRpc } from "../host/host-rpc.ts";
 import { trashKnowledgeNote } from "../host/knowledge-trash.ts";
 import { trashOnLinux } from "../host/linux-trash.ts";
 import { memoryOllamaApplication } from "../host/ollama-application.ts";
+import { trashHostPath } from "../host/trash-path.ts";
 import { createLinkBridge } from "../link-bridge/index.ts";
 import { desktopRegistrationSkipReason } from "../window/login-item-scope.ts";
 import { createBackgroundControl } from "./background-control.ts";
@@ -409,6 +410,17 @@ export function startBrainHost(options: BrainHostOptions) {
         if (options.gui) await options.gui.call("gui.openExternal", { url });
         else await shell.openExternal(url);
       },
+      trashPath: (params, signal) =>
+        trashHostPath(
+          params,
+          signal,
+          app.getPath("home"),
+          (path) => shell.trashItem(path),
+          process.platform === "linux"
+            ? (path) =>
+                trashOnLinux(path, app.getPath("home"), options.originalEnv.XDG_DATA_HOME, signal)
+            : undefined,
+        ),
       setLoginItem: loginItem,
       onBusyChange: (busy) => watchdog.setBusy(busy),
       attachments,

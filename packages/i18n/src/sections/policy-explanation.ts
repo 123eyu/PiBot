@@ -92,6 +92,8 @@ export const policyExplanationZh = {
   "policy.reason.outside_workplace_write": "要写工作文件夹之外的路径，只能允许这一次",
   "policy.reason.protected_path":
     "根目录、主目录本身、系统目录、Pi Bot 数据目录和凭据位置始终不能写",
+  "policy.reason.trash_workplace_root_denied": "不能把整个工作文件夹或它的上级目录移到回收站",
+  "policy.reason.trash_unsupported": "当前环境不支持系统回收站",
   "policy.reason.outside_workplace_send_denied": "附件不在当前可读取的工作范围内",
   "policy.reason.readonly_workplace": "只读参考文件夹不能写入",
   "policy.reason.workspace_readonly": "原保存位置不再允许写入",
@@ -436,6 +438,9 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "This writes outside the working folders and can only be allowed once",
   "policy.reason.protected_path":
     "The filesystem root, the home folder itself, system folders, Pi Bot data and credential stores can never be written",
+  "policy.reason.trash_workplace_root_denied":
+    "Cannot move a working folder or its parent directory to Trash",
+  "policy.reason.trash_unsupported": "System Trash is not available in this environment",
   "policy.reason.outside_workplace_send_denied":
     "The attachment is outside the readable working folders",
   "policy.reason.readonly_workplace": "Reference folders are read-only",

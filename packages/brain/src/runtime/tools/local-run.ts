@@ -576,6 +576,8 @@ export class LocalRun implements ToolRuntime {
       if (ownTarget && !targetSupportsTool(ownTarget, tool.name)) return false;
       // A server/CLI brain has no screen to show a folder on.
       if (tool.name === "reveal_in_folder" && !host.revealPath) return false;
+      // Headless hosts without a Trash port cannot move files to the system Trash.
+      if (tool.name === "trash_file" && !host.trashPath) return false;
       const category = toolPermissionCategory(tool.name, this.local.deps.capabilityTools);
       if (["ask_user", "personal_todo"].includes(tool.name) && !canAskUser(this.context))
         return false;
@@ -1525,6 +1527,9 @@ export class LocalRun implements ToolRuntime {
   get revealPath() {
     return this.local.deps.host.revealPath;
   }
+  get trashPath() {
+    return this.local.deps.host.trashPath;
+  }
   get extractPage(): ToolRuntime["extractPage"] {
     const extract = this.local.deps.extractPage;
     if (!extract) return undefined;
@@ -1632,6 +1637,15 @@ export class LocalRun implements ToolRuntime {
       runId: this.context.runId,
       kind: "file.revealed",
       summary: "Showed in folder / 在文件夹中显示",
+      detail: this.withDevice(fields),
+    });
+  }
+  auditTrashed(fields: AuditDetail & { path: string }) {
+    this.local.approvals.audit.append({
+      botId: this.context.botId,
+      runId: this.context.runId,
+      kind: "file.trashed",
+      summary: "Moved to Trash / 已移到回收站",
       detail: this.withDevice(fields),
     });
   }

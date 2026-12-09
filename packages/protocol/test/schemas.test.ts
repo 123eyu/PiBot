@@ -4160,6 +4160,12 @@ const hostCases = {
     badParams: { path: "/folder/file.txt", allowedRoots: [] },
     badResult: { ok: true },
   },
+  "host.trashPath": {
+    params: { path: "/folder/file.txt", allowedRoots: ["/folder"] },
+    result: { trashed: true },
+    badParams: { path: "/folder/file.txt", allowedRoots: [] },
+    badResult: { trashed: false },
+  },
   "host.attachments.image": {
     params: image,
     result: { image, width: 1, height: 1 },

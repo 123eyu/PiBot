@@ -557,6 +557,13 @@ export const KernelHostMethods = {
     }),
     result: z.null(),
   },
+  "host.trashPath": {
+    params: z.strictObject({
+      path: name.max(32768),
+      allowedRoots: z.array(name.max(32768)).min(1).max(202),
+    }),
+    result: z.strictObject({ trashed: z.literal(true) }),
+  },
   "host.attachments.image": {
     params: ImageContentSchema,
     result: z.strictObject({

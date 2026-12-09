@@ -172,6 +172,7 @@ const requestSchema = z.discriminatedUnion("category", [
         })
         .optional(),
       knowledgeRoot: z.string().min(1).optional(),
+      ...(category === "write_file" ? { trash: z.literal(true).optional() } : {}),
     }),
   ),
   z.strictObject({

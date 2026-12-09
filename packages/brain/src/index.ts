@@ -212,6 +212,10 @@ export interface BrainHost {
     params: { path: string; allowedRoots: string[] },
     signal?: AbortSignal,
   ): Promise<void>;
+  trashPath?(
+    params: KernelHostParams["host.trashPath"],
+    signal?: AbortSignal,
+  ): Promise<KernelHostResults["host.trashPath"]>;
   attachments?: AttachmentHost;
   /** Bot browser overlay controls; absent where no browser host runs. */
   browserView?: BrowserViewHost;

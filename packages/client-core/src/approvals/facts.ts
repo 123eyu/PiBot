@@ -163,6 +163,7 @@ const warnings: Record<string, TranslationKey> = {
   acp_editor_terminal_unisolated: "facts.value.acp_editor_terminal_unisolated",
   editor_session_rememberable: "facts.value.editor_session_rememberable",
   outside_delete: "facts.value.outside_delete",
+  move_to_trash: "facts.value.move_to_trash",
   protected_command_path: "facts.value.protected_command_path",
   outside_workplace_write: "facts.value.outside_workplace_write",
   // Policy already explained these two codes, but the card fell back to the generic

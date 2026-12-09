@@ -93,6 +93,7 @@ const TOOL_EFFECTS: Readonly<Record<string, ToolEffectClass>> = {
   background_command: "local_effect",
   write_stdin: "local_effect",
   reveal_in_folder: "local_effect",
+  trash_file: "local_effect",
   memory_add: "local_effect",
   todo_pause: "local_effect",
   finish_task: "local_effect",

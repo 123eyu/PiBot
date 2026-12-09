@@ -229,9 +229,15 @@ async function prepareToolCurrent(
     resolved.boundary.location?.target === "local" &&
     resolved.boundary.location.platform === "win32" &&
     !context.projectNotesChange &&
-    ["read_file", "list_dir", "write_file", "edit_file", "find_files", "search_text"].includes(
-      input.tool,
-    )
+    [
+      "read_file",
+      "list_dir",
+      "write_file",
+      "edit_file",
+      "trash_file",
+      "find_files",
+      "search_text",
+    ].includes(input.tool)
       ? verifiedPolicyWorkspacePaths(context, resolved)
       : undefined;
   // An external agent's request is judged with the HOME the agent really uses, so `~` on
@@ -375,6 +381,7 @@ async function prepareToolCurrent(
           "list_dir",
           "send_file",
           "reveal_in_folder",
+          "trash_file",
           "find_files",
           "search_text",
           "office_read",
@@ -1068,6 +1075,13 @@ async function prepareToolCurrent(
       result.canRemember = false;
       delete result.grantScope;
     }
+  }
+  if (input.tool === "trash_file" && result.decision !== "deny" && !local.deps.host.trashPath) {
+    result.decision = "deny";
+    result.reason = "trash_unsupported";
+    recordPolicyStep(result, "boundary", "trash_unsupported");
+    result.canRemember = false;
+    delete result.grantScope;
   }
   let cwd = backgroundInput?.cwd ?? result.cwd ?? workplace.cwd;
   const commandPlatform = workplace.boundary.location?.platform ?? local.deps.platform;

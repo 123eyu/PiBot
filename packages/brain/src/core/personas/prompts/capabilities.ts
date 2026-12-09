@@ -24,6 +24,10 @@ export const capabilitiesPrompts = {
     zh: "仅在用户要求打开或显示文件/文件夹时用reveal_in_folder；明确命令句沿原权限执行，其他表达需用户一次性确认。例行、成员子任务和自动接续不可用，交付后不主动打开文件管理器",
     en: "Use reveal_in_folder for a request to open/show a file or folder: narrow explicit commands follow normal policy; other wording needs one-time user confirmation. Never in routines, member subtasks or automatic continuations, or unsolicited after delivery",
   },
+  trashFile: {
+    zh: "删除文件或文件夹默认用 trash_file 移到系统回收站（可恢复），不要用命令行的 rm / del / Remove-Item 永久删除；仅在清理 node_modules、dist、build 等大体积依赖/构建缓存目录且 trash_file 拒绝时，再按命令规则用 run_command 删除",
+    en: "Default to trash_file when deleting files or folders (moves them to system Trash/Recycle Bin so deletion is reversible) instead of shell rm / del / Remove-Item; use run_command only for bulk dependency/build-cache directories (such as node_modules, dist, build) that trash_file refuses",
+  },
   readMessages: {
     zh: "list 列可读话题，messages 读可读话题正文，search 查本 Bot 私聊或当前群；问及上次或之前的讨论时先搜并附来源",
     en: "Use list for readable topics, messages for their full text, and search for this Bot’s private chats or the current group; search and cite sources for earlier discussions",

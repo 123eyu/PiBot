@@ -13,6 +13,7 @@ const icons: Record<string, IconName> = {
   write_file: "edit",
   edit_file: "edit",
   apply_patch: "edit",
+  trash_file: "trash",
   office_create: "edit",
   office_edit: "edit",
   review_finding: "edit",

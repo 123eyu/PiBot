@@ -257,6 +257,10 @@ export interface ToolRuntime {
     input: { path: string; allowedRoots: string[] },
     signal: AbortSignal,
   ) => Promise<void>;
+  readonly trashPath?: (
+    input: { path: string; allowedRoots: string[] },
+    signal: AbortSignal,
+  ) => Promise<{ trashed: true }>;
   readonly browser?: BrowserToolPort;
 
   redact(text: string): string;
@@ -416,6 +420,7 @@ export interface ToolRuntime {
     }[],
   ): void;
   auditRevealed(fields: AuditDetail & { path: string }): void;
+  auditTrashed(fields: AuditDetail & { path: string }): void;
   postWrite(call: ToolCallView, signal: AbortSignal): Promise<string | undefined>;
   afterEdit(root: string, path: string, signal: AbortSignal): Promise<unknown>;
   markSkillUsed(path: string): string | undefined;

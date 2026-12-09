@@ -78,6 +78,8 @@ export const AuditKindSchema = z.enum([
   "file.read",
   // A Bot showed a file or folder in the system file manager (path only).
   "file.revealed",
+  // A Bot moved a file or directory to the system Trash / Recycle Bin (path only).
+  "file.trashed",
   "web.fetched",
   "image.loaded",
   "image.started",

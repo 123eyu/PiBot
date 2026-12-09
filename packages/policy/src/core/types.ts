@@ -154,6 +154,8 @@ export type PolicyRequest =
       projectNotes?: boolean;
       projectNotesReview?: { reviewed: ProjectNotesFingerprint; change: ProjectNotesFingerprint };
       knowledgeRoot?: string;
+      /** Moving a file or directory to the system Trash / Recycle Bin (reversible delete). */
+      trash?: true;
     }
   | {
       // Screenshot coordinates are host-bound browser input, so they retain this site's gate.

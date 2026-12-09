@@ -52,7 +52,7 @@ export const CAPABILITIES = [
   {
     id: "files.write",
     name: { zh: "写入文件", en: "Write files" },
-    builtinTools: ["write_file", "edit_file", "apply_patch"],
+    builtinTools: ["write_file", "edit_file", "apply_patch", "trash_file"],
     hasBuiltin: true,
     permissionCategory: "write_file",
   },

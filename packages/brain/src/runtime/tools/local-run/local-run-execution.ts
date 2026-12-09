@@ -352,7 +352,14 @@ export async function executeStep(
       journalled.executed &&
       !state.result.isError &&
       this.context.todoRun &&
-      ["write_file", "edit_file", "apply_patch", "run_command", "write_stdin"].includes(call.tool)
+      [
+        "write_file",
+        "edit_file",
+        "apply_patch",
+        "trash_file",
+        "run_command",
+        "write_stdin",
+      ].includes(call.tool)
     )
       this.context.todoRun.codeChanges++;
     if (this.context.executionClock)
@@ -404,6 +411,7 @@ export function writeLockRootsStep(this: LocalRunOperations, prepared: PreparedT
       "project_notes",
       "write_file",
       "edit_file",
+      "trash_file",
       "office_create",
       "office_edit",
       "office_convert",

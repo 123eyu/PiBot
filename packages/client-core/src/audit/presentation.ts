@@ -125,6 +125,7 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "file.sent": ["file"],
   "file.read": ["file"],
   "file.revealed": ["file"],
+  "file.trashed": ["file"],
   "web.fetched": ["web"],
   "image.loaded": ["web"],
   "image.started": ["web"],
@@ -614,6 +615,8 @@ export function auditSummary(
       return auditOperation({ ...detail, toolName: "read_file" }, t);
     case "file.revealed":
       return auditOperation({ ...detail, toolName: "reveal_in_folder" }, t);
+    case "file.trashed":
+      return auditOperation({ ...detail, toolName: "trash_file" }, t);
     case "web.fetched":
       return auditOperation({ ...detail, toolName: "web_fetch", target: detail.domain }, t);
     case "grant.created":
@@ -990,6 +993,7 @@ function recordOutcome(entry: AuditEntry, t: T): AuditOutcome {
     entry.kind === "file.written" ||
     entry.kind === "file.read" ||
     entry.kind === "file.revealed" ||
+    entry.kind === "file.trashed" ||
     entry.kind === "web.fetched"
   )
     return { text: t("activity.done"), tone: "muted" };

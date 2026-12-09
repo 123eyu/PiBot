@@ -131,6 +131,7 @@ export const KERNEL_TOOL_ATTRIBUTES = {
   todo_pause: {},
   todo_update: {},
   tool_discover: {},
+  trash_file: { permission: "write_file" },
   // Network state is read-only; a ping is judged by its own local-network card.
   local_network: { readOnly: true },
   ui_action: { permission: "computer" },

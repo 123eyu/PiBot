@@ -74,6 +74,7 @@ const names: Record<string, TranslationKey> = {
   project_notes: "tool.project_notes",
   write_file: "tool.write_file",
   edit_file: "tool.edit_file",
+  trash_file: "tool.trash_file",
   run_command: "tool.run_command",
   background_command: "tool.background_command",
   write_stdin: "tool.write_stdin",
@@ -167,6 +168,7 @@ const activeToolKeys: Record<string, TranslationKey> = {
   read_file: "tool.active.read",
   write_file: "tool.active.write",
   edit_file: "tool.active.edit",
+  trash_file: "tool.active.trash",
   find_files: "tool.active.search",
   search_text: "tool.active.search",
   web_search: "tool.active.search",
@@ -236,6 +238,10 @@ export function toolTarget(tool: string, summary: string) {
     const written = /^(?:写入了 (.+)（\d+ 字节）|Wrote (.+) \(\d+ bytes\))$/.exec(summary);
     return written?.[1] ?? written?.[2];
   }
+  if (tool === "trash_file") {
+    const trashed = /^(?:已移到回收站：(.+)|Moved (.+) to Trash)$/.exec(summary);
+    return trashed?.[1] ?? trashed?.[2];
+  }
   return undefined;
 }
 
@@ -274,6 +280,7 @@ export function displayToolTarget(tool: string, target: string, paths: ToolPaths
       "reveal_in_folder",
       "write_file",
       "edit_file",
+      "trash_file",
       "office_inspect",
       "office_read",
       "office_create",
