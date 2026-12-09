@@ -7,6 +7,8 @@
  * - Only the commands below. Never Runtime.evaluate, never cookies, headers or bodies: a
  *   response is reported as its URL match and status code only.
  * - The user can end it from Chrome's "is debugging this browser" bar; that stops the step.
+ * - Focus is emulated while attached: the Bot's window stays unfocused so the user keeps theirs,
+ *   and an unfocused page drops key events. Detaching ends the emulation.
  */
 const ALLOWED = new Set([
   "Input.dispatchKeyEvent",
@@ -16,6 +18,7 @@ const ALLOWED = new Set([
   "DOM.setFileInputFiles",
   "Network.enable",
   "Network.disable",
+  "Emulation.setFocusEmulationEnabled",
 ]);
 const IDLE_MS = 15_000;
 
@@ -74,6 +77,11 @@ export async function withDebugger<T>(
     // Browser pages, the web store and tabs another debugger holds cannot be attached.
     error("browser_page_unavailable", "This page does not allow trusted input");
   }
+  await api
+    .sendCommand(target, "Emulation.setFocusEmulationEnabled", { enabled: true })
+    .catch(() => {
+      // Without it keys only reach a focused window; the other steps do not need it.
+    });
   let stop: (reason: Error) => void = () => undefined;
   const stopped = new Promise<never>((_, reject) => {
     stop = reject;

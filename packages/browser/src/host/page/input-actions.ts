@@ -80,6 +80,11 @@ export async function pressKeys(
     });
     if (result.value === true) throw fail("browser_secret_field");
   }
+  // A page whose window is not focused (the Bot browser works out of the user's way) never
+  // receives key events; focus emulation makes it behave as focused for this tab only.
+  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {
+    // Older engines without the command still deliver keys to a focused window.
+  });
   for (const event of keyComboEvents(keys, mac))
     await cdp.send("Input.dispatchKeyEvent", { ...event });
 }
