@@ -5,6 +5,8 @@ import { createContext, useContext } from "react";
 export interface AvailableLanguageOption {
   readonly locale: Language;
   readonly label: string;
+  /** The language's own name alone, for tight controls. */
+  readonly name: string;
 }
 
 export interface SettingsContextValue {

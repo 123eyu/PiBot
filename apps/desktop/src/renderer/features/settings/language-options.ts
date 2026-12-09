@@ -6,9 +6,11 @@ export interface LanguageSegmentOption {
 }
 
 /**
- * Keeps the 3-slot language SegmentedControl compact:
+ * "Follow the system" stays available after a pack is imported; the pack in use (or the first
+ * one) joins as a fourth choice under its own name so the control stays compact:
  * - No imported language pack: `[ System | 中文 | English ]`
- * - With imported language pack(s): `[ <active/imported pack> | 中文 | English ]`
+ * - With imported language pack(s): `[ System | <pack> | 中文 | English ]`
+ * Other imported packs are chosen on the Language packs page.
  */
 export function languageSegmentControl(input: {
   setting: string | undefined;
@@ -23,26 +25,11 @@ export function languageSegmentControl(input: {
     input.packs.find((pack) => pack.locale === setting) ??
     input.packs.find((pack) => pack.locale === input.resolvedLanguage) ??
     input.packs[0];
-  if (!featured) {
-    return {
-      value: setting,
-      options: [
-        { value: "system", label: input.systemLabel },
-        { value: "zh", label: input.zhLabel },
-        { value: "en", label: input.enLabel },
-      ],
-    };
-  }
-  const value =
-    setting === "zh" || setting === "en" || setting === featured.locale
-      ? setting
-      : input.resolvedLanguage === "zh" || input.resolvedLanguage === featured.locale
-        ? input.resolvedLanguage
-        : "en";
   return {
-    value,
+    value: setting,
     options: [
-      { value: featured.locale, label: featured.label },
+      { value: "system", label: input.systemLabel },
+      ...(featured ? [{ value: featured.locale, label: featured.name }] : []),
       { value: "zh", label: input.zhLabel },
       { value: "en", label: input.enLabel },
     ],

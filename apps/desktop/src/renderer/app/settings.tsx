@@ -151,6 +151,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     () =>
       (languagePacks?.entries ?? []).map((entry) => ({
         locale: entry.locale,
+        name: entry.name,
         label:
           entry.name === entry.englishName ? entry.name : `${entry.name} (${entry.englishName})`,
       })),
