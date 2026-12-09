@@ -485,6 +485,7 @@ export type ToolExecutor = (
     approvalId?: string;
     assertCurrent(): void;
     recordInputTranslation?(text: string): void;
+    reportProgress?(summary: string): void;
     /**
      * What this call's own prepare-phase policy hook returned alongside its requests
      * (e.g. which connections were judged). Per call, so concurrent calls cannot see each other.

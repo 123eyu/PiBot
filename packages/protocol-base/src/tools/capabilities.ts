@@ -207,6 +207,9 @@ export const GENERAL_TOOLS = [
   "pi_repair",
   "settings_read",
   "settings_change",
+  "language_pack_import",
+  "language_pack_remove",
+  "language_pack_create",
 ] as const;
 
 export const CapabilitySourceSchema = z.enum(["default", "global", "group", "bot"]);

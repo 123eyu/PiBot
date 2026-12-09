@@ -309,6 +309,7 @@ export async function executeTool(
         approvalId: prepared.approvalId,
         assertCurrent: () => run.assertDispatch(prepared),
         recordInputTranslation: (text) => run.recordInputTranslation(prepared.call.id, text),
+        reportProgress: (summary) => run.reportProgress(prepared.call.id, summary),
         // The capability's own prepare result for this exact call (never shared state).
         data: prepared.capabilityPolicyData,
       });

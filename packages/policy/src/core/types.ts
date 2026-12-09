@@ -99,7 +99,9 @@ export type PolicyRequest =
    */
   | {
       category: "settings_change";
-      operation: "read" | "ordinary" | "security";
+      operation: "read" | "ordinary" | "security" | "language_pack";
+      /** Narrow exception: changing only the app's interface language needs no card unless level is "never". */
+      languageOnly?: true;
       mainDirect?: boolean;
       unattended?: boolean;
     }

@@ -35,6 +35,12 @@ export {
   type LanguagePackOverrides,
   languagePackTemplate,
 } from "./packs.ts";
+export {
+  hasMatchingPlaceholders,
+  hasUnsafeControlChars,
+  isLockedMobileSecurityKey,
+  isLockedSecurityKey,
+} from "./security-lock.ts";
 export { type TranslationKey, type TranslationTable, zh } from "./zh.ts";
 
 export type TranslationVars = Readonly<Record<string, string | number>>;

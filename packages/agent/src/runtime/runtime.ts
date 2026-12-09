@@ -544,6 +544,7 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
     draftSkill: auxiliary.draftSkill,
     quoteMemoryDraft: auxiliary.quoteMemoryDraft,
     draftMemories: auxiliary.draftMemories,
+    translateStrings: auxiliary.translateStrings,
     extractPage: pages.extractPage,
     refreshModels: models.refreshModels,
     listModels: models.listModels,

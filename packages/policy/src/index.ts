@@ -57,6 +57,7 @@ export { agentLaunchPolicy } from "./core/agent-launch.ts";
 export { commandLiteralPaths } from "./core/command-path-risk.ts";
 export {
   BOT_SEND_CONFIRMATION_REASON,
+  LANGUAGE_PACK_CONFIRM,
   PRIVATE_NETWORK_REASON,
   SETTINGS_SECURITY_CONFIRM,
   WINDOWS_ORDINARY_COMMAND,

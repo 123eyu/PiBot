@@ -1554,6 +1554,15 @@ export class LocalRun implements ToolRuntime {
     state.inputTranslation = text;
     this.local.tools.update(state.recordId, { inputTranslation: text });
   }
+  reportProgress(callId: string, summary: string) {
+    const state = this.states.get(callId);
+    if (!state || state.finished) return;
+    const safe = this.local.deps.redactor.redact(summary).slice(0, 200);
+    if (state.progressSummary === safe) return;
+    state.progressSummary = safe;
+    this.local.tools.update(state.recordId, { summary: safe });
+    emitStep.call(this.operationContext(), state, "output", { status: "running" });
+  }
   log(level: "info" | "warn", fields: Record<string, unknown>) {
     this.local.deps.logger[level](JSON.stringify(fields));
   }

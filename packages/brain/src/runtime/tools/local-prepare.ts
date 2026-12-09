@@ -1461,9 +1461,11 @@ function withMainDirect(
 ): PolicyRequest {
   if (request.category === "memory_read" && context.permissionGroupId)
     return { ...request, groupOnly: true };
-  if (request.category === "settings_change")
+  if (request.category === "settings_change") {
+    const { languageOnly, ...rest } = request;
     return {
-      ...request,
+      ...rest,
+      ...(languageOnly && tool === "settings_change" ? { languageOnly } : {}),
       mainDirect:
         local.deps.capabilityTools.specs[tool]?.mainBotOnly === true &&
         !context.executionDevice?.target.startsWith("runner:") &&
@@ -1475,6 +1477,7 @@ function withMainDirect(
         context.auditSource
       ),
     };
+  }
   if (!local.deps.capabilityTools.specs[tool]?.mainBotOnly) return request;
   if (request.category === "pi_repair")
     return {
