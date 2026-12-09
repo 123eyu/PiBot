@@ -16,7 +16,7 @@ import type { AgentPreferences } from "../../store/index.ts";
 import { maskAccount } from "../privacy/account-mask.ts";
 import { AcpClosedError, AcpConnection, AcpRemoteError } from "./acp-connection.ts";
 import { AgentProcess, AgentSession, applyModel, type TopicKey } from "./agent-process.ts";
-import { withDshToolKind } from "./dsh-tools.ts";
+import { dshUpdates } from "./dsh-tools.ts";
 import { type LaunchDeps, type LaunchInput, launchAgent } from "./launch.ts";
 import { AUTH_REQUIRED, openSession } from "./session-open.ts";
 import { applyOptionUpdate } from "./session-options.ts";
@@ -409,12 +409,23 @@ export class AgentSessions {
     }
   }
 
+  /** DeepSeek Harness's updates, read per session (dsh-tools.ts). */
+  private readonly dshMappers = new WeakMap<AgentSession, ReturnType<typeof dshUpdates>>();
+  private dshMapper(session: AgentSession) {
+    let mapper = this.dshMappers.get(session);
+    if (!mapper) {
+      mapper = dshUpdates();
+      this.dshMappers.set(session, mapper);
+    }
+    return mapper;
+  }
+
   /** One session's update: its own options, else its current turn's output. */
   private update(session: AgentSession, update: SessionUpdate, agentId: string) {
     const options = applyOptionUpdate(session.options, update);
     if (!options) {
       // Updates before the turn listener exists are session/load replay: history Pi Bot has.
-      session.turn?.update(agentId === "dsh" ? withDshToolKind(update) : update);
+      session.turn?.update(agentId === "dsh" ? this.dshMapper(session)(update) : update);
       return;
     }
     session.options = options;
