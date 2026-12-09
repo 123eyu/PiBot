@@ -139,13 +139,13 @@ export class ChatNoticesRepo {
     return notice;
   }
 
-  addBrowserExtension(input: Omit<BrowserExtensionNotice, "id" | "kind" | "createdAt">) {
-    // One install card per topic, and at most one line per reason beside it.
+  // The install card only: a reason line is never stored (the previous release could not parse it).
+  addBrowserExtension(input: Omit<BrowserExtensionNotice, "id" | "kind" | "createdAt" | "reason">) {
     const existing = this.db
       .prepare(
-        "SELECT id FROM chat_notices WHERE kind='browser_extension' AND conversation_id=? AND coalesce(json_extract(detail,'$.reason'),'')=? LIMIT 1",
+        "SELECT id FROM chat_notices WHERE kind='browser_extension' AND conversation_id=? LIMIT 1",
       )
-      .get(input.conversationId, input.reason ?? "");
+      .get(input.conversationId);
     if (existing) return undefined;
     const notice = ChatNoticeSchema.parse({
       ...input,
