@@ -23,6 +23,7 @@ import {
   MemoryScopeSchema,
   MemoryTypeSchema,
   normalizeComputerInput,
+  normalizeOfficeInput,
   normalizeTodoPauseInput,
   optionalPageOffset,
   PersonalTodoToolDeclarationSchema,
@@ -549,7 +550,7 @@ export function parseTool(call: LocalToolCall, registry: CapabilityToolRegistry)
   const input =
     tool === "todo_pause"
       ? normalizeTodoPauseInput(call.input)
-      : normalizeComputerInput(tool, call.input);
+      : normalizeOfficeInput(tool, normalizeComputerInput(tool, call.input));
   return { tool, args: kernelSchema(tool, registry)?.parse(input) } as ToolInput;
 }
 /**
@@ -605,7 +606,7 @@ export function toolInputFailure(
     : schema.safeParse(
         tool === "todo_pause"
           ? normalizeTodoPauseInput(input)
-          : normalizeComputerInput(tool, input),
+          : normalizeOfficeInput(tool, normalizeComputerInput(tool, input)),
       );
   if (parsed.success) return undefined;
   // Arguments that arrive as {} for a tool with required fields usually mean the reply hit the

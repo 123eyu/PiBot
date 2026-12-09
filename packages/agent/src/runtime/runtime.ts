@@ -562,10 +562,17 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
 /**
  * GitHub #5: for an OpenAI-compatible URL it does not recognize, pi sends a reasoning model's
  * system prompt as role "developer", which most gateways (SiliconFlow, AMD, InternLM) reject. Every
- * compatible server accepts "system"; only OpenAI's own API keeps "developer". A saved explicit
- * setting still wins.
+ * compatible server accepts "system"; only OpenAI's own API keeps "developer". For custom
+ * openai-responses endpoints, explicitly enable supportsStrictMode so pi sends strict: false on
+ * non-strict tools instead of omitting `strict` (which lets Responses servers auto-enable strict
+ * mode and force placeholder values for optional properties). A saved explicit setting still wins.
  */
 function customCompat(config: CustomProviderConfig) {
+  if (config.api === "openai-responses") {
+    return config.compat?.supportsStrictMode !== undefined
+      ? config.compat
+      : { ...config.compat, supportsStrictMode: true };
+  }
   if (config.api !== "openai-completions" || config.compat?.supportsDeveloperRole !== undefined)
     return config.compat;
   let host = "";

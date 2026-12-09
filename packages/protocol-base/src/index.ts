@@ -135,6 +135,7 @@ export * from "./groups/workflow.ts";
 export * from "./office/content.ts";
 export * from "./office/image-delivery.ts";
 export * from "./office/office.ts";
+export * from "./office/office-input.ts";
 export * from "./office/ooxml.ts";
 export * from "./office/structure.ts";
 export * from "./permissions/approvals.ts";
