@@ -1,25 +1,21 @@
 import { type ExternalAgentId, RpcError } from "@pibot/external-agents-contract/full";
 import { externalAgentsZh } from "@pibot/external-agents-contract/i18n";
-import { agentLogo } from "@pibot/external-agents-contract/logos";
+import { AGENT_LOGOS } from "@pibot/external-agents-contract/logos";
 import type { TranslationKey } from "@pibot/i18n";
 import { Icon } from "@pibot/ui";
 import type { CSSProperties } from "react";
 import styles from "./agents.module.css";
 
-/**
- * The vendor's own mark (default avatar of an agent Bot); a neutral tile for a custom command or
- * an agent without a bundled mark.
- */
+/** The vendor's own mark (default avatar of an agent Bot); a neutral tile for a custom command. */
 export function AgentLogo({ agentId, size = 42 }: { agentId: ExternalAgentId; size?: number }) {
   const style = { "--logo-size": `${size}px` } as CSSProperties;
-  const logo = agentLogo(agentId);
-  if (!logo)
+  if (agentId === "custom")
     return (
       <span className={styles.logo} data-custom style={style} aria-hidden="true">
         <Icon name="terminal" size={Math.round(size * 0.5)} />
       </span>
     );
-  return <img className={styles.logo} style={style} src={logo} alt="" />;
+  return <img className={styles.logo} style={style} src={AGENT_LOGOS[agentId]} alt="" />;
 }
 
 /**

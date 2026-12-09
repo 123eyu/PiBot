@@ -115,7 +115,13 @@ export interface LaunchInput {
   agent: { id: ExternalAgentId; custom: CustomAgent | null };
   /** `program`: the user's installed agent; `adapter`: a pinned script run by Pi Bot's Node. */
   target:
-    | { kind: "program"; path: string; args: readonly string[] }
+    | {
+        kind: "program";
+        path: string;
+        args: readonly string[];
+        /** Read-only folders in Pi Bot's data the program reads (DeepSeek Harness's overlay). */
+        readRoots?: readonly string[];
+      }
     | {
         kind: "adapter";
         entry: string;
@@ -168,7 +174,7 @@ export function launchAgent(deps: LaunchDeps, input: LaunchInput): Promise<Conne
       readRoots:
         input.target.kind === "adapter"
           ? [input.target.folder, ...(input.target.readRoots ?? [])]
-          : [],
+          : (input.target.readRoots ?? []),
       allowances: input.offline ? { ...allowances, network: [] } : allowances,
       ...(deps.proxy?.() ? { parentProxy: deps.proxy()?.url } : {}),
       tempDir: deps.tempDir,

@@ -5,7 +5,7 @@ import {
   type DetectedAgent,
   type ExternalAgentId,
 } from "@pibot/external-agents-contract";
-import { AGENT_COLORS, agentLogo } from "@pibot/external-agents-contract/logos";
+import { AGENT_COLORS } from "@pibot/external-agents-contract/logos";
 import { hostPlatform, Overlay, useRpc, useT } from "@pibot/renderer-kit";
 import { Button, Icon, SegmentedControl } from "@pibot/ui";
 import type { CSSProperties } from "react";
@@ -114,7 +114,7 @@ export function CreateAgentDialog({
           }
         >
           <span>
-            {descriptor && agentLogo(agentId)
+            {descriptor
               ? t("externalAgents.create.footnote", { name })
               : t("externalAgents.create.footnoteCustom")}
           </span>

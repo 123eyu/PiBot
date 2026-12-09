@@ -131,10 +131,12 @@ const antigravityConfig = ".gemini/config";
 
 /**
  * DeepSeek Harness talks to the DeepSeek API with the key saved in its own settings, and to the
- * platform for a signed-in DeepSeek account. Its usage telemetry collector is switched off at
- * launch and stays refused.
+ * platform for a signed-in DeepSeek account; like OpenCode, OpenRouter is allowed as the common
+ * way to reach DeepSeek's models through another account. Another provider needs a custom agent
+ * command with its domains. Its usage telemetry collector is switched off at launch and stays
+ * refused.
  */
-const dshNetwork = ["api.deepseek.com", "platform.deepseek.com"] as const;
+const dshNetwork = ["api.deepseek.com", "platform.deepseek.com", "openrouter.ai"] as const;
 /** `~/.dsh`: its profiles, sessions and the credentials file holding the DeepSeek key. */
 const dshState = ".dsh";
 

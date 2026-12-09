@@ -17,7 +17,7 @@ import {
   type KnownAgentId,
 } from "@pibot/external-agents-contract";
 import { type Bot, RpcError } from "@pibot/external-agents-contract/full";
-import { AGENT_COLORS, agentLogo } from "@pibot/external-agents-contract/logos";
+import { AGENT_COLORS, AGENT_LOGOS } from "@pibot/external-agents-contract/logos";
 import type { Logger } from "@pibot/observability";
 import { BotsRepo, transaction } from "@pibot/storage";
 import {
@@ -37,6 +37,7 @@ import {
   type OpenInput,
 } from "./acp/agent-sessions.ts";
 import { CLAUDE_SESSION_OPTIONS } from "./acp/claude-options.ts";
+import { dshTarget } from "./acp/dsh-patch.ts";
 import type { LaunchDeps } from "./acp/launch.ts";
 import { withMode, withPreferences, withSetting } from "./acp/session-options.ts";
 import { type AdapterAgent, AdapterStore, isAdapterAgent } from "./adapters/adapter-install.ts";
@@ -380,7 +381,6 @@ export class ExternalAgentsService {
       throw new AgentRunError("agent_unavailable");
     const descriptor = params.agentId === "custom" ? undefined : agentDescriptor(params.agentId);
     const displayName = params.name ?? params.custom?.name ?? descriptor?.name ?? "Agent";
-    const logo = descriptor ? agentLogo(descriptor.id) : undefined;
     const zh = this.deps.language() === "zh";
     const description = zh
       ? `外部 Agent：用你电脑上的 ${displayName}，用它自己的账号写代码、改文件、跑命令`
@@ -394,8 +394,9 @@ export class ExternalAgentsService {
         description,
         isMain: false,
         ...unusedAvatar(new Set()),
-        ...(descriptor ? { avatarColor: AGENT_COLORS[descriptor.id] } : {}),
-        ...(logo ? { avatarImage: logo } : {}),
+        ...(descriptor
+          ? { avatarImage: AGENT_LOGOS[descriptor.id], avatarColor: AGENT_COLORS[descriptor.id] }
+          : {}),
         modelProvider: null,
         modelId: null,
         thinkingLevel: "off",
@@ -426,6 +427,11 @@ export class ExternalAgentsService {
         env: {},
       };
     const descriptor = agentDescriptor(record.agentId);
+    if (record.agentId === "dsh" && descriptor.launch.kind === "native")
+      return {
+        target: await dshTarget(this.deps.dataDir, program, descriptor.launch.args),
+        env: {},
+      };
     if (descriptor.launch.kind === "native")
       return {
         target: { kind: "program" as const, path: program, args: descriptor.launch.args },
