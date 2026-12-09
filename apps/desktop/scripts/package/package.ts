@@ -4,13 +4,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import {
-  type AfterPackContext,
-  Arch,
-  build,
-  type Configuration,
-  Platform,
-} from "electron-builder";
+import { type AfterPackContext, Arch, build, type Configuration, Platform } from "electron-builder";
 import { runAsNodeProblems } from "../../../../tools/dev/run-as-node-check.ts";
 import installLinuxLauncher from "./linux-launcher.mjs";
 import { notarizeDiskImage, notaryCredentials, refreshDiskImageRecords } from "./mac-notarize.ts";
@@ -325,8 +319,8 @@ async function packageTargets(jobs: ReturnType<typeof packageOptions>) {
 const UPDATE_FEED_URL = "https://pibot.space/updates/";
 
 /**
- * electron-builder's PublishManager skips app-update.yml for --dir targets on macOS and Windows
- * (#95); emit the same generic feed config before signing and package checks. Its own afterPack
+ * electron-builder's PublishManager skips app-update.yml for --dir targets on macOS and Windows;
+ * emit the same generic feed config before signing and package checks. Its own afterPack
  * handler runs first, so real dmg/zip/nsis builds keep the generated file.
  */
 async function ensureUpdateConfig(context: AfterPackContext) {

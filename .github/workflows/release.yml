@@ -107,6 +107,9 @@ jobs:
           const version = match[1];
           const npmOnly =
             process.env.EVENT_NAME === "workflow_dispatch" && process.env.INPUT_NPM_ONLY === "true";
+          if (npmOnly && process.env.INPUT_UPDATE_ONLY === "true") {
+            throw new Error("npm_only and update_only cannot be used together");
+          }
           if (npmOnly && match[2]) {
             throw new Error(`npm_only requires a stable release tag vX.Y.Z (got "${tag}")`);
           }
@@ -838,4 +841,4 @@ jobs:
             echo "pibot-desktop@$version is already on npm; skipped."
             exit 0
           fi
-          npm publish --access public --registry https://registry.npmjs.org/ --loglevel verbose
+          npm publish --access public --registry https://registry.npmjs.org/

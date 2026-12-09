@@ -7,7 +7,7 @@
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "app.pibot.desktop"
 !macroend
 
-; Issue #96: when electron-updater launches an explicit in-app update without /S (`--updated --force-run`),
+; When electron-updater launches an explicit in-app update without /S (`--updated --force-run`),
 ; skip the install-mode wizard page by matching the existing per-machine or per-user installation
 ; (still elevating via UAC for per-machine installs), so extraction progress shows immediately.
 !macro customInstallMode
@@ -130,7 +130,7 @@ Var pid
     !endif
   ${EndIf}
 
-  ; Issue #96: for non-silent in-app updates (`--updated --force-run`), skip the manual Finish
+  ; For non-silent in-app updates (`--updated --force-run`), skip the manual Finish
   ; page once files, shortcuts and registry entries are in place, and relaunch Pi Bot as the
   ; desktop user (avoiding StartApp macro re-declaring startAppArgs alongside installSection.nsh).
   ${If} ${isUpdated}

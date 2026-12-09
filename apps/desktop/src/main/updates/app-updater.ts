@@ -43,7 +43,7 @@ export interface AppUpdaterOptions {
   currentVersion: string;
   channel?: UpdateChannel;
   blocker: DesktopUpdateReason | undefined;
-  /** Re-checks that app-update.yml is readable before download/install (#95). */
+  /** Re-checks that app-update.yml is readable before download/install. */
   hasUpdateConfig?(): Promise<boolean>;
   /** Loads electron-updater; injected so the background owner never loads it. */
   load(): Promise<UpdaterModule>;
@@ -370,7 +370,7 @@ export function createAppUpdater(options: AppUpdaterOptions) {
     logger.info(`Installing update ${state.version} and restarting`);
     if (options.platform === "win32") {
       // Non-silent NSIS with --force-run: build/installer.nsh skips wizard prompts, shows the
-      // native install progress bar during extraction, and relaunches Pi Bot automatically (#96).
+      // native install progress bar during extraction, and relaunches Pi Bot automatically.
       instance.autoRunAppAfterInstall = true;
       instance.quitAndInstall(false, true);
     } else {
