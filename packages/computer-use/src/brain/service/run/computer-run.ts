@@ -472,9 +472,13 @@ async function executeWith(
   if (input.tool === "keys") {
     const { app, window, elementId, text, combo } = input.args;
     const where = elementId ? ` → ${(elements.get(elementId) ?? "element").slice(0, 200)}` : "";
-    const target = combo
-      ? `${combo.join("+")}${where}`
-      : `${zh ? `输入 ${text?.length ?? 0} 个字符` : `type ${text?.length ?? 0} characters`}${where}`;
+    const typed =
+      text !== undefined
+        ? zh
+          ? `输入 ${text.length} 个字符`
+          : `type ${text.length} characters`
+        : undefined;
+    const target = `${[typed, combo?.join("+")].filter(Boolean).join(zh ? "，再按 " : ", then ")}${where}`;
     let echoed: string | undefined;
     const sent = await deliver<"host.computer.keys">(
       (delivery, activeWindow) =>
