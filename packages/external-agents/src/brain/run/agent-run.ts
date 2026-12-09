@@ -365,6 +365,10 @@ export async function runExternalAgent(
           routineWorkplace: run.routine.workplace,
         }
       : {}),
+    // The run state a Pi Bot chat turn has (never armed: an agent turn starts no unattended
+    // follow-through). Without it the tool gate treats the turn as one that cannot reach the
+    // user and drops personal_todo, which the bridge offers as it does to ordinary Bots.
+    todoRun: { armed: false, progress: new Set(), codeChanges: 0 },
     // Its audit rows (its own asks and the Pi Bot tools it calls) say an external agent did it.
     auditSource: "external_agent",
   };

@@ -160,8 +160,11 @@ export async function authorizeStep(
   };
   await this.local.tasks.guard(this.context, signal);
   if (!this.ports.definitions.some((tool) => tool.name === call.tool)) {
+    // An external agent has no tool_discover: its listing is fixed, so pointing it there loops.
     const reason =
-      "当前未加载此工具：先用 tool_discover 查找；确实不可用时请在 Bot / 群权限与连接详情中核对启用和访问范围。 / Tool not loaded: use tool_discover first; if unavailable, check Bot/group permissions and the connection’s enabled tools and access.";
+      this.context.auditSource === "external_agent"
+        ? "这一轮不能用这个 Pi Bot 工具（Bot / 群权限或当前任务不允许）；请告诉用户，不要换别的办法绕过。 / This Pi Bot tool is not available in this turn (Bot/group permissions or the current task do not allow it); tell the user instead of working around it."
+        : "当前未加载此工具：先用 tool_discover 查找；确实不可用时请在 Bot / 群权限与连接详情中核对启用和访问范围。 / Tool not loaded: use tool_discover first; if unavailable, check Bot/group permissions and the connection’s enabled tools and access.";
     const denied = refuse("tool_not_loaded", reason);
     this.blocked(call, reason);
     return denied;
