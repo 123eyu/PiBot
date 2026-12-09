@@ -380,11 +380,14 @@ export class RoutineAuthorization implements UnattendedAuthorization {
     const current = new RoutineRunsRepo(this.local.deps.db).require(r.id);
     const ops = preauthOperations(this.local, prepared, isolated).all;
     const op = ops[0];
+    // A card that asked only for its tokens keeps those and nothing else (the card offered the
+    // choice only when no other question would follow once the tokens are this routine's).
+    const tokensOnly =
+      !op && !!prepared.result.secretUses?.length && prepared.result.risk !== "danger";
     if (
       !r?.routineId ||
       r.reason === "trial" ||
-      !op ||
-      !prepared.boundary ||
+      (!op && !tokensOnly) ||
       !approval.canPreauthorize ||
       approval.status !== "pending" ||
       new ApprovalsRepo(this.local.deps.db).get(approval.id)?.status !== "pending" ||
@@ -399,6 +402,11 @@ export class RoutineAuthorization implements UnattendedAuthorization {
           JSON.stringify(current.waitCheckpoint) !== JSON.stringify(r.waitCheckpoint))
     )
       throw new RpcError(-32602, "Routine consent unavailable");
+    if (tokensOnly) {
+      this.rememberSecrets(r, prepared, approval);
+      return;
+    }
+    if (!prepared.boundary) throw new RpcError(-32602, "Routine consent unavailable");
     const repo = new RoutinePreauthRepo(this.local.deps.db);
     const boundary = withoutTemporaryRoots(prepared.boundary, this.temporaryPaths(r.id));
     const platform = boundary.location?.platform ?? this.local.deps.platform;

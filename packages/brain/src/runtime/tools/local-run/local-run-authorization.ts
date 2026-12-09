@@ -21,6 +21,7 @@ import {
   REVEAL_CONFIRMATION_REASON,
   ROUTINE_AUTO_APPROVE_REASON,
   recordPolicyStep,
+  SECRET_ROUTINE_GRANT_MATCHED,
   WINDOWS_FILE_READ_CONFIRMATION,
   WINDOWS_ORDINARY_COMMAND,
   WINDOWS_READ_ONLY,
@@ -804,7 +805,8 @@ export async function authorizeStep(
         available:
           !!this.context.routineRunId &&
           this.context.routineSource === "routine" &&
-          !!routineConsent?.primary,
+          (!!routineConsent?.primary ||
+            routineTokensOnly.call(this, original, isolation.available)),
         ...(routineConsent?.primary ? { scope: routineConsent.primary } : {}),
         ...(routineConsent?.nonRememberable
           ? { nonRememberableReason: routineConsent.nonRememberable }
@@ -1013,6 +1015,44 @@ function availableDirectRunPattern(this: LocalRunOperations, prepared: PreparedT
 }
 
 /** The folders a person's answer to an outside-write card opens for that one call. */
+/**
+ * A command that asks only because of its access tokens keeps no scope of its own (the token
+ * policy drops it from the card), yet this routine may still keep the tokens. Offered only when,
+ * once the tokens are this routine's, nothing else would ask: the command passes on its own, or
+ * the routine's auto-approve covers it. Otherwise "always" would be followed by another card.
+ */
+function routineTokensOnly(this: LocalRunOperations, prepared: PreparedTool, isolated: boolean) {
+  const result = prepared.result;
+  if (
+    this.context.routineSource !== "routine" ||
+    result.decision !== "ask" ||
+    result.risk === "danger" ||
+    !result.secretUses?.length ||
+    mustAskNow(result)
+  )
+    return false;
+  if (!result.explanation.some((step) => step.effect === "ask" && step.axis !== "secret"))
+    return true;
+  const auto = this.local.unattendedAuthorization.autoApprove(this.context);
+  if (!auto.enabled) return false;
+  const granted = applyRoutineAutoApprove(
+    {
+      ...result,
+      explanation: [
+        ...result.explanation,
+        { axis: "secret", code: SECRET_ROUTINE_GRANT_MATCHED, effect: "info" },
+      ],
+    },
+    true,
+    {
+      isolated,
+      windowsAcknowledged: auto.windowsAcknowledged,
+      isCommand: isCommandCall(prepared.call.tool),
+    },
+  );
+  return granted.decision === "allow";
+}
+
 function openedByPerson(result: PolicyResult) {
   return mustAskNow(result) && result.reason === OUTSIDE_WRITE_REASON
     ? result.outsideWriteRoots
