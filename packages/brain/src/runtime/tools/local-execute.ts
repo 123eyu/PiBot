@@ -391,7 +391,12 @@ export async function executeTool(
             },
           });
       }
-      const result = await executeBrowser(run, prepared, input, signal);
+      // Uploads take the paths policy resolved and judged, never the model's raw strings.
+      const browserInput =
+        input.tool === "browser_upload"
+          ? { ...input, args: { ...input.args, paths: prepared.sendPaths ?? [] } }
+          : input;
+      const result = await executeBrowser(run, prepared, browserInput, signal);
       if (input.tool === "browser_screenshot" && !result.isError && context.browserFailures)
         context.browserFailures.screenshotTaken = true;
       return result;

@@ -657,6 +657,17 @@ export function auditSummary(
     case "browser.user_opened":
       return t("botBrowser.audit.userOpened", { domain: detail.domain ?? "—" });
     case "browser.user_browser":
+      if (
+        detail.browserAction === "keys" ||
+        detail.browserAction === "upload" ||
+        detail.browserAction === "wait_request" ||
+        detail.browserAction === "type_trusted"
+      )
+        return t("botBrowser.audit.userBrowserDebugger", {
+          browser: USER_BROWSER_NAMES[detail.browser ?? ""] ?? "browser",
+          domain: detail.domain ?? "—",
+          purpose: t(`botBrowser.audit.debuggerPurpose.${detail.browserAction}`),
+        });
       return t("botBrowser.audit.userBrowser", {
         browser: USER_BROWSER_NAMES[detail.browser ?? ""] ?? "browser",
         domain: detail.domain ?? "—",

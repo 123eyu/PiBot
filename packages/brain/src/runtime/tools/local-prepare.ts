@@ -1002,7 +1002,14 @@ async function prepareToolCurrent(
   }
   // A site the user already allowed in this run is not asked again for every page action.
   // A submission is its own question; an allowed visit does not answer it.
-  if (!guest && isBrowserTool(input.tool) && !capabilityTarget && !submit)
+  // An upload is asked every time, even on an allowed site.
+  if (
+    !guest &&
+    isBrowserTool(input.tool) &&
+    !capabilityTarget &&
+    !submit &&
+    input.tool !== "browser_upload"
+  )
     local.browser.forContext(context).allowApprovedSite(context, result);
   if (login && (!guest || loginNeedsChoice({ login, call })))
     adjustLogin(local, context, { login, call }, result);
@@ -1019,9 +1026,12 @@ async function prepareToolCurrent(
     delete result.grantScope;
   }
   const sendPaths: string[] = [];
-  if (input.tool === "send_file") {
-    const results = [result];
-    for (const path of input.args.paths.slice(1))
+  // An upload hands files to a website: the page action is asked each time (browserSensitive)
+  // and every file must also be readable here, like send_file.
+  const upload = input.tool === "browser_upload";
+  if (input.tool === "send_file" || input.tool === "browser_upload") {
+    const results = upload ? [] : [result];
+    for (const path of upload ? input.args.paths : input.args.paths.slice(1))
       results.push(
         await policy.evaluate({
           botId: context.botId,
@@ -1052,7 +1062,9 @@ async function prepareToolCurrent(
     if (result.decision !== "deny" && results.some((item) => item.decision === "ask"))
       result.decision = "ask";
     recordPolicyStep(result, "boundary", "batch_file_consent");
-    result.facts = results.flatMap((item) => item.facts);
+    result.facts = upload
+      ? [...result.facts, ...results.flatMap((item) => item.facts)]
+      : results.flatMap((item) => item.facts);
     // A single remembered folder grant must never cover a multi-root batch.
     result.canRemember = false;
     delete result.grantScope;
@@ -1270,7 +1282,7 @@ async function prepareToolCurrent(
     ...(login ? { login } : {}),
     ...(historyRead ? { messageScope: readScope } : {}),
     ...(input.tool === "web_search" ? { searchRecipient } : {}),
-    ...(input.tool === "send_file" ? { sendPaths } : {}),
+    ...(input.tool === "send_file" || upload ? { sendPaths } : {}),
     ...(sensitiveReadRoots ? { sensitiveReadRoots } : {}),
     call,
     result: finalResult,

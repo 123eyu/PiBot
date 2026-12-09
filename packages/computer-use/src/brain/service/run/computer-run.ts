@@ -17,6 +17,7 @@ import { STOPPED_BY_USER } from "../grants/computer-grants.ts";
 import { handoffCall } from "../handoff/computer-handoff-run.ts";
 import { computerRetryGuard } from "../handoff/computer-retry-guard.ts";
 import type { StepInput } from "../steps/computer-steps.ts";
+import { browserAppGuard } from "./computer-browser-guard.ts";
 import {
   computerProgress,
   computerStoppedText,
@@ -110,6 +111,8 @@ export async function executeComputer(
   if (guard.blocked) {
     return finishComputerProgress(run, input, { text: guard.blocked, isError: true });
   }
+  const extensionFirst = await browserAppGuard(local, context, input, signal);
+  if (extensionFirst) return { text: extensionFirst, isError: true };
   // The retry guard's host wrapper, plus the "come help for a moment" card on failures
   // the user can fix (permissions, windows, the retry limit).
   const handoff = handoffCall(run, prepared, input, direct, guard);

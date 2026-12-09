@@ -163,8 +163,10 @@ export function startBrainHost(options: BrainHostOptions) {
     }),
     ...nativeHost,
     logger: options.logger,
-    fallback: (botId, runId) =>
-      void mainPeer?.call("browserExtension.fallback", { botId, runId }).catch(() => undefined),
+    fallback: (botId, runId, reason) =>
+      void mainPeer
+        ?.call("browserExtension.fallback", { botId, runId, ...(reason ? { reason } : {}) })
+        .catch(() => undefined),
     changed: () => undefined,
   }).then(
     (value) => {
@@ -179,13 +181,15 @@ export function startBrainHost(options: BrainHostOptions) {
   const userBrowserPort: UserBrowser = {
     extension: () => userBrowser?.extension(),
     browserId: () => userBrowser?.browserId?.(),
+    connection: () => userBrowser?.connection?.(),
+    needsApproval: () => userBrowser?.needsApproval?.() ?? false,
     record: (input) =>
       mainPeer?.call("browserExtension.record", input).then(() => undefined) ?? Promise.resolve(),
     ensureConnected: (signal) => userBrowser?.ensureConnected?.(signal) ?? Promise.resolve(false),
     supported: () => userBrowser?.supported() ?? false,
     navigation: async (rules, href, request) =>
       (await userBrowserReady)?.navigation(rules, href, request) ?? { kind: "site", url: href },
-    fallback: (botId, runId) => userBrowser?.fallback(botId, runId),
+    fallback: (botId, runId, reason) => userBrowser?.fallback(botId, runId, reason),
     takeStop: (botId) => userBrowser?.takeStop?.(botId) ?? false,
     status: async () =>
       (await userBrowserReady)?.status() ?? {
