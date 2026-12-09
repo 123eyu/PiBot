@@ -8,7 +8,7 @@ export const providerAuthZh = {
   "audit.kind.topic.model_override": "话题模型",
   "audit.kind.group.task.model_override": "步骤模型",
   "audit.summary.modelOverride.set": "设置模型为 {model}",
-  "audit.summary.modelOverride.setThinking": "设置模型为 {model}（思考级别：{level}）",
+  "audit.summary.modelOverride.setThinking": "设置模型为 {model}（思考强度：{level}）",
   "audit.summary.modelOverride.clear": "清除模型覆盖",
   "audit.summary.group.task.quiet": "普通对话未产生任务进展",
   "audit.kind.collaboration.cancelled": "群任务取消",

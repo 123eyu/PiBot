@@ -48,6 +48,8 @@ const results: Projections = {
   "topics.switch": topic,
   "groups.topics.list": (rows) => rows.forEach(topic),
   "groups.tasks": (rows) => rows.forEach(task),
+  "groups.taskModel.set": task,
+  "groups.tasks.resolve": task,
   "groups.list": (rows) => rows.forEach(group),
   "groups.get": group,
   "groups.create": group,
@@ -82,5 +84,34 @@ export function legacyThinkingEvent(event: BufferedEvent): BufferedEvent {
   if (event.method !== "group.task") return event;
   const payload = Events["group.task"].parse(event.params.payload);
   task(payload.task);
+  return { ...event, params: { ...event.params, payload } };
+}
+
+// Fields added after phones learned extended thinking; a phone without the `inheritedModels`
+// flag parses tasks and audit details strictly and would reject the whole result.
+function withoutInherited(value: GroupTask) {
+  delete value.inheritedModelOverride;
+}
+
+const inheritanceResults: Projections = {
+  "groups.tasks": (rows) => rows.forEach(withoutInherited),
+  "groups.taskModel.set": withoutInherited,
+  "groups.tasks.resolve": withoutInherited,
+  "audit.list": (rows) => {
+    for (const { detail } of rows) delete detail.thinkingLevel;
+  },
+};
+
+export function projectLegacyInheritanceResult<K extends keyof MethodResults>(
+  method: K,
+  value: MethodResults[K],
+) {
+  inheritanceResults[method]?.(value);
+}
+
+export function legacyInheritanceEvent(event: BufferedEvent): BufferedEvent {
+  if (event.method !== "group.task") return event;
+  const payload = Events["group.task"].parse(event.params.payload);
+  withoutInherited(payload.task);
   return { ...event, params: { ...event.params, payload } };
 }

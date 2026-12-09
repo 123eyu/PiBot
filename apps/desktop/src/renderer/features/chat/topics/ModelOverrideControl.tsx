@@ -173,7 +173,9 @@ export function ModelOverrideControl({
       model: modelDisplayName(name),
     });
   const options = [
-    ...(override
+    // Without a default to return to (a Bot with no model of its own), "restore" would leave the
+    // topic with no model at all; the group topic always falls back to each member's model.
+    ...(override && (groupTopic || defaultRef)
       ? [
           {
             value: DEFAULT,
@@ -216,17 +218,20 @@ export function ModelOverrideControl({
       setPending(false);
     }
   };
-  const choose = (model: CatalogModel, preference: ThinkingLevel | null | undefined) => {
+  /**
+   * Stores a thinking level only when the user picked one. A model-only choice keeps following the
+   * Bot's (or each member's) thinking preference, so a later change there still applies.
+   */
+  const choose = (model: CatalogModel, explicit: ThinkingLevel | undefined) => {
     const { provider, id } = model;
     const chat = category === "chat" && "reasoning" in model ? model : undefined;
     const thinkingLevel =
-      chat && !(groupTopic && (preference === undefined || !chat.reasoning))
-        ? resolveThinkingLevel(chat, preference)
-        : undefined;
+      chat?.reasoning && explicit !== undefined ? resolveThinkingLevel(chat, explicit) : undefined;
     if (
       override &&
       model === defaultModel &&
-      (!chat || thinkingLevel === resolveThinkingLevel(chat, defaultPreference))
+      (thinkingLevel === undefined ||
+        (chat && thinkingLevel === resolveThinkingLevel(chat, defaultPreference)))
     ) {
       void persist(null);
     } else {
@@ -250,7 +255,8 @@ export function ModelOverrideControl({
             if (next === DEFAULT) void persist(null);
             else if (next !== value) {
               const model = models.find((item) => key(item) === next);
-              if (model) choose(model, requested);
+              // Keep a level the user already picked here; otherwise follow the preference.
+              if (model) choose(model, override?.thinkingLevel ?? undefined);
             }
           }}
         />

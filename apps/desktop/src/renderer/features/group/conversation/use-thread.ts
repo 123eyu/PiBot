@@ -45,7 +45,16 @@ export function useThread(
           ? previous
           : next,
       );
-    update(undefined);
+    // A refresh (a group change, a retry) keeps the task it already shows until the new copy
+    // arrives; clearing it first made the details panel flash its loading state.
+    setSnapshot((previous) =>
+      previous?.peer === peer &&
+      previous.groupId === groupId &&
+      previous.threadId === threadId &&
+      previous.task
+        ? previous
+        : undefined,
+    );
     const started = events.current;
     const lifetime = new AbortController();
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(30_000)]);

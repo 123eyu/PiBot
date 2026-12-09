@@ -32,7 +32,12 @@ import { previewChunks } from "./preview-chunks.ts";
 import { clampRecordParams, clampRecordResult, isRecordMethod } from "./records-limits.ts";
 import { PHONE_UNLOCK_KEY } from "./settings-allowlist.ts";
 import { shareUploads } from "./share-uploads.ts";
-import { legacyThinkingEvent, projectLegacyResult } from "./thinking-compat.ts";
+import {
+  legacyInheritanceEvent,
+  legacyThinkingEvent,
+  projectLegacyInheritanceResult,
+  projectLegacyResult,
+} from "./thinking-compat.ts";
 
 const MAX_BYTES = 900_000;
 // Longer than a send that converts several attachments; the receipt settles either way.
@@ -96,10 +101,13 @@ export function phoneGateway(options: GatewayOptions) {
   let extendedThinking = false;
   let memoryLayers = false;
   let compactionParts = false;
+  let inheritedModels = false;
   let runOrigin: 0 | 1 | 2 = 0;
   let evidenceEnabled = false;
-  const forPhone = (event: BufferedEvent) =>
-    extendedThinking ? event : legacyThinkingEvent(event);
+  const forPhone = (event: BufferedEvent) => {
+    const thinking = extendedThinking ? event : legacyThinkingEvent(event);
+    return inheritedModels ? thinking : legacyInheritanceEvent(thinking);
+  };
   // Keep canonical events across reconnects. Project each delivery for the phone on this path.
   const eventBuffer = {
     append: (method: string, payload: unknown) => forPhone(options.buffer.append(method, payload)),
@@ -244,6 +252,7 @@ export function phoneGateway(options: GatewayOptions) {
       extendedThinking = selfParams?.extendedThinking === 1;
       memoryLayers = selfParams?.memoryLayers === 1;
       compactionParts = selfParams?.compactionParts === 1;
+      inheritedModels = selfParams?.inheritedModels === 1;
       runOrigin = selfParams?.runOrigin ?? 0;
       evidenceEnabled = selfParams?.groupEvidence === 1;
       if (!evidenceEnabled) evidence.clear();
@@ -370,6 +379,7 @@ export function phoneGateway(options: GatewayOptions) {
       try {
         const value = Methods[method].result.parse(await work);
         if (!extendedThinking) projectLegacyResult(method, value);
+        if (!inheritedModels) projectLegacyInheritanceResult(method, value);
         if (!memoryLayers) projectLegacyMemoryResult(method, value);
         if (runOrigin !== 2) projectLegacyOriginResult(method, value, runOrigin);
         if (!quiet(method)) options.audit(method, "allowed", params);

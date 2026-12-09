@@ -96,7 +96,7 @@ async function renderPicker(props: Partial<Props> = {}, language: Language = "en
         : ({ kind: props.kind ?? "topic", bot: props.bot ?? bot } as const);
     return (
       <ModelOverrideControl
-        peer={{ call: vi.fn(), on: vi.fn() }}
+        peer={{ call: vi.fn(async () => []), on: vi.fn(() => () => {}) }}
         catalog={props.catalog ?? [full, five, plain]}
         {...scope}
         inheritedOverride={props.inheritedOverride}
@@ -148,7 +148,7 @@ it("renders all six topic levels and clears a thinking-only override at the Bot 
   const picker = await renderPicker({}, "zh");
   expect(picker.labels()).toEqual(["Full", "高"]);
   expect(picker.container.textContent).toContain("·");
-  expect(picker.container.querySelectorAll("label")[1]?.textContent).toBe("本话题的思考级别");
+  expect(picker.container.querySelectorAll("label")[1]?.textContent).toBe("本话题的思考强度");
   const levels = await picker.open(1);
   expect(levels.map((option) => option.textContent)).toEqual(
     thinkingLevelOrder.map((level) => createTranslator("zh")(`models.thinking.${level}`)),
@@ -204,9 +204,10 @@ it("requires an explicit model when the Bot has none, even with an app default",
   expect(picker.labels()).toEqual(["Select model"]);
   await picker.pick(0, "Five");
   expect(picker.labels()).toEqual(["Five", "High"]);
-  await picker.pick(0, "Restore Bot default");
-  expect(picker.save).toHaveBeenLastCalledWith(null);
-  expect(picker.labels()).toEqual(["Select model"]);
+  // A model-only pick; with no Bot default there is nothing to restore.
+  expect(picker.save).toHaveBeenLastCalledWith({ provider: "test", id: "five" });
+  const options = (await picker.open(0)).map((option) => option.textContent);
+  expect(options.some((text) => text?.includes("Restore Bot default"))).toBe(false);
 });
 
 it("highlights the inherited model and never writes an override on reselection", async () => {
@@ -261,11 +262,7 @@ it("uses automatic medium for a null preference and hides thinking after switchi
   expect(picker.labels()).toEqual(["Full", "Medium"]);
   await picker.pick(0, "Plain");
   expect(picker.labels()).toEqual(["Plain"]);
-  expect(picker.save).toHaveBeenLastCalledWith({
-    provider: "test",
-    id: "plain",
-    thinkingLevel: "off",
-  });
+  expect(picker.save).toHaveBeenLastCalledWith({ provider: "test", id: "plain" });
 });
 
 it("keeps the image picker model-only", async () => {
@@ -282,11 +279,9 @@ it("carries the requested Bot preference to a more capable model", async () => {
   });
   expect(picker.labels()).toEqual(["Five", "Extra high"]);
   await picker.pick(0, "Full");
-  expect(picker.save).toHaveBeenLastCalledWith({
-    provider: "test",
-    id: "full",
-    thinkingLevel: "max",
-  });
+  // Model-only: the run resolves the Bot's "max" preference on the new model.
+  expect(picker.save).toHaveBeenLastCalledWith({ provider: "test", id: "full" });
+  expect(picker.labels()).toEqual(["Full", "Max"]);
 });
 
 it("can restore an unavailable override without showing the default model's levels", async () => {

@@ -82,7 +82,9 @@ export function UnifiedGroupTasks({
             <span className={styles.taskText}>
               <b title={task?.title ?? child?.title}>{task?.title ?? child?.title}</b>
               <strong>{bot?.name ?? t("group.member")}</strong>
-              {modelId && (
+              {/* Only a step or topic that picked its own model says so; the Bot's usual model
+                  on every card was noise. */}
+              {modelId && scoped && (
                 <span>
                   {t("chat.taskModel.current", { model: modelId })}
                   {level && ` · ${t(`models.thinking.${level}`)}`}
