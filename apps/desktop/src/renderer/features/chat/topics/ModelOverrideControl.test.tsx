@@ -96,7 +96,12 @@ async function renderPicker(props: Partial<Props> = {}, language: Language = "en
         : ({ kind: props.kind ?? "topic", bot: props.bot ?? bot } as const);
     return (
       <ModelOverrideControl
-        peer={{ call: vi.fn(async () => []), on: vi.fn(() => () => {}) }}
+        peer={
+          // The picker only lists models here; a generic stub stands in for the typed RPC call.
+          { call: vi.fn(async () => []), on: vi.fn(() => () => {}) } as unknown as ComponentProps<
+            typeof ModelOverrideControl
+          >["peer"]
+        }
         catalog={props.catalog ?? [full, five, plain]}
         {...scope}
         inheritedOverride={props.inheritedOverride}
