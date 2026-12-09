@@ -629,7 +629,15 @@ export async function runExternalAgent(
               commandBlock: (input) => process.connection.commandBlock(input),
               rerun: async (input, block, offering) =>
                 bridgeTurn
-                  ? bridgeTurn.runBlockedForAgent(input, block, offering)
+                  ? bridgeTurn.runBlockedForAgent(
+                      input,
+                      block,
+                      offering,
+                      agentAllowances(
+                        { id: record.agentId, custom: record.custom },
+                        local.deps.platform,
+                      ).network,
+                    )
                   : { offered: false, noticed: false },
               pause,
               outcome: (id) => turn.takeOutcome(id),
