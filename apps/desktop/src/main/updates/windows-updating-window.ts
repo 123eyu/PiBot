@@ -67,29 +67,47 @@ export async function showUpdatingWindow(options: {
     });
   try {
     await writeFile(marker, "", { mode: 0o600 });
-    const child = spawn(
-      win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
-      [
-        "-NoLogo",
-        "-NoProfile",
-        "-NonInteractive",
-        "-Sta",
-        "-EncodedCommand",
-        Buffer.from(updatingWindowScript(payload), "utf16le").toString("base64"),
-      ],
-      {
-        // Outlives this process; never started from (and so never holding open) the install folder.
-        detached: true,
-        cwd: win32.join(systemRoot, "System32"),
-        stdio: "ignore",
-        windowsHide: true,
-      },
-    );
-    child.once("error", () => {
-      logger.warn("Update window could not start");
-      void close();
+    const system32 = win32.join(systemRoot, "System32");
+    const powershell = win32.join(system32, "WindowsPowerShell", "v1.0", "powershell.exe");
+    const encoded = Buffer.from(updatingWindowScript(payload), "utf16le").toString("base64");
+    // A detached PowerShell has no console, and its host quits before running anything; an
+    // attached one sits in Node's kill-on-close job and dies with this app. So a short attached
+    // launcher starts the window with Start-Process: that child gets its own hidden console and
+    // leaves the job (Node's job allows silent breakaway), outliving the app as it must.
+    const launch = [
+      "$ErrorActionPreference = 'Stop'",
+      `Start-Process -FilePath ${psQuote(powershell)} -WorkingDirectory ${psQuote(system32)} -WindowStyle Hidden -ArgumentList '-NoLogo','-NoProfile','-NonInteractive','-Sta','-EncodedCommand','${encoded}'`,
+    ].join("; ");
+    const started = await new Promise<boolean>((resolve) => {
+      const child = spawn(
+        powershell,
+        ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", launch],
+        {
+          // Never started from (and so never holding open) the install folder.
+          cwd: system32,
+          stdio: "ignore",
+          windowsHide: true,
+        },
+      );
+      // The app quits right after this; the launcher must have handed over before then.
+      const timer = setTimeout(() => {
+        child.kill();
+        resolve(false);
+      }, 20_000);
+      child.once("error", () => {
+        clearTimeout(timer);
+        resolve(false);
+      });
+      child.once("exit", (code) => {
+        clearTimeout(timer);
+        resolve(code === 0);
+      });
     });
-    child.unref();
+    if (!started) {
+      logger.warn("Update window could not start");
+      await close();
+      return undefined;
+    }
     logger.info("Update window shown");
     return { close };
   } catch {
@@ -97,6 +115,10 @@ export async function showUpdatingWindow(options: {
     await close();
     return undefined;
   }
+}
+
+function psQuote(value: string) {
+  return `'${value.replaceAll("'", "''")}'`;
 }
 
 function updatingWindowScript(payload: object) {
