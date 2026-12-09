@@ -9,7 +9,7 @@ import { app, type BrowserWindow, ipcMain, autoUpdater as nativeUpdater } from "
 import { type AppUpdater, createAppUpdater, type UpdateChannel } from "./app-updater.ts";
 import { dailyCheck } from "./daily-check.ts";
 import { createUpdateProxy } from "./update-proxy.ts";
-import { updateBlocker } from "./update-support.ts";
+import { hasAppUpdateConfig, updateBlocker } from "./update-support.ts";
 
 /**
  * In-app updates for the window's process (the GUI client on macOS / Linux, the embedded desktop
@@ -39,6 +39,7 @@ export function startAppUpdates(options: {
     platform: process.platform,
     execPath: process.execPath,
     appImage: options.appImage,
+    resourcesPath: process.resourcesPath,
   }).then((blocker) => {
     if (blocker) logger.info(`In-app update unavailable (${blocker}); download page offered`);
     const created = createAppUpdater({
@@ -52,6 +53,9 @@ export function startAppUpdates(options: {
       currentVersion: app.getVersion(),
       channel: options.channel,
       blocker,
+      ...(app.isPackaged
+        ? { hasUpdateConfig: () => hasAppUpdateConfig(process.resourcesPath) }
+        : {}),
       daily: dailyCheck(options.dataDir),
       load: () => import("electron-updater").then(commonJs),
       ...(process.platform === "darwin" ? { nativeUpdater } : {}),

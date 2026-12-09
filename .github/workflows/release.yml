@@ -6,8 +6,9 @@
 #     the public website).
 #   - Push tag `vX.Y.Z` -> parallel builds -> GitHub Draft Release (download & test locally) ->
 #     manual Approve in GitHub `production` environment -> R2 multipart upload + public ETag/SHA-256
-#     verification -> automatic `PiBot_web` update & Cloudflare deploy -> publish GitHub Release.
-#   - Manual `workflow_dispatch` supports hotfixes (`desktop_only`, `update_only`) or partial skips.
+#     verification -> automatic `PiBot_web` update & Cloudflare deploy -> publish GitHub Release ->
+#     standalone `publish-npm` job publishes `pibot-desktop` to npm via OIDC Trusted Publishing.
+#   - Manual `workflow_dispatch` supports hotfixes (`desktop_only`, `update_only`, `npm_only`) or partial skips.
 name: Release
 
 on:
@@ -45,6 +46,10 @@ on:
         description: "Skip Runner builds"
         default: false
         type: boolean
+      npm_only:
+        description: "Publish pibot-desktop to npm only (skip builds, R2, website and GitHub Release)"
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -68,8 +73,11 @@ jobs:
       update_only: ${{ steps.meta.outputs.update_only }}
       skip_android: ${{ steps.meta.outputs.skip_android }}
       skip_runner: ${{ steps.meta.outputs.skip_runner }}
+      npm_only: ${{ steps.meta.outputs.npm_only }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.npm_only && inputs.tag || '' }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -84,6 +92,7 @@ jobs:
           INPUT_UPDATE_ONLY: ${{ inputs.update_only }}
           INPUT_SKIP_ANDROID: ${{ inputs.skip_android }}
           INPUT_SKIP_RUNNER: ${{ inputs.skip_runner }}
+          INPUT_NPM_ONLY: ${{ inputs.npm_only }}
         run: |
           node - <<'EOF'
           import { appendFileSync, existsSync, readFileSync } from "node:fs";
@@ -96,7 +105,12 @@ jobs:
             throw new Error(`Invalid release tag "${tag}". Expected vX.Y.Z or vX.Y.Z-rc.N`);
           }
           const version = match[1];
-          const isRc = Boolean(match[2]) || process.env.INPUT_CHANNEL === "rc";
+          const npmOnly =
+            process.env.EVENT_NAME === "workflow_dispatch" && process.env.INPUT_NPM_ONLY === "true";
+          if (npmOnly && match[2]) {
+            throw new Error(`npm_only requires a stable release tag vX.Y.Z (got "${tag}")`);
+          }
+          const isRc = npmOnly ? false : Boolean(match[2]) || process.env.INPUT_CHANNEL === "rc";
           const channel = isRc ? "rc" : "stable";
           const downloadFolder = tag.replace(/^v/u, "");
           if (isRc && !match[2]) {
@@ -108,6 +122,7 @@ jobs:
             "apps/desktop/package.json",
             "apps/mobile/package.json",
             "apps/runner/package.json",
+            "apps/pi-package/package.json",
           ]) {
             const pkg = JSON.parse(readFileSync(file, "utf8"));
             if (pkg.version !== version) {
@@ -115,20 +130,22 @@ jobs:
             }
           }
 
-          const notesPath = `apps/desktop/release-notes/${version}.json`;
-          if (!existsSync(notesPath)) {
-            throw new Error(`Missing release notes file: ${notesPath}`);
-          }
-          const notes = JSON.parse(readFileSync(notesPath, "utf8"));
-          for (const lang of ["zh", "en"]) {
-            const lines = notes[lang];
-            if (
-              !Array.isArray(lines) ||
-              !lines.length ||
-              lines.length > 20 ||
-              lines.some((l) => typeof l !== "string" || !l.trim() || l.length > 300)
-            ) {
-              throw new Error(`Invalid release notes (${lang}) in ${notesPath}`);
+          if (!npmOnly) {
+            const notesPath = `apps/desktop/release-notes/${version}.json`;
+            if (!existsSync(notesPath)) {
+              throw new Error(`Missing release notes file: ${notesPath}`);
+            }
+            const notes = JSON.parse(readFileSync(notesPath, "utf8"));
+            for (const lang of ["zh", "en"]) {
+              const lines = notes[lang];
+              if (
+                !Array.isArray(lines) ||
+                !lines.length ||
+                lines.length > 20 ||
+                lines.some((l) => typeof l !== "string" || !l.trim() || l.length > 300)
+              ) {
+                throw new Error(`Invalid release notes (${lang}) in ${notesPath}`);
+              }
             }
           }
 
@@ -143,12 +160,14 @@ jobs:
           write("update_only", String(process.env.INPUT_UPDATE_ONLY === "true"));
           write("skip_android", String(process.env.INPUT_SKIP_ANDROID === "true"));
           write("skip_runner", String(process.env.INPUT_SKIP_RUNNER === "true"));
-          console.log(`Prepared ${channel} release: tag=${tag} version=${version} folder=${downloadFolder}`);
+          write("npm_only", String(npmOnly));
+          console.log(`Prepared ${channel} release: tag=${tag} version=${version} folder=${downloadFolder} npm_only=${npmOnly}`);
           EOF
 
   check:
     name: Pre-release check
     needs: prepare
+    if: needs.prepare.outputs.npm_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -445,7 +464,7 @@ jobs:
   build-android:
     name: Build Android APK
     needs: [prepare, check]
-    if: needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.update_only != 'true' && needs.prepare.outputs.skip_android != 'true'
+    if: needs.prepare.outputs.npm_only != 'true' && needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.update_only != 'true' && needs.prepare.outputs.skip_android != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -516,7 +535,7 @@ jobs:
   stage-release:
     name: Assemble SHA256SUMS & GitHub Draft Release
     needs: [prepare, build-mac-arm64, build-mac-x64, build-win-x64, build-linux-x64, build-android]
-    if: always() && needs.prepare.result == 'success' && needs.build-mac-arm64.result == 'success' && needs.build-mac-x64.result == 'success' && needs.build-win-x64.result == 'success' && needs.build-linux-x64.result == 'success' && (needs.build-android.result == 'success' || needs.build-android.result == 'skipped')
+    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.npm_only != 'true' && needs.build-mac-arm64.result == 'success' && needs.build-mac-x64.result == 'success' && needs.build-win-x64.result == 'success' && needs.build-linux-x64.result == 'success' && (needs.build-android.result == 'success' || needs.build-android.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -643,16 +662,14 @@ jobs:
   publish-production:
     name: Publish Stable to R2, PiBot_web & GitHub Release
     needs: [prepare, stage-release, build-android]
-    if: always() && needs.prepare.outputs.is_rc != 'true' && needs.stage-release.result == 'success'
+    if: always() && needs.prepare.outputs.npm_only != 'true' && needs.prepare.outputs.is_rc != 'true' && needs.stage-release.result == 'success'
     runs-on: ubuntu-latest
     # Configure Required Reviewers on the GitHub `production` environment so stable rollout
     # waits for manual approval after local VM / real-device acceptance of the Draft Release.
     environment: production
     timeout-minutes: 45
-    # id-token lets npm trusted publishing (OIDC) publish the pi package without a stored token.
     permissions:
       contents: write
-      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -752,21 +769,73 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: gh release edit "$TAG" --draft=false --latest
-      # The pi package (pibot-desktop on npm) ships with each stable release. npm trusted
-      # publishing binds this workflow file and the `production` environment to the package, so
-      # no npm token is stored. A version npm already has is skipped, never republished.
-      - name: Publish pi package to npm
-        if: needs.prepare.outputs.update_only != 'true'
-        working-directory: apps/pi-package
-        run: |
-          npm install --global npm@11.12.1
-          version=$(node -p "require('./package.json').version")
-          if npm view "pibot-desktop@$version" version --registry https://registry.npmjs.org/ >/dev/null 2>&1; then
-            echo "pibot-desktop@$version is already on npm; skipped."
-            exit 0
-          fi
-          npm publish --access public --registry https://registry.npmjs.org/
       - uses: actions/upload-artifact@v4
         with:
           name: production-publish-receipts
           path: release-out/**
+
+  # Standalone job for the pi package (`pibot-desktop` on npm): isolates npm Trusted Publishing
+  # (OIDC) with minimal permissions (`id-token: write`, `contents: read`), keeps R2/website/GitHub
+  # release receipts green if npm auth ever fails, and supports `workflow_dispatch` with `npm_only`
+  # against an already-tagged stable release (e.g. v0.2.0).
+  publish-npm:
+    name: Publish pibot-desktop to npm
+    needs: [prepare, publish-production]
+    if: >-
+      always() &&
+      needs.prepare.result == 'success' &&
+      needs.prepare.outputs.is_rc != 'true' &&
+      needs.prepare.outputs.update_only != 'true' &&
+      (needs.prepare.outputs.npm_only == 'true' || needs.publish-production.result == 'success')
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.npm_only == 'true' && needs.prepare.outputs.tag || '' }}
+      # Do not pass registry-url here: setup-node's generated `.npmrc` sets `_authToken=${NODE_AUTH_TOKEN}`
+      # which can interfere with npm Trusted Publishing (OIDC) when no static token is configured.
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Verify npm OIDC environment and publish pibot-desktop
+        working-directory: apps/pi-package
+        env:
+          EXPECTED_VERSION: ${{ needs.prepare.outputs.version }}
+          TARGET_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          echo "Target tag: ${TARGET_TAG} (expected version: ${EXPECTED_VERSION})"
+          echo "Repository: ${GITHUB_REPOSITORY:-unset}"
+          echo "Workflow ref: ${GITHUB_WORKFLOW_REF:-unset}"
+          echo "Git ref: ${GITHUB_REF:-unset}"
+          echo "Node version: $(node --version)"
+          echo "Initial npm: $(command -v npm) ($(npm --version))"
+          if ! node -e 'const [maj, min, pat] = process.argv[1].split(".").map(Number); process.exit(maj > 11 || (maj === 11 && (min > 5 || (min === 5 && pat >= 1))) ? 0 : 1)' "$(npm --version)"; then
+            npm install --global npm@11.12.1
+            echo "Upgraded npm: $(command -v npm) ($(npm --version))"
+          fi
+          # Safe OIDC diagnostics (presence only; never log token values or request URLs).
+          echo "ACTIONS_ID_TOKEN_REQUEST_URL: $([ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && echo present || echo missing)"
+          echo "ACTIONS_ID_TOKEN_REQUEST_TOKEN: $([ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ] && echo present || echo missing)"
+          echo "NODE_AUTH_TOKEN: $([ -n "${NODE_AUTH_TOKEN:-}" ] && echo present || echo unset)"
+          echo "NPM_TOKEN: $([ -n "${NPM_TOKEN:-}" ] && echo present || echo unset)"
+          echo "NPM_CONFIG_USERCONFIG: ${NPM_CONFIG_USERCONFIG:-unset}"
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+            echo "::error::GitHub Actions OIDC environment variables are missing; cannot use npm Trusted Publishing."
+            exit 1
+          fi
+          version=$(node -p "require('./package.json').version")
+          if [ "$version" != "$EXPECTED_VERSION" ]; then
+            echo "::error::apps/pi-package/package.json version ($version) does not match tag version ($EXPECTED_VERSION)."
+            exit 1
+          fi
+          if npm view "pibot-desktop@$version" version --registry https://registry.npmjs.org/ >/dev/null 2>&1; then
+            echo "pibot-desktop@$version is already on npm; skipped."
+            exit 0
+          fi
+          npm publish --access public --registry https://registry.npmjs.org/ --loglevel verbose
