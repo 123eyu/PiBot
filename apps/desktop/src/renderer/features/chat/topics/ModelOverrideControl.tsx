@@ -13,8 +13,37 @@ import styles from "../chat.module.css";
 
 type CatalogModel = ModelInfo | ImageModelInfo;
 const EMPTY_MODELS: CatalogModel[] = [];
+const EMPTY_NAMES: ReadonlyMap<string, string> = new Map();
 const key = ({ provider, id }: ModelOverride) => JSON.stringify([provider, id]);
 const DEFAULT = "default";
+
+/** Provider names for the picker's second line: a custom provider's id is an opaque UUID. */
+function useProviderNames(peer: ChatPeer) {
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(EMPTY_NAMES);
+  useEffect(() => {
+    let controller: AbortController | undefined;
+    const refresh = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      void peer.call("providers.list", undefined, { signal }).then(
+        (providers) => {
+          if (!signal.aborted) setNames(new Map(providers.map(({ id, name }) => [id, name])));
+        },
+        () => {
+          // Safe to ignore: without names the picker shows provider ids and still works.
+        },
+      );
+    };
+    refresh();
+    const off = peer.on("providers.changed", refresh);
+    return () => {
+      controller?.abort();
+      off();
+    };
+  }, [peer]);
+  return names;
+}
 
 export function useOverrideModels(peer: ChatPeer, category: "chat" | "image" | undefined) {
   const [models, setModels] = useState<CatalogModel[]>(EMPTY_MODELS);
@@ -95,6 +124,7 @@ export function ModelOverrideControl({
   const text = useComboboxText();
   const remote = useOverrideModels(peer, catalog ? undefined : category);
   const models = catalog ?? remote.models;
+  const providerNames = useProviderNames(peer);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<"failed" | "vision" | "external" | "unavailable">();
   const selected = findOverrideModel(models, override);
@@ -117,8 +147,8 @@ export function ModelOverrideControl({
     ...models.map((model) => ({
       value: key(model),
       label: model === selected ? modelLabel(model.name) : modelDisplayName(model.name),
-      secondary: model.provider,
-      keywords: [model.id, model.provider],
+      secondary: providerNames.get(model.provider) ?? model.provider,
+      keywords: [model.id, model.provider, providerNames.get(model.provider) ?? ""],
     })),
   ];
   const change = async (next: string) => {
