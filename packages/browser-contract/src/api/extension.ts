@@ -118,6 +118,11 @@ const extensionMethods = {
       botId: IdSchema,
       ref: z.string().regex(/^e[1-9][0-9]{0,6}$/),
       tab: z.string().optional(),
+      /**
+       * 0.0.4.0 and later: a click on a text field does not submit its form (only Enter does).
+       * Never sent to older extensions, which reject unknown parameters.
+       */
+      action: z.enum(["click", "enter"]).optional(),
     }),
     result: z.strictObject({
       href: z.string().max(8192).nullable(),

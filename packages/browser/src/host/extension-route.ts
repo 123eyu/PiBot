@@ -3,6 +3,8 @@ import {
   type BrowserBlocked,
   type BrowserRules,
   browserPrivateNetworkHost,
+  EXTENSION_TRUSTED_INPUT_VERSION,
+  extensionVersionAtLeast,
   RpcError,
   RpcErrorCodes,
 } from "@pibot/browser-contract/full";
@@ -258,6 +260,11 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
           botId,
           ref: params.ref,
           ...(params.tab ? { tab: params.tab } : {}),
+          // Without it an older extension counts a click into a search box as a form submit.
+          ...(name === "click" &&
+          extensionVersionAtLeast(user.connection?.()?.version, EXTENSION_TRUSTED_INPUT_VERSION)
+            ? { action: "click" }
+            : {}),
         })) as {
           href: string | null;
           submits: boolean;

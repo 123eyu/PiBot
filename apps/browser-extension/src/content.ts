@@ -156,7 +156,7 @@ async function action(method: string, params: Record<string, unknown>) {
     const textEntry =
       element instanceof HTMLInputElement &&
       !["button", "checkbox", "radio"].includes(element.type);
-    const submits = !!form && (submitter || textEntry);
+    const submits = !!form && (submitter || (textEntry && params.action !== "click"));
     // A button's formAction property falls back to the page address; only its own attribute
     // overrides the form's action.
     const action =
