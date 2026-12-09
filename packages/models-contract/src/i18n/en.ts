@@ -113,6 +113,29 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
   "chatgpt.error.secrets_unavailable":
     "Could not save sign-in credentials to system secret storage (re-approval may be needed after an app update). Retry and approve any system prompt.",
   "chatgpt.error.internal": "Sign-in failed. Try again.",
+  "openrouter.connect.title": "Connect with OpenRouter",
+  "openrouter.connect.button": "Connect with OpenRouter",
+  "openrouter.connect.reconnect": "Reconnect with OpenRouter",
+  "openrouter.connect.note":
+    "Sign in on OpenRouter in your browser to create a Pi Bot API key and fill it in automatically — no manual copy-paste. Free models such as openrouter/free work too (enable free endpoints in OpenRouter Privacy settings if prompted).",
+  "openrouter.connect.browser": "Finish authorizing Pi Bot in your browser.",
+  "openrouter.connect.manual": "Browser didn't return to Pi Bot?",
+  "openrouter.connect.manualHint":
+    "After you authorize in OpenRouter, the browser redirects to an address starting with http://localhost. Paste that full address (or the authorization code) below to finish.",
+  "openrouter.connect.manualField": "Callback URL or authorization code",
+  "openrouter.connect.manualSubmit": "Finish connecting",
+  "openrouter.connect.success":
+    "Connected to OpenRouter. Your API key is saved encrypted and the model list is refreshed.",
+  "openrouter.connect.orManual": "Or paste an existing API key",
+  "openrouter.connect.error.cancelled": "OpenRouter authorization was cancelled.",
+  "openrouter.connect.error.timeout": "OpenRouter authorization timed out. Try again.",
+  "openrouter.connect.error.network":
+    "Couldn't reach OpenRouter. Check your network or proxy settings and try again.",
+  "openrouter.connect.error.auth_failed":
+    "OpenRouter did not complete key exchange. Try connecting again.",
+  "openrouter.connect.error.secrets_unavailable":
+    "Could not save the API key to system secret storage. Retry and approve any system prompt.",
+  "openrouter.connect.error.internal": "Could not connect to OpenRouter. Try again.",
   "auth.method": "Authentication",
   "auth.active": "Currently selected",
   "auth.use": "Use this authentication",

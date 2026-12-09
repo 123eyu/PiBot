@@ -44,6 +44,7 @@ export function providersCapability(testVideoBases?: TestVideoBaseUrls): BrainCa
           home: local.deps.userHome,
           platform: local.deps.platform,
           appData: local.deps.env.APPDATA,
+          fetchImpl: ctx.fetch,
         },
         changed,
         {

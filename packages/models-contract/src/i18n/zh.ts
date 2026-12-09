@@ -104,6 +104,26 @@ export const providersZh = {
   "chatgpt.error.secrets_unavailable":
     "登录凭据暂时无法保存到系统密钥库（更新应用后可能需要重新授权）。请重试并在系统弹窗中选择允许。",
   "chatgpt.error.internal": "登录失败，请重试。",
+  "openrouter.connect.title": "通过 OpenRouter 一键连接",
+  "openrouter.connect.button": "通过 OpenRouter 一键连接",
+  "openrouter.connect.reconnect": "重新通过 OpenRouter 连接",
+  "openrouter.connect.note":
+    "点击后会在浏览器打开 OpenRouter 授权页，自动生成名为 Pi Bot 的专属 API Key 并加密保存，无需手动复制粘贴。免费账号可直接选用 openrouter/free 等 :free 模型（如提示隐私策略不匹配，需在 OpenRouter 隐私设置里允许免费端点）。",
+  "openrouter.connect.browser": "请在浏览器里完成 OpenRouter 授权。",
+  "openrouter.connect.manual": "浏览器没有自动跳回 Pi Bot？",
+  "openrouter.connect.manualHint":
+    "在 OpenRouter 点同意后，浏览器会跳转到以 http://localhost 开头的地址。如果页面打不开，把浏览器地址栏里的完整地址（或授权码）粘贴到这里即可完成连接。",
+  "openrouter.connect.manualField": "回调地址或授权码",
+  "openrouter.connect.manualSubmit": "完成连接",
+  "openrouter.connect.success": "已连接 OpenRouter，API Key 已加密保存并同步最新模型列表。",
+  "openrouter.connect.orManual": "或手动粘贴已有 API Key",
+  "openrouter.connect.error.cancelled": "已取消 OpenRouter 授权。",
+  "openrouter.connect.error.timeout": "OpenRouter 授权超时，请重试。",
+  "openrouter.connect.error.network": "连不上 OpenRouter，请检查网络或代理设置后重试。",
+  "openrouter.connect.error.auth_failed": "OpenRouter 未完成密钥交换，请重新连接。",
+  "openrouter.connect.error.secrets_unavailable":
+    "API Key 暂时无法保存到系统密钥库，请重试并在系统弹窗中选择允许。",
+  "openrouter.connect.error.internal": "连接 OpenRouter 失败，请重试。",
   "auth.method": "认证方式",
   "auth.active": "当前使用",
   "auth.use": "使用此认证",

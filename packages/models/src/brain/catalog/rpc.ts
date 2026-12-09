@@ -111,6 +111,7 @@ export function registerModelProviderRpc(
   });
   handle("providers.setApiKey", async ({ providerId, apiKey }, { signal }) => {
     await providers.serialize(() => saveKey(providerId, apiKey, deadline(signal)));
+    auth.clearState(providerId);
     return { ok: true };
   });
   handle("providers.addModel", async ({ providerId, modelId }) => {
@@ -174,8 +175,10 @@ export function registerModelProviderRpc(
       await providers.serialize(async () => {
         if (!providers.catalog.some((p) => p.id === providerId && p.auth === mode))
           throw new RpcError(-32602, "unsupported_auth");
-        if (mode === "apiKey") providers.secrets.remove(providerScope(providerId), "apiKey");
-        else {
+        if (mode === "apiKey") {
+          providers.secrets.remove(providerScope(providerId), "apiKey");
+          auth.clearState(providerId);
+        } else {
           auth.vault.secrets.remove(`provider:${providerId}:cloud`, "credential");
           const { cloud: _cloud, ...config } = providers.repo.get(providerId)?.config ?? {};
           providers.repo.upsert({
@@ -190,6 +193,7 @@ export function registerModelProviderRpc(
     }
     if (isChatGPTPlanProvider(providerId) && auth.has(providerId, "oauth"))
       await auth.logout(providerId);
+    auth.clearState(providerId);
     auth.vault.secrets.remove(`provider:${providerId}:cloud`, "credential");
     await providers.serialize(async () => providers.remove(providerId));
     changed();

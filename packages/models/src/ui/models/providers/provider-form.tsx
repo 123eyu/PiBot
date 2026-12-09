@@ -18,6 +18,7 @@ import { CloudProviderForm } from "./cloud-provider.tsx";
 import { CustomProviderForm } from "./custom-provider.tsx";
 import { MagpieProviderForm } from "./magpie.tsx";
 import { modelCountText } from "./model-count.ts";
+import { OpenRouterConnect } from "./OpenRouterConnect.tsx";
 import detailStyles from "./provider-detail.module.css";
 import { providerMonogram } from "./provider-monogram.ts";
 
@@ -197,6 +198,23 @@ export function ProviderForm({
       {!compact && <TaskStatus task={task} />}
       {provider.auth === "apiKey" ? (
         <>
+          {provider.id === "openrouter" && (
+            <OpenRouterConnect
+              configured={provider.configured}
+              busy={task.busy}
+              blocked={task.blocked}
+              compact={compact}
+              onConnected={async () => {
+                setKey("");
+                setConnection("ok");
+                await refresh();
+                task.setSuccess(t("openrouter.connect.success"));
+              }}
+            />
+          )}
+          {provider.id === "openrouter" && !(compact && provider.configured) && (
+            <p className={styles.note}>{t("openrouter.connect.orManual")}</p>
+          )}
           <form
             className={styles.stack}
             onSubmit={(event) => {
