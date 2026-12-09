@@ -15,6 +15,7 @@ import { executeConvert, LIBREOFFICE_NOTES } from "./convert-execute.ts";
 import { OFFICE_FAILURES, OfficeError } from "./errors.ts";
 import { officeFileContext } from "./file-context.ts";
 import { readOfficeImages } from "./images.ts";
+import { legacyReadFormat, readLegacyOffice } from "./legacy-read.ts";
 import { officeOperationHelp } from "./operation-help.ts";
 import { renderOffice } from "./render.ts";
 import type { RenderReports } from "./render-reports.ts";
@@ -139,6 +140,19 @@ export async function executeOffice(
     const path = prepared.result.path?.path;
     if (!path || prepared.result.category === "read_ai_config")
       throw new OfficeError("office_invalid");
+    const legacyFormat = input.tool === "office_read" ? legacyReadFormat(path) : undefined;
+    if (input.tool === "office_read" && legacyFormat && input.args.section !== "structure")
+      return await readLegacyOffice(
+        run,
+        prepared,
+        path,
+        legacyFormat,
+        input.args.offset ?? 0,
+        workers,
+        signal,
+        json,
+        assertCurrent,
+      );
     const exportsRender = input.tool === "office_render" && input.args.outputPath !== undefined;
     const readsSeparateSource =
       input.tool === "office_edit" || input.tool === "office_template_fill" || exportsRender;
