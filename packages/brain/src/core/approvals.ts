@@ -256,7 +256,7 @@ export class ApprovalService {
     private readonly providerName: (providerId: string) => string | null = () => null,
   ) {
     this.repo = new ApprovalsRepo(deps.db);
-    this.audit = new AuditRepo(deps.db, deps.redactor);
+    this.audit = new AuditRepo(deps.db, deps.redactor, undefined, deps.logger);
     this.grants = new GrantsRepo(deps.db);
     this.bots = new BotsRepo(deps.db);
     this.settings = new SettingsRepo(deps.db);
