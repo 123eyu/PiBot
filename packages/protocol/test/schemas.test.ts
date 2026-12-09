@@ -4532,6 +4532,7 @@ function browserHostCases() {
     "host.browser.click": pageCase(ref, { ...ref, ref: "1" }),
     "host.browser.type": pageCase({ ...ref, text: "a" }, ref),
     "host.browser.select": pageCase({ ...ref, value: "a" }, ref),
+    "host.browser.keys": pageCase({ botId: id, keys: ["cmd", "a"] }, { botId: id, keys: [] }),
     "host.browser.upload": pageCase({ ...ref, paths: ["/work/a.txt"] }, { ...ref, paths: [] }),
     "host.browser.scroll": pageCase(
       { botId: id, direction: "down" as const },

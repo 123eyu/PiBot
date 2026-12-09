@@ -84,6 +84,8 @@ export const CAPABILITIES = [
       "browser_click", // Both ref and screenshot-point forms stay in this capability.
       "browser_type",
       "browser_select",
+      "browser_keys",
+      "browser_upload",
       "browser_scroll",
       "browser_back",
       "browser_tabs",

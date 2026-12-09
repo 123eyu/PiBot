@@ -788,6 +788,20 @@ export function policyRequest(
   }
   if (isBrowserInput(input)) {
     if (!browserUrl) throw new Error("Browser page required");
+    if (input.tool === "browser_upload")
+      // Asked every time with the file names shown; each file's read is judged in prepare.
+      return {
+        category: "web",
+        url: browserUrl,
+        localPorts,
+        browserSensitive: {
+          kind: "upload",
+          name: input.args.paths
+            .map((path) => path.split(/[\\/]/).pop() ?? path)
+            .join(", ")
+            .slice(0, 256),
+        },
+      };
     const localFile = localFileRequest(browserUrl);
     if (localFile) return localFile;
     return { category: "web", url: browserUrl, localPorts };

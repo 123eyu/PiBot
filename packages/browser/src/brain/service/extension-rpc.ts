@@ -49,17 +49,18 @@ export function registerExtensionRpc(
     ctx.peer.emit("browserExtension.changed", value);
     return value;
   });
-  handle("browserExtension.fallback", async ({ botId, runId }, { signal }) => {
+  handle("browserExtension.fallback", async ({ botId, runId, reason }, { signal }) => {
     const run = new RunsRepo(ctx.db).get(runId);
     if (!run || run.botId !== botId)
       throw new RpcError(RpcErrorCodes.invalidParams, "browser_extension_unknown_run");
     const notice = new ChatNoticesRepo(ctx.db).addBrowserExtension({
       conversationId: run.conversationId,
       botId,
+      ...(reason ? { reason } : {}),
     });
     if (notice) {
       ctx.peer.emit("chat.notice", notice);
-    } else {
+    } else if (!reason) {
       // A topic reuses its install card, so refresh it if the extension went away again.
       const value = await status(AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
       if (!signal.aborted) ctx.peer.emit("browserExtension.changed", value);
