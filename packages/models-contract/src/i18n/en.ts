@@ -127,6 +127,8 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
   "openrouter.connect.success":
     "Connected to OpenRouter. Your API key is saved encrypted and the model list is refreshed.",
   "openrouter.connect.orManual": "Or paste an existing API key",
+  "openrouter.freeAccount":
+    "This is a free OpenRouter account, so a free model ({name}) is picked; you can change it any time.",
   "openrouter.connect.error.cancelled": "OpenRouter authorization was cancelled.",
   "openrouter.connect.error.timeout": "OpenRouter authorization timed out. Try again.",
   "openrouter.connect.error.network":

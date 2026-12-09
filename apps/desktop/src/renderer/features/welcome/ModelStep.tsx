@@ -16,6 +16,7 @@ import {
   providerFamily,
 } from "@pibot/protocol";
 import {
+  modelDisplayName,
   TaskStatus,
   useComboboxText,
   useModelOptions,
@@ -45,11 +46,16 @@ import {
   SetupError,
 } from "../settings/operations.ts";
 import { OllamaSetup } from "./OllamaSetup.tsx";
-import { RECOMMENDED_ROUTES, RecommendedSetup } from "./RecommendedSetup.tsx";
+import {
+  OPENROUTER_START_MODEL,
+  RECOMMENDED_ROUTES,
+  RecommendedSetup,
+} from "./RecommendedSetup.tsx";
 import { useModelDirectory } from "./useModelDirectory.ts";
 import styles from "./welcome.module.css";
 
 type Mode = "recommended" | "chatgpt" | "local" | "provider" | "magpie" | "sponsor";
+const OPENROUTER = "openrouter";
 const CHATGPT_PLANS = [
   "welcome.model.plan.go",
   "welcome.model.plan.plus",
@@ -112,7 +118,6 @@ export function ModelStep({
   const t = useT();
   const { language } = useSettings();
   const route = pickLocalized(RECOMMENDED_ROUTES, language);
-  const recommendedValue = JSON.stringify([route.provider, route.model]);
   const [mode, setMode] = useState<Mode | undefined>(undefined);
   const [selection, setSelection] = useState<{ epoch: number; identity: string }>();
   const [model, setModel] = useState("");
@@ -232,16 +237,34 @@ export function ModelStep({
       keywords: [entry.id, entry.name, entry.auth, t(`models.auth.${entry.auth}`)],
       disabled: !entry.available,
     }));
-  // The recommended card preselects its model as soon as the key has made it available.
+  // The recommended card, and OpenRouter on any route, preselect a model as soon as the key has
+  // made it available: a free OpenRouter account its free model, otherwise the recommended one.
+  // A model the user picked always wins.
+  const starting =
+    mode === "recommended"
+      ? recommended
+      : mode === "provider" && chosen?.id === OPENROUTER && chosen.auth === "apiKey"
+        ? chosen
+        : undefined;
+  const startValue =
+    starting &&
+    JSON.stringify([
+      starting.id,
+      starting.freeModel?.id ?? (starting.id === OPENROUTER ? OPENROUTER_START_MODEL : route.model),
+    ]);
   const modelValue =
     model ||
-    (mode === "recommended" &&
-    models.some((entry) => JSON.stringify([entry.provider, entry.id]) === recommendedValue)
-      ? recommendedValue
+    (startValue && models.some((entry) => JSON.stringify([entry.provider, entry.id]) === startValue)
+      ? startValue
       : "");
   const selected = models.find(
     (entry) => JSON.stringify([entry.provider, entry.id]) === modelValue,
   );
+  const freeStart =
+    !model &&
+    !!selected &&
+    selected.provider === starting?.id &&
+    selected.id === starting.freeModel?.id;
   const options = useModelOptions(
     models,
     providers.filter(
@@ -304,6 +327,11 @@ export function ModelStep({
         onValueChange={setModel}
       />
       {!models.length && <p className={shared.note}>{t("models.noConfigured")}</p>}
+      {freeStart && selected && (
+        <p className={shared.note}>
+          {t("openrouter.freeAccount", { name: modelDisplayName(selected.name) })}
+        </p>
+      )}
     </>
   );
   const canConfirm =
@@ -509,6 +537,7 @@ export function ModelStep({
               refresh={refreshForm}
               onDirtyChange={onDirtyChange}
               selected={selected}
+              freeStart={freeStart}
               value={modelValue}
               options={options}
               disabled={busy || loading || failed || dirty || !!pending}

@@ -7,7 +7,13 @@ import {
   sponsorProvider,
 } from "@pibot/models-contract/full";
 import type { useTask } from "@pibot/renderer-kit";
-import { setupStyles as styles, TaskStatus, useRpc, useT } from "@pibot/renderer-kit";
+import {
+  modelDisplayName,
+  setupStyles as styles,
+  TaskStatus,
+  useRpc,
+  useT,
+} from "@pibot/renderer-kit";
 import { Button, Chip, TextField } from "@pibot/ui";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { requirePeer, saveKey, testProvider, writeCredential } from "../../setup/operations.ts";
@@ -85,11 +91,13 @@ export function ProviderForm({
   const sponsor = sponsorProvider(provider.id);
   const showSaved =
     saved !== undefined && provider.auth === "apiKey" && provider.configured && !key;
-  const test = async () => {
+  // A free OpenRouter account has no credit for the usual test model, so a key just saved on
+  // one is tried on the free model it will start with.
+  const test = async (freeModel?: string) => {
     const rpc = requirePeer(peer);
     setConnection("unknown");
     try {
-      const result = await testProvider(rpc, provider.id, testModelId);
+      const result = await testProvider(rpc, provider.id, freeModel ?? testModelId);
       // Credential-only checks (image-only providers) make no live request, so keep the chip at
       // "Saved" rather than "Connected".
       setConnection(result.verification === "credentials" ? "unknown" : "ok");
@@ -212,6 +220,12 @@ export function ProviderForm({
               }}
             />
           )}
+          {/* Onboarding says this next to its own model line; here it names the suggested model. */}
+          {!compact && provider.freeModel && provider.freeModel.id === testModelId && (
+            <p className={styles.note}>
+              {t("openrouter.freeAccount", { name: modelDisplayName(provider.freeModel.name) })}
+            </p>
+          )}
           {provider.id === "openrouter" && !(compact && provider.configured) && (
             <p className={styles.note}>{t("openrouter.connect.orManual")}</p>
           )}
@@ -225,13 +239,14 @@ export function ProviderForm({
                 const rpc = requirePeer(peer);
                 if (task.blocked) return;
                 setConnection("unknown");
+                let saved: Awaited<ReturnType<typeof saveKey>>;
                 try {
-                  await saveKey(rpc, provider.id, key);
+                  saved = await saveKey(rpc, provider.id, key);
                 } finally {
                   setKey("");
                 }
                 await refresh();
-                await test();
+                await test(saved.freeModel);
               });
             }}
           >
@@ -258,14 +273,14 @@ export function ProviderForm({
                   onClick={() =>
                     void task.run(async () => {
                       setConnection("unknown");
-                      await writeCredential(() =>
+                      const imported = await writeCredential(() =>
                         requirePeer(peer).call("providers.importFromEnv", {
                           providerId: provider.id,
                         }),
                       );
                       setKey("");
                       await refresh();
-                      await test();
+                      await test(imported.freeModel);
                     })
                   }
                 >
@@ -351,7 +366,7 @@ export function ProviderForm({
               !peer ||
               (provider.selectedAuth !== undefined && provider.selectedAuth !== provider.auth)
             }
-            onClick={() => void task.run(test)}
+            onClick={() => void task.run(() => test())}
           >
             {t("models.test")}
           </Button>

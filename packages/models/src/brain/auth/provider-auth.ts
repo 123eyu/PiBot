@@ -82,6 +82,8 @@ export class ProviderAuth {
       fetchImpl?: typeof fetch;
       /** The OpenRouter return page, in the app's language. */
       openRouterPage?: () => OpenRouterPageText;
+      /** Learns whether the connected OpenRouter account is free; never throws. */
+      openRouterTier?: (apiKey: string, signal: AbortSignal) => Promise<unknown>;
     },
     readonly changed: () => void,
     readonly hooks: ProviderAuthHooks = {},
@@ -352,6 +354,9 @@ export class ProviderAuth {
           this.agent?.refreshModels?.(id, catalogSignal),
           this.providers.refreshVideoCatalogForKey(id, catalogSignal),
         ]);
+        // After the refresh, so a free account's starting model comes from the fresh catalog and
+        // is known by the time the screen reacts to "connected".
+        await this.options.openRouterTier?.(apiKey, this.shutdown.signal);
         this.state(id, "connected");
         this.hooks.audit?.(id, "oauth.connected");
       })

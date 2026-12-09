@@ -117,6 +117,7 @@ export const providersZh = {
   "openrouter.connect.manualSubmit": "完成连接",
   "openrouter.connect.success": "已连接 OpenRouter，API Key 已加密保存并同步最新模型列表。",
   "openrouter.connect.orManual": "或手动粘贴已有 API Key",
+  "openrouter.freeAccount": "这是 OpenRouter 免费账户，已选好免费模型 {name}；可以随时换。",
   "openrouter.connect.error.cancelled": "已取消 OpenRouter 授权。",
   "openrouter.connect.error.timeout": "OpenRouter 授权超时，请重试。",
   "openrouter.connect.error.network": "连不上 OpenRouter，请检查网络或代理设置后重试。",

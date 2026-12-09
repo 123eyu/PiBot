@@ -14,6 +14,7 @@ import { ProviderAuth } from "./auth/provider-auth.ts";
 import { registerProviderAuthRpc } from "./auth/provider-auth-rpc.ts";
 import type { TestVideoBaseUrls } from "./catalog/builtin-videos.ts";
 import { dispatchModels } from "./catalog/dispatch-models.ts";
+import { OpenRouterAccount } from "./catalog/openrouter-account.ts";
 import { ProviderStore, providerScope } from "./catalog/providers.ts";
 import { registerModelProviderRpc } from "./catalog/rpc.ts";
 import { ModelSettings } from "./settings/model-settings.ts";
@@ -41,6 +42,12 @@ export function providersCapability(testVideoBases?: TestVideoBaseUrls): BrainCa
       const audit = new AuditRepo(db, redactor);
       const changed = () => peer.emit("providers.changed", {});
       const cancelProviderImport = registerProviderImport(ctx, providers);
+      const openRouter = new OpenRouterAccount({
+        fetch: ctx.fetch,
+        agent: ctx.agent,
+        warn: (event, detail) =>
+          logger.warn(JSON.stringify({ module: "providers", event, ...detail })),
+      });
       const auth = new ProviderAuth(
         db,
         ctx.host.secrets,
@@ -51,6 +58,7 @@ export function providersCapability(testVideoBases?: TestVideoBaseUrls): BrainCa
           platform: local.deps.platform,
           appData: local.deps.env.APPDATA,
           fetchImpl: ctx.fetch,
+          openRouterTier: (apiKey, signal) => openRouter.learn(apiKey, signal),
           openRouterPage: () => {
             const lang = resolvePersonaLanguage(
               new SettingsRepo(db).get().language,
@@ -167,7 +175,7 @@ export function providersCapability(testVideoBases?: TestVideoBaseUrls): BrainCa
         },
       });
       registerProviderAuthRpc(ctx.rpc.handle, auth);
-      registerModelProviderRpc(ctx, providers, auth, modelSettings);
+      registerModelProviderRpc(ctx, providers, auth, modelSettings, openRouter);
       // Agent consumers still need authentication while other capabilities and runs drain.
       // The kernel owns final port.stop(), after those consumers have actually stopped.
       return {
