@@ -593,7 +593,7 @@ export async function runExternalAgent(
       record.agentId === "custom" ? record.custom?.name : agentDescriptor(record.agentId).name;
     const turn = new TurnTranslator(local, context, replies, programName, record.agentId);
     translator = turn;
-    const permissionCalls = new TurnPermissionCalls();
+    const permissionCalls = new TurnPermissionCalls(record.agentId);
     /** Results of commands Pi Bot ran for the agent, sent as the next prompts of this turn. */
     const agentNotes: string[] = [];
     /** Steps whose request Pi Bot refused or ran itself: a failure there is not the sandbox's. */

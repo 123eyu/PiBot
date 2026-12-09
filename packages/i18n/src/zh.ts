@@ -225,6 +225,7 @@ const common = {
   "chat.generating": "{name} 正在回复…",
   "chat.answeredOnPhone": "电脑离线时在手机上回答",
   "chat.activity.waiting": "等待模型 · {seconds} 秒",
+  "chat.activity.preparingStep": "正在准备 {tool} · {seconds} 秒",
   "chat.activity.preparing": "正在准备 {tool} · 约 {characters} 字 · {seconds} 秒",
   "chat.activity.executing": "正在执行 {tool} · {seconds} 秒",
   "chat.activity.generatingImage": "正在生成图片 · {seconds} 秒",

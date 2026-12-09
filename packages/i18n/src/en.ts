@@ -240,6 +240,7 @@ const common = {
   "chat.generating": "{name} is replying…",
   "chat.answeredOnPhone": "Answered on the phone while this computer was offline",
   "chat.activity.waiting": "Waiting for model · {seconds}s",
+  "chat.activity.preparingStep": "Preparing {tool} · {seconds}s",
   "chat.activity.preparing": "Preparing {tool} · about {characters} chars · {seconds}s",
   "chat.activity.executing": "Running {tool} · {seconds}s",
   "chat.activity.generatingImage": "Generating image · {seconds}s",

@@ -225,6 +225,9 @@ export function runActivityText(
   if (activity.phase === "executing_tool" && activity.tool === "image_generation")
     return text.generatingImage(seconds);
   const tool = toolDisplayName(activity.tool, t);
+  // External agents never report how much of a step they have written.
+  if (activity.phase === "preparing_tool" && activity.characters === 0)
+    return t("chat.activity.preparingStep", { tool, seconds: String(seconds) });
   return activity.phase === "preparing_tool"
     ? text.preparing(tool, activity.characters.toLocaleString(), seconds)
     : text.executing(tool, seconds);
