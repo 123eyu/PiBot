@@ -149,16 +149,14 @@ export function registerPiLanguagePacks(ctx: CapabilityContext) {
             parsed.use ?? false,
             signal,
           );
-          const requests =
-            prepared.mode === "ready"
-              ? [
-                  { category: "settings_change" as const, operation: "language_pack" as const },
-                  { category: "read_file" as const, path: prepared.canonicalPath },
-                ]
-              : [
-                  { category: "read_file" as const, path: prepared.canonicalPath },
-                  { category: "settings_change" as const, operation: "language_pack" as const },
-                ];
+          // Settings first in both modes: the gate shows the first of equally strict results, and
+          // only the settings result is a person-only `settings_change` card. An outside file's
+          // read_file "ask" carries no category, so leading with it made the card category the
+          // tool name, which the approval schema rejects; it still refuses a protected path.
+          const requests = [
+            { category: "settings_change" as const, operation: "language_pack" as const },
+            { category: "read_file" as const, path: prepared.canonicalPath },
+          ];
           return {
             primary: true,
             requests,
