@@ -101,12 +101,13 @@ export const botBrowserZh = {
   // A login form was submitted during the takeover; {sites} are those hostnames only.
   "botBrowser.notice.handBackSignedIn": "{took}（登录了 {sites}）· 已交还给{name}",
   "browserExtension.install.title": "让 Bot 用你的 {browser}？",
-  // Grey line when the extension cannot do one step; the model finishes it with computer use.
+  // Grey line when the extension cannot do one step. The model may switch to computer use, or
+  // may not (the person can forbid it), so the line only says what is possible.
   "browserExtension.update.required":
-    "Pi Bot 浏览器插件需要更新才能做这一步（按快捷键、上传文件或等待网页请求），这一步先用电脑操作完成。",
+    "Pi Bot 浏览器插件需要更新才能做这一步（按快捷键、上传文件或等待网页请求）；更新前，这类步骤只能改用电脑操作。",
   "browserExtension.update.how": "怎么更新",
   "browserExtension.update.needsApproval":
-    "浏览器更新了 Pi Bot 插件，需要你在浏览器的扩展页面点一下「重新启用」同意新权限；这一步先用电脑操作完成。",
+    "浏览器更新了 Pi Bot 插件，需要你在浏览器的扩展页面点一下「重新启用」同意新权限；在那之前，这类步骤只能改用电脑操作。",
   "browserExtension.update.openPage": "打开插件页面",
   "browserExtension.install.description":
     "装好后，Bot 可以在你的浏览器里用你已有的登录状态。它在自己的「Pi Bot」标签组里操作，提交表单时遵循你设置的权限。当前任务继续使用 Bot 自带的浏览器。",
@@ -244,10 +245,10 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "botBrowser.notice.handBackSignedIn": "{took} (signed in to {sites}) · Handed back to {name}",
   "browserExtension.install.title": "Let the Bot use your {browser}?",
   "browserExtension.update.required":
-    "The Pi Bot browser extension needs an update for this step (shortcuts, uploads or waiting for a page request); this step uses computer use for now.",
+    "The Pi Bot browser extension needs an update for this step (shortcuts, uploads or waiting for a page request); until then, such steps can only use computer use.",
   "browserExtension.update.how": "How to update",
   "browserExtension.update.needsApproval":
-    "Your browser updated the Pi Bot extension and needs you to choose “Re-enable” on its extensions page to accept the new permission; this step uses computer use for now.",
+    "Your browser updated the Pi Bot extension and needs you to choose “Re-enable” on its extensions page to accept the new permission; until then, such steps can only use computer use.",
   "browserExtension.update.openPage": "Open the extension page",
   "browserExtension.install.description":
     "With the extension, Bots can use your existing sign-ins in your browser. They work in their own Pi Bot tab group and follow your permissions when submitting forms. This task continues in the built-in Bot browser.",
