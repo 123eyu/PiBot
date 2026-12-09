@@ -39,26 +39,15 @@ export function DisplaySettings() {
     packs.find((pack) => pack.locale === display.prefs.language) ??
     packs.find((pack) => pack.locale === language) ??
     packs[0];
-  const languageOptions: { value: DisplayPrefs["language"]; label: string }[] = featured
-    ? [
-        { value: featured.locale, label: featured.label },
-        { value: "zh", label: t("langZh") },
-        { value: "en", label: t("langEn") },
-      ]
-    : [
-        { value: "system", label: t("followSystem") },
-        { value: "zh", label: t("langZh") },
-        { value: "en", label: t("langEn") },
-      ];
-  const languageValue = featured
-    ? display.prefs.language === "zh" ||
-      display.prefs.language === "en" ||
-      display.prefs.language === featured.locale
-      ? display.prefs.language
-      : language === "zh" || language === featured.locale
-        ? language
-        : "en"
-    : display.prefs.language;
+  // Like the computer: "follow the system" stays after a pack is imported; the pack in use (or the
+  // first one) joins as a fourth choice, and the saved choice is shown as it is.
+  const languageOptions: { value: DisplayPrefs["language"]; label: string }[] = [
+    { value: "system", label: t("followSystem") },
+    ...(featured ? [{ value: featured.locale, label: featured.label }] : []),
+    { value: "zh", label: t("langZh") },
+    { value: "en", label: t("langEn") },
+  ];
+  const languageValue = display.prefs.language;
   return (
     <>
       <SectionTitle title={t("generalSection")} />
