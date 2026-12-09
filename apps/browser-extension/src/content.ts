@@ -97,6 +97,29 @@ function input(element: HTMLElement, text: string) {
     );
   }
 }
+/** Password, one-time-code and card fields never receive Bot input, trusted or not. */
+function secretField(element: Element | null) {
+  return (
+    element instanceof HTMLInputElement &&
+    (element.type === "password" ||
+      /(password|one-time-code|cc-number|cc-csc|cc-exp)/i.test(element.autocomplete || ""))
+  );
+}
+function refuseSecret(element: Element | null) {
+  if (secretField(element))
+    throw Object.assign(new Error("Password, code and card fields are refused"), {
+      code: "browser_secret_field",
+    });
+}
+function submitFrom(element: HTMLElement) {
+  const form = element.closest("form");
+  if (form) form.requestSubmit();
+  else
+    for (const type of ["keydown", "keypress", "keyup"])
+      element.dispatchEvent(
+        new KeyboardEvent(type, { key: "Enter", code: "Enter", bubbles: true }),
+      );
+}
 function click(element: HTMLElement) {
   const rect = element.getBoundingClientRect();
   for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"])
@@ -151,17 +174,58 @@ async function action(method: string, params: Record<string, unknown>) {
   }
   if (method === "type") {
     const element = byRef(String(params.ref));
+    refuseSecret(element);
     input(element, String(params.text));
-    if (params.submit === true) {
-      const form = element.closest("form");
-      if (form) form.requestSubmit();
-      else
-        for (const type of ["keydown", "keypress", "keyup"])
-          element.dispatchEvent(
-            new KeyboardEvent(type, { key: "Enter", code: "Enter", bubbles: true }),
-          );
-    }
+    if (params.submit === true) submitFrom(element);
     return snapshot();
+  }
+  // The steps below serve the background's trusted (debugger) input; none reads page content
+  // beyond the one field the Bot just typed into.
+  if (method === "readValue") {
+    const element = byRef(String(params.ref));
+    if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)
+      return { value: element.value };
+    return { value: element.isContentEditable ? element.innerText : null };
+  }
+  if (method === "focusEdit") {
+    const element = byRef(String(params.ref));
+    refuseSecret(element);
+    element.focus();
+    if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)
+      element.select();
+    else if (element.isContentEditable) {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    }
+    return {};
+  }
+  if (method === "focus") {
+    const element = byRef(String(params.ref));
+    if (params.typing === true) refuseSecret(element);
+    element.focus();
+    return {};
+  }
+  if (method === "activeSecret") return { secret: secretField(document.activeElement) };
+  if (method === "submit") {
+    submitFrom(byRef(String(params.ref)));
+    return {};
+  }
+  if (method === "markFile") {
+    const element = byRef(String(params.ref));
+    if (!(element instanceof HTMLInputElement) || element.type !== "file")
+      throw Object.assign(new Error("Not a file input"), { code: "browser_not_file_input" });
+    element.setAttribute("data-pibot-upload", String(params.nonce));
+    return {};
+  }
+  if (method === "unmarkFile") {
+    for (const element of Array.from(
+      document.querySelectorAll(`[data-pibot-upload="${CSS.escape(String(params.nonce))}"]`),
+    ))
+      element.removeAttribute("data-pibot-upload");
+    return {};
   }
   if (method === "select") {
     const element = byRef(String(params.ref));
