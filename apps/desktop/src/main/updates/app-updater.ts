@@ -56,6 +56,11 @@ export interface AppUpdaterOptions {
   shutdown(): Promise<boolean>;
   /** Last resort when the installer did not take over after shutdown: restart the old version. */
   relaunch(): void;
+  /**
+   * Windows: puts 「正在更新」 on screen for the minutes between quitting and the new version
+   * starting; close() takes it down again when the install does not go ahead.
+   */
+  updating?(installer: string | undefined): Promise<{ close(): Promise<void> } | undefined>;
   /** Marks the first automatic check of each UTC day (daily active installs, no identifier). */
   daily?: DailyCheck;
 }
@@ -80,6 +85,8 @@ export function createAppUpdater(options: AppUpdaterOptions) {
   // 「稍后」 on the first prompt holds for this launch only.
   const dismissed = new Set<string>();
   let token: CancellationToken | undefined;
+  /** The downloaded installer (Windows), so the updating window can follow its process. */
+  let installer: string | undefined;
   let downloadExceptionGuard: ((error: Error) => void) | undefined;
   let disposed = false;
   let timers: ReturnType<typeof setTimeout>[] = [];
@@ -325,8 +332,9 @@ export function createAppUpdater(options: AppUpdaterOptions) {
         }
         return instance.downloadUpdate(current);
       })
-      .then(() => {
+      .then((files) => {
         if (disposed || current.cancelled) return;
+        installer = files?.find((file) => /\.exe$/i.test(file));
         logger.info(`Update ${state.version} downloaded`);
         // Squirrel.Mac verifies the signature after this; its own event marks the update ready.
         if (options.platform !== "darwin") staged();
@@ -354,6 +362,8 @@ export function createAppUpdater(options: AppUpdaterOptions) {
     const instance = await updater.catch(() => undefined);
     if (!instance) return;
     set({ phase: "installing", error: undefined, notice: false });
+    // Shown before shutdown: the window closes first, and nothing else is on screen from here.
+    const updating = await options.updating?.(installer).catch(() => undefined);
     let released = false;
     try {
       released = await options.shutdown();
@@ -361,6 +371,7 @@ export function createAppUpdater(options: AppUpdaterOptions) {
       released = false;
     }
     if (!released) {
+      await updating?.close();
       // Quitting now must not start the installer over files that are still in use (#47).
       instance.autoInstallOnAppQuit = false;
       logger.warn("Update install postponed: the app could not release its files");

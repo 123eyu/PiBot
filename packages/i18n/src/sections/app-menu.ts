@@ -56,8 +56,10 @@ export const appMenuZh = {
   "appMenu.update.restartHint":
     "「立即重启」会关闭 Pi Bot 和后台服务，安装后自动重新打开；选「稍后」则在下次退出 Pi Bot 时自动安装。",
   "appMenu.update.restartHintWin":
-    "「立即重启」会关闭 Pi Bot 和后台服务并显示安装进度，安装约需 2 分钟，完成后会自动重新打开；选「稍后」则在下次退出 Pi Bot 时静默安装。",
+    "「立即重启」会关闭 Pi Bot 和后台服务并安装更新，期间屏幕上会显示「正在更新」，完成后自动重新打开；选「稍后」则在下次退出 Pi Bot 时静默安装。",
   "appMenu.update.installing": "正在关闭 Pi Bot 并安装更新…",
+  "appMenu.update.updatingTitle": "正在更新 Pi Bot…",
+  "appMenu.update.updatingDetail": "更新完成后 Pi Bot 会自动打开。",
   "appMenu.update.error.network": "暂时无法检查更新，请检查网络后重试。",
   "appMenu.update.error.download": "新版本没有下载完成，请重试。",
   "appMenu.update.error.install": "暂时无法安装这个更新。可以重试，或前往官网下载安装。",
@@ -150,8 +152,10 @@ export const appMenuEn = {
   "appMenu.update.restartHint":
     "Restart now closes Pi Bot and its background service, installs the update and reopens Pi Bot. Choose Later to install it the next time you quit Pi Bot.",
   "appMenu.update.restartHintWin":
-    "Restart now closes Pi Bot and its background service and shows install progress for about 2 minutes before Pi Bot reopens. Choose Later to install it quietly the next time you quit Pi Bot.",
+    "Restart now closes Pi Bot and its background service and installs the update, showing “Updating Pi Bot…” until Pi Bot reopens. Choose Later to install it quietly the next time you quit Pi Bot.",
   "appMenu.update.installing": "Closing Pi Bot to install the update…",
+  "appMenu.update.updatingTitle": "Updating Pi Bot…",
+  "appMenu.update.updatingDetail": "Pi Bot opens again when the update is done.",
   "appMenu.update.error.network":
     "Couldn’t check for updates. Check your connection and try again.",
   "appMenu.update.error.download": "The new version didn’t finish downloading. Try again.",
