@@ -128,8 +128,15 @@ export function revealGroupLimits() {
   let frames = 0;
   const step = () => {
     const section = document.getElementById(GROUP_LIMITS_SECTION_ID);
-    if (section) section.scrollIntoView({ block: "start", behavior: "smooth" });
-    else if (++frames < 30) requestAnimationFrame(step);
+    if (!section) {
+      if (++frames < 30) requestAnimationFrame(step);
+      return;
+    }
+    // The user came to change the budget: open the collapsed editor too, or the fields stay
+    // one more click away. Its own toggle keeps the editor's state in one place.
+    const toggle = section.querySelector<HTMLButtonElement>('button[aria-expanded="false"]');
+    toggle?.click();
+    section.scrollIntoView({ block: "start", behavior: "smooth" });
   };
   requestAnimationFrame(step);
 }
