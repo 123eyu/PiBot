@@ -38,6 +38,7 @@ import { GroupConversationView } from "./conversation/ConversationView.tsx";
 import { GroupRunBar } from "./conversation/GroupRunBar.tsx";
 import { useThread } from "./conversation/use-thread.ts";
 import { GroupData } from "./data.ts";
+import { revealGroupLimits } from "./GroupLimits.tsx";
 import styles from "./group.module.css";
 import { GroupPanel, type GroupTab } from "./Panel.tsx";
 import { useGroupWorkplaces } from "./resources/use-group-workplaces.ts";
@@ -526,7 +527,13 @@ export function GroupChat({
             </div>
           )}
           {!group.paused && data.cycle?.limited && !roundLimitId && (
-            <Button variant="pill" onClick={() => setPanel("details")}>
+            <Button
+              variant="pill"
+              onClick={() => {
+                setPanel("details");
+                revealGroupLimits();
+              }}
+            >
               {t("group.budgetSettings")}
             </Button>
           )}

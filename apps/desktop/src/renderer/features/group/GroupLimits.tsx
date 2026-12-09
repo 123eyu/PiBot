@@ -117,3 +117,19 @@ export function GroupLimits({ peer, group }: { peer: ChatPeer; group: Group }) {
     </>
   );
 }
+
+export const GROUP_LIMITS_SECTION_ID = "group-run-limits";
+
+/**
+ * The stop notice's 「调整群预算」 opens the details panel, whose limits sit below the fold; the
+ * panel mounts over the next frames, so look for the section for a short while, then scroll it in.
+ */
+export function revealGroupLimits() {
+  let frames = 0;
+  const step = () => {
+    const section = document.getElementById(GROUP_LIMITS_SECTION_ID);
+    if (section) section.scrollIntoView({ block: "start", behavior: "smooth" });
+    else if (++frames < 30) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
