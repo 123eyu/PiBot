@@ -13,21 +13,20 @@ import { verifyWorkspace } from "../sandbox/workspace.ts";
 /**
  * Dependency and build-cache directories that commonly hold thousands of generated files.
  * Moving them to the OS Trash clogs the Recycle Bin / Trash; Bots should use run_command
- * (with normal command confirmation) for bulk dependency or build-artifact cleanup.
+ * (with normal command confirmation) for bulk dependency or build-artifact cleanup. Only names
+ * nothing else uses: "build", "dist" or "target" may hold a person's own work, and refusing those
+ * would push the Bot to a permanent delete.
  */
 export const BULK_TEMP_DIR_NAMES: ReadonlySet<string> = new Set([
   "node_modules",
   ".venv",
   "venv",
-  "target",
   ".next",
-  "dist",
-  "build",
   "__pycache__",
 ]);
 
 /** Maximum directory entries scanned before refusing to stuff the OS Trash. */
-export const MAX_TRASH_DIRECTORY_ENTRIES = 2_000;
+export const MAX_TRASH_DIRECTORY_ENTRIES = 20_000;
 const MAX_SCAN_DEPTH = 64;
 
 export type TrashTargetInspection =

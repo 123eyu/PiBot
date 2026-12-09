@@ -1,4 +1,5 @@
-import { basename } from "node:path";
+import { lstat } from "node:fs/promises";
+import { basename, join, resolve } from "node:path";
 import { inspectTrashTarget } from "@pibot/execution";
 import { type AuditDetail, RpcError, RpcErrorCodes } from "@pibot/protocol-base";
 import type { PreparedToolView, ToolResult, ToolRuntime } from "../runtime/tool-runtime.ts";
@@ -24,6 +25,22 @@ export async function trashFile(
   if (!path)
     return {
       text: "无法确认要移到回收站的路径 / Unable to resolve the path to move to Trash",
+      isError: true,
+    };
+  // Policy judged (and the card showed) where the path leads. A link's own name must not move the
+  // file it points to.
+  const requested = String(prepared.call.input.path ?? path);
+  const named = /^~(?=$|[\\/])/.test(requested)
+    ? join(prepared.home, requested.slice(1))
+    : resolve(prepared.cwd, requested);
+  const link = await lstat(named).then(
+    (info) => info.isSymbolicLink(),
+    // A missing path is reported by the check of the judged path below.
+    () => false,
+  );
+  if (link)
+    return {
+      text: "这是一个快捷链接（符号链接），没有移到回收站，避免误删它指向的文件；请改用原文件的路径，或告诉用户手动删除链接 / This is a symbolic link; nothing was moved to Trash so the file it points to is not removed by mistake. Use the original file's path, or tell the user to delete the link",
       isError: true,
     };
   const outsideApproved =
@@ -55,17 +72,17 @@ export async function trashFile(
         isError: true,
       };
     return {
-      text: `目录「${safeName}」包含超过 ${inspected.limit} 个条目，不适合移入回收站（避免塞满回收站）。普通文件或小目录请继续使用 trash_file；确实要清理大量临时或生成文件时，请改用 run_command 删除（会按命令规则确认）。 / Directory "${safeName}" contains more than ${inspected.limit} entries and should not be moved to Trash (to avoid filling up the Recycle Bin/Trash). Keep using trash_file for ordinary files and smaller folders; use run_command (under normal confirmation) for bulk temporary or generated directory cleanup.`,
+      text: `目录「${safeName}」包含超过 ${inspected.limit} 个条目，不适合移入回收站（避免塞满回收站）。普通文件或小目录请继续使用 trash_file；如果确定是可以重新生成的临时文件，请改用 run_command 删除（会按命令规则确认）；如果是用户自己的文件，不要永久删除，请用户自己在文件管理器里移到回收站。 / Directory "${safeName}" contains more than ${inspected.limit} entries and should not be moved to Trash (to avoid filling up the Recycle Bin/Trash). Keep using trash_file for ordinary files and smaller folders; use run_command (under normal confirmation) only for temporary files that can be generated again. Never permanently delete the user's own files: ask the user to move that folder to Trash in the file manager.`,
       isError: true,
     };
   }
 
   runtime.assertDispatch(prepared);
-  const active = AbortSignal.any([signal, AbortSignal.timeout(25_000)]);
+  signal.throwIfAborted();
   try {
-    await abortable(moveToTrash({ path: inspected.path, allowedRoots }, active), active);
+    // Not cancelled once sent: the OS finishes the move anyway, and the audit must record it.
+    await moveToTrash({ path: inspected.path, allowedRoots }, AbortSignal.timeout(25_000));
   } catch (error) {
-    if (signal.aborted) throw error;
     const code = error instanceof RpcError ? error.code : undefined;
     if (code === undefined || code === RpcErrorCodes.internal)
       runtime.log("warn", {
@@ -81,7 +98,7 @@ export async function trashFile(
           ? "系统回收站当前不可用（可能是该磁盘不支持回收站或无桌面回收站服务）；未执行永久删除 / System Trash is unavailable right now (the volume may not support Trash or no desktop Trash service is available); nothing was permanently deleted"
           : code === RpcErrorCodes.invalidParams
             ? "路径已变化、是符号链接或不在获准范围内，未移到回收站 / The path changed, is a symbolic link, or is outside the approved scope; nothing was moved to Trash"
-            : "移到回收站失败，未执行永久删除；请检查文件是否被占用或权限是否足够 / Failed to move to Trash and nothing was permanently deleted; check whether the file is in use or permissions are sufficient",
+            : "没能确认已移到回收站，没有执行永久删除；请先检查文件是否还在、是否被占用 / Could not confirm the move to Trash; nothing was permanently deleted. Check whether the file is still there or in use",
       isError: true,
     };
   }
@@ -97,22 +114,4 @@ export async function trashFile(
     ),
     details: { durationMs: Math.round(performance.now() - started) },
   };
-}
-
-async function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  signal.throwIfAborted();
-  return await new Promise<T>((resolve, reject) => {
-    const aborted = () => reject(signal.reason);
-    signal.addEventListener("abort", aborted, { once: true });
-    promise.then(
-      (value) => {
-        signal.removeEventListener("abort", aborted);
-        resolve(value);
-      },
-      (error) => {
-        signal.removeEventListener("abort", aborted);
-        reject(error);
-      },
-    );
-  });
 }

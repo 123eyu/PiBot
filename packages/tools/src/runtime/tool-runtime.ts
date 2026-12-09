@@ -54,6 +54,7 @@ export interface PreparedToolView {
       scriptInterpreters?: readonly string[];
     };
     outsideWrites?: string[];
+    outsideWriteRoots?: string[];
   };
   boundary?: WorkspaceSnapshot;
   patchPaths?: string[];

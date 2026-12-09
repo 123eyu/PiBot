@@ -52,11 +52,11 @@ Use reveal_in_folder for a request to open/show a file or folder: narrow explici
 
 ## `trashFile.zh`
 
-删除文件或文件夹默认用 trash_file 移到系统回收站（可恢复），不要用命令行的 rm / del / Remove-Item 永久删除；仅在清理 node_modules、dist、build 等大体积依赖/构建缓存目录且 trash_file 拒绝时，再按命令规则用 run_command 删除
+删除文件或文件夹默认用 trash_file 移到系统回收站（可恢复），不要用命令行的 rm / del / Remove-Item 永久删除；仅在清理 node_modules 等可重新生成的依赖/缓存目录且 trash_file 拒绝时，再按命令规则用 run_command 删除
 
 ## `trashFile.en`
 
-Default to trash_file when deleting files or folders (moves them to system Trash/Recycle Bin so deletion is reversible) instead of shell rm / del / Remove-Item; use run_command only for bulk dependency/build-cache directories (such as node_modules, dist, build) that trash_file refuses
+Default to trash_file when deleting files or folders (moves them to system Trash/Recycle Bin so deletion is reversible) instead of shell rm / del / Remove-Item; use run_command only for dependency/cache directories that can be generated again (such as node_modules) that trash_file refuses
 
 ## `readMessages.zh`
 
