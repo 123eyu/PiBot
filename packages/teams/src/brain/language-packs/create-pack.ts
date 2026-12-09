@@ -24,7 +24,10 @@ import { describeImportPackCard } from "./cards.ts";
 import { inspectPackJson, type LoadedPackFile } from "./read-pack.ts";
 
 const BATCH_SIZE = 150;
-const SECONDS_PER_BATCH = 6;
+// Measured 2026-12-09 on a hosted model: a 150-line batch takes about 90 s to answer, so batches
+// run a few at a time; more would mostly hit provider rate limits.
+const SECONDS_PER_BATCH = 90;
+const PARALLEL_BATCHES = 4;
 const MAX_VALUE_CHARS = 4000;
 const DEV_MAX_BATCHES_ENV = "PIBOT_DEV_LANGUAGE_PACK_MAX_BATCHES";
 
@@ -243,7 +246,7 @@ function estimateUsage(remaining: readonly SourceLine[], model: ModelInfo) {
   const inputTokens = Math.ceil(sourceChars / 3.5) + batches * 220;
   const outputTokens = Math.ceil(sourceChars / 2.5);
   const totalTokens = inputTokens + outputTokens;
-  const estimatedSeconds = batches * SECONDS_PER_BATCH;
+  const estimatedSeconds = Math.ceil(batches / PARALLEL_BATCHES) * SECONDS_PER_BATCH;
   let estimatedCostUsd: number | undefined;
   const inputCost = model.cost?.input;
   const outputCost = model.cost?.output;
@@ -477,19 +480,52 @@ export async function executeLanguagePackCreate(
   const totalBatches = batches.length;
   let droppedLines = 0;
 
-  for (let index = 0; index < batches.length; index++) {
-    signal.throwIfAborted();
-    const batch = batches[index];
-    if (!batch) continue;
-    reportProgress?.(t("piLanguagePacks.progress", { done: index + 1, total: totalBatches }));
-    const { accepted, dropped } = await translateBatch(ctx, context, plan, batch, signal);
-    droppedLines += dropped;
-    for (const item of batch) {
-      const value = accepted.get(item.id);
-      if (value !== undefined) draft[item.table][item.key] = value;
+  // One failed batch stops the others: the model would most likely fail them too (see
+  // translateBatch), and the draft keeps every finished batch for the next request.
+  const stop = new AbortController();
+  const batchSignal = AbortSignal.any([signal, stop.signal]);
+  let next = 0;
+  let finished = 0;
+  // Draft writes are serialised so a slower write never replaces a newer draft.
+  let saved: Promise<void> = Promise.resolve();
+  reportProgress?.(t("piLanguagePacks.progress", { done: 0, total: totalBatches }));
+  const worker = async () => {
+    while (next < batches.length) {
+      batchSignal.throwIfAborted();
+      const batch = batches[next++];
+      if (!batch) continue;
+      const { accepted, dropped } = await translateBatch(ctx, context, plan, batch, batchSignal);
+      droppedLines += dropped;
+      for (const item of batch) {
+        const value = accepted.get(item.id);
+        if (value !== undefined) draft[item.table][item.key] = value;
+      }
+      const snapshot = JSON.stringify(draft);
+      saved = saved.then(() => writeAtomic(path, snapshot));
+      await saved;
+      finished++;
+      reportProgress?.(t("piLanguagePacks.progress", { done: finished, total: totalBatches }));
     }
-    await writeAtomic(path, JSON.stringify(draft));
-  }
+  };
+  const workers = Array.from({ length: Math.min(PARALLEL_BATCHES, batches.length) }, () =>
+    worker().catch((error: unknown) => {
+      stop.abort();
+      throw error;
+    }),
+  );
+  const outcomes = await Promise.allSettled(workers);
+  // Every worker has stopped, so the draft on disk holds all finished batches.
+  await saved.catch(() => undefined);
+  signal.throwIfAborted();
+  // The first real failure (a SettingsRefusal from translateBatch), not a sibling's abort.
+  const failure = outcomes.find(
+    (outcome): outcome is PromiseRejectedResult =>
+      outcome.status === "rejected" &&
+      !(outcome.reason instanceof Error && outcome.reason.name === "AbortError"),
+  );
+  if (failure) throw failure.reason;
+  if (outcomes.some((outcome) => outcome.status === "rejected"))
+    throw new SettingsRefusal("language_pack_translate_failed");
 
   signal.throwIfAborted();
   const json = buildPackJson(plan, draft, extras);
