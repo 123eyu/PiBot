@@ -7,6 +7,7 @@ import {
   explainPolicyResult,
   REVEAL_CONFIRMATION_REASON,
   ROUTINE_AUTO_APPROVE_REASON,
+  SECRET_ROUTINE_GRANT_MATCHED,
   secretWriteOutDenied,
   WINDOWS_ORDINARY_COMMAND,
   WINDOWS_READ_ONLY,
@@ -57,6 +58,10 @@ import {
 import { parallelToolCall } from "./tool-batch.ts";
 
 /** Tools whose successful call brings in outside material; a new one counts as progress. */
+function routineSecretGranted(prepared: PreparedTool) {
+  return prepared.result.explanation.some((step) => step.code === SECRET_ROUTINE_GRANT_MATCHED);
+}
+
 const NEW_SOURCE_TOOLS = new Set(["web_fetch", "web_search", "browser_open"]);
 
 export async function executeStep(
@@ -186,7 +191,10 @@ export async function executeStep(
     (allowedByYolo(state.prepared.result) &&
       applyRunYolo(this.local, this.context, checked.result, checked.call).decision !== "allow") ||
     (state.prepared.result.reason === WINDOWS_READ_ONLY &&
-      checked.result.reason !== WINDOWS_READ_ONLY)
+      checked.result.reason !== WINDOWS_READ_ONLY) ||
+    // The gate let the tokens through on the routine's own grant, which lives outside the Bot's
+    // authorization snapshot: revoking it (or a new value) must stop this call too.
+    (routineSecretGranted(state.prepared) && !routineSecretGranted(checked))
   ) {
     state.auditFacts = {
       ...state.auditFacts,

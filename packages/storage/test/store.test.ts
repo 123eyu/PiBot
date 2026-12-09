@@ -333,6 +333,7 @@ describe("database and migrations", () => {
       "routine_proposals",
       "routine_run_ledger",
       "routine_runs",
+      "routine_secret_grants",
       "routine_triggers",
       "routine_workflow_retirements",
       "routines",

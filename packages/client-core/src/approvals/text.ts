@@ -132,9 +132,16 @@ export function approvalRememberHint(
   const routineScopeText = approval.preauthorizeScope
     ? routinePreauthScopeText(approval.preauthorizeScope, t, approval.grantScopeProviderName)
     : scopeText;
+  // The routine also keeps the card's tokens (by value) when the person chooses it.
+  const secretNames = [...new Set((approval.secretUses ?? []).map((use) => use.name))];
+  const routineSecretText = secretNames.length
+    ? t("routines.scope.secrets", { names: secretNames.join(", ") })
+    : "";
   return canPreauthorize
     ? t("approval.routineRememberHint", {
-        scope: [t("routines.allowFuture"), routineScopeText].filter(Boolean).join(" · "),
+        scope: [t("routines.allowFuture"), routineScopeText, routineSecretText]
+          .filter(Boolean)
+          .join(" · "),
       })
     : t(sandboxService ? "approval.sandboxRememberHint" : "approval.alwaysHint", {
         scope: rememberText,

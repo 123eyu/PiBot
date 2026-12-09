@@ -1204,6 +1204,12 @@ const methodCases = {
     badParams: {},
     badResult: { ok: false },
   },
+  "routines.secretGrants.revoke": {
+    params: { id },
+    result: { ok: true },
+    badParams: {},
+    badResult: { ok: false },
+  },
   "routines.permissions.get": {
     params: { id },
     result: {
