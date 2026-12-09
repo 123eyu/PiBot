@@ -3,8 +3,8 @@
 // write path (sandbox-block.ts), so the three cannot disagree about whose folder is whose.
 import { join, relative, sep } from "node:path";
 import { within } from "../core/paths.ts";
-import { CREDENTIAL_STORES } from "./sensitive-paths.ts";
 import type { ViolationContext, ViolationItem } from "./sandbox-violations.ts";
+import { CREDENTIAL_STORES } from "./sensitive-paths.ts";
 
 /** office-convert's mkdtemp folder: the document being converted sits inside. */
 export const OFFICE_CONVERT_DIR = /^office-convert-[A-Za-z0-9]{6}$/;
