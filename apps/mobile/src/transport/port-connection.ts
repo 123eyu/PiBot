@@ -144,9 +144,16 @@ export function portConnection(input: {
       const value = await metadata
         .call(
           "devices.self",
-          { extendedThinking: 1, runOrigin: 2, groupEvidence: 1, memoryLayers: 1 },
+          {
+            extendedThinking: 1,
+            runOrigin: 2,
+            groupEvidence: 1,
+            memoryLayers: 1,
+            compactionParts: 1,
+          },
           options,
         )
+        .catch(fallback({ extendedThinking: 1, runOrigin: 2, groupEvidence: 1, memoryLayers: 1 }))
         .catch(fallback({ extendedThinking: 1, runOrigin: 2, groupEvidence: 1 }))
         .catch(fallback({ extendedThinking: 1, runOrigin: 1, groupEvidence: 1 }))
         .catch(fallback({ extendedThinking: 1, runOrigin: 1 }))

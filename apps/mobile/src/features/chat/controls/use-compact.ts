@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLinkState, useRuntime } from "../../../runtime/context.tsx";
 import { useAction } from "../../../runtime/use-action.ts";
 import { cancelCompact, compact } from "./calls.ts";
@@ -12,16 +12,28 @@ export function useCompact(scope: ChatScope | undefined) {
   const action = useAction(key, mobile.peer);
   const cancelAction = useAction(key, mobile.peer);
   const request = useRef<string | undefined>(undefined);
+  const [part, setPart] = useState<{ current: number; total: number }>();
+  const { peer } = mobile;
+  useEffect(
+    () =>
+      peer?.on("chat.compaction", (event) => {
+        if (event.requestId && event.requestId === request.current)
+          setPart({ current: event.current, total: event.total });
+      }),
+    [peer],
+  );
   return {
     action,
     cancelAction,
     enabled: !!scope && isDm(scope),
     running: action.busy,
+    part: action.busy ? part : undefined,
     start: () =>
       action.run(async (signal) => {
         if (!scope || !isDm(scope)) return;
         const id = crypto.randomUUID();
         request.current = id;
+        setPart(undefined);
         try {
           await compact(runtime, scope, id, signal);
         } finally {

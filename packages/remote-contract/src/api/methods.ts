@@ -120,6 +120,8 @@ export const RemoteMethods = {
         groupEvidence: z.literal(1).optional(),
         // The phone reads memory layers (`layer`, `referenceCount`, graph `reference`).
         memoryLayers: z.literal(1).optional(),
+        // The phone knows the `chat.compaction` event; an older one would reject a whole resume.
+        compactionParts: z.literal(1).optional(),
       })
       .optional(),
     result: z.strictObject({

@@ -949,6 +949,11 @@ export async function generateRun(
         : {}),
       unattended: !!run.routine,
       onCompaction: (event) => {
+        if (event.part) {
+          if (!run.aborted && !run.signal.aborted && !run.executionTaskId)
+            deps.peer.emit("chat.compaction", { ...route, runId: run.runId, ...event.part });
+          return;
+        }
         if (event.phase === "end" && event.outcome === "done") {
           toolContext.compactionProgress ??= { count: 0, reads: [] };
           toolContext.compactionProgress.count++;

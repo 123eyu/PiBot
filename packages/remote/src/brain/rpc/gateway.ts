@@ -95,6 +95,7 @@ const messageKey = (id: unknown) => JSON.stringify([typeof id, id]);
 export function phoneGateway(options: GatewayOptions) {
   let extendedThinking = false;
   let memoryLayers = false;
+  let compactionParts = false;
   let runOrigin: 0 | 1 | 2 = 0;
   let evidenceEnabled = false;
   const forPhone = (event: BufferedEvent) =>
@@ -242,6 +243,7 @@ export function phoneGateway(options: GatewayOptions) {
       const selfParams = input as MethodParams["devices.self"];
       extendedThinking = selfParams?.extendedThinking === 1;
       memoryLayers = selfParams?.memoryLayers === 1;
+      compactionParts = selfParams?.compactionParts === 1;
       runOrigin = selfParams?.runOrigin ?? 0;
       evidenceEnabled = selfParams?.groupEvidence === 1;
       if (!evidenceEnabled) evidence.clear();
@@ -398,6 +400,7 @@ export function phoneGateway(options: GatewayOptions) {
     }) as typeof caller.call,
     emit(method: string, payload: unknown, online: boolean) {
       if (!isPhoneEvent(method)) return;
+      if (method === "chat.compaction" && !(online && compactionParts)) return;
       if (online) {
         catchUp();
         peer.emit(method as keyof typeof Events, payload as never);

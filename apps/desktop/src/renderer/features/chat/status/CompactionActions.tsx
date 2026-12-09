@@ -22,6 +22,7 @@ export function CompactionActions({
   const active = useRef<{ requestId: string; signal: AbortController } | undefined>(undefined);
   const successTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const [part, setPart] = useState<{ current: number; total: number }>();
   const [result, setResult] = useState<"done" | "mechanical" | "failed" | "nothing">();
   const cancel = useCallback(() => {
     const current = active.current;
@@ -46,6 +47,14 @@ export function CompactionActions({
     },
     [],
   );
+  useEffect(
+    () =>
+      peer.on("chat.compaction", (event) => {
+        if (event.requestId && event.requestId === active.current?.requestId)
+          setPart({ current: event.current, total: event.total });
+      }),
+    [peer],
+  );
   const compact = async (fork: boolean) => {
     if (active.current || disabled) return;
     clearTimeout(successTimer.current);
@@ -53,6 +62,7 @@ export function CompactionActions({
     const current = { requestId: crypto.randomUUID(), signal: new AbortController() };
     active.current = current;
     setPending(true);
+    setPart(undefined);
     setResult(undefined);
     try {
       const result = await peer.call(
@@ -93,7 +103,7 @@ export function CompactionActions({
     <div className={`${styles.notice} ${styles.band}`} data-tone="info" role="status">
       {pending ? (
         <>
-          {t("chat.compacting")}{" "}
+          {part ? t("chat.compactingPart", part) : t("chat.compacting")}{" "}
           <Button variant="ghost" onClick={cancel}>
             {t("chat.compactCancel")}
           </Button>

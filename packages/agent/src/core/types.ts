@@ -217,8 +217,14 @@ export interface CompactionMetrics {
   completedChunks?: number;
   elapsedMs?: number;
 }
+export interface CompactionPart {
+  current: number;
+  total: number;
+}
 export interface CompactionActivity {
   phase: "start" | "end" | "progress";
+  /** The part being summarized now, for the user; only when the history needs several. */
+  part?: CompactionPart;
   metrics?: CompactionMetrics;
   reason: "manual" | "threshold" | "overflow";
   entryCount: number;
@@ -612,6 +618,7 @@ export interface CompactHistoryRequest {
   compactWithSelectedModel?: boolean;
   signal: AbortSignal;
   redact(text: string): string;
+  onPart?(part: CompactionPart): void;
 }
 /** How much conversation a topic already carries, without opening a model request. */
 export interface ContextEstimateRequest {

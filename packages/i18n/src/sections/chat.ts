@@ -165,6 +165,7 @@ export const chatZh = {
   "chat.appendUncertain": "追加是否已接受尚未确认。核对结果前暂停再次发送，草稿已保留。",
   "chat.groupAdditionUnsupported": "群聊发送沿原有多 Bot 队列，本轮不支持立即补充或跟进当前会话。",
   "chat.compacting": "正在整理上下文…",
+  "chat.compactingPart": "正在整理上下文（{current} / {total}）…",
   "chat.compactNow": "立即整理",
   "chat.compactMenu": "整理上下文",
   "chat.compactNewTopic": "带摘要开新话题",
@@ -473,6 +474,7 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "chat.groupAdditionUnsupported":
     "Group messages use the existing multi-Bot queue. Adding to or following up a live session is not supported here.",
   "chat.compacting": "Organizing context…",
+  "chat.compactingPart": "Organizing context ({current} / {total})…",
   "chat.compactNow": "Organize now",
   "chat.compactMenu": "Organize context",
   "chat.compactNewTopic": "New topic with summary",
