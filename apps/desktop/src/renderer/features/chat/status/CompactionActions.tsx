@@ -23,10 +23,13 @@ export function CompactionActions({
   const successTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [pending, setPending] = useState(false);
   const [part, setPart] = useState<{ current: number; total: number }>();
-  const [result, setResult] = useState<"done" | "mechanical" | "failed" | "nothing">();
+  const [result, setResult] = useState<"done" | "mechanical" | "failed" | "nothing" | "stopped">();
+  // Set when the person presses stop, so the rejection that follows reads as stopped, not failed.
+  const stopped = useRef(false);
   const cancel = useCallback(() => {
     const current = active.current;
     if (!current) return;
+    stopped.current = true;
     void peer
       .call("chat.compact.cancel", { botId, conversationId, requestId: current.requestId })
       .catch(() => {
@@ -61,6 +64,7 @@ export function CompactionActions({
     successTimer.current = undefined;
     const current = { requestId: crypto.randomUUID(), signal: new AbortController() };
     active.current = current;
+    stopped.current = false;
     setPending(true);
     setPart(undefined);
     setResult(undefined);
@@ -90,7 +94,9 @@ export function CompactionActions({
         setResult(
           error instanceof RpcError && error.message === "session_unavailable"
             ? "nothing"
-            : "failed",
+            : stopped.current
+              ? "stopped"
+              : "failed",
         );
     } finally {
       if (active.current === current) {
@@ -127,7 +133,9 @@ export function CompactionActions({
                 ? "chat.compactNothing"
                 : result === "failed"
                   ? "chat.compactFailed"
-                  : "chat.compactDone",
+                  : result === "stopped"
+                    ? "chat.compactStopped"
+                    : "chat.compactDone",
           )}
         </span>
       )}

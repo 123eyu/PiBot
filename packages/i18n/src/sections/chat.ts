@@ -177,6 +177,7 @@ export const chatZh = {
   "chat.compactDone": "上下文已整理。",
   "chat.compactMechanical": "模型摘要不可用，已保留机械检查点；省略的细节需要重新核实。",
   "chat.compactFailed": "整理未完成，请稍后重试。",
+  "chat.compactStopped": "已停止整理。",
   "chat.contextHint": "新模型的上下文更小，建议先整理一次。",
   "chat.contextHintDismiss": "不用",
   "chat.compactNothing": "这个话题还没有可整理的上下文。",
@@ -491,6 +492,7 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "chat.compactMechanical":
     "Model summary unavailable. A mechanical checkpoint was retained; omitted details need verification.",
   "chat.compactFailed": "Context could not be organized. Try again later.",
+  "chat.compactStopped": "Stopped organizing context.",
   "chat.contextHint": "The new model has a smaller context. Organize this topic first.",
   "chat.contextHintDismiss": "Not now",
   "chat.compactNothing": "This topic has no context to organize yet.",

@@ -12,6 +12,8 @@ export function useCompact(scope: ChatScope | undefined) {
   const action = useAction(key, mobile.peer);
   const cancelAction = useAction(key, mobile.peer);
   const request = useRef<string | undefined>(undefined);
+  // The person pressed stop: the rejection that follows is that stop, not a failure to report.
+  const stopped = useRef(false);
   const [part, setPart] = useState<{ current: number; total: number }>();
   const { peer } = mobile;
   useEffect(
@@ -33,9 +35,13 @@ export function useCompact(scope: ChatScope | undefined) {
         if (!scope || !isDm(scope)) return;
         const id = crypto.randomUUID();
         request.current = id;
+        stopped.current = false;
         setPart(undefined);
         try {
           await compact(runtime, scope, id, signal);
+        } catch (error) {
+          if (stopped.current) return;
+          throw error;
         } finally {
           request.current = undefined;
         }
@@ -46,6 +52,7 @@ export function useCompact(scope: ChatScope | undefined) {
       cancelAction.run(async (signal) => {
         const id = request.current;
         if (!scope || !id) return;
+        stopped.current = true;
         await cancelCompact(runtime, scope, id, signal);
         return true;
       }),
