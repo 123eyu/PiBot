@@ -1,5 +1,5 @@
-import type { ExtractedOffice } from "@pibot/brain/kit";
 import { openCfb } from "./cfb.ts";
+import type { ExtractedOffice } from "./types.ts";
 import {
   asDataView,
   checkAborted,
@@ -146,11 +146,15 @@ function buildPersistDirectory(
   }
 
   const persistOffsets = new Map<number, number>();
+  const applied = new Set<number>();
   // Apply oldest edit first so newer incremental saves override earlier offsets.
   for (let e = edits.length - 1; e >= 0; e--) {
     checkAborted(signal);
     const edit = edits[e];
     if (!edit || edit.persistDirOffset >= stream.byteLength) continue;
+    // A damaged file may point every edit at the same large directory.
+    if (applied.has(edit.persistDirOffset)) continue;
+    applied.add(edit.persistDirOffset);
     const header = readHeader(stream, view, edit.persistDirOffset, stream.byteLength);
     if (!header || header.recType !== RT_PERSIST_DIRECTORY_ATOM) continue;
 

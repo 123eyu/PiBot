@@ -1,5 +1,5 @@
-import type { ExtractedOffice } from "@pibot/brain/kit";
 import { openCfb } from "./cfb.ts";
+import type { ExtractedOffice } from "./types.ts";
 import {
   asDataView,
   checkAborted,
@@ -8,14 +8,17 @@ import {
   LegacyExtractionError,
   toExtractedOffice,
 } from "./types.ts";
+import { XlsDates } from "./xls-dates.ts";
 
 const REC_FORMULA = 0x0006;
 const REC_EOF = 0x000a;
+const REC_DATE_1904 = 0x0022;
 const REC_FILEPASS = 0x002f;
 const REC_CONTINUE = 0x003c;
 const REC_BOUNDSHEET = 0x0085;
 const REC_MULRK = 0x00bd;
 const REC_RSTRING = 0x00d6;
+const REC_XF = 0x00e0;
 const REC_SST = 0x00fc;
 const REC_LABELSST = 0x00fd;
 const REC_NUMBER = 0x0203;
@@ -25,6 +28,7 @@ const REC_STRING = 0x0207;
 const REC_ARRAY = 0x0221;
 const REC_TABLE = 0x0236;
 const REC_RK = 0x027e;
+const REC_FORMAT = 0x041e;
 const REC_SHRFMLA = 0x04bc;
 const REC_BOF = 0x0809;
 
@@ -34,7 +38,8 @@ const MAX_SST_STRINGS = 200_000;
 const MAX_SST_TOTAL_CHARS = LEGACY_CACHE_LIMIT * 2;
 const MAX_RECORDS = 1_000_000;
 const MAX_CELLS = 200_000;
-const MAX_COLS = 1024;
+// The format itself has no more; a forged column would only pad every row.
+const MAX_COLS = 256;
 
 const latin1Decoder = new TextDecoder("latin1");
 const rkScratch = new ArrayBuffer(8);
@@ -320,6 +325,7 @@ export function extractXlsText(bytes: Uint8Array, signal?: AbortSignal): Extract
   // Parse Workbook Globals substream.
   const sheets: SheetInfo[] = [];
   let sst: string[] = [];
+  const dates = new XlsDates();
   let offset = firstBof.nextOffset;
   let recordsSeen = 0;
 
@@ -335,6 +341,15 @@ export function extractXlsText(bytes: Uint8Array, signal?: AbortSignal): Extract
     if (rec.type === REC_EOF) {
       break;
     }
+
+    if (rec.type === REC_DATE_1904 && rec.payload.byteLength >= 2)
+      dates.date1904 = asDataView(rec.payload).getUint16(0, true) === 1;
+    else if (rec.type === REC_XF) dates.addCellFormat(rec.payload);
+    else if (rec.type === REC_FORMAT)
+      dates.addFormat(
+        rec.payload,
+        new ContinuedReader([rec.payload.subarray(2)]).readBiff8String(256),
+      );
 
     if (rec.type === REC_BOUNDSHEET && rec.payload.byteLength >= 8) {
       if (sheets.length < MAX_SHEETS) {
@@ -384,6 +399,9 @@ export function extractXlsText(bytes: Uint8Array, signal?: AbortSignal): Extract
       if (!rowMap.has(col)) totalCells++;
       rowMap.set(col, value);
     };
+
+    const setNumber = (row: number, col: number, format: number, value: number) =>
+      setCell(row, col, dates.text(value, format) ?? formatNumber(value));
 
     let cursor = sheetBof.nextOffset;
     let depth = 1;
@@ -448,13 +466,19 @@ export function extractXlsText(bytes: Uint8Array, signal?: AbortSignal): Extract
         continue;
       } else if (rec.type === REC_NUMBER && p.byteLength >= 14) {
         const pv = asDataView(p);
-        setCell(pv.getUint16(0, true), pv.getUint16(2, true), formatNumber(pv.getFloat64(6, true)));
-      } else if (rec.type === REC_RK && p.byteLength >= 10) {
-        const pv = asDataView(p);
-        setCell(
+        setNumber(
           pv.getUint16(0, true),
           pv.getUint16(2, true),
-          formatNumber(decodeRk(pv.getUint32(6, true))),
+          pv.getUint16(4, true),
+          pv.getFloat64(6, true),
+        );
+      } else if (rec.type === REC_RK && p.byteLength >= 10) {
+        const pv = asDataView(p);
+        setNumber(
+          pv.getUint16(0, true),
+          pv.getUint16(2, true),
+          pv.getUint16(4, true),
+          decodeRk(pv.getUint32(6, true)),
         );
       } else if (rec.type === REC_MULRK && p.byteLength >= 12) {
         const pv = asDataView(p);
@@ -464,8 +488,9 @@ export function extractXlsText(bytes: Uint8Array, signal?: AbortSignal): Extract
         const count = colLast - colFirst + 1;
         if (count > 0 && 4 + count * 6 + 2 <= p.byteLength) {
           for (let i = 0; i < count; i++) {
-            const rk = pv.getUint32(4 + i * 6 + 2, true);
-            setCell(row, colFirst + i, formatNumber(decodeRk(rk)));
+            const at = 4 + i * 6;
+            const value = decodeRk(pv.getUint32(at + 2, true));
+            setNumber(row, colFirst + i, pv.getUint16(at, true), value);
           }
         }
       } else if (rec.type === REC_BOOLERR && p.byteLength >= 8) {
@@ -489,7 +514,7 @@ export function extractXlsText(bytes: Uint8Array, signal?: AbortSignal): Extract
             setCell(row, col, formatBoolErr(pv.getUint8(8), true));
           }
         } else {
-          setCell(row, col, formatNumber(pv.getFloat64(6, true)));
+          setNumber(row, col, pv.getUint16(4, true), pv.getFloat64(6, true));
         }
       }
 
@@ -498,7 +523,9 @@ export function extractXlsText(bytes: Uint8Array, signal?: AbortSignal): Extract
 
     const rowIndices = [...rows.keys()].sort((a, b) => a - b);
     const lines: string[] = [];
+    let sheetChars = 0;
     for (const rowIndex of rowIndices) {
+      if (totalOutputChars + sheetChars >= LEGACY_CACHE_LIMIT) break;
       const rowMap = rows.get(rowIndex);
       if (!rowMap || rowMap.size === 0) continue;
       let maxCol = 0;
@@ -509,7 +536,9 @@ export function extractXlsText(bytes: Uint8Array, signal?: AbortSignal): Extract
       for (let c = 0; c <= maxCol; c++) {
         cells.push(rowMap.get(c) ?? "");
       }
-      lines.push(cells.join("\t"));
+      const line = cells.join("\t");
+      lines.push(line);
+      sheetChars += line.length + 1;
     }
 
     const section = lines.length > 0 ? `[${sheet.name}]\n${lines.join("\n")}` : `[${sheet.name}]`;

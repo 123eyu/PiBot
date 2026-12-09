@@ -56,6 +56,7 @@ export function officeCapability(): BrainCapability {
             Boolean(convert && botId) && platform === "darwin" && legacy.target === "docx";
 
           let emptyPureFallback: ExtractedOffice | undefined;
+          let encrypted = false;
           if (isPureJsLegacyFormat(legacy.source)) {
             try {
               const pure = await workers.run(
@@ -63,7 +64,12 @@ export function officeCapability(): BrainCapability {
                 signal,
               );
               const outcome = pure.legacyExtracted;
-              if (outcome?.status === "encrypted") return { reason: "encrypted" };
+              // Excel encrypts some .xls files with a fixed password nobody has to type, so a
+              // "protected" one may still open in LibreOffice.
+              if (outcome?.status === "encrypted") {
+                if (legacy.source !== "xls" || !hasLibreOffice) return { reason: "encrypted" };
+                encrypted = true;
+              }
               if (outcome?.status === "ok") {
                 if (outcome.extracted.text.trim().length > 0 || (!hasLibreOffice && !hasTextutil)) {
                   return { extracted: outcome.extracted };
@@ -117,6 +123,7 @@ export function officeCapability(): BrainCapability {
           }
           signal.throwIfAborted();
           // textutil uses the same isolated, private conversion directory and cleanup as LibreOffice.
+          if (encrypted) return { reason: "encrypted" };
           if (!hasTextutil) {
             return emptyPureFallback ? { extracted: emptyPureFallback } : undefined;
           }

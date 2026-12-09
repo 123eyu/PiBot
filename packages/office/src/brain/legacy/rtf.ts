@@ -1,4 +1,4 @@
-import type { ExtractedOffice } from "@pibot/brain/kit";
+import type { ExtractedOffice } from "./types.ts";
 import {
   checkAborted,
   decodeCodepage,
@@ -80,6 +80,36 @@ function hexValue(b: number): number {
   return -1;
 }
 
+/** Font character sets (`\fcharsetN`) that name a code page; the rest use the document's. */
+const CHARSET_CODEPAGES: Record<number, number> = {
+  128: 932,
+  129: 949,
+  134: 936,
+  136: 950,
+  161: 1253,
+  162: 1254,
+  163: 1258,
+  177: 1255,
+  178: 1256,
+  186: 1257,
+  204: 1251,
+  222: 874,
+  238: 1250,
+};
+const DOUBLE_BYTE = new Set([932, 936, 949, 950]);
+
+/** The bytes end with the first half of a two-byte character. */
+function endsWithLeadByte(bytes: readonly number[], codepage: number): boolean {
+  if (!DOUBLE_BYTE.has(codepage)) return false;
+  let lead = false;
+  for (const byte of bytes) {
+    // Shift_JIS has one-byte katakana between its two lead ranges.
+    const katakana = codepage === 932 && byte >= 0xa0 && byte <= 0xdf;
+    lead = !lead && byte >= 0x81 && byte <= 0xfe && !katakana;
+  }
+  return lead;
+}
+
 function isAsciiLetter(b: number): boolean {
   return (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a);
 }
@@ -100,9 +130,14 @@ export function extractRtfText(bytes: Uint8Array, signal?: AbortSignal): Extract
   interface GroupState {
     uc: number;
     skip: boolean;
+    fontTable: boolean;
+    font?: number;
   }
 
-  const stack: GroupState[] = [{ uc: 1, skip: false }];
+  const stack: GroupState[] = [{ uc: 1, skip: false, fontTable: false }];
+  const fontCodepages = new Map<number, number>();
+  let defaultFont: number | undefined;
+  let tableFont: number | undefined;
   let codepage = 1252;
   let pendingHex: number[] = [];
   const out: string[] = [];
@@ -122,10 +157,15 @@ export function extractRtfText(bytes: Uint8Array, signal?: AbortSignal): Extract
     if (!pendingHex.length) return;
     const raw = Uint8Array.from(pendingHex);
     pendingHex = [];
-    append(decodeCodepage(raw, codepage));
+    append(decodeCodepage(raw, activeCodepage()));
   };
 
-  const current = () => stack[stack.length - 1] ?? { uc: 1, skip: false };
+  const current = (): GroupState =>
+    stack[stack.length - 1] ?? { uc: 1, skip: false, fontTable: false };
+  const activeCodepage = () => {
+    const font = current().font ?? defaultFont;
+    return (font === undefined ? undefined : fontCodepages.get(font)) ?? codepage;
+  };
 
   let i = skipLeadingWhitespace(bytes);
   const len = bytes.byteLength;
@@ -139,7 +179,7 @@ export function extractRtfText(bytes: Uint8Array, signal?: AbortSignal): Extract
       flushHex();
       if (stack.length >= MAX_GROUP_DEPTH) throw new LegacyExtractionError("limit");
       const top = current();
-      stack.push({ uc: top.uc, skip: top.skip });
+      stack.push({ ...top });
       ignorable = false;
       i++;
       continue;
@@ -179,6 +219,13 @@ export function extractRtfText(bytes: Uint8Array, signal?: AbortSignal): Extract
               pendingHex.push((hi << 4) | lo);
             }
           }
+          continue;
+        }
+        // The second half of a two-byte character may itself be one of the escaped characters.
+        const escaped = next === 0x5c || next === 0x7b || next === 0x7d;
+        if (escaped && skipChars === 0 && endsWithLeadByte(pendingHex, activeCodepage())) {
+          pendingHex.push(next);
+          i++;
           continue;
         }
         flushHex();
@@ -228,6 +275,11 @@ export function extractRtfText(bytes: Uint8Array, signal?: AbortSignal): Extract
       if (i < len && bytes[i] === 0x20) i++;
 
       const top = current();
+      // Raw bytes, also inside skipped pictures: never read them as RTF.
+      if (word === "bin" && hasParam && param > 0) {
+        i = Math.min(len, i + param);
+        continue;
+      }
       if (ignorable) {
         top.skip = true;
         ignorable = false;
@@ -235,6 +287,25 @@ export function extractRtfText(bytes: Uint8Array, signal?: AbortSignal): Extract
       }
       if (SKIP_DESTINATIONS.has(word)) {
         top.skip = true;
+        if (word === "fonttbl") top.fontTable = true;
+        continue;
+      }
+      if (word === "deff" && hasParam) {
+        defaultFont = param;
+        continue;
+      }
+      if (word === "f" && hasParam) {
+        if (top.fontTable) tableFont = param;
+        else top.font = param;
+        continue;
+      }
+      if (word === "fcharset" && hasParam && top.fontTable && tableFont !== undefined) {
+        const mapped = CHARSET_CODEPAGES[param];
+        if (mapped !== undefined && fontCodepages.size < 4096) fontCodepages.set(tableFont, mapped);
+        continue;
+      }
+      if (word === "plain") {
+        top.font = undefined;
         continue;
       }
       if (word === "ansicpg" && hasParam && param > 0) {
@@ -253,9 +324,9 @@ export function extractRtfText(bytes: Uint8Array, signal?: AbortSignal): Extract
           append(String.fromCharCode(codeUnit));
         }
         skipChars = top.uc;
-      } else if (word === "par" || word === "line") {
+      } else if (word === "par" || word === "line" || word === "sect") {
         append("\n");
-      } else if (word === "tab" || word === "cell") {
+      } else if (word === "tab" || word === "cell" || word === "nestcell") {
         append("\t");
       } else if (word === "row") {
         append("\n");
@@ -275,14 +346,17 @@ export function extractRtfText(bytes: Uint8Array, signal?: AbortSignal): Extract
         append("”");
       } else if (word === "bullet") {
         append("•");
-      } else if (word === "bin" && hasParam && param > 0) {
-        i = Math.min(len, i + param);
       }
       continue;
     }
 
-    // Plain character byte.
-    flushHex();
+    // Plain character byte (or the second half of a two-byte character started by \'hh).
+    if (b < 0x80 && !endsWithLeadByte(pendingHex, activeCodepage())) flushHex();
+    else if (pendingHex.length && skipChars === 0 && !current().skip) {
+      pendingHex.push(b);
+      i++;
+      continue;
+    }
     if (!current().skip) {
       if (skipChars > 0) {
         skipChars--;

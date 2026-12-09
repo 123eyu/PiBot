@@ -1,6 +1,6 @@
-import type { ExtractedOffice } from "@pibot/brain/kit";
 import { openCfb } from "./cfb.ts";
 import { extractRtfText, hasRtfSignature } from "./rtf.ts";
+import type { ExtractedOffice } from "./types.ts";
 import {
   asDataView,
   checkAborted,

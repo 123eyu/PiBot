@@ -98,10 +98,11 @@ function parseDirectoryEntries(
   dirBytes: Uint8Array,
   majorVersion: number,
   signal?: AbortSignal,
-): CfbDirectoryEntry[] {
+): { entries: CfbDirectoryEntry[]; top: CfbDirectoryEntry[] } {
   const count = Math.min(Math.floor(dirBytes.byteLength / DIR_ENTRY_SIZE), MAX_DIR_ENTRIES);
   const view = asDataView(dirBytes);
   const entries: CfbDirectoryEntry[] = [];
+  const byIndex = new Map<number, CfbDirectoryEntry>();
 
   for (let i = 0; i < count; i++) {
     if ((i & 0xff) === 0) checkAborted(signal);
@@ -125,15 +126,28 @@ function parseDirectoryEntries(
       if (highSize !== 0) throw new LegacyExtractionError("limit");
     }
 
-    entries.push({
-      name,
-      objectType,
-      startSector,
-      streamSize: lowSize,
-    });
+    const entry = { name, objectType, startSector, streamSize: lowSize };
+    entries.push(entry);
+    byIndex.set(i, entry);
   }
 
-  return entries;
+  // The root's children form a binary tree (left 0x44, right 0x48; the root's child at 0x4c). An
+  // embedded document lives in a storage of its own and may hold streams of the same names.
+  const top: CfbDirectoryEntry[] = [];
+  const visited = new Set<number>();
+  const pending = byIndex.has(0) ? [view.getUint32(0x4c, true)] : [];
+  while (pending.length) {
+    const index = pending.pop();
+    const entry = index === undefined ? undefined : byIndex.get(index);
+    if (index === undefined || !entry || visited.has(index)) continue;
+    visited.add(index);
+    top.push(entry);
+    const base = index * DIR_ENTRY_SIZE;
+    pending.push(view.getUint32(base + 0x44, true), view.getUint32(base + 0x48, true));
+  }
+
+  // A writer that left no tree: the flat list is all there is.
+  return { entries, top: top.length ? top : entries };
 }
 
 /**
@@ -264,13 +278,13 @@ export function openCfb(bytes: Uint8Array, signal?: AbortSignal): CfbContainer {
     signal,
   });
 
-  const entries = parseDirectoryEntries(dirBytes, majorVersion, signal);
+  const { entries, top } = parseDirectoryEntries(dirBytes, majorVersion, signal);
   const root = entries[0];
   if (root?.objectType !== 5) throw new LegacyExtractionError("corrupt");
 
   // Detect Office 2007+ encrypted OLE2 wrappers and DRM containers before reading payload streams.
   const byName = new Map<string, CfbDirectoryEntry>();
-  for (const entry of entries) {
+  for (const entry of top) {
     const lower = entry.name.toLowerCase();
     if (ENCRYPTED_ENTRY_NAMES.has(lower)) throw new LegacyExtractionError("encrypted");
     if (entry.objectType === 2 && lower && !byName.has(lower)) {

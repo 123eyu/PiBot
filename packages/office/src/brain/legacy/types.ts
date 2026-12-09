@@ -1,4 +1,10 @@
-import type { ExtractedOffice } from "@pibot/brain/kit";
+/** Same shape as the brain's ExtractedOffice; this code runs in a worker and stays clear of it. */
+export interface ExtractedOffice {
+  text: string;
+  totalChars: number;
+  scanned: boolean;
+  pages: number;
+}
 
 export const LEGACY_MAX_INPUT_BYTES = 20 * 1024 * 1024;
 export const LEGACY_CACHE_LIMIT = 1_000_000;
