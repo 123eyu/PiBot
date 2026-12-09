@@ -363,7 +363,10 @@ export function createAppUpdater(options: AppUpdaterOptions) {
     if (!instance) return;
     set({ phase: "installing", error: undefined, notice: false });
     // Shown before shutdown: the window closes first, and nothing else is on screen from here.
-    const updating = await options.updating?.(installer).catch(() => undefined);
+    // A throw while preparing the window (before its promise exists) must not stop the install.
+    const updating = await Promise.resolve()
+      .then(() => options.updating?.(installer))
+      .catch(() => undefined);
     let released = false;
     try {
       released = await options.shutdown();
