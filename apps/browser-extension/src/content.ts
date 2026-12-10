@@ -20,14 +20,32 @@ const REF_ROLES = new Set([
   "PopUpButton",
 ]);
 const STATES = ["checked", "selected", "expanded", "disabled", "required", "invalid", "pressed"];
+// A form field has no text of its own (textContent is ""), so without this every input was listed
+// as "" and a Bot could not tell a code box from the search box. What a field contains is never
+// used as its name: it can hold what the person typed.
+function fieldName(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) {
+  const labelledBy = (element.getAttribute("aria-labelledby") ?? "")
+    .split(/\s+/)
+    .map((id) => (id ? document.getElementById(id)?.innerText : undefined))
+    .filter(Boolean)
+    .join(" ");
+  const labels = Array.from(element.labels ?? [])
+    .map((label) => label.innerText)
+    .join(" ");
+  const placeholder = "placeholder" in element ? element.placeholder : "";
+  return [labelledBy, labels, placeholder, element.title].find((text) => text?.trim()) ?? "";
+}
 function named(element: Element): string {
-  return (
-    element.getAttribute("aria-label") ??
-    element.textContent ??
-    ("value" in element ? String((element as HTMLInputElement).value) : "")
-  )
-    .trim()
-    .replace(/\s+/g, " ");
+  const label = element.getAttribute("aria-label");
+  const name =
+    label ||
+    (element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    element instanceof HTMLSelectElement
+      ? fieldName(element)
+      : element.textContent?.trim() || element.getAttribute("title")) ||
+    "";
+  return name.trim().replace(/\s+/g, " ");
 }
 /** The ARIA role a screen reader would announce: explicit, else the element's implicit one. */
 function roleOf(element: Element): string | undefined {
