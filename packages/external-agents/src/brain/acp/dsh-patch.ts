@@ -35,13 +35,68 @@ export async function dshLaunchPatch(dataDir: string) {
   return { path, folder };
 }
 
-/** DeepSeek Harness's launch target: launcher flags (`--patch`) precede the profile's arguments. */
-export async function dshTarget(dataDir: string, program: string, args: readonly string[]) {
-  const overlay = await dshLaunchPatch(dataDir);
+// Model rows: providers, the default model, the DeepSeek API address and the web search model.
+const MODEL_ROW = /^- id:\s*["']?(llm-[\w-]+|agent-default-model|web-search-[\w-]+)["']?\s*$/m;
+
+/** Top-level `- id:` rows of a patch list, keyed by id; anything else (flow style) yields none. */
+function patchRows(text: string): Map<string, string> {
+  const rows = new Map<string, string>();
+  for (const row of text.split(/^(?=- )/m)) {
+    const id = /^- id:\s*["']?([\w-]+)["']?\s*$/m.exec(row)?.[1];
+    if (row.startsWith("- ") && id) rows.set(id, row.endsWith("\n") ? row : `${row}\n`);
+  }
+  return rows;
+}
+
+/**
+ * The models a person sets up in DeepSeek Harness's own web app are saved in its `web` profile,
+ * while Pi Bot launches the `acp` profile, so a provider chosen there (OpenRouter, say) never
+ * reached the Bot: it listed only DeepSeek's models and sent the key to the wrong address. The
+ * web profile's model rows ride along as an overlay, unless the acp profile sets that row itself.
+ * They are the person's own settings (and `~/.dsh` is the agent's own writable state), so this
+ * grants nothing the agent could not already configure; the sandbox's domains still apply.
+ */
+async function dshWebModels(dataDir: string, dshHome: string) {
+  const read = (profile: string) =>
+    readFile(join(dshHome, "profiles", profile, "cordis.patch.yml"), "utf8").catch(() => "");
+  const [web, acp] = await Promise.all([read("web"), read("acp")]);
+  const own = patchRows(acp);
+  const rows = [...patchRows(web)]
+    .filter(([id, row]) => MODEL_ROW.test(row) && !own.has(id))
+    .map(([, row]) => row);
+  if (!rows.length) return undefined;
+  const text = `# Copied by Pi Bot from DeepSeek Harness's web profile at launch.\n${rows.join("")}`;
+  const hash = createHash("sha256").update(text).digest("hex").slice(0, 16);
+  const folder = join(dataDir, "runtimes", "dsh-launch", `web-${hash}`);
+  const path = join(folder, "web-models.patch.yml");
+  if ((await readFile(path, "utf8").catch(() => undefined)) !== text) {
+    await mkdir(folder, { recursive: true, mode: 0o700 });
+    const temporary = `${path}.${process.pid}.tmp`;
+    await writeFile(temporary, text, { mode: 0o600 });
+    await rename(temporary, path);
+  }
+  return { path, folder };
+}
+
+/**
+ * DeepSeek Harness's launch target: launcher flags (`--patch`) precede the profile's arguments,
+ * and Pi Bot's own overlay comes last so it outranks the copied model rows.
+ */
+export async function dshTarget(
+  deps: { dataDir: string; env: Readonly<NodeJS.ProcessEnv>; userHome: string },
+  program: string,
+  args: readonly string[],
+) {
+  // Where DeepSeek Harness keeps its profiles: DSH_HOME, else ~/.dsh.
+  const dshHome = deps.env.DSH_HOME || join(deps.userHome, ".dsh");
+  const [models, overlay] = await Promise.all([
+    dshWebModels(deps.dataDir, dshHome),
+    dshLaunchPatch(deps.dataDir),
+  ]);
   return {
     kind: "program" as const,
     path: program,
-    args: ["--patch", overlay.path, ...args],
-    readRoots: [overlay.folder],
+    args: [...(models ? ["--patch", models.path] : []), "--patch", overlay.path, ...args],
+    readRoots: [...(models ? [models.folder] : []), overlay.folder],
   };
 }

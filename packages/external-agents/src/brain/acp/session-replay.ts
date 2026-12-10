@@ -145,7 +145,7 @@ async function prepareLaunch(
       program,
       target:
         agentId === "dsh"
-          ? await dshTarget(deps.launch.dataDir, program, descriptor.launch.args)
+          ? await dshTarget(deps.launch, program, descriptor.launch.args)
           : { kind: "program", path: program, args: descriptor.launch.args },
       env: {},
     };

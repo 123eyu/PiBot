@@ -429,7 +429,7 @@ export class ExternalAgentsService {
     const descriptor = agentDescriptor(record.agentId);
     if (record.agentId === "dsh" && descriptor.launch.kind === "native")
       return {
-        target: await dshTarget(this.deps.dataDir, program, descriptor.launch.args),
+        target: await dshTarget(this.deps, program, descriptor.launch.args),
         env: {},
       };
     if (descriptor.launch.kind === "native")
