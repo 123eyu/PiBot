@@ -10,6 +10,7 @@ import { devicesEn, devicesZh } from "./sections/devices.ts";
 import { endpointsEn, endpointsZh } from "./sections/endpoints.ts";
 import { filesEn, filesZh } from "./sections/files.ts";
 import { groupPlanEn, groupPlanZh } from "./sections/group-plan.ts";
+import { hostEn, hostZh } from "./sections/host.ts";
 import { offlineEn, offlineZh } from "./sections/offline.ts";
 import { phoneDataEn, phoneDataZh } from "./sections/phone-data.ts";
 import { recordsEn, recordsZh } from "./sections/records.ts";
@@ -69,6 +70,7 @@ export const zh = {
   ...chatZh,
   ...controlsZh,
   ...groupPlanZh,
+  ...hostZh,
   ...tasksZh,
   ...approvalsZh,
   ...routineProposalsZh,
@@ -90,6 +92,7 @@ export const en: Record<MobileKey, string> = {
   ...chatEn,
   ...controlsEn,
   ...groupPlanEn,
+  ...hostEn,
   ...tasksEn,
   ...approvalsEn,
   ...routineProposalsEn,
