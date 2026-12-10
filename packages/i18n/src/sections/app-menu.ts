@@ -79,6 +79,12 @@ export const appMenuZh = {
   "appMenu.update.cancel": "取消下载",
   "appMenu.update.recheck": "重新检查",
   "appMenu.update.notes": "更新内容",
+  "appMenu.update.signatureNoticeLabel": "签名变更提示",
+  "appMenu.update.signatureNoticeTitle": "已切换为 Apple 公证签名",
+  "appMenu.update.signatureNoticeBody":
+    "本次更新改用了 Apple 公证签名。macOS 可能会弹出一次钥匙串权限提示，请选择「始终允许」。如果「操作电脑」不再生效，请打开「设置 › 操作电脑」，在系统设置中选中 Pi Bot 点「−」移除再点「+」加回。",
+  "appMenu.update.signatureNoticeComputerSettings": "打开操作电脑设置",
+  "appMenu.update.signatureNoticeDismiss": "知道了",
   "appMenu.currentVersion": "当前版本 v{version}",
   "appMenu.manualUpdates":
     "Pi Bot 启动后和运行期间每隔几小时向 pibot.space 查询一次新版本，只读取版本信息，不发送任何身份或使用数据。下载和安装都要你确认。",
@@ -181,6 +187,12 @@ export const appMenuEn = {
   "appMenu.update.cancel": "Cancel download",
   "appMenu.update.recheck": "Check again",
   "appMenu.update.notes": "What's new",
+  "appMenu.update.signatureNoticeLabel": "Signature change notice",
+  "appMenu.update.signatureNoticeTitle": "Switched to Apple’s notarized signature",
+  "appMenu.update.signatureNoticeBody":
+    "This update switched to Apple’s notarized signature. macOS may ask once for Keychain access—choose “Always Allow”. If Computer Use stops working, open Settings › Computer Use and remove Pi Bot with − then add it back with +.",
+  "appMenu.update.signatureNoticeComputerSettings": "Open Computer Use settings",
+  "appMenu.update.signatureNoticeDismiss": "Got it",
   "appMenu.currentVersion": "Current version v{version}",
   "appMenu.manualUpdates":
     "After it starts and every few hours while running, Pi Bot asks pibot.space for the latest version. Only version information is read; no identity or usage data is sent. Downloading and installing always wait for you.",

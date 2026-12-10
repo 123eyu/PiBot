@@ -1,6 +1,6 @@
 import type { DesktopUpdateState } from "@pibot/protocol";
-import { useRpc, useSettings, useT } from "@pibot/renderer-kit";
-import { Button, type DotState, Logo, StatusDot } from "@pibot/ui";
+import { useNavigation, useRpc, useSettings, useT } from "@pibot/renderer-kit";
+import { Button, type DotState, Icon, Logo, StatusDot } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import { openWebsite } from "./AppPanels.tsx";
 import styles from "./app-menu.module.css";
@@ -235,14 +235,41 @@ export function UpdatesPanel() {
   );
 }
 
-/** The non-blocking corner prompt: found, downloading, ready to restart, or failed. */
+/** The non-blocking corner prompts: app updates and the one-time macOS signature transition note. */
 export function UpdateNotice() {
   const t = useT(),
-    { state, noticeHeld } = useUpdates();
-  if (!state?.notice || noticeHeld || !state.version) return null;
+    { openSettings } = useNavigation(),
+    { state, noticeHeld, run } = useUpdates();
+  const showUpdate = !!(state?.notice && !noticeHeld && state.version);
+  const showSignature = state?.signatureNotice === true;
+  if (!showUpdate && !showSignature) return null;
   return (
-    <section className={styles.notice} aria-label={t("appMenu.update.noticeLabel")}>
-      <UpdateStatus state={state} place="notice" />
-    </section>
+    <div className={styles.noticeStack}>
+      {showSignature && (
+        <section
+          className={`${styles.notice} ${styles.signatureNotice}`}
+          aria-label={t("appMenu.update.signatureNoticeLabel")}
+        >
+          <p role="status" className={`${styles.status} ${styles.noticeTitle}`}>
+            <Icon name="shield" size={16} />
+            <span>{t("appMenu.update.signatureNoticeTitle")}</span>
+          </p>
+          <p className={styles.note}>{t("appMenu.update.signatureNoticeBody")}</p>
+          <div className={styles.actions}>
+            <Button variant="secondary" onClick={() => openSettings("computer")}>
+              {t("appMenu.update.signatureNoticeComputerSettings")}
+            </Button>
+            <Button variant="ghost" onClick={() => run("dismissSignatureNotice")}>
+              {t("appMenu.update.signatureNoticeDismiss")}
+            </Button>
+          </div>
+        </section>
+      )}
+      {showUpdate && state && (
+        <section className={styles.notice} aria-label={t("appMenu.update.noticeLabel")}>
+          <UpdateStatus state={state} place="notice" />
+        </section>
+      )}
+    </div>
   );
 }
