@@ -188,7 +188,7 @@ describe("watchTree", () => {
     expect(linuxOnChange).toHaveBeenCalledTimes(1);
   });
 
-  it("reports failure once without draining buffered changes and handles close rejections", async () => {
+  it("reports failure once, hands over buffered changes and handles close rejections", async () => {
     const onChange = vi.fn();
     let handle!: ReturnType<typeof watchTree>;
     const onError = vi.fn(() => {
@@ -214,7 +214,8 @@ describe("watchTree", () => {
     vi.advanceTimersByTime(2000);
     await Promise.resolve();
 
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(["pending.ts"], false);
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onError).toHaveBeenCalledWith("watch_failed");
     expect(chokidar?.close).toHaveBeenCalledTimes(1);

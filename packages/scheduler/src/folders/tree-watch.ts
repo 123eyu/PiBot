@@ -81,8 +81,10 @@ export function watchTree(options: TreeWatchOptions) {
   };
   const fail = (reason: string) => {
     if (stopped) return;
-    // Failure is reported via onError; avoid an unhandled rejection if close also fails.
-    void close(false).catch(() => undefined);
+    // Hand over what was already buffered: a turn's change list would otherwise miss the writes
+    // made just before the watch died. Failure is reported via onError, so a throwing drain or a
+    // failed close must not become an unhandled rejection.
+    void close(true).catch(() => undefined);
     options.onError(reason);
   };
   if (options.platform === "darwin" || options.platform === "win32") {
