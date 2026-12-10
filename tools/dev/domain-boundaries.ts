@@ -141,6 +141,7 @@ const runnerAppDependencies = new Set([
   // Target-local policy facts reuse the desktop parser; never a brain composition.
   "@pibot/policy",
   "@pibot/link",
+  "@pibot/link-node",
   "@pibot/runner",
   "@pibot/secrets",
 ]);

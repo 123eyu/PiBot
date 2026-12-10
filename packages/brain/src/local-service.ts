@@ -112,7 +112,14 @@ export class LocalService {
       // are per category (code_navigate and code_map share read_file with search_text), so these
       // two names can only be removed where the tool list is built. A name here can only take a
       // tool away: everything left still goes through the ordinary policy decision.
-      (tool) => !this.deps.hiddenTools?.includes(tool.name),
+      (tool) =>
+        !this.deps.hiddenTools?.includes(tool.name) &&
+        !(
+          this.deps.resident &&
+          (tool.loadGroup?.id === "computer" ||
+            tool.loadGroup?.id === "browser" ||
+            tool.name.startsWith("browser_"))
+        ),
     );
     return this.definitions;
   }

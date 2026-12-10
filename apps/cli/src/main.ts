@@ -3,6 +3,10 @@ import { type Emit, runOnce } from "./run.ts";
 
 /** Kept out of `run.ts` so the single-turn flow stays testable with any `Emit`. */
 export async function main(argv: string[]): Promise<number> {
+  if (argv[0] === "brain") {
+    const { residentMain } = await import("./resident.ts");
+    return residentMain(argv.slice(1));
+  }
   const command = parseCommand(argv);
   if (command.kind === "help") {
     process.stdout.write(`${USAGE}\n`);

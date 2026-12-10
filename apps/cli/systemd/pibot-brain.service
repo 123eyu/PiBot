@@ -1,0 +1,16 @@
+[Unit]
+Description=Pi Bot resident brain
+After=network-online.target
+
+[Service]
+Type=simple
+UMask=0077
+Environment=PIBOT_BRAIN_DATA_DIR=%h/.local/share/pibot-brain
+Environment=PIBOT_BRAIN_PASSPHRASE_FILE=%h/.config/pibot-brain/passphrase
+ExecStart=/usr/local/bin/pibot brain serve
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=90
+
+[Install]
+WantedBy=default.target

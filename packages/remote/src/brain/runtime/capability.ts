@@ -43,7 +43,7 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
           })
         : undefined;
       if (lanLink) ctx.local.registerPibotServiceSource(() => lanLink.activeEndpoints());
-      const service = new RemoteService(remoteResources(ctx), {
+      const service = new RemoteService(remoteResources(ctx, options.hostKind ?? "desktop"), {
         ...options,
         link: lanLink ?? relay,
       });

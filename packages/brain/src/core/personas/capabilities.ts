@@ -5,6 +5,7 @@ import { capabilitiesPrompts } from "./prompts/capabilities.ts";
 export interface CapabilityFacts {
   /** Trusted run route, never derived from a persona or model output. */
   group?: boolean;
+  resident?: boolean;
   definitions: readonly Pick<LocalToolDefinition, "name" | "loadGroup">[];
   levels?: PermissionLevels;
   /**
@@ -182,6 +183,11 @@ export function capabilityPrompt(language: "zh" | "en", facts: CapabilityFacts):
       facts.levels?.web,
       zh ? capabilitiesPrompts.botBrowser.zh : capabilitiesPrompts.botBrowser.en,
     ),
+    facts.resident
+      ? zh
+        ? "此主机没有电脑界面或 Bot 浏览器；网页可尝试使用网页抓取。"
+        : "This host has no computer interface or Bot browser; try web fetch for webpages."
+      : "",
     zh
       ? `${available.has("ui_tree") ? "" : "未提供电脑工具，不能操作电脑界面；"}不能读取其他应用聊天、其他AI工具配置或主动对外发消息。`
       : `${available.has("ui_tree") ? "" : "No computer tools: cannot operate computer interfaces. "}Cannot read other apps' chats/AI configurations or proactively send external messages.`,

@@ -1018,6 +1018,7 @@ export async function generateRun(
           providerName,
           {
             definitions: tools?.ports.definitions ?? [],
+            resident: local?.deps.resident,
             levels: local ? runPermissions(local, toolContext).levels : undefined,
             search: search ? { provider: search.provider } : null,
             memoryMode: resourceGroupId ? "ask" : (bot.memoryMode ?? "auto"),

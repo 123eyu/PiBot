@@ -24,6 +24,9 @@
       "path": "../../packages/link"
     },
     {
+      "path": "../../packages/link-node"
+    },
+    {
       "path": "../../packages/policy"
     },
     {

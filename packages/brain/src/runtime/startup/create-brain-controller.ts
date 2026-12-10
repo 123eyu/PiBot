@@ -101,6 +101,7 @@ export function createBrainController(ctx: StartupContext): Awaited<ReturnType<t
     },
     quietForMs: () => ctx.quietForMs(),
     markPhase: (phase) => ctx.markPhase(phase),
+    isolationStatus: (signal) => ctx.capabilities.target.isolationStatus(signal),
     backgroundSleep(input) {
       if (ctx.stopping) return Promise.reject(new RpcError(RpcErrorCodes.closed, "Brain stopping"));
       return ctx.sleepService.control(BrainWakeControlSchema.parse(input));

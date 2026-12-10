@@ -267,6 +267,7 @@ export async function startBrain(opts: {
   /** Optional content-free model receipts for the headless evaluation host. */
   modelRequest?: LocalDependencies["modelRequest"];
   dev?: boolean;
+  resident?: boolean;
   interactiveAttached?: boolean;
   backgroundControlIdle?: () => boolean;
   /** L4 implementation supplied by the product composition root. */
@@ -302,6 +303,8 @@ export async function startBrain(opts: {
   quietForMs(): number;
   /** Names a phase for the event-loop stall log (fixed identifiers only). */
   markPhase(phase: string): void;
+  /** Trusted local product status, uses the same isolation preflight as command policy. */
+  isolationStatus(signal: AbortSignal): Promise<import("@pibot/execution").IsolationStatus>;
   stop(): Promise<void>;
 }> {
   const timingRaw = createStartupTiming();
@@ -866,6 +869,7 @@ export async function startBrain(opts: {
       resourcesDir: opts.resourcesDir,
       platform: opts.platform as "darwin" | "linux" | "win32",
       hiddenTools: opts.hiddenTools,
+      resident: opts.resident,
       modelRequest: opts.modelRequest,
       env: executionEnv,
       userHome,

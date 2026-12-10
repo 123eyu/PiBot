@@ -20,6 +20,7 @@ import { validateSettingsChange } from "../settings/validate.ts";
 import type { RemoteResources } from "./context.ts";
 
 export interface RemoteOptions {
+  hostKind?: "desktop" | "resident";
   createRtcPeer?: RtcPeerFactory;
   link?: RemoteLinkPort;
   kernel?: RemoteKernelPort;

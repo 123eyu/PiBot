@@ -128,6 +128,7 @@ export {
   PROTECTED_PATH_REASON,
 } from "./core/outside-write.ts";
 export { ACP_CREATE_CONFIRM, DISPATCH_AUTO_APPROVE_OFFER } from "./core/pi-manager.ts";
+export { allowResidentModelSettings } from "./core/resident-model-settings.ts";
 export {
   applyRoutineAutoApprove,
   ROUTINE_AUTO_APPROVE_NOT_COVERED,
