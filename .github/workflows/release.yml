@@ -223,24 +223,37 @@ jobs:
           password=$(openssl rand -hex 24)
           printf '%s' "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/pibot-signing.p12"
           curl -fsSL https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o "$RUNNER_TEMP/wwdr-g3.cer"
+          # Developer ID Application certificates chain through this intermediate, not WWDR.
+          curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/developer-id-g2.cer"
           security create-keychain -p "$password" "$keychain"
           security set-keychain-settings -lut 3600 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
           security import "$RUNNER_TEMP/pibot-signing.p12" -k "$keychain" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
           security import "$RUNNER_TEMP/wwdr-g3.cer" -k "$keychain" -T /usr/bin/codesign || true
+          security import "$RUNNER_TEMP/developer-id-g2.cer" -k "$keychain" -T /usr/bin/codesign || true
           rm -f "$RUNNER_TEMP/pibot-signing.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           echo "PIBOT_SIGN_IDENTITY=$MAC_SIGN_IDENTITY" >> "$GITHUB_ENV"
-      # Notarization is opt-in: it starts once MAC_CERT_P12 / MAC_SIGN_IDENTITY hold the Developer ID
-      # Application certificate and these App Store Connect API key secrets exist. Without them the
-      # build is signed exactly as before and not notarized.
+      # A stable release must be Developer ID signed and notarized: 0.2.0 shipped unnotarized
+      # because this step skipped quietly when the key secrets were missing. An RC may still skip.
       - name: Prepare notarization key
         env:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          IS_RC: ${{ needs.prepare.outputs.is_rc }}
         run: |
+          if [ "$IS_RC" != "true" ]; then
+            case "$PIBOT_SIGN_IDENTITY" in
+              "Developer ID Application:"*) ;;
+              *) echo "::error::A stable macOS release needs MAC_SIGN_IDENTITY set to the Developer ID Application certificate."; exit 1 ;;
+            esac
+            if [ -z "$APPLE_API_KEY_P8" ] || [ -z "$APPLE_API_KEY_ID" ] || [ -z "$APPLE_API_ISSUER" ]; then
+              echo "::error::A stable macOS release needs APPLE_API_KEY_P8, APPLE_API_KEY_ID and APPLE_API_ISSUER to notarize."
+              exit 1
+            fi
+          fi
           if [ -z "$APPLE_API_KEY_P8" ] || [ -z "$APPLE_API_KEY_ID" ] || [ -z "$APPLE_API_ISSUER" ]; then
             echo "No notarization key configured; this build is not notarized."
             exit 0
@@ -258,6 +271,10 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Package macOS arm64 release
         run: pnpm --filter @pibot/desktop package -- --release --mac --arm64 --dmg
+      # Stable only: every app, DMG and update zip must show "Notarized Developer ID".
+      - name: Verify macOS arm64 notarization
+        if: needs.prepare.outputs.is_rc != 'true'
+        run: pnpm release:verify-mac --require
       - name: Package macOS arm64 Runner
         if: needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.skip_runner != 'true'
         env:
@@ -320,24 +337,37 @@ jobs:
           password=$(openssl rand -hex 24)
           printf '%s' "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/pibot-signing.p12"
           curl -fsSL https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o "$RUNNER_TEMP/wwdr-g3.cer"
+          # Developer ID Application certificates chain through this intermediate, not WWDR.
+          curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/developer-id-g2.cer"
           security create-keychain -p "$password" "$keychain"
           security set-keychain-settings -lut 3600 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
           security import "$RUNNER_TEMP/pibot-signing.p12" -k "$keychain" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
           security import "$RUNNER_TEMP/wwdr-g3.cer" -k "$keychain" -T /usr/bin/codesign || true
+          security import "$RUNNER_TEMP/developer-id-g2.cer" -k "$keychain" -T /usr/bin/codesign || true
           rm -f "$RUNNER_TEMP/pibot-signing.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           echo "PIBOT_SIGN_IDENTITY=$MAC_SIGN_IDENTITY" >> "$GITHUB_ENV"
-      # Notarization is opt-in: it starts once MAC_CERT_P12 / MAC_SIGN_IDENTITY hold the Developer ID
-      # Application certificate and these App Store Connect API key secrets exist. Without them the
-      # build is signed exactly as before and not notarized.
+      # A stable release must be Developer ID signed and notarized: 0.2.0 shipped unnotarized
+      # because this step skipped quietly when the key secrets were missing. An RC may still skip.
       - name: Prepare notarization key
         env:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          IS_RC: ${{ needs.prepare.outputs.is_rc }}
         run: |
+          if [ "$IS_RC" != "true" ]; then
+            case "$PIBOT_SIGN_IDENTITY" in
+              "Developer ID Application:"*) ;;
+              *) echo "::error::A stable macOS release needs MAC_SIGN_IDENTITY set to the Developer ID Application certificate."; exit 1 ;;
+            esac
+            if [ -z "$APPLE_API_KEY_P8" ] || [ -z "$APPLE_API_KEY_ID" ] || [ -z "$APPLE_API_ISSUER" ]; then
+              echo "::error::A stable macOS release needs APPLE_API_KEY_P8, APPLE_API_KEY_ID and APPLE_API_ISSUER to notarize."
+              exit 1
+            fi
+          fi
           if [ -z "$APPLE_API_KEY_P8" ] || [ -z "$APPLE_API_KEY_ID" ] || [ -z "$APPLE_API_ISSUER" ]; then
             echo "No notarization key configured; this build is not notarized."
             exit 0
@@ -355,6 +385,10 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Package macOS x64 release
         run: pnpm --filter @pibot/desktop package -- --release --mac --x64 --dmg
+      # Stable only: every app, DMG and update zip must show "Notarized Developer ID".
+      - name: Verify macOS x64 notarization
+        if: needs.prepare.outputs.is_rc != 'true'
+        run: pnpm release:verify-mac --require
       - name: Package macOS x64 Runner
         if: needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.skip_runner != 'true'
         env:
