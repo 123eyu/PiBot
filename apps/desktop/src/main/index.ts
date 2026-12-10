@@ -8,6 +8,7 @@ import { app, powerMonitor } from "electron";
 import { bundleIdentity, pruneCompileCache } from "../shared/bundle-identity.ts";
 import { guardConsoleStreams } from "../shared/console-guard.ts";
 import { captureIslandOpens } from "./island/island-open-inbox.ts";
+import { hasPriorPreNotarizedData } from "./updates/mac-signing-probe.ts";
 import { linuxPasswordStore } from "./window/linux-password-store.ts";
 import { captureProviderLinks } from "./window/provider-link-inbox.ts";
 
@@ -126,6 +127,12 @@ if (process.argv.includes("--sandbox-doctor")) {
     if (process.platform === "win32" && !dev) app.setAppUserModelId("app.pibot.desktop");
     // Align Wayland app_id and X11 WM_CLASS with /usr/share/applications/pi-bot.desktop before ready.
     if (process.platform === "linux" && !dev) app.setDesktopName("pi-bot.desktop");
+    // Capture before prelaunchBackground creates pibot.db so fresh macOS installs are distinguished
+    // from <= 0.2.1 data directories that had no signing record yet.
+    const priorPreNotarizedData =
+      process.platform === "darwin" && !background && !embedded && !dev
+        ? hasPriorPreNotarizedData(dataDir)
+        : false;
     const roleDir = background || embedded ? dataDir : join(dataDir, "gui-instance");
     mkdirSync(roleDir, { recursive: true, mode: 0o700 });
     app.setPath("userData", roleDir);
@@ -224,6 +231,7 @@ if (process.argv.includes("--sandbox-doctor")) {
           },
           dataDir,
           dataDirDisplayPath,
+          priorPreNotarizedData,
           version,
           dev,
           background,

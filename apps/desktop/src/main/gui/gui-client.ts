@@ -47,6 +47,7 @@ import { createGuiHost } from "./gui-host.ts";
 export async function startGuiClient(options: {
   dataDir: string;
   dataDirDisplayPath?: string;
+  priorPreNotarizedData?: boolean;
   outputDir: string;
   dev: boolean;
   version: string;
@@ -223,6 +224,7 @@ async function runGuiClient(
     window,
     logger: options.logger,
     dataDir: options.dataDir,
+    priorPreNotarizedData: options.priorPreNotarizedData,
     appImage: options.originalEnv.APPIMAGE,
     channel: options.originalEnv.PIBOT_UPDATE_CHANNEL === "rc" ? "rc" : "stable",
     language: () => language,

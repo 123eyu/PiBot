@@ -193,6 +193,7 @@ export function GroupConversationView({
   // The composer registers how to fill its draft; rows get one stable callback (memoized rows).
   const composerFill = useRef<((text: string) => void) | undefined>(undefined);
   const fillComposer = useCallback((text: string) => composerFill.current?.(text), []);
+  const composerRetry = useRef<(() => void) | undefined>(undefined);
   const assignmentTasks = useMemo(() => {
     const result = new Map<string, GroupSnapshot["tasks"]>();
     for (const task of data.tasks) {
@@ -498,7 +499,7 @@ export function GroupConversationView({
       {state.requestError &&
         (state.requestError === "secrets_unavailable" ? (
           <div className={chatStyles.composerNotice}>
-            <KeychainErrorCard />
+            <KeychainErrorCard onRetry={() => composerRetry.current?.()} busy={state.sending} />
           </div>
         ) : (
           <p role="alert" className={chatStyles.composerNotice}>
@@ -546,6 +547,7 @@ export function GroupConversationView({
           draft={!!target.draftId}
           draftFeedbackRef={draftFeedbackRef}
           fillRef={composerFill}
+          retryRef={composerRetry}
           controller={controller}
           runs={data.runs}
           cycleId={data.cycle?.cycleId}

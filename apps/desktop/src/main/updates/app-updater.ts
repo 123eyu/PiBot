@@ -425,6 +425,7 @@ export function createAppUpdater(options: AppUpdaterOptions) {
         case "dismiss":
           dismiss();
           break;
+        case "dismissSignatureNotice":
         case "state":
           break;
       }

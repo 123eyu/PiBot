@@ -62,11 +62,24 @@ export const DesktopUpdateStateSchema = z.strictObject({
    * download is ready; closed by 「稍后」.
    */
   notice: z.boolean(),
+  /**
+   * macOS only: true once after switching from an Apple Development (or pre-0.2.2) install to a
+   * Developer ID notarized build, until the user dismisses it.
+   */
+  signatureNotice: z.boolean().optional(),
 });
 export type DesktopUpdateState = z.infer<typeof DesktopUpdateStateSchema>;
 
 export const DesktopUpdateActionSchema = z.strictObject({
-  action: z.enum(["state", "check", "download", "cancel", "install", "dismiss"]),
+  action: z.enum([
+    "state",
+    "check",
+    "download",
+    "cancel",
+    "install",
+    "dismiss",
+    "dismissSignatureNotice",
+  ]),
 });
 export type DesktopUpdateAction = z.infer<typeof DesktopUpdateActionSchema>["action"];
 

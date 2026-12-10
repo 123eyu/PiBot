@@ -17,6 +17,7 @@ import type { ProviderLinkInbox } from "./window/provider-link-inbox.ts";
 export async function startMain(options: {
   dataDir: string;
   dataDirDisplayPath?: string;
+  priorPreNotarizedData?: boolean;
   version: string;
   dev: boolean;
   background: boolean;
@@ -160,6 +161,7 @@ export async function startMain(options: {
       await startGuiClient({
         dataDir,
         dataDirDisplayPath: options.dataDirDisplayPath,
+        priorPreNotarizedData: options.priorPreNotarizedData,
         outputDir,
         version,
         dev,

@@ -1,0 +1,8 @@
+{
+  "zh": [
+    "升级说明（macOS）：本版本的应用内更新切换为 Apple 公证（Developer ID）签名。升级后首次打开时，系统可能会询问一次钥匙串权限，请选择「始终允许」；如果「操作电脑」不再生效，请打开「设置 › 操作电脑」，在系统设置里选中 Pi Bot 点「−」移除再点「+」加回。"
+  ],
+  "en": [
+    "Upgrading (macOS): in-app updates now use Apple's notarized (Developer ID) signature. macOS may ask once for Keychain access—choose \"Always Allow\". If Computer Use stops working, open Settings › Computer Use and remove Pi Bot with − then add it back with +."
+  ]
+}
