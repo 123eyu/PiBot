@@ -457,6 +457,8 @@ export interface PreparedTool {
   displayFolders?: ResolvedWorkplace["displayFolders"];
   searchRecipient?: SearchRecipient;
   sendPaths?: string[];
+  /** browser_upload: the chat attachments among sendPaths, opened to the page for this call. */
+  uploadFiles?: string[];
   patchPaths?: string[];
   patchFingerprints?: string[];
   /**

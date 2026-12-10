@@ -64,6 +64,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   trash_workplace_root_denied: "policy.reason.trash_workplace_root_denied",
   trash_unsupported: "policy.reason.trash_unsupported",
   outside_workplace_send_denied: "policy.reason.outside_workplace_send_denied",
+  outside_workplace_upload_denied: "policy.reason.outside_workplace_upload_denied",
   readonly_workplace: "policy.reason.readonly_workplace",
   workspace_readonly: "policy.reason.workspace_readonly",
   workspace_snapshot: "policy.reason.workspace_snapshot",

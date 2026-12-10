@@ -77,6 +77,7 @@ import { prepareBrowserRun } from "./browser/browser-run-prepare.ts";
 import { isBrowserTool } from "./browser/browser-tools.ts";
 import { localBrowserFileUnavailable } from "./browser/local-file.ts";
 import { prepareBrowserSecrets } from "./browser/secret-handles.ts";
+import { type ChatAttachmentUpload, chatAttachmentUploads } from "./browser/upload-attachments.ts";
 import { assertCommandWritePaths } from "./command-input.ts";
 import {
   capabilityAdapterTarget,
@@ -1076,14 +1077,24 @@ async function prepareToolCurrent(
   // An upload hands files to a website: the page action is asked each time (browserSensitive)
   // and every file must also be readable here, like send_file.
   const upload = input.tool === "browser_upload";
+  // Files the person attached in this chat may go to a page too, on the same upload card.
+  const attachedUploads =
+    upload && !remote && !guest && result.decision !== "deny"
+      ? await chatAttachmentUploads(local, context, input.args.paths, workplace.cwd, workplace.home)
+      : undefined;
+  const uploadFiles: string[] = [];
   if (input.tool === "send_file" || input.tool === "browser_upload") {
     const results = upload ? [] : [result];
-    for (const path of upload ? input.args.paths : input.args.paths.slice(1))
+    const attached: (ChatAttachmentUpload | undefined)[] = upload ? [] : [undefined];
+    for (const path of upload ? input.args.paths : input.args.paths.slice(1)) {
+      const attachment = attachedUploads?.get(path);
+      attached.push(attachment);
       results.push(
         await policy.evaluate({
           botId: context.botId,
           externalRequest: guest,
           request: { category: "read_file", path },
+          ...(attachment ? { attachmentsRoot: attachment.folder } : {}),
           settings,
           permissionSources: runPermissionSources(local, context),
           sensitiveReadRoots,
@@ -1097,10 +1108,23 @@ async function prepareToolCurrent(
           signal,
         }),
       );
-    for (const item of results) {
-      if (!item.path?.root || !item.path.exists || item.decision === "deny") {
+    }
+    for (const [index, item] of results.entries()) {
+      const attachment = attached[index];
+      if (attachment && item.reason === "bot_attachment" && item.path?.exists) {
+        sendPaths.push(item.path.path);
+        uploadFiles.push(item.path.path);
+        // The person knows the file by the name they sent, not by Pi Bot's stored name.
+        item.facts = [{ kind: "read", value: attachment.name }];
+      } else if (!item.path?.root || !item.path.exists || item.decision === "deny") {
         // The first item is result itself; capture its reason before changing the shared decision.
-        const reason = item.decision === "deny" ? item.reason : "outside_workplace_send_denied";
+        // An upload refusal says how to go on: move the file in, or attach it in this chat.
+        const reason =
+          item.decision === "deny"
+            ? item.reason
+            : upload
+              ? "outside_workplace_upload_denied"
+              : "outside_workplace_send_denied";
         result.decision = "deny";
         result.reason = reason;
         recordPolicyStep(result, "boundary", reason);
@@ -1331,6 +1355,7 @@ async function prepareToolCurrent(
     ...(historyRead ? { messageScope: readScope } : {}),
     ...(input.tool === "web_search" ? { searchRecipient } : {}),
     ...(input.tool === "send_file" || upload ? { sendPaths } : {}),
+    ...(uploadFiles.length ? { uploadFiles } : {}),
     ...(sensitiveReadRoots ? { sensitiveReadRoots } : {}),
     call,
     result: finalResult,

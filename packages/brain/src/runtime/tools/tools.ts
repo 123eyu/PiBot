@@ -1017,6 +1017,8 @@ export function blockedReason(reason: string, category?: PolicyRequest["category
       "聊天归属或群参与关系不可用，只能查询自己的话题和当前参与的群 / Chat ownership or membership unavailable; only your own topics and current groups can be queried",
     outside_workplace_send_denied:
       "只能发送本轮工作位置内可安全读取的现有文件 / Only existing, safely readable files within current workplaces can be attached",
+    outside_workplace_upload_denied:
+      "这个文件不在工作文件夹里，也不是用户在这个对话里发来的附件，所以不能上传。请告诉用户：把文件放进工作文件夹，或者直接在聊天里把文件发给你，然后再上传 / This file is outside the working folders and is not a file the person attached in this conversation, so it cannot be uploaded. Tell the person to move it into the working folder or attach it to a message in this chat, then upload it again",
     outside_workplace_reveal_denied:
       "只能显示本轮可读文件夹里已存在的文件或文件夹 / Only existing files or folders inside this run's readable folders can be shown",
     reveal_not_requested:

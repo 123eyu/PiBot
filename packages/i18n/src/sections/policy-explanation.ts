@@ -97,6 +97,8 @@ export const policyExplanationZh = {
   "policy.reason.trash_workplace_root_denied": "不能把整个工作文件夹或它的上级目录移到回收站",
   "policy.reason.trash_unsupported": "当前环境不支持系统回收站",
   "policy.reason.outside_workplace_send_denied": "附件不在当前可读取的工作范围内",
+  "policy.reason.outside_workplace_upload_denied":
+    "这个文件不在工作文件夹里，也不是你在这个对话里发来的附件。把它放进工作文件夹，或直接在聊天里发给 Bot，就能上传",
   "policy.reason.readonly_workplace": "只读参考文件夹不能写入",
   "policy.reason.workspace_readonly": "原保存位置不再允许写入",
   "policy.reason.workspace_snapshot": "按当前工作文件夹身份核验",
@@ -457,6 +459,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.trash_unsupported": "System Trash is not available in this environment",
   "policy.reason.outside_workplace_send_denied":
     "The attachment is outside the readable working folders",
+  "policy.reason.outside_workplace_upload_denied":
+    "This file is outside the working folders and was not attached in this conversation. Move it into the working folder, or attach it in the chat, and the Bot can upload it",
   "policy.reason.readonly_workplace": "Reference folders are read-only",
   "policy.reason.workspace_readonly": "The original save location is no longer writable",
   "policy.reason.workspace_snapshot": "Check the current working folder identity",
