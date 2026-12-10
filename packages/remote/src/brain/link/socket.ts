@@ -110,6 +110,7 @@ export async function openRoom(
   let openFailure: string | undefined;
   const changes = new Set<() => void>();
   const rttListeners = new Set<(sampleMs: number) => void>();
+  const mailboxListeners = new Set<() => void>();
   const changed = () => {
     for (const fn of changes) fn();
   };
@@ -183,6 +184,7 @@ export async function openRoom(
     combined.removeEventListener("abort", abort);
     changes.clear();
     rttListeners.clear();
+    mailboxListeners.clear();
     await Promise.all(releases);
   };
   try {
@@ -204,6 +206,15 @@ export async function openRoom(
           if (online && !value) ended ??= "peer_left";
           online = value;
           changed();
+        },
+        onMailboxDropped() {
+          for (const listener of mailboxListeners) {
+            try {
+              listener();
+            } catch {
+              /* Diagnostics never interrupt transport. */
+            }
+          }
         },
         onClosed({ reason, opened, stage }) {
           if (opened) ended ??= `relay_${reason}`;
@@ -257,6 +268,10 @@ export async function openRoom(
       onRtt(listener: (sampleMs: number) => void) {
         rttListeners.add(listener);
         return () => rttListeners.delete(listener);
+      },
+      onMailboxDropped(listener: () => void) {
+        mailboxListeners.add(listener);
+        return () => mailboxListeners.delete(listener);
       },
       close,
       reason: () => (connection.signal.aborted ? (ended ?? "relay_closed") : undefined),

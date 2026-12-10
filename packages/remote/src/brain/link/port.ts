@@ -1,4 +1,11 @@
-import type { DirectFailure, LinkPath, PathByeReason, PathEvent, PathLatency } from "@pibot/link";
+import type {
+  DirectFailure,
+  LinkPath,
+  PathByeReason,
+  PathEvent,
+  PathLatency,
+  ResumableRelayWire,
+} from "@pibot/link";
 import type { Port } from "@pibot/protocol-base";
 import type { RemoteWakeReason } from "@pibot/remote-contract";
 
@@ -96,6 +103,12 @@ export interface RemoteLinkPort {
     completed: Promise<PairedPhone>;
     close(): Promise<void>;
   }>;
+  /** Opens a raw relay room wire for resumable sessions (warm standby, 1-RTT resume, rotation). */
+  openRelayWire?(
+    input: Parameters<RemoteLinkPort["connect"]>[0],
+    signal: AbortSignal,
+    period?: number,
+  ): Promise<ResumableRelayWire>;
   /** Phones reconnect internally; runner generations and retry timing belong to RunnerConnections. */
   connect(input: {
     stunUrl?: string;

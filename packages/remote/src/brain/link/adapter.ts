@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
 import {
+  acceptConnectionOrResume,
   acceptIdentity,
   base64url,
+  CAP_SESSION_RESUME,
   connectRunnerPunch,
   createEndpoint,
   createPairingPayload,
@@ -17,9 +19,13 @@ import {
   identityProof,
   negotiateDirect,
   PathSession,
+  PHONE_LINK_CAPABILITIES,
   pairingLease,
   pairingPrologue,
   pairingRoom,
+  type ResumableDirectWire,
+  ResumablePathSession,
+  type ResumableRelayWire,
   ROOM_PERIOD_MS,
   type RtcPeerFactory,
   roomTicket,
@@ -349,16 +355,289 @@ export function createRemoteLink(
     },
   };
   const createPeer = network.createRtcPeer;
+  const freshStash = new Map<
+    string,
+    { firstFrame: Uint8Array; room: ResumableRelayWire; timer: ReturnType<typeof setTimeout> }
+  >();
+  const stashFresh = (roomKey: string, firstFrame: Uint8Array, room: ResumableRelayWire) => {
+    const prev = freshStash.get(roomKey);
+    if (prev) {
+      clearTimeout(prev.timer);
+      void prev.room.close().catch(() => {});
+    }
+    const timer = setTimeout(() => {
+      const current = freshStash.get(roomKey);
+      if (current?.room === room) {
+        freshStash.delete(roomKey);
+        void room.close().catch(() => {});
+      }
+    }, 5_000);
+    freshStash.set(roomKey, { firstFrame, room, timer });
+  };
+  const takeFresh = (roomKey: string) => {
+    const item = freshStash.get(roomKey);
+    if (!item) return undefined;
+    clearTimeout(item.timer);
+    freshStash.delete(roomKey);
+    return item;
+  };
+  const openPhoneRelayWire = async (
+    input: Parameters<RemoteLinkPort["connect"]>[0],
+    signal: AbortSignal,
+    period: number | undefined,
+    reportPhase: boolean,
+  ): Promise<ResumableRelayWire> => {
+    if (revoked.has(input.room)) throw new Error("remote_device_revoked");
+    const value = secret(input.roomSecret);
+    if (value.publicKey !== input.publicKey || value.rotation !== input.room) {
+      value.bytes.fill(0);
+      throw new Error("remote_room_mismatch");
+    }
+    const lifetime = new AbortController();
+    let room: Awaited<ReturnType<typeof openRoom>> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let rotated = false;
+    try {
+      const ticket = roomTicket(value.bytes, period);
+      room = await openRoom(
+        network,
+        input.relayUrl,
+        ticket,
+        "desktop",
+        AbortSignal.any([signal, lifetime.signal]),
+        reportPhase ? input.onPhase : undefined,
+        { heartbeatMs: 20_000 },
+      );
+      if (period === undefined) {
+        const check = () => {
+          const left = (ticket.period + 1) * ROOM_PERIOD_MS - Date.now() + 20;
+          if (left > 0) {
+            timer = setTimeout(check, Math.min(left, 60_000));
+            return;
+          }
+          rotated = true;
+          lifetime.abort();
+        };
+        check();
+      }
+      if (reportPhase) input.onRelayProbe?.(room.probe);
+      await room.waitPresence();
+      clearTimeout(timer);
+      const current = room;
+      return {
+        transport: current.transport,
+        period: ticket.period,
+        probe: current.probe,
+        reason: current.reason,
+        onRtt: current.onRtt,
+        onPresence: current.watchPresence,
+        onMailboxDropped: current.onMailboxDropped,
+        async close() {
+          clearTimeout(timer);
+          lifetime.abort();
+          if (reportPhase) input.onRelayProbe?.(undefined);
+          await current.close();
+        },
+      };
+    } catch (error) {
+      clearTimeout(timer);
+      lifetime.abort();
+      if (reportPhase) input.onRelayProbe?.(undefined);
+      await room?.close();
+      if (rotated && !signal.aborted) throw new RoomClosedError("room_rotation");
+      throw error;
+    } finally {
+      value.bytes.fill(0);
+    }
+  };
   /**
-   * Phone sessions run on a PathSession even without WebRTC (a server brain): it owns the relay
-   * reconnect, the end-to-end keepalive and the close reasons. Direct upgrades need the RTC host.
+   * Phone sessions negotiate CAP_SESSION_RESUME during Noise IK:
+   * - Resumable peers use ResumablePathSession (1-RTT resume, warm standby relay, ICE restart).
+   * - Legacy peers negotiate caps=0 and run the existing PathSession unchanged.
    */
   const connectPhone: RemoteLinkPort["connect"] = async (input) => {
-    const open = async (signal: AbortSignal, initial = false, period?: number) => {
+    if (revoked.has(input.room)) throw new Error("remote_device_revoked");
+    const stashed = takeFresh(input.room);
+    const initialRelay =
+      stashed?.room ?? (await openPhoneRelayWire(input, input.signal, input.period, true));
+    const identity = keys(input.identity);
+    let channel: import("@pibot/link").NoiseChannel;
+    try {
+      const handshakeSignal = AbortSignal.any([
+        input.signal,
+        initialRelay.transport.closed,
+        AbortSignal.timeout(20_000),
+      ]);
+      input.onPhase?.("handshake");
+      const accepted = await acceptConnectionOrResume<never>(initialRelay.transport, {
+        staticSecret: identity.dhSecret,
+        remoteStatic: dhPublic(unbase64(input.publicKey, 32)),
+        random: randomBytes,
+        capabilities: PHONE_LINK_CAPABILITIES,
+        signal: handshakeSignal,
+        ...(stashed ? { initialFrame: stashed.firstFrame } : {}),
+        onResume: () => ({ ok: false, reason: "unknown_session" }),
+      });
+      if (accepted.kind !== "fresh") throw new Error("remote_handshake_failed");
+      channel = accepted.channel;
+      if (revoked.has(input.room)) {
+        channel.dispose();
+        throw new Error("remote_device_revoked");
+      }
+    } catch (error) {
+      await initialRelay.close().catch(() => {});
+      throw error;
+    } finally {
+      destroyEndpoint(identity);
+    }
+
+    if ((channel.capabilities & CAP_SESSION_RESUME) !== 0) {
+      let currentRelayWire: ResumableRelayWire | undefined = initialRelay;
+      const openNextRelay = async (sig: AbortSignal, period?: number) => {
+        const next = await openPhoneRelayWire(input, sig, period, false);
+        currentRelayWire = next;
+        return next;
+      };
+      const resumable = new ResumablePathSession({
+        role: "responder",
+        channel,
+        relay: initialRelay,
+        random: randomBytes,
+        signal: input.signal,
+        openRelay: openNextRelay,
+        onDiagnostic: network.onDirectDiagnostic,
+        ...(input.onEvent ? { onEvent: input.onEvent } : {}),
+        onPeerFreshHandshake: (firstFrame, transport) => {
+          if (currentRelayWire && currentRelayWire.transport === transport) {
+            stashFresh(input.room, firstFrame, currentRelayWire);
+            currentRelayWire = undefined;
+            return true;
+          }
+          return false;
+        },
+        ...(createPeer
+          ? {
+              async direct(port: Port, signal: AbortSignal): Promise<ResumableDirectWire> {
+                let ice: string | undefined;
+                const data = await negotiateDirect({
+                  failureHint: desktopNetworkHint,
+                  stunEnabled: input.stunUrl !== undefined,
+                  onDiagnostic: (event) => {
+                    if (
+                      (event.event === "ice" || event.event === "connection") &&
+                      event.state !== "closed"
+                    )
+                      ice =
+                        event.state === "failed" || event.state === "disconnected"
+                          ? event.state
+                          : undefined;
+                    network.onDirectDiagnostic?.(event);
+                  },
+                  port,
+                  createPeer: (options) => createPeer({ ...options, stunUrl: input.stunUrl }),
+                  role: "responder",
+                  signal,
+                });
+                const directIdentity = keys(input.identity);
+                try {
+                  const directNoise = await establishDirectNoise(data, {
+                    role: "responder",
+                    staticSecret: directIdentity.dhSecret,
+                    remoteStatic: dhPublic(unbase64(input.publicKey, 32)),
+                    random: randomBytes,
+                    capabilities: PHONE_LINK_CAPABILITIES,
+                    signal,
+                  });
+                  return {
+                    transport: directNoise.transport,
+                    channel: directNoise.channel,
+                    pathKind: directNoise.pathKind,
+                    ...(directNoise.pathIpv6 ? { pathIpv6: true as const } : {}),
+                    ...(directNoise.pathStats ? { stats: directNoise.pathStats } : {}),
+                    ...(directNoise.ice ? { ice: directNoise.ice } : {}),
+                    async close() {
+                      directNoise.channel.dispose();
+                      directNoise.transport.close();
+                    },
+                    reason: () =>
+                      ice === "failed"
+                        ? "direct_ice_failed"
+                        : ice === "disconnected"
+                          ? "direct_ice_disconnected"
+                          : "direct_channel_closed",
+                  };
+                } finally {
+                  destroyEndpoint(directIdentity);
+                }
+              },
+            }
+          : {}),
+      });
+      return {
+        port: resumable.port,
+        signal: resumable.closed,
+        keepalive: true,
+        probe: (timeoutMs) => resumable.probe(timeoutMs),
+        recover: (reason) => resumable.recover(reason),
+        endReason: () => resumable.endReason(),
+        currentPath: () => {
+          const state = resumable.pathState();
+          return {
+            port: resumable.port,
+            path: state.path,
+            ...(state.kind ? { kind: state.kind } : {}),
+            closed: resumable.closed,
+          };
+        },
+        onDirectFailure: (listener) => resumable.onDirectFailure(listener),
+        latency: () => resumable.latency(),
+        onLatency: (listener) => resumable.onLatency(listener),
+        onPresence(listener) {
+          listener(!resumable.closed.aborted);
+          const off = () => listener(false);
+          resumable.closed.addEventListener("abort", off, { once: true });
+          return () => resumable.closed.removeEventListener("abort", off);
+        },
+        close: (reason) => resumable.close(reason),
+      };
+    }
+
+    // Legacy peer: preserve exact existing PathSession + encryptedPort behavior.
+    const legacyLifetime = new AbortController();
+    let legacyEnded: string | undefined;
+    const legacyEnd = (reason: string) => {
+      legacyEnded ??= reason;
+      legacyLifetime.abort();
+    };
+    const legacySignal = AbortSignal.any([
+      input.signal,
+      initialRelay.transport.closed,
+      legacyLifetime.signal,
+    ]);
+    const initialPort = encryptedPort(channel, initialRelay.transport, { signal: legacySignal });
+    const unwatch = initialRelay.onPresence?.((online) => {
+      if (!online) legacyEnd("peer_left");
+    });
+    const relay = {
+      port: initialPort,
+      closed: legacySignal,
+      close: async () => {
+        unwatch?.();
+        legacyEnded ??= "local_close";
+        legacyLifetime.abort();
+        initialPort.dispose?.();
+        await initialRelay.close();
+      },
+      ...(initialRelay.probe ? { probe: initialRelay.probe } : {}),
+      reason: () => legacyEnded ?? initialRelay.reason?.(),
+      ...(initialRelay.period !== undefined ? { period: initialRelay.period } : {}),
+      ...(initialRelay.onRtt ? { onRtt: initialRelay.onRtt } : {}),
+    };
+    const open = async (signal: AbortSignal, period?: number) => {
       const session = await relayLink.connect({
         ...input,
         signal,
-        ...(initial ? {} : { onRelayProbe: undefined }),
+        onRelayProbe: undefined,
         ...(period !== undefined ? { period } : {}),
       });
       return {
@@ -371,12 +650,11 @@ export function createRemoteLink(
         ...(session.onRtt ? { onRtt: session.onRtt } : {}),
       };
     };
-    const relay = await open(input.signal, true);
     const session = new PathSession({
       onDiagnostic: network.onDirectDiagnostic,
       ...(input.onEvent ? { onEvent: input.onEvent } : {}),
       relay,
-      reconnect: (signal, period) => open(signal, false, period),
+      reconnect: (signal, period) => open(signal, period),
       role: "responder",
       signal: input.signal,
       ...(createPeer
@@ -403,16 +681,16 @@ export function createRemoteLink(
                 role: "responder",
                 signal,
               });
-              const identity = keys(input.identity);
+              const directIdentity = keys(input.identity);
               try {
-                const { transport, channel } = await establishDirectNoise(data, {
+                const { transport, channel: directChannel } = await establishDirectNoise(data, {
                   role: "responder",
-                  staticSecret: identity.dhSecret,
+                  staticSecret: directIdentity.dhSecret,
                   remoteStatic: dhPublic(unbase64(input.publicKey, 32)),
                   random: randomBytes,
                   signal,
                 });
-                const encrypted = encryptedPort(channel, transport, { signal });
+                const encrypted = encryptedPort(directChannel, transport, { signal });
                 return {
                   port: encrypted,
                   closed: transport.closed,
@@ -430,7 +708,7 @@ export function createRemoteLink(
                         : "direct_channel_closed",
                 };
               } finally {
-                destroyEndpoint(identity);
+                destroyEndpoint(directIdentity);
               }
             },
           }
@@ -461,6 +739,7 @@ export function createRemoteLink(
   };
   const link: RemoteLinkPort = {
     ...relayLink,
+    openRelayWire: (input, signal, period) => openPhoneRelayWire(input, signal, period, false),
     connect: (input) => (input.kind === "runner" ? relayLink.connect(input) : connectPhone(input)),
   };
   if (!createPeer) return link;

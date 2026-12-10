@@ -68,6 +68,8 @@ interface Stream {
  * (maintainers 2026-11-14: an unreachable computer is a calm status, not an endless "connecting").
  */
 const RECONNECT_WINDOW_MS = 10_000;
+/** Calmly wait this long before surfacing `reconnecting: true` during a resumable transport recovery. */
+const RECONNECT_HINT_DELAY_MS = 3_000;
 /**
  * The longest a phone-side drop keeps chats with the computer while reconnecting (v0.0.2 round 3:
  * a 37 s reconnect after a network change flipped the thread to offline mode). Bounded, so a
@@ -184,6 +186,10 @@ export class MobileSession {
   private dropAt?: number;
   /** Failed attempts since the last session was up. */
   private failedAttempts = 0;
+  /** True when stop(true) suspended a resumable session's sockets instead of tearing it down. */
+  private backgroundSuspended = false;
+  /** Delays surfacing `reconnecting: true` until resumable recovery exceeds RECONNECT_HINT_DELAY_MS. */
+  private hintTimer?: ReturnType<typeof setTimeout>;
   // Everything the desktop answers or emits may come from a newer desktop.
   private readonly methods: typeof PhoneMethods;
   private readonly events: typeof Events;
@@ -345,6 +351,12 @@ export class MobileSession {
     this.resumeAt = Date.now();
     this.tick();
     const connection = this.connection;
+    if (this.backgroundSuspended && connection?.resumeFromSuspend && connection.isResumable?.()) {
+      this.backgroundSuspended = false;
+      connection.resumeFromSuspend();
+      this.armReconnectHint();
+      return;
+    }
     if (this.state.status === "online" && connection?.probe) {
       const ok = await connection.probe(3000);
       reportLinkEvent("resume_probe", { ok: ok ? 1 : 0, ms: Date.now() - this.resumeAt });
@@ -357,7 +369,43 @@ export class MobileSession {
     if (this.state.status === "online") this.usable("kept", this.state.path);
     else this.wake.abort();
   }
+  private armReconnectHint() {
+    clearTimeout(this.hintTimer);
+    this.hintTimer = setTimeout(() => {
+      this.hintTimer = undefined;
+      if (this.backgroundSuspended || !this.running()) return;
+      const peer = this.kept();
+      if (!peer) return;
+      this.publish({
+        ...this.state,
+        status: "connecting",
+        peer,
+        reconnecting: true,
+      });
+    }, RECONNECT_HINT_DELAY_MS);
+  }
   async start(computer: Computer) {
+    // Returning from background with an unexpired resumable session: resume in 1 RTT in place.
+    if (
+      this.backgroundSuspended &&
+      this.running() &&
+      this.computerId === computer.id &&
+      this.connection?.resumeFromSuspend &&
+      this.connection.isResumable?.()
+    ) {
+      this.backgroundSuspended = false;
+      this.connection.resumeFromSuspend();
+      // Keep the same MobilePeer and calm online state; surface `reconnecting` only if > 3 s.
+      this.publish({
+        ...this.state,
+        status: "online",
+        path: this.state.path ?? "relay",
+        peer: this.kept(),
+        reconnecting: undefined,
+      });
+      this.armReconnectHint();
+      return;
+    }
     // A running loop is restarted from scratch; after a background stop the stream stays, so the
     // return to the app resumes it (and its screens) instead of reloading them.
     if (this.running()) await this.stop();
@@ -372,6 +420,26 @@ export class MobileSession {
     });
   }
   async stop(suspended = false) {
+    clearTimeout(this.hintTimer);
+    this.hintTimer = undefined;
+    if (
+      suspended &&
+      this.running() &&
+      this.connection?.suspend &&
+      this.connection.isResumable?.()
+    ) {
+      this.backgroundSuspended = true;
+      if (Date.now() - this.summaryLoggedAt > SUMMARY_LOG_MS) {
+        this.summaryLoggedAt = Date.now();
+        reportLinkSummary(this.summary.summary());
+      }
+      await this.connection.suspend("background").catch(() => {
+        /* If suspend fails, the close listener exits cleanly and next start reconnects. */
+      });
+      this.publish({ status: "suspended", peer: this.kept() });
+      return;
+    }
+    this.backgroundSuspended = false;
     if (this.lifetime && !this.lifetime.signal.aborted) {
       this.stopReason ??= suspended
         ? { reason: "app_backgrounded", bye: "background" }
@@ -732,6 +800,11 @@ export class MobileSession {
         pulse: owner.pulse,
         setExternalClock: owner.setExternalClock,
         endReason: owner.endReason,
+        suspend: owner.suspend,
+        resumeFromSuspend: owner.resumeFromSuspend,
+        isResumable: owner.isResumable,
+        onPathState: owner.onPathState,
+        onLinkEvent: owner.onLinkEvent,
       };
       // A quit desktop keeps the link but takes no work: the phone shows it offline so
       // its own model and direct runner control take over until it comes back.
@@ -776,6 +849,8 @@ export class MobileSession {
       this.usable("reconnected", next.path ?? "relay");
     };
     let offPath: (() => void) | undefined;
+    let offPathState: (() => void) | undefined;
+    let offLinkEvent: (() => void) | undefined;
     let offFailure: (() => void) | undefined;
     let offLatency: (() => void) | undefined;
     let offInteractive: (() => void) | undefined;
@@ -818,13 +893,59 @@ export class MobileSession {
           this.publish({ ...this.state, latency });
       });
       offPath = owner.onPath?.(bind);
+      offPathState = owner.onPathState?.((next) => {
+        if (active.aborted || this.backgroundSuspended) return;
+        const peer = this.kept();
+        if (!peer) return;
+        if (next.suspended) {
+          this.armReconnectHint();
+          return;
+        }
+        clearTimeout(this.hintTimer);
+        this.hintTimer = undefined;
+        this.reachable();
+        const nextDirectFailure =
+          next.path === "direct" || next.path === "lan" ? undefined : this.state.directFailure;
+        const nextRelayReason =
+          next.path === "direct" || next.path === "lan"
+            ? undefined
+            : relayReasonFromFailure(nextDirectFailure, directMode);
+        this.publish({
+          ...this.state,
+          status: "online",
+          path: next.path,
+          pathKind: next.pathKind,
+          latency: owner.latency?.(),
+          peer,
+          reconnecting: undefined,
+          directFailure: nextDirectFailure,
+          relayReason: nextRelayReason,
+        });
+        this.usable("kept", next.path);
+      });
+      offLinkEvent = owner.onLinkEvent?.((event) => {
+        if (active.aborted) return;
+        if (event.event === "resumed") {
+          this.summary.resumed("computer", event.reason, event.ms);
+          this.saveSummary();
+          this.usable("reconnected", event.path);
+        } else if (event.event === "path_switch") {
+          this.summary.pathSwitch("computer", event.reason);
+          this.saveSummary();
+        }
+      });
       // Rejects when the session ends, for whatever reason; that is the normal way out.
       await pause(active, 2_147_000_000).catch(() => undefined);
       return true;
     } finally {
+      clearTimeout(this.hintTimer);
+      this.hintTimer = undefined;
+      this.backgroundSuspended = false;
       offFailure?.();
       offLatency?.();
       offPath?.();
+      offPathState?.();
+      offLinkEvent?.();
       offInteractive?.();
       const path = connection.path ?? "relay";
       retire();
