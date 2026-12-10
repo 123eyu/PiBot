@@ -51,6 +51,25 @@ One API key, every model.
 
 ## What's new
 
+**v0.2.1**
+- **Interface language packs:** beyond 中文 and English, export the English text in Settings ›
+  General › Language packs, translate it and import it back (the phone follows), or ask Pi to
+  switch, import, remove or make a pack; approval, permission and key wording stays in English.
+- **Your own browser first:** name Chrome, Edge or Firefox and the Bot works there through the
+  Pi Bot extension with your sign-ins (typing, shortcuts, uploads, waiting for requests, controls a
+  site draws itself); only what the extension can't do falls back to computer use, decided before
+  any card.
+- **Models:** connect OpenRouter in one click with no key to copy (free accounts start on a free
+  model), set the thinking level per topic or group task right beside the model, and add DeepSeek
+  Harness as an external agent Bot (preview) behind Pi Bot's approvals.
+- **Safer files, smoother runs:** Bots move deleted files to the Trash / Recycle Bin so you can
+  restore them; routines reuse the access tokens you allowed for them; long chats show which part
+  is being organized; finished group plan steps list the files they delivered.
+- **More:** old Office files (`.doc`/`.xls`/`.ppt`/`.rtf`) on all three platforms, Windows
+  included; an "Updating Pi Bot…" window on Windows; SMS codes that arrive just before the Bot
+  asks are no longer missed; notarized Mac installers; community fixes for Windows paths,
+  OpenCode, schedules and folder watching.
+
 **v0.2.0**
 - **Messaging apps:** connect Telegram, Feishu/Lark, WeCom, DingTalk, Slack and Discord in Settings ›
   Remote access to chat with Bots, switch with `/`, tap approvals and send images or files directly
