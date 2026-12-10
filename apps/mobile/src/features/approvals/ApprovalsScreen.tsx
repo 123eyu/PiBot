@@ -1,7 +1,7 @@
 import { approvalPausesAtDeadline } from "@pibot/client-core";
 import { useRouter } from "expo-router";
 import { RefreshControl, ScrollView, View } from "react-native";
-import { useLinkState, useText } from "../../runtime/context.tsx";
+import { useLinkState, useResidentHost, useText } from "../../runtime/context.tsx";
 import { space } from "../../theme/scale.ts";
 import { useColors } from "../../theme/use-theme.ts";
 import { Button, EmptyState, ErrorLine, FootNote } from "../../ui/controls.tsx";
@@ -19,6 +19,7 @@ export function ApprovalsScreen() {
     router = useRouter(),
     mobile = useLinkState(),
     approvals = useApprovals(),
+    { isResident } = useResidentHost(),
     tabInset = useTabBarInset();
   const { items } = approvals;
   const computer = useComputerRequests();
@@ -52,7 +53,7 @@ export function ApprovalsScreen() {
         <ErrorLine text={approvals.action.error && t(approvals.action.error)} />
         {/* The computer's inbox lists plans waiting for a choice; the phone shows them here too. */}
         <HeldPlans online={mobile.status === "online"} />
-        <ComputerRequests view={computer} />
+        {!isResident && <ComputerRequests view={computer} />}
         {/* A Bot's routine proposals: the same card as under its message in the chat. */}
         <RoutineProposals />
         {items.length > 0 ? (

@@ -3,7 +3,7 @@ import { useRouter } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { ScrollView, View } from "react-native";
 import type { MobileKey } from "../../i18n/messages.ts";
-import { useMobileSelector, useText } from "../../runtime/context.tsx";
+import { useMobileSelector, useResidentHost, useText } from "../../runtime/context.tsx";
 import {
   Button,
   EmptyState,
@@ -65,15 +65,18 @@ function useDescribe() {
   };
 }
 function useDeviceName() {
-  const t = useText();
-  return (device: Device) => (device.kind === "desktop" ? t("endpointComputer") : device.name);
+  const t = useText(),
+    { isResident } = useResidentHost();
+  return (device: Device) =>
+    device.kind === "desktop" ? t(isResident ? "endpointHost" : "endpointComputer") : device.name;
 }
 /** Every device first, each with how it is reached; a tap opens its capabilities. */
 export function DeviceList() {
   const t = useText(),
     router = useRouter(),
     describe = useDescribe(),
-    nameOf = useDeviceName();
+    nameOf = useDeviceName(),
+    { isResident } = useResidentHost();
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const page = useDevicePage(cursors.at(-1), PAGE);
   const fresh = page.online && !page.stale && !page.action.busy && !page.action.error;
@@ -101,7 +104,7 @@ export function DeviceList() {
               <View key={device.id}>
                 {index > 0 && <Separator />}
                 <SettingRow
-                  icon={icons[device.kind]}
+                  icon={device.kind === "desktop" && isResident ? "server" : icons[device.kind]}
                   tint={fresh && device.online ? "teal" : "gray"}
                   title={nameOf(device)}
                   hint={describe(device, fresh)}

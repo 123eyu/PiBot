@@ -121,6 +121,7 @@ const relayReasonDetail: Record<RelayReason, MobileKey> = {
  */
 export function LinkCard({
   computer,
+  resident,
   status,
   reconnecting,
   path,
@@ -133,6 +134,7 @@ export function LinkCard({
   busy,
 }: {
   computer: Computer;
+  resident?: boolean;
   status: string;
   reconnecting?: boolean;
   path?: "direct" | "relay" | "lan";
@@ -207,7 +209,7 @@ export function LinkCard({
       >
         <DeviceTile icon="phone" />
         <Wire live={online} color={color} />
-        <DeviceTile icon="laptop" />
+        <DeviceTile icon={resident ? "server" : "laptop"} />
       </View>
       <View
         style={{ flexDirection: "row", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}

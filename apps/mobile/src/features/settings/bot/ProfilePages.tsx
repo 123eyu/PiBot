@@ -1,9 +1,10 @@
 import { resolveThinkingLevel, thinkingLevelsForModel } from "@pibot/protocol-base/thinking";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { usedOfflineModels } from "../../../offline/engine.ts";
 import { useOffline, useOfflineEngine } from "../../../offline/OfflineProvider.tsx";
-import { useSharedText, useText } from "../../../runtime/context.tsx";
+import { useResidentHost, useSharedText, useText } from "../../../runtime/context.tsx";
 import { radius } from "../../../theme/scale.ts";
 import { avatarColor, useColors } from "../../../theme/use-theme.ts";
 import { BotAvatar } from "../../../ui/avatar.tsx";
@@ -209,7 +210,9 @@ export function PersonaPage({ state }: Props) {
 
 export function ModelPage({ state }: Props) {
   const t = useText(),
-    shared = useSharedText();
+    shared = useSharedText(),
+    router = useRouter(),
+    { isResident } = useResidentHost();
   const bot = state.bot,
     models = state.data?.models ?? [];
   const offline = useOffline();
@@ -228,7 +231,11 @@ export function ModelPage({ state }: Props) {
   const levels = thinkingLevelsForModel(current);
   const thinking = resolveThinkingLevel(current, bot?.thinkingLevel);
   return (
-    <SettingsPage title={t("model")} state={state} footer={t("modelNote")}>
+    <SettingsPage
+      title={t("model")}
+      state={state}
+      footer={t(isResident ? "modelNoteResident" : "modelNote")}
+    >
       {bot && (
         <>
           {conflict && <Note text={t("computerModelUpdated")} />}
@@ -314,6 +321,16 @@ export function ModelPage({ state }: Props) {
                 </View>
               )}
             </Group>
+          )}
+          {isResident && state.editable && (
+            <View style={{ paddingHorizontal: 16, paddingTop: 14 }}>
+              <Button
+                size="lg"
+                icon="key"
+                title={t("modelManageHostButton")}
+                onPress={() => router.push("/host-setup?mode=manage")}
+              />
+            </View>
           )}
         </>
       )}

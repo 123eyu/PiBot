@@ -149,6 +149,24 @@ const linkFields = (s: MobileSnapshot): LinkState => ({
 export function useLinkState(): LinkState {
   return useMobileSelector(linkFields);
 }
+export interface ResidentHostView {
+  isResident: boolean;
+  setupNeeded: boolean;
+  isolationAvailable?: boolean;
+}
+const residentHostFields = (s: MobileSnapshot): ResidentHostView => {
+  const active = s.host && s.host.computerId === s.selectedId ? s.host : undefined;
+  const isResident = active?.kind === "resident";
+  return {
+    isResident,
+    setupNeeded: isResident && s.status === "online" && active.setupNeeded,
+    isolationAvailable: isResident ? active.isolationAvailable : undefined,
+  };
+};
+/** Selected host's resident state; false/undefined for desktop or pre-resident hosts. */
+export function useResidentHost(): ResidentHostView {
+  return useMobileSelector(residentHostFields);
+}
 export function MobileProvider({ children }: { children: ReactNode }) {
   const t = useText();
   const language = useLanguage();

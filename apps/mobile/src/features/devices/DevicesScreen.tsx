@@ -6,7 +6,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Platform, ScrollView, Text, View } from "react-native";
 import { useNotifications } from "../../push/NotificationsProvider.tsx";
-import { useText } from "../../runtime/context.tsx";
+import { useResidentHost, useText } from "../../runtime/context.tsx";
 import { type } from "../../theme/scale.ts";
 import { useColors } from "../../theme/use-theme.ts";
 import {
@@ -37,7 +37,7 @@ function pushHint(notify: ReturnType<typeof useNotifications>) {
   return notify.pushOn ? "pushOn" : "pushPending";
 }
 /** 通知与安全: a blocked system permission offers the system settings, never a switch that looks on. */
-function NotifyCard() {
+function NotifyCard({ resident }: { resident: boolean }) {
   const colors = useColors(),
     t = useText(),
     notify = useNotifications();
@@ -68,7 +68,12 @@ function NotifyCard() {
         <Separator />
         <SettingRow icon="up" tint="orange" title={t("pushTitle")} hint={t(pushHint(notify))} />
         <Separator />
-        <SettingRow icon="lock" tint="pink" title={t("faceSetting")} hint={t("faceSettingHint")} />
+        <SettingRow
+          icon="lock"
+          tint="pink"
+          title={t("faceSetting")}
+          hint={t(resident ? "faceSettingHintResident" : "faceSettingHint")}
+        />
       </ListCard>
       {Platform.OS === "android" && (
         <Text style={[type.caption, { paddingHorizontal: 20, paddingTop: 8, color: colors.text2 }]}>
@@ -87,10 +92,20 @@ export function DevicesScreen() {
     router = useRouter(),
     tabInset = useTabBarInset();
   const androidUpdate = useAndroidUpdate();
+  const resident = useResidentHost();
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const current = devices.devices.find((d) => d.id === devices.selectedId) ?? devices.devices[0];
   const others = devices.devices.filter((d) => d.id !== current?.id);
   const host = current ? new URL(current.relay).host : "";
+  const isResidentCurrent = !!current && current.id === devices.selectedId && resident.isResident;
+  const hostVersion =
+    current && devices.desktop?.computerId === current.id ? devices.desktop.version : undefined;
+  const hostIsolationHint =
+    resident.isolationAvailable === true
+      ? t("thisHostIsolationOn")
+      : resident.isolationAvailable === false
+        ? t("thisHostIsolationOff")
+        : t("thisHostIsolationUnknown");
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <TabHeader title={t("devices")} tab="devices" />
@@ -115,6 +130,7 @@ export function DevicesScreen() {
         {current && (
           <LinkCard
             computer={current}
+            resident={isResidentCurrent}
             status={current.id === devices.selectedId ? devices.status : "offline"}
             path={devices.path}
             pathKind={devices.pathKind}
@@ -126,6 +142,38 @@ export function DevicesScreen() {
             reconnecting={devices.reconnecting}
             lastSeen={current.id === devices.selectedId ? devices.lastSeen : undefined}
           />
+        )}
+        {isResidentCurrent && (
+          <>
+            <SectionTitle title={t("residentHostSection")} />
+            <ListCard>
+              {resident.setupNeeded && (
+                <>
+                  <SettingRow
+                    icon="key"
+                    tint="amber"
+                    title={t("hostSetupTitle")}
+                    hint={t("thisHostSetupNeeded")}
+                    hintTone="warn"
+                    onPress={() => router.push("/host-setup")}
+                  />
+                  <Separator />
+                </>
+              )}
+              <SettingRow
+                icon="server"
+                tint="violet"
+                title={t("thisHostTitle")}
+                hint={
+                  hostVersion
+                    ? t("thisHostSummary", { version: hostVersion, isolation: hostIsolationHint })
+                    : hostIsolationHint
+                }
+                hintTone={resident.isolationAvailable === false ? "warn" : undefined}
+                onPress={() => router.push("/host")}
+              />
+            </ListCard>
+          </>
         )}
         {current && battery.notice && (
           <ListCard style={{ marginTop: 10 }}>
@@ -199,7 +247,7 @@ export function DevicesScreen() {
             </ListCard>
           </>
         )}
-        <NotifyCard />
+        <NotifyCard resident={isResidentCurrent} />
         <DisplaySettings />
         <SectionTitle title={t("connectionSection")} />
         <ListCard>
@@ -235,7 +283,12 @@ export function DevicesScreen() {
               <Separator />
             </>
           )}
-          <SettingRow icon="hand" tint="green" title={t("scopeTitle")} hint={t("scopeHint")} />
+          <SettingRow
+            icon="hand"
+            tint="green"
+            title={t("scopeTitle")}
+            hint={t(isResidentCurrent ? "scopeHintResident" : "scopeHint")}
+          />
           {current && (
             <>
               <Separator />
@@ -276,12 +329,9 @@ export function DevicesScreen() {
         <FootNote
           text={[
             t("devicesFoot"),
-            t("versionFooter", {
+            t(isResidentCurrent ? "versionFooterResident" : "versionFooter", {
               phone: Constants.expoConfig?.version ?? "",
-              desktop:
-                current && devices.desktop?.computerId === current.id
-                  ? (devices.desktop.version ?? "")
-                  : "",
+              desktop: hostVersion ?? "",
             }),
           ].join("\n")}
         />

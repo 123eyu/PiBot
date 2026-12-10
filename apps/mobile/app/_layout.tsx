@@ -1,8 +1,8 @@
 /** Composes the app runtime and the root navigation stack. */
 
-import { Stack, useRootNavigationState, useRouter } from "expo-router";
+import { Stack, usePathname, useRootNavigationState, useRouter } from "expo-router";
 import { ShareIntentProvider } from "expo-share-intent";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { StatusBar } from "react-native";
 import { ApprovalsProvider } from "../src/features/approvals/approvals-context.tsx";
 import { ConversationsProvider } from "../src/features/conversations/conversations-context.tsx";
@@ -23,9 +23,18 @@ import { ToastProvider } from "../src/ui/toast.tsx";
 function Routes() {
   const colors = useColors(),
     { scheme } = useDisplay(),
-    mobile = useMobileSelector((s) => ({ ready: s.ready, devices: s.devices })),
+    mobile = useMobileSelector((s) => ({
+      ready: s.ready,
+      devices: s.devices,
+      status: s.status,
+      peer: s.peer,
+      selectedId: s.selectedId,
+      host: s.host,
+    })),
     router = useRouter(),
-    navigation = useRootNavigationState();
+    pathname = usePathname(),
+    navigation = useRootNavigationState(),
+    promptedSetupPeer = useRef<typeof mobile.peer>(null);
   // After unpairing the last computer, go back to pairing, once the navigator can navigate.
   // The pages under it go first: a replace alone kept the tabs below, so Android back took an
   // unpaired phone to tabs with no way to pair, while the iOS swipe on pairing is off for it.
@@ -34,6 +43,29 @@ function Routes() {
     if (router.canDismiss()) router.dismissAll();
     router.replace("/pair");
   }, [navigation?.key, mobile.ready, mobile.devices.length, router]);
+  // After pairing or reconnecting to a resident host that still needs a model, open setup once
+  // per session peer so the user can skip/back out without getting trapped in a redirect loop.
+  useEffect(() => {
+    const needsSetup =
+      mobile.status === "online" &&
+      !!mobile.peer &&
+      mobile.host?.computerId === mobile.selectedId &&
+      mobile.host?.kind === "resident" &&
+      mobile.host.setupNeeded;
+    if (!navigation?.key || !needsSetup) return;
+    if (pathname === "/pair" || pathname === "/host-setup") return;
+    if (promptedSetupPeer.current === mobile.peer) return;
+    promptedSetupPeer.current = mobile.peer;
+    router.push("/host-setup");
+  }, [
+    navigation?.key,
+    pathname,
+    mobile.status,
+    mobile.peer,
+    mobile.selectedId,
+    mobile.host,
+    router,
+  ]);
   return (
     <>
       <BackgroundSync />
@@ -57,6 +89,9 @@ function Routes() {
         <Stack.Screen name="diff" />
         <Stack.Screen name="task/[kind]/[id]" />
         <Stack.Screen name="browser/[botId]" />
+        <Stack.Screen name="host" />
+        <Stack.Screen name="host-setup" />
+        <Stack.Screen name="host-agents" />
         <Stack.Screen name="phone-data" />
         <Stack.Screen name="sms-shortcut" />
         {/* The Shortcuts link hands its code over and goes back; nothing to animate in. */}

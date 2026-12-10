@@ -47,6 +47,15 @@ it("connects a new phone to a desktop that only accepts the 0.1.2 identity reque
     expect(requests).toEqual([
       {
         extendedThinking: 1,
+        residentHost: 1,
+        runOrigin: 2,
+        groupEvidence: 1,
+        memoryLayers: 1,
+        compactionParts: 1,
+        inheritedModels: 1,
+      },
+      {
+        extendedThinking: 1,
         runOrigin: 2,
         groupEvidence: 1,
         memoryLayers: 1,

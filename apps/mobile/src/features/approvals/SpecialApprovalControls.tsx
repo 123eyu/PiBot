@@ -10,7 +10,13 @@ import {
 } from "@pibot/protocol";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
-import { useLinkState, useRuntime, useSharedText, useText } from "../../runtime/context.tsx";
+import {
+  useLinkState,
+  useResidentHost,
+  useRuntime,
+  useSharedText,
+  useText,
+} from "../../runtime/context.tsx";
 import { useColors } from "../../theme/use-theme.ts";
 import { Banner, Button, ListCard, Switch } from "../../ui/controls.tsx";
 import { useToast } from "../../ui/toast.tsx";
@@ -28,6 +34,7 @@ type Controls = {
 export function SpecialApprovalControls({ approval }: { approval: Approval }) {
   const runtime = useRuntime();
   const { peer, status } = useLinkState();
+  const { isResident } = useResidentHost();
   const t = useText();
   const toast = useToast();
   const { paused, expired, label } = useApprovalDeadline(approval);
@@ -60,6 +67,8 @@ export function SpecialApprovalControls({ approval }: { approval: Approval }) {
   }, [approval.id, peer, runtime, status, attempt]);
 
   if (status !== "online") return null;
+  if (isResident && (approval.computer || review?.kind === "desktop"))
+    return <Banner tone="warn" icon="server" text={t("residentDesktopOnly")} />;
   if (review?.kind === "desktop")
     return <Banner tone="warn" icon="laptop" text={t("desktopOnly")} />;
   if (failed)
