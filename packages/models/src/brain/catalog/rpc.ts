@@ -2,8 +2,11 @@
 import { AgentError } from "@pibot/agent";
 import type { CapabilityContext } from "@pibot/brain/kit";
 import {
+  ARK_AGENT_PLAN_AUTO_MODEL,
+  ARK_AGENT_PLAN_ID,
   canonicalImageModelId,
   importedMagpieRoute,
+  isArkPlanUrl,
   isChatGPTPlanProvider,
   MAGPIE_PROVIDER,
   type MethodParams,
@@ -100,7 +103,7 @@ export function registerModelProviderRpc(
         catalog.push({
           id: cfg.id,
           name: cfg.name,
-          group: "local",
+          group: cfg.id === ARK_AGENT_PLAN_ID ? "subscription" : "local",
           auth: "custom",
           modelCount:
             cfg.models.length + (cfg.imageModels?.length ?? 0) + (cfg.videoModels?.length ?? 0),
@@ -241,9 +244,15 @@ export function registerModelProviderRpc(
   });
   handle("providers.test", async ({ providerId, modelId }) => {
     await providers.requireCredentials(providerId);
+    const ark = providers
+      .configs()
+      .find((cfg) => cfg.id === providerId && isArkPlanUrl(cfg.baseUrl));
+    // Agent Plan does not promise a model catalog. Try one selected model, not a fallback ladder.
+    const arkModel =
+      ark?.models.find((model) => model.id === ARK_AGENT_PLAN_AUTO_MODEL) ?? ark?.models[0];
     const { httpStatus, testedModels, ...result } = await agent.testProvider(
       providerId,
-      modelId,
+      modelId ?? arkModel?.id,
       ctx.models.signal(),
     );
     if (!result.ok || (testedModels?.length ?? 0) > 1)
@@ -258,17 +267,22 @@ export function registerModelProviderRpc(
     return {
       ...result,
       ...(httpStatus === 401 && providerPlan(providerId) ? { keyPlanMismatch: true } : {}),
+      ...(ark && !result.ok && [401, 403, 404, 429].includes(httpStatus ?? 0)
+        ? { arkPlanFailure: httpStatus as 401 | 403 | 404 | 429 }
+        : {}),
     };
   });
   handle("customProviders.fetchModels", async (cfg) => {
     if (cfg.apiKey) redactor.add(cfg.apiKey);
     for (const value of Object.values((cfg.headers ?? {}) as Record<string, string>))
       if (value.trim()) redactor.add(value.trim());
+    if (isArkPlanUrl(cfg.baseUrl)) return { models: [{ id: ARK_AGENT_PLAN_AUTO_MODEL }] };
     return { models: await agent.fetchCustomModels(cfg) };
   });
   handle("customProviders.get", async ({ providerId }) => providers.info(providerId));
   handle("customProviders.fetchSavedModels", async ({ providerId }, { signal }) => {
     const saved = providers.get(providerId);
+    if (isArkPlanUrl(saved.baseUrl)) return { models: [{ id: ARK_AGENT_PLAN_AUTO_MODEL }] };
     const localMagpiePort =
       providerId === MAGPIE_PROVIDER.id || importedMagpieRoute(saved)
         ? magpiePort(saved.baseUrl.replace(/\/$/, ""))

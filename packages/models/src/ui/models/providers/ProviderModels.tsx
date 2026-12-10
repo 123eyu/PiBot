@@ -1,4 +1,9 @@
-import { defaultModelFor, type ModelInfo, type Provider } from "@pibot/models-contract/full";
+import {
+  ARK_AGENT_PLAN_AUTO_MODEL,
+  defaultModelFor,
+  type ModelInfo,
+  type Provider,
+} from "@pibot/models-contract/full";
 import { setupStyles as styles, useSettings } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import { useMemo, useState } from "react";
@@ -48,7 +53,10 @@ export function ProviderModels({
           <ul>
             {included.slice(0, limit).map((model) => (
               <li key={model.id}>
-                {model.name} · {model.id}
+                {model.id === ARK_AGENT_PLAN_AUTO_MODEL
+                  ? t("models.arkPlan.autoModel")
+                  : model.name}{" "}
+                · {model.id}
               </li>
             ))}
           </ul>

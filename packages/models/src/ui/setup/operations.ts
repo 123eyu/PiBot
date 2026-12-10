@@ -51,6 +51,8 @@ export async function saveKey(peer: Peer, providerId: string, apiKey: string) {
 
 export async function testProvider(peer: Peer, providerId: string, modelId?: string) {
   const result = await writeCredential(() => peer.call("providers.test", { providerId, modelId }));
+  if (!result.ok && result.arkPlanFailure)
+    throw new SetupError(`models.arkPlan.error.${result.arkPlanFailure}`);
   if (!result.ok && result.keyPlanMismatch) {
     const plan = providerPlan(providerId);
     if (plan)
