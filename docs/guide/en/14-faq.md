@@ -44,7 +44,7 @@ Choose an installer from the [download page](https://pibot.space/en/download/). 
 Starting with 0.2.0, macOS releases are signed and notarized with an Apple Developer ID. When upgrading from an earlier build, choose **Always Allow** if macOS asks for Keychain access, and re-enable Accessibility and Screen Recording in Settings › Computer use. For older unnotarized builds that say macOS cannot verify the app, try opening it once and click **Open Anyway** under System Settings → Privacy & Security. See [1 · Install](01-getting-started.md#macos).
 
 **What do I need to set up on first launch?**
-A working model. The welcome flow offers a recommended route (OpenRouter in English, DeepSeek in Chinese), a ChatGPT plan, local Ollama and your own API key. See [1 · Getting started](01-getting-started.md#first-launch-the-welcome-flow) and [Troubleshoot a model connection](09-models-and-keys.md#troubleshoot-a-model-connection).
+A working model. The welcome flow offers OpenRouter (recommended), a ChatGPT plan, local Ollama and your own API key. See [1 · Getting started](01-getting-started.md#first-launch-the-welcome-flow) and [Troubleshoot a model connection](09-models-and-keys.md#troubleshoot-a-model-connection).
 
 ## Models and keys
 

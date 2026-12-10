@@ -74,7 +74,7 @@ This page covers three things: a team of Bots, your data stays on your computer,
 
 "Which model should Pi use?" has four options. A card's fields open only when you click that card; the others stay collapsed:
 
-- **Recommended**: follows the language you picked. In English it is **OpenRouter**: one key for many models, with a low-cost model that handles tools already picked; messages go to OpenRouter, then to the model's vendor. In Chinese it is **DeepSeek**: the official API with DeepSeek V4.1 Flash picked; messages go straight to DeepSeek. Paste your key and click **Save & test**.
+- **Recommended · OpenRouter**: one key for many models, free ones included, with a low-cost model that handles tools already picked; messages go to OpenRouter, then to the model's vendor. Click **Connect with OpenRouter** to authorize it in your browser, or paste a key you already have and click **Save & test**.
 
   ![OpenRouter](../images/en/welcome-model-openrouter.png)
 

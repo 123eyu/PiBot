@@ -154,7 +154,7 @@ const common = {
   "welcome.model.openrouterShort":
     "一个 Key 用很多模型，也有免费模型；已选好便宜、会用工具的模型。",
   "welcome.model.chatgptNote": "用你的 ChatGPT 计划额度，不需要 API Key。",
-  "welcome.model.apiKeyShort": "API Key、云端凭据或自定义地址。OpenRouter 一键连接，有免费模型。",
+  "welcome.model.apiKeyShort": "API Key、云端凭据或自定义地址。",
   "welcome.model.chatgptBody":
     "用你的 ChatGPT 计划运行 OpenAI 模型：在 OpenAI 的页面上登录，对话直接发给 OpenAI，计入你的计划用量；登录令牌只加密保存在这台电脑。",
   "welcome.model.chatgptPlans": "支持的计划",

@@ -1,4 +1,3 @@
-import { pickLocalized } from "@pibot/i18n";
 import {
   ChatGPTSignIn,
   configuredTextModels,
@@ -48,7 +47,7 @@ import {
 import { OllamaSetup } from "./OllamaSetup.tsx";
 import {
   OPENROUTER_START_MODEL,
-  RECOMMENDED_ROUTES,
+  RECOMMENDED_ROUTE,
   RecommendedSetup,
 } from "./RecommendedSetup.tsx";
 import { useModelDirectory } from "./useModelDirectory.ts";
@@ -116,8 +115,7 @@ export function ModelStep({
 }) {
   const { peer } = useRpc();
   const t = useT();
-  const { language } = useSettings();
-  const route = pickLocalized(RECOMMENDED_ROUTES, language);
+  const route = RECOMMENDED_ROUTE;
   const [mode, setMode] = useState<Mode | undefined>(undefined);
   const [selection, setSelection] = useState<{ epoch: number; identity: string }>();
   const [model, setModel] = useState("");
