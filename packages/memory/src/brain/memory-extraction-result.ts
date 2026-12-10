@@ -182,6 +182,7 @@ export function candidateErrorCode(error: unknown): string {
       "candidate_target_missing",
       "candidate_source_denied",
       "candidate_sensitive_dropped",
+      "candidate_capability_dropped",
     ].includes(error.message)
   )
     return error.message;

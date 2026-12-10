@@ -172,6 +172,18 @@ function imageFacts(call: LocalToolCall, zh: boolean, providerName?: string): Ap
     { kind: "warning", value: cost },
   ];
 }
+/**
+ * Whether text is written in the card's language: Chinese needs Han characters; English needs
+ * mostly Latin letters. Text without letters (emoji, numbers) counts as readable.
+ */
+function inLanguage(text: string, language: "zh" | "en") {
+  const han = (text.match(/\p{Script=Han}/gu) ?? []).length;
+  const letters = (text.match(/\p{L}/gu) ?? []).length;
+  if (!letters) return true;
+  if (language === "zh") return han > 0;
+  const latin = (text.match(/\p{Script=Latin}/gu) ?? []).length;
+  return latin / letters >= 0.6;
+}
 // The verbs windows-command-scan.ts reports (delete, elevation); its other pieces are places.
 const windowsRiskyAction =
   /^(?:(?:remove-item|ri|rm|rmdir|rd|del|erase|sudo|runas|foreach-object)(?:\.exe)?\b|%\s)|^[-\u2013-\u2015]verb\b|(?:\.|::)\s*delete\w*\s*\($/i;
@@ -308,6 +320,16 @@ export function approvalDisplay(
       fact.kind === "warning" &&
       (fact.value === "local_service" || fact.value === "system_service"),
   )?.value;
+  // A page step that publishes: the card says so first, then shows the final text.
+  if (facts.some((fact) => fact.kind === "warning" && fact.value.startsWith("publish: "))) {
+    const publish: [string, string] = [
+      `${bot} 想在这个网站上发布内容`,
+      `${bot} wants to publish on this website`,
+    ];
+    titles.browser_click = publish;
+    titles.browser_type = publish;
+    titles.browser_keys = publish;
+  }
   if (service)
     titles.run_command =
       service === "local_service"
@@ -319,6 +341,19 @@ export function approvalDisplay(
   const windowsScan = facts.some(
     (fact) => fact.kind === "warning" && fact.value === "windows_unisolated",
   );
+  // Text the person may not read is said to be untranslated, never silently shown as is.
+  const untranslated = facts.some(
+    (fact) => fact.labelKey === "publishText" && !inLanguage(fact.value, language),
+  );
+  if (untranslated)
+    extra.push({
+      kind: "warning",
+      labelKey: "translation",
+      value:
+        language === "zh"
+          ? "未翻译：这段内容不是中文。看不懂的话先拒绝，让 Bot 在聊天里翻译给你看"
+          : "Not translated: this text is not in English. If unsure, deny and ask the Bot to translate it in the chat",
+    });
   return {
     title:
       titles[about.fileRead ?? call.tool]?.[index] ??

@@ -107,6 +107,8 @@ export interface BrowserRuleInput {
   boundary?: WorkspaceSnapshot;
   /** The execution sensitive-read boundary, forwarded so host file navigation has the same deny set. */
   sensitiveReadRoots?: readonly string[];
+  /** Exact files outside the read roots an approved upload may hand to the page (chat attachments). */
+  uploadFiles?: readonly string[];
 }
 export interface BrowserEnvironment {
   deps: {

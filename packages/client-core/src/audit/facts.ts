@@ -178,6 +178,7 @@ export const auditReasonKeys: Record<string, TranslationKey> = {
   git_entry_dynamic: "policy.reason.git_entry_dynamic",
   git_entry_unsupported_target: "policy.reason.git_entry_unsupported_target",
   outside_workplace_send_denied: "audit.reason.sendOutside",
+  outside_workplace_upload_denied: "policy.reason.outside_workplace_upload_denied",
   outside_workplace_reveal_denied: "audit.reason.revealOutside",
   reveal_not_requested: "audit.reason.revealNotRequested",
   reveal_confirmation_required: "audit.reason.revealConfirmation",

@@ -457,6 +457,8 @@ export interface PreparedTool {
   displayFolders?: ResolvedWorkplace["displayFolders"];
   searchRecipient?: SearchRecipient;
   sendPaths?: string[];
+  /** browser_upload: the chat attachments among sendPaths, opened to the page for this call. */
+  uploadFiles?: string[];
   patchPaths?: string[];
   patchFingerprints?: string[];
   /**
@@ -464,6 +466,8 @@ export interface PreparedTool {
    * (its card is the script's one card); undefined where the step was allowed or not judged.
    */
   browserRunApprovals?: (string | null)[];
+  /** A page step that publishes: what goes out, bound into its approval (browser-publish.ts). */
+  browserPublish?: import("../runtime/tools/browser/browser-publish.ts").BrowserPublish;
   call: LocalToolCall;
   /** Browser_login: the saved site and the accounts offered on the card (no secrets). */
   login?: import("@pibot/protocol-base").LoginApprovalRequest;

@@ -4,6 +4,7 @@ import type { ToolResult } from "@pibot/tools/runtime";
 import type { PreparedTool } from "../../../core/local-types.ts";
 import type { LocalRun } from "../local-run.ts";
 import type { BrowserInput } from "../tools.ts";
+import { publishSite, recordComposerStep } from "./browser-publish.ts";
 import { consumeBrowserSecrets } from "./secret-handles.ts";
 
 /**
@@ -43,7 +44,34 @@ export async function dispatchBrowser(
     input.tool === "browser_upload"
       ? { ...input, args: { ...input.args, paths: prepared.sendPaths ?? [] } }
       : input;
+  // The site typed text lands on; without a browser the step fails below with its own message.
+  const site = run.browser
+    ? publishSite(local.browser.forContext(context).pageUrl(context.botId))
+    : undefined;
   const result = await executeBrowser(run, prepared, browserInput, signal);
+  if (!result.isError) {
+    recordComposerStep(local, context, input, site, result.text, prepared.browserPublish);
+    const published = prepared.browserPublish;
+    if (published)
+      // Something went out to a website in the person's name: always on the record.
+      local.approvals.audit.append({
+        botId: context.botId,
+        runId: context.runId,
+        kind: "exec.finished",
+        summary: "Published on a website / 在网站上发布",
+        detail: {
+          actor: prepared.confirmedNow ? "user" : "automatic",
+          toolName: input.tool,
+          toolCallId: prepared.call.id,
+          target: published.site,
+          domain: published.site,
+          reason: `publish: ${published.label || "?"} · ${published.entries
+            .map((entry) => (entry.upload ? "files" : `${entry.text.length} chars`))
+            .join(", ")}`.slice(0, 500),
+          source: context.routineSource ?? context.auditSource ?? "chat",
+        },
+      });
+  }
   if (input.tool === "browser_screenshot" && !result.isError && context.browserFailures)
     context.browserFailures.screenshotTaken = true;
   return result;

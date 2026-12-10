@@ -68,6 +68,8 @@ export const policyExplanationZh = {
   "policy.reason.skill_runtime_required": "请在技能详情中准备运行环境，再重试",
   "policy.reason.skill_runtime_invocation_required": "请让 Bot 单独重新运行这个技能",
   "policy.reason.browser_sensitive_confirmation": "浏览器写请求或原值揭示需要逐次确认",
+  "policy.reason.browser_publish_confirmation":
+    "在网站上发帖、评论、回复或发消息，每次都要你看过最终内容再确认，自动批准和例行任务也不例外",
   "policy.reason.read_ai_config_once": "读取其他 AI 配置需要逐次确认",
   "policy.reason.bot_skill": "读取当前 Bot 自己的技能目录",
   "policy.reason.bot_attachment": "读取这条消息里的附件（当前 Bot 自己保存的文件）",
@@ -95,6 +97,8 @@ export const policyExplanationZh = {
   "policy.reason.trash_workplace_root_denied": "不能把整个工作文件夹或它的上级目录移到回收站",
   "policy.reason.trash_unsupported": "当前环境不支持系统回收站",
   "policy.reason.outside_workplace_send_denied": "附件不在当前可读取的工作范围内",
+  "policy.reason.outside_workplace_upload_denied":
+    "这个文件不在工作文件夹里，也不是你在这个对话里发来的附件。把它放进工作文件夹，或直接在聊天里发给 Bot，就能上传",
   "policy.reason.readonly_workplace": "只读参考文件夹不能写入",
   "policy.reason.workspace_readonly": "原保存位置不再允许写入",
   "policy.reason.workspace_snapshot": "按当前工作文件夹身份核验",
@@ -251,6 +255,10 @@ export const policyExplanationZh = {
   "policy.reason.memory_after_untrusted": "本轮读过网页、文件或其他不可信内容，保存记忆需要你确认",
   "policy.reason.memory_sensitive": "这条记忆可能包含密钥、证件号码或健康信息，需要你确认",
   "policy.reason.memory_inferred_sensitive": "推断出的敏感内容不会自动保存进记忆",
+  "policy.reason.memory_inferred_unconfirmed":
+    "这条记忆是 Bot 推断的，不是你说的原话，要你确认后才会生效",
+  "policy.reason.memory_capability_avoidance":
+    "这条记忆会让 Bot 不再使用扩展、沙箱或审批等 Pi Bot 功能，要你确认；出错应修好，而不是记下来绕开",
   "policy.reason.memory_cross_scope_move": "跨范围移动记忆需要你确认",
   "policy.reason.memory_project_file": "写进项目文件夹的 AGENTS.md 需要你确认",
   "policy.reason.memory_permanent_delete": "永久删除记忆需要你确认",
@@ -411,6 +419,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.skill_runtime_invocation_required": "Ask the Bot to run this skill separately",
   "policy.reason.browser_sensitive_confirmation":
     "Browser writes and secret reveals require confirmation each time",
+  "policy.reason.browser_publish_confirmation":
+    "Posting, commenting, replying or messaging on a website always waits for you to see the final text, even with auto-approve or in routines",
   "policy.reason.read_ai_config_once":
     "Reading other AI configuration requires confirmation each time",
   "policy.reason.bot_skill": "Reading this Bot’s own skill directory",
@@ -449,6 +459,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.trash_unsupported": "System Trash is not available in this environment",
   "policy.reason.outside_workplace_send_denied":
     "The attachment is outside the readable working folders",
+  "policy.reason.outside_workplace_upload_denied":
+    "This file is outside the working folders and was not attached in this conversation. Move it into the working folder, or attach it in the chat, and the Bot can upload it",
   "policy.reason.readonly_workplace": "Reference folders are read-only",
   "policy.reason.workspace_readonly": "The original save location is no longer writable",
   "policy.reason.workspace_snapshot": "Check the current working folder identity",
@@ -652,6 +664,10 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.memory_sensitive":
     "This memory may contain credentials, an identity number or health information. Your confirmation is required.",
   "policy.reason.memory_inferred_sensitive": "Inferred sensitive content is never saved to memory.",
+  "policy.reason.memory_inferred_unconfirmed":
+    "The Bot inferred this memory; it is not your own words, so it takes effect only after you confirm it.",
+  "policy.reason.memory_capability_avoidance":
+    "This memory would make Bots stop using a Pi Bot feature such as the extension, the sandbox or approvals. It needs your confirmation; failures should be fixed, not remembered and avoided.",
   "policy.reason.memory_cross_scope_move":
     "Moving a memory across scopes requires your confirmation.",
   "policy.reason.memory_project_file":

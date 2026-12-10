@@ -267,6 +267,7 @@ export const permissionsZh = {
     "删除藏在动态写法或子命令里（如 cmd /c、脚本块、Invoke-Expression 或别名）",
   "approval.yoloSkip.windows_delete_unparsed": "无法解析删除命令的目标路径",
   "approval.yoloSkip.send": "这一步会以你的名义发给别人",
+  "approval.yoloSkip.publish": "这一步会把内容公开发到网站上",
   "approval.yoloSkip.paid": "这一步会花钱",
   "approval.yoloSkip.stop": "这一步会停掉正在进行的任务",
   "approval.yoloSkip.unknownAgentAction": "这是外部 agent 的操作，Pi Bot 认不出它要做什么",
@@ -301,6 +302,9 @@ export const permissionsZh = {
   "facts.memoryChange": "记忆修改",
   "facts.memoryRemove": "要删除的记忆",
   "facts.memoryNote": "记忆内容",
+  "facts.publishText": "要发布的内容",
+  "facts.publishFiles": "附带的文件",
+  "facts.translation": "翻译",
   "facts.value.memoryUser": "所有 Bot 共用",
   "approval.showDiff": "展开差异",
   "facts.network": "联网",
@@ -313,6 +317,9 @@ export const permissionsZh = {
   "facts.value.incomplete_analysis": "无法完全确定会做什么，不能记住授权",
   "facts.value.command_home": "命令里的 ~ / $HOME 指 Bot 自己的文件夹",
   "facts.value.browserUpload": "要上传到这个网站的文件：{names}",
+  "facts.value.browserPublish": "按下「{name}」会把下面的内容公开发到这个网站",
+  "facts.value.browserPublishUnknown":
+    "Pi Bot 认不出这一步按的是什么，而页面上有还没发出去的内容，可能会被发出去",
   "facts.value.browserRequest": "要直接向这个网站发送 {method} 请求",
   "facts.value.windows_opaque_variables":
     "命令用了变量，Pi Bot 无法确定它会操作哪里或做什么，需要本次确认",
@@ -970,6 +977,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
     "the delete is inside dynamic or nested syntax (such as cmd /c, a script block, Invoke-Expression, or an alias)",
   "approval.yoloSkip.windows_delete_unparsed": "the delete target path could not be resolved",
   "approval.yoloSkip.send": "this step sends something to others in your name",
+  "approval.yoloSkip.publish": "this step publishes something on a website",
   "approval.yoloSkip.paid": "this step costs money",
   "approval.yoloSkip.stop": "this step stops work in progress",
   "approval.yoloSkip.unknownAgentAction":
@@ -1007,6 +1015,9 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "facts.memoryChange": "Memory change",
   "facts.memoryRemove": "Memory to delete",
   "facts.memoryNote": "Memory text",
+  "facts.publishText": "Text to publish",
+  "facts.publishFiles": "Attached files",
+  "facts.translation": "Translation",
   "facts.value.memoryUser": "Shared by all Bots",
   "approval.showDiff": "Show diff",
   "facts.network": "Network",
@@ -1020,6 +1031,9 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
     "The operation cannot be fully determined; permission cannot be remembered",
   "facts.value.command_home": "~ / $HOME in the command refers to the Bot’s own folder",
   "facts.value.browserUpload": "Files to upload to this site: {names}",
+  "facts.value.browserPublish": "Pressing “{name}” publishes the text below on this site",
+  "facts.value.browserPublishUnknown":
+    "Pi Bot cannot tell what this step presses, and the page holds text that has not gone out yet; it may be sent",
   "facts.value.browserRequest": "Sends a {method} request straight to this site",
   "facts.value.windows_opaque_variables":
     "The command uses variables, so Pi Bot cannot determine its target or effects; approve this call individually",

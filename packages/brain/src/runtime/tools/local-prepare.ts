@@ -19,6 +19,7 @@ import {
   expandHome,
   explainPolicyResult,
   fixedOutsideCommand,
+  mustAskNow,
   type PolicyRequest,
   type PolicyResult,
   REVEAL_CONFIRMATION_REASON,
@@ -66,10 +67,17 @@ import {
 import { projectNotesEdit, projectNotesPath } from "../notes/project-notes-edit.ts";
 import { workflowOutputRoots } from "../workflows/workflow-folder.ts";
 import { loginNeedsChoice } from "./browser/browser-login.ts";
+import {
+  type BrowserPublish,
+  browserPublishFor,
+  type ComposerEntry,
+  publishFacts,
+} from "./browser/browser-publish.ts";
 import { prepareBrowserRun } from "./browser/browser-run-prepare.ts";
 import { isBrowserTool } from "./browser/browser-tools.ts";
 import { localBrowserFileUnavailable } from "./browser/local-file.ts";
 import { prepareBrowserSecrets } from "./browser/secret-handles.ts";
+import { type ChatAttachmentUpload, chatAttachmentUploads } from "./browser/upload-attachments.ts";
 import { assertCommandWritePaths } from "./command-input.ts";
 import {
   capabilityAdapterTarget,
@@ -95,7 +103,13 @@ import { revealIntentReason } from "./reveal-intent.ts";
 import { secretCommandPolicy } from "./secrets/secret-command.ts";
 import { RunnerToolUnsupportedError, runnerHidesTool } from "./target-tools.ts";
 import { toolSecretContent } from "./tool-secret-content.ts";
-import { isCollaboration, parseTool, policyRequest, type ToolInput } from "./tools.ts";
+import {
+  isBrowserInput,
+  isCollaboration,
+  parseTool,
+  policyRequest,
+  type ToolInput,
+} from "./tools.ts";
 
 /**
  * Maintainers 2026-11-14: a Bot-browser request and a sandboxed local command carry this run's allowed
@@ -187,6 +201,11 @@ export interface PrepareOptions {
    * the same script will have loaded. The step is judged again on the real page when it runs.
    */
   pageUrl?: string;
+  /**
+   * With `pageUrl`: what the script's earlier steps will have typed or chosen, in place of what
+   * the page holds now, so a publishing step is judged with the text it will send.
+   */
+  composer?: readonly ComposerEntry[];
 }
 
 export function prepareTool(
@@ -364,8 +383,11 @@ async function prepareToolCurrent(
     local.collaboration.validate(context, input);
   }
   if (input.tool === "browser_run")
-    return prepareBrowserRun(local, context, call, (step, pageUrl) =>
-      prepareTool(local, context, step, signal, undefined, pageUrl ? { pageUrl } : {}),
+    return prepareBrowserRun(local, context, call, (step, pageUrl, composer) =>
+      prepareTool(local, context, step, signal, undefined, {
+        ...(pageUrl ? { pageUrl } : {}),
+        composer,
+      }),
     );
   if (input.tool === "apply_patch")
     return preparePatch(
@@ -444,6 +466,11 @@ async function prepareToolCurrent(
     pageAction && settings.levels.web !== "never"
       ? (options.pageUrl ??
         (await local.browser.forContext(context).resolvePage(context.botId, signal, context.runId)))
+      : undefined;
+  // Publishing (post, comment, reply, message) always asks with the final text on the card.
+  const browserPublish: BrowserPublish | undefined =
+    pageAction && !capabilityTarget && browserUrl && isBrowserInput(input)
+      ? browserPublishFor(local, context, input, browserUrl, options.composer)
       : undefined;
   // Only accounts saved for this page and granted to this Bot are ever offered.
   const login =
@@ -878,6 +905,7 @@ async function prepareToolCurrent(
                                     local.background.ports(context.botId),
                                     // Installed native converters change whether the call writes a file.
                                     { platform: local.deps.platform, env: local.deps.env },
+                                    browserPublish?.label,
                                   ),
                                 )),
                   ),
@@ -919,6 +947,8 @@ async function prepareToolCurrent(
   const inspected = result.decision !== "deny" ? await capability.inspect?.() : undefined;
   if (inspected?.refusal) result = { ...refused(inspected.refusal), category: result.category };
   if (inspected?.facts) result.facts.push(...inspected.facts);
+  if (browserPublish && result.decision === "ask")
+    result.facts.push(...publishFacts(local, browserPublish));
   if (capability.confirmation && result.decision !== "deny") {
     result = explainPolicyResult(
       {
@@ -1019,13 +1049,14 @@ async function prepareToolCurrent(
   }
   // A site the user already allowed in this run is not asked again for every page action.
   // A submission is its own question; an allowed visit does not answer it.
-  // An upload is asked every time, even on an allowed site.
+  // An upload, a publish or a write request is asked every time, even on an allowed site.
   if (
     !guest &&
     isBrowserTool(input.tool) &&
     !capabilityTarget &&
     !submit &&
-    input.tool !== "browser_upload"
+    input.tool !== "browser_upload" &&
+    !mustAskNow(result)
   )
     local.browser.forContext(context).allowApprovedSite(context, result);
   if (login && (!guest || loginNeedsChoice({ login, call })))
@@ -1046,14 +1077,24 @@ async function prepareToolCurrent(
   // An upload hands files to a website: the page action is asked each time (browserSensitive)
   // and every file must also be readable here, like send_file.
   const upload = input.tool === "browser_upload";
+  // Files the person attached in this chat may go to a page too, on the same upload card.
+  const attachedUploads =
+    upload && !remote && !guest && result.decision !== "deny"
+      ? await chatAttachmentUploads(local, context, input.args.paths, workplace.cwd, workplace.home)
+      : undefined;
+  const uploadFiles: string[] = [];
   if (input.tool === "send_file" || input.tool === "browser_upload") {
     const results = upload ? [] : [result];
-    for (const path of upload ? input.args.paths : input.args.paths.slice(1))
+    const attached: (ChatAttachmentUpload | undefined)[] = upload ? [] : [undefined];
+    for (const path of upload ? input.args.paths : input.args.paths.slice(1)) {
+      const attachment = attachedUploads?.get(path);
+      attached.push(attachment);
       results.push(
         await policy.evaluate({
           botId: context.botId,
           externalRequest: guest,
           request: { category: "read_file", path },
+          ...(attachment ? { attachmentsRoot: attachment.folder } : {}),
           settings,
           permissionSources: runPermissionSources(local, context),
           sensitiveReadRoots,
@@ -1067,10 +1108,23 @@ async function prepareToolCurrent(
           signal,
         }),
       );
-    for (const item of results) {
-      if (!item.path?.root || !item.path.exists || item.decision === "deny") {
+    }
+    for (const [index, item] of results.entries()) {
+      const attachment = attached[index];
+      if (attachment && item.reason === "bot_attachment" && item.path?.exists) {
+        sendPaths.push(item.path.path);
+        uploadFiles.push(item.path.path);
+        // The person knows the file by the name they sent, not by Pi Bot's stored name.
+        item.facts = [{ kind: "read", value: attachment.name }];
+      } else if (!item.path?.root || !item.path.exists || item.decision === "deny") {
         // The first item is result itself; capture its reason before changing the shared decision.
-        const reason = item.decision === "deny" ? item.reason : "outside_workplace_send_denied";
+        // An upload refusal says how to go on: move the file in, or attach it in this chat.
+        const reason =
+          item.decision === "deny"
+            ? item.reason
+            : upload
+              ? "outside_workplace_upload_denied"
+              : "outside_workplace_send_denied";
         result.decision = "deny";
         result.reason = reason;
         recordPolicyStep(result, "boundary", reason);
@@ -1271,6 +1325,7 @@ async function prepareToolCurrent(
     ...(skillSecretUses ? { skillSecretUses } : {}),
     ...(projectChange ? { projectNotesWrite: { expectedHash: projectChange.expectedHash } } : {}),
     ...(browserSecretUses.length ? { browserSecretUses } : {}),
+    ...(browserPublish && finalResult.decision !== "deny" ? { browserPublish } : {}),
     ...(gitConfiguration ? { gitConfiguration } : {}),
     ...(gitHook ? { gitHook } : {}),
     ...(gitEntries ? { gitEntries } : {}),
@@ -1300,6 +1355,7 @@ async function prepareToolCurrent(
     ...(historyRead ? { messageScope: readScope } : {}),
     ...(input.tool === "web_search" ? { searchRecipient } : {}),
     ...(input.tool === "send_file" || upload ? { sendPaths } : {}),
+    ...(uploadFiles.length ? { uploadFiles } : {}),
     ...(sensitiveReadRoots ? { sensitiveReadRoots } : {}),
     call,
     result: finalResult,

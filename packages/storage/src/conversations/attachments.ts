@@ -100,6 +100,22 @@ export class AttachmentsRepo {
       .get(id);
     return row?.group_id ? String(row.group_id) : undefined;
   }
+  /**
+   * The name of a file the person attached to one of their own messages in this conversation,
+   * matched by its stored path (relative or legacy absolute form); undefined otherwise.
+   */
+  userAttachmentName(conversationId: string, paths: readonly string[]): string | undefined {
+    const wanted = paths.slice(0, 2);
+    if (!wanted.length) return undefined;
+    const row = this.db
+      .prepare(
+        `SELECT a.name FROM attachments a JOIN messages m ON m.id=a.message_id
+        WHERE m.conversation_id=? AND m.role='user' AND a.path IN (${wanted.map(() => "?").join(",")})
+        LIMIT 1`,
+      )
+      .get(conversationId, ...wanted);
+    return typeof row?.name === "string" ? row.name : undefined;
+  }
   get(id: string): StoredAttachment | undefined {
     const row = this.db
       .prepare(`SELECT ${columns} FROM attachments a
