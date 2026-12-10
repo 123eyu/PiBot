@@ -36,3 +36,33 @@ pnpm pibot mcp --data <独占数据目录>
 源码 CLI 要先构建同一 checkout 的 desktop，使用它的 version 与 startup-bundle.sha256 校验 owner；没有产物或版本不符返回 `version_mismatch`，不能从 owner 自填身份。未运行返回 `app_not_running`，第二个编辑器返回 `acp_busy`，描述文件权限/属主不符返回 `descriptor_insecure`；应用退出返回 `app_quit`。接入目录按平台默认正式桌面数据路径解析，可用 PIBOT_DATA_DIR 显式覆盖。stdin EOF、SIGINT、SIGTERM 会请求 owner 清理并等待排空回执；不宣称超时就是已清理。macOS 支持，Linux 未实机验证，Windows 明确 `attach_unsupported_platform`。
 
 需要独占开发模式时继续使用 `acp --data <目录>`，可带原 timeout / 模型端点参数；该模式保留原编辑器执行端与目录守卫。
+
+## Resident brain / 常驻大脑
+
+`pibot brain serve --data <dir> [--name <host>]` runs the ordinary brain without a desktop
+interface. Unlike the development entries above, it encrypts credentials and pairing identity
+with a passphrase. Keep its data directory private (owned by the service user, mode 0700), separate
+from both desktop and development CLI data. The owner must retain the passphrase and back up the
+data together; without it, use a new directory and pair and configure models again.
+
+`PIBOT_BRAIN_PASSPHRASE` or `PIBOT_BRAIN_PASSPHRASE_FILE` supplies the passphrase at startup
+(the latter is suitable for a mounted secret). Otherwise a terminal prompts without echo.
+After startup, scan the terminal QR in the phone's pairing screen or enter the displayed code.
+The code is a one-time credential: do not share logs containing it.
+
+`pibot brain pair`, `pibot brain devices`, `pibot brain revoke <id-or-unique-name>` and
+`pibot brain status --json` use the existing process's private local socket. Specify the same
+`--data` on each command, or set `PIBOT_BRAIN_DATA_DIR` consistently. JSON status exits 1
+until the brain can pair and a usable default model is configured. Isolation availability is
+reported separately; no new permission is granted if unavailable.
+
+Linux has an opt-in user service template at `systemd/pibot-brain.service`. Adapt the executable
+and data/secret paths for the installation and create the private directory before enabling it.
+The resident control socket currently supports Linux and macOS; Windows reports unsupported.
+
+常驻模式使用口令加密密钥及配对身份，不可和桌面版或开发 CLI 共用数据目录。请使用当前
+用户独占的 0700 数据目录，并将口令与数据分别妥善备份。丢失口令后需使用新数据目录
+重新配对、设置模型与 Key。`PIBOT_BRAIN_PASSPHRASE_FILE` 可指向容器挂载的 secret；
+未指定口令来源时终端不回显输入。首次启动扫描终端二维码，或在手机输入配对码。
+配对码仅一次有效，请勿分享含配对码的日志。以上控制命令需指定相同的 `--data` 或设置
+`PIBOT_BRAIN_DATA_DIR`，不会启动第二个实例。Linux 用户级服务模板不会自动启用。

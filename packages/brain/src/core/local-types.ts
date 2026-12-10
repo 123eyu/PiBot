@@ -379,6 +379,7 @@ export interface LocalDependencies {
    * tool list; it never grants anything, and every remaining tool is still decided by policy.
    */
   hiddenTools?: readonly string[];
+  resident?: boolean;
   /** Code extensions, proposal wait and per-command timeout of the automatic check. */
   autoCheck?: import("../runtime/checks/auto-check.ts").AutoCheckOptions;
   /** Replaces the 10 min / routine wait of "come help" cards (probes only). */

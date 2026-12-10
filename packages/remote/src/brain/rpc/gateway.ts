@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { allowResidentModelSettings } from "@pibot/policy";
 import {
   type BufferedEvent,
   createPeer,
@@ -11,6 +12,7 @@ import {
   RpcError,
   RpcErrorCodes,
 } from "@pibot/protocol";
+import { residentModelMethods } from "@pibot/remote-contract";
 import { z } from "zod";
 import type { RemoteReceiptsRepo } from "../../store/index.ts";
 import { isPhoneBrowserMethod, type PhoneBrowser } from "../browser/phone-browser.ts";
@@ -72,7 +74,8 @@ interface GatewayOptions {
   receipts: RemoteReceiptsRepo;
   signal: AbortSignal;
   active(): void;
-  self(): object;
+  self(residentHost: boolean): object | Promise<object>;
+  resident?: boolean;
   update(params: unknown): Promise<unknown>;
   browser: PhoneBrowser;
   /** The phone reported which data switches it has on (display only; it enforces them). */
@@ -98,6 +101,7 @@ interface GatewayOptions {
 }
 const messageKey = (id: unknown) => JSON.stringify([typeof id, id]);
 export function phoneGateway(options: GatewayOptions) {
+  const residentSetupMethods = new Set<string>(residentModelMethods);
   let extendedThinking = false;
   let memoryLayers = false;
   let compactionParts = false;
@@ -194,7 +198,9 @@ export function phoneGateway(options: GatewayOptions) {
           if (caller.receive(raw)) return;
           const request = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
           const method =
-            typeof request.method === "string" && isPhoneMethod(request.method)
+            typeof request.method === "string" &&
+            (isPhoneMethod(request.method) ||
+              (options.resident && residentSetupMethods.has(request.method)))
               ? request.method
               : "unavailable_method";
           try {
@@ -209,10 +215,30 @@ export function phoneGateway(options: GatewayOptions) {
               throw new RpcError(RpcErrorCodes.invalidRequest, "remote_request_invalid");
             if (method === "unavailable_method")
               throw new RpcError(RpcErrorCodes.methodNotFound, "remote_method_unavailable");
+            if (
+              options.resident &&
+              (method.startsWith("browser.") ||
+                method.startsWith("remote.browser.") ||
+                method.startsWith("computer."))
+            )
+              throw new RpcError(RpcErrorCodes.unsupported, "resident_desktop_feature_unsupported");
             const key = messageKey(request.id);
             if (pending.size >= 16 || pending.has(key))
               throw new RpcError(RpcErrorCodes.busy, "remote_request_capacity");
-            restrictPhoneParams(method, request.params);
+            if (
+              residentSetupMethods.has(method) ||
+              (method === "models.list" && options.resident)
+            ) {
+              if (
+                !allowResidentModelSettings({
+                  resident: options.resident === true,
+                  paired: true,
+                  method,
+                  params: request.params,
+                })
+              )
+                throw new RpcError(RpcErrorCodes.unsupported, "remote_model_setup_unavailable");
+            } else restrictPhoneParams(method, request.params);
             if (!quiet(method)) options.audit(method, "started");
             pending.set(key, method);
             if (method === "events.resume") {
@@ -256,7 +282,10 @@ export function phoneGateway(options: GatewayOptions) {
       runOrigin = selfParams?.runOrigin ?? 0;
       evidenceEnabled = selfParams?.groupEvidence === 1;
       if (!evidenceEnabled) evidence.clear();
-      return { ...options.self(), ...(evidenceEnabled ? { groupEvidence: 1 as const } : {}) };
+      return {
+        ...(await options.self(selfParams?.residentHost === 1)),
+        ...(evidenceEnabled ? { groupEvidence: 1 as const } : {}),
+      };
     }
     if (evidenceMethods.has(method) && !evidenceEnabled)
       throw new RpcError(RpcErrorCodes.unsupported, "group_evidence_not_negotiated");
@@ -371,7 +400,7 @@ export function phoneGateway(options: GatewayOptions) {
       uploads.release(ids);
     }
   }
-  for (const method of phoneMethods) {
+  for (const method of [...phoneMethods, ...(options.resident ? residentModelMethods : [])]) {
     if (method === "events.resume") continue;
     peer.handle(method, async (params, { signal }) => {
       const work = execute(method, params, signal);

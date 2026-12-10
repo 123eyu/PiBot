@@ -1,4 +1,6 @@
 export const remoteEn = {
+  "remote.resident.desktopUnsupported":
+    "This host has no desktop interface. Computer use, the Bot browser, system notifications, clipboard and Live Island are unsupported. Use web fetch or a connected computer for webpages.",
   "remote.runnerControl.title": "Allow this phone to control runners while the computer is offline",
   "remote.runnerControl.note":
     "Authorizations last 24 hours and renew while connected. Revocations take effect when the runner receives them, or on expiry.",

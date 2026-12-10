@@ -429,7 +429,22 @@ export class RemoteConnections {
               if (approval?.computer || approval?.login || approval?.draft)
                 throw new RpcError(RpcErrorCodes.unsupported, "remote_approval_requires_desktop");
             },
-            self: () => ({
+            resident: this.r.hostKind === "resident",
+            self: async (residentHost) => ({
+              ...(residentHost
+                ? {
+                    hostKind: this.r.hostKind,
+                    setupNeeded: !(await this.r.ctx.agent.listModels({ availableOnly: true }))
+                      .length,
+                    ...(this.r.hostKind === "resident"
+                      ? {
+                          isolationAvailable: (
+                            await this.r.ctx.local.target.isolationStatus(signal)
+                          ).available,
+                        }
+                      : {}),
+                  }
+                : {}),
               ...(registry ? { endpointCapabilities: 1 as const } : {}),
               desktopId: this.r.settings.desktopId(),
               desktopName: this.r.ctx.redactor.redact(this.r.settings.get().desktopName),

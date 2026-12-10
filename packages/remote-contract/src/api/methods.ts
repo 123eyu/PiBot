@@ -20,6 +20,7 @@ import {
   RemoteShareUploadSchema,
 } from "./phone-data.ts";
 import { RemotePreviewChunkSchema, RemotePreviewReadSchema } from "./preview.ts";
+import { ResidentHostInfoSchema } from "./resident.ts";
 import { RunnerControlMethods } from "./runner-control.ts";
 
 const empty = z.union([z.undefined(), z.strictObject({})]);
@@ -116,6 +117,7 @@ export const RemoteMethods = {
     params: z
       .strictObject({
         extendedThinking: z.literal(1).optional(),
+        residentHost: z.literal(1).optional(),
         runOrigin: z.union([z.literal(1), z.literal(2)]).optional(),
         groupEvidence: z.literal(1).optional(),
         // The phone reads memory layers (`layer`, `referenceCount`, graph `reference`).
@@ -128,6 +130,7 @@ export const RemoteMethods = {
       })
       .optional(),
     result: z.strictObject({
+      ...ResidentHostInfoSchema.partial().shape,
       desktopId: IdSchema,
       desktopName: DeviceNameSchema,
       deviceId: IdSchema,

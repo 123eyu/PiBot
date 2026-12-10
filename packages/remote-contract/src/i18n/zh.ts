@@ -1,4 +1,6 @@
 export const remoteZh = {
+  "remote.resident.desktopUnsupported":
+    "这台主机没有桌面界面，不支持操作电脑、Bot 浏览器、系统通知、剪贴板或灵动岛。网页可使用抓取，或通过连接的电脑处理。",
   "remote.runnerControl.title": "电脑离线时可由这台手机指挥",
   "remote.runnerControl.note":
     "授权24小时有效，电脑在线时提前续。撤销在执行端收到时生效，未收到最迟到期失效。",

@@ -54,6 +54,7 @@ export interface Headless {
   client: Peer<typeof Methods, typeof Events>;
   ready: Promise<void>;
   readonly closed: boolean;
+  isolationStatus(signal: AbortSignal): Promise<import("@pibot/execution").IsolationStatus>;
   stop(): Promise<void>;
 }
 
@@ -63,6 +64,11 @@ export function createHeadless(
   options?: {
     /** Set only by the dedicated stdio ACP entry; callers cannot set this via RPC. */
     requestSource?: "acp";
+    prepare?: (
+      dataDir: string,
+    ) => Promise<
+      Pick<Parameters<typeof startBrain>[0], "host" | "remote" | "resident" | "version">
+    >;
     pickFolder?: ReturnType<typeof cliHost>["pickFolder"];
     modelRequest?: Parameters<typeof startBrain>[0]["modelRequest"];
     executionTarget?: ExecutionTarget;
@@ -82,6 +88,23 @@ export function createHeadless(
     const claimed = await claimDirectory(resolve(dataDir));
     release = claimed.release;
     if (closing) return;
+    let prepared: Partial<Parameters<typeof startBrain>[0]>;
+    try {
+      if (!options?.prepare) {
+        try {
+          await lstat(join(claimed.root, "resident-key"));
+          throw new HeadlessError("resident_data_dir");
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        }
+      }
+      prepared = (await options?.prepare?.(claimed.root)) ?? {};
+    } catch (error) {
+      await release();
+      release = undefined;
+      throw error;
+    }
+    if (closing) return;
     const { startBrain } = await import("@pibot/brain-app");
     if (closing) return;
     brain = await startBrain({
@@ -96,6 +119,7 @@ export function createHeadless(
       dataDir: claimed.root,
       version: "cli",
       platform: process.platform,
+      ...prepared,
     });
   })();
   // An MCP client can disconnect before its first tool awaits startup.
@@ -103,6 +127,11 @@ export function createHeadless(
   return {
     client,
     ready,
+    async isolationStatus(signal) {
+      await ready;
+      if (!brain || closing) throw new HeadlessError("brain_unavailable");
+      return brain.isolationStatus(signal);
+    },
     get closed() {
       return closing;
     },

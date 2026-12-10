@@ -1,0 +1,19 @@
+{
+  "name": "@pibot/link-node",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "pibot": {
+    "layer": "L1"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pibot/link": "workspace:*",
+    "node-datachannel": "0.33.6"
+  }
+}

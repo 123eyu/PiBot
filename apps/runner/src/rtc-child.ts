@@ -1,4 +1,4 @@
-import { createNativeRunnerRtcFactory } from "./rtc-native.ts";
+import { createNativeRunnerRtcFactory } from "@pibot/link-node";
 
 export function runRtcChild() {
   if (!process.send) throw new Error("runner_rtc_ipc_required");

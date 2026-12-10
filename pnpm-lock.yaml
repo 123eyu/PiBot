@@ -206,21 +206,37 @@ importers:
       '@pibot/execution':
         specifier: workspace:*
         version: link:../../packages/execution
+      '@pibot/link-node':
+        specifier: workspace:*
+        version: link:../../packages/link-node
       '@pibot/plugin-sdk':
         specifier: workspace:0.0.0
         version: link:../../sdk/plugin-sdk
       '@pibot/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@pibot/remote-contract':
+        specifier: workspace:*
+        version: link:../../packages/remote-contract
       '@pibot/sdk':
         specifier: workspace:0.0.0
         version: link:../../packages/sdk
+      '@pibot/secrets':
+        specifier: workspace:*
+        version: link:../../packages/secrets
       '@pibot/storage':
         specifier: workspace:*
         version: link:../../packages/storage
+      qrcode:
+        specifier: 1.5.4
+        version: 1.5.4
       zod:
         specifier: 4.6.5
         version: 4.6.5
+    devDependencies:
+      '@types/qrcode':
+        specifier: 1.5.6
+        version: 1.5.6
 
   apps/desktop:
     dependencies:
@@ -787,6 +803,9 @@ importers:
       '@pibot/link':
         specifier: workspace:*
         version: link:../../packages/link
+      '@pibot/link-node':
+        specifier: workspace:*
+        version: link:../../packages/link-node
       '@pibot/policy':
         specifier: workspace:*
         version: link:../../packages/policy
@@ -1491,6 +1510,15 @@ importers:
         specifier: 4.6.5
         version: 4.6.5
 
+  packages/link-node:
+    dependencies:
+      '@pibot/link':
+        specifier: workspace:*
+        version: link:../link
+      node-datachannel:
+        specifier: 0.33.6
+        version: 0.33.6
+
   packages/memory:
     dependencies:
       '@huggingface/tokenizers':
@@ -1849,6 +1877,9 @@ importers:
       '@pibot/link':
         specifier: workspace:0.0.0
         version: link:../link
+      '@pibot/policy':
+        specifier: workspace:*
+        version: link:../policy
       '@pibot/protocol':
         specifier: workspace:0.0.0
         version: link:../protocol
