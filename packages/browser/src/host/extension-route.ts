@@ -11,6 +11,14 @@ import {
 import type { Logger } from "@pibot/observability";
 import type { z } from "zod";
 import {
+  diagnoseTimeout,
+  extensionLost,
+  extensionTimedOut,
+  RETRY_MS,
+  type TimeoutDiagnosis,
+  timeoutError,
+} from "./extension-recovery.ts";
+import {
   type ExtensionConnection,
   extensionStep,
   keysMaySubmit,
@@ -59,9 +67,19 @@ export interface UserBrowser {
   /**
    * The extension went away mid-run: one grey line in the topic, then the Bot browser. With a
    * reason, the extension cannot do this step (too old, or waiting for the user's approval) and
-   * the model finishes it with computer use instead.
+   * the model finishes it with computer use instead, or it stopped answering and the line offers
+   * the user a reconnect.
    */
-  fallback(botId: string, runId?: string, reason?: "update_required" | "needs_approval"): void;
+  fallback(
+    botId: string,
+    runId?: string,
+    reason?: "update_required" | "needs_approval" | "not_responding",
+  ): void;
+  /**
+   * Drops the extension's connection (a wedged one answers nothing) and waits for it to say hello
+   * again; `start` also starts the browser when nothing reconnects. True when one is connected.
+   */
+  reconnect?(signal?: AbortSignal, options?: { start?: boolean }): Promise<boolean>;
   /** The user pressed stop on the toolbar for this Bot (consumed once). */
   takeStop?(botId: string): boolean;
   status(): Promise<Omit<z.infer<typeof BrowserExtensionStatusSchema>, "preference">>;
@@ -172,8 +190,8 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       user.fallback(botId, typeof params.runId === "string" ? params.runId : undefined);
       return undefined;
     }
-    const extension = user.extension();
-    if (!extension) {
+    const connected = user.extension();
+    if (!connected) {
       if (!inLane) return undefined;
       userLanes.delete(lane);
       throw unavailable();
@@ -195,7 +213,10 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
         site: (domain) => guard.site(botId, { domain, url: href }, rules),
         allowSubmit: (domain) => guard.submit(botId, { domain, url: href }, rules),
       });
-    const call = (inner: string, input: unknown) => extension.call(inner, input, signal);
+    // After a reconnect the retry goes to the new connection, under a shorter deadline.
+    let extension = connected;
+    let callSignal = signal;
+    const call = (inner: string, input: unknown) => extension.call(inner, input, callSignal);
     const record = (action: string, url: unknown) =>
       user
         .record?.({
@@ -239,7 +260,54 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
             : { ...page, blocked: [entry] },
       };
     };
-    try {
+    // A step that got no answer in time: tell a wedged extension from a stuck page, reconnect
+    // or retry where that is safe, and otherwise say plainly which of the two it was.
+    const recover = async (): Promise<{ value: unknown }> => {
+      const diagnosis = await diagnoseTimeout({
+        name,
+        botId,
+        extension,
+        ...(user.reconnect
+          ? {
+              reconnect: (bounded: AbortSignal) =>
+                user.reconnect?.(bounded) ?? Promise.resolve(false),
+            }
+          : {}),
+        ...(signal ? { signal } : {}),
+      });
+      let recovered = false;
+      try {
+        const next = diagnosis.retry ? user.extension() : undefined;
+        if (diagnosis.retry && next) {
+          extension = next;
+          const deadline = AbortSignal.timeout(RETRY_MS);
+          callSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+          const value = await attempt(diagnosis.retry);
+          recovered = true;
+          return value;
+        }
+      } catch (again) {
+        signal?.throwIfAborted();
+        if (!extensionLost(again)) throw again;
+      } finally {
+        logger.warn(
+          JSON.stringify({
+            module: "browser-extension",
+            event: "step_timeout",
+            method: name,
+            botId,
+            extensionAnswered: diagnosis.answered,
+            reconnected: diagnosis.reconnected,
+            retry: diagnosis.retry ?? null,
+            recovered,
+          }),
+        );
+      }
+      if (!diagnosis.answered && !diagnosis.reconnected)
+        user.fallback(botId, run || undefined, "not_responding");
+      throw timeoutError(diagnosis);
+    };
+    const attempt = async (retry?: TimeoutDiagnosis["retry"]): Promise<{ value: unknown }> => {
       if (name === "sleeping") {
         const page = await current();
         return { value: { url: page.url || null } };
@@ -280,7 +348,8 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
           if (entry) return refused(entry);
         }
       }
-      let input = step.input;
+      // An open whose old tab never answered (a "Leave site?" dialog, say) goes to a new tab.
+      let input = retry === "new_tab" ? { ...step.input, newTab: true } : step.input;
       if (name === "upload") {
         // The same boundary as the Bot browser's upload: resolved files inside the read roots.
         const files = await uploadPaths(params.paths as string[], rules);
@@ -292,6 +361,19 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       // Every debugger attach is recorded with what it was for, beside the other actions, before
       // it happens: a step the user stops in the browser was still attached.
       if (step.debuggerStep) await record(step.debuggerStep, before);
+      if (step.clearFirst && params.ref) {
+        // Select what the field holds as trusted input, so the text replaces it instead of being
+        // added at the caret. Only a selection: a secret field is still refused by the typing.
+        await record("type_select", before);
+        await call("keys", {
+          botId,
+          ...(params.groupId ? { groupId: params.groupId } : {}),
+          ...(params.runId ? { runId: params.runId } : {}),
+          ...(params.tab ? { tab: params.tab } : {}),
+          ref: params.ref,
+          keys: ["cmd", "a"],
+        });
+      }
       let value = await call(step.method, input);
       if (step.method === "fill") {
         // `trusted`: the extension typed through the debugger; recorded, not returned.
@@ -313,6 +395,14 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
         }
       }
       return { value };
+    };
+    try {
+      try {
+        return await attempt();
+      } catch (error) {
+        if (!extensionTimedOut(error)) throw error;
+        return await recover();
+      }
     } catch (error) {
       if (error instanceof RpcError && error.message === "browser_extension_disconnected") {
         if (inLane) {

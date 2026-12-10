@@ -32,6 +32,12 @@ export const LocalBrowserFileReceiptSchema = z.strictObject({
 });
 export const HostBrowserTabIdSchema = z.string().regex(/^t[1-9][0-9]{0,5}$/);
 export const BrowserRefSchema = z.string().regex(/^e[1-9][0-9]{0,6}$/);
+/**
+ * Why a typed field does not read back as the text: the old content would not clear (nothing was
+ * typed then), only part of the text arrived, more than the text is there (typed twice), or it
+ * differs otherwise.
+ */
+export const BrowserTypeMismatchSchema = z.enum(["not_cleared", "partial", "extra", "different"]);
 /** Semantic element target, resolved brain-side to a snapshot ref (unique matches only). */
 export const BrowserTargetSchema = z
   .strictObject({
@@ -316,6 +322,14 @@ export const BrowserHostMethods = {
     result: BrowserExtensionStatusSchema.omit({ preference: true }),
   },
   /** Writes (enabled) or removes the native messaging manifests of installed browsers. */
+  /**
+   * The user pressed "Reconnect": drop the extension's connection (a wedged one answers nothing)
+   * and wait briefly for it to say hello again, starting the browser when none is connected.
+   */
+  "host.browser.extensionReconnect": {
+    params: z.union([z.undefined(), z.strictObject({})]),
+    result: z.strictObject({ connected: z.boolean() }),
+  },
   "host.browser.extensionRegister": {
     params: z.strictObject({
       enabled: z.boolean(),
@@ -380,7 +394,10 @@ export const BrowserHostMethods = {
       submit: z.boolean().optional(),
     }),
     /** `verified`: the field's value read back equals the text (absent when it could not be read). */
-    result: page.extend({ verified: z.boolean().optional() }),
+    result: page.extend({
+      verified: z.boolean().optional(),
+      mismatch: BrowserTypeMismatchSchema.optional(),
+    }),
   },
   /** Press one key combination in the page, after focusing `ref` when given. */
   "host.browser.keys": {

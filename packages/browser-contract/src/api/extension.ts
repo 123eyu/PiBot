@@ -1,5 +1,5 @@
 import type { Params, Result } from "@pibot/protocol-base";
-import { BrowserHostMethods, IdSchema } from "@pibot/protocol-base";
+import { BrowserHostMethods, BrowserTypeMismatchSchema, IdSchema } from "@pibot/protocol-base";
 import { z } from "zod";
 
 const extensionMethodNames = [
@@ -36,6 +36,11 @@ export type ExtensionMethodName =
   | "inspect";
 /** The first extension version with trusted input, keys, uploads and request waits. */
 export const EXTENSION_TRUSTED_INPUT_VERSION = "0.0.4.0";
+/**
+ * The first extension version whose `fill` replaces the field (never appends), types into rich
+ * editors paragraph by paragraph and says why a read-back differs when asked with `detail`.
+ */
+export const EXTENSION_EDITOR_INPUT_VERSION = "0.0.4.3";
 /** Dotted numeric versions ("0.0.3.6" < "0.0.4.0"); anything unparsable counts as oldest. */
 export function extensionVersionAtLeast(version: string | undefined, minimum: string): boolean {
   if (!version || !/^\d+(?:\.\d+){0,3}$/.test(version)) return false;
@@ -86,11 +91,13 @@ const extensionMethods = {
    * goes in again as trusted input through the debugger. `trusted` says the debugger was used.
    */
   fill: {
-    params: typeMethod.params,
+    // `detail`: 0.0.4.3 and later report `mismatch`; never sent to older extensions.
+    params: typeMethod.params.extend({ detail: z.literal(true).optional() }),
     // `verified` is absent when the field could not be read back (it navigated away, say).
     result: pageResult.extend({
       verified: z.boolean().optional(),
       trusted: z.boolean().optional(),
+      mismatch: BrowserTypeMismatchSchema.optional(),
     }),
   },
   /** Waits for a response whose URL contains `value`; only the match and its status come back. */

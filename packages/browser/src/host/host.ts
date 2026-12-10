@@ -23,11 +23,11 @@ import {
   refVisible,
   scrollPage,
   selectRef,
-  typeRef,
   uploadRef,
 } from "./page/actions.ts";
 import { captureClickViewport } from "./page/click-capture.ts";
-import { pressKeys, typedMatches, waitForResponse } from "./page/input-actions.ts";
+import { typeRef } from "./page/editor-input.ts";
+import { pressKeys, waitForResponse } from "./page/input-actions.ts";
 import { actionPhases } from "./page/phases.ts";
 import { snapshotPage } from "./page/snapshot.ts";
 import { uploadPaths } from "./page/upload-paths.ts";
@@ -126,6 +126,10 @@ export function registerBrowserHost(
       ? { browser: connection.browser, exact: connection.exact }
       : { browser: null, exact: false };
   });
+  handle("host.browser.extensionReconnect", async (_params, signal) => ({
+    // The person's own click: a browser that does not come back is started for them.
+    connected: (await host?.userBrowser?.reconnect?.(signal, { start: true })) ?? false,
+  }));
   handle("host.browser.extensionRegister", async ({ enabled, explicit, takeOver }) => {
     await host?.userBrowser?.register(enabled, { explicit, takeOver });
     return null;
@@ -217,14 +221,19 @@ export function registerBrowserHost(
       const target = browser.tab(tab);
       target.clickCapture.clear();
       await browser.armSubmit(target);
-      await typeRef(target.control, target.refs, ref, text, false);
       // Read back before Enter, which may submit and clear the field; unreadable says nothing.
-      const verified = await typedMatches(target.control, target.refs, ref, text);
+      const typed = await typeRef(
+        target.control,
+        target.refs,
+        ref,
+        text,
+        process.platform === "darwin",
+      );
       if (submit) {
         await pressKeys(target.control, target.refs, undefined, ["enter"], false);
         await target.settle();
       }
-      return { ...browser.page(target), ...(verified !== undefined ? { verified } : {}) };
+      return { ...browser.page(target), ...typed };
     }),
   );
   handle("host.browser.select", ({ botId, runId, tab, ref, value }) =>
