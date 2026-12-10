@@ -1,8 +1,13 @@
 import {
   type DirectFailure,
+  type LinkReason,
+  LinkSummaryLog,
+  linkReason,
+  linkSummaryKey,
   type PathByeReason,
   type PathLatency,
   pathLatencyDisplayChanged,
+  plannedLinkEnd,
 } from "@pibot/link";
 import {
   createPeer,
@@ -16,7 +21,7 @@ import {
 import { z } from "zod";
 import type { MobileStorage } from "../storage/state.ts";
 import { readCredential, sanitizeLanAddresses, withLanAddresses } from "./credential.ts";
-import { reportLinkEvent, reportLinkFailure } from "./diagnostics.ts";
+import { fixedCode, reportLinkEvent, reportLinkFailure, reportLinkSummary } from "./diagnostics.ts";
 import { createLenient, type Lenient, lenientEvents, lenientMethods } from "./lenient.ts";
 import type { Computer, LinkConnection, MobileLink } from "./link-port.ts";
 import { PhoneMethods } from "./phone-methods.ts";
@@ -96,6 +101,10 @@ const COMPUTER_GONE = new Set(["peer_user"]);
  */
 const DIRECT_PAUSE_MS = 30 * 60_000;
 const presenceKey = (computerId: string) => `cache:${computerId}:presence`;
+/** Counts only (reasons, reconnect times), across computers; see LinkSummaryLog. */
+const SUMMARY_KEY = "diagnostics:link-summary";
+/** The summary goes to the log when the app leaves the foreground, at most this often. */
+const SUMMARY_LOG_MS = 60 * 60_000;
 const PresenceSchema = z.object({
   away: z.boolean(),
   lastSeen: z.number().int().nonnegative().optional(),
@@ -167,6 +176,14 @@ export class MobileSession {
   /** Per computer: until when direct upgrades are skipped (epoch ms); cleared on a new network. */
   private directPausedUntil = new Map<string, number>();
   private network = 0;
+  /** Last-24-hour counts; persisted because the OS ends a background app at will. */
+  private summary = new LinkSummaryLog();
+  private summaryLoad?: Promise<void>;
+  private summaryLoggedAt = 0;
+  /** When a live session ended unplanned; the next session logs the time to usable again. */
+  private dropAt?: number;
+  /** Failed attempts since the last session was up. */
+  private failedAttempts = 0;
   // Everything the desktop answers or emits may come from a newer desktop.
   private readonly methods: typeof PhoneMethods;
   private readonly events: typeof Events;
@@ -295,6 +312,26 @@ export class MobileSession {
     if (at === undefined || Date.now() - at > RESUME_MEASURE_MS) return;
     reportLinkEvent("resume_usable", { mode, ms: Date.now() - at, ...(path ? { path } : {}) });
   }
+  private loadSummary() {
+    this.summaryLoad ??= this.storage.data.get(SUMMARY_KEY).then(
+      (saved) => {
+        this.summary = new LinkSummaryLog(Date.now, saved);
+      },
+      () => {
+        /* Diagnostics only: an unreadable summary starts empty. */
+      },
+    );
+    return this.summaryLoad;
+  }
+  private saveSummary() {
+    void this.storage.data.put(SUMMARY_KEY, this.summary.toJSON()).catch(() => {
+      /* Diagnostics only; the next change writes it again. */
+    });
+  }
+  /** Remote-link counts of the last 24 hours (reasons, reconnect times); no content. */
+  linkSummary() {
+    return this.summary.summary();
+  }
   /** Time to usable is measured from now (a resume that restarts the link from scratch). */
   markResume() {
     this.resumeAt = Date.now();
@@ -326,7 +363,7 @@ export class MobileSession {
     if (this.running()) await this.stop();
     else await this.loop;
     if (this.stream?.computerId !== computer.id) this.dropStream();
-    await this.loadPresence(computer.id);
+    await Promise.all([this.loadPresence(computer.id), this.loadSummary()]);
     const lifetime = new AbortController();
     this.lifetime = lifetime;
     this.loop = this.run(computer, lifetime.signal).catch((error) => {
@@ -346,6 +383,13 @@ export class MobileSession {
     }
     this.lifetime?.abort();
     if (!suspended) this.dropStream();
+    // A start after this is a fresh connect, not a reconnect after a drop.
+    this.dropAt = undefined;
+    this.failedAttempts = 0;
+    if (suspended && Date.now() - this.summaryLoggedAt > SUMMARY_LOG_MS) {
+      this.summaryLoggedAt = Date.now();
+      reportLinkSummary(this.summary.summary());
+    }
     const state = () =>
       suspended
         ? { status: "suspended" as const, peer: this.kept() }
@@ -474,7 +518,16 @@ export class MobileSession {
           if (signal.aborted) break;
           // A network change or a manual retry cut this attempt short.
           if (round.signal.aborted) continue;
-          const failure = reportLinkFailure(error, "session");
+          const failure = reportLinkFailure(error, "session", { attempt: ++this.failedAttempts });
+          const code =
+            failure === "connection_failed" && error instanceof Error
+              ? (fixedCode(error.message) ?? failure)
+              : failure;
+          // A cancelled handshake is not logged (no code) and is not a failure either.
+          if (code) {
+            this.summary.record("computer", "failed", code);
+            this.saveSummary();
+          }
           const unavailable = error instanceof Error && error.message === "link_unavailable";
           if (unavailable) {
             this.publish({ status: "offline", peer: null, error: "unavailable" });
@@ -731,10 +784,17 @@ export class MobileSession {
     try {
       await bind(owner);
       openedAt = Date.now();
+      const reconnectMs = this.dropAt === undefined ? undefined : openedAt - this.dropAt;
+      this.dropAt = undefined;
+      this.summary.connected(reconnectMs);
+      this.saveSummary();
       reportLinkEvent("session_opened", {
         path: owner.path ?? "relay",
         connectMs: openedAt - started,
+        attempts: this.failedAttempts,
+        ...(reconnectMs === undefined ? {} : { reconnectMs }),
       });
+      this.failedAttempts = 0;
       offFailure = owner.onDirectFailure?.((directFailure) => {
         if (active.aborted) return;
         const relayReason =
@@ -805,9 +865,16 @@ export class MobileSession {
           : frozen
             ? "phone_background_frozen"
             : (transport ?? "closed");
+        // Same vocabulary as the computer's log (peer_gone, relay_retired, ping_timeout, …).
+        const cause: LinkReason = signal.aborted || frozen ? { reason } : linkReason(transport);
+        if (!signal.aborted && !plannedLinkEnd(cause.reason)) this.dropAt = Date.now();
+        this.summary.record("computer", "ended", linkSummaryKey(cause));
+        this.saveSummary();
         reportLinkEvent("session_closed", {
-          reason,
-          ...(transport && transport !== reason ? { transport } : {}),
+          reason: cause.reason,
+          ...(cause.detail !== undefined ? { detail: cause.detail } : {}),
+          ...(transport && transport !== cause.reason ? { transport } : {}),
+          phase: "session",
           path,
           onlineMs: Date.now() - openedAt,
           ...(lastLatency?.relay
