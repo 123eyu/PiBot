@@ -50,6 +50,10 @@ export interface SessionState {
    * but the one that lost its answer must read again (the runtime turns it into a refresh).
    */
   resync?: number;
+  /** Reported by hosts that support resident mode; absent on older desktops. */
+  hostKind?: "desktop" | "resident";
+  setupNeeded?: boolean;
+  isolationAvailable?: boolean;
 }
 /**
  * One desktop event stream and the business Peer over it. It outlives connections: a reconnect
@@ -116,6 +120,9 @@ const SelfSchema = z.object({
   lanAddresses: z.unknown().optional(),
   directMode: z.enum(["lan", "stun"]).optional(),
   interactive: z.enum(["available", "quit"]).optional(),
+  hostKind: z.enum(["desktop", "resident"]).optional(),
+  setupNeeded: z.boolean().optional(),
+  isolationAvailable: z.boolean().optional(),
   eventStream: z
     .object({ id: z.string().min(16).max(64), seq: z.number().int().nonnegative().safe() })
     .optional(),
@@ -213,8 +220,16 @@ export class MobileSession {
       reconnecting: state.reconnecting,
       lastSeen: this.lastSeen,
       resync: this.resyncs,
+      hostKind: state.hostKind,
+      setupNeeded: state.setupNeeded,
+      isolationAvailable: state.isolationAvailable,
     };
     this.changed();
+  }
+  /** Clears the setup flag in place after the phone finishes configuring a resident host. */
+  clearSetupNeeded() {
+    if (!this.state.setupNeeded) return;
+    this.publish({ ...this.state, setupNeeded: false });
   }
   /**
    * The Peer screens keep while a stream may still resume (reconnecting, in the background), so a
@@ -772,6 +787,9 @@ export class MobileSession {
         peer: bound,
         directFailure: nextDirectFailure,
         relayReason: nextRelayReason,
+        hostKind: self.hostKind,
+        setupNeeded: self.setupNeeded,
+        isolationAvailable: self.isolationAvailable,
       });
       this.usable("reconnected", next.path ?? "relay");
     };

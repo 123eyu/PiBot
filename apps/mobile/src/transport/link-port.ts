@@ -89,6 +89,9 @@ export interface LinkConnection {
     lanAddresses?: string[];
     directMode?: "lan" | "stun";
     interactive?: "available" | "quit";
+    hostKind?: "desktop" | "resident";
+    setupNeeded?: boolean;
+    isolationAvailable?: boolean;
     /**
      * The desktop's event stream for this phone (newer desktops): it outlives this connection,
      * so a reconnect resumes it; `seq` is where it stood when the desktop answered.
