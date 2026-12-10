@@ -1,0 +1,79 @@
+import { z } from "zod";
+import type { JudgmentAnswer, JudgmentState, Questions } from "./decision/questions.ts";
+import { type ScenarioId, scenarios } from "./decision/scenarios.ts";
+
+export * from "./decision/questions.ts";
+export * from "./decision/scenarios.ts";
+
+export const JUDGMENT_PORT = "judgment";
+
+export interface JudgmentPort {
+  ask(
+    scenario: ScenarioId,
+    state: JudgmentState,
+    questions: Questions,
+    options: { signal: AbortSignal },
+  ): Promise<Record<string, JudgmentAnswer>>;
+}
+export const ScenarioIdSchema = z.enum(scenarios.map((row) => row.id));
+export const JudgmentSettingsSchema = z.strictObject({
+  enabled: z.boolean(),
+  autoAllow: z.boolean(),
+  screenshots: z.boolean(),
+  scenarios: z.partialRecord(ScenarioIdSchema, z.boolean()),
+  thresholds: z.partialRecord(ScenarioIdSchema, z.number().min(0.5).max(1)),
+});
+export type JudgmentSettings = z.infer<typeof JudgmentSettingsSchema>;
+export const DEFAULT_JUDGMENT_SETTINGS: JudgmentSettings = {
+  enabled: false,
+  autoAllow: false,
+  screenshots: false,
+  scenarios: {},
+  thresholds: {},
+};
+export const UsageSchema = z.strictObject({
+  day: z.string(),
+  calls: z.number().int().nonnegative(),
+  characters: z.number().int().nonnegative(),
+});
+export const OutcomeSchema = z.enum([
+  "ok",
+  "unknown",
+  "disabled",
+  "no_key",
+  "unsupported",
+  "timeout",
+  "cancelled",
+  "busy",
+  "invalid",
+  "network",
+  "authentication",
+  "rate_limit",
+  "provider_error",
+  "storage_error",
+]);
+export type Outcome = z.infer<typeof OutcomeSchema>;
+export const JudgmentViewSchema = z.strictObject({
+  settings: JudgmentSettingsSchema,
+  hasKey: z.boolean(),
+  usage: z.array(UsageSchema).max(7),
+});
+export type JudgmentView = z.infer<typeof JudgmentViewSchema>;
+const noParams = z.union([z.undefined(), z.strictObject({})]);
+export const JudgmentMethods = {
+  "judgment.get": { params: noParams, result: JudgmentViewSchema },
+  "judgment.set": {
+    params: z.strictObject({
+      settings: JudgmentSettingsSchema,
+      confirmEnabled: z.boolean().optional(),
+      confirmAutoAllow: z.boolean().optional(),
+      confirmScreenshots: z.boolean().optional(),
+    }),
+    result: JudgmentViewSchema,
+  },
+  "judgment.setKey": {
+    params: z.strictObject({ apiKey: z.string().max(4096) }),
+    result: JudgmentViewSchema,
+  },
+  "judgment.test": { params: noParams, result: z.strictObject({ outcome: OutcomeSchema }) },
+} as const;

@@ -345,6 +345,12 @@ importers:
       '@pibot/import-contract':
         specifier: workspace:*
         version: link:../../packages/import-contract
+      '@pibot/judgment':
+        specifier: workspace:0.0.0
+        version: link:../../packages/judgment
+      '@pibot/judgment-contract':
+        specifier: workspace:0.0.0
+        version: link:../../packages/judgment-contract
       '@pibot/link':
         specifier: workspace:*
         version: link:../../packages/link
@@ -589,6 +595,9 @@ importers:
       '@pibot/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@pibot/judgment-contract':
+        specifier: workspace:0.0.0
+        version: link:../../packages/judgment-contract
       '@pibot/link':
         specifier: workspace:0.0.0
         version: link:../../packages/link
@@ -800,6 +809,9 @@ importers:
       '@pibot/execution':
         specifier: workspace:*
         version: link:../../packages/execution
+      '@pibot/judgment-contract':
+        specifier: workspace:0.0.0
+        version: link:../../packages/judgment-contract
       '@pibot/link':
         specifier: workspace:*
         version: link:../../packages/link
@@ -912,6 +924,9 @@ importers:
       '@pibot/execution':
         specifier: workspace:0.0.0
         version: link:../execution
+      '@pibot/judgment-contract':
+        specifier: workspace:0.0.0
+        version: link:../judgment-contract
       '@pibot/observability':
         specifier: workspace:0.0.0
         version: link:../observability
@@ -966,6 +981,9 @@ importers:
       '@pibot/import':
         specifier: workspace:0.0.0
         version: link:../import
+      '@pibot/judgment':
+        specifier: workspace:0.0.0
+        version: link:../judgment
       '@pibot/memory':
         specifier: workspace:0.0.0
         version: link:../memory
@@ -1392,6 +1410,9 @@ importers:
       '@pibot/images-contract':
         specifier: workspace:0.0.0
         version: link:../images-contract
+      '@pibot/judgment-contract':
+        specifier: workspace:0.0.0
+        version: link:../judgment-contract
       '@pibot/models-contract':
         specifier: workspace:0.0.0
         version: link:../models-contract
@@ -1484,6 +1505,49 @@ importers:
         version: 4.6.5
 
   packages/import-contract:
+    dependencies:
+      '@pibot/protocol-base':
+        specifier: workspace:0.0.0
+        version: link:../protocol-base
+      zod:
+        specifier: 4.6.5
+        version: 4.6.5
+
+  packages/judgment:
+    dependencies:
+      '@pibot/brain':
+        specifier: workspace:0.0.0
+        version: link:../brain
+      '@pibot/judgment-contract':
+        specifier: workspace:0.0.0
+        version: link:../judgment-contract
+      '@pibot/protocol-base':
+        specifier: workspace:0.0.0
+        version: link:../protocol-base
+      '@pibot/renderer-kit':
+        specifier: workspace:0.0.0
+        version: link:../renderer-kit
+      '@pibot/storage':
+        specifier: workspace:0.0.0
+        version: link:../storage
+      '@pibot/ui':
+        specifier: workspace:0.0.0
+        version: link:../ui
+      react:
+        specifier: 19.3.0
+        version: 19.3.0
+      zod:
+        specifier: 4.6.5
+        version: 4.6.5
+    devDependencies:
+      '@types/react':
+        specifier: 19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+
+  packages/judgment-contract:
     dependencies:
       '@pibot/protocol-base':
         specifier: workspace:0.0.0
@@ -1777,6 +1841,9 @@ importers:
 
   packages/policy:
     dependencies:
+      '@pibot/judgment-contract':
+        specifier: workspace:0.0.0
+        version: link:../judgment-contract
       '@pibot/protocol-base':
         specifier: workspace:0.0.0
         version: link:../protocol-base
@@ -1820,6 +1887,9 @@ importers:
       '@pibot/import-contract':
         specifier: workspace:0.0.0
         version: link:../import-contract
+      '@pibot/judgment-contract':
+        specifier: workspace:0.0.0
+        version: link:../judgment-contract
       '@pibot/models-contract':
         specifier: workspace:0.0.0
         version: link:../models-contract

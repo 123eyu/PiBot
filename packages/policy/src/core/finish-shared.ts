@@ -17,7 +17,6 @@ import {
 import { deny } from "./deny.ts";
 import type { PolicyTrace } from "./explain.ts";
 import { gitEntryDecision } from "./git-entry-policy.ts";
-import { jev } from "./jev.ts";
 import { effectiveLevel } from "./levels.ts";
 import {
   fixedOutsideCommand,
@@ -467,7 +466,6 @@ export function finishShared(
     boundDownload();
     return trace.result(result, "level");
   }
-  jev.review(input.request);
   if (outputWrite && result.risk === "normal") {
     // Nothing to remember: the exemption follows the folder, not a choice the person made.
     result.decision = "allow";

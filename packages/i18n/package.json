@@ -30,6 +30,7 @@
     "@pibot/skills-contract": "workspace:0.0.0",
     "@pibot/teams-contract": "workspace:0.0.0",
     "@pibot/videos-contract": "workspace:0.0.0",
-    "@pibot/workspaces-contract": "workspace:0.0.0"
+    "@pibot/workspaces-contract": "workspace:0.0.0",
+    "@pibot/judgment-contract": "workspace:0.0.0"
   }
 }

@@ -6,6 +6,7 @@ import { credentialsCapability } from "@pibot/credentials/brain";
 import { externalAgentsCapability } from "@pibot/external-agents/brain";
 import { imagesCapability } from "@pibot/images/brain";
 import { importCapability } from "@pibot/import/brain";
+import { type JudgmentProvider, judgmentCapability } from "@pibot/judgment/brain";
 import { memoryCapability } from "@pibot/memory/brain";
 import { providersCapability } from "@pibot/models/brain";
 import { officeCapability } from "@pibot/office/brain";
@@ -53,6 +54,7 @@ export type BrainOptions = Omit<
 > & {
   /** Desktop main-process half of routines (power, tray); absent on a server or the CLI. */
   routineHost?: RoutineHostAdapter;
+  judgmentProvider?: JudgmentProvider;
   /** Trusted dev channel for routines (manual triggers, clock); never set in a packaged app. */
   routineDev?: RoutineDevAdapter;
   /** Trusted development-only model mirror override, validated by the memory worker. */
@@ -79,6 +81,7 @@ export type BrainOptions = Omit<
 export function capabilities(
   opts: Pick<
     BrainOptions,
+    | "judgmentProvider"
     | "routineDev"
     | "embeddingArtifact"
     | "video"
@@ -97,6 +100,7 @@ export function capabilities(
   // Providers supply authentication; connectors need credentials before routines register.
   return [
     providersCapability(opts.video?.testBuiltinBaseUrls),
+    judgmentCapability(opts.judgmentProvider),
     officeCapability(),
     imagesCapability(),
     videosCapability(opts.video),
@@ -126,6 +130,7 @@ export function capabilities(
 /** The kernel with every enabled capability registered; what the desktop and CLI start. */
 export async function startBrain(opts: BrainOptions) {
   const {
+    judgmentProvider,
     routineDev,
     embeddingArtifact,
     video,
@@ -150,6 +155,7 @@ export async function startBrain(opts: BrainOptions) {
       channelRequestPlatform: channels.channelRequestPlatform,
       channelRequestLabel: channels.channelRequestLabel,
       capabilities: capabilities({
+        judgmentProvider,
         routineDev,
         embeddingArtifact,
         video,

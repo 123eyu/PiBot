@@ -75,6 +75,7 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "acp.session.attach": ["run"],
   "bot.updated": ["run"],
   "feedback.opened": ["approval"],
+  "judgment.sent": ["approval"],
   "import.changed": ["file"],
   "hook.finished": ["run"],
   "remote.request": ["phone"],
@@ -642,6 +643,8 @@ export function auditSummary(
             ? "audit.proxy.disabled"
             : "audit.proxy.updated",
       );
+    case "judgment.sent":
+      return t("audit.kind.judgment.sent");
     case "search.sent":
       return t("audit.describe.search", { provider: auditProvider(detail, t) });
     case "browser.takeover":

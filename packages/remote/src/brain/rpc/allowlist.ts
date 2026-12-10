@@ -230,6 +230,7 @@ const phoneReads = new Set<string>([
   "changes.lines",
   "browser.tabs",
   "remote.phoneData.state",
+  "judgment.get",
   "bots.profile",
   "models.list",
   "memory.list",

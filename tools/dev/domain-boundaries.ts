@@ -42,6 +42,8 @@ const modular: { src: string; root: string[] }[] = [
   { src: "packages/teams-contract/src", root: ["index.ts"] },
   { src: "packages/teams/src", root: [] },
   { src: "packages/models-contract/src", root: ["index.ts", "full.ts"] },
+  { src: "packages/judgment-contract/src", root: ["index.ts"] },
+  { src: "packages/judgment/src", root: [] },
   { src: "packages/models/src", root: [] },
   { src: "packages/memory/src", root: [] },
   { src: "packages/orchestration/src", root: ["index.ts", "full.ts"] },
@@ -140,6 +142,8 @@ const runnerAppDependencies = new Set([
   "@pibot/execution",
   // Target-local policy facts reuse the desktop parser; never a brain composition.
   "@pibot/policy",
+  // The shared policy review port is type-only here; no judgment provider ships in the runner.
+  "@pibot/judgment-contract",
   "@pibot/link",
   "@pibot/link-node",
   "@pibot/runner",
@@ -245,6 +249,7 @@ const capabilities = [
   "credentials",
   "skills",
   "models",
+  "judgment",
   "memory",
   "orchestration",
 ];
@@ -276,7 +281,8 @@ for (const name of kernel) {
     if (name === "tools" && dep === "@pibot/brain")
       problems.push("packages/tools: L2 tools must not depend on @pibot/brain");
     else if (
-      capabilities.some((cap) => dep === `@pibot/${cap}` || dep === `@pibot/${cap}-contract`)
+      capabilities.some((cap) => dep === `@pibot/${cap}` || dep === `@pibot/${cap}-contract`) &&
+      !(dep === "@pibot/judgment-contract" && (name === "policy" || name === "brain"))
     )
       problems.push(`packages/${name}: kernel package depends on capability ${dep}`);
     else if (protocolIndependentKernel.has(name) && dep === "@pibot/protocol")
@@ -536,6 +542,8 @@ const adapterImports = new Map<string, ReadonlySet<string>>([
     new Set(["@pibot/client-core", "@pibot/i18n", "@pibot/renderer-kit", "@pibot/ui"]),
   ],
   ["@pibot/memory:brain", new Set(["@pibot/agent", "@pibot/brain"])],
+  ["@pibot/judgment:brain", new Set(["@pibot/brain"])],
+  ["@pibot/judgment:ui", new Set(["@pibot/renderer-kit", "@pibot/ui"])],
   ["@pibot/models:brain", new Set(["@pibot/agent", "@pibot/brain"])],
   ["@pibot/models:ui", new Set(["@pibot/client-core", "@pibot/renderer-kit", "@pibot/ui"])],
   ["@pibot/import:brain", new Set(["@pibot/brain"])],

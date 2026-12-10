@@ -9,6 +9,7 @@ import {
 import { credentialsEn, secretEn } from "@pibot/credentials-contract/i18n";
 import { externalAgentsEn } from "@pibot/external-agents-contract/i18n";
 import { mediaEn } from "@pibot/images-contract/i18n";
+import { judgmentEn } from "@pibot/judgment-contract/i18n";
 import { providersEn } from "@pibot/models-contract/i18n";
 import { officeEn } from "@pibot/office-contract/i18n";
 import {
@@ -428,6 +429,7 @@ export const enSections = {
   },
   policyExplanationEn,
   providersEn,
+  judgmentEn,
   remoteEn,
   appMenuEn,
   officeEn,

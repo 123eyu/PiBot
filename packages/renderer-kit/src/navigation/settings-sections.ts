@@ -2,6 +2,7 @@
 export const SETTINGS_SECTIONS = [
   "general",
   "models",
+  "judgment",
   "permissions",
   "computer",
   "routines",

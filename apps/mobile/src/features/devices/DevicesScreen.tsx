@@ -6,7 +6,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Platform, ScrollView, Text, View } from "react-native";
 import { useNotifications } from "../../push/NotificationsProvider.tsx";
-import { useText } from "../../runtime/context.tsx";
+import { useSharedText, useText } from "../../runtime/context.tsx";
 import { type } from "../../theme/scale.ts";
 import { useColors } from "../../theme/use-theme.ts";
 import {
@@ -80,6 +80,7 @@ function NotifyCard() {
 }
 export function DevicesScreen() {
   const t = useText(),
+    shared = useSharedText(),
     colors = useColors(),
     devices = useDevices(),
     notify = useNotifications(),
@@ -201,6 +202,15 @@ export function DevicesScreen() {
         )}
         <NotifyCard />
         <DisplaySettings />
+        <SectionTitle title={shared("settings.judgment")} />
+        <ListCard>
+          <SettingRow
+            title={shared("settings.judgment")}
+            icon="lock"
+            tint="violet"
+            onPress={() => router.push("/settings/judgment")}
+          />
+        </ListCard>
         <SectionTitle title={t("connectionSection")} />
         <ListCard>
           {current && devices.canKeepConnected && (

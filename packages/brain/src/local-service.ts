@@ -425,6 +425,7 @@ export class LocalService {
   }
   /** Automatic check: per-Bot switch, per-folder commands, proposal cards. */
   readonly autoCheck: AutoCheckService;
+  judgment?: import("@pibot/judgment-contract").JudgmentPort;
   private policy?: Promise<Policy>;
   constructor(readonly deps: LocalDependencies) {
     const timing = createStartupTiming();
@@ -651,6 +652,7 @@ export class LocalService {
   getPolicy(parent = this.shutdown.signal): Promise<Policy> {
     this.shutdown.signal.throwIfAborted();
     this.policy ??= createPolicy({
+      judgment: { ask: (...args) => this.judgment?.ask(...args) ?? Promise.resolve({}) },
       platform: this.deps.platform,
       userHome: this.deps.userHome,
       ...(this.deps.platform === "win32"

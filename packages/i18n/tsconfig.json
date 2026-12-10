@@ -35,6 +35,9 @@
       "path": "../images-contract"
     },
     {
+      "path": "../judgment-contract"
+    },
+    {
       "path": "../models-contract"
     },
     {

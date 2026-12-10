@@ -6,6 +6,7 @@ import { createPolicyTrace, explainPolicyResult } from "./explain.ts";
 import { externalOwnerOnly, externalRequestDecision } from "./external-request.ts";
 import { finish } from "./finish.ts";
 import { intrinsicDecision } from "./intrinsic-decisions.ts";
+import { jev } from "./jev.ts";
 import { effectiveLevel } from "./levels.ts";
 import { memoryWritePolicy } from "./memory-write.ts";
 import { piManagerPolicy } from "./pi-manager.ts";
@@ -27,7 +28,13 @@ export function createEvaluator(
   const decide = judge(options, analyze);
   // YOLO is one more input of the single gate, applied to the final decision.
   return async (raw: EvaluationInput): Promise<PolicyResult> => {
-    if (!raw.externalRequest) return applyYolo(await decide(raw), raw.yolo === true);
+    if (!raw.externalRequest)
+      return jev.review(
+        options.judgment,
+        raw.request,
+        applyYolo(await decide(raw), raw.yolo === true),
+        raw.signal,
+      );
     raw.signal.throwIfAborted();
     if (externalOwnerOnly(raw.request))
       return explainPolicyResult(
@@ -49,7 +56,12 @@ export function createEvaluator(
       taskWebReadAllowed: false,
       rememberedWritePaths: undefined,
     });
-    return externalRequestDecision(result, raw.request);
+    return jev.review(
+      options.judgment,
+      raw.request,
+      externalRequestDecision(result, raw.request),
+      raw.signal,
+    );
   };
 }
 function judge(

@@ -19,6 +19,7 @@ import {
 import { ExternalAgentEvents, ExternalAgentMethods } from "@pibot/external-agents-contract";
 import { ImageArtifactMethods } from "@pibot/images-contract";
 import { ImportEvents, ImportMethods } from "@pibot/import-contract";
+import { JudgmentMethods } from "@pibot/judgment-contract";
 import { ModelProviderEvents, ModelProviderMethods } from "@pibot/models-contract";
 import { OfficeMethods } from "@pibot/office-contract";
 import {
@@ -502,6 +503,7 @@ Omit<typeof KernelMethods, keyof typeof InboxMethods | keyof typeof AppMethods> 
   typeof ExternalAgentMethods &
   typeof ChannelMethods &
   typeof RoutineMethods &
+  typeof JudgmentMethods &
   typeof ModelProviderMethods &
   typeof TeamMethods &
   typeof PiDispatchMethods &
@@ -583,6 +585,7 @@ Omit<typeof KernelMethods, keyof typeof InboxMethods | keyof typeof AppMethods> 
   ...SidebarMethods,
   ...SearchMethods,
   ...ModelProviderMethods,
+  ...JudgmentMethods,
   ...TeamMethods,
   ...PiDispatchMethods,
   ...PiHealthMethods,

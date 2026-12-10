@@ -24,6 +24,7 @@ export const AuditKindSchema = z.enum([
   "acp.session.attach",
   "bot.updated",
   "feedback.opened",
+  "judgment.sent",
   "hook.finished",
   "remote.request",
   "remote.changed",
@@ -242,6 +243,33 @@ export const AuditAuthEventSchema = z.enum([
 export type AuditAuthEvent = z.infer<typeof AuditAuthEventSchema>;
 // Detail contains facts only. Tool output, prompts and file content have separate storage paths.
 export const AuditDetailSchema = z.strictObject({
+  judgment: z
+    .strictObject({
+      scenario: z
+        .string()
+        .regex(/^[a-zA-Z._]+$/)
+        .max(80),
+      questionCount: count,
+      characters: count,
+      durationMs: count,
+      outcome: z.enum([
+        "ok",
+        "unknown",
+        "disabled",
+        "no_key",
+        "unsupported",
+        "timeout",
+        "cancelled",
+        "busy",
+        "invalid",
+        "network",
+        "authentication",
+        "rate_limit",
+        "provider_error",
+        "storage_error",
+      ]),
+    })
+    .optional(),
   dispatchThinking: ThinkingLevelSchema.optional(),
   dispatchModelSwitch: DispatchModelSwitchSchema.optional(),
   knowledgeWrite: z

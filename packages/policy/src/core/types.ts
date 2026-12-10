@@ -482,6 +482,7 @@ export interface PolicyResult {
   editorSessionShape?: string;
 }
 export interface PolicyOptions {
+  judgment?: import("@pibot/judgment-contract").JudgmentPort;
   /** Trusted local host variables used by the Windows read-only path resolver. */
   windowsUserPaths?: WindowsUserPaths;
   windowsSystemDrive?: string;
