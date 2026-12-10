@@ -94,6 +94,9 @@ const names: Record<string, TranslationKey> = {
   phone_sms_code: "tool.phone_sms_code",
   phone_calls: "tool.phone_calls",
   phone_notifications: "tool.phone_notifications",
+  phone_screen: "tool.phone_screen",
+  phone_act: "tool.phone_act",
+  phone_run: "tool.phone_run",
   execution_targets: "tool.execution_targets",
   workplace_use_runner: "tool.workplace_use_runner",
   delegate_to_agent: "tool.delegate_to_agent",
@@ -120,6 +123,10 @@ const summaryLabels = new Set([
   "phone_sms_code",
   "phone_calls",
   "phone_notifications",
+  // Operating a phone names the step it took ("点「发送」").
+  "phone_act",
+  "phone_run",
+  "phone_screen",
   "execution_targets",
   "workplace_use_runner",
   // The finished row names the agent and how its work ended.

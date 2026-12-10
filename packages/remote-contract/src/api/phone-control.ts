@@ -1,0 +1,257 @@
+import { z } from "zod";
+
+// Operating a phone: one set of tools (phone_screen / phone_act / phone_run) over interchangeable
+// drivers. The paired Pi Bot phone app and a locally running Pinky each implement
+// `PhoneControlDriver`; the brain's common layer above them does risk recognition, the finance and
+// password-app block, re-reading after approval and the audit, so both drivers behave alike.
+
+export const PHONE_CONTROL_DRIVER_IDS = ["paired_app", "pinky"] as const;
+export const PhoneControlDriverIdSchema = z.enum(PHONE_CONTROL_DRIVER_IDS);
+export const PhonePlatformSchema = z.enum(["android", "ios"]);
+/** `<driver>:<driver's own id>`, e.g. `pinky:Pixel 9` or `paired_app:<device uuid>`. */
+export const ControlledPhoneIdSchema = z
+  .string()
+  .min(3)
+  .max(240)
+  .regex(/^(?:paired_app|pinky):[^\p{Cc}]{1,200}$/u);
+
+export const ControlledPhoneSchema = z.strictObject({
+  id: ControlledPhoneIdSchema,
+  name: z.string().min(1).max(200),
+  platform: PhonePlatformSchema.optional(),
+  driver: PhoneControlDriverIdSchema,
+  online: z.boolean(),
+  /** A short reason the phone cannot be operated right now (needs a step on the phone, …). */
+  note: z.string().max(300).optional(),
+});
+
+export const PhoneElementSchema = z.strictObject({
+  /** The element's number on this read; the model targets it with `target`. */
+  id: z.number().int().nonnegative().safe(),
+  role: z.string().min(1).max(40),
+  text: z.string().max(500),
+  /** Centre of the element in screen pixels, when the read could place it. */
+  at: z.strictObject({ x: z.number().int(), y: z.number().int() }).optional(),
+  /** Driver states, lower-case words: focused, checked, disabled, password, scrollable, … */
+  states: z.array(z.string().min(1).max(40)).max(16),
+});
+
+export const PhoneScreenshotSchema = z.strictObject({
+  mimeType: z.enum(["image/jpeg", "image/png"]),
+  /** Base64, already downscaled by the driver for the model and the approval card. */
+  data: z
+    .string()
+    .min(1)
+    .max(2_800_000)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+});
+
+export const PhoneScreenSchema = z.strictObject({
+  phone: ControlledPhoneIdSchema,
+  /** The app in front; `id` is the package name or bundle id when the driver knows it. */
+  app: z.strictObject({ id: z.string().max(200).optional(), name: z.string().max(200).optional() }),
+  locked: z.boolean().optional(),
+  /** A banking, wallet or password app is in front: its content was withheld. */
+  blocked: z.literal(true).optional(),
+  size: z
+    .strictObject({ width: z.number().int().positive(), height: z.number().int().positive() })
+    .optional(),
+  elements: z.array(PhoneElementSchema).max(600),
+  /** Screen text with no element: toasts, dialogs, notifications, text read from pixels. */
+  texts: z.array(z.string().max(500)).max(200),
+  screenshot: PhoneScreenshotSchema.optional(),
+});
+
+export const PHONE_ACTIONS = [
+  "tap",
+  "type",
+  "swipe",
+  "key",
+  "open_app",
+  "back",
+  "home",
+  "wait",
+] as const;
+export const PhoneActionNameSchema = z.enum(PHONE_ACTIONS);
+export const PhoneKeySchema = z.enum(["enter", "delete", "recents", "tab", "escape"]);
+const targetSchema = z.union([
+  z.number().int().nonnegative().safe(),
+  z.string().trim().min(1).max(200),
+]);
+
+/** One step. Fields an action does not use are refused by `phoneActionProblem`. */
+export const PhoneActionSchema = z.strictObject({
+  action: PhoneActionNameSchema,
+  /** The element: its number from the last read, or its visible text. */
+  target: targetSchema.optional(),
+  /** type: the text; wait: the text to wait for. */
+  text: z.string().max(4000).optional(),
+  /** type: press Enter afterwards. */
+  submit: z.boolean().optional(),
+  /** type: keep the field's current text. */
+  append: z.boolean().optional(),
+  /** tap: press and hold. */
+  longPress: z.boolean().optional(),
+  direction: z.enum(["up", "down", "left", "right"]).optional(),
+  key: PhoneKeySchema.optional(),
+  /** open_app: an app name, package name / bundle id, or a link. */
+  app: z.string().trim().min(1).max(500).optional(),
+  /** wait: how long at most (default 10 s). */
+  timeoutMs: z.number().int().min(0).max(30_000).optional(),
+  /** One sentence on why; shown to the person and in the activity record. */
+  intent: z.string().trim().min(1).max(200).optional(),
+});
+
+/** Why a step is malformed for its action, or undefined. */
+export function phoneActionProblem(step: z.infer<typeof PhoneActionSchema>): string | undefined {
+  const needs: Record<PhoneActionName, readonly (keyof PhoneAction)[]> = {
+    tap: ["target"],
+    type: ["text"],
+    swipe: ["direction"],
+    key: ["key"],
+    open_app: ["app"],
+    back: [],
+    home: [],
+    wait: ["text"],
+  };
+  const allowed: Record<PhoneActionName, readonly (keyof PhoneAction)[]> = {
+    tap: ["target", "longPress"],
+    type: ["target", "text", "submit", "append"],
+    swipe: ["target", "direction"],
+    key: ["key"],
+    open_app: ["app"],
+    back: [],
+    home: [],
+    wait: ["text", "timeoutMs"],
+  };
+  const missing = needs[step.action].find((field) => step[field] === undefined);
+  if (missing) return `${step.action} needs ${missing}`;
+  const extra = (Object.keys(step) as (keyof PhoneAction)[]).find(
+    (field) => field !== "action" && field !== "intent" && !allowed[step.action].includes(field),
+  );
+  return extra ? `${step.action} does not take ${extra}` : undefined;
+}
+
+/**
+ * What a driver reports for one step. `message` is driver text for the model (untrusted when it
+ * quotes the screen); `screen` is the full screen after the step when the driver has one.
+ */
+export const PhoneActStatusSchema = z.enum([
+  // The step ran.
+  "done",
+  // It may or may not have happened (the phone dropped mid-step): read the screen first.
+  "uncertain",
+  // The screen changed before the step, so nothing was done.
+  "stale",
+  // The driver's own rules refused it (Pinky's gateway, the phone's own block lists).
+  "refused",
+  // The person said no on the driver's own prompt (Pinky's window).
+  "declined",
+  // Waiting for the person on the driver's side (Pinky's approval, a locked phone, a setup step).
+  "needs_person",
+  // The person took over or pressed Stop.
+  "stopped",
+  "phone_offline",
+  "not_found",
+  "unsupported",
+  "failed",
+]);
+export const PhoneActResultSchema = z.strictObject({
+  status: PhoneActStatusSchema,
+  message: z.string().max(20_000),
+  screen: PhoneScreenSchema.optional(),
+});
+
+/** Results of a native multi-step run, one per step that was attempted, in order. */
+export const PhoneRunResultSchema = z.strictObject({
+  steps: z.array(PhoneActResultSchema).max(25),
+  screen: PhoneScreenSchema.optional(),
+});
+
+export type PhoneControlDriverId = z.infer<typeof PhoneControlDriverIdSchema>;
+export type ControlledPhone = z.infer<typeof ControlledPhoneSchema>;
+export type PhoneElement = z.infer<typeof PhoneElementSchema>;
+export type PhoneScreen = z.infer<typeof PhoneScreenSchema>;
+export type PhoneScreenshot = z.infer<typeof PhoneScreenshotSchema>;
+export type PhoneActionName = z.infer<typeof PhoneActionNameSchema>;
+export type PhoneAction = z.infer<typeof PhoneActionSchema>;
+export type PhoneActStatus = z.infer<typeof PhoneActStatusSchema>;
+export type PhoneActResult = z.infer<typeof PhoneActResultSchema>;
+export type PhoneRunResult = z.infer<typeof PhoneRunResultSchema>;
+
+/**
+ * One way of operating phones (strategy). Phone ids are the full `ControlledPhone.id`. Drivers
+ * act exactly as told: the common layer has already judged, asked and re-read; a driver's own
+ * safety rules (a phone-side block list, Pinky's gateway) are an extra layer, never the only one.
+ * Every method takes the caller's signal and must stop waiting when it aborts.
+ */
+export interface PhoneControlDriver {
+  readonly id: PhoneControlDriverId;
+  /** Phones this driver can reach now (online or not); never starts work on a phone. */
+  list(signal: AbortSignal): Promise<ControlledPhone[]>;
+  /** The whole current screen. `screenshot` asks for a picture as well, when the phone has one. */
+  screen(
+    phone: string,
+    options: { screenshot?: boolean },
+    signal: AbortSignal,
+  ): Promise<PhoneScreen>;
+  /** One step, with `target` already resolved to an element number of the latest read. */
+  act(phone: string, step: PhoneAction, signal: AbortSignal): Promise<PhoneActResult>;
+  /**
+   * Several steps in one round trip. Optional: the common layer uses it only for steps that need
+   * no judgement of the screen between them (swipe, back, home, wait); others go through `act`.
+   */
+  run?(phone: string, steps: readonly PhoneAction[], signal: AbortSignal): Promise<PhoneRunResult>;
+  /** Releases processes, leases and connections the driver holds. */
+  dispose?(): Promise<void>;
+}
+
+/**
+ * A driver could not read or act (`status` says why; `detail` is driver text for the model, never
+ * shown as Pi Bot's own words). Thrown by `list`/`screen`; `act` reports through its result.
+ */
+export class PhoneControlError extends Error {
+  constructor(
+    readonly status: Exclude<PhoneActStatus, "done">,
+    readonly detail: string,
+  ) {
+    super(`phone_control_${status}`);
+    this.name = "PhoneControlError";
+  }
+}
+
+/** Registry port the remote capability provides; drivers register themselves here. */
+export const PHONE_CONTROL_DRIVERS_PORT = "phone-control.drivers";
+export interface PhoneControlDrivers {
+  register(driver: PhoneControlDriver): () => void;
+}
+
+// Settings: each phone has its own "let Bots operate this phone" switch (off by default). Pinky's
+// phones appear once a Bot has used them; Pinky as a whole has one switch, since its phones are
+// only known after it connects to one.
+export const PinkyStatusSchema = z.enum(["not_installed", "installed", "unsupported_platform"]);
+export const PhoneControlPhoneViewSchema = ControlledPhoneSchema.extend({
+  allowed: z.boolean(),
+  lastUsedAt: z.iso.datetime().optional(),
+});
+export const PhoneControlViewSchema = z.strictObject({
+  phones: z.array(PhoneControlPhoneViewSchema).max(100),
+  pinky: z.strictObject({ status: PinkyStatusSchema, allowed: z.boolean() }),
+});
+export const PhoneControlSetSchema = z.union([
+  z.strictObject({ phone: ControlledPhoneIdSchema, allowed: z.boolean() }),
+  z.strictObject({ pinky: z.literal(true), allowed: z.boolean() }),
+]);
+export type PhoneControlView = z.infer<typeof PhoneControlViewSchema>;
+export type PhoneControlSet = z.infer<typeof PhoneControlSetSchema>;
+
+export const PhoneControlMethods = {
+  "remote.phoneControl.get": {
+    params: z.union([z.undefined(), z.strictObject({})]),
+    result: PhoneControlViewSchema,
+  },
+  "remote.phoneControl.set": {
+    params: PhoneControlSetSchema,
+    result: PhoneControlViewSchema,
+  },
+} as const;
