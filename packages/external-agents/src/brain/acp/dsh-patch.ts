@@ -78,6 +78,33 @@ async function dshWebModels(dataDir: string, dshHome: string) {
   return { path, folder };
 }
 
+/** A plain YAML scalar under a row's `config:`, quoted or not. */
+function scalar(row: string, key: string) {
+  const raw = new RegExp(`^\\s+${key}:\\s*(.+?)\\s*$`, "m").exec(row)?.[1];
+  return raw?.replace(/^(["'])(.*)\1$/, "$2") || undefined;
+}
+
+/**
+ * The model chosen in DeepSeek Harness's web app, as its ACP model option id. Over ACP a new
+ * session starts on DeepSeek's official default instead, and with the web profile pointing the
+ * DeepSeek provider at OpenRouter that model does not exist there (turn failed: Not Found). Used
+ * only when the person picked no model for the Bot; the acp profile's own default wins.
+ */
+export async function dshDefaultModel(deps: {
+  env: Readonly<NodeJS.ProcessEnv>;
+  userHome: string;
+}) {
+  const dshHome = deps.env.DSH_HOME || join(deps.userHome, ".dsh");
+  const read = (profile: string) =>
+    readFile(join(dshHome, "profiles", profile, "cordis.patch.yml"), "utf8").catch(() => "");
+  const [web, acp] = await Promise.all([read("web"), read("acp")]);
+  if (patchRows(acp).has("agent-default-model")) return undefined;
+  const row = patchRows(web).get("agent-default-model");
+  const provider = row && scalar(row, "provider");
+  const model = row && scalar(row, "model");
+  return provider && model ? JSON.stringify([provider, model]) : undefined;
+}
+
 /**
  * DeepSeek Harness's launch target: launcher flags (`--patch`) precede the profile's arguments,
  * and Pi Bot's own overlay comes last so it outranks the copied model rows.

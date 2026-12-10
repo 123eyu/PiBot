@@ -72,6 +72,8 @@ export interface OpenInput {
   sessionMeta?: Record<string, unknown>;
   /** Pi Bot's default mode when the user picked none (Claude: "default", which asks). */
   defaultMode?: string;
+  /** The model to use when the user picked none, if the agent lists it. */
+  defaultModel?: string;
   signal: AbortSignal;
 }
 
@@ -271,6 +273,7 @@ export class AgentSessions {
           preferences: input.preferences,
           ...(input.sessionMeta ? { sessionMeta: input.sessionMeta } : {}),
           ...(input.defaultMode ? { defaultMode: input.defaultMode } : {}),
+          ...(input.defaultModel ? { defaultModel: input.defaultModel } : {}),
           ...(bridge ? { mcpServers: bridge.servers } : {}),
         },
         deadline(input.signal, limit(SESSION_MS, this.deps.platform)),

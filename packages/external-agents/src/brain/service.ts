@@ -37,7 +37,7 @@ import {
   type OpenInput,
 } from "./acp/agent-sessions.ts";
 import { CLAUDE_SESSION_OPTIONS } from "./acp/claude-options.ts";
-import { dshTarget } from "./acp/dsh-patch.ts";
+import { dshDefaultModel, dshTarget } from "./acp/dsh-patch.ts";
 import type { LaunchDeps } from "./acp/launch.ts";
 import { withMode, withPreferences, withSetting } from "./acp/session-options.ts";
 import { type AdapterAgent, AdapterStore, isAdapterAgent } from "./adapters/adapter-install.ts";
@@ -479,6 +479,7 @@ export class ExternalAgentsService {
     await this.bridge.start();
     const open = async () => {
       const launch = await this.launchTarget(record);
+      const defaultModel = record.agentId === "dsh" ? await dshDefaultModel(this.deps) : undefined;
       const options: OpenInput = {
         key,
         agentId: record.agentId,
@@ -511,6 +512,7 @@ export class ExternalAgentsService {
               defaultMode: "default",
             }
           : {}),
+        ...(defaultModel ? { defaultModel } : {}),
         signal: input.signal,
       };
       return this.sessions.open(options);
