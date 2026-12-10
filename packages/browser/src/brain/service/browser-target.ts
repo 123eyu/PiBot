@@ -38,14 +38,20 @@ export function snapshotCandidates(tree: string): Candidate[] {
   return out;
 }
 
+// A Bot names a text field "textbox" whatever its input type; sites use number inputs for codes
+// and search inputs for search, so these roles answer for each other.
+const TEXT_ENTRY = new Set(["textbox", "searchbox", "spinbutton", "textarea"]);
+const sameKind = (role: string, wanted: string) =>
+  role === wanted || (TEXT_ENTRY.has(role) && TEXT_ENTRY.has(wanted));
+
 /**
- * The one element a target names. Role must match exactly; `name` prefers an exact
+ * The one element a target names. Role must match (text-entry roles count as one); `name` prefers an exact
  * (case- and space-insensitive) name and falls back to containment; `text` is containment.
  * No match or several matches is an error carrying candidates, so the model picks a ref.
  */
 export function matchTarget(candidates: readonly Candidate[], target: BrowserTarget) {
   const role = target.role?.toLowerCase();
-  let pool = role ? candidates.filter((item) => item.role === role) : [...candidates];
+  let pool = role ? candidates.filter((item) => sameKind(item.role, role)) : [...candidates];
   if (target.name) {
     const wanted = plain(target.name);
     const exact = pool.filter((item) => plain(item.name) === wanted);
@@ -60,7 +66,7 @@ export function matchTarget(candidates: readonly Candidate[], target: BrowserTar
   const words = [target.name, target.text].flatMap((word) =>
     word ? [plain(word).split(" ")[0] ?? ""] : [],
   );
-  const sameRole = candidates.filter((item) => !role || item.role === role);
+  const sameRole = candidates.filter((item) => !role || sameKind(item.role, role));
   const related = sameRole.filter((item) => words.some((word) => plain(item.name).includes(word)));
   const near = pool.length ? pool : related.length ? related : sameRole;
   throw new RpcError(
