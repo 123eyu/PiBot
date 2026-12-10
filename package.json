@@ -56,6 +56,7 @@
     "release:publish": "node tools/release/publish.mjs",
     "release:verify-mac": "node apps/desktop/scripts/package/verify-notarization.ts",
     "runner:package": "node apps/runner/scripts/package.ts",
+    "resident:package": "node apps/cli/scripts/package.ts",
     "stats:downloads": "node tools/stats/downloads.ts",
     "stats:usage": "node tools/stats/usage.ts",
     "ui:drive": "node tools/dev/internal-tool.ts tools/ui-driver/index.ts",

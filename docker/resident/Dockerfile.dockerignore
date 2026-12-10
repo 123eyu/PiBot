@@ -1,0 +1,4 @@
+**
+!dist/
+!dist/resident/
+!dist/resident/PiBot-Resident-*-linux-*.tar.gz
