@@ -2,6 +2,13 @@ export type RandomBytes = (length: number) => Uint8Array;
 export const EMPTY = new Uint8Array();
 export const MAX_FRAME = 1_048_576;
 export const MAX_PLAINTEXT = MAX_FRAME - 24;
+/** 8-byte prefix ("PBSESS1\x01") marking resumable session ciphertext frames for the relay mailbox. */
+export const SESSION_DATA_MAGIC = Uint8Array.of(0x50, 0x42, 0x53, 0x45, 0x53, 0x53, 0x31, 0x01);
+export function startsWith(bytes: Uint8Array, prefix: Uint8Array) {
+  if (bytes.length < prefix.length) return false;
+  for (let i = 0; i < prefix.length; i++) if (bytes[i] !== prefix[i]) return false;
+  return true;
+}
 export class LinkError extends Error {
   readonly code: string;
   constructor(code: string) {

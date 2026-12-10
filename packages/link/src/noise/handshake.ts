@@ -112,19 +112,23 @@ export class NoiseHandshake {
       return payload;
     });
   }
-  finish() {
+  finish(capabilities = 0) {
     return this.guard(() => {
       if (this.step !== 2 || !this.remoteS) throw new LinkError("handshake_incomplete");
       const [a, b] = this.symmetric.split();
+      const resume = capabilities !== 0 ? this.symmetric.deriveResume() : undefined;
       const initiator = this.role === "initiator";
       const channel = new NoiseChannel(
         initiator ? a : b,
         initiator ? b : a,
         this.symmetric.h,
         this.remoteS,
+        capabilities,
+        resume,
       );
       a.fill(0);
       b.fill(0);
+      resume?.resumeKey.fill(0);
       this.dispose();
       return channel;
     });
