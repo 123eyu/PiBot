@@ -15,7 +15,7 @@
 ## 关于 Pi Bot
 
 **Pi Bot 是什么？**
-Pi Bot 是一款在自己电脑上运行的多 Bot 协作桌面应用，支持 macOS、Windows 和 Linux，代码以 Apache-2.0 开源。你可以让多个 Bot 在同一个群里分工，处理文件、审查代码改动和运行例行任务。桌面版可以独立使用，安卓手机和执行端按需配对。参见 [1 · 安装与第一次使用](01-getting-started.md) 和 [6 · 群聊](06-groups.md)。
+Pi Bot 是一款在自己电脑上运行的多 Bot 协作桌面应用，支持 macOS、Windows 和 Linux，代码以 Apache-2.0 开源。你可以让多个 Bot 在同一个群里分工，处理文件、审查代码改动和运行例行任务。桌面版可以独立使用，安卓手机或 iPhone 和执行端按需配对。参见 [1 · 安装与第一次使用](01-getting-started.md) 和 [6 · 群聊](06-groups.md)。
 
 **Pi Bot 可以完全离线使用吗？**
 可以在本机配置 Ollama，让模型请求留在电脑上。依赖互联网的功能，如联网搜索和连接外部应用，仍然需要网络。参见 [9 · 模型与密钥](09-models-and-keys.md#本地模型和自定义网关) 和 [13 · 隐私与安全](13-privacy-and-security.md)。
@@ -24,10 +24,10 @@ Pi Bot 是一款在自己电脑上运行的多 Bot 协作桌面应用，支持 m
 可以。电脑上装好的 Claude Code、Codex、Cursor、OpenCode、Antigravity 等编程助手可以作为 Bot 加入，和其他 Bot 在同一个群里分工，比如一个写代码、一个审查。它们用自己的登录和计费，在 Pi Bot 的沙箱里运行，每个请求都按 Pi Bot 的权限规则判断，执行的命令记进操作记录。参见 [2 · 外部 Agent](02-bots-and-roles.md#外部-agent)。
 
 **人不在电脑前，能在手机上批准吗？**
-可以。配对安卓手机后，Bot 需要你批准时手机会收到通知，在手机上点允许或拒绝，电脑上的任务接着跑；手机上也能看任务进度、给 Bot 发消息。参见 [11 · 手机 App](11-phone-app.md#对话任务和审批)。
+可以。配对安卓手机或 iPhone 后，Bot 需要你批准时手机会收到通知，在手机上点允许或拒绝，电脑上的任务接着跑；手机上也能看任务进度、给 Bot 发消息。参见 [11 · 手机 App](11-phone-app.md#对话任务和审批)。
 
 **有 iOS 版吗？**
-iOS 版的代码已经开源，和安卓版是同一套，支持 iPhone 配对电脑、和 Bot 聊天与面容 ID 审批。0.2.0 的 iOS 版已提交 Apple 审核，通过后会在官网开放 TestFlight 测试；有 Mac 和 Xcode 也可以先按编译说明自己装到 iPhone 上。参见 [11 · 手机 App](11-phone-app.md#ios已提交-apple-审核也可自己编译)。
+有，目前是公开测试版，通过 TestFlight 安装：先在 iPhone 上安装 Apple 的 TestFlight，再打开 [https://testflight.apple.com/join/uUHRmfsu](https://testflight.apple.com/join/uUHRmfsu)。iPhone 可以配对电脑、和 Bot 聊天、用面容 ID 审批并接收任务通知，配对方法和安卓版一样。App Store 上没有上架；有 Mac 和 Xcode 也可以自己编译。参见 [11 · 手机 App](11-phone-app.md#iphone公开测试testflight)。
 
 **能在 Telegram、飞书、企业微信、钉钉、Slack 或 Discord 里直接找 Bot 吗？**
 可以。在「设置 › 远程访问 › 通讯软件」接入以上 6 个平台后，就能在聊天里直接找 Pi 和别的 Bot、用 `/` 切换 Bot 或群、收发图片文件、顺手点审批卡。连接从你的电脑直接连向对应平台服务器，不经过 Pi Bot 中继，且只有主人本人能点审批。参见 [17 · 通讯软件](17-messaging-apps.md)。
@@ -38,7 +38,7 @@ iOS 版的代码已经开源，和安卓版是同一套，支持 iPhone 配对�
 在「窗口」菜单选择「重新加载窗口」，也可以按 macOS 的 Command+Shift+R，或 Windows、Linux 的 Ctrl+Shift+R。这个操作只重新加载主窗口，后台任务会继续运行。
 
 **我该下载哪个版本？**
-在[下载页](https://pibot.space/cn/download/)按设备选择安装包。Mac 上可在苹果菜单「关于本机」查看是 Apple 芯片还是 Intel。Windows 选 EXE，Debian 或 Ubuntu 选 DEB（其他 Linux 发行版选 AppImage），安卓手机选 APK。另一台电脑只负责执行时，下载「执行端」。
+在[下载页](https://pibot.space/cn/download/)按设备选择安装包。Mac 上可在苹果菜单「关于本机」查看是 Apple 芯片还是 Intel。Windows 选 EXE，Debian 或 Ubuntu 选 DEB（其他 Linux 发行版选 AppImage），安卓手机选 APK，iPhone 通过 TestFlight 安装公开测试版。另一台电脑只负责执行时，下载「执行端」。
 
 **macOS 升级或打开时弹出钥匙串或安全提示，怎么办？**
 从 0.2.0 起，macOS 安装包已使用 Apple Developer ID 正式签名并公证。从旧版升级后首次打开，如果系统询问是否允许访问钥匙串，请选「始终允许」，并在「设置 › 操作电脑」重新打开辅助功能和屏幕录制。如果安装的是更早的未公证旧版遇到「无法验证」，可到「系统设置 › 隐私与安全性」点「仍要打开」。参见 [1 · 安装](01-getting-started.md#macos)。

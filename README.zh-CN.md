@@ -46,7 +46,7 @@ Pi Bot 是一个桌面应用：一群有名字的 Bot 在你自己的电脑上�
 
 **v0.2.0**
 - **通讯软件接入**：在「设置 › 远程访问 › 通讯软件」接入 Telegram、飞书、企业微信、钉钉、Slack 和 Discord，直接从你电脑向外连接（不经 Pi Bot 服务器），在聊天里找 Bot、用 `/` 切换、点审批卡、收发图片和文件。
-- **手机处理全部审批与 iOS 版**：操作电脑授权、登录选账号、代发草稿、例行任务确认全都能在手机上点；iPhone 版已提交 Apple 审核，通过后开放 TestFlight。
+- **手机处理全部审批与 iOS 版**：操作电脑授权、登录选账号、代发草稿、例行任务确认全都能在手机上点；iPhone 版已在 [TestFlight](https://testflight.apple.com/join/uUHRmfsu) 公开测试。
 - **例行任务少打扰**：审批默认「以后这个任务都允许」，任务卡白话列出能做什么、随时逐条撤回；每个任务可单独开「自动批准」、只允许操作某个应用（如日历）；第一次运行即试运行，单步卡住事后可「允许并补跑这一步」。
 - **编程 Agent、Pi 建 Bot 与本机记忆**：Codex 每条命令走 Pi Bot 审批卡（支持隔离外运行一次与工作收据用量）；一句话或发图/视频让 Pi 建好 Bot、内置生图；本机记忆新增关系图、白话审批卡与参考层溢出；操作电脑时灵动岛可随时暂停/停止并支持 `Esc` 急停；群聊统筹自己推进并把成品发回群里。
 - **更多**：内置只读抖音连接、macOS/Linux 支持旧版 Office（`.doc`/`.xls`/`.ppt`）、可选 You.com 联网搜索、macOS 正式公证签名，以及 Windows 和 Linux（Ubuntu 24.04）多项修复。
@@ -93,7 +93,7 @@ Pi Bot 支持 macOS 13 Ventura 及以上、Windows 10 / 11 和 64 位 Linux。�
 - **macOS**：从 0.2.0 起安装包已使用 Apple Developer ID 正式签名并公证。更新时下载新的 DMG，把 Pi Bot 拖进「应用程序」替换，数据都在；首次打开若系统询问是否允许使用钥匙串，请选「始终允许」，并在「设置 › 操作电脑」重新打开辅助功能和屏幕录制。
 - **Windows**：暂未购买 Windows 代码签名证书，出现 SmartScreen 时点「更多信息 › 仍要运行」。Windows 和 Linux（AppImage）可以在应用里直接更新。
 
-安卓版也在官网下载。iOS 版已提交 Apple 审核（通过后在官网开放 TestFlight），有 Mac 和 Xcode 也可以先[自己编译](apps/mobile/docs/ios-build.zh-CN.md)。
+安卓版也在官网下载。iOS 版正在 TestFlight 公开测试：先在 iPhone 上安装 TestFlight，再打开 https://testflight.apple.com/join/uUHRmfsu ；有 Mac 和 Xcode 也可以[自己编译](apps/mobile/docs/ios-build.zh-CN.md)。
 
 所有安装包都由 GitHub Actions 从本仓库构建，附 `SHA256SUMS` 可以校验。
 

@@ -18,11 +18,19 @@ On this page:
 
 Download the Android app package (APK) from the [official download page](https://pibot.space/en/download/). After installation, open Pi Bot and pair it from the first-launch screen.
 
-### iOS: submitted for Apple review (or build it yourself)
+### iPhone: public beta (TestFlight)
 
-The iOS app is open source and shares its code with the Android app (`apps/mobile`), letting your iPhone pair with your computer, chat with Bots and approve actions with Face ID. The 0.2.0 iOS build has been submitted for Apple review; a TestFlight beta will open on the website once approved.
+The iOS app is in public beta through Apple's TestFlight and shares its code with the Android app (`apps/mobile`): your iPhone can pair with your computer, chat with Bots, approve actions with Face ID and get task notifications. The beta is installed only through TestFlight; it is not on the App Store.
 
-Until TestFlight opens, if you have a Mac with Xcode you can build it and install it on an iPhone or iPad running iOS 16.4 or later:
+1. On your iPhone, install Apple's TestFlight app from the App Store.
+2. On the iPhone, open the beta link [https://testflight.apple.com/join/uUHRmfsu](https://testflight.apple.com/join/uUHRmfsu), tap **Accept**, then **Install**.
+3. Open Pi Bot and pair it the same way as the Android app: follow [Turn on remote access on the computer](#turn-on-remote-access-on-the-computer) and [Pair](#pair) below.
+
+When a new beta build is out, TestFlight offers the update; your chats and pairings stay.
+
+### Build the iOS app yourself
+
+If you have a Mac with Xcode, you can also build it and install it on an iPhone or iPad running iOS 16.4 or later:
 
 1. Install Xcode from the App Store and open it once, install CocoaPods (`brew install cocoapods`), and run `pnpm install` at the repository root.
 2. Generate the iOS project: `cd apps/mobile && npx expo prebuild --platform ios --clean`.

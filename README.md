@@ -56,7 +56,7 @@ One API key, every model.
   Remote access to chat with Bots, switch with `/`, tap approvals and send images or files directly
   from your computer (no Pi Bot server in between).
 - **Phone approvals & iOS:** approve computer use, sign-in accounts, outgoing drafts and routines
-  from your phone; the iOS app is submitted for Apple review (TestFlight opens once approved).
+  from your phone; the iOS app is in public beta on [TestFlight](https://testflight.apple.com/join/uUHRmfsu).
 - **Routines ask less:** approvals default to "Always allow for this routine" with a plain-word
   permission list you can revoke one by one, per-routine Auto-approve, single-app computer use
   (such as Calendar only), first-run trial promotion and one-click rerun for a blocked step.
@@ -135,8 +135,8 @@ Download the desktop app from <https://pibot.space>, then follow
 - **Windows:** releases are not yet signed with a Windows code-signing certificate; if SmartScreen
   appears, click **More info › Run anyway**. Windows and Linux (AppImage) update from inside the app.
 
-The Android app downloads from the same site. The iOS app has been submitted for Apple review (a
-TestFlight beta opens once approved, linked from the website), or you can
+The Android app downloads from the same site. The iOS app is in public beta: install Apple's
+TestFlight on your iPhone, then open https://testflight.apple.com/join/uUHRmfsu, or
 [build it yourself](apps/mobile/docs/ios-build.md) with a Mac and Xcode.
 
 Every installer is built from this repository by GitHub Actions, with `SHA256SUMS` to check it.
