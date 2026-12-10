@@ -218,6 +218,8 @@ export const policyExplanationZh = {
   "policy.reason.batch_file_consent": "附件批次逐项核验，本次授权不能记住",
   "policy.reason.search_read_list_consent": "搜索同时需要读取和列目录权限",
   "policy.reason.patch_batch_consent": "补丁每个目标都需核验，不扩大单文件授权",
+  "policy.reason.browser_run_batch_consent":
+    "脚本每一步都单独核验；这张卡片只批准列出的步骤，不会记住",
   "policy.reason.managed_image_consent": "仅授权本次受管图片操作",
   "policy.reason.image_single_file_consent": "仅授权保存这一张图片，不记住目录权限",
   "policy.reason.draft_automatic_authorized": "当前草稿的自动发送授权仍有效",
@@ -607,6 +609,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "Search requires both read and directory-list permissions",
   "policy.reason.patch_batch_consent":
     "Every patch target is checked without widening file permission",
+  "policy.reason.browser_run_batch_consent":
+    "Each script step is checked on its own; this card approves only the listed steps and is not remembered",
   "policy.reason.managed_image_consent": "Permission covers only this managed image operation",
   "policy.reason.image_single_file_consent":
     "Permission covers this image save without remembering folder access",

@@ -60,6 +60,8 @@ export const KERNEL_TOOL_ATTRIBUTES = {
   browser_keys: { permission: "web" },
   browser_login: { permission: "web" },
   browser_open: { permission: "web" },
+  // Each step is judged as its own single tool; the script itself is a web action.
+  browser_run: { permission: "web" },
   browser_screenshot: { permission: "web", output: "image" },
   browser_scroll: { permission: "web" },
   browser_select: { permission: "web" },

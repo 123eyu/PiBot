@@ -182,6 +182,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   batch_file_consent: "policy.reason.batch_file_consent",
   search_read_list_consent: "policy.reason.search_read_list_consent",
   patch_batch_consent: "policy.reason.patch_batch_consent",
+  browser_run_batch_consent: "policy.reason.browser_run_batch_consent",
   managed_image_consent: "policy.reason.managed_image_consent",
   image_single_file_consent: "policy.reason.image_single_file_consent",
   draft_automatic_authorized: "policy.reason.draft_automatic_authorized",

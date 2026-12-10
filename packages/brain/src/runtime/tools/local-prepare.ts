@@ -66,6 +66,7 @@ import {
 import { projectNotesEdit, projectNotesPath } from "../notes/project-notes-edit.ts";
 import { workflowOutputRoots } from "../workflows/workflow-folder.ts";
 import { loginNeedsChoice } from "./browser/browser-login.ts";
+import { prepareBrowserRun } from "./browser/browser-run-prepare.ts";
 import { isBrowserTool } from "./browser/browser-tools.ts";
 import { localBrowserFileUnavailable } from "./browser/local-file.ts";
 import { prepareBrowserSecrets } from "./browser/secret-handles.ts";
@@ -138,6 +139,7 @@ export function toolFingerprint(prepared: PreparedTool, authorization = prepared
     prepared.sendPaths,
     prepared.patchPaths,
     prepared.patchFingerprints,
+    prepared.browserRunApprovals,
     prepared.sensitiveReadRoots,
     prepared.login,
     prepared.connector,
@@ -177,13 +179,23 @@ export function toolFingerprint(prepared: PreparedTool, authorization = prepared
     prepared.boundary,
   ]);
 }
+export interface PrepareOptions {
+  submit?: boolean;
+  deferBrowserLease?: boolean;
+  /**
+   * A browser script step judged before the script runs, on the page an earlier `open` step of
+   * the same script will have loaded. The step is judged again on the real page when it runs.
+   */
+  pageUrl?: string;
+}
+
 export function prepareTool(
   local: LocalService,
   context: ToolRunContext,
   call: LocalToolCall,
   signal: AbortSignal,
   searchRecipient?: SearchRecipient,
-  options: { submit?: boolean; deferBrowserLease?: boolean } = {},
+  options: PrepareOptions = {},
 ): Promise<PreparedTool> {
   const action = () => prepareToolCurrent(local, context, call, signal, searchRecipient, options);
   return context.toolTiming?.(call.id)?.measure("policy", action) ?? action();
@@ -213,7 +225,7 @@ async function prepareToolCurrent(
   signal: AbortSignal,
   searchRecipient?: SearchRecipient,
   /** Judge a browser_open call as submitting a form on that page (derived approval). */
-  options: { submit?: boolean; deferBrowserLease?: boolean } = {},
+  options: PrepareOptions = {},
 ): Promise<PreparedTool> {
   await local.tasks.guard(context, signal);
   local.reviews.guardTool(context, call.tool);
@@ -351,6 +363,10 @@ async function prepareToolCurrent(
     if (!local.collaboration) throw new Error("Collaboration unavailable");
     local.collaboration.validate(context, input);
   }
+  if (input.tool === "browser_run")
+    return prepareBrowserRun(local, context, call, (step, pageUrl) =>
+      prepareTool(local, context, step, signal, undefined, pageUrl ? { pageUrl } : {}),
+    );
   if (input.tool === "apply_patch")
     return preparePatch(
       local,
@@ -426,7 +442,8 @@ async function prepareToolCurrent(
     input.tool === "browser_login";
   const browserUrl =
     pageAction && settings.levels.web !== "never"
-      ? await local.browser.forContext(context).resolvePage(context.botId, signal, context.runId)
+      ? (options.pageUrl ??
+        (await local.browser.forContext(context).resolvePage(context.botId, signal, context.runId)))
       : undefined;
   // Only accounts saved for this page and granted to this Bot are ever offered.
   const login =

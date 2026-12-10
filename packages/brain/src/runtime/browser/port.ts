@@ -194,4 +194,6 @@ export interface BrowserActionResult {
   text: string;
   image?: import("@pibot/protocol-base").ImageContent;
   localFile?: { relativePath: string; extension: string };
+  matched?: boolean;
+  verified?: boolean;
 }

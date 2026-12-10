@@ -278,6 +278,10 @@ export function approvalDisplay(
       `${bot} 想在这个网站上提交表单`,
       `${bot} wants to submit a form on this website`,
     ],
+    browser_run: [
+      `${bot} 想在浏览器里一次做完下面几步`,
+      `${bot} wants to do these browser steps in one go`,
+    ],
   };
   if (call.tool === "image_result") {
     const actions: Record<string, [string, string]> = {

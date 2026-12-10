@@ -458,6 +458,11 @@ export interface PreparedTool {
   sendPaths?: string[];
   patchPaths?: string[];
   patchFingerprints?: string[];
+  /**
+   * browser_run: per step, the approval key of a step that asked when the script was prepared
+   * (its card is the script's one card); undefined where the step was allowed or not judged.
+   */
+  browserRunApprovals?: (string | null)[];
   call: LocalToolCall;
   /** Browser_login: the saved site and the accounts offered on the card (no secrets). */
   login?: import("@pibot/protocol-base").LoginApprovalRequest;
