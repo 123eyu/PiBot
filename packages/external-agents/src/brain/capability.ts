@@ -28,6 +28,7 @@ import { agentPlaceholderLedger } from "./acp/launch.ts";
 import { createExternalAgentReplayPort } from "./acp/session-replay.ts";
 import { AdapterInstallError, isAdapterAgent } from "./adapters/adapter-install.ts";
 import { delegationTools } from "./delegation/delegate-tool.ts";
+import { agentWorkplaceSupported } from "./run/agent-context.ts";
 import { AgentRunError, runExternalAgent } from "./run/agent-run.ts";
 import { ExternalAgentsService } from "./service.ts";
 
@@ -169,6 +170,7 @@ export function externalAgentsCapability(): BrainCapability {
         const place = await resolveRunWorkplace(local, context, signal).catch(() => undefined);
         if (
           !place?.boundary.writeRoots.length ||
+          !agentWorkplaceSupported(local, place.boundary) ||
           (place.boundary.location && place.boundary.location.target !== "local")
         )
           return { started: false };
@@ -197,9 +199,13 @@ export function externalAgentsCapability(): BrainCapability {
         } catch (error) {
           if (error instanceof AgentStartError && error.code === "agent_login_required")
             service.rememberAccountStatus(botId, "login_required");
+          else if (error instanceof AgentStartError && error.code === "agent_version_incompatible")
+            service.rememberAccountStatus(botId, "version_incompatible");
           // Initialize success says nothing about account validity; other failures stay unknown.
           throw error;
         }
+        if (started && service.accountStatus(botId).kind === "version_incompatible")
+          service.rememberAccountStatus(botId, "unknown");
         if (started)
           local.approvals.audit.append({
             botId,
@@ -280,23 +286,33 @@ export function externalAgentsCapability(): BrainCapability {
         ctx.peer.emit("sidebar.changed", { conversationKey: `dm:${bot.id}` });
         return { botId: bot.id };
       });
-      handle("externalAgents.setMemorySharing", async ({ botId, enabled }) => {
+      handle("externalAgents.setMemorySharing", async ({ botId, enabled, scope = "user" }) => {
         const record = bound(botId);
         const bot = new BotsRepo(ctx.db).get(botId);
         if (!bot || bot.archivedAt || bot.kind !== "agent")
           throw new RpcError(-32602, "Unknown active agent Bot");
-        if ((service.bots.defaults(botId).preferences.shareUserMemory === true) === enabled)
+        const key = scope === "scoped" ? "shareScopedMemory" : "shareUserMemory";
+        if ((service.bots.defaults(botId).preferences[key] === true) === enabled)
           return { enabled };
         transaction(ctx.db, () => {
-          service.bots.setDefault(botId, { shareUserMemory: enabled });
+          service.bots.setDefault(botId, { [key]: enabled });
           local.approvals.audit.append({
             botId,
             kind: "permissions.changed",
             summary:
-              "External agent user memory sharing changed / 外部 Agent 关于你的记忆共享已更改",
+              scope === "scoped"
+                ? "External agent scoped memory sharing changed / 外部 Agent 范围记忆共享已更改"
+                : "External agent user memory sharing changed / 外部 Agent 关于你的记忆共享已更改",
             detail: {
               toolName: "external_agent",
-              reasonCode: enabled ? "user_memory_shared" : "user_memory_unshared",
+              reasonCode:
+                scope === "scoped"
+                  ? enabled
+                    ? "scoped_memory_shared"
+                    : "scoped_memory_unshared"
+                  : enabled
+                    ? "user_memory_shared"
+                    : "user_memory_unshared",
               externalAgent: { agentId: record.agentId },
             },
           });

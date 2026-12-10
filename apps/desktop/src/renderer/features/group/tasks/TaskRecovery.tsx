@@ -1,6 +1,6 @@
 import type { ChatPeer } from "@pibot/client-core";
 import { type Bot, type GroupTask, RpcError, RpcErrorCodes } from "@pibot/protocol";
-import { useRpc, useT } from "@pibot/renderer-kit";
+import { useNavigation, useRpc, useT } from "@pibot/renderer-kit";
 import { Button, Icon } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -71,6 +71,7 @@ export function TaskRecovery({
   cancellable?: boolean;
 }) {
   const t = useT();
+  const { openBotPanel } = useNavigation();
   const [dialog, setDialog] = useState(false);
   const { peer: receiptPeer } = useRpc();
   const failure = task.status === "open" ? task.activity?.failure : undefined;
@@ -100,6 +101,11 @@ export function TaskRecovery({
         />
       )}
       <div className={styles.taskActions}>
+        {bot?.kind === "agent" && failure.code.startsWith("agent_") && (
+          <Button variant="secondary" onClick={() => openBotPanel(bot.id, "agent")}>
+            {t("externalAgents.profile.settings")}
+          </Button>
+        )}
         {bot?.kind === "agent" ? (
           // An external agent has no Pi Bot model to pick: retry it as it is.
           <AgentRetry peer={peer} task={task} bot={bot} runId={failure.runId} refresh={refresh} />

@@ -55,7 +55,13 @@ function startFailure(error: unknown) {
 }
 
 export class AgentStartError extends Error {
-  constructor(readonly code: "agent_unavailable" | "agent_login_required" | "agent_failed") {
+  constructor(
+    readonly code:
+      | "agent_unavailable"
+      | "agent_login_required"
+      | "agent_version_incompatible"
+      | "agent_failed",
+  ) {
     super(code);
     this.name = "AgentStartError";
   }
@@ -373,7 +379,7 @@ export class AgentSessions {
           step: "initialize",
           reason: "protocol",
         });
-        throw new AgentStartError("agent_failed");
+        throw new AgentStartError("agent_version_incompatible");
       }
       this.onImageCapability?.(
         input.key.botId,

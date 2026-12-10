@@ -25,7 +25,9 @@ export function AgentAccountStatusBand({
       <span>
         {login
           ? t("externalAgents.status.login", { name, command })
-          : t("externalAgents.status.quota", { name })}
+          : status.kind === "version_incompatible"
+            ? t("externalAgents.status.version", { name })
+            : t("externalAgents.status.quota", { name })}
       </span>
       {login ? (
         <Button onClick={() => void navigator.clipboard.writeText(command)}>
@@ -34,7 +36,9 @@ export function AgentAccountStatusBand({
       ) : (
         <Button onClick={onProfile}>{t("externalAgents.status.profile")}</Button>
       )}
-      <Button onClick={onCheck}>{t("externalAgents.status.check")}</Button>
+      {status.kind !== "version_incompatible" && (
+        <Button onClick={onCheck}>{t("externalAgents.status.check")}</Button>
+      )}
     </div>
   );
 }

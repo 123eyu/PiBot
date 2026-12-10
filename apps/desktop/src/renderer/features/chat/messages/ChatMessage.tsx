@@ -569,6 +569,14 @@ export const ChatMessage = memo(function ChatMessage({
                   {t("media.multi.actionLogs")}
                 </Button>
               )}
+              {!preview && bot?.kind === "agent" && failureCode?.startsWith("agent_") && (
+                <Button
+                  variant="secondary"
+                  onClick={() => navigation.openBotPanel(bot.id, "agent", true)}
+                >
+                  {t("externalAgents.profile.settings")}
+                </Button>
+              )}
               {!preview && (
                 <ModelRecovery message={{ ...message, errorCode: failureCode ?? null }} bot={bot} />
               )}

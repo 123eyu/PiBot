@@ -144,6 +144,24 @@ export function BotProfile({
       {bot && tab === "details" && bot.kind === "agent" && (
         <>
           <AgentBotProfile botId={bot.id} />
+          <InlineBotField
+            multiline
+            className={styles.persona}
+            label={t("workspace.persona")}
+            value={bot.systemPrompt}
+            maxLength={100000}
+            disabled={editor.busy}
+            save={(systemPrompt) => editor.save({ systemPrompt })}
+          />
+          <InlineBotField
+            multiline
+            className={styles.persona}
+            label={t("builtin.profile.norms")}
+            value={bot.norms ?? ""}
+            maxLength={20000}
+            disabled={editor.busy}
+            save={(norms) => editor.save({ norms })}
+          />
           <UsedFolders botId={bot.id} />
         </>
       )}
@@ -179,12 +197,12 @@ export function BotProfile({
             send={send}
             conversationId={conversationId}
             focusSkillId={navigation.botPanel?.skillId}
-            allowWorkflowRun
+            allowWorkflowRun={bot.kind !== "agent"}
             connections={bot.category !== "image"}
             pendingImports={<PendingImportedSkills changed={settled} />}
             // The skills area's「教它做一次」opens the teach flow (image Bots have no browser).
             teach={
-              bot.category === "image"
+              bot.category === "image" || bot.kind === "agent"
                 ? undefined
                 : () => navigation.navigate({ name: "teach", botId: bot.id })
             }

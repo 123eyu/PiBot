@@ -21,7 +21,7 @@ export function MemoryPanel({
 }) {
   const { t, language } = useSettings();
   const [failed, setFailed] = useState(false);
-  const extraction = bot.memoryExtraction ?? true;
+  const extraction = bot.memoryExtraction ?? bot.kind !== "agent";
   const maintenance = useMemoryMaintenance(bot.id, extraction);
   return (
     <section className={styles.section} data-memory-panel="bot">
@@ -42,7 +42,11 @@ export function MemoryPanel({
           <span className={styles.rowText}>
             <strong>{t("workspace.memoryExtraction")}</strong>
             <small>
-              {t("workspace.memoryExtractionNote")}
+              {t(
+                bot.kind === "agent"
+                  ? "externalAgents.memory.extractionNote"
+                  : "workspace.memoryExtractionNote",
+              )}
               {maintenance?.lastExtractionAt &&
                 ` ${t("memorySettings.maintenance.lastExtraction", {
                   time: new Date(maintenance.lastExtractionAt).toLocaleString(language),

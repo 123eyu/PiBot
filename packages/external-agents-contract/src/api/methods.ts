@@ -36,11 +36,12 @@ export const AgentBotSummarySchema = z.strictObject({
   /** Windows: this agent (this exact custom command) is confirmed to run unisolated. */
   confirmedUnisolated: z.boolean(),
   shareUserMemory: z.boolean().optional(),
+  shareScopedMemory: z.boolean().optional(),
 });
 export type AgentBotSummary = z.infer<typeof AgentBotSummarySchema>;
 
 export const AgentAccountStatusSchema = z.strictObject({
-  kind: z.enum(["unknown", "login_required", "quota"]),
+  kind: z.enum(["unknown", "login_required", "quota", "version_incompatible"]),
   checkedAt: z.string().datetime().nullable(),
   command: z.string().max(200).nullable(),
 });
@@ -109,7 +110,11 @@ export type AgentDetection = z.infer<typeof AgentDetectionSchema>;
 
 export const ExternalAgentMethods = {
   "externalAgents.setMemorySharing": {
-    params: z.strictObject({ botId: IdSchema, enabled: z.boolean() }),
+    params: z.strictObject({
+      botId: IdSchema,
+      enabled: z.boolean(),
+      scope: z.enum(["user", "scoped"]).optional(),
+    }),
     result: z.strictObject({ enabled: z.boolean() }),
   },
   /**

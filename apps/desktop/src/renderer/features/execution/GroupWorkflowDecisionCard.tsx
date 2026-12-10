@@ -4,7 +4,7 @@ import {
   type Message,
   RpcError,
 } from "@pibot/protocol";
-import { useRpc, useT } from "@pibot/renderer-kit";
+import { useNavigation, useRpc, useT } from "@pibot/renderer-kit";
 import { Button, IconTile } from "@pibot/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import cardStyles from "./chat-cards.module.css";
@@ -34,6 +34,12 @@ const reasonHelp = {
   budget_exhausted: "errors.budget_exhausted",
   repeated_operation: "errors.repeated_operation",
   agent_auth_failed: "errors.agent_auth_failed",
+  agent_login_required: "errors.agent_login_required",
+  agent_unavailable: "errors.agent_unavailable",
+  agent_unconfirmed: "errors.agent_unconfirmed",
+  agent_folder_required: "errors.agent_folder_required",
+  agent_version_incompatible: "errors.agent_version_incompatible",
+  agent_failed: "errors.agent_failed",
   agent_quota: "errors.agent_quota",
   agent_rate_limited: "errors.agent_rate_limited",
   agent_model_unavailable: "errors.agent_model_unavailable",
@@ -61,6 +67,7 @@ export function GroupWorkflowDecisionCard({
       : undefined,
   );
   const { peer } = useRpc();
+  const { openBotPanel } = useNavigation();
   const t = useT();
   const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
   const [owner, setOwner] = useState("");
@@ -227,6 +234,11 @@ export function GroupWorkflowDecisionCard({
       <div
         className={embedded ? styles.embeddedActions : `${styles.cardHead} ${cardStyles.actions}`}
       >
+        {decision.reasonCode?.startsWith("agent_") && (
+          <Button variant="secondary" onClick={() => openBotPanel(decision.ownerBotId, "agent")}>
+            {t("externalAgents.profile.settings")}
+          </Button>
+        )}
         {decision.confirmationRequired && (
           <Button variant="secondary" disabled={busy} onClick={() => void submit("accept")}>
             {t("group.workflow.accept")}

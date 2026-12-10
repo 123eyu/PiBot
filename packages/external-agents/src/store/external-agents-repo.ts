@@ -26,6 +26,7 @@ export interface AgentSessionRecord {
 
 const PreferencesSchema = z.strictObject({
   shareUserMemory: z.boolean().optional(),
+  shareScopedMemory: z.boolean().optional(),
   mode: z.string().max(200).optional(),
   model: z.string().max(600).optional(),
   /** The no-ask mode the user confirmed (`isNoAskMode`); a saved one without it is not applied. */

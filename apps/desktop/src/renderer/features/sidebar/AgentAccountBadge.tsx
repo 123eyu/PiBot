@@ -29,7 +29,11 @@ export function AgentAccountBadge({ botId }: { botId: string }) {
   return (
     <Chip tone="warn" style={{ marginLeft: "auto", flexShrink: 0 }}>
       {t(
-        kind === "quota" ? "externalAgents.status.quotaBadge" : "externalAgents.status.loginBadge",
+        kind === "quota"
+          ? "externalAgents.status.quotaBadge"
+          : kind === "version_incompatible"
+            ? "externalAgents.status.versionBadge"
+            : "externalAgents.status.loginBadge",
       )}
     </Chip>
   );

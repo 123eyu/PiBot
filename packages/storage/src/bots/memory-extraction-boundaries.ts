@@ -8,7 +8,7 @@ const topicOwner = `
   LEFT JOIN groups g ON g.id=c.group_id AND g.archived_at IS NULL
   JOIN bots b ON b.id=COALESCE(c.bot_id,g.coordinator_bot_id)
   WHERE ${visibleImportedRows("c.import_id")} AND c.kind IN ('dm','group') AND c.internal_task_id IS NULL
-    AND b.archived_at IS NULL AND b.memory_extraction=1 AND b.kind IS NOT 'agent'
+    AND b.archived_at IS NULL AND b.memory_extraction=1
     AND (c.kind='dm' OR EXISTS (
       SELECT 1 FROM group_members gm WHERE gm.group_id=g.id AND gm.bot_id=b.id AND gm.left_at IS NULL
     ))`;

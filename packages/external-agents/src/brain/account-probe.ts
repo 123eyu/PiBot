@@ -9,7 +9,7 @@ export async function probeAccount(
   program: string,
   signal: AbortSignal,
   isolation: "sandbox" | "unisolated",
-): Promise<"unknown" | "login_required"> {
+): Promise<"unknown" | "login_required" | "signed_in"> {
   // Antigravity has no status command, and its plain start opens a Google sign-in in the browser
   // when no login is saved. Its state comes from the ACP start instead: signed out, session/new
   // answers auth_required (-32000) without opening anything (agy 1.5.17, 2026-11-25).
@@ -17,14 +17,14 @@ export async function probeAccount(
   // DeepSeek Harness has no status command either, and its ACP start needs no sign-in (it reads
   // its saved key per request): a missing key shows as an auth failure of the first turn.
   if (agentId === "dsh") return "unknown";
+  // OpenCode exposes provider/account listings rather than a boolean sign-in status.
+  if (agentId === "opencode") return "unknown";
   const args =
     agentId === "codex"
       ? ["login", "status"]
       : agentId === "claude"
         ? ["auth", "status"]
-        : agentId === "opencode"
-          ? ["auth", "list"]
-          : ["status"];
+        : ["status"];
   const folder = await realpath(await mkdtemp(join(deps.tempDir, "agent-status-")));
   try {
     const stream = await launchAgent(deps, {
@@ -35,7 +35,18 @@ export async function probeAccount(
       isolation,
       signal,
     });
-    let output = "";
+    // Keep only a boolean status observation. Do not retain the vendor's account output
+    // (some versions put an account name alongside their status).
+    let status: "unknown" | "login_required" | "signed_in" = "unknown";
+    const observe = (line: string) => {
+      if (/not (?:logged|signed) in|not authenticated|"loggedIn"\s*:\s*false/i.test(line))
+        status = "login_required";
+      else if (
+        status !== "login_required" &&
+        /\b(?:logged|signed) in\b|\bauthenticated\b|"loggedIn"\s*:\s*true/i.test(line)
+      )
+        status = "signed_in";
+    };
     try {
       await new Promise<void>((resolve) => {
         const finish = () => {
@@ -45,17 +56,15 @@ export async function probeAccount(
           resolve();
         };
         const off = stream.onMessage((line) => {
-          output = (output + line).slice(-8192);
+          observe(line);
         });
         const closed = stream.onClose(finish);
         signal.addEventListener("abort", finish, { once: true });
         if (signal.aborted) finish();
       });
       signal.throwIfAborted();
-      output += stream.stderrTail();
-      return /not (?:logged|signed) in|not authenticated|"loggedIn"\s*:\s*false/i.test(output)
-        ? "login_required"
-        : "unknown";
+      observe(stream.stderrTail());
+      return status;
     } finally {
       await stream.close();
     }
