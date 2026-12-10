@@ -17,8 +17,9 @@ import {
 import { MinuteLimit } from "./limit.ts";
 
 /**
- * Every relay client pings each 25 s and the runtime answers without waking the room, recording
- * the time. Three missed pings mean the client is gone even though the socket still reads OPEN.
+ * Relay clients ping at most every 25 s (phones every 15 s, desktops and runners every 20 s, under
+ * mobile carrier NAT idle timeouts) and the runtime answers without waking the room, recording the
+ * time. Three missed default pings mean the client is gone even though the socket still reads OPEN.
  */
 const STALE_MS = 75_000;
 export class Room extends DurableObject<RelayEnv> {

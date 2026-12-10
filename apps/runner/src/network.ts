@@ -256,6 +256,10 @@ export function createRunnerNetwork(options: {
     let attempt = 0;
     // Counts every try since start for the log; `attempt` is the backoff step and resets online.
     let tries = 0;
+    // When an online link dropped unplanned, and the tries since: the next link logs both, so a
+    // log shows how long the computer could not reach this runner.
+    let droppedAt: number | undefined;
+    let failedTries = 0;
     const initialPair = await readPairedDesktop(options.dataDir);
     if (!initialPair) return;
     const routeKey = runnerRoomKey(
@@ -465,7 +469,11 @@ export function createRunnerNetwork(options: {
             path: selectedDirect?.path ?? "relay",
             elapsedMs: Date.now() - started,
             tries,
+            attempts: failedTries,
+            ...(droppedAt === undefined ? {} : { reconnectMs: Date.now() - droppedAt }),
           });
+          droppedAt = undefined;
+          failedTries = 0;
           const announce = () => {
             try {
               current?.post({
@@ -675,14 +683,16 @@ export function createRunnerNetwork(options: {
           if (!signal.aborted)
             (() => {
               const ended = room?.ended();
+              const reason = generation.aborted
+                ? "rotation"
+                : selectedDirect
+                  ? "closed"
+                  : (ended?.reason ?? "direct_upgrade");
+              if (reason !== "rotation" && reason !== "direct_upgrade") droppedAt ??= Date.now();
               options.logger.write("info", "runner.connection_ended", {
                 path: selectedDirect?.path ?? "relay",
                 stage: ended?.stage ?? "session",
-                reason: generation.aborted
-                  ? "rotation"
-                  : selectedDirect
-                    ? "closed"
-                    : (ended?.reason ?? "direct_upgrade"),
+                reason,
                 onlineMs: Date.now() - (onlineAt ?? started),
                 ...(ended?.closeCode === undefined ? {} : { closeCode: ended.closeCode }),
                 ...(ended?.wasClean === undefined ? {} : { wasClean: ended.wasClean }),
@@ -691,6 +701,8 @@ export function createRunnerNetwork(options: {
         } catch (error) {
           // A successful drain handoff in finally must allow the next connection attempt.
           failed = error;
+          if (!signal.aborted && onlineAt !== undefined) droppedAt ??= Date.now();
+          if (!signal.aborted) failedTries++;
           if (!signal.aborted)
             options.logger.write("warn", "runner.connection_failed", {
               ...runnerLinkFailure(error, stage),
@@ -699,6 +711,7 @@ export function createRunnerNetwork(options: {
               elapsedMs: Date.now() - started,
               ...(onlineAt ? { onlineMs: Date.now() - onlineAt } : {}),
               tries,
+              attempt: failedTries,
             });
         } finally {
           connection = "reconnecting";
