@@ -788,11 +788,20 @@ describe("T8 brain", () => {
     await peer.call("providers.setApiKey", { providerId: "openai", apiKey: testKey });
     await peer.call("settings.set", { theme: "light" });
     const replay = await peer.call("events.resume", { afterSeq: 0 });
-    expect(replay.map((e) => e.params.seq)).toEqual([1, 2, 3, 4]);
-    expect(seen).toEqual([2, 4]);
-    expect(await peer.call("events.resume", { afterSeq: 3 })).toEqual([replay[3]]);
+    // Startup's video-catalog refresh may add one providers.changed at any point, so check the
+    // sequence and the settings events rather than a fixed count.
+    expect(replay.map((e) => e.params.seq)).toEqual(replay.map((_, index) => index + 1));
+    const settings = replay.filter((e) => e.method === "settings.changed");
+    expect(seen).toEqual(settings.map((e) => e.params.seq));
+    expect(seen).toHaveLength(2);
+    expect((await peer.call("events.resume", { afterSeq: 3 })).slice(0, replay.length - 3)).toEqual(
+      replay.slice(3),
+    );
+    const last = replay.at(-1)?.params.seq ?? 0;
     await peer.call("chat.send", { botId, text: "No model" }).catch(() => {});
-    expect((await peer.call("events.resume", { afterSeq: 4 }))[0]?.method).toBe("chat.error");
+    expect(
+      (await peer.call("events.resume", { afterSeq: last })).some((e) => e.method === "chat.error"),
+    ).toBe(true);
   });
 
   it("rejects ! keys on the wire and never returns keys; env detection only reads names", async () => {
