@@ -3575,6 +3575,37 @@
             }
           }
         }
+      ],
+      "6": [
+        {
+          "thinkingLevel": "low",
+          "permissionOverrides": {
+            "run_command": "never",
+            "send_out": "ask"
+          },
+          "norms": {
+            "zh": "facd2eda9bb85a67",
+            "en": "dacd4ee145c908d5"
+          },
+          "skills": {
+            "platform-formats": {
+              "zh": "ea9beca0d7a66dc8",
+              "en": "a15511ad1910b4d9"
+            },
+            "copy-framework": {
+              "zh": "8a00c438153ce5f3",
+              "en": "fc6ac80adcd493e4"
+            },
+            "image-prompt-writing": {
+              "zh": "a5583509570d9025",
+              "en": "73fefa94a5eb7386"
+            },
+            "content-pack": {
+              "zh": "d4d86ae82c858d65",
+              "en": "a2b0b57dfaed241d"
+            }
+          }
+        }
       ]
     },
     "tech-writer": {
@@ -6932,6 +6963,12 @@
         {
           "zh": "58ed0cc9ab5b3d79",
           "en": "68f657fcb0e6ab6c"
+        }
+      ],
+      "1": [
+        {
+          "zh": "ea9beca0d7a66dc8",
+          "en": "a15511ad1910b4d9"
         }
       ]
     },
