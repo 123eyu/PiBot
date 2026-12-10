@@ -90,7 +90,7 @@ Pi Bot 支持 macOS 13 Ventura 及以上、Windows 10 / 11 和 64 位 Linux。�
 
 从 <https://pibot.space> 下载桌面版，然后看[安装与第一次使用](docs/guide/zh/01-getting-started.md)。
 
-- **macOS**：从 0.2.0 起安装包已使用 Apple Developer ID 正式签名并公证。更新时下载新的 DMG，把 Pi Bot 拖进「应用程序」替换，数据都在；首次打开若系统询问是否允许使用钥匙串，请选「始终允许」，并在「设置 › 操作电脑」重新打开辅助功能和屏幕录制。
+- **macOS**：从 0.2.1 起安装包使用 Apple Developer ID 正式签名并公证。0.2.0 及更早的版本不能在应用内升级到它，请下载一次新的 DMG，把 Pi Bot 拖进「应用程序」替换，数据都在，之后的版本恢复应用内更新；首次打开若系统询问是否允许使用钥匙串，请选「始终允许」，并在「设置 › 操作电脑」重新打开辅助功能和屏幕录制。
 - **Windows**：暂未购买 Windows 代码签名证书，出现 SmartScreen 时点「更多信息 › 仍要运行」。Windows 和 Linux（AppImage）可以在应用里直接更新。
 
 安卓版也在官网下载。iOS 版正在 TestFlight 公开测试：先在 iPhone 上安装 TestFlight，再打开 https://testflight.apple.com/join/uUHRmfsu ；有 Mac 和 Xcode 也可以[自己编译](apps/mobile/docs/ios-build.zh-CN.md)。
