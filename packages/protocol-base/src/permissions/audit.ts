@@ -372,7 +372,7 @@ export const AuditDetailSchema = z.strictObject({
   /** Which external agent, how it ran and what kind of action it asked for; no content. */
   externalAgent: z
     .strictObject({
-      agentId: z.enum(["codex", "claude", "cursor", "opencode", "antigravity", "custom"]),
+      agentId: z.enum(["codex", "claude", "cursor", "opencode", "antigravity", "dsh", "custom"]),
       isolation: z.enum(["sandbox", "unisolated"]).optional(),
       actionKind: z
         .string()

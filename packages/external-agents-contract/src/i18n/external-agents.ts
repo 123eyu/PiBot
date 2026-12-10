@@ -16,6 +16,11 @@ export const externalAgentsZh = {
   "externalAgents.notInstalled": "未安装",
   "externalAgents.installHelp": "安装说明",
   "externalAgents.notFound": "未在这台电脑上找到",
+  "externalAgents.preview": "开发预览",
+  "externalAgents.agentNote.dsh":
+    "DeepSeek 仍把 DeepSeek Harness 标为开发预览，版本之间可能不兼容，遇到问题先更新到最新版。第一次用前在终端运行 dsh web，在打开的页面里填好你的 DeepSeek API Key 并保存；Pi Bot 不读、不保存这个 Key。",
+  "externalAgents.agentSandboxNote.dsh":
+    "在 Pi Bot 的沙箱里运行，不逐条询问：只能改这个话题的工作文件夹、只能连上面列出的网站；被沙箱挡住的命令，Pi Bot 会弹审批卡问你要不要代它执行。改了什么在「改动」里都能看到；它的全局配置和其他启动配置在沙箱里只读",
   "externalAgents.localProgram": "{vendor} · 本机 {version}",
   "externalAgents.localProgramNoVersion": "{vendor} · 已在这台电脑上找到",
   "externalAgents.custom": "自定义启动命令",
@@ -223,7 +228,7 @@ export const externalAgentsZh = {
   "errors.agent_unconfirmed":
     "在 Windows 上使用前，请先在这个 Bot 资料的「Agent」标签确认不隔离运行。",
   "errors.agent_auth_failed":
-    "外部 Agent 的登录或凭据已失效。请在终端运行它自己的登录命令（如 opencode auth login、codex login、claude /login 或 agy），然后再试。",
+    "外部 Agent 的登录或凭据已失效。请在终端运行它自己的登录命令（如 opencode auth login、codex login、claude /login、agy 或 dsh web），然后再试。",
   "errors.agent_quota": "外部 Agent 的账号额度或套餐已用尽。请升级套餐、充值或更换账号后再试。",
   "errors.agent_rate_limited":
     "外部 Agent 请求过于频繁，服务商正在限流。请稍后再试，不会自动重复发送这一轮。",
@@ -257,6 +262,11 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.notInstalled": "Not installed",
   "externalAgents.installHelp": "How to install",
   "externalAgents.notFound": "Not found on this computer",
+  "externalAgents.preview": "Preview",
+  "externalAgents.agentNote.dsh":
+    "DeepSeek still calls DeepSeek Harness a developer preview: versions may not work with each other, so update to the latest one first if something goes wrong. Before the first use, run dsh web in a terminal, enter your DeepSeek API key on the page it opens and save it; Pi Bot never reads or stores that key.",
+  "externalAgents.agentSandboxNote.dsh":
+    "Runs in Pi Bot's sandbox without asking before each step: it can only change this topic's working folder and reach the websites listed above. When the sandbox blocks one of its commands, Pi Bot shows an approval card asking whether to run it for the agent. Everything it changes shows under Changes; its global settings and other launch profiles are read-only in the sandbox",
   "externalAgents.localProgram": "{vendor} · installed {version}",
   "externalAgents.localProgramNoVersion": "{vendor} · found on this computer",
   "externalAgents.custom": "Custom launch command",
@@ -476,7 +486,7 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "errors.agent_unconfirmed":
     "On Windows, first confirm running it without isolation in the Agent tab of this Bot's panel.",
   "errors.agent_auth_failed":
-    "The external agent's sign-in or credential is no longer valid. Run its own sign-in command in a terminal (such as opencode auth login, codex login, claude /login or agy), then try again.",
+    "The external agent's sign-in or credential is no longer valid. Run its own sign-in command in a terminal (such as opencode auth login, codex login, claude /login, agy or dsh web), then try again.",
   "errors.agent_quota":
     "The external agent's account quota or plan limit has been reached. Upgrade, add credit or switch accounts, then try again.",
   "errors.agent_rate_limited":

@@ -37,6 +37,7 @@ import {
   type OpenInput,
 } from "./acp/agent-sessions.ts";
 import { CLAUDE_SESSION_OPTIONS } from "./acp/claude-options.ts";
+import { dshTarget } from "./acp/dsh-patch.ts";
 import type { LaunchDeps } from "./acp/launch.ts";
 import { withMode, withPreferences, withSetting } from "./acp/session-options.ts";
 import { type AdapterAgent, AdapterStore, isAdapterAgent } from "./adapters/adapter-install.ts";
@@ -426,6 +427,11 @@ export class ExternalAgentsService {
         env: {},
       };
     const descriptor = agentDescriptor(record.agentId);
+    if (record.agentId === "dsh" && descriptor.launch.kind === "native")
+      return {
+        target: await dshTarget(this.deps.dataDir, program, descriptor.launch.args),
+        env: {},
+      };
     if (descriptor.launch.kind === "native")
       return {
         target: { kind: "program" as const, path: program, args: descriptor.launch.args },

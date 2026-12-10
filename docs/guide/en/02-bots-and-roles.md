@@ -127,7 +127,7 @@ Memory is stored only on this computer and can be edited or deleted any time. Ea
 
 ## External agents
 
-Coding agents already installed on your computer (Codex, Claude Agent, Cursor, OpenCode, Antigravity, or any agent that supports ACP) can join Pi Bot as Bots. In "Pick a role", choose the **External agents** category: Pi Bot checks which ones are installed (only their paths and versions; it never reads their accounts or chats). Pick one and follow **Add … as a Bot**.
+Coding agents already installed on your computer (Codex, Claude Agent, Cursor, OpenCode, Antigravity, DeepSeek Harness (a developer preview), or any agent that supports ACP) can join Pi Bot as Bots. In "Pick a role", choose the **External agents** category: Pi Bot checks which ones are installed (only their paths and versions; it never reads their accounts or chats). Pick one and follow **Add … as a Bot**.
 
 - It uses its own sign-in and billing; Pi Bot never reads or stores its tokens.
 - It runs in Pi Bot's sandbox and can only write to the topic's working folder. Windows has no command sandbox, so the card is marked **Runs without sandbox**.
