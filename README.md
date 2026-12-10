@@ -128,11 +128,13 @@ on (phone, runners, connections), each explained first. See
 Download the desktop app from <https://pibot.space>, then follow
 [Getting started](docs/guide/en/01-getting-started.md).
 
-- **macOS:** from 0.2.1, releases are signed and notarized with an Apple Developer ID. 0.2.0 and
-  earlier can't update to it in the app: download the new DMG once and drag Pi Bot into
-  Applications; your data stays, and later versions update in the app again. If macOS asks whether
-  Pi Bot may use the keychain, choose **Always Allow**, then re-enable Accessibility and Screen
-  Recording in Settings › Computer use if you use computer control.
+- **macOS:** from 0.2.1, the DMG on the website is signed with an Apple Developer ID and notarized.
+  An installed 0.2.0 still updates in the app as usual. Your data always stays; the first time it
+  runs as the notarized build (after installing the DMG over an older version, or after the later
+  in-app update that switches over), choose **Always Allow** if macOS asks for Keychain access, and
+  re-enable Accessibility and Screen Recording in Settings › Computer use; if Pi Bot already shows
+  as on in System Settings but Pi Bot still says off, remove it from that list with − and add it
+  back with +.
 - **Windows:** releases are not yet signed with a Windows code-signing certificate; if SmartScreen
   appears, click **More info › Run anyway**. Windows and Linux (AppImage) update from inside the app.
 
