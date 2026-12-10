@@ -94,7 +94,8 @@ export function browserPublishTarget(step: BrowserPublishStep): string | undefin
     return !searchField && composerFieldName(name) ? name : undefined;
   const keys = (step.keys ?? []).map((key) => key.toLowerCase());
   if (!keys.includes("enter")) return undefined;
-  if (keys.includes("cmd") || keys.includes("ctrl") || keys.includes("meta")) return name;
+  if (keys.includes("cmd") || keys.includes("ctrl") || keys.includes("meta"))
+    return name || keys.join("+");
   if (step.targeted)
     return step.element && !searchField && composerFieldName(name) ? name : undefined;
   return composerFieldName(step.lastField) ? (step.lastField ?? "") : undefined;
