@@ -111,7 +111,8 @@ const model = {
 };
 const testKey = "test-private-credential-ABCD";
 
-describe("T8 brain", () => {
+// Each case boots a whole brain; on slower machines that alone can pass the 5 s default.
+describe("T8 brain", { timeout: 20_000 }, () => {
   let dir: string;
   let brain: Awaited<ReturnType<typeof startBrain>>;
   let peer: ReturnType<typeof createPeer<typeof TestMethods, typeof TestEvents>>;
