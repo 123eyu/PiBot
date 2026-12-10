@@ -177,7 +177,10 @@ export async function readConnection(
       owner.botId,
       call,
       prepared,
-      AbortSignal.any([signal, AbortSignal.timeout(CALL_TIMEOUT_MS)]),
+      AbortSignal.any([
+        signal,
+        AbortSignal.timeout((prepared.openTimeoutMs ?? 0) + CALL_TIMEOUT_MS),
+      ]),
       () => {
         if (!stillCurrent() || !usableConnection(local, owner.botId, connector.id))
           throw new AppTriggerError("connection_trigger_unavailable");

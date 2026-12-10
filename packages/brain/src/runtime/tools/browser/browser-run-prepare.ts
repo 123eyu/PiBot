@@ -1,10 +1,17 @@
 import { createHash } from "node:crypto";
 import type { LocalToolCall } from "@pibot/agent";
-import { explainPolicyResult } from "@pibot/policy";
+import { explainPolicyResult, mustAskNow } from "@pibot/policy";
 import type { ApprovalFact } from "@pibot/protocol-base";
 import type { PreparedTool, ToolRunContext } from "../../../core/local-types.ts";
 import type { LocalService } from "../../../local-service.ts";
-import { blockedReason } from "../tools.ts";
+import { type BrowserInput, blockedReason } from "../tools.ts";
+import {
+  type ComposerEntry,
+  composerEntry,
+  composerKey,
+  publishSite,
+  withEntry,
+} from "./browser-publish.ts";
 import { BROWSER_RUN_STEPS, type BrowserRunStepName } from "./browser-run-tools.ts";
 
 export interface BrowserRunStep {
@@ -60,6 +67,8 @@ export function browserRunApprovalKey(prepared: PreparedTool): string {
         result.domain ?? null,
         result.privateTargets ?? null,
         prepared.sendPaths ?? null,
+        // A publishing step is covered only for the very text the card showed.
+        prepared.browserPublish ?? null,
         prepared.authorization,
       ]),
     )
@@ -134,16 +143,40 @@ export async function prepareBrowserRun(
   local: LocalService,
   context: ToolRunContext,
   call: LocalToolCall,
-  prepare: (step: LocalToolCall, pageUrl?: string) => Promise<PreparedTool>,
+  prepare: (
+    step: LocalToolCall,
+    pageUrl: string | undefined,
+    composer: readonly ComposerEntry[],
+  ) => Promise<PreparedTool>,
 ): Promise<PreparedTool> {
   const steps = browserRunSteps(call);
   const checks: PreparedTool[] = [];
   let pageUrl: string | undefined;
+  // What the page will hold when each step runs: a publishing step is judged with the text the
+  // script's own earlier steps type, exactly as when it runs (browser-run.ts judges it again).
+  const key = composerKey(local, context);
+  let pending: ComposerEntry[] = local.browserComposer.entries(key);
   for (const step of steps) {
-    const prepared = await prepare(step.call, step.name === "open" ? undefined : pageUrl);
+    const prepared = await prepare(step.call, step.name === "open" ? undefined : pageUrl, pending);
     checks.push(prepared);
     if (prepared.result.decision === "deny") break;
-    if (step.name === "open") pageUrl = String(step.call.input.url);
+    if (step.name === "open") {
+      pageUrl = String(step.call.input.url);
+      if (!step.call.input.newTab) pending = [];
+    } else if (step.name === "back") pending = [];
+    else if (prepared.browserPublish) {
+      const site = prepared.browserPublish.site;
+      pending = pending.filter((entry) => entry.site !== site);
+    } else {
+      const site = publishSite(pageUrl ?? local.browser.forContext(context).pageUrl(context.botId));
+      const entry = composerEntry(
+        local,
+        key,
+        { tool: step.call.tool, args: step.call.input } as BrowserInput,
+        site,
+      );
+      if (entry) pending = withEntry(pending, entry);
+    }
   }
   const base = checks[0] as PreparedTool;
   const shared = {
@@ -201,7 +234,11 @@ export async function prepareBrowserRun(
       browserRunApprovals: approvals,
     };
   }
-  const selected = checks[asked[0] as number] as PreparedTool;
+  // A step that must be answered now (publish, upload, private address) decides how the card is
+  // treated, so neither YOLO nor "allow this round" can answer the card it is on.
+  const selected = checks[
+    asked.find((index) => mustAskNow(checks[index]?.result)) ?? (asked[0] as number)
+  ] as PreparedTool;
   const seen = new Set<string>();
   const facts: ApprovalFact[] = [];
   const add = (fact: ApprovalFact) => {
@@ -216,7 +253,8 @@ export async function prepareBrowserRun(
     const step = steps[index] as BrowserRunStep;
     const domain = (checks[index] as PreparedTool).result.domain;
     if (step.name === "open" && domain) visits.add(domain);
-    else if (step.name !== "upload" && domain && visits.has(domain)) continue;
+    else if (!mustAskNow((checks[index] as PreparedTool).result) && domain && visits.has(domain))
+      continue;
     for (const fact of (checks[index] as PreparedTool).result.facts) add(fact);
     add({
       kind: "warning",

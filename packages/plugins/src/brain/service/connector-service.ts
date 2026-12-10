@@ -5,6 +5,7 @@ import {
   USER_SECRET_SCOPE,
 } from "./connector-import.ts";
 import { connectorWebsites, resolveBlockedWebsite } from "./connector-network.ts";
+import { hasValidStdioToolCache } from "./connector-service/connector-service-cache.ts";
 import {
   buildTargetStep,
   confirmWindowsServerStep,
@@ -125,10 +126,17 @@ export class ConnectorService {
   private readonly lifecycles = new Map<string, AbortController>();
   /** Last stdio start failure per connector, memory only (it holds a stderr tail). */
   private readonly startFailures = new Map<string, ConnectorStartFailure>();
+  private readonly unsubscribeIdleDrain: () => void;
 
   constructor(private readonly deps: ConnectorServiceDeps) {
     this.pluginSecretHandlers = createPluginSecrets(deps.secrets, deps.registerSecret);
     this.registry = new PluginRegistry(deps.pluginDefinitions);
+    this.unsubscribeIdleDrain = deps.pool.onIdleDrained((connectorId) => {
+      this.toolChangeUnsubs.get(connectorId)?.();
+      this.toolChangeUnsubs.delete(connectorId);
+      if (this.deps.connectors.setRuntimeLiveness(connectorId, "idle"))
+        this.emitConnectorChanged(connectorId);
+    });
     this.apps = new ConnectorAppService({
       ...deps,
       registry: this.registry,
@@ -1026,64 +1034,74 @@ export class ConnectorService {
     );
   }
 
-  /** Recovery at brain start: intents survive a crash; processes never restart from the store. */
+  /** Recovery at brain start: intents survive a crash; cached stdio plugins stay idle until used. */
   recoverPending(): void {
-    this.spawnPrompt(async () => {
-      for (let cursor: string | undefined; ; ) {
-        const page = this.deps.operations.reconcileFailedUninstalls(this.deps.actorBotId, cursor);
-        for (const connector of page.items) this.emitConnectorChanged(connector.id, connector);
-        if (!page.nextCursor) break;
-        cursor = page.nextCursor;
+    const ops = this.operationContext();
+    const running: Promise<void>[] = [];
+    for (let cursor: string | undefined; ; ) {
+      const page = this.deps.operations.reconcileFailedUninstalls(this.deps.actorBotId, cursor);
+      for (const connector of page.items) this.emitConnectorChanged(connector.id, connector);
+      if (!page.nextCursor) break;
+      cursor = page.nextCursor;
+    }
+    const recovered = new Set<string>();
+    for (let cursor = ""; ; ) {
+      const page = this.deps.operations.pending(cursor || undefined);
+      for (const operation of page.items) {
+        if (operation.connectorId) recovered.add(operation.connectorId);
+        const runner =
+          operation.kind === "uninstall"
+            ? () => this.runUninstall(operation.installationId, operation)
+            : operation.kind === "enable" || operation.kind === "restart"
+              ? () => this.runStart(operation)
+              : () => this.runStop(operation);
+        // Recovery honours the same lanes as user-triggered operations.
+        if (operation.connectorId && (operation.kind === "enable" || operation.kind === "restart"))
+          running.push(this.spawn(runner, operation.connectorId));
+        else running.push(this.spawnPrompt(runner));
       }
-      const running: Promise<void>[] = [];
-      const recovered = new Set<string>();
-      for (let cursor = ""; ; ) {
-        const page = this.deps.operations.pending(cursor || undefined);
-        for (const operation of page.items) {
-          if (operation.connectorId) recovered.add(operation.connectorId);
-          const runner =
-            operation.kind === "uninstall"
-              ? () => this.runUninstall(operation.installationId, operation)
-              : operation.kind === "enable" || operation.kind === "restart"
-                ? () => this.runStart(operation)
-                : () => this.runStop(operation);
-          // Recovery honours the same lanes as user-triggered operations.
-          if (
-            operation.connectorId &&
-            (operation.kind === "enable" || operation.kind === "restart")
-          )
-            running.push(this.spawn(runner, operation.connectorId));
-          else running.push(this.spawnPrompt(runner));
-        }
-        await Promise.all(running);
-        if (!page.nextCursor) break;
-        cursor = page.nextCursor;
-      }
-      // A completed enable intent survives a process restart too; sessions never own these wires.
-      for (let cursor: string | undefined; ; ) {
-        const page = this.deps.connectors.list({ cursor, limit: 100 });
-        for (const connector of page.items) {
-          if (
-            recovered.has(connector.id) ||
-            !connector.enabled ||
-            !["ready", "idle"].includes(connector.status)
-          )
+      if (!page.nextCursor) break;
+      cursor = page.nextCursor;
+    }
+    // A completed enable intent survives a process restart too; sessions never own these wires.
+    // Stdio plugins with a valid cached tool catalog stay idle-stopped until their first tool call.
+    for (let cursor: string | undefined; ; ) {
+      const page = this.deps.connectors.list({ cursor, limit: 100 });
+      for (const connector of page.items) {
+        if (
+          recovered.has(connector.id) ||
+          !connector.enabled ||
+          !["ready", "idle"].includes(connector.status)
+        )
+          continue;
+        if (hasValidStdioToolCache(ops, connector)) {
+          try {
+            this.targets.set(connector.id, this.buildTarget(connector));
+            if (this.deps.connectors.setRuntimeLiveness(connector.id, "idle"))
+              this.emitConnectorChanged(connector.id);
             continue;
-          const operation = this.deps.operations.request(
-            { id: connector.id, expectedRevision: connector.revision, kind: "restart" },
-            this.deps.actorBotId,
-          );
-          running.push(this.spawn(() => this.runStart(operation), connector.id));
+          } catch {
+            // Unsupported platform or invalid config falls back to normal start failure recording.
+          }
         }
-        if (!page.nextCursor) break;
-        cursor = page.nextCursor;
+        const operation = this.deps.operations.request(
+          { id: connector.id, expectedRevision: connector.revision, kind: "restart" },
+          this.deps.actorBotId,
+        );
+        running.push(this.spawn(() => this.runStart(operation), connector.id));
       }
-      await Promise.all(running);
-    });
+      if (!page.nextCursor) break;
+      cursor = page.nextCursor;
+    }
+    if (running.length > 0)
+      this.spawnPrompt(async () => {
+        await Promise.all(running);
+      });
   }
 
   /** True drain on shutdown; the brain must not exit with live servers. */
   async dispose(): Promise<void> {
+    this.unsubscribeIdleDrain();
     for (const lifecycle of this.lifecycles.values()) lifecycle.abort();
     await this.apps.dispose();
     for (const unsubscribe of this.toolChangeUnsubs.values()) unsubscribe();

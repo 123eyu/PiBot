@@ -60,6 +60,7 @@ import { CodeNavigationService } from "./runtime/review/code-navigation.ts";
 import { DeliveryEvidenceService } from "./runtime/review/delivery-evidence-service.ts";
 import { ReviewExecutionService } from "./runtime/review/review-execution-service.ts";
 import { createStartupTiming } from "./runtime/startup/startup-timing.ts";
+import { BrowserComposer } from "./runtime/tools/browser/browser-publish.ts";
 import {
   connectionCommandChoices,
   connectionCommandTools,
@@ -400,6 +401,8 @@ export class LocalService {
   readonly yolo: YoloService;
   /** Private/intranet targets a person allowed for one run. */
   readonly privateNetwork = new PrivateNetworkApprovals();
+  /** What each Bot browser typed on a site and has not sent yet (publish cards). */
+  readonly browserComposer = new BrowserComposer();
   private readonly pibotServiceSources = new Set<() => readonly { host: string; port: number }[]>();
   /** Registers a provider of Pi Bot's own active local/LAN service endpoints (hard-denied in browser). */
   registerPibotServiceSource(source: () => readonly { host: string; port: number }[]) {

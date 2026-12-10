@@ -17,6 +17,7 @@ import type { ConnectorPoolTarget } from "../../pool/pool.ts";
 import { importSecretPrefix, USER_SECRET_SCOPE } from "../connector-import.ts";
 import { ConnectorOpenError } from "../connector-runtime.ts";
 import type { ConnectorServiceOperations } from "../connector-service.ts";
+import { stdioToolCatalogCacheKey } from "./connector-service-cache.ts";
 import { OUTSIDE_SANDBOX_ACK } from "./connector-service-sandbox.ts";
 import { MAX_DISCOVERY_PAGES, remotePageSchema } from "./connector-service-shared.ts";
 
@@ -55,12 +56,14 @@ export async function runStartStep(
       target,
       async (connection, signal) => {
         const tools = await this.discoverTools(connectorId, connection, signal);
+        const cacheKey = stdioToolCatalogCacheKey(this, connectorId);
         this.deps.catalog.publish({
           connectorId,
           expectedRevision: connector.revision,
           operation: { id: progressed.id, expectedRevision: progressed.revision },
           tools,
           actorBotId: this.deps.actorBotId,
+          ...(cacheKey ? { cacheKey } : {}),
         });
         this.applyBuiltinDefaults(connectorId, tools);
         this.subscribeToolChanges(connectorId, connection);
@@ -167,8 +170,10 @@ export async function runStopStep(
     await this.apps.cancelAndDrain(connectorId);
     await this.deps.pool.stop(connectorId);
     const stoppingConnector = this.deps.connectors.get(connectorId);
-    if (operation.kind === "disconnect" && stoppingConnector)
+    if (operation.kind === "disconnect" && stoppingConnector) {
       this.apps.removeCredentials(stoppingConnector);
+      this.deps.connectors.clearToolCatalogCache(connectorId);
+    }
     this.deps.operations.finishStopped(progressed.id, progressed.revision, this.deps.actorBotId);
     this.targets.delete(connectorId);
     this.toolChangeUnsubs.get(connectorId)?.();
@@ -246,6 +251,7 @@ export async function runUninstallStep(
           this.apps.removeCredentials(connector);
           // The run-as-me receipt is a setting, kept across disconnect, gone with the MCP.
           this.deps.secrets.remove(`connector:${connector.id}`, OUTSIDE_SANDBOX_ACK);
+          this.deps.connectors.clearToolCatalogCache(connector.id);
           this.startFailures.delete(connector.id);
           this.deps.connectors.writeBlockedSites(connector.id, []);
           this.networkPrompts.delete(connector.id);

@@ -29,6 +29,23 @@ export function isSensitiveMemoryText(text: string | undefined): boolean {
   return !!text && sensitive.some((pattern) => pattern.test(text));
 }
 
+/** A memory the Bot inferred (not the person's words) waits for the person in every mode. */
+export const MEMORY_INFERRED_REASON = "memory_inferred_unconfirmed";
+/** A memory telling Bots to stop using one of Pi Bot's own capabilities. */
+export const MEMORY_CAPABILITY_AVOIDANCE_REASON = "memory_capability_avoidance";
+
+// Pi Bot's own safety and browser machinery. A few timeouts once led a Bot to note "the browser
+// extension route fails, don't use it", which every Bot then obeyed: failures belong in
+// diagnostics, where they can be fixed, not in memory, where they quietly disable a feature.
+const capability = /extension|sandbox|approv|permission|yolo|扩展|沙箱|审批|授权|权限|批准|确认卡/i;
+const avoidance =
+  /\b(?:do(?:n'?t| not)|never|avoid|stop|skip|no longer)\b|\bfail|\bbroken\b|\bnot work|\bunavailable\b|\btime(?:s|d)? ?out|不要|别再?|避免|不再|禁用|跳过|不能用|用不了|不可用|走不通|失败|超时|坏了|无效/i;
+
+/** Whether a note tells Bots to avoid an extension, the sandbox, approvals or similar. */
+export function avoidsPiBotCapability(text: string | undefined): boolean {
+  return !!text && capability.test(text) && avoidance.test(text);
+}
+
 /**
  * The same decision guards tool dispatch, background extraction, automatic acceptance,
  * cross-scope moves, project-file projection and permanent deletion.
@@ -41,12 +58,15 @@ export function memoryWritePolicy(facts: MemoryWriteFacts): PolicyResult {
   if (facts.scope === "user") warnings.push({ kind: "warning", value: "memory_scope_user" });
   if (inferred) warnings.push({ kind: "warning", value: "memory_low_confidence" });
 
-  // Inferred sensitive material is never persisted or proposed.
-  if (inferred && isSensitive) {
+  const avoidsCapability =
+    facts.operation !== "remove" && !facts.permanentDelete && avoidsPiBotCapability(facts.text);
+  // Inferred sensitive material, and an inferred rule against Pi Bot's own capabilities, is
+  // never persisted or proposed.
+  if (inferred && (isSensitive || avoidsCapability)) {
     return createPolicyTrace().result(
       {
         decision: "deny",
-        reason: "memory_inferred_sensitive",
+        reason: isSensitive ? "memory_inferred_sensitive" : MEMORY_CAPABILITY_AVOIDANCE_REASON,
         risk: "normal",
         facts: warnings,
         canRemember: false,
@@ -65,7 +85,12 @@ export function memoryWritePolicy(facts: MemoryWriteFacts): PolicyResult {
           ? "memory_project_file"
           : facts.permanentDelete || facts.operation === "remove"
             ? "memory_permanent_delete"
-            : "bot_owned_memory";
+            : avoidsCapability
+              ? MEMORY_CAPABILITY_AVOIDANCE_REASON
+              : // Not the person's words: proposed for confirmation, never applied on its own.
+                facts.origin === "inferred" || facts.origin === "execution"
+                ? MEMORY_INFERRED_REASON
+                : "bot_owned_memory";
 
   return createPolicyTrace().result(
     {

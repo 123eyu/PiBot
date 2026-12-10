@@ -267,7 +267,11 @@ export class BrowserService {
           : [...new Set([...remembered, ...state.sites])].slice(0, 1000),
       submitSites: [...new Set([...submitGrants, ...state.submitSites])].slice(0, 1000),
       proxy: proxy ? { url: proxy.url } : null,
-      readRoots: (prepared.boundary?.readRoots ?? prepared.roots).slice(0, 202),
+      // An approved upload's chat attachments come first, so the cap never drops them.
+      readRoots: [
+        ...(prepared.uploadFiles ?? []),
+        ...(prepared.boundary?.readRoots ?? prepared.roots),
+      ].slice(0, 202),
       blockedReadRoots: prepared.sensitiveReadRoots?.slice(0, 202),
       downloadsDir:
         writeRoot && (downloadsAllowed || state.downloads) ? join(writeRoot, "downloads") : null,

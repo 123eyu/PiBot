@@ -1,4 +1,5 @@
 import type { Grant, GrantScope } from "@pibot/protocol-base";
+import { BROWSER_PUBLISH_REASON } from "./browser-publish.ts";
 import {
   automaticDownload,
   commandConfirmation,
@@ -132,7 +133,11 @@ export function finishShared(
   if (level === "never") return deny(result, "permission_never", trace, "level");
   if (input.request.category === "web" && input.request.browserSensitive) {
     result.decision = "ask";
-    result.reason = "browser_sensitive_confirmation";
+    // Publishing has its own reason so the card can say why even YOLO asks about it.
+    result.reason =
+      input.request.browserSensitive.kind === "publish"
+        ? BROWSER_PUBLISH_REASON
+        : "browser_sensitive_confirmation";
     result.canRemember = false;
     delete result.grantScope;
     result.facts.push({

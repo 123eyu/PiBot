@@ -18,6 +18,7 @@ import type { AuditRepo } from "@pibot/storage";
 import { transaction } from "@pibot/storage";
 import { z } from "zod";
 import { connectorConflict, connectorMissing } from "./connector-records.ts";
+import { deleteToolCatalogCache } from "./connector-tool-cache.ts";
 
 type SettingValue = string | number | boolean;
 const settingsKey = (installationId: string) => `plugin-import:${IdSchema.parse(installationId)}`;
@@ -172,6 +173,7 @@ export function applyImportSettings(
       db.prepare(
         "UPDATE connectors SET config_json=?,revision=revision+1,catalog_version=catalog_version+1,updated_at=? WHERE id=?",
       ).run(JSON.stringify(next), now, String(row.id));
+      deleteToolCatalogCache(db, String(row.id));
     }
     db.prepare(
       "UPDATE plugin_installations SET manifest_json=?,digest=?,revision=revision+1,updated_at=? WHERE id=?",

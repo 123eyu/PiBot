@@ -58,6 +58,9 @@ function Routes() {
         <Stack.Screen name="task/[kind]/[id]" />
         <Stack.Screen name="browser/[botId]" />
         <Stack.Screen name="phone-data" />
+        <Stack.Screen name="sms-shortcut" />
+        {/* The Shortcuts link hands its code over and goes back; nothing to animate in. */}
+        <Stack.Screen name="sms-code" options={{ animation: "none" }} />
         <Stack.Screen name="offline" />
         <Stack.Screen name="endpoint-capabilities" />
         <Stack.Screen name="share" />
