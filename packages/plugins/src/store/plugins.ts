@@ -26,6 +26,7 @@ import {
   parseConnector,
   parseInstallation,
 } from "./connector-records.ts";
+import { deleteToolCatalogCache } from "./connector-tool-cache.ts";
 import { freeInstalledName, installedManifestNames } from "./discovery.ts";
 import {
   applyImportSettings,
@@ -674,12 +675,15 @@ export class PluginsRepo {
       if (input.reconcileServers) {
         const incoming = new Set(input.manifest.servers.map((server) => server.id));
         for (const id of old.keys())
-          if (!incoming.has(id))
+          if (!incoming.has(id)) {
             this.db
               .prepare(
                 "UPDATE connectors SET removed_at=?,enabled=0,status='disabled' WHERE plugin_installation_id=? AND server_id=?",
               )
               .run(now, input.installationId, id);
+            const removed = old.get(id);
+            if (removed) deleteToolCatalogCache(this.db, removed.id);
+          }
         for (const server of input.manifest.servers)
           if (!old.has(server.id)) {
             const id = randomUUID();
@@ -722,6 +726,7 @@ export class PluginsRepo {
             "UPDATE connectors SET config_json=?,revision=revision+1,catalog_version=catalog_version+1,updated_at=? WHERE plugin_installation_id=? AND server_id=? AND removed_at IS NULL",
           )
           .run(JSON.stringify(configuration), now, input.installationId, server.id);
+        deleteToolCatalogCache(this.db, stored.id);
       }
       this.db
         .prepare(

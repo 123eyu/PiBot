@@ -15,6 +15,7 @@ import {
   connectorToolDefinitionFingerprint,
   parseConnector,
 } from "./connector-records.ts";
+import { writeToolCatalogCache } from "./connector-tool-cache.ts";
 import { isKnowledgeManagedInstallation } from "./knowledge-access.ts";
 import { isManagedNotionRead } from "./notion-tools.ts";
 
@@ -90,6 +91,8 @@ export class ConnectorCatalogRepo {
       | "capabilityReadOnly"
     >[];
     actorBotId: string;
+    /** When present (stdio connectors), persists the tool-listing cache receipt atomically. */
+    cacheKey?: string;
   }): Connector {
     if (input.tools.length > 10_000) throw new TypeError("Connector catalog too large");
     return transaction(this.db, () => {
@@ -211,6 +214,13 @@ export class ConnectorCatalogRepo {
             `UPDATE connector_operations SET state='done',phase='finished',revision=revision+1,updated_at=? WHERE id=?`,
           )
           .run(now, input.operation.id);
+      if (input.cacheKey)
+        writeToolCatalogCache(this.db, current.id, {
+          key: input.cacheKey,
+          catalogVersion: version,
+          toolCount: tools.length,
+          cachedAt: now,
+        });
       this.audit.append({
         botId: IdSchema.parse(input.actorBotId),
         kind: "connector.changed",

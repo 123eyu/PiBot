@@ -435,7 +435,8 @@ export async function dispatchReadConnector(
       authorize();
       run.recordInputTranslation?.(translation.text);
     }
-    const callTimeoutMs = approvedConnector.callTimeoutMs ?? 30_000;
+    const callTimeoutMs =
+      (approvedConnector.openTimeoutMs ?? 0) + (approvedConnector.callTimeoutMs ?? 30_000);
     const callContext = run.context.conversationId
       ? {
           botId: run.context.botId,

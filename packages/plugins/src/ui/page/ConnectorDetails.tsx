@@ -453,13 +453,15 @@ export function ConnectorDetails({
       {t(
         connector.signInStatus
           ? `connectors.signIn.status.${connector.signInStatus}`
-          : healthy
-            ? "connections.drawer.status.ok"
-            : connectionFailed
-              ? "connections.drawer.status.attention"
-              : connector.status === "disabled"
-                ? "connections.drawer.status.off"
-                : `connectors.status.${connector.status}`,
+          : connector.status === "idle"
+            ? "connectors.status.idle"
+            : healthy
+              ? "connections.drawer.status.ok"
+              : connectionFailed
+                ? "connections.drawer.status.attention"
+                : connector.status === "disabled"
+                  ? "connections.drawer.status.off"
+                  : `connectors.status.${connector.status}`,
       )}
     </Chip>
   );
