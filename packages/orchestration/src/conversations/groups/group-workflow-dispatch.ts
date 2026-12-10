@@ -18,6 +18,7 @@ import {
 import {
   BackgroundCommandsRepo,
   BotsRepo,
+  DeliveryEvidenceRepo,
   DispatchModelRoutesRepo,
   type GroupWorkflowRunRecord,
   type GroupWorkflowStepRecord,
@@ -129,14 +130,34 @@ export class GroupWorkflowDispatcher {
       if (previous?.status === "skipped")
         return { id: dependency, status: "skipped", artifacts: [], summary: "" };
       const deliverables = previous?.deliverables ?? [];
+      const run = previous?.executionRunId ? service.runs.get(previous.executionRunId) : undefined;
+      const screenshots = run
+        ? new DeliveryEvidenceRepo(service.deps.db)
+            .observed(run.id, run)
+            .flatMap((item) =>
+              item.kind === "screenshot" && item.sharedPath ? [item.sharedPath] : [],
+            )
+        : [];
+      // Do not let repeated computer observations overwhelm the plan's dependency context.
+      // The complete set remains in the producing step's shared screenshot directory.
+      const screenshotRefs =
+        screenshots.length > 4
+          ? [
+              ...screenshots.slice(0, 4),
+              ...new Set(screenshots.map((path) => path.slice(0, path.lastIndexOf("/")))),
+            ]
+          : screenshots;
       return {
         id: dependency,
         status: previous?.status ?? "missing",
-        artifacts: deliverables.flatMap((item) =>
-          item && typeof item === "object" && "path" in item && typeof item.path === "string"
-            ? [item.path]
-            : [],
-        ),
+        artifacts: [
+          ...screenshotRefs,
+          ...deliverables.flatMap((item) =>
+            item && typeof item === "object" && "path" in item && typeof item.path === "string"
+              ? [item.path]
+              : [],
+          ),
+        ],
         summary: cleanSummary(
           service.deps.redactor.redact(
             deliverables

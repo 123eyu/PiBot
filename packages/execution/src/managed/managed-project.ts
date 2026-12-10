@@ -1,7 +1,9 @@
 import { constants } from "node:fs";
 import { lstat, mkdir, open } from "node:fs/promises";
-import pathApi, { join } from "node:path";
+import pathApi, { dirname, join } from "node:path";
 import { sameFile } from "../core/file-identity.ts";
+import type { RunCommandOptions } from "../core/types.ts";
+import { verifyWorkspace } from "../sandbox/workspace.ts";
 import { holdManagedPaths, type ManagedPathIdentity, managedIdentity } from "./managed-boundary.ts";
 import { ManagedExecError } from "./managed-errors.ts";
 
@@ -33,7 +35,7 @@ async function directory(path: string, check: () => Promise<void>) {
 }
 
 /** Repository-local metadata only: tracked ignore files must stay byte-for-byte unchanged. */
-async function ignoreContainer(path: string, check: () => Promise<void>) {
+async function ignoreContainer(path: string, check: () => Promise<void>, pattern = ".pibot") {
   await check();
   try {
     const existing = await lstat(path);
@@ -77,16 +79,16 @@ async function ignoreContainer(path: string, check: () => Promise<void>) {
       .toString("utf8")
       .split("\n")
       .map((line) => line.replace(/\r? *$/, ""));
-    const rule = lines.lastIndexOf(".pibot");
+    const rule = lines.lastIndexOf(pattern);
     // A later negative pattern can re-include the container; the final rule must win.
     const negative = lines.findLastIndex((line) => line.startsWith("!"));
     if (rule >= 0 && rule > negative) return;
     await check();
     const eol = buffer.includes(Buffer.from("\r\n")) ? "\r\n" : "\n";
     const separator = buffer.length && buffer[buffer.length - 1] !== 10 ? eol : "";
-    if (buffer.length + Buffer.byteLength(`${separator}.pibot${eol}`) > MAX_IGNORE_BYTES)
+    if (buffer.length + Buffer.byteLength(`${separator}${pattern}${eol}`) > MAX_IGNORE_BYTES)
       throw new ManagedExecError("managed_exclude_unsafe");
-    await handle.writeFile(`${separator}.pibot${eol}`);
+    await handle.writeFile(`${separator}${pattern}${eol}`);
     await handle.sync();
     await check();
     const after = await lstat(path, { bigint: true });
@@ -94,6 +96,57 @@ async function ignoreContainer(path: string, check: () => Promise<void>) {
       throw new ManagedExecError("managed_exclude_unsafe");
   } finally {
     await handle.close();
+  }
+}
+
+/** Protect a group plan's generated outputs without changing tracked ignore files. */
+export async function ignorePlanOutputs(
+  rootPath: string,
+  identities: RunCommandOptions["rootIdentities"],
+  managedWorktree: boolean,
+  signal: AbortSignal,
+  authorize: () => void,
+) {
+  authorize();
+  await verifyWorkspace(identities, signal);
+  const gitPath = join(rootPath, ".git");
+  const gitEntry = await lstat(gitPath).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+    return undefined;
+  });
+  if (!gitEntry) {
+    // A workspace nested inside a repository has no authority to edit that ancestor's Git metadata.
+    for (let parent = dirname(rootPath); parent !== rootPath; parent = dirname(parent)) {
+      const entry = await lstat(join(parent, ".git")).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return undefined;
+      });
+      if (entry) throw new ManagedExecError("managed_exclude_unsafe");
+      if (dirname(parent) === parent) break;
+    }
+    return false;
+  }
+  // Only Pi Bot's own managed linked worktrees have a verified owning-repository exclusion.
+  if (gitEntry.isFile() && !gitEntry.isSymbolicLink() && managedWorktree) return true;
+  const root = await managedIdentity(rootPath);
+  const pinned = identities?.find(
+    (entry) => entry.canonicalPath === rootPath && entry.role === "primary",
+  );
+  if (!pinned || pinned.device !== root.device || pinned.inode !== root.inode)
+    throw new ManagedExecError("managed_exclude_unsafe");
+  const git = await managedIdentity(gitPath);
+  const project = await holdManagedPaths([root, git], signal, authorize);
+  try {
+    const info = await directory(join(git.path, "info"), project.check);
+    const held = await holdManagedPaths([root, git, info], signal, authorize);
+    try {
+      await ignoreContainer(join(info.path, "exclude"), held.check, "/.pibot/out/");
+      return true;
+    } finally {
+      await held.close();
+    }
+  } finally {
+    await project.close();
   }
 }
 

@@ -425,7 +425,7 @@ const descriptions = {
   list_dir:
     "List a directory (up to 500 entries, depth 1–3). Relative paths use the current workplace.",
   read_file:
-    "Read a text file, up to 2000 lines. Local PDF reads extract at most 50 pages and 24000 returned characters, at most 20 distinct PDFs per run/plan step; list the folder first and split larger collections with group_plan. Report read/total and mark truncated cards as partial. Other binary files return metadata. Outside-workplace reads require approval.",
+    "Read a text file, up to 2000 lines. Local PDF reads extract at most 50 pages and 24000 returned characters, at most 20 distinct PDFs per run/plan step; list the folder first and split larger collections with group_plan. Report read/total and mark truncated cards as partial. PNG, JPEG, WebP and GIF return a bounded image if the model supports vision. Other binary files return metadata. Outside-workplace reads require approval.",
   write_file:
     "Write a UTF-8 file. Creates parents. Outside the workplaces the user confirms each write once (never remembered); system, credential and Pi Bot data folders are refused.",
   apply_patch:

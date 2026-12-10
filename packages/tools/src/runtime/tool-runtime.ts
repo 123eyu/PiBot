@@ -248,6 +248,7 @@ export interface ToolRuntime {
     language: "zh" | "en";
     routineSource?: "routine" | "trial";
     routineRunId?: string;
+    modelAcceptsImages?: boolean;
     pdfBatch?: { admitted: Set<string>; read: Set<string>; total: number };
   };
   readonly target: ExecutionTarget;
@@ -435,6 +436,7 @@ export interface ToolRuntime {
   /** Pi Bot's note for an enabled skill's SKILL.md read (sibling folders, programs); never throws. */
   skillReadNote?(path: string, signal: AbortSignal): Promise<string | undefined>;
   redactAiConfig(path: string, text: string): { ok: true; text: string } | { ok: false };
+  readImage?(bytes: Uint8Array, signal: AbortSignal): Promise<ImageContent>;
   extractPdf(
     bytes: Uint8Array,
     signal: AbortSignal,

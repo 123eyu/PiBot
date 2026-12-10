@@ -171,6 +171,12 @@ export function DeliveryRecordDetails({
             ))}
         </>
       )}
+      {value?.kind === "screenshot" && value.sharedPath && (
+        <>
+          <p className={styles.hint}>{t("group.brief.screenshotProvider")}</p>
+          <code>{value.sharedPath}</code>
+        </>
+      )}
       {value?.kind === "screenshot" && !value.available && (
         <p className={styles.hint}>{t("agentReview.unavailable")}</p>
       )}

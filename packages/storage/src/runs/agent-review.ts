@@ -254,9 +254,13 @@ export class DeliveryEvidenceRepo {
       e.kind === "screenshot" &&
       existing.kind === "screenshot" &&
       e.available &&
-      !existing.available
+      (!existing.available || (e.sharedPath && e.sharedPath !== existing.sharedPath))
     ) {
-      const updated = { ...existing, available: true };
+      const updated = {
+        ...existing,
+        available: true,
+        ...(e.sharedPath ? { sharedPath: e.sharedPath } : {}),
+      };
       this.db
         .prepare("UPDATE delivery_evidence SET payload_json=? WHERE id=?")
         .run(JSON.stringify(updated), existing.id);
