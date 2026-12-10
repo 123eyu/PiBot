@@ -271,9 +271,10 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Package macOS arm64 release
         run: pnpm --filter @pibot/desktop package -- --release --mac --arm64 --dmg
-      # Stable only: every app, DMG and update zip must show "Notarized Developer ID".
+      # Every app, DMG and update zip must show "Notarized Developer ID": always for a stable
+      # release, and for an RC whenever notarization is set up, so an RC proves the certificate.
       - name: Verify macOS arm64 notarization
-        if: needs.prepare.outputs.is_rc != 'true'
+        if: needs.prepare.outputs.is_rc != 'true' || env.APPLE_API_KEY != ''
         run: pnpm release:verify-mac --require
       - name: Package macOS arm64 Runner
         if: needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.skip_runner != 'true'
@@ -385,9 +386,10 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Package macOS x64 release
         run: pnpm --filter @pibot/desktop package -- --release --mac --x64 --dmg
-      # Stable only: every app, DMG and update zip must show "Notarized Developer ID".
+      # Every app, DMG and update zip must show "Notarized Developer ID": always for a stable
+      # release, and for an RC whenever notarization is set up, so an RC proves the certificate.
       - name: Verify macOS x64 notarization
-        if: needs.prepare.outputs.is_rc != 'true'
+        if: needs.prepare.outputs.is_rc != 'true' || env.APPLE_API_KEY != ''
         run: pnpm release:verify-mac --require
       - name: Package macOS x64 Runner
         if: needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.skip_runner != 'true'
