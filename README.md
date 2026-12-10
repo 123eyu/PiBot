@@ -233,9 +233,9 @@ Thank you to everyone who has contributed to Pi Bot. See the
     </tr>
     <tr>
       <td align="center" valign="top"><a href="https://github.com/juemimgcd"><img src="https://github.com/juemimgcd.png?size=96" width="64" height="64" alt="@juemimgcd" /><br /><sub><b>@juemimgcd</b></sub></a></td>
+      <td align="center" valign="top"><a href="https://github.com/coolpope"><img src="https://github.com/coolpope.png?size=96" width="64" height="64" alt="@coolpope" /><br /><sub><b>@coolpope</b></sub></a></td>
       <td align="center" valign="top"><a href="https://github.com/Burakceliks"><img src="https://github.com/Burakceliks.png?size=96" width="64" height="64" alt="@Burakceliks" /><br /><sub><b>@Burakceliks</b></sub></a></td>
       <td align="center" valign="top"><a href="https://github.com/eltociear"><img src="https://github.com/eltociear.png?size=96" width="64" height="64" alt="@eltociear" /><br /><sub><b>@eltociear</b></sub></a></td>
-      <td align="center" valign="top"><a href="https://github.com/coolpope"><img src="https://github.com/coolpope.png?size=96" width="64" height="64" alt="@coolpope" /><br /><sub><b>@coolpope</b></sub></a></td>
       <td align="center" valign="top"><a href="https://github.com/KGKallasmaa"><img src="https://github.com/KGKallasmaa.png?size=96" width="64" height="64" alt="@KGKallasmaa" /><br /><sub><b>@KGKallasmaa</b></sub></a></td>
     </tr>
   </tbody>
