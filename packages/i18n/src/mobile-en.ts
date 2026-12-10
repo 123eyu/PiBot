@@ -820,6 +820,43 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   skillsNote: "Turn skills on or off here; import and edit them on the computer",
   skippedItems:
     "Some items from your computer are not readable by this version of the phone app and were left out. Update the phone app to see them",
+  smsCodeDelivered: "Code handed to the waiting Bot",
+  smsCodeHeld:
+    "No Bot is waiting for a code. If one asks within 2 minutes it gets this code; otherwise it's discarded",
+  smsCodeInvalid: "No valid code in this link; discarded",
+  smsCodeTested: "Test passed: the Shortcut can hand codes to Pi Bot",
+  smsCodeUnsupported: "This phone doesn't take codes from a Shortcut; discarded",
+  smsShortcutAdd: "Add shortcut",
+  smsShortcutDone: "I've set it up",
+  smsShortcutLead:
+    "iPhone doesn't let apps read messages. The Shortcuts app can hand just the code to Pi Bot when a code message arrives. You set it up once; it takes about a minute.",
+  smsShortcutOpenFailed: "Couldn't open it. Finish step 1, then try again",
+  smsShortcutOpenShortcuts: "Open Shortcuts",
+  smsShortcutPrivacy:
+    "The shortcut hands only the code and the sender to Pi Bot. Only a Bot waiting for a code (or one that starts waiting within 2 minutes) gets the code and the sender's last four digits; the code stays in memory and is never saved.",
+  smsShortcutSetup: "Set up the Shortcut",
+  smsShortcutStatus: "Status",
+  smsShortcutStatusAdded: "added, not tested",
+  smsShortcutStatusNone: "not added",
+  smsShortcutStatusTested: "tested",
+  smsShortcutStep1:
+    "Tap the button below and choose Add Shortcut on the page that opens. It is called “{name}”: it only picks the 4–8 character code out of a message, then opens Pi Bot.",
+  smsShortcutStep1Title: "1. Add the shortcut",
+  smsShortcutStep2:
+    "Open the Shortcuts app, tap Automation at the bottom, tap + at the top right and choose Message.",
+  smsShortcutStep2Title: "2. Create an automation",
+  smsShortcutStep3:
+    "Set Message Contains to “code”. If you also get codes in Chinese, add a second automation with “验证码”.",
+  smsShortcutStep3Title: "3. Run it only for codes",
+  smsShortcutStep4:
+    "Choose Run Immediately (not Run After Confirmation), tap Next and pick “{name}”.",
+  smsShortcutStep4Title: "4. Run immediately",
+  smsShortcutStep5:
+    "Come back here, tap I've set it up, then Test: the shortcut opens Pi Bot with a test code. To check the automation itself, send yourself a message with “code 123456”.",
+  smsShortcutStep5Title: "5. Test it",
+  smsShortcutTest: "Test",
+  smsShortcutTestHint: "A test code never reaches any Bot.",
+  smsShortcutTitle: "Codes through a Shortcut",
   stale: "This changed. Refresh and try again",
   statDoneToday: "Done today",
   statLabel: "{label} {count}",
