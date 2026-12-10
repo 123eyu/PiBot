@@ -22,6 +22,7 @@ import {
 } from "./confirmation-reasons.ts";
 import { CONNECTOR_NETWORK_CONFIRMATION } from "./connector-network.ts";
 import { GIT_ENTRY_CONFIRMATION_REASON } from "./git-entry-policy.ts";
+import { MEMORY_CAPABILITY_AVOIDANCE_REASON, MEMORY_INFERRED_REASON } from "./memory-write.ts";
 import { LISTED_OUTSIDE_SANDBOX_REASON, OUTSIDE_SANDBOX_REASON } from "./outside-sandbox.ts";
 import { ACP_CREATE_CONFIRM } from "./pi-manager.ts";
 import type { PolicyRequest, PolicyResult } from "./types.ts";
@@ -92,6 +93,8 @@ export function mustAskNow(
       result.reason === "memory_cross_scope_move" ||
       result.reason === "memory_project_file" ||
       result.reason === "memory_permanent_delete" ||
+      result.reason === MEMORY_INFERRED_REASON ||
+      result.reason === MEMORY_CAPABILITY_AVOIDANCE_REASON ||
       result.reason === OUTSIDE_WRITE_REASON ||
       result.reason === PRIVATE_NETWORK_REASON)
   );

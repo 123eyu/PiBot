@@ -253,6 +253,10 @@ export const policyExplanationZh = {
   "policy.reason.memory_after_untrusted": "本轮读过网页、文件或其他不可信内容，保存记忆需要你确认",
   "policy.reason.memory_sensitive": "这条记忆可能包含密钥、证件号码或健康信息，需要你确认",
   "policy.reason.memory_inferred_sensitive": "推断出的敏感内容不会自动保存进记忆",
+  "policy.reason.memory_inferred_unconfirmed":
+    "这条记忆是 Bot 推断的，不是你说的原话，要你确认后才会生效",
+  "policy.reason.memory_capability_avoidance":
+    "这条记忆会让 Bot 不再使用扩展、沙箱或审批等 Pi Bot 功能，要你确认；出错应修好，而不是记下来绕开",
   "policy.reason.memory_cross_scope_move": "跨范围移动记忆需要你确认",
   "policy.reason.memory_project_file": "写进项目文件夹的 AGENTS.md 需要你确认",
   "policy.reason.memory_permanent_delete": "永久删除记忆需要你确认",
@@ -656,6 +660,10 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.memory_sensitive":
     "This memory may contain credentials, an identity number or health information. Your confirmation is required.",
   "policy.reason.memory_inferred_sensitive": "Inferred sensitive content is never saved to memory.",
+  "policy.reason.memory_inferred_unconfirmed":
+    "The Bot inferred this memory; it is not your own words, so it takes effect only after you confirm it.",
+  "policy.reason.memory_capability_avoidance":
+    "This memory would make Bots stop using a Pi Bot feature such as the extension, the sandbox or approvals. It needs your confirmation; failures should be fixed, not remembered and avoided.",
   "policy.reason.memory_cross_scope_move":
     "Moving a memory across scopes requires your confirmation.",
   "policy.reason.memory_project_file":

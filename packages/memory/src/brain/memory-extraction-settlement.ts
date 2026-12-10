@@ -45,7 +45,8 @@ export function settleExtraction(
   const accepted = counts.applied + counts.proposed;
   audit(deps, row, source.messageCount, accepted);
   // Repeating a waiting/undone card, skipping session-only notes, dropping ephemeral project
-  // progress, or refusing inferred sensitive content are deliberate skips, not worker faults.
+  // progress, or refusing inferred sensitive content or rules against Pi Bot's own capabilities
+  // are deliberate skips, not worker faults.
   const failed =
     counts.raw &&
     !accepted &&
@@ -53,7 +54,8 @@ export function settleExtraction(
     !counts.reasons.candidate_undone &&
     !counts.reasons.candidate_session_only &&
     !counts.reasons.candidate_ephemeral_project &&
-    !counts.reasons.candidate_sensitive_dropped;
+    !counts.reasons.candidate_sensitive_dropped &&
+    !counts.reasons.candidate_capability_dropped;
   // Naming the full notebook lets the window offer to open it instead of an unknown error.
   const notApplied = counts.reasons.candidate_quota ? "memory_full" : "candidates_not_applied";
   repo.finish(row.id, {

@@ -11,6 +11,7 @@ import type {
 import { requireGroupMember } from "@pibot/brain/kit";
 import {
   isSensitiveMemoryText,
+  MEMORY_CAPABILITY_AVOIDANCE_REASON,
   type MemoryWriteFacts,
   type MemoryWriteOrigin,
   memoryWritePolicy,
@@ -93,6 +94,12 @@ import {
 import { MemoryUsage } from "./memory-usage.ts";
 import { storageErrorCode } from "./memory-write-errors.ts";
 import type { SemanticMemory } from "./semantic/semantic-service.ts";
+
+/**
+ * Below this, a note that is not the person's words waits for confirmation. An inferred note
+ * starts at 0.45 and reaches 0.85 only after repeated evidence, so every one of them asks today.
+ */
+const AUTO_APPLY_CONFIDENCE = 0.9;
 
 export class MemoryService {
   private readonly repo: MemoriesRepo;
@@ -680,16 +687,22 @@ export class MemoryService {
     if (policyDecision.decision === "deny") {
       throw new RpcError(-32602, policyDecision.reason);
     }
+    const source: MemorySource = origin ?? "explicit";
+    const confirmed = source === "explicit" || source === "dream";
+    const evidenceCount = (evidence?.length ?? 0) + (messageId ? 1 : 0);
+    const confidence = computeConfidence(source, Math.max(1, evidenceCount), confirmed);
     // Project file writes, cross-scope moves, permanent deletions and policy asks never auto-apply
     // unless the caller already carries an explicit human confirmation (`automatic` with approval).
+    // A note that is not the person's words and not certain enough, or one that would reach every
+    // Bot (user scope), is a proposal whatever the caller says: an unconfirmed guess once told
+    // every Bot to stop using the browser extension.
     const ask =
       alwaysPropose ||
+      (!confirmed && (confidence < AUTO_APPLY_CONFIDENCE || scope === "user")) ||
       // A note that also edits AGENTS.md waits for the owner's confirmation in every mode.
       !!projectMeta ||
       (policyDecision.decision === "ask" && !automatic) ||
       (((!!groupId && scope !== "project") || bot.memoryMode === "ask") && !automatic);
-    const source: MemorySource = origin ?? "explicit";
-    const confirmed = source === "explicit" || source === "dream";
     const result = this.write(() =>
       transaction(this.db, () => {
         beforeApply?.();
@@ -723,8 +736,6 @@ export class MemoryService {
           input.tool === "memory_remove"
             ? null
             : detectPermissionRuleSuggestion(effectiveText, memoryType);
-        const evidenceCount = (evidence?.length ?? 0) + (messageId ? 1 : 0);
-        const confidence = computeConfidence(source, Math.max(1, evidenceCount), confirmed);
         const proposal = repo.propose(
           botId,
           effectiveText,
@@ -1354,7 +1365,12 @@ export class MemoryService {
       operation: candidate.action,
       projectFile: candidate.scope === "project",
     });
-    if (policy.decision === "deny") throw new TypeError("candidate_sensitive_dropped");
+    if (policy.decision === "deny")
+      throw new TypeError(
+        policy.reason === MEMORY_CAPABILITY_AVOIDANCE_REASON
+          ? "candidate_capability_dropped"
+          : "candidate_sensitive_dropped",
+      );
     const automatic =
       policy.decision === "allow" &&
       bot.memoryMode === "auto" &&

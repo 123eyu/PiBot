@@ -105,7 +105,10 @@ export { GIT_HOOK_CONFIRMATION_REASON } from "./core/git-hook-policy.ts";
 export { GIT_HOOKS_PATH_CONFIRMATION_REASON } from "./core/git-hooks-path-policy.ts";
 export { jev } from "./core/jev.ts";
 export {
+  avoidsPiBotCapability,
   isSensitiveMemoryText,
+  MEMORY_CAPABILITY_AVOIDANCE_REASON,
+  MEMORY_INFERRED_REASON,
   type MemoryWriteFacts,
   type MemoryWriteOperation,
   type MemoryWriteOrigin,

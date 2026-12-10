@@ -211,6 +211,8 @@ const reasonKeys: Record<string, TranslationKey> = {
   memory_after_untrusted: "policy.reason.memory_after_untrusted",
   memory_sensitive: "policy.reason.memory_sensitive",
   memory_inferred_sensitive: "policy.reason.memory_inferred_sensitive",
+  memory_inferred_unconfirmed: "policy.reason.memory_inferred_unconfirmed",
+  memory_capability_avoidance: "policy.reason.memory_capability_avoidance",
   memory_cross_scope_move: "policy.reason.memory_cross_scope_move",
   memory_project_file: "policy.reason.memory_project_file",
   memory_permanent_delete: "policy.reason.memory_permanent_delete",
