@@ -5,6 +5,7 @@ import type { MobileKey } from "../../i18n/messages.ts";
 import { useText } from "../../runtime/context.tsx";
 import { useColors } from "../../theme/use-theme.ts";
 import {
+  Button,
   EmptyState,
   ErrorLine,
   ListCard,
@@ -13,9 +14,11 @@ import {
   Switch,
 } from "../../ui/controls.tsx";
 import { NavBar } from "../../ui/headers.tsx";
+import { SettingRow } from "../../ui/rows.tsx";
 import { useTimeText } from "../../ui/time.ts";
 import { AndroidCapabilityRows } from "./AndroidCapabilityRows.tsx";
 import type { PhoneDataLogEntry } from "./prefs.ts";
+import type { SmsShortcutStatus } from "./sms-shortcut.ts";
 import { usePhoneData } from "./use-phone-data.ts";
 
 function Row({ title, hint, right }: { title: string; hint?: string; right?: ReactNode }) {
@@ -32,6 +35,11 @@ function Row({ title, hint, right }: { title: string; hint?: string; right?: Rea
     </View>
   );
 }
+const shortcutLabel: Record<SmsShortcutStatus, MobileKey> = {
+  none: "smsShortcutStatusNone",
+  added: "smsShortcutStatusAdded",
+  tested: "smsShortcutStatusTested",
+};
 const logLabel: Record<PhoneDataLogEntry["category"], MobileKey> = {
   media: "phoneDataLogMedia",
   media_get: "phoneDataLogMediaGet",
@@ -79,19 +87,47 @@ export function PhoneDataScreen() {
                   />
                 }
               />
+              {!android && data.prefs.media && data.media === "limited" && (
+                <View
+                  style={{ paddingHorizontal: 14, paddingBottom: 12, alignItems: "flex-start" }}
+                >
+                  <Button
+                    title={t("phoneDataMediaMore")}
+                    icon="image"
+                    disabled={data.busy}
+                    onPress={data.pickMoreMedia}
+                  />
+                </View>
+              )}
               <Separator />
               <Row
                 title={t("phoneDataSms")}
-                hint={t(android ? "phoneDataSmsHint" : "phoneDataSmsIos")}
+                hint={
+                  android
+                    ? t("phoneDataSmsHint")
+                    : t("phoneDataSmsIosHint", {
+                        status: t(shortcutLabel[data.shortcut ?? "none"]),
+                      })
+                }
                 right={
                   <Switch
                     label={t("phoneDataSms")}
-                    value={android && data.prefs.smsCode}
-                    disabled={!android || data.busy}
+                    value={data.prefs.smsCode}
+                    disabled={data.busy}
                     onValueChange={(on) => void data.setSmsCode(on)}
                   />
                 }
               />
+              {!android && (
+                <>
+                  <Separator />
+                  <SettingRow
+                    title={t("smsShortcutSetup")}
+                    titleTone="accent"
+                    onPress={() => router.push("/sms-shortcut")}
+                  />
+                </>
+              )}
               {android && data.prefs.smsCode && (
                 <>
                   <Separator />

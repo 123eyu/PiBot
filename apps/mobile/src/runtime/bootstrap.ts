@@ -5,6 +5,7 @@ import { AppState, Platform } from "react-native";
 import { nativeMedia } from "../features/phone-data/media-native.ts";
 import { nativeReadPages } from "../features/phone-data/read-pages-native.ts";
 import { nativeSms } from "../features/phone-data/sms-native.ts";
+import { SmsShortcutInbox } from "../features/phone-data/sms-shortcut.ts";
 import { nativeShareFiles } from "../features/share/share-files-native.ts";
 import { openLocalData, secretData } from "../storage/native.ts";
 import { nativeBlobFiles } from "../storage/native-files.ts";
@@ -42,6 +43,8 @@ function createOwner() {
             media: nativeMedia,
             ...(nativeReadPages ? { readPages: nativeReadPages } : {}),
             ...(nativeSms ? { sms: nativeSms } : {}),
+            // iPhone has no SMS access; the Shortcuts automation hands codes over instead.
+            ...(Platform.OS === "ios" ? { smsShortcut: new SmsShortcutInbox(data) } : {}),
           },
           nativeLinkService(language),
         );

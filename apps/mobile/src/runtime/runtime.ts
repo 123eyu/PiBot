@@ -17,6 +17,7 @@ import {
   type PhoneSmsSource,
   phoneDataHandler,
 } from "../features/phone-data/serve.ts";
+import type { SmsShortcutInbox } from "../features/phone-data/sms-shortcut.ts";
 import { uploadShared } from "../features/share/upload.ts";
 import { StoredApprovalsSchema, StoredTopicsSchema, storeKeys } from "../storage/phone-store.ts";
 import type { MobileStorage } from "../storage/state.ts";
@@ -133,6 +134,8 @@ export interface PhoneDataNative {
   platform: "ios" | "android";
   media?: PhoneMediaSource;
   sms?: PhoneSmsSource;
+  /** iPhone: SMS codes handed over by the owner's Shortcuts automation. */
+  smsShortcut?: SmsShortcutInbox;
 }
 /** The link went away under the call; nothing about the message itself. */
 function linkLost(error: unknown) {
@@ -504,12 +507,13 @@ export class MobileRuntime {
                     {
                       id: "phone.sms",
                       version: 1,
-                      availability:
-                        this.phone.platform !== "android" || !this.phone.sms
-                          ? ("unsupported" as const)
-                          : prefs.smsCode
-                            ? ("available" as const)
-                            : ("local_switch_off" as const),
+                      availability: !(this.phone.platform === "android"
+                        ? this.phone.sms
+                        : this.phone.smsShortcut)
+                        ? ("unsupported" as const)
+                        : prefs.smsCode
+                          ? ("available" as const)
+                          : ("local_switch_off" as const),
                     },
                   ],
                 },
@@ -1034,6 +1038,7 @@ export class MobileRuntime {
   }
   private async stop() {
     this.disposed = true;
+    this.phone.smsShortcut?.dispose();
     this.offServiceTick?.();
     this.offServiceTick = undefined;
     clearTimeout(this.backgroundTimer);

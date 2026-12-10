@@ -19,12 +19,11 @@ export const phoneDataZh = {
     "这里只设置电脑「{name}」对应的手机本地开关。读取还需控制端开启该能力并完成本次连接确认，以及手机系统授权。Pi Bot 在后台 30 秒后断开；每次读取都记在下面。",
   phoneDataMedia: "照片和视频",
   phoneDataMediaHint: "Bot 可列出拍摄时间、尺寸，查看缩小后的照片或视频封面；不含位置坐标。",
-  phoneDataLimited: "iPhone 只开放了部分照片，Bot 只能看到这些。可在系统设置中更改。",
+  phoneDataLimited: "只开放了你选的照片，Bot 只能看到这些。可以随时选择更多。",
   phoneDataDenied: "系统没有允许 Pi Bot 访问照片，请到系统设置中允许。",
   phoneDataSms: "短信验证码",
   phoneDataSmsHint:
     "收到验证码短信时，系统会先问你是否允许交出这一条；Bot 只拿到验证码和发件号码后四位。",
-  phoneDataSmsIos: "iPhone 没有短信接口，Bot 会请你手动输入验证码。",
   phoneDataFallback: "读取最近验证码短信",
   phoneDataFallbackHint:
     "给没有 Google 服务的安卓手机用：需要读取短信权限，只看最近 10 分钟、只取验证码。默认关闭。",
@@ -82,12 +81,11 @@ export const phoneDataEn: Record<keyof typeof phoneDataZh, string> = {
   phoneDataMediaHint:
     "Bots can list when and how large items are, and view a downscaled photo or video cover. Never location coordinates.",
   phoneDataLimited:
-    "This iPhone shares selected photos only; Bots see just those. Change it in Settings.",
+    "Only the photos you picked are shared; Bots see just those. You can add more any time.",
   phoneDataDenied: "Pi Bot is not allowed to access photos. Allow it in system Settings.",
   phoneDataSms: "SMS verification codes",
   phoneDataSmsHint:
     "When a code message arrives, the system asks whether to hand over that one message; Bots get only the code and the sender's last four digits.",
-  phoneDataSmsIos: "iPhone has no SMS access; Bots will ask you to type the code.",
   phoneDataFallback: "Read recent code messages",
   phoneDataFallbackHint:
     "For Android phones without Google services: needs the SMS permission, reads only the last 10 minutes and only the code. Off by default.",

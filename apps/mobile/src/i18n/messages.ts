@@ -12,6 +12,7 @@ import { filesEn, filesZh } from "./sections/files.ts";
 import { groupPlanEn, groupPlanZh } from "./sections/group-plan.ts";
 import { offlineEn, offlineZh } from "./sections/offline.ts";
 import { phoneDataEn, phoneDataZh } from "./sections/phone-data.ts";
+import { phoneSmsShortcutEn, phoneSmsShortcutZh } from "./sections/phone-sms-shortcut.ts";
 import { recordsEn, recordsZh } from "./sections/records.ts";
 import { redesignEn, redesignZh } from "./sections/redesign.ts";
 import { routineProposalsEn, routineProposalsZh } from "./sections/routine-proposals.ts";
@@ -78,6 +79,7 @@ export const zh = {
   ...browserZh,
   ...settingsZh,
   ...phoneDataZh,
+  ...phoneSmsShortcutZh,
   ...recordsZh,
   ...composeZh,
   ...offlineZh,
@@ -99,6 +101,7 @@ export const en: Record<MobileKey, string> = {
   ...browserEn,
   ...settingsEn,
   ...phoneDataEn,
+  ...phoneSmsShortcutEn,
   ...recordsEn,
   ...composeEn,
   ...offlineEn,

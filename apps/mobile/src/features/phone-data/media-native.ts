@@ -5,6 +5,7 @@ import {
   getAssetsAsync,
   getPermissionsAsync,
   MediaType,
+  presentPermissionsPickerAsync,
   requestPermissionsAsync,
   SortBy,
 } from "expo-media-library/legacy";
@@ -34,6 +35,11 @@ function item(asset: Asset): PhoneMediaItem {
 export async function requestMediaRead() {
   const answer = await requestPermissionsAsync(false, [...KINDS]);
   return answer.granted;
+}
+
+/** iPhone "selected photos only": the system picker adds (or removes) photos Pi Bot may see. */
+export async function pickMoreMedia() {
+  await presentPermissionsPickerAsync([...KINDS]);
 }
 
 /**

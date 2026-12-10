@@ -50,8 +50,15 @@ export interface PhoneSmsSource {
     signal: AbortSignal,
   ): Promise<PhoneSmsCode>;
 }
+/** iPhone: codes handed over by the owner's Shortcuts automation (sms-shortcut.ts). */
+export interface PhoneSmsShortcut {
+  status(): Promise<"none" | "added" | "tested">;
+  /** Throws phone_busy / phone_sms_timeout as RpcErrors. */
+  wait(senderHint: string | undefined, waitMs: number, signal: AbortSignal): Promise<PhoneSmsCode>;
+}
 export interface PhoneDataDeps {
   platform: "ios" | "android";
+  smsShortcut?: PhoneSmsShortcut;
   prefs(): Promise<PhoneDataPrefs>;
   media?: PhoneMediaSource;
   sms?: PhoneSmsSource;
@@ -150,7 +157,8 @@ export function phoneDataHandler(deps: PhoneDataDeps): DesktopCallHandler {
     input: z.output<typeof PhoneSmsQuerySchema>,
     signal: AbortSignal,
   ): Promise<PhoneSmsCode> {
-    if (deps.platform !== "android" || !deps.sms) return refuse("sms_code", "unsupported_platform");
+    if (deps.platform === "ios") return shortcutCode(input, signal);
+    if (!deps.sms) return refuse("sms_code", "unsupported_platform");
     const prefs = await deps.prefs();
     if (!prefs.smsCode) return refuse("sms_code", "phone_category_off");
     if (waiting) return refuse("sms_code", "phone_busy");
@@ -181,6 +189,32 @@ export function phoneDataHandler(deps: PhoneDataDeps): DesktopCallHandler {
       throw error;
     } finally {
       waiting = false;
+    }
+  }
+  async function shortcutCode(
+    input: z.output<typeof PhoneSmsQuerySchema>,
+    signal: AbortSignal,
+  ): Promise<PhoneSmsCode> {
+    const shortcut = deps.smsShortcut;
+    if (!shortcut) return refuse("sms_code", "unsupported_platform");
+    // Turning the switch off while a Bot waits ends the wait at once.
+    const local = deps.localRevoked?.() ?? new AbortController().signal;
+    if (local.aborted || !(await deps.prefs()).smsCode)
+      return refuse("sms_code", "phone_category_off");
+    if ((await shortcut.status()) === "none")
+      return refuse("sms_code", "phone_sms_shortcut_missing");
+    try {
+      const code = await shortcut.wait(
+        input.senderHint,
+        input.waitMs,
+        AbortSignal.any([signal, local]),
+      );
+      await note("sms_code", 1, "allowed");
+      return code;
+    } catch (error) {
+      if (local.aborted && !signal.aborted) return refuse("sms_code", "phone_category_off");
+      if (error instanceof RpcError) await note("sms_code", 0, error.message.slice(0, 40));
+      throw error;
     }
   }
   // A local switch change aborts `localRevoked()` at once, which cancels the native read

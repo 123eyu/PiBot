@@ -37,6 +37,8 @@ export const PhoneDataErrorSchema = z.enum([
   "phone_media_not_found",
   "phone_sms_timeout",
   "phone_busy",
+  /** iPhone: the SMS switch is on but the Shortcuts automation that hands codes over is not set up. */
+  "phone_sms_shortcut_missing",
 ]);
 export type PhoneDataError = z.infer<typeof PhoneDataErrorSchema>;
 export function phoneDataError(code: PhoneDataError): never {

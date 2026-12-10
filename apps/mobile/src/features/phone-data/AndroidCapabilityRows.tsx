@@ -13,12 +13,14 @@ const READ_ROWS = [
     title: "phoneDataNotifications",
     granted: "phoneDataNotificationsGranted",
     ask: "phoneDataNotificationsAsk",
+    ios: "phoneDataNotificationsIos",
   },
   {
     kind: "calls",
     title: "phoneDataCalls",
     granted: "phoneDataCallsGranted",
     ask: "phoneDataCallsAsk",
+    ios: "phoneDataCallsIos",
   },
 ] as const;
 // No operation contract yet, so these never get a switch.
@@ -52,8 +54,10 @@ export function AndroidCapabilityRows({ data }: { data: ReturnType<typeof usePho
   );
   return (
     <>
-      {READ_ROWS.map(({ kind, title, granted, ask }) => {
-        const access = data.platform === "android" ? data.readPages[kind] : "unsupported";
+      {READ_ROWS.map(({ kind, title, granted, ask, ios }) => {
+        // iPhone has no API for either: say so plainly instead of "not supported by this build".
+        if (data.platform === "ios") return row(title, ios, false);
+        const access = data.readPages[kind];
         return access === "unsupported"
           ? row(title, "phoneDataAdapterMissing", false)
           : row(
@@ -63,13 +67,9 @@ export function AndroidCapabilityRows({ data }: { data: ReturnType<typeof usePho
               (on) => void data.setReadPage(kind, on),
             );
       })}
-      {PENDING_ROWS.map((title) =>
-        row(
-          title,
-          data.platform === "android" ? "phoneDataContractPending" : "phoneDataAdapterMissing",
-          false,
-        ),
-      )}
+      {/* Accessibility actions and Shizuku are Android concepts; iPhone does not list them. */}
+      {data.platform === "android" &&
+        PENDING_ROWS.map((title) => row(title, "phoneDataContractPending", false))}
     </>
   );
 }
