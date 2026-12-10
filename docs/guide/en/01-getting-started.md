@@ -74,7 +74,7 @@ This page covers three things: a team of Bots, your data stays on your computer,
 
 "Which model should Pi use?" has four options. A card's fields open only when you click that card; the others stay collapsed:
 
-- **Recommended · OpenRouter**: one key for many models, free ones included, with a low-cost model that handles tools already picked; messages go to OpenRouter, then to the model's vendor. Click **Connect with OpenRouter** to authorize it in your browser, or paste a key you already have and click **Save & test**.
+- **Recommended · OpenRouter**: one key for many models, free ones included, with a low-cost model that handles tools already picked; messages go to OpenRouter, then to the model's vendor. Click **Connect with OpenRouter** to authorize it in your browser, with no key to copy (a free OpenRouter account starts on a free model), or paste a key you already have and click **Save & test**. See [Connect OpenRouter without copying a key](09-models-and-keys.md#connect-openrouter-without-copying-a-key).
 
   ![OpenRouter](../images/en/welcome-model-openrouter.png)
 
