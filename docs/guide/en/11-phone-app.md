@@ -106,6 +106,8 @@ The phone app has five tabs at the bottom:
 
 - **Devices**: paired computers and runners, the phone data you share with the computer, notifications, language and appearance.
 
+  **SMS verification codes** (Android): turn this on under the phone data you share, and when a Bot signing in to a site needs a texted code, Android normally asks whether to hand over that one message; the Bot gets only the code and the sender's last four digits. A code that arrived up to two minutes before the Bot asked counts too, so a text that comes in before the Bot is ready isn't missed. On an iPhone, the Bot asks you to type the code.
+
 Loosening a Bot's permissions, deleting memories and removing a Bot from a group also need you to unlock the phone.
 
 In a group chat:

@@ -128,7 +128,7 @@ That Bot doesn't have offline replies on, or its model can't run on the phone (s
 ## Other
 
 **How do I change the language or use dark mode?**
-Switch them right in your avatar menu, or in Settings › General › Language & appearance. The language setting changes menus and buttons only; Bots reply in the language you write to them in.
+Switch them right in your avatar menu, or in Settings › General › Language & appearance. The language setting changes menus and buttons only; Bots reply in the language you write to them in. For a language other than 中文 or English, import a language pack, or ask Pi to make one (see [Language packs](08-connections.md#language-packs)).
 
 **Is Pi Bot still running after I close the window?**
 Yes. It keeps running in the tray / menu bar and routines keep running. To quit completely, use **Quit completely** in the tray menu.

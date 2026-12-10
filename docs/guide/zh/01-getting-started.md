@@ -74,7 +74,7 @@ Pi Bot 平时没有程序坞图标，关掉窗口后在菜单栏的托盘图标�
 
 「Pi 用哪个模型」有四个选项。点一张卡片才会展开它的填写项，其余卡片保持收起：
 
-- **推荐 · OpenRouter**：一个 Key 用很多模型，也有免费模型，已选好一个便宜、会用工具的模型；消息先发给 OpenRouter，再转给模型厂商。可以点「通过 OpenRouter 一键连接」在浏览器里授权，也可以粘贴已有的 Key 后点「保存并测试」。
+- **推荐 · OpenRouter**：一个 Key 用很多模型，也有免费模型，已选好一个便宜、会用工具的模型；消息先发给 OpenRouter，再转给模型厂商。可以点「通过 OpenRouter 一键连接」在浏览器里授权，不用复制 Key（OpenRouter 免费账户会从免费模型开始），也可以粘贴已有的 Key 后点「保存并测试」。详见[一键连接 OpenRouter](09-models-and-keys.md#一键连接-openrouter)。
 
   ![推荐的模型来源](../images/zh/welcome-model-openrouter.png)
 
