@@ -1,5 +1,7 @@
 import { createTranslator } from "@pibot/i18n";
 import {
+  ARK_AGENT_PLAN_AUTO_MODEL,
+  ARK_AGENT_PLAN_ID,
   CHATGPT_CODEX_PROVIDER,
   CHATGPT_PLAN_PROVIDER,
   type ModelInfo,
@@ -34,9 +36,13 @@ export function useModelOptions(
     // (「OpenAI」 = API key, 「ChatGPT 计划」 = the plan).
     names.set(CHATGPT_PLAN_PROVIDER, t("chatgpt.title"));
     names.set(CHATGPT_CODEX_PROVIDER, t("chatgpt.codex.title"));
+    names.set(ARK_AGENT_PLAN_ID, t("models.arkPlan.name"));
     const options = models.map((model) => ({
       value: grouped ? JSON.stringify([model.provider, model.id]) : model.id,
-      label: modelDisplayName(model.name),
+      label:
+        model.id === ARK_AGENT_PLAN_AUTO_MODEL
+          ? t("models.arkPlan.autoModel")
+          : modelDisplayName(model.name),
       keywords: [model.name, model.id, model.provider, names.get(model.provider) ?? ""],
       group: grouped ? (names.get(model.provider) ?? model.provider) : undefined,
       secondary: [

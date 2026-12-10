@@ -8,6 +8,8 @@ import {
   providerGroups,
 } from "@pibot/models/ui";
 import {
+  ARK_AGENT_PLAN_AUTO_MODEL,
+  ARK_AGENT_PLAN_ID,
   CHATGPT_PLAN_PROVIDER,
   isSponsorProvider,
   MAGPIE_PROVIDER,
@@ -226,8 +228,8 @@ export function ModelStep({
     );
   const providerOptions = providerGroups
     // The ChatGPT plan has its own route card above; this picker is for keys and endpoints.
-    .filter((group) => group !== "all" && group !== "subscription")
-    .flatMap((group) => grouped.filter((entry) => entry.group === group))
+    .filter((group) => group !== "all")
+    .flatMap((group) => grouped.filter((entry) => entry.group === group && entry.auth !== "oauth"))
     .map((entry) => ({
       value: providerIdentity(entry),
       label: `${entry.name}${entry.auth === "apiKey" ? "" : ` · ${t(entry.auth === "custom" && ["ollama", "lmstudio", "vllm"].includes(entry.id) ? "models.auth.local" : `models.auth.${entry.auth}`)}`}${entry.available ? "" : ` · ${t("common.comingSoon")}`}`,
@@ -235,20 +237,27 @@ export function ModelStep({
       keywords: [entry.id, entry.name, entry.auth, t(`models.auth.${entry.auth}`)],
       disabled: !entry.available,
     }));
-  // The recommended card, and OpenRouter on any route, preselect a model as soon as the key has
-  // made it available: a free OpenRouter account its free model, otherwise the recommended one.
+  // The recommended card, OpenRouter and Ark Agent Plan preselect a model as soon as the key
+  // makes it available. Ark's automatic route follows the console selection.
   // A model the user picked always wins.
   const starting =
     mode === "recommended"
       ? recommended
-      : mode === "provider" && chosen?.id === OPENROUTER && chosen.auth === "apiKey"
+      : mode === "provider" &&
+          ((chosen?.id === OPENROUTER && chosen.auth === "apiKey") ||
+            chosen?.id === ARK_AGENT_PLAN_ID)
         ? chosen
         : undefined;
   const startValue =
     starting &&
     JSON.stringify([
       starting.id,
-      starting.freeModel?.id ?? (starting.id === OPENROUTER ? OPENROUTER_START_MODEL : route.model),
+      starting.freeModel?.id ??
+        (starting.id === ARK_AGENT_PLAN_ID
+          ? ARK_AGENT_PLAN_AUTO_MODEL
+          : starting.id === OPENROUTER
+            ? OPENROUTER_START_MODEL
+            : route.model),
     ]);
   const modelValue =
     model ||

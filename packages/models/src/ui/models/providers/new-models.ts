@@ -1,5 +1,5 @@
 // Notices models a saved custom provider now offers but its saved list does not include.
-import { MAGPIE_PROVIDER, type Provider } from "@pibot/models-contract/full";
+import { ARK_AGENT_PLAN_ID, MAGPIE_PROVIDER, type Provider } from "@pibot/models-contract/full";
 import { useRpc } from "@pibot/renderer-kit";
 import { useEffect, useRef, useState } from "react";
 
@@ -19,7 +19,10 @@ export function useNewModels(providers: readonly Provider[], active: boolean) {
   const ids = providers
     .filter(
       (provider) =>
-        provider.auth === "custom" && provider.configured && provider.id !== MAGPIE_PROVIDER.id,
+        provider.auth === "custom" &&
+        provider.configured &&
+        provider.id !== MAGPIE_PROVIDER.id &&
+        provider.id !== ARK_AGENT_PLAN_ID,
     )
     .map((provider) => provider.id)
     .sort()

@@ -1,5 +1,28 @@
 // Provides Chinese model settings strings.
 export const providersZh = {
+  "models.arkPlan.name": "火山方舟 Agent Plan",
+  "models.arkPlan.autoModel": "方舟自动（跟随控制台所选模型）",
+  "models.arkPlan.note":
+    "请粘贴火山方舟 Agent Plan 套餐的 API Key。套餐有专用密钥和地址，与方舟普通 API Key 不通用。",
+  "models.arkPlan.manualModels":
+    "Pi Bot 不会向套餐请求模型目录。可使用自动模型，或手动添加控制台中已启用的模型名称（例如套餐支持的 doubao-seed-2.0-pro）。",
+  "models.arkPlan.payg":
+    "此方舟 API 地址按量计费，不消耗 Agent Plan 套餐额度。请切换到套餐地址并粘贴套餐密钥。",
+  "models.arkPlan.endpointModel":
+    "以 ep- 开头的模型 ID 属于方舟按量计费 API，不属于 Agent Plan。请换成套餐的自动模型。",
+  "models.arkPlan.fix": "使用 Agent Plan 地址和自动模型",
+  "models.arkPlan.keyRequired":
+    "套餐和普通 API 的密钥不通用。切换地址后请粘贴对应的密钥，并替换或清除已保存的额外请求头。",
+  "models.arkPlan.reselect":
+    "保存后，如果有 Bot 或默认模型仍使用旧的 ep- 模型，请重新选择套餐模型。",
+  "models.arkPlan.error.401":
+    "方舟拒绝了密钥。请检查是否复制了 Agent Plan 套餐密钥，而不是方舟普通 API Key。",
+  "models.arkPlan.error.403":
+    "此密钥没有 Agent Plan 或所选模型的使用权限。请到方舟控制台确认套餐和模型权限。",
+  "models.arkPlan.error.404":
+    "方舟未找到套餐地址或所选模型。请检查控制台启用的模型，或试用 ark-code-latest。",
+  "models.arkPlan.error.429":
+    "套餐已达到请求频率或额度限制。请检查 Agent Plan 剩余额度，稍后再试。",
   "models.magpie.name": "Magpie（本机网关）",
   "models.magpie.discoveryTitle": "检测到 Magpie",
   "models.magpie.discoveryNote": "本机网关 · {version} · 把它的模型添加到 Pi Bot。",

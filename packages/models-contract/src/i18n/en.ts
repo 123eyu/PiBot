@@ -2,6 +2,29 @@
 import type { providersZh } from "./zh.ts";
 
 export const providersEn: { [K in keyof typeof providersZh]: string } = {
+  "models.arkPlan.name": "Volcengine Ark Agent Plan",
+  "models.arkPlan.autoModel": "Ark auto (follows the model chosen in the console)",
+  "models.arkPlan.note":
+    "Paste the API key from your Ark Agent Plan subscription. The plan has its own key and endpoint; your regular Ark API key is not interchangeable.",
+  "models.arkPlan.manualModels":
+    "Pi Bot does not request a model directory for this plan. Use the automatic model, or add the exact name of a model enabled in the console (for example, doubao-seed-2.0-pro if supported by your plan).",
+  "models.arkPlan.payg":
+    "This Ark API address uses pay-as-you-go billing, not your Agent Plan quota. Switch to the plan address and paste your plan key to use the subscription.",
+  "models.arkPlan.endpointModel":
+    "Model IDs starting with ep- belong to the pay-as-you-go Ark API, not Agent Plan. Replace them with the automatic plan model.",
+  "models.arkPlan.fix": "Use the Agent Plan URL and automatic model",
+  "models.arkPlan.keyRequired":
+    "Switching between Agent Plan and the regular API requires the key for the new address. Replace or clear any saved extra headers as well.",
+  "models.arkPlan.reselect":
+    "After saving, if a Bot or your default model still uses an old ep- model, select a plan model instead.",
+  "models.arkPlan.error.401":
+    "Ark rejected the key. Check that you copied the Agent Plan key, not a regular Ark API key.",
+  "models.arkPlan.error.403":
+    "This key is not authorized for Agent Plan or the selected model. Check your subscription and model access in the Ark console.",
+  "models.arkPlan.error.404":
+    "Ark could not find this plan endpoint or model. Check the model enabled in the console, or try ark-code-latest.",
+  "models.arkPlan.error.429":
+    "The plan has reached a request or quota limit. Check your remaining Agent Plan quota and try again later.",
   "models.magpie.name": "Magpie (local gateway)",
   "models.magpie.discoveryTitle": "Magpie detected",
   "models.magpie.discoveryNote": "Local gateway · {version} · Add its models to Pi Bot.",
