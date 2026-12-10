@@ -68,6 +68,8 @@ export const policyExplanationZh = {
   "policy.reason.skill_runtime_required": "请在技能详情中准备运行环境，再重试",
   "policy.reason.skill_runtime_invocation_required": "请让 Bot 单独重新运行这个技能",
   "policy.reason.browser_sensitive_confirmation": "浏览器写请求或原值揭示需要逐次确认",
+  "policy.reason.browser_publish_confirmation":
+    "在网站上发帖、评论、回复或发消息，每次都要你看过最终内容再确认，自动批准和例行任务也不例外",
   "policy.reason.read_ai_config_once": "读取其他 AI 配置需要逐次确认",
   "policy.reason.bot_skill": "读取当前 Bot 自己的技能目录",
   "policy.reason.bot_attachment": "读取这条消息里的附件（当前 Bot 自己保存的文件）",
@@ -411,6 +413,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.skill_runtime_invocation_required": "Ask the Bot to run this skill separately",
   "policy.reason.browser_sensitive_confirmation":
     "Browser writes and secret reveals require confirmation each time",
+  "policy.reason.browser_publish_confirmation":
+    "Posting, commenting, replying or messaging on a website always waits for you to see the final text, even with auto-approve or in routines",
   "policy.reason.read_ai_config_once":
     "Reading other AI configuration requires confirmation each time",
   "policy.reason.bot_skill": "Reading this Bot’s own skill directory",

@@ -360,18 +360,20 @@ export function yoloNotCoveredText(
       ? "approval.yoloSkip.danger"
       : codes.has("user_send_confirmation") || codes.has("bot_send_confirmation")
         ? "approval.yoloSkip.send"
-        : codes.has("paid_generation_confirmation") || codes.has("video_generation_confirmation")
-          ? "approval.yoloSkip.paid"
-          : codes.has("pi_repair_confirm")
-            ? "approval.yoloSkip.stop"
-            : codes.has("external_agent_request")
-              ? "approval.yoloSkip.unknownAgentAction"
-              : codes.has("windows_file_read_confirmation")
-                ? "approval.yoloSkip.windowsRead"
-                : codes.has("windows_requires_approval")
-                  ? "approval.yoloSkip.windowsCommand"
-                  : codes.has("windows_unisolated") || codes.has("windows_ordinary_command")
-                    ? "approval.yoloSkip.windows"
-                    : "approval.yoloSkip.other");
+        : codes.has("browser_publish_confirmation")
+          ? "approval.yoloSkip.publish"
+          : codes.has("paid_generation_confirmation") || codes.has("video_generation_confirmation")
+            ? "approval.yoloSkip.paid"
+            : codes.has("pi_repair_confirm")
+              ? "approval.yoloSkip.stop"
+              : codes.has("external_agent_request")
+                ? "approval.yoloSkip.unknownAgentAction"
+                : codes.has("windows_file_read_confirmation")
+                  ? "approval.yoloSkip.windowsRead"
+                  : codes.has("windows_requires_approval")
+                    ? "approval.yoloSkip.windowsCommand"
+                    : codes.has("windows_unisolated") || codes.has("windows_ordinary_command")
+                      ? "approval.yoloSkip.windows"
+                      : "approval.yoloSkip.other");
   return t("approval.yoloSkip", { reason: t(kind) });
 }

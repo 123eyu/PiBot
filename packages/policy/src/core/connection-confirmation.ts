@@ -5,6 +5,7 @@ import {
   type ConnectorTool,
   connectionConfirmation,
 } from "@pibot/protocol-base";
+import { BROWSER_PUBLISH_REASON } from "./browser-publish.ts";
 import {
   DISPATCH_FOLDER_CONFIRM,
   DISPATCH_MODEL_CONFIRM,
@@ -58,6 +59,7 @@ export function mustAskNow(
     result?.decision === "ask" &&
     (result.risk === "danger" ||
       result.reason === "browser_sensitive_confirmation" ||
+      result.reason === BROWSER_PUBLISH_REASON ||
       result.reason === "browser_secret_confirmation" ||
       result.reason === WINDOWS_REQUIRES_APPROVAL ||
       result.reason === WINDOWS_FILE_READ_CONFIRMATION ||
