@@ -7,7 +7,6 @@ import { promisify } from "node:util";
 import { type AfterPackContext, Arch, build, type Configuration, Platform } from "electron-builder";
 import { runAsNodeProblems } from "../../../../tools/dev/run-as-node-check.ts";
 import installLinuxLauncher from "./linux-launcher.mjs";
-import { type SigningIdentity, writeBridgeUpdateZip } from "./mac-bridge.ts";
 import { notarizeDiskImage, notaryCredentials, refreshArtifactRecords } from "./mac-notarize.ts";
 import { configurePackageFuses, packagedElectron, verifyPackageFuses } from "./package-fuses.ts";
 import {
@@ -89,9 +88,12 @@ async function packageTargets(jobs: ReturnType<typeof packageOptions>) {
     throw new Error(
       "Notarization needs a Developer ID Application certificate; PIBOT_SIGN_IDENTITY=adhoc cannot be notarized.",
     );
+  if (macJobs && process.env.PIBOT_BRIDGE_SIGN_IDENTITY?.trim())
+    throw new Error(
+      "PIBOT_BRIDGE_SIGN_IDENTITY was only for the 0.2.1 bridge release; unset it so the macOS update zip stays Developer ID signed and notarized.",
+    );
   let identity: string | undefined;
   let identityName: string | undefined;
-  let bridge: SigningIdentity | undefined;
   if (process.platform === "darwin" && macJobs && process.env.PIBOT_SIGN_IDENTITY !== "adhoc") {
     const { stdout } = await execute("/usr/bin/security", ["find-identity", "-p", "codesigning"], {
       encoding: "utf8",
@@ -134,14 +136,6 @@ async function packageTargets(jobs: ReturnType<typeof packageOptions>) {
       const local = valid("Pi Bot Dev");
       identity = (apple ?? local)?.[1];
       identityName = (apple ?? local)?.[2];
-    }
-    // The one-release hand-over from the old Apple Development signature (mac-bridge.ts).
-    const requestedBridge = process.env.PIBOT_BRIDGE_SIGN_IDENTITY?.trim();
-    if (requestedBridge && notarize) {
-      const match = findIdentity(stdout.split("\n"), requestedBridge);
-      if (!match?.[1] || !match[2])
-        throw new Error("PIBOT_BRIDGE_SIGN_IDENTITY names no valid code-signing identity");
-      bridge = { hash: match[1], name: match[2] };
     }
   }
   for (const job of jobs) {
@@ -306,24 +300,10 @@ async function packageTargets(jobs: ReturnType<typeof packageOptions>) {
         await refreshArtifactRecords(output, version, dmg);
       }
       await verifyNotarization(output, { require: true });
-      if (bridge && identityName && application) {
-        // Checked notarized first, so the bridge copy starts from the exact verified bundle.
-        for (const zip of artifacts.filter((file) => file.endsWith(".zip")))
-          await writeBridgeUpdateZip({
-            app: application,
-            zip,
-            output,
-            version,
-            desktop: projectDir,
-            bridge,
-            developerId: { hash: identity, name: identityName },
-          });
-      }
       const stale = new Set(
         artifacts.filter((file) => file.endsWith(".blockmap") && !existsSync(file)),
       );
       artifacts.splice(0, artifacts.length, ...artifacts.filter((file) => !stale.has(file)));
-      if (bridge) await verifyNotarization(output, { require: true });
     }
     if (release) {
       for (const feed of await rewriteUpdateFeeds(output, version))
