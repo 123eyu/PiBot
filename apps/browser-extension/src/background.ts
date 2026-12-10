@@ -196,22 +196,111 @@ async function selectTab(
   if (!tab || tab.id === undefined) error("browser_tab_not_found", "No Bot tab is open");
   return { windowId, groupId, tab };
 }
-/** Resolves once the tab finished loading, or after `ms` (a page that never settles still answers). */
-async function settled(tabId: number, ms = 15_000): Promise<BrowserTab> {
-  const current = await chrome.tabs.get(tabId);
-  if (current.status === "complete") return current;
-  return new Promise((resolve) => {
-    const done = () => {
-      clearTimeout(timer);
-      chrome.tabs.onUpdated.removeListener(listener);
-      void chrome.tabs.get(tabId).then(resolve, () => resolve(current));
-    };
-    const listener = (id: number, change: { status?: string }) => {
-      if (id === tabId && change.status === "complete") done();
-    };
-    const timer = setTimeout(done, ms);
-    chrome.tabs.onUpdated.addListener(listener);
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** `work`, or a coded error once it takes longer than `ms` (the work itself goes on). */
+function withDeadline<T>(work: Promise<T>, ms: number, code: string, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error(message), { code })), ms);
   });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+const NOT_ANSWERING = "browser_page_not_responding";
+const NOT_ANSWERING_MESSAGE = "The page did not answer in time";
+const codeOf = (caught: unknown) => (caught as { code?: unknown } | undefined)?.code;
+/** A page that answers nothing in this long is reported, well before Pi Bot gives up waiting. */
+const PAGE_ANSWER_MS = 15_000;
+/** An open returns once the new page can be read, at the latest after this (loading: true). */
+const OPEN_READY_MS = 12_000;
+/** A navigation that has not even started by then is held up by the old page. */
+const OPEN_START_MS = 5_000;
+
+type PageDocument = { state: string; origin: number };
+/**
+ * The tab's current document: how far it has loaded, and which document it is (its time
+ * origin). Undefined for pages scripts cannot reach and for a page behind a dialog.
+ */
+async function documentOf(tabId: number): Promise<PageDocument | undefined> {
+  try {
+    const [first] = await withDeadline(
+      chrome.scripting.executeScript({
+        target: { tabId },
+        func: () => [document.readyState, performance.timeOrigin],
+        injectImmediately: true,
+      }),
+      1_500,
+      NOT_ANSWERING,
+      NOT_ANSWERING_MESSAGE,
+    );
+    const value = first?.result;
+    return Array.isArray(value) ? { state: String(value[0]), origin: Number(value[1]) } : undefined;
+  } catch {
+    // Browser pages, the web store or a blocked page: the tab's own status decides instead.
+    return undefined;
+  }
+}
+/**
+ * Resolves once the tab's page can be read (its document is past "loading"), or after `ms`.
+ * The tab's "complete" also waits for every frame and image, which ad-heavy pages keep
+ * restarting, and waiting for it is what used to run a step past Pi Bot's deadline.
+ */
+async function readable(tabId: number, ms = 8_000): Promise<void> {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.status === "complete" && !tab.pendingUrl) return;
+    // While a navigation has not committed, the document that answers is the one going away.
+    if (!tab.pendingUrl && ((await documentOf(tabId))?.state ?? "loading") !== "loading") return;
+    if (Date.now() >= deadline) return;
+    await pause(200);
+  }
+}
+/** The tab once its page can be read, or after `ms` (a page that never settles still answers). */
+async function settled(tabId: number, ms = 10_000): Promise<BrowserTab> {
+  await readable(tabId, ms);
+  return chrome.tabs.get(tabId);
+}
+/**
+ * Waits until the address `open` asked for is the readable page. A navigation that never even
+ * starts is held up by the old page (a "Leave site?" dialog after typing into it): the address
+ * then opens in a new tab of the Bot's group instead of the old page being reported as opened.
+ */
+async function opened(
+  tabId: number,
+  previous: { url?: string; document?: PageDocument } | undefined,
+): Promise<"opened" | "held"> {
+  const started = Date.now();
+  let moved = previous === undefined;
+  const listener = (id: number, change: { status?: string; url?: string }) => {
+    if (id === tabId && (change.status === "loading" || change.url !== undefined)) moved = true;
+  };
+  chrome.tabs.onUpdated.addListener(listener);
+  try {
+    for (;;) {
+      const tab = await chrome.tabs.get(tabId);
+      if (!moved && (tab.status === "loading" || tab.pendingUrl || tab.url !== previous?.url))
+        moved = true;
+      const elapsed = Date.now() - started;
+      if (!moved) {
+        if (elapsed >= OPEN_START_MS) return "held";
+      } else {
+        if (tab.status === "complete" && !tab.pendingUrl) return "opened";
+        if (!tab.pendingUrl) {
+          const current = await documentOf(tabId);
+          if (
+            current &&
+            current.state !== "loading" &&
+            current.origin !== previous?.document?.origin
+          )
+            return "opened";
+        }
+        if (elapsed >= OPEN_READY_MS) return "opened";
+      }
+      await pause(200);
+    }
+  } finally {
+    chrome.tabs.onUpdated.removeListener(listener);
+  }
 }
 async function pageOf(tabId: number) {
   const tab = await chrome.tabs.get(tabId);
@@ -227,18 +316,38 @@ async function callContent(
   tabId: number,
   method: string,
   params: Record<string, unknown>,
+  answerMs = PAGE_ANSWER_MS,
 ): Promise<Record<string, unknown>> {
-  await settled(tabId);
-  const send = () => chrome.tabs.sendMessage(tabId, { method, ...params });
+  await readable(tabId);
+  // A page whose script is stuck (or behind a dialog) never answers; say so instead of waiting.
+  const send = () =>
+    withDeadline(
+      chrome.tabs.sendMessage(tabId, { method, ...params }),
+      answerMs,
+      NOT_ANSWERING,
+      NOT_ANSWERING_MESSAGE,
+    );
   let reply: unknown;
   try {
     reply = await send();
-  } catch {
+  } catch (caught) {
+    if (codeOf(caught) === NOT_ANSWERING) throw caught;
     // Tabs that existed before the extension (or were restored) have no content script yet.
     try {
-      await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
+      // Right away: a page that keeps loading would otherwise hold the injection back.
+      await withDeadline(
+        chrome.scripting.executeScript({
+          target: { tabId },
+          files: ["content.js"],
+          injectImmediately: true,
+        }),
+        5_000,
+        NOT_ANSWERING,
+        NOT_ANSWERING_MESSAGE,
+      );
       reply = await send();
-    } catch {
+    } catch (again) {
+      if (codeOf(again) === NOT_ANSWERING) throw again;
       // Firefox keeps an MV3 extension's site access off until the user allows it (popup).
       if (!(await siteAccess()))
         error(
@@ -290,17 +399,21 @@ async function handle(method: string, raw: unknown): Promise<unknown> {
   if (trusted) return trusted;
   if (name === "open") {
     const url = String(params.url);
-    let target = tabId;
-    if (params.newTab) {
+    const newTab = async () => {
       const created = await chrome.tabs.create({ windowId: selected.windowId, url, active: true });
-      target = created.id ?? error("browser_tab_not_found", "Tab was not created");
+      const id = created.id ?? error("browser_tab_not_found", "Tab was not created");
       // Without tab groups (groupId -1) the Bot's tabs are tracked per Bot instead.
       if (selected.groupId >= 0 && chrome.tabs.group)
-        await chrome.tabs.group({ tabIds: [target], groupId: selected.groupId });
-      else botTabs.get(botId)?.add(target);
-    } else await chrome.tabs.update(tabId, { url, active: true });
-    await settled(target);
-    return pageOf(target);
+        await chrome.tabs.group({ tabIds: [id], groupId: selected.groupId });
+      else botTabs.get(botId)?.add(id);
+      await opened(id, undefined);
+      return id;
+    };
+    if (params.newTab) return pageOf(await newTab());
+    const previous = { url: (await chrome.tabs.get(tabId)).url, document: await documentOf(tabId) };
+    await chrome.tabs.update(tabId, { url, active: true });
+    if ((await opened(tabId, previous)) === "opened") return pageOf(tabId);
+    return pageOf(await newTab());
   }
   if (name === "snapshot") return snapshotOf(tabId, Number(params.maxChars ?? 100_000));
   if (name === "tabs" || name === "close") {
@@ -354,7 +467,13 @@ async function handle(method: string, raw: unknown): Promise<unknown> {
     return pageOf(tabId);
   }
   if (name === "inspect") return callContent(tabId, "inspect", params);
-  const content = await callContent(tabId, name, params);
+  const content = await callContent(
+    tabId,
+    name,
+    params,
+    // A wait answers when its own time is up; the page gets a margin on top.
+    name === "wait" ? Number(params.timeoutMs ?? 5_000) + 5_000 : PAGE_ANSWER_MS,
+  );
   if (name === "wait") return { page: await pageOf(tabId), matched: content.matched === true };
   return pageOf(tabId);
 }
@@ -465,21 +584,48 @@ function connectNative(): BrowserPort {
   nativeProblem = undefined;
   return nativePort;
 }
+/**
+ * The longest one request may take before it is answered as "the page did not answer": inside
+ * Pi Bot's own deadline for that method, so Pi Bot hears what happened instead of a timeout.
+ */
+function answerWithin(method: string, params: unknown): number {
+  const asked = Number((params as { timeoutMs?: unknown } | undefined)?.timeoutMs);
+  if (method === "wait" || method === "waitRequest")
+    return Math.min(40_000, (Number.isFinite(asked) ? asked : 10_000) + 15_000);
+  if (method === "fill") return 40_000;
+  return 22_000;
+}
 async function receive(message: unknown) {
   const parsed = ExtensionRequestSchema.safeParse(message);
   if (!parsed.success) return;
   try {
-    const result = await handle(parsed.data.method, parsed.data.params);
+    const result = await withDeadline(
+      handle(parsed.data.method, parsed.data.params),
+      answerWithin(parsed.data.method, parsed.data.params),
+      NOT_ANSWERING,
+      NOT_ANSWERING_MESSAGE,
+    );
     connectNative().postMessage(ExtensionResponseSchema.parse({ id: parsed.data.id, result }));
   } catch (caught) {
-    const failure = caught as { code?: string; message?: string };
-    connectNative().postMessage({
-      id: parsed.data.id,
-      error: {
-        code: failure.code ?? "browser_internal",
-        message: failure.message ?? "Browser operation failed",
-      },
-    });
+    const failure = caught as { code?: unknown; message?: unknown };
+    try {
+      // Pi Bot drops a reply over these limits, and the step then only timed out there.
+      connectNative().postMessage({
+        id: parsed.data.id,
+        error: {
+          code:
+            typeof failure.code === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(failure.code)
+              ? failure.code
+              : "browser_internal",
+          message: (typeof failure.message === "string"
+            ? failure.message
+            : "Browser operation failed"
+          ).slice(0, 1000),
+        },
+      });
+    } catch {
+      // The port closed meanwhile: Pi Bot already failed the call as disconnected.
+    }
   }
 }
 /**

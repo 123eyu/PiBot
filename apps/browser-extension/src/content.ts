@@ -176,9 +176,87 @@ function byRef(ref: string): HTMLElement {
     throw Object.assign(new Error("Element was not found"), { code: "browser_ref_not_found" });
   return element;
 }
-function input(element: HTMLElement, text: string) {
+const EDITABLE = '[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"]';
+const valueField = (element: Element): element is HTMLInputElement | HTMLTextAreaElement =>
+  element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+/**
+ * The element that holds the text: the field itself, or the root of the rich editor the ref is
+ * in (or wraps, when the snapshot named a role=textbox container around it).
+ */
+function editTarget(element: HTMLElement): HTMLElement {
+  if (valueField(element)) return element;
+  let root: HTMLElement = element;
+  if (!root.isContentEditable)
+    root =
+      root.querySelector<HTMLElement>(EDITABLE) ??
+      root.shadowRoot?.querySelector<HTMLElement>(EDITABLE) ??
+      root;
+  while (root.parentElement?.isContentEditable) root = root.parentElement;
+  return root;
+}
+const richEditor = (element: HTMLElement) => !valueField(element) && element.isContentEditable;
+function readField(element: HTMLElement): string | null {
+  if (valueField(element)) return element.value;
+  return element.isContentEditable ? element.innerText : null;
+}
+/** Focus and select everything the field holds, so the next input replaces it. */
+function selectField(element: HTMLElement) {
   element.focus();
-  const inserted = document.execCommand("insertText", false, text);
+  if (valueField(element)) {
+    element.select();
+    return;
+  }
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+/**
+ * Rich editors (Lexical, Draft.js, ProseMirror, Slate) build their own paragraphs from a pasted
+ * text/plain, which typed input with line breaks does not get right. A plain contenteditable
+ * ignores a script's paste; the event then comes back not handled.
+ */
+function pasteInto(element: HTMLElement, text: string): boolean {
+  const data = new DataTransfer();
+  data.setData("text/plain", text);
+  const event = new ClipboardEvent("paste", {
+    clipboardData: data,
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+  });
+  element.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const plain = (value: string | null) => (value ?? "").replace(/\s+/g, " ").trim();
+/** Without trusted input (Firefox): script editing, cleared first so nothing is typed twice. */
+async function typeRich(element: HTMLElement, text: string) {
+  const clear = async () => {
+    selectField(element);
+    document.execCommand("delete");
+    await pause(50);
+    return !plain(readField(element));
+  };
+  if (!(await clear()) || !text) return;
+  const handled = pasteInto(element, text);
+  await pause(150);
+  if (plain(readField(element)) === plain(text)) return;
+  if ((handled || plain(readField(element))) && !(await clear())) return;
+  const lines = text.split(/\r\n|\r|\n/);
+  for (const [index, line] of lines.entries()) {
+    if (line) document.execCommand("insertText", false, line);
+    if (index < lines.length - 1 && !document.execCommand("insertLineBreak"))
+      document.execCommand("insertParagraph");
+  }
+}
+function input(element: HTMLElement, text: string) {
+  // Replace, never add at the caret: a retry used to put the same text in again.
+  selectField(element);
+  const inserted = text
+    ? document.execCommand("insertText", false, text)
+    : document.execCommand("delete");
   if (!inserted) {
     if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
       const setter = Object.getOwnPropertyDescriptor(element.constructor.prototype, "value")?.set;
@@ -267,31 +345,33 @@ async function action(method: string, params: Record<string, unknown>) {
   if (method === "type") {
     const element = byRef(String(params.ref));
     refuseSecret(element);
-    input(element, String(params.text));
+    const field = editTarget(element);
+    if (richEditor(field)) await typeRich(field, String(params.text));
+    else input(field, String(params.text));
     if (params.submit === true) submitFrom(element);
     return snapshot();
   }
+  if (method === "editKind") {
+    const element = byRef(String(params.ref));
+    refuseSecret(element);
+    const field = editTarget(element);
+    return { kind: valueField(field) ? "value" : richEditor(field) ? "rich" : "other" };
+  }
+  if (method === "paste") {
+    const field = editTarget(byRef(String(params.ref)));
+    if (!richEditor(field)) return { handled: false };
+    field.focus();
+    return { handled: pasteInto(field, String(params.text)) };
+  }
   // The steps below serve the background's trusted (debugger) input; none reads page content
   // beyond the one field the Bot just typed into.
-  if (method === "readValue") {
-    const element = byRef(String(params.ref));
-    if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)
-      return { value: element.value };
-    return { value: element.isContentEditable ? element.innerText : null };
-  }
+  if (method === "readValue") return { value: readField(editTarget(byRef(String(params.ref)))) };
   if (method === "focusEdit") {
     const element = byRef(String(params.ref));
     refuseSecret(element);
-    element.focus();
-    if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)
-      element.select();
-    else if (element.isContentEditable) {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-    }
+    const field = editTarget(element);
+    if (valueField(field) || field.isContentEditable) selectField(field);
+    else field.focus();
     return {};
   }
   if (method === "focus") {
@@ -365,23 +445,39 @@ async function action(method: string, params: Record<string, unknown>) {
   }
   return snapshot();
 }
-chrome.runtime.onMessage.addListener(
-  (raw: unknown, _sender: { id?: string }, sendResponse: (value: unknown) => void) => {
-    const message =
-      typeof raw === "object" && raw !== null
-        ? (raw as { method?: string; [key: string]: unknown })
-        : {};
-    void action(message.method ?? "snapshot", message)
-      .then(sendResponse)
-      .catch((failure: unknown) => {
-        const known = failure as { code?: unknown; message?: unknown };
-        sendResponse({
-          error: {
-            code: typeof known.code === "string" ? known.code : "browser_internal",
-            message: typeof known.message === "string" ? known.message : "Page operation failed",
-          },
-        });
+const onMessage = (
+  raw: unknown,
+  _sender: { id?: string },
+  sendResponse: (value: unknown) => void,
+) => {
+  const message =
+    typeof raw === "object" && raw !== null
+      ? (raw as { method?: string; [key: string]: unknown })
+      : {};
+  void action(message.method ?? "snapshot", message)
+    .then(sendResponse)
+    .catch((failure: unknown) => {
+      const known = failure as { code?: unknown; message?: unknown };
+      sendResponse({
+        error: {
+          code: typeof known.code === "string" ? known.code : "browser_internal",
+          message: typeof known.message === "string" ? known.message : "Page operation failed",
+        },
       });
-    return true;
-  },
-);
+    });
+  return true;
+};
+/**
+ * The background injects this script again when a message found no listener; a page where it
+ * was already running then had two, and every click or text happened twice. Keep exactly one.
+ */
+const registry = globalThis as typeof globalThis & { __pibotContentListener?: typeof onMessage };
+if (registry.__pibotContentListener) {
+  try {
+    chrome.runtime.onMessage.removeListener(registry.__pibotContentListener);
+  } catch {
+    // Registered by a copy from before the extension updated: that one hears nothing anymore.
+  }
+}
+registry.__pibotContentListener = onMessage;
+chrome.runtime.onMessage.addListener(onMessage);

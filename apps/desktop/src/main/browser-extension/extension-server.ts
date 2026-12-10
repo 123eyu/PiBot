@@ -129,6 +129,19 @@ export async function startExtensionServer(options: {
       const preferred = live.length > 1 ? options.preferred?.() : undefined;
       return (preferred && live.findLast((host) => host.id === preferred)) || live.at(-1);
     },
+    /**
+     * Ends the connection Bots use now. Its native host exits with it, the extension sees the
+     * disconnect and connects again by itself: the way out of a connection that answers nothing.
+     */
+    drop() {
+      const current = this.host;
+      for (const [socket, host] of connections)
+        if (host === current) {
+          log("dropped", { browser: host.id ?? "unknown" });
+          host.close();
+          socket.destroy();
+        }
+    },
     async close() {
       for (const [socket, host] of connections) {
         host.close();

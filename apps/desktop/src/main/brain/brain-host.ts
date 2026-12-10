@@ -207,6 +207,8 @@ export function startBrainHost(options: BrainHostOptions) {
     record: (input) =>
       mainPeer?.call("browserExtension.record", input).then(() => undefined) ?? Promise.resolve(),
     ensureConnected: (signal) => userBrowser?.ensureConnected?.(signal) ?? Promise.resolve(false),
+    reconnect: async (signal, options) =>
+      (await (await userBrowserReady)?.reconnect?.(signal, options)) ?? false,
     supported: () => userBrowser?.supported() ?? false,
     navigation: async (rules, href, request) =>
       (await userBrowserReady)?.navigation(rules, href, request) ?? { kind: "site", url: href },

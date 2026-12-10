@@ -74,48 +74,6 @@ export const SECRET_FIELD = `function () {
     (this.type === "password" || /(password|one-time-code|cc-number|cc-csc|cc-exp)/i.test(this.autocomplete || ""));
 }`;
 
-export async function typeRef(
-  cdp: Cdp,
-  refs: RefTable,
-  ref: string,
-  text: string,
-  submit: boolean,
-) {
-  const backendNodeId = nodeOf(refs, ref);
-  const objectId = await objectOf(cdp, backendNodeId);
-  // Logins happen only by user takeover; secret fields never receive Bot input.
-  if (await callOn<boolean>(cdp, objectId, SECRET_FIELD)) throw fail("browser_secret_field");
-  await cdp.send("DOM.focus", { backendNodeId }).catch(() => {
-    throw fail("browser_ref_not_editable");
-  });
-  // Replace the current content like a fill: select it, then insertText overwrites the selection.
-  await callOn(
-    cdp,
-    objectId,
-    `function () {
-      if (typeof this.select === "function") this.select();
-      else if (this.isContentEditable) document.execCommand("selectAll");
-    }`,
-  );
-  if (text) await cdp.send("Input.insertText", { text });
-  else
-    await cdp.send("Input.dispatchKeyEvent", {
-      type: "rawKeyDown",
-      key: "Delete",
-      code: "Delete",
-      windowsVirtualKeyCode: 46,
-    });
-  if (submit)
-    for (const type of ["rawKeyDown", "char", "keyUp"])
-      await cdp.send("Input.dispatchKeyEvent", {
-        type,
-        key: "Enter",
-        code: "Enter",
-        windowsVirtualKeyCode: 13,
-        ...(type === "char" ? { text: "\r" } : {}),
-      });
-}
-
 export async function selectRef(cdp: Cdp, refs: RefTable, ref: string, value: string) {
   const objectId = await objectOf(cdp, nodeOf(refs, ref));
   const chosen = await callOn<string | null>(

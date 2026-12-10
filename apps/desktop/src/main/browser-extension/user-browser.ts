@@ -41,7 +41,11 @@ export async function createUserBrowser(options: {
   args?: readonly string[];
   logger: { info(message: string): void; warn(message: string): void };
   /** Tell brain about a fallback (one grey line in the run's topic). */
-  fallback(botId: string, runId: string, reason?: "update_required" | "needs_approval"): void;
+  fallback(
+    botId: string,
+    runId: string,
+    reason?: "update_required" | "needs_approval" | "not_responding",
+  ): void;
   changed(): void;
 }): Promise<UserBrowser & { close(): Promise<void> }> {
   const stops = new Set<string>();
@@ -147,6 +151,25 @@ export async function createUserBrowser(options: {
       signal?.throwIfAborted();
     }
     return !!server?.host;
+  };
+  /**
+   * Drops the connection Bots use and waits for the extension to come back: it reconnects about
+   * two seconds after a disconnect. With `start`, a browser that does not come back is started.
+   */
+  const reconnect = async (signal?: AbortSignal, options: { start?: boolean } = {}) => {
+    const before = server?.host;
+    if (before) server?.drop();
+    const deadline = Date.now() + 8_000;
+    while (Date.now() < deadline && !signal?.aborted) {
+      const host = server?.host;
+      if (host && host !== before) return true;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    if (server?.host) return true;
+    if (!options.start || signal?.aborted) return false;
+    // The person asked for it: an earlier failed start must not hold this one back.
+    failedAt = 0;
+    return ensureConnected(signal);
   };
   let registered = false;
   let registration: "separate_data_dir" | "other_instance" | "registration_failed" | undefined =
@@ -259,6 +282,7 @@ export async function createUserBrowser(options: {
     },
     needsApproval: () => !server?.host && startFailed && versions.awaitingPermission(),
     ensureConnected,
+    reconnect,
     supported: () => detected?.value.kind === "supported" || Object.keys(seen).length > 0,
     navigation,
     takeStop: (botId: string) => stops.delete(botId),
