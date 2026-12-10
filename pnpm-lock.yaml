@@ -1862,6 +1862,9 @@ importers:
 
   packages/remote:
     dependencies:
+      '@pibot/agent':
+        specifier: workspace:0.0.0
+        version: link:../agent
       '@pibot/brain':
         specifier: workspace:0.0.0
         version: link:../brain

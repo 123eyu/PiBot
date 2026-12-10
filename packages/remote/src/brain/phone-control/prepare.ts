@@ -1,0 +1,261 @@
+import type { ToolRunContext } from "@pibot/brain/kit";
+import type { PolicyRequest } from "@pibot/policy";
+import {
+  type ControlledPhone,
+  type PhoneAction,
+  type PhoneBlock,
+  PhoneControlError,
+  type PhoneElement,
+  type PhoneRisk,
+  type PhoneScreen,
+  type PhoneScreenshot,
+  phoneActionProblem,
+  phoneStepBlock,
+  phoneStepRisks,
+  phoneTools,
+  resolvePhoneTarget,
+} from "@pibot/remote-contract";
+import { phoneList } from "./render.ts";
+import type { PhoneChoice, PhoneControlService } from "./service.ts";
+
+export type PhoneTool = "phone_screen" | "phone_act" | "phone_run";
+
+/** One step as judged before the person was asked. */
+export interface JudgedStep {
+  step: PhoneAction;
+  /** The element the step's target meant on the screen that was judged. */
+  element?: Pick<PhoneElement, "id" | "role" | "text" | "at">;
+  risks: PhoneRisk[];
+}
+
+/** What prepare saw; the card shows it and the executor compares the screen against it. */
+export interface PhonePrepared {
+  phone: ControlledPhone;
+  steps: JudgedStep[];
+  risks: PhoneRisk[];
+  app?: PhoneScreen["app"];
+  /** Only for a card that asks about a commitment; never sent to the model. */
+  screenshot?: PhoneScreenshot;
+}
+
+interface Policy {
+  primary: true;
+  requests: PolicyRequest[];
+  prepared?: PhonePrepared;
+  binding?: string;
+  refusal?: string;
+  refusalText?: string;
+}
+
+/** Prepare runs again right before execution; one call must be judged on the same read. */
+const MEMO_MS = 15 * 60_000;
+const MEMO_MAX = 200;
+const CARD_SHOT = 1_400_000;
+
+const refuse = (code: string, text: string): Policy => ({
+  primary: true,
+  requests: [],
+  refusal: code,
+  refusalText: `${text} [${code}]`,
+});
+
+function choiceRefusal(choice: Exclude<PhoneChoice, { driver: unknown }>): Policy {
+  const list = phoneList(choice.phones);
+  switch (choice.problem) {
+    case "not_allowed":
+      return refuse(
+        "phone_not_allowed",
+        `${choice.name ? `The user has not let Bots operate "${choice.name}".` : "The user has not let Bots operate any phone."} Ask them to turn it on in Settings → Remote access → Bots operating phones; do not retry until they say so. / 用户还没有允许 Bot 操作${choice.name ? `「${choice.name}」` : "手机"}：请用户在 设置 › 远程访问 › Bot 操作手机 里打开，打开前不要重试。\nPhones:\n${list}`,
+      );
+    case "ambiguous":
+      return refuse(
+        "phone_ambiguous",
+        `Several phones match. Call again with phone set to one id below. / 有多台手机，请用下面的 id 指定 phone 再调用。\nPhones:\n${list}`,
+      );
+    case "none":
+      return refuse(
+        "phone_offline",
+        `No phone Bots may operate is online now. Ask the user to open Pi Bot on the phone, or Pinky on this computer with the phone connected. / 现在没有可操作的手机在线：请用户打开手机上的 Pi Bot，或在这台电脑上打开 Pinky 并连好手机。\nPhones:\n${list}`,
+      );
+    default:
+      return refuse(
+        "phone_unknown",
+        `No such phone${choice.name ? ` "${choice.name}"` : ""}. Use an id from this list. / 没有这台手机，请用下面列出的 id。\nPhones:\n${list}`,
+      );
+  }
+}
+
+const blockText: Record<PhoneBlock, string> = {
+  finance_app:
+    "Not done: banking, wallet, payment and password apps are off limits to Bots. Ask the user to do this part themselves. / 没有执行：银行、钱包、支付和密码类 App 不允许 Bot 操作，请用户自己完成这一步。",
+  secret_field:
+    "Not done: Bots never type into password, PIN or verification-code fields. Ask the user to type it on the phone. / 没有执行：Bot 不在密码、PIN 或验证码输入框里输入，请用户在手机上自己输入。",
+  unsafe_link:
+    "Not done: this kind of link (file, intent, script, shortcut) is never opened by Bots. / 没有执行：这类链接（文件、intent、脚本、快捷指令）Bot 一律不打开。",
+};
+
+const view = (element: PhoneElement) => ({
+  id: element.id,
+  role: element.role,
+  text: element.text,
+  ...(element.at ? { at: element.at } : {}),
+});
+
+/** Judges steps against a screen; the first is exact, later ones only foresee what they can. */
+export function judge(
+  steps: readonly PhoneAction[],
+  screen: PhoneScreen,
+):
+  | { steps: JudgedStep[]; risks: PhoneRisk[] }
+  | { block: PhoneBlock; index: number }
+  | { problem: string; index: number } {
+  const judged: JudgedStep[] = [];
+  for (const [index, step] of steps.entries()) {
+    const problem = phoneActionProblem(step);
+    if (problem) return { problem, index };
+    // Element numbers belong to the screen they were read from; after a step they may mean another.
+    if (index > 0 && typeof step.target === "number" && step.action !== "wait")
+      return { problem: "steps after the first must name their target by its visible text", index };
+    // Later steps act on screens nobody has seen yet: they are foreseen from their own words
+    // (a text target, a link) and judged exactly right before they run.
+    const found =
+      step.target !== undefined && index === 0
+        ? resolvePhoneTarget(screen, step.target)
+        : undefined;
+    if (index === 0 && found && "ambiguous" in found)
+      return {
+        problem: `"${String(step.target)}" matches several elements (${found.ambiguous.map((e) => `[${e.id}] ${JSON.stringify(e.text)}`).join(", ")}); use its number`,
+        index,
+      };
+    if (index === 0 && found && "missing" in found && step.action !== "wait")
+      return {
+        problem: `no element ${typeof step.target === "number" ? `[${step.target}]` : JSON.stringify(step.target)} on the current screen; read it again with phone_screen`,
+        index,
+      };
+    const element = found && "element" in found ? found.element : undefined;
+    // Only the first step's app is certain; later ones keep it as a guess for settings toggles.
+    const basis = index === 0 ? screen : { ...screen, elements: [], blocked: undefined };
+    const block = phoneStepBlock(step, index === 0 ? screen : undefined, element);
+    if (block) return { block, index };
+    judged.push({
+      step,
+      ...(element ? { element: view(element) } : {}),
+      risks: phoneStepRisks(step, basis, element),
+    });
+  }
+  const risks = [...new Set(judged.flatMap((step) => step.risks))];
+  return { steps: judged, risks };
+}
+
+/**
+ * The policy hook of the three tools: which phone, what the steps would do on the screen now, and
+ * the request policy judges. Memoized per call so the kernel's check right before execution sees
+ * exactly what the card showed; the executor re-reads the screen itself.
+ */
+export function phonePolicy(service: PhoneControlService) {
+  const memo = new Map<string, { at: number; value: Promise<Policy> }>();
+  const forget = () => {
+    const now = Date.now();
+    for (const [key, entry] of memo)
+      if (now - entry.at > MEMO_MS || memo.size > MEMO_MAX) memo.delete(key);
+  };
+
+  async function compute(
+    tool: PhoneTool,
+    input: Record<string, unknown>,
+    signal: AbortSignal,
+  ): Promise<Policy> {
+    const parsed = phoneTools[tool].schema.safeParse(input);
+    if (!parsed.success)
+      return refuse("phone_invalid", "The call's arguments are not valid. / 调用参数无效。");
+    const args = parsed.data as { phone?: string; steps?: PhoneAction[] } & PhoneAction;
+    const choice = await service.choose(args.phone, signal);
+    if (!("driver" in choice)) return choiceRefusal(choice);
+    const operation = tool === "phone_screen" ? "screen" : tool === "phone_act" ? "act" : "run";
+    if (tool === "phone_screen")
+      return {
+        primary: true,
+        requests: [{ category: "phone_control", operation }],
+        prepared: { phone: choice.phone, steps: [], risks: [] },
+        binding: choice.phone.id,
+      };
+    const { phone: _phone, steps: listed, ...single } = args;
+    const steps = tool === "phone_run" ? (listed ?? []) : [single as PhoneAction];
+    let screen: PhoneScreen;
+    try {
+      screen = await service.read(choice, signal);
+      let verdict = judge(steps, screen);
+      if ("steps" in verdict && verdict.risks.length) {
+        // The card about a commitment shows the screen it was judged on.
+        screen = await service.read(choice, signal, { screenshot: true, fresh: true });
+        verdict = judge(steps, screen);
+      }
+      if ("block" in verdict) {
+        const request: PolicyRequest = {
+          category: "phone_control",
+          operation,
+          blocked: verdict.block,
+        };
+        return {
+          primary: true,
+          requests: [request],
+          refusalText: `${steps.length > 1 ? `Step ${verdict.index + 1}: ` : ""}${blockText[verdict.block]}`,
+        };
+      }
+      if ("problem" in verdict)
+        return refuse(
+          "phone_step_invalid",
+          `${steps.length > 1 ? `Step ${verdict.index + 1}: ` : ""}${verdict.problem}. Nothing was done. / 没有执行：${steps.length > 1 ? `第 ${verdict.index + 1} 步` : "这一步"}写得不对。`,
+        );
+      return {
+        primary: true,
+        requests: [
+          {
+            category: "phone_control",
+            operation,
+            ...(verdict.risks.length ? { risks: verdict.risks } : {}),
+          },
+        ],
+        prepared: {
+          phone: choice.phone,
+          steps: verdict.steps,
+          risks: verdict.risks,
+          app: screen.app,
+          // An approval carries at most 1.4 MB of picture; a larger one is left off the card.
+          ...(verdict.risks.length &&
+          screen.screenshot &&
+          screen.screenshot.data.length <= CARD_SHOT
+            ? { screenshot: screen.screenshot }
+            : {}),
+        },
+        binding: JSON.stringify([choice.phone.id, screen.app.id ?? screen.app.name ?? ""]),
+      };
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error instanceof PhoneControlError)
+        return refuse(
+          "phone_unavailable",
+          `The phone could not be read (${error.status}). ${error.detail}`,
+        );
+      throw error;
+    }
+  }
+
+  return (
+    _context: ToolRunContext,
+    call: { id: string },
+    tool: string,
+    input: Record<string, unknown>,
+    signal: AbortSignal,
+  ): Promise<Policy> => {
+    forget();
+    const key = JSON.stringify([call.id, tool, input]);
+    const held = memo.get(key);
+    if (held) return held.value;
+    const value = compute(tool as PhoneTool, input, signal);
+    memo.set(key, { at: Date.now(), value });
+    // A failed or cancelled judgement is not reused; the next prepare tries again.
+    value.catch(() => memo.delete(key));
+    return value;
+  };
+}
