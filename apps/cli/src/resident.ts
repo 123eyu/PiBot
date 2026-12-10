@@ -17,6 +17,15 @@ import {
   startResidentControl,
 } from "./resident-control.ts";
 
+import {
+  AgentSummarySchema,
+  agentSummaries,
+  runSetup,
+  setupRequest,
+  setupText,
+  showAgents,
+} from "./resident-setup.ts";
+
 const StatusSchema = z.strictObject({
   version: z.string(),
   dataDir: z.string(),
@@ -25,15 +34,18 @@ const StatusSchema = z.strictObject({
   modelConfigured: z.boolean(),
   uptime: z.number().nonnegative(),
   ready: z.boolean(),
+  agents: z.array(AgentSummarySchema),
+  agentDetectionAvailable: z.boolean(),
 });
 const PairSchema = RemoteMethods["devices.pairStart"].result;
 const DevicesSchema = z.array(RemoteMethods["devices.list"].result.shape.items.element);
 const output = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
-async function showPair(value: unknown) {
+async function showPair(value: unknown, language?: string) {
   const pair = PairSchema.parse(value);
   // The deliberately displayed one-time pairing code is not a persisted diagnostic record.
+  const t = setupText(language);
   process.stdout.write(
-    `手机扫码或输入配对码 / Scan or enter this pairing code on your phone (expires ${pair.expiresAt}):\n${pair.payload}\n请勿分享配对码或含配对码的日志 / Do not share the code or logs containing it.\n`,
+    `${t["remote.resident.pair"].replace("{expires}", pair.expiresAt)}\n${pair.payload}\n${t["remote.resident.pairPrivate"]}\n`,
   );
   process.stdout.write(await QRCode.toString(pair.payload, { type: "terminal", small: true }));
 }
@@ -124,11 +136,15 @@ async function serve(dataDir: string, name?: string) {
         if (!selected || matches.length !== 1) throw new Error("device_not_found_or_ambiguous");
         return brain.client.call("devices.revoke", { id: selected.id });
       }
-      const [paired, models, settings, remote] = await Promise.all([
+      if (request.operation !== "status") return setupRequest(brain, request);
+      const [paired, models, settings, remote, agents] = await Promise.all([
         devices(brain),
         brain.client.call("models.list", { availableOnly: true }),
         brain.client.call("settings.get", undefined),
         brain.client.call("remote.status", undefined),
+        // Agent detection is diagnostics, not core liveness. A slow first scan must not make
+        // a working host unhealthy; unknown results are reported explicitly.
+        agentSummaries(brain, false, AbortSignal.timeout(5_000)).catch(() => undefined),
       ]);
       const modelConfigured = models.some(
         (m) => m.provider === settings.defaultModel?.provider && m.id === settings.defaultModel.id,
@@ -143,6 +159,8 @@ async function serve(dataDir: string, name?: string) {
         modelConfigured,
         uptime: Math.floor((performance.now() - started) / 1000),
         ready: modelConfigured && remote.pairingAvailable,
+        agents: agents ?? [],
+        agentDetectionAvailable: agents !== undefined,
       });
     }
     closeControl = await startResidentControl(root, handle);
@@ -182,27 +200,41 @@ export async function residentMain(argv: string[]) {
   const [operation, ...args] = argv;
   if (operation === "--help" || operation === "help" || !operation) {
     process.stdout.write(
-      "pibot brain serve|pair|status|devices|revoke <device> [--data <dir>] [--name <host>] [--json]\n",
+      "pibot brain serve|setup|pair|status|devices|revoke <device> [--data <dir>] [--name <host>] [--json] [--lang zh|en]\n",
     );
     return 0;
   }
   let json = false;
+  let language: string | undefined;
   try {
     const parsed = parseArgs({
       args,
-      options: { data: { type: "string" }, name: { type: "string" }, json: { type: "boolean" } },
+      options: {
+        data: { type: "string" },
+        name: { type: "string" },
+        json: { type: "boolean" },
+        lang: { type: "string" },
+      },
       allowPositionals: true,
       strict: true,
     });
     json = parsed.values.json === true;
+    language = parsed.values.lang;
     const dataDir = resolve(
       parsed.values.data ?? process.env.PIBOT_BRAIN_DATA_DIR ?? "./pibot-brain-data",
     );
+    if (parsed.values.lang && !["zh", "en"].includes(parsed.values.lang))
+      throw new Error("invalid_brain_language");
     const name = parsed.values.name ? DeviceNameSchema.parse(parsed.values.name) : undefined;
     if (operation === "serve" && !parsed.positionals.length && !json)
       return await serve(dataDir, name);
+    if (operation === "setup" && !parsed.positionals.length && !json && !name) {
+      return await runSetup(dataDir, parsed.values.lang, (value) =>
+        showPair(value, parsed.values.lang),
+      );
+    }
     if (operation === "pair" && !parsed.positionals.length && !json) {
-      await showPair(await residentRequest(dataDir, { operation, name }));
+      await showPair(await residentRequest(dataDir, { operation, name }), parsed.values.lang);
       return 0;
     }
     if (operation === "status" && !parsed.positionals.length && !name) {
@@ -212,6 +244,13 @@ export async function residentMain(argv: string[]) {
         process.stdout.write(
           `版本 / Version: ${status.version}\n数据目录 / Data: ${status.dataDir}\n设备 / Devices: ${status.pairedDevices}\n隔离可用 / Isolation: ${status.isolationAvailable}\n模型已配置 / Model configured: ${status.modelConfigured}\n运行时间 / Uptime: ${status.uptime}s\n`,
         );
+      if (!json) {
+        if (status.agentDetectionAvailable) showAgents(status.agents, parsed.values.lang);
+        else
+          process.stdout.write(
+            `${setupText(parsed.values.lang)["remote.resident.agentDetectionUnavailable"]}\n`,
+          );
+      }
       return status.ready ? 0 : 1;
     }
     if (operation === "devices" && !parsed.positionals.length && !name) {
@@ -230,7 +269,9 @@ export async function residentMain(argv: string[]) {
       error instanceof Error && /^[a-z0-9_]{1,80}$/.test(error.message)
         ? error.message
         : "brain_unavailable";
-    output({ ready: false, error: code });
+    if (operation === "setup" && !json) {
+      process.stderr.write(`${setupText(language)["remote.resident.setupFailed"]} (${code})\n`);
+    } else output({ ready: false, error: code });
     return 1;
   }
 }
