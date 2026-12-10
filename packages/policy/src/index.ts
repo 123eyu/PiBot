@@ -127,6 +127,11 @@ export {
   OUTSIDE_WRITE_REASON,
   PROTECTED_PATH_REASON,
 } from "./core/outside-write.ts";
+export {
+  PHONE_COMMIT_CONFIRMATION,
+  PHONE_CONTROL_RISKS,
+  type PhoneControlRisk,
+} from "./core/phone-control.ts";
 export { ACP_CREATE_CONFIRM, DISPATCH_AUTO_APPROVE_OFFER } from "./core/pi-manager.ts";
 export { allowResidentModelSettings } from "./core/resident-model-settings.ts";
 export {

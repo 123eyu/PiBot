@@ -196,6 +196,16 @@ export type PolicyRequest =
       /** The Bot's always-list, supplied by brain from its repository. */
       alwaysApps?: string[];
     }
+  /**
+   * Operating a phone. Built per call by the remote capability from the step and the screen it
+   * starts from: `risks` are the commitments that always ask, `blocked` what is never allowed.
+   */
+  | {
+      category: "phone_control";
+      operation: "screen" | "act" | "run";
+      risks?: import("./phone-control.ts").PhoneControlRisk[];
+      blocked?: "finance_app" | "secret_field" | "unsafe_link";
+    }
   | { category: "read_ai_config" };
 export interface FileSystem {
   realpath(path: string, signal: AbortSignal): Promise<string>;

@@ -543,8 +543,16 @@ function StandardApprovalCard({
           </strong>
         </header>
       )}
-      {originalModel && "lead" in text && text.lead && (
+      {(originalModel || approval.category === "phone_control") && "lead" in text && text.lead && (
         <p className={styles.context}>{text.lead}</p>
+      )}
+      {approval.screenshot && (
+        // The phone screen the step was judged on, so the person can check its target.
+        <img
+          className={lively.phoneShot}
+          src={`data:${approval.screenshot.mimeType};base64,${approval.screenshot.data}`}
+          alt={t("approval.phoneScreenshot")}
+        />
       )}
       {approval.risk === "danger" && (
         <p className={styles.risk}>
