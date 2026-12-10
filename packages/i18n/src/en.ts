@@ -159,7 +159,7 @@ const common = {
   "welcome.model.apiKeyNote":
     "Connect to a model provider of your choice. The provider charges for usage.",
   "welcome.model.openrouterShort":
-    "One key for many models; a low-cost model that uses tools is picked.",
+    "One key for many models, free ones included; a low-cost model that uses tools is picked.",
   "welcome.model.chatgptNote": "Use your ChatGPT plan's allowance, no API key needed.",
   "welcome.model.apiKeyShort": "API key, cloud credentials or a custom URL.",
   "welcome.model.chatgptBody":

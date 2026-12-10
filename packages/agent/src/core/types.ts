@@ -720,6 +720,12 @@ export interface AgentRuntime {
     signal: AbortSignal;
   }): Promise<MemoryDraftQuote | undefined>;
   listModels(opts?: { availableOnly?: boolean; includeRetired?: boolean }): Promise<ModelInfo[]>;
+  /**
+   * Ids of one provider's chat models known to accept tool calls. pi's pinned chat catalog lists
+   * only such models; OpenRouter's live catalog says so per model, and a model whose support is
+   * unknown (an older cache, a model the user added by hand) is left out.
+   */
+  toolCallingModels?(providerId: string): Promise<ReadonlySet<string>>;
   testProvider(
     providerId: string,
     modelId?: string,

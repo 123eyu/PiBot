@@ -548,6 +548,7 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
     extractPage: pages.extractPage,
     refreshModels: models.refreshModels,
     listModels: models.listModels,
+    toolCallingModels: models.toolCallingModels,
     fetchCustomModels: context.fetchCustomModels,
     resolveCustomModels: models.resolveCustomModels,
     testProvider: models.testProvider,

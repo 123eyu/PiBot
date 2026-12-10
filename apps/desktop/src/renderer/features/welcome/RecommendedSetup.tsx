@@ -29,6 +29,8 @@ export interface RecommendedRoute {
   mark: { icon: IconName; brand?: never } | { brand: BrandGlyph; icon?: never };
   tone: Tone;
 }
+/** OpenRouter's starting model on a paid (or not yet known) account, whichever route reached it. */
+export const OPENROUTER_START_MODEL = "~deepseek/deepseek-v4-flash-latest";
 export const RECOMMENDED_ROUTES: Record<Language, RecommendedRoute> = {
   zh: {
     provider: "deepseek",
@@ -43,7 +45,7 @@ export const RECOMMENDED_ROUTES: Record<Language, RecommendedRoute> = {
   },
   en: {
     provider: "openrouter",
-    model: "~deepseek/deepseek-v4-flash-latest",
+    model: OPENROUTER_START_MODEL,
     keyUrl: "https://openrouter.ai/keys",
     label: "welcome.model.openrouter",
     note: "welcome.model.openrouterShort",
@@ -62,6 +64,7 @@ export function RecommendedSetup({
   refresh,
   onDirtyChange,
   selected,
+  freeStart,
   value,
   options,
   disabled,
@@ -74,6 +77,8 @@ export function RecommendedSetup({
   refresh(): Promise<void>;
   onDirtyChange(dirty: boolean): void;
   selected?: ModelInfo;
+  /** The selection is the free model a free OpenRouter account starts on. */
+  freeStart: boolean;
   value: string;
   options: ComboboxOption[];
   disabled: boolean;
@@ -103,7 +108,9 @@ export function RecommendedSetup({
       )}
       {selected && !picking && (
         <p className={shared.note}>
-          {t("welcome.model.recommendedModel", { name: modelDisplayName(selected.name) })}{" "}
+          {t(freeStart ? "openrouter.freeAccount" : "welcome.model.recommendedModel", {
+            name: modelDisplayName(selected.name),
+          })}{" "}
           <button
             type="button"
             className={styles.textButton}
