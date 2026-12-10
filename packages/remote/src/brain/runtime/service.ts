@@ -19,6 +19,12 @@ import { RemoteConnections } from "../sessions/connections.ts";
 import { validateSettingsChange } from "../settings/validate.ts";
 import type { RemoteResources } from "./context.ts";
 
+/** Only when the last automatic comparison got no answer; `proxy` when a TUN proxy was up. */
+function stunNote(status: { noAnswer: boolean; tun: boolean }) {
+  if (!status.noAnswer) return {};
+  return { stunNoAnswer: status.tun ? ("proxy" as const) : ("network" as const) };
+}
+
 export interface RemoteOptions {
   createRtcPeer?: RtcPeerFactory;
   link?: RemoteLinkPort;
@@ -160,6 +166,7 @@ export class RemoteService {
           /* LAN refresh logs its own warning; relay and direct recovery still proceed. */
         }
         if (this.stopping || this.paused || !this.r.settings.get().enabled) break;
+        this.r.resetStun();
         this.connections.recover(current);
         next = this.pendingWake;
       }
@@ -203,6 +210,8 @@ export class RemoteService {
       () => this.lifetime.signal,
       this.offline,
     );
+    // The connection-method note follows the latest STUN comparison; disposeStun drops this.
+    r.onStunResult(() => this.changed());
   }
   async wakePhone(id: string, parent: AbortSignal) {
     const signal = AbortSignal.any([
@@ -282,6 +291,7 @@ export class RemoteService {
         !this.failure,
       keepAwake: this.options.host ? this.awake : "unsupported",
       stunAuto: this.r.settings.stunAuto() === true,
+      ...stunNote(this.r.stunStatus()),
     };
   }
   changed() {

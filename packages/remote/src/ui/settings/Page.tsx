@@ -643,6 +643,7 @@ export function RemoteSettingsPage() {
             void remote.chooseStun(auto, direct);
           }}
           measure={remote.measureStun}
+          unanswered={remote.status?.stunNoAnswer}
         />
         <SettingsRow
           icon="moon"
