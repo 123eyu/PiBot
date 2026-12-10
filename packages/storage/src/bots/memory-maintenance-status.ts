@@ -16,8 +16,8 @@ function failure(db: DatabaseSync, botId: string | undefined, since: string): Is
       `SELECT h.task,h.subject,h.reason_code,h.streak FROM background_task_health h
        JOIN bots b ON b.id=h.subject
       WHERE h.task IN ('memory_extraction','memory_organization')
-        AND b.archived_at IS NULL AND b.kind IS NOT 'agent'
-        AND (h.task='memory_organization' OR b.memory_extraction=1)
+        AND b.archived_at IS NULL
+        AND ((h.task='memory_organization' AND b.kind IS NOT 'agent') OR (h.task='memory_extraction' AND b.memory_extraction=1))
         AND (? IS NULL OR b.id=?)
         AND (h.reason_code<>'budget_exhausted' OR h.last_failed_at>=?)
       ORDER BY h.last_failed_at DESC,h.subject,h.task LIMIT 1`,
@@ -42,7 +42,7 @@ function budgetIssue(
     .prepare(
       `SELECT 1 FROM memory_extractions e JOIN bots b ON b.id=e.bot_id
      WHERE e.status='queued' AND e.error='budget_exhausted' AND e.finished_at>=?
-       AND b.archived_at IS NULL AND b.memory_extraction=1 AND b.kind IS NOT 'agent'
+       AND b.archived_at IS NULL AND b.memory_extraction=1
        AND (? IS NULL OR b.id=?) LIMIT 1`,
     )
     .get(since, botId ?? null, botId ?? null);
@@ -68,7 +68,7 @@ function recentResult(db: DatabaseSync, botId: string | undefined, since: string
       `WITH recent AS (
          SELECT e.model_fallback AS fallback, e.finished_at AS at FROM memory_extractions e
          JOIN bots b ON b.id=e.bot_id
-         WHERE e.status='done' AND b.archived_at IS NULL AND b.kind IS NOT 'agent'
+         WHERE e.status='done' AND b.archived_at IS NULL
            AND b.memory_extraction=1 AND (? IS NULL OR e.bot_id=?)
          UNION ALL
          SELECT o.model_fallback, o.finished_at FROM memory_organizations o
@@ -91,7 +91,7 @@ export function readMemoryMaintenance(
     .prepare(
       `SELECT MAX(e.finished_at) AS at FROM memory_extractions e JOIN bots b ON b.id=e.bot_id
      WHERE (e.status='done' OR e.tokens>0 OR e.error IN ('no_model','local_only_no_model','auth_failed','draft_invalid'))
-       AND e.status IN ('done','failed','skipped') AND b.archived_at IS NULL AND b.kind IS NOT 'agent'
+       AND e.status IN ('done','failed','skipped') AND b.archived_at IS NULL
        AND (? IS NULL OR b.id=?)`,
     )
     .get(botId ?? null, botId ?? null);

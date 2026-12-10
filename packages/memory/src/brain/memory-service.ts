@@ -309,7 +309,9 @@ export class MemoryService {
       request?.authorizedPerson || !request
         ? undefined
         : await this.semantic?.rank(
-            this.visibleOwners(botId, undefined, request.project),
+            this.visibleOwners(botId, undefined, request.project).filter(
+              (owner) => !request.scopes || request.scopes.includes(owner.scope),
+            ),
             request.query,
             request.signal,
           );
@@ -1292,7 +1294,9 @@ export class MemoryService {
       request?.authorizedPerson || !request || !botId
         ? undefined
         : await this.semantic?.rank(
-            this.visibleOwners(botId, groupId, request.project),
+            this.visibleOwners(botId, groupId, request.project).filter(
+              (owner) => !request.scopes || request.scopes.includes(owner.scope),
+            ),
             request.query,
             request.signal,
           );
@@ -1357,6 +1361,7 @@ export class MemoryService {
     if (policy.decision === "deny") throw new TypeError("candidate_sensitive_dropped");
     const automatic =
       policy.decision === "allow" &&
+      bot.kind !== "agent" &&
       bot.memoryMode === "auto" &&
       (!groupId || candidate.scope !== "user") &&
       // Project facts become the AGENTS.md card; the background never applies them itself.
@@ -1386,7 +1391,7 @@ export class MemoryService {
           groupId ?? undefined,
           undefined,
           projectId,
-          policy.decision === "ask",
+          policy.decision === "ask" || bot.kind === "agent",
           projectMeta
             ? { path: projectMeta.path, diff: projectMeta.diff, hash: projectMeta.hash }
             : undefined,

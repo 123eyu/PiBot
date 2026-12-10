@@ -66,8 +66,9 @@ export class MemoryExtractionAttempt {
   }
   private permitted(row: MemoryExtraction): boolean {
     const bot = this.bots.get(row.botId);
-    // An external agent keeps its own memory; its chats never go to Pi Bot's model.
-    if (!bot || bot.archivedAt || !bot.memoryExtraction || bot.kind === "agent") return false;
+    // External agent Bots are off by default. Their owner can opt in to extracting from
+    // human messages saved in Pi Bot (never the external program's transcript).
+    if (!bot || bot.archivedAt || !bot.memoryExtraction) return false;
     const topic = this.deps.db
       .prepare(`SELECT bot_id,group_id FROM conversations WHERE id=?`)
       .get(row.conversationId);

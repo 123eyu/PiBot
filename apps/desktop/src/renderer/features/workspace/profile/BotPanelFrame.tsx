@@ -108,7 +108,7 @@ export function PanelFrame({
             if (regions) {
               for (let index = regions.length - 1; index >= 0; index--) {
                 const region = regions[index];
-                if (!region || !region.getClientRects().length) continue;
+                if (!region?.getClientRects().length) continue;
                 const coversLast =
                   !lastTarget ||
                   region.contains(lastTarget) ||
@@ -204,7 +204,7 @@ export function BotPanelFrame(props: {
   close(): void;
   header: ReactNode;
   children: ReactNode;
-  /** An external agent keeps its own memory and skills, so that tab is not shown. */
+  /** Only external agent Bots have the agent settings tab. */
   agent?: boolean;
 }) {
   const t = useT();
@@ -212,8 +212,7 @@ export function BotPanelFrame(props: {
     <PanelFrame
       {...props}
       items={tabs
-        // An agent keeps its own memory and skills; only an agent Bot has the agent tab.
-        .filter((value) => (props.agent ? value !== "memory" : value !== "agent"))
+        .filter((value) => props.agent || value !== "agent")
         .map((value) => ({
           value,
           label: t(`workspace.panel.${value}`),

@@ -31,9 +31,18 @@ export function stepFailureReason(service: GroupService, run: Run | undefined, f
   if (run.status === "error" && run.errorCode === "context_too_large") return "context_full";
   if (
     run.status === "error" &&
-    ["agent_auth_failed", "agent_quota", "agent_rate_limited", "agent_model_unavailable"].includes(
-      run.errorCode ?? "",
-    )
+    [
+      "agent_auth_failed",
+      "agent_login_required",
+      "agent_unavailable",
+      "agent_unconfirmed",
+      "agent_folder_required",
+      "agent_version_incompatible",
+      "agent_quota",
+      "agent_rate_limited",
+      "agent_model_unavailable",
+      "agent_failed",
+    ].includes(run.errorCode ?? "")
   )
     return run.errorCode ?? fallback;
   if (run.status !== "done") return fallback;

@@ -133,6 +133,7 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "external_agent.started": ["run"],
   "external_agent.prewarmed": ["run"],
   "external_agent.finished": ["run"],
+  "external_agent.step": ["run"],
   "external_agent.permission": ["approval"],
   "image.finished": ["web"],
   "video.started": ["web"],

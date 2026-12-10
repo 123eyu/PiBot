@@ -8,7 +8,7 @@ type Info = ExternalAgentMethodResults["externalAgents.bot"];
 
 /**
  * An agent Bot's 「资料」: what it is. Its settings, program, adapter and sandbox live in the
- * panel's Agent tab (maintainers 2026-11-14). No model, persona or memory: the agent has its own.
+ * panel's Agent tab; the enclosing Bot profile edits persona and memory.
  */
 export function AgentBotProfile({ botId }: { botId: string }) {
   const t = useT();

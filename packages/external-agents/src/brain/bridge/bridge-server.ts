@@ -10,6 +10,7 @@ import type { LocalService, ToolRunContext } from "@pibot/brain/kit";
 import { type AgentBridgeEndpoint, agentBridgeSocketPath } from "@pibot/execution";
 import { serveToolsOnStream } from "@pibot/plugin-sdk";
 import { z } from "zod";
+import type { AgentPreferences } from "../../store/index.ts";
 import { relayProgram } from "./bridge-config.ts";
 import { bridgeToolListing } from "./bridge-tools.ts";
 import { BridgeTurn, OUTSIDE_TURN } from "./bridge-turn.ts";
@@ -157,6 +158,7 @@ export class PibotBridge {
       context: ToolRunContext;
       cwd: string;
       cardContext?: ToolRunContext;
+      memorySharing: () => AgentPreferences;
     },
   ): BridgeTurn {
     const id = keyOf(key);
@@ -172,6 +174,7 @@ export class PibotBridge {
           botId: input.context.botId,
           runId: input.context.runId,
         }),
+      input.memorySharing,
     );
     this.turns.get(id)?.end();
     this.turns.set(id, turn);

@@ -37,24 +37,39 @@ export function AgentIsolation({
   busy?: string;
   revoke(): void;
   confirm(): void;
-  shareMemory(enabled: boolean): void;
+  shareMemory(enabled: boolean, scope: "user" | "scoped"): void;
 }) {
   const t = useT();
   const { allowances } = info;
   const memory = (
-    <SettingsRow
-      icon="user"
-      tone="violet"
-      label={t("externalAgents.memory.share")}
-      note={t("externalAgents.memory.note")}
-    >
-      <Switch
+    <>
+      <SettingsRow
+        icon="user"
+        tone="violet"
         label={t("externalAgents.memory.share")}
-        checked={info.bot.shareUserMemory === true}
-        disabled={!!busy}
-        onCheckedChange={shareMemory}
-      />
-    </SettingsRow>
+        note={t("externalAgents.memory.note")}
+      >
+        <Switch
+          label={t("externalAgents.memory.share")}
+          checked={info.bot.shareUserMemory === true}
+          disabled={!!busy}
+          onCheckedChange={(enabled) => shareMemory(enabled, "user")}
+        />
+      </SettingsRow>
+      <SettingsRow
+        icon="key"
+        tone="violet"
+        label={t("externalAgents.memory.scopedShare")}
+        note={t("externalAgents.memory.scopedNote")}
+      >
+        <Switch
+          label={t("externalAgents.memory.scopedShare")}
+          checked={info.bot.shareScopedMemory === true}
+          disabled={!!busy}
+          onCheckedChange={(enabled) => shareMemory(enabled, "scoped")}
+        />
+      </SettingsRow>
+    </>
   );
   if (hostPlatform() === "win32")
     return (
