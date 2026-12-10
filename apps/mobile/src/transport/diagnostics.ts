@@ -1,6 +1,7 @@
 import {
   type DirectDiagnostic,
   DirectDiagnosticSchema,
+  type LinkSummary,
   NoiseHandshakeError,
   type PathEvent,
 } from "@pibot/link";
@@ -46,8 +47,30 @@ export function reportDirectDiagnostic(event: DirectDiagnostic) {
     console.info(JSON.stringify({ module: "mobile-direct", ...parsed.data }));
 }
 
+/** Last-24-hour counts by reason and reconnect times: fixed codes and numbers only. */
+export function reportLinkSummary(summary: LinkSummary) {
+  console.info(
+    JSON.stringify({
+      module: "mobile-link",
+      event: "link_summary",
+      windowMs: summary.windowMs,
+      connects: summary.connects,
+      reconnects: summary.reconnects,
+      avgReconnectMs: summary.avgReconnectMs,
+      maxReconnectMs: summary.maxReconnectMs,
+      reasons: summary.reasons
+        .filter((item) => fixedCode(item.reason))
+        .map(({ outcome, reason, count }) => ({ outcome, reason, count })),
+    }),
+  );
+}
+
 /** The release phone has no remote console; log only fixed codes usable in local logcat. */
-export function reportLinkFailure(error: unknown, stage: "link" | "session") {
+export function reportLinkFailure(
+  error: unknown,
+  stage: "link" | "session",
+  extra: Record<string, number> = {},
+) {
   if (error instanceof NoiseHandshakeError && error.phase === "cancelled") return;
   const reason =
     error instanceof NoiseHandshakeError
@@ -77,6 +100,7 @@ export function reportLinkFailure(error: unknown, stage: "link" | "session") {
       reason,
       ...(code ? { code } : {}),
       ...(error instanceof NoiseHandshakeError ? { phase: error.phase } : {}),
+      ...Object.fromEntries(Object.entries(extra).filter(([, value]) => Number.isFinite(value))),
     }),
   );
   return reason;

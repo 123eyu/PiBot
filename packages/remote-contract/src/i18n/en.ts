@@ -191,6 +191,10 @@ export const remoteEn = {
   "remote.stun.measuring": "Testing…",
   "remote.stun.ms": "{ms} ms",
   "remote.stun.noAnswer": "No answer",
+  "remote.stun.unansweredProxy":
+    "Neither lookup service answered just now. A proxy or VPN in TUN mode is on, and it most likely does not pass these packets, so direct connections across networks are unavailable for now. Your phone still connects through the relay and everything works, perhaps a little slower. To connect directly, let the proxy pass UDP or send Pi Bot around it, or put both devices on the same network.",
+  "remote.stun.unansweredNetwork":
+    "Neither lookup service answered just now. Usually the computer has just woken and its network is not ready yet, or this network blocks these packets. Pi Bot will try again shortly; until then your phone connects through the relay and everything works.",
   "remote.stun.invalid": "Enter stun:host[:port] without credentials, paths or query parameters.",
   "remote.stun.privacy": "Privacy ledger · Outbound connections",
   "remote.stun.inventory":

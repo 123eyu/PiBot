@@ -101,6 +101,9 @@ export async function firstConnection<T extends { close(): Promise<void> }>(
     return open(AbortSignal.any([signal, controller.signal]));
   });
   let winner: T | undefined;
+  // The branch that ended the race names the cause; the summary code below hid it (every desktop
+  // waiting-room drop was logged as connection_unavailable).
+  let fastError: unknown;
   try {
     const selected = await Promise.any(
       tasks.map(async (work, index) => {
@@ -114,6 +117,7 @@ export async function firstConnection<T extends { close(): Promise<void> }>(
             !controllers[index]?.signal.aborted &&
             options.failFast?.(index, error)
           ) {
+            fastError ??= error;
             for (const controller of controllers) controller.abort();
             throw error;
           }
@@ -164,6 +168,7 @@ export async function firstConnection<T extends { close(): Promise<void> }>(
       )
     )
       throw new LinkError("drain_unconfirmed");
+    if (fastError instanceof Error && !signal.aborted) throw fastError;
     const reason = results.find(
       (result) =>
         result.status === "rejected" &&

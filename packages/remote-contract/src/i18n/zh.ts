@@ -177,6 +177,10 @@ export const remoteZh = {
   "remote.stun.measuring": "正在测速…",
   "remote.stun.ms": "{ms} 毫秒",
   "remote.stun.noAnswer": "没有响应",
+  "remote.stun.unansweredProxy":
+    "刚才两家查询服务都没有回应。这台电脑开着代理或 VPN（TUN 模式），它多半没有转发这类网络包，跨网络直连暂时用不了。手机和电脑仍经中继连接，功能都能用，只是可能慢一点。想直连的话，在代理里放行 UDP 或让 Pi Bot 直连，或者让两台设备连同一个网络。",
+  "remote.stun.unansweredNetwork":
+    "刚才两家查询服务都没有回应，常见原因是电脑刚唤醒、网络还没就绪，或当前网络拦了这类网络包。Pi Bot 稍后会自动再试；在这之前手机和电脑经中继连接，功能都能用。",
   "remote.stun.invalid": "请输入 stun:主机[:端口]，不含用户名、密码、路径或查询参数。",
   "remote.stun.privacy": "隐私账本 · 外连清单",
   "remote.stun.inventory":

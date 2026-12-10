@@ -81,6 +81,16 @@ export {
   iceVerdict,
   parseRtcCandidate,
 } from "./transport/ice.ts";
+export {
+  LINK_SUMMARY_WINDOW_MS,
+  type LinkReason,
+  type LinkSummary,
+  LinkSummaryLog,
+  type LinkSummaryOutcome,
+  linkReason,
+  linkSummaryKey,
+  plannedLinkEnd,
+} from "./transport/link-summary.ts";
 export type { LinkWire } from "./transport/path-endpoint.ts";
 export {
   type LinkPath,

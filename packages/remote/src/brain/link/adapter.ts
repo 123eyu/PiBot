@@ -33,7 +33,7 @@ import { z } from "zod";
 import { desktopNetworkHint } from "./network-hint.ts";
 import type { EndpointIdentity, RemoteLinkPort } from "./port.ts";
 import { connectPairedRunner, pairRunner } from "./runner.ts";
-import { type LinkNetwork, openRoom } from "./socket.ts";
+import { type LinkNetwork, openRoom, RoomClosedError } from "./socket.ts";
 
 const RoomSecret = z.strictObject({ key: z.string(), publicKey: z.string(), rotation: z.string() });
 const keys = (identity: EndpointIdentity) => {
@@ -203,6 +203,8 @@ export function createRemoteLink(
       let room: Awaited<ReturnType<typeof openRoom>> | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let unwatch: (() => void) | undefined;
+      // The idle waiting room reached the end of its UTC day; not a failure (see below).
+      let rotated = false;
       try {
         const ticket = roomTicket(value.bytes, input.period);
         room = await openRoom(
@@ -220,11 +222,20 @@ export function createRemoteLink(
         // each other for minutes even though both were online.
         // An idle room for the current day still rolls over at UTC midnight so arriving phones
         // find the desktop in the new day's room; explicit pre-join periods rely on input.signal.
+        // Checked against the wall clock at least once a minute: a timer does not count the time
+        // the computer sleeps, and one long timer fired 40 ms before midnight (owner log
+        // 2026-12-09), which would rejoin the old day's room.
         if (input.period === undefined) {
-          timer = setTimeout(
-            () => lifetime.abort(),
-            Math.max(0, (ticket.period + 1) * ROOM_PERIOD_MS - Date.now() + 20),
-          );
+          const check = () => {
+            const left = (ticket.period + 1) * ROOM_PERIOD_MS - Date.now() + 20;
+            if (left > 0) {
+              timer = setTimeout(check, Math.min(left, 60_000));
+              return;
+            }
+            rotated = true;
+            lifetime.abort();
+          };
+          check();
         }
         input.onRelayProbe?.(room.probe);
         await room.waitPresence();
@@ -290,6 +301,9 @@ export function createRemoteLink(
         lifetime.abort();
         input.onRelayProbe?.(undefined);
         await room?.close();
+        // Nobody was in the room: the caller rejoins the new day's room at once and logs it as
+        // a planned rotation, not as an error.
+        if (rotated && !input.signal.aborted) throw new RoomClosedError("room_rotation");
         throw error;
       } finally {
         destroyEndpoint(identity);

@@ -65,6 +65,28 @@ export const DiagnosticRemoteLinkSchema = z.strictObject({
     .optional(),
 });
 /**
+ * How remote sessions ended and connect attempts failed in the last 24 hours (or since the app
+ * started, whichever is shorter): fixed reason codes, counts and durations only.
+ */
+export const DiagnosticRemoteSummarySchema = z.strictObject({
+  windowMs: count,
+  connects: count,
+  reasons: z
+    .array(
+      z.strictObject({
+        kind: z.enum(["phone", "runner"]),
+        outcome: z.enum(["ended", "failed"]),
+        reason: DiagnosticCodeSchema,
+        count,
+      }),
+    )
+    .max(100),
+  /** Unplanned drops followed by a usable session within 15 minutes, and how long that took. */
+  reconnects: count,
+  avgReconnectMs: count.nullable(),
+  maxReconnectMs: count.nullable(),
+});
+/**
  * Why recent cards asked, as counts per policy reason code: tells "too many approvals" reports
  * apart without any command text, path or name.
  */
@@ -109,6 +131,7 @@ export const DiagnosticsSnapshotSchema = z.strictObject({
   runs: z.array(DiagnosticRunSchema).max(50),
   tools: z.array(DiagnosticToolSchema).max(200),
   remoteLinks: z.array(DiagnosticRemoteLinkSchema).max(64).optional(),
+  remoteSummary: DiagnosticRemoteSummarySchema.optional(),
   approvalReasons: z.array(DiagnosticApprovalReasonSchema).max(100).optional(),
   /** How many of the latest approval cards the reason counts were taken from. */
   approvalsCounted: count.optional(),
@@ -116,9 +139,12 @@ export const DiagnosticsSnapshotSchema = z.strictObject({
 export type DiagnosticsSnapshot = z.infer<typeof DiagnosticsSnapshotSchema>;
 export type DiagnosticRun = z.infer<typeof DiagnosticRunSchema>;
 export type DiagnosticRemoteLink = z.infer<typeof DiagnosticRemoteLinkSchema>;
+export type DiagnosticRemoteSummary = z.infer<typeof DiagnosticRemoteSummarySchema>;
 export const REMOTE_DIAGNOSTICS_PORT = "diagnostics.remote";
 export interface RemoteDiagnosticsPort {
   snapshot(): DiagnosticRemoteLink[];
+  /** Last-24-hour counts by reason and average reconnect time; optional for older providers. */
+  summary?(): DiagnosticRemoteSummary | undefined;
 }
 export const DiagnosticsMethods = {
   "diagnostics.snapshot": {

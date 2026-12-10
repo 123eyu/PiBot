@@ -26,6 +26,11 @@ export function remoteResources(ctx: RemoteContext, hostKind: "desktop" | "resid
     settings,
     /** The STUN address to use now, or undefined when hole punching is off. */
     stunUrl: () => stun.url(settings.get().direct, settings.stunAuto() === true),
+    /** The last automatic STUN comparison on this network got no answer (settings note). */
+    stunStatus: () => stun.status(),
+    /** Host wake or network change: retry a comparison nobody answered. */
+    resetStun: () => stun.reset(),
+    onStunResult: (listener: () => void) => stun.onResult(listener),
     disposeStun: () => stun.dispose(),
     receipts: new RemoteReceiptsRepo(ctx.db),
     secrets: ctx.secrets,

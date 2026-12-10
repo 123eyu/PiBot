@@ -18,6 +18,7 @@ export function DirectSettings({
   commit,
   choose,
   measure,
+  unanswered,
 }: {
   value: RemoteDirect;
   /** The 「自动」 choice: compare the listed services and use the faster one. */
@@ -29,6 +30,8 @@ export function DirectSettings({
   choose(auto: boolean, value: RemoteDirect): void;
   /** One round trip per address, only when the person presses 「测速」. */
   measure(urls: string[]): Promise<{ url: string; ms: number | null }[] | undefined>;
+  /** The last automatic comparison got no answer; `proxy` when a local TUN proxy was up. */
+  unanswered?: "proxy" | "network";
 }) {
   const t = useT();
   const known =
@@ -47,6 +50,15 @@ export function DirectSettings({
       ? "auto"
       : known;
   const customValid = StunUrlSchema.safeParse(custom).success;
+  // A speed test where nobody answered gets the same explanation as a failed automatic choice.
+  const measuredNone =
+    !!speeds && Object.keys(speeds).length > 0 && Object.values(speeds).every((ms) => ms === null);
+  const note =
+    choice === "auto" && unanswered
+      ? unanswered
+      : measuredNone
+        ? (unanswered ?? "network")
+        : undefined;
   const speed = (name: string, url: string) => {
     const ms = speeds?.[url];
     if (ms === undefined) return name;
@@ -127,6 +139,13 @@ export function DirectSettings({
               {t(measuring ? "remote.stun.measuring" : "remote.stun.measure")}
             </Button>
           </SettingsRow>
+          {note && (
+            <SettingsLine role="status" tone="warn">
+              {t(
+                note === "proxy" ? "remote.stun.unansweredProxy" : "remote.stun.unansweredNetwork",
+              )}
+            </SettingsLine>
+          )}
           {choice === "custom" && (
             <SettingsRow icon="edit" tone="green" label={t("remote.stun.customAddress")} stacked>
               <TextField

@@ -1,6 +1,10 @@
 import type { BrainCapability } from "@pibot/brain/kit";
 import { type DirectDiagnostic, DirectDiagnosticSchema } from "@pibot/link";
-import { REMOTE_DIAGNOSTICS_PORT, type RemoteDiagnosticsPort } from "@pibot/protocol-base";
+import {
+  DiagnosticRemoteSummarySchema,
+  REMOTE_DIAGNOSTICS_PORT,
+  type RemoteDiagnosticsPort,
+} from "@pibot/protocol-base";
 import { OFFICIAL_RELAY_URL, PHONE_DATA_PORT, type PhoneDataPort } from "@pibot/remote-contract";
 import { endpointDevices } from "../devices/endpoints.ts";
 import { createLanRemoteLink } from "../lan/link.ts";
@@ -50,6 +54,13 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
       ctx.ports.provide("interactive-client", service.interactivePort());
       ctx.ports.provide<RemoteDiagnosticsPort>(REMOTE_DIAGNOSTICS_PORT, {
         snapshot: () => service.diagnosticLinks(),
+        // Checked here so a bad entry drops only the summary, never the whole log export.
+        summary: () => {
+          const parsed = DiagnosticRemoteSummarySchema.safeParse(
+            service.connections.summary.summary(),
+          );
+          return parsed.success ? parsed.data : undefined;
+        },
       });
       ctx.ports
         .get<import("@pibot/protocol-base").EndpointRegistrySource>("endpoints.registry")

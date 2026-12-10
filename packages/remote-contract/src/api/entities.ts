@@ -61,6 +61,11 @@ export const RemoteStateSchema = z.strictObject({
   keepAwake: z.enum(["off", "requested", "unsupported"]),
   /** The STUN choice 「自动」 (desktop settings only). */
   stunAuto: z.boolean().optional(),
+  /**
+   * The last automatic STUN comparison on this network got no answer from any service; `proxy`
+   * when a local TUN proxy or VPN was up then (desktop settings only).
+   */
+  stunNoAnswer: z.enum(["proxy", "network"]).optional(),
 });
 export const RunnerConnectionStateSchema = z.enum([
   "connecting",

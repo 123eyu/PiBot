@@ -162,6 +162,9 @@ export async function openRunnerRelay(options: {
         // Runner: a slow or lossy uplink can need 6–16 s for TCP+TLS (Windows field report
         // 2026-11-11); five seconds then failed every attempt, so the runner waits longer.
         connectTimeoutMs: options.role === "runner" ? 20_000 : 5000,
+        // Same 20 s as the desktop's phone rooms: under 30 s carrier and home NAT idle timeouts
+        // (a runner can sit behind a phone hotspot) and well inside the relay's 75 s stale limit.
+        heartbeatMs: 20_000,
         // Pairing and reconnect use the same dial budget on the runner. The peer wait begins
         // after upgrade and cannot shorten DNS, proxy CONNECT, TLS or the upgrade itself.
         connectStepTimeoutMs:
