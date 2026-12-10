@@ -29,6 +29,7 @@ import {
   botAvatarLook,
   keychainShortKey,
   useNavigation,
+  useRpc,
   useSettings,
   useT,
 } from "@pibot/renderer-kit";
@@ -146,10 +147,12 @@ export const ChatMessage = memo(function ChatMessage({
   turn,
 }: ChatMessageProps) {
   const t = useT();
+  const { peer } = useRpc();
   const navigation = useNavigation();
   const replyMenu = useMessageReplyMenu(message, name, preview, turn?.origin);
   const messageActions = useMessageActions();
   const [stoppedReceiptMessage, setStoppedReceiptMessage] = useState<string | null>(null);
+  const [retryingKeychain, setRetryingKeychain] = useState(false);
   const onReceiptStoppedChange = useCallback(
     (stopped: boolean) => setStoppedReceiptMessage(stopped ? message.id : null),
     [message.id],
@@ -581,8 +584,26 @@ export const ChatMessage = memo(function ChatMessage({
               {!paidImage && failureCode !== "output_limit" && (
                 <Button
                   variant="secondary"
-                  disabled={busy || (retry === undefined && !retryAttachments?.length)}
-                  onClick={() => onRetry(retry ?? "", retryAttachments)}
+                  loading={retryingKeychain}
+                  disabled={
+                    busy || retryingKeychain || (retry === undefined && !retryAttachments?.length)
+                  }
+                  onClick={() => {
+                    if (failureCode !== "secrets_unavailable") {
+                      onRetry(retry ?? "", retryAttachments);
+                      return;
+                    }
+                    // Clear the brain's thirty-second keychain back-off so an explicit retry asks
+                    // macOS Keychain again immediately instead of failing from the cached refusal.
+                    setRetryingKeychain(true);
+                    void (peer?.call("app.retryKeychain", undefined) ?? Promise.resolve(null))
+                      // An older brain without the method still runs the retry, as before.
+                      .catch(() => null)
+                      .then(() => {
+                        setRetryingKeychain(false);
+                        onRetry(retry ?? "", retryAttachments);
+                      });
+                  }}
                 >
                   {t(
                     message.errorCode === "quota_exhausted"
