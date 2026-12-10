@@ -207,6 +207,11 @@ jobs:
           MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
           MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
           MAC_SIGN_IDENTITY: ${{ vars.MAC_SIGN_IDENTITY }}
+          # One-release hand-over from the old Apple Development signature (mac-bridge.ts); delete
+          # MAC_BRIDGE_SIGN_IDENTITY after the release that ships it.
+          MAC_BRIDGE_CERT_P12: ${{ secrets.MAC_BRIDGE_CERT_P12 }}
+          MAC_BRIDGE_CERT_PASSWORD: ${{ secrets.MAC_BRIDGE_CERT_PASSWORD }}
+          MAC_BRIDGE_SIGN_IDENTITY: ${{ vars.MAC_BRIDGE_SIGN_IDENTITY }}
           IS_RC: ${{ needs.prepare.outputs.is_rc }}
         run: |
           if [ -z "$MAC_CERT_P12" ] || [ -z "$MAC_CERT_PASSWORD" ] || [ -z "$MAC_SIGN_IDENTITY" ]; then
@@ -232,6 +237,16 @@ jobs:
           security import "$RUNNER_TEMP/wwdr-g3.cer" -k "$keychain" -T /usr/bin/codesign || true
           security import "$RUNNER_TEMP/developer-id-g2.cer" -k "$keychain" -T /usr/bin/codesign || true
           rm -f "$RUNNER_TEMP/pibot-signing.p12"
+          if [ -n "$MAC_BRIDGE_SIGN_IDENTITY" ]; then
+            if [ -z "$MAC_BRIDGE_CERT_P12" ] || [ -z "$MAC_BRIDGE_CERT_PASSWORD" ]; then
+              echo "::error::MAC_BRIDGE_SIGN_IDENTITY is set, but MAC_BRIDGE_CERT_P12 / MAC_BRIDGE_CERT_PASSWORD are missing."
+              exit 1
+            fi
+            printf '%s' "$MAC_BRIDGE_CERT_P12" | base64 --decode > "$RUNNER_TEMP/pibot-bridge.p12"
+            security import "$RUNNER_TEMP/pibot-bridge.p12" -k "$keychain" -P "$MAC_BRIDGE_CERT_PASSWORD" -T /usr/bin/codesign
+            rm -f "$RUNNER_TEMP/pibot-bridge.p12"
+            echo "PIBOT_BRIDGE_SIGN_IDENTITY=$MAC_BRIDGE_SIGN_IDENTITY" >> "$GITHUB_ENV"
+          fi
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           echo "PIBOT_SIGN_IDENTITY=$MAC_SIGN_IDENTITY" >> "$GITHUB_ENV"
@@ -322,6 +337,11 @@ jobs:
           MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
           MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
           MAC_SIGN_IDENTITY: ${{ vars.MAC_SIGN_IDENTITY }}
+          # One-release hand-over from the old Apple Development signature (mac-bridge.ts); delete
+          # MAC_BRIDGE_SIGN_IDENTITY after the release that ships it.
+          MAC_BRIDGE_CERT_P12: ${{ secrets.MAC_BRIDGE_CERT_P12 }}
+          MAC_BRIDGE_CERT_PASSWORD: ${{ secrets.MAC_BRIDGE_CERT_PASSWORD }}
+          MAC_BRIDGE_SIGN_IDENTITY: ${{ vars.MAC_BRIDGE_SIGN_IDENTITY }}
           IS_RC: ${{ needs.prepare.outputs.is_rc }}
         run: |
           if [ -z "$MAC_CERT_P12" ] || [ -z "$MAC_CERT_PASSWORD" ] || [ -z "$MAC_SIGN_IDENTITY" ]; then
@@ -347,6 +367,16 @@ jobs:
           security import "$RUNNER_TEMP/wwdr-g3.cer" -k "$keychain" -T /usr/bin/codesign || true
           security import "$RUNNER_TEMP/developer-id-g2.cer" -k "$keychain" -T /usr/bin/codesign || true
           rm -f "$RUNNER_TEMP/pibot-signing.p12"
+          if [ -n "$MAC_BRIDGE_SIGN_IDENTITY" ]; then
+            if [ -z "$MAC_BRIDGE_CERT_P12" ] || [ -z "$MAC_BRIDGE_CERT_PASSWORD" ]; then
+              echo "::error::MAC_BRIDGE_SIGN_IDENTITY is set, but MAC_BRIDGE_CERT_P12 / MAC_BRIDGE_CERT_PASSWORD are missing."
+              exit 1
+            fi
+            printf '%s' "$MAC_BRIDGE_CERT_P12" | base64 --decode > "$RUNNER_TEMP/pibot-bridge.p12"
+            security import "$RUNNER_TEMP/pibot-bridge.p12" -k "$keychain" -P "$MAC_BRIDGE_CERT_PASSWORD" -T /usr/bin/codesign
+            rm -f "$RUNNER_TEMP/pibot-bridge.p12"
+            echo "PIBOT_BRIDGE_SIGN_IDENTITY=$MAC_BRIDGE_SIGN_IDENTITY" >> "$GITHUB_ENV"
+          fi
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           echo "PIBOT_SIGN_IDENTITY=$MAC_SIGN_IDENTITY" >> "$GITHUB_ENV"

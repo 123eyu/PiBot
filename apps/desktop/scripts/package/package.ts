@@ -7,7 +7,8 @@ import { promisify } from "node:util";
 import { type AfterPackContext, Arch, build, type Configuration, Platform } from "electron-builder";
 import { runAsNodeProblems } from "../../../../tools/dev/run-as-node-check.ts";
 import installLinuxLauncher from "./linux-launcher.mjs";
-import { notarizeDiskImage, notaryCredentials, refreshDiskImageRecords } from "./mac-notarize.ts";
+import { type SigningIdentity, writeBridgeUpdateZip } from "./mac-bridge.ts";
+import { notarizeDiskImage, notaryCredentials, refreshArtifactRecords } from "./mac-notarize.ts";
 import { configurePackageFuses, packagedElectron, verifyPackageFuses } from "./package-fuses.ts";
 import {
   BASE_ASAR_UNPACK,
@@ -90,6 +91,7 @@ async function packageTargets(jobs: ReturnType<typeof packageOptions>) {
     );
   let identity: string | undefined;
   let identityName: string | undefined;
+  let bridge: SigningIdentity | undefined;
   if (process.platform === "darwin" && macJobs && process.env.PIBOT_SIGN_IDENTITY !== "adhoc") {
     const { stdout } = await execute("/usr/bin/security", ["find-identity", "-p", "codesigning"], {
       encoding: "utf8",
@@ -106,14 +108,7 @@ async function packageTargets(jobs: ReturnType<typeof packageOptions>) {
       // A named certificate (SHA-1 or exact name) must exist: release builds signed with another
       // certificate, or ad-hoc, could no longer update the installed app in place.
       const lines = stdout.split("\n");
-      const match = lines
-        .map((line) => /^\s*\d+\)\s+([\dA-Fa-f]{40})\s+"([^"]+)"(.*)$/.exec(line))
-        .find(
-          (found) =>
-            found &&
-            !found[3]?.includes("CSSMERR") &&
-            (found[1]?.toUpperCase() === requested.toUpperCase() || found[2] === requested),
-        );
+      const match = findIdentity(lines, requested);
       if (!match) throw new Error("PIBOT_SIGN_IDENTITY names no valid code-signing identity");
       identity = match[1];
       identityName = match[2];
@@ -139,6 +134,14 @@ async function packageTargets(jobs: ReturnType<typeof packageOptions>) {
       const local = valid("Pi Bot Dev");
       identity = (apple ?? local)?.[1];
       identityName = (apple ?? local)?.[2];
+    }
+    // The one-release hand-over from the old Apple Development signature (mac-bridge.ts).
+    const requestedBridge = process.env.PIBOT_BRIDGE_SIGN_IDENTITY?.trim();
+    if (requestedBridge && notarize) {
+      const match = findIdentity(stdout.split("\n"), requestedBridge);
+      if (!match?.[1] || !match[2])
+        throw new Error("PIBOT_BRIDGE_SIGN_IDENTITY names no valid code-signing identity");
+      bridge = { hash: match[1], name: match[2] };
     }
   }
   for (const job of jobs) {
@@ -300,11 +303,27 @@ async function packageTargets(jobs: ReturnType<typeof packageOptions>) {
     if (developerId && identity && notary) {
       for (const dmg of artifacts.filter((file) => file.endsWith(".dmg"))) {
         await notarizeDiskImage(dmg, identity, notary);
-        await refreshDiskImageRecords(output, version, dmg);
+        await refreshArtifactRecords(output, version, dmg);
       }
-      const stale = new Set(artifacts.filter((file) => file.endsWith(".dmg.blockmap")));
-      artifacts.splice(0, artifacts.length, ...artifacts.filter((file) => !stale.has(file)));
       await verifyNotarization(output, { require: true });
+      if (bridge && identityName && application) {
+        // Checked notarized first, so the bridge copy starts from the exact verified bundle.
+        for (const zip of artifacts.filter((file) => file.endsWith(".zip")))
+          await writeBridgeUpdateZip({
+            app: application,
+            zip,
+            output,
+            version,
+            desktop: projectDir,
+            bridge,
+            developerId: { hash: identity, name: identityName },
+          });
+      }
+      const stale = new Set(
+        artifacts.filter((file) => file.endsWith(".blockmap") && !existsSync(file)),
+      );
+      artifacts.splice(0, artifacts.length, ...artifacts.filter((file) => !stale.has(file)));
+      if (bridge) await verifyNotarization(output, { require: true });
     }
     if (release) {
       for (const feed of await rewriteUpdateFeeds(output, version))
@@ -330,4 +349,16 @@ async function ensureUpdateConfig(context: AfterPackContext) {
     path,
     `provider: generic\nurl: ${UPDATE_FEED_URL}\nupdaterCacheDirName: ${context.packager.appInfo.updaterCacheDirName}\n`,
   );
+}
+
+/** A valid code-signing identity from `security find-identity` output, by SHA-1 or exact name. */
+function findIdentity(lines: readonly string[], requested: string) {
+  return lines
+    .map((line) => /^\s*\d+\)\s+([\dA-Fa-f]{40})\s+"([^"]+)"(.*)$/.exec(line))
+    .find(
+      (found) =>
+        found &&
+        !found[3]?.includes("CSSMERR") &&
+        (found[1]?.toUpperCase() === requested.toUpperCase() || found[2] === requested),
+    );
 }
