@@ -24,6 +24,13 @@ import {
   parseConnector,
   parseConnectorTool,
 } from "./connector-records.ts";
+import {
+  advanceToolCatalogCacheVersion,
+  deleteToolCatalogCache,
+  readToolCatalogCache,
+  type ToolCatalogCacheEntry,
+  writeToolCatalogCache,
+} from "./connector-tool-cache.ts";
 import { isKnowledgeManagedInstallation } from "./knowledge-access.ts";
 import { WRITE_TOOLS } from "./notion-tools.ts";
 import type { PluginAccessRepo } from "./plugin-access.ts";
@@ -224,6 +231,7 @@ export class ConnectorsRepo {
       this.db
         .prepare("UPDATE connectors SET config_json=?,revision=revision+1,updated_at=? WHERE id=?")
         .run(JSON.stringify({ ...server, networkDomains: domains }), new Date().toISOString(), id);
+      deleteToolCatalogCache(this.db, id);
       const denied = new Set(this.networkDenials(id));
       if (denied.delete(domain)) writeNetworkDenials(this.db, id, denied);
       this.audit.append({
@@ -350,6 +358,7 @@ export class ConnectorsRepo {
           .run(JSON.stringify(candidate), current.id);
       }
       if (patch.networkDomains !== undefined) {
+        deleteToolCatalogCache(this.db, current.id);
         const allowed = new Set(patch.networkDomains);
         this.writeBlockedSites(
           current.id,
@@ -422,6 +431,7 @@ export class ConnectorsRepo {
         this.db
           .prepare("DELETE FROM connector_tools WHERE connector_id=? AND catalog_version<>?")
           .run(current.id, nextCatalog);
+        advanceToolCatalogCacheVersion(this.db, current.id, current.catalogVersion, nextCatalog);
       }
       if (patch.access) {
         const plugin = this.db
@@ -512,6 +522,7 @@ export class ConnectorsRepo {
           "UPDATE connectors SET revision=revision+1,outside_sandbox=?,updated_at=? WHERE id=?",
         )
         .run(input.enabled ? 1 : 0, new Date().toISOString(), current.id);
+      deleteToolCatalogCache(this.db, current.id);
       const updated = this.get(current.id) as Connector;
       this.audit.append({
         botId: IdSchema.parse(actorBotId),
@@ -527,6 +538,42 @@ export class ConnectorsRepo {
       });
       return updated;
     });
+  }
+
+  /**
+   * Tracks whether an enabled connection's runtime process is currently live (`ready`) or
+   * idle-stopped (`idle`) without advancing revision, catalog version or updated_at.
+   */
+  setRuntimeLiveness(connectorId: string, status: "ready" | "idle"): boolean {
+    const id = IdSchema.parse(connectorId);
+    const result = this.db
+      .prepare(
+        `UPDATE connectors SET status=?
+        WHERE id=? AND enabled=1 AND status IN ('ready','idle') AND status<>? AND removed_at IS NULL`,
+      )
+      .run(status, id, status);
+    return Number(result.changes) > 0;
+  }
+
+  toolCatalogCache(connectorId: string): ToolCatalogCacheEntry | undefined {
+    return readToolCatalogCache(this.db, connectorId);
+  }
+
+  writeToolCatalogCache(connectorId: string, entry: ToolCatalogCacheEntry): void {
+    writeToolCatalogCache(this.db, connectorId, entry);
+  }
+
+  clearToolCatalogCache(connectorId: string): void {
+    deleteToolCatalogCache(this.db, connectorId);
+  }
+
+  catalogToolCount(connectorId: string, catalogVersion: number): number {
+    const row = this.db
+      .prepare(
+        "SELECT count(*) AS count FROM connector_tools WHERE connector_id=? AND catalog_version=?",
+      )
+      .get(IdSchema.parse(connectorId), catalogVersion);
+    return Number(row?.count ?? 0);
   }
 
   /** Syncs persisted status for an `auth: "plugin"` connector without disturbing its process. */
