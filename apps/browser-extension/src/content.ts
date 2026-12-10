@@ -55,9 +55,67 @@ function roleOf(element: Element): string | undefined {
   }
   return undefined;
 }
+/**
+ * Controls a site draws itself (a div or span with a pointer cursor, a tab stop or an onclick),
+ * such as a custom agreement checkbox or a "send code" link, have no role and would otherwise be
+ * invisible. Same rules as the Bot browser's snapshot, minus listener detection, which content
+ * scripts cannot do: only visible ones in the viewport, the control itself and not every child
+ * that inherits its cursor, and a bounded walk so a large page stays cheap.
+ */
+function customClickables(listed: ReadonlySet<Element>): HTMLElement[] {
+  const found: HTMLElement[] = [];
+  const walk = document.createTreeWalker(document.body ?? document, NodeFilter.SHOW_ELEMENT);
+  let seen = 0;
+  for (
+    let node = walk.nextNode();
+    node && ++seen <= 5000 && found.length < 80;
+    node = walk.nextNode()
+  ) {
+    const element = node as HTMLElement;
+    if (
+      !(element instanceof HTMLElement) ||
+      listed.has(element) ||
+      /^(SCRIPT|STYLE|INPUT|TEXTAREA|SELECT|OPTION|BUTTON|A|BODY|HTML)$/.test(element.tagName) ||
+      element.isContentEditable ||
+      element.closest("button,a[href]")
+    )
+      continue;
+    const style = getComputedStyle(element);
+    const pointer = style.cursor === "pointer";
+    if (!pointer && element.tabIndex < 0 && !element.hasAttribute("onclick")) continue;
+    const parent = element.parentElement;
+    if (
+      pointer &&
+      element.tabIndex < 0 &&
+      !element.hasAttribute("onclick") &&
+      parent &&
+      getComputedStyle(parent).cursor === "pointer"
+    )
+      continue;
+    const box = element.getBoundingClientRect();
+    if (
+      !box.width ||
+      !box.height ||
+      style.visibility !== "visible" ||
+      style.display === "none" ||
+      style.pointerEvents === "none" ||
+      box.bottom <= 0 ||
+      box.right <= 0 ||
+      box.top >= innerHeight ||
+      box.left >= innerWidth
+    )
+      continue;
+    found.push(element);
+  }
+  return found;
+}
 function snapshot() {
   let next = 1;
   const lines: string[] = [];
+  const listed = new Set<Element>();
+  // Refs from an earlier snapshot would let a stale element answer a new ref.
+  for (const old of Array.from(document.querySelectorAll<HTMLElement>("[data-pibot-ref]")))
+    delete old.dataset.pibotRef;
   for (const element of Array.from(
     document.querySelectorAll<Element>("button,a,input,textarea,select,[role]"),
   )) {
@@ -65,12 +123,28 @@ function snapshot() {
     if (!role || !REF_ROLES.has(role)) continue;
     const ref = `e${next++}`;
     (element as HTMLElement).dataset.pibotRef = ref;
+    listed.add(element);
     const states = STATES.filter((state) => element.getAttribute(`aria-${state}`) === "true").join(
       " ",
     );
     lines.push(
       `${role} "${named(element).slice(0, 500)}"${states ? ` [${states}]` : ""} [ref=${ref}]`,
     );
+  }
+  for (const element of customClickables(listed)) {
+    const ref = `e${next++}`;
+    element.dataset.pibotRef = ref;
+    const own = (
+      element.getAttribute("aria-label") ??
+      element.getAttribute("title") ??
+      element.innerText ??
+      ""
+    ).trim();
+    // An icon-only control (a drawn checkbox) is named by the text around it.
+    const name = (own || (element.parentElement?.innerText ?? "").trim())
+      .replace(/\s+/g, " ")
+      .slice(0, 200);
+    lines.push(`clickable "${name}" [ref=${ref}]`);
   }
   return {
     tree: lines.join("\n"),
