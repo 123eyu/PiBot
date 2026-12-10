@@ -15,6 +15,9 @@
   "include": ["src/**/*.ts", "test/**/*.ts"],
   "references": [
     {
+      "path": "../judgment-contract"
+    },
+    {
       "path": "../protocol-base"
     }
   ],

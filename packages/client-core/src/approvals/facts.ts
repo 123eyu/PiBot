@@ -133,6 +133,7 @@ export function isWindowsRunDisclosureFact(
 }
 
 const warnings: Record<string, TranslationKey> = {
+  jev_review_recommended: "facts.value.jev_review_recommended",
   command_network_confirmation: "policy.reason.command_network_confirmation",
   command_install_confirmation: "policy.reason.command_install_confirmation",
   command_background_confirmation: "policy.reason.command_background_confirmation",

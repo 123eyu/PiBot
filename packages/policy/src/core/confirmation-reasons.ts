@@ -26,3 +26,6 @@ export const DISPATCH_MODEL_CONFIRM = "dispatch_model_confirmation";
 export const SETTINGS_SECURITY_CONFIRM = "settings_security_confirm";
 /** Importing, removing or creating a language pack always asks on its own card. */
 export const LANGUAGE_PACK_CONFIRM = "language_pack_confirm";
+
+/** A raised Jev review is never answered by a broader remembered consent or YOLO. */
+export const JEV_REVIEW_REASON = "jev_review_recommended";

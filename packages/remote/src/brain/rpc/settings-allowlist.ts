@@ -3,10 +3,15 @@ import { IdSchema, type Methods, RpcError, RpcErrorCodes } from "@pibot/protocol
 /**
  * Bot and group settings on the phone. The same brain methods the desktop
  * profile and group panels call, so both sides stay in sync through the existing change events.
- * Secrets, credentials, providers, imports, duplicate/archive/delete, avatar upload, file open and
- * new folders stay desktop-only by not being listed here.
+ * General credentials, model providers, imports, duplicate/archive/delete, avatar upload, file open
+ * and new folders stay desktop-only. Jev has its own write-only key field and consent on both
+ * interfaces; the phone never receives a saved key or calls its provider.
  */
 export const settingsPhoneMethods = [
+  "judgment.get",
+  "judgment.set",
+  "judgment.setKey",
+  "judgment.test",
   "bots.profile",
   "bots.update",
   "models.list",
@@ -54,6 +59,8 @@ export const PHONE_UNLOCK_KEY = "phoneUnlock";
 // Every settings write names the keys it may carry. A key added to a desktop schema later stays
 // desktop-only until it is reviewed here, instead of silently reaching the phone.
 const writableKeys: Partial<Record<(typeof settingsPhoneMethods)[number], readonly string[]>> = {
+  "judgment.set": ["settings", "confirmEnabled", "confirmAutoAllow", "confirmScreenshots"],
+  "judgment.setKey": ["apiKey"],
   "bots.update": [
     "botId",
     "name",
@@ -127,6 +134,9 @@ const identity = new Set([
   PHONE_UNLOCK_KEY,
 ]);
 const writes = new Set<string>([
+  "judgment.set",
+  "judgment.setKey",
+  "judgment.test",
   "providers.setApiKey",
   "customProviders.upsert",
   "settings.set",

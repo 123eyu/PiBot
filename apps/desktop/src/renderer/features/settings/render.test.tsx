@@ -113,7 +113,7 @@ describe("welcome and settings static rendering", () => {
       const t = createTranslator(language);
       const html = render(<SettingsScreen section="general" onClose={() => {}} />);
       const nav = html.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "";
-      expect(nav.match(/<button/g)).toHaveLength(7);
+      expect(nav.match(/<button/g)).toHaveLength(8);
       expect(nav).toContain(t("settings.browser"));
       expect(nav).toContain(t("settings.general"));
       expect(nav).toContain(t("settings.models").replaceAll("&", "&amp;"));

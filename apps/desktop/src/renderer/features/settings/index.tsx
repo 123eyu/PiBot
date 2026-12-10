@@ -1,5 +1,6 @@
 // Hosts the desktop settings navigation and selected settings page.
 import { ComputerUseSettings } from "@pibot/computer-use/ui";
+import { JudgmentSettingsPage } from "@pibot/judgment/ui";
 import { ModelsSettings } from "@pibot/models/ui";
 import {
   SETTINGS_SECTIONS,
@@ -39,6 +40,7 @@ const LEADS: Partial<
 const LOOK: Record<SettingsSectionId, [IconName, Tone]> = {
   general: ["settings", "blue"],
   models: ["key", "violet"],
+  judgment: ["shield", "violet"],
   permissions: ["shield", "orange"],
   computer: ["hand", "pink"],
   routines: ["clock", "amber"],
@@ -135,6 +137,7 @@ export function SettingsScreen({
                 <GeneralSettings showNetworkProxy={target === "network-proxy"} />
               )}
               {section === "computer" && <ComputerUseSettings />}
+              {section === "judgment" && <JudgmentSettingsPage />}
               {section === "routines" && <ScheduleSettings />}
               {section === "remote" && (
                 <RemoteAccessSettings

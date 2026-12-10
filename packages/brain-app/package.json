@@ -35,6 +35,7 @@
     "@pibot/storage": "workspace:0.0.0",
     "@pibot/teams": "workspace:0.0.0",
     "@pibot/videos": "workspace:0.0.0",
-    "@pibot/workspaces": "workspace:0.0.0"
+    "@pibot/workspaces": "workspace:0.0.0",
+    "@pibot/judgment": "workspace:0.0.0"
   }
 }

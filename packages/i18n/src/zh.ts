@@ -9,6 +9,7 @@ import {
 import { credentialsZh, secretZh } from "@pibot/credentials-contract/i18n";
 import { externalAgentsZh } from "@pibot/external-agents-contract/i18n";
 import { mediaZh } from "@pibot/images-contract/i18n";
+import { judgmentZh } from "@pibot/judgment-contract/i18n";
 import { providersZh } from "@pibot/models-contract/i18n";
 import { officeZh } from "@pibot/office-contract/i18n";
 import {
@@ -393,6 +394,7 @@ export const zhSections = {
   },
   policyExplanationZh,
   providersZh,
+  judgmentZh,
   remoteZh,
   appMenuZh,
   officeZh,

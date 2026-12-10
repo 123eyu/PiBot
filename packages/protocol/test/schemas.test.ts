@@ -468,7 +468,39 @@ const importStatus = {
   reason: null,
 } as const;
 
+const judgmentSettings = {
+  enabled: false,
+  autoAllow: false,
+  screenshots: false,
+  scenarios: {},
+  thresholds: {},
+};
+const judgmentView = { settings: judgmentSettings, hasKey: false, usage: [] };
 const methodCases = {
+  "judgment.get": {
+    params: undefined,
+    result: judgmentView,
+    badParams: { unrelated: true },
+    badResult: {},
+  },
+  "judgment.set": {
+    params: { settings: judgmentSettings },
+    result: judgmentView,
+    badParams: { settings: { ...judgmentSettings, enabled: "yes" } },
+    badResult: {},
+  },
+  "judgment.setKey": {
+    params: { apiKey: "" },
+    result: judgmentView,
+    badParams: { apiKey: 42 },
+    badResult: { ...judgmentView, apiKey: "" },
+  },
+  "judgment.test": {
+    params: undefined,
+    result: { outcome: "disabled" },
+    badParams: { unexpected: true },
+    badResult: { outcome: "unexpected" },
+  },
   "videos.models": {
     params: { offset: 0, limit: 200 },
     result: [{ provider: id, providerName: "Test", id: "video" }],

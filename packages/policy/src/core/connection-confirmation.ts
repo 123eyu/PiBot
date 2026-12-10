@@ -11,6 +11,7 @@ import {
   GIT_CONFIGURATION_CONFIRMATION_REASON,
   GIT_HOOK_CONFIRMATION_REASON,
   GIT_HOOKS_PATH_CONFIRMATION_REASON,
+  JEV_REVIEW_REASON,
   LANGUAGE_PACK_CONFIRM,
   OUTSIDE_WRITE_REASON,
   PRIVATE_NETWORK_REASON,
@@ -57,6 +58,7 @@ export function mustAskNow(
   return (
     result?.decision === "ask" &&
     (result.risk === "danger" ||
+      result.reason === JEV_REVIEW_REASON ||
       result.reason === "browser_sensitive_confirmation" ||
       result.reason === "browser_secret_confirmation" ||
       result.reason === WINDOWS_REQUIRES_APPROVAL ||
