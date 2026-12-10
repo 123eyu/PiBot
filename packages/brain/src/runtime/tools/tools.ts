@@ -59,6 +59,7 @@ import {
 import { projectNotesInput } from "../notes/project-notes-edit.ts";
 import { agentReviewDescriptions, agentReviewSchemas } from "../review/agent-review-tools.ts";
 import { browserLoginDescription, browserLoginSchema } from "./browser/browser-login.ts";
+import { browserRunDescription, browserRunSchema } from "./browser/browser-run-tools.ts";
 import {
   type BrowserToolName,
   browserDescriptions,
@@ -319,6 +320,8 @@ const schemas = {
   ...computerSchemas,
   ...browserSchemas,
   browser_login: browserLoginSchema,
+  // Last of the kernel tools so every earlier definition, and the cached prefix, stays as it was.
+  browser_run: browserRunSchema,
 };
 
 export type KernelToolName = keyof typeof schemas;
@@ -439,6 +442,7 @@ const descriptions = {
   ...computerDescriptions,
   ...browserDescriptions,
   browser_login: browserLoginDescription,
+  browser_run: browserRunDescription,
 };
 /**
  * GitHub #2: Unicode property classes (\p{Cc}) are ECMA-262 but not in the regex dialects some
@@ -786,6 +790,8 @@ export function policyRequest(
       ...(sensitive ? { browserSensitive: sensitive } : {}),
     };
   }
+  // Each step of a script is prepared as its own single tool (browser-run-prepare).
+  if (input.tool === "browser_run") throw new Error("Browser script steps are judged one by one");
   if (isBrowserInput(input)) {
     if (!browserUrl) throw new Error("Browser page required");
     if (input.tool === "browser_upload")

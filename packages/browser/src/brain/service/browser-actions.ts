@@ -15,6 +15,10 @@ export interface BrowserActionResult {
   text: string;
   image?: ImageContent;
   localFile?: { relativePath: string; extension: string };
+  /** browser_wait: whether the awaited thing appeared. A script stops when it did not. */
+  matched?: boolean;
+  /** browser_type: whether the field reads back the typed text (absent when unreadable). */
+  verified?: boolean;
 }
 
 /**
@@ -120,6 +124,7 @@ function hostAction(
         .then(({ verified, ...page }) => ({
           page,
           text: `${pageText(page)}${verified === undefined ? "" : `\nverified=${verified}`}`,
+          ...(verified === undefined ? {} : { verified }),
         }));
     case "browser_select":
       return host
@@ -221,6 +226,7 @@ function hostAction(
         .then((w) => ({
           page: w.page,
           text: `${pageText(w.page)}\nmatched=${w.matched}${w.status === undefined ? "" : `\nstatus=${w.status}`}`,
+          matched: w.matched,
         }));
     case "browser_download_list":
       return host

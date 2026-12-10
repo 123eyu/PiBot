@@ -94,6 +94,7 @@ export const CAPABILITIES = [
       "browser_wait",
       "browser_download_list",
       "browser_login",
+      "browser_run",
     ],
     hasBuiltin: true,
     permissionCategory: "web",

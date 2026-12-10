@@ -121,7 +121,12 @@ import { ConnectorSchemaError } from "./connectors/connector-schema.ts";
 import { ConnectorToolError, connectorError } from "./connectors/connector-tools.ts";
 import { auditInput } from "./input-audit.ts";
 import { ToolJournalError } from "./journal/journal.ts";
-import { authorizationSnapshot, groupAuthorization, prepareTool } from "./local-prepare.ts";
+import {
+  authorizationSnapshot,
+  groupAuthorization,
+  type PrepareOptions,
+  prepareTool,
+} from "./local-prepare.ts";
 import { outsideSandboxPermit, SandboxBlockRegistry } from "./outside-sandbox.ts";
 import { searchPathAuthorizer } from "./search-path-authorizer.ts";
 import { runnerHidesTool, runnerLinkLost, targetSupportsTool } from "./target-tools.ts";
@@ -601,9 +606,15 @@ export class LocalRun implements ToolRuntime {
           (tool.capabilityImplementation
             ? images || !visualBrowserTools.includes(tool.name)
             : !!host.browser && (images || !visualBrowserTools.includes(tool.name)))) &&
-        (tool.name !== "browser_login" || (!!host.browser && !!host.credentials))
+        (tool.name !== "browser_login" || (!!host.browser && !!host.credentials)) &&
+        // A script drives the same browser as the single tools, so it needs that browser too.
+        (tool.name !== "browser_run" || !!host.browser)
       );
     });
+  }
+  /** The run's model reads images; a script's final screenshot is a snapshot otherwise. */
+  acceptsImages() {
+    return this.modelInput?.includes("image") === true;
   }
   connectionInstruction(): string | undefined {
     const command = this.connectionCommand;
@@ -714,7 +725,7 @@ export class LocalRun implements ToolRuntime {
     call: LocalToolCall,
     signal: AbortSignal,
     recipient?: SearchRecipient,
-    options?: { submit?: boolean; deferBrowserLease?: boolean },
+    options?: PrepareOptions,
   ): Promise<PreparedTool> {
     const prepared = await prepareTool(this.local, this.context, call, signal, recipient, options);
     if (this.remote) void this.target;

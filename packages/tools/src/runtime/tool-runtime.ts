@@ -111,6 +111,8 @@ export interface ToolResult {
     resultCount?: number | null;
     fallback?: "browser";
     fallbackReason?: "http_status" | "anti_bot_page" | "js_required";
+    /** A browser step that ran but did not reach its goal (a script stops there). */
+    browserCheck?: "wait_not_matched" | "type_not_verified";
   };
   isError?: boolean;
 }
@@ -171,6 +173,10 @@ export interface BrowserActionResultView {
   page?: BrowserPage;
   text: string;
   image?: ImageContent;
+  /** browser_wait: the awaited text, ref or response appeared. */
+  matched?: boolean;
+  /** browser_type: the field reads back the typed text (absent when it could not be read). */
+  verified?: boolean;
 }
 
 export interface BrowserLoginSelection {

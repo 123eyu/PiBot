@@ -273,9 +273,16 @@ export async function executeBrowser(
         endPost?.();
       }
     }
+    const browserCheck =
+      result.matched === false
+        ? ("wait_not_matched" as const)
+        : result.verified === false
+          ? ("type_not_verified" as const)
+          : undefined;
     return {
       text: [result.text, ...notes].join("\n"),
       ...(result.image ? { images: [result.image] } : {}),
+      ...(browserCheck ? { details: { browserCheck } } : {}),
     };
   } catch (error) {
     let text = hostError(error);
