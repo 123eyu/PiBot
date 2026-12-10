@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { LocalToolCall } from "@pibot/agent";
-import type { ComputerRunContext } from "@pibot/brain/kit";
+import type { ComputerInput, ComputerRunContext } from "@pibot/brain/kit";
 import {
   abortable,
   allowedByYolo,
@@ -29,6 +29,7 @@ import {
   ComputerGrantsRepo,
 } from "@pibot/storage";
 import type { ComputerContext } from "../../context.ts";
+import { browserAppGuard } from "../run/computer-browser-guard.ts";
 import { type ComputerRun, ComputerRuns } from "../run/computer-runs.ts";
 import {
   cardPayload,
@@ -270,6 +271,15 @@ export class ComputerGrantService implements ComputerGrantGate {
     signal.throwIfAborted();
     const ids = apps.map((app) => app.id);
     if (this.blocked(ids)) return deny(BLOCKED);
+    // Before any card: asking the person to allow computer use on a browser and then refusing
+    // the step in favour of the extension would waste their approval.
+    const extensionFirst = await browserAppGuard(
+      this.local,
+      context,
+      { tool: call.tool, args: { ...call.input, app: ids[0] ?? "" } } as ComputerInput,
+      signal,
+    );
+    if (extensionFirst) return deny(extensionFirst, "computer_browser_extension_first");
     const groupId = this.local.permissionScope(context);
     context.permissionGroupId = groupId;
     const restriction = this.local.connectionRestriction(context, call.tool, ids);

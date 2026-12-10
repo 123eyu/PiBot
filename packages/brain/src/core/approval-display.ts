@@ -264,10 +264,15 @@ export function approvalDisplay(
       `${bot} 想在文件或文件夹里搜索内容`,
       `${bot} wants to search a file or folder's contents`,
     ],
-    // Bot browser: site visits, and form submissions confirmed per site and run.
-    browser_open: [
-      `${bot} 想用自己的浏览器访问网站`,
-      `${bot} wants to visit a website in its own browser`,
+    // Site visits, and form submissions confirmed per site and run. userBrowser opens the page in
+    // the person's own browser through the extension, so "its own browser" would mislead there.
+    browser_open:
+      call.input.userBrowser === true
+        ? [`${bot} 想在你的浏览器里打开网站`, `${bot} wants to open a website in your browser`]
+        : [`${bot} 想用自己的浏览器访问网站`, `${bot} wants to visit a website in its own browser`],
+    browser_upload: [
+      `${bot} 想把文件上传到这个网站`,
+      `${bot} wants to upload a file to this website`,
     ],
     browser_submit: [
       `${bot} 想在这个网站上提交表单`,

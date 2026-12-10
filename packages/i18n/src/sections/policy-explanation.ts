@@ -196,6 +196,8 @@ export const policyExplanationZh = {
   "policy.reason.computer_grant_required": "操作电脑需要选择应用和本次授权范围",
   "policy.reason.computer_permission_missing":
     "操作电脑还没授权：请到「设置 › 操作电脑」，按提示在系统设置里打开「辅助功能」和「屏幕录制」",
+  "policy.reason.computer_browser_extension_first":
+    "这个浏览器装了 Pi Bot 插件，先改用插件操作网页，不用操作电脑",
   "policy.reason.routine_preauth": "这次操作匹配当前任务的预授权",
   "policy.reason.routine_preauth_eligible": "此操作可按精确范围预授权",
   "policy.reason.routine_preauth_valid": "预授权的权限和工作文件夹仍有效",
@@ -571,6 +573,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.computer_grant_required": "Computer use requires choosing apps and the run scope",
   "policy.reason.computer_permission_missing":
     "Computer use is not permitted yet: open Settings › Computer use and turn on Accessibility and Screen Recording in System Settings as prompted",
+  "policy.reason.computer_browser_extension_first":
+    "This browser has the Pi Bot extension, so the page is handled through the extension first instead of computer use",
   "policy.reason.routine_preauth": "This operation matches the routine's preauthorization",
   "policy.reason.routine_preauth_eligible":
     "This operation is eligible for scoped preauthorization",
