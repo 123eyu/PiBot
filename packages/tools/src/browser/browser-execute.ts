@@ -57,8 +57,10 @@ const errors: Record<string, string> = {
   browser_user_browser_step_unsupported: `这个浏览器（Firefox）的插件做不了这一步（按键、上传或等待请求）。${COMPUTER_INSTEAD} / The extension in this browser (Firefox) cannot do this step (keys, upload or request wait).`,
   browser_keys_ref_required:
     "在用户浏览器里按回车或空格前，请给出 ref 或 target（要先确认它会提交什么） / In the user's browser, give ref or target before pressing enter or space (what it submits is checked first)",
+  // An older extension lists no controls a site draws itself and refuses coordinate clicks, so
+  // without the last sentence a Bot in the user's browser gave up on a drawn checkbox.
   browser_target_not_found:
-    "没有找到符合 target 的元素；下面是快照里相近的元素，请用其中的 ref / No element matches target; similar elements from the snapshot are listed below, use one of their refs",
+    "没有找到符合 target 的元素；下面是快照里相近的元素，请用其中的 ref。都不是时：在 Bot 自己的浏览器里先 browser_screenshot 再按截图坐标点；在用户自己的浏览器（插件）里，网站自己画的控件可能不在快照里、也不能按坐标点，这一步改用电脑工具操作那个浏览器（先截图） / No element matches target; similar elements from the snapshot are listed below, use one of their refs. If none fits: in the Bot's own browser take a browser_screenshot and click by its coordinates; in the user's own browser (extension), controls a site draws itself may be missing from the snapshot and coordinate clicks are refused, so do this step by operating that browser with computer tools (screenshot first)",
   browser_target_ambiguous:
     "target 匹配到多个元素；请从下面选一个 ref，或把 name 写得更具体 / target matches several elements; pick a ref below or give a more specific name",
   browser_user_stopped:
