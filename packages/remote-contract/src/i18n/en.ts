@@ -1,4 +1,32 @@
 export const remoteEn = {
+  "remote.resident.usePhone":
+    "No interactive terminal detected. Pair from the phone and set up this host there.",
+  "remote.resident.chooseProvider": "Choose a model provider by number (Enter to skip):",
+  "remote.resident.enterKey": "API key (hidden)",
+  "remote.resident.testFailed":
+    "Connection test failed. Check the key and provider, then try setup again or use your phone.",
+  "remote.resident.testPassed": "Connection test passed.",
+  "remote.resident.chooseModel": "Choose the default text model by number (Enter to skip):",
+  "remote.resident.modelSaved": "Default model saved.",
+  "remote.resident.agents": "External agents on this host",
+  "remote.resident.installed": "installed",
+  "remote.resident.notInstalled": "not installed",
+  "remote.resident.account.unknown": "sign-in status unknown",
+  "remote.resident.account.login_required": "sign-in required",
+  "remote.resident.account.quota": "quota limited",
+  "remote.resident.account.version_incompatible": "incompatible agent version",
+  "remote.resident.account.signed_in": "signed in",
+  "remote.resident.botAdded": "Bot added",
+  "remote.resident.login": "If sign-in is needed, run the agent’s own login command",
+  "remote.resident.addBot": "Add an installed external agent as a Bot by number (Enter to skip):",
+  "remote.resident.installAdapter":
+    "This agent uses an adapter. Download its pinned adapter now? (y/N):",
+  "remote.resident.pair": "Scan or enter this pairing code on your phone (expires {expires}):",
+  "remote.resident.pairPrivate": "Do not share the code or logs containing it.",
+  "remote.resident.setupFailed":
+    "Setup did not finish. Check that the brain is running and try again, or set up from the phone.",
+  "remote.resident.agentDetectionUnavailable":
+    "Agent detection is pending or unavailable. Run setup to refresh.",
   "remote.resident.desktopUnsupported":
     "This host has no desktop interface. Computer use, the Bot browser, system notifications, clipboard and Live Island are unsupported. Use web fetch or a connected computer for webpages.",
   "remote.runnerControl.title": "Allow this phone to control runners while the computer is offline",

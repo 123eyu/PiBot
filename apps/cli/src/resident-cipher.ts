@@ -1,7 +1,10 @@
 import { createCipheriv, createDecipheriv, randomBytes, scrypt } from "node:crypto";
-import { chmod, lstat, open, readFile, rename, unlink } from "node:fs/promises";
-import { join } from "node:path";
+import { constants } from "node:fs";
+import { chmod, lstat, open, readFile, realpath, rename, unlink } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { within } from "@pibot/execution";
 import type { SecretCipher } from "@pibot/secrets";
 
 const aad = Buffer.from("pibot-resident-secret-v1");
@@ -16,7 +19,7 @@ const derive = (passphrase: string, salt: Buffer) =>
     ),
   );
 
-function prompt(signal: AbortSignal): Promise<string> {
+export function promptSecret(signal: AbortSignal, label: string): Promise<string> {
   if (!process.stdin.isTTY || !process.stderr.isTTY) throw new Error("passphrase_required");
   return new Promise((resolve, reject) => {
     let value = "";
@@ -44,7 +47,7 @@ function prompt(signal: AbortSignal): Promise<string> {
     input.on("data", receive);
     signal.addEventListener("abort", cancel, { once: true });
     if (signal.aborted) return finish(true);
-    process.stderr.write("主机加密口令 / Host encryption passphrase: ");
+    process.stderr.write(label);
     input.resume();
   });
 }
@@ -67,9 +70,13 @@ export async function openResidentCipher(
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   const interactive = passphrase === undefined;
-  passphrase ??= await prompt(signal);
+  passphrase ??= await promptSecret(signal, "主机加密口令 / Host encryption passphrase: ");
   if (!passphrase || passphrase.length > 4096) throw new Error("passphrase_required");
-  if (interactive && !saved && (await prompt(signal)) !== passphrase)
+  if (
+    interactive &&
+    !saved &&
+    (await promptSecret(signal, "主机加密口令 / Host encryption passphrase: ")) !== passphrase
+  )
     throw new Error("passphrase_mismatch");
   const salt = saved?.subarray(0, 16) ?? randomBytes(16);
   signal.throwIfAborted();
@@ -144,23 +151,42 @@ export async function openResidentCipher(
   };
 }
 
+/** Accept a file only in locations enforced by the shared hard protected-path boundary.
+ * Do not follow an arbitrary user-provided link out of those roots or accept shared credentials. */
+async function readPassphraseFile(path: string) {
+  const lexical = resolve(path);
+  const roots = [join(homedir(), ".config", "pibot-brain")];
+  if (process.platform === "linux") roots.push("/run/secrets");
+  const root = roots.find((candidate) => candidate !== lexical && within(candidate, lexical));
+  if (!root) throw new Error("passphrase_file_outside_protected_directory");
+  const [canonicalRoot, canonical] = await Promise.all([realpath(root), realpath(lexical)]);
+  if (!within(canonicalRoot, canonical) || canonicalRoot === canonical)
+    throw new Error("passphrase_file_outside_protected_directory");
+  const file = await open(canonical, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const stat = await file.stat();
+    if (
+      !stat.isFile() ||
+      stat.size > 16_384 ||
+      stat.uid !== process.getuid?.() ||
+      stat.mode & 0o077 ||
+      stat.nlink !== 1
+    )
+      throw new Error("passphrase_file_invalid");
+    const secret = (await file.readFile("utf8")).replace(/\r?\n$/, "");
+    if (!secret) throw new Error("passphrase_required");
+    return secret;
+  } finally {
+    await file.close();
+  }
+}
+
 export async function takeBrainPassphrase() {
   const value = process.env.PIBOT_BRAIN_PASSPHRASE;
   const path = process.env.PIBOT_BRAIN_PASSPHRASE_FILE;
   delete process.env.PIBOT_BRAIN_PASSPHRASE;
   delete process.env.PIBOT_BRAIN_PASSPHRASE_FILE;
   if (value) return value;
-  if (path) {
-    const file = await open(path, "r");
-    try {
-      const stat = await file.stat();
-      if (!stat.isFile() || stat.size > 16_384) throw new Error("passphrase_file_invalid");
-      const secret = (await file.readFile("utf8")).replace(/\r?\n$/, "");
-      if (!secret) throw new Error("passphrase_required");
-      return secret;
-    } finally {
-      await file.close();
-    }
-  }
+  if (path) return readPassphraseFile(path);
   return undefined;
 }

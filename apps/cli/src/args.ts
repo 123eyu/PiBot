@@ -40,6 +40,7 @@ export const USAGE = `pibot — headless Pi Bot
 
 用法 / Usage:
   pibot brain serve --data <dir> [--name <host>]
+  pibot brain setup [--data <dir>] [--lang zh|en]
   pibot brain pair|status|devices|revoke <device> [--data <dir>]
   pibot run --data <dir> --message <text> [--bot <id|name>] [--new-topic] [--json] [--timeout <seconds>]
   pibot mcp --data <dir> [--timeout <seconds>] [--base-url <url> --model <id> --api <kind> --context-window <tokens>]

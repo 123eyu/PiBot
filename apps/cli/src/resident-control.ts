@@ -1,10 +1,30 @@
 import { chmod, lstat, realpath, unlink } from "node:fs/promises";
 import { createConnection, createServer, type Socket } from "node:net";
 import { join } from "node:path";
+import { Methods } from "@pibot/protocol";
 import { z } from "zod";
 
 export const ControlRequestSchema = z.discriminatedUnion("operation", [
   z.strictObject({ operation: z.literal("status") }),
+  z.strictObject({ operation: z.literal("setupProviders") }),
+  z.strictObject({
+    operation: z.literal("setupKey"),
+    params: Methods["providers.setApiKey"].params,
+  }),
+  z.strictObject({ operation: z.literal("setupTest"), params: Methods["providers.test"].params }),
+  z.strictObject({ operation: z.literal("setupModels"), provider: z.string().min(1) }),
+  z.strictObject({
+    operation: z.literal("setupDefault"),
+    provider: z.string().min(1),
+    model: z.string().min(1),
+  }),
+  z.strictObject({ operation: z.literal("agents"), refresh: z.boolean().optional() }),
+  z.strictObject({
+    operation: z.literal("addAgent"),
+    params: Methods["externalAgents.createBot"].params,
+    installAdapter: z.literal(true).optional(),
+  }),
+
   z.strictObject({ operation: z.literal("devices") }),
   z.strictObject({ operation: z.literal("pair"), name: z.string().min(1).max(80).optional() }),
   z.strictObject({ operation: z.literal("revoke"), device: z.string().min(1).max(100) }),
@@ -50,10 +70,10 @@ export async function startResidentControl(
   const clients = new Set<Socket>();
   const server = createServer((socket) => {
     clients.add(socket);
-    socket.setTimeout(75_000, () => socket.destroy());
+    socket.setTimeout(100_000, () => socket.destroy());
     socket.on("error", () => socket.destroy());
     socket.on("close", () => clients.delete(socket));
-    requestLine(socket, 4096, (line) => {
+    requestLine(socket, 32_768, (line) => {
       void (async () => {
         try {
           const request = ControlRequestSchema.parse(JSON.parse(line));
@@ -107,7 +127,7 @@ export async function residentRequest(dataDir: string, request: ControlRequest) 
     const socket = createConnection(path, () => {
       socket.write(`${JSON.stringify(request)}\n`);
     });
-    socket.setTimeout(75_000, () => socket.destroy(new Error("control_timeout")));
+    socket.setTimeout(100_000, () => socket.destroy(new Error("control_timeout")));
     socket.once("error", reject);
     socket.once("close", () => reject(new Error("control_closed")));
     requestLine(socket, 1_000_000, (line) => {

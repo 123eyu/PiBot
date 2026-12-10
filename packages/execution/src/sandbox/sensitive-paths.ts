@@ -22,6 +22,9 @@ const common = [
   ".git-credentials",
   ".pi",
   // More credential stores and histories that commonly hold tokens.
+  // Resident host passphrases are not ordinary project files. Protect them even when no
+  // Bot-specific sandbox context is supplied (MCP, direct reads and external agents).
+  ".config/pibot-brain",
   ".config/gh",
   ".config/git/credentials",
   ".config/github-copilot",
@@ -148,6 +151,7 @@ export async function sensitiveReadBoundary(
   const entries = SENSITIVE_PATHS[platform as keyof typeof SENSITIVE_PATHS] ?? common;
   const resolveDenyTargets = createDenyTargetResolver();
   const names = homes.flatMap((home) => entries.map((entry) => join(home, ...entry.split("/"))));
+  if (platform === "linux") names.push("/run/secrets");
   const extra = (key: string, paths: string[]) => {
     const root = Object.entries(env).find(([name]) => name.toUpperCase() === key)?.[1];
     if (root && isAbsolute(root))

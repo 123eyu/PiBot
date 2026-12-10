@@ -46,7 +46,10 @@ from both desktop and development CLI data. The owner must retain the passphrase
 data together; without it, use a new directory and pair and configure models again.
 
 `PIBOT_BRAIN_PASSPHRASE` or `PIBOT_BRAIN_PASSPHRASE_FILE` supplies the passphrase at startup
-(the latter is suitable for a mounted secret). Otherwise a terminal prompts without echo.
+(the latter is suitable for a mounted secret). File-based passphrases must be under the
+service user’s `~/.config/pibot-brain/` or Linux’s `/run/secrets/`, owned by the service user
+with no group/other permissions or additional hard links. Outside these protected locations
+startup is refused. Otherwise a terminal prompts without echo.
 After startup, scan the terminal QR in the phone's pairing screen or enter the displayed code.
 The code is a one-time credential: do not share logs containing it.
 
@@ -60,9 +63,19 @@ Linux has an opt-in user service template at `systemd/pibot-brain.service`. Adap
 and data/secret paths for the installation and create the private directory before enabling it.
 The resident control socket currently supports Linux and macOS; Windows reports unsupported.
 
+`pibot brain setup [--lang zh|en]` connects to the running brain through the same private local
+control socket. It offers API-key provider setup, connection testing, model selection and adding
+installed external agents as Bots, followed by pairing. Without an interactive terminal, set up
+from the phone instead. See [Resident hosts](../../docs/guide/en/18-resident-host.md) for Linux
+packages, Docker and NAS setup.
+
 常驻模式使用口令加密密钥及配对身份，不可和桌面版或开发 CLI 共用数据目录。请使用当前
 用户独占的 0700 数据目录，并将口令与数据分别妥善备份。丢失口令后需使用新数据目录
 重新配对、设置模型与 Key。`PIBOT_BRAIN_PASSPHRASE_FILE` 可指向容器挂载的 secret；
-未指定口令来源时终端不回显输入。首次启动扫描终端二维码，或在手机输入配对码。
+口令文件仅接受运行用户的 `~/.config/pibot-brain/` 或 Linux 的 `/run/secrets/` 内文件，
+且须归运行用户所有，无组/其他用户权限及额外硬链接。未指定口令来源时终端不回显输入。首次启动扫描终端二维码，或在手机输入配对码。
 配对码仅一次有效，请勿分享含配对码的日志。以上控制命令需指定相同的 `--data` 或设置
 `PIBOT_BRAIN_DATA_DIR`，不会启动第二个实例。Linux 用户级服务模板不会自动启用。
+
+在运行中的大脑上执行 `pibot brain setup --lang zh` 可使用终端向导，非交互终端请在手机设置。
+Linux 压缩包、Docker 与 NAS 安装见[常驻主机](../../docs/guide/zh/18-resident-host.md)。
