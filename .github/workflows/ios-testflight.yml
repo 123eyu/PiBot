@@ -1,0 +1,166 @@
+# Build an iOS release from the tagged source and upload it to TestFlight.
+# The production environment supplies signing credentials. Only internal testing is enabled
+# automatically; submitting a build for external testing remains a maintainer decision.
+name: iOS TestFlight
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.1 or v0.1.1-rc.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# RCs, stable tags and manual reruns share the same build-number space in App Store Connect.
+concurrency:
+  group: ios-testflight
+  queue: max
+
+jobs:
+  testflight:
+    name: Upload iOS build to TestFlight
+    runs-on: macos-latest
+    environment: production
+    timeout-minutes: 120
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_OWNER: ${{ vars.EXPO_OWNER }}
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID || vars.EXPO_PUBLIC_EAS_PROJECT_ID }}
+      PIBOT_APPLE_TEAM_ID: ${{ vars.PIBOT_APPLE_TEAM_ID }}
+      PIBOT_IOS_PUSH: "1"
+      PIBOT_IOS_INTERNAL_GROUP: ${{ vars.PIBOT_IOS_INTERNAL_GROUP }}
+    steps:
+      - name: Check release credentials and configuration
+        id: config
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          if [ -z "$APPLE_API_KEY_P8" ] || [ -z "$APPLE_API_KEY_ID" ] || [ -z "$APPLE_API_ISSUER" ]; then
+            echo "::notice::App Store Connect credentials are not configured; skipping iOS TestFlight upload."
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for name in EXPO_OWNER EAS_PROJECT_ID PIBOT_APPLE_TEAM_ID PIBOT_IOS_INTERNAL_GROUP; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing iOS release configuration: $name"
+              exit 1
+            fi
+          done
+          if ! [[ "$TAG" =~ ^v(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)(-rc\.[0-9]+)?$ ]]; then
+            echo '::error::Expected a release tag vX.Y.Z or vX.Y.Z-rc.N.'
+            exit 1
+          fi
+          echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          version="${TAG#v}"
+          echo "version=${version%%-rc.*}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.config.outputs.enabled == 'true'
+        with:
+          ref: refs/tags/${{ steps.config.outputs.tag }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        if: steps.config.outputs.enabled == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.config.outputs.enabled == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install dependencies
+        if: steps.config.outputs.enabled == 'true'
+        working-directory: apps/mobile
+        run: pnpm install --frozen-lockfile
+      - name: Allocate build number in App Store Connect
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          VERSION: ${{ steps.config.outputs.version }}
+        run: node apps/mobile/scripts/testflight.mjs allocate
+      - name: Generate iOS project and install pods
+        if: steps.config.outputs.enabled == 'true'
+        working-directory: apps/mobile
+        run: |
+          # The Expo Swift scanner can take more than 5s on a cold hosted runner. Adjust only
+          # the installed CI copy, and fail explicitly if the pinned implementation changes.
+          node --input-type=module <<'JS'
+          import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+          import { createRequire } from 'node:module';
+          import { dirname, join } from 'node:path';
+          const require = createRequire(join(process.cwd(), 'package.json'));
+          const expoRequire = createRequire(require.resolve('expo/package.json'));
+          const root = dirname(expoRequire.resolve('expo-modules-autolinking/package.json'));
+          const path = join(root, 'build/platforms/apple/moduleScanner.js');
+          const source = readFileSync(path, 'utf8');
+          if (source.split('timeout: 5000').length !== 2) {
+            throw new Error('Revisit Expo module scanner timeout workaround for the upgraded dependency.');
+          }
+          // Replace rather than overwrite: pnpm files can be linked to the cached store.
+          writeFileSync(`${path}.ci`, source.replace('timeout: 5000', 'timeout: 60000'));
+          renameSync(`${path}.ci`, path);
+          JS
+          node scripts/expo.mjs prebuild --platform ios --clean --no-install
+          cd ios
+          pod install
+      - name: Archive, verify version and upload to TestFlight
+        if: steps.config.outputs.enabled == 'true'
+        working-directory: apps/mobile/ios
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          VERSION: ${{ steps.config.outputs.version }}
+        run: |
+          key="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s' "$APPLE_API_KEY_P8" > "$key")
+          unset APPLE_API_KEY_P8
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$APPLE_API_KEY_ID" -authenticationKeyIssuerID "$APPLE_API_ISSUER")
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" PiBot/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $PIBOT_IOS_BUILD_NUMBER" PiBot/Info.plist
+          archive="$RUNNER_TEMP/PiBot.xcarchive"
+          xcodebuild archive -workspace PiBot.xcworkspace -scheme PiBot -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$archive" "${auth[@]}" \
+            DEVELOPMENT_TEAM="$PIBOT_APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$PIBOT_IOS_BUILD_NUMBER"
+          apps=("$archive"/Products/Applications/*.app)
+          if [ "${#apps[@]}" -ne 1 ] || [ ! -f "${apps[0]}/Info.plist" ]; then
+            echo '::error::The archive must contain one application bundle.'
+            exit 1
+          fi
+          plist="${apps[0]}/Info.plist"
+          if [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" != "$VERSION" ] || \
+             [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" != "$PIBOT_IOS_BUILD_NUMBER" ]; then
+            echo '::error::Archived app version/build number does not match the allocated release.'
+            exit 1
+          fi
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          plutil -create xml1 "$options"
+          plutil -insert method -string app-store-connect "$options"
+          plutil -insert destination -string upload "$options"
+          plutil -insert teamID -string "$PIBOT_APPLE_TEAM_ID" "$options"
+          plutil -insert signingStyle -string automatic "$options"
+          plutil -insert manageAppVersionAndBuildNumber -bool NO "$options"
+          # An internal-only binary could never be promoted to the public beta later.
+          plutil -insert testFlightInternalTestingOnly -bool NO "$options"
+          xcodebuild -exportArchive -archivePath "$archive" -exportPath "$RUNNER_TEMP/ios-export" \
+            -exportOptionsPlist "$options" "${auth[@]}"
+      - name: Wait for processing, set testing notes and assign internal group
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          VERSION: ${{ steps.config.outputs.version }}
+        run: node apps/mobile/scripts/testflight.mjs distribute
