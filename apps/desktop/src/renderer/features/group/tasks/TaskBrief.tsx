@@ -317,6 +317,7 @@ export function TaskBriefCards({
         <p className={styles.briefNote}>
           {t(brief.workspace === "own" ? "group.brief.own" : "group.brief.shared")}
         </p>
+        <p className={styles.briefNote}>{t("group.brief.screenshotProvider")}</p>
         {brief.next.length > 0 ? (
           <div className={styles.briefNext}>
             <span>{t("group.brief.then")}</span>

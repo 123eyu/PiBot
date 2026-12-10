@@ -3,6 +3,9 @@ import {
   OUTSIDE_SANDBOX_REASON,
   OUTSIDE_WRITE_REASON,
 } from "@pibot/policy";
+import { ImageContentSchema } from "@pibot/protocol-base";
+import { checkedImage, imageMime } from "../../conversations/attachments/attachment-files.ts";
+import { imageDimensions } from "../../conversations/attachments/image-dimensions.ts";
 import { ToolTimer } from "../../core/tool-timing.ts";
 import { observeProjectNotes } from "../notes/project-notes-observe.ts";
 import { commandHandleEnvironment, validateCommandHandles } from "./browser/secret-handles.ts";
@@ -1701,6 +1704,26 @@ export class LocalRun implements ToolRuntime {
   }
   redactAiConfig(path: string, text: string) {
     return redactAiConfig(path, text);
+  }
+  async readImage(bytes: Uint8Array, signal: AbortSignal) {
+    const buffer = Buffer.from(bytes);
+    const mimeType = imageMime(buffer);
+    const image = ImageContentSchema.parse({
+      type: "image",
+      mimeType,
+      data: buffer.toString("base64"),
+    });
+    checkedImage(image.data, image.mimeType);
+    const host = this.local.deps.host.attachments;
+    if (host) return ImageContentSchema.parse((await host.image(image, signal)).image);
+    const dimensions = imageDimensions(buffer, mimeType);
+    if (
+      !dimensions ||
+      Math.max(dimensions.width, dimensions.height) > 1600 ||
+      buffer.length > 2 * 1024 * 1024
+    )
+      throw new RpcError(-32602, "attachment_host_unavailable");
+    return image;
   }
   async extractPdf(bytes: Uint8Array, signal: AbortSignal) {
     const parsed = await extractAttachment(Buffer.from(bytes), true, signal, { maxPages: 50 });

@@ -250,6 +250,17 @@ export const DeliveryEvidenceSchema = z.discriminatedUnion("kind", [
     computerStepId: IdSchema,
     available: z.boolean(),
     capturedAt: z.iso.datetime(),
+    sharedPath: z
+      .string()
+      .max(4096)
+      .refine(
+        (path) =>
+          path.startsWith(".pibot/out/") &&
+          !/[\\\p{Cc}\p{Cf}]/u.test(path) &&
+          path.split("/").every((part) => part && part !== "." && part !== "..") &&
+          /\/screenshots\/[A-Za-z0-9_-]{1,40}\/[0-9a-f-]{36}\.(?:jpg|png|webp)$/.test(path),
+      )
+      .optional(),
   }),
   z.strictObject({ ...evidenceBase, kind: z.literal("review"), review: ReviewSummarySchema }),
   z.strictObject({

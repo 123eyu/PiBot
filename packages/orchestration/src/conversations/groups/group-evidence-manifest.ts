@@ -66,6 +66,7 @@ export async function exportEvidenceManifest(
     status?: string;
     exitCode?: number | null;
     capturedAt?: string;
+    path?: string;
   }>((entry) => {
     if (!evidenceIds.has(entry.id)) return [];
     if (entry.kind === "command")
@@ -73,7 +74,14 @@ export async function exportEvidenceManifest(
         { id: entry.id, kind: entry.kind, status: entry.toolStatus, exitCode: entry.exitCode },
       ];
     if (entry.kind === "screenshot" && entry.available)
-      return [{ id: entry.id, kind: entry.kind, capturedAt: entry.capturedAt }];
+      return [
+        {
+          id: entry.id,
+          kind: entry.kind,
+          capturedAt: entry.capturedAt,
+          ...(entry.sharedPath ? { path: entry.sharedPath } : {}),
+        },
+      ];
     return [];
   });
   const content = `${JSON.stringify(

@@ -551,6 +551,8 @@ export const groupZh = {
   "group.brief.state.fail": "没通过",
   "group.brief.state.waiting": "等人确认",
   "group.brief.where": "在哪里做",
+  "group.brief.screenshotProvider":
+    "操作电脑时，截图会发送给执行成员使用的模型服务商；共享截图保存到计划的产出文件夹，后续读取它的成员也会将图片发送给自己的模型服务商。",
   "group.brief.own": "在自己的工作区里写，检查通过后合并回群文件夹",
   "group.brief.shared": "和其他成员在群文件夹里轮流写",
   "group.brief.then": "做完后交给",
@@ -1170,6 +1172,8 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.brief.state.fail": "Failed",
   "group.brief.state.waiting": "Waiting for a person",
   "group.brief.where": "Where",
+  "group.brief.screenshotProvider":
+    "Computer screenshots are sent to the working member’s model provider. Shared screenshots are saved in the plan output folder; members who read them also send the images to their own model providers.",
   "group.brief.own":
     "Writes in its own workspace; merged into the group folder after the checks pass",
   "group.brief.shared": "Takes turns with the other members in the group folder",

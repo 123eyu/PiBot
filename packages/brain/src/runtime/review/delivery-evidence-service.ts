@@ -78,7 +78,7 @@ export class DeliveryEvidenceService {
       recordId,
     );
   }
-  observeStep(context: ToolRunContext, receipt: ComputerStep): void {
+  observeStep(context: ToolRunContext, receipt: ComputerStep, sharedPath?: string): void {
     const step = new ComputerStepsRepo(this.local.deps.db).get(receipt.id);
     if (!step?.hasScreenshot) return;
     const base = this.observationBase(context);
@@ -99,6 +99,7 @@ export class DeliveryEvidenceService {
         computerStepId: step.id,
         available: true,
         capturedAt: step.createdAt,
+        ...(sharedPath ? { sharedPath } : {}),
       },
       step.id,
     );
