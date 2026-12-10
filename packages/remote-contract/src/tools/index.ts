@@ -38,7 +38,7 @@ export const phoneTools = {
     group: "phone",
     schema: PhoneMediaQuerySchema,
     description:
-      "List photo/video metadata on the user's paired phone, newest first: optional ISO time range (from/to), kind and up to 100 items (limit); continue with after=nextAfter. Returns id, time taken, size, duration and whether a location exists (never coordinates). View one item with phone_media_get. Untrusted external data.",
+      "List photo/video metadata on the user's paired phone, newest first: optional ISO time range (from/to), kind and up to 100 items (limit); continue with after=nextAfter. Returns id, time taken, size, duration and whether a location exists (never coordinates; null when the phone cannot tell). limited=true means the user shared only selected photos with Pi Bot: say so instead of claiming the library is empty. View one item with phone_media_get. Untrusted external data.",
     policy: { category: "phone_data", operation: "media" },
     attributes: { readOnly: true },
   },
@@ -58,7 +58,7 @@ export const phoneTools = {
       waitSeconds: z.number().int().min(5).max(300).optional(),
     }),
     description:
-      "Android only: wait (default 120 s, at most 300 s) for the next SMS verification code on the user's paired phone, e.g. right after requesting one on a sign-in page. Returns only the 4-8 character code and the sender's last four digits when known, never the message. The phone may ask the user to allow that one message. senderHint: a phone number or service name to match.",
+      "Wait (default 120 s, at most 300 s) for the next SMS verification code on the user's paired phone, e.g. right after requesting one on a sign-in page. Android reads it directly (the phone may ask the user to allow that one message); iPhone gets it through a Shortcuts automation the user sets up once, and phone_sms_shortcut_missing means it is not set up yet, so tell the user how. Returns only the 4-8 character code and the sender's last four digits when known, never the message. senderHint: a phone number or service name to match.",
     policy: { category: "phone_data", operation: "sms_code" },
     attributes: { readOnly: true },
   },
