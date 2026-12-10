@@ -161,13 +161,19 @@ async function serve(dataDir: string, name?: string) {
     return 0;
   } finally {
     try {
-      await closeControl?.();
-      await brain.stop();
+      try {
+        await closeControl?.();
+      } finally {
+        await brain.stop();
+      }
     } finally {
       cipher?.close();
-      await rtc.close();
-      process.off("SIGINT", stop);
-      process.off("SIGTERM", stop);
+      try {
+        await rtc.close();
+      } finally {
+        process.off("SIGINT", stop);
+        process.off("SIGTERM", stop);
+      }
     }
   }
 }
