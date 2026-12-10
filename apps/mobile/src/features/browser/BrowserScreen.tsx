@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { z } from "zod";
-import { useText } from "../../runtime/context.tsx";
+import { useResidentHost, useText } from "../../runtime/context.tsx";
 import { useColors } from "../../theme/use-theme.ts";
 import { Banner, Button, EmptyState, ErrorLine } from "../../ui/controls.tsx";
 import { IconButton, NavBar } from "../../ui/headers.tsx";
@@ -19,10 +19,23 @@ const ParamsSchema = z.object({ botId: z.uuid(), topic: z.uuid().optional() });
 export function BrowserScreen() {
   const params = ParamsSchema.safeParse(useLocalSearchParams());
   const router = useRouter(),
+    colors = useColors(),
+    { isResident } = useResidentHost(),
     t = useText();
+  if (isResident)
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <NavBar title={t("browserTitle")} onBack={() => router.back()} />
+        <EmptyState
+          icon="globe"
+          title={t("residentBrowserUnsupportedTitle")}
+          hint={t("thisHostUnsupportedNote")}
+        />
+      </View>
+    );
   if (!params.success)
     return (
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <NavBar title={t("browserTitle")} onBack={() => router.back()} />
         <EmptyState icon="globe" title={t("stale")} />
       </View>

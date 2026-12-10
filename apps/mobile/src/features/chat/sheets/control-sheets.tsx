@@ -2,7 +2,7 @@ import { isolationReasonText, yoloScopeUnavailable } from "@pibot/client-core";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { useSharedText, useText } from "../../../runtime/context.tsx";
+import { useResidentHost, useSharedText, useText } from "../../../runtime/context.tsx";
 import { monoFont, onFill, useColors } from "../../../theme/use-theme.ts";
 import { Button, ErrorLine, ListCard, Separator } from "../../../ui/controls.tsx";
 import { OfflineBanner } from "../../../ui/headers.tsx";
@@ -246,7 +246,8 @@ export function YoloSheet({ page, onClose }: { page: ChatPage; onClose: () => vo
   const t = useText(),
     shared = useSharedText(),
     colors = useColors(),
-    toast = useToast();
+    toast = useToast(),
+    { isResident } = useResidentHost();
   const [details, setDetails] = useState(false);
   // The disclosure needs its own fresh read when it opens, independent of the chat badge.
   const yolo = useYolo(page.scope, page.workplace.value?.folderId);
@@ -328,7 +329,7 @@ export function YoloSheet({ page, onClose }: { page: ChatPage; onClose: () => vo
       : windowsDirectRun === "consented"
         ? shared("yolo.filesAndCommands.windows")
         : t("yoloAskFilesOnly"),
-    ...t("yoloAskSkipsList").split("\n"),
+    ...t(isResident ? "yoloAskSkipsListResident" : "yoloAskSkipsList").split("\n"),
   ];
   const keeps = shared(windows ? "yolo.keepsList.windows" : "yolo.keepsList").split("\n");
   return (
@@ -336,7 +337,7 @@ export function YoloSheet({ page, onClose }: { page: ChatPage; onClose: () => vo
       <SheetIcon name="warning" tone="warn" />
       <SheetTitle center text={t("yoloAskTitle")} />
       {page.scope?.kind === "group" && <SheetText text={t("yoloAskGroup")} />}
-      <SheetText text={t("yoloAskPrivacy")} />
+      <SheetText text={t(isResident ? "yoloAskPrivacyResident" : "yoloAskPrivacy")} />
       {isolation.available && <SheetText text={shared("yolo.savedDirectRuns")} />}
       <ListCard flush style={{ paddingVertical: 10, paddingHorizontal: 14, gap: 6 }}>
         <Text style={{ fontSize: 13.5, fontWeight: "600", color: colors.ok }}>
@@ -358,7 +359,7 @@ export function YoloSheet({ page, onClose }: { page: ChatPage; onClose: () => vo
         ))}
       </ListCard>
       {commandNote && <SheetText text={commandNote} />}
-      <SheetText small text={t("yoloAskHint")} />
+      <SheetText small text={t(isResident ? "yoloAskHintResident" : "yoloAskHint")} />
       <SheetText
         small
         text={shared(
