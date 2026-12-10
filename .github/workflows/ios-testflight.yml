@@ -18,10 +18,12 @@ on:
 permissions:
   contents: read
 
-# RCs, stable tags and manual reruns share the same build-number space in App Store Connect.
+# RCs, stable tags and manual reruns share the same build-number space in App Store Connect,
+# so uploads run one at a time. GitHub keeps only the newest pending run per group; rerun an
+# older tag by hand if two were pushed together.
 concurrency:
   group: ios-testflight
-  queue: max
+  cancel-in-progress: false
 
 jobs:
   testflight:
