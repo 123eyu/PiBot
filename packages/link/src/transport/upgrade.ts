@@ -80,6 +80,8 @@ export interface RtcPeerLike {
   createDataChannel(): DataChannelLike;
   waitDataChannel(channel?: DataChannelLike): Promise<DataChannelLike>;
   createOffer(): Promise<string>;
+  /** Triggers an ICE restart on the existing RTCPeerConnection and returns the new offer SDP. */
+  restartIce?(): Promise<string>;
   acceptOffer(offer: string): Promise<string>;
   acceptAnswer(answer: string): Promise<void>;
   addCandidate(candidate: string): Promise<void>;
@@ -92,11 +94,20 @@ export interface RtcPeerLike {
   /** STUN was on and no server-reflexive candidate was gathered; absent on other adapters. */
   missingReflexive?(): boolean;
 }
+/** Handle to drive in-place ICE restart on an already-established WebRTC peer. */
+export interface DirectIceController {
+  restartOffer?(): Promise<string>;
+  acceptRestartOffer(sdp: string): Promise<string>;
+  acceptRestartAnswer(sdp: string): Promise<void>;
+  addCandidate(candidate: string): Promise<void>;
+  onCandidate(listener: (candidate: string) => void): () => void;
+}
 /** A negotiated channel and what it runs on; `pathStats` asks again later (diagnostics, re-probe). */
 export type DirectChannel = DataChannelLike & {
   pathKind?: "lan" | "punched" | "relay" | "unknown";
   pathIpv6?: true;
   pathStats?(): Promise<PathStats | undefined>;
+  ice?: DirectIceController;
 };
 
 export type RtcPeerFactory = (options: {
@@ -394,11 +405,20 @@ export async function negotiateDirect(options: NegotiateDirectOptions): Promise<
             Promise.resolve("unknown" as const),
           new Promise<"unknown">((resolve) => setTimeout(() => resolve("unknown"), 1000)),
         ]);
+    const ice: DirectIceController = {
+      ...(peer.restartIce ? { restartOffer: () => peer.restartIce?.() as Promise<string> } : {}),
+      acceptRestartOffer: (sdp: string) => peer.acceptOffer(sdp),
+      acceptRestartAnswer: (sdp: string) => peer.acceptAnswer(sdp),
+      addCandidate: (candidate: string) => peer.addCandidate(candidate),
+      onCandidate: (listener: (candidate: string) => void) =>
+        retired ? () => {} : peer.onCandidate(listener),
+    };
     resolveResult(
       Object.assign(negotiated, {
         pathKind: kind,
         ...(first?.ipv6 ? { pathIpv6: true as const } : {}),
         ...(stats ? { pathStats: stats } : {}),
+        ice,
       }),
     );
     diagnostics.finish();
@@ -560,6 +580,7 @@ export interface EstablishDirectNoiseOptions {
   random: RandomBytes;
   signal: AbortSignal;
   timeoutMs?: number;
+  capabilities?: number;
   transport?: Omit<DataChannelTransportOptions, "signal">;
 }
 
@@ -570,7 +591,9 @@ export async function establishDirectNoise(
   transport: BinaryTransport;
   channel: NoiseChannel;
   pathKind?: "lan" | "punched" | "relay" | "unknown";
+  pathIpv6?: true;
   pathStats?(): Promise<PathStats | undefined>;
+  ice?: DirectIceController;
 }> {
   const transport = dataChannelTransport(dataChannel, {
     ...options.transport,
@@ -584,11 +607,14 @@ export async function establishDirectNoise(
     prologue: DIRECT_PROLOGUE,
     signal: options.signal,
     timeoutMs: options.timeoutMs,
+    ...(options.capabilities !== undefined ? { capabilities: options.capabilities } : {}),
   });
   return {
     transport,
     channel,
     pathKind: dataChannel.pathKind,
+    ...(dataChannel.pathIpv6 ? { pathIpv6: true as const } : {}),
     ...(dataChannel.pathStats ? { pathStats: dataChannel.pathStats } : {}),
+    ...(dataChannel.ice ? { ice: dataChannel.ice } : {}),
   };
 }

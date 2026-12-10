@@ -171,6 +171,20 @@ class MobileRtcPeer implements RtcPeerLike {
     this.active();
     return dataOnlyRtcSdp(this.rtc.localDescription?.sdp ?? "", this.allowStun);
   }
+  async restartIce() {
+    this.active();
+    if (!this.channel) throw new Error("rtc_channel_missing");
+    this.reflexive = false;
+    this.gathered = false;
+    this.rtc.restartIce();
+    const offer = OfferSchema.parse(await this.rtc.createOffer({ iceRestart: true }));
+    this.active();
+    await this.rtc.setLocalDescription(offer);
+    this.active();
+    if (this.allowStun) await this.reflexiveOrGathered();
+    this.active();
+    return dataOnlyRtcSdp(this.rtc.localDescription?.sdp ?? "", this.allowStun);
+  }
   /** Resolves on the first public candidate, the end of gathering, the deadline or close. */
   private reflexiveOrGathered() {
     if (this.reflexive || this.gathered) return Promise.resolve();

@@ -390,6 +390,16 @@ export class RemoteConnections {
             if (event.event === "path_selected") {
               entry.pathKind = event.kind === "unknown" ? undefined : event.kind;
               entry.pathIpv6 = event.ipv6 === 1 ? true : undefined;
+            } else if (event.event === "path_switch") {
+              entry.path = event.to === "relay" ? "relay" : "direct";
+              entry.pathKind =
+                event.to === "lan" ? "lan" : event.kind === "unknown" ? undefined : event.kind;
+              this.summary.pathSwitch("phone", event.reason);
+              this.r.changed();
+            } else if (event.event === "resumed") {
+              this.summary.resumed("phone", event.reason, event.ms);
+              this.r.devices.seen(id);
+              this.r.changed();
             }
           },
         });

@@ -174,7 +174,7 @@ The Gmail plugin has two sign-in methods:
 ### Relay
 
 - **Receiver:** the official relay `relay.pibot.space` (on Cloudflare), or your own relay if you set one up (see [Self-hosting the relay](../../guide/en/15-self-hosting-relay.md)).
-- **What is sent:** end-to-end encrypted data between your computer, paired phones and runners; the relay can't read it and stores no chats. It sees IP addresses, connection times, frame sizes and which devices are online. The official relay counts accepted connections per day by device kind (computer, phone, runner), with no room ID, device or IP address.
+- **What is sent:** end-to-end encrypted data between your computer, paired phones and runners; the relay can't read it and stores no chats. When one side briefly disconnects, the room may hold encrypted frames in a short-lived mailbox (at most 60 seconds or 512 KB, ciphertext only) so they deliver immediately on reconnect, and deletes them on delivery, overflow, or expiry. It sees IP addresses, connection times, frame sizes and which devices are online. The official relay counts accepted connections per day by device kind (computer, phone, runner), with no room ID, device or IP address.
 - **When:** while **Allow paired devices to connect** is on (Settings › Devices), and during pairing. A runner connects to the relay it was paired with.
 - **Default:** off.
 - **To stop it:** turn off **Allow paired devices to connect**, or choose a self-hosted relay under **Advanced**.

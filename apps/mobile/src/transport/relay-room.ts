@@ -22,6 +22,7 @@ export async function openPhoneRoom(
    * room only when "Add phone" is clicked and a slow relay path can take several seconds.
    */
   presenceMs = Math.min(timeoutMs, 5_000),
+  options: { keepOpenOnOffline?: boolean } = {},
 ) {
   signal.throwIfAborted();
   const started = Date.now();
@@ -29,6 +30,8 @@ export async function openPhoneRoom(
   const lifetime = new AbortController();
   const active = AbortSignal.any([signal, lifetime.signal]);
   const rttListeners = new Set<(sampleMs: number) => void>();
+  const presenceListeners = new Set<(online: boolean) => void>();
+  const mailboxListeners = new Set<() => void>();
   let wire: BinaryTransport | undefined;
   let present = false;
   let delivered = false;
@@ -97,11 +100,31 @@ export async function openPhoneRoom(
     },
     onPresence(online) {
       present = online;
-      if (online && wire) {
+      if (online && wire && !delivered) {
         reportLinkEvent("connect_stage", { stage: "room_ready", ms: Date.now() - openedAt });
         delivered = true;
         resolveReady(wire);
-      } else if (!online && delivered) endWith("peer_left");
+      } else if (!online && delivered && !options.keepOpenOnOffline) {
+        endWith("peer_left");
+      }
+      if (delivered) {
+        for (const listener of presenceListeners) {
+          try {
+            listener(online);
+          } catch {
+            /* Diagnostics never interrupt transport. */
+          }
+        }
+      }
+    },
+    onMailboxDropped() {
+      for (const listener of mailboxListeners) {
+        try {
+          listener();
+        } catch {
+          /* Diagnostics never interrupt transport. */
+        }
+      }
     },
     onError() {
       closeReason = "relay_unavailable";
@@ -161,6 +184,8 @@ export async function openPhoneRoom(
         offClosed();
         offClosed = () => {};
         rttListeners.clear();
+        presenceListeners.clear();
+        mailboxListeners.clear();
         closedSocket = Promise.resolve();
         socket = undefined;
       }
@@ -174,9 +199,18 @@ export async function openPhoneRoom(
       transport,
       signal: active,
       close,
+      probe: client.probe,
       onRtt(listener: (sampleMs: number) => void) {
         rttListeners.add(listener);
         return () => rttListeners.delete(listener);
+      },
+      onPresence(listener: (online: boolean) => void) {
+        presenceListeners.add(listener);
+        return () => presenceListeners.delete(listener);
+      },
+      onMailboxDropped(listener: () => void) {
+        mailboxListeners.add(listener);
+        return () => mailboxListeners.delete(listener);
       },
       /** Fixed code for why the room ended; undefined while open. */
       reason: () => (active.aborted ? (ended ?? "relay_closed") : undefined),

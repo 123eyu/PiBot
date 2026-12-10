@@ -4,6 +4,8 @@ import {
   RUNNER_ROUTE_BYTES,
   readRunnerRoute,
   runnerRoute,
+  SESSION_DATA_MAGIC,
+  startsWith,
   validateRoomTicket,
 } from "@pibot/link/room";
 import type { RelayEnv } from "../worker/types.ts";
@@ -15,6 +17,7 @@ import {
   relayRole,
 } from "./attachment.ts";
 import { MinuteLimit } from "./limit.ts";
+import { type MailboxTarget, RoomMailbox } from "./mailbox.ts";
 
 /**
  * Relay clients ping at most every 25 s (phones every 15 s, desktops and runners every 20 s, under
@@ -25,8 +28,10 @@ const STALE_MS = 75_000;
 export class Room extends DurableObject<RelayEnv> {
   private readonly connections = new MinuteLimit();
   private readonly pushes = new MinuteLimit();
+  private readonly mailbox: RoomMailbox;
   constructor(ctx: DurableObjectState, env: RelayEnv) {
     super(ctx, env);
+    this.mailbox = new RoomMailbox(ctx.storage);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("pibot:ping", "pibot:pong"));
   }
   async fetch(request: Request): Promise<Response> {
@@ -101,9 +106,31 @@ export class Room extends DurableObject<RelayEnv> {
       role === "desktop" ? [...this.live("phone"), ...this.live("runner")] : this.live("desktop");
     this.sendControl(server, others.length > 0);
     for (const peer of others) this.sendControl(peer, true);
+    const target: MailboxTarget | undefined =
+      role === "phone"
+        ? "phone"
+        : role === "desktop" && parsed.kind === "phone"
+          ? "desktop"
+          : undefined;
+    if (target) {
+      const { frames, expired } = await this.mailbox.take(target, now);
+      if (expired) {
+        const senders = target === "phone" ? this.live("desktop") : this.live("phone");
+        for (const sender of senders) this.sendMailboxDropped(sender);
+      } else {
+        for (const frame of frames) {
+          try {
+            server.send(frame);
+          } catch {
+            closeSocket(server, 1011);
+            break;
+          }
+        }
+      }
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
-  webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
     const source = connection(ws);
     if (!source) {
       closeSocket(ws, 1008);
@@ -119,6 +146,7 @@ export class Room extends DurableObject<RelayEnv> {
     }
     let data: Uint8Array = new Uint8Array(message);
     let peers: WebSocket[];
+    let mailboxTarget: MailboxTarget | undefined;
     if (source.role === "desktop") {
       const routed = readRunnerRoute(data);
       if (routed) {
@@ -130,10 +158,20 @@ export class Room extends DurableObject<RelayEnv> {
           return;
         }
         peers = this.live("phone");
+        mailboxTarget = "phone";
       }
     } else {
       peers = this.live("desktop");
       if (source.role === "runner") data = runnerRoute(source.peer as string, data);
+      else mailboxTarget = "desktop";
+    }
+    if (peers.length === 0) {
+      // Only buffer frames marked with SESSION_DATA_MAGIC (resumable sessions, ciphertext only).
+      if (mailboxTarget && startsWith(data, SESSION_DATA_MAGIC)) {
+        const outcome = await this.mailbox.enqueue(mailboxTarget, data, Date.now());
+        if (outcome === "dropped") this.sendMailboxDropped(ws);
+      }
+      return;
     }
     for (const peer of peers) {
       try {
@@ -142,6 +180,13 @@ export class Room extends DurableObject<RelayEnv> {
         closeSocket(peer, 1011);
         this.offline(source.role === "desktop" ? "phone" : "desktop");
       }
+    }
+  }
+  async alarm() {
+    const expired = await this.mailbox.expire(Date.now());
+    for (const target of expired) {
+      const senders = target === "phone" ? this.live("desktop") : this.live("phone");
+      for (const sender of senders) this.sendMailboxDropped(sender);
     }
   }
   webSocketClose(ws: WebSocket) {
@@ -176,6 +221,13 @@ export class Room extends DurableObject<RelayEnv> {
     const peers =
       role === "desktop" ? [...this.live("phone"), ...this.live("runner")] : this.live("desktop");
     for (const peer of peers) this.sendControl(peer, online);
+  }
+  private sendMailboxDropped(ws: WebSocket) {
+    try {
+      ws.send("pibot:mailbox_dropped");
+    } catch {
+      closeSocket(ws, 1011);
+    }
   }
   private sendControl(ws: WebSocket, _online: boolean) {
     try {
