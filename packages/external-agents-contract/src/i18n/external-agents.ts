@@ -18,7 +18,7 @@ export const externalAgentsZh = {
   "externalAgents.notFound": "未在这台电脑上找到",
   "externalAgents.preview": "开发预览",
   "externalAgents.agentNote.dsh":
-    "DeepSeek 仍把 DeepSeek Harness 标为开发预览，版本之间可能不兼容，遇到问题先更新到最新版。第一次用前在终端运行 dsh web，在打开的页面里填好你的 DeepSeek API Key 并保存；Pi Bot 不读、不保存这个 Key。",
+    "DeepSeek 仍把 DeepSeek Harness 标为开发预览，版本之间可能不兼容，遇到问题先更新到最新版。第一次用前在终端运行 dsh web，在「设置 → 模型」里给要用的模型服务（如 DeepSeek、OpenRouter）填好 API 密钥并点「保存」。只放在终端环境变量里的密钥，Pi Bot 启动的 DeepSeek Harness 读不到。Pi Bot 不读、不保存这些密钥。",
   "externalAgents.agentSandboxNote.dsh":
     "在 Pi Bot 的沙箱里运行，不逐条询问：只能改这个话题的工作文件夹、只能连上面列出的网站；被沙箱挡住的命令，Pi Bot 会弹审批卡问你要不要代它执行。改了什么在「改动」里都能看到；它的全局配置和其他启动配置在沙箱里只读",
   "externalAgents.localProgram": "{vendor} · 本机 {version}",
@@ -166,6 +166,10 @@ export const externalAgentsZh = {
   "externalAgents.errors.launchDenied":
     "这个 Bot 的权限不允许启动外部 Agent：它的「运行命令」或「改文件」设成了「从不」。在 Bot 的权限里调整后再试。",
   "externalAgents.errors.agentSaid": "{name} 的原话：{detail}",
+  "externalAgents.errors.dshProviderKeyMissing":
+    "DeepSeek Harness 里的 {provider} 没有保存 API 密钥。如果它在终端里能用，那是因为密钥放在终端的环境变量里，而 Pi Bot 启动的 DeepSeek Harness 读不到这些环境变量。请在终端运行 dsh web，打开「设置 → 模型」，点 {provider} 旁的「编辑」，在「API 密钥」里填好密钥并点「保存」（这样密钥存在 DeepSeek Harness 自己那里，不靠环境变量），然后回来再发一次。",
+  "externalAgents.errors.providerKeyMissing":
+    "{agent} 里的模型服务 {provider} 没有保存 API 密钥。如果它在终端里能用，那是因为密钥放在终端的环境变量里，而 Pi Bot 启动的 {agent} 读不到这些环境变量。请在 {agent} 自己的设置里保存这个密钥，然后回来再发一次。",
   "externalAgents.panel.botDefaults": "这个 Bot 的默认",
   "externalAgents.panel.thisTopic": "这个话题",
   "externalAgents.panel.signIn": "没登录时在终端运行 {command}",
@@ -264,7 +268,7 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.notFound": "Not found on this computer",
   "externalAgents.preview": "Preview",
   "externalAgents.agentNote.dsh":
-    "DeepSeek still calls DeepSeek Harness a developer preview: versions may not work with each other, so update to the latest one first if something goes wrong. Before the first use, run dsh web in a terminal, enter your DeepSeek API key on the page it opens and save it; Pi Bot never reads or stores that key.",
+    "DeepSeek still calls DeepSeek Harness a developer preview: versions may not work with each other, so update to the latest one first if something goes wrong. Before the first use, run dsh web in a terminal, open Settings → Models and enter the API key for each provider you use (such as DeepSeek or OpenRouter), then click Apply. A key kept only in the terminal's environment variables cannot be seen by the DeepSeek Harness that Pi Bot starts. Pi Bot never reads or stores these keys.",
   "externalAgents.agentSandboxNote.dsh":
     "Runs in Pi Bot's sandbox without asking before each step: it can only change this topic's working folder and reach the websites listed above. When the sandbox blocks one of its commands, Pi Bot shows an approval card asking whether to run it for the agent. Everything it changes shows under Changes; its global settings and other launch profiles are read-only in the sandbox",
   "externalAgents.localProgram": "{vendor} · installed {version}",
@@ -420,6 +424,10 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.errors.launchDenied":
     'This Bot\'s permissions do not allow starting an external agent: its "run commands" or "edit files" is set to Never. Change it in the Bot\'s permissions and try again.',
   "externalAgents.errors.agentSaid": "{name} said: {detail}",
+  "externalAgents.errors.dshProviderKeyMissing":
+    "{provider} has no API key saved in DeepSeek Harness. If it works in your terminal, that is because the key is in the terminal's environment variables, which the DeepSeek Harness that Pi Bot starts cannot see. In a terminal, run dsh web, open Settings → Models, click Edit next to {provider}, enter the key under API key and click Apply (this saves it inside DeepSeek Harness instead of relying on environment variables), then come back and send again.",
+  "externalAgents.errors.providerKeyMissing":
+    "The model provider {provider} has no API key saved in {agent}. If it works in your terminal, that is because the key is in the terminal's environment variables, which the {agent} that Pi Bot starts cannot see. Save the key in {agent}'s own settings, then come back and send again.",
   "externalAgents.panel.botDefaults": "This Bot's defaults",
   "externalAgents.panel.thisTopic": "This topic",
   "externalAgents.panel.signIn": "If it is not signed in, run {command} in a terminal",

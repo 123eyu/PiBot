@@ -306,8 +306,38 @@ function errorCode(error: unknown, aborted: boolean): AgentErrorCode {
   return "agent_failed";
 }
 
+/**
+ * pi-ai's refusal when a model provider the agent routes to has no key it can read ("Provider is
+ * not configured: openrouter"), e.g. DeepSeek Harness whose key lives only in the terminal's
+ * environment. Returns the provider's display name, never the message.
+ */
+function missingProviderKey(error: unknown): string | undefined {
+  if (!(error instanceof AcpRemoteError)) return undefined;
+  const id = /provider is not configured:\s*([a-z0-9][\w.-]{0,39})/i.exec(error.message)?.[1];
+  if (!id) return undefined;
+  return PROVIDER_NAMES[id.toLowerCase()] ?? id;
+}
+
+const PROVIDER_NAMES: Record<string, string> = {
+  openrouter: "OpenRouter",
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  google: "Google Gemini",
+  deepseek: "DeepSeek",
+  "deepseek-official": "DeepSeek",
+  moonshotai: "Kimi",
+  kimi: "Kimi",
+  xai: "xAI",
+  groq: "Groq",
+  mistral: "Mistral",
+  zai: "Z.ai",
+};
+
 /** Map provider wording to stable product actions without exposing the provider message. */
 function classifyRemoteError(error: AcpRemoteError): AgentErrorCode {
+  // A setup problem, not a crash: older clients without the provider fact still read it as
+  // "set the agent up in a terminal", and no receipt or follow-up is offered for it.
+  if (missingProviderKey(error)) return "agent_login_required";
   const text = `${error.code} ${error.message}`.toLowerCase();
   if (
     /invalid credential|unauthori[sz]ed|authentication|auth required|sign.?in|login|api key|\b401\b/.test(
@@ -1105,7 +1135,9 @@ export async function runExternalAgent(
   } catch (error) {
     const aborted = run.aborted || signal.aborted;
     const code = errorCode(error, aborted);
-    if (code === "agent_auth_failed" || code === "agent_login_required")
+    const providerKeyMissing = aborted ? undefined : missingProviderKey(error);
+    // A provider key missing in the agent says nothing about its own sign-in.
+    if (!providerKeyMissing && (code === "agent_auth_failed" || code === "agent_login_required"))
       service.rememberAccountStatus(run.botId, "login_required");
     else if (code === "agent_quota") service.rememberAccountStatus(run.botId, "quota");
     translator?.finishOpen(code === "aborted" ? "aborted" : "error");
@@ -1125,8 +1157,9 @@ export async function runExternalAgent(
     const updates = transaction(deps.db, () => {
       // The agent's (or its model provider's) own refusal, e.g. "this model is unavailable under
       // its terms": shown under the failure, redacted, account-masked and capped.
+      // A missing provider key is explained in full by the provider's name alone.
       const detail =
-        error instanceof AcpRemoteError && error.message
+        !providerKeyMissing && error instanceof AcpRemoteError && error.message
           ? auditText(maskAccount(error.message), deps.redactor, 300)
           : undefined;
       const updates = replies.finish(
@@ -1139,6 +1172,7 @@ export async function runExternalAgent(
                   agentId: record.agentId,
                   name: agentName,
                   ...(detail ? { errorDetail: detail } : {}),
+                  ...(providerKeyMissing ? { providerKeyMissing } : {}),
                   ...(translator?.details.length ? { stepDetails: translator.details } : {}),
                 },
               }
