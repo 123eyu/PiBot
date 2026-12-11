@@ -114,6 +114,8 @@ export class MobileStorage {
     return this.serial(async () => {
       const valid = PendingSchema.parse(message),
         rows = await this.outbox(valid.computerId);
+      // The same message again (a queued task handed over twice) is already waiting.
+      if (rows.some((row) => row.clientId === valid.clientId)) return;
       if (rows.length >= 100) throw new Error("outbox_full");
       const bytes = (valid.files ?? []).reduce((sum, file) => sum + file.bytes, 0);
       // Checked on the way in only: rows already queued stay readable whatever their size.

@@ -152,8 +152,20 @@ export function portConnection(input: {
             memoryLayers: 1,
             compactionParts: 1,
             inheritedModels: 1,
+            phoneFallback: 1,
           },
           options,
+        )
+        .catch(
+          fallback({
+            extendedThinking: 1,
+            residentHost: 1,
+            runOrigin: 2,
+            groupEvidence: 1,
+            memoryLayers: 1,
+            compactionParts: 1,
+            inheritedModels: 1,
+          }),
         )
         .catch(
           fallback({

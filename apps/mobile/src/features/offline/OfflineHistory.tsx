@@ -17,7 +17,12 @@ const TopicsCacheSchema = z.object({ current: z.uuid().optional() });
  * first (topics → current topic → history), so going offline never empties a long conversation.
  * `ready` turns true once the read settled, found or not.
  */
-export function useCachedHistory(computerId: string | undefined, botId: string, topic?: string) {
+export function useCachedHistory(
+  computerId: string | undefined,
+  botId: string,
+  topic?: string,
+  kind: "bot" | "group" = "bot",
+) {
   const runtime = useRuntime();
   const [state, setState] = useState<{ messages: Message[]; ready: boolean }>({
     messages: [],
@@ -29,12 +34,12 @@ export function useCachedHistory(computerId: string | undefined, botId: string, 
     const read = async () => {
       if (!computerId) return [];
       const topics = TopicsCacheSchema.safeParse(
-        await runtime.storage.data.get(`cache:${computerId}:topics:bot:${botId}`),
+        await runtime.storage.data.get(`cache:${computerId}:topics:${kind}:${botId}`),
       );
       // A record's own topic (route param) wins, as online; else the computer's current one.
       const topicId = topic ?? (topics.success ? topics.data.current : undefined);
       if (!topicId) return [];
-      const target = scopeTarget({ kind: "bot", id: botId, topicId });
+      const target = scopeTarget({ kind, id: botId, topicId });
       return runtime.storage.history(computerId, JSON.stringify(target));
     };
     read()
@@ -46,7 +51,7 @@ export function useCachedHistory(computerId: string | undefined, botId: string, 
     return () => {
       alive = false;
     };
-  }, [runtime, computerId, botId, topic]);
+  }, [runtime, computerId, botId, topic, kind]);
   return state;
 }
 

@@ -1061,11 +1061,18 @@ export class MobileRuntime {
    * `files`: shared or attached files already copied into the share store.
    * Once this resolves the outbox owns them; on a refusal they still belong to the caller.
    */
-  async send(target: ChatTarget, text: string, mentions?: string[], files?: PendingFile[]) {
+  /** `clientId`: a caller's own id (a task the phone queued), so it is never sent twice. */
+  async send(
+    target: ChatTarget,
+    text: string,
+    mentions?: string[],
+    files?: PendingFile[],
+    clientId?: string,
+  ) {
     const computerId = this.state.selectedId;
     if (!computerId) throw new Error("offline");
     const message = PendingSchema.parse({
-      clientId: crypto.randomUUID(),
+      clientId: clientId ?? crypto.randomUUID(),
       computerId,
       target,
       text,

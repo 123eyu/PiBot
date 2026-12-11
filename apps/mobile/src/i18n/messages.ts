@@ -8,6 +8,7 @@ import { composeEn, composeZh } from "./sections/compose.ts";
 import { controlsEn, controlsZh } from "./sections/controls.ts";
 import { devicesEn, devicesZh } from "./sections/devices.ts";
 import { endpointsEn, endpointsZh } from "./sections/endpoints.ts";
+import { fallbackEn, fallbackZh } from "./sections/fallback.ts";
 import { filesEn, filesZh } from "./sections/files.ts";
 import { groupPlanEn, groupPlanZh } from "./sections/group-plan.ts";
 import { hostEn, hostZh } from "./sections/host.ts";
@@ -85,6 +86,7 @@ export const zh = {
   ...recordsZh,
   ...composeZh,
   ...offlineZh,
+  ...fallbackZh,
   ...redesignZh,
   ...todosZh,
 };
@@ -108,6 +110,7 @@ export const en: Record<MobileKey, string> = {
   ...recordsEn,
   ...composeEn,
   ...offlineEn,
+  ...fallbackEn,
   ...redesignEn,
   ...todosEn,
 };

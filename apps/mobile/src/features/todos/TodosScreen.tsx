@@ -139,6 +139,14 @@ export function TodosScreen() {
               action={{ title: t("close"), onPress: todos.dismissDropped }}
             />
           )}
+          {(todos.dropped.merged ?? 0) > 0 && (
+            <Banner
+              tone="accent"
+              icon="info"
+              text={t("todoMerged", { count: todos.dropped.merged ?? 0 })}
+              action={{ title: t("close"), onPress: todos.dismissDropped }}
+            />
+          )}
           {todos.dropped.failed > 0 && (
             <Banner
               tone="warn"
@@ -218,6 +226,7 @@ export function TodosScreen() {
             editing.row ? todos.update(editing.row, fields) : todos.create(fields)
           }
           onDelete={(row) => todos.remove(row)}
+          history={editing.row ? () => todos.history(editing.row?.id ?? "") : undefined}
         />
       )}
     </View>

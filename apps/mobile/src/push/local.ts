@@ -214,3 +214,28 @@ export function listenForTaps(open: (tap: NotificationTap) => void) {
   if (previous) handle(previous);
   return () => subscription.remove();
 }
+/**
+ * A notice this phone shows later by itself (a reminder set while no host was reachable, a
+ * routine due then). Scheduled with the system, so it appears even if the app is not running.
+ */
+export async function scheduleLocal(
+  identifier: string,
+  content: { title: string; body: string },
+  at: Date,
+  route: NoticeRoute,
+  computerId: string,
+) {
+  const data: LocalData = { source: "pibot-local", computerId, route };
+  await Notifications.scheduleNotificationAsync({
+    identifier: identifier.replace(/[^A-Za-z0-9_-]/g, "_"),
+    content: { title: content.title, body: content.body, data, sound: "default" },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date: at,
+      ...(Platform.OS === "android" ? { channelId: CHANNELS.tasks } : {}),
+    },
+  });
+}
+export async function cancelLocal(identifier: string) {
+  await Notifications.cancelScheduledNotificationAsync(identifier.replace(/[^A-Za-z0-9_-]/g, "_"));
+}
