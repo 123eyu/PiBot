@@ -200,8 +200,17 @@ function render() {
 export async function overlayMessage(message: Record<string, unknown>) {
   if (typeof message.hidden === "boolean") {
     if (host) host.hidden = message.hidden;
-    // Answer once the change has been painted, so the capture after it is clean.
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    // Answer once the change has been painted, so the capture after it is clean. A covered or
+    // background window paints no frames, so the wait is bounded instead of hanging the capture.
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 200);
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          clearTimeout(timer);
+          resolve(undefined);
+        }),
+      );
+    });
     return {};
   }
   if (message.on !== true) {

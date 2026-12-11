@@ -755,10 +755,19 @@ async function popupState(retry: boolean) {
 
 /** Tells one tab's page what to draw; a page without the content script draws nothing. */
 async function drawIn(tabId: number, overlay: Record<string, unknown>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await chrome.tabs.sendMessage(tabId, { method: "overlay", ...overlay });
+    // The overlay is decoration: a page that does not answer must never hold up the Bot's step.
+    await Promise.race([
+      chrome.tabs.sendMessage(tabId, { method: "overlay", ...overlay }),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, 1000);
+      }),
+    ]);
   } catch {
     // A browser page or one still loading has no listener: the next action draws again.
+  } finally {
+    clearTimeout(timer);
   }
 }
 async function agentState(botId: string, working: boolean) {
