@@ -343,11 +343,15 @@ export const MemoryMaintenanceStatusSchema = z.strictObject({
 });
 export type MemoryMaintenanceStatus = z.infer<typeof MemoryMaintenanceStatusSchema>;
 
+export const MemoryDreamTriggerSchema = z.enum(["schedule", "idle", "manual"]);
+export type MemoryDreamTrigger = z.infer<typeof MemoryDreamTriggerSchema>;
+
 export const MemoryDreamSummarySchema = z.strictObject({
   id: IdSchema,
   startedAt: time,
   finishedAt: time.nullable(),
   status: z.enum(["running", "done", "limited", "interrupted", "failed"]),
+  trigger: MemoryDreamTriggerSchema.optional(),
   merged: z.number().int().nonnegative(),
   retired: z.number().int().nonnegative(),
   proposed: z.number().int().nonnegative(),

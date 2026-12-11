@@ -1,4 +1,4 @@
-import { memoryDreamTitleKey } from "@pibot/i18n";
+import { memoryDreamTitleKey, memoryDreamTriggerKey } from "@pibot/i18n";
 import {
   type MemoryDreamSummary,
   type MemoryMaintenanceStatus,
@@ -215,12 +215,21 @@ export function MemoryDreamCards({
             <SettingsRow
               icon="moon"
               tone="violet"
-              label={t(memoryDreamTitleKey(summary.startedAt))}
-              note={t("memorySettings.dream.summary", {
-                merged: summary.merged,
-                retired: summary.retired,
-                proposed: summary.proposed,
-              })}
+              label={t(memoryDreamTitleKey(summary.startedAt, undefined, summary.trigger))}
+              note={
+                summary.trigger
+                  ? t("memorySettings.dream.summaryWithTrigger", {
+                      trigger: t(memoryDreamTriggerKey(summary.trigger)),
+                      merged: summary.merged,
+                      retired: summary.retired,
+                      proposed: summary.proposed,
+                    })
+                  : t("memorySettings.dream.summary", {
+                      merged: summary.merged,
+                      retired: summary.retired,
+                      proposed: summary.proposed,
+                    })
+              }
             >
               <div className={menu.dreamActions}>
                 {summary.undoable && (

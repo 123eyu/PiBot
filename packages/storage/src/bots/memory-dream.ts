@@ -3,6 +3,8 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   IdSchema,
   MemoryDreamSummarySchema,
+  type MemoryDreamTrigger,
+  MemoryDreamTriggerSchema,
   type MemoryFailureReason,
   MemoryFailureReasonSchema,
   MemoryModelFallbackSchema,
@@ -11,13 +13,14 @@ import { z } from "zod";
 import { visibleImportedRows } from "../conversations/conversations.ts";
 import { transaction } from "../database/database.ts";
 
-const select = `id,day,started_at AS startedAt,finished_at AS finishedAt,status,cursor,
+const select = `id,day,started_at AS startedAt,finished_at AS finishedAt,status,cursor,trigger,
   merged,retired,proposed,tokens,MAX(COALESCE(cost_usd,0),0) AS costUsd,undo_json AS undoJson,undone, model_fallback AS fallbackJson, failure_reason AS storedReason, budget_update AS budgetUpdate,
   COALESCE((SELECT mode FROM memory_dream_modes WHERE run_id=memory_dream_runs.id),'full') AS mode,
   (SELECT changed_since FROM memory_dream_modes WHERE run_id=memory_dream_runs.id) AS changedSince,
   COALESCE((SELECT batch_limited FROM memory_dream_modes WHERE run_id=memory_dream_runs.id),0) AS batchLimited,
   COALESCE((SELECT stage FROM memory_dream_modes WHERE run_id=memory_dream_runs.id),'reflection') AS stage`;
 const scalar = MemoryDreamSummarySchema.omit({
+  trigger: true,
   undoable: true,
   fallback: true,
   failureReason: true,
@@ -25,6 +28,7 @@ const scalar = MemoryDreamSummarySchema.omit({
 }).extend({
   day: z.string(),
   cursor: z.string().nullable(),
+  trigger: MemoryDreamTriggerSchema.nullable(),
   mode: z.enum(["light", "full"]),
   changedSince: z.string().nullable(),
   batchLimited: z.number().int().min(0).max(1),
@@ -77,9 +81,10 @@ export class MemoryDreamRepo {
 
   private parse(row: Record<string, unknown> | undefined) {
     if (!row) return undefined;
-    const { undoJson, fallbackJson, storedReason, ...state } = scalar.parse(row);
+    const { undoJson, fallbackJson, storedReason, trigger, ...state } = scalar.parse(row);
     return {
       ...state,
+      ...(trigger && { trigger }),
       receipts: receipts.parse(JSON.parse(undoJson)),
       ...(fallbackJson && { fallback: MemoryModelFallbackSchema.parse(JSON.parse(fallbackJson)) }),
       ...(storedReason && { failureReason: storedReason }),
@@ -93,13 +98,14 @@ export class MemoryDreamRepo {
     mode: DreamRun["mode"],
     changedSince: string | null,
     stage: DreamRun["stage"] = "program",
+    trigger: MemoryDreamTrigger = "manual",
   ) {
     const id = randomUUID();
     transaction(this.db, () => {
       this.db
-        .prepare(`INSERT INTO memory_dream_runs(id,day,started_at,status,cursor)
-          VALUES(?,?,?,'running',?)`)
-        .run(id, `${day}/${startedAt}/${id}`, startedAt, cursor);
+        .prepare(`INSERT INTO memory_dream_runs(id,day,started_at,status,cursor,trigger)
+          VALUES(?,?,?,'running',?,?)`)
+        .run(id, `${day}/${startedAt}/${id}`, startedAt, cursor, trigger);
       this.db
         .prepare("INSERT INTO memory_dream_modes(run_id,mode,changed_since,stage) VALUES(?,?,?,?)")
         .run(id, mode, changedSince, stage);
@@ -146,13 +152,14 @@ export class MemoryDreamRepo {
     );
   }
 
-  resume(id: string) {
+  resume(id: string, trigger?: MemoryDreamTrigger) {
     const updated = this.db
       .prepare(`UPDATE memory_dream_runs SET status='running', finished_at=NULL,
+        trigger=COALESCE(?,trigger),
         failure_reason=CASE WHEN failure_reason IN ('no_model','local_only_no_model') THEN failure_reason END
         WHERE id=? AND (status IN ('failed','interrupted') OR (status='limited' AND budget_update IN ('continue','retry')))
           AND undone=0`)
-      .run(id);
+      .run(trigger ?? null, id);
     if (updated.changes !== 1) throw new Error("dream_resume_unowned");
   }
 

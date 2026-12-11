@@ -52,6 +52,11 @@ export const memorySettingsZh = {
   "memorySettings.dream.title": "最近一次记忆整理",
   "memorySettings.dream.nightTitle": "昨晚整理记忆",
   "memorySettings.dream.summary": "合并 {merged} 组 · 退休 {retired} 条 · 待你确认 {proposed} 条",
+  "memorySettings.dream.summaryWithTrigger":
+    "{trigger} · 合并 {merged} 组 · 退休 {retired} 条 · 待你确认 {proposed} 条",
+  "memorySettings.dream.trigger.schedule": "定时整理",
+  "memorySettings.dream.trigger.idle": "空闲时自动整理",
+  "memorySettings.dream.trigger.manual": "手动触发",
   "memorySettings.dream.lead": "整理重复或过时的记忆",
   "memorySettings.dream.sharedNote": "共享记忆的改动由你确认。",
   "memorySettings.dream.run": "现在整理",
@@ -280,6 +285,11 @@ export const memorySettingsEn = {
   "memorySettings.dream.title": "Latest memory cleanup",
   "memorySettings.dream.nightTitle": "Last night's memory tidy-up",
   "memorySettings.dream.summary": "{merged} merged · {retired} retired · {proposed} to confirm",
+  "memorySettings.dream.summaryWithTrigger":
+    "{trigger} · {merged} merged · {retired} retired · {proposed} to confirm",
+  "memorySettings.dream.trigger.schedule": "Scheduled tidy-up",
+  "memorySettings.dream.trigger.idle": "Automatic while idle",
+  "memorySettings.dream.trigger.manual": "Manual run",
   "memorySettings.dream.lead": "Tidy saved memories",
   "memorySettings.dream.sharedNote": "Approve changes to shared memories.",
   "memorySettings.dream.run": "Clean up now",

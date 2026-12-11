@@ -1,6 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import {
   type MemoryDreamSummary,
+  type MemoryDreamTrigger,
   type MemoryFailureReason,
   memoryFailureReason,
   RpcError,
@@ -247,16 +248,21 @@ export class MemoryDream {
     return this.deps.isIdle() && (manual || this.enabled());
   }
 
-  private async automaticReady(signal: AbortSignal) {
-    if (!this.canContinue(false, signal)) return false;
+  private async automaticTrigger(signal: AbortSignal): Promise<"schedule" | "idle" | null> {
+    if (!this.canContinue(false, signal)) return null;
     const activity = await this.deps.activity?.(signal);
-    if (!this.canContinue(false, signal)) return false;
+    if (!this.canContinue(false, signal)) return null;
     // Missing power or idle information cannot imply a plugged-in, idle computer.
-    if (activity?.supply !== "ac") return false;
+    if (activity?.supply !== "ac") return null;
     const now = new Date();
     const idle = Math.min((now.getTime() - this.lastBotWork) / 1000, activity.idleSeconds);
     const night = now.getHours() >= 23 || now.getHours() < 6;
-    return idle >= (night ? nightIdleSeconds : fullIdleSeconds);
+    if (idle < (night ? nightIdleSeconds : fullIdleSeconds)) return null;
+    return night ? "schedule" : "idle";
+  }
+
+  private async automaticReady(signal: AbortSignal) {
+    return (await this.automaticTrigger(signal)) !== null;
   }
 
   private async startRun(
@@ -285,7 +291,12 @@ export class MemoryDream {
     const resumable =
       rowToday && resume && (manual || resume.status === "interrupted") ? resume : undefined;
     if (!manual && sameDay && !resumable) return null;
-    if (!manual && !(await this.automaticReady(signal))) return null;
+    let trigger: MemoryDreamTrigger = "manual";
+    if (!manual) {
+      const automatic = await this.automaticTrigger(signal);
+      if (!automatic) return null;
+      trigger = automatic;
+    }
     // Let the extraction queue work first; it shares the same daily budget. A queued
     // topic already covered or capped by that worker must not indefinitely block cleanup.
     if (!manual && !resumable && !continuation && (await this.deps.prepareDailyReview?.(signal)))
@@ -306,8 +317,18 @@ export class MemoryDream {
     const settings = new SettingsRepo(this.deps.db).get();
     const cursor = (resumable ?? continuation)?.cursor ?? null;
     const id =
-      resumable?.id ?? this.repo.start(day, now, cursor, mode, changedSince, continuation?.stage);
-    if (resumable) this.repo.resume(id);
+      resumable?.id ??
+      this.repo.start(day, now, cursor, mode, changedSince, continuation?.stage, trigger);
+    if (resumable) this.repo.resume(id, trigger);
+    this.deps.logger.info?.(
+      JSON.stringify({
+        module: "memory",
+        reasonCode: "memory_dream_started",
+        runId: id,
+        trigger,
+        resumed: Boolean(resumable),
+      }),
+    );
     let failureReason: MemoryFailureReason | undefined;
     let batchLimit = false;
     let status: Exclude<DreamRun["status"], "running"> = "done";
@@ -354,6 +375,19 @@ export class MemoryDream {
       }
     }
     const result = this.summary(this.read(id));
+    this.deps.logger.info?.(
+      JSON.stringify({
+        module: "memory",
+        reasonCode: "memory_dream_finished",
+        runId: id,
+        trigger,
+        status: result.status,
+        merged: result.merged,
+        retired: result.retired,
+        proposed: result.proposed,
+        ...(result.failureReason ? { failureReason: result.failureReason } : {}),
+      }),
+    );
     this.repo.prune(new Date(Date.now() - 35 * 86_400_000).toISOString());
     this.repo.pruneFacts();
     this.deps.finished(id);
@@ -442,10 +476,27 @@ export class MemoryDream {
     if (!this.canContinue(manual, signal) || (!manual && !(await this.automaticReady(signal))))
       return false;
     const noteById = new Map(notes.map((note) => [note.id, note]));
-    return transaction(this.deps.db, () => {
+    const outcome = transaction(this.deps.db, () => {
       signal.throwIfAborted();
-      if (!manual && !this.enabled()) return false;
+      if (!manual && !this.enabled())
+        return { continued: false, changed: false, incomplete: false };
+      const receipts: DreamRun["receipts"] = [];
+      let remaining = 100 - run.receipts.length;
+      let incomplete = false;
+      let merged = 0;
       let proposed = 0;
+      for (const group of plan.merges) {
+        const [survivor, ...copies] = group;
+        if (!survivor || !copies.length) continue;
+        if (copies.length > remaining) {
+          incomplete = true;
+          continue;
+        }
+        if (!memory.dreamCurrent(botId, scope, owner, [survivor, ...copies])) continue;
+        receipts.push(...memory.dreamArchive(botId, copies, "merged", survivor));
+        remaining -= copies.length;
+        merged++;
+      }
       for (const proposal of plan.suggested) {
         const expected = [
           ...proposal.ids,
@@ -471,18 +522,21 @@ export class MemoryDream {
         )
       )
         proposed += proposeDreamReflection(this.deps, botId, plan.reflection);
-      const result = { receipts: [], merged: 0, retired: 0, proposed, fallback: plan.fallback };
+      const result = { receipts, merged, retired: 0, proposed, fallback: plan.fallback };
       this.repo.checkpoint(
         run.id,
-        cursor,
+        incomplete ? run.cursor : cursor,
         result,
         plan.processedFactSequence === undefined
           ? undefined
           : { ...factOwner, through: plan.processedFactSequence },
         plan.programOnly,
       );
-      return true;
+      return { continued: true, changed: receipts.length > 0, incomplete };
     });
+    if (outcome.changed) memory.dreamChanged(botId);
+    if (outcome.incomplete) throw new DreamBatchBoundary();
+    return outcome.continued;
   }
 
   private applyProgram(
