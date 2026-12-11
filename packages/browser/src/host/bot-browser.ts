@@ -157,6 +157,11 @@ export class BotBrowser {
   private acting: Set<string> | undefined;
   /** The tabs to reopen after the pages were closed to save memory. */
   private sleep: Sleep | undefined;
+  /**
+   * Remembered tab id → the tab reopened in its place. A new run closes and reopens the pages
+   * (see handoffStep); the Bot still names the tab it saw, which must not read as "no such tab".
+   */
+  private readonly reopened = new Map<string, string>();
   private readonly dir: string;
   /** Last Bot action, input or overlay change (performance.now()), for least-recently-used. */
   lastUsed = performance.now();
@@ -758,6 +763,9 @@ export class BotBrowser {
       showNewTab: owner.showNewTab.bind(owner),
       get shownTab() {
         return owner.shownTab;
+      },
+      get reopened() {
+        return owner.reopened;
       },
       get sleep() {
         return owner.sleep;

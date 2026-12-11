@@ -19,7 +19,8 @@ export function tabStep(this: BotBrowserOperations, id?: string) {
     // Pages closed for idleness or for another Bot: the session is intact, open again.
     throw new RpcError(RpcErrorCodes.invalidParams, "browser_pages_closed_open_again");
   }
-  const tab = this.tabs.get(id ?? this.active ?? "");
+  const key = id ?? this.active ?? "";
+  const tab = this.tabs.get(key) ?? this.tabs.get(this.reopened.get(key) ?? "");
   if (!tab) throw new RpcError(RpcErrorCodes.invalidParams, "browser_tab_not_found");
   this.acting?.add(tab.id);
   return tab;

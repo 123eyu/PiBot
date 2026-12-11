@@ -123,11 +123,14 @@ export async function restoreStep(this: BotBrowserOperations, userInitiated = fa
   if (!sleep || this.tabs.size) return;
   const opened: { tab: BotTab; url: string }[] = [];
   let active: string | undefined;
+  // Only the latest reopening's ids are mapped; older ones name tabs that are gone.
+  this.reopened.clear();
   for (const entry of sleep.tabs) {
     const domain = domainOf(entry.url);
     if (userInitiated && domain) this.opened.add(domain);
     // The first page may be refused (page limit): the list then stays for later.
     const tab = await this.newTab();
+    this.reopened.set(entry.id, tab.id);
     if (this.sleep === sleep) {
       this.sleep = undefined;
       writeSleep(this.dir, undefined);
