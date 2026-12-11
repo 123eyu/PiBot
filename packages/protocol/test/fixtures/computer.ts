@@ -147,6 +147,17 @@ export const computerMethodCases = {
     badParams: { pane: "privacy" },
     badResult: {},
   },
+  "computer.resetPermissions": {
+    params: { pane: "screen" },
+    result: {
+      ok: true,
+      reset: ["accessibility", "screen"],
+      settingsOpened: true,
+      needsRestart: true,
+    },
+    badParams: { pane: "automation" },
+    badResult: { ok: true, reset: ["automation"], settingsOpened: true, needsRestart: true },
+  },
   "computer.always.get": {
     params: { botId: id },
     result: always,

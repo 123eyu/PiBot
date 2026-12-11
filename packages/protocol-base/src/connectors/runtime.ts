@@ -19,6 +19,8 @@ export interface PreparedConnector {
   callTimeoutMs?: number;
   /** Static startup timeout budget for an on-demand stdio connector; excludes call execution. */
   openTimeoutMs?: number;
+  /** Outward publishing tool (publish / comment / DM): always shows final draft for confirmation. */
+  outwardPublish?: true;
   pluginRevision: number;
   pluginDigest: string;
   connector: Connector;

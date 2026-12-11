@@ -4373,6 +4373,17 @@ const hostCases = {
     badParams: { pane: "general" },
     badResult: {},
   },
+  "host.computer.resetPermissions": {
+    params: { pane: "screenRecording" },
+    result: {
+      ok: true,
+      reset: ["accessibility", "screen"],
+      settingsOpened: true,
+      needsRestart: true,
+    },
+    badParams: { pane: "automation" },
+    badResult: { ok: true, reset: ["accessibility"], settingsOpened: "yes", needsRestart: true },
+  },
   "host.computer.grants.set": {
     params: {
       token: computerToken,

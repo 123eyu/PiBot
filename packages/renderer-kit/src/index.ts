@@ -10,7 +10,7 @@ export { default as approvalStyles } from "./components/approval.module.css";
 export { PermissionRow } from "./components/PermissionRow.tsx";
 export { Overlay } from "./dialogs/Overlay.tsx";
 export { useSettingsDialog } from "./dialogs/use-settings-dialog.ts";
-export { hostPlatform } from "./host/platform.ts";
+export { canRestartApp, hostPlatform, restartApp } from "./host/platform.ts";
 export * from "./navigation/context.ts";
 export { SETTINGS_SECTIONS } from "./navigation/settings-sections.ts";
 export * from "./rpc/context.ts";

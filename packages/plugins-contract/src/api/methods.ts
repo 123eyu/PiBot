@@ -386,6 +386,7 @@ export const ConnectorMethods = {
       auth: z.enum(["none", "bearer", "oauth", "system", "plugin"]).optional(),
       signIn: PluginSignInDeclarationSchema.optional(),
       outsideSandboxNotice: z.strictObject({ zh: plain, en: plain }).optional(),
+      privacyNotice: z.strictObject({ zh: plain, en: plain }).optional(),
       canReplaceCredential: z.boolean().optional(),
       canAuthorizeInBrowser: z.boolean().optional(),
       canAddRemoteKey: z.boolean().optional(),

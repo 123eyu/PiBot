@@ -42,6 +42,7 @@ export type GrantedMethod = Exclude<
   | "host.computer.installedApps"
   | "host.computer.resolveAppName"
   | "host.computer.openSystemSettings"
+  | "host.computer.resetPermissions"
   | "host.computer.grants.set"
   | "host.computer.grants.revoke"
 >;

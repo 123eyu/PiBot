@@ -11,6 +11,7 @@ import { Button, Chip, type IconName, IconTile, type Tone } from "@pibot/ui";
 import { useCallback, useEffect, useState } from "react";
 import styles from "../computer.module.css";
 import { computerErrorKey } from "../presentation.ts";
+import { PermissionResetPanel, usePermissionReset } from "./PermissionResetAction.tsx";
 
 type Item = ComputerPermissions["items"][number];
 /** Each system permission keeps its own mark (gaps: g-computer). */
@@ -106,6 +107,17 @@ export function SystemPermissionRows({
   const items = (state.data?.items ?? []).filter(
     (item) => platform === "darwin" || item.kind !== "automation",
   );
+  const missingCore = items.filter((item) => item.kind !== "automation" && missing(item));
+  const permissionIssue =
+    missingCore.length > 0 || state.data?.unavailableReason === "permission_missing";
+  const preferredPane: "accessibility" | "screen" =
+    missingCore[0]?.kind === "screen" ? "screen" : "accessibility";
+  const reset = usePermissionReset({
+    pane: preferredPane,
+    onResetComplete: state.reload,
+  });
+  const openPreferredSettings =
+    platform === "darwin" ? () => void state.open(preferredPane) : undefined;
   const onReady = onboarding?.onReady;
   useEffect(() => {
     const data = state.data;
@@ -140,15 +152,23 @@ export function SystemPermissionRows({
             />
             <span className={styles.permLabel}>{t(`computerUse.permission.${item.kind}`)}</span>
             <StatusTag item={item} />
-            <Button
-              variant="secondary"
-              disabled={state.opening}
-              onClick={() => void state.open(item.kind)}
-            >
-              {t("computerUse.permission.open")}
-            </Button>
+            {platform === "darwin" && (
+              <Button
+                variant="secondary"
+                disabled={state.opening}
+                onClick={() => void state.open(item.kind)}
+              >
+                {t("computerUse.permission.open")}
+              </Button>
+            )}
           </div>
         ))}
+        <PermissionResetPanel
+          platform={platform}
+          reset={reset}
+          variant="compact"
+          onOpenSettings={openPreferredSettings}
+        />
       </>
     );
   }
@@ -194,10 +214,17 @@ export function SystemPermissionRows({
             ))}
           </div>
         )}
-        {platform === "darwin" &&
-          items.some((item) => item.kind !== "automation" && missing(item)) && (
-            <p className={styles.onboardNote}>{t("computerUse.permission.staleHint")}</p>
-          )}
+        {platform === "darwin" && permissionIssue && (
+          <p className={styles.onboardNote}>{t("computerUse.permission.staleHint")}</p>
+        )}
+        {permissionIssue && (
+          <PermissionResetPanel
+            platform={platform}
+            reset={reset}
+            variant="onboarding"
+            onOpenSettings={openPreferredSettings}
+          />
+        )}
         {state.data && !items.length && !state.data.unavailableReason && (
           <p className={styles.onboardNote}>
             {t(
@@ -262,10 +289,19 @@ export function SystemPermissionRows({
       ))}
       {/* macOS ties these grants to the app's signature, so a reinstalled build can look enabled
           in System Settings yet still be untrusted until it is removed and added again. */}
-      {platform === "darwin" &&
-        items.some((item) => item.kind !== "automation" && missing(item)) && (
-          <SettingsLine>{t("computerUse.permission.staleHint")}</SettingsLine>
-        )}
+      {platform === "darwin" && permissionIssue && (
+        <SettingsLine>{t("computerUse.permission.staleHint")}</SettingsLine>
+      )}
+      {permissionIssue && (
+        <SettingsLine>
+          <PermissionResetPanel
+            platform={platform}
+            reset={reset}
+            variant="settings"
+            onOpenSettings={openPreferredSettings}
+          />
+        </SettingsLine>
+      )}
       {state.data && !items.length && !state.data.unavailableReason && (
         <SettingsLine>
           {t(

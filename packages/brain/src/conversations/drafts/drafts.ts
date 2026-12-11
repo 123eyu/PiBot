@@ -262,6 +262,7 @@ export class DraftService {
       externalRequest(this.local, context) || confirmsEverySend(this.local, context.botId);
     if (confirmEvery) draft.canRememberTarget = false;
     draft.canRememberTool =
+      !prepared.outwardPublish &&
       !confirmEvery &&
       draft.identity === "bot" &&
       connectionToolRememberable(this.local, prepared.connector.id);

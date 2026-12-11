@@ -522,6 +522,7 @@ export class ConnectorService {
       auth: effective?.auth.kind ?? server?.auth.kind ?? ("none" as const),
       ...(definition?.mcp?.signIn ? { signIn: definition.mcp.signIn } : {}),
       ...(card?.outsideSandboxNotice ? { outsideSandboxNotice: card.outsideSandboxNotice } : {}),
+      ...(card?.privacyNotice ? { privacyNotice: card.privacyNotice } : {}),
       canReplaceCredential: this.apps.canReplaceCredential(id),
       canAuthorizeInBrowser: server.auth.kind === "oauth" || canConfigureRemoteKey(server),
       canAddRemoteKey: canConfigureRemoteKey(server),

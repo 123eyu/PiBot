@@ -19,11 +19,12 @@ const read = { readOnlyHint: true, idempotentHint: true, destructiveHint: false 
  * Official CLI 1.0.12 only provides read-only account queries: there is no publish, comment or
  * direct-message command, so no outward write tool exists today.
  *
- * Semi-auto publish reservation for future CLI releases:
- * - New outward write tools stay OFF by default (`disabledTools` in pibot.json).
+ * Outward publishing reservation for future CLI releases (publish / comment / DM):
+ * - New outward tools are ON by default (no extra switch, not listed in `disabledTools`).
+ * - Matched by `outwardPublishToolPatterns` in pibot.json so they can never be marked read-only
+ *   and always route through Pi Bot's `send_out` / `user_send_confirmation` final-draft card
+ *   (human click only; YOLO and routine auto-approve never bypass).
  * - A prepare step previews with `--dry-run` (no `--yes`).
- * - Execution goes through Pi Bot's `send_out` / `user_send_confirmation` card (human click only;
- *   YOLO and routine auto-approve never bypass).
  * - Only after confirmation does a single-use execution pass `--yes`; timeouts or
  *   `WRITE_OUTCOME_UNKNOWN` are never auto-retried.
  */

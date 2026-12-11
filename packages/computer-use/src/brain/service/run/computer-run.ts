@@ -124,6 +124,7 @@ export async function executeComputer(
         !!result &&
         "ok" in result &&
         !result.ok &&
+        "code" in result &&
         result.code !== "needs_foreground" &&
         result.code !== "cancelled";
       return result;

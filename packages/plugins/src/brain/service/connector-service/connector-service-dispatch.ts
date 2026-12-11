@@ -168,19 +168,21 @@ export function resolveToolStep(
     connector,
     knowledgeWrite ? input.tool : undefined,
   );
-  const tool =
+  const builtinPolicy =
     plugin.sourceKind === "builtin"
+      ? this.registry.toolPolicy(
+          plugin.pluginId,
+          persistedTool.tool,
+          persistedTool.schema,
+          input.args,
+        )
+      : undefined;
+  const tool =
+    builtinPolicy !== undefined
       ? {
           ...persistedTool,
-          readOnly:
-            persistedTool.readOnly &&
-            this.registry.toolPolicy(plugin.pluginId, persistedTool.tool).readOnly,
-          draftBinding: this.registry.toolPolicy(
-            plugin.pluginId,
-            persistedTool.tool,
-            persistedTool.schema,
-            input.args,
-          ).draftBinding,
+          readOnly: persistedTool.readOnly && builtinPolicy.readOnly,
+          draftBinding: builtinPolicy.draftBinding,
         }
       : writable !== undefined && !isManagedNotionRead(persistedTool.tool)
         ? { ...persistedTool, readOnly: false }
@@ -229,6 +231,7 @@ export function resolveToolStep(
       tool.readOnly && { translateImageInspirationQuery: true as const }),
     ...(builtinCallTimeout ? { callTimeoutMs: builtinCallTimeout } : {}),
     ...(openTimeoutMs ? { openTimeoutMs } : {}),
+    ...(builtinPolicy?.outwardPublish ? { outwardPublish: true as const } : {}),
     pluginRevision: plugin.revision,
     pluginDigest: plugin.digest,
     connector: snapshotConnector,

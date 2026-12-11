@@ -172,6 +172,16 @@ export function createRunnerComputerHost(options: {
       );
       return null as HostComputerResults[K];
     }
+    if (method === "host.computer.resetPermissions") {
+      // Headless runners do not run inside a macOS .app bundle; resetting TCC is desktop-only.
+      return {
+        ok: false,
+        reset: [],
+        settingsOpened: false,
+        needsRestart: false,
+        errorCode: "unsupported_platform",
+      } as HostComputerResults[K];
+    }
     const s = await get();
     signal.throwIfAborted();
     if (closed || revoking) throw new ComputerError("cancelled", "computer_closed");

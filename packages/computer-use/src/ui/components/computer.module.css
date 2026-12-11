@@ -897,3 +897,69 @@ button.stepRow.stepRow:hover {
   background: var(--danger);
   color: var(--on-tone);
 }
+
+/* ---- macOS permission reset confirmation & outcome ---- */
+.resetTrigger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.resetTriggerCompact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 2px;
+}
+.resetNote {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text2);
+}
+.resetBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--b2);
+  background: var(--tert);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.resetBoxCompact {
+  margin: 8px 14px 2px;
+}
+.resetBox strong {
+  font-weight: 600;
+}
+.resetBox p {
+  margin: 0;
+}
+.resetBox[data-tone="warn"] {
+  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+  background: var(--warnBg);
+  color: var(--warn);
+}
+.resetBox[data-tone="ok"] {
+  border-color: color-mix(in srgb, var(--ok) 35%, transparent);
+  background: var(--okBg);
+  color: var(--ok);
+}
+.resetBox[data-tone="danger"] {
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+  background: var(--dangerBg);
+  color: var(--danger);
+}
+.resetActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.resetSubError {
+  color: var(--danger);
+  font-size: 12px;
+}

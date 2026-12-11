@@ -166,6 +166,33 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
     );
     return { ok: true };
   });
+  handle("computer.resetPermissions", async ({ pane }) => {
+    const result = await host().call(
+      "host.computer.resetPermissions",
+      { ...(pane ? { pane: pane === "screen" ? "screenRecording" : pane } : {}) },
+      AbortSignal.any([local.shutdown.signal, AbortSignal.timeout(30_000)]),
+    );
+    const botId = new BotsRepo(db).getMain()?.id ?? new BotsRepo(db).list()[0]?.id;
+    if (botId) {
+      local.approvals.audit.append({
+        botId,
+        kind: "permissions.changed",
+        summary: result.ok
+          ? "Computer system permissions reset / 已重置操作电脑的系统授权"
+          : "Computer system permissions reset failed / 重置操作电脑的系统授权失败",
+        detail: {
+          category: "computer",
+          actor: "user",
+          reasonCode: result.ok
+            ? "computer_permissions_reset"
+            : "computer_permissions_reset_failed",
+          ...(result.reset.length ? { fields: result.reset } : {}),
+          ...(result.errorCode ? { target: result.errorCode } : {}),
+        },
+      });
+    }
+    return result;
+  });
   handle("computer.installedApps", async () => {
     const result = await host().call(
       "host.computer.installedApps",

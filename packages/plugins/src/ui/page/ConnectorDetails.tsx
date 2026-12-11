@@ -428,6 +428,10 @@ export function ConnectorDetails({
       : undefined) ??
     (app?.outsideSandboxNotice ? pickLocalized(app.outsideSandboxNotice, language) : undefined) ??
     t("connectors.outsideSandbox.alwaysFallback", { name });
+  const privacyNoticeText =
+    (detail.value?.privacyNotice
+      ? pickLocalized(detail.value.privacyNotice, language)
+      : undefined) ?? (app?.privacyNotice ? pickLocalized(app.privacyNotice, language) : undefined);
   const statusChip = connector && (
     <Chip
       className={drawerStyles.statusChip}
@@ -534,6 +538,11 @@ export function ConnectorDetails({
             {alwaysOutside && (
               <div className={`${styles.warn} ${styles.stack}`} role="note">
                 <p>{outsideNoticeText}</p>
+                {privacyNoticeText && (
+                  <p className={drawerStyles.privacyNotice}>
+                    <strong>{privacyNoticeText}</strong>
+                  </p>
+                )}
                 {!!app?.networkDomains?.length && (
                   <p className={styles.note}>
                     {t("connectors.outsideSandbox.endpoints", {
