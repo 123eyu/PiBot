@@ -7,7 +7,8 @@
 const CLEARANCE_PX = 160;
 const HOST_TAG = "pibot-agent-overlay";
 
-const zh = /^zh\b/i.test(chrome.i18n?.getUILanguage?.() ?? navigator.language);
+// In a content script navigator.language is the browser's UI language, the same one the toolbar uses.
+const zh = /^zh\b/i.test(navigator.language);
 const text = zh
   ? {
       working: (bot: string, step: number) =>
