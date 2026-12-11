@@ -84,6 +84,7 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "channel.changed": ["messaging"],
   "channel.request": ["messaging"],
   "phone.data_read": ["phone"],
+  "phone.control": ["phone"],
   "phone.wake": ["phone"],
   "personal_todo.changed": ["run"],
   "routine.run.cancelled": ["scheduling"],

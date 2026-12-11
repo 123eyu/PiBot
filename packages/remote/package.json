@@ -35,7 +35,8 @@
     "undici": "8.10.2",
     "multicast-dns": "7.2.5",
     "ws": "8.22.0",
-    "@pibot/policy": "workspace:*"
+    "@pibot/policy": "workspace:*",
+    "@pibot/agent": "workspace:0.0.0"
   },
   "devDependencies": {
     "@types/qrcode": "1.5.6",

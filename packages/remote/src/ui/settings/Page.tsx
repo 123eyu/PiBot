@@ -29,6 +29,7 @@ import { RunnerControl } from "../devices/RunnerControl.tsx";
 import { CopyPairCode } from "../pairing/CopyPairCode.tsx";
 import { Pairing } from "../pairing/Pairing.tsx";
 import { DirectSettings } from "./DirectSettings.tsx";
+import { PhoneControlSettings } from "./PhoneControl.tsx";
 import styles from "./remote.module.css";
 import { StunPrivacy } from "./StunPrivacy.tsx";
 import { useRemoteSettings } from "./use-remote.ts";
@@ -536,6 +537,7 @@ export function RemoteSettingsPage() {
         {phones.map(deviceRow)}
         {!phones.length && <SettingsEmpty icon="phone" title={t("remote.empty")} />}
       </SettingsSection>
+      <PhoneControlSettings />
       <SettingsSection title={`${t("remote.runners")} · ${runners.length}`}>
         {runners.map(deviceRow)}
         {!runners.length && <SettingsEmpty icon="laptop" title={t("remote.empty")} />}

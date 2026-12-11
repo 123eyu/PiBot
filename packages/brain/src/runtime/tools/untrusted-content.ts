@@ -42,6 +42,9 @@ export function readsUntrustedContent(prepared: PreparedTool) {
       "phone_sms_code",
       "phone_calls",
       "phone_notifications",
+      "phone_screen",
+      "phone_act",
+      "phone_run",
     ].includes(tool)
   );
 }

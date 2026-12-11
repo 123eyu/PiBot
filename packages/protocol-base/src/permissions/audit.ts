@@ -33,6 +33,8 @@ export const AuditKindSchema = z.enum([
   "channel.request",
   // A Bot read the paired phone (category and item count; never content or codes).
   "phone.data_read",
+  // A Bot read or operated a phone it may control (action, driver, outcome; never screen text).
+  "phone.control",
   "phone.wake",
   "personal_todo.changed",
   "routine.run.cancelled",
@@ -605,6 +607,15 @@ export const AuditDetailSchema = z.strictObject({
   /** phone.data_read: which phone data, and how many items came back. */
   phoneData: z.enum(["media", "media_get", "sms_code", "calls", "notifications"]).optional(),
   itemCount: count.max(100).optional(),
+  /** phone.control: the step, the phone's driver and the commitments that asked the person. */
+  phoneAction: z
+    .enum(["screen", "tap", "type", "swipe", "key", "open_app", "back", "home", "wait", "run"])
+    .optional(),
+  phoneDriver: z.enum(["paired_app", "pinky"]).optional(),
+  phoneRisks: z
+    .array(z.enum(["send", "pay", "order", "delete", "call", "install", "link", "settings"]))
+    .max(8)
+    .optional(),
   /** web.fetched: the auxiliary model read the page, or that step fell back to raw text. */
   pageExtract: z.enum(["auxiliary", "fallback"]).optional(),
   /** tool.journal.*: the call's effect class and how many times this key was executed. */

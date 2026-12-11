@@ -9,6 +9,7 @@ const permissionCategories = [
   "write_file",
   "web",
   "computer",
+  "phone_control",
 ] as const;
 type PermissionCategory = (typeof permissionCategories)[number];
 

@@ -114,6 +114,20 @@ export const ApprovalSchema = z
     grantScope: z.lazy(() => GrantScopeSchema).optional(),
     // Display only: a paid image scope names its provider by id, which is not for people.
     grantScopeProviderName: z.string().max(200).optional(),
+    /**
+     * The phone's screen when a Bot asked to act on it, so the person sees what the step targets.
+     * Downscaled JPEG/PNG; display only, the decision is bound by the call itself.
+     */
+    screenshot: z
+      .strictObject({
+        mimeType: z.enum(["image/jpeg", "image/png"]),
+        data: z
+          .string()
+          .min(1)
+          .max(1_400_000)
+          .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+      })
+      .optional(),
     // Grant card payload; resolved through `computer.grant.resolve`, never remembered.
     computer: ComputerApprovalRequestSchema.optional(),
     // First-login card; resolved through `credentials.login.resolve` (account choice).
