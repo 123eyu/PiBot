@@ -7,11 +7,12 @@ import type { ReactNode } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAndroidUpdate } from "../features/updates/AndroidUpdateProvider.tsx";
+import { useOffline } from "../offline/OfflineProvider.tsx";
 import { compatNotice } from "../runtime/compat.ts";
 import { useLinkState, useMobileSelector, useText } from "../runtime/context.tsx";
 import { usePageTint } from "../theme/page-tint.tsx";
 import { PageWash } from "../theme/page-wash.tsx";
-import { slopFor, space, type } from "../theme/scale.ts";
+import { radius, slopFor, space, type } from "../theme/scale.ts";
 import { TAB_TINT, type TabName, tintOf } from "../theme/tint.ts";
 import { useColors } from "../theme/use-theme.ts";
 import { Banner } from "./controls.tsx";
@@ -129,6 +130,7 @@ export function TabHeader({
       </View>
       {children}
       <View style={{ height: 10 }} />
+      <OfflineHelpBar />
       <CompatBanner />
     </View>
   );
@@ -189,6 +191,59 @@ export function HeaderPill({
           {title}
         </Text>
       )}
+    </Pressable>
+  );
+}
+/**
+ * Calm top status bar shown when the paired computer is offline and the phone can handle chat and
+ * light tasks on its own. Tapping opens the existing offline-help screen; hides when back online
+ * or when no offline fallback model is ready.
+ */
+function OfflineHelpBar() {
+  const colors = useColors(),
+    t = useText(),
+    router = useRouter(),
+    mobile = useMobileSelector((s) => ({
+      status: s.status,
+      devices: s.devices,
+      selectedId: s.selectedId,
+    })),
+    offline = useOffline();
+  if (mobile.status !== "offline" || !offline.unreachable || offline.ready.length === 0)
+    return null;
+  const name =
+    mobile.devices.find((d) => d.id === mobile.selectedId)?.name.trim() ||
+    t("offlineComputerFallback");
+  const text = t("offlineHelpBar", { name });
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={text}
+      accessibilityHint={t("offlineHelpBarHint")}
+      onPress={() => router.push("/offline")}
+      style={({ pressed }) => ({
+        marginHorizontal: space.page,
+        marginBottom: 10,
+        paddingVertical: 9,
+        paddingHorizontal: 12,
+        borderRadius: radius.row,
+        backgroundColor: colors.accentBg,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        opacity: pressed ? 0.85 : 1,
+      })}
+    >
+      <View
+        style={{
+          width: 7,
+          height: 7,
+          borderRadius: 4,
+          backgroundColor: colors.accent,
+        }}
+      />
+      <Text style={[type.caption, { color: colors.text, flex: 1 }]}>{text}</Text>
+      <Icon name="chevron" color={colors.text2} size={14} />
     </Pressable>
   );
 }

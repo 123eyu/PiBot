@@ -77,6 +77,9 @@ export const offlineZh = {
   offlineHintAgent: "外部 Agent 在你的电脑上运行，电脑连上后才能用",
   agentNeedsComputer: "需要电脑在线",
   offlineHintOpen: "详情 ›",
+  offlineComputerFallback: "电脑",
+  offlineHelpBar: "{name} 离线 · 手机先接着帮你（聊天和轻任务）",
+  offlineHelpBarHint: "查看手机离线协助说明",
 };
 export const offlineEn: Record<keyof typeof offlineZh, string> = {
   offlineRunnerRecords: "Phone offline control records (sync back when connected)",
@@ -161,4 +164,7 @@ export const offlineEn: Record<keyof typeof offlineZh, string> = {
   offlineHintAgent: "External agents run on your computer; available once it's connected",
   agentNeedsComputer: "Needs your computer online",
   offlineHintOpen: "Details ›",
+  offlineComputerFallback: "Computer",
+  offlineHelpBar: "{name} is offline · your phone is helping for now (chat and light tasks)",
+  offlineHelpBarHint: "Open offline help details",
 };

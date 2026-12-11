@@ -223,8 +223,9 @@ export function ChatListScreen() {
         </View>
       )}
       {/* While cached chats are already painted, TabHeader's ComputerStatus shows connecting/reconnecting
-          calmly without shifting the conversation list up and down when online arrives. */}
-      {!online && (!connecting || !list.rows.length) && (
+          calmly without shifting the conversation list up and down when online arrives. When the phone's
+          own fallback is active, TabHeader's OfflineHelpBar already covers this state. */}
+      {!online && !canReplyOffline && (!connecting || !list.rows.length) && (
         <View style={{ marginHorizontal: space.page, marginBottom: 10 }}>
           {connecting ? (
             <Banner
@@ -235,9 +236,8 @@ export function ChatListScreen() {
               }
             />
           ) : (
-            // "sends when the computer is back" only when the phone cannot answer itself.
             <OfflineBanner
-              text={t(canReplyOffline ? "listOfflinePhone" : "listOffline")}
+              text={t("listOffline")}
               onDetails={() => setOfflineDetails(true)}
               singleLine
             />
