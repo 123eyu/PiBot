@@ -1,4 +1,10 @@
-import { keyComboEvents, keyComboTypes } from "@pibot/browser-contract";
+import {
+  keyComboEvents,
+  keyComboTypes,
+  sameTypedText,
+  typedLines,
+  typedMismatch,
+} from "@pibot/browser-contract";
 import { debuggerAvailable, withDebugger } from "./debugger.ts";
 
 type Page = { tab: string; url: string; title: string; loading: boolean; blocked: never[] };
@@ -16,45 +22,119 @@ function error(code: string, message: string): never {
   throw Object.assign(new Error(message), { code });
 }
 const mac = () => /Mac/i.test(navigator.userAgent);
-const same = (read: unknown, wanted: string) =>
-  typeof read === "string" &&
-  read.replace(/\s+/g, " ").trim() === wanted.replace(/\s+/g, " ").trim();
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+type Outcome = {
+  verified?: boolean;
+  mismatch?: "not_cleared" | "partial" | "extra" | "different";
+  trusted?: boolean;
+};
+const outcomeOf = (read: unknown, text: string, trusted: boolean): Outcome => ({
+  ...(typeof read !== "string"
+    ? {}
+    : sameTypedText(read, text)
+      ? { verified: true }
+      : { verified: false, mismatch: typedMismatch(read, text) }),
+  ...(trusted ? { trusted: true } : {}),
+});
 
 /**
- * `type`, then read the value back. Editors that ignore script input (rich text, some
- * frameworks) get the text again as trusted input through the debugger. Enter comes last, so the
- * check sees the field before a submit clears it.
+ * A plain field: `type`, then read the value back. Fields that ignore script input (some
+ * frameworks) get the text again as trusted input over their selected value.
+ */
+async function fillValue(
+  tools: StepTools,
+  tabId: number,
+  ref: string,
+  text: string,
+  trustedRetry = debuggerAvailable(),
+): Promise<Outcome> {
+  await tools.callContent(tabId, "type", { ref, text });
+  const first = (await tools.callContent(tabId, "readValue", { ref })).value;
+  const typed = outcomeOf(first, text, false);
+  if (typed.verified !== false || !trustedRetry) return typed;
+  // focusEdit refuses password, one-time-code and card fields, like `type` does.
+  await tools.callContent(tabId, "focusEdit", { ref });
+  await withDebugger(tabId, async (send) => {
+    if (text) await send("Input.insertText", { text });
+    else
+      for (const event of keyComboEvents(["delete"], mac()))
+        await send("Input.dispatchKeyEvent", { ...event });
+  });
+  return outcomeOf((await tools.callContent(tabId, "readValue", { ref })).value, text, true);
+}
+
+/**
+ * A rich editor (Reddit's comment box, X's composer): the old content is selected and deleted
+ * with trusted keys and checked empty, otherwise nothing is typed (so a retry never adds the
+ * text twice). Then the text goes in as a paste, from which the editor builds its own
+ * paragraphs; when it ignores that or keeps something else, it is cleared again and the text is
+ * typed line by line with Shift+Enter between lines (never Enter, which sends in chat boxes).
+ */
+async function fillRich(
+  tools: StepTools,
+  tabId: number,
+  ref: string,
+  text: string,
+): Promise<Outcome> {
+  const read = async () => {
+    const value = (await tools.callContent(tabId, "readValue", { ref })).value;
+    return typeof value === "string" ? value : "";
+  };
+  return withDebugger(tabId, async (send) => {
+    const press = async (combo: string[]) => {
+      for (const event of keyComboEvents(combo, mac()))
+        await send("Input.dispatchKeyEvent", { ...event });
+    };
+    const clear = async () => {
+      await tools.callContent(tabId, "focusEdit", { ref });
+      await press(["cmd", "a"]);
+      await press(["backspace"]);
+      await pause(80);
+      return !(await read()).trim();
+    };
+    if (!(await clear()) && !(await clear()))
+      return { verified: false, mismatch: "not_cleared", trusted: true };
+    if (!text) return { verified: true, trusted: true };
+    const { handled } = await tools.callContent(tabId, "paste", { ref, text });
+    await pause(200);
+    const pasted = await read();
+    if (sameTypedText(pasted, text)) return { verified: true, trusted: true };
+    if ((handled === true || pasted.trim()) && !(await clear()))
+      return outcomeOf(pasted, text, true);
+    const lines = typedLines(text);
+    for (const [index, line] of lines.entries()) {
+      if (line) await send("Input.insertText", { text: line });
+      if (index < lines.length - 1) await press(["shift", "enter"]);
+    }
+    await pause(200);
+    return outcomeOf(await read(), text, true);
+  });
+}
+
+/**
+ * `type`, replacing what the field holds, then the text read back. Enter comes last, so the
+ * check sees the field before a submit clears it. `detail` (0.0.4.3 and later) asks for the
+ * reason a read-back differs.
  */
 async function fill(tools: StepTools, tabId: number, params: Record<string, unknown>) {
   const ref = String(params.ref);
   const text = String(params.text);
-  await tools.callContent(tabId, "type", { ref, text });
-  let read = (await tools.callContent(tabId, "readValue", { ref })).value;
-  let verified = read === null || read === undefined ? undefined : same(read, text);
-  let trusted = false;
-  if (verified === false && debuggerAvailable()) {
-    // focusEdit refuses password, one-time-code and card fields, like `type` does.
-    await tools.callContent(tabId, "focusEdit", { ref });
-    await withDebugger(tabId, async (send) => {
-      if (text) await send("Input.insertText", { text });
-      else
-        for (const type of ["rawKeyDown", "keyUp"])
-          await send("Input.dispatchKeyEvent", {
-            type,
-            key: "Delete",
-            code: "Delete",
-            windowsVirtualKeyCode: 46,
-          });
-    });
-    trusted = true;
-    read = (await tools.callContent(tabId, "readValue", { ref })).value;
-    verified = read === null || read === undefined ? undefined : same(read, text);
-  }
+  // Refuses password, one-time-code and card fields before anything else happens.
+  const { kind } = await tools.callContent(tabId, "editKind", { ref });
+  const typed =
+    kind === "rich" && debuggerAvailable()
+      ? await fillRich(tools, tabId, ref, text).catch((caught: unknown) => {
+          // A page that refuses the debugger still gets the script editing of `type`.
+          if ((caught as { code?: unknown }).code !== "browser_page_unavailable") throw caught;
+          return fillValue(tools, tabId, ref, text, false);
+        })
+      : await fillValue(tools, tabId, ref, text);
   if (params.submit === true) await tools.callContent(tabId, "submit", { ref });
   return {
     ...(await tools.pageOf(tabId)),
-    ...(verified === undefined ? {} : { verified }),
-    ...(trusted ? { trusted: true } : {}),
+    ...(typed.verified === undefined ? {} : { verified: typed.verified }),
+    ...(typed.trusted ? { trusted: true } : {}),
+    ...(params.detail === true && typed.mismatch ? { mismatch: typed.mismatch } : {}),
   };
 }
 

@@ -334,6 +334,12 @@ export const remoteEn = {
   "remote.offline.bots": "Bots that can reply offline",
   "remote.offline.models": "Models synced automatically",
   "remote.offline.providers": "Providers synced to phone",
+  "remote.offline.search": "Web search",
+  "remote.offline.searchShare": "Also give the {provider} search key to the phone",
+  "remote.offline.searchShareNote":
+    "When neither the computer nor a resident host is reachable, the phone searches with it (a model service's own search comes first). Like model keys it travels only over the encrypted pairing session and is never shown or logged; turning this off or revoking the phone clears it.",
+  "remote.offline.searchNone":
+    "This computer uses a search service without a key, so the phone can only use a model service's own search when it stands in.",
   "remote.offline.modelsCount": "models",
   "remote.offline.synced": "Synced",
   "remote.offline.noModels": "No Bot uses a model yet.",

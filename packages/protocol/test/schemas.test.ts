@@ -2243,6 +2243,29 @@ const methodCases = {
     badParams: { id, title: "" },
     badResult: {},
   },
+  "personalTodos.merge": {
+    params: {
+      id,
+      before: { title: "Item", dueAt: null },
+      fields: { title: "Item 2", dueAt: null },
+      editedAt: date,
+    },
+    result: {
+      todo: {
+        id,
+        title: "Item 2",
+        dueAt: null,
+        status: "open",
+        sourceBotId: null,
+        sourceConversationId: null,
+        createdAt: date,
+        updatedAt: date,
+      },
+      conflicts: [{ field: "title", kept: "phone", other: "Item 3" }],
+    },
+    badParams: { id, fields: { title: "" } },
+    badResult: { conflicts: [] },
+  },
   "personalTodos.delete": {
     params: { id, confirmed: true },
     result: null,

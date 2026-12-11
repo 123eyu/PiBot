@@ -74,15 +74,20 @@ function failureOf(result: ToolResult): Failure {
         ? "several elements match the target"
         : code === "browser_timeout"
           ? "the page action timed out"
-          : code === "wait_not_matched"
-            ? "the wait timed out before what it waited for appeared"
-            : code === "type_not_verified"
-              ? "the field does not hold the typed text"
-              : code === "browser_ref_not_found" || code === "browser_selection_stale"
-                ? "the element is gone (the page changed)"
-                : COMPUTER_FALLBACK.has(code)
-                  ? "the user's browser extension cannot do this step, and computer use is not available inside a script; do this step on its own as the text below says"
-                  : "the step failed";
+          : code === "browser_page_not_responding" ||
+              code === "browser_extension_reconnected" ||
+              code === "browser_extension_not_responding" ||
+              code === "browser_extension_timeout"
+            ? "the user's browser did not answer this step in time; it is a one-off, see the text below"
+            : code === "wait_not_matched"
+              ? "the wait timed out before what it waited for appeared"
+              : code === "type_not_verified"
+                ? "the field does not hold the typed text"
+                : code === "browser_ref_not_found" || code === "browser_selection_stale"
+                  ? "the element is gone (the page changed)"
+                  : COMPUTER_FALLBACK.has(code)
+                    ? "the user's browser extension cannot do this step, and computer use is not available inside a script; do this step on its own as the text below says"
+                    : "the step failed";
   return { code, reason, detail: result.text };
 }
 

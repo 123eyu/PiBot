@@ -12,6 +12,7 @@ import {
 } from "./model.ts";
 
 type Caller = Pick<MobileRuntime, "call">;
+type TodoMergeField = "title" | "dueAt" | "color" | "sticker" | "endAt";
 const READ_MS = 15_000;
 
 async function pages(
@@ -67,7 +68,13 @@ export async function readTodos(c: Caller, copy: StoredTodos, month: string, sig
 }
 
 export type ReplayOutcome =
-  | { kind: "applied"; row?: TodoRow; localId?: string }
+  | {
+      kind: "applied";
+      row?: TodoRow;
+      localId?: string;
+      /** Fields both sides changed; the later change stayed and the other value is here. */
+      conflicts?: { field: TodoMergeField; kept: "phone" | "computer"; other: string | null }[];
+    }
   | { kind: "dropped"; reason: "changed" | "gone" | "refused" };
 /**
  * Only a refusal about this edit drops it; a lost link, a timeout or a busy computer stops the
@@ -95,6 +102,20 @@ export async function replayEdit(
       return { kind: "applied", row, localId: edit.id };
     }
     const unchangedSince = guardTime(edit);
+    if (edit.kind === "update" && edit.before) {
+      try {
+        const merged = await c.call(
+          "personalTodos.merge",
+          { id: edit.id, before: edit.before, fields: edit.fields, editedAt: edit.at },
+          signal,
+        );
+        return { kind: "applied", row: merged.todo, conflicts: merged.conflicts };
+      } catch (error) {
+        // A computer without the field merge: the guarded update below, latest change wins.
+        if (!(error instanceof RpcError) || error.code !== RpcErrorCodes.methodNotFound)
+          throw error;
+      }
+    }
     if (edit.kind === "update")
       return {
         kind: "applied",

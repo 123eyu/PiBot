@@ -8,6 +8,7 @@ import {
   RpcError,
   RpcErrorCodes,
 } from "@pibot/protocol";
+import { z } from "zod";
 import { scopeTarget } from "../features/chat/controls/scope.ts";
 import { CachedConversationsSchema } from "../features/conversations/model.ts";
 import { appendPhoneDataLog, readPhoneDataPrefs } from "../features/phone-data/prefs.ts";
@@ -36,6 +37,18 @@ import type {
 import { type MobilePeer, MobileSession, type SessionState } from "../transport/session.ts";
 import type { DesktopAbout } from "./compat.ts";
 
+export interface ResidentHostState {
+  computerId: string;
+  kind: "desktop" | "resident";
+  setupNeeded: boolean;
+  isolationAvailable?: boolean;
+}
+const hostCacheKey = (computerId: string) => `cache:${computerId}:host`;
+const CachedHostSchema = z.object({
+  kind: z.enum(["desktop", "resident"]),
+  isolationAvailable: z.boolean().optional(),
+});
+
 export interface MobileSnapshot extends SessionState {
   ready: boolean;
   devices: Computer[];
@@ -57,6 +70,8 @@ export interface MobileSnapshot extends SessionState {
   refreshVersion: number;
   /** The selected computer's version handshake (kept while offline). */
   desktop?: DesktopAbout;
+  /** The selected host's kind, setup state and isolation status (kind/isolation kept offline). */
+  host?: ResidentHostState;
   /** List items from the computer this app version could not read and left out. */
   skipped: number;
   /**
@@ -218,7 +233,38 @@ export class MobileRuntime {
       storage,
       () => {
         const state = this.session.state;
-        this.patch(state);
+        const selectedId = this.state.selectedId;
+        let host = this.state.host;
+        if (state.status === "online" && selectedId) {
+          if (state.hostKind) {
+            const nextHost: ResidentHostState = {
+              computerId: selectedId,
+              kind: state.hostKind,
+              setupNeeded: state.setupNeeded === true,
+              isolationAvailable: state.isolationAvailable,
+            };
+            const cachedChanged =
+              host?.computerId !== selectedId ||
+              host.kind !== nextHost.kind ||
+              host.isolationAvailable !== nextHost.isolationAvailable;
+            host = nextHost;
+            if (cachedChanged) {
+              void this.storage.data
+                .put(hostCacheKey(selectedId), {
+                  kind: nextHost.kind,
+                  ...(nextHost.isolationAvailable !== undefined
+                    ? { isolationAvailable: nextHost.isolationAvailable }
+                    : {}),
+                })
+                .catch(() => {
+                  /* Non-secret display hint only; live devices.self refreshes it on connect. */
+                });
+            }
+          } else {
+            host = undefined;
+          }
+        }
+        this.patch({ ...state, host });
         // A resumed reconnect keeps every screen; one whose read the drop cut off reads again.
         if (state.resync !== undefined && state.resync !== this.resyncSeen) {
           this.resyncSeen = state.resync;
@@ -608,9 +654,24 @@ export class MobileRuntime {
     const same = this.state.desktop?.computerId === id;
     // What was skipped and what the handshake said belong to the computer they came from.
     if (!same) this.skipped = 0;
+    const cachedHost = CachedHostSchema.safeParse(
+      await this.storage.data.get(hostCacheKey(id)).catch(() => undefined),
+    );
+    const host: ResidentHostState | undefined =
+      this.state.host?.computerId === id
+        ? { ...this.state.host, setupNeeded: false }
+        : cachedHost.success
+          ? {
+              computerId: id,
+              kind: cachedHost.data.kind,
+              setupNeeded: false,
+              isolationAvailable: cachedHost.data.isolationAvailable,
+            }
+          : undefined;
     this.patch({
       selectedId: id,
       desktop: same ? this.state.desktop : undefined,
+      host,
       skipped: this.skipped,
       pending: (await this.storage.outbox(id)).length,
       delivered: [],
@@ -767,6 +828,7 @@ export class MobileRuntime {
         this.patch({
           selectedId: undefined,
           desktop: undefined,
+          host: undefined,
           peer: null,
           pending: 0,
           delivered: [],
@@ -847,11 +909,18 @@ export class MobileRuntime {
    * `files`: shared or attached files already copied into the share store.
    * Once this resolves the outbox owns them; on a refusal they still belong to the caller.
    */
-  async send(target: ChatTarget, text: string, mentions?: string[], files?: PendingFile[]) {
+  /** `clientId`: a caller's own id (a task the phone queued), so it is never sent twice. */
+  async send(
+    target: ChatTarget,
+    text: string,
+    mentions?: string[],
+    files?: PendingFile[],
+    clientId?: string,
+  ) {
     const computerId = this.state.selectedId;
     if (!computerId) throw new Error("offline");
     const message = PendingSchema.parse({
-      clientId: crypto.randomUUID(),
+      clientId: clientId ?? crypto.randomUUID(),
       computerId,
       target,
       text,
@@ -1028,6 +1097,13 @@ export class MobileRuntime {
         token !== null &&
         (prefs.media || prefs.smsCode || prefs.calls || prefs.notifications),
     );
+  }
+  /** Marks resident host initial model setup finished without waiting for a reconnect. */
+  markHostSetupComplete(computerId: string) {
+    if (this.state.selectedId !== computerId) return;
+    this.session.clearSetupNeeded();
+    if (this.state.host?.computerId === computerId && this.state.host.setupNeeded)
+      this.patch({ host: { ...this.state.host, setupNeeded: false } });
   }
   refresh() {
     this.patch({ refreshVersion: this.state.refreshVersion + 1 });

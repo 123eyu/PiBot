@@ -8,6 +8,7 @@ import {
   USER_MEMORY_MAX_CHARS,
 } from "@pibot/protocol";
 import {
+  OFFLINE_FALLBACK_TOOLS,
   OFFLINE_MAX_BOTS,
   OFFLINE_MAX_GROUPS,
   OFFLINE_MAX_MODELS,
@@ -17,6 +18,7 @@ import {
   type OfflineManifest,
   type OfflineModel,
   type OfflineSnapshot,
+  offlineFallbackToolDefinitions,
   remoteEndpointCapabilities,
 } from "@pibot/remote-contract";
 import {
@@ -150,9 +152,18 @@ export class OfflineSnapshots {
     bot: Bot,
     model: OfflineModel,
     signal: AbortSignal,
+    fallback = false,
   ): Promise<OfflineSnapshot> {
     const language = this.language();
     const tools = this.tools(deviceId, bot.id);
+    // A phone that stands in for every host gets its light tools; an older one never sees them.
+    if (fallback)
+      tools.push(
+        ...offlineFallbackToolDefinitions(OFFLINE_FALLBACK_TOOLS).map((tool) => ({
+          ...tool,
+          name: tool.name as OfflineSnapshot["tools"][number]["name"],
+        })),
+      );
     const topic = new ConversationsRepo(this.r.ctx.db).currentDmIfPresent(bot.id);
     let runner: OfflineSnapshot["runner"];
     let note: RunnerNote = { kind: "none" };
@@ -235,6 +246,7 @@ export class OfflineSnapshots {
         model.providerName,
         tools,
         this.r.ctx.local.deps.capabilityTools,
+        fallback,
       ) + (runnerLine ? `\n\n${runnerLine}` : ""),
     );
     const reference =
@@ -256,6 +268,7 @@ export class OfflineSnapshots {
     signal: AbortSignal,
     extendedThinking: boolean,
     catalog: OfflineCatalog,
+    fallback = false,
   ) {
     const bots = this.activeBots();
     const offline = this.enabled(deviceId);
@@ -265,7 +278,9 @@ export class OfflineSnapshots {
     const entries: OfflineManifest["bots"] = [];
     for (const bot of bots) {
       const grant = offline.has(bot.id) ? this.grantFor(bot, delivered) : undefined;
-      const snapshot = grant ? await this.snapshot(deviceId, bot, grant, signal) : undefined;
+      const snapshot = grant
+        ? await this.snapshot(deviceId, bot, grant, signal, fallback)
+        : undefined;
       entries.push({
         id: bot.id,
         name: bot.name.slice(0, 200),
@@ -295,7 +310,7 @@ export class OfflineSnapshots {
     return { ...body, version: digest(JSON.stringify(body)) } satisfies OfflineManifest;
   }
   /** The snapshot of one offline Bot, refused when the user did not make it available. */
-  async forBot(deviceId: string, botId: string, signal: AbortSignal) {
+  async forBot(deviceId: string, botId: string, signal: AbortSignal, fallback = false) {
     const bot = this.activeBots().find((entry) => entry.id === botId);
     if (!bot || !this.enabled(deviceId).has(botId))
       throw new RpcError(RpcErrorCodes.invalidParams, "offline_bot_unavailable");
@@ -306,6 +321,6 @@ export class OfflineSnapshots {
       (m) => m.providerId === bot.modelProvider && m.modelId === bot.modelId,
     );
     if (!grant) throw new RpcError(RpcErrorCodes.invalidParams, "offline_model_unavailable");
-    return this.snapshot(deviceId, bot, grant, signal);
+    return this.snapshot(deviceId, bot, grant, signal, fallback);
   }
 }

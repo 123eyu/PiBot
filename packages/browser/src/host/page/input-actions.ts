@@ -10,13 +10,6 @@ import type { RefTable } from "./snapshot.ts";
 
 const fail = (message: string) => new RpcError(RpcErrorCodes.invalidParams, message);
 
-// Only the field's own value or editable text: what `type` just wrote, read back to compare.
-const FIELD_VALUE = `function () {
-  if (this instanceof HTMLInputElement || this instanceof HTMLTextAreaElement) return this.value;
-  if (this.isContentEditable) return this.innerText;
-  return null;
-}`;
-
 async function objectOfRef(cdp: Cdp, refs: RefTable, ref: string) {
   const backendNodeId = refs.node(ref);
   if (backendNodeId === undefined) throw fail("browser_ref_not_found");
@@ -34,24 +27,6 @@ async function callOn<T>(cdp: Cdp, objectId: string, fn: string) {
     returnByValue: true,
   });
   return result.value as T;
-}
-
-/** Whitespace-insensitive, since editors wrap lines and pad paragraphs with their own breaks. */
-export function sameText(read: string, wanted: string) {
-  const plain = (value: string) => value.replace(/\s+/g, " ").trim();
-  return plain(read) === plain(wanted);
-}
-
-/** The field's value after typing compared with the text; undefined when it cannot be read. */
-export async function typedMatches(cdp: Cdp, refs: RefTable, ref: string, text: string) {
-  try {
-    const { objectId } = await objectOfRef(cdp, refs, ref);
-    const value = await callOn<string | null>(cdp, objectId, FIELD_VALUE);
-    return typeof value === "string" ? sameText(value, text) : undefined;
-  } catch {
-    // A submit that navigated away leaves no field to read; that is no failed input.
-    return undefined;
-  }
 }
 
 /**

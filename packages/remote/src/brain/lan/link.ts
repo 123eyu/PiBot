@@ -155,6 +155,8 @@ function upgradeable(selected: LinkSession, entry: Waiting, fallback: LinkPath["
   };
   entry.upgrade = async (next) => {
     if (closed) return next.close();
+    const started = Date.now();
+    const prevPath = pathOf(active.current, fallback).path;
     upgraded = next;
     active.current = next;
     offUpgraded?.();
@@ -163,6 +165,14 @@ function upgradeable(selected: LinkSession, entry: Waiting, fallback: LinkPath["
     offUpgradedLatency = undefined;
     emitLatency(next.latency?.() ?? {});
     for (const listener of listeners) await listener(pathOf(next, "direct"));
+    entry.input.onEvent?.({
+      event: "path_switch",
+      from: prevPath,
+      to: "lan",
+      reason: "lan_upgrade",
+      ms: Math.max(0, Date.now() - started),
+      kind: "lan",
+    });
     if (!closed && active.current === next) {
       offUpgraded = follow(next);
       offUpgradedLatency = followLatency(next);
@@ -179,6 +189,13 @@ function upgradeable(selected: LinkSession, entry: Waiting, fallback: LinkPath["
         if (active.current !== next || relaySignal?.aborted) return;
         active.current = selected;
         emitLatency(selected.latency?.() ?? {});
+        entry.input.onEvent?.({
+          event: "path_switch",
+          from: "lan",
+          to: pathOf(selected, fallback).path,
+          reason: next.endReason?.() ?? "lan_closed",
+          ms: 0,
+        });
         for (const listener of listeners) void listener(pathOf(selected, fallback));
       },
       { once: true },
@@ -275,6 +292,12 @@ export function createLanRemoteLink(
                               }),
                             active,
                             options.onDirectDiagnostic,
+                            base.openRelayWire
+                              ? (sig, period) =>
+                                  base.openRelayWire?.(entry.input, sig, period) as Promise<
+                                    import("@pibot/link").ResumableRelayWire
+                                  >
+                              : undefined,
                           );
                     if (active.aborted || (!entry.resolve && !entry.upgrade)) {
                       await session.close();

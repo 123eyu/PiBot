@@ -17,6 +17,7 @@ const RECONNECT_CAP_MS = 15 * 60_000;
 const REASON = /^[a-z][a-z0-9_]{1,79}$/;
 
 export type LinkSummaryOutcome = "ended" | "failed";
+export type LinkTransitionOutcome = "resumed" | "path_switch";
 interface Bucket {
   hour: number;
   connects: number;
@@ -25,6 +26,10 @@ interface Bucket {
   reconnectMsMax: number;
   /** `<kind>:<outcome>:<reason>` → count. */
   reasons: Record<string, number>;
+  /** Seamless session resumes and path switches kept separate from `reasons` for schema compat. */
+  resumes?: number;
+  pathSwitches?: number;
+  transitions?: Record<string, number>;
 }
 export interface LinkSummary {
   windowMs: number;
@@ -33,6 +38,11 @@ export interface LinkSummary {
   reconnects: number;
   avgReconnectMs: number | null;
   maxReconnectMs: number | null;
+}
+export interface LinkSummarySnapshot extends LinkSummary {
+  resumes: number;
+  pathSwitches: number;
+  transitions: { kind: string; outcome: LinkTransitionOutcome; reason: string; count: number }[];
 }
 
 const count = (value: unknown) =>
@@ -96,25 +106,81 @@ export class LinkSummaryLog {
     }
     bucket.reasons[key] = (bucket.reasons[key] ?? 0) + 1;
   }
+  /** A resumable session recovered in 1 RTT without tearing down the business peer. */
+  resumed(kind: "phone" | "runner" | "computer", reason: string, recoveryMs?: number) {
+    this.connected(recoveryMs);
+    const code = REASON.test(reason) ? reason : "other";
+    const bucket = this.bucket();
+    bucket.resumes = (bucket.resumes ?? 0) + 1;
+    bucket.transitions ??= {};
+    const key = `${kind}:resumed:${code}`;
+    if (!(key in bucket.transitions) && Object.keys(bucket.transitions).length >= MAX_REASONS) {
+      const other = `${kind}:resumed:other`;
+      bucket.transitions[other] = (bucket.transitions[other] ?? 0) + 1;
+      return;
+    }
+    bucket.transitions[key] = (bucket.transitions[key] ?? 0) + 1;
+  }
+  /** Active traffic switched seamlessly between paths (e.g. relay <-> direct). */
+  pathSwitch(kind: "phone" | "runner" | "computer", reason: string) {
+    const code = REASON.test(reason) ? reason : "other";
+    const bucket = this.bucket();
+    bucket.pathSwitches = (bucket.pathSwitches ?? 0) + 1;
+    bucket.transitions ??= {};
+    const key = `${kind}:path_switch:${code}`;
+    if (!(key in bucket.transitions) && Object.keys(bucket.transitions).length >= MAX_REASONS) {
+      const other = `${kind}:path_switch:other`;
+      bucket.transitions[other] = (bucket.transitions[other] ?? 0) + 1;
+      return;
+    }
+    bucket.transitions[key] = (bucket.transitions[key] ?? 0) + 1;
+  }
   summary(): LinkSummary {
+    const full = this.snapshot();
+    return {
+      windowMs: full.windowMs,
+      connects: full.connects,
+      reasons: full.reasons,
+      reconnects: full.reconnects,
+      avgReconnectMs: full.avgReconnectMs,
+      maxReconnectMs: full.maxReconnectMs,
+    };
+  }
+  /** Full 24-hour snapshot including seamless resume and path-switch counts. */
+  snapshot(): LinkSummarySnapshot {
     this.prune();
     const totals = new Map<string, number>();
+    const transitionTotals = new Map<string, number>();
     let connects = 0;
     let reconnects = 0;
+    let resumes = 0;
+    let pathSwitches = 0;
     let sum = 0;
     let max = 0;
     for (const bucket of this.buckets) {
       connects += bucket.connects;
       reconnects += bucket.reconnects;
+      resumes += bucket.resumes ?? 0;
+      pathSwitches += bucket.pathSwitches ?? 0;
       sum += bucket.reconnectMsSum;
       max = Math.max(max, bucket.reconnectMsMax);
       for (const [key, value] of Object.entries(bucket.reasons))
         totals.set(key, (totals.get(key) ?? 0) + value);
+      if (bucket.transitions)
+        for (const [key, value] of Object.entries(bucket.transitions))
+          transitionTotals.set(key, (transitionTotals.get(key) ?? 0) + value);
     }
     const reasons = [...totals]
       .map(([key, value]) => {
         const [kind = "phone", outcome = "ended", reason = "other"] = key.split(":");
         return { kind, outcome: outcome as LinkSummaryOutcome, reason, count: value };
+      })
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 100);
+    const transitions = [...transitionTotals]
+      .map(([key, value]) => {
+        const [kind = "phone", outcome = "resumed", reason = "other"] = key.split(":");
+        return { kind, outcome: outcome as LinkTransitionOutcome, reason, count: value };
       })
       .sort((a, b) => b.count - a.count)
       .slice(0, 100);
@@ -130,6 +196,9 @@ export class LinkSummaryLog {
       reconnects,
       avgReconnectMs: reconnects ? Math.round(sum / reconnects) : null,
       maxReconnectMs: reconnects ? max : null,
+      resumes,
+      pathSwitches,
+      transitions,
     };
   }
   /** Plain data for persistence; `restore` accepts it back and ignores anything malformed. */
@@ -152,6 +221,16 @@ export class LinkSummaryLog {
         ))
           if (/^[a-z]+:(ended|failed):[a-z][a-z0-9_]{1,79}$/.test(key) && count(n))
             reasons[key] = count(n);
+      const transitions: Record<string, number> = {};
+      if (value.transitions && typeof value.transitions === "object")
+        for (const [key, n] of Object.entries(value.transitions as Record<string, unknown>).slice(
+          0,
+          MAX_REASONS,
+        ))
+          if (/^[a-z]+:(resumed|path_switch):[a-z][a-z0-9_]{1,79}$/.test(key) && count(n))
+            transitions[key] = count(n);
+      const resumes = count(value.resumes);
+      const pathSwitches = count(value.pathSwitches);
       this.buckets.push({
         hour: count(value.hour),
         connects: count(value.connects),
@@ -159,6 +238,9 @@ export class LinkSummaryLog {
         reconnectMsSum: count(value.reconnectMsSum),
         reconnectMsMax: count(value.reconnectMsMax),
         reasons,
+        ...(resumes ? { resumes } : {}),
+        ...(pathSwitches ? { pathSwitches } : {}),
+        ...(Object.keys(transitions).length ? { transitions } : {}),
       });
     }
     this.buckets.sort((a, b) => a.hour - b.hour);

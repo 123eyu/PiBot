@@ -15,6 +15,8 @@ export const TaskCenterSchema = z.object({
   pausedUntil: z.string().max(40).nullable(),
   // Optional so snapshots cached before this field still parse.
   next: Methods["routines.summary"].result.shape.next.optional(),
+  /** When this copy was read: the phone says how current routine results are while offline. */
+  syncedAt: z.iso.datetime().optional(),
 });
 export type TaskCenter = z.infer<typeof TaskCenterSchema>;
 
@@ -65,6 +67,7 @@ export async function readTaskCenter(
     chains: chains.items,
     pausedUntil: summary.pausedUntil,
     next: summary.next,
+    syncedAt: new Date().toISOString(),
   };
 }
 export const isActive = (run: Run) => ["queued", "running", "waiting"].includes(run.status);

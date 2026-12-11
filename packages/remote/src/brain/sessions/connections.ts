@@ -390,6 +390,16 @@ export class RemoteConnections {
             if (event.event === "path_selected") {
               entry.pathKind = event.kind === "unknown" ? undefined : event.kind;
               entry.pathIpv6 = event.ipv6 === 1 ? true : undefined;
+            } else if (event.event === "path_switch") {
+              entry.path = event.to === "relay" ? "relay" : "direct";
+              entry.pathKind =
+                event.to === "lan" ? "lan" : event.kind === "unknown" ? undefined : event.kind;
+              this.summary.pathSwitch("phone", event.reason);
+              this.r.changed();
+            } else if (event.event === "resumed") {
+              this.summary.resumed("phone", event.reason, event.ms);
+              this.r.devices.seen(id);
+              this.r.changed();
             }
           },
         });
@@ -517,14 +527,17 @@ export class RemoteConnections {
                     method: Parameters<RemoteOfflineService["handle"]>[1],
                     input: unknown,
                     requestSignal: AbortSignal,
-                    extendedThinking: boolean,
+                    flags: { extendedThinking: boolean; phoneFallback: boolean },
                   ) =>
                     (this.offline as RemoteOfflineService).handle(
                       id,
                       method,
                       input,
                       requestSignal,
-                      extendedThinking,
+                      flags,
+                      // The fallback data reads routines through the brain's own methods.
+                      (name, params, callSignal) =>
+                        kernel.dispatch(name, params, { deviceId: id, signal: callSignal }),
                     ),
                 }
               : {}),

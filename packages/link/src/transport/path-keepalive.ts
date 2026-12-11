@@ -3,6 +3,23 @@ import { z } from "zod";
 export type PathKind = "lan" | "punched" | "relay" | "unknown";
 export type PathEvent =
   | { event: "path_selected"; path: "direct" | "relay"; kind?: PathKind; ipv6?: 1 }
+  | {
+      event: "path_switch";
+      from: "direct" | "relay" | "lan";
+      to: "direct" | "relay" | "lan";
+      reason: string;
+      ms: number;
+      kind?: PathKind;
+    }
+  | {
+      event: "resumed";
+      path: "direct" | "relay" | "lan";
+      reason: string;
+      ms: number;
+      replayedTx: number;
+      mailboxRx?: number;
+    }
+  | { event: "mailbox_dropped" }
   | { event: "path_lost"; path: "direct" | "relay"; reason: string }
   | { event: "relay_rotated"; ms: number; mode: "active" | "standby" }
   | { event: "keepalive_on" }

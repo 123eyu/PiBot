@@ -16,7 +16,7 @@ export function RunnerExecutionView({ botId }: { botId: string }) {
   const owner = useRef<AbortController | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState(false);
-  const card = offline.live?.botId === botId ? offline.runnerApproval : undefined;
+  const card = offline.live?.key === botId ? offline.runnerApproval : undefined;
   const output = offline.runnerOutput?.botId === botId ? offline.runnerOutput.text : undefined;
   const receipts = offline.topics[botId]?.runnerReceipts ?? [];
   // biome-ignore lint/correctness/useExhaustiveDependencies: each approval owns a fresh biometric cancellation scope.

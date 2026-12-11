@@ -9,6 +9,21 @@ import { RpcError, RpcErrorCodes } from "@pibot/protocol";
 
 type Pending = { resolve(value: unknown): void; reject(error: Error): void; timer: NodeJS.Timeout };
 
+/**
+ * How long one call may take before the route asks whether the extension or the page is stuck.
+ * Waits get their own time plus a margin, typing may retype through the debugger, everything
+ * else answers well within this (the extension bounds its page loads); all stay below the
+ * brain's 60 s for a whole step, so the route has time to check and retry once.
+ */
+function deadlineOf(method: string, params: unknown): number {
+  if (method === "wait" || method === "waitRequest") {
+    const asked = (params as { timeoutMs?: unknown } | undefined)?.timeoutMs;
+    return Math.min(45_000, (typeof asked === "number" ? asked : 10_000) + 20_000);
+  }
+  if (method === "fill") return 45_000;
+  return 25_000;
+}
+
 /** Owns one connected extension and turns its framed messages into host browser calls. */
 export class ExtensionHost {
   private readonly pending = new Map<string, Pending>();
@@ -67,8 +82,6 @@ export class ExtensionHost {
     const response = ExtensionResponseSchema.parse(value);
     const pending = this.pending.get(response.id);
     if (!pending) return;
-    this.pending.delete(response.id);
-    clearTimeout(pending.timer);
     if (response.error) pending.reject(extensionError(response.error.code, response.error.message));
     else pending.resolve(response.result);
   }
@@ -91,17 +104,34 @@ export class ExtensionHost {
       return Promise.reject(new RpcError(RpcErrorCodes.invalidParams, "browser_extension_params"));
     }
     return new Promise<unknown>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new RpcError(RpcErrorCodes.timeout, "browser_extension_timeout"));
-      }, 30_000);
-      const abort = () => {
+      const settle = () => {
         clearTimeout(timer);
+        signal?.removeEventListener("abort", abort);
         this.pending.delete(id);
+      };
+      const timer = setTimeout(
+        () => {
+          settle();
+          reject(new RpcError(RpcErrorCodes.timeout, "browser_extension_timeout"));
+        },
+        deadlineOf(method, parsed),
+      );
+      const abort = () => {
+        settle();
         reject(new RpcError(RpcErrorCodes.cancelled, "browser_extension_cancelled"));
       };
       signal?.addEventListener("abort", abort, { once: true });
-      this.pending.set(id, { resolve, reject, timer });
+      this.pending.set(id, {
+        resolve: (value) => {
+          settle();
+          resolve(value);
+        },
+        reject: (error) => {
+          settle();
+          reject(error);
+        },
+        timer,
+      });
       void this.send({ id, method, params: parsed }).catch((error: unknown) => {
         abort();
         reject(error instanceof Error ? error : new Error("browser_extension_send_failed"));
@@ -111,10 +141,8 @@ export class ExtensionHost {
 
   close() {
     this.closed = true;
-    for (const pending of this.pending.values()) {
-      clearTimeout(pending.timer);
+    for (const pending of [...this.pending.values()])
       pending.reject(new RpcError(RpcErrorCodes.closed, "browser_extension_disconnected"));
-    }
     this.pending.clear();
   }
 }

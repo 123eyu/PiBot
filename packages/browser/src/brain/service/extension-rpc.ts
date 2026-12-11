@@ -52,6 +52,22 @@ export function registerExtensionRpc(
     ctx.peer.emit("browserExtension.changed", value);
     return value;
   });
+  handle("browserExtension.reconnect", async (_params, { signal }) => {
+    const host = ctx.host.browser;
+    if (!host) return { connected: false };
+    const result = await host.call("host.browser.extensionReconnect", {}, signal);
+    // The settings page and any install card follow the new connection state.
+    const value = await status(AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
+    if (!signal.aborted) ctx.peer.emit("browserExtension.changed", value);
+    ctx.logger.info(
+      JSON.stringify({
+        module: "browser-extension",
+        event: "user_reconnect",
+        connected: result.connected,
+      }),
+    );
+    return result;
+  });
   handle("browserExtension.fallback", async ({ botId, runId, reason }, { signal }) => {
     const run = new RunsRepo(ctx.db).get(runId);
     if (!run || run.botId !== botId)
@@ -60,7 +76,9 @@ export function registerExtensionRpc(
       // Shown live, never stored: the model's reply explains the step anyway, and a stored
       // notice with a field the previous release does not know would break that release's
       // strict notice parsing after a downgrade.
-      const key = `${run.conversationId}:${reason}`;
+      // A connection that stopped answering can recover and stop again, so that line may come
+      // back in a later run of the same topic; the update lines stay once per topic.
+      const key = `${run.conversationId}:${reason}${reason === "not_responding" ? `:${runId}` : ""}`;
       if (!shownLines.has(key)) {
         if (shownLines.size >= 512) shownLines.clear();
         shownLines.add(key);

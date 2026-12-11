@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Text, View } from "react-native";
 import { z } from "zod";
-import { useSharedText, useText } from "../../runtime/context.tsx";
+import { useResidentHost, useSharedText, useText } from "../../runtime/context.tsx";
 import { IconDot } from "../../theme/icon-dot.tsx";
 import { PageTint } from "../../theme/page-tint.tsx";
 import { useColors } from "../../theme/use-theme.ts";
@@ -149,7 +149,8 @@ function ProfileHead({ state, onAvatar }: { state: BotSettingsState; onAvatar: (
 }
 function BotOverview({ state, open }: { state: BotSettingsState; open: (page: BotPage) => void }) {
   const t = useText(),
-    shared = useSharedText();
+    shared = useSharedText(),
+    { isResident } = useResidentHost();
   const { bot, data } = state;
   const model = data?.models?.find(
     (m) => m.provider === bot?.modelProvider && m.id === bot?.modelId,
@@ -159,7 +160,7 @@ function BotOverview({ state, open }: { state: BotSettingsState; open: (page: Bo
     <SettingsPage
       title={bot?.name ?? t("botSettings")}
       state={state}
-      footer={t("settingsDesktopOnly")}
+      footer={t(isResident ? "settingsResidentOnly" : "settingsDesktopOnly")}
     >
       {bot && (
         <>

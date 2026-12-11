@@ -48,6 +48,11 @@ const MAC_COMMANDS: Readonly<Record<string, string>> = {
   v: "paste",
   z: "undo",
 };
+/** Unmodified keys whose editing macOS also leaves to the command, not the key event. */
+const MAC_KEY_COMMANDS: Readonly<Record<string, string>> = {
+  backspace: "deleteBackward",
+  delete: "deleteForward",
+};
 
 function modifierOf(name: string, mac: boolean): number {
   switch (name) {
@@ -113,7 +118,13 @@ export function keyComboEvents(keys: readonly string[], mac: boolean): KeyEvent[
   const shortcut = (modifiers & (CTRL | META | ALT)) !== 0;
   for (const name of main) {
     const { key, code, vk, text } = keyOf(name, (modifiers & SHIFT) !== 0);
-    const command = mac && modifiers === META ? MAC_COMMANDS[name.toLowerCase()] : undefined;
+    const command = !mac
+      ? undefined
+      : modifiers === META
+        ? MAC_COMMANDS[name.toLowerCase()]
+        : modifiers === 0
+          ? MAC_KEY_COMMANDS[name.toLowerCase()]
+          : undefined;
     const typed = text !== undefined && !shortcut;
     events.push({
       type: typed ? "keyDown" : "rawKeyDown",

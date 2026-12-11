@@ -6,6 +6,7 @@ import {
   BotSessionsRepo,
   BotsRepo,
   ConversationsRepo,
+  GroupsRepo,
   MessagesRepo,
   TopicsRepo,
   transaction,
@@ -50,6 +51,11 @@ export class OfflineImport {
     const bot = new BotsRepo(db).get(input.botId);
     if (!bot || bot.archivedAt)
       throw new RpcError(RpcErrorCodes.invalidParams, "offline_bot_unavailable");
+    // A group round the phone ran itself: replies keep the member who wrote them.
+    const group = input.groupId ? new GroupsRepo(db).get(input.groupId) : undefined;
+    if (input.groupId && (!group || group.archivedAt))
+      throw new RpcError(RpcErrorCodes.invalidParams, "offline_group_unavailable");
+    const members = new Set(group?.members.map((member) => member.botId) ?? []);
     const device = this.r.devices.active(deviceId);
     const audit = new AuditRepo(db, this.r.ctx.redactor);
     const messages = new MessagesRepo(db, this.r.ctx.dataDir);
@@ -69,6 +75,22 @@ export class OfflineImport {
         });
         topic = {
           conversationId: joined,
+          botId: input.botId,
+          providerId: input.providerId,
+          modelId: input.modelId,
+          seeded: false,
+        };
+      }
+      if (!topic && group) {
+        const conversation = new ConversationsRepo(db).createGroup(group.id);
+        this.repo.addTopic(deviceId, input.localTopicId, {
+          conversationId: conversation.id,
+          botId: input.botId,
+          providerId: input.providerId,
+          modelId: input.modelId,
+        });
+        topic = {
+          conversationId: conversation.id,
           botId: input.botId,
           providerId: input.providerId,
           modelId: input.modelId,
@@ -132,8 +154,15 @@ export class OfflineImport {
                 ...(message.tools?.length ? { offlineTools: message.tools } : {}),
               }
             : null;
+        const speaker =
+          group && message.role === "assistant"
+            ? message.botId && members.has(message.botId)
+              ? message.botId
+              : input.botId
+            : undefined;
         const created = messages.create({
           conversationId,
+          ...(speaker ? { botId: speaker } : {}),
           role: message.role,
           content: this.r.ctx.redactor.redact(message.content),
           status: message.role === "user" ? "done" : message.status,
@@ -148,7 +177,7 @@ export class OfflineImport {
         ids.set(message.clientId, created.id);
         imported++;
       }
-      if (input.runnerReceipts?.length && own)
+      if (input.runnerReceipts?.length && own && !group)
         new TopicsRepo(db).rename(
           input.botId,
           conversationId,
@@ -276,10 +305,13 @@ export class OfflineImport {
     });
     // Before the model history: a joined topic that is busy still shows the turns at once.
     if (imported) {
-      this.r.ctx.peer.emit("sidebar.changed", { conversationKey: `dm:${input.botId}` });
+      this.r.ctx.peer.emit("sidebar.changed", {
+        conversationKey: group ? `group:${group.id}` : `dm:${input.botId}`,
+      });
       this.r.ctx.peer.emit("inbox.changed", {});
     }
-    if (input.final && !result.seeded)
+    // A group's model history lives with each member's own runs; the record above is the history.
+    if (input.final && !result.seeded && !group)
       await this.seed(deviceId, input, result.topicId, !result.own, signal);
     return { topicId: result.topicId, imported, duplicates };
   }
@@ -287,6 +319,12 @@ export class OfflineImport {
   private joinable(input: OfflineUpload) {
     if (!input.topicId) return undefined;
     const conversation = new ConversationsRepo(this.r.ctx.db).get(input.topicId);
+    if (input.groupId)
+      return conversation?.kind === "group" &&
+        conversation.groupId === input.groupId &&
+        !conversation.archivedAt
+        ? conversation.id
+        : undefined;
     if (
       conversation?.kind !== "dm" ||
       conversation.botId !== input.botId ||

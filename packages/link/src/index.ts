@@ -4,6 +4,8 @@ export {
   MAX_FRAME,
   MAX_PLAINTEXT,
   type RandomBytes,
+  SESSION_DATA_MAGIC,
+  startsWith,
   text,
   unbase64,
   utf8,
@@ -20,7 +22,7 @@ export {
   sign,
   verify,
 } from "./keys/endpoint.ts";
-export { NoiseChannel } from "./noise/channel.ts";
+export { NoiseChannel, type ResumeMaterial } from "./noise/channel.ts";
 export { type HandshakeOptions, NoiseHandshake } from "./noise/handshake.ts";
 export { acceptIdentity, identityProof, pairingLease } from "./pairing/identity.ts";
 export {
@@ -54,6 +56,15 @@ export {
 } from "./room/index.ts";
 export { runnerDeviceId } from "./room/runner.ts";
 export {
+  CAP_ICE_RESTART,
+  CAP_RELAY_MAILBOX,
+  CAP_SESSION_RESUME,
+  decodeCapabilities,
+  encodeCapabilities,
+  PHONE_LINK_CAPABILITIES,
+  RUNNER_LINK_CAPABILITIES,
+} from "./transport/capabilities.ts";
+export {
   type ConnectProgress,
   networkErrorClass,
   observeConnectSocket,
@@ -71,6 +82,9 @@ export {
   dataChannelTransport,
 } from "./transport/datachannel.ts";
 export {
+  type AcceptOrResumeResult,
+  acceptConnectionOrResume,
+  type EstablishNoiseOptions,
   establishNoise,
   type HandshakeFailurePhase,
   NoiseHandshakeError,
@@ -87,6 +101,8 @@ export {
   type LinkSummary,
   LinkSummaryLog,
   type LinkSummaryOutcome,
+  type LinkSummarySnapshot,
+  type LinkTransitionOutcome,
   linkReason,
   linkSummaryKey,
   plannedLinkEnd,
@@ -103,6 +119,50 @@ export {
 } from "./transport/path-session.ts";
 export { PathSignaling } from "./transport/path-signaling.ts";
 export { type BinaryTransport, encryptedPort } from "./transport/port.ts";
+export {
+  ResumableDirectProbes,
+  type ResumableDirectWire,
+  ResumableSignalingBridge,
+} from "./transport/resumable-direct.ts";
+export {
+  ResumablePathSession,
+  type ResumablePathSessionOptions,
+  type ResumablePathState,
+  type ResumableRelayWire,
+} from "./transport/resumable-paths.ts";
+export {
+  MAX_UNACKED_BYTES,
+  MAX_UNACKED_FRAMES,
+  RESUME_TTL_MS,
+  ResumableSession,
+  type ResumableSessionOptions,
+  type WireSlot,
+} from "./transport/resumable-session.ts";
+export {
+  buildResumeAck,
+  buildResumeRej,
+  buildResumeReq,
+  deriveEpochChannel,
+  FRAME_TYPE_ACK,
+  FRAME_TYPE_CONTROL,
+  FRAME_TYPE_DATA,
+  isResumeAck,
+  isResumeRej,
+  isResumeReq,
+  isSessionDataFrame,
+  MAX_SESSION_PLAINTEXT,
+  openSessionFrame,
+  parseResumeAck,
+  parseResumeRej,
+  parseResumeReq,
+  peekSessionFrameHeader,
+  ResumeRejectedError,
+  type ResumeRejectReason,
+  sealSessionFrame,
+  sessionIdHex,
+  verifyResumeAck,
+  verifyResumeReq,
+} from "./transport/resume-protocol.ts";
 export {
   DirectConnectionError,
   type DirectDiagnostic,
@@ -154,6 +214,7 @@ export {
 export {
   DIRECT_SIGNAL_METHODS,
   type DirectChannel,
+  type DirectIceController,
   type DirectRole,
   type DirectSignalingOptions,
   type DirectSignalMethod,

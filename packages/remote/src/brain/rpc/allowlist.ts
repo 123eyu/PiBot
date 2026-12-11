@@ -154,6 +154,9 @@ export const phoneMethods = [
   "remote.runnerControl.pull",
   "remote.offline.snapshot",
   "remote.offline.upload",
+  // The fallback data (routines, coordinators, search) and drafts written on the phone.
+  "remote.offline.fallback",
+  "remote.offline.fallbackUpload",
   // Bot and group settings; limits live in settings-allowlist.ts.
   ...settingsPhoneMethods,
   // Maintainers 2026-11-20: the phone's To-dos tab; see todos-allowlist.ts.
