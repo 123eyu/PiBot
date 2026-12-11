@@ -1,3 +1,4 @@
+import { phoneFallbackPassed } from "@pibot/judgment-contract";
 import { isOfflineFallbackTool, OFFLINE_RUNNER_TOOLS } from "@pibot/protocol";
 import { appendPhoneDataLog, readPhoneDataPrefs } from "../features/phone-data/prefs.ts";
 import { phoneDataHandler } from "../features/phone-data/serve.ts";
@@ -626,6 +627,7 @@ export class OfflineEngine {
       const consent = this.state.fallback?.judgment;
       return (
         current() &&
+        phoneFallbackPassed() &&
         this.state.unreachable &&
         this.deps.host.getSnapshot().status === "offline" &&
         consent?.enabled === true &&

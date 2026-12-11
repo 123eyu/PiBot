@@ -1,5 +1,6 @@
 import {
   type Answer,
+  phoneFallbackPassed,
   type Questions,
   ResponseSchema,
   scenarioById,
@@ -151,6 +152,8 @@ export function phoneJudge(deps: JudgeDeps): FallbackJudge {
         host.devices.some((device) => device.id === computerId)
       );
     };
+    // This app's own evaluation table also gates it, whatever an older or newer host says.
+    if (!phoneFallbackPassed()) return undefined;
     if (signal.aborted || !standingIn() || !text.trim() || text.length > 32_000) return undefined;
     const controller = new AbortController();
     let cancelWait = () => {};

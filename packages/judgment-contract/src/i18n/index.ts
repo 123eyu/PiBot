@@ -21,7 +21,7 @@ export const judgmentEn = {
     "The key travels only over this phone’s encrypted paired session, never shown or logged. Only when no host is reachable and phone fallback routing is enabled may the phone call TypeSafe. Turning off sharing, Jev or phone fallback routing clears the key at the phone’s next sync; unpairing clears it too.",
   "judgment.phoneShareEmpty": "Pair a phone on the Devices page first.",
   "judgment.phoneFallbackNote":
-    "Only when neither the computer nor a resident host is reachable: the phone sends the request text and its available tool names to TypeSafe in the United States. No history, files or secrets are sent. Changes reach the phone on its next sync. Optional preview, awaiting bilingual evaluation.",
+    "Only when neither the computer nor a resident host is reachable: the phone sends the request text and its available tool names to TypeSafe in the United States. No history, files or secrets are sent. Changes reach the phone on its next sync.",
   "judgment.test": "Test connection",
   "judgment.testNote": "Sends only a synthetic question to TypeSafe; requires the master switch.",
   "judgment.usage": "Last 7 days (UTC)",
@@ -74,7 +74,7 @@ export const judgmentZh: { [K in keyof typeof judgmentEn]: string } = {
     "Key 仅经此手机的加密配对会话下发，不显示、不进日志。只有主机均不可达且已开启手机兜底分流时，手机才会调用 TypeSafe。关闭共享、Jev 或手机兜底分流后，手机下次同步即清除 Key；解除配对也会清除。",
   "judgment.phoneShareEmpty": "请先在设备页配对手机。",
   "judgment.phoneFallbackNote":
-    "仅在电脑和常驻主机均不可达时，手机将请求文字和可用工具名称发送至美国 TypeSafe，不发送历史、文件或密钥。改动在手机下次同步后生效。可选体验功能，等待中英文评测。",
+    "仅在电脑和常驻主机均不可达时，手机将请求文字和可用工具名称发送至美国 TypeSafe，不发送历史、文件或密钥。改动在手机下次同步后生效。",
   "judgment.test": "测试连接",
   "judgment.testNote": "只发送一条合成问题给 TypeSafe；需要先打开总开关。",
   "judgment.usage": "最近 7 天（UTC）",

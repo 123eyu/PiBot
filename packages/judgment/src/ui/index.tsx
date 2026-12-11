@@ -1,6 +1,7 @@
 import {
   type JudgmentSettings,
   type JudgmentView,
+  listedScenario,
   modules,
   type Outcome,
   scenarios,
@@ -178,20 +179,14 @@ export function JudgmentSettingsPage() {
         </SettingsRow>
       </SettingsSection>
       {Object.entries(modules).map(([module, title]) => {
-        const rows = scenarios.filter(
-          (row) => row.product && row.module === module && row.evalStatus !== "blocked",
-        );
+        const rows = scenarios.filter((row) => row.module === module && listedScenario(row));
         return rows.length ? (
           <SettingsSection key={module} title={title[lang]}>
             {rows.map((row) => (
               <SettingsRow
                 key={row.id}
                 label={row.label[lang]}
-                note={
-                  row.id === "phone.fallback"
-                    ? `${t(`judgment.level.${row.outbound}`)} · ${row.wrongAnswer[lang]} · ${t("judgment.phoneFallbackNote")}`
-                    : `${t(`judgment.level.${row.outbound}`)} · ${row.wrongAnswer[lang]}${row.evalStatus === "pending" ? ` · ${t("judgment.pending")}` : ""}`
-                }
+                note={`${t(`judgment.level.${row.outbound}`)} · ${row.wrongAnswer[lang]}${row.id === "phone.fallback" ? ` · ${t("judgment.phoneFallbackNote")}` : ""}${row.evalStatus === "pending" ? ` · ${t("judgment.pending")}` : ""}`}
               >
                 <Switch
                   label={row.label[lang]}
@@ -200,7 +195,7 @@ export function JudgmentSettingsPage() {
                     busy ||
                     !peer ||
                     !settings.enabled ||
-                    (row.evalStatus !== "passed" && row.id !== "phone.fallback") ||
+                    row.evalStatus !== "passed" ||
                     (row.screenshot && !settings.screenshots)
                   }
                   onCheckedChange={(enabled) =>

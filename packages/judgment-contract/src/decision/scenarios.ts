@@ -687,3 +687,19 @@ export const scenarios = [
 ] as const;
 export type ScenarioId = (typeof scenarios)[number]["id"];
 export const scenarioById = new Map(scenarios.map((row) => [row.id, row]));
+/**
+ * Phone fallback routing lets a phone call TypeSafe itself, so it stays out of sight until its
+ * evaluation passes; a choice saved earlier is kept but has no effect meanwhile.
+ */
+export const PHONE_FALLBACK_SCENARIO = "phone.fallback";
+export function phoneFallbackPassed() {
+  return scenarioById.get(PHONE_FALLBACK_SCENARIO)?.evalStatus === "passed";
+}
+/** The rows the settings pages list (both the computer and the phone). */
+export function listedScenario(row: (typeof scenarios)[number]) {
+  return (
+    row.product &&
+    row.evalStatus !== "blocked" &&
+    (row.id !== PHONE_FALLBACK_SCENARIO || row.evalStatus === "passed")
+  );
+}

@@ -6,6 +6,8 @@ import {
   type JudgmentPort,
   type JudgmentSettings,
   type JudgmentView,
+  PHONE_FALLBACK_SCENARIO,
+  phoneFallbackPassed,
   scenarioById,
 } from "@pibot/judgment-contract";
 import { RpcError, RpcErrorCodes } from "@pibot/protocol-base";
@@ -50,18 +52,16 @@ export function judgmentCapability(providerOverride?: JudgmentProvider): BrainCa
       ctx.ports.provide<JudgmentPhonePort>(JUDGMENT_PHONE_PORT, {
         state: () => {
           const settings = store.settings();
-          const fallback = scenarioById.get("phone.fallback");
+          const fallback = scenarioById.get(PHONE_FALLBACK_SCENARIO);
           return {
             enabled: settings.enabled,
-            // This explicit preview is the phone-only exception; a blocked evaluation always wins.
+            // Until its evaluation passes a saved "on" is kept but not used, so no key is sent.
             scenarioEnabled:
-              !!fallback &&
-              fallback.evalStatus !== "blocked" &&
-              settings.scenarios["phone.fallback"] === true,
+              phoneFallbackPassed() && settings.scenarios[PHONE_FALLBACK_SCENARIO] === true,
             hasKey: ctx.secrets.has(scope, "apiKey"),
             threshold: Math.max(
               fallback?.threshold ?? 1,
-              settings.thresholds["phone.fallback"] ?? 0,
+              settings.thresholds[PHONE_FALLBACK_SCENARIO] ?? 0,
             ),
           };
         },
