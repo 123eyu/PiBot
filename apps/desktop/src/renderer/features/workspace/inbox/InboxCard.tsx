@@ -73,7 +73,8 @@ function InboxCardBody({
     item.kind === "routine_approval" ||
     item.kind === "routine_missed" ||
     item.kind === "routines_paused_away" ||
-    item.kind === "routine_trigger_error"
+    item.kind === "routine_trigger_error" ||
+    item.kind === "routine_check_error"
   )
     return <RoutineInboxCard item={item} refresh={refresh} record={record} />;
   if (item.kind !== "approval" && item.kind !== "memory" && item.kind !== "provider") return null;

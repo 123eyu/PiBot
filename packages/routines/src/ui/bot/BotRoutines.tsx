@@ -1,3 +1,8 @@
+import {
+  routineCheckErrorText,
+  routineCheckStatsLine,
+  routineCheckSummaryText,
+} from "@pibot/client-core";
 import type { Language, TranslationKey, TranslationVars } from "@pibot/i18n";
 import { isIndefinitePause, type Routine } from "@pibot/protocol";
 import { type Peer, botPanelStyles as panelStyles, useRpc, useSettings } from "@pibot/renderer-kit";
@@ -121,22 +126,27 @@ export function humanTime(
 
 function cadence(routine: Routine, language: Language, t: ReturnType<typeof useSettings>["t"]) {
   const local = systemTimezone();
-  return routine.triggers
-    .map((trigger) => {
-      const config = trigger.config;
-      if (config.kind === "cron") {
-        const text = cronText(config.expr, config.timezone, language);
-        // The zone is only worth showing when it is not this computer's.
-        const suffix = ` · ${config.timezone}`;
-        return config.timezone === local && text.endsWith(suffix)
-          ? text.slice(0, -suffix.length)
-          : text;
-      }
-      if (config.kind === "once") return t("panel.once");
-      if (config.kind === "folder") return t("routines.onChange");
-      return appTriggerText(config, t) ?? "";
-    })
-    .join(" / ");
+  const parts: string[] = [];
+  if (routine.check) parts.push(routineCheckSummaryText(routine.check, t));
+  for (const trigger of routine.triggers) {
+    const config = trigger.config;
+    if (config.kind === "cron") {
+      const text = cronText(config.expr, config.timezone, language);
+      // The zone is only worth showing when it is not this computer's.
+      const suffix = ` · ${config.timezone}`;
+      parts.push(
+        config.timezone === local && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text,
+      );
+    } else if (config.kind === "once") {
+      parts.push(t("panel.once"));
+    } else if (config.kind === "folder") {
+      parts.push(t("routines.onChange"));
+    } else {
+      const text = appTriggerText(config, t);
+      if (text) parts.push(text);
+    }
+  }
+  return parts.join(" / ");
 }
 
 function RoutineRow({
@@ -182,22 +192,33 @@ function RoutineRow({
               : routine.triggers.some((trigger) => watchesEvents(trigger.config))
                 ? ""
                 : t("routines.noPlan");
+  const checkSummary = state?.checkSummary;
   // Only what needs the user's attention gets a second line; the rest is in the task dialog.
   const warning = referencesUnsupported
     ? t("media.routineReferencesUnsupported")
     : hasRetiredTrigger(routine.triggers.map((trigger) => trigger.config))
       ? t("routines.githubRetired")
-      : state?.attentionCount
-        ? t("routines.attention", { count: state.attentionCount })
-        : recent?.errorCode
-          ? t(runFailureKey(recent.errorCode))
-          : undefined;
+      : checkSummary?.failureNoticeActive
+        ? t("routines.checkFirst.failureNoticeInline", {
+            count: checkSummary.consecutiveFailures,
+            reason: routineCheckErrorText(
+              checkSummary.lastErrorCode,
+              checkSummary.lastErrorMessage,
+              t,
+            ),
+          })
+        : state?.attentionCount
+          ? t("routines.attention", { count: state.attentionCount })
+          : recent?.errorCode
+            ? t(runFailureKey(recent.errorCode))
+            : undefined;
   return (
     <div className={panelStyles.cardRow}>
       <IconTile icon="clock" tone={routine.enabled ? "orange" : "neutral"} size="lg" />
       <button type="button" className={styles.panelOpen} onClick={open}>
         <strong>{routine.name}</strong>
         <small>{[cadence(routine, language, t), next].filter(Boolean).join(" · ")}</small>
+        {checkSummary && <small>{routineCheckStatsLine(checkSummary, t)}</small>}
         {warning && <small className={styles.panelWarn}>{warning}</small>}
         {action.error && (
           <small role="alert" className={styles.panelWarn}>

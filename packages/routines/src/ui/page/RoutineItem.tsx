@@ -1,15 +1,14 @@
+import { routineCheckErrorText, routineCheckStatsLine } from "@pibot/client-core";
 import { isIndefinitePause, type Routine } from "@pibot/protocol";
 import { BotAvatar, useRpc, useSettings } from "@pibot/renderer-kit";
-import { Chip, StatusDot, Switch, type Tone } from "@pibot/ui";
+import { Button, Chip, StatusDot, Switch, type Tone } from "@pibot/ui";
 import type { RoutineBot } from "../editor/use-routine-bot.ts";
 import { routineTime } from "../format-time.ts";
 import { useRoutineAction } from "../shell/remote.ts";
 import styles from "../shell/routines.module.css";
-import { routineSummary } from "../shell/summary.ts";
+import { routineScheduleSummary, routineSummary } from "../shell/summary.ts";
 import { runFailureKey } from "../timeline/RunHistory.tsx";
-import { appTriggerText, hasRetiredTrigger, watchesEvents } from "../triggers/app-trigger-text.ts";
-import { cronText } from "../triggers/cron.ts";
-import { onceText } from "../triggers/once.ts";
+import { hasRetiredTrigger, watchesEvents } from "../triggers/app-trigger-text.ts";
 import type { RoutineRowState } from "./rows.ts";
 export function RoutineItem({
   routine,
@@ -33,6 +32,7 @@ export function RoutineItem({
   const referencesUnsupported = bot?.category === "image" && !bot.imageScheduleAvailable;
   const enablingBlocked = !bot || referencesUnsupported || !!routine.authorizationError;
   const recent = state?.lastResult ?? state?.onceOutcome;
+  const checkSummary = state?.checkSummary;
   const status = state?.active?.status;
   const paused = pausedUntil && new Date(pausedUntil) > new Date(asOf ?? Date.now());
   const consumed =
@@ -80,7 +80,9 @@ export function RoutineItem({
         ? "amber"
         : schedulingStopped || consumed
           ? "neutral"
-          : recent?.status === "failed" || recent?.status === "timeout"
+          : checkSummary?.failureNoticeActive ||
+              recent?.status === "failed" ||
+              recent?.status === "timeout"
             ? "red"
             : "orange";
   return (
@@ -116,19 +118,10 @@ export function RoutineItem({
           )}
           {stateLabel}
         </Chip>
-        <span className={styles.note}>
-          {routine.triggers
-            .map((trigger) =>
-              trigger.config.kind === "cron"
-                ? cronText(trigger.config.expr, trigger.config.timezone, language)
-                : trigger.config.kind === "once"
-                  ? `${t("routines.once")} · ${onceText(trigger.config.at, trigger.config.timezone, language)}`
-                  : trigger.config.kind === "folder"
-                    ? `${t("routines.onChange")} · ${trigger.config.path}`
-                    : appTriggerText(trigger.config, t),
-            )
-            .join(" / ")}
-        </span>
+        <span className={styles.note}>{routineScheduleSummary(routine, language, t)}</span>
+        {checkSummary && (
+          <span className={styles.checkStats}>{routineCheckStatsLine(checkSummary, t)}</span>
+        )}
         {routine.authorizationError && (
           <span className={styles.warn}>
             {t("routines.reauthorizationRequired")} · {t("routines.reauthorizationHint")}
@@ -206,6 +199,51 @@ export function RoutineItem({
             void action.run(() => peer.call("routines.setEnabled", { id: routine.id, enabled }));
         }}
       />
+      {checkSummary?.failureNoticeActive && (
+        <div role="alert" className={styles.checkFailureStrip}>
+          <p className={styles.checkFailureText}>
+            {t("routines.checkFirst.failureNoticeInline", {
+              count: checkSummary.consecutiveFailures,
+              reason: routineCheckErrorText(
+                checkSummary.lastErrorCode,
+                checkSummary.lastErrorMessage,
+                t,
+              ),
+            })}
+          </p>
+          <div className={styles.checkFailureActions}>
+            <Button
+              variant="secondary"
+              disabled={action.disabled}
+              onClick={() => {
+                if (peer)
+                  void action.run(() =>
+                    peer.call("routines.checkNow", { id: routine.id, wakeOnChange: true }),
+                  );
+              }}
+            >
+              {t("routines.checkFirst.retry")}
+            </Button>
+            {routine.enabled && (
+              <Button
+                variant="secondary"
+                disabled={action.disabled}
+                onClick={() => {
+                  if (peer)
+                    void action.run(() =>
+                      peer.call("routines.setEnabled", { id: routine.id, enabled: false }),
+                    );
+                }}
+              >
+                {t("routines.checkFirst.pause")}
+              </Button>
+            )}
+            <Button variant="ghost" disabled={action.busy} onClick={open}>
+              {t("routines.checkFirst.edit")}
+            </Button>
+          </div>
+        </div>
+      )}
       {action.error && (
         <p role="alert" className={styles.error}>
           {t(action.error)}

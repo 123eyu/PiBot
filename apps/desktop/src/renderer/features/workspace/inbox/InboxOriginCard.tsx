@@ -47,6 +47,7 @@ export function inboxMark(item: Pick<InboxItem, "kind">): { icon: IconName; tone
     case "personal_todo":
       return { icon: "check", tone: "amber" };
     case "routine_trigger_error":
+    case "routine_check_error":
       return { icon: "warning", tone: "red" };
     default:
       return { icon: "clock", tone: "orange" };

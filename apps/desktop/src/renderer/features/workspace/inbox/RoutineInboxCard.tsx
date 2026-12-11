@@ -1,4 +1,4 @@
-import { approvalText } from "@pibot/client-core";
+import { approvalText, routineCheckErrorText } from "@pibot/client-core";
 import type { InboxItem } from "@pibot/protocol";
 import { useRpc, useSettings } from "@pibot/renderer-kit";
 import { useRoutineAction, useRoutineNavigation } from "@pibot/routines/ui";
@@ -9,7 +9,14 @@ import styles from "./inbox.module.css";
 
 export type RoutineInboxItem = Extract<
   InboxItem,
-  { kind: "routine_approval" | "routine_missed" | "routines_paused_away" | "routine_trigger_error" }
+  {
+    kind:
+      | "routine_approval"
+      | "routine_missed"
+      | "routines_paused_away"
+      | "routine_trigger_error"
+      | "routine_check_error";
+  }
 >;
 export function RoutineInboxCard({
   item,
@@ -27,6 +34,11 @@ export function RoutineInboxCard({
   const [future, setFuture] = useState<"" | "catchup" | "skip" | "ask">("");
   const [restored, setRestored] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
+  const [checkNotice, setCheckNotice] = useState<{
+    tone: "ok" | "error";
+    text: string;
+    handled?: boolean;
+  }>();
   const missed = item.kind === "routine_missed" ? item.run : undefined;
   const tooOld =
     !!missed &&
@@ -39,7 +51,17 @@ export function RoutineInboxCard({
         ? t("routines.missedCard")
         : item.kind === "routines_paused_away"
           ? t("routines.awayCard", { count: item.count })
-          : t("routines.triggerErrorCard", { name: item.routine.name });
+          : item.kind === "routine_check_error"
+            ? t("routines.checkFirst.failureNotice", {
+                name: item.routine.name,
+                count: item.checkSummary.consecutiveFailures,
+                reason: routineCheckErrorText(
+                  item.checkSummary.lastErrorCode,
+                  item.checkSummary.lastErrorMessage,
+                  t,
+                ),
+              })
+            : t("routines.triggerErrorCard", { name: item.routine.name });
   async function resolveMissed(mode: "catchup" | "skip") {
     if (!peer || !missed) return;
     const result = await action.run(async () => {
@@ -145,23 +167,122 @@ export function RoutineInboxCard({
             </Button>
           )}
         </div>
+      ) : item.kind === "routine_check_error" ? (
+        <>
+          <p className={styles.cardText}>{t("routines.checkFirst.failureNote")}</p>
+          {checkNotice && (
+            <p
+              role={checkNotice.tone === "error" ? "alert" : "status"}
+              className={checkNotice.tone === "error" ? styles.error : styles.result}
+            >
+              {checkNotice.text}
+            </p>
+          )}
+          <div className={styles.links}>
+            {!checkNotice?.handled && (
+              <>
+                <Button
+                  disabled={action.disabled}
+                  onClick={() => {
+                    if (!peer) return;
+                    void action.run(async () => {
+                      const result = await peer.call("routines.checkNow", {
+                        id: item.routine.id,
+                        wakeOnChange: true,
+                      });
+                      if (result.outcome === "failed") {
+                        setCheckNotice({
+                          tone: "error",
+                          text: t("routines.checkFirst.retriedFailed", {
+                            reason: routineCheckErrorText(result.errorCode, result.errorMessage, t),
+                          }),
+                        });
+                      } else {
+                        setCheckNotice({
+                          tone: "ok",
+                          handled: true,
+                          text: t("routines.checkFirst.retriedOk", {
+                            outcome: t(`routines.checkFirst.outcome.${result.outcome}`),
+                          }),
+                        });
+                      }
+                      await refresh();
+                    });
+                  }}
+                >
+                  {t("routines.checkFirst.retry")}
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={action.disabled}
+                  onClick={() => {
+                    if (!peer) return;
+                    void action.run(async () => {
+                      await peer.call("routines.setEnabled", {
+                        id: item.routine.id,
+                        enabled: false,
+                      });
+                      setCheckNotice({
+                        tone: "ok",
+                        handled: true,
+                        text: t("routines.checkFirst.pausedDone"),
+                      });
+                      await refresh();
+                    });
+                  }}
+                >
+                  {t("routines.checkFirst.pause")}
+                </Button>
+              </>
+            )}
+            <Button
+              variant="secondary"
+              disabled={action.busy}
+              onClick={() => openRoutines(item.routine.id)}
+            >
+              {t("routines.checkFirst.edit")}
+            </Button>
+            {!checkNotice?.handled && (
+              <Button
+                variant="ghost"
+                disabled={action.disabled}
+                onClick={() => {
+                  if (!peer) return;
+                  void action.run(async () => {
+                    await peer.call("routines.dismissCheckFailure", { id: item.routine.id });
+                    setCheckNotice({
+                      tone: "ok",
+                      handled: true,
+                      text: t("routines.checkFirst.dismissedDone"),
+                    });
+                    await refresh();
+                  });
+                }}
+              >
+                {t("routines.checkFirst.dismiss")}
+              </Button>
+            )}
+          </div>
+        </>
       ) : (
         <p className={styles.result}>{t("routines.triggerErrorNote")}</p>
       )}
-      <div className={styles.links}>
-        <Button
-          disabled={action.busy}
-          onClick={() =>
-            openRoutines(
-              item.kind === "routine_trigger_error"
-                ? item.routine.id
-                : (missed?.routineId ?? undefined),
-            )
-          }
-        >
-          {t("routines.reviewTask")}
-        </Button>
-      </div>
+      {item.kind !== "routine_check_error" && (
+        <div className={styles.links}>
+          <Button
+            disabled={action.busy}
+            onClick={() =>
+              openRoutines(
+                item.kind === "routine_trigger_error"
+                  ? item.routine.id
+                  : (missed?.routineId ?? undefined),
+              )
+            }
+          >
+            {t("routines.reviewTask")}
+          </Button>
+        </div>
+      )}
       {action.error && (
         <p role="alert" className={styles.error}>
           {t(action.error)}

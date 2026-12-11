@@ -1,3 +1,4 @@
+import { routineCheckProposalLine, routineCheckProposalTarget } from "@pibot/client-core";
 import type { Routine, RoutineDraft, RoutineProposal } from "@pibot/protocol";
 import { type Peer, useRpc, useSettings } from "@pibot/renderer-kit";
 import { Button, Card } from "@pibot/ui";
@@ -7,6 +8,7 @@ import {
   type RoutineSubmitOptions,
   routineDraft,
 } from "../editor/RoutineEditor.tsx";
+import { useRoutineBot } from "../editor/use-routine-bot.ts";
 import { operationText } from "../preauth/preauth.ts";
 import { useRemote, useRoutineAction } from "../shell/remote.ts";
 import styles from "../shell/routines.module.css";
@@ -20,6 +22,7 @@ const fields = [
   "name",
   "instructions",
   "triggers",
+  "check",
   "workplace",
   "preauth",
   "notify",
@@ -130,6 +133,9 @@ export function RoutineProposalCard({
     ...current.payload.draft,
     ...(current.status === "accepted" ? current.payload.acceptedDraft : {}),
   };
+  const bot = useRoutineBot(draft.botId);
+  const botName = bot.value?.name ?? "Bot";
+  const proposedCheck = edited?.check !== undefined ? edited.check : draft.check;
   const stale =
     !!current.payload.routineId && (!base || base.version !== current.payload.expectedVersion);
   const disabled = action.disabled || remote.loading || !!remote.error || stale;
@@ -137,6 +143,21 @@ export function RoutineProposalCard({
     <Card className={styles.stack}>
       <h2>{t(current.payload.routineId ? "routineProposal.update" : "routineProposal.create")}</h2>
       <strong>{draft.name ?? t("routineProposal.untitled")}</strong>
+      {proposedCheck && (
+        <div
+          className={styles.checkProposalBox}
+          data-command={proposedCheck.kind === "command" || undefined}
+        >
+          <p className={styles.checkProposalLead}>
+            {routineCheckProposalLine(proposedCheck, botName, t)}
+          </p>
+          <p
+            className={proposedCheck.kind === "command" ? styles.checkProposalCommand : styles.note}
+          >
+            {routineCheckProposalTarget(proposedCheck, t)}
+          </p>
+        </div>
+      )}
       {draft.triggers?.map((trigger) => (
         <p key={JSON.stringify(trigger)} className={styles.note}>
           {trigger.kind === "cron"

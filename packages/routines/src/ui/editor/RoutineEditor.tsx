@@ -1,6 +1,8 @@
 import {
   type Routine,
+  type RoutineCheck,
   RoutineCheckSchema,
+  type RoutineCheckSummary,
   type RoutineDraft,
   RoutineDraftSchema,
   RoutineOutputDefaults,
@@ -20,6 +22,7 @@ import styles from "../shell/routines.module.css";
 import { triggerOffered, useTriggerSources } from "../triggers/ConnectionFields.tsx";
 import { systemTimezone } from "../triggers/cron.ts";
 import { TriggerEditor } from "../triggers/TriggerEditor.tsx";
+import { RoutineCheckSection } from "./RoutineCheckSection.tsx";
 import { OptionRow, RoutineOptions } from "./RoutineOptions.tsx";
 import {
   type PendingAutoApprove,
@@ -34,6 +37,7 @@ export function routineDraft(routine: Routine): RoutineDraft {
     name: routine.name,
     instructions: routine.instructions,
     triggers: routine.triggers.map((t) => t.config),
+    check: routine.check ?? null,
     workplace: routine.workplace,
     preauth: routine.preauth.filter((p) => !p.revokedAt).map((p) => p.operation),
     notify: routine.notify,
@@ -56,6 +60,7 @@ export interface RoutineSubmitOptions {
 export interface RoutineEditorProps {
   initial?: RoutinePatch;
   saved?: Routine;
+  checkSummary?: RoutineCheckSummary | null;
   botId?: string;
   disabled?: boolean;
   submitLabel?: string;
@@ -65,12 +70,14 @@ export interface RoutineEditorProps {
   onDraftChange?(draft: RoutineDraft): void;
   onAutoApproveUpdated?(): void;
   onPreauthUpdated?(): void;
+  onCheckRan?(): void;
 }
 
 // A caller can supply a partial proposal and its own resolve callback; no separate proposal form is needed.
 export function RoutineEditor({
   initial,
   saved,
+  checkSummary,
   botId,
   disabled,
   submitLabel,
@@ -80,6 +87,7 @@ export function RoutineEditor({
   onDraftChange,
   onAutoApproveUpdated,
   onPreauthUpdated,
+  onCheckRan,
 }: RoutineEditorProps) {
   const { t } = useSettings();
   useRpc();
@@ -107,6 +115,7 @@ export function RoutineEditor({
   }));
   const [dirty, setDirty] = useState(false);
   const [invalid, setInvalid] = useState(false);
+  const [triggersTouched, setTriggersTouched] = useState(() => !!initial || !!onceRequest);
   const [moreOpen, setMoreOpen] = useState(false);
   const [pendingAutoApprove, setPendingAutoApprove] = useState<PendingAutoApprove>();
   const action = useRoutineAction();
@@ -143,6 +152,25 @@ export function RoutineEditor({
   }, [draft, onDraftChange]);
   const update = (patch: Partial<RoutineDraft>) => {
     setDraft((old) => ({ ...old, ...patch }));
+    setDirty(true);
+    setInvalid(false);
+  };
+  const updateCheck = (next: RoutineCheck | null) => {
+    setDraft((old) => {
+      // Turning check-first on for a brand-new draft clears the untouched default 08:30 cron so
+      // it will not wake the Bot unconditionally; turning it off restores a default trigger if empty.
+      if (next && !old.check && !saved && !triggersTouched) {
+        return { ...old, check: next, triggers: [] };
+      }
+      if (!next && old.triggers.length === 0) {
+        return {
+          ...old,
+          check: null,
+          triggers: [{ kind: "cron", expr: "30 8 * * *", timezone: systemTimezone() }],
+        };
+      }
+      return { ...old, check: next };
+    });
     setDirty(true);
     setInvalid(false);
   };
@@ -293,14 +321,30 @@ export function RoutineEditor({
           </label>
         </section>
 
+        <RoutineCheckSection
+          savedId={saved?.id}
+          savedCheck={saved?.check}
+          botId={draft.botId}
+          workplace={draft.workplace}
+          value={draft.check}
+          checkSummary={checkSummary}
+          disabled={!!disabled || action.disabled}
+          onChange={updateCheck}
+          onCheckRan={onCheckRan}
+        />
+
         <TriggerEditor
           botId={draft.botId}
           sources={sources}
           initialOnce={onceRequest?.localTime}
           key={`triggers-${draft.botId}`}
           disabled={!!disabled || action.disabled}
+          allowEmpty={draft.check != null}
           values={draft.triggers}
-          change={(triggers) => update({ triggers })}
+          change={(triggers) => {
+            setTriggersTouched(true);
+            update({ triggers });
+          }}
         />
 
         {/* An agent's own requests are answered on a card each time; pre-approvals do not
