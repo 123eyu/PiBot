@@ -48,7 +48,14 @@ export const memoryExtractionCadence = (botColumn: string) => `(
 
 export function boundaryTopics(
   db: DatabaseSync,
-  options: { at: string; before: string; conversationId?: string; after?: string; exit?: boolean },
+  options: {
+    at: string;
+    before: string;
+    since?: string;
+    conversationId?: string;
+    after?: string;
+    exit?: boolean;
+  },
 ) {
   const now = Date.parse(options.at);
   const day = new Date(now);
@@ -70,7 +77,7 @@ export function boundaryTopics(
       )
     )
     SELECT t.* FROM topics t JOIN messages last ON last.id=t.sourceMessageId
-    WHERE last.created_at<=? AND NOT EXISTS (
+    WHERE last.created_at<=? ${options.since ? "AND last.created_at>=?" : ""} AND NOT EXISTS (
       SELECT 1 FROM memory_extractions e WHERE e.conversation_id=t.conversationId AND (
         (e.status='queued' AND e.priority>=1)
         OR (e.status='running' AND e.source_message_id=t.sourceMessageId)
@@ -89,6 +96,7 @@ export function boundaryTopics(
       options.conversationId ?? options.after ?? "",
       ...(quiet ? [quietFloor, options.before] : []),
       options.before,
+      ...(options.since ? [options.since] : []),
       new Date(now - 10 * 60_000).toISOString(),
       new Date(now - 60 * 60_000).toISOString(),
       day.toISOString(),

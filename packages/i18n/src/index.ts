@@ -43,6 +43,18 @@ export {
 } from "./security-lock.ts";
 export { type TranslationKey, type TranslationTable, zh } from "./zh.ts";
 
+/** Nighttime receipts get a morning-friendly label; manual/daytime and older receipts do not
+ * pretend they ran last night. */
+export function memoryDreamTitleKey(startedAt: string, now = new Date()): TranslationKey {
+  const start = new Date(startedAt);
+  const age = now.getTime() - start.getTime();
+  const hour = start.getHours();
+  const earlierNight = hour < 6 || (hour >= 23 && start.toDateString() !== now.toDateString());
+  return age >= 0 && age < 86_400_000 && now.getHours() >= 6 && earlierNight
+    ? "memorySettings.dream.nightTitle"
+    : "memorySettings.dream.title";
+}
+
 export type TranslationVars = Readonly<Record<string, string | number>>;
 
 const BUILTIN_TABLES = { zh, en } as const;

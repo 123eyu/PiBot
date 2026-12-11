@@ -1,3 +1,4 @@
+import { memoryDreamTitleKey } from "@pibot/i18n";
 import {
   type MemoryDreamSummary,
   type MemoryMaintenanceStatus,
@@ -121,7 +122,7 @@ export function MemoryDreamCards({
     }
   };
   const actionFailed = status === "failed" || status === "diskFull";
-  const changed = summary && (summary.merged || summary.retired || summary.proposed);
+  const finished = summary && summary.status !== "running";
   return (
     <div className={menu.dreamSettings}>
       <SettingsSection title={t("memorySettings.dream.heading")} bare>
@@ -210,11 +211,11 @@ export function MemoryDreamCards({
               settingsLine
             />
           )}
-          {!!changed && summary && (
+          {finished && summary && (
             <SettingsRow
               icon="moon"
               tone="violet"
-              label={t("memorySettings.dream.title")}
+              label={t(memoryDreamTitleKey(summary.startedAt))}
               note={t("memorySettings.dream.summary", {
                 merged: summary.merged,
                 retired: summary.retired,
