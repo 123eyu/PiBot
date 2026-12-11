@@ -3,14 +3,39 @@ import type { GroupTask } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import styles from "../group.module.css";
 
+export function handoffDisplay(handoff: NonNullable<GroupTask["handoff"]>): {
+  state: NonNullable<GroupTask["handoff"]>["state"];
+  labelKey:
+    | "group.handoff.state.pending"
+    | "group.handoff.state.met"
+    | "group.handoff.state.returned"
+    | "group.handoff.state.notMet"
+    | "group.handoff.state.unmet";
+} {
+  // Older lightweight rows with a coordinator condition were stored as "unmet" even when every
+  // program check passed; match the label to the actual check outcomes.
+  const allChecksPassed =
+    !handoff.unavailable &&
+    handoff.items.length > 0 &&
+    handoff.items.every(
+      (item) => item.status === "pass" || (item.status === "manual" && handoff.userConfirmed),
+    );
+  if (handoff.state === "unmet" && allChecksPassed)
+    return { state: "met", labelKey: "group.handoff.state.met" };
+  if (handoff.state === "unmet" && !handoff.returnOf)
+    return { state: "unmet", labelKey: "group.handoff.state.notMet" };
+  return { state: handoff.state, labelKey: `group.handoff.state.${handoff.state}` };
+}
+
 /** The sign-off status of a hand-off, shown next to the task's own status. */
 export function HandoffState({ task }: { task: GroupTask }) {
   const t = useT();
   const handoff = task.handoff;
   if (!handoff) return null;
+  const display = handoffDisplay(handoff);
   return (
-    <span className={styles.handoffState} data-state={handoff.state}>
-      {t(`group.handoff.state.${handoff.state}`)}
+    <span className={styles.handoffState} data-state={display.state}>
+      {t(display.labelKey)}
     </span>
   );
 }
