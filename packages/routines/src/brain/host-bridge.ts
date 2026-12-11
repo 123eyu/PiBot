@@ -163,6 +163,7 @@ export class RoutineHostService {
     if (!namespace || performance.now() - this.refreshedAt < 10000) return;
     const counts = s.repo.counts(),
       next = s.next(),
+      upcoming = s.nextScheduled(),
       settings = s.settings.get();
     if (counts.waiting && this.waitingSince === null) {
       const at = s.runs.oldestWaitingAt();
@@ -175,7 +176,9 @@ export class RoutineHostService {
       : counts.waiting &&
           performance.now() - (this.waitingSince ?? performance.now()) < s.timing.waitingKeepAwakeMs
         ? "waiting"
-        : next && Date.parse(next.at) - now <= 120000
+        : // A check every few minutes would otherwise block idle sleep for good; checks skip
+          // the sleep and run once after waking instead.
+          upcoming && Date.parse(upcoming.at) - now <= 120000
           ? "upcoming"
           : "none";
     const signal = s.signal();

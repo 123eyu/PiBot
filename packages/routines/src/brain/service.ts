@@ -755,20 +755,10 @@ export class RoutineService {
         if (this.mutations.has(r.id)) continue;
         if (r.authorizationError && !(await this.authorizationReady(r))) continue;
         this.appTriggers.schedule(r, now);
-        if (r.check) {
-          this.checks.schedule(r, now);
-          // When check-first is configured, suppress blind cron wakes (keep folder/once triggers).
-          const nonCron = r.triggers.filter((t) => t.config.kind !== "cron");
-          if (nonCron.some((t) => t.config.kind === "once"))
-            await scheduleOnce(this, r, now, missed || this.onceRecovery.has(r.id));
-          else if (nonCron.some((t) => t.config.kind === "folder"))
-            await this.schedule.cron(
-              { ...r, triggers: nonCron },
-              now,
-              missed,
-              missed || polling.has(r.id),
-            );
-        } else if (r.triggers.some((t) => t.config.kind === "once"))
+        // A check runs beside the routine's own triggers: the editor and cards show every
+        // schedule the user kept, so each one fires as shown (removing them is the user's call).
+        if (r.check) this.checks.schedule(r, now);
+        if (r.triggers.some((t) => t.config.kind === "once"))
           await scheduleOnce(this, r, now, missed || this.onceRecovery.has(r.id));
         else await this.schedule.cron(r, now, missed, missed || polling.has(r.id));
         this.onceRecovery.delete(r.id);
@@ -805,6 +795,10 @@ export class RoutineService {
       await this.publish(r, r.routineId ? this.repo.get(r.routineId) : undefined);
     }
     await this.host.refresh();
+  }
+  /** Next trigger-scheduled run only; checks are cheap and must not hold the computer awake. */
+  nextScheduled() {
+    return this.schedule.next();
   }
   next() {
     const scheduled = this.schedule.next();
