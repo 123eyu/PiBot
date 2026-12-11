@@ -131,6 +131,7 @@ const extensionMethods = {
     params: z.strictObject({
       botId: IdSchema,
       groupId: IdSchema.optional(),
+      botName: z.string().min(1).max(200).optional(),
       state: z.enum(["working", "done"]),
     }),
     result: z.null(),

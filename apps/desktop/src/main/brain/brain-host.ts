@@ -53,7 +53,7 @@ import { createBackgroundControl } from "./background-control.ts";
 import { forkBrainProcess } from "./brain-process.ts";
 import { createBrainWakeBridge } from "./brain-wake-bridge.ts";
 import type { BrainHostOptions } from "./host-options.ts";
-import { createHostServices, type MainPeer, toolbarEvents } from "./host-services.ts";
+import { botNameOf, createHostServices, type MainPeer, toolbarEvents } from "./host-services.ts";
 import { createLinkWakeMonitor } from "./link-wake-monitor.ts";
 import { createLoginItemRuntime } from "./login-item-runtime.ts";
 import {
@@ -214,6 +214,7 @@ export function startBrainHost(options: BrainHostOptions) {
       (await userBrowserReady)?.navigation(rules, href, request) ?? { kind: "site", url: href },
     fallback: (botId, runId, reason) => userBrowser?.fallback(botId, runId, reason),
     takeStop: (botId) => userBrowser?.takeStop?.(botId) ?? false,
+    botName: (botId, signal) => botNameOf(requirePeer(), botId, signal),
     status: async () =>
       (await userBrowserReady)?.status() ?? {
         defaultBrowser: null,

@@ -43,6 +43,8 @@ export interface UserBrowser {
   }): Promise<void>;
   /** Which browser and extension version said hello, when one is connected. */
   connection?(): ExtensionConnection | undefined;
+  /** The Bot's display name, for its tab group and the "Bot at work" pill. */
+  botName?(botId: string, signal?: AbortSignal): Promise<string>;
   /**
    * The extension connected before with a version that predates its new permission and could
    * not be reached now: the browser most likely disabled it until the user allows it again.
@@ -135,6 +137,21 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
   const userLanes = new Map<string, string>();
   // Runs whose overlay is up in the user's browser (lane → run), so "done" goes only to those.
   const shown = new Map<string, string>();
+  // Looked up once per Bot and kept briefly: a rename shows within a minute.
+  const names = new Map<string, { name: string; at: number }>();
+  const nameOf = async (botId: string) => {
+    const cached = names.get(botId);
+    if (cached && Date.now() - cached.at < 60_000) return cached.name;
+    const name = await user
+      .botName?.(botId, AbortSignal.timeout(1500))
+      // Without a name the pill and tab group say "Bot"; the action itself goes on.
+      .catch(() => undefined);
+    if (name) {
+      if (names.size >= 256) names.delete(names.keys().next().value ?? "");
+      names.set(botId, name.slice(0, 200));
+    }
+    return name?.slice(0, 200);
+  };
   const overlaySupported = () =>
     extensionVersionAtLeast(user.connection?.()?.version, EXTENSION_AGENT_OVERLAY_VERSION);
   return async (
@@ -251,9 +268,11 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       shown.set(lane, run);
       // Shown before the first action so the person sees who is at work; a failure only costs
       // the overlay, never the action.
+      const displayName = await nameOf(botId);
       await call("agent", {
         botId,
         ...(params.groupId ? { groupId: params.groupId } : {}),
+        ...(displayName ? { botName: displayName } : {}),
         state: "working",
       }).catch(() =>
         logger.warn(
@@ -417,6 +436,11 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
           ref: params.ref,
           keys: ["cmd", "a"],
         });
+      }
+      // Every extension version takes the name on open; it titles the Bot's tab group.
+      if (step.method === "open") {
+        const displayName = await nameOf(botId);
+        if (displayName) input = { ...(input as Record<string, unknown>), botName: displayName };
       }
       let value = await call(step.method, input);
       if (step.method === "fill") {
