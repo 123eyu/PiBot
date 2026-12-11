@@ -199,16 +199,14 @@ export function PermissionResetPanel({
   }
 
   if (reset.callFailed || (reset.result && !reset.result.ok)) {
-    const partial = reset.result && reset.result.reset.length > 0;
-    const resetLabels = partial
-      ? reset.result.reset
-          .map((kind) => t(`computerUse.permission.${kind}`))
-          .join(t("computerUse.listSeparator"))
-      : "";
+    const resetItems = reset.result?.reset ?? [];
+    const resetLabels = resetItems
+      .map((kind) => t(`computerUse.permission.${kind}`))
+      .join(t("computerUse.listSeparator"));
     return (
       <div className={boxClass} data-tone="danger" role="alert">
         <p>
-          {partial
+          {resetItems.length > 0
             ? t("computerUse.permission.resetPartial", { reset: resetLabels })
             : t(errorKey(reset.result?.errorCode))}
         </p>
