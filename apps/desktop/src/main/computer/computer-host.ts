@@ -338,7 +338,16 @@ export function createComputerHost(options: {
         });
         if (result.reset.length > 0 && macOwner) {
           // Refresh cached TCC state immediately so the settings UI reflects the reset.
-          void macOwner.refresh().catch(() => {});
+          void macOwner.refresh().catch((error: unknown) =>
+            // The status poll catches up on its own; this only makes the settings view current sooner.
+            options.logger.warn(
+              JSON.stringify({
+                module: "computer",
+                event: "permissions_reset_refresh_failed",
+                error: error instanceof Error ? error.name : "unknown",
+              }),
+            ),
+          );
         }
         return result;
       },
