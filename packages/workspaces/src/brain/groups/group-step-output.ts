@@ -145,7 +145,8 @@ function disk(local: LocalService, boundary: WorkspaceSnapshot) {
 }
 function join(paths: typeof path.posix, root: string, relative: string, file = "") {
   const target = paths.resolve(root, relative, ...file.split("/").filter(Boolean));
-  if (!target.startsWith(`${root}${paths.sep}`))
+  const child = paths.relative(root, target);
+  if (!child || paths.isAbsolute(child) || child === ".." || child.startsWith(`..${paths.sep}`))
     throw new RpcError(-32602, "group_step_output_unsafe");
   return target;
 }
@@ -159,7 +160,12 @@ export async function seedStepOutput(
 ) {
   const io = disk(local, boundary);
   const relative = io.paths.relative(input.primary, input.outputFolder);
-  if (!relative || relative.startsWith("..") || io.paths.isAbsolute(relative))
+  if (
+    !relative ||
+    relative === ".." ||
+    relative.startsWith(`..${io.paths.sep}`) ||
+    io.paths.isAbsolute(relative)
+  )
     throw new RpcError(-32602, "group_step_output_unsafe");
   const source = join(io.paths, input.primary, relative);
   const seed: Seed = { relative, files: {} };

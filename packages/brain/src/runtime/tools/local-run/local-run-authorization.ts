@@ -1,5 +1,5 @@
 import type { LocalToolCall } from "@pibot/agent";
-import { ExecError, type ExecutionTarget } from "@pibot/execution";
+import { ExecError, type ExecutionTarget, readonlyWorkspaceCommands } from "@pibot/execution";
 import {
   ACP_CREATE_CONFIRM,
   applyEditorTerminal,
@@ -450,7 +450,17 @@ export async function authorizeStep(
     )
       state.unisolatedApproved = true;
   }
-  if (readonlyRoots && !editorReadonly && (this.owner.platform !== "darwin" || prepared.docker))
+  if (
+    readonlyRoots &&
+    !editorReadonly &&
+    (prepared.docker ||
+      !readonlyWorkspaceCommands(
+        this.owner.platform,
+        prepared.boundary?.roots,
+        prepared.boundary?.denyWriteRoots,
+        prepared.boundary?.writeRoots,
+      ))
+  )
     return refuse(
       "readonly_isolation_required",
       this.context.language === "zh"

@@ -13,6 +13,7 @@ import { dockerArguments, verifyDockerConnection } from "../docker/docker.ts";
 import { dockerProgram } from "../docker/docker-program.ts";
 import { findGit } from "../git/git-process.ts";
 import { childNodeRuntime } from "../runtime/child-node.ts";
+import { readonlyWorkspaceCommands } from "../sandbox/readonly-workspace.ts";
 import type { createSandboxProfiles } from "../sandbox/sandbox-profiles.ts";
 import type { NetworkProxy } from "../web/network-proxy.ts";
 import type { BackgroundProcessRecord, createBackgroundJobs } from "./background.ts";
@@ -243,7 +244,13 @@ export async function commandIsolation(
 
   if (
     (input.denyWriteRoots?.length || input.rootIdentities?.some((r) => r.role === "readonly")) &&
-    (options.platform !== "darwin" || input.docker)
+    (input.docker ||
+      !readonlyWorkspaceCommands(
+        options.platform,
+        input.rootIdentities,
+        input.denyWriteRoots,
+        input.writeRoots,
+      ))
   )
     throw new ExecError("isolation_unavailable");
   state.stage = "isolation";

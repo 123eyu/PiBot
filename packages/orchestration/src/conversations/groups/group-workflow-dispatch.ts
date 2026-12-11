@@ -427,7 +427,7 @@ export class GroupWorkflowDispatcher {
         version: memberWorkflow.version,
       };
     const ownFolder = workspaceSteps(record, workflow, states).has(definition.id)
-      ? workspaceFolder(workflow, definition)
+      ? workspaceFolder(workflow, definition, access.paths)
       : undefined;
     const stepFolder = ownFolder ?? workflow.folder;
     const displayFolder =
