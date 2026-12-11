@@ -697,7 +697,8 @@ export function BrowserPane({
                   doing={agent.doing}
                   step={agent.step}
                   pointer={pointer}
-                  card={agent.card}
+                  // Beside the chat the same card is already in view; full screen hides the chat.
+                  card={fullscreen ? agent.card : undefined}
                   busy={busy || agent.stopping}
                   size={box}
                   onStop={agent.onStop}
@@ -742,7 +743,8 @@ export function BrowserPane({
                   })
                 : status}
             </span>
-            {!teaching && takeoverButton}
+            {/* The overlay's pill carries Take over / Let it continue: never the same button twice. */}
+            {!teaching && !(agent && overlayState) && takeoverButton}
           </div>
         )}
         <p className={styles.footnote}>{t("botBrowser.footnote")}</p>

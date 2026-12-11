@@ -10,8 +10,8 @@
   border-radius: inherit;
   box-shadow:
     inset 0 0 0 2px color-mix(in srgb, var(--agent-glow) 70%, transparent),
-    inset 0 0 38px 6px color-mix(in srgb, var(--agent-glow) 45%, transparent),
-    inset 0 0 110px 26px color-mix(in srgb, var(--agent-glow) 18%, transparent);
+    inset 0 0 16px 2px color-mix(in srgb, var(--agent-glow) 40%, transparent),
+    inset 0 0 40px 4px color-mix(in srgb, var(--agent-glow) 12%, transparent);
   animation: agent-breathe 2.6s ease-in-out infinite;
 }
 .agent-glow[data-state="waiting"] {
@@ -21,7 +21,7 @@
   animation: none;
   box-shadow:
     inset 0 0 0 2px color-mix(in srgb, var(--agent-glow-paused) 70%, transparent),
-    inset 0 0 34px 4px color-mix(in srgb, var(--agent-glow-paused) 30%, transparent);
+    inset 0 0 16px 2px color-mix(in srgb, var(--agent-glow-paused) 30%, transparent);
 }
 @keyframes agent-breathe {
   50% {
