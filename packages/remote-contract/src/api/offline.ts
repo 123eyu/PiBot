@@ -269,6 +269,8 @@ export const OfflineDeviceViewSchema = z.strictObject({
   search: z
     .strictObject({ provider: OfflineSearchProviderSchema.nullable(), shared: z.boolean() })
     .optional(),
+  /** No key material: only whether the configured Jev key may go to this phone. */
+  judgment: z.strictObject({ hasKey: z.boolean(), shared: z.boolean() }).optional(),
 });
 export const OfflineMethods = {
   // Phone sessions only (the phone gateway answers them; no desktop renderer handler).
@@ -297,6 +299,21 @@ export const OfflineMethods = {
     params: z.strictObject({ deviceId: IdSchema }),
     result: OfflineDeviceViewSchema,
   },
+  // Desktop judgment settings: lightweight list of the paired phones (hard capacity 32).
+  "remote.offline.judgmentShares": {
+    params: z.union([z.undefined(), z.strictObject({})]),
+    result: z.strictObject({
+      items: z
+        .array(
+          z.strictObject({
+            deviceId: IdSchema,
+            name: label,
+            shared: z.boolean(),
+          }),
+        )
+        .max(32),
+    }),
+  },
   "remote.offline.set": {
     // Maintainers 2026-11-12: models and keys follow the Bots automatically; only Bots are switched.
     params: z
@@ -305,8 +322,13 @@ export const OfflineMethods = {
         bot: z.strictObject({ botId: IdSchema, offline: z.boolean() }).optional(),
         /** 「也给手机用」 for the search service's key. */
         searchShare: z.boolean().optional(),
+        judgmentShare: z.boolean().optional(),
       })
-      .refine((value) => !!value.bot || value.searchShare !== undefined, "Nothing to change"),
+      .refine(
+        (value) =>
+          !!value.bot || value.searchShare !== undefined || value.judgmentShare !== undefined,
+        "Nothing to change",
+      ),
     result: OfflineDeviceViewSchema,
   },
 } as const;

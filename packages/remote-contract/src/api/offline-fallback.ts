@@ -169,6 +169,15 @@ export const OfflineFallbackDataSchema = z.strictObject({
     provider: OfflineSearchProviderSchema.nullable(),
     shared: z.boolean(),
   }),
+  /** Only phones negotiating version 2 receive Jev consent; the key travels separately. */
+  judgment: z
+    .strictObject({
+      enabled: z.boolean(),
+      scenarioEnabled: z.boolean(),
+      shared: z.boolean(),
+      threshold: z.number().min(0.5).max(1).optional(),
+    })
+    .optional(),
   routines: z.array(OfflineFallbackRoutineSchema).max(OFFLINE_FALLBACK_ROUTINES),
   /** Groups whose round a phone may run: who coordinates, who is in it, which topic is current. */
   groups: z
@@ -198,6 +207,10 @@ export const OfflineSearchKeySchema = z.strictObject({
   key: z.string().min(1).max(4096),
   digest: version,
 });
+export const OfflineJudgmentKeySchema = z.strictObject({
+  key: z.string().min(1).max(4096),
+  digest: version,
+});
 export const OfflineDraftSchema = z.strictObject({
   clientId: IdSchema,
   botId: IdSchema,
@@ -213,6 +226,7 @@ export const OfflineFallbackMethods = {
       ifVersion: version.optional(),
       /** The digest of the search key the phone holds, if any. */
       searchDigest: version.optional(),
+      judgmentDigest: version.optional(),
     }),
     result: z.strictObject({
       version,
@@ -221,6 +235,8 @@ export const OfflineFallbackMethods = {
       searchKey: OfflineSearchKeySchema.optional(),
       /** The phone drops its search key (unshared, changed service, removed). */
       searchClear: z.literal(true).optional(),
+      judgmentKey: OfflineJudgmentKeySchema.optional(),
+      judgmentClear: z.literal(true).optional(),
     }),
   },
   "remote.offline.fallbackUpload": {

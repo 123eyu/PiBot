@@ -90,6 +90,21 @@ export function OfflineModels({ deviceId, disabled }: { deviceId: string; disabl
           })}
         </>
       )}
+      {view?.judgment?.hasKey && (
+        <>
+          <h4 className={styles.subhead}>{t("settings.judgment")}</h4>
+          <SettingsRow label={t("judgment.phoneShare")} note={t("judgment.phoneShareNote")}>
+            <div className={styles.actions}>
+              <Switch
+                label={t("judgment.phoneShare")}
+                checked={view.judgment.shared}
+                disabled={busy}
+                onCheckedChange={(checked) => void data.setJudgmentShare(checked)}
+              />
+            </div>
+          </SettingsRow>
+        </>
+      )}
       {view?.search && (
         <>
           <h4 className={styles.subhead}>{t("remote.offline.search")}</h4>

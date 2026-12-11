@@ -130,7 +130,7 @@ export const RemoteMethods = {
         inheritedModels: z.literal(1).optional(),
         // The phone stands in for its hosts while none is reachable (fallback tools, groups and
         // routines on the phone); only then does the computer offer it the fallback data.
-        phoneFallback: z.literal(1).optional(),
+        phoneFallback: z.union([z.literal(1), z.literal(2)]).optional(),
       })
       .optional(),
     result: z.strictObject({

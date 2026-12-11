@@ -7,15 +7,24 @@ import {
 import type { NoticeRoute } from "../../push/decide.ts";
 import type { PhoneRoutineRun } from "./store.ts";
 
-/**
- * The seam for a later judgment of whether the phone can do a request at all. Undefined (the
- * default) leaves it to what tools the phone has plus the model's own judgment; "cannot" goes
- * straight to the queue card without a model call, "partial" and "can" run as usual.
- */
+export interface FallbackVerdict {
+  verdict: "can" | "partial" | "cannot";
+  /** Capabilities the request still needs from a host. */
+  needs: QueueNeed[];
+}
+
+/** Undefined leaves routing to the phone's tools and model. */
 export type FallbackJudge = (
-  input: { text: string; kind: "message" | "routine"; tools: readonly string[] },
+  input: {
+    computerId: string;
+    text: string;
+    kind: "message" | "routine";
+    tools: readonly string[];
+    /** Called only for an actual outbound attempt, before the request leaves the phone. */
+    onOutbound: () => void;
+  },
   signal: AbortSignal,
-) => Promise<{ verdict: "can" | "partial" | "cannot"; needs: QueueNeed[] } | undefined>;
+) => Promise<FallbackVerdict | undefined>;
 /** Notices the phone schedules with the system (they show even if the app is closed). */
 export interface FallbackNotifier {
   schedule(
@@ -35,7 +44,11 @@ export type FallbackText = (
     | "fallbackRoutineDueBody"
     | "fallbackQueuedReply"
     | "fallbackQueuedDeclined"
-    | "fallbackRoutineRunLabel",
+    | "fallbackRoutineRunLabel"
+    | "fallbackRunMissed"
+    | "fallbackPartialTask"
+    | "fallbackPartialQueued"
+    | "fallbackPartialDeclined",
   vars?: Record<string, string | number>,
 ) => string;
 

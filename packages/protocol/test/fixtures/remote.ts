@@ -324,6 +324,12 @@ export const remoteMethodCases = {
     badParams: {},
     badResult: { deviceId: id },
   },
+  "remote.offline.judgmentShares": {
+    params: {},
+    result: { items: [] as never[] },
+    badParams: { extra: true },
+    badResult: {},
+  },
   "remote.offline.set": {
     params: { deviceId: id, bot: { botId: id, offline: false } },
     result: { deviceId: id, models: [] as never[], bots: [] as never[], pending: false },

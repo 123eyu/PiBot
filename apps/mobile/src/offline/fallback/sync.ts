@@ -1,7 +1,7 @@
 import { type MethodResults, RpcError, RpcErrorCodes } from "@pibot/protocol";
 import type { OfflineCall } from "../sync.ts";
 import type { KeyVault } from "../vault.ts";
-import { type FallbackStore, SEARCH_KEY_SLOT } from "./store.ts";
+import { type FallbackStore, JUDGMENT_KEY_SLOT, SEARCH_KEY_SLOT } from "./store.ts";
 import type { OfflineTodoPort } from "./tools.ts";
 
 /** A computer from before the fallback data refuses the method; the phone then has none. */
@@ -9,9 +9,15 @@ const unsupported = (error: unknown) =>
   error instanceof RpcError &&
   (error.code === RpcErrorCodes.methodNotFound || error.code === RpcErrorCodes.unsupported);
 
+async function clearJudgment(store: FallbackStore, vault: KeyVault, computerId: string) {
+  // Drop the index first: even a secure-store failure cannot leave a usable credential.
+  await store.saveJudgmentIndex(computerId, undefined);
+  await vault.remove(computerId, JUDGMENT_KEY_SLOT);
+}
+
 /**
  * Computer → phone, after the manifest: the fallback data when its version changed, and the
- * search key only while the person shares it (a cleared or changed share removes the phone's).
+ * search and judgment keys only while the person shares them.
  */
 export async function pullFallback(
   call: OfflineCall,
@@ -22,20 +28,67 @@ export async function pullFallback(
 ) {
   const stored = await store.fallback(computerId);
   const held = await store.searchIndex(computerId);
+  const judgment = await store.judgmentIndex(computerId);
+  const judgmentDigest =
+    judgment && (await vault.get(computerId, JUDGMENT_KEY_SLOT)) ? judgment.digest : undefined;
+  const params = {
+    ...(stored ? { ifVersion: stored.version } : {}),
+    ...(held ? { searchDigest: held.digest } : {}),
+  };
   let answer: MethodResults["remote.offline.fallback"];
+  let legacy = false;
   try {
-    answer = await call(
-      "remote.offline.fallback",
-      {
-        ...(stored ? { ifVersion: stored.version } : {}),
-        ...(held ? { searchDigest: held.digest } : {}),
-      },
-      signal,
-      20_000,
-    );
+    try {
+      answer = await call(
+        "remote.offline.fallback",
+        { ...params, ...(judgmentDigest ? { judgmentDigest } : {}) },
+        signal,
+        20_000,
+      );
+    } catch (error) {
+      if (
+        !judgmentDigest ||
+        !(error instanceof RpcError) ||
+        error.code !== RpcErrorCodes.invalidParams
+      )
+        throw error;
+      // A host with the original strict fallback schema may not accept the new digest.
+      legacy = true;
+      answer = await call(
+        "remote.offline.fallback",
+        held ? { searchDigest: held.digest } : {},
+        signal,
+        20_000,
+      );
+    }
   } catch (error) {
     if (!unsupported(error)) throw error;
+    signal.throwIfAborted();
+    await clearJudgment(store, vault, computerId);
+    if (stored?.judgment) {
+      const { judgment: _, ...withoutJudgment } = stored;
+      await store.saveFallback(computerId, withoutJudgment);
+    }
     return undefined;
+  }
+  signal.throwIfAborted();
+  const config = (answer.data ?? stored)?.judgment;
+  if (legacy || answer.judgmentClear || !config?.shared) {
+    if (judgment || stored?.judgment || answer.judgmentClear)
+      await clearJudgment(store, vault, computerId);
+  } else if (answer.judgmentKey) {
+    await store.saveJudgmentIndex(computerId, undefined);
+    signal.throwIfAborted();
+    try {
+      await vault.set(computerId, JUDGMENT_KEY_SLOT, answer.judgmentKey.key);
+      signal.throwIfAborted();
+      await store.saveJudgmentIndex(computerId, { digest: answer.judgmentKey.digest });
+      signal.throwIfAborted();
+    } catch (error) {
+      // A late delivery must not recreate a credential after unpairing or clearing this device.
+      await clearJudgment(store, vault, computerId);
+      throw error;
+    }
   }
   signal.throwIfAborted();
   if (answer.data) await store.saveFallback(computerId, answer.data);

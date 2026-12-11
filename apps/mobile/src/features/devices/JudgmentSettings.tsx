@@ -184,7 +184,11 @@ export function JudgmentSettings() {
                   {i !== 0 && <Separator />}
                   <SettingRow
                     title={row.label[lang]}
-                    hint={`${t(`judgment.level.${row.outbound}`)} · ${row.wrongAnswer[lang]}${row.evalStatus === "pending" ? ` · ${t("judgment.pending")}` : ""}`}
+                    hint={
+                      row.id === "phone.fallback"
+                        ? `${t(`judgment.level.${row.outbound}`)} · ${row.wrongAnswer[lang]} · ${t("judgment.phoneFallbackNote")}`
+                        : `${t(`judgment.level.${row.outbound}`)} · ${row.wrongAnswer[lang]}${row.evalStatus === "pending" ? ` · ${t("judgment.pending")}` : ""}`
+                    }
                     right={
                       <Switch
                         label={row.label[lang]}
@@ -192,7 +196,7 @@ export function JudgmentSettings() {
                         disabled={
                           disabled ||
                           !settings.enabled ||
-                          row.evalStatus !== "passed" ||
+                          (row.evalStatus !== "passed" && row.id !== "phone.fallback") ||
                           (row.screenshot && !settings.screenshots)
                         }
                         onValueChange={(enabled) =>

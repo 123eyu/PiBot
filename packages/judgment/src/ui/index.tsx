@@ -15,6 +15,7 @@ import {
 } from "@pibot/renderer-kit";
 import { Button, Switch } from "@pibot/ui";
 import { useEffect, useState } from "react";
+import { PhoneShares } from "./PhoneShares.tsx";
 
 type Consent = "enabled" | "autoAllow" | "screenshots";
 const confirmTitle = {
@@ -155,6 +156,7 @@ export function JudgmentSettingsPage() {
             </Button>
           )}
         </SettingsRow>
+        {view.hasKey && <PhoneShares disabled={busy} />}
         <SettingsRow
           label={t("judgment.test")}
           note={outcome ? t(`judgment.outcome.${outcome}`) : t("judgment.testNote")}
@@ -185,7 +187,11 @@ export function JudgmentSettingsPage() {
               <SettingsRow
                 key={row.id}
                 label={row.label[lang]}
-                note={`${t(`judgment.level.${row.outbound}`)} · ${row.wrongAnswer[lang]}${row.evalStatus === "pending" ? ` · ${t("judgment.pending")}` : ""}`}
+                note={
+                  row.id === "phone.fallback"
+                    ? `${t(`judgment.level.${row.outbound}`)} · ${row.wrongAnswer[lang]} · ${t("judgment.phoneFallbackNote")}`
+                    : `${t(`judgment.level.${row.outbound}`)} · ${row.wrongAnswer[lang]}${row.evalStatus === "pending" ? ` · ${t("judgment.pending")}` : ""}`
+                }
               >
                 <Switch
                   label={row.label[lang]}
@@ -194,7 +200,7 @@ export function JudgmentSettingsPage() {
                     busy ||
                     !peer ||
                     !settings.enabled ||
-                    row.evalStatus !== "passed" ||
+                    (row.evalStatus !== "passed" && row.id !== "phone.fallback") ||
                     (row.screenshot && !settings.screenshots)
                   }
                   onCheckedChange={(enabled) =>
