@@ -13,6 +13,7 @@ import {
   withEntry,
 } from "./browser-publish.ts";
 import { BROWSER_RUN_STEPS, type BrowserRunStepName } from "./browser-run-tools.ts";
+import { uploadLabel } from "./upload-attachments.ts";
 
 export interface BrowserRunStep {
   /** 0-based; people and the model read it 1-based. */
@@ -76,7 +77,11 @@ export function browserRunApprovalKey(prepared: PreparedTool): string {
 }
 
 /** A short, page-free label for a step: the site, the element the model named, the file names. */
-export function browserRunStepLabel(step: BrowserRunStep, language: "zh" | "en"): string {
+export function browserRunStepLabel(
+  step: BrowserRunStep,
+  language: "zh" | "en",
+  uploadNames?: readonly (string | null)[],
+): string {
   const zh = language === "zh";
   const input = step.call.input as {
     url?: string;
@@ -108,10 +113,8 @@ export function browserRunStepLabel(step: BrowserRunStep, language: "zh" | "en")
     case "keys":
       return zh ? `按键 ${(input.keys ?? []).join("+")}` : `press ${(input.keys ?? []).join("+")}`;
     case "upload": {
-      const files = (input.paths ?? [])
-        .map((path) => path.split(/[\\/]/).pop() ?? path)
-        .join(", ")
-        .slice(0, 120);
+      // A chat attachment is named as the person's file, as the page receives it.
+      const files = uploadLabel(input.paths ?? [], uploadNames).slice(0, 120);
       return zh ? `上传 ${files}` : `upload ${files}`;
     }
     case "scroll":
@@ -174,6 +177,7 @@ export async function prepareBrowserRun(
         key,
         { tool: step.call.tool, args: step.call.input } as BrowserInput,
         site,
+        prepared.uploadNames,
       );
       if (entry) pending = withEntry(pending, entry);
     }
@@ -260,8 +264,8 @@ export async function prepareBrowserRun(
       kind: "warning",
       value:
         language === "zh"
-          ? `第 ${index + 1} 步：${local.deps.redactor.redact(browserRunStepLabel(step, language))}`
-          : `Step ${index + 1}: ${local.deps.redactor.redact(browserRunStepLabel(step, language))}`,
+          ? `第 ${index + 1} 步：${local.deps.redactor.redact(browserRunStepLabel(step, language, (checks[index] as PreparedTool).uploadNames))}`
+          : `Step ${index + 1}: ${local.deps.redactor.redact(browserRunStepLabel(step, language, (checks[index] as PreparedTool).uploadNames))}`,
     });
   }
   add({

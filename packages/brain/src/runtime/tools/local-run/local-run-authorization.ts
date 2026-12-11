@@ -23,6 +23,7 @@ import {
   OUTSIDE_SANDBOX_REASON,
   OUTSIDE_WRITE_REASON,
   type PolicyResult,
+  PRIVATE_NETWORK_REASON,
   REVEAL_CONFIRMATION_REASON,
   ROUTINE_AUTO_APPROVE_REASON,
   recordPolicyStep,
@@ -64,7 +65,7 @@ import {
 } from "../local-prepare.ts";
 import type { LocalRunOperations } from "../local-run.ts";
 import { policyWebsiteGuidance } from "../policy-website-notices.ts";
-import { openPrivateTargets } from "../private-network.ts";
+import { answeredPrivateCard, openPrivateTargets, scriptCardCovers } from "../private-network.ts";
 import { routineConsentRecheck } from "../routine-consent-recheck.ts";
 import { linkSandboxApproval } from "../sandbox-notices.ts";
 import { RunnerToolUnsupportedError, runnerFailure } from "../target-tools.ts";
@@ -581,7 +582,13 @@ export async function authorizeStep(
     state.unisolatedApproved = isCommandCall(call.tool) && !isolation.available;
     // The parked card or blocked-step rerun was answered by the person; its hash covers the roots it named.
     state.outsideWriteRoots = openedByPerson(prepared.result);
-    openPrivateTargets(this.local, this.context, prepared.result, prepared.result);
+    // A parked local-network card is judged again with its target open (see answeredPrivateCard);
+    // the parked answer is consumed, so the second pass cannot reuse it for another question.
+    if (
+      openPrivateTargets(this.local, this.context, prepared.result, prepared.result) &&
+      prepared.result.reason === PRIVATE_NETWORK_REASON
+    )
+      return authorizeStep.call(this, call, signal, confirmation, recipient, retriedWebsite);
     if (prepared.result.domain) state.onceDomains.add(prepared.result.domain);
     if (prepared.result.url) state.onceUrls.add(prepared.result.url);
   }
@@ -955,6 +962,10 @@ export async function authorizeStep(
       if (!isolation.available)
         applyExplicitUnisolatedTarget.call(this, prepared, isolation.reason);
       prepared.result = applyRunYolo(this.local, this.context, prepared.result, prepared.call);
+      const privateAnswer = answeredPrivateCard(this.local, this.context, original, prepared);
+      if (privateAnswer === "changed") return refuse("changed", blockedReason("changed"));
+      if (privateAnswer === "rejudge")
+        return authorizeStep.call(this, call, signal, confirmation, recipient, retriedWebsite);
       if (
         prepared.result.decision === "deny" ||
         (windowsYoloCard && !allowedByYolo(prepared.result)) ||
@@ -974,14 +985,21 @@ export async function authorizeStep(
       // that is not the person answering this card, so only the non-YOLO SSH case sets the
       // mark. The fingerprint recheck above binds it to this call, host and recipe; it is
       // never remembered for a later call.
-      openPrivateTargets(this.local, this.context, original.result, prepared.result);
-      if (
+      const opened = openPrivateTargets(this.local, this.context, original.result, prepared.result);
+      const confirmedNow =
         (mustAskNow(original.result) && mustAskNow(prepared.result)) ||
         (original.hostSsh !== undefined &&
           prepared.hostSsh !== undefined &&
-          !allowedByYolo(prepared.result))
-      )
-        prepared.confirmedNow = true;
+          !allowedByYolo(prepared.result));
+      if (opened && original.browserRunApprovals) {
+        // Bound as judged now that the addresses are open, or execution would see "changed".
+        const after = await this.prepare(original.call, signal, recipient);
+        after.result = applyRunYolo(this.local, this.context, after.result, after.call);
+        if (after.result.decision === "deny" || !scriptCardCovers(after, original))
+          return refuse("changed", blockedReason("changed"));
+        prepared = after;
+      }
+      if (confirmedNow) prepared.confirmedNow = true;
       if (rememberDirectRun && directRunPattern && prepared.confirmedNow)
         prepared.rememberDirectRun = directRunPattern;
     }

@@ -66,6 +66,7 @@ import {
   browserSchemas,
   isBrowserTool,
 } from "./browser/browser-tools.ts";
+import { uploadLabel } from "./browser/upload-attachments.ts";
 import { COMMAND_INPUT_GUIDANCE, RunCommandInputSchema } from "./command-input.ts";
 import { connectorDescriptions, connectorSchemas } from "./connectors/connector-tools.ts";
 import { KERNEL_GROUP_IDS, toolLoadGroup } from "./tool-catalog.ts";
@@ -810,13 +811,7 @@ export function policyRequest(
         category: "web",
         url: browserUrl,
         localPorts,
-        browserSensitive: {
-          kind: "upload",
-          name: input.args.paths
-            .map((path) => path.split(/[\\/]/).pop() ?? path)
-            .join(", ")
-            .slice(0, 256),
-        },
+        browserSensitive: { kind: "upload", name: uploadLabel(input.args.paths) },
       };
     const localFile = localFileRequest(browserUrl);
     if (localFile) return localFile;

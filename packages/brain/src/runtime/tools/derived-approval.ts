@@ -101,39 +101,41 @@ export async function approveDerived(
       }
       const approved = toolFingerprint(prepared);
       const routineRecheck = routineConsentRecheck(local, context, prepared, isolation.available);
-      const status = await local.approvals.request(
-        { ...context, signal },
-        options.display ?? call,
-        prepared.result,
-        isolation,
-        async () => {
-          const current = await prepare();
-          return toolFingerprint(current) === approved
-            ? current.result
-            : explainPolicyResult(
-                { ...current.result, decision: "deny", reason: "changed", canRemember: false },
-                "boundary",
-                "changed",
-              );
-        },
-        undefined,
-        undefined,
-        // In a scheduled run "always allow" preauthorizes this routine for the scope.
-        {
-          available:
-            !!context.routineRunId &&
-            context.routineSource === "routine" &&
-            !!local.unattendedAuthorization.operation(prepared, isolation.available),
-          allow: (approval) => {
-            local.unattendedAuthorization.rememberInRun(
-              context,
-              prepared,
-              approval,
-              isolation.available,
-            );
-            routineRecheck.remembered();
+      const status = await run.whileApproving(call.id, () =>
+        local.approvals.request(
+          { ...context, signal },
+          options.display ?? call,
+          prepared.result,
+          isolation,
+          async () => {
+            const current = await prepare();
+            return toolFingerprint(current) === approved
+              ? current.result
+              : explainPolicyResult(
+                  { ...current.result, decision: "deny", reason: "changed", canRemember: false },
+                  "boundary",
+                  "changed",
+                );
           },
-        },
+          undefined,
+          undefined,
+          // In a scheduled run "always allow" preauthorizes this routine for the scope.
+          {
+            available:
+              !!context.routineRunId &&
+              context.routineSource === "routine" &&
+              !!local.unattendedAuthorization.operation(prepared, isolation.available),
+            allow: (approval) => {
+              local.unattendedAuthorization.rememberInRun(
+                context,
+                prepared,
+                approval,
+                isolation.available,
+              );
+              routineRecheck.remembered();
+            },
+          },
+        ),
       );
       if (status !== "allowed")
         return status === "cancelled"
