@@ -3,6 +3,7 @@ import { RequestError } from "@agentclientprotocol/sdk";
 import { acpFailure } from "./errors.ts";
 import { groupTurnOutput } from "./group-turn-output.ts";
 import type { PromptTurnContext, PromptTurnResult } from "./prompt-turn.ts";
+import { createQuestionForwarder } from "./question-forwarder.ts";
 import type { AcpGroupRunReceipt, AcpGroupSnapshot } from "./types.ts";
 
 /** Exact receipt identity is stable even while its owned member run set grows. */
@@ -47,6 +48,8 @@ export async function runGroupPromptTurn(context: PromptTurnContext): Promise<Pr
     outputFailure = kind;
     controller.abort();
   });
+  const questions = createQuestionForwarder(context, signal);
+  let handedOff = false;
   let receipt: AcpGroupRunReceipt | undefined, latest: AcpGroupSnapshot | undefined;
   let cancelWork: Promise<AcpGroupSnapshot> | undefined;
   let finished = false;
@@ -89,10 +92,12 @@ export async function runGroupPromptTurn(context: PromptTurnContext): Promise<Pr
     cancelWork ??= runtime.cancelGroup?.(receipt, AbortSignal.timeout(100_000));
     return cancelWork;
   };
-  const stopped = () => {
-    void cancel()?.catch(() => undefined);
+  // If a choice is waiting, cancellation hands its ownership back to the person's chat.
+  // Stopping the entire group here would cancel the task that owns the still-unanswered card.
+  const handOff = (snapshot: AcpGroupSnapshot): PromptTurnResult => {
+    handedOff = true;
+    return { stopReason: "cancelled", _meta: { "pibot/group": snapshot } };
   };
-  signal.addEventListener("abort", stopped, { once: true });
   let drain!: () => void;
   const drained = new Promise<void>((resolve) => {
     drain = resolve;
@@ -141,7 +146,6 @@ export async function runGroupPromptTurn(context: PromptTurnContext): Promise<Pr
     options.execution?.bindRun(receipt.runId, state.id);
     bound.add(receipt.runId);
     output.bind(receipt);
-    if (signal.aborted) stopped();
     for (;;) {
       signal.throwIfAborted();
       const readVersion = output.startRead();
@@ -152,6 +156,24 @@ export async function runGroupPromptTurn(context: PromptTurnContext): Promise<Pr
       sameCycle(receipt, snapshot);
       output.refresh(snapshot, readVersion);
       await update(snapshot, true);
+      if (!snapshot.terminal && snapshot.state !== "cancelled") {
+        const question = await questions.update(snapshot.pendingQuestions ?? []);
+        if (question.kind === "cancelled") {
+          const current = await runtime.groupSnapshot(
+            receipt,
+            AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+          );
+          sameCycle(receipt, current);
+          if (
+            current.pendingQuestions?.some((card) => card.messageId === question.messageId) &&
+            !current.terminal &&
+            current.state !== "cancelled"
+          )
+            return handOff(current);
+          // The desktop may have answered concurrently; keep following the owned cycle.
+          continue;
+        }
+      }
       if (snapshot.state === "failed" && !(snapshot.terminal && snapshot.drained))
         throw new RequestError(-32603, "Group work failed", { code: "group_failed" });
       if (
@@ -194,6 +216,21 @@ export async function runGroupPromptTurn(context: PromptTurnContext): Promise<Pr
       await pause(250, undefined, { signal });
     }
   } catch (error) {
+    if (receipt && signal.aborted && !outputFailure && !cleanupConfirmed) {
+      // A fresh read avoids handing off a card already answered in the race with Cancel.
+      try {
+        const snapshot = await runtime.groupSnapshot(receipt, AbortSignal.timeout(10_000));
+        await update(snapshot, false);
+        if (
+          !snapshot.terminal &&
+          snapshot.state !== "cancelled" &&
+          snapshot.pendingQuestions?.length
+        )
+          return handOff(snapshot);
+      } catch {
+        // Without authoritative evidence of a pending choice, retain normal stop semantics.
+      }
+    }
     if (!finished && receipt && !cleanupConfirmed) {
       try {
         const snapshot = await cancel();
@@ -225,7 +262,7 @@ export async function runGroupPromptTurn(context: PromptTurnContext): Promise<Pr
       "pibot/group": latest,
     });
   } finally {
-    signal.removeEventListener("abort", stopped);
+    questions.dispose();
     controller.abort();
     off();
     output.dispose();
@@ -234,8 +271,9 @@ export async function runGroupPromptTurn(context: PromptTurnContext): Promise<Pr
     } catch {
       /* Aborted output is not evidence of brain drain. */
     }
-    if (cleanupConfirmed) for (const runId of bound) options.execution?.releaseRun(runId);
-    if (cleanupConfirmed || !receipt) {
+    if (cleanupConfirmed || handedOff)
+      for (const runId of bound) options.execution?.releaseRun(runId);
+    if (cleanupConfirmed || handedOff || !receipt) {
       state.groupRun = undefined;
       state.activeRun = undefined;
     }

@@ -27,6 +27,8 @@ const acpMethodNames = Object.freeze([
   "bots.update",
   "chat.send",
   "chat.abort",
+  "execution.question.pendingForRun",
+  "execution.question.answer",
   "approvals.resolve",
   "plugins.previewImport",
   "plugins.import",

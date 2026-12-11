@@ -3,11 +3,13 @@
  * session updates, bridge approvals, and settle on a stop reason. Everything here is per-turn
  * bookkeeping; the connection itself (sessions, modes, lifetime) stays in `server.ts`.
  */
+import { setTimeout as pause } from "node:timers/promises";
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
 import { bridgeApproval, pibotConfirmationUpdate } from "./approval.ts";
 import { createApprovalRequests } from "./approval-requests.ts";
 import { runGroupPromptTurn } from "./group-prompt-turn.ts";
 import { stopReason } from "./messages.ts";
+import { createQuestionForwarder } from "./question-forwarder.ts";
 import { waitForResponse } from "./request-wait.ts";
 import type { AcpAgentOptions, SessionState } from "./state.ts";
 import type { AcpClientPort, AcpGroupSnapshot, AcpRuntimeEvent } from "./types.ts";
@@ -92,11 +94,15 @@ export async function runPromptTurn(context: PromptTurnContext): Promise<PromptT
       }
     | undefined;
   let settle!: (reason: "end_turn" | "max_tokens" | "refusal" | "cancelled") => void;
-  const finished = new Promise<"end_turn" | "max_tokens" | "refusal" | "cancelled">(
+  let finished = new Promise<"end_turn" | "max_tokens" | "refusal" | "cancelled">(
     (resolve) => (settle = resolve),
   );
   const early: AcpRuntimeEvent[] = [];
   let earlyOverflow = false;
+  let awaitingReceipt = true;
+  const questions = createQuestionForwarder(context, turnSignal, () => {
+    awaitingReceipt = true;
+  });
   let chain = Promise.resolve();
   let queuedEvents = 0,
     queuedBytes = 0;
@@ -205,6 +211,7 @@ export async function runPromptTurn(context: PromptTurnContext): Promise<PromptT
       return;
     }
     if (!targetRun) {
+      if (!awaitingReceipt) return;
       // Current producers always include the route. Before chat.send returns its run id, only
       // this session's Bot/topic may consume the bounded request buffer; concurrent sessions
       // and unrelated product runs must not exhaust its budget.
@@ -259,25 +266,69 @@ export async function runPromptTurn(context: PromptTurnContext): Promise<PromptT
     // A prompt the caller cancelled before dispatch must not start a run; the
     // same signal still aborts the run if the cancellation arrives after sendPrompt returned.
     turnSignal.throwIfAborted();
-    const receipt = await interactive(
+    let receipt = await interactive(
       options.runtime.sendPrompt({ botId: state.botId, topicId, text }, turnSignal),
     );
-    targetRun = receipt.runId;
-    state.activeRun = receipt.runId;
-    options.execution?.bindRun(receipt.runId, state.id);
-    if (earlyOverflow) {
-      abortTask = options.runtime
-        .abort(receipt.runId, AbortSignal.timeout(5_000))
-        .catch(() => undefined);
-      if (!settled) {
-        settled = true;
-        settle("refusal");
+    let reason: PromptTurnResult["stopReason"];
+    for (;;) {
+      targetRun = receipt.runId;
+      state.activeRun = receipt.runId;
+      options.execution?.bindRun(receipt.runId, state.id);
+      awaitingReceipt = false;
+      if (earlyOverflow) {
+        abortTask = options.runtime
+          .abort(receipt.runId, AbortSignal.timeout(5_000))
+          .catch(() => undefined);
+        if (!settled) {
+          settled = true;
+          settle("refusal");
+        }
       }
+      if (turnSignal.aborted) abortTurn();
+      for (const event of early.splice(0)) await route(event);
+      earlyOverflow = false;
+      reason = await finished;
+      await drainOutput();
+      if (
+        reason !== "end_turn" ||
+        runFailure ||
+        !options.runtime.pendingQuestions ||
+        !options.runtime.answerQuestion
+      )
+        break;
+
+      // ask_user ends the model run. Answering the persisted card admits a new ordinary run;
+      // never treat arbitrary activity in the topic as that continuation.
+      options.execution?.releaseRun(targetRun);
+      targetRun = undefined;
+      state.activeRun = undefined;
+      let next: typeof receipt | undefined;
+      for (;;) {
+        const cards = await options.runtime.pendingQuestions(
+          { botId: state.botId, conversationId: topicId, runId: receipt.runId },
+          AbortSignal.any([turnSignal, AbortSignal.timeout(10_000)]),
+        );
+        const result = await questions.update(cards);
+        awaitingReceipt = false;
+        if (result.kind === "answered") {
+          next = result.answer.continuation;
+          if (next) break;
+        }
+        // A desktop/phone answer owns its own ordinary run; no ACP output is borrowed from it.
+        early.length = 0;
+        earlyOverflow = false;
+        if (result.kind === "cancelled") {
+          reason = "cancelled";
+          break;
+        }
+        if (!cards.length) break;
+        await pause(250, undefined, { signal: turnSignal });
+      }
+      if (!next) break;
+      settled = false;
+      finished = new Promise((resolve) => (settle = resolve));
+      receipt = next;
     }
-    if (turnSignal.aborted) abortTurn();
-    for (const event of early) await route(event);
-    const reason = await finished;
-    await drainOutput();
     // ACP's stop reasons have no "error"; a failed run answered as "refusal" sent clients
     // (and the self-iteration workflow) chasing a model refusal. Only the error code leaves the
     // app —
@@ -297,6 +348,7 @@ export async function runPromptTurn(context: PromptTurnContext): Promise<PromptT
     turnSignal.removeEventListener("abort", abortTurn);
     turn.abort();
     unsubscribe();
+    questions.dispose();
     permissions.dispose();
     try {
       await abortTask;

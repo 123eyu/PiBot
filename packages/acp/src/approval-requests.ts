@@ -1,6 +1,9 @@
 import { waitForResponse } from "./request-wait.ts";
 
-export type AcpDebugEvent = "permission_response_ignored";
+export type AcpDebugEvent =
+  | "permission_response_ignored"
+  | "question_request_failed"
+  | "question_answer_failed";
 
 /** Resolutions bypass the turn's serial output queue, which may be waiting on this permission. */
 export function createApprovalRequests(signal: AbortSignal) {

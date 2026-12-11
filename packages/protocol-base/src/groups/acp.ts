@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AcpQuestionCardsSchema } from "../chat/user-question.ts";
 import { IdSchema } from "../core/ids.ts";
 
 /** Program-published delivery conclusion; independent of save-as-template eligibility. */
@@ -34,6 +35,7 @@ export const AcpGroupSnapshotSchema = AcpGroupRunReceiptSchema.extend({
   conversationIds: z.array(IdSchema).max(512),
   taskIds: z.array(IdSchema).max(512),
   workflowRunIds: z.array(IdSchema).max(128),
+  pendingQuestions: AcpQuestionCardsSchema.optional(),
   complete: z.boolean(),
   terminal: z.boolean(),
   drained: z.boolean(),

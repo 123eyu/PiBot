@@ -3670,6 +3670,12 @@ const methodCases = {
     badParams: { messageId: "invalid" },
     badResult: { ok: false },
   },
+  "execution.question.pendingForRun": {
+    params: { botId: id, conversationId: id, runId: id },
+    result: [],
+    badParams: { botId: id, conversationId: id },
+    badResult: [{}],
+  },
   "execution.question.answer": {
     params: { messageId: id, reply: { optionId: "continue" } },
     result: { ok: true },

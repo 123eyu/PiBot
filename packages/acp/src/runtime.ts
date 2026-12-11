@@ -196,6 +196,16 @@ export function createAcpRuntime(options: {
       // The brain owns the checks (Bot, kind, archive state, folder match); this only forwards.
       return options.rpc.call("topics.acp.attach", input, { signal: bounded(signal) });
     },
+    async pendingQuestions(input, signal) {
+      return options.rpc.call("execution.question.pendingForRun", input, {
+        signal: bounded(signal),
+      });
+    },
+    async answerQuestion(input, signal) {
+      signal.throwIfAborted();
+      // Like chat.send, retain the receipt if a cancellation races with a committed answer.
+      return options.rpc.call("execution.question.answer", input);
+    },
     async abort(runId, signal) {
       await options.rpc.call("chat.abort", { runId }, { signal: bounded(signal) });
     },
