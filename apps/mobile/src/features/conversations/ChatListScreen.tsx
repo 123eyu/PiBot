@@ -222,7 +222,9 @@ export function ChatListScreen() {
           />
         </View>
       )}
-      {!online && (
+      {/* While cached chats are already painted, TabHeader's ComputerStatus shows connecting/reconnecting
+          calmly without shifting the conversation list up and down when online arrives. */}
+      {!online && (!connecting || !list.rows.length) && (
         <View style={{ marginHorizontal: space.page, marginBottom: 10 }}>
           {connecting ? (
             <Banner

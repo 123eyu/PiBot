@@ -51,7 +51,7 @@ export function useTodosState() {
     (id && store.peek(todoKeys.edits(id), StoredEditsSchema)) || emptyEdits;
   const [copy, setCopy] = useState<StoredTodos>(() => peekCopy(computerId));
   const [edits, setEdits] = useState<StoredEdits>(() => peekEdits(computerId));
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(() => !!peekCopy(computerId).syncedAt);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<MobileKey>();
   const [dropped, setDropped] = useState<DroppedEdits>({ changed: 0, failed: 0 });
@@ -95,7 +95,7 @@ export function useTodosState() {
     editsRef.current = peekEdits(computerId);
     setCopy(copyRef.current);
     setEdits(editsRef.current);
-    setReady(false);
+    setReady(!!copyRef.current.syncedAt);
     setError(undefined);
     setDropped({ changed: 0, failed: 0 });
     if (!computerId) return;

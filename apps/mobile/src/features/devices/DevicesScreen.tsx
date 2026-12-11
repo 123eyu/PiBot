@@ -24,6 +24,7 @@ import { Sheet, SheetText, SheetTitle } from "../../ui/sheet.tsx";
 import { useTabBarInset } from "../../ui/tab-bar.tsx";
 import { AndroidUpdateCard } from "../updates/AndroidUpdateCard.tsx";
 import { useAndroidUpdate } from "../updates/AndroidUpdateProvider.tsx";
+import { DiagnosticsCard } from "./DiagnosticsCard.tsx";
 import { DisplaySettings } from "./DisplaySettings.tsx";
 import { LinkCard } from "./LinkCard.tsx";
 import { useBackgroundLimits } from "./use-background-limits.ts";
@@ -249,6 +250,7 @@ export function DevicesScreen() {
         )}
         <NotifyCard resident={isResidentCurrent} />
         <DisplaySettings />
+        {current && <DiagnosticsCard />}
         <SectionTitle title={t("connectionSection")} />
         <ListCard>
           {current && devices.canKeepConnected && (

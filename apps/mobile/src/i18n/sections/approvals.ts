@@ -36,6 +36,12 @@ export const approvalsZh = {
   faceHint: "这是危险操作：{fact}",
   faceConfirm: "验证并允许",
   unlockApproval: "解锁以批准危险操作",
+  approvalActionAllow: "允许",
+  approvalActionDeny: "拒绝",
+  approvalActionVerify: "解锁并查看",
+  approvalNotifyNeedsUnlock: "这是危险操作，请解锁并打开 Pi Bot 验证后再批准",
+  approvalNotifyOffline: "暂时连不上电脑，请打开 Pi Bot 处理这项审批",
+  approvalNotifyFailed: "未能提交审批决定，请打开 Pi Bot 查看",
 } as const;
 export const approvalsEn: Record<keyof typeof approvalsZh, string> = {
   reviewCommand: "Review command risk",
@@ -77,4 +83,10 @@ export const approvalsEn: Record<keyof typeof approvalsZh, string> = {
   faceHint: "This is a dangerous action: {fact}",
   faceConfirm: "Verify and allow",
   unlockApproval: "Unlock to approve a dangerous operation",
+  approvalActionAllow: "Allow",
+  approvalActionDeny: "Deny",
+  approvalActionVerify: "Unlock & review",
+  approvalNotifyNeedsUnlock: "Dangerous action — unlock and open Pi Bot to verify and approve",
+  approvalNotifyOffline: "Computer unreachable — open Pi Bot to handle this approval",
+  approvalNotifyFailed: "Couldn't submit decision — open Pi Bot to review",
 };

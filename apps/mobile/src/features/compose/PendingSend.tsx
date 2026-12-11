@@ -1,4 +1,5 @@
 import { Text, View } from "react-native";
+import type { MobileKey } from "../../i18n/messages.ts";
 import { useText } from "../../runtime/context.tsx";
 import { type } from "../../theme/scale.ts";
 import { useColors } from "../../theme/use-theme.ts";
@@ -9,9 +10,9 @@ import { UserBubble } from "../chat/messages/MessageItem.tsx";
 import { LocalFileChip } from "./AttachmentTray.tsx";
 
 /**
- * A message still in the phone outbox, or just accepted and waiting for the reloaded history
- *Its text, its local files, and where it stands — queued offline, uploading with a
- * percentage, or stopped with retry and remove.
+ * A message still in the phone outbox, or just accepted and waiting for the reloaded history.
+ * Shows its text, its local files, and where it stands — sending, queued offline, uploading with
+ * a percentage, or failed with a plain-language reason plus one-tap retry and remove.
  */
 export function PendingSend({
   pending,
@@ -20,6 +21,7 @@ export function PendingSend({
   reconnecting,
   progress,
   failed,
+  failedReason,
   onRetry,
   onDiscard,
 }: {
@@ -31,6 +33,7 @@ export function PendingSend({
   /** 0–1 while its files upload. */
   progress?: number;
   failed: boolean;
+  failedReason?: MobileKey;
   onRetry: () => void;
   onDiscard: () => void;
 }) {
@@ -44,17 +47,23 @@ export function PendingSend({
       <Text style={[type.small, { color: colors.text2 }]}>{text}</Text>
     </View>
   );
-  // Proposal 5: every send says where it stands, 待发送 until the computer's receipt, then 已送达
-  // until the thread's history carries the stored message.
   const status = (() => {
     if (accepted) return line("check", t("pendingDelivered"));
     if (failed)
       return (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Icon name="warning" color={colors.danger} size={13} />
-          <Text style={[type.small, { color: colors.danger }]}>{t("pendingFailed")}</Text>
-          <Button icon="refresh" title={t("pendingRetry")} onPress={onRetry} />
-          <Button title={t("pendingDiscard")} variant="ghost" onPress={onDiscard} />
+        <View style={{ alignItems: "flex-end", gap: 6 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 }}>
+            <Icon name="warning" color={colors.danger} size={13} />
+            <Text style={[type.small, { color: colors.danger, flexShrink: 1 }]}>
+              {failedReason
+                ? t("pendingFailedReason", { reason: t(failedReason) })
+                : t("pendingFailed")}
+            </Text>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Button icon="refresh" title={t("pendingRetry")} onPress={onRetry} />
+            <Button title={t("pendingDiscard")} variant="ghost" onPress={onDiscard} />
+          </View>
         </View>
       );
     if (reconnecting) return line("clock", t("pendingReconnecting"));
@@ -65,7 +74,7 @@ export function PendingSend({
           {t("pendingUploading", { percent: Math.floor(progress * 100) })}
         </Text>
       );
-    return line("clock", t("pendingWaiting"));
+    return line("clock", t("pendingSending"));
   })();
   return (
     <View style={{ alignSelf: "flex-end", maxWidth: "80%", alignItems: "flex-end", gap: 6 }}>

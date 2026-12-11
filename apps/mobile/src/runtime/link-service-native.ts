@@ -1,7 +1,7 @@
-import { isTaskRegisteredAsync } from "expo-task-manager";
 import { Platform } from "react-native";
 import { pibotAndroid } from "../../modules/pibot-android/index.ts";
 import { en, type MobileKey, zh } from "../i18n/messages.ts";
+import { ensureWakeTaskRegistered } from "../push/wake-task.ts";
 import type { LinkService } from "./runtime.ts";
 
 /**
@@ -16,7 +16,7 @@ export function nativeLinkService(language: () => "zh" | "en"): LinkService | un
       const subscription = android.addListener("linkTick", listener);
       return () => subscription.remove();
     },
-    wakeReady: () => isTaskRegisteredAsync("pibot-phone-wake-v1"),
+    wakeReady: () => ensureWakeTaskRegistered(),
     start: (text) => android.startLinkService(text.title, text.body, text.channel),
     update: (text) => android.updateLinkService(text.title, text.body, text.channel),
     stop: () => android.stopLinkService(),

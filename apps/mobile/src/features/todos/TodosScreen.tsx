@@ -2,7 +2,7 @@ import { dayDate, dayKey, shiftMonth, todoOnDay } from "@pibot/client-core";
 import { useIsFocused } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
-import { useLanguage, useSharedText, useText } from "../../runtime/context.tsx";
+import { useLanguage, useLinkState, useSharedText, useText } from "../../runtime/context.tsx";
 import { space, type } from "../../theme/scale.ts";
 import { useColors } from "../../theme/use-theme.ts";
 import { Banner, ErrorLine, FootNote, ListCard, SectionTitle } from "../../ui/controls.tsx";
@@ -28,6 +28,7 @@ export function TodosScreen() {
     language = useLanguage(),
     time = useTimeText(),
     todos = useTodos(),
+    mobile = useLinkState(),
     tabInset = useTabBarInset(),
     toast = useToast(),
     focused = useIsFocused();
@@ -81,14 +82,19 @@ export function TodosScreen() {
       .setStatus(row, row.status === "open" ? "done" : "open")
       .catch(() => toast(t("todoQueueFull")));
   const loading = !todos.ready || (todos.syncing && !todos.syncedAt);
+  const connecting = mobile.status === "connecting";
+  const headerSubtitle =
+    connecting && todos.syncedAt
+      ? t(mobile.reconnecting ? "reconnecting" : "connecting")
+      : todos.syncedAt
+        ? t("todoSyncedAt", { time: time.stamp(todos.syncedAt) })
+        : undefined;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <TabHeader
         title={title.format(dayDate(`${month}-01`))}
         tab="todos"
-        subtitle={
-          todos.syncedAt ? t("todoSyncedAt", { time: time.stamp(todos.syncedAt) }) : undefined
-        }
+        subtitle={headerSubtitle}
         actions={
           <View style={{ flexDirection: "row", gap: 6 }}>
             <HeaderPill
@@ -121,7 +127,8 @@ export function TodosScreen() {
         }
       >
         <View style={{ marginHorizontal: space.page, gap: 8 }}>
-          {!todos.online && (
+          {/* Keep the calendar stationary across connecting → online when cached todos are shown. */}
+          {!todos.online && (!connecting || !todos.syncedAt) && (
             <OfflineBanner text={t(todos.syncedAt ? "todoOffline" : "todoNeverSynced")} />
           )}
           {todos.dropped.changed > 0 && (
