@@ -481,7 +481,7 @@ const AppMethods = {
 // annotation names each table instead of expanding every method signature.
 // Kernel-owned tables below already inherit their method types from KernelMethods;
 // intersecting a second copy makes TypeScript recursively expand identical Zod schemas.
-export const Methods: // Spread order lets InboxMethods replace the kernel's narrower inbox.list; the
+export const Methods: // Spread order lets InboxMethods replace the kernel's narrower inbox results; the
 // intersection must drop it the same way or the two result types conflict.
 Omit<typeof KernelMethods, keyof typeof InboxMethods | keyof typeof AppMethods> &
   typeof EndpointMethods &

@@ -2,6 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   type LiveActivityItem,
   LiveActivityItemSchema,
+  type NowRunning,
+  type NowUpcoming,
   type UiNavigation,
 } from "@pibot/protocol-base";
 
@@ -22,21 +24,50 @@ const RUNNER = `LEFT JOIN remote_devices d ON d.id=r.runner_device_id
 
 // The IN list repeats the runs_unfinished partial-index predicate so SQLite uses it (as
 // RunsRepo.activeCount does); queued runs have not started any work yet.
-const RUNS = `SELECT r.id AS runId,r.bot_id AS botId,COALESCE(source.id,r.conversation_id) AS conversationId,
-  COALESCE(source.group_id,r.group_id) AS groupId,source.id IS NOT NULL AS groupChild,
-  r.kind,COALESCE(r.started_at,r.created_at) AS startedAt,${BOT},${PLACE},d.name AS runnerName,
+const RUN_LABELS = `
   COALESCE(child.title,(SELECT t.title FROM group_tasks t WHERE t.id=r.task_id)) AS taskTitle,
-  (SELECT rr.trigger_message_id FROM routine_runs rr WHERE rr.run_id=r.id) AS routineMessageId,
   (SELECT ro.name FROM routine_runs rr JOIN routines ro ON ro.id=rr.routine_id WHERE rr.run_id=r.id) AS routineName,
-  (SELECT e.plan_json FROM execution_todo e WHERE e.bot_id=r.bot_id AND e.conversation_id=r.conversation_id) AS plan
+  (SELECT e.plan_json FROM execution_todo e WHERE e.bot_id=r.bot_id AND e.conversation_id=r.conversation_id) AS plan`;
+const RUN_SOURCE = `
   FROM runs r JOIN bots b ON b.id=r.bot_id AND b.archived_at IS NULL
   LEFT JOIN conversations c ON c.id=r.conversation_id
   ${GROUP_CHILD}
   ${RUNNER}
-  WHERE r.status IN ('queued','running','waiting') AND r.status != 'queued'
+  WHERE r.status IN ('queued','running','waiting')
   AND (c.id IS NULL OR (c.archived_at IS NULL
     AND (c.internal_task_id IS NULL OR (source.id IS NOT NULL AND child.status IN ('running','stopping')))))
-  ORDER BY startedAt,r.id LIMIT 100`;
+`;
+const ISLAND_RUNS = `SELECT r.id AS runId,r.bot_id AS botId,COALESCE(source.id,r.conversation_id) AS conversationId,
+  COALESCE(source.group_id,r.group_id) AS groupId,source.id IS NOT NULL AS groupChild,
+  r.kind,COALESCE(r.started_at,r.created_at) AS startedAt,${BOT},${PLACE},d.name AS runnerName,${RUN_LABELS},
+  (SELECT rr.trigger_message_id FROM routine_runs rr WHERE rr.run_id=r.id) AS routineMessageId
+  ${RUN_SOURCE} AND r.status != 'queued' ORDER BY startedAt,r.id LIMIT 100`;
+const NOW_RUNS = `SELECT r.id AS runId,r.kind,COALESCE(source.group_id,r.group_id) AS groupId,
+  c.routine_id AS routineId,b.name AS botName,b.kind AS botKind,r.runner_device_id AS runnerId,
+  d.name AS runnerName,COALESCE(r.started_at,r.created_at) AS startedAt,${RUN_LABELS}
+  ${RUN_SOURCE} AND r.status='running'
+  AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.run_id=r.id AND a.status='pending')
+  ORDER BY startedAt DESC,r.id LIMIT ?`;
+
+const QUEUED_GROUP_WORK = `SELECT * FROM (
+  SELECT r.id, r.created_at AS queuedAt, COALESCE(t.title,g.name) AS title
+  FROM runs r JOIN groups g ON g.id=r.group_id AND g.archived_at IS NULL
+  JOIN bots b ON b.id=r.bot_id AND b.archived_at IS NULL
+  LEFT JOIN conversations c ON c.id=r.conversation_id
+  LEFT JOIN group_tasks t ON t.id=r.task_id
+  WHERE r.status IN ('queued','running','waiting') AND r.status='queued' AND c.archived_at IS NULL
+  UNION ALL
+  SELECT w.id || ':' || s.step_id, s.updated_at, COALESCE(t.title,
+    (SELECT json_extract(d.value,'$.title') FROM json_each(w.workflow_json,'$.contract.steps') d
+      WHERE json_extract(d.value,'$.id')=s.step_id LIMIT 1), g.name)
+  FROM group_workflow_runs w JOIN group_workflow_steps s ON s.workflow_run_id=w.id
+  JOIN groups g ON g.id=w.group_id AND g.archived_at IS NULL
+  JOIN bots b ON b.id=s.owner_bot_id AND b.archived_at IS NULL
+  LEFT JOIN group_tasks t ON t.id=s.task_id
+  WHERE w.status='running' AND s.status IN ('ready','waiting') AND s.decision_message_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.id=s.execution_run_id AND r.status IN ('queued','running'))
+  AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id=s.task_id AND r.status IN ('queued','running'))
+) ORDER BY queuedAt,id LIMIT ?`;
 
 const APPROVALS = `SELECT a.id,a.bot_id AS botId,a.run_id AS runId,a.message_id AS messageId,a.created_at AS startedAt,
   COALESCE(source.id,a.conversation_id,r.conversation_id) AS conversationId,${BOT},${PLACE},d.name AS runnerName,
@@ -60,10 +91,10 @@ function short(value: unknown): string | null {
   return line.length > MAX_TITLE ? `${line.slice(0, MAX_TITLE - 1)}…` : line;
 }
 
-/** The plan step in progress, else the plan's goal: what the run's progress line shows. */
-function planTitle(plan: unknown): string | null {
+/** The plan step in progress and its goal, as shown in the conversation. */
+function planLabels(plan: unknown) {
   const raw = text(plan);
-  if (!raw) return null;
+  if (!raw) return undefined;
   try {
     const body = JSON.parse(raw) as {
       goal?: unknown;
@@ -72,11 +103,15 @@ function planTitle(plan: unknown): string | null {
     const step = Array.isArray(body.items)
       ? body.items.find((item) => item?.status === "in_progress")
       : undefined;
-    return short(step?.title) ?? short(body.goal);
+    return { step: short(step?.title), goal: short(body.goal) };
   } catch {
-    // A plan row this build cannot read only costs the island its title.
-    return null;
+    // An unreadable plan only costs the projection its labels.
+    return undefined;
   }
+}
+function planTitle(plan: unknown) {
+  const labels = planLabels(plan);
+  return labels?.step ?? labels?.goal ?? null;
 }
 
 function avatar(row: Row) {
@@ -120,6 +155,54 @@ function target(row: Row, botId: string, messageId?: string): UiNavigation {
 export class LiveActivityRepo {
   constructor(private readonly db: DatabaseSync) {}
 
+  running(
+    limit: number,
+    stepForRun: (id: string) => Pick<LiveActivityItem, "step" | "replying"> | undefined,
+    redact: (text: string) => string,
+  ): NowRunning[] {
+    return this.db
+      .prepare(NOW_RUNS)
+      .all(limit)
+      .map((row) => {
+        const id = String(row.runId);
+        const progress = stepForRun(id);
+        const tool = progress?.step?.split(":", 1)[0];
+        const routine = row.kind === "routine" || row.routineId != null;
+        const plan = planLabels(row.plan);
+        const title = short(row.routineName) ?? short(row.taskTitle) ?? plan?.goal ?? null;
+        const step = plan?.step && plan.step !== title ? short(redact(plan.step)) : null;
+        return {
+          id,
+          kind: routine
+            ? "routine"
+            : row.botKind === "agent"
+              ? "agent"
+              : row.groupId
+                ? "group"
+                : "chat",
+          botName: short(redact(String(row.botName))) ?? id,
+          startedAt: String(row.startedAt),
+          title: title ? short(redact(title)) : null,
+          ...(step ? { step } : {}),
+          ...(tool ? { tool } : {}),
+          ...(progress?.replying ? { replying: true } : {}),
+          runner: row.runnerId ? { name: short(redact(String(row.runnerName ?? ""))) } : null,
+        };
+      });
+  }
+
+  queuedGroups(limit: number, redact: (text: string) => string): NowUpcoming[] {
+    return this.db
+      .prepare(QUEUED_GROUP_WORK)
+      .all(limit)
+      .map((row) => ({
+        id: String(row.id),
+        kind: "group",
+        title: short(redact(String(row.title ?? ""))),
+        at: null,
+      }));
+  }
+
   list(stepForRun?: (runId: string) => Pick<LiveActivityItem, "step" | "replying"> | undefined) {
     const items: LiveActivityItem[] = [];
     const waitingRuns = new Set<string>();
@@ -147,7 +230,7 @@ export class LiveActivityRepo {
       if (row.conversationId) waitingPlaces.add(`${botId}:${String(row.conversationId)}`);
     }
     const byPlace = new Map<string, Row>();
-    for (const row of this.db.prepare(RUNS).all()) {
+    for (const row of this.db.prepare(ISLAND_RUNS).all()) {
       const place = `${String(row.botId)}:${String(row.conversationId)}`;
       const current = byPlace.get(place);
       // A group child returns to its public task thread. Show its active work before the

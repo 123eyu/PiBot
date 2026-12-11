@@ -2,7 +2,11 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   type InboxItemEnvelope,
   type KernelEvents,
+  type KernelMethodResults,
   type KernelMethods,
+  type LiveActivityItem,
+  NOW_VIEW_LIMIT,
+  type NowUpcoming,
   type Peer,
   RpcError,
   type SidebarEntry,
@@ -13,6 +17,7 @@ import {
   ConversationsRepo,
   InboxRepo,
   type InboxSource,
+  type LiveActivityRepo,
   MemoryDreamRepo,
   SearchRepo,
   SidebarRepo,
@@ -22,13 +27,24 @@ import { businessResult } from "../../core/business-errors.ts";
 import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
 import type { ChatService } from "./chat.ts";
 
+export type UpcomingSource = (limit: number, signal: AbortSignal) => Promise<NowUpcoming[]>;
+
+interface NowView {
+  activity: Pick<LiveActivityRepo, "running" | "queuedGroups">;
+  stepForRun: (id: string) => Pick<LiveActivityItem, "step" | "replying"> | undefined;
+  upcomingSources: readonly UpcomingSource[];
+  host: KernelMethodResults["inbox.now"]["host"];
+  redact(text: string): string;
+}
+
 export function registerNavigationRpc(
   handle: KernelRegisterRpc,
   db: DatabaseSync,
   peer: Peer<typeof KernelMethods, typeof KernelEvents>,
   chat: ChatService,
-  inboxSources: readonly InboxSource[] = [],
-  inboxItemSchema?: z.ZodType<InboxItemEnvelope>,
+  inboxSources: readonly InboxSource[],
+  inboxItemSchema: z.ZodType<InboxItemEnvelope>,
+  now: NowView,
 ) {
   const sidebar = new SidebarRepo(db),
     inbox = new InboxRepo(db, inboxSources, inboxItemSchema),
@@ -95,6 +111,39 @@ export function registerNavigationRpc(
     return { ok: true };
   });
   handle("inbox.list", async (page) => inbox.list(page));
+  handle("inbox.now", async ({ limit = NOW_VIEW_LIMIT }, { phone, signal }) => {
+    const sourceLimit = limit + 1;
+    const scheduled = (
+      await Promise.all(now.upcomingSources.map((read) => read(sourceLimit, signal)))
+    )
+      .flat()
+      .sort((a, b) => (a.at ?? "").localeCompare(b.at ?? "") || a.id.localeCompare(b.id));
+    signal.throwIfAborted();
+    const running = now.activity.running(sourceLimit, now.stepForRun, now.redact);
+    const waiting = inbox.list({ limit: sourceLimit }, true);
+    // A single card can contain a long history or plan. Leave room for every other section within
+    // the phone link's frame limit and keep reporting the presence of cards outside this preview.
+    let bytesLeft = 500_000;
+    const visibleWaiting = waiting.slice(0, limit).filter((item) => {
+      if (!phone) return true;
+      const size = Buffer.byteLength(JSON.stringify(item));
+      if (size > bytesLeft) return false;
+      bytesLeft -= size;
+      return true;
+    });
+    const queued = now.activity.queuedGroups(sourceLimit, now.redact);
+    return {
+      host: now.host,
+      running: running.slice(0, limit),
+      waiting: visibleWaiting,
+      upcoming: [...queued.slice(0, limit), ...scheduled.slice(0, limit)],
+      more: {
+        running: running.length > limit,
+        waiting: waiting.length > visibleWaiting.length,
+        upcoming: queued.length > limit || scheduled.length > limit,
+      },
+    };
+  });
   handle("inbox.counts", async () => inbox.counts());
   handle("inbox.dismissBackgroundTask", async (failure) => {
     new BackgroundTaskHealthRepo(db, () => peer.emit("inbox.changed", {})).dismiss(failure);

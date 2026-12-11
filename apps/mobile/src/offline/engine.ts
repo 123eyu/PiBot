@@ -122,6 +122,9 @@ export interface LiveReply {
   member?: string;
   topicId: string;
   clientId: string;
+  startedAt: string;
+  tool?: string;
+  onRunner?: boolean;
   text: string;
   /** Earlier replies of this run that are already complete, shown as their own messages. */
   parts?: string[];
@@ -687,7 +690,14 @@ export class OfflineEngine {
     this.timeline = options.groupId ? [] : undefined;
     this.patch({
       topics: { ...this.state.topics, [key]: topic },
-      live: { key, botId, topicId: topic.id, clientId, text: "" },
+      live: {
+        key,
+        botId,
+        topicId: topic.id,
+        clientId,
+        startedAt: this.now().toISOString(),
+        text: "",
+      },
     });
     const records = {
       audit: [...topic.audit],
@@ -785,40 +795,48 @@ export class OfflineEngine {
           signal: controller.signal,
           stream: this.deps.stream,
           run: async (name, args, signal) => {
-            const extra = await options.extraRun?.(name, args, signal);
-            if (extra) return { ...extra, text: redact(extra.text) };
-            // A name this run was not given is refused by the portable policy below.
-            const outcome =
-              tools.includes(name) && isOfflineFallbackTool(name)
-                ? await runFallbackTool(fallback, name, args, signal)
-                : runner && (OFFLINE_RUNNER_TOOLS as readonly string[]).includes(name)
-                  ? await runner.run(name, args, signal)
-                  : await runOfflineTool(
-                      {
-                        handler,
-                        canSeeImages: model.input.includes("image"),
-                        audit: (entry) => {
-                          if (records.audit.length < 200)
-                            records.audit.push({
-                              ...entry,
-                              clientId: this.uuid(),
-                              at: this.now().toISOString(),
-                            });
+            const onRunner = !!runner && (OFFLINE_RUNNER_TOOLS as readonly string[]).includes(name);
+            if (this.state.live?.clientId === clientId)
+              this.patch({ live: { ...this.state.live, tool: name, onRunner } });
+            try {
+              const extra = await options.extraRun?.(name, args, signal);
+              if (extra) return { ...extra, text: redact(extra.text) };
+              // A name this run was not given is refused by the portable policy below.
+              const outcome =
+                tools.includes(name) && isOfflineFallbackTool(name)
+                  ? await runFallbackTool(fallback, name, args, signal)
+                  : runner && onRunner
+                    ? await runner.run(name, args, signal)
+                    : await runOfflineTool(
+                        {
+                          handler,
+                          canSeeImages: model.input.includes("image"),
+                          audit: (entry) => {
+                            if (records.audit.length < 200)
+                              records.audit.push({
+                                ...entry,
+                                clientId: this.uuid(),
+                                at: this.now().toISOString(),
+                              });
+                          },
+                          propose: (entry) => {
+                            if (records.memory.length < 20)
+                              records.memory.push({
+                                ...entry,
+                                clientId: this.uuid(),
+                                messageClientId: clientId,
+                              });
+                          },
                         },
-                        propose: (entry) => {
-                          if (records.memory.length < 20)
-                            records.memory.push({
-                              ...entry,
-                              clientId: this.uuid(),
-                              messageClientId: clientId,
-                            });
-                        },
-                      },
-                      name,
-                      args,
-                      signal,
-                    );
-            return { ...outcome, text: redact(outcome.text) };
+                        name,
+                        args,
+                        signal,
+                      );
+              return { ...outcome, text: redact(outcome.text) };
+            } finally {
+              if (this.state.live?.clientId === clientId)
+                this.patch({ live: { ...this.state.live, tool: undefined, onRunner: undefined } });
+            }
           },
           onText: (value) => {
             streamed = [...sealed, redact(value)].filter(Boolean).join("\n\n");
@@ -981,8 +999,8 @@ export class OfflineEngine {
       if (signal.aborted) cancelled();
     });
   }
-  abort() {
-    this.reply?.abort();
+  abort(clientId?: string) {
+    if (clientId === undefined || this.state.live?.clientId === clientId) this.reply?.abort();
   }
 
   // ---- Standing in for the hosts: fallback tools, the queue, groups and routines ----

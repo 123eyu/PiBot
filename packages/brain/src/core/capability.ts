@@ -254,7 +254,10 @@ export interface CapabilityContext {
     ): () => void;
   };
   /** Adds a kind of item to the inbox (its query, badge count and item builder). */
-  readonly inbox: { source(source: import("@pibot/storage").InboxSource): void };
+  readonly inbox: {
+    source(source: import("@pibot/storage").InboxSource): void;
+    upcoming(source: import("../conversations/chat/navigation-service.ts").UpcomingSource): void;
+  };
   /** Brain standby: report idle work, drain on sleep, and say when to wake. */
   readonly sleep: {
     participate(participant: SleepParticipant): void;

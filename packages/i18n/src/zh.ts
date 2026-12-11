@@ -59,6 +59,7 @@ import { memoryLocalZh } from "./sections/memory-local-model.ts";
 import { memorySettingsZh } from "./sections/memory-settings.ts";
 import { messageActionsZh } from "./sections/message-actions.ts";
 import { networkZh } from "./sections/network.ts";
+import { nowViewZh } from "./sections/now-view.ts";
 import { panelsZh } from "./sections/panels.ts";
 import { permissionsZh } from "./sections/permissions.ts";
 import { personalTodosZh } from "./sections/personal-todos.ts";
@@ -460,6 +461,7 @@ export const zhSections = {
   secretZh,
   settingsPagesZh,
   liveIslandZh,
+  nowViewZh,
   languagePacksZh,
 } as const;
 

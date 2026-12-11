@@ -11,11 +11,12 @@ import {
 } from "react";
 import { InboxCard } from "./InboxCard.tsx";
 import styles from "./inbox.module.css";
+import { NowView } from "./NowView.tsx";
 import { PersonalTodoList } from "./PersonalTodoList.tsx";
 import { type InboxKind, useInbox } from "./use-inbox.ts";
 
 const kinds = [undefined, "confirmation", "action", "routines"] as const;
-const views = ["pending", "personal_todo"] as const;
+const views = ["pending", "now", "personal_todo"] as const;
 function kindLabel(value: InboxKind | undefined) {
   return value === "confirmation"
     ? "workspace.inboxConfirmation"
@@ -91,6 +92,7 @@ function TabStrip<T extends string | undefined>({
 export function Inbox({ close }: { close(): void }) {
   const t = useT();
   const { view } = useNavigation();
+  const [now, setNow] = useState(false);
   const [kind, setKind] = useState<InboxKind>();
   const allTab = useRef<HTMLButtonElement>(null);
   const list = useInbox(kind);
@@ -100,6 +102,7 @@ export function Inbox({ close }: { close(): void }) {
     value ? inboxGroupCount(value, list.counts) : total;
   // A removed category must not leave the page on a hidden selected tab.
   const emptySelection =
+    !now &&
     kind !== undefined &&
     kind !== "personal_todo" &&
     count(kind) === 0 &&
@@ -130,19 +133,23 @@ export function Inbox({ close }: { close(): void }) {
           className={styles.segments}
           tabClassName={styles.segment}
           values={views}
-          selected={kind === "personal_todo" ? "personal_todo" : "pending"}
-          select={(value) =>
-            setKind(value === "personal_todo" ? "personal_todo" : lastPending.current)
-          }
+          selected={now ? "now" : kind === "personal_todo" ? "personal_todo" : "pending"}
+          select={(value) => {
+            setNow(value === "now");
+            if (value !== "now")
+              setKind(value === "personal_todo" ? "personal_todo" : lastPending.current);
+          }}
           render={(value) =>
             value === "personal_todo"
               ? `${t("personalTodos.tab")} ${count("personal_todo")}`
-              : t("workspace.inboxPending")
+              : value === "now"
+                ? t("nowView.tab")
+                : t("workspace.inboxPending")
           }
         />
         {view.name !== "inbox" && <CloseButton label={t("workspace.close")} onClick={close} />}
       </header>
-      {kind !== "personal_todo" && (
+      {!now && kind !== "personal_todo" && (
         <div className={styles.filters}>
           <TabStrip<InboxKind | undefined>
             label={t("workspace.inboxKinds")}
@@ -159,11 +166,13 @@ export function Inbox({ close }: { close(): void }) {
       <div className={styles.scroll}>
         <div
           className={styles.cards}
-          data-personal-todo={kind === "personal_todo" || undefined}
+          data-personal-todo={(!now && kind === "personal_todo") || undefined}
           role="tabpanel"
-          aria-label={t("workspace.inbox")}
+          aria-label={t(now ? "nowView.tab" : "workspace.inbox")}
         >
-          {kind === "personal_todo" ? (
+          {now ? (
+            <NowView close={close} />
+          ) : kind === "personal_todo" ? (
             <PersonalTodoList close={close} />
           ) : (
             <>

@@ -1,11 +1,32 @@
 // Coordinates durable trigger checkpoints across recovery scans and native watchers.
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import type { Routine, RoutineRun, RoutineTrigger, RoutineTriggerState } from "@pibot/protocol";
+import { setImmediate } from "node:timers/promises";
+import type {
+  NowUpcoming,
+  Routine,
+  RoutineRun,
+  RoutineTrigger,
+  RoutineTriggerState,
+} from "@pibot/protocol";
 import { latestCron, nextCron, scanFolder, snapshotChanges, watchFolder } from "@pibot/scheduler";
 import { transaction } from "@pibot/storage";
 import { RoutineSchedulerStateRepo } from "../../store/index.ts";
 import type { RoutineService } from "../service.ts";
+import { appTriggerDueAt } from "../triggers/app-triggers.ts";
+
+function scheduledAt(routine: Routine, trigger: RoutineTrigger, now: number) {
+  const { config, state } = trigger;
+  if (config.kind === "once") return state.consumedAt ? undefined : config.at;
+  if (config.kind !== "cron") return undefined;
+  return new Date(
+    nextCron(
+      config.expr,
+      config.timezone,
+      Math.max(now, Date.parse(state.lastScheduledAt ?? routine.createdAt)),
+    ),
+  ).toISOString();
+}
 
 // One consumer owns the facts since this checkpoint, regardless of scan time or path truncation.
 function folderBatchId(state: RoutineTriggerState) {
@@ -435,22 +456,70 @@ export class RoutineSchedule {
     if (this.service.settings.pausedUntil()) return null;
     for (const r of this.service.routines())
       if (r.enabled && !r.pausedReason && !r.authorizationError)
-        for (const t of r.triggers)
-          if (t.config.kind === "cron" || (t.config.kind === "once" && !t.state.consumedAt)) {
-            const at =
-              t.config.kind === "once"
-                ? t.config.at
-                : new Date(
-                    nextCron(
-                      t.config.expr,
-                      t.config.timezone,
-                      Math.max(Date.now(), Date.parse(t.state.lastScheduledAt ?? r.createdAt)),
-                    ),
-                  ).toISOString();
-            if (!next || at < next.at)
-              next = { routineId: r.id, name: r.name, at, conversationId: r.topicConversationId };
-          }
+        for (const t of r.triggers) {
+          const at = scheduledAt(r, t, Date.now());
+          if (at && (!next || at < next.at))
+            next = { routineId: r.id, name: r.name, at, conversationId: r.topicConversationId };
+        }
     return next;
+  }
+  async upcoming(limit: number, signal: AbortSignal): Promise<NowUpcoming[]> {
+    if (this.service.settings.pausedUntil() || this.service.host.suspended) return [];
+    const now = Date.now();
+    const redact = this.service.deps.redactor.redact;
+    const activeBot = this.service.deps.db.prepare(
+      "SELECT 1 FROM bots WHERE id=? AND archived_at IS NULL",
+    );
+    const candidates: (NowUpcoming & { at: string })[] = [];
+    let visited = 0;
+    const add = (item: (typeof candidates)[number]) => {
+      candidates.push(item);
+      candidates.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+      if (candidates.length > limit) candidates.pop();
+    };
+    for (const routine of this.service.routines()) {
+      signal.throwIfAborted();
+      if (++visited % 32 === 0) await setImmediate(undefined, { signal });
+      if (
+        !routine.enabled ||
+        routine.pausedReason ||
+        routine.authorizationError ||
+        !activeBot.get(routine.botId)
+      )
+        continue;
+      let nextRun: string | undefined;
+      let nextCheck = Infinity;
+      for (const trigger of routine.triggers) {
+        const at = scheduledAt(routine, trigger, now);
+        if (at && (!nextRun || at < nextRun)) nextRun = at;
+        const { config, state } = trigger;
+        if (config.kind === "calendar" || config.kind === "connection")
+          nextCheck = Math.min(
+            nextCheck,
+            appTriggerDueAt(config, trigger.createdAt, state[config.kind]),
+          );
+        if (config.kind === "folder") {
+          nextCheck = Math.min(nextCheck, this.polling.get(trigger.id)?.at ?? Infinity);
+          if (state.pendingCount)
+            nextCheck = Math.min(
+              nextCheck,
+              state.lastTriggeredAt
+                ? Date.parse(state.lastTriggeredAt) + config.cooldownMin * 60_000
+                : now,
+            );
+        }
+      }
+      const title = redact(routine.name).trim().slice(0, 200) || null;
+      if (nextRun) add({ id: `run:${routine.id}`, kind: "routine", title, at: nextRun });
+      if (Number.isFinite(nextCheck))
+        add({
+          id: `check:${routine.id}`,
+          kind: "check",
+          title,
+          at: new Date(nextCheck).toISOString(),
+        });
+    }
+    return candidates;
   }
   async stop() {
     await Promise.all([...this.watchers.values()].map((w) => w.stop()));

@@ -775,6 +775,9 @@ export class RoutineService {
   next() {
     return this.schedule.next();
   }
+  upcoming(limit: number, signal: AbortSignal) {
+    return this.schedule.upcoming(limit, signal);
+  }
   pollingAt() {
     return this.schedule.pollingAt();
   }

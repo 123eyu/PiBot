@@ -63,6 +63,7 @@ interface StartupContext {
   resources: ManagedResourcesPort;
   groups: GroupOrchestrationPort;
   inboxSources: InboxSource[];
+  upcomingSources: import("../../conversations/chat/navigation-service.ts").UpcomingSource[];
   sleepParticipants: SleepParticipant[];
   sleepService: BrainSleep;
   models: () => ModelProvidersPort;
@@ -238,7 +239,10 @@ export async function registerCapabilities(ctx: StartupContext) {
           ctx.capabilities.connectors = port;
         },
       },
-      inbox: { source: (source) => ctx.inboxSources.push(source) },
+      inbox: {
+        source: (source) => ctx.inboxSources.push(source),
+        upcoming: (source) => ctx.upcomingSources.push(source),
+      },
       workspaces: {
         host: createWorkspaceHost(
           ctx.capabilities,
