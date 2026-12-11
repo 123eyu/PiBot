@@ -18,6 +18,9 @@ export const computerGuardZh = {
   "computerGuard.stop": "停止",
   "computerGuard.escHint": "Esc 停",
   "computerGuard.stopHint": "{key} 全部停止",
+  // The corner pill on the window a Bot is operating.
+  "computerGuard.overlayLabel": "{bot}的控制条",
+  "computerGuard.takeOver": "我来接管",
 } as const;
 
 export const computerGuardEn = {
@@ -39,4 +42,6 @@ export const computerGuardEn = {
   "computerGuard.stop": "Stop",
   "computerGuard.escHint": "Esc stop",
   "computerGuard.stopHint": "{key} stops all",
+  "computerGuard.overlayLabel": "{bot}'s controls",
+  "computerGuard.takeOver": "Take over",
 } as const;

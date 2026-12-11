@@ -1,6 +1,8 @@
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import "@pibot/ui/tokens.css";
+// The "Bot at work" glow, cursor and pill over the Bot browser picture.
+import "@pibot/ui/agent-overlay.css";
 import "./window-titlebar.css";
 import { RendererBoundary, RendererRecovery } from "./app/renderer-recovery.tsx";
 import { readStartupDisplay } from "./app/startup-read.ts";

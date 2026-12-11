@@ -4,7 +4,7 @@ import { globalShortcut } from "electron";
 export function createComputerGuard(
   options: Pick<
     Parameters<typeof createGuard>[0],
-    "logger" | "outputDir" | "platform" | "createWindow" | "visibilityChanged"
+    "logger" | "outputDir" | "platform" | "createWindow" | "createOverlay" | "visibilityChanged"
   >,
 ) {
   return createGuard({

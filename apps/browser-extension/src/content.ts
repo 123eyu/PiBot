@@ -1,3 +1,5 @@
+import { isOverlayHost, overlayMessage, overlayPoint } from "./agent-overlay.ts";
+
 const REF_ROLES = new Set([
   "button",
   "link",
@@ -93,6 +95,7 @@ function customClickables(listed: ReadonlySet<Element>): HTMLElement[] {
     if (
       !(element instanceof HTMLElement) ||
       listed.has(element) ||
+      isOverlayHost(element) ||
       /^(SCRIPT|STYLE|INPUT|TEXTAREA|SELECT|OPTION|BUTTON|A|BODY|HTML)$/.test(element.tagName) ||
       element.isContentEditable ||
       element.closest("button,a[href]")
@@ -304,13 +307,16 @@ function click(element: HTMLElement) {
   element.click();
 }
 async function action(method: string, params: Record<string, unknown>) {
+  if (method === "overlay") return overlayMessage(params);
   if (method === "snapshot") return snapshot();
   if (method === "back") {
     history.back();
     return {};
   }
   if (method === "click") {
-    click(byRef(String(params.ref)));
+    const element = byRef(String(params.ref));
+    overlayPoint(element, "click");
+    click(element);
     return snapshot();
   }
   if (method === "inspect") {
@@ -346,6 +352,7 @@ async function action(method: string, params: Record<string, unknown>) {
     const element = byRef(String(params.ref));
     refuseSecret(element);
     const field = editTarget(element);
+    overlayPoint(field, "type");
     if (richEditor(field)) await typeRich(field, String(params.text));
     else input(field, String(params.text));
     if (params.submit === true) submitFrom(element);
@@ -370,6 +377,7 @@ async function action(method: string, params: Record<string, unknown>) {
     const element = byRef(String(params.ref));
     refuseSecret(element);
     const field = editTarget(element);
+    overlayPoint(field, "type");
     if (valueField(field) || field.isContentEditable) selectField(field);
     else field.focus();
     return {};
@@ -377,6 +385,7 @@ async function action(method: string, params: Record<string, unknown>) {
   if (method === "focus") {
     const element = byRef(String(params.ref));
     if (params.typing === true) refuseSecret(element);
+    overlayPoint(element, params.typing === true ? "type" : "click");
     element.focus();
     return {};
   }
@@ -403,6 +412,7 @@ async function action(method: string, params: Record<string, unknown>) {
     const element = byRef(String(params.ref));
     if (!(element instanceof HTMLSelectElement))
       throw Object.assign(new Error("Not a select"), { code: "browser_ref_not_found" });
+    overlayPoint(element, "click");
     element.value = String(params.value);
     element.dispatchEvent(new Event("change", { bubbles: true }));
     return snapshot();
@@ -422,6 +432,7 @@ async function action(method: string, params: Record<string, unknown>) {
             ? -Number(params.amount ?? 600)
             : 0,
     });
+    overlayPoint(undefined, "scroll");
     return snapshot();
   }
   if (method === "upload")

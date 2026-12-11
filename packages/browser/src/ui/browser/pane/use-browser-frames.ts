@@ -21,6 +21,15 @@ export interface FrameMeta {
   imageHeight: number;
 }
 
+/** Where the Bot last acted on the shown tab (page CSS pixels); `at` restarts the click ring. */
+export interface BotPointerMeta {
+  tabId: string;
+  x: number;
+  y: number;
+  kind: "click" | "type" | "scroll";
+  at: number;
+}
+
 /** After the host ends a stream we still want (closed, stalled), ask again after a pause. */
 const RETRY_MS = 1500;
 
@@ -66,6 +75,7 @@ export function useBrowserFrames(options: {
   const [meta, setMeta] = useState<FrameMeta | null>(null);
   const [live, setLive] = useState<{ tabs: BrowserTab[]; takeover: boolean } | null>(null);
   const [streaming, setStreaming] = useState(false);
+  const [pointer, setPointer] = useState<BotPointerMeta | null>(null);
   const [retry, setRetry] = useState(0);
   const metaRef = useRef<FrameMeta | null>(null);
   // Kept to repaint at once when the canvas resizes, before the host sends a refitted frame.
@@ -76,6 +86,7 @@ export function useBrowserFrames(options: {
     metaRef.current = null;
     setLive(null);
     setStreaming(false);
+    setPointer(null);
     let port: MessagePort | undefined;
     let drawing: Promise<void> = Promise.resolve();
     let disposed = false;
@@ -91,6 +102,16 @@ export function useBrowserFrames(options: {
         if (!parsed.success || parsed.data.botId !== botId || parsed.data.groupId !== groupId)
           return;
         const message = parsed.data;
+        if (message.type === "pointer") {
+          setPointer({
+            tabId: message.tabId,
+            x: message.x,
+            y: message.y,
+            kind: message.kind,
+            at: performance.now(),
+          });
+          return;
+        }
         if (message.type === "tabs") {
           setLive({ tabs: message.tabs, takeover: message.takeover });
           return;
@@ -219,5 +240,5 @@ export function useBrowserFrames(options: {
       });
   }, [peer, botId, groupId, want, display]);
 
-  return { meta, live, streaming };
+  return { meta, live, streaming, pointer };
 }

@@ -21,6 +21,7 @@ import { groupDraftKey, useDraftTopicOptions } from "../chat/composer/composer-d
 import { MessageReplyProvider } from "../chat/messages/MessageReply.tsx";
 import { userBubbleStyle } from "../chat/messages/user-bubble.ts";
 import { YoloControl } from "../chat/status/YoloControl.tsx";
+import { useLocalActivity } from "../chat/tools/local-activity.ts";
 import { ModelOverrideControl } from "../chat/topics/ModelOverrideControl.tsx";
 import { TasksPane } from "../execution/TasksPane.tsx";
 import { ExecutionContext, useExecutionWorkspace } from "../execution/workspace.tsx";
@@ -285,6 +286,21 @@ export function GroupChat({
     otherPanelOpen: !!panel,
   });
   const browserBot = data.bots.find((bot) => bot.id === browser.botId);
+  // The member at work in the group's browser, as its "Bot at work" layer needs it.
+  const browserRun = data.runs.find(
+    (run) => run.botId === browserBot?.id && run.status === "running",
+  );
+  const browserActivity = useLocalActivity(peer, browserBot?.id);
+  const [browserStopping, setBrowserStopping] = useState<string>();
+  const stopBrowserRun = useCallback(() => {
+    const runId = browserRun?.id;
+    if (!runId) return;
+    setBrowserStopping(runId);
+    peer.call("chat.abort", { runId }).catch(() => {
+      // The run list's Stop still works; clearing the flag lets the pill offer Stop again.
+      setBrowserStopping(undefined);
+    });
+  }, [peer, browserRun?.id]);
   const refreshGroup = controller.refresh;
   const groupChanged = useCallback(() => void refreshGroup(), [refreshGroup]);
   const activeFolderModel = useGroupFolders({
@@ -694,6 +710,19 @@ export function GroupChat({
                     pane={sidePane}
                     running={running}
                     conversationId={group?.conversationId}
+                    run={{
+                      bot: browserBot,
+                      runId: browserRun?.id,
+                      activity: browserActivity.state,
+                      waiting: browserActivity.state.approvals.find(
+                        (approval) => approval.runId === browserRun?.id,
+                      ),
+                      conversationId: group?.conversationId,
+                      decide: browserActivity.decide,
+                      refresh: browserActivity.refresh,
+                      stopping: !!browserRun && browserStopping === browserRun.id,
+                      onStop: stopBrowserRun,
+                    }}
                     onFeedback={(conversationId, text) =>
                       draftFeedback.current?.(conversationId, text)
                     }

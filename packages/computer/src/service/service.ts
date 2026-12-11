@@ -82,6 +82,8 @@ export interface ComputerServiceOptions {
   onInternalError?(method: GrantedMethod, error: unknown): void;
   onCleanupError?(): void;
   now?(): number;
+  /** Where a run is about to act (window and point), for the host's on-window overlay. */
+  acted?: ServiceContext["acted"];
 }
 
 /**
@@ -155,6 +157,7 @@ export function createComputerService(options: ComputerServiceOptions) {
     activity: createActivityTracker({ now }),
     elements: new Map(),
     now,
+    ...(options.acted ? { acted: options.acted } : {}),
   };
   const lifetime = new AbortController();
   const nameLookups = new Set<Promise<unknown>>();

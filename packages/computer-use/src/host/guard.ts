@@ -12,7 +12,8 @@ import {
 import { createTranslator, type Language } from "@pibot/i18n";
 import type { Logger } from "@pibot/observability";
 
-import type { GuardRenderState, GuardWindow } from "./types.ts";
+import { createOverlayPresenter } from "./overlay.ts";
+import type { AgentOverlayWindow, GuardRenderState, GuardWindow, OverlayTarget } from "./types.ts";
 
 // Avatar colours that have a theme token (`--avatar-<name>` in packages/ui tokens.css).
 const AVATAR_COLORS = new Set([
@@ -66,6 +67,11 @@ export function createComputerGuard(options: {
     onAction(raw: unknown): void;
   }): GuardWindow;
   platform?: NodeJS.Platform;
+  /**
+   * A click-through window over the operated app's window for the glow, cursor and pill.
+   * Undefined (or returning undefined) keeps every row in the island.
+   */
+  createOverlay?(input: { onAction(raw: unknown): void }): AgentOverlayWindow | undefined;
   /** The indicator appeared or went away (other top-of-screen UI steps aside while it shows). */
   visibilityChanged?(visible: boolean): void;
 }) {
@@ -111,6 +117,10 @@ export function createComputerGuard(options: {
         : entries.some((entry) => entry.botId === action.botId));
     if (known) push(action);
   };
+  const overlays = createOverlayPresenter({
+    ...(options.createOverlay ? { createOverlay: options.createOverlay } : {}),
+    onAction: accept,
+  });
   const syncEscape = () => {
     const want = escapeWanted && escapeSuspended === 0;
     if (want === escapeRegistered) return;
@@ -243,19 +253,46 @@ export function createComputerGuard(options: {
       entries.length > 0,
       entries.some((entry) => entry.mode === "foreground"),
     );
+    paint();
+    return null;
+  }
+
+  /** Rows whose window is on screen go onto that window; the island keeps the rest. */
+  function paint() {
     if (!entries.length) {
+      overlays.present([], [], overlayLabels(), undefined);
       window?.hide();
       setVisible(false);
-      return null;
+      return;
+    }
+    const state = render();
+    const onWindow = overlays.present(entries, state.rows, overlayLabels(), undefined);
+    const rows = state.rows.filter((row) => !onWindow.has(row.botId));
+    if (!rows.length) {
+      window?.hide();
+      setVisible(false);
+      return;
     }
     window ??= options.createWindow({
       outputDir: options.outputDir,
       title: createTranslator(language)("computerGuard.title"),
       onAction: accept,
     });
-    window.show(render());
+    window.show({ ...state, rows });
     setVisible(true);
-    return null;
+  }
+
+  function overlayLabels() {
+    const t = createTranslator(language);
+    return {
+      label: t("computerGuard.overlayLabel", { bot: "{bot}" }),
+      takeOver: t("computerGuard.takeOver"),
+      resume: t("computerGuard.resume"),
+      stop: t("computerGuard.stop"),
+      allow: t("computerGuard.allow"),
+      skip: t("computerGuard.skip"),
+      escHint: t("computerGuard.escHint"),
+    };
   }
 
   function nextActions(
@@ -336,6 +373,7 @@ export function createComputerGuard(options: {
     entries = [];
     actions.length = 0;
     registerShortcut(false, false);
+    overlays.present([], [], overlayLabels(), undefined);
     window?.hide();
     setVisible(false);
     for (const wake of [...waiters]) wake();
@@ -344,6 +382,15 @@ export function createComputerGuard(options: {
   return {
     handle,
     reset,
+    /** A run is about to act in this window at this point: move its overlay there. */
+    acted(runId: string, target: OverlayTarget) {
+      overlays.acted(runId, target);
+      if (entries.some((entry) => entry.runId === runId && entry.mode !== "background")) paint();
+    },
+    /** Screenshots never contain the on-window overlay. */
+    withOverlayHidden<T>(fn: () => Promise<T>): Promise<T> {
+      return overlays.withHidden(fn);
+    },
     /** Runs one of the Bot's own key actions with the Esc stop released, then restores it. */
     async withEscapeReleased<T>(fn: () => Promise<T>): Promise<T> {
       escapeSuspended++;
@@ -367,6 +414,7 @@ export function createComputerGuard(options: {
       reset();
       for (const child of children) child.kill();
       children.clear();
+      overlays.dispose();
       window?.destroy();
       window = undefined;
     },

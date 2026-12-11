@@ -27,6 +27,22 @@ export interface DisplayCapture {
 /** The OS's own answer to "may this process record the screen" (macOS TCC preflight). */
 export type ScreenAccess = "granted" | "denied" | "unknown";
 
+/** The window a run acts on and the point it acts at, in global logical points. */
+export interface ComputerActedTarget {
+  window: Rect;
+  at?: { x: number; y: number };
+  kind: "click" | "type" | "scroll";
+}
+
+/** Decoration only: an overlay failure must never fail or delay the action. */
+export function noteActed(ctx: ServiceContext, call: Call, target: ComputerActedTarget) {
+  try {
+    ctx.acted?.(call.scope.runId, target);
+  } catch {
+    // The overlay is cosmetic; the action itself goes ahead regardless.
+  }
+}
+
 export interface ServiceContext {
   driver: ComputerDriver;
   grants: GrantRegistry;
@@ -38,6 +54,8 @@ export interface ServiceContext {
   blocked(app: { id: string; name: string }): boolean;
   frames: ReturnType<typeof createFrameRegistry>;
   activity: ReturnType<typeof createActivityTracker>;
+  /** Where a run is about to act, for the host's "Bot at work" overlay; never awaited. */
+  acted?(runId: string, target: ComputerActedTarget): void;
   /** Element facts per window from the last tree read; Cua tokens die with the next read. */
   elements: Map<string, WindowFacts>;
   /** Short-lived app list: one tool call resolves its app more than once (382 ms on Windows). */

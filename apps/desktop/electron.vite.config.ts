@@ -244,6 +244,7 @@ export default defineConfig(({ command }) => ({
           for (const entry of [
             "attachments",
             "live-island",
+            "agent-overlay",
             "browser-takeover",
             "link-bridge",
             "office-render",
@@ -255,6 +256,7 @@ export default defineConfig(({ command }) => ({
           for (const entry of [
             "attachments",
             "live-island",
+            "agent-overlay",
             "browser-takeover",
             "link-bridge",
             "office-render",
