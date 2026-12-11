@@ -230,6 +230,8 @@ export class LocalRun implements ToolRuntime {
   private browserTools?: BrowserToolPort;
   /** This run handed a page chat attachments under their own names (removed when it finishes). */
   private uploadsStaged = false;
+  /** Per tool call: a clock of its own that stops while one of its cards waits (browser_run). */
+  private readonly approvalClocks = new Map<string, <T>(work: () => Promise<T>) => Promise<T>>();
   constructor(
     readonly local: LocalService,
     readonly context: ToolRunContext,
@@ -900,6 +902,21 @@ export class LocalRun implements ToolRuntime {
     state.started = true;
     this.local.tools.update(state.recordId, { status: "running" });
     this.emit(state, "start", { status: "running" });
+  }
+  /**
+   * `paused` runs while a card of this call waits for the person (see approveDerived). Returns
+   * the release; a call id has one clock at a time.
+   */
+  pauseDuringApprovals(callId: string, paused: <T>(work: () => Promise<T>) => Promise<T>) {
+    this.approvalClocks.set(callId, paused);
+    return () => {
+      if (this.approvalClocks.get(callId) === paused) this.approvalClocks.delete(callId);
+    };
+  }
+  /** Waits for a card of this call; a clock the call registered does not run meanwhile. */
+  whileApproving<T>(callId: string, work: () => Promise<T>): Promise<T> {
+    const paused = this.approvalClocks.get(callId);
+    return paused ? paused(work) : work();
   }
   /** See upload-staging.ts; the files go when this run finishes. */
   async stageUploads(
