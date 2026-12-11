@@ -191,39 +191,53 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
             )}`}
           />
         )}
-        {descriptor && defaults.accountStatus.kind === "login_required" && (
-          <SettingsRow
-            icon="warning"
-            tone="amber"
-            label={t("externalAgents.status.loginBadge")}
-            note={t("externalAgents.status.login", { name, command: descriptor.loginCommand })}
-          >
-            <Button
-              variant="pill"
-              onClick={() => void navigator.clipboard.writeText(descriptor.loginCommand)}
-            >
-              {t("externalAgents.status.copy")}
-            </Button>
-            <Button
-              variant="pill"
-              loading={busy === "status"}
-              disabled={!!busy}
-              onClick={() =>
-                void act(
-                  "status",
-                  () =>
-                    peer?.call(
-                      "externalAgents.checkStatus",
-                      { botId, force: true },
-                      { timeoutMs: 20_000 },
-                    ) ?? Promise.resolve(),
-                )
-              }
-            >
-              {t("externalAgents.status.check")}
-            </Button>
-          </SettingsRow>
-        )}
+        {defaults.accountStatus.kind === "login_required" &&
+          (() => {
+            const loginCommand = (
+              defaults.accountStatus.command ??
+              descriptor?.loginCommand ??
+              ""
+            ).trim();
+            return (
+              <SettingsRow
+                icon="warning"
+                tone="amber"
+                label={t("externalAgents.status.loginBadge")}
+                note={
+                  loginCommand
+                    ? t("externalAgents.status.login", { name, command: loginCommand })
+                    : t("externalAgents.status.loginManual", { name })
+                }
+              >
+                {loginCommand && (
+                  <Button
+                    variant="pill"
+                    onClick={() => void navigator.clipboard.writeText(loginCommand)}
+                  >
+                    {t("externalAgents.status.copy")}
+                  </Button>
+                )}
+                <Button
+                  variant="pill"
+                  loading={busy === "status"}
+                  disabled={!!busy}
+                  onClick={() =>
+                    void act(
+                      "status",
+                      () =>
+                        peer?.call(
+                          "externalAgents.checkStatus",
+                          { botId, force: true },
+                          { timeoutMs: 20_000 },
+                        ) ?? Promise.resolve(),
+                    )
+                  }
+                >
+                  {t("externalAgents.status.check")}
+                </Button>
+              </SettingsRow>
+            );
+          })()}
         {descriptor && defaults.accountStatus.kind === "version_incompatible" && (
           <SettingsRow
             icon="warning"
