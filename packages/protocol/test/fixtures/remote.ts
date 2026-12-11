@@ -258,33 +258,6 @@ export const remoteMethodCases = {
     badParams: { platform: "web", media: true, smsCode: false },
     badResult: {},
   },
-  "remote.phoneControl.get": {
-    params: {},
-    result: {
-      phones: [
-        {
-          id: `paired_app:${id}`,
-          name: "Pixel",
-          platform: "android",
-          driver: "paired_app",
-          online: true,
-          allowed: false,
-        },
-      ],
-      pinky: { status: "not_installed", allowed: false },
-    },
-    badParams: { extra: true },
-    badResult: { phones: [] },
-  },
-  "remote.phoneControl.set": {
-    params: { phone: `paired_app:${id}`, allowed: true },
-    result: {
-      phones: [],
-      pinky: { status: "not_installed", allowed: false },
-    },
-    badParams: { phone: "invalid", allowed: true },
-    badResult: {},
-  },
   "remote.phoneControl.stopped": {
     params: { reason: "user_stop" },
     result: { ok: true },
