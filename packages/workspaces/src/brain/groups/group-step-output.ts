@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, opendir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { WorkspaceLocal as LocalService } from "@pibot/brain/kit";
+import { samePathSpelling } from "@pibot/execution";
 import { RpcError, type WorkspaceSnapshot } from "@pibot/workspaces-contract/full";
 import { z } from "zod";
 
@@ -80,7 +81,7 @@ async function outputDirectory(
 ): Promise<boolean> {
   signal.throwIfAborted();
   try {
-    if (path.relative(directory, await realpath(directory)))
+    if (!samePathSpelling(directory, await realpath(directory)))
       throw new RpcError(-32602, "group_step_output_unsafe");
     return true;
   } catch (error) {
