@@ -162,7 +162,9 @@ export async function executeRoutineCheck(
     );
 
     if (check.kind === "web") {
-      if (fetched.blocked && !fetched.ok) {
+      // A challenge or "enable JavaScript" page is not the watched content, even with a 200:
+      // fingerprinting it would wake the Bot with a captcha instead of reporting the failure.
+      if (fetched.blocked) {
         return {
           outcome: "failed",
           durationMs,
@@ -236,7 +238,9 @@ export async function executeRoutineCheck(
       }
       const { seenIds, newItems } = mergeFeedSeenIds(previous?.seenIds ?? [], parsed.items);
       const fingerprint = sha256(seenIds.join("\n"));
-      if (!previous?.lastCheckedAt) {
+      // Only a successful earlier read seeds the seen set; a first attempt that failed still
+      // sets lastCheckedAt, and treating it as a baseline would report every item as new.
+      if (!previous?.fingerprint) {
         return {
           outcome: "baseline",
           durationMs,
