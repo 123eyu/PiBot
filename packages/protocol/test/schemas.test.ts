@@ -1148,6 +1148,27 @@ const methodCases = {
     badParams: {},
     badResult: { today: {} },
   },
+  "routines.checkAccess": {
+    params: {
+      botId: id,
+      check: { kind: "web", url: "http://192.168.1.20:8080/", intervalMin: 15 },
+    },
+    result: {
+      status: "confirm",
+      origin: "http://192.168.1.20:8080",
+      host: "192.168.1.20",
+      local: true,
+      background: false,
+    },
+    badParams: { botId: id },
+    badResult: { status: "refused", reason: "other" },
+  },
+  "routines.checkAccess.grant": {
+    params: { id },
+    result: { ...routine, triggers: [...routine.triggers], preauth: [] },
+    badParams: {},
+    badResult: {},
+  },
   "routines.dismissCheckFailure": {
     params: { id },
     result: { ok: true },

@@ -4,6 +4,7 @@ import { RpcError } from "@pibot/protocol";
 import { nextCron } from "@pibot/scheduler";
 import { ConversationsRepo, MessagesRepo } from "@pibot/storage";
 import { type RoutineProposalsRepo, routinePreauthKey } from "../../store/index.ts";
+import { assertCheckAccess, checkChangeAudit, checkOwner } from "../checks/access.ts";
 import { validateNewOnce } from "../schedule/once.ts";
 import { commitAssociations, prepareAssociations } from "../triggers/associations.ts";
 import { retainedPreauth, validateRoutine } from "../validation/validation.ts";
@@ -41,6 +42,7 @@ async function acceptInside(
     retained,
     s.deps.agent,
   );
+  await assertCheckAccess(s.deps.local, checkOwner(draft, old), draft.check, old, signal);
   const boundary = await proposedBoundary(s.deps.local, draft, signal);
   for (const op of draft.preauth)
     if (
@@ -119,10 +121,11 @@ async function acceptInside(
         result.routine &&
         JSON.stringify(old?.check ?? null) !== JSON.stringify(result.routine.check ?? null)
       )
-        s.audit("routine.check.changed", result.routine, {
-          ...(result.routine.check ? { checkKind: result.routine.check.kind } : {}),
-          reason: result.routine.check ? (old?.check ? "updated" : "created") : "removed",
-        });
+        s.audit(
+          "routine.check.changed",
+          result.routine,
+          checkChangeAudit(old?.check, result.routine.check, old?.check ? "updated" : "created"),
+        );
       // Synchronous release before queue.insert: pump runs only after the encompassing transaction commits.
       release();
     };

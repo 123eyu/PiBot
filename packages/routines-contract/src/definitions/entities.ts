@@ -19,7 +19,7 @@ import {
   ConnectionTriggerSchema,
   ConnectionTriggerStateSchema,
 } from "./app-triggers.ts";
-import { RoutineCheckSchema } from "./checks.ts";
+import { RoutineCheckAccessNeedsSchema, RoutineCheckSchema } from "./checks.ts";
 import { OnceTimeInputSchema } from "./once.ts";
 
 export * from "@pibot/protocol-base";
@@ -379,6 +379,8 @@ export const RoutineProposalPayloadSchema = z.strictObject({
   expectedVersion: z.number().int().positive().optional(),
   questions: z.array(z.string().max(500)).max(20).optional(),
   onceRequest: OnceTimeInputSchema.optional(),
+  /** The check's access card shown on the proposal; accepting it needs `confirmCheckAccess`. */
+  checkAccess: RoutineCheckAccessNeedsSchema.optional(),
   blockedPreauth: z
     .array(
       z.strictObject({

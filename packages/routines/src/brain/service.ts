@@ -27,6 +27,14 @@ import {
   RoutinesRepo,
   RoutineTriggersRepo,
 } from "../store/index.ts";
+import {
+  accessCovers,
+  assertCheckAccess,
+  checkAccessNeeds,
+  checkChangeAudit,
+  checkOwner,
+  withAccess,
+} from "./checks/access.ts";
 import { RoutineCheckScheduler } from "./checks/scheduler.ts";
 import { RoutineExecution } from "./execution/execution.ts";
 import type { RoutineHostAdapter } from "./host-adapter.ts";
@@ -279,6 +287,13 @@ export class RoutineService {
       new Set(),
       this.deps.agent,
     );
+    await assertCheckAccess(
+      this.deps.local,
+      checkOwner(draft, undefined),
+      draft.check,
+      undefined,
+      this.signal(),
+    );
     // Adding a monitor changes every tool's ceiling; stop old snapshots before association.
     const associated = this.deps.local.workplaces.repo.list(draft.botId);
     const changesBoundary = draft.triggers.some(
@@ -297,10 +312,11 @@ export class RoutineService {
         const created = this.repo.create(draft, boundary, this.trialTopic(trialRunId, draft.botId));
         this.audit("routine.created", created);
         if (created.check)
-          this.audit("routine.check.changed", created, {
-            checkKind: created.check.kind,
-            reason: "created",
-          });
+          this.audit(
+            "routine.check.changed",
+            created,
+            checkChangeAudit(undefined, created.check, "created"),
+          );
         return this.repo.require(created.id);
       });
     } finally {
@@ -309,6 +325,24 @@ export class RoutineService {
     this.changed(routine.id);
     await this.syncWatchers();
     return this.repo.require(routine.id);
+  }
+  /**
+   * The person answered the access card from a check's failure notice: judge the saved check
+   * afresh and save the answer it needs now (a refusal stays a refusal; a deny still wins).
+   */
+  async grantCheckAccess(id: string) {
+    const routine = this.require(id);
+    const check = routine.check;
+    if (!check || check.kind === "command") throw new RpcError(-32602, "routine_check_missing");
+    const needs = await checkAccessNeeds(
+      this.deps.local,
+      { botId: routine.botId, routineId: routine.id, routine },
+      check,
+      this.signal(),
+    );
+    if (needs.status === "refused") throw new RpcError(-32602, `routine_check_${needs.reason}`);
+    if (accessCovers(check, needs)) return routine;
+    return this.update(id, { check: withAccess(check, needs) }, routine.version);
   }
   async update(id: string, patch: RoutinePatch, version: number) {
     return this.withMutation(id, () => this.updateInside(id, patch, version));
@@ -350,6 +384,13 @@ export class RoutineService {
       retained,
       this.deps.agent,
     );
+    await assertCheckAccess(
+      this.deps.local,
+      checkOwner(draft, old),
+      draft.check,
+      old,
+      this.signal(),
+    );
     await this.execution.cancelRoutine(
       id,
       patch.botId && patch.botId !== old.botId ? old.topicConversationId : undefined,
@@ -386,10 +427,11 @@ export class RoutineService {
         );
         this.audit("routine.updated", updated);
         if (JSON.stringify(old.check ?? null) !== JSON.stringify(updated.check ?? null))
-          this.audit("routine.check.changed", updated, {
-            ...(updated.check ? { checkKind: updated.check.kind } : {}),
-            reason: updated.check ? (old.check ? "updated" : "enabled") : "removed",
-          });
+          this.audit(
+            "routine.check.changed",
+            updated,
+            checkChangeAudit(old.check, updated.check, old.check ? "updated" : "enabled"),
+          );
         return updated;
       });
     } finally {

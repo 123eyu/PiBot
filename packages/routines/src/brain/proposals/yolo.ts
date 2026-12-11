@@ -4,6 +4,7 @@ import { businessConfirmation } from "@pibot/brain/kit";
 import { type Routine, RoutineDraftSchema, type RoutineProposal, RpcError } from "@pibot/protocol";
 import { AuditRepo, transaction } from "@pibot/storage";
 import { checkConfigHash, routinePreauthKey } from "../../store/index.ts";
+import { assertCheckAccess, checkOwner } from "../checks/access.ts";
 import { validateNewOnce } from "../schedule/once.ts";
 import { prepareAssociations } from "../triggers/associations.ts";
 import { validateRoutine } from "../validation/validation.ts";
@@ -101,6 +102,7 @@ export async function saveYoloRoutine(
       retained,
       owner.s.deps.agent,
     );
+    await assertCheckAccess(local, checkOwner(draft, old), draft.check, old, signal);
     const captured = await prepareAssociations(local, draft, signal, retained);
     if (old) await owner.s.execution.cancelRoutine(old.id, undefined, signal);
     const currentBoundary = await prepareAssociations(local, draft, signal, retained);

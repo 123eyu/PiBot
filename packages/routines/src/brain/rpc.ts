@@ -4,6 +4,7 @@ import { RpcError, toRoutineRunView } from "@pibot/protocol";
 import { resolveOnceTime } from "@pibot/scheduler";
 import { PowerEventsRepo, transaction } from "@pibot/storage";
 import { RoutinePreauthRepo, RoutineSecretGrantsRepo } from "../store/index.ts";
+import { accessCovers, checkAccessNeeds, checkOwner } from "./checks/access.ts";
 import {
   addRoutinePreauth,
   firstRunSummary,
@@ -92,6 +93,18 @@ export function registerRoutineRpc(handle: RegisterRpc, s: RoutineService) {
     const routine = s.require(id);
     return routine.check ? s.checks.repo.summary(routine.id) : null;
   });
+  handle("routines.checkAccess", async ({ botId, routineId, check, workplace }, { signal }) => {
+    const routine = routineId ? s.require(routineId) : undefined;
+    const needs = await checkAccessNeeds(
+      s.deps.local,
+      checkOwner({ botId, ...(workplace ? { workplace } : {}) }, routine),
+      check,
+      AbortSignal.any([signal, s.lifetime.signal]),
+    );
+    // An answer already saved with this exact check needs no second card.
+    return accessCovers(check, needs) && needs.status === "confirm" ? { status: "none" } : needs;
+  });
+  handle("routines.checkAccess.grant", ({ id }) => mutate(() => s.grantCheckAccess(id)));
   handle("routines.dismissCheckFailure", ({ id }) =>
     mutate(async () => {
       s.checks.dismissFailureNotice(id);

@@ -1,3 +1,5 @@
+import type { LookupAddress } from "node:dns";
+import { lookup } from "node:dns/promises";
 import { createRequire } from "node:module";
 import { isIP } from "node:net";
 import type { RequestInit, Response } from "undici";
@@ -31,6 +33,15 @@ export interface WebCheckFetchOptions {
   signal: AbortSignal;
   /** Re-evaluated on the initial URL and every redirect hop, matching `web_fetch`. */
   allowDomain(domain: string, signal: AbortSignal, url: string): Promise<boolean>;
+  /**
+   * The one local-network origin the person confirmed for this check. Only hops on it may dial
+   * private addresses, directly (never through the proxy), and only when every DNS answer passes
+   * `addressAllowed` again on this request; any other hop keeps the public-only rule.
+   */
+  privateTarget?: {
+    matches(url: URL): boolean;
+    addressAllowed(address: string, url: URL): boolean;
+  };
 }
 
 export interface WebCheckFetchResult {
@@ -47,6 +58,8 @@ export interface WebCheckFetchResult {
   redirectedCrossOrigin?: boolean;
   redirectLocationHost?: string;
   blocked?: BlockedPageReason;
+  /** The final response came from the confirmed local-network origin. */
+  privateNetwork?: boolean;
 }
 
 const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
@@ -119,6 +132,47 @@ function supportedMime(mode: WebCheckFetchOptions["mode"], mimeType: string) {
   return false;
 }
 
+function hopUrl(href: string, privateTarget: WebCheckFetchOptions["privateTarget"]): URL {
+  let parsed: URL;
+  try {
+    parsed = new URL(href);
+  } catch {
+    throw new ExecError("web_blocked", "unsupported_url");
+  }
+  if (!privateTarget?.matches(parsed)) return checkedUrl(href);
+  if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password)
+    throw new ExecError("web_blocked", "unsupported_url");
+  parsed.hash = "";
+  return parsed;
+}
+
+/** Answers for a confirmed local origin, pinned for the dial; a public or refused one fails closed. */
+async function privateAddresses(
+  url: URL,
+  signal: AbortSignal,
+  privateTarget: NonNullable<WebCheckFetchOptions["privateTarget"]>,
+): Promise<LookupAddress[]> {
+  const hostname = url.hostname.replace(/^\[|\]$/g, "");
+  const family = isIP(hostname);
+  const list = family
+    ? [{ address: hostname, family }]
+    : await new Promise<LookupAddress[]>((resolve, reject) => {
+        // DNS itself is not cancellable; bound its caller while ignoring any late completion.
+        const abort = () => {
+          signal.removeEventListener("abort", abort);
+          reject(new ExecError("web_failed", "cancelled"));
+        };
+        signal.addEventListener("abort", abort, { once: true });
+        void lookup(hostname, { all: true, verbatim: true })
+          .then(resolve, reject)
+          .finally(() => signal.removeEventListener("abort", abort));
+        if (signal.aborted) abort();
+      });
+  if (!list.length || list.some(({ address }) => !privateTarget.addressAllowed(address, url)))
+    throw new ExecError("web_blocked", "local_address_changed");
+  return list;
+}
+
 /**
  * Fetches one target URL for routine check-first watchers using the same DNS pinning, private
  * network refusal, cookie-less transport, proxy handling and per-hop domain policy as `fetchPage`.
@@ -139,7 +193,7 @@ export async function fetchCheckTarget(
   let remaining = timeoutMs;
   let stageStart = startedAt;
   let timer = setTimeout(() => timeout.abort(), remaining);
-  let url = checkedUrl(options.url);
+  let url = hopUrl(options.url, options.privateTarget);
   const initialOrigin = url.origin;
   let stage: NonNullable<ExecError["reason"]> = "dns_failed";
 
@@ -148,8 +202,15 @@ export async function fetchCheckTarget(
       signal.throwIfAborted();
       const domain = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
       stage = "dns_failed";
-      if (options.proxy) await checkProxyTarget(url, signal);
-      const addresses = options.proxy ? [] : await publicAddresses(url, signal);
+      const granted = options.privateTarget?.matches(url) === true;
+      const proxy = granted ? undefined : options.proxy;
+      if (proxy) await checkProxyTarget(url, signal);
+      const addresses =
+        granted && options.privateTarget
+          ? await privateAddresses(url, signal, options.privateTarget)
+          : proxy
+            ? []
+            : await publicAddresses(url, signal);
 
       clearTimeout(timer);
       remaining -= performance.now() - stageStart;
@@ -159,8 +220,8 @@ export async function fetchCheckTarget(
       if (!allowed) throw new ExecError("web_blocked", "domain_denied");
       signal.throwIfAborted();
 
-      const agent = options.proxy
-        ? proxyAgent(options.proxy)
+      const agent = proxy
+        ? proxyAgent(proxy)
         : new Agent({
             connect: {
               ...(url.protocol === "https:" && !isIP(domain) ? { servername: domain } : {}),
@@ -199,6 +260,7 @@ export async function fetchCheckTarget(
               return {
                 url: url.href,
                 domain,
+                ...(granted ? { privateNetwork: true } : {}),
                 status: response.status,
                 ok: false,
                 latencyMs,
@@ -210,11 +272,12 @@ export async function fetchCheckTarget(
             }
             throw new ExecError("web_failed", "redirect_limit");
           }
-          const nextUrl = checkedUrl(new URL(location, url).href);
+          const nextUrl = hopUrl(new URL(location, url).href, options.privateTarget);
           if (options.sameOriginRedirectsOnly && nextUrl.origin !== initialOrigin) {
             return {
               url: url.href,
               domain,
+              ...(granted ? { privateNetwork: true } : {}),
               status: response.status,
               ok: false,
               latencyMs,
@@ -239,6 +302,7 @@ export async function fetchCheckTarget(
             return {
               url: url.href,
               domain,
+              ...(granted ? { privateNetwork: true } : {}),
               status: response.status,
               ok: response.ok,
               latencyMs,
@@ -254,6 +318,7 @@ export async function fetchCheckTarget(
           return {
             url: url.href,
             domain,
+            ...(granted ? { privateNetwork: true } : {}),
             status: response.status,
             ok: response.ok,
             latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
@@ -281,6 +346,7 @@ export async function fetchCheckTarget(
           return {
             url: url.href,
             domain,
+            ...(granted ? { privateNetwork: true } : {}),
             status: response.status,
             ok: true,
             latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
@@ -308,6 +374,7 @@ export async function fetchCheckTarget(
         return {
           url: url.href,
           domain,
+          ...(granted ? { privateNetwork: true } : {}),
           status: response.status,
           ok: response.ok,
           latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),

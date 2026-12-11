@@ -41,12 +41,26 @@ export const CheckUrlSchema = z
   }, "Expected an http or https URL without credentials");
 
 /**
+ * The person's answer on the check's access card, saved with the check: this routine may read
+ * this exact URL's origin on the local network (`local`), and/or read a site whose `web_fetch`
+ * setting is "ask" in the background (`background`). Valid only while `url` equals the check's
+ * URL; a changed URL or origin needs a new card. Never set by the Bot: proposals drop it.
+ */
+export const RoutineCheckAccessSchema = z.strictObject({
+  url: CheckUrlSchema,
+  origin: z.string().min(1).max(300),
+  local: z.boolean(),
+  background: z.boolean(),
+});
+
+/**
  * Lightweight check that runs before waking the Bot. When nothing changed, no conversation
  * message is written and no model call is made; only a change wakes the Bot with a bounded diff.
  */
 export const RoutineCheckWebSchema = z.strictObject({
   kind: z.literal("web"),
   url: CheckUrlSchema,
+  access: RoutineCheckAccessSchema.optional(),
   intervalMin: z.number().int().min(5).max(1440).default(5),
   /** Optional CSS selector to narrow the HTML region before extracting readable text. */
   selector: z.string().trim().min(1).max(300).optional(),
@@ -57,12 +71,14 @@ export const RoutineCheckWebSchema = z.strictObject({
 export const RoutineCheckFeedSchema = z.strictObject({
   kind: z.literal("feed"),
   url: CheckUrlSchema,
+  access: RoutineCheckAccessSchema.optional(),
   intervalMin: z.number().int().min(5).max(1440).default(5),
 });
 
 export const RoutineCheckStatusSchema = z.strictObject({
   kind: z.literal("status"),
   url: CheckUrlSchema,
+  access: RoutineCheckAccessSchema.optional(),
   /** GET or HEAD only; when `keyword` is set, the runner always sends GET to inspect the body. */
   method: z.enum(["GET", "HEAD"]).default("HEAD"),
   intervalMin: z.number().int().min(5).max(1440).default(5),
@@ -136,6 +152,28 @@ export const RoutineCheckNowResultSchema = z.strictObject({
   errorMessage: z.string().max(300).nullable(),
   checkedAt: CanonicalTimeSchema,
 });
+
+/**
+ * What saving a check needs: nothing, the access card (local-network origin and/or background
+ * reading of an "ask" site), or a refusal no card can lift (cloud metadata, Pi Bot's own
+ * services, loopback or mixed local/public answers).
+ */
+export const RoutineCheckAccessNeedsSchema = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("none") }),
+  z.strictObject({
+    status: z.literal("confirm"),
+    origin: z.string().min(1).max(300),
+    host: z.string().min(1).max(253),
+    local: z.boolean(),
+    background: z.boolean(),
+  }),
+  z.strictObject({
+    status: z.literal("refused"),
+    reason: z.enum(["cloud_metadata_denied", "pibot_local_service_denied", "local_network_denied"]),
+  }),
+]);
+export type RoutineCheckAccess = z.infer<typeof RoutineCheckAccessSchema>;
+export type RoutineCheckAccessNeeds = z.infer<typeof RoutineCheckAccessNeedsSchema>;
 
 export const RoutineCheckWorkplaceSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("bot") }),

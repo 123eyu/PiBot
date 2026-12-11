@@ -9,6 +9,7 @@ import {
   type RoutineCheckOutcome,
 } from "@pibot/protocol";
 import type { RoutineCheckStateRecord } from "../../store/index.ts";
+import { classifyAddresses } from "./access.ts";
 import {
   applyTextFilter,
   boundDiffSummary,
@@ -17,6 +18,7 @@ import {
   sha256,
 } from "./diff.ts";
 import { formatNewFeedItemsDiff, mergeFeedSeenIds, parseFeed } from "./feed-parser.ts";
+import { checkOrigin } from "./origin.ts";
 import {
   auditCommandCheckRun,
   auditWebCheckFetched,
@@ -52,6 +54,13 @@ const ERROR_MESSAGES: Record<string, string> = {
   redirect_limit: "重定向次数过多 / Too many redirects",
   unsupported_url: "不支持的地址 / Unsupported URL",
   private_address: "内网或本机地址被拒绝 / Private or loopback address blocked",
+  local_address_changed:
+    "这个局域网地址现在指向别处，已停止读取 / This local address now points elsewhere; reading stopped",
+  check_access_required:
+    "需要你确认一次才能在后台读取 / Needs your one-time OK to read in the background",
+  cloud_metadata_denied: "云服务器元数据地址不能读取 / Cloud metadata addresses can't be read",
+  pibot_local_service_denied: "不能读取 Pi Bot 自己的服务 / Pi Bot's own services can't be read",
+  local_network_denied: "这个本机或局域网地址不能读取 / This local address can't be read",
   domain_denied: "域名未被权限策略放行 / Domain blocked by permission policy",
   unsupported_content_type: "不支持的网页内容类型 / Unsupported content type",
   web_blocked: "页面需要验证或被拦截 / Page blocked or requires verification",
@@ -154,11 +163,33 @@ export async function executeRoutineCheck(
   }
 
   let policyBlockReason: string | undefined;
+  // Only the answer saved for this exact URL counts; a changed URL needs a new card.
+  const access = check.access?.url === check.url ? check.access : undefined;
   const allowDomain = async (domain: string, hopSignal: AbortSignal, url: string) => {
-    const decision = await authorizeWebCheckUrl(local, owner, check.kind, url, domain, hopSignal);
+    const decision = await authorizeWebCheckUrl(
+      local,
+      owner,
+      check.kind,
+      url,
+      domain,
+      hopSignal,
+      access,
+    );
     if (!decision.allowed) policyBlockReason = decision.reasonCode;
     return decision.allowed;
   };
+  const endpoints = local.pibotServiceEndpoints();
+  const privateTarget = access?.local
+    ? {
+        matches: (url: URL) => checkOrigin(url) === access.origin,
+        // Re-classified on every request: a name now answering with a public, loopback,
+        // metadata or Pi Bot address fails closed instead of reaching it.
+        addressAllowed: (address: string, url: URL) => {
+          const classified = classifyAddresses(url, [address], endpoints);
+          return "local" in classified && classified.local;
+        },
+      }
+    : undefined;
 
   try {
     const method = check.kind === "status" ? (check.keyword ? "GET" : check.method) : "GET";
@@ -173,6 +204,7 @@ export async function executeRoutineCheck(
       proxy: local.deps.proxy?.(),
       signal,
       allowDomain,
+      ...(privateTarget ? { privateTarget } : {}),
     });
     const durationMs = Math.max(0, Math.round(performance.now() - started));
     auditWebCheckFetched(
@@ -183,6 +215,7 @@ export async function executeRoutineCheck(
       fetched.domain,
       fetched.bytesRead,
       durationMs,
+      fetched.privateNetwork === true,
     );
 
     if (check.kind === "web") {
