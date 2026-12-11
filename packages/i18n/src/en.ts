@@ -22,6 +22,7 @@ import { remoteEn } from "@pibot/remote-contract/i18n";
 import { routineProposalsEn, routinesEn } from "@pibot/routines-contract/i18n";
 import { skillsEn, teachEn, workflowsEn } from "@pibot/skills-contract/i18n";
 import {
+  botContactEn,
   builtinEn,
   piHealthEn,
   piManagerEn,
@@ -515,6 +516,7 @@ export const enSections = {
   groupEn,
   teamsEn,
   piManagerEn,
+  botContactEn,
   piSettingsEn,
   piHealthEn,
   builtinEn,

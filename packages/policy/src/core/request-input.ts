@@ -92,6 +92,11 @@ const requestSchema = z.discriminatedUnion("category", [
     agent: z.string().min(1).max(200).optional(),
   }),
   z.strictObject({
+    category: z.literal("bot_contact"),
+    operation: z.enum(["message", "read"]),
+    target: IdSchema,
+  }),
+  z.strictObject({
     category: z.literal("bot_management"),
     operation: z.enum(["list", "change"]),
     mainDirect: z.boolean().optional(),

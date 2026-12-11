@@ -75,7 +75,8 @@ export async function proposalPreauthIssue(
     op.scope.kind === "secret" ||
     op.scope.kind === "web_read" ||
     op.scope.kind === "private_origin" ||
-    op.scope.kind === "paid_image"
+    op.scope.kind === "paid_image" ||
+    op.scope.kind === "bot_pair"
   )
     return "invalid_scope";
   const root = op.scope.kind === "folder" ? op.scope.path : op.scope.root;

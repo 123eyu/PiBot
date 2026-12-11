@@ -70,6 +70,13 @@ export const GrantScopeSchema = z.discriminatedUnion("kind", [
   // grant's botId) and exact image model (category web). A different model asks again; a routine
   // can hold the same scope as a pre-approval. The web "never" level and the network allowlist
   // still deny before any grant is consulted.
+  // "Always allow" on a Bot-to-Bot card: the grant's Bot may message (or read the direct chats
+  // of) exactly this other Bot. Messaging and reading are separate allowances.
+  z.strictObject({
+    kind: z.literal("bot_pair"),
+    botId: IdSchema,
+    access: z.enum(["message", "read"]),
+  }),
   z.strictObject({
     kind: z.literal("paid_image"),
     provider: z.string().min(1).max(200),
@@ -95,6 +102,7 @@ export const GrantSchema = z
       (category === "run_command" && (scope.kind === "programs" || scope.kind === "secret")) ||
       (["read_file", "list_dir"].includes(category) && scope.kind === "folder") ||
       (category === "write_file" && scope.kind === "workplace") ||
+      (category === "bot_contact" && scope.kind === "bot_pair") ||
       (category === "web" &&
         (scope.kind === "domain" ||
           scope.kind === "private_origin" ||
@@ -115,6 +123,8 @@ export const GrantListItemSchema = GrantSchema.safeExtend({
     .optional(),
   /** A paid image grant names its provider by id; this is the provider's current display name. */
   providerName: z.string().max(200).optional(),
+  /** A Bot-pair grant names the other Bot by id; this is its current display name. */
+  targetBotName: z.string().max(200).optional(),
 });
 export type GrantListItem = z.infer<typeof GrantListItemSchema>;
 export const GrantPageSchema = BotPageSchema.extend({

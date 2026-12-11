@@ -1,7 +1,7 @@
 import { explainPolicyResult } from "./explain.ts";
 import type { PolicyRequest, PolicyResult } from "./types.ts";
 
-const ownerOnly = new Set<PolicyRequest["category"]>(["agent_delegation", "memory"]);
+const ownerOnly = new Set<PolicyRequest["category"]>(["agent_delegation", "bot_contact", "memory"]);
 
 // Owner-facing proposals and coordination stay as cards for the owner; everything that reads the
 // owner's data or acts on the computer or outward needs a fresh owner answer.

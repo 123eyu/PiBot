@@ -251,6 +251,7 @@ const permissions: MethodResults["permissions.get"] = {
   levels: {
     connector: "ask",
     agent_delegation: "ask",
+    bot_contact: "ask",
     bot_management: "ask",
     work_dispatch: "ask",
     pi_repair: "ask",
@@ -2489,6 +2490,18 @@ const methodCases = {
   },
   "teams.dispatches": {
     params: { messageId: id },
+    result: [],
+    badParams: { unexpected: true },
+    badResult: { unexpected: true },
+  },
+  "teams.botMessages": {
+    params: { messageId: id },
+    result: [],
+    badParams: { unexpected: true },
+    badResult: { unexpected: true },
+  },
+  "teams.botChatReads": {
+    params: { conversationId: id },
     result: [],
     badParams: { unexpected: true },
     badResult: { unexpected: true },
@@ -4817,6 +4830,8 @@ const eventCases = {
   },
   "bots.changed": { payload: { botId: id, reason: "created" }, bad: { unexpected: true } },
   "teams.dispatch.changed": { payload: { messageId: id }, bad: { unexpected: true } },
+  "teams.botMessage.changed": { payload: { messageId: id }, bad: { unexpected: true } },
+  "teams.botChatRead.changed": { payload: { conversationId: id }, bad: { unexpected: true } },
   "teams.health.changed": { payload: { messageId: id }, bad: { unexpected: true } },
   "groups.changed": { payload: { groupId: id, reason: "created" }, bad: { unexpected: true } },
   "group.task": { payload: { task }, bad: { unexpected: true } },

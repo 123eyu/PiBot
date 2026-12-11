@@ -10,6 +10,7 @@ import { ChatMessage } from "../messages/ChatMessage.tsx";
 import { JumpLatest } from "../messages/JumpLatest.tsx";
 import { MessageTime } from "../messages/MessageTime.tsx";
 import { userBubbleStyle } from "../messages/user-bubble.ts";
+import { BotChatReads } from "../status/BotChatReads.tsx";
 import { ChatNoticeLines } from "../status/ChatNotices.tsx";
 import { SandboxNoticesProvider } from "../status/SandboxNotices.tsx";
 import { AgentStepsContext, agentStepDetails } from "../tools/agent-steps.ts";
@@ -313,6 +314,7 @@ export function renderChatHistory(screen: ChatScreenModel) {
               </div>
             )}
           <ChatNoticeLines notices={notices.tail} botName={noticeBotName} />
+          <BotChatReads conversationId={state.conversationId} />
         </div>
       </div>
     </div>

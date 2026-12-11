@@ -18,6 +18,7 @@ import {
   imageGenerationResults,
   isBackgroundRestart,
   type Message,
+  messageBotContact,
   messageDispatch,
   messageFailureCode,
   PI_DISPATCH_TOOLS,
@@ -47,6 +48,7 @@ import { ModelRecovery } from "../status/ModelRecovery.tsx";
 import { RunActivityLine } from "../status/RunActivityLine.tsx";
 import { useBackgroundRun } from "../status/use-background-run.ts";
 import type { ApprovalDecision } from "../tools/ApprovalCard.tsx";
+import { BotMessageRecords } from "../tools/BotMessageRecords.tsx";
 import { DispatchReceipts } from "../tools/DispatchReceipts.tsx";
 import { HealthReports } from "../tools/HealthReports.tsx";
 import type { ActivityState } from "../tools/local-activity.ts";
@@ -237,6 +239,7 @@ export const ChatMessage = memo(function ChatMessage({
     // FORWARD-DISPLAY: a forward shows the user's note; its material lives in the card below.
     const text = messageBubbleText(message, t);
     const dispatch = messageDispatch(message);
+    const botContact = dispatch ? undefined : messageBotContact(message);
     const channelSource = messageChannelSource(message.usage);
     const channelPlatformName = channelSource
       ? t(`channels.platform.${channelSource.platform}`)
@@ -249,7 +252,13 @@ export const ChatMessage = memo(function ChatMessage({
             {t("chat.fromPi", { name: dispatch.from })}
           </div>
         )}
-        {!dispatch && channelSource && channelPlatformName && (
+        {botContact && (
+          <div className={styles.fromPi}>
+            <Icon name="bot" size={12} />
+            {t("chat.fromBot", { name: botContact.from })}
+          </div>
+        )}
+        {!dispatch && !botContact && channelSource && channelPlatformName && (
           <div className={styles.fromPi}>
             <Icon name="message" size={12} />
             {channelSource.role === "authorized" && channelSource.senderName
@@ -454,6 +463,11 @@ export const ChatMessage = memo(function ChatMessage({
                 tool.messageId === message.id &&
                 (PI_DISPATCH_TOOLS as readonly string[]).includes(tool.tool),
             )) && <DispatchReceipts messageId={message.id} />}
+        {!preview &&
+          (message.tools?.some((tool) => tool.tool === "message_bot") ||
+            activity?.tools.some(
+              (tool) => tool.messageId === message.id && tool.tool === "message_bot",
+            )) && <BotMessageRecords messageId={message.id} />}
         {!preview &&
           (message.tools?.some((tool) => tool.tool === PI_HEALTH_CHECK_TOOL) ||
             activity?.tools.some(

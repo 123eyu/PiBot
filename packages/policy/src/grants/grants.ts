@@ -44,6 +44,8 @@ export function matchesGrant(grant: Grant, candidate: GrantCandidate, platform: 
   if (held.kind === "submit" && wanted.kind === "submit")
     return siteCovers(held.domain, wanted.domain);
   if (held.kind === "web_read" && wanted.kind === "web_read") return true;
+  if (held.kind === "bot_pair" && wanted.kind === "bot_pair")
+    return held.botId === wanted.botId && held.access === wanted.access;
   if (held.kind === "paid_image" && wanted.kind === "paid_image")
     return held.provider === wanted.provider && held.model === wanted.model;
   if (held.kind === "folder" && wanted.kind === "folder")

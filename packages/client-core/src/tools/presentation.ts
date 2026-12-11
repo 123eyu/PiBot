@@ -97,6 +97,8 @@ const names: Record<string, TranslationKey> = {
   execution_targets: "tool.execution_targets",
   workplace_use_runner: "tool.workplace_use_runner",
   delegate_to_agent: "tool.delegate_to_agent",
+  message_bot: "tool.message_bot",
+  read_bot_chats: "tool.read_bot_chats",
   team_list: "tool.team_list",
   team_directory: "tool.team_directory",
   bot_manage: "tool.bot_manage",
@@ -124,6 +126,8 @@ const summaryLabels = new Set([
   "workplace_use_runner",
   // The finished row names the agent and how its work ended.
   "delegate_to_agent",
+  // The finished row names the other Bot and whether it replied.
+  "message_bot",
   // The default Pi's management steps name what changed.
   "bot_manage",
   "group_manage",

@@ -90,26 +90,32 @@ export function approvalRememberHint(
           ? t("approval.rememberPrivateOrigin", { origin: approval.grantScope.origin })
           : approval.grantScope?.kind === "web_read"
             ? t("approval.rememberWebRead")
-            : approval.grantScope?.kind === "paid_image"
-              ? t("approval.rememberPaidImage", {
-                  model: paidImageModel(approval.grantScope, approval.grantScopeProviderName),
-                })
-              : approval.category === "web"
-                ? t("approval.rememberWeb", { scope: approval.domain ?? "" })
-                : approval.category === "run_command"
-                  ? t("approval.rememberPrograms", {
-                      // Same wording as the program rows: a script is named by its content.
-                      programs: approval.facts
-                        .filter(
-                          (fact) =>
-                            fact.kind === "program" && !fact.value.startsWith("script-file:"),
-                        )
-                        .map((fact) => approvalFactText(fact, t))
-                        .join(", "),
-                    })
-                  : approval.category === "write_file"
-                    ? t("approval.rememberWrite")
-                    : t("approval.rememberFolder");
+            : approval.grantScope?.kind === "bot_pair"
+              ? t(
+                  approval.grantScope.access === "read"
+                    ? "approval.rememberBotRead"
+                    : "approval.rememberBotMessage",
+                )
+              : approval.grantScope?.kind === "paid_image"
+                ? t("approval.rememberPaidImage", {
+                    model: paidImageModel(approval.grantScope, approval.grantScopeProviderName),
+                  })
+                : approval.category === "web"
+                  ? t("approval.rememberWeb", { scope: approval.domain ?? "" })
+                  : approval.category === "run_command"
+                    ? t("approval.rememberPrograms", {
+                        // Same wording as the program rows: a script is named by its content.
+                        programs: approval.facts
+                          .filter(
+                            (fact) =>
+                              fact.kind === "program" && !fact.value.startsWith("script-file:"),
+                          )
+                          .map((fact) => approvalFactText(fact, t))
+                          .join(", "),
+                      })
+                    : approval.category === "write_file"
+                      ? t("approval.rememberWrite")
+                      : t("approval.rememberFolder");
   const scope = approval.grantScope;
   const scopeText =
     scope?.kind === "workplace" || scope?.kind === "programs"

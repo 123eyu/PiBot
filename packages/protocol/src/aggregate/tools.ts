@@ -9,6 +9,8 @@ import { phoneToolGroup, phoneTools, runnerToolGroup, runnerTools } from "@pibot
 import { routineToolGroup, routineTools } from "@pibot/routines-contract";
 import { skillReferenceTools } from "@pibot/skills-contract";
 import {
+  botContactToolGroup,
+  botContactTools,
   piHealthTools,
   piLanguagePackTools,
   piManagerTools,
@@ -32,6 +34,7 @@ export const capabilityTools = {
   ...agentDelegationTools,
   ...skillReferenceTools,
   ...piManagerTools,
+  ...botContactTools,
   ...piHealthTools,
   ...piSettingsTools,
   ...piLanguagePackTools,
@@ -44,6 +47,7 @@ export const capabilityToolGroups = [
   runnerToolGroup,
   knowledgeToolGroup,
   agentDelegationToolGroup,
+  botContactToolGroup,
   videoToolGroup,
 ] as const satisfies readonly CapabilityToolGroup[];
 

@@ -46,6 +46,9 @@ export function grantLabel(grant: GrantListItem, t = createTranslator("en")): st
     // Owner decision 2026-10-23: paid image generation with this exact model.
     case "paid_image":
       return paidImageModel(grant.scope, grant.providerName);
+    // Messaging, or reading the direct chats of, exactly this other Bot.
+    case "bot_pair":
+      return grant.targetBotName || grant.scope.botId;
   }
 }
 /** How a paid image scope names its model on cards and grant lists. */
@@ -147,7 +150,14 @@ export function GrantsList({ botId }: { botId: string }) {
                           ? `${t(`permissions.category.${grant.category}`)} · ${t("permissions.webReadScope")}`
                           : grant.scope.kind === "paid_image"
                             ? t("permissions.paidImageScope", { model: grantLabel(grant, t) })
-                            : `${t(`permissions.category.${grant.category}`)} · ${grantLabel(grant, t)}`}
+                            : grant.scope.kind === "bot_pair"
+                              ? t(
+                                  grant.scope.access === "read"
+                                    ? "permissions.botPairScope.read"
+                                    : "permissions.botPairScope.message",
+                                  { bot: grantLabel(grant, t) },
+                                )
+                              : `${t(`permissions.category.${grant.category}`)} · ${grantLabel(grant, t)}`}
                 </strong>
                 <small>
                   <time dateTime={grant.createdAt}>
