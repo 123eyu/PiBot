@@ -86,6 +86,14 @@ export { runOriginFacts, runOriginLine, storedRunOrigin } from "./receipt/origin
 export * from "./receipt/presentation.ts";
 export { relaxationText, visibleRelaxations } from "./receipt/relaxations.ts";
 export {
+  routineCheckErrorText,
+  routineCheckProposalLine,
+  routineCheckProposalTarget,
+  routineCheckStatsLine,
+  routineCheckSummaryText,
+  routineCheckTarget,
+} from "./routines/check-text.ts";
+export {
   cronText,
   onceText,
   routineScheduleText,
