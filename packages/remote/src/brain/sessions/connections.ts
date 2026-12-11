@@ -12,6 +12,7 @@ import {
   type DeviceLatency,
   type DeviceView,
   isLegacyPhoneMethod,
+  type PhoneControlStopReason,
   type PhoneDataState,
   phoneCapabilityForMethod,
   RemoteSessionUpdateSchema,
@@ -69,6 +70,13 @@ interface Entry {
   browser?: PhoneBrowser;
   /** What the phone reported in this session; display and phone choice only. */
   phoneData?: PhoneDataState;
+  /** Last observed platform for this paired phone, kept across reconnects for driver listing. */
+  lastPlatform?: "android" | "ios";
+  /** Phone-side accessibility control availability from the phone's capability manifest. */
+  phoneUi?: {
+    availability: "available" | "local_switch_off" | "unsupported";
+    reason?: string;
+  };
   wakeReady?: boolean;
   pushUpdate?: Promise<void>;
   connectingSince?: number;
@@ -150,6 +158,9 @@ export class RemoteConnections {
   readonly runners: RunnerConnections;
   private entries = new Map<string, Entry>();
   private buffers = new Map<string, PhoneEventBuffer>();
+  private phoneControlStopListeners = new Set<
+    (deviceId: string, reason: PhoneControlStopReason) => void
+  >();
   private watchdog?: ReturnType<typeof setInterval>;
   /** Last-24-hour counts for exported diagnostics; phones and runners share it. */
   readonly summary = new LinkSummaryLog();
@@ -244,6 +255,20 @@ export class RemoteConnections {
   phoneData(id: string) {
     const e = this.entries.get(id);
     return e?.online ? e.phoneData : undefined;
+  }
+  phonePlatform(id: string) {
+    const e = this.entries.get(id);
+    return (e?.online ? e.phoneData?.platform : undefined) ?? e?.lastPlatform;
+  }
+  phoneUi(id: string) {
+    const e = this.entries.get(id);
+    return e?.online ? e.phoneUi : undefined;
+  }
+  onPhoneControlStopped(listener: (deviceId: string, reason: PhoneControlStopReason) => void) {
+    this.phoneControlStopListeners.add(listener);
+    return () => {
+      this.phoneControlStopListeners.delete(listener);
+    };
   }
   /** Phones a Bot can reach now (online, with a session), in pairing order. */
   phones() {
@@ -532,9 +557,14 @@ export class RemoteConnections {
             phoneCapabilitySignal: () => admission.signal,
             phoneCapabilityAllowed: (method) =>
               !retired &&
-              (modern
-                ? accepted === revision && enabled.includes(phoneCapabilityForMethod(method))
-                : isLegacyPhoneMethod(method)),
+              (method.startsWith("phoneControl.")
+                ? true
+                : modern
+                  ? accepted === revision && enabled.includes(phoneCapabilityForMethod(method))
+                  : isLegacyPhoneMethod(method)),
+            phoneControlStopped: (reason) => {
+              for (const listener of [...this.phoneControlStopListeners]) listener(id, reason);
+            },
             phoneData: (state) => {
               signal.throwIfAborted();
               if (!state.manifest && state.acceptedRevision === undefined && revision === 0)
@@ -548,6 +578,13 @@ export class RemoteConnections {
                   state.manifest.platform !== state.platform
                 )
                   throw new RpcError(RpcErrorCodes.invalidParams, "phone_manifest_invalid");
+                const ui = state.manifest.capabilities.find((cap) => cap.id === "phone.ui");
+                entry.phoneUi = ui
+                  ? {
+                      availability: ui.availability,
+                      ...(ui.reason ? { reason: ui.reason } : {}),
+                    }
+                  : undefined;
                 registry.receive(id, state.manifest);
                 unsubscribe?.();
                 unsubscribe = registry.subscribe(id, sendEnabled);
@@ -558,12 +595,14 @@ export class RemoteConnections {
                 entry.wakeReady = true;
               }
               if (state.acceptedRevision === undefined) entry.wakeReady = true;
-              if (state.acceptedRevision === undefined)
+              if (state.acceptedRevision === undefined) {
+                entry.lastPlatform = state.platform;
                 entry.phoneData = {
                   platform: state.platform,
                   media: state.media,
                   smsCode: state.smsCode,
                 };
+              }
               this.r.changed();
               return {
                 ok: true as const,
@@ -724,6 +763,7 @@ export class RemoteConnections {
       entry.browser = undefined;
       entry.session = undefined;
       entry.phoneData = undefined;
+      entry.phoneUi = undefined;
       entry.pathKind = undefined;
       entry.pathIpv6 = undefined;
       entry.latency = undefined;

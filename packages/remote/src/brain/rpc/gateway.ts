@@ -12,7 +12,7 @@ import {
   RpcError,
   RpcErrorCodes,
 } from "@pibot/protocol";
-import { residentModelMethods } from "@pibot/remote-contract";
+import { type PhoneControlStopReason, residentModelMethods } from "@pibot/remote-contract";
 import { z } from "zod";
 import type { RemoteReceiptsRepo } from "../../store/index.ts";
 import { isPhoneBrowserMethod, type PhoneBrowser } from "../browser/phone-browser.ts";
@@ -80,6 +80,8 @@ interface GatewayOptions {
   browser: PhoneBrowser;
   /** The phone reported which data switches it has on (display only; it enforces them). */
   phoneData?(state: MethodParams["remote.phoneData.state"]): unknown;
+  /** The person tapped Stop or touched the phone screen while a Bot was operating it. */
+  phoneControlStopped?(reason: PhoneControlStopReason): void;
   phoneCapabilityAllowed?(method: string): boolean;
   /** This phone's offline manifest, snapshots and upload (the remote capability answers). */
   offline?(
@@ -326,6 +328,10 @@ export function phoneGateway(options: GatewayOptions) {
           ok: true as const,
         }
       );
+    }
+    if (method === "remote.phoneControl.stopped") {
+      options.phoneControlStopped?.((input as MethodParams["remote.phoneControl.stopped"]).reason);
+      return { ok: true as const };
     }
     const copied =
       input && typeof input === "object" ? ({ ...input } as Record<string, unknown>) : input;

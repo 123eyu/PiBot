@@ -100,36 +100,49 @@ export function PhoneControlSettings() {
           </div>
         </div>
       )}
-      {phones.map((phone) => (
-        <SettingsRow
-          key={phone.id}
-          icon="phone"
-          tone="teal"
-          label={phone.name}
-          note={[
-            t(
-              phone.driver === "pinky"
-                ? "remote.phoneControl.viaPinky"
-                : "remote.phoneControl.viaApp",
-            ),
-            ...(phone.online ? [] : [t("remote.phoneControl.offline")]),
-            ...(phone.lastUsedAt
-              ? [
-                  t("remote.phoneControl.lastUsed", {
-                    time: new Date(phone.lastUsedAt).toLocaleString(),
-                  }),
-                ]
-              : []),
-          ].join(" · ")}
-        >
-          <Switch
-            label={t("remote.phoneControl.allowNamed", { name: phone.name })}
-            checked={phone.allowed}
-            disabled={saving || (phone.driver === "pinky" && !view?.pinky.allowed)}
-            onCheckedChange={(allowed) => change({ phone: phone.id, allowed }, phone.name)}
-          />
-        </SettingsRow>
-      ))}
+      {phones.map((phone) => {
+        const iosPairedApp = phone.driver === "paired_app" && phone.platform === "ios";
+        return (
+          <SettingsRow
+            key={phone.id}
+            icon="phone"
+            tone="teal"
+            label={phone.name}
+            note={[
+              t(
+                phone.driver === "pinky"
+                  ? "remote.phoneControl.viaPinky"
+                  : "remote.phoneControl.viaApp",
+              ),
+              ...(iosPairedApp
+                ? [t("remote.phoneControl.iosUnsupported")]
+                : phone.online
+                  ? phone.note
+                    ? [phone.note]
+                    : []
+                  : [t("remote.phoneControl.offline")]),
+              ...(phone.lastUsedAt
+                ? [
+                    t("remote.phoneControl.lastUsed", {
+                      time: new Date(phone.lastUsedAt).toLocaleString(),
+                    }),
+                  ]
+                : []),
+            ].join(" · ")}
+          >
+            <Switch
+              label={t("remote.phoneControl.allowNamed", { name: phone.name })}
+              checked={phone.allowed}
+              disabled={
+                saving ||
+                (phone.driver === "pinky" && !view?.pinky.allowed) ||
+                (iosPairedApp && !phone.allowed)
+              }
+              onCheckedChange={(allowed) => change({ phone: phone.id, allowed }, phone.name)}
+            />
+          </SettingsRow>
+        );
+      })}
       {view && !phones.length && (
         <SettingsEmpty icon="phone" title={t("remote.phoneControl.empty")} />
       )}

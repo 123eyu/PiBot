@@ -1,0 +1,344 @@
+import { RpcError, RpcErrorCodes } from "@pibot/protocol";
+import {
+  type ControlledPhone,
+  hideBlockedApp,
+  type PhoneAction,
+  type PhoneActResult,
+  type PhoneActStatus,
+  type PhoneControlDriver,
+  PhoneControlError,
+  type PhoneControlStopReason,
+  type PhoneRunResult,
+  type PhoneScreen,
+  type PhoneScreenWire,
+} from "@pibot/remote-contract";
+import type { RemoteConnections } from "../../sessions/connections.ts";
+
+const PREFIX = "paired_app:";
+const SCREEN_TIMEOUT_MS = 20_000;
+const ACT_TIMEOUT_MS = 25_000;
+const STOP_TIMEOUT_MS = 2_500;
+const RUN_MAX_TIMEOUT_MS = 90_000;
+/** Keeps an immediate follow-up call in the same turn from restarting right after the person tapped Stop. */
+const STOP_LATCH_MS = 8_000;
+
+const IOS_UNSUPPORTED_DETAIL =
+  "iPhone cannot be operated through the Pi Bot phone app; use Pinky on a connected computer for iPhone. / iPhone 不支持经 Pi Bot 手机 App 操作，请在电脑上经 Pinky 操作 iPhone。";
+const OFFLINE_DETAIL =
+  "This phone is offline or Pi Bot is not running on it. Ask the user to open Pi Bot on the phone. / 这台手机不在线，或 Pi Bot 未在手机上运行。请让用户打开手机上的 Pi Bot。";
+const APP_UNSUPPORTED_DETAIL =
+  "This phone build does not support phone control. Update Pi Bot on the Android phone (sideload build). / 这台手机的当前版本不支持 Bot 操作手机，请更新安卓手机上的 Pi Bot。";
+const SWITCH_OFF_DETAIL =
+  "The phone's local switch for Accessibility actions is off. Ask the user to turn it on in Pi Bot on the phone (Devices → Phone data). / 手机本地的「无障碍操作」开关未打开，请用户在手机 Pi Bot 的 设备 › 手机数据 里开启。";
+const ACCESSIBILITY_OFF_DETAIL =
+  "Pi Bot's Accessibility service is not enabled on this Android phone. Ask the user to enable it in Android Accessibility settings. / 这台安卓手机还没有在系统无障碍设置里开启 Pi Bot，请用户先在安卓无障碍设置里开启。";
+const SCREENSHOT_CONSENT_NOTE =
+  "(screenshot unavailable: screen capture consent was not granted on the phone; showing accessibility tree only / 未附截图：手机端未开启截屏授权，仅返回无障碍元素树)";
+
+export interface PairedPhoneSummary {
+  id: string;
+  name: string;
+  online: boolean;
+}
+
+export interface PairedAppDriverDeps {
+  listPhones(): PairedPhoneSummary[];
+  connections: RemoteConnections;
+}
+
+function stopMessage(reason: PhoneControlStopReason): string {
+  if (reason === "user_touch")
+    return "The user touched the phone screen to take over. Stop operating the phone and wait for instructions. / 用户触摸了手机屏幕接管操作，请停止操作并等待用户指示。";
+  if (reason === "disabled")
+    return "The user turned off phone control on the phone. / 用户在手机上关闭了 Bot 操作手机开关。";
+  return "The user pressed Stop on the phone. Stop operating the phone and wait for instructions. / 用户在手机上点击了停止，请停止操作并等待用户指示。";
+}
+
+function toScreen(phone: string, wire: PhoneScreenWire, wantScreenshot?: boolean): PhoneScreen {
+  const { screenshotStatus, ...rest } = wire;
+  const screen = hideBlockedApp({ ...rest, phone });
+  if (
+    wantScreenshot &&
+    !screen.blocked &&
+    !screen.screenshot &&
+    screenshotStatus === "consent_needed"
+  ) {
+    return {
+      ...screen,
+      texts: [...screen.texts, SCREENSHOT_CONSENT_NOTE].slice(0, 200),
+    };
+  }
+  return screen;
+}
+
+function mapRpcError(error: unknown): { status: Exclude<PhoneActStatus, "done">; detail: string } {
+  if (error instanceof PhoneControlError) return { status: error.status, detail: error.detail };
+  if (error instanceof RpcError) {
+    const code = error.message;
+    if (code === "phone_offline" || error.code === RpcErrorCodes.closed)
+      return { status: "phone_offline", detail: OFFLINE_DETAIL };
+    if (
+      code === "unsupported_platform" ||
+      code === "phone_method" ||
+      error.code === RpcErrorCodes.methodNotFound
+    )
+      return { status: "unsupported", detail: APP_UNSUPPORTED_DETAIL };
+    if (code === "phone_category_off" || code === "capability_off")
+      return { status: "needs_person", detail: SWITCH_OFF_DETAIL };
+    if (code === "phone_accessibility_off" || code === "phone_permission_denied")
+      return { status: "needs_person", detail: ACCESSIBILITY_OFF_DETAIL };
+    if (code === "phone_locked")
+      return {
+        status: "needs_person",
+        detail:
+          "The phone is locked. Ask the user to unlock it first. / 手机已锁屏，请先让用户解锁。",
+      };
+    if (code === "phone_stopped") return { status: "stopped", detail: stopMessage("user_stop") };
+    if (code === "phone_touched") return { status: "stopped", detail: stopMessage("user_touch") };
+    if (code === "phone_busy")
+      return {
+        status: "needs_person",
+        detail:
+          "The phone is busy with another operation; try again shortly. / 手机正忙，请稍后再试。",
+      };
+    if (code === "phone_timeout" || error.code === RpcErrorCodes.timeout)
+      return {
+        status: "failed",
+        detail: "The phone did not answer in time. / 手机响应超时。",
+      };
+    return { status: "failed", detail: `Phone error (${code}).` };
+  }
+  return { status: "failed", detail: "The paired phone could not complete the request." };
+}
+
+function runTimeoutMs(steps: readonly PhoneAction[]): number {
+  const total = steps.reduce(
+    (sum, step) => sum + (step.action === "wait" ? (step.timeoutMs ?? 10_000) : 5_000),
+    15_000,
+  );
+  return Math.min(RUN_MAX_TIMEOUT_MS, total);
+}
+
+/**
+ * Operates a paired Android phone over its existing end-to-end encrypted Pi Bot session.
+ * iOS phones report `unsupported` plainly; banking, wallet, payment and password guards run both
+ * in the common brain layer above this driver and independently inside the Android module.
+ */
+export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDriver {
+  const { connections } = deps;
+  const inFlight = new Map<string, Set<AbortController>>();
+  const stoppedLatch = new Map<string, { until: number; reason: PhoneControlStopReason }>();
+  const activeDevices = new Set<string>();
+
+  const offStopped = connections.onPhoneControlStopped((deviceId, reason) => {
+    stoppedLatch.set(deviceId, { until: Date.now() + STOP_LATCH_MS, reason });
+    activeDevices.delete(deviceId);
+    const pending = inFlight.get(deviceId);
+    if (!pending) return;
+    const stopError = new PhoneControlError("stopped", stopMessage(reason));
+    for (const controller of [...pending]) controller.abort(stopError);
+  });
+
+  const deviceIdOf = (phone: string): string => {
+    if (!phone.startsWith(PREFIX) || phone.length <= PREFIX.length)
+      throw new PhoneControlError("unsupported", "Not a paired Pi Bot phone id.");
+    return phone.slice(PREFIX.length);
+  };
+
+  const consumeStopLatch = (deviceId: string): PhoneControlError | undefined => {
+    const entry = stoppedLatch.get(deviceId);
+    if (!entry) return undefined;
+    stoppedLatch.delete(deviceId);
+    if (Date.now() <= entry.until)
+      return new PhoneControlError("stopped", stopMessage(entry.reason));
+    return undefined;
+  };
+
+  const resolveGateway = (deviceId: string) => {
+    const platform = connections.phonePlatform(deviceId);
+    if (platform === "ios") throw new PhoneControlError("unsupported", IOS_UNSUPPORTED_DETAIL);
+    const live = connections.phones().find((p) => p.deviceId === deviceId);
+    if (!live) throw new PhoneControlError("phone_offline", OFFLINE_DETAIL);
+    if (live.state?.platform === "ios")
+      throw new PhoneControlError("unsupported", IOS_UNSUPPORTED_DETAIL);
+    const ui = connections.phoneUi(deviceId);
+    if (ui?.availability === "unsupported")
+      throw new PhoneControlError("unsupported", APP_UNSUPPORTED_DETAIL);
+    if (ui?.availability === "local_switch_off")
+      throw new PhoneControlError("needs_person", SWITCH_OFF_DETAIL);
+    if (ui?.reason === "accessibility_off")
+      throw new PhoneControlError("needs_person", ACCESSIBILITY_OFF_DETAIL);
+    return live.gateway;
+  };
+
+  const sendStop = (deviceId: string, reason: "done" | "aborted" | "disabled") => {
+    const live = connections.phones().find((p) => p.deviceId === deviceId);
+    if (!live) return Promise.resolve();
+    return live.gateway
+      .call("phoneControl.stop", { reason }, AbortSignal.timeout(STOP_TIMEOUT_MS), STOP_TIMEOUT_MS)
+      .then(
+        () => undefined,
+        () => {
+          // Best-effort cleanup; the phone also auto-dismisses its banner on disconnect or idle.
+        },
+      );
+  };
+
+  async function withTracking<T>(
+    deviceId: string,
+    callerSignal: AbortSignal,
+    work: (callSignal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    const local = new AbortController();
+    const bucket = inFlight.get(deviceId) ?? new Set<AbortController>();
+    bucket.add(local);
+    inFlight.set(deviceId, bucket);
+    activeDevices.add(deviceId);
+    const merged = AbortSignal.any([callerSignal, local.signal]);
+    try {
+      return await work(merged);
+    } catch (error) {
+      if (local.signal.aborted && local.signal.reason instanceof PhoneControlError)
+        throw local.signal.reason;
+      if (callerSignal.aborted) {
+        void sendStop(deviceId, "aborted");
+        throw callerSignal.reason;
+      }
+      throw error;
+    } finally {
+      bucket.delete(local);
+      if (bucket.size === 0) inFlight.delete(deviceId);
+    }
+  }
+
+  return {
+    id: "paired_app",
+    async list(signal): Promise<ControlledPhone[]> {
+      signal.throwIfAborted();
+      return deps.listPhones().map((device): ControlledPhone => {
+        const platform = connections.phonePlatform(device.id);
+        const ui = connections.phoneUi(device.id);
+        if (platform === "ios") {
+          return {
+            id: `${PREFIX}${device.id}`,
+            name: device.name,
+            platform: "ios",
+            driver: "paired_app",
+            online: false,
+            note: "Unsupported on iPhone (use Pinky for iPhone) / iPhone 暂不支持（iPhone 请经 Pinky）",
+          };
+        }
+        let online = device.online;
+        let note: string | undefined;
+        if (!device.online) {
+          note = "Offline — open Pi Bot on the phone / 不在线，请打开手机上的 Pi Bot";
+        } else if (ui?.availability === "unsupported") {
+          online = false;
+          note = "Unsupported on this phone build / 当前手机版本不支持";
+        } else if (ui?.availability === "local_switch_off") {
+          note = "Turn on Accessibility actions on the phone / 请在手机上开启「无障碍操作」";
+        } else if (ui?.reason === "accessibility_off") {
+          note =
+            "Enable Pi Bot in Android Accessibility settings / 请在安卓无障碍设置里开启 Pi Bot";
+        }
+        return {
+          id: `${PREFIX}${device.id}`,
+          name: device.name,
+          ...(platform ? { platform } : {}),
+          driver: "paired_app",
+          online,
+          ...(note ? { note } : {}),
+        };
+      });
+    },
+    async screen(phone, options, signal): Promise<PhoneScreen> {
+      const deviceId = deviceIdOf(phone);
+      const latched = consumeStopLatch(deviceId);
+      if (latched) throw latched;
+      const gateway = resolveGateway(deviceId);
+      try {
+        const raw = await withTracking(deviceId, signal, (callSignal) =>
+          gateway.call(
+            "phoneControl.screen",
+            options.screenshot ? { screenshot: true } : {},
+            callSignal,
+            SCREEN_TIMEOUT_MS,
+          ),
+        );
+        return toScreen(phone, raw, options.screenshot);
+      } catch (error) {
+        if (signal.aborted) throw error;
+        const mapped = mapRpcError(error);
+        throw new PhoneControlError(mapped.status, mapped.detail);
+      }
+    },
+    async act(phone, step, signal): Promise<PhoneActResult> {
+      const deviceId = deviceIdOf(phone);
+      const latched = consumeStopLatch(deviceId);
+      if (latched) return { status: latched.status, message: latched.detail };
+      let gateway: ReturnType<typeof resolveGateway>;
+      try {
+        gateway = resolveGateway(deviceId);
+      } catch (error) {
+        const mapped = mapRpcError(error);
+        return { status: mapped.status, message: mapped.detail };
+      }
+      const timeoutMs =
+        step.action === "wait" ? (step.timeoutMs ?? 10_000) + 15_000 : ACT_TIMEOUT_MS;
+      try {
+        const raw = await withTracking(deviceId, signal, (callSignal) =>
+          gateway.call("phoneControl.act", { step }, callSignal, timeoutMs),
+        );
+        return {
+          status: raw.status,
+          message: raw.message,
+          ...(raw.screen ? { screen: toScreen(phone, raw.screen) } : {}),
+        };
+      } catch (error) {
+        if (signal.aborted) throw error;
+        const mapped = mapRpcError(error);
+        return { status: mapped.status, message: mapped.detail };
+      }
+    },
+    async run(phone, steps, signal): Promise<PhoneRunResult> {
+      const deviceId = deviceIdOf(phone);
+      const latched = consumeStopLatch(deviceId);
+      if (latched) return { steps: [{ status: latched.status, message: latched.detail }] };
+      let gateway: ReturnType<typeof resolveGateway>;
+      try {
+        gateway = resolveGateway(deviceId);
+      } catch (error) {
+        const mapped = mapRpcError(error);
+        return { steps: [{ status: mapped.status, message: mapped.detail }] };
+      }
+      try {
+        const raw = await withTracking(deviceId, signal, (callSignal) =>
+          gateway.call("phoneControl.run", { steps: [...steps] }, callSignal, runTimeoutMs(steps)),
+        );
+        return {
+          steps: raw.steps.map((item) => ({
+            status: item.status,
+            message: item.message,
+            ...(item.screen ? { screen: toScreen(phone, item.screen) } : {}),
+          })),
+          ...(raw.screen ? { screen: toScreen(phone, raw.screen) } : {}),
+        };
+      } catch (error) {
+        if (signal.aborted) throw error;
+        const mapped = mapRpcError(error);
+        return { steps: [{ status: mapped.status, message: mapped.detail }] };
+      }
+    },
+    async dispose() {
+      offStopped();
+      const abortError = new PhoneControlError("phone_offline", OFFLINE_DETAIL);
+      for (const bucket of inFlight.values()) {
+        for (const controller of bucket) controller.abort(abortError);
+      }
+      inFlight.clear();
+      const devices = [...activeDevices];
+      activeDevices.clear();
+      await Promise.all(devices.map((deviceId) => sendStop(deviceId, "done")));
+    },
+  };
+}

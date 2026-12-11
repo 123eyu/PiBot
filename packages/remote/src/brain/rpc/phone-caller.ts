@@ -2,16 +2,16 @@ import { randomUUID } from "node:crypto";
 import type { Port } from "@pibot/protocol";
 import { RpcError, RpcErrorCodes } from "@pibot/protocol";
 import {
+  type DesktopPhoneMethod,
+  DesktopPhoneMethods,
   PHONE_CALL_ID_PREFIX,
   PHONE_RESULT_MAX_BYTES,
-  type PhoneDataMethod,
-  PhoneDataMethods,
   phoneDataError,
 } from "@pibot/remote-contract";
 import type { z } from "zod";
 
 interface Pending {
-  method: PhoneDataMethod;
+  method: DesktopPhoneMethod;
   resolve(value: unknown): void;
   reject(error: unknown): void;
   cleanup(): void;
@@ -29,16 +29,16 @@ export function phoneCaller(port: Pick<Port, "post" | "cancelRequest">) {
   const pending = new Map<string, Pending>();
   let closed = false;
   return {
-    call<K extends PhoneDataMethod>(
+    call<K extends DesktopPhoneMethod>(
       method: K,
-      params: z.input<(typeof PhoneDataMethods)[K]["params"]>,
+      params: z.input<(typeof DesktopPhoneMethods)[K]["params"]>,
       signal: AbortSignal,
       timeoutMs: number,
-    ): Promise<z.output<(typeof PhoneDataMethods)[K]["result"]>> {
+    ): Promise<z.output<(typeof DesktopPhoneMethods)[K]["result"]>> {
       signal.throwIfAborted();
       if (closed) phoneDataError("phone_offline");
       if (pending.size >= MAX_PENDING) phoneDataError("phone_busy");
-      const parsed = PhoneDataMethods[method].params.parse(params);
+      const parsed = DesktopPhoneMethods[method].params.parse(params);
       const id = `${PHONE_CALL_ID_PREFIX}${randomUUID()}`;
       return new Promise((resolve, reject) => {
         const settle = () => {
@@ -103,7 +103,7 @@ export function phoneCaller(port: Pick<Port, "post" | "cancelRequest">) {
         );
         return true;
       }
-      const result = PhoneDataMethods[call.method].result.safeParse(message.result);
+      const result = DesktopPhoneMethods[call.method].result.safeParse(message.result);
       if (result.success) call.resolve(result.data);
       else call.reject(new RpcError(RpcErrorCodes.internal, "phone_result_invalid"));
       return true;
