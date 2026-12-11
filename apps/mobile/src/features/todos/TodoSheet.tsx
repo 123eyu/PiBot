@@ -1,6 +1,6 @@
 import { dayDate, dayKey, localDeadline, shiftMonth } from "@pibot/client-core";
 import { PersonalTodoColors, PersonalTodoStickers } from "@pibot/protocol";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useLanguage, useSharedText, useText } from "../../runtime/context.tsx";
 import { radius, slopFor, type } from "../../theme/scale.ts";
@@ -8,7 +8,7 @@ import { useColors } from "../../theme/use-theme.ts";
 import { Button, Chip, Field } from "../../ui/controls.tsx";
 import { IconButton } from "../../ui/headers.tsx";
 import { Sheet, SheetLabel, SheetText, SheetTitle } from "../../ui/sheet.tsx";
-import type { TodoFields, TodoRow } from "./model.ts";
+import type { TodoFields, TodoHistory, TodoRow } from "./model.ts";
 import { locale, TodoMonth, todoColor } from "./TodoMonth.tsx";
 
 type Sticker = NonNullable<TodoRow["sticker"]>;
@@ -93,12 +93,15 @@ export function TodoSheet({
   onClose,
   onSave,
   onDelete,
+  history,
 }: {
   row?: TodoRow;
   initialDate?: string;
   onClose: () => void;
   onSave: (fields: TodoFields) => Promise<void>;
   onDelete: (row: TodoRow) => Promise<void>;
+  /** Values a field merge set aside for this to-do (both sides changed it). */
+  history?: () => Promise<TodoHistory>;
 }) {
   const colors = useColors(),
     t = useText(),
@@ -113,6 +116,20 @@ export function TodoSheet({
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
+  const [record, setRecord] = useState<TodoHistory>([]);
+  useEffect(() => {
+    let alive = true;
+    history?.()
+      .then((rows) => {
+        if (alive) setRecord(rows.slice(0, 10));
+      })
+      .catch(() => {
+        // The change record is extra detail; the sheet works without it.
+      });
+    return () => {
+      alive = false;
+    };
+  }, [history]);
   const invalidEnd = !!endAt && (!date || endAt < date);
   const invalidTime = !!time && (!date || !TIME.test(time));
   const canSave = !!title.trim() && !invalidEnd && !invalidTime && !busy;
@@ -248,6 +265,27 @@ export function TodoSheet({
           </Pressable>
         ))}
       </View>
+      {record.length > 0 && (
+        <View style={{ gap: 4 }}>
+          <SheetLabel text={t("todoHistory")} />
+          {record.map((entry) => (
+            <SheetText
+              key={`${entry.at}-${entry.field}`}
+              small
+              text={t(entry.kept === "phone" ? "todoHistoryPhone" : "todoHistoryComputer", {
+                field: shared(
+                  entry.field === "dueAt"
+                    ? "personalTodos.date"
+                    : entry.field === "endAt"
+                      ? "personalTodos.end"
+                      : `personalTodos.${entry.field}`,
+                ),
+                other: entry.other ?? t("todoNoEnd"),
+              })}
+            />
+          ))}
+        </View>
+      )}
       {!!failed && <SheetText small text={failed} />}
       <Button
         title={t("save")}

@@ -14,7 +14,9 @@ type OfflineMethod =
   | "remote.runnerControl.pull"
   | "remote.offline.manifest"
   | "remote.offline.snapshot"
-  | "remote.offline.upload";
+  | "remote.offline.upload"
+  | "remote.offline.fallback"
+  | "remote.offline.fallbackUpload";
 export type OfflineCall = <K extends OfflineMethod>(
   method: K,
   params: MethodParams[K],
@@ -105,6 +107,7 @@ function uploadMessage(message: LocalMessage) {
     ...(message.usage ? { usage: message.usage } : {}),
     ...(message.tools?.length ? { tools: message.tools } : {}),
     ...(message.question ? { question: message.question } : {}),
+    ...(message.botId ? { botId: message.botId } : {}),
   };
 }
 /** Message parts under the frame and count caps; the records ride with the last part. */
@@ -144,6 +147,7 @@ export function uploadParts(topic: LocalTopic) {
     return {
       localTopicId: topic.id,
       botId: topic.botId,
+      ...(topic.groupId ? { groupId: topic.groupId } : {}),
       ...(topic.joinTopicId ? { topicId: topic.joinTopicId } : {}),
       grantId: topic.grantId,
       providerId: topic.providerId,
@@ -213,7 +217,11 @@ export async function pushOffline(
     } catch (error) {
       if (signal.aborted) throw error;
       // The Bot is gone on the computer: there is nowhere to put the chat, keeping it only blocks.
-      if (error instanceof RpcError && error.message === "offline_bot_unavailable") {
+      if (
+        error instanceof RpcError &&
+        (error.message === "offline_bot_unavailable" ||
+          error.message === "offline_group_unavailable")
+      ) {
         await store.removeTopic(computerId, id);
         continue;
       }

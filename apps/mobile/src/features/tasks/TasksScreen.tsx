@@ -10,6 +10,7 @@ import { useTabBarInset } from "../../ui/tab-bar.tsx";
 import { useToast } from "../../ui/toast.tsx";
 import { useApprovals } from "../approvals/approvals-context.tsx";
 import { latestFinished, routineCounts, routineRuns } from "./counts.ts";
+import { FallbackTasks } from "./FallbackTasks.tsx";
 import type { RoutineRun } from "./pages.ts";
 import { RoutinesSection } from "./RoutinesSection.tsx";
 import { RoutineRow, Rows } from "./TaskRows.tsx";
@@ -85,6 +86,7 @@ export function TasksScreen() {
           keyOf={(run) => run.id}
           render={routineRow}
         />
+        <FallbackTasks />
         <RoutinesSection center={center} tasks={tasks} disabled={disabled} act={act} />
         <SectionTitle title={t("sectionDone")} />
         <Rows

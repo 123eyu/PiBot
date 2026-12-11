@@ -39,6 +39,16 @@ export interface ReplyInput {
   history: readonly LocalMessage[];
   /** Tool names this phone can run (the snapshot's, minus what this device lacks). */
   tools: readonly string[];
+  /**
+   * A group round or routine run: the computer's own text for it (fallback data), placed after
+   * the snapshot's prompt, and the coordinator's extra tool.
+   */
+  extraSystem?: string;
+  extraTools?: readonly {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  }[];
   canContinue?: () => boolean;
   run(name: string, args: unknown, signal: AbortSignal): Promise<ToolOutcome>;
   signal: AbortSignal;
@@ -114,11 +124,14 @@ export async function runOfflineReply(input: ReplyInput): Promise<ReplyResult> {
   const now = input.now ?? Date.now;
   const started = now();
   const deadline = AbortSignal.any([input.signal, AbortSignal.timeout(OFFLINE_LIMITS.ms)]);
-  const tools: Tool[] = input.snapshot.tools
-    .filter((tool) => input.tools.includes(tool.name))
-    .map((tool) => tool as unknown as Tool);
+  const tools: Tool[] = [
+    ...input.snapshot.tools.filter((tool) => input.tools.includes(tool.name)),
+    ...(input.extraTools ?? []),
+  ].map((tool) => tool as unknown as Tool);
   const context: Context = {
-    systemPrompt: input.snapshot.systemPrompt,
+    systemPrompt: input.extraSystem
+      ? `${input.snapshot.systemPrompt}\n\n${input.extraSystem}`
+      : input.snapshot.systemPrompt,
     messages: transcript(input),
     ...(tools.length ? { tools } : {}),
   };
