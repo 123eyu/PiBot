@@ -116,8 +116,15 @@ export class OfflineFallback {
       threshold: state.threshold,
     };
   }
+  /**
+   * The key leaves this computer only while the phone could actually use it: shared with this
+   * phone, Jev on and the phone fallback scenario on. Turning either off clears the phone's copy.
+   */
+  private deliverable(judgment: OfflineFallbackData["judgment"]) {
+    return !!judgment?.shared && judgment.enabled && judgment.scenarioEnabled;
+  }
   private async judgmentKey(deviceId: string) {
-    if (!this.judgment(deviceId)?.shared) return undefined;
+    if (!this.deliverable(this.judgment(deviceId))) return undefined;
     let key: string | undefined;
     try {
       key = await this.judgmentPort()?.key();
@@ -127,7 +134,7 @@ export class OfflineFallback {
       return undefined;
     }
     // The consent might have been withdrawn while the secret store was answering.
-    if (!key || !this.judgment(deviceId)?.shared) return undefined;
+    if (!key || !this.deliverable(this.judgment(deviceId))) return undefined;
     this.r.devices.active(deviceId);
     this.r.ctx.redactor.add(key);
     return { key, digest: digest(JSON.stringify(["judgment", key])) };
@@ -276,7 +283,7 @@ export class OfflineFallback {
           reasonCode: "search_key_sent",
         },
       });
-    const deliveredJudgment = judgment?.shared ? judgmentKey : undefined;
+    const deliveredJudgment = this.deliverable(judgment) ? judgmentKey : undefined;
     const sendJudgment = deliveredJudgment && deliveredJudgment.digest !== params.judgmentDigest;
     if (sendJudgment)
       new AuditRepo(this.db, this.r.ctx.redactor).append({

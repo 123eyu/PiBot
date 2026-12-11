@@ -73,7 +73,9 @@ export async function pullFallback(
   }
   signal.throwIfAborted();
   const config = (answer.data ?? stored)?.judgment;
-  if (legacy || answer.judgmentClear || !config?.shared) {
+  // Keep the key only while it is usable here: shared, Jev on and phone fallback routing on.
+  const usable = !!config?.shared && config.enabled && config.scenarioEnabled;
+  if (legacy || answer.judgmentClear || !usable) {
     if (judgment || stored?.judgment || answer.judgmentClear)
       await clearJudgment(store, vault, computerId);
   } else if (answer.judgmentKey) {
