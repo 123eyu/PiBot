@@ -8,7 +8,7 @@ import type { WindowsAppListSource } from "./drivers/win-app-list.ts";
 
 export { compressToBudget, type ImageCodec, type RawImage } from "./actions/image.ts";
 export { launchCommand, runLaunch } from "./actions/launch.ts";
-export type { DisplayCapture, ScreenAccess } from "./core/context.ts";
+export type { ComputerActedTarget, DisplayCapture, ScreenAccess } from "./core/context.ts";
 export { ComputerError, DEFAULT_CALL_TIMEOUT_MS, scrubDriverText } from "./core/errors.ts";
 export type * from "./core/types.ts";
 export { CUA_TOOL_WHITELIST, fromThrown } from "./cua/client.ts";

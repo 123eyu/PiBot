@@ -1,5 +1,6 @@
 // Inject trusted desktop host facts into computer-use drivers.
 import {
+  type ComputerActedTarget,
   type ComputerDriver,
   type ComputerService,
   createComputerService,
@@ -67,6 +68,8 @@ export function createComputerHost(options: {
   officeBlocked?(app: { id: string; name: string }): boolean;
   /** Temporarily hides the live-island computer-use bar while capturing a screenshot. */
   withHiddenOverlay?<T>(fn: () => Promise<T>): Promise<T>;
+  /** Where a run is about to act, for the overlay on the operated window. */
+  acted?(runId: string, target: ComputerActedTarget): void;
   /** Releases the Esc stop shortcut while the Bot's own keys are sent (see computer guard). */
   withEscapeReleased?<T>(fn: () => Promise<T>): Promise<T>;
 }) {
@@ -193,6 +196,7 @@ export function createComputerHost(options: {
       displays: electronDisplays,
       screenAccess,
       blocked: options.blocked ?? (() => true),
+      ...(options.acted ? { acted: options.acted } : {}),
       onCleanupError: () =>
         options.logger.warn(JSON.stringify({ module: "computer", event: "driver_release_failed" })),
       // detail / diagnostic say which driver error a failure was (the owner's opaque

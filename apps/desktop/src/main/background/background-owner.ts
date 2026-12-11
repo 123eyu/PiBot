@@ -22,6 +22,7 @@ import type { z } from "zod";
 import { shouldShowOwnerTray } from "../../shared/background-presentation.ts";
 import type { startBrainHost } from "../brain/brain-host.ts";
 import type { prelaunchBrainProcess } from "../brain/brain-process.ts";
+import { createAgentOverlayWindow } from "../computer/agent-overlay-window.ts";
 import { createComputerGuard } from "../computer/computer-guard-adapter.ts";
 import { createComputerHost } from "../computer/computer-host.ts";
 import { createHostCapabilities } from "../host/host-capabilities.ts";
@@ -978,6 +979,12 @@ export async function startBackgroundOwner(options: {
       logger: options.logger,
       outputDir: options.outputDir,
       createWindow: (input) => ownedIsland.createGuardWindow(input),
+      createOverlay: (input) =>
+        createAgentOverlayWindow({
+          outputDir: options.outputDir,
+          logger: options.logger,
+          onAction: input.onAction,
+        }),
     });
     lifetime.own(() => computerGuard.dispose());
     const computer = createComputerHost({
@@ -985,7 +992,9 @@ export async function startBackgroundOwner(options: {
       outputDir: options.outputDir,
       blocked: computerGuard.blocked,
       officeBlocked: computerGuard.listed,
-      withHiddenOverlay: (fn) => ownedIsland.withHiddenForScreenshot(fn),
+      withHiddenOverlay: (fn) =>
+        computerGuard.withOverlayHidden(() => ownedIsland.withHiddenForScreenshot(fn)),
+      acted: (runId, target) => computerGuard.acted(runId, target),
       withEscapeReleased: (fn) => computerGuard.withEscapeReleased(fn),
     });
     lifetime.own(() => computer.dispose());
