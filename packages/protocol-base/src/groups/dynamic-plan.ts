@@ -339,6 +339,8 @@ export const GroupPlanProgressSchema = z.strictObject({
          * passed, waiting for its merge; `merged`; `conflict`; `shared`: taking turns instead.
          */
         workspace: z.enum(["own", "merging", "merged", "conflict", "shared"]).optional(),
+        /** Its own workspace runs commands without system isolation (native Windows). */
+        unisolated: z.literal(true).optional(),
         conflictFiles: z.array(z.string().max(500)).max(20).optional(),
         /** Maintainers 2026-11-20: the group's pause stopped this step; it runs again on continue. */
         paused: z.literal(true).optional(),

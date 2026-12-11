@@ -517,6 +517,11 @@ export const AuditDetailSchema = z.strictObject({
   /** command started: this run was confirmed to leave the sandbox once. */
   outsideSandbox: z.literal(true).optional(),
   /**
+   * false: the command, or the workspace it ran in, had no system isolation (native Windows has
+   * no command sandbox). Absent when isolation applied or was not evaluated.
+   */
+  isolated: z.boolean().optional(),
+  /**
    * command finished: a listed outside run executed its stdin filter stages by their
    * verified system path instead of a PATH lookup; the approved text is unchanged.
    */

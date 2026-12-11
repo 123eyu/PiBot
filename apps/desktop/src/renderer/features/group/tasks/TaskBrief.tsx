@@ -315,7 +315,13 @@ export function TaskBriefCards({
           <span>{brief.folder.label}</span>
         </span>
         <p className={styles.briefNote}>
-          {t(brief.workspace === "own" ? "group.brief.own" : "group.brief.shared")}
+          {t(
+            brief.workspace === "shared"
+              ? "group.brief.shared"
+              : brief.unisolated
+                ? "group.brief.ownUnisolated"
+                : "group.brief.own",
+          )}
         </p>
         <p className={styles.briefNote}>{t("group.brief.screenshotProvider")}</p>
         {brief.next.length > 0 ? (

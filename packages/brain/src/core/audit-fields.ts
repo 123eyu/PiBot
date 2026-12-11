@@ -179,6 +179,8 @@ export function auditToolFields(
       if (paths.length) detail[field] = paths.map((fact) => auditText(fact.value, redactor, 4096));
     }
     if (input.docker === true) detail.reasonCode = "docker_access";
+    // A Windows command runs without a sandbox; recorded so the audit alone answers it.
+    else if (result?.analysis?.warnings.includes("windows_unisolated")) detail.isolated = false;
     // The folder the command ran in, masked like commandHome; the log shows only its last part.
     if (result?.cwd) detail.cwd = auditText(result.cwd, redactor, 4096);
     let programs =

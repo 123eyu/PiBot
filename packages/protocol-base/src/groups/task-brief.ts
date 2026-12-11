@@ -87,6 +87,8 @@ export const GroupTaskBriefSchema = z.strictObject({
   folder: z.strictObject({ path: z.string().min(1).max(4096), label: z.string().min(1).max(4096) }),
   /** `own`: writes in its own workspace and is merged after its checks; `shared`: group folder. */
   workspace: z.enum(["own", "shared"]),
+  /** `own` on native Windows: the workspace runs commands without system isolation. */
+  unisolated: z.literal(true).optional(),
 });
 
 export type GroupTaskBrief = z.infer<typeof GroupTaskBriefSchema>;
