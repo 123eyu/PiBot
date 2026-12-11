@@ -148,7 +148,7 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       .catch(() => undefined);
     if (name) {
       if (names.size >= 256) names.delete(names.keys().next().value ?? "");
-      names.set(botId, name.slice(0, 200));
+      names.set(botId, { name: name.slice(0, 200), at: Date.now() });
     }
     return name?.slice(0, 200);
   };
