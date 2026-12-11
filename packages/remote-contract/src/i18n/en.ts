@@ -356,6 +356,14 @@ export const remoteEn = {
   "remote.phoneControl.viaApp": "Pi Bot phone app",
   "remote.phoneControl.iosUnsupported": "Unsupported on iPhone (use Pinky for iPhone)",
   "remote.phoneControl.offline": "Offline",
+  "remote.phoneControl.noteCode.offline": "Offline \u2014 open Pi Bot on the phone",
+  "remote.phoneControl.noteCode.build_unsupported":
+    "This phone's Pi Bot version cannot be operated",
+  "remote.phoneControl.noteCode.switch_off":
+    "Turn on \u201cAccessibility actions\u201d in Pi Bot on the phone",
+  "remote.phoneControl.noteCode.accessibility_off":
+    "Turn on Pi Bot in the phone's Accessibility settings",
+  "remote.phoneControl.noteCode.ios_unsupported": "Unsupported on iPhone (use Pinky for iPhone)",
   "remote.phoneControl.lastUsed": "Last used: {time}",
   "remote.phoneControl.empty": "No phones Bots can operate yet.",
   "remote.phoneControl.pinky": "Phones connected through Pinky",
@@ -417,6 +425,8 @@ export const remoteEn = {
     "This step sends, pays, deletes or commits to something, so it always asks you",
   "policy.reason.phone_finance_app":
     "Banking, wallet, payment and password apps are off limits to Bots",
+  "policy.reason.phone_protected_app":
+    "Bots never act in Pi Bot itself, permission dialogs or the app installer",
   "policy.reason.phone_secret_field": "Bots never type into password, PIN or code fields",
   "policy.reason.phone_unsafe_link": "Bots never open this kind of link",
   "policy.reason.phone_not_allowed": "You have not let Bots operate this phone",

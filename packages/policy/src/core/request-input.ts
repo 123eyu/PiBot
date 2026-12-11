@@ -208,7 +208,7 @@ const requestSchema = z.discriminatedUnion("category", [
     category: z.literal("phone_control"),
     operation: z.enum(["screen", "act", "run"]),
     risks: z.array(z.enum(PHONE_CONTROL_RISKS)).max(PHONE_CONTROL_RISKS.length).optional(),
-    blocked: z.enum(["finance_app", "secret_field", "unsafe_link"]).optional(),
+    blocked: z.enum(["finance_app", "protected_app", "secret_field", "unsafe_link"]).optional(),
   }),
   ...(["read_ai_config"] as const).map((category) =>
     z.strictObject({ category: z.literal(category) }),
