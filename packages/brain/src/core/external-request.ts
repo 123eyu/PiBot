@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { messageBotContact } from "@pibot/protocol-base";
 import { MessagesRepo, RunRecoveryRepo, RunsRepo } from "@pibot/storage";
 import type { LocalService } from "../local-service.ts";
 import type { ToolRunContext } from "./local-types.ts";
@@ -20,7 +21,7 @@ export function externalRequestPrompt(text: string): string {
  * An owner's IM group turn that carries the group's unaddressed chatter (channels inbound) starts
  * as having seen untrusted content, like an authorized contact's run. Its resumes and the tasks it
  * starts follow the same lineage the external-request mark does, so a memory write anywhere in
- * that turn goes through the suspicious-proposal path.
+ * that turn goes through the suspicious-proposal path. A turn another Bot's message started does too.
  */
 export function channelUntrustedContext(db: DatabaseSync, runId: string): boolean {
   const runs = new RunsRepo(db);
@@ -35,6 +36,9 @@ export function channelUntrustedContext(db: DatabaseSync, runId: string): boolea
     const run = runs.get(id);
     if (!run) continue;
     const usage = run.userMessageId ? messages.get(run.userMessageId)?.usage : undefined;
+    // Another Bot's message (message_bot) is model output, not the person: the recipient's turn
+    // starts as having seen untrusted content, so sending out and saving memories ask first.
+    if (usage && messageBotContact({ usage })) return true;
     if (
       usage &&
       typeof usage === "object" &&

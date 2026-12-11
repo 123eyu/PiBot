@@ -93,6 +93,22 @@ export function allowFolderForRun(
 ) {
   const scope = result.grantScope;
   const category = result.category ?? toolPermissionCategory(tool, local.deps.capabilityTools);
+  // A Bot-to-Bot card allowed once covers the same pair and access for the rest of this run, so
+  // listing topics and reading pages of them costs one card, not one per call.
+  if (result.canRemember && scope?.kind === "bot_pair" && category === "bot_contact") {
+    context.runGrants = [
+      ...(context.runGrants ?? []),
+      {
+        id: randomUUID(),
+        botId: context.botId,
+        category,
+        scope,
+        createdAt: new Date().toISOString(),
+        revokedAt: null,
+      },
+    ];
+    return;
+  }
   // Only outside the workplace: inside it, "ask" is the user's own level and stays per call.
   if (!result.canRemember || scope?.kind !== "folder" || result.path?.root) return;
   if (category !== "read_file" && category !== "list_dir") return;

@@ -30,6 +30,8 @@ export function readsUntrustedContent(prepared: PreparedTool) {
       "web_fetch",
       "web_search",
       "read_messages",
+      "message_bot",
+      "read_bot_chats",
       "screenshot",
       "ui_tree",
       "keys",

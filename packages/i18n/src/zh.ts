@@ -22,6 +22,7 @@ import { remoteZh } from "@pibot/remote-contract/i18n";
 import { routineProposalsZh, routinesZh } from "@pibot/routines-contract/i18n";
 import { skillsZh, teachZh, workflowsZh } from "@pibot/skills-contract/i18n";
 import {
+  botContactZh,
   builtinZh,
   piHealthZh,
   piManagerZh,
@@ -432,6 +433,7 @@ export const zhSections = {
   groupZh,
   teamsZh,
   piManagerZh,
+  botContactZh,
   piSettingsZh,
   piHealthZh,
   builtinZh,

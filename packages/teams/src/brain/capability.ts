@@ -9,6 +9,7 @@ import {
 import { RpcError, RpcErrorCodes } from "@pibot/protocol";
 import { AuditRepo, BotsRepo, SettingsRepo } from "@pibot/storage";
 import { BuiltinMethodTargetsRepo } from "../store/builtin-methods.ts";
+import { registerBotContacts } from "./bot-contacts/index.ts";
 import { packFromEntries } from "./builtin/load.ts";
 import { builtinMethodSource } from "./builtin/method-source.ts";
 import { provisionBuiltinMethods } from "./builtin/methods.ts";
@@ -214,6 +215,7 @@ export function teamsCapability(
         builtin.reload();
         return { ok: true as const, version };
       };
+      const botContacts = registerBotContacts(ctx, handle);
       const piManager = registerPiManager(
         ctx,
         handle,
@@ -263,6 +265,7 @@ export function teamsCapability(
       return {
         start() {
           piManager.start();
+          botContacts.start();
           scheduleMethods();
         },
         afterReady: (signal) => builtin.checkConsistency(signal),
@@ -270,6 +273,7 @@ export function teamsCapability(
         async stop() {
           closed = true;
           piManager.stop();
+          botContacts.stop();
           piHealth.stop();
           await piSettings.stop();
           await piLanguagePacks.stop();

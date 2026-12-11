@@ -4,7 +4,7 @@ import {
   RpcError,
   RpcErrorCodes,
 } from "@pibot/protocol-base";
-import { ConversationsRepo } from "@pibot/storage";
+import { BotsRepo, ConversationsRepo } from "@pibot/storage";
 import type { LocalService } from "../../local-service.ts";
 
 /** Display the current authority, never the stale root where a topic grant was first created. */
@@ -20,6 +20,11 @@ export async function grantList(
   for (const grant of local.approvals.grants.list(params)) {
     signal.throwIfAborted();
     const scope = grant.scope;
+    if (scope.kind === "bot_pair") {
+      const name = new BotsRepo(local.deps.db).get(scope.botId)?.name;
+      result.push(name ? { ...grant, targetBotName: name.slice(0, 200) } : grant);
+      continue;
+    }
     if (scope.kind === "paid_image") {
       const providerName = local.models?.providerName(scope.provider);
       result.push(providerName ? { ...grant, providerName } : grant);

@@ -220,6 +220,10 @@ export const AuditKindSchema = z.enum([
   // receipt's status). Never personas, task text or replies.
   "pi.managed",
   "pi.dispatched",
+  // One Bot messaged another Bot (target name, short title, status code) or read a page of its
+  // direct chats (target name, topic id, message count). Never the message, reply or chat text.
+  "bot.messaged",
+  "bot.chat_read",
   "pi.dispatch_model",
   // The default Pi checked for stuck state (scope and counts per kind only) or repaired one item
   // (action, target ids, the state before and after, who asked). Never message text or files.

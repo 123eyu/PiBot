@@ -74,6 +74,9 @@ export const phoneMethods = [
   "runs.receipt",
   // The default Pi's hand-off receipts under its reply (names, status, a short excerpt).
   "teams.dispatches",
+  // A Bot's messages to other Bots under its reply, and who read a topic (names, counts, excerpt).
+  "teams.botMessages",
+  "teams.botChatReads",
   // The default Pi's health-check list card under its reply (ids, names, states, reason codes).
   "teams.healthReports",
   // A fix tapped on that card (Pi then repairs it with the usual approval card).
@@ -204,6 +207,8 @@ const phoneReads = new Set<string>([
   "routines.proposals",
   "runs.receipt",
   "teams.dispatches",
+  "teams.botMessages",
+  "teams.botChatReads",
   // The default Pi's health-check list card under its reply (ids, names, states, reason codes).
   "teams.healthReports",
   "approvals.pending",
@@ -276,6 +281,8 @@ const phoneEvents = Object.freeze([
   "approval.requested",
   "approval.resolved",
   "teams.dispatch.changed",
+  "teams.botMessage.changed",
+  "teams.botChatRead.changed",
   "teams.health.changed",
   "execution.task.changed",
   "execution.todo.changed",

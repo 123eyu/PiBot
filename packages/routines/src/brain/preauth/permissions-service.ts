@@ -199,7 +199,8 @@ async function checkPreauthCandidate(
     operation.scope.kind === "secret" ||
     operation.scope.kind === "connector_tool" ||
     operation.scope.kind === "web_read" ||
-    operation.scope.kind === "private_origin"
+    operation.scope.kind === "private_origin" ||
+    operation.scope.kind === "bot_pair"
   )
     return "unsupported_scope";
   if (boundary?.conflict !== "none") return "workspace_unavailable";

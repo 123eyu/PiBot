@@ -1,4 +1,5 @@
 import type {
+  MessageBotContact,
   MessageDispatch,
   MessageForward,
   MessageQuote,
@@ -36,6 +37,8 @@ export interface UserMessageDisplay {
   forward?: MessageForward;
   /** The default Pi sent this message on the person's request (display label only). */
   dispatch?: MessageDispatch;
+  /** Another Bot sent this message with message_bot ("from Bot <name>"; starts tainted). */
+  botContact?: MessageBotContact;
   routineNotice?: RoutineNotice;
   /**
    * The fix the person tapped on the default Pi's health-check card. The text stays plain words;
@@ -62,6 +65,7 @@ export function userMessageUsage(quote: MessageQuote | undefined, display?: User
     ...(quote ? { messageQuote: quote } : {}),
     ...(display?.forward ? { forward: display.forward } : {}),
     ...(display?.dispatch ? { dispatch: display.dispatch } : {}),
+    ...(display?.botContact ? { botContact: display.botContact } : {}),
     ...(display?.repairRequest ? { repairRequest: display.repairRequest } : {}),
     ...(display?.questionAnswerText !== undefined
       ? { questionAnswerText: display.questionAnswerText }
