@@ -13,10 +13,16 @@ const STATUS_POLL_MS = 2_000;
 const STATUS_TIMEOUT_MS = 5_000;
 const dismissedKey = "pibot.browser-extension.install.dismissed";
 
+/**
+ * `notice`: shown after a run fell back to the Bot browser. `requested`: the person asked for it
+ * (the empty chat's "use my browser"), so an earlier "don't ask again" does not hide it.
+ */
 export function BrowserExtensionInstallCard({
   notice,
+  requested,
 }: {
-  notice: Extract<ChatNotice, { kind: "browser_extension" }>;
+  notice?: Extract<ChatNotice, { kind: "browser_extension" }>;
+  requested?: { onClose(): void };
 }) {
   const t = useT();
   const { peer } = useRpc();
@@ -26,6 +32,7 @@ export function BrowserExtensionInstallCard({
   );
   const [deadline, setDeadline] = useState(0);
   const [dismissed, setDismissed] = useState(() => {
+    if (requested) return false;
     try {
       return localStorage.getItem(dismissedKey) === "1";
     } catch {
@@ -109,7 +116,7 @@ export function BrowserExtensionInstallCard({
     <section
       className={`${lively.card} ${lively.extensionInstall}`}
       aria-label={title}
-      data-notice-id={notice.id}
+      data-notice-id={notice?.id}
     >
       <header>
         <Icon name="globe" size={16} />
@@ -152,7 +159,13 @@ export function BrowserExtensionInstallCard({
                   : "browserExtension.install.again",
               )}
             </Button>
-            <Button variant="ghost" onClick={() => setPhase("closed")}>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setPhase("closed");
+                requested?.onClose();
+              }}
+            >
               {t("browserExtension.install.useBot")}
             </Button>
           </>
@@ -162,7 +175,7 @@ export function BrowserExtensionInstallCard({
             {t("browserExtension.install.again")}
           </Button>
         )}
-        {phase !== "success" && (
+        {phase !== "success" && !requested && (
           <Button variant="ghost" onClick={neverAsk}>
             {t("browserExtension.install.never")}
           </Button>
