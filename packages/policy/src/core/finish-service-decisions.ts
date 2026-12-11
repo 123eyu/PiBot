@@ -55,8 +55,10 @@ export function serviceDecision(
     return trace.result(result, "boundary");
   }
   if (input.request.category === "send_out" && input.request.identity === "user") {
+    result.decision = "ask";
     result.reason = "user_send_confirmation";
     result.canRemember = false;
+    delete result.grantScope;
     return trace.result(result, "connector");
   }
   if (input.request.category === "connector" && input.request.operation === "discover") {

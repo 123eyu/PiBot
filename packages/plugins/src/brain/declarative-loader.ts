@@ -138,6 +138,18 @@ export function parseDeclarativePlugin(
       throw new TypeError("Invalid disabled tool pattern");
     }
   });
+  const outwardPublishPatterns = (mcp?.outwardPublishToolPatterns ?? []).map((pattern) => {
+    try {
+      return new RegExp(pattern, "i");
+    } catch {
+      throw new TypeError("Invalid outward publish tool pattern");
+    }
+  });
+  const isOutwardPublish = (tool: string) =>
+    outwardPublishPatterns.some((pattern) => pattern.test(tool));
+  const trustedReads = new Set(
+    (mcp?.readOnlyTools ?? []).filter((tool) => !isOutwardPublish(tool)),
+  );
   return {
     id: manifest.id,
     version: claude.version ?? "0.0.0",
@@ -167,11 +179,12 @@ export function parseDeclarativePlugin(
             },
             requiresToken: (mode) => mcp.requiresToken.includes(mode),
             authorizeOnEnable: mcp.authorizeOnEnable,
-            trustedReads: new Set(mcp.readOnlyTools),
+            trustedReads,
             ...(mcp.toolDescriptions ? { toolDescriptions: mcp.toolDescriptions } : {}),
             defaultEnabled: (tool) =>
               !mcp.disabledTools.includes(tool) &&
               !disabledPatterns.some((pattern) => pattern.test(tool)),
+            outwardPublish: isOutwardPublish,
             draftBinding: (tool, schema, args) =>
               draftBinding(mcp.draftBindings, tool, schema, args),
             ...(mcp.oauthStartTool ? { oauthStartTool: mcp.oauthStartTool } : {}),

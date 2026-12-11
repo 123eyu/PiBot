@@ -142,6 +142,11 @@ export function AppSetup({
               <IconTile icon="file" tone="amber" size="lg" />
               <div className={styles.prepText}>
                 <span>{pickLocalized(mode.help, language)}</span>
+                {app.privacyNotice && (
+                  <p className={styles.privacyNotice}>
+                    <strong>{pickLocalized(app.privacyNotice, language)}</strong>
+                  </p>
+                )}
                 <a
                   className={styles.link}
                   href={mode.documentationUrl}

@@ -132,8 +132,11 @@ export function makeDraft(
     ...(times ? { calendarPresentation: { timeZone: times.timeZone } } : {}),
     ...(context.groupId ? { groupId: context.groupId } : {}),
   };
+  // Outward publishing tools (publish / comment / DM) always act as the person and require
+  // fresh final-draft confirmation even if a connection's identity or YOLO would otherwise allow.
+  const identity = prepared.outwardPublish ? "user" : prepared.connector.identity;
   const draft: DraftMetadata = {
-    identity: prepared.connector.identity,
+    identity,
     connectorName: redactor.redact(prepared.connector.name).slice(0, 200),
     target: redactor.redact(target).slice(0, 4096),
     connectorId: prepared.connector.id,
@@ -147,7 +150,8 @@ export function makeDraft(
       : {}),
     editable: contentField !== null,
     canRememberTarget:
-      prepared.connector.identity === "bot" &&
+      !prepared.outwardPublish &&
+      identity === "bot" &&
       contentField !== null &&
       context.routineSource !== "trial",
   };
