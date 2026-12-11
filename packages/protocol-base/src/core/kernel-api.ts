@@ -172,6 +172,7 @@ export const KernelEvents = {
     runId: IdSchema,
     messageId: IdSchema,
     text: z.string(),
+    offset: z.number().int().nonnegative().optional(),
     newReply: z.boolean().optional(),
   }),
   "chat.attachments": z.strictObject({
