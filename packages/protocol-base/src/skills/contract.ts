@@ -99,6 +99,23 @@ export const AcceptanceSchema = z
   });
 
 /**
+ * Model-written criteria often carry `min` / `columns` on a check that reads neither (2026-12-11
+ * real run: a coordinator put `min` on a manual check, was refused three times and the group cycle
+ * stopped as a repeated operation). Those fields mean nothing there, so dropping them loses no
+ * intent; a missing `min` / `columns` on the checks that need them is still refused.
+ */
+export function withoutUnusedAcceptanceFields(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const { min, columns, ...rest } = value as Record<string, unknown>;
+  const check = rest.check;
+  return {
+    ...rest,
+    ...(check === "minCitations" && min !== undefined ? { min } : {}),
+    ...(check === "tableColumns" && columns !== undefined ? { columns } : {}),
+  };
+}
+
+/**
  * File kinds a content check can read; a check not listed reads any file. One table for the
  * validator below and the plan hints that tell a coordinator which kind a check needs.
  */
