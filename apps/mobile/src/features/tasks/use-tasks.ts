@@ -93,6 +93,13 @@ export function useTasks() {
     runNow: (id: string) => mutate((signal) => runtime.call("routines.runNow", { id }, signal)),
     retryCheck: (id: string) =>
       mutate((signal) => runtime.call("routines.checkNow", { id, wakeOnChange: true }, signal)),
+    /** "Allow reading…" on a failing check: unlock on the phone, save the answer, check again. */
+    allowCheckAccess: (id: string, unlock: (signal: AbortSignal) => Promise<void>) =>
+      mutate(async (signal) => {
+        await unlock(signal);
+        await runtime.call("routines.checkAccess.grant", { id }, signal);
+        await runtime.call("routines.checkNow", { id, wakeOnChange: true }, signal);
+      }),
     pauseRoutine: (id: string) =>
       mutate((signal) => runtime.call("routines.setEnabled", { id, enabled: false }, signal)),
     pause: (length: PauseLength) =>

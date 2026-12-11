@@ -1160,7 +1160,7 @@ const methodCases = {
       local: true,
       background: false,
     },
-    badParams: { botId: id },
+    badParams: { routineId: id },
     badResult: { status: "refused", reason: "other" },
   },
   "routines.checkAccess.grant": {

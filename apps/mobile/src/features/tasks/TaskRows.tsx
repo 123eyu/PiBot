@@ -203,12 +203,15 @@ function CheckSummaryFooter({
   canPause,
   onRetry,
   onPause,
+  onAllowAccess,
 }: {
   summary: RoutineCheckSummary;
   disabled: boolean;
   canPause: boolean;
   onRetry?: () => void;
   onPause?: () => void;
+  /** Present only when the computer offered an access card for this notice. */
+  onAllowAccess?: () => void;
 }) {
   const colors = useColors(),
     shared = useSharedText(),
@@ -232,8 +235,17 @@ function CheckSummaryFooter({
               ),
             })}
           </Text>
-          {(onRetry || (canPause && onPause)) && (
+          {(onRetry || onAllowAccess || (canPause && onPause)) && (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {onAllowAccess && (
+                <Button
+                  size="small"
+                  variant="prim"
+                  title={shared("routines.checkFirst.allowAccess")}
+                  disabled={disabled}
+                  onPress={onAllowAccess}
+                />
+              )}
               {onRetry && (
                 <Button
                   size="small"
@@ -266,6 +278,7 @@ export function RoutineRow({
   onRunNow,
   onRetryCheck,
   onPauseRoutine,
+  onAllowAccess,
   onOpen,
 }: {
   run: RoutineRun;
@@ -275,6 +288,7 @@ export function RoutineRow({
   onRunNow: () => void;
   onRetryCheck?: () => void;
   onPauseRoutine?: () => void;
+  onAllowAccess?: () => void;
   onOpen?: () => void;
 }) {
   const t = useText(),
@@ -304,6 +318,7 @@ export function RoutineRow({
             canPause={routineEnabled}
             onRetry={onRetryCheck}
             onPause={onPauseRoutine}
+            {...(onAllowAccess ? { onAllowAccess } : {})}
           />
         ) : undefined
       }
@@ -328,6 +343,7 @@ export function CheckOnlyRoutineRow({
   onRunNow,
   onRetryCheck,
   onPauseRoutine,
+  onAllowAccess,
 }: {
   entry: RoutineCheckEntry;
   botName?: string;
@@ -336,6 +352,7 @@ export function CheckOnlyRoutineRow({
   onRunNow: () => void;
   onRetryCheck: () => void;
   onPauseRoutine: () => void;
+  onAllowAccess?: () => void;
 }) {
   const t = useText(),
     shared = useSharedText();
@@ -351,6 +368,7 @@ export function CheckOnlyRoutineRow({
           canPause={entry.enabled}
           onRetry={onRetryCheck}
           onPause={onPauseRoutine}
+          {...(onAllowAccess ? { onAllowAccess } : {})}
         />
       }
       action={<Button size="small" title={t("runNow")} disabled={disabled} onPress={onRunNow} />}

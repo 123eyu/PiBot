@@ -1,7 +1,9 @@
+import { routineCheckAccessFixable } from "@pibot/client-core";
 import {
   ContinuationPendingSchema,
   type MethodResults,
   Methods,
+  RoutineCheckAccessNeedsSchema,
   RoutineCheckSchema,
   RoutineCheckSummarySchema,
 } from "@pibot/protocol";
@@ -23,6 +25,8 @@ export const RoutineCheckEntrySchema = z.object({
   enabled: z.boolean(),
   check: RoutineCheckSchema,
   summary: RoutineCheckSummarySchema,
+  // The card a failing check can be fixed with ("Allow reading…"); never from an older computer.
+  access: RoutineCheckAccessNeedsSchema.optional(),
 });
 export type RoutineCheckEntry = z.infer<typeof RoutineCheckEntrySchema>;
 
@@ -67,6 +71,19 @@ async function readCheckSummaries(runtime: MobileRuntime, signal: AbortSignal) {
       );
       if (!summary) continue;
       checkSummaries[routine.id] = summary;
+      // Asked only for a notice it can fix; an older computer answers "method not found" and
+      // the phone then offers no button.
+      const access =
+        summary.failureNoticeActive && routineCheckAccessFixable(summary.lastErrorCode)
+          ? await optional(
+              runtime.call(
+                "routines.checkAccess",
+                { botId: routine.botId, routineId: routine.id },
+                signal,
+              ),
+              signal,
+            )
+          : undefined;
       checkRoutines.push({
         routineId: routine.id,
         botId: routine.botId,
@@ -74,6 +91,7 @@ async function readCheckSummaries(runtime: MobileRuntime, signal: AbortSignal) {
         enabled: routine.enabled,
         check: routine.check,
         summary,
+        ...(access?.status === "confirm" ? { access } : {}),
       });
     }
   };

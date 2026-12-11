@@ -93,8 +93,11 @@ export function registerRoutineRpc(handle: RegisterRpc, s: RoutineService) {
     const routine = s.require(id);
     return routine.check ? s.checks.repo.summary(routine.id) : null;
   });
-  handle("routines.checkAccess", async ({ botId, routineId, check, workplace }, { signal }) => {
+  handle("routines.checkAccess", async (params, { signal }) => {
+    const { botId, routineId, workplace } = params;
     const routine = routineId ? s.require(routineId) : undefined;
+    const check = params.check ?? (routine && routine.botId === botId ? routine.check : undefined);
+    if (!check) return { status: "none" };
     const needs = await checkAccessNeeds(
       s.deps.local,
       checkOwner({ botId, ...(workplace ? { workplace } : {}) }, routine),

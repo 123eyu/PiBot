@@ -3,12 +3,14 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { useText } from "../../runtime/context.tsx";
+import { confirmLocally } from "../../runtime/local-auth.ts";
 import { useColors } from "../../theme/use-theme.ts";
 import { Button, ListCard, SectionTitle, Separator } from "../../ui/controls.tsx";
 import { OptionRow, Sheet, SheetTitle } from "../../ui/sheet.tsx";
 import { useTimeText } from "../../ui/time.ts";
 import { useConversations } from "../conversations/conversations-context.tsx";
 import { botLook } from "../conversations/model.ts";
+import { type CheckAccessCard, CheckAccessSheet } from "./CheckAccessSheet.tsx";
 import {
   latestByRoutine,
   type RoutineCheckEntry,
@@ -25,7 +27,8 @@ type Act = (
     | "resumedAllToast"
     | "ranNowToast"
     | "retriedCheckToast"
-    | "pausedRoutineToast",
+    | "pausedRoutineToast"
+    | "allowedCheckAccessToast",
 ) => Promise<void>;
 const lengths: [PauseLength, "pauseHour" | "pauseDay" | "pauseWeek"][] = [
   ["hour", "pauseHour"],
@@ -50,6 +53,11 @@ export function RoutinesSection({
     t = useText(),
     time = useTimeText();
   const [pausing, setPausing] = useState(false);
+  const [accessFor, setAccessFor] = useState<{ routineId: string; card: CheckAccessCard }>();
+  const allowAccess = (entry: RoutineCheckEntry | undefined) =>
+    entry?.access?.status === "confirm"
+      ? () => setAccessFor({ routineId: entry.routineId, card: entry.access as CheckAccessCard })
+      : undefined;
   const paused = !!center?.pausedUntil && Date.parse(center.pausedUntil) > Date.now();
   // The list holds routines that ran in the window plus check-first routines active today without wakes.
   const latestRuns = latestByRoutine(center?.routines ?? []);
@@ -130,6 +138,7 @@ export function RoutinesSection({
                 onPauseRoutine={() =>
                   void act(tasks.pauseRoutine(item.entry.routineId), "pausedRoutineToast")
                 }
+                onAllowAccess={allowAccess(item.entry)}
               />
             );
           }
@@ -154,6 +163,7 @@ export function RoutinesSection({
                       void act(tasks.pauseRoutine(run.routineId as string), "pausedRoutineToast")
                   : undefined
               }
+              onAllowAccess={allowAccess(checkEntry)}
               onOpen={() =>
                 router.push({
                   pathname: "/task/[kind]/[id]",
@@ -175,6 +185,22 @@ export function RoutinesSection({
       >
         {t("routineDesktop")}
       </Text>
+      <CheckAccessSheet
+        card={accessFor?.card}
+        disabled={disabled}
+        onClose={() => setAccessFor(undefined)}
+        onAllow={() => {
+          const routineId = accessFor?.routineId;
+          setAccessFor(undefined);
+          if (routineId)
+            void act(
+              tasks.allowCheckAccess(routineId, (signal) =>
+                confirmLocally(t("unlockCheckAccess"), t("cancel"), signal),
+              ),
+              "allowedCheckAccessToast",
+            );
+        }}
+      />
       <Sheet visible={pausing} onClose={() => setPausing(false)}>
         <SheetTitle text={t("pauseTitle")} />
         <ListCard flush>

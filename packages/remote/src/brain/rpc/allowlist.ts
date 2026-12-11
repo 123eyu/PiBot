@@ -61,6 +61,10 @@ export const phoneMethods = [
   "routines.checkNow",
   "routines.checkStatus",
   "routines.dismissCheckFailure",
+  // A failing check's "Allow reading…" card (local-network page or an ask-every-time site), the
+  // same answer the desktop notice records; narrowed below to the routine's saved check.
+  "routines.checkAccess",
+  "routines.checkAccess.grant",
   "routines.preauth.list",
   "routines.preauth.revoke",
   "routines.permissions.get",
@@ -197,6 +201,7 @@ const phoneReads = new Set<string>([
   "routines.history",
   "routines.summary",
   "routines.checkStatus",
+  "routines.checkAccess",
   "routines.preauth.list",
   "routines.permissions.get",
   "routines.autoApprove.get",
@@ -344,6 +349,12 @@ export function restrictPhoneParams(method: string, params: unknown) {
   if (method === "routines.proposal.resolve") denied(["edits", "answers"]);
   // Phones can retry an already-saved routine check by ID, never run arbitrary unsaved checks.
   if (method === "routines.checkNow") denied(["check", "botId", "workplace"]);
+  // The phone asks about a saved routine only, never an arbitrary address it typed.
+  if (method === "routines.checkAccess") {
+    denied(["check", "workplace"]);
+    if (typeof input.routineId !== "string")
+      throw new RpcError(RpcErrorCodes.invalidParams, "remote_parameter_unavailable");
+  }
   // The phone retries a step that waits for the user, as the desktop decision card does; skip,
   // reassign and the final acceptance change what the plan delivers and stay on the computer.
   if (method === "groups.workflow.resolve" && (input.action !== "retry" || input.ownerBotId))

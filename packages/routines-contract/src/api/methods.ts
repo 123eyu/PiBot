@@ -289,7 +289,8 @@ export const RoutineMethods = {
     params: z.strictObject({
       botId: IdSchema,
       routineId: IdSchema.optional(),
-      check: RoutineCheckSchema,
+      // Omitted: judge the routine's saved check (the phone's failure notice sends only its ID).
+      check: RoutineCheckSchema.optional(),
       workplace: RoutineCheckWorkplaceSchema.optional(),
     }),
     result: RoutineCheckAccessNeedsSchema,

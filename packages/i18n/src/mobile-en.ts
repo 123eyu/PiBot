@@ -9,6 +9,7 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   addMember: "Add",
   agentNeedsComputer: "Needs your computer online",
   allowCamera: "Allow camera to scan",
+  allowedCheckAccessToast: "Allowed, checking again",
   androidPush:
     "Android phones without Google services cannot receive background push. Alerts still show while the app is open.",
   announcementPlaceholder: "The group's goal, roles and agreements",
