@@ -81,6 +81,7 @@ type HostShaped = {
   >]: (typeof BrowserHostMethods)[`host.browser.${K}`];
 };
 const typeMethod = BrowserHostMethods["host.browser.type"];
+const uploadMethod = BrowserHostMethods["host.browser.upload"];
 const waitMethod = BrowserHostMethods["host.browser.wait"];
 const pageResult = BrowserHostMethods["host.browser.click"].result;
 const extensionMethods = {
@@ -121,7 +122,7 @@ const extensionMethods = {
   },
   /** `staged` (0.0.4.5 and later): the contents already sent with `uploadChunk`, in path order. */
   upload: {
-    params: hostMethod("upload").params.extend({
+    params: uploadMethod.params.extend({
       staged: z
         .strictObject({
           id: z.string().uuid(),
@@ -138,7 +139,7 @@ const extensionMethods = {
         })
         .optional(),
     }),
-    result: hostMethod("upload").result,
+    result: uploadMethod.result,
   },
   /** One piece of an upload's file contents, held by the extension until `upload` uses it. */
   uploadChunk: {
