@@ -297,7 +297,7 @@ export function renderConnectedChat(screen: ChatScreenModel) {
                     conversationId={state.conversationId}
                     run={{
                       bot: state.bot,
-                      runId,
+                      runId: runId ?? undefined,
                       activity: activity.state,
                       waiting,
                       conversationId: state.conversationId,
