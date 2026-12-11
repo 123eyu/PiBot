@@ -29,7 +29,14 @@ const LogSchema = z
   .array(
     z.object({
       at: z.iso.datetime(),
-      category: z.enum(["media", "media_get", "sms_code", "calls", "notifications"]),
+      category: z.enum([
+        "media",
+        "media_get",
+        "sms_code",
+        "calls",
+        "notifications",
+        "phone_control",
+      ]),
       count: z.number().int().nonnegative().max(100),
       outcome: z.string().max(40),
     }),

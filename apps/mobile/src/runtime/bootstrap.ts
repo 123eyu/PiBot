@@ -2,6 +2,7 @@ import type { SocketConstructor } from "@pibot/link";
 import Constants from "expo-constants";
 import { getRandomBytes } from "expo-crypto";
 import { AppState, Platform } from "react-native";
+import { createNativePhoneControl } from "../features/phone-control/native.ts";
 import { nativeMedia } from "../features/phone-data/media-native.ts";
 import { nativeReadPages } from "../features/phone-data/read-pages-native.ts";
 import { nativeSms } from "../features/phone-data/sms-native.ts";
@@ -42,6 +43,12 @@ function createOwner() {
             platform: Platform.OS === "ios" ? "ios" : "android",
             media: nativeMedia,
             ...(nativeReadPages ? { readPages: nativeReadPages } : {}),
+            ...(Platform.OS === "android"
+              ? (() => {
+                  const phoneControl = createNativePhoneControl(language);
+                  return phoneControl ? { phoneControl } : {};
+                })()
+              : {}),
             ...(nativeSms ? { sms: nativeSms } : {}),
             // iPhone has no SMS access; the Shortcuts automation hands codes over instead.
             ...(Platform.OS === "ios" ? { smsShortcut: new SmsShortcutInbox(data) } : {}),

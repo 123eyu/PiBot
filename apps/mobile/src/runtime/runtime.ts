@@ -5,11 +5,16 @@ import {
   type MethodParams,
   type MethodResults,
   Methods,
+  type PhoneControlDeviceMethod,
+  type PhoneControlStopReason,
+  type PhoneDataMethod,
   RpcError,
   RpcErrorCodes,
 } from "@pibot/protocol";
 import { scopeTarget } from "../features/chat/controls/scope.ts";
 import { CachedConversationsSchema } from "../features/conversations/model.ts";
+import type { PhoneControlNative, PhoneControlStatus } from "../features/phone-control/native.ts";
+import { phoneControlHandler } from "../features/phone-control/serve.ts";
 import { appendPhoneDataLog, readPhoneDataPrefs } from "../features/phone-data/prefs.ts";
 import {
   type PhoneDataDeps,
@@ -64,6 +69,8 @@ export interface MobileSnapshot extends SessionState {
    * the background. Off by default; on-demand push wake is the default (follow-up task).
    */
   keepConnected: boolean;
+  /** True while a Bot is actively operating this phone (shows the in-app banner with Stop). */
+  phoneControlActive: boolean;
 }
 const KEEP_CONNECTED_KEY = "app:keepConnected";
 /** Chats whose topic and messages are read into memory at start (the top of the chat list). */
@@ -99,26 +106,43 @@ export interface LinkService {
 }
 /**
  * Calls / notifications follow native support and the local switch (system permission is
- * checked at read time). Accessibility (phone.ui) and Shizuku (phone.shell) have no operation
- * contract yet, so they stay unsupported whatever is saved or granted.
+ * checked at read time). Accessibility (`phone.ui`) reports Android support, local switch and
+ * Accessibility service state; iOS reports `unsupported_platform`. Shizuku (`phone.shell`) has
+ * no operation contract yet.
  */
 function androidCapability(
   id: (typeof ANDROID_PHONE_CAPABILITIES)[number]["id"],
   version: number,
   key: (typeof ANDROID_PHONE_CAPABILITIES)[number]["key"],
   platform: "ios" | "android",
-  support: { calls: boolean; notifications: boolean },
-  prefs: { calls: boolean; notifications: boolean },
+  support: { calls: boolean; notifications: boolean; ui?: PhoneControlStatus },
+  prefs: { calls: boolean; notifications: boolean; ui: boolean },
 ) {
   if (platform !== "android")
     return { id, version, availability: "unsupported" as const, reason: "unsupported_platform" };
-  if (key === "ui" || key === "shell")
+  if (key === "shell")
     return {
       id,
       version,
       availability: "unsupported" as const,
       reason: "operation_contract_pending",
     };
+  if (key === "ui") {
+    if (!support.ui?.supported)
+      return {
+        id,
+        version,
+        availability: "unsupported" as const,
+        reason: "native_adapter_missing",
+      };
+    if (!prefs.ui) return { id, version, availability: "local_switch_off" as const };
+    return {
+      id,
+      version,
+      availability: "available" as const,
+      ...(!support.ui.accessibilityEnabled ? { reason: "accessibility_off" } : {}),
+    };
+  }
   if (!support[key])
     return { id, version, availability: "unsupported" as const, reason: "native_adapter_missing" };
   return {
@@ -130,6 +154,7 @@ function androidCapability(
 /** This phone's data sources; absent ones answer "unsupported". */
 export interface PhoneDataNative {
   readPages?: PhoneDataDeps["readPages"];
+  phoneControl?: PhoneControlNative;
   appVersion?: string;
   platform: "ios" | "android";
   media?: PhoneMediaSource;
@@ -174,6 +199,7 @@ export class MobileRuntime {
     refreshVersion: 0,
     skipped: 0,
     keepConnected: false,
+    phoneControlActive: false,
     status: "offline",
     peer: null,
   };
@@ -291,16 +317,41 @@ export class MobileRuntime {
    * the link ends after it) with this computer's switches, and tells it which are on.
    */
   private connected(computer: Computer, connection: LinkConnection, signal: AbortSignal) {
-    const handler = phoneDataHandler({
+    const dataHandler = phoneDataHandler({
       ...this.phone,
       prefs: () => readPhoneDataPrefs(this.storage.data, computer.id),
       localRevoked: () => this.localSwitches(computer.id),
       log: (entry) => appendPhoneDataLog(this.storage.data, computer.id, entry),
     });
-    const off = connection.serve(async (...args) => {
+    const control = phoneControlHandler({
+      platform: this.phone.platform,
+      native: this.phone.phoneControl,
+      prefs: () => readPhoneDataPrefs(this.storage.data, computer.id),
+      localRevoked: () => this.localSwitches(computer.id),
+      onOperatingChange: (active) => {
+        if (this.state.phoneControlActive !== active) this.patch({ phoneControlActive: active });
+        if (active && this.linkService) {
+          this.wakeUntil = Math.max(this.wakeUntil, Date.now() + 60_000);
+          this.syncService();
+        }
+      },
+      log: (entry) => appendPhoneDataLog(this.storage.data, computer.id, entry),
+    });
+    const offStopped = this.phone.phoneControl?.onStopped((reason) => {
+      if (this.state.phoneControlActive) this.patch({ phoneControlActive: false });
+      void connection
+        .notifyPhoneControlStopped?.(reason, AbortSignal.any([signal, AbortSignal.timeout(5_000)]))
+        .catch(() => {
+          // Best-effort notice to the computer; the next call also sees the native stop latch.
+        });
+    });
+    const off = connection.serve(async (method, params, requestSignal) => {
       this.wakeReads++;
       try {
-        return await handler(...args);
+        if (method.startsWith("phoneControl.")) {
+          return await control.handle(method as PhoneControlDeviceMethod, params, requestSignal);
+        }
+        return await dataHandler(method as PhoneDataMethod, params, requestSignal);
       } finally {
         this.wakeReads--;
         if (this.wakeUntil) this.wakeUntil = Date.now() + 60_000;
@@ -317,7 +368,31 @@ export class MobileRuntime {
       .catch(() => {
         /* An older computer or a lost session: the next session reports again. */
       });
-    return off;
+    return () => {
+      off();
+      offStopped?.();
+      control.dispose();
+      void this.phone.phoneControl?.stop("done").catch(() => undefined);
+    };
+  }
+  /** Immediately stops any active Bot phone control and notifies the paired computer. */
+  async stopPhoneControl(reason: PhoneControlStopReason = "user_stop") {
+    if (this.state.phoneControlActive) this.patch({ phoneControlActive: false });
+    await this.phone.phoneControl?.stop(reason).catch(() => undefined);
+    try {
+      const { connection, signal } = this.session.current();
+      await connection.notifyPhoneControlStopped?.(
+        reason,
+        AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
+      );
+    } catch {
+      // Offline or older computer; the local stop already took effect.
+    }
+  }
+  /** Pauses the operating overlay while a phone-control approval card is shown to the user. */
+  async pausePhoneControlForApproval() {
+    if (this.state.phoneControlActive) this.patch({ phoneControlActive: false });
+    await this.phone.phoneControl?.stop("approval_pending").catch(() => undefined);
   }
   wake(id: string, signal: AbortSignal) {
     this.wakeWork ??= this.runWake(id, signal).finally(() => {
@@ -482,7 +557,12 @@ export class MobileRuntime {
       if (!latest()) return;
       const notifications = await supported("notifications");
       if (!latest()) return;
-      const support = { calls, notifications };
+      const ui =
+        this.phone.platform === "android" && this.phone.phoneControl
+          ? await this.phone.phoneControl.status(signal).catch(() => undefined)
+          : undefined;
+      if (!latest()) return;
+      const support = { calls, notifications, ...(ui ? { ui } : {}) };
       await connection.reportPhoneData(
         {
           ...(connection.supportsEndpointCapabilities?.()
@@ -546,6 +626,15 @@ export class MobileRuntime {
     // The transport is invalidated too, without waiting for the new manifest's native probe.
     this.localRevocations.get(computerId)?.abort();
     this.localRevocations.delete(computerId);
+    void readPhoneDataPrefs(this.storage.data, computerId)
+      .then((prefs) => {
+        if (!prefs.ui) {
+          if (this.state.phoneControlActive) this.patch({ phoneControlActive: false });
+          return this.phone.phoneControl?.disableAccessibilityService().catch(() => undefined);
+        }
+        return undefined;
+      })
+      .catch(() => undefined);
     if (computerId !== this.state.selectedId || this.state.status !== "online") return;
     try {
       const { connection, signal } = this.session.current();
@@ -1026,7 +1115,7 @@ export class MobileRuntime {
       registered &&
         !!this.linkService &&
         token !== null &&
-        (prefs.media || prefs.smsCode || prefs.calls || prefs.notifications),
+        (prefs.media || prefs.smsCode || prefs.calls || prefs.notifications || prefs.ui),
     );
   }
   refresh() {
@@ -1038,6 +1127,7 @@ export class MobileRuntime {
   }
   private async stop() {
     this.disposed = true;
+    await this.phone.phoneControl?.stop("done").catch(() => undefined);
     this.phone.smsShortcut?.dispose();
     this.offServiceTick?.();
     this.offServiceTick = undefined;

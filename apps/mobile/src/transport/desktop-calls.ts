@@ -1,8 +1,8 @@
 import {
+  type DesktopPhoneMethod,
+  DesktopPhoneMethods,
   PHONE_CALL_ID_PREFIX,
   PHONE_RESULT_MAX_BYTES,
-  type PhoneDataMethod,
-  PhoneDataMethods,
   type Port,
   RpcError,
   RpcErrorCodes,
@@ -10,7 +10,7 @@ import {
 
 /** Answers one desktop call; throw an RpcError whose message is a phone error code. */
 export type DesktopCallHandler = (
-  method: PhoneDataMethod,
+  method: DesktopPhoneMethod,
   params: unknown,
   signal: AbortSignal,
 ) => Promise<unknown>;
@@ -37,7 +37,7 @@ const fail = (code: string) => new RpcError(RpcErrorCodes.unsupported, code);
 export function splitDesktopCalls(
   port: Port,
   closed: AbortSignal,
-  allowed: (method: PhoneDataMethod) => boolean = () => true,
+  allowed: (method: DesktopPhoneMethod) => boolean = () => true,
 ) {
   let handler: DesktopCallHandler | undefined;
   let active = 0;
@@ -53,10 +53,10 @@ export function splitDesktopCalls(
     else port.post({ jsonrpc: "2.0", id, result: body.result });
   };
   async function answer(id: string, method: string, params: unknown) {
-    if (!Object.hasOwn(PhoneDataMethods, method))
+    if (!Object.hasOwn(DesktopPhoneMethods, method))
       return reply(id, { error: new RpcError(RpcErrorCodes.methodNotFound, "phone_method") });
-    const name = method as PhoneDataMethod;
-    const parsed = PhoneDataMethods[name].params.safeParse(params);
+    const name = method as DesktopPhoneMethod;
+    const parsed = DesktopPhoneMethods[name].params.safeParse(params);
     if (!parsed.success)
       return reply(id, { error: new RpcError(RpcErrorCodes.invalidParams, "phone_params") });
     if (!allowed(name)) return reply(id, { error: fail("capability_off") });
@@ -69,7 +69,9 @@ export function splitDesktopCalls(
     active++;
     try {
       const signal = AbortSignal.any([closed, controller.signal]);
-      const result = PhoneDataMethods[name].result.parse(await current(name, parsed.data, signal));
+      const result = DesktopPhoneMethods[name].result.parse(
+        await current(name, parsed.data, signal),
+      );
       signal.throwIfAborted();
       if (!allowed(name)) throw fail("capability_off");
       if (JSON.stringify(result).length > PHONE_RESULT_MAX_BYTES - 200) throw fail("phone_busy");
