@@ -250,6 +250,7 @@ const workplace: MethodResults["workplaces.list"] = {
 const permissions: MethodResults["permissions.get"] = {
   levels: {
     connector: "ask",
+    phone_control: "ask",
     agent_delegation: "ask",
     bot_management: "ask",
     work_dispatch: "ask",
@@ -3937,6 +3938,18 @@ const methodCases = {
     result: { paused: "stuck" },
     badParams: { unexpected: true },
     badResult: {},
+  },
+  "remote.phoneControl.get": {
+    params: {},
+    result: { phones: [], pinky: { status: "not_installed", allowed: false } },
+    badParams: { unexpected: true },
+    badResult: { phones: [] },
+  },
+  "remote.phoneControl.set": {
+    params: { pinky: true, allowed: true },
+    result: { phones: [], pinky: { status: "installed", allowed: true } },
+    badParams: { pinky: false, allowed: true },
+    badResult: { phones: [], pinky: { status: "unknown", allowed: true } },
   },
 } satisfies Cases<MethodParams, MethodResults>;
 const hostCases = {
