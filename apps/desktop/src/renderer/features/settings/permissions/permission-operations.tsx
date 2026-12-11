@@ -37,6 +37,7 @@ export const CATEGORY_LOOK: Record<Category, [IconName, Tone]> = {
   send_out: ["send", "violet"],
   web: ["globe", "green"],
   agent_delegation: ["bot", "teal"],
+  bot_contact: ["users", "teal"],
   bot_management: ["users", "violet"],
   work_dispatch: ["arrow", "blue"],
   pi_repair: ["shield", "green"],
@@ -93,6 +94,8 @@ export function LevelRow({
               value !== "always" ||
               (category !== "read_ai_config" &&
                 category !== "send_out" &&
+                // Bot-to-Bot contact is allowed per pair on its card, never for every Bot at once.
+                category !== "bot_contact" &&
                 (category !== "computer" || levels.computer === "always")),
           )
           .map((value) => ({
