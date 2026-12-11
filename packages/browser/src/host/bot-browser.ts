@@ -89,7 +89,7 @@ import type { BrowserWindow, Rectangle, Session } from "./platform.ts";
 import { PrivateNetworkTransport } from "./private-network/transport.ts";
 import { readSleep, type Sleep } from "./sleep.ts";
 import type { BotTab, TabEvents } from "./tab.ts";
-import type { BotBrowserOptions, BrowserFrame, BrowserIdentity } from "./types.ts";
+import type { BotBrowserOptions, BotPointer, BrowserFrame, BrowserIdentity } from "./types.ts";
 
 /**
  * One Bot's browser: persistent session `<data>/bots/<id>/browser` opened only in this process,
@@ -128,6 +128,8 @@ export class BotBrowser {
   private cast: { onFrame: (frame: BrowserFrame) => void; stopTab?: () => void } | undefined;
   /** Tab the user picked in the overlay; undefined follows the Bot's active tab. */
   private viewed: string | undefined;
+  /** Where the Bot just acted, for the cursor drawn over the overlay (never into the page). */
+  private readonly pointerListeners = new Set<(pointer: BotPointer) => void>();
   /** Viewport height and screencast size fitted to the overlay box; undefined = default. */
   private display: ReturnType<typeof fitDisplay> | undefined;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -503,6 +505,21 @@ export class BotBrowser {
    */
   startScreencast(onFrame: (frame: BrowserFrame) => void) {
     return startScreencastStep.call(this.operationContext(), onFrame);
+  }
+
+  /** Bot action points on any tab; returns the unsubscribe. */
+  onPointer(listener: (pointer: BotPointer) => void) {
+    this.pointerListeners.add(listener);
+    return () => {
+      this.pointerListeners.delete(listener);
+    };
+  }
+
+  /** A Bot action landed at `point` (viewport CSS pixels) of `tabId`. */
+  notePointer(tabId: string, point: { x: number; y: number }, kind: BotPointer["kind"]) {
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+    for (const listener of [...this.pointerListeners])
+      listener({ tab: tabId, x: point.x, y: point.y, kind });
   }
 
   /**

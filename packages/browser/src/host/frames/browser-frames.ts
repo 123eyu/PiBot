@@ -36,6 +36,7 @@ const REMOTE_LEASE_MS = 10_000;
 interface Stream {
   browser: BotBrowser;
   stop(): void;
+  offPointer(): void;
   seq: number;
   inFlight: Set<number>;
   dropped: number;
@@ -131,6 +132,7 @@ export function createBrowserFrames(options: {
     streams.delete(botId);
     clearInterval(stream.timer);
     stream.stop();
+    stream.offPointer();
     // A phone still watching keeps the cast; the page goes back to the default viewport the
     // overlay had fitted it away from (the cast's own stop does this when it is the last one).
     if (casts.get(botId)?.browser === stream.browser && stream.browser.open)
@@ -220,6 +222,7 @@ export function createBrowserFrames(options: {
     stream = {
       browser,
       stop: () => {},
+      offPointer: () => {},
       seq: 0,
       inFlight: new Set(),
       dropped: 0,
@@ -229,6 +232,19 @@ export function createBrowserFrames(options: {
     };
     streams.set(botId, stream);
     stream.stop = subscribe(botId, browser, onFrame);
+    stream.offPointer = browser.onPointer((pointer) => {
+      // Only the tab on screen; a point on another tab would land on the wrong picture.
+      if (streams.get(botId) !== stream || pointer.tab !== browser.shownTab) return;
+      transport.send({
+        type: "pointer",
+        botId: browser.botId,
+        ...(browser.groupId ? { groupId: browser.groupId } : {}),
+        tabId: pointer.tab,
+        x: Math.max(0, Math.min(16384, pointer.x)),
+        y: Math.max(0, Math.min(16384, pointer.y)),
+        kind: pointer.kind,
+      });
+    });
     sendTabs(botId, stream);
     options.logger.info(`browser.view.start botId=${botId}`);
   };

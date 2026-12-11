@@ -11,6 +11,7 @@ import { avatarColors, type Peer, useT, WorkspaceContext } from "@pibot/renderer
 import { Button, CloseButton, IconTile } from "@pibot/ui";
 import {
   type CSSProperties,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -25,7 +26,9 @@ import { useGoogleCompat } from "../google/use-google-compat.ts";
 import { createInputQueue } from "../takeover/input-queue.ts";
 import { useTakeoverInput } from "../takeover/use-takeover-input.ts";
 import { AddressBar } from "./AddressBar.tsx";
+import { AgentOverlay } from "./AgentOverlay.tsx";
 import styles from "./bot-browser.module.css";
+import { frameRect } from "./frame-fit.ts";
 import { BrowserIcon } from "./icons.tsx";
 import { useBrowserActivity } from "./use-browser-activity.ts";
 import { useBrowserFrames } from "./use-browser-frames.ts";
@@ -56,6 +59,25 @@ export interface BrowserPaneProps {
   onFeedback?(conversationId: string, text: string): void;
   /** The teach page owns takeover while recording, so no takeover / hand-back button. */
   teaching?: boolean;
+  /**
+   * The run using this browser, for the "Bot at work" layer over the picture (glow, the Bot's
+   * cursor, the corner pill). Omitted: no layer.
+   */
+  agent?: BrowserPaneAgent;
+}
+
+export interface BrowserPaneAgent {
+  /** The run's current step is a browser step, so the Bot is working in this picture now. */
+  acting: boolean;
+  /** An approval or question of this run waits for the person. */
+  waiting: boolean;
+  avatar: ReactNode;
+  doing?: string;
+  step?: number;
+  /** The waiting card itself, answered through the chat's own approval owner. */
+  card?: ReactNode;
+  stopping?: boolean;
+  onStop(): void;
 }
 
 type Notice =
@@ -129,6 +151,7 @@ export function BrowserPane({
   conversationId,
   onFeedback,
   teaching = false,
+  agent,
 }: BrowserPaneProps) {
   const { SaveLoginPrompt, TakeoverAccounts } = useBrowserUiPorts();
   const t = useT();
@@ -355,6 +378,34 @@ export function BrowserPane({
         sleeping
         ? t("botBrowser.statusSleeping", { name: botName })
         : t("botBrowser.statusIdle", { name: botName });
+
+  // The Bot-at-work layer: over the picture only while this run works here (or waits for the
+  // person who took it over); paused while the person drives, waiting while a card is open.
+  const overlayState =
+    !agent || teaching || state?.recording || !frames.meta || sleeping
+      ? undefined
+      : takeover
+        ? running
+          ? ("paused" as const)
+          : undefined
+        : agent.waiting && agent.acting
+          ? ("waiting" as const)
+          : agent.acting && running
+            ? ("working" as const)
+            : undefined;
+  const pointer = useMemo(() => {
+    const at = frames.pointer;
+    const meta = frames.meta;
+    if (!at || !meta || at.tabId !== meta.tabId || !box) return null;
+    const fit = frameRect(box, { width: meta.imageWidth, height: meta.imageHeight });
+    if (!fit) return null;
+    return {
+      x: fit.left + (at.x / meta.width) * fit.width,
+      y: fit.top + (at.y / meta.height) * fit.height,
+      kind: at.kind,
+      at: at.at,
+    };
+  }, [frames.pointer, frames.meta, box]);
 
   return (
     <section
@@ -638,6 +689,22 @@ export function BrowserPane({
                 aria-label={t("botBrowser.view", { name: botName })}
                 data-takeover={takeover || undefined}
               />
+              {agent && overlayState && (
+                <AgentOverlay
+                  state={overlayState}
+                  botName={botName}
+                  avatar={agent.avatar}
+                  doing={agent.doing}
+                  step={agent.step}
+                  pointer={pointer}
+                  card={agent.card}
+                  busy={busy || agent.stopping}
+                  size={box}
+                  onStop={agent.onStop}
+                  onTakeOver={peer && !teaching ? startTakeover : undefined}
+                  onContinue={peer ? handBack : undefined}
+                />
+              )}
               {!frames.meta && (
                 <span className={styles.frameNote}>
                   {visible ? t("botBrowser.waitingFrame") : t("botBrowser.paused")}

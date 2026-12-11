@@ -41,6 +41,14 @@ export interface BrowserFrame {
   scrollY: number;
 }
 
+/** Where a Bot action landed, in the page's viewport CSS pixels (the frame's coordinate space). */
+export interface BotPointer {
+  tab: string;
+  x: number;
+  y: number;
+  kind: "click" | "type" | "scroll";
+}
+
 export interface BotBrowserOptions {
   platform: BrowserPlatform;
   /** Host-only seam for isolated transport acceptance; production uses checked literal sockets. */

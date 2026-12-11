@@ -20,6 +20,7 @@ import {
   clickPoint,
   clickRef,
   pageHasText,
+  refPoint,
   refVisible,
   scrollPage,
   selectRef,
@@ -52,6 +53,18 @@ export const rulesGuard: BrowserGuard = {
   // brain's policy gate asked for this upload; the host only enforces the read roots.
   upload: () => true,
 };
+
+/** The Bot cursor for an element action; measured after the action and never awaited by it. */
+function notePointerAt(
+  browser: BotBrowser,
+  target: ReturnType<BotBrowser["tab"]>,
+  ref: string,
+  kind: "click" | "type",
+) {
+  void refPoint(target.control, target.refs, ref).then((point) => {
+    if (point) browser.notePointer(target.id, point, kind);
+  });
+}
 
 async function poll(deadline: number, check: () => Promise<boolean>) {
   while (Date.now() < deadline) {
@@ -198,7 +211,11 @@ export function registerBrowserHost(
       signal?.throwIfAborted();
       if ("ref" in input) {
         target.clickCapture.clear();
-        await clickRef(target.control, target.refs, input.ref);
+        browser.notePointer(
+          target.id,
+          await clickRef(target.control, target.refs, input.ref),
+          "click",
+        );
       } else {
         if (target.loading || target.viewportBusy)
           throw new RpcError(RpcErrorCodes.invalidParams, "browser_screenshot_stale");
@@ -211,6 +228,7 @@ export function registerBrowserHost(
         );
         signal?.throwIfAborted();
         await clickPoint(target.control, point);
+        browser.notePointer(target.id, point, "click");
       }
       await target.settle();
       return browser.page(target);
@@ -229,6 +247,7 @@ export function registerBrowserHost(
         text,
         process.platform === "darwin",
       );
+      notePointerAt(browser, target, ref, "type");
       if (submit) {
         await pressKeys(target.control, target.refs, undefined, ["enter"], false);
         await target.settle();
@@ -242,6 +261,7 @@ export function registerBrowserHost(
       target.clickCapture.clear();
       await browser.armSubmit(target);
       await selectRef(target.control, target.refs, ref, value);
+      notePointerAt(browser, target, ref, "click");
       await target.settle(200);
       return browser.page(target);
     }),
@@ -263,7 +283,7 @@ export function registerBrowserHost(
     act(botId, runId, async (browser) => {
       const target = browser.tab(tab);
       target.clickCapture.clear();
-      await scrollPage(target.control, direction, amount);
+      browser.notePointer(target.id, await scrollPage(target.control, direction, amount), "scroll");
       return browser.page(target);
     }),
   );
@@ -375,6 +395,7 @@ export function registerBrowserHost(
       // Enter in a form submits it: the same submit approval as typing with submit.
       await browser.armSubmit(target);
       await pressKeys(target.control, target.refs, ref, keys, process.platform === "darwin");
+      if (ref) notePointerAt(browser, target, ref, "type");
       await target.settle(200);
       return browser.page(target);
     }),

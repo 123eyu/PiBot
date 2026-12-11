@@ -61,6 +61,24 @@ async function center(cdp: Cdp, backendNodeId: number) {
 export async function clickRef(cdp: Cdp, refs: RefTable, ref: string) {
   const { x, y } = await center(cdp, nodeOf(refs, ref));
   await clickPoint(cdp, { x, y });
+  return { x, y };
+}
+
+/**
+ * Where an element sits now, for the Bot cursor drawn over the overlay only. Best effort and
+ * without scrolling: the cursor is decoration, so a node that cannot be measured just has none.
+ */
+export async function refPoint(cdp: Cdp, refs: RefTable, ref: string) {
+  const backendNodeId = refs.node(ref);
+  if (backendNodeId === undefined) return undefined;
+  const { quads } = await cdp
+    .send<{ quads: number[][] }>("DOM.getContentQuads", { backendNodeId })
+    .catch(() => ({ quads: [] as number[][] }));
+  const quad = quads.find((q) => q.length === 8);
+  if (!quad) return undefined;
+  const xs = [quad[0], quad[2], quad[4], quad[6]] as number[];
+  const ys = [quad[1], quad[3], quad[5], quad[7]] as number[];
+  return { x: xs.reduce((a, b) => a + b) / 4, y: ys.reduce((a, b) => a + b) / 4 };
 }
 
 export async function clickPoint(cdp: Cdp, { x, y }: { x: number; y: number }) {
@@ -112,13 +130,14 @@ export async function scrollPage(cdp: Cdp, direction: string, amount = 600) {
   }>("Page.getLayoutMetrics");
   const deltaX = direction === "left" ? -amount : direction === "right" ? amount : 0;
   const deltaY = direction === "up" ? -amount : direction === "down" ? amount : 0;
+  const at = { x: view.clientWidth / 2, y: view.clientHeight / 2 };
   await cdp.send("Input.dispatchMouseEvent", {
     type: "mouseWheel",
-    x: view.clientWidth / 2,
-    y: view.clientHeight / 2,
+    ...at,
     deltaX,
     deltaY,
   });
+  return at;
 }
 
 const timedOut = (error: unknown) =>

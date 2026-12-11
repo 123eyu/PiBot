@@ -23,6 +23,18 @@ export const botBrowserZh = {
   "botBrowser.takeoverWindowBanner":
     "网页已在单独的窗口里打开，像平时用浏览器一样在那里操作，完成后点「交还给{name}」。你的操作不交给模型。",
   "botBrowser.showWindow": "显示窗口",
+  // The Bot-at-work pill over the page picture; {step} counts the run's steps so far.
+  "botBrowser.overlay.label": "{name}的控制条",
+  "botBrowser.overlay.working": "正在用浏览器",
+  "botBrowser.overlay.waiting": "等你确认",
+  "botBrowser.overlay.step": "第 {step} 步",
+  "botBrowser.overlay.takeOver": "我来接管",
+  "botBrowser.overlay.stop": "停止",
+  "botBrowser.overlay.youDrive": "你在操作",
+  "botBrowser.overlay.pausedAt": "{name}停在第 {step} 步",
+  "botBrowser.overlay.paused": "{name}在等你",
+  "botBrowser.overlay.endTask": "停止任务",
+  "botBrowser.overlay.continue": "继续让{name}做",
   // Google compatibility mode.
   "googleCompat.title": "Google 兼容模式",
   "googleCompat.offNote":
@@ -174,6 +186,17 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "botBrowser.takeoverWindowBanner":
     "The page is open in its own window. Use it there like any browser, then choose “Hand back to {name}”. Nothing you do is sent to the model.",
   "botBrowser.showWindow": "Show window",
+  "botBrowser.overlay.label": "{name}'s controls",
+  "botBrowser.overlay.working": "Using the browser",
+  "botBrowser.overlay.waiting": "Waiting for you",
+  "botBrowser.overlay.step": "step {step}",
+  "botBrowser.overlay.takeOver": "Take over",
+  "botBrowser.overlay.stop": "Stop",
+  "botBrowser.overlay.youDrive": "You're in control",
+  "botBrowser.overlay.pausedAt": "{name} paused at step {step}",
+  "botBrowser.overlay.paused": "{name} is waiting for you",
+  "botBrowser.overlay.endTask": "End task",
+  "botBrowser.overlay.continue": "Let {name} continue",
   "googleCompat.title": "Google compatibility mode",
   "googleCompat.offNote":
     "Google doesn't allow signing in to a Google account from embedded browsers. When on, {name}'s browser presents itself as Firefox on Google's sites only, so Google allows the sign-in; other sites are unchanged.",
