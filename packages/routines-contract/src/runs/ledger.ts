@@ -35,6 +35,13 @@ export const RoutineLedgerInputSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("connection_items"), count: z.number().int().nonnegative() }),
   /** Calendar events a calendar trigger fired for. */
   z.strictObject({ kind: z.literal("calendar_events"), count: z.number().int().nonnegative() }),
+  /** Change detected by a routine's check-first watcher (facts only, never raw content). */
+  z.strictObject({
+    kind: z.literal("check_change"),
+    checkKind: z.enum(["web", "feed", "status", "command"]),
+    target: z.string().min(1).max(500),
+    count: z.number().int().nonnegative().safe().optional(),
+  }),
 ]);
 export const RoutineLedgerDeliverySchema = z.enum([
   // A draft exists in an earlier or this attempt and is still waiting, sending or done.

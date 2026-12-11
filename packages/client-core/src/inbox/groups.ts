@@ -13,7 +13,12 @@ export const inboxGroups = {
     "memory",
   ],
   action: ["connector_auth", "provider", "computer_handoff", "background_task"],
-  routines: ["routine_missed", "routines_paused_away", "routine_trigger_error"],
+  routines: [
+    "routine_missed",
+    "routines_paused_away",
+    "routine_trigger_error",
+    "routine_check_error",
+  ],
 } as const satisfies Record<string, readonly InboxItem["kind"][]>;
 
 export type InboxGroup = keyof typeof inboxGroups;

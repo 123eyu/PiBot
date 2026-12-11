@@ -1,5 +1,6 @@
 export * from "./api/methods.ts";
 export * from "./definitions/app-triggers.ts";
+export * from "./definitions/checks.ts";
 export { cronFieldIssue } from "./definitions/cron.ts";
 export * from "./definitions/entities.ts";
 export * from "./definitions/once.ts";

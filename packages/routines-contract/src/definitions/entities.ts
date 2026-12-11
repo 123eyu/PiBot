@@ -19,6 +19,7 @@ import {
   ConnectionTriggerSchema,
   ConnectionTriggerStateSchema,
 } from "./app-triggers.ts";
+import { RoutineCheckSchema } from "./checks.ts";
 import { OnceTimeInputSchema } from "./once.ts";
 
 export * from "@pibot/protocol-base";
@@ -124,12 +125,22 @@ export const RoutineTriggersInputSchema = z
     (values) => !values.some((v) => v.kind === "once") || values.length === 1,
     "A once appointment must be the only trigger",
   );
+export const RoutineTriggersOptionalInputSchema = z
+  .array(RoutineTriggerInputSchema)
+  .min(0)
+  .max(32)
+  .refine(
+    (values) => !values.some((v) => v.kind === "once") || values.length === 1,
+    "A once appointment must be the only trigger",
+  );
 const RoutineDraftObjectSchema = z.strictObject({
   botId: IdSchema,
   name: z.string().trim().min(1).max(40),
   // A bound workflow can run from its contract alone; otherwise ordinary instructions stay required.
   instructions: z.string().trim().max(4000),
-  triggers: RoutineTriggersInputSchema,
+  triggers: RoutineTriggersOptionalInputSchema.default([]),
+  /** Optional check-first detector; when set, runs before waking the Bot and may omit triggers. */
+  check: RoutineCheckSchema.nullable().optional(),
   workplace: RoutineWorkplaceSchema.default({ kind: "bot" }),
   preauth: z.array(RoutinePreauthInputSchema).max(200).default([]),
   notify: z.enum(["always", "on_attention", "never"]).default("always"),
@@ -152,14 +163,18 @@ export const RoutineDraftSchema = RoutineDraftObjectSchema.refine(
     path: ["instructions"],
     message: "Instructions required without workflow",
   },
-);
+).refine((draft) => draft.triggers.length > 0 || draft.check != null, {
+  path: ["triggers"],
+  message: "At least one trigger or check is required",
+});
 // Zod defaults inside optional fields would turn an empty patch into a silent settings reset.
 export const RoutinePartialDraftSchema = z
   .strictObject({
     botId: IdSchema,
     name: RoutineDraftObjectSchema.shape.name,
     instructions: RoutineDraftObjectSchema.shape.instructions,
-    triggers: RoutineDraftObjectSchema.shape.triggers,
+    triggers: RoutineTriggersOptionalInputSchema,
+    check: RoutineCheckSchema.nullable(),
     workplace: RoutineWorkplaceSchema,
     preauth: z.array(RoutinePreauthInputSchema).max(200),
     notify: z.enum(["always", "on_attention", "never"]),

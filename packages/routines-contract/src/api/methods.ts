@@ -14,6 +14,11 @@ import {
 } from "@pibot/protocol-base";
 import { z } from "zod";
 import {
+  RoutineCheckNowParamsSchema,
+  RoutineCheckNowResultSchema,
+  RoutineCheckSummarySchema,
+} from "../definitions/checks.ts";
+import {
   CanonicalTimeSchema,
   PowerEventSchema,
   PowerStateSchema,
@@ -269,6 +274,15 @@ export const RoutineMethods = {
   "routines.setEnabled": { params: id.extend({ enabled: z.boolean() }), result: RoutineSchema },
   // runId is the real routine_runs ID; the subsequent event also exposes the linked execution runId.
   "routines.runNow": { params: id, result: runId },
+  /** Run a routine's check-first detector once immediately (supports unsaved editor drafts too). */
+  "routines.checkNow": {
+    params: RoutineCheckNowParamsSchema,
+    result: RoutineCheckNowResultSchema,
+  },
+  /** Fetch today's check-first counters and latest check status for one routine. */
+  "routines.checkStatus": { params: id, result: RoutineCheckSummarySchema.nullable() },
+  /** Dismiss the active consecutive-failure notice for a routine's check without pausing it. */
+  "routines.dismissCheckFailure": { params: id, result: ok },
   "routines.trialRun": { params: RoutineDraftSchema, result: runId },
   "routines.trialResult": { params: runId, result: RoutineRunViewSchema },
   // Id is the routine_runs ID; the result holds facts only (paths, sizes, hashes, states).
