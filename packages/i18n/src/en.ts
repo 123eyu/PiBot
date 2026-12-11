@@ -248,7 +248,7 @@ const common = {
   "welcomeCards.routine.detail": "Like watching a page and telling you when it changes",
   "welcomeCards.routine.name": "Watch a page for changes",
   "welcomeCards.routine.instructions":
-    'Open this page: (paste the link here). When it has changed in a meaningful way since last time, tell me in a few lines what changed and why it matters to me; if nothing changed, just say "No change".',
+    "When this page changes in a meaningful way, tell me in a few lines what changed and why it matters to me.",
   "suggestion.image.poster": "Make a clean poster for a weekend market",
   "suggestion.image.illustration": "Paint a watercolor ginger cat on a windowsill",
   "suggestion.image.product": "Shoot a clean product photo of a white ceramic mug",

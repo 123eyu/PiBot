@@ -140,13 +140,9 @@ export function WelcomeCards({ screen }: { screen: ChatScreenModel }) {
         openRoutines("new", state.bot?.id, {
           name: t("welcomeCards.routine.name"),
           instructions: t("welcomeCards.routine.instructions"),
-          triggers: [
-            {
-              kind: "cron",
-              expr: "0 * * * *",
-              timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            },
-          ],
+          // Check first: no model and no tokens until the page actually changes.
+          triggers: [],
+          check: { kind: "web", url: "", intervalMin: 15 },
           notify: "on_attention",
         });
       },

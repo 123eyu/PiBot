@@ -15,6 +15,8 @@ export interface RoutinePrefill {
   /** Omitted: the editor's default schedule (every day at 08:30). */
   triggers?: RoutinePatch["triggers"];
   notify?: RoutinePatch["notify"];
+  /** A check-first check; a web check may come with an empty URL for the person to fill. */
+  check?: RoutinePatch["check"];
 }
 
 const owner = "routines";

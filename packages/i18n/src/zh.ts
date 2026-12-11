@@ -233,7 +233,7 @@ const common = {
   "welcomeCards.routine.detail": "比如盯一个网页，有变化就告诉你",
   "welcomeCards.routine.name": "盯网页变动",
   "welcomeCards.routine.instructions":
-    "打开这个网页：（把网址贴在这里）。和上次比有实质变化时，用几句话告诉我变了什么、和我有什么关系；没有变化就只说「没有变化」。",
+    "这个网页有实质变化时，用几句话告诉我变了什么、和我有什么关系。",
   "suggestion.image.poster": "画一张简洁的活动海报，主题是周末市集",
   "suggestion.image.illustration": "画一只水彩风格的橘猫趴在窗台上",
   "suggestion.image.product": "给一个白色陶瓷杯拍一张干净的产品图",
