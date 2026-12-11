@@ -148,11 +148,18 @@ function emptyDaily(dayKey: string): RoutineCheckDailyStats {
   });
 }
 
+interface CheckTotals {
+  checks: number;
+  wakes: number;
+}
+
 function buildSummary(
   state: RoutineCheckStateRecord | undefined,
   daily: RoutineCheckDailyStats,
+  total: CheckTotals = { checks: 0, wakes: 0 },
 ): RoutineCheckSummary {
   return RoutineCheckSummarySchema.parse({
+    total,
     today: daily,
     lastCheckedAt: state?.lastCheckedAt ?? null,
     lastChangedAt: state?.lastChangedAt ?? null,
@@ -219,16 +226,43 @@ export class RoutineCheckStateRepo {
     return byRoutine;
   }
 
+  /**
+   * All-time check and wake counts per routine. The (routine_id, day_key) primary key serves the
+   * lookup, so each routine reads only its own day rows (one per day it was checked).
+   */
+  totalsForRoutines(routineIds: readonly string[]): Map<string, CheckTotals> {
+    const byRoutine = new Map<string, CheckTotals>();
+    if (!routineIds.length) return byRoutine;
+    const rows = this.db
+      .prepare(
+        `SELECT routine_id AS routineId, SUM(checks) AS checks, SUM(wakes) AS wakes
+         FROM routine_check_daily
+         WHERE routine_id IN (SELECT value FROM json_each(?))
+         GROUP BY routine_id`,
+      )
+      .all(JSON.stringify(routineIds.map((id) => IdSchema.parse(id))));
+    for (const row of rows)
+      byRoutine.set(IdSchema.parse(row.routineId), {
+        checks: Number(row.checks ?? 0),
+        wakes: Number(row.wakes ?? 0),
+      });
+    return byRoutine;
+  }
+
   summariesForRoutines(
     routineIds: readonly string[],
     dayKey = localDayKey(),
   ): Map<string, RoutineCheckSummary> {
     const states = this.forRoutines(routineIds);
     const daily = this.dailyForRoutines(routineIds, dayKey);
+    const totals = this.totalsForRoutines(routineIds);
     const out = new Map<string, RoutineCheckSummary>();
     for (const routineId of routineIds) {
       const id = IdSchema.parse(routineId);
-      out.set(id, buildSummary(states.get(id), daily.get(id) ?? emptyDaily(dayKey)));
+      out.set(
+        id,
+        buildSummary(states.get(id), daily.get(id) ?? emptyDaily(dayKey), totals.get(id)),
+      );
     }
     return out;
   }

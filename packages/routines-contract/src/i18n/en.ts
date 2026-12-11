@@ -624,6 +624,8 @@ export const routinesEn = {
   "routines.checkFirst.triggersOptionalNote":
     "“Check first” is enabled, so no extra schedule trigger is needed. You can still add folder or other triggers if you want.",
   "routines.checkFirst.todayStats": "Today: {checks} checks · {changes} changes · {wakes} wakes",
+  "routines.checkFirst.totalStats":
+    "Checked {checks} times · woke the Bot {wakes} times · {skipped} checks used no tokens",
   "routines.checkFirst.summaryWeb": "Checks webpage every {minutes} min · {target}",
   "routines.checkFirst.summaryFeed": "Checks feed every {minutes} min · {target}",
   "routines.checkFirst.summaryStatus": "Checks link every {minutes} min · {target}",

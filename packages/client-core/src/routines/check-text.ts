@@ -90,3 +90,18 @@ export function routineCheckErrorText(
   }
   return errorMessage?.trim() || t("routines.checkFirst.error.check_failed");
 }
+
+/**
+ * All-time line: checks, wakes, and the checks that woke nothing and so called no model. Counts
+ * only; a token amount or percentage cannot be measured. Null until the first check, or when an
+ * older computer sends no totals.
+ */
+export function routineCheckTotalsLine(summary: RoutineCheckSummary, t: Translator): string | null {
+  const total = summary.total;
+  if (!total || total.checks < 1) return null;
+  return t("routines.checkFirst.totalStats", {
+    checks: total.checks,
+    wakes: total.wakes,
+    skipped: Math.max(0, total.checks - total.wakes),
+  });
+}

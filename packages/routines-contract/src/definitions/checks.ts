@@ -114,6 +114,16 @@ export const RoutineCheckSummarySchema = z.strictObject({
   consecutiveFailures: z.number().int().nonnegative().safe(),
   failureNoticeActive: z.boolean(),
   nextCheckAt: CanonicalTimeSchema.nullable(),
+  /**
+   * All-time totals from the per-day ledger. Optional: an older computer does not send it, and
+   * clients then show no cumulative line.
+   */
+  total: z
+    .strictObject({
+      checks: z.number().int().nonnegative().safe(),
+      wakes: z.number().int().nonnegative().safe(),
+    })
+    .optional(),
 });
 
 export const RoutineCheckNowResultSchema = z.strictObject({

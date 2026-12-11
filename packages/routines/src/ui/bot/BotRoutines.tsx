@@ -2,6 +2,7 @@ import {
   routineCheckErrorText,
   routineCheckStatsLine,
   routineCheckSummaryText,
+  routineCheckTotalsLine,
 } from "@pibot/client-core";
 import type { Language, TranslationKey, TranslationVars } from "@pibot/i18n";
 import { isIndefinitePause, type Routine } from "@pibot/protocol";
@@ -193,6 +194,7 @@ function RoutineRow({
                 ? ""
                 : t("routines.noPlan");
   const checkSummary = state?.checkSummary;
+  const checkTotals = checkSummary ? routineCheckTotalsLine(checkSummary, t) : null;
   // Only what needs the user's attention gets a second line; the rest is in the task dialog.
   const warning = referencesUnsupported
     ? t("media.routineReferencesUnsupported")
@@ -219,6 +221,7 @@ function RoutineRow({
         <strong>{routine.name}</strong>
         <small>{[cadence(routine, language, t), next].filter(Boolean).join(" · ")}</small>
         {checkSummary && <small>{routineCheckStatsLine(checkSummary, t)}</small>}
+        {checkTotals && <small>{checkTotals}</small>}
         {warning && <small className={styles.panelWarn}>{warning}</small>}
         {action.error && (
           <small role="alert" className={styles.panelWarn}>

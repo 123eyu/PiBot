@@ -1,4 +1,8 @@
-import { routineCheckErrorText, routineCheckStatsLine } from "@pibot/client-core";
+import {
+  routineCheckErrorText,
+  routineCheckStatsLine,
+  routineCheckTotalsLine,
+} from "@pibot/client-core";
 import { isIndefinitePause, type Routine } from "@pibot/protocol";
 import { BotAvatar, useRpc, useSettings } from "@pibot/renderer-kit";
 import { Button, Chip, StatusDot, Switch, type Tone } from "@pibot/ui";
@@ -33,6 +37,7 @@ export function RoutineItem({
   const enablingBlocked = !bot || referencesUnsupported || !!routine.authorizationError;
   const recent = state?.lastResult ?? state?.onceOutcome;
   const checkSummary = state?.checkSummary;
+  const checkTotals = checkSummary ? routineCheckTotalsLine(checkSummary, t) : null;
   const status = state?.active?.status;
   const paused = pausedUntil && new Date(pausedUntil) > new Date(asOf ?? Date.now());
   const consumed =
@@ -122,6 +127,7 @@ export function RoutineItem({
         {checkSummary && (
           <span className={styles.checkStats}>{routineCheckStatsLine(checkSummary, t)}</span>
         )}
+        {checkTotals && <span className={styles.checkStats}>{checkTotals}</span>}
         {routine.authorizationError && (
           <span className={styles.warn}>
             {t("routines.reauthorizationRequired")} · {t("routines.reauthorizationHint")}

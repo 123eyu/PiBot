@@ -2,6 +2,7 @@ import {
   routineCheckErrorText,
   routineCheckStatsLine,
   routineCheckSummaryText,
+  routineCheckTotalsLine,
   runErrorText,
 } from "@pibot/client-core";
 import type { RoutineCheckSummary } from "@pibot/protocol";
@@ -210,12 +211,15 @@ function CheckSummaryFooter({
   onPause?: () => void;
 }) {
   const colors = useColors(),
-    shared = useSharedText();
+    shared = useSharedText(),
+    totals = routineCheckTotalsLine(summary, shared);
   return (
     <View style={{ gap: 4, marginTop: 2 }}>
       <Text style={[type.caption, { color: colors.text2 }]}>
         {routineCheckStatsLine(summary, shared)}
       </Text>
+      {/* An older computer sends no totals; the line stays hidden then. */}
+      {totals && <Text style={[type.caption, { color: colors.text2 }]}>{totals}</Text>}
       {summary.failureNoticeActive && (
         <View style={{ gap: 6 }}>
           <Text style={[type.caption, { color: colors.warn }]}>

@@ -572,6 +572,8 @@ export const routinesZh = {
   "routines.checkFirst.triggersOptionalNote":
     "已开启「先检查」，下面不需要额外加定时触发器；你也可以按需再加文件夹等其他触发器。",
   "routines.checkFirst.todayStats": "今天检查 {checks} 次 · 变化 {changes} 次 · 叫醒 {wakes} 次",
+  "routines.checkFirst.totalStats":
+    "已检查 {checks} 次 · 只叫醒 Bot {wakes} 次 · 其余 {skipped} 次没花 Token",
   "routines.checkFirst.summaryWeb": "每 {minutes} 分钟检查网页 · {target}",
   "routines.checkFirst.summaryFeed": "每 {minutes} 分钟检查 RSS · {target}",
   "routines.checkFirst.summaryStatus": "每 {minutes} 分钟检查链接 · {target}",
