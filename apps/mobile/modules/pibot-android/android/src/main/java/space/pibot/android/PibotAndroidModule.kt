@@ -18,6 +18,9 @@ import android.os.PowerManager
 import android.provider.Settings
 import java.io.FileInputStream
 import java.security.MessageDigest
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
 import androidx.core.os.BundleCompat
@@ -54,6 +57,13 @@ class PibotAndroidModule : Module() {
   }
 
   private val main = Handler(Looper.getMainLooper())
+  /**
+   * Phone-control reads and steps block for up to ~30 s (a wait, gestures, a screenshot). They
+   * run here, never on Expo's shared queue, so other native calls (and cancel) are not held up.
+   */
+  private val control: ExecutorService = Executors.newSingleThreadExecutor { task ->
+    Thread(task, "pibot-phone-control").apply { isDaemon = true }
+  }
   private var wait: Wait? = null
   private var screenCapturePromise: Promise? = null
   private var screenCaptureMeta: Triple<String, String, String>? = null
@@ -63,7 +73,7 @@ class PibotAndroidModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("PibotAndroid")
-    Events("linkTick", "phoneControlStopped")
+    Events("linkTick", "phoneControlStopped", "phoneControlServiceConnected")
     AsyncFunction("sha256File") { uri: String ->
       val path = Uri.parse(uri).path ?: throw IllegalArgumentException("update_file_invalid")
       val digest = MessageDigest.getInstance("SHA-256")
@@ -101,6 +111,9 @@ class PibotAndroidModule : Module() {
       RemoteLinkService.onTick = { sendEvent("linkTick", emptyMap<String, Any>()) }
       PibotAccessibilityService.onStoppedByUser = { reason ->
         sendEvent("phoneControlStopped", mapOf("reason" to reason))
+      }
+      PibotAccessibilityService.onServiceConnectedListener = {
+        sendEvent("phoneControlServiceConnected", emptyMap<String, Any>())
       }
     }
     AsyncFunction("readPagePermission") { kind: String -> PhoneReadPages.permission(context, kind) }
@@ -166,24 +179,28 @@ class PibotAndroidModule : Module() {
       PhoneScreenCapture.release(context)
       Unit
     }.runOnQueue(Queues.MAIN)
-    AsyncFunction("phoneControlScreen") { wantScreenshot: Boolean, bannerLabel: String, stopLabel: String ->
-      val service = PibotAccessibilityService.instance
-        ?: throw IllegalStateException("phone_accessibility_off")
-      service.readScreen(wantScreenshot, bannerLabel, stopLabel)
-    }.runOnQueue(Queues.DEFAULT)
-    AsyncFunction("phoneControlAct") { stepJson: String, bannerLabel: String, stopLabel: String ->
-      val service = PibotAccessibilityService.instance
-        ?: throw IllegalStateException("phone_accessibility_off")
-      service.performAct(stepJson, bannerLabel, stopLabel)
-    }.runOnQueue(Queues.DEFAULT)
+    AsyncFunction("phoneControlScreen") { wantScreenshot: Boolean, run: String, bannerLabel: String, stopLabel: String, promise: Promise ->
+      onControlThread(promise) { service -> service.readScreen(wantScreenshot, run, bannerLabel, stopLabel) }
+    }
+    AsyncFunction("phoneControlAct") { stepJson: String, run: String, bannerLabel: String, stopLabel: String, promise: Promise ->
+      onControlThread(promise) { service -> service.performAct(stepJson, run, bannerLabel, stopLabel) }
+    }
     AsyncFunction("phoneControlStop") { reason: String ->
       PibotAccessibilityService.stopOperating(reason)
       Unit
     }.runOnQueue(Queues.MAIN)
+    // On MAIN, not behind the step it cancels; the step checks the flag between its parts.
     AsyncFunction("cancelPhoneControl") {
       PibotAccessibilityService.cancelActive()
       Unit
-    }
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("resumePhoneControl") {
+      PibotAccessibilityService.resume()
+      Unit
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("phoneControlShowApproval") { url: String ->
+      PibotAccessibilityService.showApproval(url)
+    }.runOnQueue(Queues.MAIN)
 
     // Remote-control link (added 2026-11-11): see RemoteLinkService.
     AsyncFunction("startLinkService") { title: String, body: String, channel: String ->
@@ -350,7 +367,10 @@ class PibotAndroidModule : Module() {
     OnDestroy {
       RemoteLinkService.onTick = null
       PibotAccessibilityService.onStoppedByUser = null
+      PibotAccessibilityService.onServiceConnectedListener = null
       PibotAccessibilityService.stopOperating("done")
+      // The step in flight sees the cancel and returns; nothing new is accepted.
+      control.shutdown()
       screenCapturePromise?.resolve(mapOf("granted" to false))
       screenCapturePromise = null
       screenCaptureMeta = null
@@ -359,6 +379,32 @@ class PibotAndroidModule : Module() {
       main.post { finish(null, "phone_offline") }
       // The JS link that the service kept alive is gone with this context.
       appContext.reactContext?.let { it.stopService(Intent(it, RemoteLinkService::class.java)) }
+    }
+  }
+
+  /** Runs one phone-control call on the control thread and settles its promise exactly once. */
+  private fun onControlThread(promise: Promise, work: (PibotAccessibilityService) -> Map<String, Any?>) {
+    val task = Runnable {
+      val service = PibotAccessibilityService.instance
+      if (service == null) {
+        promise.reject("phone_accessibility_off", "phone_accessibility_off", null)
+        return@Runnable
+      }
+      try {
+        promise.resolve(work(service))
+      } catch (error: IllegalStateException) {
+        // Our own codes (phone_stopped, phone_touched, …) pass; anything else is generic.
+        val code = error.message?.takeIf { CONTROL_CODE.matches(it) } ?: "phone_failed"
+        promise.reject(code, code, null)
+      } catch (_: Exception) {
+        // A malformed step (JSONException) or a system error: never crash the control thread.
+        promise.reject("phone_failed", "phone_failed", null)
+      }
+    }
+    try {
+      control.execute(task)
+    } catch (_: RejectedExecutionException) {
+      promise.reject("phone_offline", "phone_offline", null)
     }
   }
 
@@ -470,5 +516,6 @@ class PibotAndroidModule : Module() {
   private companion object {
     const val CONSENT_REQUEST = 0x5d1c
     const val SCREEN_CAPTURE_REQUEST = 0x5d1d
+    val CONTROL_CODE = Regex("^phone_[a-z_]{2,40}$")
   }
 }

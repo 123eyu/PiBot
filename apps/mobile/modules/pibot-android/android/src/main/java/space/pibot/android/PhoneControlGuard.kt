@@ -12,6 +12,7 @@ import android.view.accessibility.AccessibilityNodeInfo
  * input fields never leak their value or accept typed text from a Bot.
  */
 object PhoneControlGuard {
+  // Same lists as packages/remote-contract/src/api/phone-control-risk.ts: change both together.
   private val BLOCKED_PACKAGE_IDS = setOf(
     "com.eg.android.alipaygphone",
     "com.alipay.iphoneclient",
@@ -32,10 +33,15 @@ object PhoneControlGuard {
     "net.kortina.labs.venmo",
     "com.squareup.cash",
     "com.google.android.apps.walletnfcrel",
+    "com.google.android.apps.nbu.paisa.user",
+    "com.phonepe.app",
+    "net.one97.paytm",
+    "in.org.npci.upiapp",
     "com.samsung.android.spay",
     "com.mipay.wallet",
     "com.huawei.wallet",
     "com.finshell.wallet",
+    "com.apple.passbook",
     "com.chase.sig.android",
     "com.chase",
     "com.infonow.bofa",
@@ -53,6 +59,7 @@ object PhoneControlGuard {
     "keepass2android.keepass2android",
     "com.kunzisoft.keepass.free",
     "com.kunzisoft.keepass.pro",
+    "com.apple.passwords",
     "com.google.android.apps.authenticator2",
     "com.azure.authenticator",
     "com.authy.authy",
@@ -69,10 +76,45 @@ object PhoneControlGuard {
     Regex("\\bvenmo\\b", RegexOption.IGNORE_CASE),
     Regex("cash app", RegexOption.IGNORE_CASE),
     Regex("\\bzelle\\b", RegexOption.IGNORE_CASE),
+    Regex("phonepe|paytm|\\bgoogle pay\\b|\\bbhim\\b", RegexOption.IGNORE_CASE),
     Regex("证券|brokerage", RegexOption.IGNORE_CASE),
     Regex("passwords?\\b", RegexOption.IGNORE_CASE),
     Regex("密码"),
     Regex("1password|bitwarden|lastpass|keepass|dashlane", RegexOption.IGNORE_CASE),
+    Regex("authenticator|身份验证器", RegexOption.IGNORE_CASE),
+  )
+
+  /**
+   * Apps a Bot could use to give itself more power: Pi Bot itself (its approval cards, switches
+   * and settings), the system permission dialog and the package installer.
+   */
+  private val PROTECTED_PACKAGE_IDS = setOf(
+    "space.pibot.mobile",
+    "space.pibot.app",
+    "com.google.android.permissioncontroller",
+    "com.android.permissioncontroller",
+    "com.google.android.packageinstaller",
+    "com.android.packageinstaller",
+  )
+  private val PROTECTED_NAME = Regex("^pi ?bot$", RegexOption.IGNORE_CASE)
+
+  /**
+   * Settings screens that hand out lasting power (accessibility services, device admin, install
+   * from unknown sources, special app access). Matched on the window's title or activity class.
+   */
+  private val POWER_SCREEN = Regex(
+    "accessibility|无障碍|device ?admin|设备管理|admin app|unknown ?(?:apps|sources)|未知(?:来源|应用)|special app access|特殊(?:应用)?(?:访问)?权限|usage access|使用情况访问",
+    RegexOption.IGNORE_CASE,
+  )
+  private val POWER_CLASS = Regex(
+    "Accessibility|DeviceAdmin|UnknownSource|ManageExternalSources|SpecialAccess",
+    RegexOption.IGNORE_CASE,
+  )
+  private val SETTINGS_PACKAGE = Regex("settings|securitycenter|permission", RegexOption.IGNORE_CASE)
+
+  private val PAY_SCHEME_PATTERN = Regex(
+    "^(?:(?:upi|alipays?|paypal|bitcoin|ethereum|wxpay|cashme|phonepe|paytmmp|tez):|weixin://wxpay)",
+    RegexOption.IGNORE_CASE,
   )
 
   private val SECRET_STATES = setOf("password", "secure", "secret", "obscured")
@@ -97,6 +139,27 @@ object PhoneControlGuard {
     if (!pkg.isNullOrEmpty() && BLOCKED_NAME_PATTERNS.any { it.containsMatchIn(pkg) }) return true
     return false
   }
+
+  /** Pi Bot itself (any build of it), the permission dialog or the installer. */
+  fun isProtectedApp(packageName: String?, appName: String?, ownPackage: String?): Boolean {
+    val pkg = packageName?.trim()?.lowercase()
+    if (!pkg.isNullOrEmpty()) {
+      if (pkg in PROTECTED_PACKAGE_IDS) return true
+      if (!ownPackage.isNullOrEmpty() && pkg == ownPackage.lowercase()) return true
+    }
+    val name = appName?.trim()
+    return !name.isNullOrEmpty() && PROTECTED_NAME.matches(name)
+  }
+
+  /** A Settings screen about accessibility services, device admin or unknown sources. */
+  fun isPowerScreen(packageName: String?, title: String?, windowClass: String?): Boolean {
+    val pkg = packageName ?: return false
+    if (!SETTINGS_PACKAGE.containsMatchIn(pkg)) return false
+    if (!title.isNullOrEmpty() && POWER_SCREEN.containsMatchIn(title)) return true
+    return !windowClass.isNullOrEmpty() && POWER_CLASS.containsMatchIn(windowClass)
+  }
+
+  fun isPaymentLink(value: String): Boolean = PAY_SCHEME_PATTERN.containsMatchIn(value.trim())
 
   fun isPasswordNode(node: AccessibilityNodeInfo): Boolean {
     if (node.isPassword) return true

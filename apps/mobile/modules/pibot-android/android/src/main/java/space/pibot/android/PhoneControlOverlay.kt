@@ -1,26 +1,29 @@
 package space.pibot.android
 
+import android.annotation.SuppressLint
 import android.content.Context
-import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 
 /**
  * Visible floating banner shown over all apps while a Bot is actively operating the phone.
  *
  * Uses `TYPE_ACCESSIBILITY_OVERLAY` (owned by `PibotAccessibilityService`, so no
  * `SYSTEM_ALERT_WINDOW` permission is needed). Always includes a one-tap Stop button that
- * immediately stops the Bot and notifies the host.
+ * immediately stops the Bot and notifies the host. It also watches touches outside itself, so a
+ * swipe or scroll by the person (which fires no click event) counts as taking over. Colours come
+ * from `pibot_colors.xml` (light) and `values-night` (dark).
  */
 class PhoneControlOverlay(private val context: Context) {
   private val main = Handler(Looper.getMainLooper())
@@ -29,14 +32,13 @@ class PhoneControlOverlay(private val context: Context) {
   private var titleView: TextView? = null
   private var stopButtonView: TextView? = null
   private var onStopCallback: (() -> Unit)? = null
+  private var onOutsideCallback: (() -> Unit)? = null
   @Volatile private var currentStopLabel: String? = null
 
   private fun dp(value: Float): Int =
     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics).toInt()
 
-  private fun isNightMode(): Boolean =
-    (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-      Configuration.UI_MODE_NIGHT_YES
+  private fun color(id: Int): Int = ContextCompat.getColor(context, id)
 
   fun isShowing(): Boolean = rootView != null
 
@@ -48,10 +50,12 @@ class PhoneControlOverlay(private val context: Context) {
     return event.text.any { it?.toString() == label }
   }
 
-  fun show(label: String, stopLabel: String, onStop: () -> Unit) {
+  @SuppressLint("ClickableViewAccessibility")
+  fun show(label: String, stopLabel: String, onStop: () -> Unit, onOutsideTouch: () -> Unit) {
     currentStopLabel = stopLabel
     main.post {
       onStopCallback = onStop
+      onOutsideCallback = onOutsideTouch
       val existingTitle = titleView
       val existingStop = stopButtonView
       if (rootView != null && existingTitle != null && existingStop != null) {
@@ -61,7 +65,6 @@ class PhoneControlOverlay(private val context: Context) {
         return@post
       }
       val manager = wm ?: return@post
-      val dark = isNightMode()
 
       val container = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -70,17 +73,22 @@ class PhoneControlOverlay(private val context: Context) {
         background = GradientDrawable().apply {
           shape = GradientDrawable.RECTANGLE
           cornerRadius = dp(24f).toFloat()
-          setColor(if (dark) Color.parseColor("#EE1E2028") else Color.parseColor("#F5FFFFFF"))
-          setStroke(dp(1f), if (dark) Color.parseColor("#44FFFFFF") else Color.parseColor("#22000000"))
+          setColor(color(R.color.pibot_overlay_background))
+          setStroke(dp(1f), color(R.color.pibot_overlay_stroke))
         }
         elevation = dp(6f).toFloat()
         contentDescription = label
+        // ACTION_OUTSIDE: the person touched the screen somewhere else (tap, swipe, scroll).
+        setOnTouchListener { _, motion ->
+          if (motion.actionMasked == MotionEvent.ACTION_OUTSIDE) onOutsideCallback?.invoke()
+          false
+        }
       }
 
       val dot = View(context).apply {
         background = GradientDrawable().apply {
           shape = GradientDrawable.OVAL
-          setColor(Color.parseColor("#9159FE"))
+          setColor(color(R.color.pibot_overlay_accent))
         }
       }
       val dotParams = LinearLayout.LayoutParams(dp(8f), dp(8f)).apply {
@@ -91,7 +99,7 @@ class PhoneControlOverlay(private val context: Context) {
       val title = TextView(context).apply {
         text = label
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        setTextColor(if (dark) Color.parseColor("#F5F6FA") else Color.parseColor("#18191F"))
+        setTextColor(color(R.color.pibot_overlay_text))
         maxLines = 1
       }
       val titleParams = LinearLayout.LayoutParams(
@@ -106,14 +114,14 @@ class PhoneControlOverlay(private val context: Context) {
         text = stopLabel
         contentDescription = stopLabel
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        setTextColor(Color.WHITE)
+        setTextColor(color(R.color.pibot_overlay_stop_text))
         setPadding(dp(12f), dp(5f), dp(12f), dp(5f))
         isClickable = true
         isFocusable = false
         background = GradientDrawable().apply {
           shape = GradientDrawable.RECTANGLE
           cornerRadius = dp(16f).toFloat()
-          setColor(Color.parseColor("#E5484D"))
+          setColor(color(R.color.pibot_overlay_stop_background))
         }
         setOnClickListener {
           onStopCallback?.invoke()
@@ -133,6 +141,7 @@ class PhoneControlOverlay(private val context: Context) {
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
           WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+          WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
           WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
         PixelFormat.TRANSLUCENT,
       ).apply {
@@ -162,6 +171,7 @@ class PhoneControlOverlay(private val context: Context) {
       titleView = null
       stopButtonView = null
       onStopCallback = null
+      onOutsideCallback = null
       try {
         wm?.removeViewImmediate(view)
       } catch (_: RuntimeException) {

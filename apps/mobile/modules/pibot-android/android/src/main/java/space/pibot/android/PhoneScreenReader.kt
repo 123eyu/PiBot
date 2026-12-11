@@ -35,6 +35,10 @@ data class ScreenSnapshot(
   val height: Int,
   val elements: List<SnapshotElement>,
   val texts: List<String>,
+  /** Pi Bot itself, the permission dialog or the installer: named, but never read or acted on. */
+  val protectedApp: Boolean = false,
+  /** The front window's title (Android 7+), e.g. a Settings page's name. */
+  val windowTitle: String? = null,
 )
 
 /**
@@ -75,18 +79,27 @@ object PhoneScreenReader {
     }
   }
 
-  /** Finds the active application window root, skipping Pi Bot's own accessibility overlay. */
-  fun activeRoot(service: AccessibilityService): AccessibilityNodeInfo? {
+  private fun activeAppWindow(service: AccessibilityService): AccessibilityWindowInfo? {
     val windows = service.windows
-    if (!windows.isNullOrEmpty()) {
-      val appWindow = windows
-        .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.root != null }
-        .maxByOrNull { (if (it.isActive) 10_000 else 0) + (if (it.isFocused) 5_000 else 0) + it.layer }
-      val root = appWindow?.root
-      if (root != null) return root
-    }
-    return service.rootInActiveWindow
+    if (windows.isNullOrEmpty()) return null
+    return windows
+      .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.root != null }
+      .maxByOrNull { (if (it.isActive) 10_000 else 0) + (if (it.isFocused) 5_000 else 0) + it.layer }
   }
+
+  /** Finds the active application window root, skipping Pi Bot's own accessibility overlay. */
+  fun activeRoot(service: AccessibilityService): AccessibilityNodeInfo? =
+    activeAppWindow(service)?.root ?: service.rootInActiveWindow
+
+  /** The front window's title, when the system reports one (Android 7+). */
+  fun activeWindowTitle(service: AccessibilityService): String? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
+    return activeAppWindow(service)?.title?.toString()?.trim()?.take(200)?.takeIf { it.isNotEmpty() }
+  }
+
+  /** The package in front now, for a cheap re-check after a slow step (a screenshot). */
+  fun foregroundPackage(service: AccessibilityService): String? =
+    activeRoot(service)?.packageName?.toString()
 
   fun capture(service: AccessibilityService, locked: Boolean): ScreenSnapshot {
     val (width, height) = screenSize(service)
@@ -116,6 +129,19 @@ object PhoneScreenReader {
 
     val pkg = root.packageName?.toString()?.take(200)
     val label = appLabel(service, pkg)
+    if (PhoneControlGuard.isProtectedApp(pkg, label, service.packageName)) {
+      return ScreenSnapshot(
+        appId = pkg,
+        appName = label,
+        blocked = true,
+        locked = false,
+        width = width,
+        height = height,
+        elements = emptyList(),
+        texts = emptyList(),
+        protectedApp = true,
+      )
+    }
     if (PhoneControlGuard.isBlockedApp(pkg, label)) {
       return ScreenSnapshot(
         appId = null,
@@ -217,6 +243,7 @@ object PhoneScreenReader {
       height = height,
       elements = elements,
       texts = texts,
+      windowTitle = activeWindowTitle(service),
     )
   }
 
@@ -226,8 +253,13 @@ object PhoneScreenReader {
     screenshotStatus: String? = null,
   ): Map<String, Any?> {
     if (snapshot.blocked) {
+      val named = HashMap<String, Any?>()
+      if (snapshot.protectedApp) {
+        snapshot.appId?.let { named["id"] = it }
+        snapshot.appName?.let { named["name"] = it }
+      }
       return mapOf(
-        "app" to emptyMap<String, Any?>(),
+        "app" to named,
         "blocked" to true,
         "elements" to emptyList<Any>(),
         "texts" to emptyList<String>(),

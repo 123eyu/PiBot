@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
 import kotlin.math.min
@@ -129,9 +130,13 @@ object PhoneScreenCapture {
 
   fun release(context: Context) {
     val oldDisplay: VirtualDisplay?
+    val oldThread: HandlerThread?
     val old = synchronized(lock) {
       oldDisplay = virtualDisplay
       virtualDisplay = null
+      oldThread = captureThread
+      captureThread = null
+      captureHandler = null
       val current = projection
       projection = null
       current
@@ -151,6 +156,8 @@ object PhoneScreenCapture {
     } catch (_: RuntimeException) {
       // Service already stopped or context tearing down.
     }
+    // The projection's callback ran on this thread; nothing else uses it once consent is gone.
+    oldThread?.quitSafely()
     failPendingConsent()
   }
 
@@ -205,6 +212,8 @@ object PhoneScreenCapture {
       reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
       val latch = CountDownLatch(1)
       val captured = AtomicReference<Bitmap?>(null)
+      // Set once this call stopped waiting: a frame that arrives later is closed, not decoded.
+      val finished = AtomicBoolean(false)
       reader.setOnImageAvailableListener(
         { ir ->
           val image = try {
@@ -213,7 +222,7 @@ object PhoneScreenCapture {
             null
           } ?: return@setOnImageAvailableListener
           try {
-            if (captured.get() != null) return@setOnImageAvailableListener
+            if (finished.get() || captured.get() != null) return@setOnImageAvailableListener
             val plane = image.planes[0]
             val buffer = plane.buffer
             val pixelStride = plane.pixelStride
@@ -229,7 +238,9 @@ object PhoneScreenCapture {
             } else {
               full
             }
-            captured.set(cropped)
+            if (!captured.compareAndSet(null, cropped)) cropped.recycle()
+            // Lost the race with the timeout: nobody will read it, free it now.
+            if (finished.get()) captured.getAndSet(null)?.recycle()
             latch.countDown()
           } catch (_: RuntimeException) {
             latch.countDown()
@@ -265,7 +276,8 @@ object PhoneScreenCapture {
         display?.surface = reader.surface
       }
       latch.await(FRAME_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-      bitmap = captured.get() ?: return null
+      finished.set(true)
+      bitmap = captured.getAndSet(null) ?: return null
       for (quality in intArrayOf(70, 55, 40)) {
         val out = ByteArrayOutputStream()
         bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)

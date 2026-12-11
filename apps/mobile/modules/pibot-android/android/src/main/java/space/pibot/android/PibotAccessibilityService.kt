@@ -5,6 +5,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Path
 import android.net.Uri
 import android.os.Build
@@ -23,12 +24,16 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * Android Accessibility Service for Pi Bot phone control.
  *
- * - Idle footprint: when not actively operating, `eventTypes = 0` so no background events are
- *   observed; turning off the phone-side switch calls `disableSelf()`.
- * - While operating: displays the visible floating banner with a one-tap Stop button
- *   (`PhoneControlOverlay`) and listens for user touch takeover (`TYPE_TOUCH_INTERACTION_START`).
- * - Defense in depth: independently blocks banking, wallet, payment and password-manager apps,
- *   and refuses typing into password / secret fields (never uses the clipboard).
+ * - Stays enabled while any paired computer has "Accessibility actions" on (Android cannot turn it
+ *   on programmatically); idle it observes nothing (`eventTypes = 0`, no overlay). Turning the
+ *   last switch off calls `disableSelf()`.
+ * - While operating: shows the floating banner with a one-tap Stop (`PhoneControlOverlay`) and
+ *   treats the person's own clicks, touches and swipes as a takeover.
+ * - A Stop holds for the Bot run it interrupted (the computer's opaque `run` token) until a new
+ *   run arrives or the person taps "Continue" in Pi Bot.
+ * - Defense in depth: blocks banking, wallet, payment, password and authenticator apps, Pi Bot
+ *   itself, the permission dialog, the installer and Settings screens that hand out power, and
+ *   refuses typing into password / secret fields (never uses the clipboard).
  */
 class PibotAccessibilityService : AccessibilityService() {
   private val main = Handler(Looper.getMainLooper())
@@ -37,8 +42,14 @@ class PibotAccessibilityService : AccessibilityService() {
   @Volatile private var dispatchingGesture = false
   @Volatile private var lastBotActionAt = 0L
   @Volatile private var stoppedReason: String? = null
-  @Volatile private var stoppedAt = 0L
+  /** The run the person stopped (null: they stopped before any run reached the phone). */
+  @Volatile private var stoppedRun: String? = null
+  @Volatile private var currentRun: String? = null
   @Volatile private var lastSnapshot: ScreenSnapshot? = null
+  /** The app a Bot was operating when Pi Bot came to the front for an approval card. */
+  @Volatile private var resumePackage: String? = null
+  @Volatile private var resumeAt = 0L
+  @Volatile private var lastWindowClass: String? = null
   private val cancelCurrent = AtomicBoolean(false)
 
   private val idleHideRunnable = Runnable {
@@ -48,12 +59,18 @@ class PibotAccessibilityService : AccessibilityService() {
   companion object {
     private const val IDLE_BANNER_MS = 25_000L
     private const val TOUCH_GRACE_MS = 750L
-    private const val STOP_LATCH_MS = 5_000L
+    private const val MOVED_PX = 48
+    private const val APPROVAL_LINK_PREFIX = "pibot-mobile://approval/"
+    /** A card answered later than this was not part of the same piece of work. */
+    private const val RESUME_WINDOW_MS = 5 * 60_000L
 
     @Volatile var instance: PibotAccessibilityService? = null
       private set
 
     @Volatile var onStoppedByUser: ((String) -> Unit)? = null
+
+    /** The person enabled the service (maybe in Android Settings): Pi Bot re-checks its switches. */
+    @Volatile var onServiceConnectedListener: (() -> Unit)? = null
 
     fun isConnected(): Boolean = instance != null
 
@@ -64,15 +81,28 @@ class PibotAccessibilityService : AccessibilityService() {
     }
 
     fun stopOperating(reason: String) {
-      instance?.let { service ->
-        service.cancelCurrent.set(true)
-        service.endOperating()
-        if (reason == "user_stop" || reason == "user_touch") {
-          service.stoppedReason = reason
-          service.stoppedAt = SystemClock.uptimeMillis()
+      val service = instance ?: return
+      when (reason) {
+        // An approval card is coming to the front: the step waiting for it is not cancelled.
+        "approval_pending" -> {
+          service.rememberOperatedApp()
+          service.endOperating()
+        }
+        "user_stop", "user_touch" -> service.latchStop(reason)
+        else -> {
+          service.cancelCurrent.set(true)
+          service.endOperating()
         }
       }
     }
+
+    /** "Continue" in Pi Bot: the person lets the stopped run go on. */
+    fun resume() {
+      instance?.clearStop()
+    }
+
+    /** Opens an approval card in Pi Bot from the background; false when it could not. */
+    fun showApproval(url: String): Boolean = instance?.openApproval(url) == true
 
     fun disableSelfNow() {
       val service = instance ?: return
@@ -93,6 +123,7 @@ class PibotAccessibilityService : AccessibilityService() {
     instance = this
     overlay = PhoneControlOverlay(this)
     setEventListening(false)
+    onServiceConnectedListener?.invoke()
   }
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -102,20 +133,31 @@ class PibotAccessibilityService : AccessibilityService() {
       AccessibilityEvent.TYPE_VIEW_CLICKED,
       AccessibilityEvent.TYPE_VIEW_LONG_CLICKED -> {
         if (overlay?.isStopEvent(event) == true) return
-        val now = SystemClock.uptimeMillis()
-        if (!dispatchingGesture && now - lastBotActionAt > TOUCH_GRACE_MS) {
-          stopByUser("user_touch")
-        }
+        onPersonTouched()
       }
       AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
         val pkg = event.packageName?.toString()
-        if (!pkg.isNullOrEmpty() && pkg != packageName) {
-          val label = PhoneScreenReader.appLabel(this, pkg)
-          if (PhoneControlGuard.isBlockedApp(pkg, label)) {
-            cancelCurrent.set(true)
-          }
+        val cls = event.className?.toString()
+        if (pkg.isNullOrEmpty()) return
+        // Our own banner is a window of this package too; only an activity of Pi Bot counts.
+        if (pkg == packageName && cls?.endsWith("Activity") != true) return
+        lastWindowClass = cls
+        val label = PhoneScreenReader.appLabel(this, pkg)
+        if (PhoneControlGuard.isBlockedApp(pkg, label) ||
+          PhoneControlGuard.isProtectedApp(pkg, label, packageName)
+        ) {
+          cancelCurrent.set(true)
         }
       }
+    }
+  }
+
+  /** A click, touch or swipe that the Bot did not make: the person is taking over. */
+  private fun onPersonTouched() {
+    if (!operating) return
+    val now = SystemClock.uptimeMillis()
+    if (!dispatchingGesture && now - lastBotActionAt > TOUCH_GRACE_MS) {
+      stopByUser("user_touch")
     }
   }
 
@@ -140,6 +182,7 @@ class PibotAccessibilityService : AccessibilityService() {
     overlay?.hide()
     overlay = null
     lastSnapshot = null
+    resumePackage = null
     if (instance === this) instance = null
   }
 
@@ -169,33 +212,78 @@ class PibotAccessibilityService : AccessibilityService() {
   private fun beginOperating(bannerLabel: String, stopLabel: String) {
     operating = true
     setEventListening(true)
-    overlay?.show(bannerLabel, stopLabel) {
-      stopByUser("user_stop")
-    }
+    overlay?.show(
+      bannerLabel,
+      stopLabel,
+      onStop = { stopByUser("user_stop") },
+      onOutsideTouch = { onPersonTouched() },
+    )
     main.removeCallbacks(idleHideRunnable)
     main.postDelayed(idleHideRunnable, IDLE_BANNER_MS)
   }
 
   private fun endOperating() {
     operating = false
+    // Window changes are not followed while idle; a remembered class would go stale.
+    lastWindowClass = null
     main.removeCallbacks(idleHideRunnable)
     overlay?.hide()
     setEventListening(false)
   }
 
-  private fun stopByUser(reason: String) {
+  private fun latchStop(reason: String) {
     cancelCurrent.set(true)
     stoppedReason = reason
-    stoppedAt = SystemClock.uptimeMillis()
+    stoppedRun = currentRun
     endOperating()
+  }
+
+  private fun clearStop() {
+    stoppedReason = null
+    stoppedRun = null
+  }
+
+  private fun stopByUser(reason: String) {
+    latchStop(reason)
     onStoppedByUser?.invoke(reason)
   }
 
-  private fun consumeStopLatch(): String? {
+  /**
+   * The person's Stop, while it still holds for this call. A call of another run (the person
+   * spoke to a Bot again) lifts it; a call without a token stays stopped until "Continue".
+   */
+  private fun activeStop(run: String): String? {
     val reason = stoppedReason ?: return null
-    val elapsed = SystemClock.uptimeMillis() - stoppedAt
-    stoppedReason = null
-    return if (elapsed <= STOP_LATCH_MS) reason else null
+    if (run.isNotEmpty() && run != stoppedRun) {
+      clearStop()
+      return null
+    }
+    return reason
+  }
+
+  private fun stoppedResult(reason: String?): Map<String, Any?> =
+    if (reason == "user_touch") {
+      resultMap("stopped", "User touched the screen to take over.")
+    } else {
+      resultMap("stopped", "User pressed Stop on the phone.")
+    }
+
+  /** Cancelled before the step did anything: by the person (stopped) or the computer. */
+  private fun cancelledResult(): Map<String, Any?> {
+    val reason = stoppedReason
+    return if (reason != null) stoppedResult(reason)
+    else resultMap("failed", "Operation cancelled before it ran.")
+  }
+
+  /** Sleeps in short slices; false as soon as the current call is cancelled. */
+  private fun sleepChecked(ms: Long): Boolean {
+    val deadline = SystemClock.uptimeMillis() + ms
+    while (true) {
+      if (cancelCurrent.get()) return false
+      val left = deadline - SystemClock.uptimeMillis()
+      if (left <= 0) return true
+      SystemClock.sleep(minOf(left, 50L))
+    }
   }
 
   private fun isScreenLocked(): Boolean {
@@ -203,17 +291,72 @@ class PibotAccessibilityService : AccessibilityService() {
     return km?.isKeyguardLocked == true
   }
 
+  private fun rememberOperatedApp() {
+    val snap = lastSnapshot ?: return
+    val pkg = snap.appId ?: return
+    if (snap.blocked || snap.locked || pkg == packageName) return
+    resumePackage = pkg
+    resumeAt = SystemClock.uptimeMillis()
+  }
+
+  private fun openApproval(url: String): Boolean {
+    if (!url.startsWith(APPROVAL_LINK_PREFIX) || url.length > 200) return false
+    rememberOperatedApp()
+    return try {
+      val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        .setPackage(packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      startActivity(intent)
+      true
+    } catch (_: RuntimeException) {
+      false
+    }
+  }
+
+  /**
+   * After an approval brought Pi Bot to the front, the app the Bot was operating comes back
+   * before its next step, so the step lands where it was judged.
+   */
+  private fun returnToOperatedApp() {
+    val pkg = resumePackage ?: return
+    resumePackage = null
+    if (SystemClock.uptimeMillis() - resumeAt > RESUME_WINDOW_MS) return
+    if (PhoneScreenReader.foregroundPackage(this) != packageName) return
+    val label = PhoneScreenReader.appLabel(this, pkg)
+    if (PhoneControlGuard.isBlockedApp(pkg, label) ||
+      PhoneControlGuard.isProtectedApp(pkg, label, packageName)
+    ) return
+    val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return
+    try {
+      lastBotActionAt = SystemClock.uptimeMillis()
+      startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      sleepChecked(600L)
+    } catch (_: RuntimeException) {
+      // The app is gone; the step reads whatever is in front and the computer re-checks it.
+    }
+  }
+
+  private fun blockedRefusal(snapshot: ScreenSnapshot): Map<String, Any?> =
+    if (snapshot.protectedApp) {
+      resultMap("refused", "Blocked on device: Bots never act in Pi Bot itself, permission dialogs or the installer.")
+    } else {
+      resultMap("refused", "Blocked on device: banking, wallet, payment and password apps are off limits.")
+    }
+
   fun readScreen(
     wantScreenshot: Boolean,
+    run: String,
     bannerLabel: String,
     stopLabel: String,
   ): Map<String, Any?> {
-    val stopped = consumeStopLatch()
+    val stopped = activeStop(run)
     if (stopped != null) {
       throw IllegalStateException(if (stopped == "user_touch") "phone_touched" else "phone_stopped")
     }
+    currentRun = run.ifEmpty { null }
     cancelCurrent.set(false)
     beginOperating(bannerLabel, stopLabel)
+    returnToOperatedApp()
     val snapshot = PhoneScreenReader.capture(this, isScreenLocked())
     lastSnapshot = snapshot
     if (snapshot.blocked || snapshot.locked) {
@@ -224,7 +367,15 @@ class PibotAccessibilityService : AccessibilityService() {
     if (wantScreenshot) {
       if (PhoneScreenCapture.hasConsent()) {
         val data = PhoneScreenCapture.captureJpegBase64(this)
-        if (data != null) {
+        // The picture is taken after the tree: if a blocked app, Pi Bot itself or the lock
+        // screen came up meanwhile, the frame may show it and is dropped.
+        val now = PhoneScreenReader.foregroundPackage(this)
+        val nowLabel = PhoneScreenReader.appLabel(this, now)
+        val changed = now != snapshot.appId ||
+          isScreenLocked() ||
+          PhoneControlGuard.isBlockedApp(now, nowLabel) ||
+          PhoneControlGuard.isProtectedApp(now, nowLabel, packageName)
+        if (data != null && !changed) {
           screenshot = mapOf("mimeType" to "image/jpeg", "data" to data)
           screenshotStatus = "granted"
         } else {
@@ -239,19 +390,16 @@ class PibotAccessibilityService : AccessibilityService() {
 
   fun performAct(
     stepJson: String,
+    run: String,
     bannerLabel: String,
     stopLabel: String,
   ): Map<String, Any?> {
-    val stopped = consumeStopLatch()
-    if (stopped != null) {
-      return resultMap(
-        "stopped",
-        if (stopped == "user_touch") "User touched the screen to take over."
-        else "User pressed Stop on the phone.",
-      )
-    }
+    val stopped = activeStop(run)
+    if (stopped != null) return stoppedResult(stopped)
+    currentRun = run.ifEmpty { null }
     cancelCurrent.set(false)
     beginOperating(bannerLabel, stopLabel)
+    returnToOperatedApp()
 
     val step = JSONObject(stepJson)
     val action = step.optString("action", "")
@@ -263,11 +411,16 @@ class PibotAccessibilityService : AccessibilityService() {
     val current = PhoneScreenReader.capture(this, false)
     lastSnapshot = current
     if (current.blocked && action != "home" && action != "open_app") {
+      return blockedRefusal(current)
+    }
+    val touches = action == "tap" || action == "type" || action == "swipe" || action == "key"
+    if (touches && PhoneControlGuard.isPowerScreen(current.appId, current.windowTitle, lastWindowClass)) {
       return resultMap(
         "refused",
-        "Blocked on device: banking, wallet, payment and password apps are off limits.",
+        "Blocked on device: accessibility, device-admin and install-permission settings are off limits to Bots.",
       )
     }
+    if (cancelCurrent.get()) return cancelledResult()
 
     val outcome = when (action) {
       "tap" -> doTap(step, current, previous)
@@ -283,8 +436,7 @@ class PibotAccessibilityService : AccessibilityService() {
 
     val status = outcome["status"] as? String
     if (status == "done") {
-      SystemClock.sleep(250L)
-      if (!cancelCurrent.get()) {
+      if (sleepChecked(250L)) {
         val after = PhoneScreenReader.capture(this, isScreenLocked())
         lastSnapshot = after
         val withScreen = HashMap(outcome)
@@ -295,42 +447,73 @@ class PibotAccessibilityService : AccessibilityService() {
     return outcome
   }
 
+  private sealed class Target {
+    data class Found(val element: SnapshotElement) : Target()
+    object Stale : Target()
+    object Missing : Target()
+  }
+
+  /** Same role, same text and (nearly) the same place: still the element the Bot was shown. */
+  private fun sameElement(a: SnapshotElement, b: SnapshotElement): Boolean =
+    a.role == b.role &&
+      a.text == b.text &&
+      kotlin.math.abs(a.centerX - b.centerX) + kotlin.math.abs(a.centerY - b.centerY) <= MOVED_PX
+
   private fun resolveElement(
     step: JSONObject,
     snapshot: ScreenSnapshot,
     previous: ScreenSnapshot?,
-  ): SnapshotElement? {
-    val rawTarget = step.opt("target") ?: return null
+  ): Target {
+    val rawTarget = step.opt("target") ?: return Target.Missing
     return when (rawTarget) {
       is Number -> {
         val id = rawTarget.toInt()
-        // Numeric IDs come from the preceding readScreen call; prefer that snapshot while the
-        // same foreground app is still showing so transient sibling nodes cannot shift IDs.
-        val sameAppPrevious = previous?.takeIf { !it.blocked && it.appId == snapshot.appId }
-        sameAppPrevious?.elements?.firstOrNull { it.id == id }
-          ?: snapshot.elements.firstOrNull { it.id == id }
+        // Numbers belong to the read the computer judged. If the element under that number is
+        // no longer the same (another app, other text, moved), acting would hit something else.
+        val live = snapshot.elements.firstOrNull { it.id == id }
+        if (previous == null || previous.blocked) {
+          live?.let { Target.Found(it) } ?: Target.Missing
+        } else {
+          val shown = previous.elements.firstOrNull { it.id == id }
+          when {
+            previous.appId != snapshot.appId -> Target.Stale
+            shown == null -> live?.let { Target.Found(it) } ?: Target.Missing
+            live == null || !sameElement(shown, live) -> Target.Stale
+            else -> Target.Found(live)
+          }
+        }
       }
       is String -> {
         val wanted = rawTarget.trim().lowercase()
-        snapshot.elements.firstOrNull { it.text.trim().lowercase() == wanted }
-          ?: snapshot.elements.firstOrNull { it.text.lowercase().contains(wanted) }
+        (
+          snapshot.elements.firstOrNull { it.text.trim().lowercase() == wanted }
+            ?: snapshot.elements.firstOrNull { it.text.lowercase().contains(wanted) }
+          )?.let { Target.Found(it) } ?: Target.Missing
       }
-      else -> null
+      else -> Target.Missing
     }
   }
+
+  private val staleResult: Map<String, Any?>
+    get() = resultMap("stale", "The screen changed since it was read; nothing was done. Read it again.")
 
   private fun doTap(
     step: JSONObject,
     snapshot: ScreenSnapshot,
     previous: ScreenSnapshot?,
   ): Map<String, Any?> {
-    val target = resolveElement(step, snapshot, previous)
-      ?: return resultMap("not_found", "Target element not found on screen.")
+    val target = when (val found = resolveElement(step, snapshot, previous)) {
+      is Target.Found -> found.element
+      Target.Stale -> return staleResult
+      Target.Missing -> return resultMap("not_found", "Target element not found on screen.")
+    }
+    if (cancelCurrent.get()) return cancelledResult()
     val longPress = step.optBoolean("longPress", false)
     val duration = if (longPress) 700L else 80L
     if (dispatchTapGesture(target.centerX.toFloat(), target.centerY.toFloat(), duration)) {
       return resultMap("done", if (longPress) "Long-pressed element [${target.id}]" else "Tapped element [${target.id}]")
     }
+    if (cancelCurrent.get()) return cancelledResult()
     val root = PhoneScreenReader.activeRoot(this)
     val node = root?.let { PhoneScreenReader.findLiveNodeForTarget(it, target) }
     val act = if (longPress) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
@@ -353,9 +536,14 @@ class PibotAccessibilityService : AccessibilityService() {
       ?: return resultMap("failed", "No active window to type into.")
 
     val hasTarget = step.has("target") && !step.isNull("target")
-    val targetEl = if (hasTarget) resolveElement(step, snapshot, previous) else null
-    if (hasTarget && targetEl == null) {
-      return resultMap("not_found", "Target text field not found on screen.")
+    val targetEl = if (hasTarget) {
+      when (val found = resolveElement(step, snapshot, previous)) {
+        is Target.Found -> found.element
+        Target.Stale -> return staleResult
+        Target.Missing -> return resultMap("not_found", "Target text field not found on screen.")
+      }
+    } else {
+      null
     }
     val node = if (targetEl != null) {
       if (targetEl.isPassword || PhoneControlGuard.isSecretText(targetEl.text, targetEl.states)) {
@@ -380,11 +568,12 @@ class PibotAccessibilityService : AccessibilityService() {
       return resultMap("refused", "Blocked on device: Bots never type into password, PIN or code fields.")
     }
 
+    if (cancelCurrent.get()) return cancelledResult()
     lastBotActionAt = SystemClock.uptimeMillis()
     node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
     if (targetEl != null && !node.isFocused) {
       dispatchTapGesture(targetEl.centerX.toFloat(), targetEl.centerY.toFloat(), 70L)
-      SystemClock.sleep(150L)
+      if (!sleepChecked(150L)) return cancelledResult()
     }
 
     // Never use ClipboardManager; write directly through Accessibility ACTION_SET_TEXT.
@@ -397,13 +586,15 @@ class PibotAccessibilityService : AccessibilityService() {
     val args = Bundle().apply {
       putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, finalText)
     }
+    if (cancelCurrent.get()) return cancelledResult()
     lastBotActionAt = SystemClock.uptimeMillis()
     val ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     if (!ok) {
       return resultMap("failed", "The text field did not accept text input.")
     }
     if (submit && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      SystemClock.sleep(100L)
+      // The text is in; a cancel now must not also send it.
+      if (!sleepChecked(100L)) return resultMap("done", "Typed into text field; Enter was not pressed (stopped).")
       lastBotActionAt = SystemClock.uptimeMillis()
       node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
     }
@@ -416,7 +607,16 @@ class PibotAccessibilityService : AccessibilityService() {
     previous: ScreenSnapshot?,
   ): Map<String, Any?> {
     val direction = step.optString("direction", "")
-    val target = resolveElement(step, snapshot, previous)
+    val hasTarget = step.has("target") && !step.isNull("target")
+    val target = if (hasTarget) {
+      when (val found = resolveElement(step, snapshot, previous)) {
+        is Target.Found -> found.element
+        Target.Stale -> return staleResult
+        Target.Missing -> return resultMap("not_found", "Target element not found on screen.")
+      }
+    } else {
+      null
+    }
     val left = target?.bounds?.left?.toFloat() ?: (snapshot.width * 0.2f)
     val right = target?.bounds?.right?.toFloat() ?: (snapshot.width * 0.8f)
     val top = target?.bounds?.top?.toFloat() ?: (snapshot.height * 0.25f)
@@ -433,6 +633,7 @@ class PibotAccessibilityService : AccessibilityService() {
       "right" -> arrayOf(left + insetX, midY, right - insetX, midY)
       else -> return resultMap("unsupported", "Unknown swipe direction: $direction")
     }
+    if (cancelCurrent.get()) return cancelledResult()
     val path = Path().apply {
       moveTo(x1, y1)
       lineTo(x2, y2)
@@ -452,6 +653,7 @@ class PibotAccessibilityService : AccessibilityService() {
         val root = PhoneScreenReader.activeRoot(this)
         val focused = root?.let { PhoneScreenReader.findFocusedEditable(it) }
         if (focused != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          if (cancelCurrent.get()) return cancelledResult()
           lastBotActionAt = SystemClock.uptimeMillis()
           if (focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) {
             return resultMap("done", "Pressed Enter.")
@@ -471,6 +673,7 @@ class PibotAccessibilityService : AccessibilityService() {
         val args = Bundle().apply {
           putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, next)
         }
+        if (cancelCurrent.get()) return cancelledResult()
         lastBotActionAt = SystemClock.uptimeMillis()
         if (focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
           resultMap("done", "Deleted one character.")
@@ -481,6 +684,7 @@ class PibotAccessibilityService : AccessibilityService() {
       "tab" -> {
         val nextField = snapshot.elements.firstOrNull { it.isEditable && !it.states.contains("focused") && !it.isPassword }
           ?: return resultMap("unsupported", "No next editable field to move focus to.")
+        if (cancelCurrent.get()) return cancelledResult()
         if (dispatchTapGesture(nextField.centerX.toFloat(), nextField.centerY.toFloat(), 70L)) {
           resultMap("done", "Moved focus to next field.")
         } else {
@@ -492,6 +696,7 @@ class PibotAccessibilityService : AccessibilityService() {
   }
 
   private fun doGlobal(action: Int, description: String): Map<String, Any?> {
+    if (cancelCurrent.get()) return cancelledResult()
     lastBotActionAt = SystemClock.uptimeMillis()
     return if (performGlobalAction(action)) {
       resultMap("done", description)
@@ -500,38 +705,33 @@ class PibotAccessibilityService : AccessibilityService() {
     }
   }
 
+  private val financeRefusal: Map<String, Any?>
+    get() = resultMap("refused", "Blocked on device: banking, wallet, payment and password apps are off limits.")
+
+  private val protectedRefusal: Map<String, Any?>
+    get() = resultMap("refused", "Blocked on device: Bots never open Pi Bot itself, permission dialogs or the installer.")
+
+  private fun appRefusal(pkg: String?, label: String?): Map<String, Any?>? = when {
+    PhoneControlGuard.isProtectedApp(pkg, label, packageName) -> protectedRefusal
+    PhoneControlGuard.isBlockedApp(pkg, label) -> financeRefusal
+    else -> null
+  }
+
   private fun doOpenApp(appQuery: String): Map<String, Any?> {
     val query = appQuery.trim()
     if (query.isEmpty()) return resultMap("failed", "Empty app name.")
-    if (PhoneControlGuard.isLink(query)) {
-      if (PhoneControlGuard.isUnsafeLink(query)) {
-        return resultMap("refused", "Blocked on device: unsafe link scheme.")
-      }
-      return try {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(query))
-          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        lastBotActionAt = SystemClock.uptimeMillis()
-        startActivity(intent)
-        SystemClock.sleep(400L)
-        resultMap("done", "Opened link.")
-      } catch (_: RuntimeException) {
-        resultMap("not_found", "No app could open this link.")
-      }
-    }
+    if (PhoneControlGuard.isLink(query)) return doOpenLink(query)
 
-    if (PhoneControlGuard.isBlockedApp(query, query)) {
-      return resultMap("refused", "Blocked on device: banking, wallet, payment and password apps are off limits.")
-    }
+    appRefusal(query, query)?.let { return it }
 
     val direct = packageManager.getLaunchIntentForPackage(query)
     if (direct != null) {
       val label = PhoneScreenReader.appLabel(this, query)
-      if (PhoneControlGuard.isBlockedApp(query, label)) {
-        return resultMap("refused", "Blocked on device: banking, wallet, payment and password apps are off limits.")
-      }
+      appRefusal(query, label)?.let { return it }
+      if (cancelCurrent.get()) return cancelledResult()
       lastBotActionAt = SystemClock.uptimeMillis()
       startActivity(direct.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-      SystemClock.sleep(400L)
+      sleepChecked(400L)
       return resultMap("done", "Opened $query.")
     }
 
@@ -553,15 +753,53 @@ class PibotAccessibilityService : AccessibilityService() {
     }
     val pkg = matched.activityInfo.packageName
     val label = matched.loadLabel(packageManager)?.toString()?.trim()
-    if (PhoneControlGuard.isBlockedApp(pkg, label)) {
-      return resultMap("refused", "Blocked on device: banking, wallet, payment and password apps are off limits.")
-    }
+    appRefusal(pkg, label)?.let { return it }
     val launch = packageManager.getLaunchIntentForPackage(pkg)
       ?: return resultMap("failed", "App \"$query\" has no launchable activity.")
+    if (cancelCurrent.get()) return cancelledResult()
     lastBotActionAt = SystemClock.uptimeMillis()
     startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    SystemClock.sleep(400L)
+    sleepChecked(400L)
     return resultMap("done", "Opened ${label ?: pkg}.")
+  }
+
+  /**
+   * A link opens whatever app claims it (`alipays://`, `upi://pay`, a bank's web domain). Every
+   * app that could take it is checked first; one that may not be shown to a Bot refuses the link.
+   */
+  private fun doOpenLink(link: String): Map<String, Any?> {
+    if (PhoneControlGuard.isUnsafeLink(link)) {
+      return resultMap("refused", "Blocked on device: unsafe link scheme.")
+    }
+    if (PhoneControlGuard.isPaymentLink(link)) return financeRefusal
+    val intent = try {
+      Intent(Intent.ACTION_VIEW, Uri.parse(link))
+        .addCategory(Intent.CATEGORY_BROWSABLE)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    } catch (_: RuntimeException) {
+      return resultMap("failed", "Not a valid link.")
+    }
+    val handlers = try {
+      packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+    } catch (_: RuntimeException) {
+      emptyList()
+    }
+    // An app this module cannot see could still take the link: unseen handlers mean no.
+    if (handlers.isEmpty()) return resultMap("not_found", "No app this phone shows to Pi Bot opens this link.")
+    for (info in handlers) {
+      val pkg = info.activityInfo.packageName
+      val label = info.loadLabel(packageManager)?.toString()?.trim()
+      appRefusal(pkg, label)?.let { return it }
+    }
+    if (cancelCurrent.get()) return cancelledResult()
+    return try {
+      lastBotActionAt = SystemClock.uptimeMillis()
+      startActivity(intent)
+      sleepChecked(400L)
+      resultMap("done", "Opened link.")
+    } catch (_: RuntimeException) {
+      resultMap("not_found", "No app could open this link.")
+    }
   }
 
   private fun doWait(text: String, timeoutMs: Long): Map<String, Any?> {
@@ -569,19 +807,10 @@ class PibotAccessibilityService : AccessibilityService() {
     if (wanted.isEmpty()) return resultMap("failed", "Empty wait text.")
     val deadline = SystemClock.uptimeMillis() + timeoutMs.coerceIn(0L, 30_000L)
     while (true) {
-      if (cancelCurrent.get()) {
-        val reason = stoppedReason
-        return if (reason != null) {
-          resultMap("stopped", if (reason == "user_touch") "User touched the screen." else "User pressed Stop.")
-        } else {
-          resultMap("stopped", "Operation cancelled.")
-        }
-      }
+      if (cancelCurrent.get()) return cancelledResult()
       val snap = PhoneScreenReader.capture(this, isScreenLocked())
       lastSnapshot = snap
-      if (snap.blocked) {
-        return resultMap("refused", "Blocked on device: banking, wallet, payment or password app opened.")
-      }
+      if (snap.blocked) return blockedRefusal(snap)
       if (snap.locked) {
         return resultMap("needs_person", "The phone locked while waiting.")
       }
@@ -593,7 +822,7 @@ class PibotAccessibilityService : AccessibilityService() {
       if (SystemClock.uptimeMillis() >= deadline) {
         return resultMap("not_found", "Timed out waiting for \"$text\".")
       }
-      SystemClock.sleep(350L)
+      if (!sleepChecked(350L)) return cancelledResult()
     }
   }
 
