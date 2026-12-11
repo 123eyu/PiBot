@@ -5,7 +5,7 @@ import {
   type KernelMethodParams,
   RpcError,
 } from "@pibot/protocol-base";
-import { type GroupAcpRepo, transaction } from "@pibot/storage";
+import { type GroupAcpRepo, MessagesRepo, transaction } from "@pibot/storage";
 import { GroupAcpTopics } from "./group-acp-topics.ts";
 import type { GroupService } from "./group-service.ts";
 import { deliveryReviewComplete } from "./group-workflow-delivery-review.ts";
@@ -48,11 +48,27 @@ export class GroupAcpRuntime {
       source.groupId !== input.groupId ||
       source.conversationId !== input.topicId ||
       source.cycleId !== input.cycleId ||
-      source.messageId !== input.assistantMessageId ||
+      !this.sameReply(source, input.assistantMessageId) ||
       this.service.deps.local.tasks.budgetRoot(source) !== input.budgetRootRunId
     )
       throw new RpcError(-32602, "group_acp_source_changed");
     return source;
+  }
+  /**
+   * A coordinator reply that splits into bubbles moves the run's message_id to each new bubble, so
+   * the receipt's first message stays valid while it is an assistant message of this same run.
+   */
+  private sameReply(
+    source: { id: string; conversationId: string; messageId: string | null },
+    assistantMessageId: string,
+  ) {
+    if (source.messageId === assistantMessageId) return true;
+    const first = new MessagesRepo(this.service.deps.db).get(assistantMessageId);
+    return (
+      first?.runId === source.id &&
+      first.role === "assistant" &&
+      first.conversationId === source.conversationId
+    );
   }
   snapshot(input: AcpGroupRunReceipt): AcpGroupSnapshot {
     const source = this.source(input),
