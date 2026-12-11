@@ -89,6 +89,7 @@ Pi Bot 是一个桌面应用：一群有名字的 Bot 在你自己的电脑上�
 - **连接**：应用、MCP 服务、技能和知识库。
 - **模型**：Ollama 本地模型、OpenRouter、自带 API Key，以及支持的订阅登录。
 - **更多设备（可选）**：Android 手机 App、装在其他电脑或服务器上的执行端、可以自建的中继，以及通过 ACP 在编辑器里使用。
+- **社区客户端**：[HarmonyOS NEXT](../../tree/community/harmony)（非官方，作者维护）
 
 Pi Bot 支持 macOS 13 Ventura 及以上、Windows 10 / 11 和 64 位 Linux。没有遥测，Pi Bot 自己的服务器收不到你的聊天和文件。除了你选的模型服务商，只在检查更新、Bot 访问网站和搜索、以及你打开的功能（手机、执行端、连接）时联网，打开前会说明。
 每一项对外连接见 [docs/privacy](docs/privacy/zh/outbound-connections.md)。
