@@ -1526,6 +1526,7 @@ export class MemoryService {
       note.scope !== "bot" ||
       note.ownerId !== botId ||
       (note.sources?.length ?? 0) > 20 ||
+      note.sources?.some((source) => source.botId !== botId) ||
       !this.dreamCurrent(botId, "bot", botId, [note])
     )
       return false;
@@ -1545,7 +1546,8 @@ export class MemoryService {
     for (const id of ids) {
       if (!id) continue;
       const row = lookup.get(id, botId);
-      if (typeof row?.path === "string") folders.set(row.path, id);
+      if (typeof row?.path !== "string") return false;
+      folders.set(row.path, id);
     }
     // The owner confirms a copy into the source project's database-backed memory.
     if (folders.size !== 1) return false;
@@ -1571,6 +1573,9 @@ export class MemoryService {
       // faithful project copy is evidence for this, not a similar-looking or pending note.
       if (
         existing.archivedAt ||
+        !existing.confirmedAt ||
+        existing.category !== "work" ||
+        (note.memoryType != null && existing.memoryType !== note.memoryType) ||
         (existing.expiresAt != null && Date.parse(existing.expiresAt) <= Date.now()) ||
         existing.text !== note.text ||
         (existing.why ?? null) !== (note.why ?? null) ||
