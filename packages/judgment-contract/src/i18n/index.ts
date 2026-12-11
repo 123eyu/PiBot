@@ -19,6 +19,9 @@ export const judgmentEn = {
   "judgment.phoneShare": "Also use on my phone",
   "judgment.phoneShareNote":
     "The key travels only over this phone’s encrypted paired session, never shown or logged. Only when no host is reachable and phone fallback routing is enabled may the phone call TypeSafe. Turning off sharing, Jev or phone fallback routing clears the key at the phone’s next sync; unpairing clears it too. The phone also deletes it after 14 days without syncing with this computer.",
+  "judgment.phoneShareConfirm":
+    "Share your TypeSafe key with this phone? The key will be stored in the phone’s secure storage. When neither the computer nor a resident host is reachable, the phone sends the request text and the names of the tools it has to TypeSafe in the United States, to decide what it can do on its own. If the phone does not sync with this computer for 14 days, it deletes the key. To take it back, turn this switch off or revoke the phone on the Devices page.",
+  "judgment.phoneShareConfirmAction": "Share the key",
   "judgment.phoneShareEmpty": "Pair a phone on the Devices page first.",
   "judgment.phoneFallbackNote":
     "Only when neither the computer nor a resident host is reachable: the phone sends the request text and its available tool names to TypeSafe in the United States. No history, files or secrets are sent. Changes reach the phone on its next sync.",
@@ -72,6 +75,9 @@ export const judgmentZh: { [K in keyof typeof judgmentEn]: string } = {
   "judgment.phoneShare": "也给手机用",
   "judgment.phoneShareNote":
     "Key 仅经此手机的加密配对会话下发，不显示、不进日志。只有主机均不可达且已开启手机兜底分流时，手机才会调用 TypeSafe。关闭共享、Jev 或手机兜底分流后，手机下次同步即清除 Key；解除配对也会清除。手机 14 天没和这台电脑同步也会删除 Key。",
+  "judgment.phoneShareConfirm":
+    "把 TypeSafe Key 共享给这台手机？Key 会存进手机的安全存储。电脑和常驻主机都连不上时，手机会把请求文字和它能用的工具名称发给美国的 TypeSafe，判断哪些事能自己做。手机 14 天没和这台电脑同步，就会删除 Key。要收回，关掉这个开关，或在设备页撤销这台手机。",
+  "judgment.phoneShareConfirmAction": "共享 Key",
   "judgment.phoneShareEmpty": "请先在设备页配对手机。",
   "judgment.phoneFallbackNote":
     "仅在电脑和常驻主机均不可达时，手机将请求文字和可用工具名称发送至美国 TypeSafe，不发送历史、文件或密钥。改动在手机下次同步后生效。",

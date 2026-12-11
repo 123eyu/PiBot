@@ -338,6 +338,9 @@ export const remoteEn = {
   "remote.offline.searchShare": "Also give the {provider} search key to the phone",
   "remote.offline.searchShareNote":
     "When neither the computer nor a resident host is reachable, the phone searches with it (a model service's own search comes first). Like model keys it travels only over the encrypted pairing session and is never shown or logged; turning this off or revoking the phone clears it.",
+  "remote.confirmSearchShare":
+    "Give the {provider} search key to this phone? The key will be stored in the phone’s secure storage. When neither the computer nor a resident host is reachable, the phone sends its search queries to {provider} directly. To take it back, turn this switch off or revoke the phone.",
+  "remote.confirmSearchShareAction": "Give the key",
   "remote.offline.searchNone":
     "This computer uses a search service without a key, so the phone can only use a model service's own search when it stands in.",
   "remote.offline.modelsCount": "models",

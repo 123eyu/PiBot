@@ -1,6 +1,6 @@
-import { SettingsRow, useRpc, useT } from "@pibot/renderer-kit";
-import { Switch } from "@pibot/ui";
-import { useEffect, useRef, useState } from "react";
+import { SettingsLine, SettingsRow, useRpc, useT } from "@pibot/renderer-kit";
+import { Button, Switch } from "@pibot/ui";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 type Phone = { deviceId: string; name: string; shared: boolean };
 
@@ -11,12 +11,15 @@ export function PhoneShares({ disabled }: { disabled: boolean }) {
   const [phones, setPhones] = useState<Phone[]>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** Turning sharing on waits for this plain-words confirmation; turning it off does not. */
+  const [confirming, setConfirming] = useState<string>();
   const lifetime = useRef<AbortController | undefined>(undefined);
 
   useEffect(() => {
     setPhones(undefined);
     setBusy(false);
     setFailed(false);
+    setConfirming(undefined);
     if (!peer) return;
     const scope = new AbortController();
     lifetime.current = scope;
@@ -84,18 +87,49 @@ export function PhoneShares({ disabled }: { disabled: boolean }) {
     <>
       {failed && <p role="alert">{t("judgment.failed")}</p>}
       {phones?.map((phone) => (
-        <SettingsRow
-          key={phone.deviceId}
-          label={t("judgment.phoneShare")}
-          note={`${phone.name} · ${t("judgment.phoneShareNote")}`}
-        >
-          <Switch
-            label={`${t("judgment.phoneShare")} · ${phone.name}`}
-            checked={phone.shared}
-            disabled={disabled || busy || !peer}
-            onCheckedChange={(checked) => void share(phone.deviceId, checked)}
-          />
-        </SettingsRow>
+        <Fragment key={phone.deviceId}>
+          <SettingsRow
+            label={t("judgment.phoneShare")}
+            note={`${phone.name} · ${t("judgment.phoneShareNote")}`}
+          >
+            <Switch
+              label={`${t("judgment.phoneShare")} · ${phone.name}`}
+              checked={phone.shared}
+              disabled={disabled || busy || !peer}
+              onCheckedChange={(checked) => {
+                if (checked) setConfirming(phone.deviceId);
+                else {
+                  setConfirming(undefined);
+                  void share(phone.deviceId, false);
+                }
+              }}
+            />
+          </SettingsRow>
+          {confirming === phone.deviceId && !phone.shared && (
+            <SettingsLine
+              role="alert"
+              tone="warn"
+              action={
+                <>
+                  <Button variant="secondary" onClick={() => setConfirming(undefined)}>
+                    {t("judgment.cancel")}
+                  </Button>
+                  <Button
+                    disabled={disabled || busy || !peer}
+                    onClick={() => {
+                      setConfirming(undefined);
+                      void share(phone.deviceId, true);
+                    }}
+                  >
+                    {t("judgment.phoneShareConfirmAction")}
+                  </Button>
+                </>
+              }
+            >
+              {`${phone.name} · ${t("judgment.phoneShareConfirm")}`}
+            </SettingsLine>
+          )}
+        </Fragment>
       ))}
       {phones?.length === 0 && (
         <SettingsRow label={t("judgment.phoneShare")} note={t("judgment.phoneShareEmpty")} />
