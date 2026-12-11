@@ -46,13 +46,13 @@ function matches(hint: string | undefined, code: PhoneSmsCode) {
 
 /** One per phone: the deep link delivers here, the computer's and the offline Bot's calls wait here. */
 export class SmsShortcutInbox {
-  private waiter?: { hint?: string; resolve(code: PhoneSmsCode): void };
+  private waiter?: { hint?: string; deadline: number; resolve(code: PhoneSmsCode): void };
   private held?: { code: PhoneSmsCode; at: number; timer: ReturnType<typeof setTimeout> };
   private testUntil = 0;
   private readonly listeners = new Set<() => void>();
   constructor(
     private readonly data: LocalData,
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = () => performance.now(),
   ) {}
   async status(): Promise<SmsShortcutStatus> {
     const value = await this.data.get(STATUS_KEY);
@@ -75,21 +75,26 @@ export class SmsShortcutInbox {
   async deliver(params: Record<string, unknown>): Promise<SmsLinkOutcome> {
     const code = parseSmsCodeLink(params);
     if (!code) return "invalid";
-    const testing = this.now() < this.testUntil;
+    const at = this.now();
+    const testing = at < this.testUntil;
     this.testUntil = 0;
+    const waiter = this.waiter;
+    // The link arrived now. Don't let an asynchronous status write race the wait's timeout.
+    let outcome: SmsLinkOutcome;
+    if (testing) {
+      outcome = "tested";
+    } else if (waiter && at <= waiter.deadline && matches(waiter.hint, code)) {
+      waiter.resolve(code);
+      outcome = "delivered";
+    } else {
+      this.drop();
+      const timer = setTimeout(() => this.drop(), SMS_SHORTCUT_LOOK_BACK_MS);
+      this.held = { code, at, timer };
+      outcome = "held";
+    }
     // A working link is the proof the shortcut is set up; a failed write only delays the badge.
     await this.setStatus("tested").catch(() => undefined);
-    const waiter = this.waiter;
-    if (waiter && matches(waiter.hint, code)) {
-      this.waiter = undefined;
-      waiter.resolve(code);
-      return "delivered";
-    }
-    if (testing) return "tested";
-    this.drop();
-    const timer = setTimeout(() => this.drop(), SMS_SHORTCUT_LOOK_BACK_MS);
-    this.held = { code, at: this.now(), timer };
-    return "held";
+    return outcome;
   }
   /** Throws phone_busy / phone_sms_timeout as RpcErrors, or the signal's reason. */
   wait(hint: string | undefined, waitMs: number, signal: AbortSignal): Promise<PhoneSmsCode> {
@@ -108,6 +113,7 @@ export class SmsShortcutInbox {
       };
       const waiter = {
         ...(hint ? { hint } : {}),
+        deadline: this.now() + waitMs,
         resolve: (code: PhoneSmsCode) => {
           finish();
           resolve(code);
