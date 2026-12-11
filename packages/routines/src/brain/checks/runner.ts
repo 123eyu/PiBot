@@ -126,7 +126,22 @@ export async function executeRoutineCheck(
   const target = checkTargetLabel(check, (text) => local.deps.redactor.redact(text));
 
   if (check.kind === "command") {
-    return runCommandCheck(local, owner, check, previous, target, started, checkedAt, signal);
+    try {
+      return await runCommandCheck(local, owner, check, previous, target, started, checkedAt, signal);
+    } catch (error) {
+      // Authorization (sandbox status, workplace, policy) runs before the command's own error
+      // mapping; a failure there is still a failed check so it backs off instead of retrying.
+      const mapped = checkErrorSummary(error);
+      return {
+        outcome: "failed",
+        durationMs: Math.max(0, Math.round(performance.now() - started)),
+        checkedAt,
+        target,
+        summary: null,
+        errorCode: mapped.code,
+        errorMessage: mapped.message,
+      };
+    }
   }
 
   let policyBlockReason: string | undefined;

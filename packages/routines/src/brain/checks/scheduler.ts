@@ -1,7 +1,10 @@
 import { abortable } from "@pibot/brain/kit";
 import {
+  ROUTINE_CHECK_COMMAND_TIMEOUT_MS,
   ROUTINE_CHECK_DOMAIN_RATE_LIMIT_PER_MIN,
+  ROUTINE_CHECK_FAILURE_NOTICE_THRESHOLD,
   ROUTINE_CHECK_MAX_BACKOFF_MS,
+  ROUTINE_CHECK_WEB_TIMEOUT_MS,
   type Routine,
   type RoutineCheck,
   type RoutineCheckNowParams,
@@ -12,6 +15,7 @@ import {
   RpcError,
 } from "@pibot/protocol";
 import { BotsRepo, transaction } from "@pibot/storage";
+import type { z } from "zod";
 import {
   checkConfigHash,
   type RoutineCheckStateRecord,
@@ -23,6 +27,7 @@ import { checkTargetLabel, executeRoutineCheck } from "./runner.ts";
 /** Maximum check jobs executing concurrently across all routines. */
 const MAX_CONCURRENT_CHECKS = 4;
 const DOMAIN_WINDOW_MS = 60_000;
+const JOB_GRACE_MS = 30_000;
 
 function checkHostname(check: RoutineCheck): string | null {
   if (check.kind === "command") return null;
@@ -135,7 +140,41 @@ export class RoutineCheckScheduler {
     previous: RoutineCheckStateRecord | undefined,
   ): Promise<void> {
     const cancelled = this.cancelled.signal;
-    const signal = AbortSignal.any([this.service.lifetime.signal, cancelled]);
+    // The fetch and the command carry their own timeouts; this also bounds policy and
+    // workplace preparation so a stuck step cannot hold the routine's only check slot.
+    const signal = AbortSignal.any([
+      this.service.lifetime.signal,
+      cancelled,
+      AbortSignal.timeout(
+        (check.kind === "command" ? ROUTINE_CHECK_COMMAND_TIMEOUT_MS : ROUTINE_CHECK_WEB_TIMEOUT_MS) +
+          JOB_GRACE_MS,
+      ),
+    ]);
+    try {
+      await this.runScheduledInside(routine, check, checkHash, previous, signal, cancelled);
+    } catch (error) {
+      if (this.service.lifetime.signal.aborted || cancelled.aborted) return;
+      // Nobody awaits a scheduled job, so a rejection here would be unhandled; the next scan
+      // retries. Log the error class only: messages can carry page or command text.
+      this.service.deps.logger.warn(
+        JSON.stringify({
+          module: "routine-check",
+          routineId: routine.id,
+          kind: check.kind,
+          error: error instanceof Error ? error.name : "unknown",
+        }),
+      );
+    }
+  }
+
+  private async runScheduledInside(
+    routine: Routine,
+    check: RoutineCheck,
+    checkHash: string,
+    previous: RoutineCheckStateRecord | undefined,
+    signal: AbortSignal,
+    cancelled: AbortSignal,
+  ): Promise<void> {
     const result = await executeRoutineCheck(
       this.service.deps.local,
       { botId: routine.botId, routineId: routine.id, routine },
@@ -264,11 +303,15 @@ export class RoutineCheckScheduler {
   }
 
   private async notifyConsecutiveFailure(routine: Routine, reason: string): Promise<void> {
-    if (!this.service.deps.host.notify) return;
+    // "Never notify" covers this routine's alerts too; the Inbox item still shows the failure.
+    if (!this.service.deps.host.notify || routine.notify === "never") return;
     const redactor = this.service.deps.redactor;
+    // The brain has no UI language; failure reasons are stored as "中文 / English" pairs.
+    const [zh, en = zh] = reason.split(" / ");
+    const times = ROUTINE_CHECK_FAILURE_NOTICE_THRESHOLD;
     const body = redactor
       .redact(
-        `${routine.name} 的检查连续 3 次失败：${reason} / Check failed 3 times in a row: ${reason}`,
+        `${routine.name} 的检查连续 ${times} 次失败：${zh} / Check failed ${times} times in a row: ${en}`,
       )
       .slice(0, 140);
     await abortable(
@@ -292,6 +335,32 @@ export class RoutineCheckScheduler {
   ): Promise<RoutineCheckNowResult> {
     const params = RoutineCheckNowParamsSchema.parse(rawParams);
     const combined = AbortSignal.any([signal, this.service.lifetime.signal]);
+    if ("id" in params) {
+      if (params.check) return this.checkNowOnce(params, combined);
+      const id = params.id;
+      // One check per routine at a time: a scheduled run and a manual one reading the same
+      // previous fingerprint would both see the change and wake the Bot twice.
+      for (let job = this.jobs.get(id); job; job = this.jobs.get(id))
+        await abortable(job, combined);
+      let release = () => {};
+      const own = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      this.jobs.set(id, own);
+      try {
+        return await this.checkNowOnce(params, combined);
+      } finally {
+        this.jobs.delete(id);
+        release();
+      }
+    }
+    return this.checkNowOnce(params, combined);
+  }
+
+  private async checkNowOnce(
+    params: z.output<typeof RoutineCheckNowParamsSchema>,
+    combined: AbortSignal,
+  ): Promise<RoutineCheckNowResult> {
     if ("id" in params) {
       const routine = this.service.require(params.id);
       const check = params.check ?? routine.check;
