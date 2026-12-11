@@ -4,6 +4,7 @@ import {
   sameTypedText,
   typedLines,
   typedMismatch,
+  UPLOAD_DATA_TOTAL_MAX,
 } from "@pibot/browser-contract";
 import { debuggerAvailable, withDebugger } from "./debugger.ts";
 
@@ -154,29 +155,96 @@ async function keys(tools: StepTools, tabId: number, params: Record<string, unkn
   return tools.pageOf(tabId);
 }
 
+/**
+ * Upload contents Pi Bot sent ahead (`uploadChunk`), by upload id: pieces per file in order.
+ * Forgotten when used, after two minutes, or when they would grow past the upload limit.
+ */
+const staged = new Map<string, { at: number; files: string[][]; chars: number }>();
+const STAGED_MAX_CHARS = Math.ceil((UPLOAD_DATA_TOTAL_MAX * 4) / 3) + 64;
+export function stageChunk(params: Record<string, unknown>) {
+  const now = Date.now();
+  for (const [id, entry] of staged) if (now - entry.at > 120_000) staged.delete(id);
+  const id = String(params.id);
+  const entry = staged.get(id) ?? { at: now, files: [], chars: 0 };
+  const data = String(params.data);
+  entry.chars += data.length;
+  if (entry.chars > STAGED_MAX_CHARS) {
+    staged.delete(id);
+    error("browser_upload_too_large", "The files are too large to upload");
+  }
+  const file = Number(params.file);
+  const pieces = entry.files[file] ?? [];
+  pieces[Number(params.index)] = data;
+  entry.files[file] = pieces;
+  entry.at = now;
+  staged.set(id, entry);
+}
+function takeStaged(params: Record<string, unknown>) {
+  const meta = params.staged as
+    | { id: string; files: { name: string; type: string; size: number }[] }
+    | undefined;
+  if (!meta) return undefined;
+  const entry = staged.get(meta.id);
+  staged.delete(meta.id);
+  if (!entry) return undefined;
+  const files = meta.files.map((file, index) => ({
+    ...file,
+    data: (entry.files[index] ?? []).join(""),
+  }));
+  // A missing or short piece would put a broken file on the page: leave it to the paths instead.
+  return files.every((file) => Math.floor((file.data.length * 3) / 4) >= file.size)
+    ? files
+    : undefined;
+}
+const fileAccess = () =>
+  new Promise<boolean>((resolve) => {
+    try {
+      chrome.extension.isAllowedFileSchemeAccess((allowed) => resolve(allowed === true));
+    } catch {
+      resolve(false);
+    }
+  });
+
 async function upload(tools: StepTools, tabId: number, params: Record<string, unknown>) {
   const paths = (params.paths as string[]).map(String);
+  const contents = takeStaged(params);
   const nonce = crypto.randomUUID();
-  // The page marks its own file input so the debugger can find exactly that node.
+  // The page marks its own file input (or the one behind an "Upload" button) so the debugger
+  // and the page script find exactly that node.
   await tools.callContent(tabId, "markFile", { ref: params.ref, nonce });
   try {
-    await withDebugger(tabId, async (send) => {
-      const { root } = (await send("DOM.getDocument", { depth: 0 })) as {
-        root: { nodeId: number };
-      };
-      const { nodeId } = (await send("DOM.querySelector", {
-        nodeId: root.nodeId,
-        selector: `input[type="file"][data-pibot-upload="${nonce}"]`,
-      })) as { nodeId: number };
-      if (!nodeId) error("browser_ref_not_found", "The file input was not found");
-      await send("DOM.setFileInputFiles", { nodeId, files: paths });
-    });
+    // Without access to file URLs Chrome refuses local paths through the debugger ("Not
+    // allowed"), so the page gets the contents Pi Bot sent instead.
+    if (contents && !(await fileAccess())) {
+      await tools.callContent(tabId, "setFiles", { nonce, files: contents });
+      return tools.pageOf(tabId);
+    }
+    try {
+      await setByDebugger(tabId, nonce, paths);
+    } catch (caught) {
+      if (!contents) throw caught;
+      await tools.callContent(tabId, "setFiles", { nonce, files: contents });
+    }
   } finally {
     await tools.callContent(tabId, "unmarkFile", { nonce }).catch(() => {
       // The page navigated away and the mark went with it.
     });
   }
   return tools.pageOf(tabId);
+}
+
+async function setByDebugger(tabId: number, nonce: string, paths: string[]) {
+  await withDebugger(tabId, async (send) => {
+    const { root } = (await send("DOM.getDocument", { depth: 0 })) as {
+      root: { nodeId: number };
+    };
+    const { nodeId } = (await send("DOM.querySelector", {
+      nodeId: root.nodeId,
+      selector: `input[type="file"][data-pibot-upload="${nonce}"]`,
+    })) as { nodeId: number };
+    if (!nodeId) error("browser_ref_not_found", "The file input was not found");
+    await send("DOM.setFileInputFiles", { nodeId, files: paths });
+  });
 }
 
 async function waitRequest(tools: StepTools, tabId: number, params: Record<string, unknown>) {

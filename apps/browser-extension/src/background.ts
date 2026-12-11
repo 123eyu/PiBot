@@ -8,7 +8,7 @@ import {
   parseExtensionParams,
 } from "@pibot/browser-contract";
 import { browserScreenshotErrors } from "@pibot/browser-contract/i18n";
-import { trustedStep } from "./trusted-steps.ts";
+import { stageChunk, trustedStep } from "./trusted-steps.ts";
 
 const GROUP_COLOR = "purple";
 /** The toolbar badge while a Bot works: Chrome takes a literal colour, not a theme token. */
@@ -410,6 +410,10 @@ async function handle(method: string, raw: unknown): Promise<unknown> {
     await agentState(botId, params.state === "working");
     return null;
   }
+  if (name === "uploadChunk") {
+    stageChunk(params);
+    return null;
+  }
   workingBots.add(botId);
   await chrome.action.setBadgeText({ text: "•" });
   await chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
@@ -624,7 +628,8 @@ async function receive(message: unknown) {
   try {
     const result = await withDeadline(
       handle(parsed.data.method, parsed.data.params).finally(() =>
-        overlayAfter(parsed.data.params),
+        // A piece of an upload is not a page action; redrawing per piece only slows it down.
+        parsed.data.method === "uploadChunk" ? undefined : overlayAfter(parsed.data.params),
       ),
       answerWithin(parsed.data.method, parsed.data.params),
       NOT_ANSWERING,

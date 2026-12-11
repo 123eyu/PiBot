@@ -215,6 +215,41 @@ function selectField(element: HTMLElement) {
   selection?.removeAllRanges();
   selection?.addRange(range);
 }
+const isFileInput = (element: Element | null | undefined): element is HTMLInputElement =>
+  element instanceof HTMLInputElement && element.type === "file";
+/**
+ * The file input an upload goes to: the element itself, or the hidden input behind an "Upload"
+ * button or drop area (inside it, its label's control, or the only one in a nearby container).
+ * Sites hide the real input, so the snapshot usually names only the button.
+ */
+function fileInputFor(element: Element): HTMLInputElement | undefined {
+  if (isFileInput(element)) return element;
+  const inside = element.querySelectorAll('input[type="file"]');
+  if (inside.length === 1) return inside[0] as HTMLInputElement;
+  const label = element.closest("label");
+  if (label && isFileInput(label.control)) return label.control;
+  let container = element.parentElement;
+  for (let depth = 0; container && depth < 6; depth++, container = container.parentElement) {
+    const found = container.querySelectorAll('input[type="file"]');
+    if (found.length === 1) return found[0] as HTMLInputElement;
+    if (found.length > 1) return undefined;
+  }
+  const all = document.querySelectorAll('input[type="file"]');
+  return all.length === 1 ? (all[0] as HTMLInputElement) : undefined;
+}
+/** Puts files on the input the way a person's choice does: its file list, then input and change. */
+function setFiles(input: HTMLInputElement, files: { name: string; type: string; data: string }[]) {
+  const transfer = new DataTransfer();
+  for (const file of files) {
+    const binary = atob(file.data);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+    transfer.items.add(new File([bytes], file.name, { type: file.type, lastModified: Date.now() }));
+  }
+  input.files = transfer.files;
+  input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+}
 /**
  * Rich editors (Lexical, Draft.js, ProseMirror, Slate) build their own paragraphs from a pasted
  * text/plain, which typed input with line breaks does not get right. A plain contenteditable
@@ -395,10 +430,21 @@ async function action(method: string, params: Record<string, unknown>) {
     return {};
   }
   if (method === "markFile") {
-    const element = byRef(String(params.ref));
-    if (!(element instanceof HTMLInputElement) || element.type !== "file")
+    const input = fileInputFor(byRef(String(params.ref)));
+    if (!input)
       throw Object.assign(new Error("Not a file input"), { code: "browser_not_file_input" });
-    element.setAttribute("data-pibot-upload", String(params.nonce));
+    input.setAttribute("data-pibot-upload", String(params.nonce));
+    return {};
+  }
+  if (method === "setFiles") {
+    const input = document.querySelector(
+      `input[type="file"][data-pibot-upload="${CSS.escape(String(params.nonce))}"]`,
+    );
+    if (!(input instanceof HTMLInputElement))
+      throw Object.assign(new Error("The file input was not found"), {
+        code: "browser_ref_not_found",
+      });
+    setFiles(input, params.files as { name: string; type: string; data: string }[]);
     return {};
   }
   if (method === "unmarkFile") {

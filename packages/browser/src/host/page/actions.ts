@@ -112,16 +112,37 @@ export async function selectRef(cdp: Cdp, refs: RefTable, ref: string, value: st
   if (chosen === null) throw fail("browser_option_not_found");
 }
 
+/**
+ * The file input an upload goes to: the element itself, or the hidden input behind an "Upload"
+ * button or drop area (inside it, its label's control, or the only one in a nearby container).
+ * Sites hide the real input, so the snapshot usually names only the button.
+ */
+const FILE_INPUT_FOR = `function () {
+  const isFile = (e) => e instanceof HTMLInputElement && e.type === "file";
+  if (isFile(this)) return this;
+  const inside = this.querySelectorAll('input[type="file"]');
+  if (inside.length === 1) return inside[0];
+  const label = this.closest("label");
+  if (label && isFile(label.control)) return label.control;
+  let box = this.parentElement;
+  for (let depth = 0; box && depth < 6; depth++, box = box.parentElement) {
+    const found = box.querySelectorAll('input[type="file"]');
+    if (found.length === 1) return found[0];
+    if (found.length > 1) return null;
+  }
+  const all = document.querySelectorAll('input[type="file"]');
+  return all.length === 1 ? all[0] : null;
+}`;
+
 export async function uploadRef(cdp: Cdp, refs: RefTable, ref: string, files: string[]) {
-  const backendNodeId = nodeOf(refs, ref);
-  const objectId = await objectOf(cdp, backendNodeId);
-  const isFile = await callOn<boolean>(
-    cdp,
-    objectId,
-    `function () { return this instanceof HTMLInputElement && this.type === "file"; }`,
-  );
-  if (!isFile) throw fail("browser_not_file_input");
-  await cdp.send("DOM.setFileInputFiles", { files, backendNodeId });
+  const objectId = await objectOf(cdp, nodeOf(refs, ref));
+  const { result, exceptionDetails } = await cdp.send<{
+    result: { objectId?: string; subtype?: string };
+    exceptionDetails?: unknown;
+  }>("Runtime.callFunctionOn", { objectId, functionDeclaration: FILE_INPUT_FOR });
+  if (exceptionDetails) throw fail("browser_action_failed", RpcErrorCodes.unsupported);
+  if (!result.objectId || result.subtype === "null") throw fail("browser_not_file_input");
+  await cdp.send("DOM.setFileInputFiles", { files, objectId: result.objectId });
 }
 
 export async function scrollPage(cdp: Cdp, direction: string, amount = 600) {

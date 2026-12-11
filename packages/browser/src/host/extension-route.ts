@@ -5,6 +5,7 @@ import {
   browserPrivateNetworkHost,
   EXTENSION_AGENT_OVERLAY_VERSION,
   EXTENSION_TRUSTED_INPUT_VERSION,
+  EXTENSION_UPLOAD_DATA_VERSION,
   extensionVersionAtLeast,
   RpcError,
   RpcErrorCodes,
@@ -28,6 +29,7 @@ import {
 import { approvedPrivateOrigin } from "./network.ts";
 import { uploadPaths } from "./page/upload-paths.ts";
 import type { BrowserGuard } from "./types.ts";
+import { stageUpload } from "./upload-staging.ts";
 
 export type UserBrowserId = "chrome" | "edge" | "brave" | "chromium" | "firefox";
 
@@ -419,6 +421,21 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
         if (!guard.upload(botId, { paths: files }, rules))
           throw new RpcError(RpcErrorCodes.invalidParams, "browser_upload_denied");
         input = { ...input, paths: files };
+        if (extensionVersionAtLeast(user.connection?.()?.version, EXTENSION_UPLOAD_DATA_VERSION)) {
+          // Chrome hands local paths to a page only when the extension may read file URLs, which
+          // a store install may not by default; the contents go along so the upload works anyway.
+          const lane = {
+            botId,
+            ...(params.groupId ? { groupId: params.groupId } : {}),
+            ...(params.runId ? { runId: params.runId } : {}),
+          };
+          const staged = await stageUpload(
+            files,
+            (chunk) => call("uploadChunk", { ...lane, ...chunk }),
+            callSignal,
+          );
+          input = { ...input, staged };
+        }
       }
       const before = NAVIGATING.has(name) || step.debuggerStep ? (await current()).url : "";
       // Every debugger attach is recorded with what it was for, beside the other actions, before
