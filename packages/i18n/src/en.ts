@@ -59,6 +59,7 @@ import { memoryLocalEn } from "./sections/memory-local-model.ts";
 import { memorySettingsEn } from "./sections/memory-settings.ts";
 import { messageActionsEn } from "./sections/message-actions.ts";
 import { networkEn } from "./sections/network.ts";
+import { nowViewEn } from "./sections/now-view.ts";
 import { panelsEn } from "./sections/panels.ts";
 import { permissionsEn } from "./sections/permissions.ts";
 import { personalTodosEn } from "./sections/personal-todos.ts";
@@ -495,6 +496,7 @@ export const enSections = {
   secretEn,
   settingsPagesEn,
   liveIslandEn,
+  nowViewEn,
   languagePacksEn,
 } as const;
 

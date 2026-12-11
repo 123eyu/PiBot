@@ -9,6 +9,7 @@ import {
   InboxCursorSchema,
   InboxOriginSchema,
   InboxPageSchema,
+  KernelNowViewMethod,
   MemoryDreamSummarySchema,
   MemoryProposalSchema,
   PersonalTodoSchema,
@@ -140,5 +141,9 @@ export type InboxItem = z.infer<typeof inboxItemSchema>;
 export const InboxItemSchema: z.ZodType<InboxItem> = inboxItemSchema;
 
 export const InboxMethods = {
+  "inbox.now": {
+    params: KernelNowViewMethod.params,
+    result: KernelNowViewMethod.result.extend({ waiting: z.array(InboxItemSchema).max(50) }),
+  },
   "inbox.list": { params: InboxPageSchema, result: z.array(InboxItemSchema).max(200) },
 } as const;

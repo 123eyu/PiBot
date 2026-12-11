@@ -2345,6 +2345,18 @@ const methodCases = {
     badParams: { unexpected: true },
     badResult: { unexpected: true },
   },
+  "inbox.now": {
+    params: { limit: 20 },
+    result: {
+      host: "computer",
+      running: [],
+      waiting: [],
+      upcoming: [],
+      more: { running: false, waiting: false, upcoming: false },
+    },
+    badParams: { limit: 51 },
+    badResult: { host: "unknown" },
+  },
   "inbox.counts": {
     params: undefined,
     result: { approval: 2, memory: 1, provider: 0 },

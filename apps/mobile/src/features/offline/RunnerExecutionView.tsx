@@ -7,7 +7,13 @@ import { confirmBiometrically } from "../../runtime/local-auth.ts";
 import { monoFont, useColors } from "../../theme/use-theme.ts";
 import { Button, ErrorLine, FootNote, ListCard } from "../../ui/controls.tsx";
 
-export function RunnerExecutionView({ botId }: { botId: string }) {
+export function RunnerExecutionView({
+  botId,
+  approvalOnly = false,
+}: {
+  botId: string;
+  approvalOnly?: boolean;
+}) {
   const offline = useOffline(),
     engine = useOfflineEngine(),
     t = useText(),
@@ -32,7 +38,7 @@ export function RunnerExecutionView({ botId }: { botId: string }) {
   }, [card?.id]);
   return (
     <View style={{ gap: 8 }}>
-      {receipts.length > 0 && (
+      {!approvalOnly && receipts.length > 0 && (
         <ListCard>
           <View style={{ padding: 12, gap: 6 }}>
             <FootNote text={t("offlineRunnerRecords")} />
@@ -112,7 +118,7 @@ export function RunnerExecutionView({ botId }: { botId: string }) {
           </View>
         </ListCard>
       )}
-      {output && (
+      {!approvalOnly && output && (
         <ListCard>
           <View style={{ padding: 12, gap: 6 }}>
             <FootNote text={t("offlineRunnerOutput")} />

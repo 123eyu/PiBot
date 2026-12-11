@@ -187,10 +187,51 @@ export const BaseInboxItemSchema = KernelInboxItemSchema;
 export type InboxItemEnvelope =
   | z.output<typeof KernelInboxItemSchema>
   | (z.output<typeof CapabilityInboxItemSchema> & Record<string, unknown>);
+export const NOW_VIEW_LIMIT = 20;
+export const NowRunningSchema = z.strictObject({
+  id: IdSchema,
+  kind: z.enum(["chat", "group", "routine", "agent"]),
+  botName: z.string().min(1).max(200),
+  startedAt: z.iso.datetime(),
+  title: z.string().min(1).max(200).nullable(),
+  step: z.string().min(1).max(200).optional(),
+  tool: z
+    .string()
+    .regex(/^[a-z][a-z0-9_]{0,63}$/u)
+    .optional(),
+  replying: z.literal(true).optional(),
+  // Null means the brain ran the turn. A runner can be known without a current device name.
+  runner: z.strictObject({ name: z.string().min(1).max(200).nullable() }).nullable(),
+});
+export type NowRunning = z.infer<typeof NowRunningSchema>;
+export const NowUpcomingSchema = z.strictObject({
+  id: z.string().min(1).max(200),
+  kind: z.enum(["routine", "check", "group"]),
+  title: z.string().min(1).max(200).nullable(),
+  at: z.iso.datetime().nullable(),
+});
+export type NowUpcoming = z.infer<typeof NowUpcomingSchema>;
+
+export const KernelNowViewMethod = {
+  params: z.strictObject({ limit: z.number().int().min(1).max(50).optional() }),
+  result: z.strictObject({
+    host: z.enum(["computer", "resident"]),
+    running: z.array(NowRunningSchema).max(50),
+    waiting: z.array(CapabilityInboxItemSchema).max(50),
+    upcoming: z.array(NowUpcomingSchema).max(100),
+    more: z.strictObject({
+      running: z.boolean(),
+      waiting: z.boolean(),
+      upcoming: z.boolean(),
+    }),
+  }),
+} as const;
+
 export const KernelInboxMethods = {
   // The composition root replaces this result with its concrete discriminated union. The kernel
   // keeps only the envelope because capability kinds are registered at runtime.
   "inbox.list": { params: InboxPageSchema, result: z.array(CapabilityInboxItemSchema).max(200) },
+  "inbox.now": KernelNowViewMethod,
 } as const;
 export const InboxCountMethods = {
   "inbox.counts": { params: z.undefined(), result: InboxCountsSchema },

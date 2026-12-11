@@ -79,6 +79,7 @@ export {
   inboxGroupPage,
   inboxGroups,
 } from "./inbox/groups.ts";
+export { nowDateTime, nowRunDetail, pollNowView } from "./inbox/now-view.ts";
 export { inboxTotal } from "./inbox/total.ts";
 export { readLanguagePack } from "./language/language-pack.ts";
 export * from "./memory/memory-graph.ts";

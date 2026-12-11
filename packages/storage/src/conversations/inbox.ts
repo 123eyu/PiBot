@@ -135,7 +135,7 @@ export class InboxRepo {
   private all() {
     return [...kernelSources, ...this.sources];
   }
-  list(page: InboxPage = {}): InboxItemEnvelope[] {
+  list(page: InboxPage = {}, actionOnly = false): InboxItemEnvelope[] {
     const {
       before,
       limit = 50,
@@ -157,12 +157,13 @@ export class InboxRepo {
     ].join("\n      UNION ALL ");
     const rows = this.db
       .prepare(
-        `SELECT * FROM (${union}) WHERE (? = 0 OR kind IN ('approval','routine_approval')) AND (? = 0 OR kind IN ('user_question','routine_proposal')) AND (? IS NULL OR kind=?) AND (? IS NULL OR at<? OR (at=? AND (kind<? OR (kind=? AND id<?)))) ORDER BY at DESC,kind DESC,id DESC LIMIT ?`,
+        `SELECT * FROM (${union}) WHERE (? = 0 OR kind IN ('approval','routine_approval')) AND (? = 0 OR kind IN ('user_question','routine_proposal')) AND (? = 0 OR kind NOT IN ('personal_todo','memory_dream')) AND (? IS NULL OR kind=?) AND (? IS NULL OR at<? OR (at=? AND (kind<? OR (kind=? AND id<?)))) ORDER BY at DESC,kind DESC,id DESC LIMIT ?`,
       )
       .all(
         Number(draftsOnly ?? false),
         Number(draftsOnly ?? false),
         Number(questionsOnly ?? false),
+        Number(actionOnly),
         filter ?? null,
         filter ?? null,
         before ?? null,

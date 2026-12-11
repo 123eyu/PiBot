@@ -850,6 +850,9 @@ export class RoutineService {
     if (!scheduled || nextCheck.at < scheduled.at) return nextCheck;
     return scheduled;
   }
+  upcoming(limit: number, signal: AbortSignal) {
+    return this.schedule.upcoming(limit, signal);
+  }
   pollingAt() {
     return this.schedule.pollingAt();
   }
