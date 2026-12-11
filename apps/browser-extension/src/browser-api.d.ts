@@ -29,6 +29,8 @@ interface BrowserPort {
   onDisconnect: { addListener(listener: () => void): void };
 }
 interface BrowserNamespace {
+  /** Whether the person allowed the extension to read file URLs (off for store installs). */
+  extension: { isAllowedFileSchemeAccess(callback: (allowed: boolean) => void): void };
   runtime: {
     id: string;
     /** Set inside a callback or listener when the last API call failed; reading it clears it. */
