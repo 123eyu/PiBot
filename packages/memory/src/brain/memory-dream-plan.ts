@@ -1,5 +1,6 @@
 import { AgentError, MemoryDraftBudgetError, type MemoryDraftUsage } from "@pibot/agent";
-import { type Memory, type MemoryModelFallback, RpcError } from "@pibot/protocol-base";
+import { memoryWritePolicy } from "@pibot/policy";
+import { IdSchema, type Memory, type MemoryModelFallback, RpcError } from "@pibot/protocol-base";
 import {
   type DreamRun,
   type MemoryDreamRepo,
@@ -7,7 +8,11 @@ import {
   SettingsRepo,
 } from "@pibot/storage";
 import { z } from "zod";
-import { haveDifferentConditions, isProtectedFromAutoRetire } from "./memory-conflict.ts";
+import {
+  compareNoteAuthority,
+  haveDifferentConditions,
+  isProtectedFromAutoRetire,
+} from "./memory-conflict.ts";
 import {
   buildDreamReflection,
   dreamReflectionSchema,
@@ -44,6 +49,11 @@ const runTokens = 60_000;
 const dreamChoices = z.object({
   projects: z.array(z.unknown()).max(50).optional().catch(undefined),
   reflection: dreamReflectionSchema.optional().catch(undefined),
+  conflicts: z
+    .array(z.tuple([IdSchema, IdSchema]))
+    .max(10)
+    .optional()
+    .catch(undefined),
 });
 
 function metrics(memory: DreamMemory, botId: string, notes: Memory[], signal: AbortSignal) {
@@ -70,13 +80,51 @@ export function dreamPlan(notes: Memory[], proposals: OrganizationProposal[], un
   const suggested: OrganizationProposal[] = [];
   const handled = new Set<string>();
   for (const proposal of proposals) {
+    if (suggested.length >= 10) break;
+    if (proposal.comparisonId) {
+      const target = byId.get(proposal.ids[0] ?? "");
+      const newer = byId.get(proposal.comparisonId);
+      if (
+        target &&
+        newer &&
+        !haveDifferentConditions(target, newer) &&
+        !handled.has(target.id) &&
+        !handled.has(newer.id)
+      ) {
+        handled.add(target.id);
+        handled.add(newer.id);
+        suggested.push(proposal);
+      }
+      continue;
+    }
+    if (proposal.ids.some((id) => handled.has(id))) continue;
+    if (
+      proposal.action === "update" &&
+      memoryWritePolicy({
+        origin: "dream",
+        operation: "update",
+        text: [proposal.text, proposal.why, proposal.how].filter(Boolean).join("\n"),
+      }).decision === "deny"
+    )
+      continue;
     const members = proposal.ids.map((id) => byId.get(id));
     if (members.some((note) => !note)) continue;
     const notes = members as Memory[];
-    // The model can propose a removal even when the note's low-use flag is false.
+    if (
+      proposal.action === "update" &&
+      proposal.text === notes[0]?.text &&
+      (!proposal.category || proposal.category === notes[0]?.category)
+    )
+      continue;
+    // A model cannot decide by itself that an ordinary note is unused.
     const candidate =
       proposal.action === "remove"
-        ? { ...proposal, ids: notes.filter((note) => !keepWhenUnused(note)).map((note) => note.id) }
+        ? {
+            ...proposal,
+            ids: notes
+              .filter((note) => unusedIds.includes(note.id) && !keepWhenUnused(note))
+              .map((note) => note.id),
+          }
         : proposal;
     if (
       candidate.ids.length === 0 ||
@@ -95,7 +143,7 @@ export function dreamPlan(notes: Memory[], proposals: OrganizationProposal[], un
     suggested.push(candidate);
   }
   for (const id of unusedIds.slice(0, 10)) {
-    if (!handled.has(id)) suggested.push({ action: "remove", ids: [id] });
+    if (suggested.length < 10 && !handled.has(id)) suggested.push({ action: "remove", ids: [id] });
   }
   return { suggested };
 }
@@ -127,15 +175,16 @@ export async function draftDreamOwner(
   }
   let processedFactSequence: number | undefined;
   const observations = metrics(deps.memory as DreamMemory, botId, active, signal);
-  // A resident note unused for 60 days moves to reference in the program pass instead of being
-  // offered for deletion; only reference notes become deletion candidates (after 180 days).
-  const suggestions: string[] = [];
+  // Only measured, long-unused and unprotected notes are eligible for retirement suggestions.
+  const suggestions = active
+    .filter((note) => !keepWhenUnused(note) && longUnused(note, observations.get(note.id), now))
+    .map((note) => note.id);
   const route = memoryModelRoute(deps.db, botId, run.fallback);
   let fallback: MemoryModelFallback | undefined;
   const settings = new SettingsRepo(deps.db).get();
   const limit = settings.memoryDreamCostUsd ?? 0.05;
   const cost = memoryMaintenanceUsage(deps.db, dayStart());
-  let proposals: OrganizationProposal[] = [];
+  const proposals: OrganizationProposal[] = [];
   let dropped = 0;
   let reflection: ReturnType<typeof buildDreamReflection>;
   let programOnly: "local_only_no_model" | "no_model" | undefined;
@@ -145,7 +194,7 @@ export async function draftDreamOwner(
   if (active.length > 1 || factWindows.size > 0) {
     if (!route || !deps.draftMemories) {
       return {
-        suggested: [],
+        ...dreamPlan(notes, [], suggestions),
         projects: [],
         dropped,
         processedFactSequence,
@@ -192,6 +241,7 @@ export async function draftDreamOwner(
     );
     const dailyTokens = (settings.memoryExtractionDailyTokens ?? 2_000_000) - cost.tokens;
     const dailyCost = (settings.memoryExtractionDailyCostUsd ?? 0.5) - cost.costUsd;
+    if (dailyTokens <= 0 || dailyCost < 0) throw new DreamDailyBudgetError();
     const remainingTokens = runTokens - run.tokens;
     const remainingCost = limit - run.costUsd;
     let settled: MemoryDraftUsage | undefined;
@@ -231,7 +281,7 @@ export async function draftDreamOwner(
       });
     if (!result) {
       return {
-        suggested: [],
+        ...dreamPlan(notes, [], suggestions),
         projects: [],
         dropped,
         processedFactSequence,
@@ -257,7 +307,20 @@ export async function draftDreamOwner(
     const listed = extra.data.projects ?? [];
     const picked = listed.filter((id): id is string => typeof id === "string" && ids.has(id));
     dropped = draft.dropped + listed.length - picked.length;
-    proposals = draft.proposals.filter((proposal) => proposal.action !== "merge");
+    const byId = new Map(active.map((note) => [note.id, note]));
+    for (const [left, right] of extra.data.conflicts ?? []) {
+      const a = byId.get(left);
+      const b = byId.get(right);
+      if (!a || !b || a.id === b.id || haveDifferentConditions(a, b)) {
+        dropped++;
+        continue;
+      }
+      // The model nominates a possible disagreement, not its resolution. The program
+      // determines which side to propose retiring; both versions remain until confirmation.
+      const [newer, older] = compareNoteAuthority(a, b) >= 0 ? [a, b] : [b, a];
+      proposals.push({ action: "remove", ids: [older.id], comparisonId: newer.id, conflict: true });
+    }
+    proposals.push(...draft.proposals.filter((proposal) => proposal.action !== "merge"));
     reflection = buildDreamReflection(extra.data.reflection, episodes);
     fallback = result.fallback;
     processedFactSequence = factSlice.at(-1)?.seq;

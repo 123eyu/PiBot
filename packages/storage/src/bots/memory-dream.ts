@@ -205,8 +205,8 @@ export class MemoryDreamRepo {
   }
 
   /** Called in the ordinary extraction settlement transaction after coverage is recorded. */
-  recordFacts(extractionId: string, acceptedProposals: readonly string[]) {
-    if (!acceptedProposals.length) return;
+  recordFacts(extractionId: string, factProposalIds: readonly string[]) {
+    if (!factProposalIds.length) return;
     this.pruneFacts();
     this.db
       .prepare(`INSERT OR IGNORE INTO memory_dream_source_facts
@@ -218,16 +218,39 @@ export class MemoryDreamRepo {
         JOIN scoped_memory_proposals p ON p.bot_id=e.bot_id
           AND p.id IN (SELECT value FROM json_each(?))
         JOIN messages src ON src.id=p.message_id AND src.conversation_id=c.id
-        JOIN scoped_memories m ON m.id=p.resolved_memory_id AND m.scope=p.scope AND m.owner_id=p.owner_id
         WHERE e.id=? AND e.status='done' AND e.reason<>'correction' AND e.group_id IS NULL
           AND b.kind IS NULL AND b.archived_at IS NULL AND b.memory_extraction=1
           AND c.kind='dm' AND ${visibleImportedRows("c.import_id")} AND c.internal_task_id IS NULL
           AND coverage.import_id IS NULL AND src.import_id IS NULL
           AND src.role='user' AND src.status='done' AND src.bot_id IS NULL
-          AND p.status='accepted' AND p.action IN ('add','update')
+          AND p.status IN ('pending','accepted') AND p.action IN ('add','update')
           AND ((p.scope='bot' AND p.owner_id=e.bot_id) OR (p.scope='user' AND p.owner_id='user'))
         ORDER BY p.id`)
-      .run(JSON.stringify(acceptedProposals), extractionId);
+      .run(JSON.stringify(factProposalIds), extractionId);
+  }
+
+  /** The human confirmation can arrive after Dream's watermark passed a pending fact. Give
+   * only that now-approved reference a new sequence; never copy an unapproved candidate into
+   * the model's memory catalog. Called in the same transaction as proposal acceptance. */
+  confirmFact(proposalId: string) {
+    transaction(this.db, () => {
+      const fact = this.db
+        .prepare(`SELECT extraction_id AS extractionId,scope,owner_id AS ownerId
+        FROM memory_dream_source_facts WHERE proposal_id=?`)
+        .get(proposalId);
+      if (!fact) return;
+      this.db.prepare("DELETE FROM memory_dream_source_facts WHERE proposal_id=?").run(proposalId);
+      this.db
+        .prepare(`INSERT INTO memory_dream_source_facts
+        (extraction_id,proposal_id,scope,owner_id,extracted_at) VALUES(?,?,?,?,?)`)
+        .run(
+          String(fact.extractionId),
+          proposalId,
+          String(fact.scope),
+          String(fact.ownerId),
+          new Date().toISOString(),
+        );
+    });
   }
 
   /** Return references to still-current facts only. Topic and message IDs stay out of the draft. */

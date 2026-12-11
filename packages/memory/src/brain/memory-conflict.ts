@@ -34,8 +34,8 @@ function evidenceCount(note: Memory): number {
  * Compares two notes by Dream authority:
  * 1. source: explicit > dream > execution > inferred
  * 2. scope specificity: project > group > bot > user
- * 3. evidence count
- * 4. recency (`updatedAt`), only among equals
+ * 3. recency (`updatedAt`), among sources of equal authority
+ * 4. evidence count
  * Positive means `a` has higher authority than `b`.
  */
 export function compareNoteAuthority(a: Memory, b: Memory): number {
@@ -43,11 +43,11 @@ export function compareNoteAuthority(a: Memory, b: Memory): number {
   if (sourceDiff !== 0) return sourceDiff;
   const scopeDiff = SCOPE_RANK[a.scope ?? "bot"] - SCOPE_RANK[b.scope ?? "bot"];
   if (scopeDiff !== 0) return scopeDiff;
-  const evDiff = evidenceCount(a) - evidenceCount(b);
-  if (evDiff !== 0) return evDiff;
   const timeA = Date.parse(a.updatedAt);
   const timeB = Date.parse(b.updatedAt);
   if (Number.isFinite(timeA) && Number.isFinite(timeB) && timeA !== timeB) return timeA - timeB;
+  const evDiff = evidenceCount(a) - evidenceCount(b);
+  if (evDiff !== 0) return evDiff;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 

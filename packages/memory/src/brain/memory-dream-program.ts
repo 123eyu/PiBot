@@ -21,7 +21,7 @@ const endPeriod = /[.。]$/u;
 function automaticKey(note: Memory) {
   return JSON.stringify([
     // Case and compatibility characters may matter in quoted code and identifiers.
-    note.text.normalize("NFC").trim().replace(endPeriod, ""),
+    note.text.normalize("NFC").trim(),
     note.category,
     note.kind ?? null,
     note.memoryType ?? null,
@@ -126,7 +126,9 @@ function comparisonPairs(
         ));
     if (!other) continue;
     const [head, candidate] =
-      compareKeep(note, other.note) >= 0 ? [note, other.note] : [other.note, note];
+      (conflict ? compareNoteAuthority(note, other.note) : compareKeep(note, other.note)) >= 0
+        ? [note, other.note]
+        : [other.note, note];
     // A person sees the competing note before deciding whether to retire either one.
     proposals.push({
       action: "remove",
@@ -148,9 +150,23 @@ export function programDreamOwner(
   now: number,
   changedSince: string | null,
 ) {
+  // Undo and decline are decisions, not invitations to archive that same unchanged note
+  // tomorrow. Historical automatic receipts predate Dream source tagging, so include them too.
+  const declined = new Set(
+    db
+      .prepare(`SELECT p.memory_id,p.text FROM scoped_memory_proposals p
+    WHERE p.scope=? AND p.owner_id=? AND p.status='rejected' AND p.memory_id IS NOT NULL
+      AND (p.source='dream' OR EXISTS (
+        SELECT 1 FROM memory_dream_runs d, json_each(d.undo_json) receipt
+        WHERE json_extract(receipt.value,'$.proposalId')=p.id))`)
+      .all(owner.scope, owner.ownerId)
+      .map((row) => JSON.stringify([row.memory_id, row.text])),
+  );
+  const eligible = (note: Memory) =>
+    eligibleForAutomaticChange(note) && !declined.has(JSON.stringify([note.id, note.text]));
   const retires = notes.filter(
     (note) =>
-      eligibleForAutomaticChange(note) &&
+      eligible(note) &&
       ((note.expiresAt != null && Date.parse(note.expiresAt) <= now) ||
         isUnconfirmedLowConfidenceExpired(note, now)),
   );
@@ -165,18 +181,28 @@ export function programDreamOwner(
   }
   const mergedIds = new Set<string>();
   const merges: Memory[][] = [];
+  const sharedDuplicates: OrganizationProposal[] = [];
   for (const group of duplicates.values()) {
     if (group.length < 2 || (changedSince && !group.some((n) => n.updatedAt >= changedSince)))
       continue;
     const [head, ...copies] = group.sort(
       (a, b) =>
         Number(a.layer === "reference") - Number(b.layer === "reference") ||
-        Number(eligibleForAutomaticChange(a)) - Number(eligibleForAutomaticChange(b)) ||
+        Number(eligible(a)) - Number(eligible(b)) ||
         compareNoteAuthority(b, a),
     );
     if (!head) continue;
+    if (owner.scope === "user") {
+      // Shared duplicates still need confirmation, even with exactly matching wording.
+      for (const copy of copies) {
+        if (sharedDuplicates.length >= 10) break;
+        if (!haveDifferentConditions(head, copy))
+          sharedDuplicates.push({ action: "remove", ids: [copy.id], comparisonId: head.id });
+      }
+      continue;
+    }
     const removable = copies.filter(
-      (copy) => eligibleForAutomaticChange(copy) && !haveDifferentConditions(head, copy),
+      (copy) => eligible(copy) && !haveDifferentConditions(head, copy),
     );
     if (!removable.length) continue;
     for (const copy of removable) mergedIds.add(copy.id);
@@ -184,7 +210,40 @@ export function programDreamOwner(
   }
 
   const remaining = active.filter((note) => !mergedIds.has(note.id));
-  const proposals = remaining.length > 1 ? comparisonPairs(db, owner, remaining, changedSince) : [];
+  // Shared and protected notes are never changed automatically, including temporary
+  // decisions at expiry. Permanent preferences and constraints do not become stale suggestions.
+  const proposals: OrganizationProposal[] = remaining
+    .filter(
+      (note) =>
+        note.expiresAt != null &&
+        Date.parse(note.expiresAt) <= now &&
+        note.memoryType !== "constraint" &&
+        note.memoryType !== "preference",
+    )
+    .slice(0, 10)
+    .map((note) => ({ action: "remove", ids: [note.id] }));
+  for (const duplicate of sharedDuplicates) {
+    if (proposals.length >= 10) break;
+    if (
+      !proposals.some(
+        (p) =>
+          p.ids.includes(duplicate.ids[0] ?? "") || p.ids.includes(duplicate.comparisonId ?? ""),
+      )
+    )
+      proposals.push(duplicate);
+  }
+  const expiring = new Set(
+    proposals.flatMap((proposal) => [...proposal.ids, proposal.comparisonId ?? ""]),
+  );
+  if (remaining.length > 1 && proposals.length < 10)
+    proposals.push(
+      ...comparisonPairs(
+        db,
+        owner,
+        remaining.filter((n) => !expiring.has(n.id)),
+        changedSince,
+      ).slice(0, 10 - proposals.length),
+    );
   if (remaining.length > 1 && proposals.length < 10) {
     const byId = new Map(remaining.map((note) => [note.id, note]));
     const seen = new Set(proposals.flatMap((proposal) => [...proposal.ids, proposal.comparisonId]));
@@ -202,7 +261,8 @@ export function programDreamOwner(
       const b = byId.get(String(pair.target_id));
       if (!a || !b || seen.has(a.id) || seen.has(b.id) || haveDifferentConditions(a, b)) continue;
       if (changedSince && a.updatedAt < changedSince && b.updatedAt < changedSince) continue;
-      const [head, candidate] = compareKeep(a, b) >= 0 ? [a, b] : [b, a];
+      const authority = pair.kind === "conflict" ? compareNoteAuthority(a, b) : compareKeep(a, b);
+      const [head, candidate] = authority >= 0 ? [a, b] : [b, a];
       proposals.push({
         action: "remove",
         ids: [candidate.id],

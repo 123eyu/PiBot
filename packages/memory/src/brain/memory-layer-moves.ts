@@ -101,7 +101,7 @@ export function staleReferenceNotes(
   const before = new Date(now - REFERENCE_STALE_DAYS * day).toISOString();
   return staleReferenceIds(db, owner, before, ORGANIZATION_PROPOSALS * 2)
     .map((id) => repo.get(botId, id))
-    .filter((note): note is Memory => !!note && note.memoryType !== "constraint")
+    .filter((note): note is Memory => !!note && !isProtectedFromAutoRetire(note))
     .slice(0, ORGANIZATION_PROPOSALS);
 }
 

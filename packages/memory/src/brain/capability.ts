@@ -60,7 +60,6 @@ export function memoryCapability(options?: { embeddingArtifact?: string }): Brai
         memory,
         healthChanged,
         statusChanged,
-        automatic: () => false,
         isIdle: () =>
           ctx.chat.queue.isIdle() &&
           (extraction?.idle() ?? true) &&
@@ -113,6 +112,8 @@ export function memoryCapability(options?: { embeddingArtifact?: string }): Brai
           ctx.local.background.isIdle(),
         interrupt: ctx.sleep.interrupt,
         activity: ctx.host.memoryDreamActivity,
+        prepareDailyReview: (signal) =>
+          extraction?.prepareDailyReview(signal) ?? Promise.resolve(false),
         draftMemories: ctx.agent.draftMemories?.bind(ctx.agent),
         proposeDreamSkill: (botId, messageId, input) =>
           ctx.local.skills?.proposeFromMemory?.(botId, messageId, input) ?? false,

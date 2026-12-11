@@ -53,8 +53,9 @@ const proposalColumns =
   sourceColumns +
   `,(SELECT json_object('id',m.id,'text',m.text,'conflict',d.conflict)
     FROM memory_dream_comparisons d JOIN scoped_memories m ON m.id=d.comparison_id
-    WHERE d.proposal_id=scoped_memory_proposals.id AND m.scope=scoped_memory_proposals.scope
-      AND m.owner_id=scoped_memory_proposals.owner_id) AS comparison_json`;
+    WHERE d.proposal_id=scoped_memory_proposals.id AND (
+      (m.scope=scoped_memory_proposals.scope AND m.owner_id=scoped_memory_proposals.owner_id)
+      OR (scoped_memory_proposals.source='dream' AND scoped_memory_proposals.scope='bot' AND m.scope='project'))) AS comparison_json`;
 /** Optional prose and reliability metadata stored next to a note; undefined leaves the stored value untouched. */
 export type MemoryNote = {
   why?: string | null;
@@ -560,6 +561,39 @@ export class MemoriesRepo {
       return m;
     });
   }
+  /** Undo a confirmed Dream update without keeping its new source/confidence/evidence. The
+   * caller already compared the current after-image. Quota triggers may refuse restoration
+   * instead of silently evicting another note to make room. */
+  restoreDreamContent(botId: string, before: Memory) {
+    const o = this.target(botId);
+    const text = this.redact(before.text);
+    return transaction(this.db, () => {
+      this.db
+        .prepare(`UPDATE scoped_memories SET text=?,category=?,kind=?,memory_type=?,
+        source=?,evidence_json=?,confidence=?,condition_note=?,why=?,how=?,updated_at=?,
+        confirmed_at=?,expires_at=?,normalized_text=? WHERE id=? AND scope=? AND owner_id=?`)
+        .run(
+          text,
+          before.category,
+          before.kind ?? null,
+          before.memoryType ?? null,
+          before.source ?? null,
+          JSON.stringify(before.evidence ?? []),
+          before.confidence ?? null,
+          before.conditionNote ?? null,
+          before.why ?? null,
+          before.how ?? null,
+          new Date().toISOString(),
+          before.confirmedAt ?? null,
+          before.expiresAt ?? null,
+          normalizeMemory(text),
+          before.id,
+          o.scope,
+          o.ownerId,
+        );
+      return this.get(botId, before.id);
+    });
+  }
   archive(botId: string, id: string, archived: boolean, makeRoom = true): Memory | undefined {
     const prior = this.get(botId, id);
     if (!prior) return undefined;
@@ -744,7 +778,9 @@ export class MemoriesRepo {
           p.confidence ?? null,
           p.supersedesId ?? null,
           p.permissionSuggestion ?? null,
-          o.scope === "group" || o.scope === "user" ? JSON.stringify(before ?? null) : null,
+          o.scope === "group" || o.scope === "user" || note.source === "dream"
+            ? JSON.stringify(before ?? null)
+            : null,
         );
       return { ...p, card: proposalCard(p) };
     });
@@ -796,7 +832,7 @@ export class MemoriesRepo {
           );
         else {
           const prior = p.memoryId ? repo.get(p.botId, p.memoryId) : undefined;
-          if (p.scope === "group" || p.scope === "user") {
+          if (p.scope === "group" || p.scope === "user" || p.source === "dream") {
             const row = this.db
               .prepare("SELECT before_json FROM scoped_memory_proposals WHERE id=?")
               .get(id);
@@ -807,13 +843,18 @@ export class MemoriesRepo {
                 ? null
                 : MemorySchema.parse(JSON.parse(String(row.before_json)));
             if (!prior || !snapshot || !sameMemoryRevision(prior, snapshot))
-              throw new TypeError(p.scope === "user" ? "memory_conflict" : "group_memory_conflict");
+              throw new TypeError(
+                p.scope === "group" ? "group_memory_conflict" : "memory_conflict",
+              );
           }
           if (!prior) throw new TypeError("Proposal target no longer exists");
           if (resolution === "archive") {
             if (
               !(p.scope !== "project" && p.action === "update") &&
-              !(p.action === "remove" && p.comparison)
+              !(
+                p.action === "remove" &&
+                (p.comparison || (p.source === "dream" && p.scope !== "project"))
+              )
             )
               throw new TypeError("Invalid archive proposal");
             value = repo.archive(p.botId, prior.id, true) ?? null;
