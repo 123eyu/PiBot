@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import java.io.FileInputStream
 import java.security.MessageDigest
@@ -203,7 +204,8 @@ class PibotAndroidModule : Module() {
         promise.reject("phone_busy", "phone_busy", null)
         return@AsyncFunction
       }
-      startConsent(senderHint, waitMs.coerceIn(5_000, 300_000).toLong(), promise)
+      // JS already validated the requested wait; it passes the remaining budget after setup.
+      startConsent(senderHint, waitMs.coerceIn(1, 300_000).toLong(), promise)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("cancelConsentCode") { finish(null, "phone_sms_timeout") }.runOnQueue(Queues.MAIN)
@@ -263,6 +265,7 @@ class PibotAndroidModule : Module() {
       ?: false
 
   private fun startConsent(hint: String?, waitMs: Long, promise: Promise) {
+    val deadline = SystemClock.uptimeMillis() + waitMs
     val ctx = context
     val receiver =
       object : BroadcastReceiver() {
@@ -296,7 +299,7 @@ class PibotAndroidModule : Module() {
       null,
       ContextCompat.RECEIVER_EXPORTED,
     )
-    main.postDelayed(timeout, waitMs)
+    main.postAtTime(timeout, deadline)
     SmsRetriever.getClient(ctx)
       .startSmsUserConsent(SmsCodes.phoneHint(hint))
       .addOnFailureListener { main.post { finish(null, "unsupported_platform") } }
