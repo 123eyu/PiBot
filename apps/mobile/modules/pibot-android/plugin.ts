@@ -2,6 +2,8 @@ import { AndroidConfig, type ConfigPlugin, withAndroidManifest } from "expo/conf
 
 const NOTIFICATIONS_SERVICE = "space.pibot.android.PhoneNotifications";
 const LINK_SERVICE = "space.pibot.android.RemoteLinkService";
+const ACCESSIBILITY_SERVICE = "space.pibot.android.PibotAccessibilityService";
+const SCREEN_CAPTURE_SERVICE = "space.pibot.android.ScreenCaptureService";
 const FILE_PROVIDER = "androidx.core.content.FileProvider";
 
 /**
@@ -19,7 +21,11 @@ const FILE_PROVIDER = "androidx.core.content.FileProvider";
 export const withPibotAndroid: ConfigPlugin<{ readSms: boolean }> = (config, { readSms }) =>
   withAndroidManifest(config, (next) => {
     const manifest = next.modResults;
-    const permissions = ["android.permission.READ_SMS", "android.permission.READ_CALL_LOG"];
+    const permissions = [
+      "android.permission.READ_SMS",
+      "android.permission.READ_CALL_LOG",
+      "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
+    ];
     for (const permission of [
       "android.permission.FOREGROUND_SERVICE",
       "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
@@ -35,7 +41,9 @@ export const withPibotAndroid: ConfigPlugin<{ readSms: boolean }> = (config, { r
     const services = (app.service ?? []).filter(
       (service) =>
         service.$["android:name"] !== NOTIFICATIONS_SERVICE &&
-        service.$["android:name"] !== LINK_SERVICE,
+        service.$["android:name"] !== LINK_SERVICE &&
+        service.$["android:name"] !== ACCESSIBILITY_SERVICE &&
+        service.$["android:name"] !== SCREEN_CAPTURE_SERVICE,
     );
     services.push({
       $: {
@@ -45,9 +53,10 @@ export const withPibotAndroid: ConfigPlugin<{ readSms: boolean }> = (config, { r
         "android:stopWithTask": "true",
       },
     } as (typeof services)[number]);
-    // BIND_NOTIFICATION_LISTENER_SERVICE guards the binding (only the system holds it); it is not a
-    // permission the app requests. Access is granted by the owner in system Settings.
-    if (readSms)
+    // BIND_NOTIFICATION_LISTENER_SERVICE and BIND_ACCESSIBILITY_SERVICE guard system bindings
+    // (only the system holds them); access is granted by the owner in system Settings. Both
+    // services and optional MediaProjection screen capture stay in sideload builds only.
+    if (readSms) {
       services.push({
         $: {
           "android:name": NOTIFICATIONS_SERVICE,
@@ -62,7 +71,68 @@ export const withPibotAndroid: ConfigPlugin<{ readSms: boolean }> = (config, { r
           },
         ],
       });
+      services.push({
+        $: {
+          "android:name": ACCESSIBILITY_SERVICE,
+          "android:permission": "android.permission.BIND_ACCESSIBILITY_SERVICE",
+          "android:exported": "false",
+        },
+        "intent-filter": [
+          {
+            action: [
+              { $: { "android:name": "android.accessibilityservice.AccessibilityService" } },
+            ],
+          },
+        ],
+        "meta-data": [
+          {
+            $: {
+              "android:name": "android.accessibilityservice",
+              "android:resource": "@xml/pibot_accessibility_service",
+            },
+          },
+        ],
+      } as (typeof services)[number]);
+      services.push({
+        $: {
+          "android:name": SCREEN_CAPTURE_SERVICE,
+          "android:exported": "false",
+          "android:foregroundServiceType": "mediaProjection",
+          "android:stopWithTask": "true",
+        },
+      } as (typeof services)[number]);
+    }
     app.service = services;
+    // Package visibility on Android 11+ so open_app can resolve installed launchable apps by name.
+    const manifestRoot = manifest.manifest as typeof manifest.manifest & {
+      queries?: Array<{
+        intent?: Array<{
+          action?: Array<{ $: { "android:name": string } }>;
+          category?: Array<{ $: { "android:name": string } }>;
+        }>;
+      }>;
+    };
+    if (readSms) {
+      const queries = manifestRoot.queries ?? [];
+      const hasLauncherQuery = queries.some((q) =>
+        q.intent?.some(
+          (item) =>
+            item.action?.some((a) => a.$["android:name"] === "android.intent.action.MAIN") &&
+            item.category?.some((c) => c.$["android:name"] === "android.intent.category.LAUNCHER"),
+        ),
+      );
+      if (!hasLauncherQuery) {
+        queries.push({
+          intent: [
+            {
+              action: [{ $: { "android:name": "android.intent.action.MAIN" } }],
+              category: [{ $: { "android:name": "android.intent.category.LAUNCHER" } }],
+            },
+          ],
+        });
+      }
+      manifestRoot.queries = queries;
+    }
     const application = app as typeof app & {
       provider?: Array<Record<string, unknown>>;
     };

@@ -55,13 +55,15 @@ class PibotAndroidModule : Module() {
 
   private val main = Handler(Looper.getMainLooper())
   private var wait: Wait? = null
+  private var screenCapturePromise: Promise? = null
+  private var screenCaptureMeta: Triple<String, String, String>? = null
 
   private val context: Context
     get() = appContext.reactContext ?: throw IllegalStateException("phone_offline")
 
   override fun definition() = ModuleDefinition {
     Name("PibotAndroid")
-    Events("linkTick")
+    Events("linkTick", "phoneControlStopped")
     AsyncFunction("sha256File") { uri: String ->
       val path = Uri.parse(uri).path ?: throw IllegalArgumentException("update_file_invalid")
       val digest = MessageDigest.getInstance("SHA-256")
@@ -95,7 +97,12 @@ class PibotAndroidModule : Module() {
       val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
       context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.runOnQueue(Queues.MAIN)
-    OnCreate { RemoteLinkService.onTick = { sendEvent("linkTick", emptyMap<String, Any>()) } }
+    OnCreate {
+      RemoteLinkService.onTick = { sendEvent("linkTick", emptyMap<String, Any>()) }
+      PibotAccessibilityService.onStoppedByUser = { reason ->
+        sendEvent("phoneControlStopped", mapOf("reason" to reason))
+      }
+    }
     AsyncFunction("readPagePermission") { kind: String -> PhoneReadPages.permission(context, kind) }
     AsyncFunction("beginPhonePage") { PhoneReadPages.begin() }
     AsyncFunction("cancelPhonePage") { id: String -> PhoneReadPages.cancel(id) }.runOnQueue(Queues.MAIN)
@@ -108,6 +115,75 @@ class PibotAndroidModule : Module() {
     AsyncFunction("openNotificationAccess") {
       context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.runOnQueue(Queues.MAIN)
+
+    // Phone control (Accessibility Service + explicit-consent MediaProjection screenshots).
+    AsyncFunction("phoneControlStatus") {
+      val ctx = context
+      val supported = isAccessibilityServiceDeclared(ctx)
+      mapOf(
+        "supported" to supported,
+        "accessibilityEnabled" to PibotAccessibilityService.isConnected(),
+        "screenCaptureGranted" to PhoneScreenCapture.hasConsent(),
+        "operating" to PibotAccessibilityService.isOperating(),
+      )
+    }
+    AsyncFunction("openAccessibilitySettings") {
+      val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(intent)
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("disableAccessibilityService") {
+      PibotAccessibilityService.disableSelfNow()
+      PhoneScreenCapture.release(context)
+      Unit
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("requestScreenCapture") { title: String, body: String, stopLabel: String, promise: Promise ->
+      if (!isAccessibilityServiceDeclared(context)) {
+        promise.resolve(mapOf("granted" to false))
+        return@AsyncFunction
+      }
+      if (PhoneScreenCapture.hasConsent()) {
+        promise.resolve(mapOf("granted" to true))
+        return@AsyncFunction
+      }
+      val activity = appContext.currentActivity
+      val intent = PhoneScreenCapture.createConsentIntent(context)
+      if (activity == null || intent == null) {
+        promise.resolve(mapOf("granted" to false))
+        return@AsyncFunction
+      }
+      screenCapturePromise?.resolve(mapOf("granted" to false))
+      screenCapturePromise = promise
+      screenCaptureMeta = Triple(title, body, stopLabel)
+      try {
+        activity.startActivityForResult(intent, SCREEN_CAPTURE_REQUEST)
+      } catch (_: RuntimeException) {
+        screenCapturePromise = null
+        screenCaptureMeta = null
+        promise.resolve(mapOf("granted" to false))
+      }
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("stopScreenCapture") {
+      PhoneScreenCapture.release(context)
+      Unit
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("phoneControlScreen") { wantScreenshot: Boolean, bannerLabel: String, stopLabel: String ->
+      val service = PibotAccessibilityService.instance
+        ?: throw IllegalStateException("phone_accessibility_off")
+      service.readScreen(wantScreenshot, bannerLabel, stopLabel)
+    }.runOnQueue(Queues.DEFAULT)
+    AsyncFunction("phoneControlAct") { stepJson: String, bannerLabel: String, stopLabel: String ->
+      val service = PibotAccessibilityService.instance
+        ?: throw IllegalStateException("phone_accessibility_off")
+      service.performAct(stepJson, bannerLabel, stopLabel)
+    }.runOnQueue(Queues.DEFAULT)
+    AsyncFunction("phoneControlStop") { reason: String ->
+      PibotAccessibilityService.stopOperating(reason)
+      Unit
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("cancelPhoneControl") {
+      PibotAccessibilityService.cancelActive()
+      Unit
+    }
 
     // Remote-control link (added 2026-11-11): see RemoteLinkService.
     AsyncFunction("startLinkService") { title: String, body: String, channel: String ->
@@ -224,6 +300,28 @@ class PibotAndroidModule : Module() {
     }
 
     OnActivityResult { _, payload ->
+      if (payload.requestCode == SCREEN_CAPTURE_REQUEST) {
+        val pending = screenCapturePromise ?: return@OnActivityResult
+        val meta = screenCaptureMeta
+        screenCapturePromise = null
+        screenCaptureMeta = null
+        val ctx = appContext.reactContext
+        if (ctx == null || meta == null) {
+          pending.resolve(mapOf("granted" to false))
+          return@OnActivityResult
+        }
+        PhoneScreenCapture.handleConsentResult(
+          ctx,
+          payload.resultCode,
+          payload.data,
+          meta.first,
+          meta.second,
+          meta.third,
+        ) { granted ->
+          pending.resolve(mapOf("granted" to granted))
+        }
+        return@OnActivityResult
+      }
       if (payload.requestCode != CONSENT_REQUEST) return@OnActivityResult
       val current = wait ?: return@OnActivityResult
       if (payload.resultCode != Activity.RESULT_OK) {
@@ -251,6 +349,12 @@ class PibotAndroidModule : Module() {
 
     OnDestroy {
       RemoteLinkService.onTick = null
+      PibotAccessibilityService.onStoppedByUser = null
+      PibotAccessibilityService.stopOperating("done")
+      screenCapturePromise?.resolve(mapOf("granted" to false))
+      screenCapturePromise = null
+      screenCaptureMeta = null
+      appContext.reactContext?.let { PhoneScreenCapture.release(it) }
       PhoneReadPages.dispose()
       main.post { finish(null, "phone_offline") }
       // The JS link that the service kept alive is gone with this context.
@@ -261,6 +365,17 @@ class PibotAndroidModule : Module() {
   private fun declaresReadSms(ctx: Context): Boolean =
     appContext.permissions?.isPermissionPresentInManifest(Manifest.permission.READ_SMS)
       ?: false
+
+  private fun isAccessibilityServiceDeclared(ctx: Context): Boolean {
+    return try {
+      val component = android.content.ComponentName(ctx, PibotAccessibilityService::class.java)
+      ctx.packageManager.getServiceInfo(component, 0) != null
+    } catch (_: PackageManager.NameNotFoundException) {
+      false
+    } catch (_: RuntimeException) {
+      false
+    }
+  }
 
   private fun startConsent(hint: String?, waitMs: Long, promise: Promise) {
     val ctx = context
@@ -354,5 +469,6 @@ class PibotAndroidModule : Module() {
 
   private companion object {
     const val CONSENT_REQUEST = 0x5d1c
+    const val SCREEN_CAPTURE_REQUEST = 0x5d1d
   }
 }
