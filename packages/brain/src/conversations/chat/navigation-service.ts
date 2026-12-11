@@ -13,6 +13,7 @@ import {
   ConversationsRepo,
   InboxRepo,
   type InboxSource,
+  MemoryDreamRepo,
   SearchRepo,
   SidebarRepo,
 } from "@pibot/storage";
@@ -97,6 +98,11 @@ export function registerNavigationRpc(
   handle("inbox.counts", async () => inbox.counts());
   handle("inbox.dismissBackgroundTask", async (failure) => {
     new BackgroundTaskHealthRepo(db, () => peer.emit("inbox.changed", {})).dismiss(failure);
+    return { ok: true as const };
+  });
+  handle("inbox.dismissMemoryDream", async ({ id }) => {
+    new MemoryDreamRepo(db).dismissInbox(id);
+    peer.emit("inbox.changed", {});
     return { ok: true as const };
   });
   handle("search.query", async (params) => search.query(params));

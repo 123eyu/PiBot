@@ -351,6 +351,8 @@ export const MemoryDreamSummarySchema = z.strictObject({
   merged: z.number().int().nonnegative(),
   retired: z.number().int().nonnegative(),
   proposed: z.number().int().nonnegative(),
+  /** Notes directly acted on by this run (archived copies + kept merge survivors + retired notes). */
+  tidied: z.number().int().nonnegative().optional(),
   tokens: z.number().int().nonnegative(),
   costUsd: z.number().nonnegative(),
   undoable: z.boolean(),

@@ -10,6 +10,7 @@ import { useTabBarInset } from "../../ui/tab-bar.tsx";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { useApprovals } from "./approvals-context.tsx";
 import { ComputerRequests, useComputerRequests } from "./ComputerRequests.tsx";
+import { DreamSummaryCard, useDreamSummary } from "./DreamSummaryCard.tsx";
 import { HeldPlans } from "./HeldPlans.tsx";
 import { RoutineProposals } from "./RoutineProposals.tsx";
 
@@ -23,6 +24,7 @@ export function ApprovalsScreen() {
     tabInset = useTabBarInset();
   const { items } = approvals;
   const computer = useComputerRequests();
+  const dream = useDreamSummary();
   const waiting = approvals.waiting + computer.requests.length + computer.notices.length;
   const connecting = mobile.status === "connecting";
   const subtitle = connecting
@@ -42,6 +44,7 @@ export function ApprovalsScreen() {
               void approvals.load();
               void approvals.held.load();
               void approvals.proposals.load();
+              dream.reload();
             }}
             tintColor={colors.text2}
           />
@@ -59,6 +62,7 @@ export function ApprovalsScreen() {
         {!isResident && <ComputerRequests view={computer} />}
         {/* A Bot's routine proposals: the same card as under its message in the chat. */}
         <RoutineProposals />
+        <DreamSummaryCard view={dream} />
         {items.length > 0 ? (
           <>
             {items.map((approval) => (
@@ -85,7 +89,8 @@ export function ApprovalsScreen() {
           !approvals.held.plans.length &&
           !approvals.proposals.items.length &&
           !computer.requests.length &&
-          !computer.notices.length && (
+          !computer.notices.length &&
+          !dream.item && (
             <EmptyState icon="inbox" title={t("approvalsEmpty")} hint={t("approvalsEmptyHint")} />
           )
         )}

@@ -663,6 +663,7 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   offlineBotReady: "usable offline",
   offlineBots: "Bots",
   offlineChoose: "Choose one",
+  offlineComputerFallback: "Computer",
   offlineDetails: "Offline details",
   offlineDetailsCan: "Available now",
   offlineDetailsList:
@@ -675,6 +676,8 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
     "Models the computer delivered to this phone and Bots usable offline (read-only)",
   offlineEntryTitle: "Phone replies while the computer is offline",
   offlineFailNetwork: "The phone cannot reach the model service. Check the phone's network.",
+  offlineHelpBar: "{name} is offline · your phone is helping for now (chat and light tasks)",
+  offlineHelpBarHint: "Open offline help details",
   offlineHintAgent: "External agents run on your computer; available once it's connected",
   offlineHintBotOff: "Computer offline · Messages will queue",
   offlineHintGroup: "Computer offline · Messages will queue",

@@ -13,6 +13,7 @@ import {
   MemoryDreamRepo,
   memoryMaintenanceUsage,
   SettingsRepo,
+  toMemoryDreamSummary,
   transaction,
 } from "@pibot/storage";
 import { DreamDailyBudgetError, draftDreamOwner, dreamConflict } from "./memory-dream-plan.ts";
@@ -130,23 +131,7 @@ export class MemoryDream {
   }
 
   private summary(run: DreamRun): MemoryDreamSummary {
-    const {
-      day: _day,
-      cursor: _cursor,
-      mode: _mode,
-      changedSince: _since,
-      batchLimited: _batchLimited,
-      stage: _stage,
-      receipts,
-      undone,
-      budgetUpdate,
-      ...summary
-    } = run;
-    return {
-      ...summary,
-      ...(budgetUpdate && { budgetUpdated: true as const }),
-      undoable: run.status !== "running" && !undone && receipts.length > 0,
-    };
+    return toMemoryDreamSummary(run);
   }
 
   private canResume(run: DreamRun, manual: boolean) {

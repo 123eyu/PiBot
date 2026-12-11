@@ -9,6 +9,7 @@ import {
   InboxCursorSchema,
   InboxOriginSchema,
   InboxPageSchema,
+  MemoryDreamSummarySchema,
   MemoryProposalSchema,
   PersonalTodoSchema,
   UserQuestionInboxItemSchema,
@@ -95,6 +96,12 @@ const inboxItemSchema = z.discriminatedUnion("kind", [
     proposal: MemoryProposalSchema,
     conversationId: IdSchema.nullable(),
     conversationKind: ConversationSchema.shape.kind.nullable(),
+  }),
+  z.strictObject({
+    kind: z.literal("memory_dream"),
+    cursor: InboxCursorSchema,
+    origin: InboxOriginSchema.optional(),
+    summary: MemoryDreamSummarySchema,
   }),
   z.strictObject({
     kind: z.literal("provider"),

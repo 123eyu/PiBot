@@ -9,6 +9,11 @@ import {
 } from "@pibot/protocol-base";
 import type { z } from "zod";
 import { MemoriesRepo } from "../bots/memory.ts";
+import {
+  DREAM_INBOX_DISMISSED_KEY,
+  MemoryDreamRepo,
+  toMemoryDreamSummary,
+} from "../bots/memory-dream.ts";
 import { ApprovalsRepo } from "../permissions/approvals.ts";
 import { BackgroundTaskHealthRepo, backgroundHealthRowId } from "../runs/background-health.ts";
 import { ChatNoticesRepo } from "./chat-notices.ts";
@@ -19,6 +24,11 @@ import { questionInboxSource } from "./question-inbox.ts";
 
 // Open "come help for a moment" cards (closed ones stay in the chat as a result line).
 const OPEN_HANDOFF = "kind='computer_handoff' AND json_extract(detail,'$.status')='pending'";
+// Only the latest finished Dream run appears in the inbox, and only if it changed or proposed
+// something, has not been undone, and has not been dismissed. A newer run replaces an older card.
+const OPEN_DREAM_INBOX = `id=(SELECT id FROM memory_dream_runs WHERE status<>'running' ORDER BY rowid DESC LIMIT 1)
+  AND undone=0 AND (merged+retired+proposed)>0
+  AND id<>COALESCE((SELECT value FROM settings WHERE key='${DREAM_INBOX_DISMISSED_KEY}'),'')`;
 
 /** One inbox row before it becomes an item: what the UNION of all sources selects. */
 export interface InboxRow {
@@ -68,6 +78,16 @@ const kernelSources: InboxSource[] = [
       conversationId: context.conversation?.conversationId ?? null,
       conversationKind: context.conversation?.kind ?? null,
     }),
+  },
+  {
+    select: `SELECT 'memory_dream',id,COALESCE(finished_at,started_at),NULL FROM memory_dream_runs WHERE ${OPEN_DREAM_INBOX}`,
+    counts: {
+      memory_dream: `SELECT COUNT(*) FROM memory_dream_runs WHERE ${OPEN_DREAM_INBOX}`,
+    },
+    item: (row, _context, db) => {
+      const run = new MemoryDreamRepo(db).get(row.id);
+      return { summary: run ? toMemoryDreamSummary(run) : undefined };
+    },
   },
   {
     select:

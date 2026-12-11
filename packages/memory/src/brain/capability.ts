@@ -117,7 +117,12 @@ export function memoryCapability(options?: { embeddingArtifact?: string }): Brai
         draftMemories: ctx.agent.draftMemories?.bind(ctx.agent),
         proposeDreamSkill: (botId, messageId, input) =>
           ctx.local.skills?.proposeFromMemory?.(botId, messageId, input) ?? false,
-        finished: (id) => ctx.peer.emit("memory.dream.finished", { id }),
+        finished: (id) => {
+          ctx.peer.emit("memory.dream.finished", { id });
+          // Dream results also surface as a single inbox summary card; emit inbox.changed so
+          // both desktop and mobile refresh without exposing memory.dream.finished to older phones.
+          ctx.peer.emit("inbox.changed", {});
+        },
       });
       const memoryDream = dream;
       const releaseDreamWork = ctx.chat.queue.onBotWork(() => memoryDream.userWork());

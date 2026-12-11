@@ -2294,6 +2294,12 @@ const methodCases = {
     badParams: { task: "nope", subject: "bot-1", reasonCode: "no_model" },
     badResult: { ok: false },
   },
+  "inbox.dismissMemoryDream": {
+    params: { id },
+    result: { ok: true },
+    badParams: { id: "not-a-uuid" },
+    badResult: { ok: false },
+  },
   "sidebar.list": {
     params: {},
     result: { entries: [sidebarEntry], groups: [sidebarGroup] },
