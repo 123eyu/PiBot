@@ -15,7 +15,6 @@ export function handoffDisplay(handoff: NonNullable<GroupTask["handoff"]>): {
   // Older lightweight rows with a coordinator condition were stored as "unmet" even when every
   // program check passed; match the label to the actual check outcomes.
   const allChecksPassed =
-    !handoff.unavailable &&
     handoff.items.length > 0 &&
     handoff.items.every(
       (item) => item.status === "pass" || (item.status === "manual" && handoff.userConfirmed),
