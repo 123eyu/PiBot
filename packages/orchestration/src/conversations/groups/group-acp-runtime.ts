@@ -150,6 +150,7 @@ export class GroupAcpRuntime {
       !approval &&
       !(pending && ["pending", "ready", "starting", "modify"].includes(pending.status)) &&
       (planComplete || soloComplete);
+    const failedWork = source.status === "error" || current.some((w) => w.status === "failed");
     let state: AcpGroupSnapshot["state"] = "waiting_input";
     if (stopped || stale) state = "cancelled";
     else if (planIncomplete && drained) state = "failed";
@@ -165,8 +166,7 @@ export class GroupAcpRuntime {
     )
       state = "waiting_input";
     else if (activeRunIds.length || queued || busyWorkflow || busyExecution) state = "running";
-    else if (source.status === "error" || current.some((w) => w.status === "failed"))
-      state = "failed";
+    else if (failedWork) state = "failed";
     else if (source.status === "aborted") state = "cancelled";
     return {
       ...input,
@@ -180,7 +180,12 @@ export class GroupAcpRuntime {
       terminal: drained && ["completed", "failed", "cancelled"].includes(state),
       drained,
       ...(state === "failed"
-        ? { failureCode: "group_acp_failed" as const }
+        ? {
+            failureCode:
+              planIncomplete && drained && !failedWork
+                ? ("group_acp_incomplete" as const)
+                : ("group_acp_failed" as const),
+          }
         : state === "cancelled"
           ? { failureCode: stale ? ("group_acp_stale" as const) : ("group_acp_cancelled" as const) }
           : {}),
