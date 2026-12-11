@@ -950,6 +950,22 @@
   height: 38px;
   min-height: 38px;
 }
+/* Reclaim composer width when a side pane narrows the chat column. */
+@container chat-column (max-width: 480px) {
+  .composerArea,
+  .composerNotice {
+    padding-inline: 12px;
+  }
+  .composer {
+    gap: 6px;
+    padding: 5px 5px 5px 6px;
+  }
+  .composerButton {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+  }
+}
 .input {
   resize: none;
   flex: 1;
