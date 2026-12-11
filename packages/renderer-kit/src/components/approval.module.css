@@ -124,18 +124,17 @@
 }
 .facts {
   margin: 0 16px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: minmax(76px, max-content) minmax(0, 1fr);
+  gap: 6px 16px;
+  align-items: baseline;
 }
 .facts > div {
-  display: flex;
-  align-items: baseline;
-  gap: 16px;
+  display: contents;
 }
 .facts dt {
-  flex: 0 0 76px;
   color: var(--text2);
+  white-space: nowrap;
 }
 .facts dd {
   margin: 0;
@@ -390,6 +389,7 @@
   font-size: 12.5px;
 }
 .inbox .facts {
+  display: flex;
   flex-direction: row;
   flex-wrap: wrap;
   gap: 6px 18px;
@@ -398,6 +398,8 @@
   font-size: 12.5px;
 }
 .inbox .facts > div {
+  display: flex;
+  align-items: baseline;
   gap: 6px;
 }
 .inbox .facts dt {

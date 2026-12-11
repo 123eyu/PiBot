@@ -29,6 +29,15 @@ export function createBrowserToolPort(run: LocalRun): BrowserToolPort {
       const prepared = preparedView as PreparedTool;
       if (prepared.call.tool === "browser_open" && prepared.result.domain)
         service().approveSite(context, prepared.result.domain);
+      if (prepared.browserPublish && prepared.confirmedNow) {
+        const domain = prepared.result.domain ?? prepared.browserPublish.site;
+        if (domain && !domain.includes(":")) {
+          // A confirmed publish card already approved sending on this site for this run; arming
+          // submitSites avoids a redundant second browser_submit prompt on a follow-up turn.
+          if (!prepared.result.privateTargets?.length) service().approveSite(context, domain);
+          service().approveSubmit(context, domain);
+        }
+      }
     },
     configure: async (preparedView, writeRoot, signal, force = false) => {
       const prepared = preparedView as PreparedTool;

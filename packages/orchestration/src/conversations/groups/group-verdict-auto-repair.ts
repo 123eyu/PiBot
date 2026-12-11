@@ -2,14 +2,68 @@
 import { redactValue } from "@pibot/brain/orchestration-kit";
 import { GroupPlanSchema, RpcError } from "@pibot/protocol-base";
 import { GroupExecutionLimitsRepo, type GroupWorkflowRunRecord, transaction } from "@pibot/storage";
+import { collectTaskAnswers } from "./group-answered-questions.ts";
 import { validateGroupPlan } from "./group-plan-validation.ts";
 import { assertPlanWorkplace } from "./group-plan-workplace.ts";
 import type { GroupService } from "./group-service.ts";
-import { verdictRepairPlan } from "./group-verdict-repair-plan.ts";
+import { type RepairPriorContext, verdictRepairPlan } from "./group-verdict-repair-plan.ts";
 import { implementationAuthors, verificationMembers } from "./group-verification-facts.ts";
 import { progressOf } from "./group-workflow-progress.ts";
 import { workflowOf } from "./group-workflow-snapshot.ts";
 import { verdictRepairPairs, verdictRepairReady } from "./group-workflow-verdicts.ts";
+
+function repairPriorContext(
+  service: GroupService,
+  record: GroupWorkflowRunRecord,
+  states: readonly import("@pibot/storage").GroupWorkflowStepRecord[],
+  progress: ReturnType<typeof progressOf>,
+  input: { authorBotId: string; implementationStepId?: string },
+): RepairPriorContext {
+  const threadIds: string[] = [];
+  let originalTask: string | undefined;
+  const addRunTask = (runId: string | undefined, captureOriginal = false) => {
+    if (!runId) return;
+    const run = service.runs.get(runId);
+    const task = run?.taskId ? service.tasks.get(run.taskId) : undefined;
+    if (!task || task.groupId !== record.groupId) return;
+    threadIds.push(task.threadConversationId);
+    if (captureOriginal && !originalTask && task.instructions.trim()) {
+      originalTask = service.deps.redactor.redact(task.instructions);
+    }
+  };
+
+  if (input.implementationStepId) {
+    const implState = states.find((item) => item.stepId === input.implementationStepId);
+    const implTask = implState?.taskId ? service.tasks.get(implState.taskId) : undefined;
+    if (implTask && implTask.groupId === record.groupId) {
+      threadIds.push(implTask.threadConversationId);
+    }
+    if (implState?.executionRunId) addRunTask(implState.executionRunId);
+  }
+  const facts = progress.implementation;
+  if (facts) {
+    if (facts.sources?.length) {
+      for (const source of facts.sources) {
+        if (source.authorBotId !== input.authorBotId) continue;
+        if (source.threadConversationId) threadIds.push(source.threadConversationId);
+        addRunTask(source.runId, !input.implementationStepId);
+      }
+    } else if (facts.authorBotId === input.authorBotId) {
+      if (facts.threadConversationId) threadIds.push(facts.threadConversationId);
+      addRunTask(facts.sourceRunId, !input.implementationStepId);
+    }
+  }
+  const answeredQuestions = collectTaskAnswers(
+    service.deps.db,
+    record.groupId,
+    threadIds,
+    (value) => service.deps.redactor.redact(value),
+  );
+  return {
+    ...(originalTask ? { originalTask } : {}),
+    ...(answeredQuestions.length ? { answeredQuestions } : {}),
+  };
+}
 
 function prepareRepair(service: GroupService, record: GroupWorkflowRunRecord) {
   const states = service.workflows.repo.steps(record.id),
@@ -23,6 +77,7 @@ function prepareRepair(service: GroupService, record: GroupWorkflowRunRecord) {
     states,
     progress,
     service.deps.chat.currentLanguage(),
+    (input) => repairPriorContext(service, record, states, progress, input),
   );
   if (!generated) return;
   const group = service.active(record.groupId);

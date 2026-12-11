@@ -112,6 +112,17 @@
     width: 380px;
   }
 }
+/* Keep enough room for the chat composer beside the task pane in compact windows (~960px). */
+@media (max-width: 1050px) {
+  .pane:not([data-wide]):not([data-full]) {
+    flex-basis: 300px;
+    width: 300px;
+  }
+  .wideBody > :first-child {
+    flex: 0 0 340px;
+    max-width: 340px;
+  }
+}
 /* Title-bar pills (changes "+N −M", "browser in use") sit together at the right edge. */
 .pills {
   margin-left: auto;

@@ -13,7 +13,16 @@
 .choices .check {
   margin: 0;
 }
+.settingsFacts.settingsFacts {
+  display: flex;
+  flex-direction: column;
+}
 .settingsFacts.settingsFacts > div {
   display: grid;
   grid-template-columns: fit-content(60%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 16px;
+}
+.settingsFacts.settingsFacts dt {
+  white-space: normal;
 }

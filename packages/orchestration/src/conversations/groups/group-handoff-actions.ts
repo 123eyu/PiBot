@@ -2,6 +2,7 @@ import type { QueueInput } from "@pibot/brain/orchestration-kit";
 import { collaborationAuditFields } from "@pibot/brain/orchestration-kit";
 import type { GroupTask } from "@pibot/protocol-base";
 import { BotsRepo, type HandoffRecord, MessagesRepo, transaction } from "@pibot/storage";
+import { collectTaskAnswers, formatAnsweredQuestionsNote } from "./group-answered-questions.ts";
 import { returnText, returnTitle, unmetNotice } from "./group-handoff-text.ts";
 import type { GroupService } from "./group-service.ts";
 import { attemptAcceptanceUnverified } from "./group-verdict-evidence.ts";
@@ -39,7 +40,14 @@ export function sendBack(
     return { reason: "queue_full" };
   }
   const language = service.handoffs.language();
-  const text = service.deps.redactor.redact(returnText(record, task.title, language));
+  const priorAnswers = formatAnsweredQuestionsNote(
+    collectTaskAnswers(service.deps.db, group.id, [task.threadConversationId], (value) =>
+      service.deps.redactor.redact(value),
+    ),
+  );
+  const text = service.deps.redactor.redact(
+    [returnText(record, task.title, language), priorAnswers].filter(Boolean).join("\n\n"),
+  );
   const sourceRun = service.runs.get(origin.sourceRunId);
   const result = transaction(service.deps.db, () =>
     service.auto(

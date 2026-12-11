@@ -8,6 +8,7 @@ import type {
 import {
   type BrowserPage,
   type BrowserRules,
+  browserPrivateNetworkHost,
   RpcError,
   RpcErrorCodes,
 } from "@pibot/browser-contract/full";
@@ -153,6 +154,54 @@ export class BrowserService {
     return this.pageUrl(botId);
   }
 
+  async checkLiveTab(
+    botId: string,
+    tabId: string | undefined,
+    signal: AbortSignal,
+    runId?: string,
+    url?: string,
+  ): Promise<
+    | { status: "live"; url: string }
+    | { status: "missing"; reason: "sleeping" | "closed_by_user" | "tab_not_found" | "no_tabs" }
+    | { status: "unknown" }
+  > {
+    const host = this.host;
+    if (!host) return { status: "unknown" };
+    let result: {
+      tabs: { tab: string; url: string; title: string; active: boolean }[];
+      sleeping?: boolean;
+      closedByUser?: boolean;
+    };
+    try {
+      result = await host.call(
+        "host.browser.tabs",
+        { botId, runId, liveOnly: true },
+        AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+      );
+    } catch {
+      signal.throwIfAborted();
+      // Without an answer from the host, fall back to the normal policy and execution path.
+      return { status: "unknown" };
+    }
+    if (result.closedByUser && (!tabId || !result.tabs.some((tab) => tab.tab === tabId)))
+      return { status: "missing", reason: "closed_by_user" };
+    if (result.sleeping) return { status: "missing", reason: "sleeping" };
+    if (!result.tabs.length) {
+      // Before configure() pushes rules in a new run, extension routing is inactive; a public
+      // page may still be open in the user's own browser, whereas private targets stay in the Bot
+      // browser.
+      const maybeExtension = this.local.userBrowser.preferred() && (!url || !isPrivateHostUrl(url));
+      if (maybeExtension && this.lastRules.get(botId)?.runId !== runId)
+        return { status: "unknown" };
+      return { status: "missing", reason: "no_tabs" };
+    }
+    const target = tabId
+      ? result.tabs.find((tab) => tab.tab === tabId)
+      : (result.tabs.find((tab) => tab.active) ?? result.tabs.at(-1));
+    if (!target) return { status: "missing", reason: "tab_not_found" };
+    return { status: "live", url: target.url };
+  }
+
   observe(botId: string, page: Pick<BrowserPage, "url">) {
     this.pages.set(botId, page.url);
     this.active.add(botId);
@@ -169,6 +218,7 @@ export class BrowserService {
     this.lastRules.clear();
     this.handedBack.clear();
     this.opened.clear();
+    this.leases.clearScopes();
     for (const state of this.runs.values()) state.pushed = undefined;
     this.stopWatch();
   }
@@ -666,5 +716,13 @@ export class BrowserService {
     this.lastRules.clear();
     this.handedBack.clear();
     this.opened.clear();
+  }
+}
+
+function isPrivateHostUrl(href: string) {
+  try {
+    return !!browserPrivateNetworkHost(new URL(href).hostname);
+  } catch {
+    return false;
   }
 }

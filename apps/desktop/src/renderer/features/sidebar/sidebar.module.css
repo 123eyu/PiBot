@@ -72,13 +72,18 @@
   color: var(--text);
   font-size: 15px;
 }
-.summary > span {
+.summary > span:not(.accountBadge) {
   min-height: 1.5em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
   color: var(--text2);
+}
+/* Account status chip sits on its own row so narrow sidebars never squeeze the agent name out. */
+.summary > .accountBadge {
+  align-self: flex-start;
+  max-width: 100%;
 }
 .footer {
   display: flex;
@@ -210,6 +215,8 @@
   background: var(--row-c, var(--text2));
 }
 .nameLine strong {
+  min-width: 0;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -487,6 +494,26 @@
 .shortcut[data-empty] .count,
 .shortcut[data-empty] .pendingDot {
   display: none;
+}
+/* Placed after base shortcut rules so narrow-sidebar spacing wins the cascade at <=1050px. */
+@media (max-width: 1050px) {
+  .shortcuts {
+    gap: 4px;
+    padding: 0 8px 10px;
+  }
+  .shortcuts .shortcut {
+    padding: 0 6px;
+    gap: 4px;
+    font-size: 11.5px;
+  }
+  .shortcuts .shortcut > svg {
+    width: 13px;
+    height: 13px;
+  }
+  /* The count pill already carries the amber pending marker; dropping the extra dot saves space. */
+  .shortcuts .pendingDot {
+    display: none;
+  }
 }
 .acpConnection {
   min-width: 0;

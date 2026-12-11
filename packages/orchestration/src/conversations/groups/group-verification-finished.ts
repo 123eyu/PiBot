@@ -100,8 +100,10 @@ export async function completedVerificationFacts(
     )
   )
     throw new RpcError(-32602, "group_plan_workplace_changed");
+  const { threadConversationId: firstThreadId, ...base } = first;
   return {
-    ...first,
+    ...base,
+    ...(contributions.length === 1 && firstThreadId ? { threadConversationId: firstThreadId } : {}),
     workflowRunId,
     files: selected,
     truncated: files.length > selected.length || contributions.some(({ facts }) => facts.truncated),
@@ -109,6 +111,7 @@ export async function completedVerificationFacts(
       stepId,
       runId: facts.sourceRunId,
       authorBotId: facts.authorBotId,
+      ...(facts.threadConversationId ? { threadConversationId: facts.threadConversationId } : {}),
     })),
   };
 }

@@ -45,7 +45,12 @@ export { type TranslationKey, type TranslationTable, zh } from "./zh.ts";
 
 /** Nighttime receipts get a morning-friendly label; manual/daytime and older receipts do not
  * pretend they ran last night. */
-export function memoryDreamTitleKey(startedAt: string, now = new Date()): TranslationKey {
+export function memoryDreamTitleKey(
+  startedAt: string,
+  now = new Date(),
+  trigger?: "schedule" | "idle" | "manual",
+): TranslationKey {
+  if (trigger === "manual") return "memorySettings.dream.title";
   const start = new Date(startedAt);
   const age = now.getTime() - start.getTime();
   const hour = start.getHours();
@@ -94,6 +99,10 @@ export function memoryDreamInboxLine(summary: {
     key: "memorySettings.dream.inboxProposedOnly",
     vars: { proposed },
   };
+}
+
+export function memoryDreamTriggerKey(trigger: "schedule" | "idle" | "manual"): TranslationKey {
+  return `memorySettings.dream.trigger.${trigger}`;
 }
 
 export type TranslationVars = Readonly<Record<string, string | number>>;

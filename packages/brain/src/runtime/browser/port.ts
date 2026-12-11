@@ -149,6 +149,22 @@ export interface BrowserPort extends BrowserSessionPort {
   drainedRun(botId: string, runId: string): Promise<void>;
   pageUrl(botId: string): string | undefined;
   resolvePage(botId: string, signal: AbortSignal, runId?: string): Promise<string | undefined>;
+  /**
+   * Read-only liveness check used before raising a publish approval card: never wakes sleeping
+   * tabs, so a draft whose tab already closed or went to sleep fails cleanly without wasting an
+   * approval.
+   */
+  checkLiveTab(
+    botId: string,
+    tabId: string | undefined,
+    signal: AbortSignal,
+    runId?: string,
+    url?: string,
+  ): Promise<
+    | { status: "live"; url: string }
+    | { status: "missing"; reason: "sleeping" | "closed_by_user" | "tab_not_found" | "no_tabs" }
+    | { status: "unknown" }
+  >;
   observe(botId: string, page: Pick<BrowserPage, "url">): void;
   takeHandBack(botId: string): string | undefined;
   takeUserOpened(botId: string): string | undefined;

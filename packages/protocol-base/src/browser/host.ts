@@ -433,8 +433,12 @@ export const BrowserHostMethods = {
   },
   "host.browser.back": { params: z.strictObject({ ...bot, ...tab }), result: page },
   "host.browser.tabs": {
-    params: z.strictObject(bot),
-    result: z.strictObject({ tabs: z.array(HostBrowserTabSchema).max(16) }),
+    params: z.strictObject({ ...bot, liveOnly: z.boolean().optional() }),
+    result: z.strictObject({
+      tabs: z.array(HostBrowserTabSchema).max(16),
+      sleeping: z.boolean().optional(),
+      closedByUser: z.boolean().optional(),
+    }),
   },
   "host.browser.close": {
     params: z.strictObject({ ...bot, tab: HostBrowserTabIdSchema }),
@@ -493,6 +497,7 @@ export const BrowserHostMethods = {
       groupId: IdSchema.optional(),
       runId: IdSchema,
       temporary: z.boolean().optional(),
+      keepPages: z.boolean().optional(),
     }),
     result: z.null(),
   },

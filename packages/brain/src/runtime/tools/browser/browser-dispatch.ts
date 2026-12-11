@@ -89,6 +89,7 @@ export async function dispatchBrowser(
           target: published.site,
           domain: published.site,
           reason: `publish: ${published.label || "?"} · ${published.entries
+            .filter((entry) => !entry.account)
             .map((entry) => (entry.upload ? "files" : `${entry.text.length} chars`))
             .join(", ")}`.slice(0, 500),
           source: context.routineSource ?? context.auditSource ?? "chat",

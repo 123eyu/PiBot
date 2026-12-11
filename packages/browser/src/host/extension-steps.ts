@@ -59,6 +59,10 @@ export function extensionStep(
     const { userBrowser: _chosen, ...input } = params;
     return { method: "open", input };
   }
+  if (name === "tabs") {
+    const { liveOnly: _liveOnly, ...input } = params;
+    return { method: "tabs", input };
+  }
   if (name === "type" && modern)
     return extensionVersionAtLeast(connection?.version, EXTENSION_EDITOR_INPUT_VERSION)
       ? { method: "fill", input: { ...params, detail: true } }

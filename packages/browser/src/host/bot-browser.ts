@@ -222,7 +222,12 @@ export class BotBrowser {
   }
   /** Pages can be closed for another Bot without breaking anything the user or Bot is doing. */
   get evictable() {
-    return this.tabs.size > 0 && this.running === 0 && !this.busy;
+    // An active run may be paused waiting on a publish or site approval card; keep its tab alive.
+    return this.tabs.size > 0 && this.running === 0 && !this.busy && !this.activeRunId;
+  }
+  /** Whether the user recently closed the Bot's active or last tab. */
+  get closedByUserState() {
+    return this.allClosedByUser || this.activeClosedByUser;
   }
 
   /** Firefox on Google's hosts while the user's switch is on, else the ordinary Chromium identity. */
@@ -574,9 +579,9 @@ export class BotBrowser {
   }
 
   /** A different run cannot inherit requests/downloads started with the old run's rules. */
-  handoff(runId: string, temporary = false): Promise<void> {
+  handoff(runId: string, temporary = false, keepPages = false): Promise<void> {
     for (const read of this.temporaryReads.values()) read.controller.abort();
-    return handoffStep.call(this.operationContext(), runId, temporary);
+    return handoffStep.call(this.operationContext(), runId, temporary, keepPages);
   }
   quiesce(runId: string): Promise<void> {
     for (const read of this.temporaryReads.values())
