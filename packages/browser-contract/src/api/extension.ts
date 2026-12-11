@@ -28,12 +28,14 @@ const extensionRequestNames = [
   ...extensionMethodNames,
   ...trustedMethodNames,
   "inspect",
+  "agent",
   "stop",
 ] as const;
 export type ExtensionMethodName =
   | (typeof extensionMethodNames)[number]
   | (typeof trustedMethodNames)[number]
-  | "inspect";
+  | "inspect"
+  | "agent";
 /** The first extension version with trusted input, keys, uploads and request waits. */
 export const EXTENSION_TRUSTED_INPUT_VERSION = "0.0.4.0";
 /**
@@ -41,6 +43,11 @@ export const EXTENSION_TRUSTED_INPUT_VERSION = "0.0.4.0";
  * editors paragraph by paragraph and says why a read-back differs when asked with `detail`.
  */
 export const EXTENSION_EDITOR_INPUT_VERSION = "0.0.4.3";
+/**
+ * The first extension version that shows the Bot at work in its own tab (edge glow, the Bot's
+ * cursor, a corner pill with Stop) between an `agent` "working" and "done".
+ */
+export const EXTENSION_AGENT_OVERLAY_VERSION = "0.0.4.4";
 /** Dotted numeric versions ("0.0.3.6" < "0.0.4.0"); anything unparsable counts as oldest. */
 export function extensionVersionAtLeast(version: string | undefined, minimum: string): boolean {
   if (!version || !/^\d+(?:\.\d+){0,3}$/.test(version)) return false;
@@ -58,7 +65,7 @@ const hostMethod = (name: (typeof extensionMethodNames)[number]) =>
 type HostShaped = {
   [K in Exclude<
     ExtensionMethodName,
-    "open" | "wait" | (typeof trustedMethodNames)[number]
+    "open" | "wait" | "agent" | (typeof trustedMethodNames)[number]
   >]: (typeof BrowserHostMethods)[`host.browser.${K}`];
 };
 const typeMethod = BrowserHostMethods["host.browser.type"];
@@ -115,6 +122,18 @@ const extensionMethods = {
       matched: z.boolean(),
       status: z.number().int().min(0).max(999).optional(),
     }),
+  },
+  /**
+   * A run starts or ends working in the user's browser. The extension draws the overlay only in
+   * between, so an older Pi Bot that never says "done" never leaves one behind.
+   */
+  agent: {
+    params: z.strictObject({
+      botId: IdSchema,
+      groupId: IdSchema.optional(),
+      state: z.enum(["working", "done"]),
+    }),
+    result: z.null(),
   },
   /**
    * What a click on (or Enter in) `ref` would do, so the host applies the site and submit

@@ -3,6 +3,7 @@ import {
   type BrowserBlocked,
   type BrowserRules,
   browserPrivateNetworkHost,
+  EXTENSION_AGENT_OVERLAY_VERSION,
   EXTENSION_TRUSTED_INPUT_VERSION,
   extensionVersionAtLeast,
   RpcError,
@@ -132,6 +133,10 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
   // Runs that chose the user's browser with `browser_open userBrowser:true`: their later page
   // actions go to the extension even when the settings prefer the Bot browser.
   const userLanes = new Map<string, string>();
+  // Runs whose overlay is up in the user's browser (lane → run), so "done" goes only to those.
+  const shown = new Map<string, string>();
+  const overlaySupported = () =>
+    extensionVersionAtLeast(user.connection?.()?.version, EXTENSION_AGENT_OVERLAY_VERSION);
   return async (
     method: string,
     params: Record<string, unknown>,
@@ -139,6 +144,24 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
     signal?: AbortSignal,
   ): Promise<{ value: unknown } | undefined> => {
     const name = method.replace(/^host\.browser\./, "");
+    if (name === "quiesce") {
+      // The run is over: take the overlay down in the user's browser; the Bot browser still
+      // quiesces as usual (undefined lets its handler run).
+      const lane = JSON.stringify([params.groupId ?? null, params.botId]);
+      if (shown.get(lane) === params.runId) {
+        shown.delete(lane);
+        void user
+          .extension()
+          ?.call("agent", {
+            botId: params.botId,
+            ...(params.groupId ? { groupId: params.groupId } : {}),
+            state: "done",
+          })
+          // A gone extension has no overlay left to take down.
+          .catch(() => undefined);
+      }
+      return undefined;
+    }
     if (!ROUTED.has(name) || !rules) return undefined;
     const chosen = name === "open" && params.userBrowser === true;
     if (!rules.userBrowser && !chosen && !userLanes.size) return undefined;
@@ -217,6 +240,27 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
     let extension = connected;
     let callSignal = signal;
     const call = (inner: string, input: unknown) => extension.call(inner, input, callSignal);
+    if (
+      run &&
+      shown.get(lane) !== run &&
+      name !== "tabs" &&
+      name !== "sleeping" &&
+      overlaySupported()
+    ) {
+      if (shown.size >= 256) shown.delete(shown.keys().next().value ?? "");
+      shown.set(lane, run);
+      // Shown before the first action so the person sees who is at work; a failure only costs
+      // the overlay, never the action.
+      await call("agent", {
+        botId,
+        ...(params.groupId ? { groupId: params.groupId } : {}),
+        state: "working",
+      }).catch(() =>
+        logger.warn(
+          JSON.stringify({ module: "browser-extension", event: "overlay_failed", botId }),
+        ),
+      );
+    }
     const record = (action: string, url: unknown) =>
       user
         .record?.({

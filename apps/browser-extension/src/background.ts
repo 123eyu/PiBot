@@ -24,6 +24,23 @@ let piBotWindow: number | undefined;
 const fallbackWindows = new Map<string, number>();
 let nativePort: BrowserPort | undefined;
 let previousWindow: number | undefined;
+/**
+ * Runs Pi Bot said are working here (`agent` "working" until "done"): the tab that shows the
+ * overlay and the steps taken. Nothing is drawn for a Bot Pi Bot did not announce.
+ */
+const overlays = new Map<string, { tabId?: number; step: number }>();
+/** Page actions the pill counts as a step. */
+const STEPS = new Set([
+  "open",
+  "click",
+  "type",
+  "fill",
+  "select",
+  "scroll",
+  "keys",
+  "upload",
+  "back",
+]);
 
 function error(code: string, message: string): never {
   throw Object.assign(new Error(message), { code });
@@ -389,11 +406,16 @@ async function handle(method: string, raw: unknown): Promise<unknown> {
   const botId = botIdOf(params);
   const botName = typeof params.botName === "string" ? params.botName : undefined;
   if (botName) botNames.set(botId, botName);
+  if (name === "agent") {
+    await agentState(botId, params.state === "working");
+    return null;
+  }
   workingBots.add(botId);
   await chrome.action.setBadgeText({ text: "•" });
   await chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
   const selected = await selectTab(botId, botName, params.tab as string | undefined);
   const tabId = selected.tab.id ?? error("browser_tab_not_found", "Bot tab was not found");
+  await overlayOn(botId, tabId, STEPS.has(name));
   // Only ever the Bot's own tab from its group: the debugger never touches the user's tabs.
   const trusted = trustedStep({ callContent, pageOf, settled }, name, tabId, params);
   if (trusted) return trusted;
@@ -445,7 +467,8 @@ async function handle(method: string, raw: unknown): Promise<unknown> {
       await chrome.windows.update(selected.windowId, { state: "normal", focused: false });
       await new Promise((resolve) => setTimeout(resolve, 300));
     }
-    const data = await captureVisibleTab(selected.windowId, tabId);
+    // The overlay is the person's, not the page's: the Bot never sees it in a screenshot.
+    const data = await withoutOverlay(tabId, () => captureVisibleTab(selected.windowId, tabId));
     const size = jpegSize(Uint8Array.from(atob(data), (character) => character.charCodeAt(0)));
     if (!size) error("browser_screenshot_unavailable", "The screenshot could not be read");
     return { image: { type: "image", data, mimeType: "image/jpeg" }, ...size };
@@ -600,7 +623,9 @@ async function receive(message: unknown) {
   if (!parsed.success) return;
   try {
     const result = await withDeadline(
-      handle(parsed.data.method, parsed.data.params),
+      handle(parsed.data.method, parsed.data.params).finally(() =>
+        overlayAfter(parsed.data.params),
+      ),
       answerWithin(parsed.data.method, parsed.data.params),
       NOT_ANSWERING,
       NOT_ANSWERING_MESSAGE,
@@ -674,6 +699,20 @@ chrome.runtime.onMessage.addListener(
       return true;
     }
     if (sender.id !== chrome.runtime.id) return false;
+    if (
+      typeof message === "object" &&
+      message !== null &&
+      "type" in message &&
+      message.type === "agent_stop"
+    ) {
+      // Only the tab showing that Bot's overlay can stop it, the same as the toolbar's Stop.
+      const botId = "botId" in message ? String(message.botId) : "";
+      const shown = overlays.get(botId);
+      if (shown && sender.tab?.id !== undefined && shown.tabId === sender.tab.id)
+        void handle("stop", { botId }).then(() => sendResponse({ ok: true }));
+      else sendResponse({ ok: false });
+      return true;
+    }
     void receive(message).then(() => sendResponse({ ok: true }));
     return true;
   },
@@ -712,4 +751,56 @@ async function popupState(retry: boolean) {
     problem: nativePort ? undefined : (nativeProblem ?? "disconnected"),
     bots: [...workingBots].map((id) => ({ id, name: botNames.get(id) ?? null })),
   };
+}
+
+/** Tells one tab's page what to draw; a page without the content script draws nothing. */
+async function drawIn(tabId: number, overlay: Record<string, unknown>) {
+  try {
+    await chrome.tabs.sendMessage(tabId, { method: "overlay", ...overlay });
+  } catch {
+    // A browser page or one still loading has no listener: the next action draws again.
+  }
+}
+async function agentState(botId: string, working: boolean) {
+  const shown = overlays.get(botId);
+  if (working) {
+    if (!shown) overlays.set(botId, { step: 0 });
+    return;
+  }
+  overlays.delete(botId);
+  workingBots.delete(botId);
+  if (!workingBots.size) await chrome.action.setBadgeText({ text: "" });
+  if (shown?.tabId !== undefined) await drawIn(shown.tabId, { on: false });
+}
+function overlayState(botId: string, step: number) {
+  return { on: true, botId, botName: botNames.get(botId) ?? "", step };
+}
+/** Moves the overlay to the tab the Bot acts in and counts the step. */
+async function overlayOn(botId: string, tabId: number, counted: boolean) {
+  const shown = overlays.get(botId);
+  if (!shown) return;
+  if (shown.tabId !== undefined && shown.tabId !== tabId) await drawIn(shown.tabId, { on: false });
+  shown.tabId = tabId;
+  if (counted) shown.step++;
+  await drawIn(tabId, overlayState(botId, shown.step));
+}
+/** After a navigation the new page starts without the overlay: draw it again. */
+async function overlayAfter(raw: unknown) {
+  const botId =
+    typeof raw === "object" && raw !== null && "botId" in raw ? String(raw.botId) : undefined;
+  const shown = botId ? overlays.get(botId) : undefined;
+  if (!botId || shown?.tabId === undefined) return;
+  // An action that opened a new tab moved the Bot there.
+  const active = await chrome.tabs.get(shown.tabId).catch(() => undefined);
+  if (!active) return;
+  await drawIn(shown.tabId, overlayState(botId, shown.step));
+}
+async function withoutOverlay<T>(tabId: number, capture: () => Promise<T>): Promise<T> {
+  // The page answers once the hidden overlay has been painted away.
+  await drawIn(tabId, { hidden: true });
+  try {
+    return await capture();
+  } finally {
+    await drawIn(tabId, { hidden: false });
+  }
 }
