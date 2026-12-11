@@ -628,6 +628,10 @@ export function auditSummary(
     case "oauth.changed":
       return auditAuth(detail, t);
     case "permissions.changed":
+      if (detail.reasonCode === "computer_permissions_reset")
+        return t("audit.computerPermissions.reset");
+      if (detail.reasonCode === "computer_permissions_reset_failed")
+        return t("audit.computerPermissions.resetFailed");
       if (
         detail.reasonCode === "sandbox_outside_remembered" ||
         detail.reasonCode === "sandbox_outside_remember_not_saved"

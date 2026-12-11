@@ -25,6 +25,7 @@ import { electronDisplays, nativeImageCodec } from "./computer-host-media.ts";
 import { createMacAutomation } from "./mac-automation.ts";
 import { createMacCuaRuntime } from "./mac-cua-runtime.ts";
 import { createMacPermissionProbe } from "./mac-permission-probe.ts";
+import { resetMacComputerPermissions } from "./mac-tcc-reset.ts";
 import { createWindowsAppListHost } from "./win-app-list-host.ts";
 
 type Method = keyof HostComputerParams;
@@ -270,6 +271,41 @@ export function createComputerHost(options: {
     };
   }
 
+  const openSettingsPane = async (kind: keyof typeof SETTINGS_PANES) => {
+    if (platform !== "darwin")
+      throw new RpcError(RpcErrorCodes.unsupported, "no_system_permissions");
+    // macOS lists an app under Accessibility / Screen Recording only after it has asked once,
+    // so the user would otherwise have to find and add Pi Bot.app by hand. Asking happens only
+    // on this explicit click; the background poll never prompts.
+    // Automation is granted in the consent dialog; the pane only helps after a denial.
+    if (kind === "automation" && automation && (await automation.request()) === "granted") return;
+    try {
+      if (kind === "accessibility" && !systemPreferences.isTrustedAccessibilityClient(false))
+        systemPreferences.isTrustedAccessibilityClient(true);
+      if (
+        kind === "screenRecording" &&
+        systemPreferences.getMediaAccessStatus("screen") !== "granted"
+      )
+        await desktopCapturer.getSources({
+          types: ["screen"],
+          thumbnailSize: { width: 0, height: 0 },
+        });
+    } catch (error) {
+      // Registration is a convenience; the settings pane still opens.
+      options.logger.warn(
+        JSON.stringify({
+          module: "computer",
+          event: "permission_register_failed",
+          kind,
+          error: error instanceof Error ? error.name : "unknown",
+        }),
+      );
+    }
+    await shell.openExternal(
+      `x-apple.systempreferences:com.apple.preference.security?${SETTINGS_PANES[kind]}`,
+    );
+  };
+
   async function dispatch<K extends Method>(
     method: K,
     params: HostComputerParams[K],
@@ -280,41 +316,31 @@ export function createComputerHost(options: {
     const table: { [M in Method]: () => Promise<HostComputerResults[M]> } = {
       "host.computer.status": status,
       "host.computer.openSystemSettings": async () => {
-        if (platform !== "darwin")
-          throw new RpcError(RpcErrorCodes.unsupported, "no_system_permissions");
         const kind = (params as HostComputerParams["host.computer.openSystemSettings"]).pane;
-        // macOS lists an app under Accessibility / Screen Recording only after it has asked once,
-        // so the user would otherwise have to find and add Pi Bot.app by hand. Asking happens only
-        // on this explicit click; the background poll never prompts.
-        // Automation is granted in the consent dialog; the pane only helps after a denial.
-        if (kind === "automation" && automation && (await automation.request()) === "granted")
-          return null;
-        try {
-          if (kind === "accessibility" && !systemPreferences.isTrustedAccessibilityClient(false))
-            systemPreferences.isTrustedAccessibilityClient(true);
-          if (
-            kind === "screenRecording" &&
-            systemPreferences.getMediaAccessStatus("screen") !== "granted"
-          )
-            await desktopCapturer.getSources({
-              types: ["screen"],
-              thumbnailSize: { width: 0, height: 0 },
-            });
-        } catch (error) {
-          // Registration is a convenience; the settings pane still opens.
-          options.logger.warn(
-            JSON.stringify({
-              module: "computer",
-              event: "permission_register_failed",
-              kind,
-              error: error instanceof Error ? error.name : "unknown",
-            }),
-          );
-        }
-        await shell.openExternal(
-          `x-apple.systempreferences:com.apple.preference.security?${SETTINGS_PANES[kind]}`,
-        );
+        await openSettingsPane(kind);
         return null;
+      },
+      "host.computer.resetPermissions": async () => {
+        if (platform !== "darwin")
+          return {
+            ok: false,
+            reset: [],
+            settingsOpened: false,
+            needsRestart: false,
+            errorCode: "unsupported_platform" as const,
+          };
+        const { pane } = params as HostComputerParams["host.computer.resetPermissions"];
+        const result = await resetMacComputerPermissions({
+          pane,
+          openPane: (target) => openSettingsPane(target),
+          logger: options.logger,
+          signal,
+        });
+        if (result.reset.length > 0 && macOwner) {
+          // Refresh cached TCC state immediately so the settings UI reflects the reset.
+          void macOwner.refresh().catch(() => {});
+        }
+        return result;
       },
       "host.computer.installedApps": () => s.installedApps(p, signal),
       "host.computer.resolveAppName": () => s.resolveAppName(p, signal),
@@ -357,6 +383,7 @@ export function createComputerHost(options: {
     const metadata =
       method === "host.computer.status" ||
       method === "host.computer.openSystemSettings" ||
+      method === "host.computer.resetPermissions" ||
       method === "host.computer.grants.set" ||
       method === "host.computer.grants.revoke";
     try {
@@ -380,7 +407,11 @@ export function createComputerHost(options: {
     } catch (error) {
       if (!(error instanceof Error) || !error.message.startsWith("cua_owner_")) throw error;
       if (method === "host.computer.status") return (await status(true)) as HostComputerResults[K];
-      if (method === "host.computer.openSystemSettings") return dispatch(method, params, signal);
+      if (
+        method === "host.computer.openSystemSettings" ||
+        method === "host.computer.resetPermissions"
+      )
+        return dispatch(method, params, signal);
       throw new RpcError(RpcErrorCodes.internal, "cua_owner_unavailable");
     }
   }
