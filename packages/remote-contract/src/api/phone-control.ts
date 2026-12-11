@@ -245,6 +245,65 @@ export const PhoneControlSetSchema = z.union([
 export type PhoneControlView = z.infer<typeof PhoneControlViewSchema>;
 export type PhoneControlSet = z.infer<typeof PhoneControlSetSchema>;
 
+export const PhoneControlStopReasonSchema = z.enum(["user_stop", "user_touch", "disabled"]);
+export type PhoneControlStopReason = z.infer<typeof PhoneControlStopReasonSchema>;
+
+/** Screen snapshot sent by a paired phone over the encrypted session (driver adds `phone`). */
+export const PhoneControlScreenshotStatusSchema = z.enum([
+  "granted",
+  "consent_needed",
+  "unavailable",
+]);
+export type PhoneControlScreenshotStatus = z.infer<typeof PhoneControlScreenshotStatusSchema>;
+
+export const PhoneScreenWireSchema = PhoneScreenSchema.omit({ phone: true }).extend({
+  screenshotStatus: PhoneControlScreenshotStatusSchema.optional(),
+});
+export const PhoneActWireResultSchema = z.strictObject({
+  status: PhoneActStatusSchema,
+  message: z.string().max(20_000),
+  screen: PhoneScreenWireSchema.optional(),
+});
+export const PhoneRunWireResultSchema = z.strictObject({
+  steps: z.array(PhoneActWireResultSchema).max(25),
+  screen: PhoneScreenWireSchema.optional(),
+});
+export type PhoneScreenWire = z.infer<typeof PhoneScreenWireSchema>;
+export type PhoneActWireResult = z.infer<typeof PhoneActWireResultSchema>;
+export type PhoneRunWireResult = z.infer<typeof PhoneRunWireResultSchema>;
+
+/** Desktop → paired phone RPC methods (answered by the phone app, never by a desktop handler). */
+export const PhoneControlDeviceMethods = {
+  "phoneControl.screen": {
+    params: z.strictObject({
+      screenshot: z.boolean().optional(),
+      botName: z.string().max(80).optional(),
+    }),
+    result: PhoneScreenWireSchema,
+  },
+  "phoneControl.act": {
+    params: z.strictObject({
+      step: PhoneActionSchema,
+      botName: z.string().max(80).optional(),
+    }),
+    result: PhoneActWireResultSchema,
+  },
+  "phoneControl.run": {
+    params: z.strictObject({
+      steps: z.array(PhoneActionSchema).min(1).max(25),
+      botName: z.string().max(80).optional(),
+    }),
+    result: PhoneRunWireResultSchema,
+  },
+  "phoneControl.stop": {
+    params: z.strictObject({
+      reason: z.enum(["done", "aborted", "approval_pending", "disabled"]).optional(),
+    }),
+    result: z.strictObject({ ok: z.literal(true) }),
+  },
+} as const;
+export type PhoneControlDeviceMethod = keyof typeof PhoneControlDeviceMethods;
+
 export const PhoneControlMethods = {
   "remote.phoneControl.get": {
     params: z.union([z.undefined(), z.strictObject({})]),
@@ -253,5 +312,10 @@ export const PhoneControlMethods = {
   "remote.phoneControl.set": {
     params: PhoneControlSetSchema,
     result: PhoneControlViewSchema,
+  },
+  // Phone session → desktop: the person tapped Stop or touched the phone screen to take over.
+  "remote.phoneControl.stopped": {
+    params: z.strictObject({ reason: PhoneControlStopReasonSchema }),
+    result: z.strictObject({ ok: z.literal(true) }),
   },
 } as const;

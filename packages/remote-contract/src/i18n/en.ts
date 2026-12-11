@@ -354,6 +354,7 @@ export const remoteEn = {
   "remote.phoneControl.allowNamed": "Let Bots operate: {name}",
   "remote.phoneControl.viaPinky": "Through Pinky",
   "remote.phoneControl.viaApp": "Pi Bot phone app",
+  "remote.phoneControl.iosUnsupported": "Unsupported on iPhone (use Pinky for iPhone)",
   "remote.phoneControl.offline": "Offline",
   "remote.phoneControl.lastUsed": "Last used: {time}",
   "remote.phoneControl.empty": "No phones Bots can operate yet.",

@@ -7,6 +7,7 @@ import {
   RpcErrorCodes,
 } from "@pibot/protocol-base";
 import { z } from "zod";
+import { PhoneControlDeviceMethods } from "./phone-control.ts";
 import { PREVIEW_DATA_CHUNK } from "./preview.ts";
 
 // The computer's Bots use the paired phone (photos, SMS verification codes) and the phone
@@ -173,6 +174,12 @@ export const PhoneDataMethods = {
   "phoneData.smsCode": { params: PhoneSmsQuerySchema, result: PhoneSmsCodeSchema },
 } as const;
 export type PhoneDataMethod = keyof typeof PhoneDataMethods;
+/** All desktop → phone calls that travel over the paired phone's encrypted session. */
+export const DesktopPhoneMethods = {
+  ...PhoneDataMethods,
+  ...PhoneControlDeviceMethods,
+} as const;
+export type DesktopPhoneMethod = keyof typeof DesktopPhoneMethods;
 
 // Share upload: the phone sends one file in frame-sized slices; the desktop gateway keeps
 // it until this session's chat.send names it, then the kernel stores it like any attachment.

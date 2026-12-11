@@ -328,6 +328,7 @@ export const remoteZh = {
   "remote.phoneControl.allowNamed": "允许 Bot 操作：{name}",
   "remote.phoneControl.viaPinky": "经 Pinky",
   "remote.phoneControl.viaApp": "Pi Bot 手机 App",
+  "remote.phoneControl.iosUnsupported": "iPhone 暂不支持（iPhone 请经 Pinky）",
   "remote.phoneControl.offline": "不在线",
   "remote.phoneControl.lastUsed": "最近使用：{time}",
   "remote.phoneControl.empty": "还没有可操作的手机。",
