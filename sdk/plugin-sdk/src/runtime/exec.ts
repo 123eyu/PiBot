@@ -87,6 +87,9 @@ export async function runPinnedBinary(options: {
   maxStdoutBytes?: number;
   sourceEnv?: NodeJS.ProcessEnv;
 }): Promise<PinnedRunResult> {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const bounded = AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)]);
+  bounded.throwIfAborted();
   const root = await realpath(options.installed.runtimeRoot);
   const binary = await realpath(options.installed.binary);
   if (!isPathWithin(root, binary, options.platform)) throw new Error("install_changed");
@@ -94,9 +97,7 @@ export async function runPinnedBinary(options: {
   await ensurePrivateDir(pinnedConfigDir(options.installed.stateDir));
   await ensurePrivateDir(pinnedTempDir(options.installed.stateDir));
 
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxStdout = options.maxStdoutBytes ?? DEFAULT_MAX_STDOUT;
-  const bounded = AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)]);
   bounded.throwIfAborted();
 
   const child = spawn(binary, [...options.args], {
@@ -128,6 +129,10 @@ export async function runPinnedBinary(options: {
   };
   const stop = () => {
     kill("SIGTERM");
+    // Inherited pipe handles (in particular on Windows) can keep "close" pending even after the
+    // CLI exits. Once cancelled we no longer need output; close our ends before waiting for exit.
+    child.stdout.destroy();
+    child.stderr.destroy();
     killTimer ??= setTimeout(() => kill("SIGKILL"), KILL_GRACE_MS);
   };
   child.stdout.on("data", (chunk: Buffer) => {
@@ -142,6 +147,7 @@ export async function runPinnedBinary(options: {
   // Discard stderr so terminal art, local paths or notices never reach the model or logs.
   child.stderr.resume();
   bounded.addEventListener("abort", stop, { once: true });
+  if (bounded.aborted) stop();
 
   try {
     const exitCode = await new Promise<number | null>((resolve, reject) => {
@@ -178,12 +184,16 @@ export async function readVerifiedTempPng(options: {
     options.filePath.length > 4096
   )
     return undefined;
+  options.signal.throwIfAborted();
   const tmpRoot = await realpath(pinnedTempDir(options.stateDir)).catch(() => undefined);
+  options.signal.throwIfAborted();
   if (!tmpRoot) return undefined;
   const info = await lstat(options.filePath).catch(() => undefined);
+  options.signal.throwIfAborted();
   if (!info?.isFile() || info.isSymbolicLink() || info.size <= 0 || info.size > maxBytes)
     return undefined;
   const realFile = await realpath(options.filePath).catch(() => undefined);
+  options.signal.throwIfAborted();
   if (!realFile || !isPathWithin(tmpRoot, realFile, options.platform)) return undefined;
   const bytes = await readFile(realFile, { signal: options.signal });
   if (bytes.length < PNG_MAGIC.length || bytes.length > maxBytes) return undefined;

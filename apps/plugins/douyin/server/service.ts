@@ -68,11 +68,31 @@ export const failure = (reason: string) => ({
 
 export class Blocked extends Error {}
 
+/** Let a cancelled waiter leave promptly without releasing ownership of an in-flight CLI. */
+function waitForOperation<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    void work.then(
+      (value) => {
+        signal.removeEventListener("abort", abort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", abort);
+        reject(error);
+      },
+    );
+  });
+}
+
 export interface DouyinService {
   readonly platform: NodeJS.Platform;
   readonly installer: PinnedBinaryInstaller | undefined;
   stateDir(): string | undefined;
   installProgress(): PluginSignInProgress | undefined;
+  trace?(stage: string, resultCode: string, durationMs?: number): void;
   installedStatus(signal: AbortSignal): Promise<InstalledPinnedBinary | undefined>;
   ensureInstalled(signal: AbortSignal): Promise<InstalledPinnedBinary>;
   run(
@@ -112,6 +132,17 @@ export function createDouyinService(options: {
     } catch {
       // Audit delivery failures never crash tool calls or bypass security checks.
     }
+  };
+
+  // Use the existing local audit sink for fixed stage codes, never command output or QR data.
+  const trace = (operation: string, resultCode: string, durationMs?: number) => {
+    void emitAudit({
+      kind: "called",
+      event: "runtime_operation",
+      operation,
+      resultCode,
+      durationMs,
+    });
   };
 
   const installer =
@@ -165,10 +196,16 @@ export function createDouyinService(options: {
     signal: AbortSignal,
     allowInstall: boolean,
   ): Promise<DouyinResult> {
-    const installed = allowInstall ? await ensureInstalled(signal) : await installedStatus(signal);
-    if (!installed) return { ok: false, code: "AUTH_REQUIRED", retryable: false };
+    signal.throwIfAborted();
     const started = performance.now();
     try {
+      const installed = allowInstall
+        ? await ensureInstalled(signal)
+        : await installedStatus(signal);
+      if (!installed) return { ok: false, code: "AUTH_REQUIRED", retryable: false };
+      signal.throwIfAborted();
+      if (operation.kind === "login_begin" || operation.kind === "login_complete")
+        trace(operation.kind, "running");
       const result = await runDouyin(installed, operation, platform, signal, env);
       await emitAudit({
         kind: "called",
@@ -197,13 +234,14 @@ export function createDouyinService(options: {
     signal: AbortSignal,
     runOptions: { allowInstall?: boolean } = {},
   ): Promise<DouyinResult> => {
+    if (signal.aborted) return Promise.reject(signal.reason);
     const allowInstall = runOptions.allowInstall ?? false;
     const next = queue.then(
       () => runNow(operation, signal, allowInstall),
       () => runNow(operation, signal, allowInstall),
     );
     queue = next.catch(() => undefined);
-    return next;
+    return waitForOperation(next, signal);
   };
 
   return {
@@ -211,6 +249,7 @@ export function createDouyinService(options: {
     installer,
     stateDir: () => installer?.stateDir,
     installProgress: () => activeProgress,
+    trace,
     installedStatus,
     ensureInstalled,
     run,
@@ -225,7 +264,8 @@ export function createDouyinService(options: {
       let signedOut = false;
       if (installer && (await installer.status(signal).catch(() => undefined)))
         signedOut = (await run({ kind: "logout" }, signal).catch(() => ({ ok: false }))).ok;
-      await queue;
+      await waitForOperation(queue, signal);
+      signal.throwIfAborted();
       await installer?.remove();
       await emitAudit({
         kind: "changed",

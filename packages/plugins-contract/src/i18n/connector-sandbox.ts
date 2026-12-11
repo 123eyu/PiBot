@@ -86,6 +86,7 @@ export const connectorSandboxZh = {
   "connectors.signIn.signedInAs": "已登录：{account}",
   "connectors.signIn.scanWithApp": "用{name} App 扫码",
   "connectors.signIn.waitingScan": "等待扫码",
+  "connectors.signIn.requestingQr": "正在向官方服务获取二维码…",
   "connectors.signIn.scanned": "已扫码，请在手机上确认",
   "connectors.signIn.expired": "二维码已过期",
   "connectors.signIn.expiresAt": "{time} 前有效",
@@ -98,6 +99,7 @@ export const connectorSandboxZh = {
   "connectors.signIn.action.downloadAndSignIn": "下载并扫码登录",
   "connectors.signIn.action.refreshQr": "刷新二维码",
   "connectors.signIn.action.retry": "重试",
+  "connectors.signIn.action.openHelp": "在浏览器中打开官方帮助",
   "connectors.signIn.action.signOut": "退出登录",
   "connectors.signIn.action.removeRuntime": "删除程序",
   "connectors.signIn.error.douyin_download_failed": "无法下载官方程序，请检查网络后重试。",
@@ -107,10 +109,22 @@ export const connectorSandboxZh = {
   "connectors.signIn.error.douyin_install_changed":
     "磁盘上的程序在安装后发生过变动，已拒绝运行。请点「删除程序」后重新下载。",
   "connectors.signIn.error.AUTH_DENIED": "你在手机上取消了本次登录。",
-  "connectors.signIn.error.AUTH_PENDING_CONFLICT": "已有一次扫码登录正在等待确认，请稍后再试。",
-  "connectors.signIn.error.REQUEST_TIMEOUT": "官方服务响应超时，请稍后重试。",
+  "connectors.signIn.error.AUTH_PENDING_CONFLICT":
+    "已有一次扫码登录正在等待确认，点击重试重新获取二维码。",
+  "connectors.signIn.error.REQUEST_TIMEOUT": "未能及时获取登录结果，请检查网络后重试。",
   "connectors.signIn.error.REQUEST_FAILED": "无法连接到官方服务，请检查网络后重试。",
-  "connectors.signIn.error.unknown": "登录未能完成，请重试。",
+  "connectors.signIn.error.douyin_platform_unsupported":
+    "此电脑暂不支持官方抖音程序。请查看官方帮助了解支持的设备。",
+  "connectors.signIn.error.douyin_data_unavailable": "暂时无法访问抖音连接的存储空间，请重试。",
+  "connectors.signIn.error.AUTH_DEVICE_UNAVAILABLE":
+    "官方程序无法读取这台电脑的设备信息，无法登录。请重试或查看官方帮助。",
+  "connectors.signIn.error.AUTH_REFRESH_FAILED": "暂时无法续期登录状态，请重试。",
+  "connectors.signIn.error.REQUEST_CANCELED": "本次登录已中止，请重新扫码。",
+  "connectors.signIn.error.INVALID_RESPONSE": "官方程序没有返回有效的登录结果，请重试。",
+  "connectors.signIn.error.QR_UNAVAILABLE": "官方程序未提供可显示的二维码，请重新获取二维码。",
+  "connectors.signIn.error.SIGN_IN_UNAVAILABLE": "暂时无法连接抖音登录程序，请重试。",
+  "connectors.signIn.error.runtime_spawn_failed": "无法启动官方程序，请重试或删除程序后重新下载。",
+  "connectors.signIn.error.unknown": "官方程序未能完成登录，请重试或查看官方帮助。",
   "connectors.outsideSandbox.title": "沙箱",
   "connectors.outsideSandbox.switch": "在沙箱外运行（以你的身份）",
   "connectors.outsideSandbox.note":
@@ -281,6 +295,7 @@ export const connectorSandboxEn: Record<keyof typeof connectorSandboxZh, string>
   "connectors.signIn.scanWithApp": "Scan with the {name} app",
   "connectors.signIn.waitingScan": "Waiting to scan",
   "connectors.signIn.scanned": "Scanned — confirm on your phone",
+  "connectors.signIn.requestingQr": "Getting a QR code from the official service…",
   "connectors.signIn.expired": "QR code expired",
   "connectors.signIn.expiresAt": "Valid until {time}",
   "connectors.signIn.usageNotes": "Read official usage notes",
@@ -292,6 +307,7 @@ export const connectorSandboxEn: Record<keyof typeof connectorSandboxZh, string>
   "connectors.signIn.action.downloadAndSignIn": "Download and sign in",
   "connectors.signIn.action.refreshQr": "Refresh QR code",
   "connectors.signIn.action.retry": "Retry",
+  "connectors.signIn.action.openHelp": "Open official help in browser",
   "connectors.signIn.action.signOut": "Sign out",
   "connectors.signIn.action.removeRuntime": "Delete program",
   "connectors.signIn.error.douyin_download_failed":
@@ -306,10 +322,28 @@ export const connectorSandboxEn: Record<keyof typeof connectorSandboxZh, string>
   "connectors.signIn.error.AUTH_PENDING_CONFLICT":
     "Another QR sign-in is already waiting for confirmation. Try again shortly.",
   "connectors.signIn.error.REQUEST_TIMEOUT":
-    "The official service did not respond in time. Try again.",
+    "The sign-in result did not arrive in time. Check your network and retry.",
   "connectors.signIn.error.REQUEST_FAILED":
     "Could not reach the official service. Check your network and try again.",
-  "connectors.signIn.error.unknown": "Sign-in did not complete. Please try again.",
+  "connectors.signIn.error.douyin_platform_unsupported":
+    "The official Douyin program is not supported on this computer. See official help for supported devices.",
+  "connectors.signIn.error.douyin_data_unavailable":
+    "Pi Bot could not access the Douyin connection storage. Please retry.",
+  "connectors.signIn.error.AUTH_DEVICE_UNAVAILABLE":
+    "The official program could not read this computer’s device information for sign-in. Retry or see official help.",
+  "connectors.signIn.error.AUTH_REFRESH_FAILED":
+    "The sign-in could not be renewed just now. Please retry.",
+  "connectors.signIn.error.REQUEST_CANCELED": "Sign-in was interrupted. Please scan again.",
+  "connectors.signIn.error.INVALID_RESPONSE":
+    "The official program did not return a valid sign-in result. Please retry.",
+  "connectors.signIn.error.QR_UNAVAILABLE":
+    "The official program did not provide a displayable QR code. Please request a new one.",
+  "connectors.signIn.error.SIGN_IN_UNAVAILABLE":
+    "Pi Bot could not reach the Douyin sign-in program. Please retry.",
+  "connectors.signIn.error.runtime_spawn_failed":
+    "The official program could not start. Retry or delete the program and download it again.",
+  "connectors.signIn.error.unknown":
+    "The official program could not complete sign-in. Retry or see official help.",
   "connectors.outsideSandbox.title": "Sandbox",
   "connectors.outsideSandbox.switch": "Run outside the sandbox (as you)",
   "connectors.outsideSandbox.note":

@@ -106,6 +106,12 @@ export async function runDouyin(
     args: douyinArgs(operation),
     platform,
     signal,
+    // A QR request must finish before the drawer's deadline, including time to read the PNG.
+    ...(operation.kind === "login_begin"
+      ? { timeoutMs: 25_000 }
+      : operation.kind === "auth_status" || operation.kind === "login_complete"
+        ? { timeoutMs: 10_000 }
+        : {}),
     includeUnixSbin: true,
     extraEnv: {
       DOUYIN_OPEN_CLI_CONFIG_DIR: pinnedConfigDir(installed.stateDir),
