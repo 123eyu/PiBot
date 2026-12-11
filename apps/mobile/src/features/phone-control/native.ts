@@ -9,6 +9,7 @@ import {
   RpcErrorCodes,
 } from "@pibot/protocol";
 import { pibotAndroid } from "../../../modules/pibot-android/index.ts";
+import { en, type MobileKey, zh } from "../../i18n/messages.ts";
 import { nativeWait } from "../../runtime/native-wait.ts";
 
 export interface PhoneControlStatus {
@@ -24,12 +25,31 @@ export interface PhoneControlNative {
   disableAccessibilityService(): Promise<void>;
   requestScreenCapture(): Promise<boolean>;
   stopScreenCapture(): Promise<void>;
-  screen(wantScreenshot: boolean, signal: AbortSignal): Promise<PhoneScreenWire>;
-  act(step: PhoneAction, signal: AbortSignal): Promise<PhoneActWireResult>;
+  /** `run` is the computer's opaque token for the Bot run; a Stop holds for that run. */
+  screen(
+    wantScreenshot: boolean,
+    run: string | undefined,
+    signal: AbortSignal,
+  ): Promise<PhoneScreenWire>;
+  act(step: PhoneAction, run: string | undefined, signal: AbortSignal): Promise<PhoneActWireResult>;
+  /** Settles when the native step in flight (if any) has really returned; undefined when idle. */
+  settled(): Promise<void> | undefined;
   stop(reason: string): Promise<void>;
   cancel(): Promise<void>;
+  /** "Continue" on the phone: lifts the person's Stop so the same Bot run may go on. */
+  resume(): Promise<void>;
+  /**
+   * Brings Pi Bot to the front on this approval (also from the background, where navigation alone
+   * shows nothing); the app the Bot was operating comes back before its next step.
+   */
+  showApproval(id: string): Promise<boolean>;
   onStopped(listener: (reason: PhoneControlStopReason) => void): () => void;
+  /** The Android Accessibility service connected (the person may have enabled it in Settings). */
+  onServiceConnected(listener: () => void): () => void;
 }
+
+/** A native call that never returns would hold every later one; cap the wait for it. */
+const SETTLE_CAP_MS = 45_000;
 
 const NATIVE_ERROR_CODES = [
   "phone_accessibility_off",
@@ -48,19 +68,13 @@ function mapNativeError(error: unknown): RpcError {
 }
 
 function bannerStrings(language: "zh" | "en") {
-  return language === "zh"
-    ? {
-        banner: "Bot 正在操作手机",
-        stop: "停止",
-        captureTitle: "Pi Bot 截屏授权已开启",
-        captureBody: "用于 Bot 操作手机时在审批卡上附截图。点「停止」可立即收回。",
-      }
-    : {
-        banner: "Bot is operating this phone",
-        stop: "Stop",
-        captureTitle: "Pi Bot screen capture active",
-        captureBody: "Optional screenshots for approval cards. Tap Stop to revoke.",
-      };
+  const t = (key: MobileKey) => (language === "zh" ? zh : en)[key];
+  return {
+    banner: t("phoneControlOperatingBanner"),
+    stop: t("phoneControlStopButton"),
+    captureTitle: t("phoneControlCaptureTitle"),
+    captureBody: t("phoneControlCaptureBody"),
+  };
 }
 
 /**
@@ -89,13 +103,29 @@ export function createNativePhoneControl(
     disableAccessibilityService,
     requestScreenCapture,
     stopScreenCapture,
+    resumePhoneControl,
+    phoneControlShowApproval,
   } = native;
+
+  let inflight: Promise<void> | undefined;
 
   async function runWithAbort<T>(
     operation: Promise<T>,
     signal: AbortSignal,
     timeoutMs: number,
   ): Promise<T> {
+    let cap: ReturnType<typeof setTimeout> | undefined;
+    const tracked = new Promise<void>((resolve) => {
+      cap = setTimeout(resolve, SETTLE_CAP_MS);
+      operation.then(
+        () => resolve(),
+        () => resolve(),
+      );
+    }).then(() => {
+      clearTimeout(cap);
+      if (inflight === tracked) inflight = undefined;
+    });
+    inflight = tracked;
     const onAbort = () => {
       void cancelPhoneControl?.().catch(() => undefined);
     };
@@ -140,10 +170,10 @@ export function createNativePhoneControl(
     async stopScreenCapture() {
       await stopScreenCapture?.();
     },
-    async screen(wantScreenshot, signal) {
+    async screen(wantScreenshot, run, signal) {
       const copy = bannerStrings(getLanguage());
       const raw = await runWithAbort(
-        phoneControlScreen(wantScreenshot, copy.banner, copy.stop),
+        phoneControlScreen(wantScreenshot, run ?? "", copy.banner, copy.stop),
         signal,
         18_000,
       );
@@ -151,11 +181,11 @@ export function createNativePhoneControl(
       if (!parsed.success) throw new RpcError(RpcErrorCodes.unsupported, "phone_failed");
       return parsed.data;
     },
-    async act(step, signal) {
+    async act(step, run, signal) {
       const copy = bannerStrings(getLanguage());
       const timeoutMs = step.action === "wait" ? (step.timeoutMs ?? 10_000) + 10_000 : 20_000;
       const raw = await runWithAbort(
-        phoneControlAct(JSON.stringify(step), copy.banner, copy.stop),
+        phoneControlAct(JSON.stringify(step), run ?? "", copy.banner, copy.stop),
         signal,
         timeoutMs,
       );
@@ -163,11 +193,25 @@ export function createNativePhoneControl(
       if (!parsed.success) throw new RpcError(RpcErrorCodes.unsupported, "phone_failed");
       return parsed.data;
     },
+    settled() {
+      return inflight;
+    },
     async stop(reason) {
       await phoneControlStop(reason);
     },
     async cancel() {
       await cancelPhoneControl?.();
+    },
+    async resume() {
+      await resumePhoneControl?.();
+    },
+    async showApproval(id) {
+      if (!phoneControlShowApproval) return false;
+      return (
+        (await phoneControlShowApproval(`pibot-mobile://approval/${encodeURIComponent(id)}`).catch(
+          () => false,
+        )) === true
+      );
     },
     onStopped(listener) {
       const sub = native.addListener("phoneControlStopped", (payload) => {
@@ -177,6 +221,10 @@ export function createNativePhoneControl(
             : "user_stop";
         listener(reason);
       });
+      return () => sub.remove();
+    },
+    onServiceConnected(listener) {
+      const sub = native.addListener("phoneControlServiceConnected", () => listener());
       return () => sub.remove();
     },
   };

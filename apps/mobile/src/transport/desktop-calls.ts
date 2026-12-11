@@ -28,6 +28,21 @@ const isDesktopCall = (raw: unknown): raw is { id: string; method: string; param
 };
 const fail = (code: string) => new RpcError(RpcErrorCodes.unsupported, code);
 
+/** UTF-8 size of a string: the computer measures answers in bytes, and CJK text is 3 per char. */
+export function utf8Bytes(text: string) {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      bytes += 4;
+      i++;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
 /**
  * Splits the computer's calls to this phone off the session port. The phone's own Peers see the
  * port without them (they would otherwise answer "method not found"); calls reach the one
@@ -74,7 +89,9 @@ export function splitDesktopCalls(
       );
       signal.throwIfAborted();
       if (!allowed(name)) throw fail("capability_off");
-      if (JSON.stringify(result).length > PHONE_RESULT_MAX_BYTES - 200) throw fail("phone_busy");
+      // Not "busy": the work already ran, so the computer must not take this as "try again".
+      if (utf8Bytes(JSON.stringify(result)) > PHONE_RESULT_MAX_BYTES - 200)
+        throw fail("phone_result_too_large");
       reply(id, { result });
     } catch (error) {
       // Only the phone's own snake_case codes leave the phone; native messages never do.

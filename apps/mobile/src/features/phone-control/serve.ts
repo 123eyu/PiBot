@@ -11,6 +11,7 @@ import {
   RpcErrorCodes,
 } from "@pibot/protocol";
 import type { z } from "zod";
+import { utf8Bytes } from "../../transport/desktop-calls.ts";
 import type { PhoneDataLogEntry, PhoneDataPrefs } from "../phone-data/prefs.ts";
 import type { PhoneControlNative } from "./native.ts";
 
@@ -26,6 +27,11 @@ export interface PhoneControlServeDeps {
 
 const DUMMY_PHONE_ID = "paired_app:local";
 const IDLE_RESET_MS = 25_000;
+/** Below the session's 900 KB answer cap with room for the envelope. */
+const ANSWER_BUDGET = 800_000;
+/** With a picture attached the model has the pixels; the tree is cut to what still helps. */
+const ELEMENTS_WITH_PICTURE = 300;
+const TEXTS_WITH_PICTURE = 100;
 
 function fail(code: string): never {
   throw new RpcError(RpcErrorCodes.unsupported, code);
@@ -39,6 +45,36 @@ function sanitizeScreen(screen: PhoneScreenWire): PhoneScreenWire {
     ...wire,
     ...(screenshotStatus && !checked.blocked ? { screenshotStatus } : {}),
   };
+}
+
+/**
+ * Keeps one answer under the session cap: a read with a picture sends a shorter tree, and a
+ * picture that still does not fit is left off (said so) rather than failing the read.
+ */
+function fitScreen(screen: PhoneScreenWire): PhoneScreenWire {
+  let fitted = screen.screenshot
+    ? {
+        ...screen,
+        elements: screen.elements.slice(0, ELEMENTS_WITH_PICTURE),
+        texts: screen.texts.slice(0, TEXTS_WITH_PICTURE),
+      }
+    : screen;
+  if (utf8Bytes(JSON.stringify(fitted)) <= ANSWER_BUDGET) return fitted;
+  if (fitted.screenshot) {
+    const { screenshot: _picture, ...rest } = fitted;
+    fitted = { ...rest, screenshotStatus: "unavailable" };
+  }
+  // Text-heavy screens: halve the tree until it fits (a few rounds at most).
+  while (
+    utf8Bytes(JSON.stringify(fitted)) > ANSWER_BUDGET &&
+    (fitted.elements.length || fitted.texts.length)
+  )
+    fitted = {
+      ...fitted,
+      elements: fitted.elements.slice(0, Math.floor(fitted.elements.length / 2)),
+      texts: fitted.texts.slice(0, Math.floor(fitted.texts.length / 2)),
+    };
+  return fitted;
 }
 
 /**
@@ -113,6 +149,8 @@ export function phoneControlHandler(deps: PhoneControlServeDeps) {
     if (block === "unsafe_link") return "Blocked on device: unsafe link scheme.";
     if (block === "finance_app")
       return "Blocked on device: banking, wallet, payment and password apps are off limits.";
+    if (block === "protected_app")
+      return "Blocked on device: Bots never act in Pi Bot itself, permission dialogs or the installer.";
     return undefined;
   }
 
@@ -127,7 +165,14 @@ export function phoneControlHandler(deps: PhoneControlServeDeps) {
     try {
       return await work(merged);
     } finally {
-      busy = false;
+      // A cancelled or timed-out call answers at once, but the native step may still be running:
+      // the next call waits for it (answering busy) instead of acting on top of it.
+      const pending = deps.native?.settled();
+      if (pending)
+        void pending.then(() => {
+          busy = false;
+        });
+      else busy = false;
     }
   }
 
@@ -160,10 +205,10 @@ export function phoneControlHandler(deps: PhoneControlServeDeps) {
           const native = await requireReady(merged);
           markOperating(true);
           try {
-            const raw = await native.screen(parsed.screenshot === true, merged);
+            const raw = await native.screen(parsed.screenshot === true, parsed.run, merged);
             merged.throwIfAborted();
             if (!(await deps.prefs()).ui) fail("phone_category_off");
-            const clean = sanitizeScreen(raw);
+            const clean = fitScreen(sanitizeScreen(raw));
             lastScreen = clean;
             void note(1, clean.blocked ? "blocked" : "allowed");
             return clean;
@@ -187,9 +232,9 @@ export function phoneControlHandler(deps: PhoneControlServeDeps) {
           }
           markOperating(true);
           try {
-            const result = await native.act(parsed.step, merged);
+            const result = await native.act(parsed.step, parsed.run, merged);
             if (result.status === "stopped") markOperating(false);
-            const screen = result.screen ? sanitizeScreen(result.screen) : undefined;
+            const screen = result.screen ? fitScreen(sanitizeScreen(result.screen)) : undefined;
             if (screen) lastScreen = screen;
             void note(1, result.status);
             return {
@@ -229,17 +274,14 @@ export function phoneControlHandler(deps: PhoneControlServeDeps) {
               results.push({ status: "refused", message: localBlock });
               break;
             }
-            const res = await native.act(step, merged);
+            const res = await native.act(step, parsed.run, merged);
             const screen = res.screen ? sanitizeScreen(res.screen) : undefined;
             if (screen) {
               lastScreen = screen;
               latestScreen = screen;
             }
-            results.push({
-              status: res.status,
-              message: res.message,
-              ...(screen ? { screen } : {}),
-            });
+            // Only the last screen goes back: 25 full trees would not fit one answer.
+            results.push({ status: res.status, message: res.message });
             if (res.status !== "done") {
               if (res.status === "stopped") markOperating(false);
               break;
@@ -248,7 +290,7 @@ export function phoneControlHandler(deps: PhoneControlServeDeps) {
           void note(results.length, results.at(-1)?.status ?? "done");
           return {
             steps: results,
-            ...(latestScreen ? { screen: latestScreen } : {}),
+            ...(latestScreen ? { screen: fitScreen(latestScreen) } : {}),
           };
         } catch (error) {
           if (deps.localRevoked?.().aborted && !signal.aborted) fail("phone_category_off");

@@ -13,6 +13,7 @@ export interface PibotAndroidModule {
     event: "phoneControlStopped",
     listener: (payload: { reason?: string }) => void,
   ): { remove(): void };
+  addListener(event: "phoneControlServiceConnected", listener: () => void): { remove(): void };
   /** Remote-control foreground service; false when Android refused the start (background). */
   startLinkService(title: string, body: string, channel: string): Promise<boolean>;
   updateLinkService(title: string, body: string, channel: string): Promise<void>;
@@ -70,13 +71,24 @@ export interface PibotAndroidModule {
     stopLabel: string,
   ): Promise<{ granted: boolean }>;
   stopScreenCapture?(): Promise<void>;
+  /** `run`: the computer's opaque per-run token ("" when absent); a Stop holds for that run. */
   phoneControlScreen?(
     wantScreenshot: boolean,
+    run: string,
     bannerLabel: string,
     stopLabel: string,
   ): Promise<unknown>;
-  phoneControlAct?(stepJson: string, bannerLabel: string, stopLabel: string): Promise<unknown>;
+  phoneControlAct?(
+    stepJson: string,
+    run: string,
+    bannerLabel: string,
+    stopLabel: string,
+  ): Promise<unknown>;
   phoneControlStop?(reason: string): Promise<void>;
   cancelPhoneControl?(): Promise<void>;
+  /** Lifts the person's Stop on the phone ("Continue"). */
+  resumePhoneControl?(): Promise<void>;
+  /** Opens this deep link in Pi Bot from the accessibility service; false when it could not. */
+  phoneControlShowApproval?(url: string): Promise<boolean>;
 }
 export const pibotAndroid = requireOptionalNativeModule<PibotAndroidModule>("PibotAndroid");

@@ -19,6 +19,7 @@ export function PhoneControlBanner() {
     runtime = useRuntime(),
     mobile = useMobileSelector((s) => ({
       active: s.phoneControlActive,
+      stopped: s.phoneControlStopped,
       peer: s.peer,
     }));
 
@@ -27,12 +28,14 @@ export function PhoneControlBanner() {
     return mobile.peer.on("approval.requested", (event) => {
       if (!runtime.getSnapshot().phoneControlActive) return;
       if (event.category !== "phone_control") return;
-      void runtime.pausePhoneControlForApproval();
-      router.push(`/approval/${event.id}`);
+      void runtime.pausePhoneControlForApproval(event.id).then((opened) => {
+        // From the background the accessibility service opened the card's link itself.
+        if (!opened) router.push(`/approval/${event.id}`);
+      });
     });
   }, [mobile.peer, runtime, router]);
 
-  if (!mobile.active) return null;
+  if (!mobile.active && !mobile.stopped) return null;
 
   return (
     <View
@@ -73,22 +76,28 @@ export function PhoneControlBanner() {
           numberOfLines={1}
           style={[type.caption, { fontWeight: "600", color: colors.text, flexShrink: 1 }]}
         >
-          {t("phoneControlOperatingBanner")}
+          {t(mobile.active ? "phoneControlOperatingBanner" : "phoneControlStoppedBanner")}
         </Text>
+        {/* After a Stop the same Bot run stays stopped until the person continues it here or
+            sends a new message on the computer. */}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t("phoneControlStopButton")}
-          onPress={() => void runtime.stopPhoneControl("user_stop")}
+          accessibilityLabel={t(mobile.active ? "phoneControlStopButton" : "phoneControlContinue")}
+          onPress={() =>
+            void (mobile.active
+              ? runtime.stopPhoneControl("user_stop")
+              : runtime.resumePhoneControl())
+          }
           style={({ pressed }) => ({
             paddingHorizontal: 12,
             paddingVertical: 5,
             borderRadius: radius.pill,
-            backgroundColor: colors.danger,
+            backgroundColor: mobile.active ? colors.danger : colors.accent,
             opacity: pressed ? 0.8 : 1,
           })}
         >
           <Text style={[type.caption, { fontWeight: "600", color: colors.onUser }]}>
-            {t("phoneControlStopButton")}
+            {t(mobile.active ? "phoneControlStopButton" : "phoneControlContinue")}
           </Text>
         </Pressable>
       </View>

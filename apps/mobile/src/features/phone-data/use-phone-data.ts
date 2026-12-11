@@ -126,10 +126,8 @@ export function usePhoneData() {
               return true;
             }
           : async () => {
+              // The service itself goes off in phoneDataChanged, once no computer has this on.
               await runtime.stopPhoneControl("disabled");
-              await runtime.phone.phoneControl
-                ?.disableAccessibilityService()
-                .catch(() => undefined);
               return true;
             },
       ),
