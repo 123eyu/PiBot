@@ -459,6 +459,11 @@ export interface PreparedTool {
   sendPaths?: string[];
   /** browser_upload: the chat attachments among sendPaths, opened to the page for this call. */
   uploadFiles?: string[];
+  /**
+   * browser_upload: per sendPath, the name the page receives for a chat attachment (the person's
+   * own file name), null for a file that goes under its own name. Shown on the card.
+   */
+  uploadNames?: (string | null)[];
   patchPaths?: string[];
   patchFingerprints?: string[];
   /**

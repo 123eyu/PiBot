@@ -77,7 +77,12 @@ import { prepareBrowserRun } from "./browser/browser-run-prepare.ts";
 import { isBrowserTool } from "./browser/browser-tools.ts";
 import { localBrowserFileUnavailable } from "./browser/local-file.ts";
 import { prepareBrowserSecrets } from "./browser/secret-handles.ts";
-import { type ChatAttachmentUpload, chatAttachmentUploads } from "./browser/upload-attachments.ts";
+import {
+  attachmentUploadNames,
+  type ChatAttachmentUpload,
+  chatAttachmentUploads,
+  withUploadNames,
+} from "./browser/upload-attachments.ts";
 import { assertCommandWritePaths } from "./command-input.ts";
 import {
   capabilityAdapterTarget,
@@ -1083,6 +1088,9 @@ async function prepareToolCurrent(
       ? await chatAttachmentUploads(local, context, input.args.paths, workplace.cwd, workplace.home)
       : undefined;
   const uploadFiles: string[] = [];
+  const uploadNames = upload
+    ? attachmentUploadNames(input.args.paths, attachedUploads, local.deps.platform)
+    : undefined;
   if (input.tool === "send_file" || input.tool === "browser_upload") {
     const results = upload ? [] : [result];
     const attached: (ChatAttachmentUpload | undefined)[] = upload ? [] : [undefined];
@@ -1134,7 +1142,12 @@ async function prepareToolCurrent(
       result.decision = "ask";
     recordPolicyStep(result, "boundary", "batch_file_consent");
     result.facts = upload
-      ? [...result.facts, ...results.flatMap((item) => item.facts)]
+      ? [
+          ...(uploadNames
+            ? withUploadNames(result.facts, input.args.paths, uploadNames)
+            : result.facts),
+          ...results.flatMap((item) => item.facts),
+        ]
       : results.flatMap((item) => item.facts);
     // A single remembered folder grant must never cover a multi-root batch.
     result.canRemember = false;
@@ -1356,6 +1369,7 @@ async function prepareToolCurrent(
     ...(input.tool === "web_search" ? { searchRecipient } : {}),
     ...(input.tool === "send_file" || upload ? { sendPaths } : {}),
     ...(uploadFiles.length ? { uploadFiles } : {}),
+    ...(uploadNames && result.decision !== "deny" ? { uploadNames } : {}),
     ...(sensitiveReadRoots ? { sensitiveReadRoots } : {}),
     call,
     result: finalResult,

@@ -39,18 +39,41 @@ export async function dispatchBrowser(
         },
       });
   }
-  // Uploads take the paths policy resolved and judged, never the model's raw strings.
-  const browserInput =
-    input.tool === "browser_upload"
-      ? { ...input, args: { ...input.args, paths: prepared.sendPaths ?? [] } }
-      : input;
+  // Uploads take the paths policy resolved and judged, never the model's raw strings. A chat
+  // attachment goes under the person's own file name, the one its card showed.
+  let uploading = prepared;
+  let browserInput: BrowserInput = input;
+  if (input.tool === "browser_upload") {
+    const paths = prepared.sendPaths ?? [];
+    const names = prepared.uploadNames;
+    const staged =
+      names && names.length === paths.length
+        ? await run.stageUploads(
+            paths.map((path, index) => ({ path, name: names[index] ?? null })),
+            signal,
+          )
+        : { paths, staged: [] };
+    // The staged files are the attachments the card approved, under their shown names; the
+    // page's read roots open exactly those files for this call.
+    if (staged.staged.length)
+      uploading = { ...prepared, uploadFiles: [...staged.staged, ...(prepared.uploadFiles ?? [])] };
+    browserInput = { ...input, args: { ...input.args, paths: staged.paths } };
+  }
   // The site typed text lands on; without a browser the step fails below with its own message.
   const site = run.browser
     ? publishSite(local.browser.forContext(context).pageUrl(context.botId))
     : undefined;
-  const result = await executeBrowser(run, prepared, browserInput, signal);
+  const result = await executeBrowser(run, uploading, browserInput, signal);
   if (!result.isError) {
-    recordComposerStep(local, context, input, site, result.text, prepared.browserPublish);
+    recordComposerStep(
+      local,
+      context,
+      input,
+      site,
+      result.text,
+      prepared.browserPublish,
+      prepared.uploadNames,
+    );
     const published = prepared.browserPublish;
     if (published)
       // Something went out to a website in the person's name: always on the record.

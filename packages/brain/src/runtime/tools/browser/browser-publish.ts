@@ -4,6 +4,7 @@ import type { ToolRunContext } from "../../../core/local-types.ts";
 import { runPermissionScope } from "../../../core/run-permissions.ts";
 import type { LocalService } from "../../../local-service.ts";
 import type { BrowserInput } from "../tools.ts";
+import { uploadFileNames } from "./upload-attachments.ts";
 
 /** Something the Bot put on a site that has not gone out yet: a field's text or chosen files. */
 export interface ComposerEntry {
@@ -153,12 +154,16 @@ function elementOf(local: LocalService, key: string, args: Args): Element | unde
   return undefined;
 }
 
-/** The entry a type or upload step adds on `site`, or undefined for other steps. */
+/**
+ * The entry a type or upload step adds on `site`, or undefined for other steps. `uploadNames` are
+ * the upload's prepared names (a chat attachment goes under the person's own file name).
+ */
 export function composerEntry(
   local: LocalService,
   key: string,
   input: BrowserInput,
   site: string | undefined,
+  uploadNames?: readonly (string | null)[],
 ): ComposerEntry | undefined {
   if (!site) return undefined;
   const args = input.args as Args;
@@ -176,7 +181,7 @@ export function composerEntry(
       site,
       field: "upload",
       label: "",
-      text: (args.paths ?? []).map((path) => path.split(/[\\/]/).pop() ?? path).join(", "),
+      text: uploadFileNames(args.paths ?? [], uploadNames).join(", "),
       upload: true,
     };
   return undefined;
@@ -247,6 +252,7 @@ export function recordComposerStep(
   site: string | undefined,
   resultText: string,
   published: BrowserPublish | undefined,
+  uploadNames?: readonly (string | null)[],
 ) {
   const key = composerKey(local, context);
   const composer = local.browserComposer;
@@ -259,7 +265,7 @@ export function recordComposerStep(
     composer.clear(key);
   else if (published) composer.clear(key, published.site);
   else {
-    const entry = composerEntry(local, key, input, site);
+    const entry = composerEntry(local, key, input, site, uploadNames);
     if (entry) composer.add(key, entry);
   }
 }
