@@ -7,6 +7,7 @@ export * from "./api/group-evidence.ts";
 export * from "./api/host.ts";
 export * from "./api/methods.ts";
 export * from "./api/offline.ts";
+export * from "./api/offline-fallback.ts";
 export * from "./api/phone-data.ts";
 export * from "./api/preview.ts";
 export * from "./api/relay.ts";

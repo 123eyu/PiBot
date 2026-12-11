@@ -14,6 +14,7 @@ import {
 } from "./entities.ts";
 import { RemoteGroupEvidenceMethods } from "./group-evidence.ts";
 import { OfflineEvents, OfflineMethods } from "./offline.ts";
+import { OfflineFallbackMethods } from "./offline-fallback.ts";
 import {
   PhoneDataStateSchema,
   RemoteShareReceiptSchema,
@@ -127,6 +128,9 @@ export const RemoteMethods = {
         // The phone reads a task's `inheritedModelOverride` and an audit entry's `thinkingLevel`;
         // an older phone's strict schemas would reject a task list or audit page carrying them.
         inheritedModels: z.literal(1).optional(),
+        // The phone stands in for its hosts while none is reachable (fallback tools, groups and
+        // routines on the phone); only then does the computer offer it the fallback data.
+        phoneFallback: z.literal(1).optional(),
       })
       .optional(),
     result: z.strictObject({
@@ -180,6 +184,7 @@ export const RemoteMethods = {
   },
   // Offline sync source and import (phone sessions) and its settings (desktop renderer).
   ...OfflineMethods,
+  ...OfflineFallbackMethods,
   ...RunnerControlMethods,
 } as const;
 export const RemoteEvents = {

@@ -90,7 +90,11 @@ export type {
 } from "./core/orchestration.ts";
 export { fallbackPersona } from "./core/personas/bot.ts";
 export { resolvePersonaLanguage } from "./core/personas/language.ts";
-export { phoneOfflineRule, phoneSystemPrompt } from "./core/personas/phone.ts";
+export {
+  phoneFallbackTexts,
+  phoneOfflineRule,
+  phoneSystemPrompt,
+} from "./core/personas/phone.ts";
 export type { BrainRedactor } from "./core/privacy.ts";
 export { redactValue } from "./core/privacy.ts";
 export {

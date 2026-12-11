@@ -6,6 +6,7 @@ import {
   UserQuestionSchema,
 } from "@pibot/protocol-base";
 import { z } from "zod";
+import { OFFLINE_FALLBACK_TOOLS, OfflineSearchProviderSchema } from "./offline-fallback.ts";
 
 // What a paired phone needs to answer a private chat by itself while the computer is
 // unreachable, and what it brings back afterwards. The computer stays the record: it decides which
@@ -45,6 +46,8 @@ export const OFFLINE_TOOL_NAMES = [
   "phone_notifications",
   "ask_user",
   "memory_add",
+  // Only in the snapshot of a phone that announced `phoneFallback`.
+  ...OFFLINE_FALLBACK_TOOLS,
 ] as const;
 export const OfflineToolNameSchema = z.enum(OFFLINE_TOOL_NAMES);
 /** Content digests: the phone compares them to skip unchanged data on reconnect. */
@@ -89,7 +92,7 @@ export const OfflineBotSchema = z.strictObject({
   /** An external agent Bot; it runs only on the computer, never offline. */
   kind: z.literal("agent").optional(),
 });
-/** Profile only: groups are never orchestrated on the phone (待决定 1). */
+/** Profile; a fallback-capable phone also gets each group's coordinator to run it itself. */
 export const OfflineGroupSchema = z.strictObject({
   id: IdSchema,
   name: label,
@@ -158,12 +161,23 @@ export const OfflineMessageSchema = z.strictObject({
   usage: OfflineUsageSchema.optional(),
   tools: z.array(OfflineToolRecordSchema).max(20).optional(),
   question: UserQuestionSchema.optional(),
+  /** A group topic: the member who wrote this reply (absent: the upload's Bot). */
+  botId: IdSchema.optional(),
 });
 export const OfflineAuditSchema = z.strictObject({
   clientId: IdSchema,
   at: z.iso.datetime(),
   tool: z.string().min(1).max(80),
-  category: z.enum(["phone_data", "planning", "memory_proposal", "unavailable"]),
+  // The last three only from a phone that runs the fallback tools on a computer that offered them.
+  category: z.enum([
+    "phone_data",
+    "planning",
+    "memory_proposal",
+    "unavailable",
+    "web",
+    "phone_local",
+    "work_dispatch",
+  ]),
   decision: z.enum(["allow", "deny"]),
   outcome: z.string().regex(/^[a-z][a-z0-9_]{1,60}$/),
   itemCount: z.number().int().min(0).max(100).optional(),
@@ -192,6 +206,11 @@ export const OfflineUploadSchema = z.strictObject({
   /** The phone's local topic: one per offline period and Bot. */
   localTopicId: IdSchema,
   botId: IdSchema,
+  /**
+   * A group run on the phone: its messages join this group (`botId` is then its coordinator and
+   * each reply names its member). Only sent to a computer that offered fallback data.
+   */
+  groupId: IdSchema.optional(),
   /**
    * The Bot's computer topic this offline chat continues (its current topic when the link
    * dropped), so the replies join it in time order. Absent (phones before 2026-11-14) or no longer
@@ -246,6 +265,10 @@ export const OfflineDeviceViewSchema = z.strictObject({
     .max(OFFLINE_MAX_BOTS),
   /** Selected models whose key has not been delivered yet. */
   pending: z.boolean(),
+  /** The computer's search service and whether its key also goes to this phone. */
+  search: z
+    .strictObject({ provider: OfflineSearchProviderSchema.nullable(), shared: z.boolean() })
+    .optional(),
 });
 export const OfflineMethods = {
   // Phone sessions only (the phone gateway answers them; no desktop renderer handler).
@@ -276,10 +299,14 @@ export const OfflineMethods = {
   },
   "remote.offline.set": {
     // Maintainers 2026-11-12: models and keys follow the Bots automatically; only Bots are switched.
-    params: z.strictObject({
-      deviceId: IdSchema,
-      bot: z.strictObject({ botId: IdSchema, offline: z.boolean() }),
-    }),
+    params: z
+      .strictObject({
+        deviceId: IdSchema,
+        bot: z.strictObject({ botId: IdSchema, offline: z.boolean() }).optional(),
+        /** 「也给手机用」 for the search service's key. */
+        searchShare: z.boolean().optional(),
+      })
+      .refine((value) => !!value.bot || value.searchShare !== undefined, "Nothing to change"),
     result: OfflineDeviceViewSchema,
   },
 } as const;
