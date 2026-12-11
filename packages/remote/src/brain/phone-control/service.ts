@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import {
   type ControlledPhone,
   hideBlockedApp,
   type PhoneControlDriver,
   PhoneControlError,
+  type PhoneControlStopReason,
   type PhoneControlView,
   type PhoneScreen,
 } from "@pibot/remote-contract";
@@ -12,6 +14,9 @@ import type { PhoneControlSettingsRepo } from "../../store/index.ts";
 const SCREEN_TTL_MS = 2_000;
 /** One slow driver must not hold up the others when phones are listed. */
 const LIST_TIMEOUT_MS = 5_000;
+/** A run that touched a phone this recently is still "operating" it when the person says stop. */
+const OPERATING_MS = 10 * 60_000;
+const STOPPED_RUNS_MAX = 200;
 
 export type PhoneChoice =
   | { phone: ControlledPhone; driver: PhoneControlDriver }
@@ -29,18 +34,68 @@ export type PhoneChoice =
 export class PhoneControlService {
   private readonly drivers = new Map<string, PhoneControlDriver>();
   private readonly screens = new Map<string, { screen: PhoneScreen; at: number }>();
+  /** phone id → run id → when that run last called a phone tool on it. */
+  private readonly operating = new Map<string, Map<string, number>>();
+  /** Runs the person stopped from a phone; their later phone calls are refused. Oldest first. */
+  private readonly stoppedRuns = new Map<string, PhoneControlStopReason>();
 
   constructor(
     private readonly settings: PhoneControlSettingsRepo,
     private readonly warn: (code: string, driver: string) => void,
+    /** Ends a Bot run the person stopped from the phone, as the Stop button in chat would. */
+    private readonly endRun: (runId: string) => void = () => undefined,
   ) {}
 
   register(driver: PhoneControlDriver) {
     if (this.drivers.has(driver.id)) throw new Error(`Phone driver taken: ${driver.id}`);
     this.drivers.set(driver.id, driver);
+    const offStopped = driver.onStopped?.((phone, reason) => this.stop(phone, reason));
     return () => {
+      offStopped?.();
       if (this.drivers.get(driver.id) === driver) this.drivers.delete(driver.id);
     };
+  }
+
+  /** The opaque token a driver passes to the phone for this run (never the run id itself). */
+  runToken(runId: string) {
+    return createHash("sha256").update(`phone-control:${runId}`).digest("base64url").slice(0, 22);
+  }
+
+  /** A run is about to operate this phone. */
+  begin(phone: string, runId: string) {
+    const now = Date.now();
+    const runs = this.operating.get(phone) ?? new Map<string, number>();
+    for (const [id, at] of runs) if (now - at >= OPERATING_MS) runs.delete(id);
+    runs.set(runId, now);
+    this.operating.set(phone, runs);
+  }
+
+  /** Why the person stopped this run from a phone, when they did. */
+  stoppedReason(runId: string) {
+    return this.stoppedRuns.get(runId);
+  }
+
+  /**
+   * The person stopped Bots on this phone (Stop, a touch on its screen, the switch): every run
+   * operating it ends now, and none of them may touch the phone again. A new run starts afresh.
+   */
+  stop(phone: string, reason: PhoneControlStopReason, runId?: string) {
+    const now = Date.now();
+    const runs = new Set<string>(runId ? [runId] : []);
+    for (const [id, at] of this.operating.get(phone) ?? [])
+      if (now - at < OPERATING_MS) runs.add(id);
+    this.operating.delete(phone);
+    this.changed(phone);
+    for (const id of runs) {
+      if (this.stoppedRuns.has(id)) continue;
+      this.stoppedRuns.set(id, reason);
+      this.endRun(id);
+    }
+    while (this.stoppedRuns.size > STOPPED_RUNS_MAX) {
+      const oldest = this.stoppedRuns.keys().next().value;
+      if (oldest === undefined) break;
+      this.stoppedRuns.delete(oldest);
+    }
   }
 
   driverFor(phone: ControlledPhone) {
@@ -101,7 +156,7 @@ export class PhoneControlService {
   async read(
     choice: { phone: ControlledPhone; driver: PhoneControlDriver },
     signal: AbortSignal,
-    options: { screenshot?: boolean; fresh?: boolean } = {},
+    options: { screenshot?: boolean; fresh?: boolean; run?: string } = {},
   ): Promise<PhoneScreen> {
     const cached = this.screens.get(choice.phone.id);
     if (
@@ -113,7 +168,10 @@ export class PhoneControlService {
       return cached.screen;
     const raw = await choice.driver.screen(
       choice.phone.id,
-      options.screenshot ? { screenshot: true } : {},
+      {
+        ...(options.screenshot ? { screenshot: true } : {}),
+        ...(options.run ? { run: options.run } : {}),
+      },
       signal,
     );
     signal.throwIfAborted();

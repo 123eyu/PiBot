@@ -563,7 +563,13 @@ export class RemoteConnections {
                   ? accepted === revision && enabled.includes(phoneCapabilityForMethod(method))
                   : isLegacyPhoneMethod(method)),
             phoneControlStopped: (reason) => {
-              for (const listener of [...this.phoneControlStopListeners]) listener(id, reason);
+              // Every listener hears the stop even when another one fails.
+              for (const listener of [...this.phoneControlStopListeners])
+                try {
+                  listener(id, reason);
+                } catch {
+                  this.log("warn", "phone_control_stop_listener_failed");
+                }
             },
             phoneData: (state) => {
               signal.throwIfAborted();

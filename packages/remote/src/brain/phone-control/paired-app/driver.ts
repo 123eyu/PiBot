@@ -5,6 +5,7 @@ import {
   type PhoneAction,
   type PhoneActResult,
   type PhoneActStatus,
+  type PhoneCallOptions,
   type PhoneControlDriver,
   PhoneControlError,
   type PhoneControlStopReason,
@@ -19,8 +20,8 @@ const SCREEN_TIMEOUT_MS = 20_000;
 const ACT_TIMEOUT_MS = 25_000;
 const STOP_TIMEOUT_MS = 2_500;
 const RUN_MAX_TIMEOUT_MS = 90_000;
-/** Keeps an immediate follow-up call in the same turn from restarting right after the person tapped Stop. */
-const STOP_LATCH_MS = 8_000;
+/** A phone used this recently may still show its banner; dispose tells it the work is over. */
+const ACTIVE_MS = 2 * 60_000;
 
 const IOS_UNSUPPORTED_DETAIL =
   "iPhone cannot be operated through the Pi Bot phone app; use Pinky on a connected computer for iPhone. / iPhone 不支持经 Pi Bot 手机 App 操作，请在电脑上经 Pinky 操作 iPhone。";
@@ -32,8 +33,32 @@ const SWITCH_OFF_DETAIL =
   "The phone's local switch for Accessibility actions is off. Ask the user to turn it on in Pi Bot on the phone (Devices → Phone data). / 手机本地的「无障碍操作」开关未打开，请用户在手机 Pi Bot 的 设备 › 手机数据 里开启。";
 const ACCESSIBILITY_OFF_DETAIL =
   "Pi Bot's Accessibility service is not enabled on this Android phone. Ask the user to enable it in Android Accessibility settings. / 这台安卓手机还没有在系统无障碍设置里开启 Pi Bot，请用户先在安卓无障碍设置里开启。";
+const UNCERTAIN_DETAIL =
+  "The phone may or may not have done this step (the answer was lost, late or too large). Read the screen with phone_screen before doing anything else; do not repeat the step blindly. / 手机可能已经执行、也可能没有执行这一步（回复丢失、超时或过大）。请先用 phone_screen 看屏幕，不要盲目重复。";
+/** Codes the phone answers before it touches anything: the step certainly did not happen. */
+const NOT_STARTED = new Set([
+  "phone_category_off",
+  "capability_off",
+  "phone_accessibility_off",
+  "phone_permission_denied",
+  "unsupported_platform",
+  "phone_method",
+  "phone_params",
+  "phone_busy",
+  "phone_locked",
+  "phone_stopped",
+  "phone_touched",
+]);
 const SCREENSHOT_CONSENT_NOTE =
   "(screenshot unavailable: screen capture consent was not granted on the phone; showing accessibility tree only / 未附截图：手机端未开启截屏授权，仅返回无障碍元素树)";
+
+const NOTES = {
+  offline: "Offline: ask the user to open Pi Bot on the phone",
+  build_unsupported: "This phone's Pi Bot version cannot be operated",
+  switch_off: "Ask the user to turn on Accessibility actions in Pi Bot on the phone",
+  accessibility_off: "Ask the user to turn on Pi Bot in the phone's Accessibility settings",
+  ios_unsupported: "Unsupported on iPhone (use Pinky for iPhone)",
+} as const;
 
 export interface PairedPhoneSummary {
   id: string;
@@ -111,6 +136,20 @@ function mapRpcError(error: unknown): { status: Exclude<PhoneActStatus, "done">;
   return { status: "failed", detail: "The paired phone could not complete the request." };
 }
 
+/**
+ * An act or run that failed after it was sent: unless the phone said it never started, the step
+ * may have happened (a tap that sent a message), so the Bot must look before trying again.
+ */
+function mapActError(error: unknown): { status: Exclude<PhoneActStatus, "done">; detail: string } {
+  if (error instanceof PhoneControlError) return { status: error.status, detail: error.detail };
+  if (
+    error instanceof RpcError &&
+    (NOT_STARTED.has(error.message) || error.code === RpcErrorCodes.methodNotFound)
+  )
+    return mapRpcError(error);
+  return { status: "uncertain", detail: UNCERTAIN_DETAIL };
+}
+
 function runTimeoutMs(steps: readonly PhoneAction[]): number {
   const total = steps.reduce(
     (sum, step) => sum + (step.action === "wait" ? (step.timeoutMs ?? 10_000) : 5_000),
@@ -127,16 +166,25 @@ function runTimeoutMs(steps: readonly PhoneAction[]): number {
 export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDriver {
   const { connections } = deps;
   const inFlight = new Map<string, Set<AbortController>>();
-  const stoppedLatch = new Map<string, { until: number; reason: PhoneControlStopReason }>();
-  const activeDevices = new Set<string>();
+  /**
+   * The person's Stop holds for the run it interrupted until a new run (a new message) operates
+   * the phone; the common layer ends that run, this catches calls already on their way.
+   */
+  const stoppedLatch = new Map<string, { reason: PhoneControlStopReason; run: string }>();
+  /** The run that last operated each phone, and when (for the latch and for dispose). */
+  const lastRun = new Map<string, { run?: string; at: number }>();
+  const stopListeners = new Set<(phone: string, reason: PhoneControlStopReason) => void>();
 
   const offStopped = connections.onPhoneControlStopped((deviceId, reason) => {
-    stoppedLatch.set(deviceId, { until: Date.now() + STOP_LATCH_MS, reason });
-    activeDevices.delete(deviceId);
+    const last = lastRun.get(deviceId);
+    if (last?.run) stoppedLatch.set(deviceId, { reason, run: last.run });
+    lastRun.delete(deviceId);
     const pending = inFlight.get(deviceId);
-    if (!pending) return;
-    const stopError = new PhoneControlError("stopped", stopMessage(reason));
-    for (const controller of [...pending]) controller.abort(stopError);
+    if (pending) {
+      const stopError = new PhoneControlError("stopped", stopMessage(reason));
+      for (const controller of [...pending]) controller.abort(stopError);
+    }
+    for (const listener of [...stopListeners]) listener(`${PREFIX}${deviceId}`, reason);
   });
 
   const deviceIdOf = (phone: string): string => {
@@ -145,13 +193,15 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
     return phone.slice(PREFIX.length);
   };
 
-  const consumeStopLatch = (deviceId: string): PhoneControlError | undefined => {
+  const checkStopLatch = (deviceId: string, run: string | undefined) => {
     const entry = stoppedLatch.get(deviceId);
     if (!entry) return undefined;
-    stoppedLatch.delete(deviceId);
-    if (Date.now() <= entry.until)
-      return new PhoneControlError("stopped", stopMessage(entry.reason));
-    return undefined;
+    if (run && run !== entry.run) {
+      // A new run: the person spoke to a Bot again after stopping it.
+      stoppedLatch.delete(deviceId);
+      return undefined;
+    }
+    return new PhoneControlError("stopped", stopMessage(entry.reason));
   };
 
   const resolveGateway = (deviceId: string) => {
@@ -186,6 +236,7 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
 
   async function withTracking<T>(
     deviceId: string,
+    run: string | undefined,
     callerSignal: AbortSignal,
     work: (callSignal: AbortSignal) => Promise<T>,
   ): Promise<T> {
@@ -193,7 +244,7 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
     const bucket = inFlight.get(deviceId) ?? new Set<AbortController>();
     bucket.add(local);
     inFlight.set(deviceId, bucket);
-    activeDevices.add(deviceId);
+    lastRun.set(deviceId, { ...(run ? { run } : {}), at: Date.now() });
     const merged = AbortSignal.any([callerSignal, local.signal]);
     try {
       return await work(merged);
@@ -225,42 +276,42 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
             platform: "ios",
             driver: "paired_app",
             online: false,
-            note: "Unsupported on iPhone (use Pinky for iPhone) / iPhone 暂不支持（iPhone 请经 Pinky）",
+            note: "Unsupported on iPhone (use Pinky for iPhone)",
+            noteCode: "ios_unsupported",
           };
         }
         let online = device.online;
-        let note: string | undefined;
-        if (!device.online) {
-          note = "Offline — open Pi Bot on the phone / 不在线，请打开手机上的 Pi Bot";
-        } else if (ui?.availability === "unsupported") {
+        // The note is read by the model (English); settings shows `noteCode` in the person's language.
+        let noteCode: ControlledPhone["noteCode"];
+        if (!device.online) noteCode = "offline";
+        else if (ui?.availability === "unsupported") {
           online = false;
-          note = "Unsupported on this phone build / 当前手机版本不支持";
-        } else if (ui?.availability === "local_switch_off") {
-          note = "Turn on Accessibility actions on the phone / 请在手机上开启「无障碍操作」";
-        } else if (ui?.reason === "accessibility_off") {
-          note =
-            "Enable Pi Bot in Android Accessibility settings / 请在安卓无障碍设置里开启 Pi Bot";
-        }
+          noteCode = "build_unsupported";
+        } else if (ui?.availability === "local_switch_off") noteCode = "switch_off";
+        else if (ui?.reason === "accessibility_off") noteCode = "accessibility_off";
         return {
           id: `${PREFIX}${device.id}`,
           name: device.name,
           ...(platform ? { platform } : {}),
           driver: "paired_app",
           online,
-          ...(note ? { note } : {}),
+          ...(noteCode ? { note: NOTES[noteCode], noteCode } : {}),
         };
       });
     },
     async screen(phone, options, signal): Promise<PhoneScreen> {
       const deviceId = deviceIdOf(phone);
-      const latched = consumeStopLatch(deviceId);
+      const latched = checkStopLatch(deviceId, options.run);
       if (latched) throw latched;
       const gateway = resolveGateway(deviceId);
       try {
-        const raw = await withTracking(deviceId, signal, (callSignal) =>
+        const raw = await withTracking(deviceId, options.run, signal, (callSignal) =>
           gateway.call(
             "phoneControl.screen",
-            options.screenshot ? { screenshot: true } : {},
+            {
+              ...(options.screenshot ? { screenshot: true } : {}),
+              ...(options.run ? { run: options.run } : {}),
+            },
             callSignal,
             SCREEN_TIMEOUT_MS,
           ),
@@ -272,9 +323,9 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
         throw new PhoneControlError(mapped.status, mapped.detail);
       }
     },
-    async act(phone, step, signal): Promise<PhoneActResult> {
+    async act(phone, step, signal, options: PhoneCallOptions = {}): Promise<PhoneActResult> {
       const deviceId = deviceIdOf(phone);
-      const latched = consumeStopLatch(deviceId);
+      const latched = checkStopLatch(deviceId, options.run);
       if (latched) return { status: latched.status, message: latched.detail };
       let gateway: ReturnType<typeof resolveGateway>;
       try {
@@ -286,8 +337,13 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
       const timeoutMs =
         step.action === "wait" ? (step.timeoutMs ?? 10_000) + 15_000 : ACT_TIMEOUT_MS;
       try {
-        const raw = await withTracking(deviceId, signal, (callSignal) =>
-          gateway.call("phoneControl.act", { step }, callSignal, timeoutMs),
+        const raw = await withTracking(deviceId, options.run, signal, (callSignal) =>
+          gateway.call(
+            "phoneControl.act",
+            { step, ...(options.run ? { run: options.run } : {}) },
+            callSignal,
+            timeoutMs,
+          ),
         );
         return {
           status: raw.status,
@@ -296,13 +352,13 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
         };
       } catch (error) {
         if (signal.aborted) throw error;
-        const mapped = mapRpcError(error);
+        const mapped = mapActError(error);
         return { status: mapped.status, message: mapped.detail };
       }
     },
-    async run(phone, steps, signal): Promise<PhoneRunResult> {
+    async run(phone, steps, signal, options: PhoneCallOptions = {}): Promise<PhoneRunResult> {
       const deviceId = deviceIdOf(phone);
-      const latched = consumeStopLatch(deviceId);
+      const latched = checkStopLatch(deviceId, options.run);
       if (latched) return { steps: [{ status: latched.status, message: latched.detail }] };
       let gateway: ReturnType<typeof resolveGateway>;
       try {
@@ -312,8 +368,13 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
         return { steps: [{ status: mapped.status, message: mapped.detail }] };
       }
       try {
-        const raw = await withTracking(deviceId, signal, (callSignal) =>
-          gateway.call("phoneControl.run", { steps: [...steps] }, callSignal, runTimeoutMs(steps)),
+        const raw = await withTracking(deviceId, options.run, signal, (callSignal) =>
+          gateway.call(
+            "phoneControl.run",
+            { steps: [...steps], ...(options.run ? { run: options.run } : {}) },
+            callSignal,
+            runTimeoutMs(steps),
+          ),
         );
         return {
           steps: raw.steps.map((item) => ({
@@ -325,9 +386,15 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
         };
       } catch (error) {
         if (signal.aborted) throw error;
-        const mapped = mapRpcError(error);
+        const mapped = mapActError(error);
         return { steps: [{ status: mapped.status, message: mapped.detail }] };
       }
+    },
+    onStopped(listener) {
+      stopListeners.add(listener);
+      return () => {
+        stopListeners.delete(listener);
+      };
     },
     async dispose() {
       offStopped();
@@ -336,8 +403,13 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
         for (const controller of bucket) controller.abort(abortError);
       }
       inFlight.clear();
-      const devices = [...activeDevices];
-      activeDevices.clear();
+      stopListeners.clear();
+      const now = Date.now();
+      const devices = [...lastRun]
+        .filter(([, entry]) => now - entry.at < ACTIVE_MS)
+        .map(([deviceId]) => deviceId);
+      lastRun.clear();
+      stoppedLatch.clear();
       await Promise.all(devices.map((deviceId) => sendStop(deviceId, "done")));
     },
   };

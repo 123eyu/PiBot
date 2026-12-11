@@ -88,6 +88,8 @@ function choiceRefusal(choice: Exclude<PhoneChoice, { driver: unknown }>): Polic
 const blockText: Record<PhoneBlock, string> = {
   finance_app:
     "Not done: banking, wallet, payment and password apps are off limits to Bots. Ask the user to do this part themselves. / 没有执行：银行、钱包、支付和密码类 App 不允许 Bot 操作，请用户自己完成这一步。",
+  protected_app:
+    "Not done: Bots never act in Pi Bot itself, permission dialogs or the app installer. Ask the user to do this part themselves. / 没有执行：Bot 不在 Pi Bot 自身、权限弹窗或安装器里操作，请用户自己完成这一步。",
   secret_field:
     "Not done: Bots never type into password, PIN or verification-code fields. Ask the user to type it on the phone. / 没有执行：Bot 不在密码、PIN 或验证码输入框里输入，请用户在手机上自己输入。",
   unsafe_link:
@@ -161,6 +163,7 @@ export function phonePolicy(service: PhoneControlService) {
   };
 
   async function compute(
+    runId: string,
     tool: PhoneTool,
     input: Record<string, unknown>,
     signal: AbortSignal,
@@ -168,6 +171,12 @@ export function phonePolicy(service: PhoneControlService) {
     const parsed = phoneTools[tool].schema.safeParse(input);
     if (!parsed.success)
       return refuse("phone_invalid", "The call's arguments are not valid. / 调用参数无效。");
+    // The person stopped Bots on a phone during this run: it ends; nothing is read or asked.
+    if (service.stoppedReason(runId))
+      return refuse(
+        "phone_stopped",
+        "The user stopped Bots on the phone during this turn. Do not operate the phone again; wait for the user. / 用户在这一轮里停止了 Bot 操作手机，不要再操作，等用户指示。",
+      );
     const args = parsed.data as { phone?: string; steps?: PhoneAction[] } & PhoneAction;
     const choice = await service.choose(args.phone, signal);
     if (!("driver" in choice)) return choiceRefusal(choice);
@@ -182,12 +191,15 @@ export function phonePolicy(service: PhoneControlService) {
     const { phone: _phone, steps: listed, ...single } = args;
     const steps = tool === "phone_run" ? (listed ?? []) : [single as PhoneAction];
     let screen: PhoneScreen;
+    // The judging read already operates the phone: a Stop during it ends this run too.
+    service.begin(choice.phone.id, runId);
+    const run = service.runToken(runId);
     try {
-      screen = await service.read(choice, signal);
+      screen = await service.read(choice, signal, { run });
       let verdict = judge(steps, screen);
       if ("steps" in verdict && verdict.risks.length) {
         // The card about a commitment shows the screen it was judged on.
-        screen = await service.read(choice, signal, { screenshot: true, fresh: true });
+        screen = await service.read(choice, signal, { screenshot: true, fresh: true, run });
         verdict = judge(steps, screen);
       }
       if ("block" in verdict) {
@@ -232,6 +244,8 @@ export function phonePolicy(service: PhoneControlService) {
       };
     } catch (error) {
       signal.throwIfAborted();
+      if (error instanceof PhoneControlError && error.status === "stopped")
+        service.stop(choice.phone.id, "user_stop", runId);
       if (error instanceof PhoneControlError)
         return refuse(
           "phone_unavailable",
@@ -242,7 +256,7 @@ export function phonePolicy(service: PhoneControlService) {
   }
 
   return (
-    _context: ToolRunContext,
+    context: ToolRunContext,
     call: { id: string },
     tool: string,
     input: Record<string, unknown>,
@@ -252,7 +266,7 @@ export function phonePolicy(service: PhoneControlService) {
     const key = JSON.stringify([call.id, tool, input]);
     const held = memo.get(key);
     if (held) return held.value;
-    const value = compute(tool as PhoneTool, input, signal);
+    const value = compute(context.runId, tool as PhoneTool, input, signal);
     memo.set(key, { at: Date.now(), value });
     // A failed or cancelled judgement is not reused; the next prepare tries again.
     value.catch(() => memo.delete(key));

@@ -116,11 +116,13 @@ export function PhoneControlSettings() {
               ),
               ...(iosPairedApp
                 ? [t("remote.phoneControl.iosUnsupported")]
-                : phone.online
-                  ? phone.note
-                    ? [phone.note]
-                    : []
-                  : [t("remote.phoneControl.offline")]),
+                : phone.noteCode
+                  ? [t(`remote.phoneControl.noteCode.${phone.noteCode}`)]
+                  : phone.online
+                    ? phone.note
+                      ? [phone.note]
+                      : []
+                    : [t("remote.phoneControl.offline")]),
               ...(phone.lastUsedAt
                 ? [
                     t("remote.phoneControl.lastUsed", {

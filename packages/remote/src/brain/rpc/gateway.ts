@@ -50,6 +50,8 @@ const SEND_SETTLE_MS = 120_000;
  * capability instead (start / end, duration, site); refusals are still audited here.
  */
 const unaudited = new Set([
+  // Audited once inside execute, before the stop takes effect.
+  "remote.phoneControl.stopped",
   "remote.browser.frame",
   "remote.browser.input",
   // One row per slice would bury the log; a finished upload is audited once, and the chat.send
@@ -330,6 +332,9 @@ export function phoneGateway(options: GatewayOptions) {
       );
     }
     if (method === "remote.phoneControl.stopped") {
+      // The person's stop is recorded before anything acts on it, so the record survives a
+      // listener that fails; the generic wrapper skips this method (see `quiet`).
+      options.audit(method, "allowed", input);
       options.phoneControlStopped?.((input as MethodParams["remote.phoneControl.stopped"]).reason);
       return { ok: true as const };
     }
