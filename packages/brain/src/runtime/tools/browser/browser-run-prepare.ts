@@ -246,7 +246,7 @@ export async function prepareBrowserRun(
   const seen = new Set<string>();
   const facts: ApprovalFact[] = [];
   const add = (fact: ApprovalFact) => {
-    const key = `${fact.kind}:${fact.value}`;
+    const key = `${fact.kind}:${fact.labelKey ?? ""}:${fact.value}`;
     if (seen.has(key)) return;
     seen.add(key);
     facts.push(fact);

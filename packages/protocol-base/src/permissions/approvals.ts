@@ -50,7 +50,8 @@ export const ApprovalFactSchema = z.strictObject({
       "memoryChange",
       "memoryRemove",
       "memoryNote",
-      // A publishing browser step: the final text, the attached files, a translation note.
+      // A publishing browser step: the account, the final text, the attached files, a translation note.
+      "publishAccount",
       "publishText",
       "publishFiles",
       "translation",

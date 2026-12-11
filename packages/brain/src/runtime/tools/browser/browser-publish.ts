@@ -1,4 +1,4 @@
-import { browserPublishTarget } from "@pibot/policy";
+import { accountFieldName, browserPublishTarget } from "@pibot/policy";
 import type { ApprovalFact } from "@pibot/protocol-base";
 import type { ToolRunContext } from "../../../core/local-types.ts";
 import { runPermissionScope } from "../../../core/run-permissions.ts";
@@ -15,6 +15,8 @@ export interface ComposerEntry {
   label: string;
   text: string;
   upload?: true;
+  /** Login / account identifier typed on this site; shown separately from publish content. */
+  account?: true;
 }
 
 /** What a publishing step sends, judged before it runs and bound into its approval. */
@@ -169,11 +171,13 @@ export function composerEntry(
   const args = input.args as Args;
   if (input.tool === "browser_type") {
     const element = elementOf(local, key, args);
+    const label = element?.name ?? "";
     return {
       site,
       field: element ? `${element.role}|${element.name}` : `ref|${args.ref ?? ""}`,
-      label: element?.name ?? "",
+      label,
       text: args.text ?? "",
+      ...(accountFieldName(label) ? { account: true as const } : {}),
     };
   }
   if (input.tool === "browser_upload")
@@ -221,8 +225,9 @@ export function browserPublishFor(
     ...(element ? { element } : {}),
     targeted: !!(args.ref || args.target || args.screenshotId),
     ...(args.keys ? { keys: args.keys } : {}),
-    content: entries.length > 0,
-    lastField: entries.filter((entry) => !entry.upload).at(-1)?.label,
+    // Typing into an account/login box alone is not publish content waiting to go out.
+    content: entries.some((entry) => !entry.account),
+    lastField: entries.filter((entry) => !entry.upload && !entry.account).at(-1)?.label,
   });
   return label === undefined ? undefined : { site, label, entries };
 }
@@ -232,7 +237,14 @@ export function browserPublishFor(
  * adds a translation note per language (approval-display).
  */
 export function publishFacts(local: LocalService, publish: BrowserPublish): ApprovalFact[] {
-  return publish.entries.map((entry) => {
+  const accounts = publish.entries.filter((entry) => entry.account);
+  const content = publish.entries.filter((entry) => !entry.account);
+  const accountRows: ApprovalFact[] = accounts.map((entry) => ({
+    kind: "read" as const,
+    labelKey: "publishAccount" as const,
+    value: local.deps.redactor.redact(entry.text).trim().slice(0, 200) || "-",
+  }));
+  const contentRows: ApprovalFact[] = content.map((entry) => {
     const text = local.deps.redactor.redact(entry.text).slice(0, 10_000) || "-";
     return entry.upload
       ? { kind: "write" as const, labelKey: "publishFiles" as const, value: text }
@@ -242,6 +254,7 @@ export function publishFacts(local: LocalService, publish: BrowserPublish): Appr
           value: entry.label ? `${entry.label.slice(0, 80)}\n${text}` : text,
         };
   });
+  return [...accountRows, ...contentRows];
 }
 
 /** Called once a browser step ran: keeps the composer in step with the page. */
