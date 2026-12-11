@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, opendir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { WorkspaceLocal as LocalService } from "@pibot/brain/kit";
+import { samePathSpelling } from "@pibot/execution";
 import { RpcError, type WorkspaceSnapshot } from "@pibot/workspaces-contract/full";
 import { z } from "zod";
 
@@ -80,7 +81,7 @@ async function outputDirectory(
 ): Promise<boolean> {
   signal.throwIfAborted();
   try {
-    if (path.relative(directory, await realpath(directory)))
+    if (!samePathSpelling(directory, await realpath(directory)))
       throw new RpcError(-32602, "group_step_output_unsafe");
     return true;
   } catch (error) {
@@ -145,7 +146,8 @@ function disk(local: LocalService, boundary: WorkspaceSnapshot) {
 }
 function join(paths: typeof path.posix, root: string, relative: string, file = "") {
   const target = paths.resolve(root, relative, ...file.split("/").filter(Boolean));
-  if (!target.startsWith(`${root}${paths.sep}`))
+  const child = paths.relative(root, target);
+  if (!child || paths.isAbsolute(child) || child === ".." || child.startsWith(`..${paths.sep}`))
     throw new RpcError(-32602, "group_step_output_unsafe");
   return target;
 }
@@ -159,7 +161,12 @@ export async function seedStepOutput(
 ) {
   const io = disk(local, boundary);
   const relative = io.paths.relative(input.primary, input.outputFolder);
-  if (!relative || relative.startsWith("..") || io.paths.isAbsolute(relative))
+  if (
+    !relative ||
+    relative === ".." ||
+    relative.startsWith(`..${io.paths.sep}`) ||
+    io.paths.isAbsolute(relative)
+  )
     throw new RpcError(-32602, "group_step_output_unsafe");
   const source = join(io.paths, input.primary, relative);
   const seed: Seed = { relative, files: {} };

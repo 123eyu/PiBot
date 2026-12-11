@@ -168,6 +168,11 @@ export interface GroupWorktreesPort {
   waitingTurn(taskId: string): boolean;
   /** A task's isolated checkout and the primary folder it mirrors, for checks inside it. */
   isolated(taskId: string): { root: string; primary: string } | undefined;
+  /**
+   * Whether the task's own workspace runs its commands without system isolation (a workspace on
+   * this computer when it is native Windows, which has no command sandbox).
+   */
+  unisolated?(taskId: string): boolean;
   integratedRoot?(taskId: string): { root: string; primary: string } | undefined;
   /** Program merge of a passed plan step under the usual integration policy. */
   mergeStep(taskId: string, signal: AbortSignal): Promise<StepMerge>;

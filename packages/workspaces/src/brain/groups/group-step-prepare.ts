@@ -5,6 +5,7 @@ import {
   ManagedExecError,
   ManagedFolderError,
   managedFolderRepository,
+  supportsReadonlyWorkspaceCommands,
 } from "@pibot/execution";
 import { type Group, RpcError } from "@pibot/workspaces-contract/full";
 import { isManagedCleanupFailure } from "../managed/managed-failure.ts";
@@ -115,9 +116,23 @@ export async function prepareStepWorktree(
     }))
   )
     return turns("git_unavailable");
-  // An own workspace keeps the group folder as a read-only reference. Only macOS can run
-  // commands beside one, so other platforms take turns after Git availability is established.
-  if (!remote && local.deps.platform !== "darwin") return turns("readonly_commands_unsupported");
+  // An own workspace keeps the source repository read-only. Do not admit a platform
+  // or a temporarily unavailable sandbox that cannot enforce that boundary. Native Windows has
+  // no sandbox at all: there maintainers (2026-12-10) chose parallel steps in separate worktrees without
+  // isolation (each command is still approved as every unisolated Windows command is).
+  if (!remote) {
+    const windows = local.deps.platform === "win32";
+    if (!windows && !supportsReadonlyWorkspaceCommands(local.deps.platform))
+      return turns("readonly_commands_unsupported");
+    try {
+      owner.stage(context.runId, "isolation");
+      const isolation = await local.target.isolationStatus(signal);
+      if (!isolation.available && !(windows && isolation.reason === "windows_unisolated"))
+        return turns("readonly_commands_unsupported");
+    } catch (error) {
+      return setupFailed(error);
+    }
+  }
   owner.stage(context.runId, "probe");
   const gitFolder = await host.isRepository(primary, signal).catch(() => false);
   const repository = gitFolder
@@ -165,8 +180,7 @@ export async function prepareStepWorktree(
     } catch (error) {
       if (error instanceof ManagedFolderError && error.folderCode === "managed_folder_too_large")
         return turns(error.folderCode);
-      // Most Windows computers have no Git and Pi Bot ships none: parallel steps take turns in
-      // the shared folder instead of failing every one of them as an internal error.
+      // Git can disappear after the initial probe; use the same prerequisite fallback.
       if (error instanceof ExecError && error.code === "git_unavailable")
         return turns("git_unavailable");
       return setupFailed(error);

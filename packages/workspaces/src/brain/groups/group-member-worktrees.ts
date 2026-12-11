@@ -203,7 +203,13 @@ export class GroupMemberWorktrees {
     });
     return saved;
   }
-  audit(context: ToolRunContext, action: string, state: "started" | "done" | "error", id: string) {
+  audit(
+    context: ToolRunContext,
+    action: string,
+    state: "started" | "done" | "error",
+    id: string,
+    isolated?: false,
+  ) {
     this.service.deps.local.approvals.audit.append({
       botId: context.botId,
       runId: context.runId,
@@ -215,6 +221,7 @@ export class GroupMemberWorktrees {
         groupId: context.groupId,
         target: id,
         reasonCode: state,
+        ...(isolated === false ? { isolated } : {}),
       },
     });
   }
@@ -534,6 +541,18 @@ export class GroupMemberWorktrees {
     const member = this.repo.get(taskId);
     if (!member || ["integrated", "removed"].includes(member.state)) return undefined;
     return stepWorkspaceRoot(this, member);
+  }
+  /**
+   * Native Windows has no command sandbox, so a workspace on this computer there is never system
+   * isolated; a runner's workspace follows that runner's own isolation, reported on its commands.
+   */
+  unisolated(taskId: string) {
+    const member = this.workspace(taskId);
+    return (
+      !!member &&
+      member.executionLocation === null &&
+      this.service.deps.local.deps.platform === "win32"
+    );
   }
   integratedRoot(taskId: string) {
     const member = this.repo.get(taskId);

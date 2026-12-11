@@ -40,6 +40,8 @@ export async function createMemberWorktree(
   const local = owner.service.deps.local;
   const { join } = host.paths;
   const mark = (name: string) => owner.stage(context.runId, name);
+  // Native Windows has no command sandbox: the workspace's commands run without isolation.
+  const isolated = !host.remote && local.deps.platform === "win32" ? false : undefined;
   mark("inspect_base");
   const base = await host.inspect(baseline.cwd, signal);
   if (!base.clean) fail("group_workspace_integration_dirty");
@@ -74,7 +76,7 @@ export async function createMemberWorktree(
     async () => {
       mark("locked");
       if (owner.registry.count(source.common.path) >= 8) fail("worktree_quota");
-      owner.audit(context, "create", "started", id);
+      owner.audit(context, "create", "started", id, isolated);
       // A runner prepares `.pibot/wt` itself on create and reports its identity afterwards; until
       // then the allocation holds an identity no folder has, so recovery never trusts it.
       const parent = (await host.project(source, signal, authority.assertAuthorized)) ?? {
@@ -153,12 +155,12 @@ export async function createMemberWorktree(
         });
         member = owner.state(member, "working");
         context.groupMemberWorktreeId = id;
-        owner.audit(context, "create", "done", id);
+        owner.audit(context, "create", "done", id, isolated);
         return { context, member, tree };
       } catch (error) {
         throw preserveManagedFailure(error, [
           () => owner.state(member, "interrupted", "group_workspace_create_failed"),
-          () => owner.audit(context, "create", "error", id),
+          () => owner.audit(context, "create", "error", id, isolated),
         ]);
       }
     },

@@ -156,6 +156,7 @@ export const groupZh = {
   "group.plan.workspace.shared": "在群文件夹里和其他成员轮流写",
   "group.plan.workspace.files": "冲突文件：{files}",
   "group.plan.workspace.changes": "查看改动",
+  "group.plan.workspace.noIsolation": "在自己的文件夹里，没有系统隔离",
   "group.plan.stop": "停止计划",
   "group.plan.stopConfirm": "停止后正在跑的步骤会中止，已完成的交付物保留。",
   "group.plan.stopAction": "停止",
@@ -554,6 +555,8 @@ export const groupZh = {
   "group.brief.screenshotProvider":
     "操作电脑时，截图会发送给执行成员使用的模型服务商；共享截图保存到计划的产出文件夹，后续读取它的成员也会将图片发送给自己的模型服务商。",
   "group.brief.own": "在自己的工作区里写，检查通过后合并回群文件夹",
+  "group.brief.ownUnisolated":
+    "在自己的文件夹里写，检查通过后合并回群文件夹。这台 Windows 电脑没有系统隔离，每条命令仍按你的命令确认设置处理",
   "group.brief.shared": "和其他成员在群文件夹里轮流写",
   "group.brief.then": "做完后交给",
   "group.brief.last": "这是最后一步，做完整个计划就完成了",
@@ -732,6 +735,7 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.plan.workspace.shared": "Taking turns in the group folder",
   "group.plan.workspace.files": "Conflicting files: {files}",
   "group.plan.workspace.changes": "View changes",
+  "group.plan.workspace.noIsolation": "in its own folder, without system isolation",
   "group.plan.stop": "Stop plan",
   "group.plan.stopConfirm":
     "Stopping aborts the steps that are running; completed deliverables are kept.",
@@ -1176,6 +1180,8 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
     "Computer screenshots are sent to the working member’s model provider. Shared screenshots are saved in the plan output folder; members who read them also send the images to their own model providers.",
   "group.brief.own":
     "Writes in its own workspace; merged into the group folder after the checks pass",
+  "group.brief.ownUnisolated":
+    "Writes in its own folder; merged into the group folder after the checks pass. This Windows computer has no system isolation, so every command still follows your command approval settings",
   "group.brief.shared": "Takes turns with the other members in the group folder",
   "group.brief.then": "Then goes to",
   "group.brief.last": "This is the last step; the plan is done after it",
