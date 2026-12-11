@@ -110,7 +110,7 @@ export function RoutineEditor({
     workflow: initial?.workflow ? WorkflowBindingSchema.parse(initial.workflow) : null,
     // A prefilled check may still lack its URL; it opens with the field to fill, saving validates it.
     check: initial?.check
-      ? (RoutineCheckSchema.safeParse(initial.check).data ?? initial.check)
+      ? (RoutineCheckSchema.safeParse(initial.check).data ?? (initial.check as RoutineCheck))
       : null,
     triggers: onceRequest
       ? [{ kind: "once", at: "", timezone: onceRequest.timezone }]
