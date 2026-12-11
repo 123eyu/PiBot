@@ -14,6 +14,7 @@ import {
   type KernelMethodParams,
   type KernelMethodResults,
   type KernelMethods,
+  type Message,
   type ModelOverride,
   type Peer,
   RpcError,
@@ -1024,5 +1025,26 @@ export class ChatService {
     if (topic?.kind !== "dm" || topic.botId !== botId || topic.archivedAt)
       throw new RpcError(-32602, "Unknown topic");
     return this.messages.list(topic.id, page);
+  }
+  /** Overlay in-memory emitted stream text ahead of the 500 ms SQLite checkpoint. */
+  withLiveReplies(messages: Message[]): Message[] {
+    return messages.map((message) => {
+      if (message.status !== "streaming" || message.taskResult) return message;
+      const live = this.queue.liveReply(message.id);
+      if (!live || live.content.length <= message.content.length) return message;
+      const usage = message.usage;
+      return {
+        ...message,
+        content: live.content,
+        ...(live.progressTextStart !== undefined
+          ? {
+              usage: {
+                ...(usage && typeof usage === "object" && !Array.isArray(usage) ? usage : {}),
+                progressTextStart: live.progressTextStart,
+              },
+            }
+          : {}),
+      };
+    });
   }
 }

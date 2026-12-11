@@ -17,17 +17,23 @@ export function registerChatRpc(ctx: StartupContext) {
   ctx.handle("chat.topicModel.set", ({ conversationId, override }, { signal }) =>
     ctx.chat.setTopicModel(conversationId, override, signal),
   );
-  ctx.handle("chat.history", async ({ botId, topicId, groupId, threadId, before, limit }) => {
-    if (groupId) {
-      if (threadId && topicId && threadId !== topicId)
-        throw new RpcError(-32602, "Wrong group topic");
-      return topicId && !threadId
-        ? ctx.groups.topics.history({ groupId, topicId, before, limit })
-        : ctx.groups.history(groupId, threadId, { before, limit });
-    }
-    if (!botId) throw new RpcError(-32602, "Invalid chat target");
-    return ctx.chat.history(botId, topicId, { before, limit });
-  });
+  ctx.handle(
+    "chat.history",
+    async ({ botId, topicId, groupId, threadId, before, limit }, { phone }) => {
+      if (groupId) {
+        if (threadId && topicId && threadId !== topicId)
+          throw new RpcError(-32602, "Wrong group topic");
+        const rows =
+          topicId && !threadId
+            ? ctx.groups.topics.history({ groupId, topicId, before, limit })
+            : ctx.groups.history(groupId, threadId, { before, limit });
+        return phone ? ctx.chat.withLiveReplies(rows) : rows;
+      }
+      if (!botId) throw new RpcError(-32602, "Invalid chat target");
+      const rows = ctx.chat.history(botId, topicId, { before, limit });
+      return phone ? ctx.chat.withLiveReplies(rows) : rows;
+    },
+  );
   ctx.handle("chat.revealAttachment", async (params) => {
     if (!ctx.local) throw new RpcError(RpcErrorCodes.unsupported, "attachment_reveal_unsupported");
     const signal = AbortSignal.any([ctx.local.shutdown.signal, AbortSignal.timeout(10_000)]);

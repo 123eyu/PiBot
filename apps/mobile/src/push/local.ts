@@ -4,12 +4,17 @@ import { z } from "zod";
 import type { Notice, NoticeRoute } from "./decide.ts";
 
 /**
- * Native side of in-app notifications: Android channels, permission, presenting a notice, the
- * foreground display rule and taps. Local notices are created by this app only; nothing here
- * contacts a server.
+ * Native side of in-app notifications: Android channels, categories, permission, presenting a
+ * notice, the foreground display rule and taps. Local notices are created by this app only;
+ * nothing here contacts a server.
  */
-// The relay names the same channels for pushes (apps/relay/src/push/expo.ts).
+// The relay names the same channels and approval category for pushes (apps/relay/src/push/expo.ts).
 export const CHANNELS = { approvals: "approvals", tasks: "tasks" } as const;
+export const APPROVAL_CATEGORY = "approval_actions";
+export const APPROVAL_DANGER_CATEGORY = "approval_danger";
+export const APPROVAL_ALLOW_ACTION = "APPROVAL_ALLOW";
+export const APPROVAL_DENY_ACTION = "APPROVAL_DENY";
+export const APPROVAL_VERIFY_ACTION = "APPROVAL_VERIFY";
 export type Permission = "granted" | "denied" | "undetermined";
 
 export async function ensureChannels(names: { approvals: string; tasks: string }) {
@@ -25,6 +30,44 @@ export async function ensureChannels(names: { approvals: string; tasks: string }
       name: names.tasks,
       importance: Notifications.AndroidImportance.DEFAULT,
     }),
+  ]);
+}
+/**
+ * Registers Allow / Deny notification buttons so approval pushes can be acted on even when the
+ * app was swiped away. Dangerous approvals never auto-approve in the background: the danger
+ * category opens the app for full unlock/biometric verification, and background Allow verifies
+ * risk against the live host card before resolving.
+ */
+export async function ensureApprovalCategories(labels: {
+  allow: string;
+  deny: string;
+  verify: string;
+}) {
+  await Promise.all([
+    Notifications.setNotificationCategoryAsync(APPROVAL_CATEGORY, [
+      {
+        identifier: APPROVAL_ALLOW_ACTION,
+        buttonTitle: labels.allow,
+        options: { opensAppToForeground: false, isAuthenticationRequired: true },
+      },
+      {
+        identifier: APPROVAL_DENY_ACTION,
+        buttonTitle: labels.deny,
+        options: { opensAppToForeground: false, isDestructive: true },
+      },
+    ]),
+    Notifications.setNotificationCategoryAsync(APPROVAL_DANGER_CATEGORY, [
+      {
+        identifier: APPROVAL_VERIFY_ACTION,
+        buttonTitle: labels.verify,
+        options: { opensAppToForeground: true, isAuthenticationRequired: true },
+      },
+      {
+        identifier: APPROVAL_DENY_ACTION,
+        buttonTitle: labels.deny,
+        options: { opensAppToForeground: false, isDestructive: true },
+      },
+    ]),
   ]);
 }
 const permissionOf = (value: Notifications.NotificationPermissionsStatus): Permission =>
@@ -62,6 +105,9 @@ export function parseLocalData(data: unknown) {
   const parsed = LocalDataSchema.safeParse(data);
   return parsed.success ? parsed.data : undefined;
 }
+export function noticeIdentifier(eventId: string) {
+  return eventId.replace(/[^A-Za-z0-9_-]/g, "_");
+}
 export async function presentNotice(
   notice: Notice,
   content: { title: string; body: string },
@@ -70,11 +116,55 @@ export async function presentNotice(
   const data: LocalData = { source: "pibot-local", computerId, route: notice.route };
   const channelId =
     notice.kind === "approval" || notice.kind === "takeover" ? CHANNELS.approvals : CHANNELS.tasks;
+  const categoryIdentifier =
+    notice.kind === "approval"
+      ? notice.requiresUnlock
+        ? APPROVAL_DANGER_CATEGORY
+        : APPROVAL_CATEGORY
+      : undefined;
   await Notifications.scheduleNotificationAsync({
     // Same identifier = the system replaces rather than stacks a repeat of one event.
-    identifier: notice.id.replace(/[^A-Za-z0-9_-]/g, "_"),
-    content: { title: content.title, body: content.body, data, sound: "default" },
+    identifier: noticeIdentifier(notice.id),
+    content: {
+      title: content.title,
+      body: content.body,
+      data,
+      sound: "default",
+      ...(categoryIdentifier ? { categoryIdentifier } : {}),
+    },
     trigger: Platform.OS === "android" ? { channelId } : null,
+  });
+}
+export async function updateApprovalNotice(input: {
+  identifier?: string;
+  computerId: string;
+  approvalId: string;
+  title: string;
+  body: string;
+  danger?: boolean;
+}) {
+  const targetId = input.identifier || noticeIdentifier(`approval:${input.approvalId}`);
+  const data: LocalData = {
+    source: "pibot-local",
+    computerId: input.computerId,
+    route: { screen: "approval", id: input.approvalId },
+  };
+  await Notifications.scheduleNotificationAsync({
+    identifier: targetId,
+    content: {
+      title: input.title,
+      body: input.body,
+      data,
+      sound: "default",
+      categoryIdentifier: input.danger ? APPROVAL_DANGER_CATEGORY : APPROVAL_CATEGORY,
+    },
+    trigger: Platform.OS === "android" ? { channelId: CHANNELS.approvals } : null,
+  });
+}
+export async function dismissNotice(identifier: string | undefined) {
+  if (!identifier) return;
+  await Notifications.dismissNotificationAsync(identifier).catch(() => {
+    // Notification may already have been swiped away by the user.
   });
 }
 
@@ -103,12 +193,21 @@ export function installNotificationHandler(remoteIsNew: (data: unknown) => Promi
   });
   return () => Notifications.setNotificationHandler(null);
 }
-/** Taps, including the one that cold-started the app. Data is validated by the caller. */
-export function listenForTaps(open: (data: unknown) => void) {
+export interface NotificationTap {
+  data: unknown;
+  actionIdentifier: string;
+  notificationId: string;
+}
+/** Taps and action buttons, including the one that cold-started the app. */
+export function listenForTaps(open: (tap: NotificationTap) => void) {
   const handle = (response: Notifications.NotificationResponse) => {
     // Handled once: a remount (e.g. pairing again) must not replay an old tap.
     Notifications.clearLastNotificationResponse();
-    open(response.notification.request.content.data);
+    open({
+      data: response.notification.request.content.data,
+      actionIdentifier: response.actionIdentifier,
+      notificationId: response.notification.request.identifier,
+    });
   };
   const subscription = Notifications.addNotificationResponseReceivedListener(handle);
   const previous = Notifications.getLastNotificationResponse();

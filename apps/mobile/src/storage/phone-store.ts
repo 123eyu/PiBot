@@ -1,4 +1,10 @@
-import { ApprovalSchema, type Message, MessageSchema } from "@pibot/protocol";
+import {
+  ApprovalSchema,
+  GroupPlanCardSchema,
+  GroupPlanProgressSchema,
+  type Message,
+  MessageSchema,
+} from "@pibot/protocol";
 import { z } from "zod";
 import type { LocalData } from "./types.ts";
 
@@ -18,11 +24,19 @@ const MEMORY_ENTRIES = 48;
 export const storeKeys = {
   conversations: (computerId: string) => `cache:${computerId}:conversations`,
   approvals: (computerId: string) => `cache:${computerId}:approvals`,
+  groupPlan: (computerId: string, groupId: string) => `cache:${computerId}:group-plan:${groupId}`,
   topics: (computerId: string, kind: "bot" | "group", id: string) =>
     `cache:${computerId}:topics:${kind}:${id}`,
   history: (computerId: string, scope: string) => `cache:${computerId}:history:${scope}`,
   historyIndex: (computerId: string) => `cache:${computerId}:history-index`,
 };
+/** Last synced group plan and live step state so group chats open populated from cache. */
+export const StoredGroupPlanSchema = z.object({
+  messageId: z.string(),
+  card: GroupPlanCardSchema,
+  progress: GroupPlanProgressSchema.optional(),
+  paused: z.boolean().optional(),
+});
 /** The first page of pending approvals: what the tab, its badge and the chat cards show. */
 export const STORED_APPROVALS = 50;
 export const StoredApprovalsSchema = z.array(ApprovalSchema).max(STORED_APPROVALS);

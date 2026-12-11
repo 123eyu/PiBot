@@ -24,13 +24,15 @@ export function ApprovalsScreen() {
   const { items } = approvals;
   const computer = useComputerRequests();
   const waiting = approvals.waiting + computer.requests.length + computer.notices.length;
+  const connecting = mobile.status === "connecting";
+  const subtitle = connecting
+    ? t(mobile.reconnecting ? "reconnecting" : "connecting")
+    : waiting
+      ? t("approvalsWaitingLine", { count: waiting })
+      : t("approvalsNone");
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <TabHeader
-        title={t("approvals")}
-        tab="approvals"
-        subtitle={waiting ? t("approvalsWaitingLine", { count: waiting }) : t("approvalsNone")}
-      />
+      <TabHeader title={t("approvals")} tab="approvals" subtitle={subtitle} />
       <ScrollView
         contentContainerStyle={{ paddingBottom: tabInset, gap: 10 }}
         refreshControl={
@@ -45,7 +47,8 @@ export function ApprovalsScreen() {
           />
         }
       >
-        {mobile.status !== "online" && (
+        {/* Keep the approval list stationary across connecting → online; show banner only when offline. */}
+        {mobile.status !== "online" && !connecting && (
           <View style={{ marginHorizontal: space.page, marginTop: 2, marginBottom: 2 }}>
             <OfflineBanner text={t("approvalsOffline")} />
           </View>

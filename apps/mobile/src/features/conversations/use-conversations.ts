@@ -160,8 +160,8 @@ export function useConversationsState() {
       shownFor.current = mobile.selectedId;
       show(copy(mobile.selectedId));
       setBots(new Map());
+      setRunning({});
     }
-    setRunning({});
     void load();
     const peer = mobile.peer;
     if (!peer) return;

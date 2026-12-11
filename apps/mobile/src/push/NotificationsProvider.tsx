@@ -4,16 +4,30 @@ import { useGlobalSearchParams, usePathname, useRootNavigationState, useRouter }
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useConversations } from "../features/conversations/conversations-context.tsx";
-import { useLanguage, useLinkState, useRuntime, useText } from "../runtime/context.tsx";
+import {
+  useLanguage,
+  useLinkState,
+  useMobileSelector,
+  useRuntime,
+  useText,
+} from "../runtime/context.tsx";
 import type { MobileRuntime } from "../runtime/runtime.ts";
 import { useAction } from "../runtime/use-action.ts";
 import { openPushEvent } from "../transport/push-route.ts";
+import { useToast } from "../ui/toast.tsx";
+import {
+  isApprovalNotificationAction,
+  resolveApprovalNotificationAction,
+} from "./approval-actions.ts";
 import { decide, type Notice, noticeText, toNotice } from "./decide.ts";
 import {
   askPermission,
+  dismissNotice,
+  ensureApprovalCategories,
   ensureChannels,
   installNotificationHandler,
   listenForTaps,
+  noticeIdentifier,
   type Permission,
   parseLocalData,
   presentNotice,
@@ -40,13 +54,15 @@ async function openAnyPush(runtime: MobileRuntime, data: unknown) {
 function useNotificationsState() {
   const runtime = useRuntime(),
     mobile = useLinkState(),
+    phoneDataRevision = useMobileSelector((s) => s.phoneDataRevision),
     conversations = useConversations(),
     router = useRouter(),
     navigation = useRootNavigationState(),
     pathname = usePathname(),
     params = useGlobalSearchParams(),
     language = useLanguage(),
-    t = useText();
+    t = useText(),
+    toast = useToast();
   const [prefs, setPrefs] = useState<NotifyPrefs & { computerId: string }>();
   const [permission, setPermission] = useState<Permission>();
   const action = useAction(mobile.selectedId);
@@ -54,12 +70,24 @@ function useNotificationsState() {
   const seen = useRef(new SeenEvents()).current;
   const asked = useRef(false);
   const pushToken = useRef(new PushTokenSource(expoPushToken)).current;
-  const synced = useRef<{ peer: unknown; want: boolean; language: string }>(undefined);
+  const synced = useRef<{
+    peer: unknown;
+    want: boolean;
+    language: string;
+    phoneDataRevision: number;
+  }>(undefined);
   // Event handlers read the latest values without resubscribing on every render.
   const live = useRef({ prefs, screen: screenOf(pathname, params), conversations, t });
   live.current = { prefs, screen: screenOf(pathname, params), conversations, t };
   const channels = () =>
-    ensureChannels({ approvals: t("channelApprovals"), tasks: t("channelTasks") });
+    Promise.all([
+      ensureChannels({ approvals: t("channelApprovals"), tasks: t("channelTasks") }),
+      ensureApprovalCategories({
+        allow: t("approvalActionAllow"),
+        deny: t("approvalActionDeny"),
+        verify: t("approvalActionVerify"),
+      }),
+    ]);
 
   useEffect(() => {
     const id = mobile.selectedId;
@@ -161,6 +189,9 @@ function useNotificationsState() {
         handle(toNotice(method, payload));
     const off = [
       peer.on("approval.requested", on("approval.requested")),
+      peer.on("approval.resolved", (event) => {
+        void dismissNotice(noticeIdentifier(`approval:${event.id}`));
+      }),
       peer.on("chat.done", on("chat.done")),
       peer.on("chat.error", on("chat.error")),
       peer.on("execution.task.changed", on("execution.task.changed")),
@@ -187,7 +218,13 @@ function useNotificationsState() {
     const want = wantPush,
       last = synced.current;
     if (!want && !pushHeld) return;
-    if (last?.peer === peer && last.want === want && last.language === language) return;
+    if (
+      last?.peer === peer &&
+      last.want === want &&
+      last.language === language &&
+      last.phoneDataRevision === phoneDataRevision
+    )
+      return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const register = async (attempt: number) => {
@@ -196,7 +233,7 @@ function useNotificationsState() {
         if (stopped) return;
         await runtime.registerPush(token, toBuiltinLanguage(language), computerId);
         if (stopped) return;
-        synced.current = { peer, want, language };
+        synced.current = { peer, want, language, phoneDataRevision };
         const current = live.current.prefs;
         if (current?.computerId !== computerId) return;
         await writeNotifyPrefs(runtime.storage.data, computerId, {
@@ -226,6 +263,7 @@ function useNotificationsState() {
     pushHeld,
     wantPush,
     language,
+    phoneDataRevision,
   ]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: taps are handled once the navigator exists.
   useEffect(() => {
@@ -234,8 +272,33 @@ function useNotificationsState() {
     // so back from them led to the first set instead of leaving the app.
     const open = (href: string) =>
       href.startsWith("/(tabs)/") ? router.dismissTo(href) : router.push(href);
-    return listenForTaps((data) => {
+    return listenForTaps((tap) => {
       void (async () => {
+        if (isApprovalNotificationAction(tap.actionIdentifier)) {
+          const outcome = await resolveApprovalNotificationAction({
+            runtime,
+            data: tap.data,
+            actionIdentifier: tap.actionIdentifier,
+            notificationId: tap.notificationId,
+            interactive: AppState.currentState === "active",
+            language: toBuiltinLanguage(language),
+            openApproval: async (computerId, approvalId) => {
+              const snapshot = runtime.getSnapshot();
+              if (computerId !== snapshot.selectedId) await runtime.select(computerId);
+              runtime.refresh();
+              open(`/approval/${approvalId}`);
+            },
+          });
+          if (AppState.currentState === "active") {
+            if (outcome === "allow") toast(live.current.t("allowedToast"));
+            else if (outcome === "deny") toast(live.current.t("deniedToast"));
+            else if (outcome === "superseded") toast(live.current.t("supersededToast"));
+            else if (outcome === "gone") toast(live.current.t("approvalGone"));
+            else if (outcome === "offline") toast(live.current.t("actionsOffline"));
+          }
+          return;
+        }
+        const data = tap.data;
         const local = parseLocalData(data);
         const pushed = local ? undefined : await openAnyPush(runtime, data);
         if (pushed) seen.add(pushed.event.eventId);

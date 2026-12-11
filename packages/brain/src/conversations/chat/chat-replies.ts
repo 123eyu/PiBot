@@ -34,6 +34,9 @@ export class ChatReplies {
   /** The current message ran tool steps before saying anything (maintainers 2026-11-13, see delta). */
   private toolsBeforeText = false;
   private stream: ReturnType<BrainRedactor["stream"]>;
+  /** Exact redacted text already emitted through chat.delta for the current segment. */
+  private emitted = "";
+  private emittedProgressStart = 0;
   content = "";
   /** Everything this run has said so far, across segments (group plan confirmation reads it). */
   runContent = "";
@@ -78,6 +81,7 @@ export class ChatReplies {
       }
     }
     this.stream = redactor.stream();
+    run.liveReply = () => this.liveSnapshot();
   }
   private publish(message: Message) {
     if (this.run.executionTaskId) return;
@@ -91,6 +95,9 @@ export class ChatReplies {
   }
   private emit(text: string) {
     if (!text || this.run.executionTaskId || this.isResult()) return;
+    const offset = this.emitted.length;
+    if (this.newReply) this.emittedProgressStart = offset;
+    this.emitted += text;
     this.peer.emit("chat.delta", {
       botId: this.run.botId,
       conversationId: this.run.conversationId,
@@ -99,9 +106,18 @@ export class ChatReplies {
       runId: this.run.runId,
       messageId: this.current,
       text,
+      offset,
       ...(this.newReply ? { newReply: true } : {}),
     });
     this.newReply = false;
+  }
+  liveSnapshot() {
+    if (this.run.executionTaskId || !this.emitted || this.isResult()) return undefined;
+    return {
+      messageId: this.current,
+      content: this.emitted,
+      ...(this.emittedProgressStart > 0 ? { progressTextStart: this.emittedProgressStart } : {}),
+    };
   }
   private setReplying(next: boolean) {
     if (this.replying === next) return;
@@ -229,6 +245,8 @@ export class ChatReplies {
     this.run.messageId = message.id;
     this.ids.push(message.id);
     this.content = "";
+    this.emitted = "";
+    this.emittedProgressStart = 0;
     this.progressTextStart = 0;
     this.newReply = false;
     this.stream = this.redactor.stream();
