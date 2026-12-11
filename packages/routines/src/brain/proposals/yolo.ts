@@ -3,7 +3,7 @@ import type { ToolRunContext } from "@pibot/brain/kit";
 import { businessConfirmation } from "@pibot/brain/kit";
 import { type Routine, RoutineDraftSchema, type RoutineProposal, RpcError } from "@pibot/protocol";
 import { AuditRepo, transaction } from "@pibot/storage";
-import { routinePreauthKey } from "../../store/index.ts";
+import { checkConfigHash, routinePreauthKey } from "../../store/index.ts";
 import { validateNewOnce } from "../schedule/once.ts";
 import { prepareAssociations } from "../triggers/associations.ts";
 import { validateRoutine } from "../validation/validation.ts";
@@ -76,7 +76,10 @@ export async function saveYoloRoutine(
       text: `任务字段不完整，请补充后重试：${paths.join("、")} / Incomplete routine fields; provide and retry: ${paths.join(", ")}\n${MINIMAL_EXAMPLE}`,
     };
   }
-  if (parsed.data.check?.kind === "command")
+  if (
+    parsed.data.check?.kind === "command" &&
+    (!old?.check || checkConfigHash(parsed.data.check) !== checkConfigHash(old.check))
+  )
     throw new RpcError(-32602, "routine_command_check_requires_card");
   const action = async () => {
     automatic.assertCurrent();

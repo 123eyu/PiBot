@@ -16,7 +16,7 @@ import {
 } from "@pibot/protocol";
 import { resolveOnceTime } from "@pibot/scheduler";
 import { AuditRepo, BotsRepo, MessagesRepo, transaction } from "@pibot/storage";
-import { RoutineProposalsRepo } from "../../store/index.ts";
+import { checkConfigHash, RoutineProposalsRepo } from "../../store/index.ts";
 import type { RoutineService } from "../service.ts";
 import { validateRoutineTriggers } from "../validation/validation.ts";
 import { queryRoutines } from "../views/query.ts";
@@ -204,10 +204,14 @@ export class RoutineProposalService {
       if (!draft.instructions) missing.add("instructions");
       if (!draft.triggers?.length && !draft.check) missing.add("triggers");
     }
-    // An external agent's proposal and any command check always wait for the user's card,
-    // even with auto-approve/YOLO on.
+    // An external agent's proposal and any new or changed command check always wait for the
+    // user's card, even with auto-approve/YOLO on.
     const agentBot = new BotsRepo(this.s.deps.db).get(context.botId)?.kind === "agent";
-    const requiresExplicitCard = agentBot || draft.check?.kind === "command";
+    const nextCheck = draft.check === undefined ? old?.check : draft.check;
+    const requiresExplicitCard =
+      agentBot ||
+      (nextCheck?.kind === "command" &&
+        (!old?.check || checkConfigHash(nextCheck) !== checkConfigHash(old.check)));
     if (!requiresExplicitCard && runYolo(this.s.deps.local, context))
       return saveYoloRoutine(
         this,
