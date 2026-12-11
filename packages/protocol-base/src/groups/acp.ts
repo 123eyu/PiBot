@@ -37,7 +37,14 @@ export const AcpGroupSnapshotSchema = AcpGroupRunReceiptSchema.extend({
   complete: z.boolean(),
   terminal: z.boolean(),
   drained: z.boolean(),
-  failureCode: z.enum(["group_acp_failed", "group_acp_stale", "group_acp_cancelled"]).optional(),
+  /**
+   * `group_acp_incomplete`: every step finished but the delivery review could not confirm each
+   * requirement was covered. The work happened, so the editor gets a normal turn end with this
+   * code rather than an error.
+   */
+  failureCode: z
+    .enum(["group_acp_failed", "group_acp_incomplete", "group_acp_stale", "group_acp_cancelled"])
+    .optional(),
   runs: z
     .array(
       z.strictObject({

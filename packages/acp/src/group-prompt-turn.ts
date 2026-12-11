@@ -172,6 +172,18 @@ export async function runGroupPromptTurn(context: PromptTurnContext): Promise<Pr
       }
       if (snapshot.terminal && snapshot.drained) {
         finished = true;
+        // Every step ran; only the requirement-by-requirement review is missing. The coordinator's
+        // summary already says so in the stream, so this is a normal end flagged in `_meta`.
+        if (snapshot.state === "failed" && snapshot.failureCode === "group_acp_incomplete") {
+          await output.drain();
+          return {
+            stopReason: "end_turn",
+            _meta: {
+              "pibot/group": latest as AcpGroupSnapshot,
+              ...(output.usage() ? { "pibot/usage": output.usage() } : {}),
+            },
+          };
+        }
         if (snapshot.state === "cancelled")
           return { stopReason: "cancelled", _meta: { "pibot/group": latest as AcpGroupSnapshot } };
         throw new RequestError(-32603, "Group work failed", {
