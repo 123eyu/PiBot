@@ -1120,3 +1120,175 @@
   flex-direction: column;
   gap: 2px;
 }
+
+/* Check-first editor section, card stats, failure strip, and proposal highlight. */
+.checkHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.checkHeading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.checkHeading::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mark, var(--avatar-teal));
+}
+.checkGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+@media (max-width: 540px) {
+  .checkGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.monoInput {
+  font-family: var(--font-mono);
+}
+.checkSandboxBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--b1);
+  background: var(--card);
+  color: var(--text2);
+}
+.checkResultBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--b1);
+  background: var(--tert);
+  min-width: 0;
+}
+.checkResultMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.checkOutcome {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--hover);
+  color: var(--text2);
+}
+.checkOutcome[data-outcome="baseline"] {
+  background: var(--accentBg);
+  color: var(--accent);
+}
+.checkOutcome[data-outcome="changed"] {
+  background: var(--okBg);
+  color: var(--ok);
+}
+.checkOutcome[data-outcome="failed"] {
+  background: var(--dangerBg);
+  color: var(--danger);
+}
+.checkPreview {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--b1);
+  background: var(--card);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 160px;
+  overflow: auto;
+}
+.checkStats {
+  color: var(--text2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.checkDetailStrip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+}
+.checkFailureStrip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--danger) 24%, var(--b1));
+  background: var(--dangerBg);
+  color: var(--danger);
+  font-size: 12.5px;
+  min-width: 0;
+}
+.checkFailureText {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.checkFailureActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.checkFailureActions button {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.checkProposalBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--avatar-teal) 28%, var(--b1));
+  background: color-mix(in srgb, var(--avatar-teal) 9%, var(--card));
+  min-width: 0;
+}
+.checkProposalBox[data-command] {
+  border-color: color-mix(in srgb, var(--warn) 36%, var(--b1));
+  background: var(--warnBg);
+}
+.checkProposalLead {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.45;
+}
+.checkProposalCommand {
+  margin: 0;
+  font-size: 12.5px;
+  font-family: var(--font-mono);
+  color: var(--warn);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}

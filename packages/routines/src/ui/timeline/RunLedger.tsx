@@ -23,6 +23,8 @@ function inputLine(input: RoutineLedgerInput, t: ReturnType<typeof useSettings>[
     return t("routines.ledger.input.connection", { count: input.count });
   if (input.kind === "calendar_events")
     return t("routines.ledger.input.calendar", { count: input.count });
+  if (input.kind === "check_change")
+    return t("routines.ledger.input.check", { target: input.target });
   return t("routines.ledger.input.github", { count: input.count });
 }
 

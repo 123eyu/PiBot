@@ -7,6 +7,7 @@ import {
   type RoutineTriggerState,
   RoutineTriggerStateSchema,
   RoutineTriggersInputSchema,
+  RoutineTriggersOptionalInputSchema,
 } from "@pibot/protocol";
 import { readPage, transaction } from "@pibot/storage";
 
@@ -59,9 +60,12 @@ export class RoutineTriggersRepo {
     }
     return byRoutine;
   }
-  replace(routineId: string, inputs: unknown[]) {
-    const configs = RoutineTriggersInputSchema.parse(inputs);
-    if (!configs.length || configs.length > 32) throw new TypeError("Invalid trigger count");
+  replace(routineId: string, inputs: unknown[], allowEmpty = false) {
+    const configs = allowEmpty
+      ? RoutineTriggersOptionalInputSchema.parse(inputs)
+      : RoutineTriggersInputSchema.parse(inputs);
+    if ((!allowEmpty && !configs.length) || configs.length > 32)
+      throw new TypeError("Invalid trigger count");
     return transaction(this.db, () => {
       const now = new Date().toISOString();
       if (

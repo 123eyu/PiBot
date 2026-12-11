@@ -5,6 +5,7 @@
  * parts of the app comes in through `RoutinesUiProvider` (see `shell/ports.tsx`).
  */
 export { BotRoutines, RoutineTopicLabel, RoutineTopicLabelProvider } from "./bot/BotRoutines.tsx";
+export { CheckAccessAllowButton } from "./editor/CheckAccessAllowButton.tsx";
 export { RoutineOverlay } from "./editor/RoutineOverlay.tsx";
 export { usePages } from "./page/paging.ts";
 export { RoutinesPage } from "./page/RoutinesPage.tsx";

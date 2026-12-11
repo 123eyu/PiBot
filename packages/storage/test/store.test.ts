@@ -329,6 +329,8 @@ describe("database and migrations", () => {
       "review_executions",
       "review_findings",
       "review_runs",
+      "routine_check_daily",
+      "routine_check_state",
       "routine_preauth",
       "routine_proposals",
       "routine_run_ledger",

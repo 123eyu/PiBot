@@ -38,6 +38,7 @@ export function TriggerEditor({
   values,
   change,
   disabled = false,
+  allowEmpty = false,
   initialOnce,
 }: {
   botId: string;
@@ -46,6 +47,7 @@ export function TriggerEditor({
   values: Trigger[];
   change(values: Trigger[]): void;
   disabled?: boolean;
+  allowEmpty?: boolean;
   initialOnce?: string;
 }) {
   const { t } = useSettings();
@@ -63,6 +65,9 @@ export function TriggerEditor({
   return (
     <section className={styles.formCard} data-mark="orange">
       <h2>{t("routines.section.when")}</h2>
+      {allowEmpty && values.length === 0 && (
+        <p className={styles.note}>{t("routines.checkFirst.triggersOptionalNote")}</p>
+      )}
       {values.map((value, index) => (
         <div className={styles.card} key={ids[index] ?? index}>
           <div className={styles.row}>
@@ -70,8 +75,8 @@ export function TriggerEditor({
             <h3 className={styles.grow}>{t(TITLES[value.kind])}</h3>
             <Button
               variant="ghost"
-              // A retired trigger can always go, even as the last one: it can never fire.
-              disabled={disabled || (values.length <= 1 && value.kind !== "github")}
+              // A retired trigger can always go, and check-first routines do not require a trigger.
+              disabled={disabled || (!allowEmpty && values.length <= 1 && value.kind !== "github")}
               onClick={() => {
                 setIds(ids.filter((_, i) => i !== index));
                 change(values.filter((_, i) => i !== index));

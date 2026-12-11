@@ -29,7 +29,7 @@ export const RoutineProposeInputSchema = RoutinePartialDraftSchema.omit({
         }),
       ]),
     )
-    .min(1)
+    .min(0)
     .max(32)
     .optional(),
   missingFields: z

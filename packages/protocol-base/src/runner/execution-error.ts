@@ -72,6 +72,7 @@ export const RunnerExecutionErrorSchema = z.strictObject({
       "proxy_credentials_unavailable",
       "unsupported_url",
       "private_address",
+      "local_address_changed",
       "domain_denied",
       "unsupported_content_type",
       "response_too_large",

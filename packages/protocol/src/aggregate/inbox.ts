@@ -15,6 +15,7 @@ import {
   UserQuestionInboxItemSchema,
 } from "@pibot/protocol-base";
 import {
+  RoutineCheckSummarySchema,
   RoutineProposalSchema,
   RoutineRunViewSchema,
   RoutineSchema,
@@ -60,6 +61,13 @@ const inboxItemSchema = z.discriminatedUnion("kind", [
     cursor: InboxCursorSchema,
     origin: InboxOriginSchema.optional(),
     routine: RoutineSchema,
+  }),
+  z.strictObject({
+    kind: z.literal("routine_check_error"),
+    cursor: InboxCursorSchema,
+    origin: InboxOriginSchema.optional(),
+    routine: RoutineSchema,
+    checkSummary: RoutineCheckSummarySchema,
   }),
   z.strictObject({
     kind: z.literal("routine_missed"),

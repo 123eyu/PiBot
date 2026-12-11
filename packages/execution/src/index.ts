@@ -262,4 +262,9 @@ export { SearchStatusError, searchJson } from "./web/search-http.ts";
 export type { BlockedPageReason } from "./web/web.ts";
 export { blockedPage, fetchPage } from "./web/web.ts";
 export { assertPublicWebTarget } from "./web/web-address.ts";
+export {
+  fetchCheckTarget,
+  type WebCheckFetchOptions,
+  type WebCheckFetchResult,
+} from "./web/web-check.ts";
 export { fetchImage } from "./web/web-image.ts";

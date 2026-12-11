@@ -9,6 +9,7 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   addMember: "Add",
   agentNeedsComputer: "Needs your computer online",
   allowCamera: "Allow camera to scan",
+  allowedCheckAccessToast: "Allowed, checking again",
   androidPush:
     "Android phones without Google services cannot receive background push. Alerts still show while the app is open.",
   announcementPlaceholder: "The group's goal, roles and agreements",
@@ -734,6 +735,7 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   pausedAllToast: "All routines paused",
   pauseDay: "1 day",
   pausedIndefinitely: "Paused · until you resume",
+  pausedRoutineToast: "Routine paused",
   pausedUntil: "Paused until {time}",
   pauseHour: "1 hour",
   pauseTitle: "Pause all routines for how long?",
@@ -902,6 +904,7 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   resumeAll: "Resume all",
   resumedAllToast: "All routines resumed",
   resumedToast: "Continued",
+  retriedCheckToast: "Retried check",
   retriedToast: "Running again, see In progress",
   retry: "Retry",
   retryConfirm: "Start again",
