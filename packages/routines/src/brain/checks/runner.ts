@@ -127,7 +127,16 @@ export async function executeRoutineCheck(
 
   if (check.kind === "command") {
     try {
-      return await runCommandCheck(local, owner, check, previous, target, started, checkedAt, signal);
+      return await runCommandCheck(
+        local,
+        owner,
+        check,
+        previous,
+        target,
+        started,
+        checkedAt,
+        signal,
+      );
     } catch (error) {
       // Authorization (sandbox status, workplace, policy) runs before the command's own error
       // mapping; a failure there is still a failed check so it backs off instead of retrying.

@@ -111,7 +111,8 @@ export class RoutineTriggerMessages {
   }
   private boundCheck(value: NonNullable<RoutineTriggerData["check"]>) {
     // Page text must not be able to close the untrusted block early and speak as the system.
-    const fence = (text: string) => text.replace(/(BEGIN|END)_UNTRUSTED_CHECK_DIFF/g, "$1_UNTRUSTED");
+    const fence = (text: string) =>
+      text.replace(/(BEGIN|END)_UNTRUSTED_CHECK_DIFF/g, "$1_UNTRUSTED");
     return {
       kind: value.kind,
       target: fence(this.redactor.redact(value.target)).slice(0, 500),

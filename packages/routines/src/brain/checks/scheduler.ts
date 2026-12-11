@@ -146,8 +146,9 @@ export class RoutineCheckScheduler {
       this.service.lifetime.signal,
       cancelled,
       AbortSignal.timeout(
-        (check.kind === "command" ? ROUTINE_CHECK_COMMAND_TIMEOUT_MS : ROUTINE_CHECK_WEB_TIMEOUT_MS) +
-          JOB_GRACE_MS,
+        (check.kind === "command"
+          ? ROUTINE_CHECK_COMMAND_TIMEOUT_MS
+          : ROUTINE_CHECK_WEB_TIMEOUT_MS) + JOB_GRACE_MS,
       ),
     ]);
     try {
