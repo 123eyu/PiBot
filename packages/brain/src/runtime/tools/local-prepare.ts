@@ -71,6 +71,7 @@ import {
   type BrowserPublish,
   browserPublishFor,
   type ComposerEntry,
+  composerKey,
   publishFacts,
 } from "./browser/browser-publish.ts";
 import { prepareBrowserRun } from "./browser/browser-run-prepare.ts";
@@ -467,16 +468,36 @@ async function prepareToolCurrent(
   const pageAction =
     (isBrowserTool(input.tool) && !capabilityTarget && input.tool !== "browser_open") ||
     input.tool === "browser_login";
-  const browserUrl =
+  let browserUrl =
     pageAction && settings.levels.web !== "never"
       ? (options.pageUrl ??
         (await local.browser.forContext(context).resolvePage(context.botId, signal, context.runId)))
       : undefined;
   // Publishing (post, comment, reply, message) always asks with the final text on the card.
-  const browserPublish: BrowserPublish | undefined =
+  let browserPublish: BrowserPublish | undefined =
     pageAction && !capabilityTarget && browserUrl && isBrowserInput(input)
       ? browserPublishFor(local, context, input, browserUrl, options.composer)
       : undefined;
+  let browserTabMissing: "sleeping" | "closed_by_user" | "tab_not_found" | "no_tabs" | undefined;
+  // Verify the target tab is still alive before raising a publish card for an existing page, so
+  // the user is never asked to approve publishing a draft whose tab has already closed or slept.
+  if (browserPublish && !options.pageUrl && isBrowserInput(input)) {
+    const requestedTab =
+      "tab" in input.args && typeof input.args.tab === "string" ? input.args.tab : undefined;
+    const live = await local.browser
+      .forContext(context)
+      .checkLiveTab(context.botId, requestedTab, signal, context.runId, browserUrl);
+    if (live.status === "missing") {
+      browserTabMissing = live.reason;
+      local.browserComposer.clear(composerKey(local, context), browserPublish.site);
+      if (live.reason === "no_tabs" || live.reason === "closed_by_user")
+        local.browser.forContext(context).forgetPage(context.botId);
+    } else if (live.status === "live" && live.url && live.url !== browserUrl) {
+      local.browser.forContext(context).observe(context.botId, { url: live.url });
+      browserUrl = live.url;
+      browserPublish = browserPublishFor(local, context, input, browserUrl, options.composer);
+    }
+  }
   // Only accounts saved for this page and granted to this Bot are ever offered.
   const login =
     input.tool === "browser_login" && browserUrl
@@ -845,7 +866,7 @@ async function prepareToolCurrent(
         ? refused("permission_never")
         : capabilityTarget && connectorPolicy && connectionRuled(capabilityTarget.capabilityId)
           ? connectorPolicy
-          : pageAction && !browserUrl
+          : (pageAction && !browserUrl) || browserTabMissing
             ? refused("browser_no_page")
             : input.tool === "browser_login" && !login
               ? refused("browser_login_no_account")
@@ -1332,7 +1353,15 @@ async function prepareToolCurrent(
       domains: [...new Set(finalResult.analysis?.domains ?? [])],
     };
   const capabilityBinding = inspected?.binding ?? capability.binding;
-  const refusalText = inspected?.refusalText ?? capability.refusalText;
+  const browserTabMissingText =
+    browserTabMissing === "closed_by_user"
+      ? "用户关闭了刚才的标签页，未询问发布确认。请用 browser_open 重新打开页面、重新填入要发布的内容后再提交 / The user closed that tab, so no publish confirmation was asked. Reopen the page with browser_open, re-enter the content, and then publish"
+      : browserTabMissing === "sleeping"
+        ? "刚才的浏览器标签页已因空闲或切换而关闭，页面里填写的内容已不在，未询问发布确认。请用 browser_open 重新打开页面、重新填入要发布的内容后再提交 / That browser tab was closed while idle or evicted, so the drafted text is gone and no publish confirmation was asked. Reopen the page with browser_open, re-enter the content, and then publish"
+        : browserTabMissing
+          ? "找不到要操作的标签页，未询问发布确认。请用 browser_tabs 查看现有标签页或用 browser_open 重新打开页面、重新填入要发布的内容后再提交 / The target browser tab was not found, so no publish confirmation was asked. Check open tabs with browser_tabs or reopen the page with browser_open, re-enter the content, and then publish"
+          : undefined;
+  const refusalText = inspected?.refusalText ?? capability.refusalText ?? browserTabMissingText;
   return {
     ...(commandSkill && skillRuntimeApplies ? { commandSkill } : {}),
     ...(skillSecretUses ? { skillSecretUses } : {}),

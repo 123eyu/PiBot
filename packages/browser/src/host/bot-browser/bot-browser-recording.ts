@@ -89,7 +89,9 @@ export function touchStep(this: BotBrowserOperations): void {
   if (this.disposed || !this.tabs.size) return;
   this.idleTimer = setTimeout(() => {
     this.idleTimer = undefined;
-    if (this.busy) this.touch();
+    // Do not close tabs while an active run owns the browser (for example while waiting on a
+    // publish approval card); quiesce clears activeRunId and re-arms this timer when the run ends.
+    if (this.busy || this.activeRunId) this.touch();
     else void this.serial(async () => this.closePages("remember"));
   }, this.options.idleMs ?? 600_000);
 }
@@ -114,6 +116,7 @@ export async function handoffStep(
   this: BotBrowserOperations,
   runId: string,
   temporary = false,
+  keepPages = false,
 ): Promise<void> {
   if (this.takeover) throw busy("browser_takeover");
   if (this.recording.active) throw busy("browser_recording");
@@ -125,11 +128,20 @@ export async function handoffStep(
     this.rules = undefined;
     await this.privateTransport.revoke();
     this.proxyKey = undefined;
-    this.closePages("remember");
+    this.opened.clear();
+    // Follow-up turns in the same interactive conversation keep live pages so drafted form text
+    // and refs survive draft-then-confirm; different conversations/routines still start clean.
+    if (!keepPages || temporary) this.closePages("remember");
     await this.downloads.cancelActive();
     await this.session.closeAllConnections();
     this.activeRunId = runId;
-    for (const tab of this.tabs.values()) tab.resetDebug();
+    for (const tab of this.tabs.values()) {
+      tab.resetDebug();
+      // Reset the submit guard to block until the new run's policy approves submitting on this site.
+      await tab.setSubmitMode(false).catch(() => {
+        // about:blank, error pages, or a tab closed meanwhile have no guard world.
+      });
+    }
   });
 }
 
@@ -159,6 +171,8 @@ export async function quiesceStep(this: BotBrowserOperations, runId: string): Pr
     if (this.activeRunId) throw busy("browser_resource_busy");
     await this.downloads.cancelActive();
   });
+  // Restart the idle timer from the end of the run so kept tabs still sleep normally when unused.
+  if (owned) this.touch();
 }
 
 /** Closes pages after any in-flight action (brain-requested release). */

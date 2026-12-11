@@ -279,11 +279,19 @@ export function registerBrowserHost(
       return browser.page(target);
     }),
   );
-  handle("host.browser.tabs", async ({ botId, runId }) => {
+  handle("host.browser.tabs", async ({ botId, runId, liveOnly }) => {
     const browser = need().peek(botId);
     browser?.assertRun(runId);
-    // Listing tabs is a use too; sleeping ones come back (as a Bot action, after rules).
-    if (browser?.sleeping) return act(botId, runId, async (open) => ({ tabs: open.tabList() }));
+    // Listing tabs is a use too; sleeping ones come back (as a Bot action, after rules),
+    // except for a read-only liveness check before raising an approval card.
+    if (!liveOnly && browser?.sleeping)
+      return act(botId, runId, async (open) => ({ tabs: open.tabList() }));
+    if (liveOnly)
+      return {
+        tabs: browser?.tabList() ?? [],
+        ...(browser?.sleeping ? { sleeping: true } : {}),
+        ...(browser?.closedByUserState ? { closedByUser: true } : {}),
+      };
     return { tabs: browser?.tabList() ?? [] };
   });
   handle("host.browser.close", ({ botId, runId, tab }) =>
@@ -411,8 +419,10 @@ export function registerBrowserHost(
     await need().find(botId)?.release();
     return null;
   });
-  handle("host.browser.handoff", async ({ botId, runId, temporary }) => {
-    await need().get(botId).handoff(runId, temporary);
+  handle("host.browser.handoff", async ({ botId, runId, temporary, keepPages }) => {
+    await need()
+      .get(botId)
+      .handoff(runId, temporary, keepPages === true);
     return null;
   });
   handle("host.browser.quiesce", async ({ botId, runId }) => {
