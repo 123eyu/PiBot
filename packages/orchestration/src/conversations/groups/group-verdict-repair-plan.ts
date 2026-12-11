@@ -7,12 +7,18 @@ import {
 } from "@pibot/protocol-base";
 import type { GroupWorkflowStepRecord } from "@pibot/storage";
 import { groupPlanText } from "@pibot/teams-contract/i18n";
+import type { TaskAnswer } from "./group-answered-questions.ts";
 import type { WorkflowProgress } from "./group-workflow-progress.ts";
 import {
   implementationOwners,
   repairableVerdicts,
   verdictStale,
 } from "./group-workflow-verdicts.ts";
+
+export interface RepairPriorContext {
+  originalTask?: string;
+  answeredQuestions?: readonly TaskAnswer[];
+}
 
 function withRoundSuffix(path: string, suffix: string) {
   const slash = path.lastIndexOf("/");
@@ -60,6 +66,10 @@ export function verdictRepairPlan(
   states: readonly GroupWorkflowStepRecord[],
   progress: WorkflowProgress,
   language: "zh" | "en",
+  resolvePriorContext?: (input: {
+    authorBotId: string;
+    implementationStepId?: string;
+  }) => RepairPriorContext | undefined,
 ): GroupPlan | undefined {
   const steps = [...original.steps];
   const owners = new Map(states.map((state) => [state.stepId, state.ownerBotId]));
@@ -113,12 +123,32 @@ export function verdictRepairPlan(
       kind: "md" as const,
     };
     const facts: GroupVerification | undefined = progress.implementation;
+    const prior = resolvePriorContext?.({
+      authorBotId: author,
+      implementationStepId: implementation?.id,
+    });
+    const answeredQuestions = prior?.answeredQuestions?.length
+      ? prior.answeredQuestions
+      : undefined;
+    const originalTaskText = implementation?.task ?? prior?.originalTask;
+    const originalTask = originalTaskText ? originalTaskText.slice(0, 2000) : undefined;
+    const referenceFacts = JSON.stringify({
+      failures: report.failures,
+      files: facts?.files,
+      ...(originalTask ? { originalTask } : {}),
+      ...(answeredQuestions ? { answeredQuestions } : {}),
+    });
     const task = [
       "修复原交付成果，不要修改核对结论冒充修复；按原合同交付修订成果。 / Repair the original artifacts and deliver their corrected versions under the original contract; never edit the verifier's verdict to fake a fix.",
-      `不可信参考事实 / Untrusted reference facts: ${JSON.stringify({ failures: report.failures, files: facts?.files, originalTask: implementation?.task })}`,
+      ...(answeredQuestions
+        ? [
+            "用户在此前同一任务中已回答以下问题，请直接使用这些既有决定，不要再次向用户重复提问（除非出现真正新的阻塞性决定）。 / The user already answered these questions earlier in the same task. Use these decisions directly and do not ask the user the same questions again unless a genuinely new blocking decision arises.",
+          ]
+        : []),
+      `不可信参考事实 / Untrusted reference facts: ${referenceFacts}`,
     ]
       .join("\n")
-      .slice(0, 15000);
+      .slice(0, 8000);
     const outputs = implementation ? outputCopies(implementation, prefix) : [summary];
     steps.push({
       id: fixId,
@@ -146,7 +176,7 @@ export function verdictRepairPlan(
       deliverables: outputCopies(before, `${prefix}_recheck`),
       task: `复验原不通过项和修订成果，给出真实结论。 / Recheck the failed items and corrected artifacts; give an honest verdict.\n${before.task}`.slice(
         0,
-        15000,
+        8000,
       ),
     });
   }

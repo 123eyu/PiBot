@@ -26,6 +26,7 @@ import {
   PowerEventsRepo,
   transaction,
 } from "@pibot/storage";
+import { collectTaskAnswers, formatAnsweredQuestionsNote } from "./group-answered-questions.ts";
 import { imageStepGeneration } from "./group-image-step.ts";
 import { checkMethodInputs } from "./group-method-inputs.ts";
 import { stepMerged, workspaceFolder, workspaceSteps } from "./group-plan-step-workspaces.ts";
@@ -125,12 +126,21 @@ export class GroupWorkflowDispatcher {
   ) {
     const { service, repo } = this.engine;
     const all = new Map(repo.steps(record.id).map((item) => [item.stepId, item]));
+    const isVerdict = definition.acceptance.some((item) => item.check === "verdict");
     const dependencies = definition.dependsOn.map((dependency) => {
       const previous = all.get(dependency);
       if (previous?.status === "skipped")
         return { id: dependency, status: "skipped", artifacts: [], summary: "" };
       const deliverables = previous?.deliverables ?? [];
       const run = previous?.executionRunId ? service.runs.get(previous.executionRunId) : undefined;
+      const previousTask =
+        isVerdict && previous?.taskId ? service.tasks.get(previous.taskId) : undefined;
+      // Only a verdict step receives the upstream task's thread conversation ID so it can verify
+      // process evidence from that specific task without exposing unrelated threads.
+      const threadConversationId =
+        previousTask && previousTask.groupId === record.groupId
+          ? previousTask.threadConversationId
+          : undefined;
       const screenshots = run
         ? new DeliveryEvidenceRepo(service.deps.db)
             .observed(run.id, run)
@@ -150,6 +160,7 @@ export class GroupWorkflowDispatcher {
       return {
         id: dependency,
         status: previous?.status ?? "missing",
+        ...(threadConversationId ? { threadConversationId } : {}),
         artifacts: [
           ...screenshotRefs,
           ...deliverables.flatMap((item) =>
@@ -532,6 +543,17 @@ export class GroupWorkflowDispatcher {
       : isSummary
         ? reviewRequirements(service, workflow, record, definition.id)
         : undefined;
+    const priorAnswers =
+      sameOwner && previousTask
+        ? formatAnsweredQuestionsNote(
+            collectTaskAnswers(
+              service.deps.db,
+              record.groupId,
+              [previousTask.threadConversationId],
+              (value) => service.deps.redactor.redact(value),
+            ),
+          )
+        : "";
     const brief = (text?: string) =>
       stepInstructions(
         { ...workflow, folder: displayFolder },
@@ -549,6 +571,7 @@ export class GroupWorkflowDispatcher {
         narrower,
         upstreamChecks.length ? JSON.stringify(upstreamChecks) : undefined,
         upstreamFiles.length ? JSON.stringify(upstreamFiles) : undefined,
+        priorAnswers || undefined,
       );
     const reviewText =
       review && reviewPrompt(service, review, workflow.contract.steps ?? [], states);

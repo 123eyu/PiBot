@@ -83,8 +83,10 @@ export class ReadMessagesRepo {
     signal.throwIfAborted();
     if (page.before && !this.scope(botId, page.before))
       throw new TypeError("message_scope_unavailable");
+    const titleExpr =
+      "COALESCE(NULLIF(c.title,''), (SELECT t.title FROM group_tasks t WHERE t.thread_conversation_id=c.id AND t.group_id=c.group_id), '')";
     const rows = this.db
-      .prepare(`SELECT c.id,c.kind,CASE WHEN length(CAST(c.title AS BLOB))>2000 THEN '' ELSE c.title END AS title,
+      .prepare(`SELECT c.id,c.kind,CASE WHEN length(CAST(${titleExpr} AS BLOB))>2000 THEN '' ELSE ${titleExpr} END AS title,
       c.group_id AS groupId,c.thread_of AS threadOf,c.created_at AS createdAt,
       CASE WHEN c.import_id IS NOT NULL THEN c.import_source END AS importSource
       FROM conversations c WHERE c.id>$before AND ${readable} ORDER BY c.id LIMIT $limit`)

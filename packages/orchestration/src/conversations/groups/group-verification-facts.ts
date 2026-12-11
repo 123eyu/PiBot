@@ -129,9 +129,13 @@ export async function verificationFacts(
     selected.push(file);
     bytes += file.length;
   }
+  const task = run.taskId ? service.tasks.get(run.taskId) : undefined;
+  const threadConversationId =
+    task && task.groupId === group.id ? task.threadConversationId : undefined;
   return {
     sourceRunId: run.id,
     authorBotId: run.botId,
+    ...(threadConversationId ? { threadConversationId } : {}),
     workspaceRoot: place.cwd,
     workspaceRevision: group.workspaceRevision ?? 0,
     target: access.location?.target ?? "local",
