@@ -17,6 +17,7 @@ import {
   chatAddition,
   imageGenerationResults,
   type Message,
+  messageBotContact,
   messageDispatch,
   messageForward,
 } from "@pibot/protocol";
@@ -262,9 +263,13 @@ function MessageBody({
     );
     // A message the default Pi sent here on the person's request: a quiet label above it.
     const dispatch = messageDispatch(message);
-    const from = dispatch && (
+    // Another Bot's message (message_bot) is labelled the same quiet way.
+    const botContact = dispatch ? undefined : messageBotContact(message);
+    const from = (dispatch || botContact) && (
       <Text style={[type.small, { color: colors.text2, alignSelf: "flex-end" }]}>
-        {shared("chat.fromPi", { name: dispatch.from })}
+        {dispatch
+          ? shared("chat.fromPi", { name: dispatch.from })
+          : shared("chat.fromBot", { name: botContact?.from ?? "" })}
       </Text>
     );
     if (!message.attachments?.length && !forward && !from) return bubble;

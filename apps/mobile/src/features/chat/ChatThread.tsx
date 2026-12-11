@@ -35,6 +35,7 @@ import { PendingSend } from "../compose/PendingSend.tsx";
 import { OfflineDivider } from "../offline/OfflineHistory.tsx";
 import { changesTarget } from "./controls/scope.ts";
 import { messageQuestion } from "./controls/use-question.ts";
+import { BotMessageCards, messagedBot } from "./messages/BotMessageCard.tsx";
 import { ApprovalInlineCard, QuestionCard, ResultLine } from "./messages/cards.tsx";
 import { DispatchReceiptCards, handedOut } from "./messages/DispatchReceiptCard.tsx";
 import { GroupPlanMessageCard } from "./messages/GroupPlanMessageCard.tsx";
@@ -179,6 +180,10 @@ const ThreadRow = memo(
           message,
           activity && activity.phase !== "waiting_model" ? activity.tool : undefined,
         ) && <DispatchReceiptCards messageId={message.id} />}
+        {messagedBot(
+          message,
+          activity && activity.phase !== "waiting_model" ? activity.tool : undefined,
+        ) && <BotMessageCards messageId={message.id} />}
         {checkedHealth(message) && <HealthReportCards messageId={message.id} />}
         {proposedRoutine(message) && <RoutineProposalCards message={message} />}
         {changes && settled && turnWrote ? (
