@@ -55,6 +55,7 @@ export async function saveYoloRoutine(
     name: old.name,
     instructions: old.instructions,
     triggers: old.triggers.map((t) => t.config),
+    check: old.check ?? null,
     workplace: old.workplace,
     preauth: old.preauth.filter((p) => !p.revokedAt).map((p) => p.operation),
     notify: old.notify,
@@ -75,6 +76,8 @@ export async function saveYoloRoutine(
       text: `任务字段不完整，请补充后重试：${paths.join("、")} / Incomplete routine fields; provide and retry: ${paths.join(", ")}\n${MINIMAL_EXAMPLE}`,
     };
   }
+  if (parsed.data.check?.kind === "command")
+    throw new RpcError(-32602, "routine_command_check_requires_card");
   const action = async () => {
     automatic.assertCurrent();
     const retained = new Set(

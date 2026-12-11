@@ -199,13 +199,16 @@ export class RoutineProposalService {
     stop.throwIfAborted();
     this.active(context.botId);
     const missing = new Set(missingFields);
-    if (!old)
-      for (const key of ["name", "instructions", "triggers"] as const)
-        if (!draft[key]) missing.add(key);
-    // An external agent's proposal always waits for the user's card, even with auto-approve on:
-    // its routine later runs the agent on its own, outside this conversation (owner 2026-12-02).
+    if (!old) {
+      if (!draft.name) missing.add("name");
+      if (!draft.instructions) missing.add("instructions");
+      if (!draft.triggers?.length && !draft.check) missing.add("triggers");
+    }
+    // An external agent's proposal and any command check always wait for the user's card,
+    // even with auto-approve/YOLO on.
     const agentBot = new BotsRepo(this.s.deps.db).get(context.botId)?.kind === "agent";
-    if (!agentBot && runYolo(this.s.deps.local, context))
+    const requiresExplicitCard = agentBot || draft.check?.kind === "command";
+    if (!requiresExplicitCard && runYolo(this.s.deps.local, context))
       return saveYoloRoutine(
         this,
         context,
@@ -240,7 +243,7 @@ export class RoutineProposalService {
     });
     this.changed(proposal);
     this.s.deps.local.yolo.onRunEnabled(context, async () => {
-      if (agentBot || this.repo.get(proposal.id)?.status !== "open") return;
+      if (requiresExplicitCard || this.repo.get(proposal.id)?.status !== "open") return;
       const result = await saveYoloRoutine(this, context, call, old, proposal.payload, stop);
       if (result.isError && runYolo(this.s.deps.local, context)) {
         transaction(this.s.deps.db, () => {
@@ -304,6 +307,7 @@ export class RoutineProposalService {
           name: old.name,
           instructions: old.instructions,
           triggers: old.triggers.map((t) => t.config),
+          check: old.check ?? null,
           workplace: old.workplace,
           preauth: old.preauth.filter((op) => !op.revokedAt).map((op) => op.operation),
           notify: old.notify,
@@ -328,6 +332,7 @@ export class RoutineProposalService {
               "name",
               "instructions",
               "triggers",
+              "check",
               "workplace",
               "preauth",
               "notify",

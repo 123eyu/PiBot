@@ -4,7 +4,7 @@ import type { MethodParams, MethodResults, Routine } from "@pibot/protocol";
 import { isIndefinitePause, RpcError } from "@pibot/protocol";
 import { nextCron } from "@pibot/scheduler";
 import { BotsRepo } from "@pibot/storage";
-import { RoutineDisplayRepo } from "../../store/index.ts";
+import { RoutineCheckStateRepo, RoutineDisplayRepo } from "../../store/index.ts";
 import { safeErrorDetails } from "../safe-error.ts";
 import { dateWindow } from "../schedule/date.ts";
 import type { RoutineService } from "../service.ts";
@@ -171,17 +171,23 @@ export async function routineRows(
     pausedUntil = s.settings.pausedUntil();
   const step = calculationBudget(s.signal()),
     signal = s.signal(),
-    repo = new RoutineDisplayRepo(s.deps.db);
+    repo = new RoutineDisplayRepo(s.deps.db),
+    checkSummaries = new RoutineCheckStateRepo(s.deps.db).summariesForRoutines(ids);
   const probes: WorkspaceProbes = new Map(),
     rows: MethodResults["routines.rows"]["rows"] = [];
   for (const id of ids) {
     await step();
     const routine = s.require(id);
     const workspaceUnavailable = await taskWorkspaceUnavailable(s, routine, signal, probes); // An indefinite pause has no "after the pause" point; asking cron past year 9999 would fail.
-    const next =
+    const checkSummary = routine.check ? (checkSummaries.get(id) ?? null) : null;
+    let next =
       eligible(s, routine) && !isIndefinitePause(pausedUntil)
         ? await nextAt(routine, Math.max(now, Date.parse(pausedUntil ?? "") || now), step, true)
         : null;
+    if (eligible(s, routine) && !isIndefinitePause(pausedUntil) && checkSummary?.nextCheckAt) {
+      const checkMs = Date.parse(checkSummary.nextCheckAt);
+      if (Number.isFinite(checkMs) && (next === null || checkMs < next)) next = checkMs;
+    }
     const state = repo.state(id);
     if (state.lastResult?.summary)
       state.lastResult.summary = s.deps.redactor.redact(state.lastResult.summary).slice(0, 2000);
@@ -191,6 +197,7 @@ export async function routineRows(
       routineId: id,
       nextAt: next === null ? null : new Date(next).toISOString(),
       ...state,
+      ...(checkSummary ? { checkSummary } : {}),
       ...(workspaceUnavailable?.kind ? { workspaceUnavailable: workspaceUnavailable.kind } : {}),
       ...(workspaceUnavailable?.folders?.length
         ? { workspaceMissing: workspaceUnavailable.folders }

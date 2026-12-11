@@ -108,6 +108,7 @@ Off by default. The preview names the model. For cloud models, it also shows est
 - **What is sent:** ordinary web requests. The Bot's browser is separate from yours and has none of your browser's sign-ins; it signs in only where you sign in for it or with an account you saved, and the first automatic sign-in and first form submission on each site ask you. By default it can't open addresses on this computer or your private network.
 - **Pi Bot's browser extension:** if you install it (Chrome, Edge or Firefox), a Bot can work in your own browser, with that browser's sign-ins. The extension talks to the desktop app only through the browser's local native messaging; it sends nothing to Pi Bot's servers. The browser store installs and updates it.
 - **Images in chat:** images that a reply links from the web aren't loaded automatically. Each one is fetched only when you click it.
+- **Routine check-first watchers:** checks access the configured URL directly from this computer (or your resident host / phone) without going through any Pi Bot service, and saved snippets stay local on the device.
 - **Default:** allowed.
 - **To stop it:** set **Visit websites** to **Ask** or **Never** in Settings › Permissions.
 

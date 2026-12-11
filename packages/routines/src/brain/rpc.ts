@@ -85,6 +85,19 @@ export function registerRoutineRpc(handle: RegisterRpc, s: RoutineService) {
   );
   handle("routines.setEnabled", ({ id, enabled }) => mutate(() => s.setEnabled(id, enabled)));
   handle("routines.runNow", ({ id }) => mutate(() => s.runNow(id)));
+  handle("routines.checkNow", (params, { signal }) =>
+    s.checks.checkNow(params, AbortSignal.any([signal, s.lifetime.signal])),
+  );
+  handle("routines.checkStatus", async ({ id }) => {
+    const routine = s.require(id);
+    return routine.check ? s.checks.repo.summary(routine.id) : null;
+  });
+  handle("routines.dismissCheckFailure", ({ id }) =>
+    mutate(async () => {
+      s.checks.dismissFailureNotice(id);
+      return { ok: true as const };
+    }),
+  );
   handle("routines.trialRun", (draft) => mutate(() => s.trial(draft)));
   handle("routines.resumeRun", ({ id }) => mutate(() => s.resumeRun(id)));
   handle("routines.runLedger", async ({ id }) => {

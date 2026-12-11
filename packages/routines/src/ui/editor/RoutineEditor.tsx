@@ -1,5 +1,6 @@
 import {
   type Routine,
+  RoutineCheckSchema,
   type RoutineDraft,
   RoutineDraftSchema,
   RoutineOutputDefaults,
@@ -97,6 +98,7 @@ export function RoutineEditor({
     ...initial,
     output: initial?.output ? RoutineOutputSchema.parse(initial.output) : RoutineOutputDefaults,
     workflow: initial?.workflow ? WorkflowBindingSchema.parse(initial.workflow) : null,
+    check: initial?.check ? RoutineCheckSchema.parse(initial.check) : null,
     triggers: onceRequest
       ? [{ kind: "once", at: "", timezone: onceRequest.timezone }]
       : initial

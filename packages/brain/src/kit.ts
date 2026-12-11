@@ -5,7 +5,15 @@
  */
 
 // One canonical file identity encoding for every recorder and checker (execution core/file-identity).
-export { canonicalPath } from "@pibot/execution";
+export {
+  boundFileDiff,
+  canonicalPath,
+  ExecError,
+  fetchCheckTarget,
+  textDiff,
+  type WebCheckFetchOptions,
+  type WebCheckFetchResult,
+} from "@pibot/execution";
 export {
   type FileIdentity,
   fileIdentity,
