@@ -91,6 +91,10 @@ export function useTasks() {
         runtime.call("continuations.resume", { conversationId, confirmed: true }, signal),
       ),
     runNow: (id: string) => mutate((signal) => runtime.call("routines.runNow", { id }, signal)),
+    retryCheck: (id: string) =>
+      mutate((signal) => runtime.call("routines.checkNow", { id, wakeOnChange: true }, signal)),
+    pauseRoutine: (id: string) =>
+      mutate((signal) => runtime.call("routines.setEnabled", { id, enabled: false }, signal)),
     pause: (length: PauseLength) =>
       mutate((signal) =>
         runtime.call(

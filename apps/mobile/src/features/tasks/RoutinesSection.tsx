@@ -7,13 +7,25 @@ import { useColors } from "../../theme/use-theme.ts";
 import { Button, ListCard, SectionTitle, Separator } from "../../ui/controls.tsx";
 import { OptionRow, Sheet, SheetTitle } from "../../ui/sheet.tsx";
 import { useTimeText } from "../../ui/time.ts";
-import { latestByRoutine, type TaskCenter } from "./pages.ts";
-import { RoutineRow, Rows } from "./TaskRows.tsx";
+import { useConversations } from "../conversations/conversations-context.tsx";
+import { botLook } from "../conversations/model.ts";
+import {
+  latestByRoutine,
+  type RoutineCheckEntry,
+  type RoutineRun,
+  type TaskCenter,
+} from "./pages.ts";
+import { CheckOnlyRoutineRow, RoutineRow, Rows } from "./TaskRows.tsx";
 import type { PauseLength, useTasks } from "./use-tasks.ts";
 
 type Act = (
   work: Promise<unknown>,
-  message: "pausedAllToast" | "resumedAllToast" | "ranNowToast",
+  message:
+    | "pausedAllToast"
+    | "resumedAllToast"
+    | "ranNowToast"
+    | "retriedCheckToast"
+    | "pausedRoutineToast",
 ) => Promise<void>;
 const lengths: [PauseLength, "pauseHour" | "pauseDay" | "pauseWeek"][] = [
   ["hour", "pauseHour"],
@@ -33,13 +45,29 @@ export function RoutinesSection({
   act: Act;
 }) {
   const router = useRouter();
+  const conversations = useConversations();
   const colors = useColors(),
     t = useText(),
     time = useTimeText();
   const [pausing, setPausing] = useState(false);
   const paused = !!center?.pausedUntil && Date.parse(center.pausedUntil) > Date.now();
-  // The list holds only routines that ran in the window; without the next run an enabled routine
-  // that has not run yet looks like no routine at all.
+  // The list holds routines that ran in the window plus check-first routines active today without wakes.
+  const latestRuns = latestByRoutine(center?.routines ?? []);
+  const seenRoutineIds = new Set(
+    latestRuns.map((run) => run.routineId).filter((id): id is string => !!id),
+  );
+  const checkEntryById = new Map(
+    (center?.checkRoutines ?? []).map((entry) => [entry.routineId, entry]),
+  );
+  type RoutineListEntry =
+    | { kind: "run"; run: RoutineRun }
+    | { kind: "check"; entry: RoutineCheckEntry };
+  const rows: RoutineListEntry[] = [
+    ...latestRuns.map((run): RoutineListEntry => ({ kind: "run", run })),
+    ...(center?.checkRoutines ?? [])
+      .filter((entry) => !seenRoutineIds.has(entry.routineId))
+      .map((entry): RoutineListEntry => ({ kind: "check", entry })),
+  ];
   const next = center?.next;
   // time.list() is for past times (it already is the clock today), so future times get their own.
   const dayClock = (iso: string) => {
@@ -79,26 +107,62 @@ export function RoutinesSection({
         </Text>
       )}
       <Rows
-        rows={latestByRoutine(center?.routines ?? [])}
+        rows={rows}
         empty={
           next
             ? t("noRoutineRunsNext", { name: next.name, time: dayClock(next.at) })
             : t("noRoutineRuns")
         }
-        keyOf={(run) => run.id}
-        render={(run) => (
-          <RoutineRow
-            run={run}
-            disabled={disabled || paused}
-            onRunNow={() => run.routineId && void act(tasks.runNow(run.routineId), "ranNowToast")}
-            onOpen={() =>
-              router.push({
-                pathname: "/task/[kind]/[id]",
-                params: { kind: "routine", id: run.id },
-              })
-            }
-          />
-        )}
+        keyOf={(item) => (item.kind === "run" ? item.run.id : `check:${item.entry.routineId}`)}
+        render={(item) => {
+          if (item.kind === "check") {
+            const bot = conversations.bots.get(item.entry.botId);
+            return (
+              <CheckOnlyRoutineRow
+                entry={item.entry}
+                botName={bot?.name}
+                look={bot ? botLook(bot) : undefined}
+                disabled={disabled || paused}
+                onRunNow={() => void act(tasks.runNow(item.entry.routineId), "ranNowToast")}
+                onRetryCheck={() =>
+                  void act(tasks.retryCheck(item.entry.routineId), "retriedCheckToast")
+                }
+                onPauseRoutine={() =>
+                  void act(tasks.pauseRoutine(item.entry.routineId), "pausedRoutineToast")
+                }
+              />
+            );
+          }
+          const run = item.run;
+          const checkSummary = run.routineId ? center?.checkSummaries?.[run.routineId] : undefined;
+          const checkEntry = run.routineId ? checkEntryById.get(run.routineId) : undefined;
+          return (
+            <RoutineRow
+              run={run}
+              checkSummary={checkSummary}
+              routineEnabled={checkEntry?.enabled ?? true}
+              disabled={disabled || paused}
+              onRunNow={() => run.routineId && void act(tasks.runNow(run.routineId), "ranNowToast")}
+              onRetryCheck={
+                run.routineId
+                  ? () => void act(tasks.retryCheck(run.routineId as string), "retriedCheckToast")
+                  : undefined
+              }
+              onPauseRoutine={
+                run.routineId
+                  ? () =>
+                      void act(tasks.pauseRoutine(run.routineId as string), "pausedRoutineToast")
+                  : undefined
+              }
+              onOpen={() =>
+                router.push({
+                  pathname: "/task/[kind]/[id]",
+                  params: { kind: "routine", id: run.id },
+                })
+              }
+            />
+          );
+        }}
       />
       <Text
         style={{

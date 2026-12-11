@@ -1,4 +1,10 @@
-import { runErrorText } from "@pibot/client-core";
+import {
+  routineCheckErrorText,
+  routineCheckStatsLine,
+  routineCheckSummaryText,
+  runErrorText,
+} from "@pibot/client-core";
+import type { RoutineCheckSummary } from "@pibot/protocol";
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSharedText, useStatusText, useText } from "../../runtime/context.tsx";
@@ -7,7 +13,7 @@ import { useColors } from "../../theme/use-theme.ts";
 import { type AvatarLook, type AvatarState, BotAvatar } from "../../ui/avatar.tsx";
 import { Button, ListCard, Separator, type StateKind, StateTag } from "../../ui/controls.tsx";
 import { useTimeText } from "../../ui/time.ts";
-import type { RoutineRun, Run } from "./pages.ts";
+import type { RoutineCheckEntry, RoutineRun, Run } from "./pages.ts";
 
 /** A rounded list of rows, or one muted line when it is empty. */
 export function Rows<T>({
@@ -54,6 +60,7 @@ export function TaskItem({
   title,
   state,
   meta,
+  footer,
   action,
   onPress,
 }: {
@@ -62,6 +69,7 @@ export function TaskItem({
   title: string;
   state?: { kind: StateKind; label: string };
   meta: string;
+  footer?: ReactNode;
   action?: ReactNode;
   /** Opens the task detail; the action button keeps its own press. */
   onPress?: () => void;
@@ -83,7 +91,7 @@ export function TaskItem({
       })}
     >
       {look ? <BotAvatar bot={look} size={32} state={lookState} /> : <View style={{ width: 32 }} />}
-      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text numberOfLines={1} style={[type.rowTitle, { color: colors.text }]}>
           {title}
         </Text>
@@ -95,6 +103,7 @@ export function TaskItem({
             </Text>
           )}
         </View>
+        {footer}
       </View>
       {action}
     </Pressable>
@@ -187,15 +196,81 @@ export function RunRow({
     />
   );
 }
+function CheckSummaryFooter({
+  summary,
+  disabled,
+  canPause,
+  onRetry,
+  onPause,
+}: {
+  summary: RoutineCheckSummary;
+  disabled: boolean;
+  canPause: boolean;
+  onRetry?: () => void;
+  onPause?: () => void;
+}) {
+  const colors = useColors(),
+    shared = useSharedText();
+  return (
+    <View style={{ gap: 4, marginTop: 2 }}>
+      <Text style={[type.caption, { color: colors.text2 }]}>
+        {routineCheckStatsLine(summary, shared)}
+      </Text>
+      {summary.failureNoticeActive && (
+        <View style={{ gap: 6 }}>
+          <Text style={[type.caption, { color: colors.warn }]}>
+            {shared("routines.checkFirst.failureNoticeInline", {
+              count: summary.consecutiveFailures,
+              reason: routineCheckErrorText(
+                summary.lastErrorCode,
+                summary.lastErrorMessage,
+                shared,
+              ),
+            })}
+          </Text>
+          {(onRetry || (canPause && onPause)) && (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {onRetry && (
+                <Button
+                  size="small"
+                  title={shared("routines.checkFirst.retry")}
+                  disabled={disabled}
+                  onPress={onRetry}
+                />
+              )}
+              {canPause && onPause && (
+                <Button
+                  size="small"
+                  title={shared("routines.checkFirst.pause")}
+                  disabled={disabled}
+                  onPress={onPause}
+                />
+              )}
+            </View>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
 export function RoutineRow({
   run,
+  checkSummary,
+  routineEnabled = true,
   disabled,
   onRunNow,
+  onRetryCheck,
+  onPauseRoutine,
   onOpen,
 }: {
   run: RoutineRun;
+  checkSummary?: RoutineCheckSummary;
+  routineEnabled?: boolean;
   disabled: boolean;
   onRunNow: () => void;
+  onRetryCheck?: () => void;
+  onPauseRoutine?: () => void;
   onOpen?: () => void;
 }) {
   const t = useText(),
@@ -217,6 +292,17 @@ export function RoutineRow({
       meta={[run.bot?.name, t("lastRun", { time: time.list(at), status: status(run.status) })]
         .filter(Boolean)
         .join(" · ")}
+      footer={
+        checkSummary ? (
+          <CheckSummaryFooter
+            summary={checkSummary}
+            disabled={disabled || !run.routineId || !!run.taskDeleted}
+            canPause={routineEnabled}
+            onRetry={onRetryCheck}
+            onPause={onPauseRoutine}
+          />
+        ) : undefined
+      }
       action={
         <Button
           size="small"
@@ -226,6 +312,44 @@ export function RoutineRow({
         />
       }
       onPress={onOpen}
+    />
+  );
+}
+
+export function CheckOnlyRoutineRow({
+  entry,
+  botName,
+  look,
+  disabled,
+  onRunNow,
+  onRetryCheck,
+  onPauseRoutine,
+}: {
+  entry: RoutineCheckEntry;
+  botName?: string;
+  look?: AvatarLook;
+  disabled: boolean;
+  onRunNow: () => void;
+  onRetryCheck: () => void;
+  onPauseRoutine: () => void;
+}) {
+  const t = useText(),
+    shared = useSharedText();
+  return (
+    <TaskItem
+      look={look}
+      title={entry.name}
+      meta={[botName, routineCheckSummaryText(entry.check, shared)].filter(Boolean).join(" · ")}
+      footer={
+        <CheckSummaryFooter
+          summary={entry.summary}
+          disabled={disabled}
+          canPause={entry.enabled}
+          onRetry={onRetryCheck}
+          onPause={onPauseRoutine}
+        />
+      }
+      action={<Button size="small" title={t("runNow")} disabled={disabled} onPress={onRunNow} />}
     />
   );
 }
