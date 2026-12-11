@@ -62,6 +62,8 @@ const JudgmentIndexSchema = z.strictObject({
   digest: z.string().regex(/^[a-f0-9]{16,64}$/),
   /** Wall-clock ms of the last successful sync with this computer that kept the key. */
   syncedAt: z.number().int().nonnegative(),
+  /** The latest wall-clock time seen while holding it (only rises; missing means syncedAt). */
+  seenAt: z.number().int().nonnegative().optional(),
 });
 export type JudgmentIndex = z.infer<typeof JudgmentIndexSchema>;
 /** The key ran out on the phone; told to the computer once on the next contact. */
@@ -128,6 +130,20 @@ export class FallbackStore {
         ? this.data.put(key.judgment(computerId), JudgmentIndexSchema.parse(value))
         : this.data.removePrefix(key.judgment(computerId)),
     );
+  }
+  /**
+   * Raise the high-water mark of the wall clock for the held key, in the store's lane so a key
+   * delivered meanwhile is never rewritten. Minute steps are enough and spare the writes.
+   */
+  markJudgmentSeen(computerId: string, at: number) {
+    return this.lane.serial(async () => {
+      const index = await this.judgmentIndex(computerId);
+      if (!index || at - (index.seenAt ?? index.syncedAt) < 60_000) return;
+      await this.data.put(
+        key.judgment(computerId),
+        JudgmentIndexSchema.parse({ ...index, seenAt: at }),
+      );
+    });
   }
   judgmentExpired(computerId: string) {
     return read(this.data, key.judgmentExpired(computerId), JudgmentExpiredSchema);

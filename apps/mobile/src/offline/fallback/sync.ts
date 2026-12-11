@@ -24,8 +24,13 @@ async function clearJudgment(store: FallbackStore, vault: KeyVault, computerId: 
 export const JUDGMENT_KEY_TTL_MS = 14 * 86_400_000;
 /** NTP-sized corrections only; a clock set back further cannot stretch the 14 days. */
 const CLOCK_SLACK_MS = 10 * 60_000;
-export function judgmentKeyExpired(index: Pick<JudgmentIndex, "syncedAt">, now: number) {
-  return now - index.syncedAt > JUDGMENT_KEY_TTL_MS || now < index.syncedAt - CLOCK_SLACK_MS;
+/**
+ * The 14 days count from the last sync. A clock set back before that sync, or before the latest
+ * time already seen while holding the key (say from day 13 to day 2), ends it as well.
+ */
+export function judgmentKeyExpired(index: Pick<JudgmentIndex, "syncedAt" | "seenAt">, now: number) {
+  const highWater = Math.max(index.syncedAt, index.seenAt ?? index.syncedAt);
+  return now - index.syncedAt > JUDGMENT_KEY_TTL_MS || now < highWater - CLOCK_SLACK_MS;
 }
 /**
  * Wipe an expired key from the secure store and note it for the computer's audit. The fallback
@@ -38,7 +43,11 @@ export async function expireJudgment(
   now: number,
 ) {
   const index = await store.judgmentIndex(computerId);
-  if (!index || !judgmentKeyExpired(index, now)) return false;
+  if (!index) return false;
+  if (!judgmentKeyExpired(index, now)) {
+    await store.markJudgmentSeen(computerId, now);
+    return false;
+  }
   await clearJudgment(store, vault, computerId);
   await store.saveJudgmentExpired(computerId, now);
   return true;
