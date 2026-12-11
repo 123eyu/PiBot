@@ -548,6 +548,9 @@ export function ConnectorDetails({
                 connectorId={connector.id}
                 name={name}
                 signIn={pluginSignIn}
+                documentationUrl={
+                  app?.modes.find((mode) => mode.auth === "plugin")?.documentationUrl
+                }
                 autoStart={autoSignIn}
                 disabled={blocked}
                 // "signed_out" is also the fallback for a connection still starting or failing;

@@ -140,7 +140,9 @@ export class PinnedBinaryInstaller {
    * whenever the installed binary fails its SHA-256 or path-containment check.
    */
   async status(signal: AbortSignal): Promise<InstalledPinnedBinary | undefined> {
+    signal.throwIfAborted();
     const info = await lstat(this.binary).catch(missing);
+    signal.throwIfAborted();
     if (!info) return undefined;
     const digestPath = join(this.versionDir, DIGEST_FILE);
     const [dirInfo, digestInfo] = await Promise.all([
@@ -169,6 +171,8 @@ export class PinnedBinaryInstaller {
     const expected = (
       await readFile(digestPath, { encoding: "utf8", signal }).catch(() => "")
     ).trim();
+    // Cancellation is not evidence of tampering; do not report an aborted digest read as such.
+    signal.throwIfAborted();
     const actual = createHash("sha256")
       .update(await readFile(this.binary, { signal }))
       .digest("hex");

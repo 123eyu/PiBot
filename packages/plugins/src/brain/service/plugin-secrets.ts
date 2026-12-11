@@ -87,12 +87,26 @@ export function pluginSecretStream(
     close: stream.close.bind(stream),
     onClose: stream.onClose.bind(stream),
     request(method, params, requestSignal) {
-      if (requestSignal.aborted) return Promise.reject(new Error("aborted"));
+      if (requestSignal.aborted) return Promise.reject(requestSignal.reason);
       const id = `pibot-host-${++seq}`;
       return new Promise((resolve, reject) => {
         const onAbort = () => {
-          pending.delete(id);
-          reject(new Error("aborted"));
+          if (!pending.delete(id)) return;
+          reject(requestSignal.reason);
+          // Use the connection lifetime, not the already-aborted request signal, to deliver
+          // cancellation to the SDK so the plugin can stop its CLI and release its queue.
+          void stream
+            .write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                method: "notifications/cancelled",
+                params: { requestId: id },
+              }),
+              signal,
+            )
+            .catch(() => {
+              // A closed connection already cancels the plugin lifetime.
+            });
         };
         requestSignal.addEventListener("abort", onAbort, { once: true });
         pending.set(id, {
@@ -127,8 +141,10 @@ export function pluginSecretStream(
         if (
           typeof parsed?.id === "string" &&
           parsed.method === undefined &&
-          pending.has(parsed.id)
+          parsed.id.startsWith("pibot-host-")
         ) {
+          // Late private replies are not MCP tool replies and may contain a QR; never forward them
+          // to the general MCP client (including replies after our request was cancelled).
           const entry = pending.get(parsed.id);
           pending.delete(parsed.id);
           if ("error" in parsed && parsed.error && typeof parsed.error === "object") {

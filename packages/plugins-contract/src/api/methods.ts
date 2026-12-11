@@ -466,7 +466,7 @@ export const ConnectorMethods = {
   },
   "connectors.signIn.start": {
     params: z.strictObject({ id: IdSchema, force: z.boolean().optional() }),
-    timeoutMs: 210_000,
+    timeoutMs: 240_000,
     result: PluginSignInStatusSchema,
   },
   "connectors.signIn.poll": {
