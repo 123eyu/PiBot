@@ -567,7 +567,7 @@ export class RemoteConnections {
                 accepted = revision;
                 entry.wakeReady = true;
               }
-              if (state.acceptedRevision === undefined) entry.wakeReady = true;
+              if (!modern && state.acceptedRevision === undefined) entry.wakeReady = true;
               if (state.acceptedRevision === undefined)
                 entry.phoneData = {
                   platform: state.platform,
@@ -875,6 +875,17 @@ export class RemoteConnections {
     }
     if (id) this.buffers.delete(id);
     this.r.changed();
+  }
+  /** Breaks reconnect backoff for one phone so the host is in the relay room when a wake push lands. */
+  nudgePhone(id: string) {
+    const entry = this.entries.get(id);
+    if (!entry || entry.draining || entry.controller.signal.aborted) return;
+    if (entry.retryWake) {
+      entry.wakeReset = true;
+      const wake = entry.retryWake;
+      entry.retryWake = undefined;
+      wake.abort();
+    }
   }
   /**
    * Host wake or network change: recovers both paired phones and paired runners by probing live

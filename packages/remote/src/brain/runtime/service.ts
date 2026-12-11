@@ -64,6 +64,7 @@ export class RemoteService {
   private readonly notifications: RemoteNotifications;
   private readonly wake: PhoneWake;
   private wakeTasks = new Set<Promise<void>>();
+  private wakeByDevice = new Map<string, Promise<void>>();
   private lifetime = new AbortController();
   private active = new AbortController();
   private paused = false;
@@ -214,7 +215,52 @@ export class RemoteService {
     // The connection-method note follows the latest STUN comparison; disposeStun drops this.
     r.onStunResult(() => this.changed());
   }
+  private isPhoneWakeReady(id: string) {
+    return this.connections.phones().some((phone) => phone.deviceId === id && phone.wakeReady);
+  }
+  private async waitForPhoneWakeReady(id: string, signal: AbortSignal): Promise<boolean> {
+    while (!signal.aborted) {
+      this.r.devices.active(id);
+      if (this.isPhoneWakeReady(id)) return true;
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", done);
+          resolve();
+        };
+        const timer = setTimeout(done, 100);
+        signal.addEventListener("abort", done, { once: true });
+        if (signal.aborted) done();
+      });
+    }
+    return false;
+  }
   async wakePhone(id: string, parent: AbortSignal) {
+    if (this.isPhoneWakeReady(id)) return;
+    const existing = this.wakeByDevice.get(id);
+    if (existing) {
+      // Coalesce concurrent wakes for the same phone so parallel tool calls do not burn the
+      // per-minute push budget while still respecting this caller's abort signal.
+      await new Promise<void>((resolve, reject) => {
+        const onAbort = () => reject(parent.reason);
+        if (parent.aborted) {
+          onAbort();
+          return;
+        }
+        parent.addEventListener("abort", onAbort, { once: true });
+        existing.then(
+          () => {
+            parent.removeEventListener("abort", onAbort);
+            resolve();
+          },
+          (error) => {
+            parent.removeEventListener("abort", onAbort);
+            reject(error);
+          },
+        );
+      });
+      return;
+    }
     const signal = AbortSignal.any([
       parent,
       this.active.signal,
@@ -222,40 +268,50 @@ export class RemoteService {
       AbortSignal.timeout(30_000),
     ]);
     const task = (async () => {
-      if (!this.r.settings.get().enabled || this.paused || this.stopping) return;
+      if (!this.r.settings.get().enabled || this.paused || this.stopping) {
+        this.r.ctx.logger.warn(
+          JSON.stringify({
+            module: "remote",
+            event: "phone_wake_failed",
+            reason: "remote_inactive",
+          }),
+        );
+        throw new RpcError(RpcErrorCodes.unsupported, "phone_wake_unavailable");
+      }
+      // A phone that already reconnected may still be finishing its capability manifest handshake;
+      // give it a brief window before sending an unnecessary wake push.
+      if (this.connections.phones().some((phone) => phone.deviceId === id)) {
+        const brief = AbortSignal.any([signal, AbortSignal.timeout(5_000)]);
+        if (await this.waitForPhoneWakeReady(id, brief)) return;
+        signal.throwIfAborted();
+      }
+      // Ensure the host is actively waiting in the relay room before the wake push lands.
+      this.connections.nudgePhone(id);
       const { link, relay } = this.requireReady();
-      if (!(await this.wake.send(id, link, relay, signal))) {
+      const sent = await this.wake.send(id, link, relay, signal);
+      if (!sent.ok) {
         parent.throwIfAborted();
         this.active.signal.throwIfAborted();
         this.lifetime.signal.throwIfAborted();
         if (signal.aborted) throw new RpcError(RpcErrorCodes.timeout, "phone_wake_timeout");
-        throw new RpcError(RpcErrorCodes.unsupported, "phone_wake_unavailable");
+        // If another wake push just went out moments ago, wait for that wake to land rather than
+        // failing immediately on the rate limit.
+        if (!(sent.reason === "rate_limited" && this.wake.recentlySent(id)))
+          throw new RpcError(RpcErrorCodes.unsupported, "phone_wake_unavailable");
       }
-      while (!signal.aborted) {
-        this.r.devices.active(id);
-        if (this.connections.phones().some((phone) => phone.deviceId === id && phone.wakeReady))
-          return;
-        await new Promise<void>((resolve) => {
-          const done = () => {
-            clearTimeout(timer);
-            signal.removeEventListener("abort", done);
-            resolve();
-          };
-          const timer = setTimeout(done, 100);
-          signal.addEventListener("abort", done, { once: true });
-          if (signal.aborted) done();
-        });
-      }
+      if (await this.waitForPhoneWakeReady(id, signal)) return;
       parent.throwIfAborted();
       this.active.signal.throwIfAborted();
       this.lifetime.signal.throwIfAborted();
       throw new RpcError(RpcErrorCodes.timeout, "phone_wake_timeout");
     })();
     this.wakeTasks.add(task);
+    this.wakeByDevice.set(id, task);
     try {
       await task;
     } finally {
       this.wakeTasks.delete(task);
+      if (this.wakeByDevice.get(id) === task) this.wakeByDevice.delete(id);
     }
   }
   private relay() {
