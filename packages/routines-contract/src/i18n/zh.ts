@@ -615,6 +615,36 @@ export const routinesZh = {
   "routines.checkFirst.error.permission_never": "权限设置禁止此操作",
   "routines.checkFirst.error.permission_ask": "尚未放行此操作",
   "routines.checkFirst.error.check_failed": "检查执行失败",
+  "routines.checkFirst.error.local_address_changed": "这个局域网地址现在指向别处，已停止读取",
+  "routines.checkFirst.error.check_access_required":
+    "需要你确认一次，例行任务才能在后台读取这个地址",
+  "routines.checkFirst.error.cloud_metadata_denied": "云服务器元数据地址不能读取",
+  "routines.checkFirst.error.pibot_local_service_denied": "不能读取 Pi Bot 自己的服务",
+  "routines.checkFirst.error.local_network_denied": "这个本机或局域网地址不能读取",
+  "routines.checkFirst.allowAccess": "允许读取…",
+  "routines.checkAccess.title": "让这个例行任务在后台读取这个地址？",
+  "routines.checkAccess.leadLocal":
+    "{host} 在你的局域网里，不在公网上。你确认之后，这个例行任务才会去读它。",
+  "routines.checkAccess.leadBackground":
+    "你把 {host} 设成了「每次都问我」。例行任务在后台运行，没法每次问你，所以现在先问这一次。",
+  "routines.checkAccess.row.reads": "会读取",
+  "routines.checkAccess.row.readsValue": "只读 {origin} 上你填的这个页面，不点击、不提交、不登录",
+  "routines.checkAccess.row.data": "数据去向",
+  "routines.checkAccess.row.dataValue":
+    "由这台电脑直接访问，内容只存在本机，不经过 Pi Bot 的任何服务",
+  "routines.checkAccess.row.scope": "范围",
+  "routines.checkAccess.row.scopeValue": "只对这个例行任务、只对 {origin} 有效；换了地址要重新确认",
+  "routines.checkAccess.row.undo": "怎么撤回",
+  "routines.checkAccess.row.undoValue":
+    "关掉这个例行任务的「先检查」或删除它；把这个网站设成「禁止」也会立刻停止",
+  "routines.checkAccess.cancel": "先不",
+  "routines.checkAccess.allow": "允许读取",
+  "routines.checkAccess.required": "这个地址需要你确认一次，才能在后台读取",
+  "routines.checkAccess.proposalLocal":
+    "{host} 在你的局域网里：点「创建」就是允许这个例行任务只读这个页面，内容留在本机",
+  "routines.checkAccess.proposalBackground":
+    "{host} 设为「每次都问我」：点「创建」就是允许这个例行任务在后台读取它",
+  "routines.checkAccess.proposalUndo": "随时可以在例行任务里关掉「先检查」撤回",
   "routines.scopeSubmit": "提交表单（网站）",
   "routines.powerLine": "现在{supply}。{lid}",
   "tray.routinesPause": "暂停例行任务",

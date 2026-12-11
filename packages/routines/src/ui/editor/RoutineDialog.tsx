@@ -1,4 +1,8 @@
-import { routineCheckErrorText, routineCheckStatsLine } from "@pibot/client-core";
+import {
+  routineCheckAccessFixable,
+  routineCheckErrorText,
+  routineCheckStatsLine,
+} from "@pibot/client-core";
 import type { Routine, RoutineDraft, RoutinePatch } from "@pibot/protocol";
 import { type Peer, useRpc, useSettings, useSettingsDialog } from "@pibot/renderer-kit";
 import { Button, CloseButton, Icon, IconTile } from "@pibot/ui";
@@ -6,6 +10,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { useRemote, useRoutineAction, useRoutineRefresh } from "../shell/remote.ts";
 import styles from "../shell/routines.module.css";
 import { RunHistory } from "../timeline/RunHistory.tsx";
+import { CheckAccessAllowButton } from "./CheckAccessAllowButton.tsx";
 import { RoutineConfirmation } from "./RoutineConfirmation.tsx";
 import { RoutineEditor, type RoutineSubmitOptions, routineDraft } from "./RoutineEditor.tsx";
 import { useRoutineBot } from "./use-routine-bot.ts";
@@ -200,6 +205,16 @@ export function RoutineDialog({
                   })}
                 </p>
                 <div className={styles.row}>
+                  {remote.value && routineCheckAccessFixable(checkStatus.value.lastErrorCode) && (
+                    <CheckAccessAllowButton
+                      routine={remote.value}
+                      onDone={() => {
+                        changed();
+                        remote.refresh();
+                        checkStatus.refresh();
+                      }}
+                    />
+                  )}
                   <Button
                     variant="secondary"
                     disabled={disabled || !!confirm}

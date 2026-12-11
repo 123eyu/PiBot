@@ -23,7 +23,17 @@ const KNOWN_CHECK_ERROR_KEYS = {
   permission_never: "routines.checkFirst.error.permission_never",
   permission_ask: "routines.checkFirst.error.permission_ask",
   check_failed: "routines.checkFirst.error.check_failed",
+  local_address_changed: "routines.checkFirst.error.local_address_changed",
+  check_access_required: "routines.checkFirst.error.check_access_required",
+  cloud_metadata_denied: "routines.checkFirst.error.cloud_metadata_denied",
+  pibot_local_service_denied: "routines.checkFirst.error.pibot_local_service_denied",
+  local_network_denied: "routines.checkFirst.error.local_network_denied",
 } as const;
+
+/** Failure codes the check's access card can answer (offered as "Allow reading…"). */
+export function routineCheckAccessFixable(errorCode: string | null | undefined): boolean {
+  return errorCode === "check_access_required" || errorCode === "private_address";
+}
 
 /** Compact display label for a check target (never includes URL credentials or hash). */
 export function routineCheckTarget(check: RoutineCheck, maxLength = 120): string {

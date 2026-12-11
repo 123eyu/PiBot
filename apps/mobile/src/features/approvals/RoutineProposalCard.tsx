@@ -140,6 +140,25 @@ export function RoutineProposalCard({
             >
               {routineCheckProposalTarget(check, shared)}
             </Text>
+            {view.status === "open" && view.payload.checkAccess?.status === "confirm" && (
+              <>
+                {view.payload.checkAccess.local && (
+                  <Text style={[type.preview, { color: colors.warn }]}>
+                    {shared("routines.checkAccess.proposalLocal", {
+                      host: view.payload.checkAccess.host,
+                    })}
+                  </Text>
+                )}
+                {view.payload.checkAccess.background && (
+                  <Text style={[type.preview, { color: colors.warn }]}>
+                    {shared("routines.checkAccess.proposalBackground", {
+                      host: view.payload.checkAccess.host,
+                    })}
+                  </Text>
+                )}
+                <Text style={label}>{shared("routines.checkAccess.proposalUndo")}</Text>
+              </>
+            )}
           </View>
         )}
         {!!triggers?.length && (

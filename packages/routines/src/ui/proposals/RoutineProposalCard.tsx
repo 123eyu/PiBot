@@ -105,6 +105,10 @@ export function RoutineProposalCard({
       const resolved = await peer.call("routines.proposal.resolve", {
         proposalId: current.id,
         accept,
+        // The card shows the check's access lines; accepting it answers them.
+        ...(accept && current.payload.checkAccess?.status === "confirm"
+          ? { confirmCheckAccess: true }
+          : {}),
         ...(draft ? { edits: draft } : {}),
         answers,
       });
@@ -156,6 +160,25 @@ export function RoutineProposalCard({
           >
             {routineCheckProposalTarget(proposedCheck, t)}
           </p>
+          {current.status === "open" && current.payload.checkAccess?.status === "confirm" && (
+            <>
+              {current.payload.checkAccess.local && (
+                <p className={styles.warn}>
+                  {t("routines.checkAccess.proposalLocal", {
+                    host: current.payload.checkAccess.host,
+                  })}
+                </p>
+              )}
+              {current.payload.checkAccess.background && (
+                <p className={styles.warn}>
+                  {t("routines.checkAccess.proposalBackground", {
+                    host: current.payload.checkAccess.host,
+                  })}
+                </p>
+              )}
+              <p className={styles.note}>{t("routines.checkAccess.proposalUndo")}</p>
+            </>
+          )}
         </div>
       )}
       {draft.triggers?.map((trigger) => (

@@ -669,6 +669,40 @@ export const routinesEn = {
   "routines.checkFirst.error.permission_never": "Blocked by permission setting",
   "routines.checkFirst.error.permission_ask": "Permission not granted for unattended check",
   "routines.checkFirst.error.check_failed": "Check execution failed",
+  "routines.checkFirst.error.local_address_changed":
+    "This local address now points somewhere else, so reading stopped",
+  "routines.checkFirst.error.check_access_required":
+    "Needs your one-time OK before the routine can read this address in the background",
+  "routines.checkFirst.error.cloud_metadata_denied": "Cloud metadata addresses can't be read",
+  "routines.checkFirst.error.pibot_local_service_denied": "Pi Bot's own services can't be read",
+  "routines.checkFirst.error.local_network_denied": "This local address can't be read",
+  "routines.checkFirst.allowAccess": "Allow reading…",
+  "routines.checkAccess.title": "Let this routine read this address in the background?",
+  "routines.checkAccess.leadLocal":
+    "{host} is on your local network, not the public internet. This routine reads it only after you say yes.",
+  "routines.checkAccess.leadBackground":
+    "You set {host} to “Ask every time”. Routines run in the background and can't ask each time, so we ask once now.",
+  "routines.checkAccess.row.reads": "What it reads",
+  "routines.checkAccess.row.readsValue":
+    "Only the page you entered on {origin}: no clicks, no forms, no sign-in",
+  "routines.checkAccess.row.data": "Where data goes",
+  "routines.checkAccess.row.dataValue":
+    "This computer reads it directly; the content stays on this computer and never passes through any Pi Bot service",
+  "routines.checkAccess.row.scope": "Scope",
+  "routines.checkAccess.row.scopeValue":
+    "Only this routine and only {origin}; a different address asks again",
+  "routines.checkAccess.row.undo": "How to undo",
+  "routines.checkAccess.row.undoValue":
+    "Turn off “Check first” for this routine or delete it; setting the site to “Never” also stops it at once",
+  "routines.checkAccess.cancel": "Not now",
+  "routines.checkAccess.allow": "Allow reading",
+  "routines.checkAccess.required":
+    "This address needs your one-time OK before it can be read in the background",
+  "routines.checkAccess.proposalLocal":
+    "{host} is on your local network: creating this routine lets it read only that page, and the content stays on this computer",
+  "routines.checkAccess.proposalBackground":
+    "{host} is set to “Ask every time”: creating this routine lets it read that site in the background",
+  "routines.checkAccess.proposalUndo": "Turn off “Check first” on the routine anytime to undo",
   "routines.scopeSubmit": "Submit forms (website)",
   "routines.powerLine": "Power: {supply}. {lid}",
   "tray.routinesPause": "Pause routines",

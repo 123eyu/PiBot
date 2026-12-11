@@ -1,4 +1,5 @@
 import {
+  routineCheckAccessFixable,
   routineCheckErrorText,
   routineCheckStatsLine,
   routineCheckTotalsLine,
@@ -6,6 +7,7 @@ import {
 import { isIndefinitePause, type Routine } from "@pibot/protocol";
 import { BotAvatar, useRpc, useSettings } from "@pibot/renderer-kit";
 import { Button, Chip, StatusDot, Switch, type Tone } from "@pibot/ui";
+import { CheckAccessAllowButton } from "../editor/CheckAccessAllowButton.tsx";
 import type { RoutineBot } from "../editor/use-routine-bot.ts";
 import { routineTime } from "../format-time.ts";
 import { useRoutineAction } from "../shell/remote.ts";
@@ -218,6 +220,9 @@ export function RoutineItem({
             })}
           </p>
           <div className={styles.checkFailureActions}>
+            {routineCheckAccessFixable(checkSummary.lastErrorCode) && (
+              <CheckAccessAllowButton routine={routine} />
+            )}
             <Button
               variant="secondary"
               disabled={action.disabled}

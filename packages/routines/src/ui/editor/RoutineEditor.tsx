@@ -22,6 +22,8 @@ import styles from "../shell/routines.module.css";
 import { triggerOffered, useTriggerSources } from "../triggers/ConnectionFields.tsx";
 import { systemTimezone } from "../triggers/cron.ts";
 import { TriggerEditor } from "../triggers/TriggerEditor.tsx";
+import { type CheckAccessCard, CheckAccessConfirmModal } from "./CheckAccessConfirmModal.tsx";
+import { withCheckAccess } from "./check-access.ts";
 import { RoutineCheckSection } from "./RoutineCheckSection.tsx";
 import { OptionRow, RoutineOptions } from "./RoutineOptions.tsx";
 import {
@@ -90,7 +92,7 @@ export function RoutineEditor({
   onCheckRan,
 }: RoutineEditorProps) {
   const { t } = useSettings();
-  useRpc();
+  const { peer } = useRpc();
   const moreSettingsId = useId();
   const [draft, setDraft] = useState<RoutineDraft>(() => ({
     botId: botId ?? "",
@@ -118,6 +120,13 @@ export function RoutineEditor({
   const [triggersTouched, setTriggersTouched] = useState(() => !!initial || !!onceRequest);
   const [moreOpen, setMoreOpen] = useState(false);
   const [pendingAutoApprove, setPendingAutoApprove] = useState<PendingAutoApprove>();
+  // Saving waits on the check's access card; "Not now" cancels the save and keeps the editor.
+  const [accessCard, setAccessCard] = useState<{
+    card: CheckAccessCard;
+    value: RoutineDraft;
+    runFirst: boolean;
+  }>();
+  const [accessRefusal, setAccessRefusal] = useState<string>();
   const action = useRoutineAction();
   const permissions = useRoutinePermissions(draft.botId);
   const folders = useRoutineFolders(
@@ -194,14 +203,36 @@ export function RoutineEditor({
     }
     return parsed.data;
   };
+  const send = (value: RoutineDraft, runFirst: boolean) =>
+    void onSubmit(value, {
+      runFirst,
+      ...(pendingAutoApprove?.enabled ? { pendingAutoApprove } : {}),
+    });
   const submitDraft = (runFirst: boolean) => {
     const value = validate();
-    if (value && !disabled && !action.disabled) {
-      void onSubmit(value, {
-        runFirst,
-        ...(pendingAutoApprove?.enabled ? { pendingAutoApprove } : {}),
-      });
+    if (!value || disabled || action.disabled) return;
+    setAccessRefusal(undefined);
+    const check = value.check;
+    if (!check || check.kind === "command" || !peer) {
+      send(value, runFirst);
+      return;
     }
+    void action
+      .run(() =>
+        peer.call("routines.checkAccess", {
+          botId: value.botId,
+          ...(saved && saved.botId === value.botId ? { routineId: saved.id } : {}),
+          check,
+          workplace: value.workplace,
+        }),
+      )
+      .then((needs) => {
+        if (!needs) return;
+        if (needs.status === "refused")
+          setAccessRefusal(t(`routines.checkFirst.error.${needs.reason}`));
+        else if (needs.status === "confirm") setAccessCard({ card: needs, value, runFirst });
+        else send(value, runFirst);
+      });
   };
 
   const moreSummary = useMemo(() => {
@@ -456,6 +487,24 @@ export function RoutineEditor({
         <p role="alert" className={styles.error}>
           {t(action.error)}
         </p>
+      )}
+      {accessRefusal && (
+        <p role="alert" className={styles.error}>
+          {accessRefusal}
+        </p>
+      )}
+      {accessCard && (
+        <CheckAccessConfirmModal
+          needs={accessCard.card}
+          onCancel={() => setAccessCard(undefined)}
+          onConfirm={() => {
+            const { card, value, runFirst } = accessCard;
+            setAccessCard(undefined);
+            const check = value.check ? withCheckAccess(value.check, card) : value.check;
+            setDraft((old) => ({ ...old, check: check ?? null }));
+            send({ ...value, check }, runFirst);
+          }}
+        />
       )}
     </form>
   );

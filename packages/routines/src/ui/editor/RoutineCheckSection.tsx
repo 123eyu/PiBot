@@ -13,6 +13,8 @@ import { useEffect, useRef, useState } from "react";
 import { routineTime } from "../format-time.ts";
 import { routineError } from "../shell/remote.ts";
 import styles from "../shell/routines.module.css";
+import { type CheckAccessCard, CheckAccessConfirmModal } from "./CheckAccessConfirmModal.tsx";
+import { withCheckAccess } from "./check-access.ts";
 
 type StandardKind = "web" | "feed" | "status";
 const STANDARD_KINDS: readonly StandardKind[] = ["web", "feed", "status"];
@@ -83,6 +85,8 @@ export function RoutineCheckSection({
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<RoutineCheckNowResult>();
   const [testError, setTestError] = useState<ReturnType<typeof routineError>>();
+  const [accessCard, setAccessCard] = useState<CheckAccessCard>();
+  const [accessRefusal, setAccessRefusal] = useState<string>();
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -125,22 +129,46 @@ export function RoutineCheckSection({
     onChange(next);
   };
 
-  const runCheckNow = async () => {
+  const runCheckNow = async (confirmed?: RoutineCheck) => {
     if (!peer || !parsed?.success || !botId || disabled || testing) return;
+    const check = confirmed ?? parsed.data;
     controllerRef.current?.abort();
     const owner = new AbortController();
     controllerRef.current = owner;
     setTesting(true);
     setTestError(undefined);
+    setAccessRefusal(undefined);
     try {
       const signal = AbortSignal.any([owner.signal, AbortSignal.timeout(CHECK_NOW_TIMEOUT_MS)]);
       const sameAsSaved =
-        !!savedId && !!savedCheck && JSON.stringify(savedCheck) === JSON.stringify(parsed.data);
+        !!savedId && !!savedCheck && JSON.stringify(savedCheck) === JSON.stringify(check);
+      // A trial of an unsaved local-network or "ask" address needs the same card as saving.
+      if (!sameAsSaved && !confirmed && check.kind !== "command") {
+        const needs = await waitRpc(
+          () =>
+            peer.call("routines.checkAccess", {
+              botId,
+              ...(savedId ? { routineId: savedId } : {}),
+              check,
+              workplace,
+            }),
+          signal,
+        );
+        if (owner.signal.aborted) return;
+        if (needs.status === "refused") {
+          setAccessRefusal(t(`routines.checkFirst.error.${needs.reason}`));
+          return;
+        }
+        if (needs.status === "confirm") {
+          setAccessCard(needs);
+          return;
+        }
+      }
       const params = savedId
         ? sameAsSaved
           ? { id: savedId }
-          : { id: savedId, check: parsed.data }
-        : { botId, check: parsed.data, workplace };
+          : { id: savedId, check }
+        : { botId, check, workplace };
       const result = await waitRpc(() => peer.call("routines.checkNow", params), signal);
       if (owner.signal.aborted) return;
       setTestResult(result);
@@ -494,6 +522,25 @@ export function RoutineCheckSection({
               <p role="alert" className={styles.error}>
                 {t(testError)}
               </p>
+            )}
+            {accessRefusal && (
+              <p role="alert" className={styles.error}>
+                {accessRefusal}
+              </p>
+            )}
+            {accessCard && (
+              <CheckAccessConfirmModal
+                needs={accessCard}
+                onCancel={() => setAccessCard(undefined)}
+                onConfirm={() => {
+                  const card = accessCard;
+                  setAccessCard(undefined);
+                  if (!parsed?.success) return;
+                  const confirmed = withCheckAccess(parsed.data, card);
+                  onChange(confirmed);
+                  void runCheckNow(confirmed);
+                }}
+              />
             )}
 
             {testResult ? (

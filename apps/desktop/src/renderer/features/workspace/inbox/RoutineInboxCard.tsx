@@ -1,7 +1,7 @@
-import { approvalText, routineCheckErrorText } from "@pibot/client-core";
+import { approvalText, routineCheckAccessFixable, routineCheckErrorText } from "@pibot/client-core";
 import type { InboxItem } from "@pibot/protocol";
 import { useRpc, useSettings } from "@pibot/renderer-kit";
-import { useRoutineAction, useRoutineNavigation } from "@pibot/routines/ui";
+import { CheckAccessAllowButton, useRoutineAction, useRoutineNavigation } from "@pibot/routines/ui";
 import { Button } from "@pibot/ui";
 import { useState } from "react";
 import { ApprovalCard } from "../../chat/tools/ApprovalCard.tsx";
@@ -181,6 +181,9 @@ export function RoutineInboxCard({
           <div className={styles.links}>
             {!checkNotice?.handled && (
               <>
+                {routineCheckAccessFixable(item.checkSummary.lastErrorCode) && (
+                  <CheckAccessAllowButton routine={item.routine} onDone={() => void refresh()} />
+                )}
                 <Button
                   disabled={action.disabled}
                   onClick={() => {
