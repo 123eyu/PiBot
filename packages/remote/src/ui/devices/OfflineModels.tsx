@@ -90,6 +90,28 @@ export function OfflineModels({ deviceId, disabled }: { deviceId: string; disabl
           })}
         </>
       )}
+      {view?.search && (
+        <>
+          <h4 className={styles.subhead}>{t("remote.offline.search")}</h4>
+          {view.search.provider ? (
+            <SettingsRow
+              label={t("remote.offline.searchShare", { provider: view.search.provider })}
+              note={t("remote.offline.searchShareNote")}
+            >
+              <div className={styles.actions}>
+                <Switch
+                  label={t("remote.offline.searchShare", { provider: view.search.provider })}
+                  checked={view.search.shared}
+                  disabled={busy}
+                  onCheckedChange={(checked) => void data.setSearchShare(checked)}
+                />
+              </div>
+            </SettingsRow>
+          ) : (
+            <SettingsLine>{t("remote.offline.searchNone")}</SettingsLine>
+          )}
+        </>
+      )}
     </div>
   );
 }

@@ -86,7 +86,7 @@ interface GatewayOptions {
     method: OfflinePhoneMethod,
     params: unknown,
     signal: AbortSignal,
-    extendedThinking: boolean,
+    flags: { extendedThinking: boolean; phoneFallback: boolean },
   ): Promise<unknown>;
   phoneCapabilitySignal?(): AbortSignal;
   authorize?(method: string, params: unknown): void;
@@ -103,6 +103,7 @@ const messageKey = (id: unknown) => JSON.stringify([typeof id, id]);
 export function phoneGateway(options: GatewayOptions) {
   const residentSetupMethods = new Set<string>(residentModelMethods);
   let extendedThinking = false;
+  let phoneFallback = false;
   let memoryLayers = false;
   let compactionParts = false;
   let inheritedModels = false;
@@ -276,6 +277,7 @@ export function phoneGateway(options: GatewayOptions) {
     if (method === "devices.self") {
       const selfParams = input as MethodParams["devices.self"];
       extendedThinking = selfParams?.extendedThinking === 1;
+      phoneFallback = selfParams?.phoneFallback === 1;
       memoryLayers = selfParams?.memoryLayers === 1;
       compactionParts = selfParams?.compactionParts === 1;
       inheritedModels = selfParams?.inheritedModels === 1;
@@ -318,7 +320,7 @@ export function phoneGateway(options: GatewayOptions) {
     }
     if (isOfflinePhoneMethod(method)) {
       if (!options.offline) throw new RpcError(RpcErrorCodes.unsupported, "offline_unavailable");
-      return options.offline(method, input, requestSignal, extendedThinking);
+      return options.offline(method, input, requestSignal, { extendedThinking, phoneFallback });
     }
     if (method === "remote.phoneData.state") {
       return (

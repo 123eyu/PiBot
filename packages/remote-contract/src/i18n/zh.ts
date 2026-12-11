@@ -309,6 +309,12 @@ export const remoteZh = {
   "remote.offline.bots": "可离线回复的 Bot",
   "remote.offline.models": "自动同步的模型",
   "remote.offline.providers": "同步到手机的提供方",
+  "remote.offline.search": "联网搜索",
+  "remote.offline.searchShare": "{provider} 的搜索 Key 也给手机用",
+  "remote.offline.searchShareNote":
+    "电脑和常驻主机都连不上时，手机用它搜索（模型服务自带搜索时先用自带的）。和模型 Key 一样只经加密配对会话下发，不显示、不进日志；关掉或撤销这台手机即清除。",
+  "remote.offline.searchNone":
+    "电脑上用的是不需要 Key 的搜索服务，手机兜底时只能用模型服务自带的搜索。",
   "remote.offline.modelsCount": "个模型",
   "remote.offline.synced": "已同步",
   "remote.offline.noModels": "还没有 Bot 在用模型。",
