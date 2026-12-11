@@ -22,6 +22,8 @@ export const remoteEn = {
   "remote.resident.installAdapter":
     "This agent uses an adapter. Download its pinned adapter now? (y/N):",
   "remote.resident.pair": "Scan or enter this pairing code on your phone (expires {expires}):",
+  "remote.resident.generatedPassphrase":
+    "Save this encryption passphrase now in a password manager. It is shown only once. If lost, you must pair again and re-enter keys. Keep these logs private.",
   "remote.resident.pairPrivate": "Do not share the code or logs containing it.",
   "remote.resident.setupFailed":
     "Setup did not finish. Check that the brain is running and try again, or set up from the phone.",

@@ -25,6 +25,7 @@ export type RunnerArguments =
       dataDir?: string;
       logLevel?: "info" | "warn" | "error";
       daemon?: boolean;
+      container?: boolean;
       json?: boolean;
     };
 
@@ -57,7 +58,7 @@ export function usage() {
       "可以通过 --proxy 指定设备连接用的代理。想在忘记口令后重新配对，可用 --data-dir 选择一个新的空文件夹，再在电脑上移除旧配对。",
       "Use --proxy to choose a proxy for device connections. If you forgot the passphrase, use --data-dir to choose a fresh, empty folder and remove the old pairing on your computer.",
     ),
-    "  PIBOT_DATA_DIR, PIBOT_RUNNER_RELAY, PIBOT_RUNNER_PASSPHRASE",
+    "  PIBOT_DATA_DIR, PIBOT_RUNNER_RELAY, PIBOT_RUNNER_PASSPHRASE, PIBOT_RUNNER_PAIR_CODE",
     "  HTTPS_PROXY, HTTP_PROXY, ALL_PROXY, NO_PROXY",
   ].join("\n");
 }
@@ -93,6 +94,7 @@ export function parseArguments(input: readonly string[]): RunnerArguments {
     if (flag !== "--listen" && seen.has(flag)) throw new TypeError("invalid_arguments");
     seen.add(flag);
     if (flag === "--daemon" && command === "start") result.daemon = true;
+    else if (flag === "--container" && command === "start") result.container = true;
     else if (flag === "--json" && command === "status") result.json = true;
     else {
       const value = args[++i];

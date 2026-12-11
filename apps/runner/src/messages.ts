@@ -49,6 +49,10 @@ export const runnerMessages = {
     zh: "操作已取消。可以重新开始。",
     en: "The operation was cancelled. You can start again.",
   },
+  runner_pair_required: {
+    zh: "尚未配对。请在桌面或手机 Pi Bot 中选择「添加执行端」，将配对码传给 PIBOT_RUNNER_PAIR_CODE 后重新启动。",
+    en: "Not paired yet. Choose Add a runner in Pi Bot on your desktop or phone, then restart with the code in PIBOT_RUNNER_PAIR_CODE.",
+  },
   runner_already_paired: {
     zh: "执行端已与一台电脑配对。若要更换，请先解除配对。",
     en: "Pi Bot Runner is already paired. Unpair before switching computers.",

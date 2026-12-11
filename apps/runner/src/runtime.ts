@@ -9,8 +9,9 @@ import {
   windowsSystemTrees,
 } from "@pibot/execution";
 import { UnsafeSandboxEnvironmentError } from "@pibot/execution/host-environment";
-import { base64url } from "@pibot/link";
+import { base64url, decodeRunnerPairCode } from "@pibot/link";
 import type { Port } from "@pibot/protocol-base";
+import { SafeSecretSchema } from "@pibot/protocol-base/values";
 import {
   createExecutionJournal,
   createManagedGitPort,
@@ -18,6 +19,7 @@ import {
   createRunnerRuntime,
   openRunnerIdentity,
 } from "@pibot/runner";
+import { containerPassphrase } from "@pibot/secrets/container-passphrase";
 import { prepareRunnerCommandTempDir } from "./command-temp-dir.ts";
 import { createRunnerComputerHost } from "./computer/index.ts";
 import { prepareRunnerDataDir } from "./data-dir.ts";
@@ -26,7 +28,8 @@ import { runnerExecution } from "./execution.ts";
 import type { RunnerLifecycle } from "./fatal.ts";
 import { isolationFields } from "./isolation.ts";
 import type { RunnerLogger } from "./logger.ts";
-import { createRunnerNetwork, OFFICIAL_RUNNER_RELAY } from "./network.ts";
+import { createRunnerNetwork, OFFICIAL_RUNNER_RELAY, validateRunnerRelay } from "./network.ts";
+import { readPairedDesktop } from "./paired-desktop.ts";
 import { readPassphrase } from "./passphrase.ts";
 import { openPhoneAuthorizations } from "./phone-authorizations.ts";
 import { phoneRunnerNetwork } from "./phone-network.ts";
@@ -49,6 +52,9 @@ export async function runRunner(options: {
   stopSignal?: AbortSignal;
   pair?: boolean;
   pairCode?: string;
+  environmentPairCode?: string;
+  container?: boolean;
+  explicitRelay?: string;
   relay?: string;
   /** `pair --name`; omitted means this computer's host name. */
   deviceName?: string;
@@ -96,6 +102,47 @@ export async function runRunner(options: {
   let drainIncomplete = false;
   const cleanup: unknown[] = [];
   try {
+    // Decide under the writer lock: a saved pairing always wins over a stale Docker env code.
+    const paired =
+      options.container || options.environmentPairCode
+        ? await readPairedDesktop(options.dataDir)
+        : undefined;
+    const code =
+      options.pairCode ?? (paired ? undefined : options.environmentPairCode || undefined);
+    options.environmentPairCode = undefined;
+    if (options.container && !paired && !code) throw new Error("runner_pair_required");
+    if (code) {
+      if (
+        !options.pairCode &&
+        !SafeSecretSchema.refine(
+          (value) => value.length <= 1152 && !value.includes("\0"),
+        ).safeParse(code).success
+      )
+        throw new Error("invalid_pairing");
+      options.redactor.add(code);
+      options.redactor.add(code.split("@")[0] ?? code);
+      const decoded = decodeRunnerPairCode(code);
+      decoded.psk.fill(0);
+      decoded.prologue.fill(0);
+      if (
+        decoded.relay &&
+        options.explicitRelay &&
+        validateRunnerRelay(options.explicitRelay) !== decoded.relay
+      )
+        throw new Error("pairing_relay_mismatch");
+      options.relay = decoded.relay ?? options.relay;
+    }
+    const relay = validateRunnerRelay(options.relay ?? OFFICIAL_RUNNER_RELAY);
+    if (options.container && passphrase === undefined) {
+      passphrase = (
+        await containerPassphrase(options.dataDir, "runner", [
+          "identity/identity.json",
+          "identity/identity.enc.json",
+          "paired-desktop.json",
+        ])
+      ).value;
+      options.redactor.add(passphrase);
+    }
     identity = await openRunnerIdentity({
       directory: join(options.dataDir, "identity"),
       // A passphrase in the environment is the headless choice of the encrypted file.
@@ -231,10 +278,10 @@ export async function runRunner(options: {
         signal: shutdown.signal,
         logger: options.logger,
         redactor: options.redactor,
-        pair: options.pair,
-        pairCode: options.pairCode,
+        pair: options.pair || !!code,
+        pairCode: code,
         onRevoked: stop,
-        relay: options.relay ?? OFFICIAL_RUNNER_RELAY,
+        relay,
         proxy: options.proxy ?? directProxy,
         deviceName: runnerDeviceName(options.deviceName),
         output: (code) => {

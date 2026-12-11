@@ -7,6 +7,7 @@
 本页内容：
 
 - [安装执行端](#安装执行端)
+- [一条命令部署（Docker）](#一条命令部署docker)
 - [配对](#配对)
 - [让话题在执行端文件夹里工作](#让话题在执行端文件夹里工作)
 - [执行端上的命令和审批](#执行端上的命令和审批)
@@ -30,6 +31,28 @@ systemctl --user enable --now pibot-runner
 ```
 
 > 截图待补：Windows / macOS 执行端托盘菜单。
+
+## 一条命令部署（Docker）
+
+在装有 Docker 的 64 位 Linux 服务器（x86-64 或 ARM64）上，可以使用与[常驻大脑](18-resident-host.md)相同的镜像。在桌面或手机 Pi Bot 中选择「添加执行端」，复制一次性配对码，将命令里的 `PASTE_CODE` 换成这个码：
+
+```sh
+docker run -d --name pibot-runner --restart unless-stopped --init --stop-timeout 120 \
+  --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+  --security-opt no-new-privileges --cap-drop ALL \
+  -v runner-data:/data -v runner-secret:/run/secrets/pibot \
+  -e PIBOT_RUNNER_PAIR_CODE='PASTE_CODE' ghcr.io/w01fb0ss/pibot:latest runner
+```
+
+执行端会配对并持续运行。用 `docker logs -f pibot-runner` 查看进度，用 `docker exec pibot-runner pibot runner status --json` 查看运行与连接状态（健康检查使用该状态，不要求大脑当前在线）。重启时使用已保存的配对，忽略旧码。如果没有配对信息也没有码，执行端会退出并提示去哪获取配对码。
+
+配对码只在执行端进程内读取，不会打印或传给子进程。Docker 本身会在容器配置中保留环境变量，请保管好容器配置和终端历史。配对后重建容器不再传码；也可先在自己的终端环境中设置变量，然后仅使用 `-e PIBOT_RUNNER_PAIR_CODE` 而不填写值。
+
+使用 Compose 时，从对应版本下载 [docker-compose.runner.yml](../../../docker/resident/docker-compose.runner.yml)，运行 `PIBOT_RUNNER_PAIR_CODE='PASTE_CODE' docker compose -f docker-compose.runner.yml up -d`。NAS 模板可使用该 Compose 文件，或在[第 18 章](18-resident-host.md)的模板中将命令设为 `runner`。
+
+- 保留两个命名卷：`runner-data` 保存配对与执行端状态；`runner-secret` 在 `/run/secrets/pibot/runner-passphrase` 保存自动生成的私有口令，用于保护加密的执行端身份。口令与数据分开备份；口令及其备份均丢失后，只能使用新卷重新配对。不要与大脑共用这两个卷。
+- 如有需要，单独挂载工作文件夹（例如 `-v /你的项目:/work`；可写目录需允许 UID/GID 10001 写入），再在 Pi Bot 中授权。默认不挂载宿主机目录和 Docker socket。仍使用 bubblewrap 隔离及原有权限检查；内核不能提供隔离时会明确报告，隔离命令不可用。
+- 更新时先停止执行端，分开备份两个卷，执行 `docker pull ghcr.io/w01fb0ss/pibot:latest`，用 `docker rm pibot-runner` 删除已停止的容器，再使用原卷名和原命令启动，**不再传配对码**。Compose 则执行 `docker compose -f docker-compose.runner.yml pull` 和 `docker compose -f docker-compose.runner.yml up -d`（无需传码）。不要删除卷。
 
 ## 配对
 
@@ -142,4 +165,4 @@ pibot runner install-service / uninstall-service    安装 / 卸载 Linux system
 pibot --version                                     版本号
 ```
 
-环境变量：`PIBOT_DATA_DIR` 指定执行端数据目录；`PIBOT_RUNNER_RELAY` 指定中继（默认官方 `wss://relay.pibot.space`）；`PIBOT_RUNNER_PASSPHRASE` 用于无图形界面启动时解密本机凭据文件。
+环境变量：`PIBOT_RUNNER_PAIR_CODE` 在未配对时为前台 `runner start` 提供一次性配对码；`PIBOT_DATA_DIR` 指定执行端数据目录；`PIBOT_RUNNER_RELAY` 指定中继（默认官方 `wss://relay.pibot.space`）；`PIBOT_RUNNER_PASSPHRASE` 用于无图形界面启动时解密本机凭据文件。

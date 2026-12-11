@@ -5,7 +5,10 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { within } from "@pibot/execution";
+import { remoteEn, remoteZh } from "@pibot/remote-contract/i18n";
 import type { SecretCipher } from "@pibot/secrets";
+import { containerPassphrase } from "@pibot/secrets/container-passphrase";
+import { z } from "zod";
 
 const aad = Buffer.from("pibot-resident-secret-v1");
 const derive = (passphrase: string, salt: Buffer) =>
@@ -186,7 +189,25 @@ export async function takeBrainPassphrase() {
   const path = process.env.PIBOT_BRAIN_PASSPHRASE_FILE;
   delete process.env.PIBOT_BRAIN_PASSPHRASE;
   delete process.env.PIBOT_BRAIN_PASSPHRASE_FILE;
-  if (value) return value;
-  if (path) return readPassphraseFile(path);
+  if (value) {
+    const secret = z.string().min(1).max(4096).safeParse(value);
+    if (!secret.success) throw new Error("passphrase_required");
+    return secret.data;
+  }
+  if (path) {
+    const file = z.string().min(1).max(4096).safeParse(path);
+    if (!file.success) throw new Error("passphrase_file_invalid");
+    return readPassphraseFile(file.data);
+  }
   return undefined;
+}
+
+/** Only the Docker entry opts in; native installations keep the interactive prompt. */
+export async function generatedBrainPassphrase(root: string) {
+  const secret = await containerPassphrase(root, "brain", ["resident-key", "pibot.db"]);
+  if (secret.created)
+    process.stdout.write(
+      `${remoteZh["remote.resident.generatedPassphrase"]}\n${remoteEn["remote.resident.generatedPassphrase"]}\n${secret.value}\n`,
+    );
+  return secret.value;
 }

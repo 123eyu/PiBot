@@ -10,46 +10,39 @@
 
 执行端不是大脑：服务器上只安装 Runner 并不会建立一个 Bot 团队。常驻大脑也能在本机执行获准的任务。无需开着桌面 App，也不需要公网网页管理端口。
 
-## Docker 安装
+## 一条命令部署（Docker）
 
-需要支持较新 Compose 的 Docker、出站网络、x86-64 或 ARM64 NAS/Linux 服务器，以及持久化存储。树莓派请使用 64 位系统，推荐至少 4 GB 内存，数据放 SSD，不放 SD 卡。两种 CPU 架构使用同一个镜像名称。
+需要 Docker、出站网络、64 位 x86 或 ARM Linux 服务器/NAS，以及持久化存储。树莓派请使用 64 位系统（推荐至少 4 GB 内存），Docker 存储放 SSD，不放 SD 卡。两种架构和两种角色都使用同一个镜像。
 
-1. 从对应版本的源码下载 [docker-compose.yml](../../../docker/resident/docker-compose.yml)。稳定版镜像为 `ghcr.io/w01fb0ss/pibot:latest`；也可以把 `latest` 改为具体版本号，便于控制更新。
-2. 创建安全、独立的加密口令，将它保存到 Compose 文件旁的 `brain-passphrase` 文件（建议使用安全的本地编辑工具，不留临时副本）。文件应只有容器 UID/GID 10001 能读取；在 Linux 上可执行 `sudo chown 10001:10001 brain-passphrase`、`sudo chmod 0400 brain-passphrase`。另行安全备份口令。本地 Compose 的文件型 secret 使用源文件属主和权限（不要依赖 Compose uid/gid/mode 覆盖）。主机启动时从 Docker secret 文件读取，不要把口令放在 Compose 内容或终端命令行里。
-3. 在这个目录中运行：
+**启动大脑**（无需提前准备口令或配置）：
 
-   ```sh
-   docker compose up -d
-   docker compose logs -f brain
-   ```
+```sh
+docker run -d --name pibot-brain --restart unless-stopped --init --stop-timeout 120 \
+  --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+  --security-opt no-new-privileges --cap-drop ALL \
+  -v brain-data:/data -v brain-secret:/run/secrets/pibot \
+  ghcr.io/w01fb0ss/pibot:latest
+```
 
-4. 等待输出配对二维码与配对码。如果过期，在终端运行 `docker compose exec brain pibot brain pair`。用 `docker compose exec brain pibot brain status` 查看模型设置、版本、配对设备数量及命令隔离状态。首次还没有设置模型时，健康检查可能显示 unhealthy。
+打开容器日志（`docker logs -f pibot-brain`）。首次启动时 Pi Bot 会自动生成强随机加密口令，**仅显示一次**，并保存在独立的 `brain-secret` 卷中的 `/run/secrets/pibot/brain-passphrase`。请立即存入密码管理器，不要分享日志。用手机扫描配对二维码，按下文完成设置。如果配对码过期，运行 `docker exec -it pibot-brain pibot brain pair` 获取新码。用 `docker exec pibot-brain pibot brain status` 查看主机状态；首次还没设置模型时，健康检查可能显示 unhealthy。
 
-命名卷 `brain-data` 挂载在 `/data`，保存大脑的持久化状态。若改为绑定挂载，主机目录须归 UID/GID 10001 所有且权限为 0700。Bot 需要工作的文件夹请单独挂载，例如 `./work:/work`，再在 Pi Bot 中授权给需要的 Bot。只挂载必要的目录，不挂载 Docker socket、宿主机根目录或整个个人主目录。
+也可以从对应版本下载 [docker-compose.yml](../../../docker/resident/docker-compose.yml)，在文件所在目录执行 `docker compose up -d`，再用 `docker compose logs -f brain` 查看日志。两个示例使用同一镜像；需要固定版本时将 `latest` 换成具体版本标签。
 
-### 群晖 Synology Container Manager
+若要部署独立的**执行端**，请参照[一条命令部署执行端](10-runners.md#一条命令部署docker)，使用独立的卷，不要与大脑共用。
 
-- 在套件中心安装 **Container Manager**（NAS 型号须支持）。
-- 在 File Station 新建专用项目目录，放入 Compose 文件与私有口令文件；按上述要求设置属主及权限（必要时通过 NAS 管理员 SSH 终端操作）。
-- 在 Container Manager 中选择 **项目 → 新增**，选择该目录并导入 Compose 文件。启动项目后查看 brain 容器日志，获取配对码。
-- Docker 卷使用持久化存储，或将有正确权限的独立数据目录绑定挂载。无需对外发布端口。
+数据卷（`/data`）保存大脑的持久化数据，口令卷保存加密口令。重建容器时复用原来的两个卷即可保留数据和口令。只有数据卷的备份无法解密其中的密钥；请另行安全保存口令。不要把口令卷与数据卷一起备份，除非你接受同时拿到这两份备份的人可以解密数据。
 
-### 威联通 QNAP Container Station
+如果你已有口令（包括通过旧版 Compose 升级的情况），仍可通过 `PIBOT_BRAIN_PASSPHRASE` 或 `PIBOT_BRAIN_PASSPHRASE_FILE` 提供，显式设置优先。使用口令文件时，将它只读挂载到 `/run/secrets/brain_passphrase`，文件变量填写此路径。文件须归 UID/GID 10001 所有且权限私有（例如 0400），不要把口令写入 Compose YAML。口令卷丢失时，可以通过这种方式恢复原口令；已有数据不会被悄悄换成新口令。
 
-- 在 App Center 安装 **Container Station**，用 Compose YAML 创建应用，使用专用项目目录保存数据与口令文件。如果 YAML 编辑器不支持 secret 语法，可将口令文件只读挂载到 `/run/secrets/brain_passphrase`，环境变量 `PIBOT_BRAIN_PASSPHRASE_FILE` 的值填写该路径，不直接填口令。
-- 部署应用，查看日志并配对。若当前 Container Station 版本不能表达 Compose 的隔离参数或 secret 挂载，可使用 NAS 终端/SSH 执行 Compose。
+若用主机目录代替命名卷，需创建两个独立的私有目录，归 UID/GID 10001 所有且权限为 0700。Bot 需要的工作文件夹单独绑定挂载，例如 `-v /你的项目:/work`，再在 Pi Bot 中授权。不要挂载 Docker socket、宿主机根目录或整个个人主目录。
 
-### Unraid
+### NAS 模板
 
-- 在 **Docker** 页面启用 Docker，添加容器，镜像填写 `ghcr.io/w01fb0ss/pibot:latest`。
-- 将选定应用数据存储中的独立私有目录读写挂载到 `/data`（UID/GID 10001、权限 0700）。将口令文件只读挂载到 `/run/secrets/brain_passphrase`；新增变量 `PIBOT_BRAIN_PASSPHRASE_FILE`，值填写 `/run/secrets/brain_passphrase`。
-- 在高级设置中按 Docker Compose 示例配置隔离参数（若系统支持），默认使用桥接网络，不发布端口。开启自动启动，随后查看日志。也可以直接在主机终端使用 Compose。
+- **群晖 Synology Container Manager**：在套件中心安装 Container Manager，新建项目并导入大脑的 Compose 文件。启动项目，查看容器日志配对。
+- **威联通 QNAP Container Station**：在 App Center 安装 Container Station，用同一 Compose YAML 创建应用，部署后查看日志配对。
+- **Unraid**：镜像填写 `ghcr.io/w01fb0ss/pibot:latest`，为 `/data` 和 `/run/secrets/pibot` 分别设置独立的私有持久化目录，并添加上述安全参数。打开自动启动，使用桥接网络，无需发布端口。
 
-较旧的 NAS 系统可能无法在界面配置所需参数；有条件时用主机终端运行 Compose 示例。不要用特权模式代替隔离参数。
-
-### 普通 Linux 与树莓派（Docker）
-
-按发行版说明安装 Docker Engine 和 Compose 插件。在树莓派上将 Docker 存储放到 SSD，或把命名卷改成 SSD 上的专用私有目录。按前面的通用步骤启动即可。
+执行端模板使用执行端的 Compose 文件，或将容器命令设为 `runner`，填入一次性配对码，并使用独立的执行端卷。若 NAS 界面无法配置所需安全参数，请在主机终端运行 Compose 或 Docker 命令，不要用特权模式代替。
 
 ## Linux 与树莓派（不使用 Docker）
 
@@ -76,7 +69,7 @@ mkdir -m 700 -p "$HOME/.local/share/pibot-brain"
 
 ## 命令隔离、网络与能力差异
 
-Linux 通过 bubblewrap 隔离命令。Compose 示例删除了 Linux capabilities，并禁止提权。Docker 默认 seccomp 与 AppArmor 策略可能阻止 bubblewrap 创建嵌套的用户、挂载和网络 namespace，所以示例对容器取消这两项默认限制；Pi Bot 仍按自身的命令权限策略和沙箱运行。不要使用 `--privileged` 或添加宿主机 capabilities。若 NAS 内核不支持普通用户创建 user namespace，或容器策略阻止沙箱运行，状态中会明确显示「命令隔离不可用」。之后命令只能逐条批准，不能自动批准；请只批准你能理解的命令。操作系统沙箱不可用时，获批程序不受操作系统隔离；不要批准可能读取运行用户数据的任意代码。不要为了消除警告放宽宿主机安全策略。
+Linux 通过 bubblewrap 隔离命令。Compose 示例删除了 Linux capabilities，并禁止提权。Docker 默认 seccomp 与 AppArmor 策略可能阻止 bubblewrap 创建嵌套的用户、挂载和网络 namespace，所以示例对容器取消这两项默认限制；Pi Bot 仍按自身的命令权限策略和沙箱运行。不要使用 `--privileged` 或添加宿主机 capabilities。若 NAS 内核不支持普通用户创建 user namespace，或容器策略阻止沙箱运行，状态中会明确显示「命令隔离不可用」。此时命令不能自动批准，也不会悄悄绕过沙箱。需要隔离的命令须在隔离恢复后再执行。不要为了消除警告放宽宿主机安全策略。
 
 大脑只需要出站网络，不需要路由器端口转发。支持的 Linux Docker 环境可按需启用示例里注释的 `network_mode: host`，此时容器共享主机网络 namespace 而非 Docker 桥接网络，用于局域网发现；否则使用正常的远程连接（能直连就直连，必要时经中继）。
 
@@ -92,10 +85,10 @@ Linux 通过 bubblewrap 隔离命令。Compose 示例删除了 Linux capabilitie
 
 ## 备份、更新与排查
 
-- 先正常停止大脑，再完整备份 `/data` 数据卷（或非 Docker 数据目录）。原加密口令请另存于密码管理器；自定义 Agent 的状态需要另外备份。丢失原口令不能恢复加密密钥，只能新建数据目录，重新配对并填写 Key。
-- Docker：备份后修改固定版本标签（若有），执行 `docker compose pull`、`docker compose up -d`。不想删除数据时不要运行 `docker compose down -v`。非 Docker：停止服务，解压对应架构的新压缩包到新的程序目录，必要时修改服务的程序路径，使用原数据和口令路径重启，再验证状态及手机连接。
+- 先正常停止大脑，再完整备份 `/data` 数据卷（或非 Docker 数据目录）。原加密口令请另存于密码管理器；除非接受失去隔离保护，否则不要同时备份数据卷和口令卷。自定义 Agent 的状态需要另外备份。丢失原口令不能恢复加密密钥，只能新建数据目录，重新配对并填写 Key。
+- Docker：备份后执行 `docker pull ghcr.io/w01fb0ss/pibot:latest`，再执行 `docker stop pibot-brain`、`docker rm pibot-brain`，复用原来的两个卷运行原启动命令。Compose 则执行 `docker compose pull`、`docker compose up -d`。若固定了版本，请更新标签。不想删除数据时不要删除卷或运行 `docker compose down -v`。非 Docker：停止服务，解压对应架构的新压缩包到新的程序目录，必要时修改服务的程序路径，使用原数据和口令路径重启，再验证状态及手机连接。
 - 找不到配对码？在运行主机上执行 `pibot brain pair`，确认网络通畅和数据目录权限。
 - 启动失败？确认口令与以前一致，检查数据目录、口令文件属主和权限。不要擅自删除占用锁；请管理员确认旧进程已退出并安全恢复数据。
-- 命令隔离不可用？查看状态，向 NAS/Linux 提供商确认内核及容器兼容性，此时仍必须逐条审批命令。
+- 命令隔离不可用？查看状态，向 NAS/Linux 提供商确认内核及容器兼容性；需要隔离的命令须在隔离恢复后再执行。
 
 [返回指南目录](../README.md)
