@@ -31,7 +31,12 @@ export function partialInstructions(verdict: FallbackVerdict | undefined) {
   ].join("\n");
 }
 
-const clippedTask = (value: string) => value.trim().slice(0, 1000);
+/** The queue argument counts UTF-16 units; never end on half of a surrogate pair. */
+const clip = (value: string, max: number) => {
+  const cut = value.slice(0, max);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+};
+const clippedTask = (value: string) => clip(value.trim(), 1000);
 
 /** No model call: a whole-routine miss has its own rerun affordance, not a second queued task. */
 export async function deferWhole(
@@ -87,7 +92,7 @@ export async function deferRemainder(
   sealedCount: number,
   words?: FallbackText,
 ): Promise<ReplyResult> {
-  const clipped = request.slice(0, 750);
+  const clipped = clip(request, 750);
   const task =
     words?.("fallbackPartialTask", { request: clipped }) ??
     `Remaining host-only steps of: ${clipped}. Do not redo the steps completed on the phone.`;
