@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
-import { dockerFailureHint, ExecError, SECRET_OUTPUT_WITHHELD } from "@pibot/execution";
+import {
+  dockerFailureHint,
+  ExecError,
+  SECRET_OUTPUT_WITHHELD,
+  unisolatedWorktreeCommands,
+} from "@pibot/execution";
 import type { AuditDetail } from "@pibot/protocol-base";
 import type { PreparedToolView, ToolResult, ToolRuntime } from "../runtime/tool-runtime.ts";
 import { type BackgroundTextValues, backgroundText } from "./background-text.ts";
@@ -48,7 +53,22 @@ export async function executeRunCommand(
   if (!runtime.authorizationMatches(prepared)) throw new ExecError("invalid_input");
   if (!isolation.available && !prepared.docker && !runtime.allowsUnisolated(prepared.call.id))
     throw new ExecError("isolation_unavailable");
-  if (!isolation.available && prepared.boundary?.roots.some((root) => root.role === "readonly"))
+  // Windows has no sandbox to keep readonly references read-only; only a group plan step's own
+  // managed worktree runs beside them there (approved per command, references not enforced).
+  if (
+    !isolation.available &&
+    prepared.boundary?.roots.some((root) => root.role === "readonly") &&
+    (prepared.docker ||
+      isolation.reason !== "windows_unisolated" ||
+      (prepared.boundary.location?.target ?? "local") !== "local" ||
+      !unisolatedWorktreeCommands(
+        runtime.platform,
+        prepared.boundary.roots,
+        prepared.boundary.denyWriteRoots,
+        prepared.boundary.writeRoots,
+        prepared.cwd,
+      ))
+  )
     throw new ExecError("isolation_unavailable");
   if (prepared.docker && prepared.secretUses?.length) throw new ExecError("invalid_input");
 

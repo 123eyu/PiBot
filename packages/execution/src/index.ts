@@ -228,6 +228,7 @@ export { PROCESS_LIST_RULE } from "./sandbox/process-inspection.ts";
 export {
   readonlyWorkspaceCommands,
   supportsReadonlyWorkspaceCommands,
+  unisolatedWorktreeCommands,
 } from "./sandbox/readonly-workspace.ts";
 export { isSharedTempItem } from "./sandbox/sandbox-block.ts";
 export { sensitiveReadBoundary } from "./sandbox/sensitive-paths.ts";

@@ -117,13 +117,17 @@ export async function prepareStepWorktree(
   )
     return turns("git_unavailable");
   // An own workspace keeps the source repository read-only. Do not admit a platform
-  // or a temporarily unavailable sandbox that cannot enforce that boundary.
+  // or a temporarily unavailable sandbox that cannot enforce that boundary. Native Windows has
+  // no sandbox at all: there maintainers (2026-12-10) chose parallel steps in separate worktrees without
+  // isolation (each command is still approved as every unisolated Windows command is).
   if (!remote) {
-    if (!supportsReadonlyWorkspaceCommands(local.deps.platform))
+    const windows = local.deps.platform === "win32";
+    if (!windows && !supportsReadonlyWorkspaceCommands(local.deps.platform))
       return turns("readonly_commands_unsupported");
     try {
       owner.stage(context.runId, "isolation");
-      if (!(await local.target.isolationStatus(signal)).available)
+      const isolation = await local.target.isolationStatus(signal);
+      if (!isolation.available && !(windows && isolation.reason === "windows_unisolated"))
         return turns("readonly_commands_unsupported");
     } catch (error) {
       return setupFailed(error);

@@ -1,5 +1,10 @@
 import type { LocalToolCall } from "@pibot/agent";
-import { ExecError, type ExecutionTarget, readonlyWorkspaceCommands } from "@pibot/execution";
+import {
+  ExecError,
+  type ExecutionTarget,
+  readonlyWorkspaceCommands,
+  unisolatedWorktreeCommands,
+} from "@pibot/execution";
 import {
   ACP_CREATE_CONFIRM,
   applyEditorTerminal,
@@ -380,6 +385,20 @@ export async function authorizeStep(
     !prepared.docker &&
     isolation.reason === EDITOR_TERMINAL_UNISOLATED &&
     editorTerminalReadonly(prepared.result, editorScope.roots, editorScope.platform);
+  // A native Windows group plan step in its own managed worktree goes on the unisolated approval
+  // path like any Windows command; its readonly references are not enforced there (no sandbox).
+  const windowsWorktree =
+    readonlyRoots &&
+    !prepared.docker &&
+    isolation.reason === "windows_unisolated" &&
+    (prepared.boundary?.location?.target ?? "local") === "local" &&
+    unisolatedWorktreeCommands(
+      this.owner.platform,
+      prepared.boundary?.roots,
+      prepared.boundary?.denyWriteRoots,
+      prepared.boundary?.writeRoots,
+      prepared.cwd,
+    );
   if (
     authorizationSnapshot(this.local, this.context.botId, this.context) !== prepared.authorization
   )
@@ -430,7 +449,7 @@ export async function authorizeStep(
           : `System protection couldn’t start on ${computer || "the computer running this task"}, so the command did not run. ${dependency ? `Ask an administrator to install ${dependency} on that computer, then retry.` : "Ask an administrator to restore system protection on that computer, then retry."}`,
       );
     }
-    if (readonlyRoots && !editorReadonly)
+    if (readonlyRoots && !editorReadonly && !windowsWorktree)
       return refuse(
         "readonly_isolation_required",
         this.context.language === "zh"
@@ -453,6 +472,7 @@ export async function authorizeStep(
   if (
     readonlyRoots &&
     !editorReadonly &&
+    !windowsWorktree &&
     (prepared.docker ||
       !readonlyWorkspaceCommands(
         this.owner.platform,
