@@ -247,7 +247,12 @@ export class OfflineFallback {
   }
   async pull(
     deviceId: string,
-    params: { ifVersion?: string; searchDigest?: string; judgmentDigest?: string },
+    params: {
+      ifVersion?: string;
+      searchDigest?: string;
+      judgmentDigest?: string;
+      judgmentExpired?: true;
+    },
     dispatch: FallbackDispatch | undefined,
     signal: AbortSignal,
     judgmentFallback: boolean,
@@ -281,6 +286,18 @@ export class OfflineFallback {
           deviceId,
           target: "remote.offline",
           reasonCode: "search_key_sent",
+        },
+      });
+    if (judgmentFallback && params.judgmentExpired)
+      new AuditRepo(this.db, this.r.ctx.redactor).append({
+        botId: new BotsRepo(this.db).getMain()?.id ?? "",
+        kind: "remote.changed",
+        summary: "Phone removed its expired Jev key / 手机删除了过期的 Jev Key",
+        detail: {
+          actor: "phone",
+          deviceId,
+          target: "remote.offline",
+          reasonCode: "judgment_key_expired",
         },
       });
     const deliveredJudgment = this.deliverable(judgment) ? judgmentKey : undefined;

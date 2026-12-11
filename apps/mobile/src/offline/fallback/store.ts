@@ -60,7 +60,12 @@ export const SEARCH_KEY_SLOT = "fallback-search";
 export const JUDGMENT_KEY_SLOT = "fallback-judgment";
 const JudgmentIndexSchema = z.strictObject({
   digest: z.string().regex(/^[a-f0-9]{16,64}$/),
+  /** Wall-clock ms of the last successful sync with this computer that kept the key. */
+  syncedAt: z.number().int().nonnegative(),
 });
+export type JudgmentIndex = z.infer<typeof JudgmentIndexSchema>;
+/** The key ran out on the phone; told to the computer once on the next contact. */
+const JudgmentExpiredSchema = z.strictObject({ at: z.number().int().nonnegative() });
 const QUEUE_MAX = 50;
 const REMINDERS_MAX = 100;
 const DRAFTS_MAX = 40;
@@ -70,6 +75,8 @@ const key = {
   data: (c: string) => `offline:${c}:fallback`,
   search: (c: string) => `offline:${c}:fallback-search`,
   judgment: (c: string) => `offline:${c}:fallback-judgment`,
+  // Not under the judgment prefix: clearing the key must keep this note for the computer.
+  judgmentExpired: (c: string) => `offline:${c}:judgment-expired`,
   queue: (c: string) => `offline:${c}:queue`,
   reminders: (c: string) => `offline:${c}:reminders`,
   drafts: (c: string) => `offline:${c}:drafts`,
@@ -120,6 +127,16 @@ export class FallbackStore {
       value
         ? this.data.put(key.judgment(computerId), JudgmentIndexSchema.parse(value))
         : this.data.removePrefix(key.judgment(computerId)),
+    );
+  }
+  judgmentExpired(computerId: string) {
+    return read(this.data, key.judgmentExpired(computerId), JudgmentExpiredSchema);
+  }
+  saveJudgmentExpired(computerId: string, at: number | undefined) {
+    return this.lane.serial(() =>
+      at === undefined
+        ? this.data.removePrefix(key.judgmentExpired(computerId))
+        : this.data.put(key.judgmentExpired(computerId), JudgmentExpiredSchema.parse({ at })),
     );
   }
   queue(computerId: string) {

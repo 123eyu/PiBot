@@ -1,7 +1,12 @@
 import { type MethodResults, RpcError, RpcErrorCodes } from "@pibot/protocol";
 import type { OfflineCall } from "../sync.ts";
 import type { KeyVault } from "../vault.ts";
-import { type FallbackStore, JUDGMENT_KEY_SLOT, SEARCH_KEY_SLOT } from "./store.ts";
+import {
+  type FallbackStore,
+  JUDGMENT_KEY_SLOT,
+  type JudgmentIndex,
+  SEARCH_KEY_SLOT,
+} from "./store.ts";
 import type { OfflineTodoPort } from "./tools.ts";
 
 /** A computer from before the fallback data refuses the method; the phone then has none. */
@@ -15,6 +20,30 @@ async function clearJudgment(store: FallbackStore, vault: KeyVault, computerId: 
   await vault.remove(computerId, JUDGMENT_KEY_SLOT);
 }
 
+/** Owner 2026-12-11: a shared Jev key stops working 14 days after the last sync that kept it. */
+export const JUDGMENT_KEY_TTL_MS = 14 * 86_400_000;
+/** NTP-sized corrections only; a clock set back further cannot stretch the 14 days. */
+const CLOCK_SLACK_MS = 10 * 60_000;
+export function judgmentKeyExpired(index: Pick<JudgmentIndex, "syncedAt">, now: number) {
+  return now - index.syncedAt > JUDGMENT_KEY_TTL_MS || now < index.syncedAt - CLOCK_SLACK_MS;
+}
+/**
+ * Wipe an expired key from the secure store and note it for the computer's audit. The fallback
+ * then simply runs without Jev until a later sync with sharing still on delivers it again.
+ */
+export async function expireJudgment(
+  store: FallbackStore,
+  vault: KeyVault,
+  computerId: string,
+  now: number,
+) {
+  const index = await store.judgmentIndex(computerId);
+  if (!index || !judgmentKeyExpired(index, now)) return false;
+  await clearJudgment(store, vault, computerId);
+  await store.saveJudgmentExpired(computerId, now);
+  return true;
+}
+
 /**
  * Computer → phone, after the manifest: the fallback data when its version changed, and the
  * search and judgment keys only while the person shares them.
@@ -25,7 +54,11 @@ export async function pullFallback(
   vault: KeyVault,
   computerId: string,
   signal: AbortSignal,
+  now: () => number = Date.now,
 ) {
+  // An expired key is gone before this sync, so it cannot be renewed by it.
+  await expireJudgment(store, vault, computerId, now());
+  const expired = !!(await store.judgmentExpired(computerId));
   const stored = await store.fallback(computerId);
   const held = await store.searchIndex(computerId);
   const judgment = await store.judgmentIndex(computerId);
@@ -41,18 +74,22 @@ export async function pullFallback(
     try {
       answer = await call(
         "remote.offline.fallback",
-        { ...params, ...(judgmentDigest ? { judgmentDigest } : {}) },
+        {
+          ...params,
+          ...(judgmentDigest ? { judgmentDigest } : {}),
+          ...(expired ? { judgmentExpired: true as const } : {}),
+        },
         signal,
         20_000,
       );
     } catch (error) {
       if (
-        !judgmentDigest ||
+        !(judgmentDigest || expired) ||
         !(error instanceof RpcError) ||
         error.code !== RpcErrorCodes.invalidParams
       )
         throw error;
-      // A host with the original strict fallback schema may not accept the new digest.
+      // A host with the original strict fallback schema may not accept the new fields.
       legacy = true;
       answer = await call(
         "remote.offline.fallback",
@@ -65,6 +102,7 @@ export async function pullFallback(
     if (!unsupported(error)) throw error;
     signal.throwIfAborted();
     await clearJudgment(store, vault, computerId);
+    if (expired) await store.saveJudgmentExpired(computerId, undefined);
     if (stored?.judgment) {
       const { judgment: _, ...withoutJudgment } = stored;
       await store.saveFallback(computerId, withoutJudgment);
@@ -72,6 +110,8 @@ export async function pullFallback(
     return undefined;
   }
   signal.throwIfAborted();
+  // Delivered, or a host too old to record it: either way it is not repeated.
+  if (expired) await store.saveJudgmentExpired(computerId, undefined);
   const config = (answer.data ?? stored)?.judgment;
   // Keep the key only while it is usable here: shared, Jev on and phone fallback routing on.
   const usable = !!config?.shared && config.enabled && config.scenarioEnabled;
@@ -84,13 +124,19 @@ export async function pullFallback(
     try {
       await vault.set(computerId, JUDGMENT_KEY_SLOT, answer.judgmentKey.key);
       signal.throwIfAborted();
-      await store.saveJudgmentIndex(computerId, { digest: answer.judgmentKey.digest });
+      await store.saveJudgmentIndex(computerId, {
+        digest: answer.judgmentKey.digest,
+        syncedAt: now(),
+      });
       signal.throwIfAborted();
     } catch (error) {
       // A late delivery must not recreate a credential after unpairing or clearing this device.
       await clearJudgment(store, vault, computerId);
       throw error;
     }
+  } else if (judgment && judgmentDigest) {
+    // The computer kept the same key here: this contact restarts the 14 days.
+    await store.saveJudgmentIndex(computerId, { digest: judgment.digest, syncedAt: now() });
   }
   signal.throwIfAborted();
   if (answer.data) await store.saveFallback(computerId, answer.data);

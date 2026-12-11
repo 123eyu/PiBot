@@ -227,6 +227,8 @@ export const OfflineFallbackMethods = {
       /** The digest of the search key the phone holds, if any. */
       searchDigest: version.optional(),
       judgmentDigest: version.optional(),
+      /** The phone wiped its Jev key after 14 days without a sync (recorded in the audit). */
+      judgmentExpired: z.literal(true).optional(),
     }),
     result: z.strictObject({
       version,

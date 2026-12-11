@@ -17,7 +17,7 @@ import {
 import { FallbackRoutines } from "./fallback/routines.ts";
 import type { FallbackVerdict } from "./fallback/runtime.ts";
 import { FallbackStore, JUDGMENT_KEY_SLOT, SEARCH_KEY_SLOT } from "./fallback/store.ts";
-import { pullFallback, pushFallback } from "./fallback/sync.ts";
+import { expireJudgment, pullFallback, pushFallback } from "./fallback/sync.ts";
 import { FallbackToolFactory } from "./fallback/tool-deps.ts";
 import { type FallbackApproval, type OfflineTodoPort, runFallbackTool } from "./fallback/tools.ts";
 import { hasNativeSearch } from "./fallback/web.ts";
@@ -290,6 +290,13 @@ export class OfflineEngine {
       });
       return;
     }
+    // Opening the app also retires a Jev key past its 14 days; the judge refuses it regardless.
+    await expireJudgment(
+      this.fallbackStore,
+      this.deps.vault,
+      computerId,
+      this.now().getTime(),
+    ).catch(() => undefined);
     const manifest = await this.store.manifest(computerId);
     const index = new Set((await this.store.keyIndex(computerId)).map((k) => k.grantId));
     const ready: string[] = [];
@@ -397,6 +404,7 @@ export class OfflineEngine {
       this.deps.vault,
       computerId,
       signal,
+      () => this.now().getTime(),
     );
     await this.routines.rerunMissed(computerId, signal);
     const issuer = host.devices.find((device) => device.id === computerId)?.publicKey;
@@ -637,6 +645,14 @@ export class OfflineEngine {
     };
     let routing: FallbackVerdict | undefined;
     try {
+      // 14 days without a sync: the key goes before this turn and the model decides alone. A
+      // storage failure here is safe to ignore: the judge refuses an expired key by itself.
+      await expireJudgment(
+        this.fallbackStore,
+        this.deps.vault,
+        computerId,
+        this.now().getTime(),
+      ).catch(() => undefined);
       const judge = this.deps.judge;
       const verdict =
         judge && tools.includes("queue_for_host") && canJudge() && redact(request) === request

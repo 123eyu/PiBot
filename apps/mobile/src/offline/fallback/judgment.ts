@@ -12,6 +12,7 @@ import type { OfflineStore } from "../store.ts";
 import { decodeCredential, type KeyVault } from "../vault.ts";
 import type { FallbackJudge, FallbackVerdict } from "./runtime.ts";
 import { type FallbackStore, JUDGMENT_KEY_SLOT, SEARCH_KEY_SLOT } from "./store.ts";
+import { judgmentKeyExpired } from "./sync.ts";
 
 const TIMEOUT_MS = 3000;
 const scenario = scenarioById.get("phone.fallback");
@@ -103,6 +104,7 @@ interface JudgeDeps {
   store: OfflineStore;
   vault: KeyVault;
   fetch: DirectFetch;
+  now?: () => number;
 }
 
 /** No automatic use of known credentials as judgment state, including those of other Bots. */
@@ -170,7 +172,8 @@ export function phoneJudge(deps: JudgeDeps): FallbackJudge {
     const request = async () => {
       const config = (await deps.fallback.fallback(computerId))?.judgment;
       if (!config?.enabled || !config.scenarioEnabled || !config.shared) return undefined;
-      if (!(await deps.fallback.judgmentIndex(computerId))) return undefined;
+      const index = await deps.fallback.judgmentIndex(computerId);
+      if (!index || judgmentKeyExpired(index, (deps.now ?? Date.now)())) return undefined;
       const key = await deps.vault.get(computerId, JUDGMENT_KEY_SLOT);
       if (!key || controller.signal.aborted) return undefined;
       if (await containsCredential(deps, computerId, text, key, controller.signal))
