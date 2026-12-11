@@ -103,6 +103,18 @@ export function createDesktopAcpRuntime(
       runs.add(receipt.runId);
       return receipt;
     });
+  const { pendingQuestions, answerQuestion } = original;
+  if (pendingQuestions)
+    runtime.pendingQuestions = (input, signal) =>
+      tracked(() => pendingQuestions(input, bounded(signal)));
+  if (answerQuestion)
+    runtime.answerQuestion = (input, signal) =>
+      tracked(async () => {
+        if (runs.size >= 1024) throw new Error("acp_run_capacity");
+        const result = await answerQuestion(input, bounded(signal));
+        if (result.continuation) runs.add(result.continuation.runId);
+        return result;
+      });
   const abort = runtime.abort;
   runtime.abort = async (runId, signal) => {
     await abort(runId, signal);

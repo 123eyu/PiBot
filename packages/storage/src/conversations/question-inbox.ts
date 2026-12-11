@@ -1,4 +1,5 @@
-import { UserQuestionPauseSchema } from "@pibot/protocol-base";
+import type { DatabaseSync } from "node:sqlite";
+import { AcpQuestionCardSchema, UserQuestionPauseSchema } from "@pibot/protocol-base";
 import { MessagesRepo } from "../workspace/repositories.ts";
 import type { InboxSource } from "./inbox.ts";
 import { routineQuestionOriginSql } from "./question-origin.ts";
@@ -23,6 +24,35 @@ AND (c.kind<>'dm' OR c.bot_id=m.bot_id)
 AND (c.group_id IS NULL OR (c.kind<>'thread' AND r.kind<>'group_task') OR EXISTS (SELECT 1 FROM group_tasks t WHERE t.thread_conversation_id=c.id AND t.id=r.task_id AND t.assignee_bot_id=m.bot_id AND t.status<>'cancelled'))
 AND (c.group_id IS NULL OR EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id=c.group_id AND gm.bot_id=m.bot_id AND gm.left_at IS NULL))
 AND NOT EXISTS (SELECT 1 FROM messages newer WHERE newer.conversation_id=c.id AND newer.role='user' AND newer.rowid>m.rowid)`;
+
+/** Caller proves the run set belongs to its ACP session before projecting cards. */
+export function pendingQuestionsForRuns(db: DatabaseSync, runIds: readonly string[]) {
+  if (!runIds.length) return [];
+  const rows = db
+    .prepare(
+      `SELECT p.id, m.run_id AS runId, m.bot_id AS botId, b.name AS botName,
+      r.task_id AS taskId, (SELECT step_id FROM group_workflow_steps WHERE task_id=r.task_id LIMIT 1) AS stepId,
+      p.at AS createdAt, json_extract(m.usage,'$.executionPause') AS pause
+      FROM (${pendingQuestions} AND r.id IN (${runIds.map(() => "?").join(",")})) p
+      JOIN messages m ON m.id=p.id JOIN runs r ON r.id=m.run_id JOIN bots b ON b.id=m.bot_id
+      ORDER BY p.at,m.rowid LIMIT 16`,
+    )
+    .all(...runIds);
+  return rows.map((row) => {
+    const pause = UserQuestionPauseSchema.parse(JSON.parse(String(row.pause)));
+    return AcpQuestionCardSchema.parse({
+      messageId: row.id,
+      runId: row.runId,
+      botId: row.botId,
+      botName: String(row.botName).slice(0, 200),
+      ...(row.taskId ? { taskId: row.taskId } : {}),
+      ...(row.stepId ? { stepId: row.stepId } : {}),
+      createdAt: row.createdAt,
+      question: pause.question,
+      fixedOptions: pause.fixedOptions,
+    });
+  });
+}
 
 export const questionInboxSource: InboxSource = {
   select: `SELECT 'user_question',id,at,messageId FROM (${pendingQuestions})`,

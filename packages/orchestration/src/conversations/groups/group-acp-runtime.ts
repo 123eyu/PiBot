@@ -5,7 +5,12 @@ import {
   type KernelMethodParams,
   RpcError,
 } from "@pibot/protocol-base";
-import { type GroupAcpRepo, MessagesRepo, transaction } from "@pibot/storage";
+import {
+  type GroupAcpRepo,
+  MessagesRepo,
+  pendingQuestionsForRuns,
+  transaction,
+} from "@pibot/storage";
 import { GroupAcpTopics } from "./group-acp-topics.ts";
 import type { GroupService } from "./group-service.ts";
 import { deliveryReviewComplete } from "./group-workflow-delivery-review.ts";
@@ -97,6 +102,11 @@ export class GroupAcpRuntime {
     for (const workflow of workflows) latest.set(workflow.budgetRootRunId ?? workflow.id, workflow);
     const current = [...latest.values()];
     const pending = this.service.plans.repo.forCycle(input.topicId, input.cycleId)?.card;
+    const stopped = this.repo.stopped(input.runId);
+    const cycle = this.service.cycles.get(input.groupId);
+    const stale = cycle.cycleId !== input.cycleId || source.botId !== group.coordinatorBotId;
+    const pendingQuestions =
+      stopped || stale ? [] : pendingQuestionsForRuns(this.service.deps.db, ids);
     const approval = ids.some((id) => this.repo.approvalPending(id));
     const busyWorkflow = current.some((w) => w.status === "running" || w.status === "waiting");
     const queued = this.service.deps.chat.queue.resources().contexts.some((r) => own.has(r.runId));
@@ -112,7 +122,8 @@ export class GroupAcpRuntime {
       !busyWorkflow &&
       !openTasks &&
       !busyExecution &&
-      !approval;
+      !approval &&
+      !pendingQuestions.length;
     const conclusions = current.map((workflow) => {
       const published = this.repo.planConclusion(input.topicId, workflow.id, input.cycleId);
       if (published) return published;
@@ -135,9 +146,6 @@ export class GroupAcpRuntime {
       !current.length &&
       !openTasks &&
       runs.some((r) => r.botId === group.coordinatorBotId && this.repo.completion(r.id));
-    const stopped = this.repo.stopped(input.runId);
-    const cycle = this.service.cycles.get(input.groupId);
-    const stale = cycle.cycleId !== input.cycleId || source.botId !== group.coordinatorBotId;
     const limited =
       cycle.limited ||
       !!this.service.deps.local.budgets.repo.get(input.budgetRootRunId)?.exhaustedReason;
@@ -161,6 +169,7 @@ export class GroupAcpRuntime {
       state = "waiting_plan";
     else if (
       approval ||
+      pendingQuestions.length ||
       runs.some((r) => r.status === "waiting") ||
       current.some((w) => w.status === "waiting")
     )
@@ -174,6 +183,7 @@ export class GroupAcpRuntime {
       state,
       activeRunIds,
       conversationIds: [...new Set(runs.map((r) => r.conversationId))],
+      pendingQuestions,
       taskIds: [...tasks.map((t) => t.id), ...executions.map((t) => t.id)],
       workflowRunIds: workflowIds,
       complete,

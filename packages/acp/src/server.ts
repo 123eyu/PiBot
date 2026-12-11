@@ -225,8 +225,12 @@ export function createAcpAgent(options: AcpAgentOptions): {
     if (!bots.length) throw new Error("Pi Bot has no active Bot");
     const caps = params.clientCapabilities;
     clientPort = {
+      elicitation: caps?.elicitation?.form != null,
       request: (method, value, requestSignal) => {
-        if (method !== methods.client.session.requestPermission)
+        if (
+          method !== methods.client.session.requestPermission &&
+          method !== methods.client.elicitation.create
+        )
           return client.request(method, value, { cancellationSignal: requestSignal });
         const permissionSignal = AbortSignal.any([
           ...(requestSignal ? [requestSignal] : []),

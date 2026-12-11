@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IdSchema } from "../core/ids.ts";
 
 const optionId = z
   .string()
@@ -57,6 +58,23 @@ export const UserQuestionPauseSchema = z.strictObject({
     })
     .optional(),
 });
+/** ACP readers receive only source-card display data, never the surrounding message. */
+export const AcpQuestionCardSchema = z.strictObject({
+  messageId: IdSchema,
+  runId: IdSchema,
+  botId: IdSchema,
+  botName: z.string().max(200),
+  taskId: IdSchema.optional(),
+  stepId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,40}$/)
+    .optional(),
+  createdAt: z.iso.datetime(),
+  question: UserQuestionSchema,
+  fixedOptions: z.boolean().optional(),
+});
+export const AcpQuestionCardsSchema = z.array(AcpQuestionCardSchema).max(16);
+export type AcpQuestionCard = z.infer<typeof AcpQuestionCardSchema>;
 export type UserQuestion = z.infer<typeof UserQuestionSchema>;
 
 const QuestionAnswerTextSchema = UserQuestionPauseSchema.shape.answer.unwrap().shape.text;

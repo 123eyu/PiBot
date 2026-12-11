@@ -43,6 +43,7 @@ export * from "./conversations/inbox.ts";
 export { MessageTransfersRepo } from "./conversations/message-transfers.ts";
 export * from "./conversations/personal-todos.ts";
 export { pendingPlanActionRows, pendingPlanRows } from "./conversations/plan-inbox.ts";
+export { pendingQuestionsForRuns } from "./conversations/question-inbox.ts";
 export { hasRoutineQuestionUserOrigin } from "./conversations/question-origin.ts";
 export * from "./conversations/read-messages.ts";
 export * from "./conversations/sidebar.ts";

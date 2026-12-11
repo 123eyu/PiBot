@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { UserQuestionReplySchema, UserQuestionSchema } from "../chat/user-question.ts";
+import {
+  AcpQuestionCardsSchema,
+  UserQuestionReplySchema,
+  UserQuestionSchema,
+} from "../chat/user-question.ts";
 import { IdSchema } from "../core/ids.ts";
 
 export const ExecutionModeSchema = z.enum(["execute", "plan"]);
@@ -102,10 +106,17 @@ export const ExecutionMethods = {
     params: z.strictObject({ messageId: IdSchema }),
     result: z.strictObject({ ok: z.literal(true) }),
   },
+  "execution.question.pendingForRun": {
+    params: ExecutionScopeSchema.extend({ runId: IdSchema }),
+    result: AcpQuestionCardsSchema,
+  },
   "execution.question.answer": {
     timeoutMs: 95_000,
     params: z.strictObject({ messageId: IdSchema, reply: UserQuestionReplySchema }),
-    result: z.strictObject({ ok: z.literal(true) }),
+    result: z.strictObject({
+      ok: z.literal(true),
+      continuation: z.strictObject({ runId: IdSchema, assistantMessageId: IdSchema }).optional(),
+    }),
   },
   "execution.get": { params: ExecutionScopeSchema, result: ExecutionSettingsSchema },
   "execution.set": {

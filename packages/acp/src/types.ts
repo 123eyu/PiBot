@@ -1,4 +1,9 @@
 import type { McpServer, SessionNotification } from "@agentclientprotocol/sdk";
+import type {
+  AcpQuestionCard,
+  KernelMethodParams,
+  KernelMethodResults,
+} from "@pibot/protocol-base";
 import type { ThinkingLevel } from "@pibot/protocol-base/thinking";
 
 export interface AcpBot {
@@ -56,6 +61,7 @@ export interface AcpGroupSnapshot extends AcpGroupRunReceipt {
   conversationIds: string[];
   taskIds: string[];
   workflowRunIds: string[];
+  pendingQuestions?: AcpQuestionCard[];
   complete: boolean;
   terminal: boolean;
   drained: boolean;
@@ -228,6 +234,14 @@ export interface AcpRuntimePort {
     /** Cancellation is checked before dispatch; after dispatch this must return the owned run id. */
     signal: AbortSignal,
   ): Promise<AcpRunReceipt>;
+  pendingQuestions?(
+    input: KernelMethodParams["execution.question.pendingForRun"],
+    signal: AbortSignal,
+  ): Promise<AcpQuestionCard[]>;
+  answerQuestion?(
+    input: KernelMethodParams["execution.question.answer"],
+    signal: AbortSignal,
+  ): Promise<KernelMethodResults["execution.question.answer"]>;
   abort(runId: string, signal: AbortSignal): Promise<void>;
   resolveApproval(
     input: { id: string; decision: "allow" | "deny"; allowSession?: true },
@@ -240,6 +254,7 @@ export interface AcpRuntimePort {
 }
 
 export interface AcpClientPort {
+  elicitation?: boolean;
   request(method: string, params: unknown, signal?: AbortSignal): Promise<unknown>;
   notify(notification: SessionNotification): Promise<void>;
 }
