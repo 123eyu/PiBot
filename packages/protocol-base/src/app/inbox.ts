@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MemoryProposalSchema } from "../bots/memory.ts";
+import { MemoryDreamSummarySchema, MemoryProposalSchema } from "../bots/memory.ts";
 import { ConversationSchema, MessageSchema } from "../chat/entities.ts";
 import { ComputerHandoffNoticeSchema } from "../chat/notices.ts";
 import { PersonalTodoSchema } from "../chat/personal-todos.ts";
@@ -28,6 +28,7 @@ export const InboxCursorSchema = z
         "group_plan_action",
         "approval",
         "memory",
+        "memory_dream",
         "provider",
         "connector_auth",
         "routine_approval",
@@ -54,6 +55,7 @@ export const InboxKindSchema = z.enum([
   "group_plan_action",
   "approval",
   "memory",
+  "memory_dream",
   "provider",
   "connector_auth",
   "routine_approval",
@@ -81,6 +83,7 @@ export const InboxCountsSchema = z.strictObject({
   computer_handoff: z.number().int().nonnegative().optional(),
   approval: z.number().int().nonnegative(),
   memory: z.number().int().nonnegative(),
+  memory_dream: z.number().int().nonnegative().optional(),
   provider: z.number().int().nonnegative(),
   background_task: z.number().int().nonnegative().optional(),
 });
@@ -141,6 +144,12 @@ const baseItemSchemas = [
     conversationKind: ConversationSchema.shape.kind.nullable(),
   }),
   z.strictObject({
+    kind: z.literal("memory_dream"),
+    cursor: InboxCursorSchema,
+    origin: InboxOriginSchema.optional(),
+    summary: MemoryDreamSummarySchema,
+  }),
+  z.strictObject({
     kind: z.literal("provider"),
     cursor: InboxCursorSchema,
     origin: InboxOriginSchema.optional(),
@@ -188,6 +197,11 @@ export const InboxCountMethods = {
    */
   "inbox.dismissBackgroundTask": {
     params: BackgroundFailureSchema.pick({ task: true, subject: true, reasonCode: true }),
+    result: z.strictObject({ ok: z.literal(true) }),
+  },
+  /** Dismisses one Dream summary card from the inbox without undoing its memory changes. */
+  "inbox.dismissMemoryDream": {
+    params: z.strictObject({ id: IdSchema }),
     result: z.strictObject({ ok: z.literal(true) }),
   },
 } as const;

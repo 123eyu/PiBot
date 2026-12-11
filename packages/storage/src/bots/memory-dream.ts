@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
   IdSchema,
+  type MemoryDreamSummary,
   MemoryDreamSummarySchema,
   type MemoryFailureReason,
   MemoryFailureReasonSchema,
@@ -19,6 +20,7 @@ const select = `id,day,started_at AS startedAt,finished_at AS finishedAt,status,
   COALESCE((SELECT stage FROM memory_dream_modes WHERE run_id=memory_dream_runs.id),'reflection') AS stage`;
 const scalar = MemoryDreamSummarySchema.omit({
   undoable: true,
+  tidied: true,
   fallback: true,
   failureReason: true,
   budgetUpdated: true,
@@ -39,6 +41,31 @@ const receipts = z.array(z.strictObject({ botId: IdSchema, proposalId: IdSchema 
 
 export type DreamReceipt = z.infer<typeof receipts>[number];
 export type DreamRun = NonNullable<ReturnType<MemoryDreamRepo["last"]>>;
+export const DREAM_INBOX_DISMISSED_KEY = "memory-dream:inbox-dismissed";
+
+/** Shared summary projection for settings and inbox cards so undoability and counts always match. */
+export function toMemoryDreamSummary(run: DreamRun): MemoryDreamSummary {
+  const {
+    day: _day,
+    cursor: _cursor,
+    mode: _mode,
+    changedSince: _since,
+    batchLimited: _batchLimited,
+    stage: _stage,
+    receipts: runReceipts,
+    undone,
+    budgetUpdate,
+    ...summary
+  } = run;
+  return {
+    ...summary,
+    // Each archived receipt was either a retired note or a merged duplicate; adding the kept
+    // merge survivors yields the exact count of notes acted on without inventing a scan total.
+    tidied: runReceipts.length + run.merged,
+    ...(budgetUpdate && { budgetUpdated: true as const }),
+    undoable: run.status !== "running" && !undone && runReceipts.length > 0,
+  };
+}
 
 type DreamSourceOwner = { scope: "bot" | "user"; ownerId: string };
 type DreamSourceProgress = DreamSourceOwner & { through: number };
@@ -342,6 +369,15 @@ export class MemoryDreamRepo {
 
   markUndone(id: string) {
     this.db.prepare("UPDATE memory_dream_runs SET undone=1 WHERE id=?").run(id);
+  }
+
+  dismissInbox(id: string) {
+    const parsed = IdSchema.parse(id);
+    this.db
+      .prepare(
+        "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      )
+      .run(DREAM_INBOX_DISMISSED_KEY, parsed);
   }
 
   prune(before: string) {

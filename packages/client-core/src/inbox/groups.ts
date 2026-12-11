@@ -11,6 +11,7 @@ export const inboxGroups = {
     "user_question",
     "routine_proposal",
     "memory",
+    "memory_dream",
   ],
   action: ["connector_auth", "provider", "computer_handoff", "background_task"],
   routines: ["routine_missed", "routines_paused_away", "routine_trigger_error"],

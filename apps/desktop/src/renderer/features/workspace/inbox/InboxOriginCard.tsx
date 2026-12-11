@@ -36,6 +36,8 @@ export function inboxMark(item: Pick<InboxItem, "kind">): { icon: IconName; tone
       return { icon: "users", tone: "teal" };
     case "memory":
       return { icon: "user", tone: "pink" };
+    case "memory_dream":
+      return { icon: "moon", tone: "violet" };
     case "connector_auth":
       return { icon: "link", tone: "blue" };
     case "provider":

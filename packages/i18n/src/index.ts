@@ -55,6 +55,47 @@ export function memoryDreamTitleKey(startedAt: string, now = new Date()): Transl
     : "memorySettings.dream.title";
 }
 
+/**
+ * Formats a Dream inbox summary using only counts Dream actually recorded:
+ * `tidied` (archived copies + kept merge survivors + retired notes), `merged` (kept survivors),
+ * `retired`, and `proposed`. Falls back to retired/proposed-only copy when no groups were merged.
+ */
+export function memoryDreamInboxLine(summary: {
+  merged: number;
+  retired: number;
+  proposed: number;
+  tidied?: number;
+}): { key: TranslationKey; vars: TranslationVars } {
+  const { merged, retired, proposed } = summary;
+  const scanned = summary.tidied ?? merged + retired;
+  if (merged > 0) {
+    return proposed > 0
+      ? {
+          key: "memorySettings.dream.inboxTidiedProposed",
+          vars: { scanned, kept: merged, proposed },
+        }
+      : {
+          key: "memorySettings.dream.inboxTidied",
+          vars: { scanned, kept: merged },
+        };
+  }
+  if (retired > 0) {
+    return proposed > 0
+      ? {
+          key: "memorySettings.dream.inboxRetiredProposed",
+          vars: { retired, proposed },
+        }
+      : {
+          key: "memorySettings.dream.inboxRetired",
+          vars: { retired },
+        };
+  }
+  return {
+    key: "memorySettings.dream.inboxProposedOnly",
+    vars: { proposed },
+  };
+}
+
 export type TranslationVars = Readonly<Record<string, string | number>>;
 
 const BUILTIN_TABLES = { zh, en } as const;
