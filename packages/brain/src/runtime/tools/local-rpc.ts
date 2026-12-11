@@ -8,6 +8,7 @@ import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
 import { draftYoloScope } from "../../core/draft-yolo.ts";
 import type { LocalService } from "../../local-service.ts";
 import { grantList } from "../../resources/workplaces/grant-list.ts";
+import { knownFolderPath } from "../../resources/workplaces/known-folders.ts";
 import { revealWorkingFolder } from "../../resources/workplaces/reveal-folder.ts";
 import { browseRunner } from "../../resources/workplaces/runner-browse.ts";
 import { registerCommandProtectionRpc } from "./command-protection-rpc.ts";
@@ -64,13 +65,19 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
     await dropCodeMap(path);
     return result;
   });
-  handle("workplaces.pick", async ({ botId, create, location, path, association }, { signal }) =>
-    association === "session"
-      ? workplaces.pick(botId, create, { location, path }, signal, undefined, association)
-      : usedChanged(
-          botId,
-          await workplaces.pick(botId, create, { location, path }, signal, undefined, association),
-        ),
+  handle(
+    "workplaces.pick",
+    async ({ botId, create, location, path, association, start }, { signal }) => {
+      const opensAt = start
+        ? await knownFolderPath(start, local.deps.userHome, local.deps.platform, signal)
+        : undefined;
+      return association === "session"
+        ? workplaces.pick(botId, create, { location, path }, signal, opensAt, association)
+        : usedChanged(
+            botId,
+            await workplaces.pick(botId, create, { location, path }, signal, opensAt, association),
+          );
+    },
   );
   handle("workplaces.browse", ({ location, path }, { signal }) =>
     browseRunner(local.executionTargets, location, path, signal),

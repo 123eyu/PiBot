@@ -101,12 +101,12 @@ export function useChatFolders({
     return map;
   }, [registry, inherited, topic, picked, runners, t]);
   const apply = useCallback(
-    async (next: FolderSelection) => {
+    async (next: FolderSelection): Promise<boolean> => {
       if (draft) {
         draft.set(next);
-        return;
+        return true;
       }
-      if (!peer || !botId || !topic) return;
+      if (!peer || !botId || !topic) return false;
       const signal = lifetime.current?.signal;
       setPending(true);
       setError(undefined);
@@ -116,11 +116,13 @@ export function useChatFolders({
           { botId, topicId: topic.topicId, selection: next },
           { signal },
         );
-        if (signal?.aborted) return;
+        if (signal?.aborted) return false;
         if (result.topicId !== topic.topicId) throw new Error("Topic identity changed");
         refreshTopic();
+        return true;
       } catch (failure) {
         if (!signal?.aborted) setError({ owner, key: folderError(failure) });
+        return false;
       } finally {
         if (!signal?.aborted) setPending(false);
       }
@@ -260,6 +262,41 @@ export function useChatFolders({
     apply,
     t,
   ]);
+  /**
+   * The empty chat's "tidy Downloads / Desktop": the system dialog opens there, the picked folder
+   * becomes this chat's only folder, and the caller learns whether it is now in place.
+   */
+  const pickStart = useCallback(
+    async (
+      start: "downloads" | "desktop",
+    ): Promise<{ folder: WorkingFolder } | { error: TranslationKey } | undefined> => {
+      if (!peer || !botId) return undefined;
+      const signal = lifetime.current?.signal;
+      setPending(true);
+      setError(undefined);
+      try {
+        const { folder } = await peer.call(
+          "workplaces.pick",
+          { botId, start },
+          { signal, timeoutMs: 680_000 },
+        );
+        if (signal?.aborted || !folder) return undefined;
+        setPicked((map) => new Map(map).set(folder.id, folder));
+        setPending(false);
+        return (await apply({ primary: folder.id, readonly: [], writable: [] }))
+          ? { folder }
+          : { error: "folders.failed" };
+      } catch (failure) {
+        if (signal?.aborted) return undefined;
+        const key = folderError(failure);
+        setError({ owner, key });
+        return { error: key };
+      } finally {
+        if (!signal?.aborted) setPending(false);
+      }
+    },
+    [peer, botId, apply, owner],
+  );
   const inherit =
     draft && inherited
       ? {
@@ -273,5 +310,5 @@ export function useChatFolders({
           select: () => draft.set(inherited.selection),
         }
       : undefined;
-  return { model, inherit };
+  return { model, inherit, pickStart };
 }

@@ -95,11 +95,14 @@ export const WorkplaceMethods = {
           .regex(/^runner:[a-f0-9]{64}$/)
           .optional(),
         path: z.string().min(1).max(32768).optional(),
+        /** Where this computer's dialog opens (the empty chat's "tidy a folder"); the user still picks. */
+        start: z.enum(["downloads", "desktop"]).optional(),
       })
       .refine(
         (value) => !!value.path === !!value.location && !(value.location && value.create),
         "Runner folder requires a location and path",
-      ),
+      )
+      .refine((value) => !(value.start && value.location), "A runner folder has no dialog"),
     result: z.strictObject({ folder: WorkingFolderSchema.nullable() }),
   },
   // The folder chooser browses a paired runner's folders (renderer only; never a Bot tool).
