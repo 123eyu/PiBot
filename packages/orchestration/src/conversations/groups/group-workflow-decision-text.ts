@@ -20,7 +20,9 @@ export function decisionText(decision: GroupWorkflowDecision, language: "zh" | "
     const text = {
       accept: zh ? `你确认了${title}` : `You confirmed ${title}`,
       retry:
-        decision.reasonCode === "merge_conflict"
+        decision.reasonCode === "merge_conflict" ||
+        decision.reasonCode === "merge_timeout" ||
+        decision.reasonCode === "merge_failed"
           ? zh
             ? `你要求重新合并步骤${title}的修订。`
             : `You requested another merge of the changes from step ${title}.`
@@ -42,6 +44,10 @@ export function decisionText(decision: GroupWorkflowDecision, language: "zh" | "
     return zh
       ? `步骤${title}被权限拦截；请核对权限后接续。这不是预算停止。`
       : `Step ${title} was blocked by permissions. Review permissions before continuing; this was not a budget stop.`;
+  if (decision.reasonCode === "policy_timeout")
+    return zh
+      ? `步骤${title}因电脑繁忙导致权限检查超时，未能完成；请稍候重试。`
+      : `Step ${title} did not finish because permission checks timed out while the computer was busy. Retry when ready.`;
   if (decision.reasonCode === "repeated_operation")
     return zh
       ? `步骤${title}的成员反复调用无效工具或参数，程序只停了这一步，其他步骤照常进行。`
@@ -55,6 +61,20 @@ export function decisionText(decision: GroupWorkflowDecision, language: "zh" | "
       zh
         ? `步骤${title}的修订已保留，等待处理合并冲突。`
         : `The changes from step ${title} are preserved while the merge conflict awaits resolution.`,
+      ...(decision.note ? [decision.note] : []),
+    ].join("\n");
+  if (decision.reasonCode === "merge_timeout")
+    return [
+      zh
+        ? `步骤${title}已完成，但合并到群文件夹时超时（电脑较忙），修订已保留，可以重试合入或先查看改动。`
+        : `Step ${title} finished, but merging into the group folder timed out while the computer was busy. The changes are preserved; retry the merge or view changes.`,
+      ...(decision.note ? [decision.note] : []),
+    ].join("\n");
+  if (decision.reasonCode === "merge_failed")
+    return [
+      zh
+        ? `步骤${title}已完成，但未能合入群文件夹，修订已保留，可以重试合入或先查看改动。`
+        : `Step ${title} finished, but merging into the group folder did not complete. The changes are preserved; retry the merge or view changes.`,
       ...(decision.note ? [decision.note] : []),
     ].join("\n");
   // The note is the program's fixed facts about what the coordinator saw and chose.

@@ -12,6 +12,9 @@ import {
 } from "./group-step-output.ts";
 import { integrateMemberWorktree } from "./group-worktree-integrate.ts";
 
+/** Managed-copy sync, Git merge, export and cleanup span many subprocesses on busy Windows disks. */
+const MERGE_STEP_TIMEOUT_MS = 300_000;
+
 /** Failures that mean "the same files changed on both sides", as opposed to a broken setup. */
 const CONFLICTS = new Set([
   "file_conflict",
@@ -106,7 +109,7 @@ export async function mergeStep(
   if (!tree) return { state: "failed", code: "group_workspace_missing" };
   if (owner.pendingResources(member, tree, true)) return { state: "pending" };
   const local = owner.service.deps.local;
-  const signal = owner.signal(parent);
+  const signal = owner.signal(parent, MERGE_STEP_TIMEOUT_MS);
   const context = stepActor(owner, taskId, signal);
   const group = owner.current(context, member);
   const baseline = await groupWorkplace(local, context.botId, group, signal);

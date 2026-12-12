@@ -1692,4 +1692,13 @@ export class ApprovalService {
     for (const waiter of [...this.waiting.values()])
       if (waiter.context.botId === botId) waiter.finish("cancelled");
   }
+  /**
+   * Cancels the approvals still waiting in these runs (each writes its own cancelled record), for a
+   * stopped plan whose runs may have ended without settling them.
+   */
+  cancelRuns(runIds: ReadonlySet<string>) {
+    for (const waiter of [...this.waiting.values()])
+      if (runIds.has(waiter.lifetimeRunId) || runIds.has(waiter.context.runId))
+        waiter.finish("cancelled");
+  }
 }

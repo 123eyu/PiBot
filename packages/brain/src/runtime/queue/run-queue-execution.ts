@@ -165,6 +165,20 @@ export function pumpStep(this: RunQueueOperations): void {
         await this.complete(entry);
       })
       .catch(() => {
+        // Once generateRun returned (`entry.drained`), the SDK session is already idle. Release
+        // queue occupancy instead of trapping the group in `group_topic_busy` until restart.
+        if (entry.drained) {
+          this.deps.logger.warn(
+            `Run completion failed after SDK drain bot=${record.botId} run=${record.id}`,
+          );
+          this.deps.local?.releaseContext(record.id);
+          this.entries.delete(record.id);
+          this.busy.delete(this.executionKey(record));
+          this.status(record, "idle");
+          this.notifyAvailable();
+          this.pump();
+          return;
+        }
         this.drainHealthy = false;
         this.drainFailedBots.add(record.botId);
         // No certified idle: keep isolation instead of starting a second session or closing its DB.
@@ -199,7 +213,14 @@ export async function completeStep(this: RunQueueOperations, entry: Entry): Prom
     const current = this.repo.get(record.id);
     run.routine?.clock.dispose();
     await this.settleRoutine(entry, current);
-    await this.drainResources(entry, current);
+    try {
+      await this.drainResources(entry, current);
+    } catch {
+      // The SDK session already returned; a failed post-run cleanup must not leave this entry
+      // stuck in the queue and block new topics or runs until app restart.
+      this.deps.logger.warn(`Run resource drain failed bot=${record.botId} run=${record.id}`);
+      this.deps.local?.releaseContext(record.id);
+    }
     if (current) this.deps.local?.tasks.settled(current);
     this.entries.delete(record.id);
     if (current) this.notifyEnded(record.id);
@@ -238,7 +259,13 @@ export async function drainResourcesStep(
 ): Promise<void> {
   const local = this.deps.local;
   const observe = async () => {
-    await local?.browserProvider?.drainedRun(entry.record.botId, entry.record.id);
+    try {
+      await local?.browserProvider?.drainedRun(entry.record.botId, entry.record.id);
+    } catch {
+      this.deps.logger.warn(
+        `Browser drain hook failed bot=${entry.record.botId} run=${entry.record.id}`,
+      );
+    }
     entry.observingDrained = true;
     if (record?.finishedAt && !entry.run.parking) {
       const observation: DrainedRun = {
@@ -246,12 +273,25 @@ export async function drainResourcesStep(
         context: local?.drainedContext(record.id),
         signal: AbortSignal.timeout(120_000),
       };
-      for (const listener of this.drainedListeners) await listener(observation);
+      for (const listener of this.drainedListeners) {
+        try {
+          await listener(observation);
+        } catch {
+          // Optional post-run observers (such as automatic checkpoints) must not poison run
+          // completion once the SDK session is already idle.
+          this.deps.logger.warn(
+            `Run drain observer failed bot=${entry.record.botId} run=${entry.record.id}`,
+          );
+        }
+      }
     }
   };
-  if (local) await local.runCleanup.drain(entry.record.id, observe);
-  else await observe();
-  local?.releaseContext(entry.record.id);
+  try {
+    if (local) await local.runCleanup.drain(entry.record.id, observe);
+    else await observe();
+  } finally {
+    local?.releaseContext(entry.record.id);
+  }
 }
 
 /** The SDK is already idle, so a failed routine bookkeeping write must not keep the Bot busy. */

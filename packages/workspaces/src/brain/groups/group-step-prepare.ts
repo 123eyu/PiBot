@@ -2,6 +2,7 @@ import type { PlanStepWorkspace, ToolRunContext } from "@pibot/brain/kit";
 import {
   ExecError,
   findGit,
+  ignorePlanOutputs,
   ManagedExecError,
   ManagedFolderError,
   managedFolderRepository,
@@ -167,6 +168,34 @@ export async function prepareStepWorktree(
         owner.stage(context.runId, "managed_lock");
         await owner.exclusive(`folder:${managed}`, context.botId, [managed], signal, async () => {
           authority.assertAuthorized();
+          if (
+            gitFolder &&
+            repository &&
+            repository.git.path === host.paths.join(primary, ".git") &&
+            repository.common.path === repository.git.path
+          ) {
+            // Keep `.pibot/` out of `git status` in dirty Git repos that use managed-copy mode,
+            // matching normal worktree mode (`prepareManagedProject`).
+            try {
+              await ignorePlanOutputs(
+                primary,
+                baseline.boundary.roots,
+                false,
+                signal,
+                () => authority.assertAuthorized(),
+                ".pibot",
+              );
+            } catch {
+              local.deps.logger.warn(
+                JSON.stringify({
+                  module: "group",
+                  event: "managed_folder_exclude_skipped",
+                  groupId: context.groupId,
+                  runId: context.runId,
+                }),
+              );
+            }
+          }
           owner.stage(context.runId, "managed_sync");
           await owner.folders.sync({
             folder: primary,

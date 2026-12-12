@@ -29,7 +29,9 @@ export function captureSkipReason(error: unknown, signal: AbortSignal) {
     return "checkpoint_bytes_quota" as const;
   if (
     (signal.aborted && error === signal.reason) ||
-    (error instanceof DOMException && ["AbortError", "TimeoutError"].includes(error.name))
+    (error instanceof DOMException && ["AbortError", "TimeoutError"].includes(error.name)) ||
+    (error instanceof ExecError &&
+      (error.code === "timeout" || error.code === "write_timeout" || error.reason === "timeout"))
   )
     return "capture_interrupted" as const;
   return undefined;
