@@ -221,7 +221,9 @@ const common = {
   "welcomeCards.team.pickBody": "点一支看看成员和分工，确认后才会创建。",
   "welcomeCards.team.agentStepTitle": "这个群会有这些成员",
   "welcomeCards.team.agentStepBody":
-    "已有的 Bot 直接加入，没有的会新建；{agent} 用它自己的账号和模型，由审查 Bot 统筹分工。",
+    "已有的 Bot 直接加入，没有的会新建；外部 Agent 用它们自己的账号和模型，由审查 Bot 统筹分工。可以勾选多个外部 Agent。",
+  "welcomeCards.team.agentSeparator": "、",
+  "welcomeCards.team.agentMore": "{agents} 等",
   "welcomeCards.team.existing": "已有",
   "welcomeCards.team.new": "新建",
   "welcomeCards.team.agentConfirm": "加入前先确认",
