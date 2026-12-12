@@ -95,7 +95,15 @@ export const BuiltinRoleViewSchema = z.strictObject({
    * interface language instead of the language it was created in (maintainers 2026-11-13).
    */
   quickPromptsByLanguage: z
-    .strictObject({ zh: z.array(text(300)).max(3), en: z.array(text(300)).max(3) })
+    .strictObject({
+      zh: z.array(text(300)).max(3),
+      en: z.array(text(300)).max(3),
+      /** Sets the role shipped before; a Bot still holding one of them gets the current set. */
+      former: z
+        .array(z.strictObject({ zh: z.array(text(300)).max(3), en: z.array(text(300)).max(3) }))
+        .max(20)
+        .optional(),
+    })
     .optional(),
   needs: z.strictObject({ vision: z.boolean(), imageGeneration: z.boolean() }),
   autoCheck: z.boolean(),
