@@ -17,6 +17,18 @@ export interface StepTools {
   ): Promise<Record<string, unknown>>;
   pageOf(tabId: number): Promise<Page>;
   settled(tabId: number, ms?: number): Promise<unknown>;
+  /** Tells the page the Bot is typing there now, so its shield lets these keys through. */
+  typing(tabId: number, on: boolean): Promise<void>;
+}
+
+/** A debugger step that types: the page's shield lets its keys through while it runs. */
+async function whileTyping<T>(tools: StepTools, tabId: number, step: () => Promise<T>): Promise<T> {
+  await tools.typing(tabId, true);
+  try {
+    return await step();
+  } finally {
+    await tools.typing(tabId, false);
+  }
 }
 
 function error(code: string, message: string): never {
@@ -55,12 +67,14 @@ async function fillValue(
   if (typed.verified !== false || !trustedRetry) return typed;
   // focusEdit refuses password, one-time-code and card fields, like `type` does.
   await tools.callContent(tabId, "focusEdit", { ref });
-  await withDebugger(tabId, async (send) => {
-    if (text) await send("Input.insertText", { text });
-    else
-      for (const event of keyComboEvents(["delete"], mac()))
-        await send("Input.dispatchKeyEvent", { ...event });
-  });
+  await whileTyping(tools, tabId, () =>
+    withDebugger(tabId, async (send) => {
+      if (text) await send("Input.insertText", { text });
+      else
+        for (const event of keyComboEvents(["delete"], mac()))
+          await send("Input.dispatchKeyEvent", { ...event });
+    }),
+  );
   return outcomeOf((await tools.callContent(tabId, "readValue", { ref })).value, text, true);
 }
 
@@ -81,35 +95,37 @@ async function fillRich(
     const value = (await tools.callContent(tabId, "readValue", { ref })).value;
     return typeof value === "string" ? value : "";
   };
-  return withDebugger(tabId, async (send) => {
-    const press = async (combo: string[]) => {
-      for (const event of keyComboEvents(combo, mac()))
-        await send("Input.dispatchKeyEvent", { ...event });
-    };
-    const clear = async () => {
-      await tools.callContent(tabId, "focusEdit", { ref });
-      await press(["cmd", "a"]);
-      await press(["backspace"]);
-      await pause(80);
-      return !(await read()).trim();
-    };
-    if (!(await clear()) && !(await clear()))
-      return { verified: false, mismatch: "not_cleared", trusted: true };
-    if (!text) return { verified: true, trusted: true };
-    const { handled } = await tools.callContent(tabId, "paste", { ref, text });
-    await pause(200);
-    const pasted = await read();
-    if (sameTypedText(pasted, text)) return { verified: true, trusted: true };
-    if ((handled === true || pasted.trim()) && !(await clear()))
-      return outcomeOf(pasted, text, true);
-    const lines = typedLines(text);
-    for (const [index, line] of lines.entries()) {
-      if (line) await send("Input.insertText", { text: line });
-      if (index < lines.length - 1) await press(["shift", "enter"]);
-    }
-    await pause(200);
-    return outcomeOf(await read(), text, true);
-  });
+  return whileTyping(tools, tabId, () =>
+    withDebugger(tabId, async (send) => {
+      const press = async (combo: string[]) => {
+        for (const event of keyComboEvents(combo, mac()))
+          await send("Input.dispatchKeyEvent", { ...event });
+      };
+      const clear = async () => {
+        await tools.callContent(tabId, "focusEdit", { ref });
+        await press(["cmd", "a"]);
+        await press(["backspace"]);
+        await pause(80);
+        return !(await read()).trim();
+      };
+      if (!(await clear()) && !(await clear()))
+        return { verified: false, mismatch: "not_cleared", trusted: true };
+      if (!text) return { verified: true, trusted: true };
+      const { handled } = await tools.callContent(tabId, "paste", { ref, text });
+      await pause(200);
+      const pasted = await read();
+      if (sameTypedText(pasted, text)) return { verified: true, trusted: true };
+      if ((handled === true || pasted.trim()) && !(await clear()))
+        return outcomeOf(pasted, text, true);
+      const lines = typedLines(text);
+      for (const [index, line] of lines.entries()) {
+        if (line) await send("Input.insertText", { text: line });
+        if (index < lines.length - 1) await press(["shift", "enter"]);
+      }
+      await pause(200);
+      return outcomeOf(await read(), text, true);
+    }),
+  );
 }
 
 /**
@@ -146,12 +162,23 @@ async function keys(tools: StepTools, tabId: number, params: Record<string, unkn
   if (params.ref) await tools.callContent(tabId, "focus", { ref: params.ref, typing });
   else if (typing && (await tools.callContent(tabId, "activeSecret", {})).secret === true)
     error("browser_secret_field", "Password, code and card fields are refused");
-  await withDebugger(tabId, async (send) => {
-    for (const event of keyComboEvents(combo, mac()))
-      await send("Input.dispatchKeyEvent", { ...event });
-  });
+  const started = Date.now();
+  await whileTyping(tools, tabId, () =>
+    withDebugger(tabId, async (send) => {
+      for (const event of keyComboEvents(combo, mac()))
+        await send("Input.dispatchKeyEvent", { ...event });
+    }),
+  );
   await new Promise((resolve) => setTimeout(resolve, 200));
   await tools.settled(tabId);
+  // Enter or Space on an upload button: the page's guard kept the picker closed. A page that
+  // navigated away has a fresh script that blocked nothing, and one that cannot be read now
+  // cannot have asked for a picker through it either.
+  const chooser = await tools
+    .callContent(tabId, "fileChooser", { since: started })
+    .catch(() => ({ blocked: false }));
+  if (chooser.blocked === true)
+    error("browser_file_chooser", "This key would open the system file picker");
   return tools.pageOf(tabId);
 }
 

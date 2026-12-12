@@ -330,6 +330,11 @@ export const BrowserHostMethods = {
     params: z.union([z.undefined(), z.strictObject({})]),
     result: z.strictObject({ connected: z.boolean() }),
   },
+  /** Bring the window with this Bot's tab in the user's browser to the front (a dialog holds it). */
+  "host.browser.extensionReveal": {
+    params: z.strictObject({ botId: IdSchema }),
+    result: z.strictObject({ shown: z.boolean() }),
+  },
   "host.browser.extensionRegister": {
     params: z.strictObject({
       enabled: z.boolean(),

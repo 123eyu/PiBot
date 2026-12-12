@@ -9,6 +9,9 @@
  * - The user can end it from Chrome's "is debugging this browser" bar; that stops the step.
  * - Focus is emulated while attached: the Bot's window stays unfocused so the user keeps theirs,
  *   and an unfocused page drops key events. Detaching ends the emulation.
+ * - The system file picker is intercepted while attached: a key on an upload button would
+ *   otherwise open it, and an open picker holds the window's tabs until someone closes it. The
+ *   step ends with `browser_file_chooser` instead (the Bot uploads with `upload`).
  */
 const ALLOWED = new Set([
   "Input.dispatchKeyEvent",
@@ -82,6 +85,15 @@ export async function withDebugger<T>(
     .catch(() => {
       // Without it keys only reach a focused window; the other steps do not need it.
     });
+  // Page events are only listened to for the picker below; nothing else is read from them.
+  const intercepting = await api
+    .sendCommand(target, "Page.enable", {})
+    .then(() => api.sendCommand(target, "Page.setInterceptFileChooserDialog", { enabled: true }))
+    .then(
+      () => true,
+      // A browser without the interception still has the page's own guard (file-chooser-guard).
+      () => false,
+    );
   let stop: (reason: Error) => void = () => undefined;
   const stopped = new Promise<never>((_, reject) => {
     stop = reject;
@@ -106,6 +118,19 @@ export async function withDebugger<T>(
       ),
   };
   sessions.set(tabId, session);
+  // Detaching cancels the intercepted picker, so the page is left as it was.
+  if (intercepting)
+    session.listeners.set(
+      "Page.fileChooserOpened",
+      new Set([
+        () =>
+          stop(
+            Object.assign(new Error("This step would open the system file picker"), {
+              code: "browser_file_chooser",
+            }),
+          ),
+      ]),
+    );
   const send: DebuggerSend = (method, params) => {
     if (!ALLOWED.has(method)) error("browser_invalid_method", "Debugger command not allowed");
     touch();

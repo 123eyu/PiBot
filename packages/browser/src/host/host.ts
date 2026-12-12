@@ -143,6 +143,9 @@ export function registerBrowserHost(
     // The person's own click: a browser that does not come back is started for them.
     connected: (await host?.userBrowser?.reconnect?.(signal, { start: true })) ?? false,
   }));
+  handle("host.browser.extensionReveal", async ({ botId }, signal) => ({
+    shown: (await host?.userBrowser?.reveal?.(botId, signal)) ?? false,
+  }));
   handle("host.browser.extensionRegister", async ({ enabled, explicit, takeOver }) => {
     await host?.userBrowser?.register(enabled, { explicit, takeOver });
     return null;
