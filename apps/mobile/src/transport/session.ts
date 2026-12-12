@@ -399,6 +399,46 @@ export class MobileSession {
     if (this.state.status === "online") this.usable("kept", this.state.path);
     else this.wake.abort();
   }
+  /**
+   * Back in the foreground on a stream that stayed attached: read what the computer held back
+   * from this cursor. A kept session never binds again, so this is the only events.resume it
+   * makes; without it the phone depended on the computer pushing its backlog on the foreground
+   * report (gateway catchUp), which nothing re-asks for when it is lost. Phone test 2026-12-12:
+   * a run that finished while Samsung froze the app stayed "running" after the return. A gap
+   * the computer no longer holds refreshes the screens instead.
+   */
+  async catchUp() {
+    const stream = this.stream;
+    const closed = this.sessionClosed;
+    if (
+      this.state.status !== "online" ||
+      !closed ||
+      !stream ||
+      stream.computerId !== this.computerId
+    )
+      return;
+    const deliver = stream.port.hold();
+    if (!deliver) return;
+    const at = Date.now();
+    let events: MissedEvents;
+    try {
+      events = await this.missed(stream, stream.port.seq(), closed);
+    } catch {
+      // The session ended (the next connection resumes from the same cursor) or the read timed
+      // out; either way nothing arrived, and a refresh below covers the latter.
+      events = undefined;
+    }
+    deliver(events ?? []);
+    if (closed.aborted) return;
+    reportLinkEvent("events_catch_up", {
+      ok: events ? 1 : 0,
+      replayed: events?.length ?? 0,
+      ms: Date.now() - at,
+    });
+    if (events) return;
+    this.resyncs++;
+    this.publish({ ...this.state });
+  }
   private clearReconnectTimers() {
     clearTimeout(this.hintTimer);
     this.hintTimer = undefined;

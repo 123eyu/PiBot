@@ -166,7 +166,9 @@ export function phoneGateway(options: GatewayOptions) {
         sent(event.params.seq);
       }
     } catch {
-      // Evicted meanwhile: the phone's next events.resume gets resumeUnavailable and reloads.
+      // Evicted meanwhile (the buffer keeps 200 events / 2 MB). Safe to drop here because the
+      // phone also reads from its own cursor when it returns to the foreground (events.resume,
+      // live events held until that answer): it gets resumeUnavailable and reloads its screens.
     }
   };
   const peer = createPeer(
