@@ -58,7 +58,7 @@ export const phoneTools = {
       waitSeconds: z.number().int().min(5).max(300).optional(),
     }),
     description:
-      "Wait (default 120 s, at most 300 s) for the next SMS verification code on the user's paired phone, e.g. right after requesting one on a sign-in page. Android reads it directly (the phone may ask the user to allow that one message); iPhone gets it through a Shortcuts automation the user sets up once, and phone_sms_shortcut_missing means it is not set up yet, so tell the user how. Returns only the 4-8 character code and the sender's last four digits when known, never the message. senderHint: a phone number or service name to match.",
+      "Get an SMS verification code on the user's paired phone: a code that arrived in the last 5 minutes counts, otherwise it waits (default 120 s, at most 300 s) for the next one. Call it right after requesting a code on a sign-in page, and also as soon as the user says they finished a slider or picture check that sent the code; read that code instead of requesting a new one, which sites rate-limit. Android reads it directly (the phone may ask the user to allow that one message); iPhone gets it through a Shortcuts automation the user sets up once, and phone_sms_shortcut_missing means it is not set up yet, so tell the user how. Returns only the 4-8 character code and the sender's last four digits when known, never the message. senderHint: a phone number or service name to match.",
     policy: { category: "phone_data", operation: "sms_code" },
     attributes: { readOnly: true },
   },

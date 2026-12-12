@@ -1055,7 +1055,7 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
     "Some items from your computer are not readable by this version of the phone app and were left out. Update the phone app to see them",
   smsCodeDelivered: "Code handed to the waiting Bot",
   smsCodeHeld:
-    "No Bot is waiting for a code. If one asks within 2 minutes it gets this code; otherwise it's discarded",
+    "No Bot is waiting for a code. If one asks within 5 minutes it gets this code; otherwise it's discarded",
   smsCodeInvalid: "No valid code in this link; discarded",
   smsCodeTested: "Test passed: the Shortcut can hand codes to Pi Bot",
   smsCodeUnsupported: "This phone doesn't take codes from a Shortcut; discarded",
@@ -1066,7 +1066,7 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   smsShortcutOpenFailed: "Couldn't open it. Finish step 1, then try again",
   smsShortcutOpenShortcuts: "Open Shortcuts",
   smsShortcutPrivacy:
-    "The shortcut hands only the code and the sender to Pi Bot. Only a Bot waiting for a code (or one that starts waiting within 2 minutes) gets the code and the sender's last four digits; the code stays in memory and is never saved.",
+    "The shortcut hands only the code and the sender to Pi Bot. Only a Bot waiting for a code (or one that starts waiting within 5 minutes) gets the code and the sender's last four digits; the code stays in memory and is never saved.",
   smsShortcutSetup: "Set up the Shortcut",
   smsShortcutStatus: "Status",
   smsShortcutStatusAdded: "added, not tested",
