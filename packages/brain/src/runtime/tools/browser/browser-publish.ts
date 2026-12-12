@@ -244,6 +244,9 @@ export function publishFacts(local: LocalService, publish: BrowserPublish): Appr
     labelKey: "publishAccount" as const,
     value: local.deps.redactor.redact(entry.text).trim().slice(0, 200) || "-",
   }));
+  // A field's page name is often only its placeholder ("Write something"), which read on the card
+  // as if it were the text going out. It only helps to tell several fields apart.
+  const named = content.filter((entry) => !entry.upload).length > 1;
   const contentRows: ApprovalFact[] = content.map((entry) => {
     const text = local.deps.redactor.redact(entry.text).slice(0, 10_000) || "-";
     return entry.upload
@@ -251,7 +254,7 @@ export function publishFacts(local: LocalService, publish: BrowserPublish): Appr
       : {
           kind: "write" as const,
           labelKey: "publishText" as const,
-          value: entry.label ? `${entry.label.slice(0, 80)}\n${text}` : text,
+          value: named && entry.label ? `${entry.label.slice(0, 80)}\n${text}` : text,
         };
   });
   return [...accountRows, ...contentRows];

@@ -121,6 +121,8 @@ const operationKeys: Record<string, TranslationKey> = {
   memory_remove: "audit.operation.memory",
   assign_task: "audit.operation.assign",
   ask_bot: "audit.operation.ask",
+  message_bot: "tool.message_bot",
+  read_bot_chats: "tool.read_bot_chats",
   finish_task: "audit.operation.complete",
 };
 /**

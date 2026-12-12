@@ -137,6 +137,9 @@ export function auditToolFields(
       /^(?:readable_conversations|[a-f0-9-]{36})$/i.test(target)
     )
       detail.target = target;
+  } else if (tool === "message_bot" || tool === "read_bot_chats") {
+    // The Bot named in the call, so the records page says who was contacted, not just "an action".
+    if (typeof input.bot === "string") detail.target = auditText(input.bot, redactor, 200);
   } else if (tool === "generate_video" && result?.videoModel) {
     detail.providerId = auditText(result.videoModel.provider, redactor);
     detail.modelId = auditText(result.videoModel.id, redactor);
