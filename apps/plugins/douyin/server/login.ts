@@ -86,6 +86,15 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
   let activeQr: ActiveQrSession | undefined;
   let starting: Promise<PluginSignInStatus> | undefined;
   let verifiedRuntime = false;
+  // The official program also answers "re-authorize" when it cannot read this computer's device
+  // information, even for an account that never signed in (acceptance VM). "Sign in again" /
+  // "your sign-in expired" is only true once a sign-in existed: an expired token, an account the
+  // program still names, or a sign-in this process saw.
+  let signedInBefore = false;
+  const reauthOrSignedOut = (data?: unknown): PluginSignInStatus =>
+    signedInBefore || extractAccountDisplayName(data)
+      ? { state: "reauth_required", runtimeInstalled: true }
+      : { state: "signed_out", runtimeInstalled: true };
 
   function errorStatus(
     error: unknown,
@@ -144,15 +153,16 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
       const result = await service.run({ kind: "auth_status" }, signal);
       if (!result.ok) {
         if (result.code === "AUTH_REQUIRED") return { state: "signed_out", runtimeInstalled: true };
-        if (result.code === "AUTH_EXPIRED" || result.code === "AUTH_DEVICE_CHANGED")
+        if (result.code === "AUTH_EXPIRED")
           return { state: "reauth_required", runtimeInstalled: true };
+        if (result.code === "AUTH_DEVICE_CHANGED") return reauthOrSignedOut();
         return { state: "error", errorCode: result.code, runtimeInstalled: true };
       }
       const auth = result.data as AuthStatusData;
-      if (auth.reauthorization_required === true)
-        return { state: "reauth_required", runtimeInstalled: true };
+      if (auth.reauthorization_required === true) return reauthOrSignedOut(auth);
       if (auth.logged_in === true) {
         activeQr = undefined;
+        signedInBefore = true;
         const accountDisplayName = extractAccountDisplayName(auth);
         return {
           state: "signed_in",
@@ -192,6 +202,7 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
       if (data?.status === "success") {
         service.trace?.(stage, "signed_in", Math.round(performance.now() - started));
         activeQr = undefined;
+        signedInBefore = true;
         const accountDisplayName =
           extractAccountDisplayName(data) ?? (await readSignedInAccount(signal));
         return {
@@ -287,6 +298,7 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
     const data = auth.data as AuthStatusData;
     if (data.logged_in !== true || data.reauthorization_required === true) return fallback;
     activeQr = undefined;
+    signedInBefore = true;
     const accountDisplayName = extractAccountDisplayName(data);
     return {
       state: "signed_in",
@@ -331,6 +343,7 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
       const data = check.data as LoginState;
       if (data?.status === "success") {
         activeQr = undefined;
+        signedInBefore = true;
         const accountDisplayName =
           extractAccountDisplayName(data) ?? (await readSignedInAccount(signal));
         return {
