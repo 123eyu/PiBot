@@ -79,6 +79,7 @@ export function useOfflineModels(deviceId: string) {
   };
   useRpcEvent("bots.changed", refresh);
   useRpcEvent("providers.changed", refresh);
+  useRpcEvent("devices.changed", refresh);
   // One write at a time; the answer is the new view, so nothing is guessed on the page.
   const write = async (params: MethodParams["remote.offline.set"]) => {
     const owner = lifetime.current;
@@ -116,5 +117,6 @@ export function useOfflineModels(deviceId: string) {
     },
     setBot: (botId: string, offline: boolean) => write({ deviceId, bot: { botId, offline } }),
     setSearchShare: (searchShare: boolean) => write({ deviceId, searchShare }),
+    setJudgmentShare: (judgmentShare: boolean) => write({ deviceId, judgmentShare }),
   };
 }

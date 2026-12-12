@@ -1,6 +1,7 @@
 import {
   type JudgmentSettings as JudgmentConfig,
   type JudgmentView,
+  listedScenario,
   modules,
   type Outcome,
   scenarios,
@@ -172,9 +173,7 @@ export function JudgmentSettings() {
       </ListCard>
       {action.error && <ErrorLine text={t("judgment.failed")} />}
       {Object.entries(modules).map(([module, title]) => {
-        const rows = scenarios.filter(
-          (row) => row.product && row.module === module && row.evalStatus !== "blocked",
-        );
+        const rows = scenarios.filter((row) => row.module === module && listedScenario(row));
         return rows.length ? (
           <View key={module}>
             <SectionTitle title={title[lang]} />
@@ -184,7 +183,7 @@ export function JudgmentSettings() {
                   {i !== 0 && <Separator />}
                   <SettingRow
                     title={row.label[lang]}
-                    hint={`${t(`judgment.level.${row.outbound}`)} · ${row.wrongAnswer[lang]}${row.evalStatus === "pending" ? ` · ${t("judgment.pending")}` : ""}`}
+                    hint={`${t(`judgment.level.${row.outbound}`)} · ${row.wrongAnswer[lang]}${row.id === "phone.fallback" ? ` · ${t("judgment.phoneFallbackNote")}` : ""}${row.evalStatus === "pending" ? ` · ${t("judgment.pending")}` : ""}`}
                     right={
                       <Switch
                         label={row.label[lang]}

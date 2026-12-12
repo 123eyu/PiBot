@@ -118,6 +118,7 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
       ctx.rpc.handle("devices.rename", ({ id, name }) => service.rename(id, name));
       ctx.rpc.handle("devices.revoke", ({ id, removeAnyway }) => service.revoke(id, removeAnyway));
       // Which models and Bots each phone may use while the computer is unreachable.
+      ctx.rpc.handle("remote.offline.judgmentShares", () => service.offline.judgmentShares());
       ctx.rpc.handle("remote.offline.get", ({ deviceId }) => service.offline.view(deviceId));
       ctx.rpc.handle("remote.offline.set", (params) =>
         service.offline.set(params.deviceId, params),
@@ -138,9 +139,14 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
         pause: (signal) => service.pause(signal),
         resume: () => service.resume(),
       });
+      let offJudgment: (() => void) | undefined;
       return {
-        start: () => service.start(),
+        start: () => {
+          offJudgment = service.offline.onJudgmentChanged();
+          return service.start();
+        },
         stop: async () => {
+          offJudgment?.();
           await phoneControl.dispose();
           pairedAppControl.unregister();
           await service.stop();

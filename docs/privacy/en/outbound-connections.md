@@ -19,6 +19,7 @@ This page lists every network connection Pi Bot can make: the desktop app, the p
 | [Role library](#role-library) | `roles.pibot.space` | Only when you use it |
 | [Model providers](#model-providers) | The provider you configure | Only after you set up a model |
 | [Import memory distillation](#import-memory-distillation) | The provider and model named in the preview | Off. Opt in for each import. |
+| [Judgment model (Jev)](#judgment-model-jev) | TypeSafe (`api.typesafe.ai`, United States), from the computer or, while no host is reachable, from a phone you shared the key with | No |
 | [ChatGPT plan](#chatgpt-plan) | `auth.openai.com`, `api.openai.com` or `chatgpt.com` | When signing in, refreshing sign-in or using a signed-in model |
 | [Web search](#web-search) | DuckDuckGo, Bing, Brave, Tavily, Keenable, You.com or your SearXNG | Yes, asks on first use |
 | [Websites Bots visit](#websites-bots-visit) | The sites themselves | Yes |
@@ -80,6 +81,14 @@ The relay (`relay.pibot.space`) and `auth.pibot.space` are described under [Phon
 ### Import memory distillation
 
 Off by default. The preview names the model. For cloud models, it also shows estimated tokens and cost. If Ollama is available on this computer with cloud features disabled, distillation stays on this computer and is free. Otherwise, enabling **Distill memories** for this import allows Pi Bot to send redacted message text from the selected conversations to the named provider and model. Conversations marked sensitive or excluded are skipped. A one-time budget is the estimate plus 20%; when prices are unknown, the limit is in tokens. The import job and audit record the consent and model metadata without message text. Long-message attachments stay on the device. Distillation uses the message text shown in the imported chat.
+
+### Judgment model (Jev)
+
+- **Receiver:** TypeSafe (`api.typesafe.ai`, United States), with the TypeSafe API key you enter in Settings › Judgment model (Jev). TypeSafe says customer requests are not used to train models.
+- **What is sent:** for each check you turn on, only the small piece it needs (for example a message excerpt, draft text, tool descriptions or a page summary). No conversation history, files or keys. Screenshots are sent only for screen checks, which need their own switch. Audit records the check, size and outcome, never the content.
+- **From the phone:** only if you turn on **Also use on my phone** for that phone (after a confirmation that explains this), Jev and the **Phone fallback routing** check, which appears only once its evaluation has passed. The key then reaches that phone over its end-to-end encrypted paired session and is kept in the phone's secure storage. Only while neither the computer nor a resident host is reachable does the phone send the request text (a routine's instructions for a routine) and the names of the tools it has to TypeSafe, at most once per message or routine run. The phone's privacy ledger lists each request (TypeSafe, no content).
+- **Default:** off. Jev, each check, screenshots and phone sharing are separate switches.
+- **To stop it:** turn Jev or the check off, or remove the key. For the phone, turn off **Also use on my phone**, revoke or unpair it; the phone deletes its copy at its next sync with the computer (it cannot learn of the change while it is out of reach). In any case the phone deletes the key 14 days after its last sync with the computer, or earlier if its clock is set back before that sync; a later sync with sharing still on delivers it again.
 
 ### ChatGPT plan
 

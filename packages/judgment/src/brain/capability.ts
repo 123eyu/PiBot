@@ -1,9 +1,14 @@
 import type { BrainCapability } from "@pibot/brain/kit";
 import {
+  JUDGMENT_PHONE_PORT,
   JUDGMENT_PORT,
+  type JudgmentPhonePort,
   type JudgmentPort,
   type JudgmentSettings,
   type JudgmentView,
+  PHONE_FALLBACK_SCENARIO,
+  phoneFallbackPassed,
+  scenarioById,
 } from "@pibot/judgment-contract";
 import { RpcError, RpcErrorCodes } from "@pibot/protocol-base";
 import { AuditRepo, BotsRepo } from "@pibot/storage";
@@ -40,6 +45,32 @@ export function judgmentCapability(providerOverride?: JudgmentProvider): BrainCa
       );
       ctx.local.judgment = service;
       ctx.ports.provide<JudgmentPort>(JUDGMENT_PORT, service);
+      const listeners = new Set<() => void>();
+      const changed = () => {
+        for (const listener of listeners) listener();
+      };
+      ctx.ports.provide<JudgmentPhonePort>(JUDGMENT_PHONE_PORT, {
+        state: () => {
+          const settings = store.settings();
+          const fallback = scenarioById.get(PHONE_FALLBACK_SCENARIO);
+          return {
+            enabled: settings.enabled,
+            // Until its evaluation passes a saved "on" is kept but not used, so no key is sent.
+            scenarioEnabled:
+              phoneFallbackPassed() && settings.scenarios[PHONE_FALLBACK_SCENARIO] === true,
+            hasKey: ctx.secrets.has(scope, "apiKey"),
+            threshold: Math.max(
+              fallback?.threshold ?? 1,
+              settings.thresholds[PHONE_FALLBACK_SCENARIO] ?? 0,
+            ),
+          };
+        },
+        key: () => ctx.secrets.get(scope, "apiKey"),
+        onChanged(listener) {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      });
       const view = (): JudgmentView => ({
         settings: store.settings(),
         hasKey: ctx.secrets.has(scope, "apiKey"),
@@ -63,6 +94,7 @@ export function judgmentCapability(providerOverride?: JudgmentProvider): BrainCa
             throw new RpcError(RpcErrorCodes.invalidParams, "confirmation_required");
           store.set(input.settings);
           service.invalidate();
+          changed();
           return view();
         },
       );
@@ -71,6 +103,7 @@ export function judgmentCapability(providerOverride?: JudgmentProvider): BrainCa
         if (apiKey.trim()) await ctx.secrets.set(scope, "apiKey", apiKey.trim());
         else ctx.secrets.remove(scope, "apiKey");
         service.invalidate();
+        changed();
         return view();
       });
       ctx.rpc.handle("judgment.test", async (_params, { signal }) => ({
@@ -78,6 +111,7 @@ export function judgmentCapability(providerOverride?: JudgmentProvider): BrainCa
       }));
       return {
         stop: async () => {
+          listeners.clear();
           ctx.local.judgment = undefined;
           await service.stop();
         },

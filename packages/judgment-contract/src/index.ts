@@ -6,6 +6,19 @@ export * from "./decision/questions.ts";
 export * from "./decision/scenarios.ts";
 
 export const JUDGMENT_PORT = "judgment";
+export const JUDGMENT_PHONE_PORT = "judgment.phone";
+
+/** Internal host-side access for the encrypted paired-phone session, never a renderer RPC. */
+export interface JudgmentPhonePort {
+  state(): {
+    enabled: boolean;
+    scenarioEnabled: boolean;
+    hasKey: boolean;
+    threshold: number;
+  };
+  key(): Promise<string | undefined>;
+  onChanged(listener: () => void): () => void;
+}
 
 export interface JudgmentPort {
   ask(

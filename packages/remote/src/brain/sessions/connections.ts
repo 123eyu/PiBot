@@ -552,7 +552,11 @@ export class RemoteConnections {
                     method: Parameters<RemoteOfflineService["handle"]>[1],
                     input: unknown,
                     requestSignal: AbortSignal,
-                    flags: { extendedThinking: boolean; phoneFallback: boolean },
+                    flags: {
+                      extendedThinking: boolean;
+                      phoneFallback: boolean;
+                      judgmentFallback?: boolean;
+                    },
                   ) =>
                     (this.offline as RemoteOfflineService).handle(
                       id,

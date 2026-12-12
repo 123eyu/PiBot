@@ -11,7 +11,7 @@ import type { OfflineStore } from "../store.ts";
 
 // The phone's own records while it stands in for its hosts, per paired computer, next to the
 // offline topics (`offline:<computer>:` rows: cleared with them on unpair, revoke or the
-// computer's clear). No key is here: the shared search key lives in the secure store.
+// computer's clear). No secret is here: shared keys live in the secure store.
 
 const at = z.iso.datetime({ offset: true });
 export const QueueItemSchema = z.strictObject({
@@ -56,6 +56,18 @@ const SearchIndexSchema = z.strictObject({
 });
 /** The secure-store slot of the shared search key (beside the model grants). */
 export const SEARCH_KEY_SLOT = "fallback-search";
+/** Jev credentials never enter the fallback data, only this secure-store slot. */
+export const JUDGMENT_KEY_SLOT = "fallback-judgment";
+const JudgmentIndexSchema = z.strictObject({
+  digest: z.string().regex(/^[a-f0-9]{16,64}$/),
+  /** Wall-clock ms of the last successful sync with this computer that kept the key. */
+  syncedAt: z.number().int().nonnegative(),
+  /** The latest wall-clock time seen while holding it (only rises; missing means syncedAt). */
+  seenAt: z.number().int().nonnegative().optional(),
+});
+export type JudgmentIndex = z.infer<typeof JudgmentIndexSchema>;
+/** The key ran out on the phone; told to the computer once on the next contact. */
+const JudgmentExpiredSchema = z.strictObject({ at: z.number().int().nonnegative() });
 const QUEUE_MAX = 50;
 const REMINDERS_MAX = 100;
 const DRAFTS_MAX = 40;
@@ -64,6 +76,9 @@ const RUNS_MAX = 100;
 const key = {
   data: (c: string) => `offline:${c}:fallback`,
   search: (c: string) => `offline:${c}:fallback-search`,
+  judgment: (c: string) => `offline:${c}:fallback-judgment`,
+  // Not under the judgment prefix: clearing the key must keep this note for the computer.
+  judgmentExpired: (c: string) => `offline:${c}:judgment-expired`,
   queue: (c: string) => `offline:${c}:queue`,
   reminders: (c: string) => `offline:${c}:reminders`,
   drafts: (c: string) => `offline:${c}:drafts`,
@@ -104,6 +119,40 @@ export class FallbackStore {
       value
         ? this.data.put(key.search(computerId), SearchIndexSchema.parse(value))
         : this.data.removePrefix(key.search(computerId)),
+    );
+  }
+  judgmentIndex(computerId: string) {
+    return read(this.data, key.judgment(computerId), JudgmentIndexSchema);
+  }
+  saveJudgmentIndex(computerId: string, value: z.infer<typeof JudgmentIndexSchema> | undefined) {
+    return this.lane.serial(() =>
+      value
+        ? this.data.put(key.judgment(computerId), JudgmentIndexSchema.parse(value))
+        : this.data.removePrefix(key.judgment(computerId)),
+    );
+  }
+  /**
+   * Raise the high-water mark of the wall clock for the held key, in the store's lane so a key
+   * delivered meanwhile is never rewritten. Minute steps are enough and spare the writes.
+   */
+  markJudgmentSeen(computerId: string, at: number) {
+    return this.lane.serial(async () => {
+      const index = await this.judgmentIndex(computerId);
+      if (!index || at - (index.seenAt ?? index.syncedAt) < 60_000) return;
+      await this.data.put(
+        key.judgment(computerId),
+        JudgmentIndexSchema.parse({ ...index, seenAt: at }),
+      );
+    });
+  }
+  judgmentExpired(computerId: string) {
+    return read(this.data, key.judgmentExpired(computerId), JudgmentExpiredSchema);
+  }
+  saveJudgmentExpired(computerId: string, at: number | undefined) {
+    return this.lane.serial(() =>
+      at === undefined
+        ? this.data.removePrefix(key.judgmentExpired(computerId))
+        : this.data.put(key.judgmentExpired(computerId), JudgmentExpiredSchema.parse({ at })),
     );
   }
   queue(computerId: string) {
