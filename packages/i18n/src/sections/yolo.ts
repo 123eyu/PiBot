@@ -19,7 +19,7 @@ export const yoloZh = {
     "访问网站、提交网页表单、批准首次使用搜索服务\n操作电脑（含截图点击和前台操作）\n允许自动批准的对外发送（设为每次发送都确认的 Bot 仍会询问）\n使用唯一保存的账号登录网站，或用 Bot 指定且能唯一匹配的账号登录",
   "yolo.keeps": "仍会确认或拦下",
   "yolo.keepsList":
-    "危险操作、以你的身份发送仍需逐次确认\n文件工具和受安全隔离的命令仍限制写入工作文件夹之外的位置，并保护只读参考文件夹\n网页工具和受安全隔离的命令仍限制访问未授权的本机或局域网地址\n付费生成视频仍需逐次确认。付费生成图片仍需确认，除非已允许这个模型免确认\n管理员提权操作、你设为「不允许」的权限和禁用的应用仍会被拦下",
+    "危险操作、以你的身份发送仍需逐次确认\n文件工具和受安全隔离的命令仍限制写入工作文件夹之外的位置，并保护只读参考文件夹\n网页工具和受安全隔离的命令仍限制访问未授权的本机或局域网地址\n付费生成视频仍需逐次确认。付费生成图片仍需确认，除非已允许这个模型免确认\n第一次给另一个 Bot 发消息或读它的聊天仍会询问，除非你已对这两个 Bot 选过「一直允许」\n管理员提权操作、你设为「不允许」的权限和禁用的应用仍会被拦下",
   "yolo.savedDirectRuns":
     "符合已保存的直接运行授权的命令可能无需询问。这些命令可用电脑上用户的权限读写文件和联网，包括工作文件夹之外的位置。",
   "yolo.detailsSummary": "查看详细规则",
@@ -38,7 +38,7 @@ export const yoloZh = {
   "yolo.filesAndCommands.windows": "读写当前工作文件夹里的文件，以及已同意直接运行的普通命令",
   "yolo.pending": "开启时会重新检查等待中的审批，符合规则的会自动放行。",
   "yolo.keepsList.windows":
-    "危险命令和无法安全分析的命令（仍逐次确认）\n使用 Pi Bot 文件工具写入工作文件夹以外的位置仍会确认或拦下，只读参考文件夹仍受保护\n网页工具访问未授权的本机或局域网地址仍受限制，以你的身份发送仍需确认\n付费生成视频仍需逐次确认。付费生成图片仍需确认，除非已允许这个模型免确认\n管理员提权命令、设为「不允许」的权限、不能操作的应用仍会拦下",
+    "危险命令和无法安全分析的命令（仍逐次确认）\n使用 Pi Bot 文件工具写入工作文件夹以外的位置仍会确认或拦下，只读参考文件夹仍受保护\n网页工具访问未授权的本机或局域网地址仍受限制，以你的身份发送仍需确认\n付费生成视频仍需逐次确认。付费生成图片仍需确认，除非已允许这个模型免确认\n第一次给另一个 Bot 发消息或读它的聊天仍会询问，除非你已对这两个 Bot 选过「一直允许」\n管理员提权命令、设为「不允许」的权限、不能操作的应用仍会拦下",
   "yolo.details.windows":
     "本机 Docker 命令仍需逐次确认。命令在启动前仍会检查能识别的受保护位置（例如 .git、Pi Bot 数据或凭据文件夹）。直接运行时，系统不会按 Pi Bot 的文件夹或联网范围限制命令。提权命令（如 runas）始终拒绝。网站有多个已保存账号时，Bot 必须明确指定其中一个，否则登录会被拦下。",
   "yolo.readOnly.windows":
@@ -89,7 +89,7 @@ export const yoloEn = {
     "Visiting websites, submitting forms, and approving first use of search\nOperating the computer (including screenshot clicks and foreground actions)\nEligible outgoing Bot messages (Bots set to confirm every send still ask)\nSigning in with the only saved account or when the Bot names an account that matches exactly one saved account",
   "yolo.keeps": "Still asks or blocks",
   "yolo.keepsList":
-    "Dangerous actions and sending as you still ask each time\nFile tools and commands with safety isolation still restrict writes outside working folders and protect read-only reference folders\nWeb tools and commands with safety isolation still restrict access to unauthorized local network addresses\nPaid video generation asks each time. Paid image generation still asks unless you allowed this model without confirmation\nAdministrator elevation, permissions set to Never, and blocked apps stay blocked",
+    "Dangerous actions and sending as you still ask each time\nFile tools and commands with safety isolation still restrict writes outside working folders and protect read-only reference folders\nWeb tools and commands with safety isolation still restrict access to unauthorized local network addresses\nPaid video generation asks each time. Paid image generation still asks unless you allowed this model without confirmation\nMessaging another Bot or reading its chats still asks, unless you chose Always allow for those two Bots\nAdministrator elevation, permissions set to Never, and blocked apps stay blocked",
   "yolo.savedDirectRuns":
     "Commands that match a saved direct-run permission may run without asking. They can use the computer user’s access to read and write files, including outside the working folders, and use the network.",
   "yolo.detailsSummary": "View detailed rules",
@@ -112,7 +112,7 @@ export const yoloEn = {
     "Reading and writing files in working folders, and ordinary commands covered by direct-run consent",
   "yolo.pending": "Turning this on checks waiting approvals again and clears the eligible ones.",
   "yolo.keepsList.windows":
-    "Dangerous commands and commands that cannot be safely analyzed still ask each time\nPi Bot file tools still ask or block writes outside working folders and protect read-only reference folders\nWeb tools still restrict unauthorized local addresses. Sending as you still asks\nPaid video generation asks each time. Paid image generation still asks unless you allowed this model without confirmation\nAdministrator elevation commands, permissions set to Never, and blocked apps stay blocked",
+    "Dangerous commands and commands that cannot be safely analyzed still ask each time\nPi Bot file tools still ask or block writes outside working folders and protect read-only reference folders\nWeb tools still restrict unauthorized local addresses. Sending as you still asks\nPaid video generation asks each time. Paid image generation still asks unless you allowed this model without confirmation\nMessaging another Bot or reading its chats still asks, unless you chose Always allow for those two Bots\nAdministrator elevation commands, permissions set to Never, and blocked apps stay blocked",
   "yolo.details.windows":
     "Local Docker commands still ask each time. Pi Bot checks commands for known protected locations such as .git, Pi Bot data and credential folders before launch. Directly running commands have the device user’s file and network access. Elevation commands such as runas are always refused. If a site has several saved accounts, sign-in is blocked unless the Bot identifies one by name.",
   "yolo.readOnly.windows":

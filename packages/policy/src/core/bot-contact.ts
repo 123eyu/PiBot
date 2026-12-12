@@ -42,23 +42,30 @@ export function botContactPolicy(input: EvaluationInput, trace: PolicyTrace): Po
     botId: request.target,
     access: request.operation,
   };
-  // Only the Bot's own direct-chat grants count: a pair allowance never comes from a group.
-  const remembered = [...(input.grants ?? []), ...(input.runGrants ?? [])].some(
-    (grant) =>
-      grant.revokedAt === null &&
-      !grant.groupId &&
-      grant.botId === input.botId &&
-      grant.category === "bot_contact" &&
-      grant.scope.kind === "bot_pair" &&
-      grant.scope.botId === scope.botId &&
-      grant.scope.access === scope.access,
-  );
-  if (remembered) {
-    result.decision = "allow";
-    result.reason = "bot_contact_remembered";
-    return trace.result(result, "grant");
-  }
+  // The scope stays on the result whether or not a grant answers it, like every other grant
+  // category: the call is re-judged after its card and again right before it runs, and a scope
+  // that vanished once "allow" / "always allow" was stored read as a changed call and was refused.
   result.canRemember = true;
   result.grantScope = scope;
+  // Only the Bot's own direct-chat grants count: a pair allowance never comes from a group.
+  const held = (grants: EvaluationInput["grants"]) =>
+    !!grants?.some(
+      (grant) =>
+        grant.revokedAt === null &&
+        !grant.groupId &&
+        grant.botId === input.botId &&
+        grant.category === "bot_contact" &&
+        grant.scope.kind === "bot_pair" &&
+        grant.scope.botId === scope.botId &&
+        grant.scope.access === scope.access,
+    );
+  if (held(input.grants)) {
+    result.decision = "allow";
+    result.reason = "bot_contact_remembered";
+  } else if (held(input.runGrants)) {
+    // Allowed once on a card earlier in this turn.
+    result.decision = "allow";
+    result.reason = "run_grant_matched";
+  }
   return trace.result(result, "grant");
 }

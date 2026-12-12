@@ -181,6 +181,22 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       }
       return undefined;
     }
+    if (name === "handoff") {
+      // A follow-up turn in the same conversation keeps the Bot's live pages (draft, then "post
+      // it"), so the browser they are in must stay the one its next turn acts on. Lanes were bound
+      // to the run that opened the page; without carrying them over, the confirming click went to
+      // the other browser and failed with "no such tab", and the Bot drafted and asked again.
+      // A temporary read never takes the lanes; any other handoff starts clean.
+      if (params.temporary === true) return undefined;
+      const lane = JSON.stringify([params.groupId ?? null, params.botId]);
+      const run = typeof params.runId === "string" ? params.runId : "";
+      for (const lanes of [privateLanes, userLanes])
+        if (lanes.has(lane)) {
+          if (params.keepPages === true && run) lanes.set(lane, run);
+          else lanes.delete(lane);
+        }
+      return undefined;
+    }
     if (!ROUTED.has(name) || !rules) return undefined;
     const chosen = name === "open" && params.userBrowser === true;
     if (!rules.userBrowser && !chosen && !userLanes.size) return undefined;
