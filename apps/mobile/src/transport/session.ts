@@ -98,9 +98,10 @@ const AWAY_WAIT_MS = 50_000;
  * Why a live link ended that means the computer itself left (not this phone's network). Not
  * `peer_left`: the relay says that too when the computer gave up on a phone the OS had frozen
  * (v0.0.2: every return after 40 s in the background showed the computer offline). A computer
- * that really quit is found absent by the next attempt (room_empty) within seconds.
+ * that quits says `user`; one that vanished is found absent by the resume attempts (room_empty:
+ * the relay answered twice and the computer was not in the room).
  */
-const COMPUTER_GONE = new Set(["peer_user"]);
+const COMPUTER_GONE = new Set(["peer_user", "room_empty"]);
 /**
  * After a direct path failed to bind, new sessions to that computer stay on the relay this long.
  * Phone log 2026-11-14: every reconnect tried direct again and lost about 10 s each time.
@@ -197,6 +198,8 @@ export class MobileSession {
   private backgroundSuspended = false;
   /** Delays surfacing `reconnecting: true` until resumable recovery exceeds RECONNECT_HINT_DELAY_MS. */
   private hintTimer?: ReturnType<typeof setTimeout>;
+  /** Shows the computer offline once a resumable recovery outlasts PHONE_RECONNECT_MAX_MS. */
+  private recoveryTimer?: ReturnType<typeof setTimeout>;
   // Everything the desktop answers or emits may come from a newer desktop.
   private readonly methods: typeof PhoneMethods;
   private readonly events: typeof Events;
@@ -384,11 +387,29 @@ export class MobileSession {
     if (this.state.status === "online") this.usable("kept", this.state.path);
     else this.wake.abort();
   }
+  private clearReconnectTimers() {
+    clearTimeout(this.hintTimer);
+    this.hintTimer = undefined;
+    clearTimeout(this.recoveryTimer);
+    this.recoveryTimer = undefined;
+  }
   private armReconnectHint() {
+    // A resumable session retries on its own until its 10 min TTL, outside the run loop's
+    // windows (phone test 2026-12-11: "reconnecting" for 200+ s after the computer quit). Past
+    // the phone-side bound the computer is shown offline, so its own model takes over, while the
+    // retries go on; a recovery publishes online again (onPathState).
+    this.recoveryTimer ??= setTimeout(() => {
+      this.recoveryTimer = undefined;
+      if (this.backgroundSuspended || !this.running() || this.away) return;
+      this.away = true;
+      this.savePresence();
+      reportLinkEvent("computer_away", { reason: "recovery_timeout" });
+      this.publish({ ...this.offlineState(), peer: this.kept() });
+    }, PHONE_RECONNECT_MAX_MS);
     clearTimeout(this.hintTimer);
     this.hintTimer = setTimeout(() => {
       this.hintTimer = undefined;
-      if (this.backgroundSuspended || !this.running()) return;
+      if (this.backgroundSuspended || !this.running() || this.away) return;
       const peer = this.kept();
       if (!peer) return;
       this.publish({
@@ -435,8 +456,7 @@ export class MobileSession {
     });
   }
   async stop(suspended = false) {
-    clearTimeout(this.hintTimer);
-    this.hintTimer = undefined;
+    this.clearReconnectTimers();
     if (
       suspended &&
       this.running() &&
@@ -919,8 +939,7 @@ export class MobileSession {
           this.armReconnectHint();
           return;
         }
-        clearTimeout(this.hintTimer);
-        this.hintTimer = undefined;
+        this.clearReconnectTimers();
         this.reachable();
         const nextDirectFailure =
           next.path === "direct" || next.path === "lan" ? undefined : this.state.directFailure;
@@ -956,8 +975,7 @@ export class MobileSession {
       await pause(active, 2_147_000_000).catch(() => undefined);
       return true;
     } finally {
-      clearTimeout(this.hintTimer);
-      this.hintTimer = undefined;
+      this.clearReconnectTimers();
       this.backgroundSuspended = false;
       offFailure?.();
       offLatency?.();

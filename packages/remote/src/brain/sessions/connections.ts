@@ -879,6 +879,32 @@ export class RemoteConnections {
     if (id) this.buffers.delete(id);
     this.r.changed();
   }
+  /**
+   * The brain is stopping (app quit, background stopped): tell every connected phone the computer
+   * is leaving so it shows offline at once. Without it the phone kept "reconnecting" because its
+   * resume attempts cannot tell a quit computer from a slow network (phone test 2026-12-11).
+   * Bounded: the bye is one frame; the drain that follows belongs to close().
+   */
+  async leave(waitMs: number) {
+    const leaving = [...this.entries.values()].filter(
+      (entry) => !entry.draining && !entry.controller.signal.aborted,
+    );
+    for (const entry of leaving) {
+      // Also ends the reconnect loop, so the room does not show this computer present again.
+      entry.draining = true;
+      void entry.session?.close("user").catch(() => {
+        /* close() below owns the drain result. */
+      });
+      entry.controller.abort();
+    }
+    if (!leaving.length) return;
+    const wait = new AbortController();
+    await Promise.race([
+      Promise.allSettled(leaving.map((entry) => entry.settled)),
+      delay(waitMs, wait.signal),
+    ]);
+    wait.abort();
+  }
   /** Breaks reconnect backoff for one phone so the host is in the relay room when a wake push lands. */
   nudgePhone(id: string) {
     const entry = this.entries.get(id);
