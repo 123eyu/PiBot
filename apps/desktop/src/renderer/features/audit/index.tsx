@@ -9,6 +9,7 @@ import {
   collapseRepeats,
   isSystemAudit,
   safeAuditText,
+  withBotContactName,
 } from "@pibot/client-core";
 import { ComputerStepsLog } from "@pibot/computer-use/ui";
 import type { AuditEntry } from "@pibot/protocol";
@@ -42,9 +43,10 @@ function repeatKey(
   entry: ActivityEntry,
   t: Parameters<typeof auditResult>[1],
   sources: Map<string, AuditEntry>,
+  botNameOf: (botId: string) => string | undefined,
 ) {
   if (entry.type !== "audit") return undefined;
-  const record = entry.entry;
+  const record = withBotContactName(entry.entry, botNameOf);
   // Replay refusals are intentionally the same user-facing fact even when different
   // tools caused the burst. Keep the reason separate so "already done" and "unknown" never fold.
   if (record.kind === "tool.journal.replay_blocked")
@@ -123,6 +125,7 @@ export function AuditLog({
     () => new Map([...directory.bots, ...workspace.bots].map((bot) => [bot.id, bot])),
     [workspace.bots, directory.bots],
   );
+  const botNameOf = (id: string) => bots.get(id)?.name;
   useLayoutEffect(() => {
     const opener = document.activeElement;
     heading.current?.focus({ preventScroll: true });
@@ -310,7 +313,7 @@ export function AuditLog({
                     {collapseRepeats(
                       group.entries,
                       (entry) => entry.id,
-                      (entry) => repeatKey(entry, t, list.sources),
+                      (entry) => repeatKey(entry, t, list.sources, botNameOf),
                     ).map((repeat) => {
                       const row = (entry: (typeof repeat.rows)[number]) => (
                         <ActivityRow
@@ -318,6 +321,7 @@ export function AuditLog({
                           entry={entry}
                           bot={bots.get(entry.botId)}
                           sources={list.sources}
+                          botNameOf={botNameOf}
                           expanded={open === entry.id}
                           toggle={() => setOpen(open === entry.id ? undefined : entry.id)}
                         />

@@ -126,9 +126,10 @@ export class MemoryDream {
     }
   }
 
+  /** The latest run, with "待你确认" counting Dream suggestions still open from any run. */
   last() {
     const run = this.repo.last();
-    return run ? this.summary(run) : null;
+    return run ? { ...this.summary(run), proposed: this.repo.pendingProposals() } : null;
   }
 
   private summary(run: DreamRun): MemoryDreamSummary {

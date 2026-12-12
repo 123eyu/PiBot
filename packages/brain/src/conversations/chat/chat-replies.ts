@@ -199,6 +199,8 @@ export class ChatReplies {
       this.checkpoint();
     } else if (event.type === "replyEnd") {
       this.setReplying(false);
+      if (event.final)
+        for (const message of this.additions.settle(this.run.runId)) this.publish(message);
     }
   }
   /**

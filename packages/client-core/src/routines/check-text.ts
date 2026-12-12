@@ -82,10 +82,11 @@ export function routineCheckProposalTarget(check: RoutineCheck, t: Translator): 
 
 /** Concise daily check ledger line shown on routine cards, details, and mobile rows. */
 export function routineCheckStatsLine(summary: RoutineCheckSummary, t: Translator): string {
+  // Each count is its own phrase so English can say "1 change" (the plural form needs `count`).
   return t("routines.checkFirst.todayStats", {
-    checks: summary.today.checks,
-    changes: summary.today.changes,
-    wakes: summary.today.wakes,
+    checks: t("routines.checkFirst.today.checks", { count: summary.today.checks }),
+    changes: t("routines.checkFirst.today.changes", { count: summary.today.changes }),
+    wakes: t("routines.checkFirst.today.wakes", { count: summary.today.wakes }),
   });
 }
 
@@ -117,8 +118,10 @@ export function routineCheckTotalsLine(summary: RoutineCheckSummary, t: Translat
   const total = summary.total;
   if (!total || total.checks < 1) return null;
   return t("routines.checkFirst.totalStats", {
-    checks: total.checks,
-    wakes: total.wakes,
-    skipped: Math.max(0, total.checks - total.wakes),
+    checks: t("routines.checkFirst.total.checks", { count: total.checks }),
+    wakes: t("routines.checkFirst.total.wakes", { count: total.wakes }),
+    skipped: t("routines.checkFirst.total.skipped", {
+      count: Math.max(0, total.checks - total.wakes),
+    }),
   });
 }

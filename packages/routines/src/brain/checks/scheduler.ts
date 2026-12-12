@@ -200,7 +200,7 @@ export class RoutineCheckScheduler {
     const nowMs = Date.parse(result.checkedAt);
     const nextFailures = result.outcome === "failed" ? (previous?.consecutiveFailures ?? 0) + 1 : 0;
     const timing = computeNextCheckAt(check, nowMs, nextFailures);
-    await this.commitOutcome(routine, check, checkHash, result, timing, true);
+    await this.commitOutcome(routine, check, checkHash, result, timing, true, "cron");
   }
 
   private async commitOutcome(
@@ -210,6 +210,8 @@ export class RoutineCheckScheduler {
     result: Awaited<ReturnType<typeof executeRoutineCheck>>,
     timing: { nextCheckAt: string; backoffUntil: string | null },
     allowWake: boolean,
+    /** Who asked for the check: a scheduled tick, or the person (editor / inbox "check now"). */
+    reason: "cron" | "manual",
   ): Promise<void> {
     let queued: RoutineRun | undefined;
     let newlyNotifiedFailure = false;
@@ -243,7 +245,8 @@ export class RoutineCheckScheduler {
             botId: current.botId,
             triggerId: null,
             // Keep existing reason enum so routine_runs needs no table rebuild and stays compatible.
-            reason: "cron",
+            // A check the person started is a manual run; the ledger read "定时触发" for it.
+            reason,
             scheduledFor: result.checkedAt,
             dedupeKey: `check:${current.id}:${result.checkedAt}`,
           },
@@ -402,6 +405,7 @@ export class RoutineCheckScheduler {
           result,
           timing,
           params.wakeOnChange === true,
+          "manual",
         );
       }
 

@@ -31,6 +31,8 @@ interface RunState {
 }
 
 const STATUS_POLL_MS = 60_000;
+const BOT_BROWSER_NOTE =
+  "这个局域网地址是在 Bot 浏览器（Pi Bot 自带的独立浏览器）里打开的，不是用户自己的浏览器；这个页面后面的步骤也在 Bot 浏览器里。回复用户时说「Bot 浏览器」，不要说成用户的 Chrome 或其他浏览器 / This local-network address opened in the Bot browser (Pi Bot's own separate browser), not the user's own browser, and later steps on this page run there too. Say \"Bot browser\" when you tell the user; do not call it their Chrome or other browser.";
 
 /**
  * Brain-side bookkeeping for the per-Bot browsers in the background process.
@@ -40,10 +42,21 @@ const STATUS_POLL_MS = 60_000;
  * runs drain; `dispose` then stops and drains the status poll.
  */
 export class BrowserService {
-  action(botId: string, input: BrowserActionInput, signal: AbortSignal, runId?: string) {
+  async action(botId: string, input: BrowserActionInput, signal: AbortSignal, runId?: string) {
     const host = this.host;
     if (!host) throw new RpcError(RpcErrorCodes.unsupported, "browser_unavailable");
-    return browserAction(host, botId, input, signal, runId);
+    const result = await browserAction(host, botId, input, signal, runId);
+    // A local-network address opens in the Bot browser even when the user's browser was asked
+    // for or preferred; without saying so the Bot told the person it worked in "your Chrome".
+    if (
+      input.tool === "browser_open" &&
+      input.args.userBrowser !== false &&
+      (input.args.userBrowser === true || this.local.userBrowser.preferred()) &&
+      !result.localFile &&
+      isPrivateHostUrl(input.args.url)
+    )
+      return { ...result, text: `${result.text}\n${BOT_BROWSER_NOTE}` };
+    return result;
   }
   private readonly groupSessions = new Map<string, BrowserService>();
   forGroup(groupId: string): BrowserService {

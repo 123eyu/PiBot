@@ -1,6 +1,10 @@
 import { posix, win32 } from "node:path";
 import type { LocalToolCall } from "@pibot/agent";
-import { type ApprovalFact, ImageUnitPriceSchema } from "@pibot/protocol-base";
+import {
+  type ApprovalFact,
+  browserPrivateNetworkHost,
+  ImageUnitPriceSchema,
+} from "@pibot/protocol-base";
 import { z } from "zod";
 
 const imageEstimate = ImageUnitPriceSchema.extend({ references: z.number().int().nonnegative() });
@@ -278,8 +282,9 @@ export function approvalDisplay(
     ],
     // Site visits, and form submissions confirmed per site and run. userBrowser opens the page in
     // the person's own browser through the extension, so "its own browser" would mislead there.
+    // A local-network address always opens in the Bot browser, userBrowser or not.
     browser_open:
-      call.input.userBrowser === true
+      call.input.userBrowser === true && !privateNetworkUrl(call.input.url)
         ? [`${bot} 想在你的浏览器里打开网站`, `${bot} wants to open a website in your browser`]
         : [`${bot} 想用自己的浏览器访问网站`, `${bot} wants to visit a website in its own browser`],
     browser_upload: [
@@ -416,4 +421,13 @@ export function approvalDisplay(
       }),
     ],
   };
+}
+
+function privateNetworkUrl(url: unknown) {
+  try {
+    return typeof url === "string" && !!browserPrivateNetworkHost(new URL(url).hostname);
+  } catch {
+    // A malformed address is refused before it opens anywhere; the title is only wording.
+    return false;
+  }
 }
