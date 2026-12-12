@@ -170,6 +170,14 @@ const Progress = z.strictObject({
     .record(z.string(), z.literal(true))
     .refine((items) => Object.keys(items).length <= 50)
     .optional(),
+  /**
+   * Steps the program already retried once after a transient authorization/busy check failure.
+   * A second failure blocks the step with a decision card for the user.
+   */
+  transientRetried: z
+    .record(z.string(), z.literal(true))
+    .refine((items) => Object.keys(items).length <= 50)
+    .optional(),
   /** A system sleep can redispatch each step once without spending its acceptance retries. */
   wakeRetried: z
     .record(z.string(), z.literal(true))
@@ -455,8 +463,9 @@ export class GroupWorkflowProgress {
         stoppedReason: reason,
       });
       for (const step of this.repo.steps(record.id)) {
+        if (step.executionRunId && ["running", "blocked"].includes(step.status))
+          runs.push(step.executionRunId);
         if (step.status !== "running") continue;
-        if (step.executionRunId) runs.push(step.executionRunId);
         if (step.taskId) this.service.cycles.claimWake(step.taskId);
         this.repo.updateStep(record.id, step.stepId, { status: "blocked" });
       }
@@ -501,6 +510,24 @@ export class GroupWorkflowProgress {
     if (replan) runs.push(replan);
     // The user's stop also ends the plan's source run (its budget root), as its stop button does.
     if (actor === "user" && record.budgetRootRunId) runs.push(record.budgetRootRunId);
+    if (actor === "user") {
+      // Clear pending group approvals and background commands started under this plan so the
+      // group does not stay stuck reporting `group_topic_busy` after the user stopped it.
+      this.service.deps.local.approvals.cancelGroup(record.groupId);
+      const stopBackground = this.service.deps.local.background
+        .stopWhere((row) => row.groupId === record.groupId, "user")
+        .catch(() => {
+          this.service.deps.logger.warn(
+            JSON.stringify({
+              module: "group-workflow",
+              event: "stopped_background_cleanup_failed",
+              workflowRunId: record.id,
+            }),
+          );
+        });
+      this.drains.add(stopBackground);
+      void stopBackground.finally(() => this.drains.delete(stopBackground));
+    }
     const exhausted = record.budgetRootRunId
       ? this.service.deps.local.budgets.repo.get(record.budgetRootRunId)?.exhaustedReason
       : undefined;

@@ -6,12 +6,14 @@ import {
 } from "@pibot/protocol";
 import { useNavigation, useRpc, useT } from "@pibot/renderer-kit";
 import { Button, IconTile } from "@pibot/ui";
+import { useChangesLink } from "@pibot/workspaces/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import cardStyles from "./chat-cards.module.css";
 import styles from "./execution.module.css";
 
 const reasonHelp = {
   permission_denied: "errors.permission_denied",
+  policy_timeout: "group.workflow.policyTimeoutHelp",
   execution_interrupted: "group.workflow.interruptedHelp",
   restart_interrupted: "group.workflow.interruptedHelp",
   sleep_interrupted: "group.workflow.sleepInterruptedHelp",
@@ -46,8 +48,12 @@ const reasonHelp = {
   coordinator_handed_over: "group.workflow.handedOverHelp",
   dispositions_exhausted: "group.workflow.handedOverHelp",
   merge_conflict: "group.workflow.mergeConflictHelp",
+  merge_timeout: "group.workflow.mergeTimeoutHelp",
+  merge_failed: "group.workflow.mergeFailedHelp",
   disposition_wake_failed: "group.workflow.coordinatorInterruptedHelp",
 } as const;
+
+const MERGE_REASONS = new Set(["merge_conflict", "merge_timeout", "merge_failed"]);
 
 export function GroupWorkflowDecisionCard({
   message,
@@ -68,6 +74,7 @@ export function GroupWorkflowDecisionCard({
   );
   const { peer } = useRpc();
   const { openBotPanel } = useNavigation();
+  const changesLink = useChangesLink();
   const t = useT();
   const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
   const [owner, setOwner] = useState("");
@@ -120,8 +127,9 @@ export function GroupWorkflowDecisionCard({
   if (!decision) return null;
   if (decision.state === "resolved" || resolved) {
     const action = decision.resolution ?? resolved?.action;
+    const isMerge = MERGE_REASONS.has(decision.reasonCode ?? "");
     const summary =
-      action === "retry" && decision.reasonCode === "merge_conflict"
+      action === "retry" && isMerge
         ? t("group.workflow.mergeRetryRequested", { title: decision.title })
         : action
           ? t(`group.workflow.resolved.${action}`, {
@@ -154,6 +162,7 @@ export function GroupWorkflowDecisionCard({
   }
   // A run that stopped with a full context would only stop again on a plain retry.
   const contextFull = decision.reasonCode === "context_full" && !decision.confirmationRequired;
+  const isMerge = MERGE_REASONS.has(decision.reasonCode ?? "");
   const submit = async (action: "retry" | "skip" | "reassign" | "accept") => {
     const signal = lifetime.current?.signal;
     if (!peer || !signal || signal.aborted || busy || (action === "reassign" && !owner)) return;
@@ -248,13 +257,22 @@ export function GroupWorkflowDecisionCard({
           <>
             <Button variant="secondary" disabled={busy} onClick={() => void submit("retry")}>
               {t(
-                decision.reasonCode === "merge_conflict"
+                isMerge
                   ? "group.workflow.retryMerge"
                   : contextFull
                     ? "group.workflow.retryNarrower"
                     : "group.workflow.retry",
               )}
             </Button>
+            {isMerge && changesLink && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => changesLink.open({ scope: "uncommitted" })}
+              >
+                {t("group.workflow.viewChanges")}
+              </Button>
+            )}
             <Button variant="secondary" disabled={busy} onClick={() => void submit("skip")}>
               {t("group.workflow.skip")}
             </Button>

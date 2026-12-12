@@ -99,13 +99,14 @@ async function ignoreContainer(path: string, check: () => Promise<void>, pattern
   }
 }
 
-/** Protect a group plan's generated outputs without changing tracked ignore files. */
+/** Protect a group plan's generated outputs or managed container without changing tracked ignore files. */
 export async function ignorePlanOutputs(
   rootPath: string,
   identities: RunCommandOptions["rootIdentities"],
   managedWorktree: boolean,
   signal: AbortSignal,
   authorize: () => void,
+  pattern: "/.pibot/out/" | ".pibot" = "/.pibot/out/",
 ) {
   authorize();
   await verifyWorkspace(identities, signal);
@@ -140,7 +141,7 @@ export async function ignorePlanOutputs(
     const info = await directory(join(git.path, "info"), project.check);
     const held = await holdManagedPaths([root, git, info], signal, authorize);
     try {
-      await ignoreContainer(join(info.path, "exclude"), held.check, "/.pibot/out/");
+      await ignoreContainer(join(info.path, "exclude"), held.check, pattern);
       return true;
     } finally {
       await held.close();

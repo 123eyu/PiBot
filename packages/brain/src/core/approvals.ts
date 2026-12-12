@@ -1692,4 +1692,26 @@ export class ApprovalService {
     for (const waiter of [...this.waiting.values()])
       if (waiter.context.botId === botId) waiter.finish("cancelled");
   }
+  /** Cancels pending approval waiters (and any orphaned DB rows) belonging to a group. */
+  cancelGroup(groupId: string) {
+    for (const waiter of [...this.waiting.values()])
+      if (waiter.context.groupId === groupId) waiter.finish("cancelled");
+    const orphaned = this.deps.db
+      .prepare(
+        `SELECT a.id FROM approvals a
+         JOIN messages m ON m.id=a.message_id
+         JOIN conversations c ON c.id=m.conversation_id
+         WHERE c.group_id=? AND a.status='pending'`,
+      )
+      .all(groupId) as { id: string }[];
+    if (!orphaned.length) return;
+    const now = new Date().toISOString();
+    transaction(this.deps.db, () => {
+      const stmt = this.deps.db.prepare(
+        "UPDATE approvals SET status='cancelled',decided_at=? WHERE id=? AND status='pending'",
+      );
+      for (const row of orphaned) stmt.run(now, row.id);
+    });
+    this.deps.peer.emit("inbox.changed", {});
+  }
 }

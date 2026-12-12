@@ -110,6 +110,7 @@ export class GroupWorkflowScheduler implements WorkflowEngine {
       (id) => this.schedule(id),
       (record, state) => this.pause.park(record, state),
       (record, state) => this.pause.retryAfterLoop(record, state),
+      (record, state, reason) => this.pause.retryTransient(record, state, reason),
       (record, state, run) => reconcileGroupWake(this, record, state, run),
     );
   }

@@ -361,6 +361,8 @@ export const groupZh = {
   "group.workflow.cycleReplacedHelp": "本轮已被新的请求替代。请核对任务后选择下一步。",
   "group.workflow.taskIncompleteHelp":
     "这一步的执行尚未完成。请核对已有产物，再决定重试、跳过或改派。",
+  "group.workflow.policyTimeoutHelp":
+    "电脑较忙，权限检查超时了，程序已自动重试但仍未完成。可以稍后再点「重试」。",
   "group.workflow.ownerUnavailableHelp": "这一步的负责人目前不可用。请选择其他成员或稍后重试。",
   "group.workflow.priceUnknownHelp": "无法确认执行模型的价格，暂时不能开始这一步。",
   "group.workflow.inputTooLargeHelp": "这一步的输入或上游资料超过了容量限制。请调整任务后重试。",
@@ -376,9 +378,14 @@ export const groupZh = {
   "group.workflow.attempt": "第 {count} 次尝试",
   "group.workflow.retry": "重试",
   "group.workflow.retryMerge": "重新合并修订",
+  "group.workflow.viewChanges": "查看改动",
   "group.workflow.mergeRetryRequested": "已请求重新合并「{title}」的修订",
   "group.workflow.mergeConflictHelp":
     "修订已保留。解决冲突后可重新合并这份修订，下游步骤会继续等待。",
+  "group.workflow.mergeTimeoutHelp":
+    "这一步已完成，但合入群文件夹时超时（电脑较忙）。修订已保留，可以直接重试合入或先查看改动。",
+  "group.workflow.mergeFailedHelp":
+    "这一步已完成，但合入群文件夹没有成功。修订已保留，可以重试合入或先查看改动。",
   "group.workflow.coordinatorInterruptedHelp":
     "协调回合中断，这一步等待你处置。请核对已有交付后选择下一步。",
   "group.workflow.contextFullHelp":
@@ -961,6 +968,8 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
     "A newer request replaced this round. Review the task before choosing the next action.",
   "group.workflow.taskIncompleteHelp":
     "This step did not finish. Check the existing outputs before retrying, skipping, or reassigning.",
+  "group.workflow.policyTimeoutHelp":
+    "Permission checks timed out while the computer was busy, and an automatic retry did not finish. Retry when the computer is less busy.",
   "group.workflow.ownerUnavailableHelp":
     "The owner of this step is unavailable. Choose another member or retry later.",
   "group.workflow.priceUnknownHelp":
@@ -983,9 +992,14 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.workflow.attempt": "Attempt {count}",
   "group.workflow.retry": "Retry",
   "group.workflow.retryMerge": "Retry merge",
+  "group.workflow.viewChanges": "View changes",
   "group.workflow.mergeRetryRequested": "Requested another merge of the changes from “{title}”",
   "group.workflow.mergeConflictHelp":
     "The changes are preserved. Resolve the conflict, then retry merging those changes. Downstream steps will wait.",
+  "group.workflow.mergeTimeoutHelp":
+    "This step finished, but merging into the group folder timed out while the computer was busy. Your changes are preserved — retry the merge or view changes.",
+  "group.workflow.mergeFailedHelp":
+    "This step finished, but merging into the group folder did not complete. Your changes are preserved — retry the merge or view changes.",
   "group.workflow.coordinatorInterruptedHelp":
     "The coordinator was interrupted. Review the existing work and choose how this step should proceed.",
   "group.workflow.contextFullHelp":

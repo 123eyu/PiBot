@@ -99,12 +99,15 @@ export class GroupCompletion {
     )
       return;
     const task = service.tasks.get(run.taskId);
+    const workflowStep = !!service.handoffs.repo.get(run.taskId)?.spec.workflowStep;
     // An assigned member's own card is not a delivery, whether the task came from assign_task
-    // or a program-managed plan. Closing here or waking the coordinator loses that ownership.
+    // or a program-managed plan. Likewise, a workflow step that paused its TODO list (blocked /
+    // no_progress / round_limit) did not finish its work and must go through step reconciliation
+    // rather than closing the task as done.
     if (
-      (context.todoRun?.paused?.question || pendingStepQuestion(service, run)) &&
-      (task?.source?.kind === "coordinator" ||
-        service.handoffs.repo.get(run.taskId)?.spec.workflowStep)
+      ((context.todoRun?.paused?.question || pendingStepQuestion(service, run)) &&
+        (task?.source?.kind === "coordinator" || workflowStep)) ||
+      (workflowStep && !!context.todoRun?.paused && context.todoRun.paused.reason !== "checkpoint")
     )
       return;
     if (
