@@ -49,7 +49,7 @@ function cronBoundary(leadMs: number) {
   return (Math.floor((Date.now() + leadMs) / 60_000) + 1) * 60_000;
 }
 /** This UTC minute is the only occurrence within the acceptance window. */
-function cronForUtcOccurrence(at: number): RoutineDraftInput["triggers"][number] {
+function cronForUtcOccurrence(at: number): NonNullable<RoutineDraftInput["triggers"]>[number] {
   const date = new Date(at);
   return {
     kind: "cron",
