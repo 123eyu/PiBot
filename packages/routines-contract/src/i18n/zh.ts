@@ -176,6 +176,7 @@ export const routinesZh = {
     "目录不可达、监视失败，或连接、日历读取失败，任务已暂停。请检查任务触发器后再恢复。",
   "routines.reviewTask": "查看例行任务",
   "routines.attention": "{count} 条要你看",
+  "routines.attention.one": "{count} 条要你看",
   "routines.noPlan": "暂无计划时间",
   "routines.planned": "计划运行",
   "routines.plannedMore": "还有计划运行点未加载。",

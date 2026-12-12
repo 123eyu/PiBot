@@ -197,6 +197,7 @@ export const routinesEn = {
     "A folder is unreachable, monitoring failed, or reading a connection or calendar failed, so this routine is paused. Check its triggers before resuming.",
   "routines.reviewTask": "Review routine",
   "routines.attention": "{count} need your attention",
+  "routines.attention.one": "{count} needs your attention",
   "routines.noPlan": "No scheduled time",
   "routines.planned": "Planned run",
   "routines.plannedMore": "More planned runs remain to be loaded.",
