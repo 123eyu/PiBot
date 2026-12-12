@@ -14,6 +14,9 @@ export function allowResidentModelSettings(input: {
       "models.refresh",
       "models.list",
       "customProviders.upsert",
+      // Read-only model lists for a custom endpoint, so the phone picks models instead of typing ids.
+      "customProviders.fetchModels",
+      "customProviders.fetchSavedModels",
     ].includes(input.method);
   if (!input.params || typeof input.params !== "object") return false;
   const params = input.params as Record<string, unknown>;
