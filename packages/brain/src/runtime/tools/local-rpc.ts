@@ -289,11 +289,20 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
       const grant = approvals.grants.get(id);
       if (!grant || grant.revokedAt) throw new RpcError(-32602, "Grant is unavailable");
       approvals.grants.revoke(id);
+      // Repeat what the grant was for (tool, target, Bot) so the row reads like the one that
+      // remembered it; the creation-only fields would misdescribe the revocation.
+      const {
+        approvalId: _approval,
+        reasonCode: _reason,
+        taskAutoApprove: _task,
+        actor: _actor,
+        ...covered
+      } = approvals.audit.grantCreatedDetail(grant.botId, id) ?? {};
       approvals.audit.append({
         botId: grant.botId,
         kind: "grant.revoked",
         summary: "Permission revoked / 已撤销授权",
-        detail: { grantId: id, category: grant.category },
+        detail: { ...covered, grantId: id, category: grant.category, actor: "user" },
       });
       return grant;
     });
