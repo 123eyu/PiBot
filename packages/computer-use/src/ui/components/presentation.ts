@@ -86,6 +86,7 @@ export function clickPoint(step: ComputerStep): { x: number; y: number } | undef
 }
 
 type Translate = (key: TranslationKey, vars?: Record<string, string | number>) => string;
+const BARE_ELEMENT = /^(?:e[1-9][0-9]{0,6}|screenshot point)$/;
 export function stepReason(step: ComputerStep, t: Translate) {
   return step.reason ? t(`computerUse.stepReason.${step.reason}`) : undefined;
 }
@@ -96,12 +97,24 @@ export function stepTitle(step: ComputerStep, t: Translate) {
   const action = step.action;
   if (action) {
     const subject = action.subject ?? "";
+    // A bare snapshot ref ("e2") or a screenshot point names nothing a person can see; such a
+    // step says what kind of element it was instead.
+    const unnamed = !subject || BARE_ELEMENT.test(subject);
     switch (action.kind) {
       case "type":
-        return t(action.submit ? "computerUse.action.typeSubmit" : "computerUse.action.type", {
-          subject,
-          chars: action.chars ?? 0,
-        });
+        return t(
+          action.submit
+            ? unnamed
+              ? "computerUse.action.typeSubmitUnnamed"
+              : "computerUse.action.typeSubmit"
+            : unnamed
+              ? "computerUse.action.typeUnnamed"
+              : "computerUse.action.type",
+          { subject, chars: action.chars ?? 0 },
+        );
+      case "click":
+      case "select":
+        return t(`computerUse.action.${action.kind}${unnamed ? "Unnamed" : ""}`, { subject });
       case "scroll":
         return t(`computerUse.action.scroll.${action.direction ?? "down"}`);
       default:
