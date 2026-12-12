@@ -216,7 +216,9 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       } catch {
         /* The ordinary URL boundary reports malformed input. */
       }
-      if (privateOpen) {
+      // userBrowser:false picks the Bot browser for this run's pages, like a private address does:
+      // without it a Bot that gave up on a stuck page in the user's browser landed there again.
+      if (privateOpen || params.userBrowser === false) {
         if (privateLanes.size >= 256) privateLanes.delete(privateLanes.keys().next().value ?? "");
         privateLanes.set(lane, run);
         userLanes.delete(lane);

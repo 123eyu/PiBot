@@ -89,6 +89,7 @@ function refOf(tabId: number): string {
     ref = `t${nextRef++}`;
     tabRefs.set(tabId, ref);
     tabIds.set(ref, tabId);
+    saveTabs();
   }
   return ref;
 }
@@ -97,7 +98,57 @@ chrome.tabs.onRemoved.addListener((tabId: number) => {
   tabRefs.delete(tabId);
   if (ref) tabIds.delete(ref);
   for (const ids of botTabs.values()) ids.delete(tabId);
+  saveTabs();
 });
+
+/**
+ * Chrome stops an idle (or stuck) service worker and this module's memory goes with it. Without
+ * the names the Bot's tabs were still open but unreachable ("no such tab"), the Bot reopened the
+ * page and lost what it had typed or sent (a login with an SMS code), and a reused number could
+ * name a different tab. Session storage keeps them for this browser session only.
+ */
+const SAVED_TABS = "pibot-tabs-v1";
+let saving: Promise<void> = Promise.resolve();
+function saveTabs() {
+  const value = {
+    refs: [...tabRefs],
+    next: nextRef,
+    bots: [...botTabs].map(([botId, ids]) => [botId, [...ids]]),
+  };
+  saving = saving
+    .then(() => chrome.storage.session.set({ [SAVED_TABS]: value }))
+    .catch(() => {
+      // Only the names of tabs are lost if this fails; actions still work on fresh names.
+    });
+}
+const tabsRestored = (async () => {
+  try {
+    const saved = (await chrome.storage.session.get(SAVED_TABS))[SAVED_TABS] as
+      | { refs?: unknown; next?: unknown; bots?: unknown }
+      | undefined;
+    if (!saved || typeof saved.next !== "number" || !Array.isArray(saved.refs)) return;
+    const open = new Set((await chrome.tabs.query({})).map((tab) => tab.id));
+    for (const entry of saved.refs) {
+      if (!Array.isArray(entry)) continue;
+      const [tabId, ref] = entry;
+      if (typeof tabId !== "number" || typeof ref !== "string" || !open.has(tabId)) continue;
+      tabRefs.set(tabId, ref);
+      tabIds.set(ref, tabId);
+    }
+    // Numbers are never reused within the browser session, even for tabs closed meanwhile.
+    nextRef = Math.max(nextRef, saved.next);
+    if (Array.isArray(saved.bots))
+      for (const entry of saved.bots) {
+        if (!Array.isArray(entry) || typeof entry[0] !== "string" || !Array.isArray(entry[1]))
+          continue;
+        const ids = new Set<number>();
+        for (const id of entry[1]) if (typeof id === "number" && open.has(id)) ids.add(id);
+        if (ids.size) botTabs.set(entry[0], ids);
+      }
+  } catch {
+    // No saved names (first start, or storage unavailable): start numbering afresh.
+  }
+})();
 /** Tab groups this extension made ("Pi Bot" or "Pi Bot · <name>", in its colour). */
 async function existingPiBotGroups(windowId?: number): Promise<BrowserGroup[]> {
   if (!chrome.tabGroups) return [];
@@ -128,6 +179,7 @@ async function ensureGroup(
     if (!tabs.some((tab) => tab.id !== undefined && tracked.has(tab.id))) {
       const tab = await chrome.tabs.create({ windowId, active: true });
       if (tab.id !== undefined) tracked.add(tab.id);
+      saveTabs();
     }
     return { windowId, groupId: -1 };
   }
@@ -184,6 +236,7 @@ async function ensureFallbackWindow(botId: string): Promise<number> {
     const tracked = botTabs.get(botId) ?? new Set<number>();
     tracked.add(first);
     botTabs.set(botId, tracked);
+    saveTabs();
   }
   return created.id;
 }
@@ -392,6 +445,7 @@ async function snapshotOf(tabId: number, maxChars = 100_000) {
   };
 }
 async function handle(method: string, raw: unknown): Promise<unknown> {
+  await tabsRestored;
   if (method === "stop") {
     const params = ExtensionStopSchema.parse(raw);
     workingBots.delete(params.botId);
@@ -431,7 +485,10 @@ async function handle(method: string, raw: unknown): Promise<unknown> {
       // Without tab groups (groupId -1) the Bot's tabs are tracked per Bot instead.
       if (selected.groupId >= 0 && chrome.tabs.group)
         await chrome.tabs.group({ tabIds: [id], groupId: selected.groupId });
-      else botTabs.get(botId)?.add(id);
+      else {
+        botTabs.get(botId)?.add(id);
+        saveTabs();
+      }
       await opened(id, undefined);
       return id;
     };
