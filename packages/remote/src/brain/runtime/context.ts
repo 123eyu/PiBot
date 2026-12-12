@@ -2,9 +2,14 @@ import type { BrainCapability } from "@pibot/brain/kit";
 import { AuditRepo, BotsRepo, SettingsRepo } from "@pibot/storage";
 import { RemoteDevicesRepo, RemoteReceiptsRepo, RemoteSettingsRepo } from "../../store/index.ts";
 import { createStunChoice } from "../link/stun-choice.ts";
+import type { ResidentBrowserPort } from "../rpc/port.ts";
 import type { PhoneWriteFacts } from "../rpc/settings-allowlist.ts";
 export type RemoteContext = Parameters<BrainCapability["register"]>[0];
-export function remoteResources(ctx: RemoteContext, hostKind: "desktop" | "resident" = "desktop") {
+export function remoteResources(
+  ctx: RemoteContext,
+  hostKind: "desktop" | "resident" = "desktop",
+  residentBrowser?: ResidentBrowserPort,
+) {
   const audit = new AuditRepo(ctx.db, ctx.redactor);
   const bots = new BotsRepo(ctx.db);
   const devices = new RemoteDevicesRepo(ctx.db);
@@ -13,6 +18,8 @@ export function remoteResources(ctx: RemoteContext, hostKind: "desktop" | "resid
   return {
     ctx,
     hostKind,
+    /** Only on a resident host whose Bot browser runs headless. */
+    residentBrowser: hostKind === "resident" ? residentBrowser : undefined,
     async setupNeeded() {
       const selected = new SettingsRepo(ctx.db).get().defaultModel;
       return (

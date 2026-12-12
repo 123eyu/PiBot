@@ -121,6 +121,38 @@ export const hostZh = {
   // Resident adaptations for existing screens
   residentDesktopOnly: "这台主机没有桌面界面，不支持操作电脑或桌面端专属操作。",
   residentBrowserUnsupportedTitle: "这台主机不支持 Bot 浏览器",
+  thisHostUnsupportedNoteBrowser:
+    "这台主机不支持操作电脑、系统通知、剪贴板和灵动岛。Bot 浏览器在主机上以无界面方式运行，可在手机上查看和接管。",
+  hostBrowserTitle: "Bot 浏览器",
+  hostBrowserReady: "已就绪：Bot 在这台主机上用无界面浏览器打开网页",
+  hostBrowserReadyNoSandbox:
+    "已就绪，但管理员关闭了浏览器自身的隔离（容器模式）。只让 Bot 打开你信任的网站。",
+  hostBrowserSourceSystem: "使用主机上已安装的 Chromium / Chrome {version}",
+  hostBrowserSourceDownloaded: "使用 Pi Bot 下载的无界面浏览器 {version}",
+  hostBrowserSourceOperator: "使用管理员指定的浏览器 {version}",
+  hostBrowserNeedsDownload: "主机上没有找到 Chromium / Chrome，下载后即可使用",
+  hostBrowserDownloadFailed: "上次下载没有成功（网络中断或校验不符），可以再试一次",
+  hostBrowserDownloading: "正在下载并校验，完成后自动启用…",
+  hostBrowserDownloadAction: "下载",
+  hostBrowserSheetTitle: "为这台主机下载 Bot 浏览器？",
+  hostBrowserSheetBody:
+    "主机会从 Google 官方的 Chrome for Testing 下载固定版本的无界面浏览器 chrome-headless-shell {version}（约 {size}），核对 SHA-256 后放进 Pi Bot 自己的数据目录。只下载这一个浏览器，不上传任何内容；删除该目录即可移除。",
+  hostBrowserSheetConfirm: "下载并启用",
+  hostBrowserDownloadError: "下载没有完成，请稍后重试。",
+  hostBrowserUnavailableTitle: "Bot 浏览器暂不可用",
+  hostBrowserReasonPlatform:
+    "这台主机的系统或 CPU 没有可下载的浏览器版本，请在主机上安装 Chromium。",
+  hostBrowserReasonSnap:
+    "只找到 Snap 版 Chromium，它不能使用 Pi Bot 的数据目录。请安装非 Snap 版 Chromium，或卸载后让 Pi Bot 下载。",
+  hostBrowserReasonOperatorPath: "PIBOT_CHROMIUM_PATH 指向的不是可运行的浏览器，请检查这个路径。",
+  hostBrowserReasonSandbox:
+    "浏览器自身的隔离在这台主机上启动不了（系统没开放用户命名空间）。请开启后重启主机服务；在容器里可由管理员设置 PIBOT_CHROMIUM_NO_SANDBOX=1。",
+  hostBrowserReasonRoot:
+    "主机服务以 root 身份运行，浏览器在 root 下无法保持隔离。请改用普通用户运行；在容器里可由管理员设置 PIBOT_CHROMIUM_NO_SANDBOX=1。",
+  hostBrowserReasonLibraries:
+    "浏览器缺少系统库。请在主机上安装 Chromium 的依赖（例如 apt install chromium）。",
+  hostBrowserReasonExited: "浏览器启动后立刻退出了，请查看主机日志后重启主机服务。",
+  hostBrowserOpenHost: "去「这台主机」查看",
   scopeHintResident:
     "可查看聊天、处理任务和审批，调整 Bot 和群设置，并在「这台主机」里管理模型与外部 Agent。",
   faceSettingHintResident:
@@ -260,7 +292,42 @@ export const hostEn: Record<keyof typeof hostZh, string> = {
   hostAgentUnavailableError: "Could not add this agent on the host. Refresh and try again.",
   residentDesktopOnly:
     "This host has no desktop interface and does not support computer use or desktop-only actions.",
-  residentBrowserUnsupportedTitle: "The Bot browser is not available on this host",
+  residentBrowserUnsupportedTitle: "This host can't run the Bot browser",
+  thisHostUnsupportedNoteBrowser:
+    "This host can't operate a computer, show system notifications, use the clipboard or show the Live Island. The Bot browser runs headless on the host; you can watch it and take over from your phone.",
+  hostBrowserTitle: "Bot browser",
+  hostBrowserReady: "Ready: Bots open web pages in a headless browser on this host",
+  hostBrowserReadyNoSandbox:
+    "Ready, but the administrator turned off the browser's own sandbox (container mode). Only let Bots open sites you trust.",
+  hostBrowserSourceSystem: "Uses the Chromium / Chrome installed on the host {version}",
+  hostBrowserSourceDownloaded: "Uses the headless browser Pi Bot downloaded {version}",
+  hostBrowserSourceOperator: "Uses the browser the administrator chose {version}",
+  hostBrowserNeedsDownload: "No Chromium or Chrome found on the host. Download one to use it",
+  hostBrowserDownloadFailed:
+    "The last download didn't finish (network or checksum). You can try again",
+  hostBrowserDownloading: "Downloading and verifying; it turns on when done…",
+  hostBrowserDownloadAction: "Download",
+  hostBrowserSheetTitle: "Download the Bot browser for this host?",
+  hostBrowserSheetBody:
+    "The host downloads the pinned headless browser chrome-headless-shell {version} (about {size}) from Google's official Chrome for Testing, checks its SHA-256 and keeps it in Pi Bot's own data folder. Nothing else is downloaded and nothing is uploaded; deleting that folder removes it.",
+  hostBrowserSheetConfirm: "Download and turn on",
+  hostBrowserDownloadError: "The download didn't finish. Try again later.",
+  hostBrowserUnavailableTitle: "The Bot browser isn't available",
+  hostBrowserReasonPlatform:
+    "There's no browser build to download for this host's system or CPU. Install Chromium on the host.",
+  hostBrowserReasonSnap:
+    "Only the Snap Chromium was found, and it can't use Pi Bot's data folder. Install a non-Snap Chromium, or remove it and let Pi Bot download one.",
+  hostBrowserReasonOperatorPath:
+    "PIBOT_CHROMIUM_PATH doesn't point to a browser that can run. Check that path.",
+  hostBrowserReasonSandbox:
+    "The browser's own sandbox can't start on this host (user namespaces are off). Turn them on and restart the host service; in a container the administrator can set PIBOT_CHROMIUM_NO_SANDBOX=1.",
+  hostBrowserReasonRoot:
+    "The host service runs as root, where the browser can't keep its sandbox. Run it as a regular user; in a container the administrator can set PIBOT_CHROMIUM_NO_SANDBOX=1.",
+  hostBrowserReasonLibraries:
+    "The browser is missing system libraries. Install Chromium's dependencies on the host (for example apt install chromium).",
+  hostBrowserReasonExited:
+    "The browser quit right after starting. Check the host log, then restart the host service.",
+  hostBrowserOpenHost: "Open This host",
   scopeHintResident:
     "View chats, handle tasks and approvals, adjust Bot and group settings, and manage models and external agents under This host.",
   faceSettingHintResident:

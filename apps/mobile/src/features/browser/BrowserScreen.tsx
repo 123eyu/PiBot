@@ -10,6 +10,7 @@ import { IconButton, NavBar } from "../../ui/headers.tsx";
 import { Icon } from "../../ui/icons.tsx";
 import { useToast } from "../../ui/toast.tsx";
 import { useConversations } from "../conversations/conversations-context.tsx";
+import { hostBrowserHint } from "../host/HostBrowserSection.tsx";
 import { BrowserFrame } from "./BrowserFrame.tsx";
 import { BrowserInputBar } from "./BrowserInputBar.tsx";
 import { type BotBrowserView, useBotBrowser } from "./use-bot-browser.ts";
@@ -20,17 +21,27 @@ export function BrowserScreen() {
   const params = ParamsSchema.safeParse(useLocalSearchParams());
   const router = useRouter(),
     colors = useColors(),
-    { isResident } = useResidentHost(),
+    { isResident, browser } = useResidentHost(),
     t = useText();
-  if (isResident)
+  // A resident host shows its headless browser once it runs; until then, why not and where to fix it.
+  if (isResident && browser?.state !== "ready")
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <NavBar title={t("browserTitle")} onBack={() => router.back()} />
         <EmptyState
           icon="globe"
-          title={t("residentBrowserUnsupportedTitle")}
-          hint={t("thisHostUnsupportedNote")}
+          title={browser ? t("hostBrowserUnavailableTitle") : t("residentBrowserUnsupportedTitle")}
+          hint={browser ? hostBrowserHint(t, browser) : t("thisHostUnsupportedNote")}
         />
+        {browser && (
+          <View style={{ paddingHorizontal: 32 }}>
+            <Button
+              variant="prim"
+              title={t("hostBrowserOpenHost")}
+              onPress={() => router.push("/host")}
+            />
+          </View>
+        )}
       </View>
     );
   if (!params.success)

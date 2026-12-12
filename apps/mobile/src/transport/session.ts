@@ -14,6 +14,8 @@ import {
   Events,
   type MethodResults,
   type RelayReason,
+  type ResidentBrowserStatus,
+  ResidentBrowserStatusSchema,
   RpcError,
   RpcErrorCodes,
   relayReasonFromFailure,
@@ -54,6 +56,8 @@ export interface SessionState {
   hostKind?: "desktop" | "resident";
   setupNeeded?: boolean;
   isolationAvailable?: boolean;
+  /** A resident host's headless Bot browser; absent on desktops and older hosts. */
+  browser?: ResidentBrowserStatus;
 }
 /**
  * One desktop event stream and the business Peer over it. It outlives connections: a reconnect
@@ -126,6 +130,8 @@ const SelfSchema = z.object({
   hostKind: z.enum(["desktop", "resident"]).optional(),
   setupNeeded: z.boolean().optional(),
   isolationAvailable: z.boolean().optional(),
+  // A state this phone does not know yet reads as "not offered", never as a broken session.
+  browser: ResidentBrowserStatusSchema.optional().catch(undefined),
   eventStream: z
     .object({ id: z.string().min(16).max(64), seq: z.number().int().nonnegative().safe() })
     .optional(),
@@ -232,6 +238,7 @@ export class MobileSession {
       hostKind: state.hostKind,
       setupNeeded: state.setupNeeded,
       isolationAvailable: state.isolationAvailable,
+      browser: state.browser,
     };
     this.changed();
   }
@@ -239,6 +246,11 @@ export class MobileSession {
   clearSetupNeeded() {
     if (!this.state.setupNeeded) return;
     this.publish({ ...this.state, setupNeeded: false });
+  }
+  /** The resident host answered the browser download; show its new state without a reconnect. */
+  setBrowser(browser: ResidentBrowserStatus) {
+    if (this.state.hostKind !== "resident") return;
+    this.publish({ ...this.state, browser });
   }
   /**
    * The Peer screens keep while a stream may still resume (reconnecting, in the background), so a
@@ -883,6 +895,7 @@ export class MobileSession {
         hostKind: self.hostKind,
         setupNeeded: self.setupNeeded,
         isolationAvailable: self.isolationAvailable,
+        browser: self.browser,
       });
       this.usable("reconnected", next.path ?? "relay");
     };

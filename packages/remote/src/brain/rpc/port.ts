@@ -1,5 +1,5 @@
 import type { Methods } from "@pibot/protocol";
-import type { RemoteWakeReason } from "@pibot/remote-contract";
+import type { RemoteWakeReason, ResidentBrowserStatus } from "@pibot/remote-contract";
 export interface RemoteKernelEvent {
   method: string;
   payload: unknown;
@@ -24,4 +24,10 @@ export interface RemoteHostPort {
   keepAwake(enabled: boolean, signal: AbortSignal): Promise<"off" | "requested" | "unsupported">;
   /** System resume, screen unlock or network interface change detected by the host. */
   onWake?(listener: (reason: RemoteWakeReason) => void): () => void;
+  /** Resident hosts with a headless Bot browser: its state and the download the person agreed to. */
+  browser?: ResidentBrowserPort;
+}
+export interface ResidentBrowserPort {
+  status(): ResidentBrowserStatus;
+  install(signal: AbortSignal): Promise<ResidentBrowserStatus>;
 }

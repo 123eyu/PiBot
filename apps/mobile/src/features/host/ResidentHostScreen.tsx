@@ -14,6 +14,7 @@ import {
 } from "../../ui/controls.tsx";
 import { NavBar, OfflineBanner } from "../../ui/headers.tsx";
 import { SettingRow } from "../../ui/rows.tsx";
+import { HostBrowserSection } from "./HostBrowserSection.tsx";
 
 /** Devices › This host (resident hosts only): status, models/keys, external agents, and limits. */
 export function ResidentHostScreen() {
@@ -124,13 +125,17 @@ export function ResidentHostScreen() {
           />
         </ListCard>
 
+        {resident.browser && <HostBrowserSection status={resident.browser} />}
+
         <SectionTitle title={t("thisHostUnsupportedSection")} />
         <ListCard>
           <SettingRow
             icon="info"
             tint="gray"
             title={t("thisHostUnsupportedTitle")}
-            hint={t("thisHostUnsupportedNote")}
+            hint={
+              resident.browser ? t("thisHostUnsupportedNoteBrowser") : t("thisHostUnsupportedNote")
+            }
           />
         </ListCard>
       </ScrollView>

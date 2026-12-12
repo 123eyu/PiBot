@@ -147,6 +147,7 @@ export function portConnection(input: {
           {
             extendedThinking: 1,
             residentHost: 1,
+            residentBrowser: 1,
             runOrigin: 2,
             groupEvidence: 1,
             memoryLayers: 1,
@@ -155,6 +156,18 @@ export function portConnection(input: {
             phoneFallback: 1,
           },
           options,
+        )
+        .catch(
+          fallback({
+            extendedThinking: 1,
+            residentHost: 1,
+            runOrigin: 2,
+            groupEvidence: 1,
+            memoryLayers: 1,
+            compactionParts: 1,
+            inheritedModels: 1,
+            phoneFallback: 1,
+          }),
         )
         .catch(
           fallback({
@@ -210,6 +223,7 @@ export function portConnection(input: {
         ...(value.isolationAvailable !== undefined
           ? { isolationAvailable: value.isolationAvailable }
           : {}),
+        ...(value.browser ? { browser: value.browser } : {}),
       };
     },
     send(message, requestSignal, attachmentIds) {
