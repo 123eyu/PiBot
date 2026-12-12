@@ -79,6 +79,43 @@ const SLICE_TTL_MS = 60_000;
 // The final phone-side check leaves a little room for the native/transport reply. The desktop
 // separately budgets the RPC round trip; do not compare wall clocks across the paired devices.
 const SMS_REPLY_MARGIN_MS = 250;
+/**
+ * With READ_SMS on, poll the inbox alongside Google's consent sheet: Android lets a backgrounded
+ * app show that sheet only once the user brings it forward, so a wait that relied on the sheet
+ * alone timed out while the code sat in the inbox (phone test 2026-12-12: the sheet appeared 80 s
+ * after the text). The first code wins and the other wait stops; a tap on the sheet's 「拒绝」
+ * still ends the request, because that is the user's answer.
+ */
+async function consentOrInbox(
+  sms: PhoneSmsSource,
+  senderHint: string | undefined,
+  waitMs: number,
+  signal: AbortSignal,
+): Promise<PhoneSmsCode> {
+  const done = new AbortController();
+  const both = AbortSignal.any([signal, done.signal]);
+  try {
+    return await new Promise<PhoneSmsCode>((resolve, reject) => {
+      let pending = 2;
+      let consentError: unknown;
+      let scanError: unknown;
+      const settle = () => {
+        if (--pending === 0) reject(consentError ?? scanError);
+      };
+      sms.scanRecent(senderHint, waitMs, both).then(resolve, (error: unknown) => {
+        scanError = error;
+        settle();
+      });
+      sms.waitConsent(senderHint, waitMs, both).then(resolve, (error: unknown) => {
+        if (error instanceof RpcError && error.message === "phone_consent_denied") reject(error);
+        consentError = error;
+        settle();
+      });
+    });
+  } finally {
+    done.abort();
+  }
+}
 function smsWaitRemaining(deadline: number): number {
   const remaining = Math.ceil(deadline - performance.now());
   if (remaining <= 0) phoneDataError("phone_sms_timeout");
@@ -190,10 +227,13 @@ export function phoneDataHandler(deps: PhoneDataDeps): DesktopCallHandler {
           })
         : undefined;
       guarded.throwIfAborted();
+      const inbox = fallback && caps.readSms === "granted";
       const code =
         earlier ??
         (caps.consent
-          ? await deps.sms.waitConsent(input.senderHint, smsWaitRemaining(deadline), guarded)
+          ? inbox
+            ? await consentOrInbox(deps.sms, input.senderHint, smsWaitRemaining(deadline), guarded)
+            : await deps.sms.waitConsent(input.senderHint, smsWaitRemaining(deadline), guarded)
           : await deps.sms.scanRecent(input.senderHint, smsWaitRemaining(deadline), guarded));
       guarded.throwIfAborted();
       await note("sms_code", 1, "allowed");
