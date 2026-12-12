@@ -122,6 +122,8 @@ export const externalAgentsZh = {
   "externalAgents.profile.sandbox": "沙箱",
   "externalAgents.profile.canWrite": "能写",
   "externalAgents.profile.canReach": "能连",
+  "externalAgents.profile.modelEndpoints": "你在这个 Agent 里设的模型地址",
+  "externalAgents.profile.modelEndpointsNote": "每次启动时从它自己的设置读出来，也让它连：{list}",
   "externalAgents.profile.allowed": "放行",
   "externalAgents.profile.reachCount": "{count} 个域名",
   "externalAgents.profile.programMissing": "没在这台电脑上找到",
@@ -388,6 +390,9 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.profile.sandbox": "Sandbox",
   "externalAgents.profile.canWrite": "Can write",
   "externalAgents.profile.canReach": "Can reach",
+  "externalAgents.profile.modelEndpoints": "Model address set in this agent",
+  "externalAgents.profile.modelEndpointsNote":
+    "Read from its own settings at every start and opened for it too: {list}",
   "externalAgents.profile.allowed": "Allowed",
   "externalAgents.profile.reachCount": "{count} domains",
   "externalAgents.profile.programMissing": "Not found on this computer",

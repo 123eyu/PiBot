@@ -115,6 +115,16 @@ export function AgentIsolation({
             : t("externalAgents.create.networkNone")
         }
       />
+      {!!allowances.modelEndpoints?.length && (
+        <SettingsRow
+          icon="globe"
+          tone="blue"
+          label={t("externalAgents.profile.modelEndpoints")}
+          note={t("externalAgents.profile.modelEndpointsNote", {
+            list: allowances.modelEndpoints.join(" · "),
+          })}
+        />
+      )}
       <SettingsRow
         icon="key"
         tone="violet"

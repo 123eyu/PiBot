@@ -39,6 +39,7 @@ import {
 import { CLAUDE_SESSION_OPTIONS } from "./acp/claude-options.ts";
 import { dshDefaultModel, dshTarget } from "./acp/dsh-patch.ts";
 import type { LaunchDeps } from "./acp/launch.ts";
+import { agentModelEndpoints } from "./acp/model-endpoints.ts";
 import { withMode, withPreferences, withSetting } from "./acp/session-options.ts";
 import { type AdapterAgent, AdapterStore, isAdapterAgent } from "./adapters/adapter-install.ts";
 import { CODEX_MANAGED_APPROVALS } from "./adapters/codex-adapter-patch.ts";
@@ -368,16 +369,25 @@ export class ExternalAgentsService {
     };
   }
 
-  allowanceView(record: AgentBotRecord) {
+  /** What the profile shows, including the model address read from the agent's own config. */
+  async allowanceView(record: AgentBotRecord, signal?: AbortSignal) {
     const allowances = agentAllowances(
       { id: record.agentId, custom: record.custom },
       this.deps.platform,
     );
+    const endpoints =
+      record.agentId === "custom"
+        ? { domains: [], loopbackPorts: [] }
+        : await agentModelEndpoints(record.agentId, this.deps.userHome, this.deps.platform, signal);
     return {
       readWrite: [...allowances.readWrite].map((path) => `~/${path}`),
       readOnly: [...allowances.readOnly].map((path) => `~/${path}`),
       network: [...allowances.network],
       unixSockets: [...allowances.unixSockets],
+      modelEndpoints: [
+        ...endpoints.domains,
+        ...endpoints.loopbackPorts.map((port) => `localhost:${port}`),
+      ],
     };
   }
 
