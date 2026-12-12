@@ -49,6 +49,8 @@ const isDrainFailure = (error: unknown) =>
     "remote_session_drain_failed",
     "runner_session_drain_failed",
   ].includes(error.message);
+/** How long a stopping brain waits for phones to be told it is leaving; quit stays fast. */
+const LEAVE_WAIT_MS = 1500;
 /** Provided to the brain as "interactive-client": the desktop window quit or came back. */
 interface InteractiveClientPort {
   setInteractive(state: "available" | "quit"): void;
@@ -755,6 +757,8 @@ export class RemoteService {
   }
   async stop() {
     this.stopping = true;
+    // First, before the power release round trip: the process may be gone soon after.
+    await this.connections.leave(LEAVE_WAIT_MS);
     clearInterval(this.authorizationTimer);
     this.offWake?.();
     this.offWake = undefined;

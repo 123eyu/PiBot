@@ -90,6 +90,9 @@ export interface ResumablePathSessionOptions {
 const UPGRADE_RETRY_MS = [5_000, 30_000, 60_000, 120_000, 300_000] as const;
 const QUICK_RETRY_LIMIT = 6;
 const ICE_RESTART_TIMEOUT_MS = 10_000;
+/** What a phone relay room rejects with when it opened but the computer never joined. */
+const ROOM_EMPTY_ERROR = "remote_room_empty";
+const ROOM_EMPTY_LIMIT = 2;
 
 /**
  * Multi-path session orchestrator over ResumableSession:
@@ -577,6 +580,7 @@ export class ResumablePathSession {
     if (this.relayReconnecting || this.closed.aborted || this.manualSuspended) return;
     this.relayReconnecting = true;
     let delay = 0;
+    let absent = 0;
     try {
       while (!this.closed.aborted && !this.manualSuspended && !this.session.hasWire("relay")) {
         if (!this.session.isResumable()) {
@@ -621,6 +625,20 @@ export class ResumablePathSession {
           if (error instanceof ResumeRejectedError) {
             // Peer restarted, credential expired, replay, or buffer overflow -> fall back to full reconnect.
             this.session.dispose(error.code);
+            break;
+          }
+          // The relay answered and the computer was not in the room. Swallowed here, it kept a
+          // phone saying "reconnecting" until the 10 min resume TTL after the computer quit
+          // (phone test 2026-12-11, 200+ s). Twice in a row with no live path is definite (a
+          // computer changing networks rejoins within one presence wait); a live direct/LAN
+          // path only lacks its standby relay and is left alone.
+          absent = error instanceof Error && error.message === ROOM_EMPTY_ERROR ? absent + 1 : 0;
+          if (
+            this.options.role === "initiator" &&
+            absent >= ROOM_EMPTY_LIMIT &&
+            this.session.isSuspended()
+          ) {
+            this.session.dispose("room_empty");
             break;
           }
           delay = delay === 0 ? 1000 : Math.min(15_000, delay * 2);
