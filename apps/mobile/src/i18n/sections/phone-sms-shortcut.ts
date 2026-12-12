@@ -29,9 +29,9 @@ export const phoneSmsShortcutZh = {
   smsShortcutTestHint: "测试的验证码不会交给任何 Bot。",
   smsShortcutOpenFailed: "没能打开，请先完成第 1 步再试",
   smsShortcutPrivacy:
-    "快捷指令只把验证码和发件号码交给 Pi Bot。只有正在等验证码的 Bot（或两分钟内开始等的 Bot）会拿到验证码和号码后四位；验证码只留在内存里，从不保存。",
+    "快捷指令只把验证码和发件号码交给 Pi Bot。只有正在等验证码的 Bot（或五分钟内开始等的 Bot）会拿到验证码和号码后四位；验证码只留在内存里，从不保存。",
   smsCodeDelivered: "已把验证码交给正在等待的 Bot",
-  smsCodeHeld: "现在没有 Bot 在等验证码；两分钟内有 Bot 来要就交给它，否则丢弃",
+  smsCodeHeld: "现在没有 Bot 在等验证码；五分钟内有 Bot 来要就交给它，否则丢弃",
   smsCodeTested: "测试通过：快捷指令能把验证码交给 Pi Bot",
   smsCodeInvalid: "这个链接里没有有效的验证码，已丢弃",
   smsCodeUnsupported: "这台手机不通过快捷指令接收验证码，已丢弃",
@@ -74,10 +74,10 @@ export const phoneSmsShortcutEn: Record<keyof typeof phoneSmsShortcutZh, string>
   smsShortcutTestHint: "A test code never reaches any Bot.",
   smsShortcutOpenFailed: "Couldn't open it. Finish step 1, then try again",
   smsShortcutPrivacy:
-    "The shortcut hands only the code and the sender to Pi Bot. Only a Bot waiting for a code (or one that starts waiting within 2 minutes) gets the code and the sender's last four digits; the code stays in memory and is never saved.",
+    "The shortcut hands only the code and the sender to Pi Bot. Only a Bot waiting for a code (or one that starts waiting within 5 minutes) gets the code and the sender's last four digits; the code stays in memory and is never saved.",
   smsCodeDelivered: "Code handed to the waiting Bot",
   smsCodeHeld:
-    "No Bot is waiting for a code. If one asks within 2 minutes it gets this code; otherwise it's discarded",
+    "No Bot is waiting for a code. If one asks within 5 minutes it gets this code; otherwise it's discarded",
   smsCodeTested: "Test passed: the Shortcut can hand codes to Pi Bot",
   smsCodeInvalid: "No valid code in this link; discarded",
   smsCodeUnsupported: "This phone doesn't take codes from a Shortcut; discarded",

@@ -43,7 +43,7 @@ export interface PhoneSmsSource {
     senderHint: string | undefined,
     sources: { inbox: boolean; notifications: boolean },
   ): Promise<PhoneSmsCode | null>;
-  /** READ_SMS fallback: newest code since the two-minute look-back, polling through `waitMs`. */
+  /** READ_SMS fallback: newest code since the five-minute look-back, polling through `waitMs`. */
   scanRecent(
     senderHint: string | undefined,
     waitMs: number,
