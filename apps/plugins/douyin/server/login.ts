@@ -14,6 +14,13 @@ const MIN_INTERVAL_S = 2;
 const MAX_QR_BYTES = 1024 * 1024;
 const START_TIMEOUT_MS = 205_000;
 const STATUS_TIMEOUT_MS = 18_000;
+/**
+ * Polls in a row that may fail for a passing reason (the official program's own 10 s request
+ * timeout, a busy machine) before the QR code is given up. Dropping it on the first one replaced
+ * every code within seconds on a loaded Windows machine (acceptance 2026-12-12); a few in a row
+ * still end the wait instead of showing a code that can no longer sign in.
+ */
+const QR_TRANSIENT_FAILURES = 4;
 /** The official usage notes the CLI requires next to every sign-in QR code. */
 const USAGE_NOTES =
   "https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/microapp/86028a46-aa98-44d8-96eb-7b6add11cbe9.html";
@@ -80,6 +87,8 @@ interface ActiveQrSession {
   deadlineMs: number;
   pollIntervalSec: number;
   scanned: boolean;
+  /** Transient poll failures in a row. */
+  failures: number;
 }
 
 export function createDouyinSignIn(service: DouyinService): PluginSignInController {
@@ -243,7 +252,7 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
       const { iso: expiresAt, deadlineMs } = parseExpiry(data.expires_at);
       const pollIntervalSec = pollSeconds(data.retry_after_seconds ?? data.interval_seconds);
       const qrDataUrl = `data:image/png;base64,${qr.base64}`;
-      activeQr = { qrDataUrl, expiresAt, deadlineMs, pollIntervalSec, scanned: false };
+      activeQr = { qrDataUrl, expiresAt, deadlineMs, pollIntervalSec, scanned: false, failures: 0 };
       service.trace?.(stage, "ok", Math.round(performance.now() - started));
       return {
         state: "pending_qr",
@@ -307,6 +316,17 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
     };
   }
 
+  function waitingView(session: ActiveQrSession): PluginSignInStatus {
+    return {
+      state: session.scanned ? "scanned" : "pending_qr",
+      qrDataUrl: session.qrDataUrl,
+      ...(session.expiresAt ? { expiresAt: session.expiresAt } : {}),
+      pollIntervalSec: session.pollIntervalSec,
+      usageNotesUrl: USAGE_NOTES,
+      runtimeInstalled: true,
+    };
+  }
+
   async function pollNow(signal: AbortSignal): Promise<PluginSignInStatus> {
     const progress = service.installProgress();
     if (progress) return { state: "installing", progress, runtimeInstalled: false };
@@ -331,6 +351,7 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
         }
         // A failed request must not look like another successful pending poll for ten minutes.
         if (check.retryable || check.code === "REQUEST_TIMEOUT") {
+          if (++session.failures < QR_TRANSIENT_FAILURES) return waitingView(session);
           activeQr = undefined;
           return { state: "error", errorCode: check.code, runtimeInstalled: true };
         }
@@ -356,6 +377,7 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
         activeQr = undefined;
         return { state: "error", errorCode: "INVALID_RESPONSE", runtimeInstalled: true };
       }
+      session.failures = 0;
       const scanned =
         data.scanned === true || data.status === "scanned" || data.status === "confirming";
       activeQr.scanned = scanned || activeQr.scanned;
@@ -363,17 +385,18 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
         data.retry_after_seconds ?? data.interval_seconds,
         activeQr.pollIntervalSec,
       );
-      return {
-        state: activeQr.scanned ? "scanned" : "pending_qr",
-        qrDataUrl: activeQr.qrDataUrl,
-        ...(activeQr.expiresAt ? { expiresAt: activeQr.expiresAt } : {}),
-        pollIntervalSec: activeQr.pollIntervalSec,
-        usageNotesUrl: USAGE_NOTES,
-        runtimeInstalled: true,
-      };
+      return waitingView(activeQr);
     } catch (error) {
+      const failed = errorStatus(error, signal, true);
+      if (
+        activeQr === session &&
+        failed.state === "error" &&
+        failed.errorCode === "REQUEST_TIMEOUT" &&
+        ++session.failures < QR_TRANSIENT_FAILURES
+      )
+        return waitingView(session);
       if (activeQr === session) activeQr = undefined;
-      return errorStatus(error, signal, true);
+      return failed;
     }
   }
 
