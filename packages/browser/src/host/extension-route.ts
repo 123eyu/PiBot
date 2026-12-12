@@ -59,6 +59,8 @@ export interface UserBrowser {
   /** The system default browser is one the extension supports. */
   supported(): boolean;
   ensureConnected?(signal?: AbortSignal): Promise<boolean>;
+  /** Waits (briefly) while the browser Bots work in reconnects, instead of using another one. */
+  reconnected?(signal?: AbortSignal): Promise<void>;
   /** `createNavigationCheck` bound to this machine's address policy. */
   navigation(
     rules: BrowserRules,
@@ -216,7 +218,9 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       } catch {
         /* The ordinary URL boundary reports malformed input. */
       }
-      if (privateOpen) {
+      // userBrowser:false picks the Bot browser for this run's pages, like a private address does:
+      // without it a Bot that gave up on a stuck page in the user's browser landed there again.
+      if (privateOpen || params.userBrowser === false) {
         if (privateLanes.size >= 256) privateLanes.delete(privateLanes.keys().next().value ?? "");
         privateLanes.set(lane, run);
         userLanes.delete(lane);
@@ -242,6 +246,7 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
     } else if (privateLanes.get(lane) === run) return undefined;
     const inLane = userLanes.get(lane) === run;
     if (!inLane && (!rules.userBrowser || !user.supported())) return undefined;
+    if (!user.extension()) await user.reconnected?.(signal);
     if (!user.extension() && !inLane && !(await user.ensureConnected?.(signal))) {
       // No extension reached us: the Bot browser takes this action, and the run's topic shows the
       // install card once (the brain keeps one notice per conversation).

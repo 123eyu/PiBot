@@ -111,7 +111,10 @@ function hostAction(
             runId,
             url: input.args.url,
             ...(input.args.newTab ? { newTab: true } : {}),
-            ...(input.args.userBrowser ? { userBrowser: true } : {}),
+            // false is a choice too: the Bot browser even when the settings prefer the user's.
+            ...(typeof input.args.userBrowser === "boolean"
+              ? { userBrowser: input.args.userBrowser }
+              : {}),
           },
           signal,
         )

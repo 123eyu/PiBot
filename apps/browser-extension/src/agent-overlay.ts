@@ -34,12 +34,12 @@ const STYLE = `
 :host([hidden]){display:none}
 *{box-sizing:border-box}
 .glow{position:fixed;inset:0;pointer-events:none;--glow:#1084fe;
-  box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--glow) 70%,transparent),
-    inset 0 0 16px 2px color-mix(in srgb,var(--glow) 40%,transparent),
-    inset 0 0 40px 4px color-mix(in srgb,var(--glow) 12%,transparent);
+  box-shadow:inset 0 0 0 3px color-mix(in srgb,var(--glow) 92%,transparent),
+    inset 0 0 22px 4px color-mix(in srgb,var(--glow) 58%,transparent),
+    inset 0 0 64px 10px color-mix(in srgb,var(--glow) 24%,transparent);
   animation:breathe 2.6s ease-in-out infinite}
 @media (prefers-color-scheme:dark){.glow{--glow:#5aa9ff}}
-@keyframes breathe{50%{opacity:.72}}
+@keyframes breathe{50%{opacity:.82}}
 .cursor{position:fixed;left:0;top:0;width:22px;height:22px;pointer-events:none;
   transition:transform 380ms cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
 .cursor svg{width:22px;height:22px;display:block}
