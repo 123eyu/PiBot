@@ -119,7 +119,7 @@ export const connectorSandboxZh = {
   "connectors.signIn.error.AUTH_DEVICE_UNAVAILABLE":
     "官方程序无法读取这台电脑的设备信息，无法登录。请重试或查看官方帮助。",
   "connectors.signIn.error.AUTH_REFRESH_FAILED": "暂时无法续期登录状态，请重试。",
-  "connectors.signIn.error.REQUEST_CANCELED": "本次登录已中止，请重新扫码。",
+  "connectors.signIn.error.REQUEST_CANCELED": "已取消这次登录，需要时点「重试」。",
   "connectors.signIn.error.INVALID_RESPONSE": "官方程序没有返回有效的登录结果，请重试。",
   "connectors.signIn.error.QR_UNAVAILABLE": "官方程序未提供可显示的二维码，请重新获取二维码。",
   "connectors.signIn.error.SIGN_IN_UNAVAILABLE": "暂时无法连接抖音登录程序，请重试。",
@@ -333,7 +333,8 @@ export const connectorSandboxEn: Record<keyof typeof connectorSandboxZh, string>
     "The official program could not read this computer’s device information for sign-in. Retry or see official help.",
   "connectors.signIn.error.AUTH_REFRESH_FAILED":
     "The sign-in could not be renewed just now. Please retry.",
-  "connectors.signIn.error.REQUEST_CANCELED": "Sign-in was interrupted. Please scan again.",
+  "connectors.signIn.error.REQUEST_CANCELED":
+    "Sign-in was cancelled. Select Retry when you're ready.",
   "connectors.signIn.error.INVALID_RESPONSE":
     "The official program did not return a valid sign-in result. Please retry.",
   "connectors.signIn.error.QR_UNAVAILABLE":
