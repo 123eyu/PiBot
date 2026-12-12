@@ -450,6 +450,23 @@ export class MemoryDream {
       return true;
     }
     const plan = await draftDreamOwner(this.deps, this.repo, run, botId, factOwner, notes, signal);
+    // Counts only: why a run found nothing (no model call, nothing reported, everything filtered)
+    // must be visible without putting memory text or ids in the log. Empty scopes stay quiet.
+    if (plan.counts.candidates > 0)
+      this.deps.logger.info?.(
+        JSON.stringify({
+          module: "memory",
+          reasonCode: "memory_dream_reflection",
+          runId: run.id,
+          botId,
+          scope,
+          ...plan.counts,
+          dropped: plan.dropped,
+          merges: plan.merges.length,
+          suggested: plan.suggested.length,
+          ...(plan.programOnly ? { programOnly: plan.programOnly } : {}),
+        }),
+      );
     if (plan.dropped)
       this.deps.logger.warn(
         JSON.stringify({

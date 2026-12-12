@@ -22,6 +22,7 @@ import {
   loadDreamComparisonState,
   loadDreamDeclined,
 } from "./memory-dream-program.ts";
+import { redundantRemovePairs } from "./memory-dream-redundant.ts";
 import {
   buildDreamReflection,
   dreamReflectionSchema,
@@ -54,17 +55,37 @@ type RecallReader = {
 type DreamMemory = MemoryService & RecallReader;
 const unusedMs = 60 * 86_400_000;
 const runTokens = 60_000;
-// Unknown or malformed project picks are ignored one by one, like dropped proposals.
+// Unknown or malformed picks are ignored one by one, like dropped proposals. One group with six
+// ids or a mistyped id used to discard every duplicate the model found, without a trace.
 const dreamChoices = z.object({
   projects: z.array(z.unknown()).max(50).optional().catch(undefined),
   reflection: dreamReflectionSchema.optional().catch(undefined),
-  duplicates: z.array(z.array(IdSchema).min(2).max(5)).max(10).optional().catch(undefined),
-  conflicts: z
-    .array(z.tuple([IdSchema, IdSchema]))
-    .max(10)
-    .optional()
-    .catch(undefined),
+  duplicates: z.array(z.unknown()).max(50).optional().catch(undefined),
+  conflicts: z.array(z.unknown()).max(50).optional().catch(undefined),
 });
+const duplicateGroup = z.array(IdSchema).min(2).max(5);
+const conflictPair = z.tuple([IdSchema, IdSchema]);
+
+function validItems<T>(items: readonly unknown[] | undefined, schema: z.ZodType<T>, max: number) {
+  const valid: T[] = [];
+  let dropped = 0;
+  for (const item of items ?? []) {
+    const parsed = schema.safeParse(item);
+    if (parsed.success && valid.length < max) valid.push(parsed.data);
+    else dropped++;
+  }
+  return { valid, dropped };
+}
+
+/** Counts for the reflection log line: sizes only, never note text or ids. */
+export interface DreamDraftCounts {
+  candidates: number;
+  sent: number;
+  duplicateGroups: number;
+  conflicts: number;
+  modelProposals: number;
+  redundantRemoves: number;
+}
 
 function planDuplicateGroups(
   rawGroups: readonly (readonly string[])[],
@@ -72,6 +93,8 @@ function planDuplicateGroups(
   byId: ReadonlyMap<string, Memory>,
   comparisonState: DreamComparisonState,
   declined: ReadonlySet<string>,
+  /** Off for groups the program inferred itself: those are only offered for confirmation. */
+  automatic = true,
 ) {
   const parent = new Map<string, string>();
   const find = (id: string): string => {
@@ -158,6 +181,7 @@ function planDuplicateGroups(
         )
           continue;
         if (
+          automatic &&
           owner.scope === "bot" &&
           !comparisonState.pendingTargets.has(head.id) &&
           eligibleForAutomaticChange(copy) &&
@@ -320,6 +344,14 @@ export async function draftDreamOwner(
   let dropped = 0;
   let reflection: ReturnType<typeof buildDreamReflection>;
   let programOnly: "local_only_no_model" | "no_model" | undefined;
+  const counts: DreamDraftCounts = {
+    candidates: notes.length,
+    sent: 0,
+    duplicateGroups: 0,
+    conflicts: 0,
+    modelProposals: 0,
+    redundantRemoves: 0,
+  };
   const projectIds = new Set(
     active.filter((note) => note.kind === "project").map((note) => note.id),
   );
@@ -334,6 +366,7 @@ export async function draftDreamOwner(
         fallback,
         programOnly: settings.memoryDreamLocalOnly ? "local_only_no_model" : "no_model",
         reflection,
+        counts,
       } as const;
     }
     const episodes = verifiedDreamEpisodes(deps.db, botId, active);
@@ -378,6 +411,7 @@ export async function draftDreamOwner(
     const remainingTokens = runTokens - run.tokens;
     const remainingCost = limit - run.costUsd;
     let settled: MemoryDraftUsage | undefined;
+    counts.sent = active.length;
     const result = await deps
       .draftMemories({
         ...route,
@@ -422,6 +456,7 @@ export async function draftDreamOwner(
         fallback,
         programOnly,
         reflection,
+        counts,
       };
     }
     if (!settled)
@@ -444,8 +479,14 @@ export async function draftDreamOwner(
     const byId = new Map(active.map((note) => [note.id, note]));
     const comparisonState = loadDreamComparisonState(deps.db, owner);
     const declined = loadDreamDeclined(deps.db, owner);
+    const reported = validItems(extra.data.duplicates, duplicateGroup, 10);
+    const conflicts = validItems(extra.data.conflicts, conflictPair, 10);
+    dropped += reported.dropped + conflicts.dropped;
+    counts.duplicateGroups = reported.valid.length;
+    counts.conflicts = conflicts.valid.length;
+    counts.modelProposals = draft.proposals.length;
     const duplicateGroups: (readonly string[])[] = [
-      ...(extra.data.duplicates ?? []),
+      ...reported.valid,
       ...draft.proposals
         .filter((proposal) => proposal.action === "merge")
         .map((proposal) => proposal.ids),
@@ -461,7 +502,16 @@ export async function draftDreamOwner(
     mergedIds = plannedDuplicates.mergedIds;
     dropped += plannedDuplicates.dropped;
     proposals.push(...plannedDuplicates.proposals);
-    for (const [left, right] of extra.data.conflicts ?? []) {
+    const grouped = new Set(duplicateGroups.flat());
+    const hints = redundantRemovePairs(draft.proposals, active, suggestions).filter(
+      (pair) => !pair.some((id) => grouped.has(id) || mergedIds.has(id)),
+    );
+    counts.redundantRemoves = hints.length;
+    if (hints.length > 0)
+      proposals.push(
+        ...planDuplicateGroups(hints, owner, byId, comparisonState, declined, false).proposals,
+      );
+    for (const [left, right] of conflicts.valid) {
       const a = byId.get(left);
       const b = byId.get(right);
       if (!a || !b || a.id === b.id || haveDifferentConditions(a, b)) {
@@ -522,6 +572,7 @@ export async function draftDreamOwner(
     dropped,
     programOnly,
     reflection,
+    counts,
     projects: active
       .filter((note) => note.scope === "bot" && !mergedIds.has(note.id) && projectIds.has(note.id))
       .slice(0, 10),
