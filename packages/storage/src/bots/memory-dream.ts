@@ -46,6 +46,15 @@ const receipts = z.array(z.strictObject({ botId: IdSchema, proposalId: IdSchema 
 export type DreamReceipt = z.infer<typeof receipts>[number];
 export type DreamRun = NonNullable<ReturnType<MemoryDreamRepo["last"]>>;
 export const DREAM_INBOX_DISMISSED_KEY = "memory-dream:inbox-dismissed";
+/**
+ * Dream suggestions still waiting for the person, counted the way the inbox lists memory
+ * suggestions. A run's own `proposed` is only what that run added: after an empty run the
+ * summaries read 「待你确认 0 条」 with two earlier suggestions still open, and a card kept saying
+ * 「2 条」 after both were answered.
+ */
+export const PENDING_DREAM_PROPOSALS = `scoped_memory_proposals p WHERE p.status='pending'
+  AND p.source='dream' AND p.scope<>'group'
+  AND NOT EXISTS (SELECT 1 FROM memory_scope_moves m WHERE m.target_proposal_id=p.id)`;
 
 /** Shared summary projection for settings and inbox cards so undoability and counts always match. */
 export function toMemoryDreamSummary(run: DreamRun): MemoryDreamSummary {
@@ -98,6 +107,11 @@ export class MemoryDreamRepo {
     return this.parse(
       this.db.prepare(`SELECT ${select} FROM memory_dream_runs ORDER BY rowid DESC LIMIT 1`).get(),
     );
+  }
+
+  pendingProposals(): number {
+    const row = this.db.prepare(`SELECT COUNT(*) AS n FROM ${PENDING_DREAM_PROPOSALS}`).get();
+    return Number(row?.n ?? 0);
   }
 
   get(id: string) {

@@ -46,6 +46,10 @@ export function MemoryDreamCards({
   const [revision, setRevision] = useState(0);
   const live = useRef<AbortController | null>(null);
   useRpcEvent("memory.dream.finished", () => setRevision((value) => value + 1));
+  // "待你确认" counts open suggestions; answering one changes it without a new run.
+  useRpcEvent("memory.changed", (event) => {
+    if (event.reason === "resolved") setRevision((value) => value + 1);
+  });
   useEffect(() => {
     setChanges(undefined);
     if (!peer) return;
