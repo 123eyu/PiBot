@@ -404,7 +404,10 @@ export function wrapSession(
           if (event.type === "message_end" && event.message.role === "assistant") {
             const rest = stateEcho.push(markup.end()) + stateEcho.end();
             if (rest) emit({ type: "delta", text: rest });
-            emit({ type: "replyEnd" });
+            emit({
+              type: "replyEnd",
+              ...(event.message.stopReason === "stop" ? { final: true as const } : {}),
+            });
             assistant = event.message;
             if (setNetworkRetryEnabled && !requestAccounting?.managesRetries)
               setNetworkRetryEnabled(

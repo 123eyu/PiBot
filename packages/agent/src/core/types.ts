@@ -628,7 +628,8 @@ export type SessionEvent =
     }
   | { type: "addition"; id: string }
   | { type: "replyStart" }
-  | { type: "replyEnd" };
+  /** `final`: the model ended its reply without calling a tool (it finished answering). */
+  | { type: "replyEnd"; final?: true };
 
 export type FetchCustomModelsOptions = Pick<CustomProviderConfig, "baseUrl" | "api" | "headers"> & {
   apiKey?: string;

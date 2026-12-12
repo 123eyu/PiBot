@@ -95,7 +95,8 @@ export function AdditionStatus({ message, target }: { message: Message; target?:
     [restored, setRestored] = useState(false),
     queued = addition?.state === "queued",
     seconds = useElapsed(message.createdAt, queued);
-  if (!addition) return null;
+  // A handled addition needs no line: its answer is right below it.
+  if (!addition || addition.state === "processed") return null;
   const next: ChatAdditionMode = addition.mode === "steer" ? "followUp" : "steer";
   const step = activity?.runId === message.runId ? activity?.phase : undefined;
   // Waiting in the run's queue: say what it waits for and how long, so it does not look lost.
