@@ -482,6 +482,9 @@ export class BotService {
     const previous = this.conversations.currentDmIfPresent(botId)?.id;
     const topic = businessResult(() => this.conversations.switchTopic(botId, topicId));
     this.deps.chat.openConversation(topic.id, previous);
+    // The row's last line follows the current topic, on this device and the other ones.
+    if (topic.id !== previous)
+      this.deps.peer.emit("sidebar.changed", { conversationKey: `dm:${botId}` });
     return topic;
   }
   start() {
