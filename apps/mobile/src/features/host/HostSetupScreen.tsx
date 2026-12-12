@@ -68,6 +68,17 @@ import {
 } from "./presets.ts";
 
 const APIS: readonly CustomProvider["api"][] = ApiSchema.options;
+/**
+ * Failures a different API format can explain (the endpoint answered, but not to this protocol).
+ * A wrong key, billing, rate limits or the network fail every format alike, so those are not retried.
+ */
+const FORMAT_FAILURES = new Set([
+  undefined,
+  "provider_error",
+  "provider_rejected",
+  "no_model",
+  "internal",
+]);
 /** What an empty model field takes from the endpoint; the default picker lists them all. */
 const MAX_FETCHED_MODELS = 200;
 /** A name for an unnamed endpoint: its host, which is what people call it anyway. */
@@ -340,22 +351,48 @@ export function HostSetupScreen() {
             setStatusBanner({ tone: "danger", text: t("hostKeyInvalid") });
             return;
           }
+          const endpoint = (api: CustomProvider["api"]): CustomProvider => ({
+            id,
+            name,
+            baseUrl,
+            api,
+            ...(rawKey ? { apiKey: rawKey } : {}),
+            ...(preset?.compat ? { compat: preset.compat } : {}),
+            models: ids.map((modelId) => ({ id: modelId })),
+          });
           const saved = await saveHostCustomProvider(
             runtime,
-            {
-              id,
-              name,
-              baseUrl,
-              api: isArkPlan ? "openai-completions" : customApi,
-              ...(rawKey ? { apiKey: rawKey } : {}),
-              ...(preset?.compat ? { compat: preset.compat } : {}),
-              models: ids.map((modelId) => ({ id: modelId })),
-            },
+            endpoint(isArkPlan ? "openai-completions" : customApi),
             signal,
           );
           targetProviderId = saved.id;
           setSelectedProviderId(saved.id);
           testModelId = ids[0];
+          // People rarely know an endpoint's API format. When the chosen one fails in a way another
+          // format can explain, try the others quietly and keep the first that answers; a preset
+          // knows its format, so only a hand-entered endpoint is probed. Nothing answering puts the
+          // chosen format back, so the test below reports that format's own failure.
+          if (!isArkPlan && !preset) {
+            const first = await testHostProvider(runtime, saved.id, testModelId, signal);
+            signal.throwIfAborted();
+            if (!first.ok && FORMAT_FAILURES.has(first.error)) {
+              let found: CustomProvider["api"] | undefined;
+              for (const api of APIS.filter((value) => value !== customApi)) {
+                await saveHostCustomProvider(runtime, { ...endpoint(api), id: saved.id }, signal);
+                const probe = await testHostProvider(runtime, saved.id, testModelId, signal);
+                signal.throwIfAborted();
+                if (probe.ok) found = api;
+                if (probe.ok || !FORMAT_FAILURES.has(probe.error)) break;
+              }
+              if (found) setCustomApi(found);
+              else
+                await saveHostCustomProvider(
+                  runtime,
+                  { ...endpoint(customApi), id: saved.id },
+                  signal,
+                );
+            }
+          }
         } else {
           if (!rawKey) {
             setStatusBanner({ tone: "danger", text: t("hostKeyInvalid") });

@@ -119,6 +119,8 @@ export interface HostTestOutcome {
   verification?: "credentials" | "generation";
   modelCount?: number;
   sharedErrorKey?: string;
+  /** The brain's error code, so a caller can tell a wrong key from a wrong API format. */
+  error?: string;
 }
 
 export async function testHostProvider(
@@ -161,6 +163,7 @@ export async function testHostProvider(
   return {
     ok: false,
     sharedErrorKey: result.error ? `errors.${result.error}` : undefined,
+    ...(result.error ? { error: result.error } : {}),
   };
 }
 

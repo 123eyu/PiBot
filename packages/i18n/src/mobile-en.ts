@@ -494,8 +494,9 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
     "Sent through the end-to-end encrypted connection and stored only on this host — never saved on this phone.",
   hostChooseModel: "Choose default model",
   hostChooseProvider: "Choose provider",
-  hostCustomApiLabel: "API format",
-  hostCustomFetchFailed: "Couldn't fetch the model list. Check the URL and key, or type the model IDs.",
+  hostCustomApiLabel: "API format (leave it if unsure: saving tries the others)",
+  hostCustomFetchFailed:
+    "Couldn't fetch the model list. Check the URL and key, or type the model IDs.",
   hostCustomFetchHint: "The endpoint offers {count} models. Tap to add, tap again to remove",
   hostCustomFetchModels: "Fetch model list",
   hostCustomFetchNone: "This endpoint returned no models. Type the model IDs instead.",
