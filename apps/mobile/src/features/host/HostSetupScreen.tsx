@@ -44,6 +44,7 @@ import { SettingRow } from "../../ui/rows.tsx";
 import { OptionRow, Radio } from "../../ui/sheet.tsx";
 import { useToast } from "../../ui/toast.tsx";
 import {
+  fetchHostModelIds,
   type HostModelsData,
   loadHostModels,
   refreshOpenRouterCatalog,
@@ -67,6 +68,28 @@ import {
 } from "./presets.ts";
 
 const APIS: readonly CustomProvider["api"][] = ApiSchema.options;
+/**
+ * Failures a different API format can explain (the endpoint answered, but not to this protocol).
+ * A wrong key, billing, rate limits or the network fail every format alike, so those are not retried.
+ */
+const FORMAT_FAILURES = new Set([
+  undefined,
+  "provider_error",
+  "provider_rejected",
+  "no_model",
+  "internal",
+]);
+/** What an empty model field takes from the endpoint; the default picker lists them all. */
+const MAX_FETCHED_MODELS = 200;
+/** A name for an unnamed endpoint: its host, which is what people call it anyway. */
+function hostLabel(baseUrl: string) {
+  try {
+    return new URL(baseUrl.trim()).hostname || baseUrl.trim();
+  } catch {
+    // An unparsable URL fails the save's own validation with its plain message.
+    return baseUrl.trim();
+  }
+}
 
 export function HostSetupScreen() {
   const params = useLocalSearchParams<{ mode?: string }>();
@@ -92,6 +115,7 @@ export function HostSetupScreen() {
   const [customUrl, setCustomUrl] = useState("");
   const [customApi, setCustomApi] = useState<CustomProvider["api"]>("openai-completions");
   const [customModelsText, setCustomModelsText] = useState("");
+  const [fetchedIds, setFetchedIds] = useState<string[]>();
   const [customId] = useState(() => crypto.randomUUID());
   const [pickedModelKey, setPickedModelKey] = useState<string>();
   const [freeModelId, setFreeModelId] = useState<string>();
@@ -148,6 +172,7 @@ export function HostSetupScreen() {
     const key = `${selectedProvider.id}:${selectedProvider.baseUrl ?? ""}:${data?.models.length ?? 0}`;
     if (syncedProviderRef.current === key) return;
     syncedProviderRef.current = key;
+    setFetchedIds(undefined);
     const preset = RESIDENT_CUSTOM_PRESETS[selectedProvider.id];
     const existingModels = (data?.models ?? [])
       .filter((m) => m.provider === selectedProvider.id && m.input.includes("text"))
@@ -238,6 +263,54 @@ export function HostSetupScreen() {
     return true;
   };
 
+  /** A saved endpoint with no new key or URL change is asked through its saved credentials. */
+  const modelIdsFromEndpoint = (rawKey: string, signal?: AbortSignal) =>
+    fetchHostModelIds(
+      runtime,
+      selectedProvider &&
+        selectedProvider.id !== NEW_CUSTOM_ID &&
+        selectedProvider.configured &&
+        !rawKey &&
+        customUrl.trim() === (selectedProvider.baseUrl ?? "")
+        ? { savedProviderId: selectedProvider.id, baseUrl: customUrl.trim(), api: customApi }
+        : {
+            baseUrl: customUrl.trim(),
+            api: customApi,
+            ...(rawKey ? { apiKey: rawKey } : {}),
+          },
+      signal,
+    );
+
+  const fetchModels = () => {
+    if (!online || !customUrl.trim()) return;
+    setStatusBanner(undefined);
+    void writeAction.run(async (signal) => {
+      try {
+        const ids = await modelIdsFromEndpoint(apiKey.trim(), signal);
+        signal.throwIfAborted();
+        setFetchedIds(ids);
+        if (!ids.length) setStatusBanner({ tone: "danger", text: t("hostCustomFetchNone") });
+      } catch (error) {
+        if (signal.aborted) return;
+        setStatusBanner({
+          tone: "danger",
+          text: t(
+            error instanceof Error && error.message === "hostCustomInvalid"
+              ? "hostCustomInvalid"
+              : "hostCustomFetchFailed",
+          ),
+        });
+      }
+    });
+  };
+
+  const toggleModelId = (id: string) => {
+    const ids = parseCustomModelIds(customModelsText);
+    setCustomModelsText(
+      (ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id]).join("\n"),
+    );
+  };
+
   const saveAndTest = () => {
     if (!selectedProvider || !online) return;
     const rawKey = apiKey.trim();
@@ -250,10 +323,24 @@ export function HostSetupScreen() {
         let testModelId: string | undefined;
         let savedFree: string | undefined;
         if (isCustomForm) {
-          const ids = isArkPlan
-            ? [ARK_AGENT_PLAN_AUTO_MODEL]
-            : parseCustomModelIds(customModelsText);
-          const name = isArkPlan ? ARK_AGENT_PLAN_NAME : customName.trim();
+          let ids = isArkPlan ? [ARK_AGENT_PLAN_AUTO_MODEL] : parseCustomModelIds(customModelsText);
+          // Nothing typed: take what the endpoint offers, so a phone never has to type model ids.
+          if (!ids.length) {
+            try {
+              ids = (await modelIdsFromEndpoint(rawKey, signal)).slice(0, MAX_FETCHED_MODELS);
+            } catch (error) {
+              if (signal.aborted) throw error;
+              setStatusBanner({ tone: "danger", text: t("hostCustomFetchFailed") });
+              return;
+            }
+            signal.throwIfAborted();
+            if (!ids.length) {
+              setStatusBanner({ tone: "danger", text: t("hostCustomFetchNone") });
+              return;
+            }
+            setCustomModelsText(ids.join("\n"));
+          }
+          const name = isArkPlan ? ARK_AGENT_PLAN_NAME : customName.trim() || hostLabel(customUrl);
           const baseUrl = isArkPlan ? ARK_AGENT_PLAN_URL : customUrl.trim();
           const id = selectedProvider.id === NEW_CUSTOM_ID ? customId : selectedProvider.id;
           if (!name || !baseUrl || !ids.length) {
@@ -264,22 +351,48 @@ export function HostSetupScreen() {
             setStatusBanner({ tone: "danger", text: t("hostKeyInvalid") });
             return;
           }
+          const endpoint = (api: CustomProvider["api"]): CustomProvider => ({
+            id,
+            name,
+            baseUrl,
+            api,
+            ...(rawKey ? { apiKey: rawKey } : {}),
+            ...(preset?.compat ? { compat: preset.compat } : {}),
+            models: ids.map((modelId) => ({ id: modelId })),
+          });
           const saved = await saveHostCustomProvider(
             runtime,
-            {
-              id,
-              name,
-              baseUrl,
-              api: isArkPlan ? "openai-completions" : customApi,
-              ...(rawKey ? { apiKey: rawKey } : {}),
-              ...(preset?.compat ? { compat: preset.compat } : {}),
-              models: ids.map((modelId) => ({ id: modelId })),
-            },
+            endpoint(isArkPlan ? "openai-completions" : customApi),
             signal,
           );
           targetProviderId = saved.id;
           setSelectedProviderId(saved.id);
           testModelId = ids[0];
+          // People rarely know an endpoint's API format. When the chosen one fails in a way another
+          // format can explain, try the others quietly and keep the first that answers; a preset
+          // knows its format, so only a hand-entered endpoint is probed. Nothing answering puts the
+          // chosen format back, so the test below reports that format's own failure.
+          if (!isArkPlan && !preset) {
+            const first = await testHostProvider(runtime, saved.id, testModelId, signal);
+            signal.throwIfAborted();
+            if (!first.ok && FORMAT_FAILURES.has(first.error)) {
+              let found: CustomProvider["api"] | undefined;
+              for (const api of APIS.filter((value) => value !== customApi)) {
+                await saveHostCustomProvider(runtime, { ...endpoint(api), id: saved.id }, signal);
+                const probe = await testHostProvider(runtime, saved.id, testModelId, signal);
+                signal.throwIfAborted();
+                if (probe.ok) found = api;
+                if (probe.ok || !FORMAT_FAILURES.has(probe.error)) break;
+              }
+              if (found) setCustomApi(found);
+              else
+                await saveHostCustomProvider(
+                  runtime,
+                  { ...endpoint(customApi), id: saved.id },
+                  signal,
+                );
+            }
+          }
         } else {
           if (!rawKey) {
             setStatusBanner({ tone: "danger", text: t("hostKeyInvalid") });
@@ -368,9 +481,7 @@ export function HostSetupScreen() {
     ? isArkPlan
       ? Boolean(apiKey.trim() || selectedProvider?.configured)
       : Boolean(
-          customName.trim() &&
-            customUrl.trim() &&
-            parseCustomModelIds(customModelsText).length > 0 &&
+          customUrl.trim() &&
             (!preset?.requiresKey || apiKey.trim() || selectedProvider?.configured),
         )
     : Boolean(apiKey.trim());
@@ -603,6 +714,37 @@ export function HostSetupScreen() {
                       autoCorrect={false}
                       style={{ minHeight: 84 }}
                     />
+                    {!isArkPlan && (
+                      <View style={{ flexDirection: "row" }}>
+                        <Button
+                          title={t("hostCustomFetchModels")}
+                          disabled={busy || !online || !customUrl.trim()}
+                          onPress={fetchModels}
+                        />
+                      </View>
+                    )}
+                    {!isArkPlan && !!fetchedIds?.length && (
+                      <>
+                        <Text style={[type.caption, { color: colors.text2 }]}>
+                          {t("hostCustomFetchHint", { count: fetchedIds.length })}
+                        </Text>
+                        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                          {fetchedIds.slice(0, MAX_FETCHED_MODELS).map((id) => (
+                            <Button
+                              key={id}
+                              variant={
+                                parseCustomModelIds(customModelsText).includes(id)
+                                  ? "prim"
+                                  : "default"
+                              }
+                              title={id}
+                              disabled={busy}
+                              onPress={() => toggleModelId(id)}
+                            />
+                          ))}
+                        </View>
+                      </>
+                    )}
                   </View>
                 </>
               )}
