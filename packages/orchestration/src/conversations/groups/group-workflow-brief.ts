@@ -69,7 +69,7 @@ export function stepInstructions(
         ? groupWorkflowBriefPrompts.verification
         : "",
       step.acceptance.some((item) => item.check === "verdict")
-        ? "结论须有本轮执行命令的真实退出码或程序记录的截图。调用 delivery_evidence({}) 可查这些凭证；多个结论项时，在报告给每项单独写一行 Evidence <验收项ID>: <凭证ID>。 / Support the verdict with a real check command exit code or an observed screenshot from this run. Read these with delivery_evidence({}). If the step has multiple verdict criteria, add a separate Evidence <criterion ID>: <evidence ID> line for each."
+        ? "结论须有本轮执行命令的真实退出码、程序记录的截图，或在核对纯计划产物（如读取上游截图）时本轮通过 read_file 读取该产物的记录（代码或工作区改动仍须实际运行检查命令）。调用 delivery_evidence({}) 可查这些凭证；多个结论项时，在报告给每项单独写一行 Evidence <验收项ID>: <凭证ID>。结论行和凭证行不计入正文句数或字数限制。 / Support the verdict with a real check command exit code, an observed screenshot, or—when inspecting plan outputs such as an upstream screenshot without workspace code changes—this run's `read_file` record of that plan output (code or workspace changes still require running real checks). Read these with delivery_evidence({}). If the step has multiple verdict criteria, add a separate Evidence <criterion ID>: <evidence ID> line for each. Verdict and Evidence lines do not count toward body length or sentence limits."
         : "",
       review ?? "",
       continued?.interruption === "wake"
@@ -94,7 +94,7 @@ export function stepInstructions(
         ? "只把用户要求的说明写入 Markdown 交付路径；程序会独立检查本轮确有截图凭证。 / Write the requested description at the Markdown delivery path; the program independently checks that this run recorded an available screenshot."
         : "",
       step.acceptance.some((item) => item.check === "verdict" && screenshotEvidenceCriterion(item))
-        ? "在 Markdown 说明文件中写结论：通过（或不通过），以及 Evidence <验收项ID>: <截图凭证ID>。 / In the Markdown description write Verdict: PASS (or FAIL) and Evidence <criterion ID>: <screenshot evidence ID>."
+        ? "在 Markdown 说明文件中写结论：通过（或不通过），以及 Evidence <验收项ID>: <凭证ID>（本轮截图或 read_file 读图凭证，不计入正文句数限制）。 / In the Markdown description write Verdict: PASS (or FAIL) and Evidence <criterion ID>: <evidence ID> (from this run's screenshot or `read_file` image observation; excluded from body length limits)."
         : "",
     ]
       .filter(Boolean)

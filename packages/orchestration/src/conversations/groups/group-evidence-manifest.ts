@@ -62,11 +62,14 @@ export async function exportEvidenceManifest(
   const evidenceIds = new Set([...links.values()].flat());
   const observations = observed.flatMap<{
     id: string;
-    kind: "command" | "screenshot";
+    kind: "command" | "screenshot" | "file_read";
     status?: string;
     exitCode?: number | null;
     capturedAt?: string;
     path?: string;
+    contentType?: "image" | "text" | "pdf" | "binary";
+    mimeType?: string;
+    readAt?: string;
   }>((entry) => {
     if (!evidenceIds.has(entry.id)) return [];
     if (entry.kind === "command")
@@ -80,6 +83,17 @@ export async function exportEvidenceManifest(
           kind: entry.kind,
           capturedAt: entry.capturedAt,
           ...(entry.sharedPath ? { path: entry.sharedPath } : {}),
+        },
+      ];
+    if (entry.kind === "file_read")
+      return [
+        {
+          id: entry.id,
+          kind: entry.kind,
+          path: entry.path,
+          contentType: entry.contentType,
+          ...(entry.mimeType ? { mimeType: entry.mimeType } : {}),
+          readAt: entry.readAt,
         },
       ];
     return [];

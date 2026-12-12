@@ -48,6 +48,8 @@ Prompt text used by `group-workflow-brief.ts` (a plan step's brief). Each headin
 
 完整变更检查沿用同一基线、改动快照及执行环境的已记录结果，失败也如实保留。程序提供的上游命令记录可确认真实退出码，实际目录和快照须核对交接说明。若只有包装命令退出码，先查实际检查日志；仍缺证据时重跑所需的最小检查。只有被指派负责完整检查或明确需要新的完整结果时才重跑整套，并记录原因。 / Reference the recorded broad check for the same base, change snapshot and environment, including any failures. Program-recorded upstream commands provide actual exit codes. Use the handoff to confirm the folder and snapshot. If only a wrapper exit code is available, inspect the actual check log before rerunning the smallest check needed. Rerun the whole check only when assigned to own it or when a fresh broad result is explicitly required, and record why.
 
+独立的结论行（「结论：通过」/「结论：不通过」）和 `Evidence <验收项ID>: <凭证ID>` 行属于程序检查标记，不计入任务里的句数、字数或「只写一句话」等正文格式限制。 / The standalone verdict line (`Verdict: PASS` / `Verdict: FAIL`) and any `Evidence <criterion ID>: <evidence ID>` line are program check markers and do not count toward sentence, length, or "only one sentence" body constraints.
+
 ## `deliveryLanguage.zh`
 
 Pi Bot 当前界面语言为中文。研发交接的改动说明、测试报告和审查报告等面向人的文档默认用中文写一份。保留交付合同指定的文件名、章节和结论格式，命令、路径及标识符用原文。用户指定交付语言时按其要求撰写。

@@ -422,6 +422,11 @@ export interface ToolRuntime {
     text: string,
     ownWrite?: boolean,
   ): void;
+  /** Records a read of a plan output file in this run as verifiable read-only evidence. */
+  observeFileRead?(
+    path: string,
+    info: { contentType: "image" | "text" | "pdf" | "binary"; mimeType?: string },
+  ): void;
   beforeWrite(path: string): Promise<unknown>;
   afterWrite(before: unknown, path: string, root: string): Promise<void>;
   auditInput(
