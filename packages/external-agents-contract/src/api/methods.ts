@@ -185,6 +185,8 @@ export const ExternalAgentMethods = {
         readOnly: z.array(path).max(8),
         network: z.array(z.string().max(253)).max(32),
         unixSockets: z.array(path).max(4),
+        /** Model addresses the person set in the agent itself, opened for it at launch. */
+        modelEndpoints: z.array(z.string().max(260)).max(12).optional(),
       }),
     }),
   },
