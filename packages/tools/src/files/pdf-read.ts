@@ -64,6 +64,7 @@ export async function readPdfFile(
     },
     { kind: "file", path },
   );
+  if (!parsed.scanned && text.trim()) runtime.observeFileRead?.(path, { contentType: "pdf" });
   const progress = `${batch.read.size}/${batch.total}`;
   return {
     text: JSON.stringify({

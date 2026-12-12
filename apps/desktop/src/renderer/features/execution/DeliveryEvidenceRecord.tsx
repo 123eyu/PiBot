@@ -189,6 +189,16 @@ export function DeliveryRecordDetails({
           {t("agentReview.screenshot")}
         </Button>
       )}
+      {value?.kind === "file_read" && (
+        <>
+          <p className={styles.hint}>
+            {t("agentReview.fileReadDetail", {
+              type: t(`agentReview.fileReadType.${value.contentType}`),
+            })}
+          </p>
+          <code>{value.path}</code>
+        </>
+      )}
       {value?.kind === "unverified" && <p>{t("agentReview.unverified", { label: value.label })}</p>}
       {value?.kind === "review" && <ReviewFindings review={value.review} />}
 

@@ -231,6 +231,10 @@ const GROUP_SCREENSHOT_INSTRUCTION =
 const GROUP_REVIEW_DECLINED_INSTRUCTION =
   "用户明确说不需要审查、核对或测试步骤时照做：不加这些步骤，程序也不会自动追加核对计划。 / When the user explicitly says no review, check or test step, follow that: add no such step; the program does not append its automatic check plan either.";
 
+/** Appended after the existing planning instructions so the cached prefix before it stays unchanged. */
+const GROUP_VERDICT_FORMAT_INSTRUCTION =
+  "交给审查/核对角色或含 verdict 验收的步骤，程序要求交付的 Markdown 里带独立一行「结论：通过」/「结论：不通过」；不要在步骤要求里写「只能有一行/不能加任何其他内容」之类与结论行冲突的限制（有字数要求时注明结论行另计）。 / Steps owned by a reviewer/checker role or carrying a verdict criterion must include a standalone Verdict: PASS / FAIL line in their Markdown deliverable; avoid constraints like 'only one line and nothing else' that conflict with that verdict line (when limiting length, note that the verdict line is separate).";
+
 /** Built-in methods are references only; normal skill and tool permissions still apply. */
 // Detailed scenario guidance belongs in skills: the fixed profile has a small byte budget.
 export const GROUP_PLAN_COMPACT_INSTRUCTION =
@@ -240,7 +244,9 @@ export const GROUP_PLAN_COMPACT_INSTRUCTION =
   "\n" +
   GROUP_SCREENSHOT_INSTRUCTION +
   "\n" +
-  GROUP_REVIEW_DECLINED_INSTRUCTION;
+  GROUP_REVIEW_DECLINED_INSTRUCTION +
+  "\n" +
+  GROUP_VERDICT_FORMAT_INSTRUCTION;
 /**
  * Only groups that have an image member get this line, so other groups' planning instructions
  * stay unchanged. The rules match `imageStepIssue`.
@@ -291,6 +297,7 @@ export function groupPlanInstruction(
         : undefined,
     GROUP_SCREENSHOT_INSTRUCTION,
     GROUP_REVIEW_DECLINED_INSTRUCTION,
+    GROUP_VERDICT_FORMAT_INSTRUCTION,
   ]
     .filter(Boolean)
     .join("\n");
