@@ -108,6 +108,8 @@ export interface LinkConnection {
     hostKind?: "desktop" | "resident";
     setupNeeded?: boolean;
     isolationAvailable?: boolean;
+    /** A resident host's headless Bot browser (newer hosts only). */
+    browser?: import("@pibot/protocol").ResidentBrowserStatus;
     /**
      * The desktop's event stream for this phone (newer desktops): it outlives this connection,
      * so a reconnect resumes it; `seq` is where it stood when the desktop answered.

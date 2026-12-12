@@ -50,6 +50,8 @@ export interface ResidentHostState {
   kind: "desktop" | "resident";
   setupNeeded: boolean;
   isolationAvailable?: boolean;
+  /** The resident host's headless Bot browser, when the host reports it. */
+  browser?: import("@pibot/protocol").ResidentBrowserStatus;
 }
 const hostCacheKey = (computerId: string) => `cache:${computerId}:host`;
 const CachedHostSchema = z.object({
@@ -277,6 +279,7 @@ export class MobileRuntime {
               kind: state.hostKind,
               setupNeeded: state.setupNeeded === true,
               isolationAvailable: state.isolationAvailable,
+              ...(state.browser ? { browser: state.browser } : {}),
             };
             const cachedChanged =
               host?.computerId !== selectedId ||
@@ -1283,6 +1286,11 @@ export class MobileRuntime {
         (prefs.media || prefs.smsCode || prefs.calls || prefs.notifications),
     );
     this.pushWakeDirty.delete(computerId);
+  }
+  /** The resident host finished (or failed) the Bot browser download the person agreed to. */
+  setHostBrowser(computerId: string, browser: import("@pibot/protocol").ResidentBrowserStatus) {
+    if (this.state.selectedId !== computerId) return;
+    this.session.setBrowser(browser);
   }
   /** Marks resident host initial model setup finished without waiting for a reconnect. */
   markHostSetupComplete(computerId: string) {
