@@ -574,6 +574,9 @@ export const routinesEn = {
   "routines.checkFirst.feedUrl": "Feed URL (RSS / Atom)",
   "routines.checkFirst.urlPlaceholder": "https://example.com",
   "routines.checkFirst.feedUrlPlaceholder": "https://example.com/feed.xml",
+  "routines.checkFirst.urlRequired":
+    "Add the web address to check first, for example https://example.com/price.",
+  "routines.checkFirst.feedUrlRequired": "Add the feed address (RSS or Atom) to check first.",
   "routines.checkFirst.urlInvalid":
     "Enter an http:// or https:// URL without embedded credentials.",
   "routines.checkFirst.interval": "Check interval (minutes)",
@@ -655,6 +658,7 @@ export const routinesEn = {
   "routines.checkFirst.error.timeout": "Check timed out",
   "routines.checkFirst.error.cancelled": "Check cancelled",
   "routines.checkFirst.error.http_status": "Target returned an error HTTP status",
+  "routines.checkFirst.error.http_status_code": "Target returned error HTTP status {status}",
   "routines.checkFirst.error.response_too_large": "Response exceeded the 2 MB limit",
   "routines.checkFirst.error.redirect_limit": "Too many redirects",
   "routines.checkFirst.error.unsupported_url": "Unsupported URL",

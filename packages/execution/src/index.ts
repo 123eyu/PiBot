@@ -263,6 +263,7 @@ export type { BlockedPageReason } from "./web/web.ts";
 export { blockedPage, fetchPage } from "./web/web.ts";
 export { assertPublicWebTarget } from "./web/web-address.ts";
 export {
+  CheckHttpStatusError,
   fetchCheckTarget,
   type WebCheckFetchOptions,
   type WebCheckFetchResult,

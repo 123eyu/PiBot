@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { LocalService } from "@pibot/brain/kit";
-import { ExecError, fetchCheckTarget } from "@pibot/brain/kit";
+import { CheckHttpStatusError, ExecError, fetchCheckTarget } from "@pibot/brain/kit";
 import {
   ROUTINE_CHECK_BODY_MAX_BYTES,
   ROUTINE_CHECK_COMMAND_TIMEOUT_MS,
@@ -87,6 +87,13 @@ export function checkTargetLabel(check: RoutineCheck, redact: (text: string) => 
 }
 
 export function checkErrorSummary(error: unknown): { code: string; message: string } {
+  // The stored message is the only place a saved check keeps the status, so cards and the
+  // failure strip can say "404" rather than "an error status".
+  if (error instanceof CheckHttpStatusError)
+    return {
+      code: "http_status",
+      message: `目标返回错误状态码 ${error.status} / Target returned HTTP ${error.status}`,
+    };
   if (error instanceof ExecError) {
     const code = error.reason ?? error.code;
     return {
@@ -443,6 +450,7 @@ export async function executeRoutineCheck(
       checkedAt,
       target,
       summary: null,
+      ...(error instanceof CheckHttpStatusError ? { httpStatus: error.status } : {}),
       errorCode: mapped.code,
       errorMessage: mapped.message,
     };

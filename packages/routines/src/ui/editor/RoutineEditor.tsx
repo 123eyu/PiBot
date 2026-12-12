@@ -1,4 +1,5 @@
 import {
+  CheckUrlSchema,
   type Routine,
   type RoutineCheck,
   RoutineCheckSchema,
@@ -120,6 +121,9 @@ export function RoutineEditor({
   }));
   const [dirty, setDirty] = useState(false);
   const [invalid, setInvalid] = useState(false);
+  // Bumped on each refused save whose check address is missing or wrong, so the check section
+  // marks that field and brings it into view again even when it was already marked.
+  const [revealCheckUrl, setRevealCheckUrl] = useState(0);
   const [triggersTouched, setTriggersTouched] = useState(() => !!initial || !!onceRequest);
   const [moreOpen, setMoreOpen] = useState(false);
   const [pendingAutoApprove, setPendingAutoApprove] = useState<PendingAutoApprove>();
@@ -199,6 +203,13 @@ export function RoutineEditor({
       )
     )
       return undefined;
+    const check = draft.check;
+    if (check && check.kind !== "command" && !CheckUrlSchema.safeParse(check.url).success) {
+      // The generic notice sits below the fold and names no field; the address is the one
+      // thing a prefilled web check still needs.
+      setRevealCheckUrl((count) => count + 1);
+      return undefined;
+    }
     const parsed = RoutineDraftSchema.safeParse(draft);
     if (!parsed.success) {
       setInvalid(true);
@@ -362,6 +373,7 @@ export function RoutineEditor({
           workplace={draft.workplace}
           value={draft.check}
           checkSummary={checkSummary}
+          revealUrl={revealCheckUrl}
           disabled={!!disabled || action.disabled}
           onChange={updateCheck}
           onCheckRan={onCheckRan}

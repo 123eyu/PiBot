@@ -56,6 +56,8 @@ export interface RoutineCheckSectionProps {
   workplace: RoutineDraft["workplace"];
   value: RoutineCheck | null | undefined;
   checkSummary?: RoutineCheckSummary | null;
+  /** Increases each time a save was refused for a missing or invalid address. */
+  revealUrl?: number;
   disabled?: boolean;
   onChange(next: RoutineCheck | null): void;
   onCheckRan?(): void;
@@ -68,6 +70,7 @@ export function RoutineCheckSection({
   workplace,
   value,
   checkSummary,
+  revealUrl = 0,
   disabled = false,
   onChange,
   onCheckRan,
@@ -88,6 +91,7 @@ export function RoutineCheckSection({
   const [accessCard, setAccessCard] = useState<CheckAccessCard>();
   const [accessRefusal, setAccessRefusal] = useState<string>();
   const controllerRef = useRef<AbortController | null>(null);
+  const urlRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     return () => {
@@ -111,6 +115,17 @@ export function RoutineCheckSection({
     value.kind !== "command" &&
     value.url.trim() !== "" &&
     !CheckUrlSchema.safeParse(value.url).success;
+  const urlMissing =
+    revealUrl > 0 && value != null && value.kind !== "command" && !value.url.trim();
+
+  useEffect(() => {
+    if (revealUrl === 0) return;
+    const input = urlRef.current;
+    if (!input) return;
+    input.scrollIntoView({ block: "center", behavior: "smooth" });
+    input.focus({ preventScroll: true });
+  }, [revealUrl]);
+
   const latencySec = latencyText.trim() === "" ? undefined : Number(latencyText);
   const latencyInvalid =
     value?.kind === "status" &&
@@ -164,9 +179,12 @@ export function RoutineCheckSection({
           return;
         }
       }
+      // Checking the saved check is a real check: it records the new baseline, so a change it
+      // finds must wake the Bot now, as Retry on the routine card does. Otherwise the change
+      // would be consumed here and the next scheduled check would see nothing new.
       const params = savedId
         ? sameAsSaved
-          ? { id: savedId }
+          ? { id: savedId, wakeOnChange: true }
           : { id: savedId, check }
         : { botId, check, workplace };
       const result = await waitRpc(() => peer.call("routines.checkNow", params), signal);
@@ -236,10 +254,11 @@ export function RoutineCheckSection({
                       : "routines.checkFirst.url",
                   )}
                   <input
+                    ref={urlRef}
                     type="url"
                     required
                     maxLength={2048}
-                    aria-invalid={urlInvalid}
+                    aria-invalid={urlInvalid || urlMissing}
                     placeholder={t(
                       value.kind === "feed"
                         ? "routines.checkFirst.feedUrlPlaceholder"
@@ -267,9 +286,15 @@ export function RoutineCheckSection({
                   />
                 </label>
               </div>
-              {urlInvalid && (
+              {(urlInvalid || urlMissing) && (
                 <p role="alert" className={styles.error}>
-                  {t("routines.checkFirst.urlInvalid")}
+                  {t(
+                    urlMissing
+                      ? value.kind === "feed"
+                        ? "routines.checkFirst.feedUrlRequired"
+                        : "routines.checkFirst.urlRequired"
+                      : "routines.checkFirst.urlInvalid",
+                  )}
                 </p>
               )}
               <p className={styles.note}>{t("routines.checkFirst.intervalHintWeb")}</p>
@@ -566,7 +591,12 @@ export function RoutineCheckSection({
                 </div>
                 {testResult.outcome === "failed" && (
                   <p role="alert" className={styles.error}>
-                    {routineCheckErrorText(testResult.errorCode, testResult.errorMessage, t)}
+                    {routineCheckErrorText(
+                      testResult.errorCode,
+                      testResult.errorMessage,
+                      t,
+                      testResult.httpStatus,
+                    )}
                   </p>
                 )}
                 {testResult.summary && (

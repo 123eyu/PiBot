@@ -24,10 +24,12 @@ import { questionInboxSource } from "./question-inbox.ts";
 
 // Open "come help for a moment" cards (closed ones stay in the chat as a result line).
 const OPEN_HANDOFF = "kind='computer_handoff' AND json_extract(detail,'$.status')='pending'";
-// Only the latest finished Dream run appears in the inbox, and only if it changed or proposed
-// something, has not been undone, and has not been dismissed. A newer run replaces an older card.
-const OPEN_DREAM_INBOX = `id=(SELECT id FROM memory_dream_runs WHERE status<>'running' ORDER BY rowid DESC LIMIT 1)
-  AND undone=0 AND (merged+retired+proposed)>0
+// Only the latest finished Dream run that changed or proposed something appears in the inbox,
+// unless it was undone or dismissed. A newer run with results replaces an older card; a later
+// run that found nothing must not, or the card with its undo would vanish before it was read.
+const OPEN_DREAM_INBOX = `id=(SELECT id FROM memory_dream_runs WHERE status<>'running'
+    AND (merged+retired+proposed)>0 ORDER BY rowid DESC LIMIT 1)
+  AND undone=0
   AND id<>COALESCE((SELECT value FROM settings WHERE key='${DREAM_INBOX_DISMISSED_KEY}'),'')`;
 
 /** One inbox row before it becomes an item: what the UNION of all sources selects. */

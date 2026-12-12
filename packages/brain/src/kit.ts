@@ -7,6 +7,7 @@
 // One canonical file identity encoding for every recorder and checker (execution core/file-identity).
 export {
   boundFileDiff,
+  CheckHttpStatusError,
   canonicalPath,
   ExecError,
   fetchCheckTarget,
