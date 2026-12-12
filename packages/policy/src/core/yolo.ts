@@ -1,3 +1,4 @@
+import { BOT_CONTACT_CONFIRM } from "./bot-contact.ts";
 import { BOT_SEND_CONFIRMATION_REASON, WINDOWS_ORDINARY_COMMAND } from "./confirmation-reasons.ts";
 import { yoloMustAsk } from "./connection-confirmation.ts";
 import { createPolicyTrace, explainPolicyResult } from "./explain.ts";
@@ -42,7 +43,9 @@ export function applyYolo(
     result.reason === "paid_generation_confirmation" ||
     // Owner decision 2026-11-25: stopping a live run, ending a plan or closing a task is never
     // implied by "stop asking" either; Pi's repair card stays.
-    result.reason === PI_REPAIR_CONFIRM;
+    result.reason === PI_REPAIR_CONFIRM ||
+    // One Bot reaching another Bot's chats is the person's choice per pair, never "stop asking".
+    result.reason === BOT_CONTACT_CONFIRM;
   const last = result.explanation?.findLast((step) => step.effect !== "info");
   const notCovered =
     unchanged &&

@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Text, View } from "react-native";
 import { z } from "zod";
 import { useOffline, useOfflineEngine } from "../../offline/OfflineProvider.tsx";
-import { useSharedText, useText } from "../../runtime/context.tsx";
+import { useResidentHost, useSharedText, useText } from "../../runtime/context.tsx";
 import { PageTint } from "../../theme/page-tint.tsx";
 import { useColors } from "../../theme/use-theme.ts";
 import { Banner, EmptyState, ErrorLine } from "../../ui/controls.tsx";
@@ -45,6 +45,15 @@ export function ChatScreen() {
   const draft = useRef(params.success ? (params.data.draft ?? "") : "");
   if (params.success && params.data.kind === "bot" && offline.canReply(params.data.id))
     return <OfflineChatView botId={params.data.id} topic={params.data.topic} draft={draft} />;
+  // A group whose coordinator is ready here: the phone runs the round.
+  const round =
+    params.success && params.data.kind === "group"
+      ? offline.groupFallback(params.data.id)
+      : undefined;
+  if (params.success && round?.state === "ready")
+    return (
+      <OfflineChatView botId={round.group.coordinatorId} groupId={params.data.id} draft={draft} />
+    );
   if (!params.success)
     return (
       <View style={{ flex: 1 }}>
@@ -77,6 +86,7 @@ function subtitle(
   page: ChatPage,
   t: ReturnType<typeof useText>,
   translate: ReturnType<typeof useSharedText>,
+  resident: boolean,
 ) {
   const status = !page.online
     ? t(
@@ -89,7 +99,8 @@ function subtitle(
               : "offline",
       )
     : page.chat.runId
-      ? t("replying")
+      ? // Who answers now: the fixed order is computer, resident host, runner, the phone.
+        t(resident ? "replierResident" : "replierComputer")
       : page.kind === "group"
         ? t("groupMembers", {
             count: page.entry?.memberIds?.length ?? page.entry?.looks.length ?? 0,
@@ -145,13 +156,16 @@ function OfflineHint({
   onDetails: () => void;
 }) {
   const offline = useOffline(),
+    engine = useOfflineEngine(),
     t = useText();
   const manifest = offline.manifest;
   const bot = manifest?.bots.find((row) => row.id === botId);
   const plan = usePlanBots(offline.computerId, kind === "bot" ? [botId] : []);
   const key =
     kind === "group"
-      ? "offlineHintGroup"
+      ? engine.groupFallback(botId)?.state === "agent"
+        ? "fallbackGroupAgent"
+        : "offlineHintGroup"
       : !manifest
         ? "offlineHintNotSynced"
         : bot?.offline && !bot.grantId && plan.has(botId)
@@ -181,6 +195,7 @@ function ChatView({
   draft: RefObject<string>;
 }) {
   const page = useChatPage(kind, id, topic);
+  const resident = useResidentHost();
   const colors = useColors(),
     t = useText(),
     shared = useSharedText(),
@@ -248,7 +263,7 @@ function ChatView({
       >
         <NavBar
           title={page.entry?.name ?? ""}
-          subtitle={subtitle(page, t, shared)}
+          subtitle={subtitle(page, t, shared, resident.isResident)}
           lead={
             page.entry && (
               <ConversationAvatar

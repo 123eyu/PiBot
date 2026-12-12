@@ -38,6 +38,10 @@ function scriptClock(limitMs: number) {
   let remaining = limitMs;
   let since = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // A step's gate and a card the step itself raises (a form submission) can nest; the clock
+  // stops at the outermost wait and starts again when the last one ends.
+  let pauses = 0;
+  let disposed = false;
   const arm = () => {
     since = Date.now();
     timer = setTimeout(
@@ -49,15 +53,20 @@ function scriptClock(limitMs: number) {
   return {
     signal: controller.signal,
     async paused<T>(work: () => Promise<T>): Promise<T> {
-      clearTimeout(timer);
-      remaining -= Date.now() - since;
+      if (pauses++ === 0) {
+        clearTimeout(timer);
+        remaining -= Date.now() - since;
+      }
       try {
         return await work();
       } finally {
-        if (!controller.signal.aborted) arm();
+        if (--pauses === 0 && !disposed && !controller.signal.aborted) arm();
       }
     },
-    dispose: () => clearTimeout(timer),
+    dispose: () => {
+      disposed = true;
+      clearTimeout(timer);
+    },
   };
 }
 
@@ -74,15 +83,20 @@ function failureOf(result: ToolResult): Failure {
         ? "several elements match the target"
         : code === "browser_timeout"
           ? "the page action timed out"
-          : code === "wait_not_matched"
-            ? "the wait timed out before what it waited for appeared"
-            : code === "type_not_verified"
-              ? "the field does not hold the typed text"
-              : code === "browser_ref_not_found" || code === "browser_selection_stale"
-                ? "the element is gone (the page changed)"
-                : COMPUTER_FALLBACK.has(code)
-                  ? "the user's browser extension cannot do this step, and computer use is not available inside a script; do this step on its own as the text below says"
-                  : "the step failed";
+          : code === "browser_page_not_responding" ||
+              code === "browser_extension_reconnected" ||
+              code === "browser_extension_not_responding" ||
+              code === "browser_extension_timeout"
+            ? "the user's browser did not answer this step in time; it is a one-off, see the text below"
+            : code === "wait_not_matched"
+              ? "the wait timed out before what it waited for appeared"
+              : code === "type_not_verified"
+                ? "the field does not hold the typed text"
+                : code === "browser_ref_not_found" || code === "browser_selection_stale"
+                  ? "the element is gone (the page changed)"
+                  : COMPUTER_FALLBACK.has(code)
+                    ? "the user's browser extension cannot do this step, and computer use is not available inside a script; do this step on its own as the text below says"
+                    : "the step failed";
   return { code, reason, detail: result.text };
 }
 
@@ -118,6 +132,9 @@ export async function executeBrowserRun(
   const started = Date.now();
   const clock = scriptClock(SCRIPT_LIMIT_MS);
   const stepSignal = AbortSignal.any([signal, clock.signal]);
+  // A card a step raises while it runs (a form submission, another site) waits for the person on
+  // its own terms (its timeout, pausing the run), not on the script's clock.
+  const releaseApprovalClock = run.pauseDuringApprovals(prepared.call.id, clock.paused);
   const notes: string[] = [];
   let completed = 0;
   let failedAt: number | undefined;
@@ -290,6 +307,7 @@ export async function executeBrowserRun(
       failure = { code: "browser_step_failed", reason: "the step failed unexpectedly" };
     }
   } finally {
+    releaseApprovalClock();
     clock.dispose();
   }
   if (signal.aborted) {

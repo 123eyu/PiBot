@@ -522,6 +522,7 @@ export class ConnectorService {
       auth: effective?.auth.kind ?? server?.auth.kind ?? ("none" as const),
       ...(definition?.mcp?.signIn ? { signIn: definition.mcp.signIn } : {}),
       ...(card?.outsideSandboxNotice ? { outsideSandboxNotice: card.outsideSandboxNotice } : {}),
+      ...(card?.privacyNotice ? { privacyNotice: card.privacyNotice } : {}),
       canReplaceCredential: this.apps.canReplaceCredential(id),
       canAuthorizeInBrowser: server.auth.kind === "oauth" || canConfigureRemoteKey(server),
       canAddRemoteKey: canConfigureRemoteKey(server),
@@ -972,13 +973,19 @@ export class ConnectorService {
     signal.throwIfAborted();
     const pendingStart = this.startChains.get(connectorId);
     if (pendingStart) {
-      await Promise.race([
-        pendingStart.catch(() => undefined),
-        new Promise<void>((_resolve, reject) => {
-          if (signal.aborted) reject(signal.reason);
-          else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-        }),
-      ]);
+      let abort: (() => void) | undefined;
+      try {
+        await Promise.race([
+          pendingStart.catch(() => undefined),
+          new Promise<void>((_resolve, reject) => {
+            abort = () => reject(signal.reason);
+            if (signal.aborted) abort();
+            else signal.addEventListener("abort", abort, { once: true });
+          }),
+        ]);
+      } finally {
+        if (abort) signal.removeEventListener("abort", abort);
+      }
     }
     signal.throwIfAborted();
     const connector = this.deps.connectors.get(connectorId);
@@ -991,15 +998,46 @@ export class ConnectorService {
     if (!this.targets.has(connectorId)) this.targets.set(connectorId, this.buildTarget(connector));
     const target = this.targets.get(connectorId);
     if (!target) throw new RpcError(RpcErrorCodes.connectorUnavailable, "Connector unavailable");
-    const result = await this.deps.pool.run(
-      target,
-      async (connection, pooledSignal) => {
-        if (!connection.pluginSignIn)
-          throw new RpcError(RpcErrorCodes.unsupported, "plugin_sign_in_unsupported");
-        return await connection.pluginSignIn(request, pooledSignal);
-      },
-      signal,
-    );
+    // First-time sign-in can include the pinned program's bounded download. A normal 60-second
+    // tool-call budget would cancel it early; other sign-in operations retain short RPC budgets.
+    const started = performance.now();
+    const traceStart = (reasonCode: string) => {
+      if (request.action !== "start") return;
+      try {
+        this.deps.audit.append({
+          botId: this.deps.actorBotId,
+          kind: "connector.called",
+          summary: "Plugin runtime operation / 插件程序操作",
+          detail: {
+            connectorId,
+            toolName: "login_dispatch",
+            reasonCode,
+            durationMs: Math.round(performance.now() - started),
+          },
+        });
+      } catch {
+        // Local diagnostic recording must not prevent an otherwise usable sign-in.
+      }
+    };
+    traceStart("started");
+    const result = await this.deps.pool
+      .run(
+        target,
+        async (connection, pooledSignal) => {
+          if (!connection.pluginSignIn)
+            throw new RpcError(RpcErrorCodes.unsupported, "plugin_sign_in_unsupported");
+          return await connection.pluginSignIn(request, pooledSignal);
+        },
+        signal,
+        request.action === "start" ? 220_000 : 30_000,
+      )
+      .catch((error: unknown) => {
+        const timedOut = error instanceof DOMException && error.name === "TimeoutError";
+        traceStart(timedOut ? "REQUEST_TIMEOUT" : signal.aborted ? "cancelled" : "error");
+        if (timedOut) throw new RpcError(RpcErrorCodes.timeout, "Plugin sign-in timed out");
+        throw error;
+      });
+    traceStart(result.state);
     let statusChanged = false;
     if (result.state === "signed_in")
       statusChanged = this.deps.connectors.setPluginSignInStatus(connectorId, "ready", null);

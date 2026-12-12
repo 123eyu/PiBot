@@ -94,6 +94,12 @@ async function packageTarget(targetArch: "x64" | "arm64") {
       const destination =
         name === "plugin-sdk" ? join(directory, "sdk", name) : join(directory, "packages", name);
       await rename(source, destination);
+      // plugin-sdk's "files" list is for its npm release (built dist only), so deploy left out
+      // the TypeScript sources this package runs from.
+      if (name === "plugin-sdk")
+        await cp(join(repo, "sdk", "plugin-sdk", "src"), join(destination, "src"), {
+          recursive: true,
+        });
       await symlink(relative(scope, destination), source);
       await prepareSources(destination);
     }
@@ -146,7 +152,9 @@ async function packageTarget(targetArch: "x64" | "arm64") {
       '#!/bin/sh\nset -eu\nbase=$(dirname "$(readlink -f "$0")")\nexec "$base/runtime/node" "$base/apps/cli/main.mjs" "$@"\n',
     );
     await chmod(join(directory, "pibot"), 0o755);
-    await packageCommand("tar", ["-czf", tarball, "-C", output, `linux-${targetArch}`]);
+    // macOS tar stores extended attributes that GNU tar on the target warns about per file.
+    const macOnly = process.platform === "darwin" ? ["--no-mac-metadata", "--no-xattrs"] : [];
+    await packageCommand("tar", [...macOnly, "-czf", tarball, "-C", output, `linux-${targetArch}`]);
     process.stdout.write(`resident package: linux-${targetArch}\n`);
   } catch (error) {
     await rm(directory, { recursive: true, force: true });

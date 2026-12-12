@@ -25,6 +25,14 @@ export function routineError(error: unknown) {
     const issue = cronIssues.find((value) => error.message === `routine_cron_${value}`);
     if (issue) return `routines.cronError.${issue}` as const;
   }
+  if (error instanceof RpcError && error.message === "routine_check_access_required")
+    return "routines.checkAccess.required" as const;
+  if (error instanceof RpcError && error.message === "routine_check_cloud_metadata_denied")
+    return "routines.checkFirst.error.cloud_metadata_denied" as const;
+  if (error instanceof RpcError && error.message === "routine_check_pibot_local_service_denied")
+    return "routines.checkFirst.error.pibot_local_service_denied" as const;
+  if (error instanceof RpcError && error.message === "routine_check_local_network_denied")
+    return "routines.checkFirst.error.local_network_denied" as const;
   if (error instanceof RpcError && error.message === "routine_once_future")
     return "routines.once.future" as const;
   if (error instanceof RpcError && error.message === "routine_once_consumed")

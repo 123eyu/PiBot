@@ -4,6 +4,7 @@ import type { TranslationKey } from "@pibot/i18n";
 import { BotAvatar, useAction, useRpc, useT, useWorkspace } from "@pibot/renderer-kit";
 import { Button, Icon, IconTile } from "@pibot/ui";
 import { memo, type ReactNode, useState } from "react";
+import { PermissionResetPanel, usePermissionReset } from "../settings/PermissionResetAction.tsx";
 import styles from "./computer-handoff.module.css";
 
 type Translate = ReturnType<typeof useT>;
@@ -103,7 +104,17 @@ export function useHandoffActions(notice: ComputerHandoffNotice) {
         peer.call("computer.openSystemSettings", { pane }).catch(() => setSettingsFailed(true));
       }
     : undefined;
-  return { task, resolve, openSettings, settingsFailed, connected: !!peer };
+  const reset = usePermissionReset({ pane });
+  const permissionCard = isPermission(notice.message);
+  return {
+    task,
+    resolve,
+    openSettings,
+    settingsFailed,
+    reset,
+    permissionCard,
+    connected: !!peer,
+  };
 }
 
 function Actions({
@@ -116,8 +127,14 @@ function Actions({
   extra?: ReactNode;
 }) {
   const t = useT();
-  const { task, resolve, openSettings, connected } = actions;
+  const { task, resolve, openSettings, reset, permissionCard, connected } = actions;
   if (notice.status !== "pending") return null;
+  const showResetTrigger =
+    permissionCard &&
+    notice.platform === "darwin" &&
+    !reset.confirming &&
+    !reset.result &&
+    !reset.callFailed;
   return (
     <div className={styles.actions}>
       {openSettings && (
@@ -129,6 +146,17 @@ function Actions({
         >
           <Icon name="settings" size={14} />
           {t("computerHandoff.openSettings")}
+        </Button>
+      )}
+      {showResetTrigger && (
+        <Button
+          variant="secondary"
+          className={styles.button}
+          disabled={!connected || reset.busy}
+          onClick={reset.ask}
+        >
+          <Icon name="refresh" size={14} />
+          {t("computerUse.permission.reset")}
         </Button>
       )}
       <Button
@@ -209,6 +237,15 @@ export const ComputerHandoffCard = memo(function ComputerHandoffCard({
           )}
           <p className={styles.say}>{handoffSentence(notice, botName, t)}</p>
           <Actions notice={notice} actions={actions} />
+          {actions.permissionCard && (
+            <PermissionResetPanel
+              platform={notice.platform}
+              reset={actions.reset}
+              variant="handoff"
+              showTrigger={false}
+              onOpenSettings={actions.openSettings}
+            />
+          )}
           <Errors actions={actions} />
           <p className={styles.meta}>{expiryText(notice, t)}</p>
         </section>
@@ -259,7 +296,18 @@ export function ComputerHandoffInbox({
       </div>
       <p className={`${styles.say} ${styles.compact}`}>{handoffSentence(notice, name, t)}</p>
       {notice.status === "pending" ? (
-        <Actions notice={notice} actions={actions} extra={go} />
+        <>
+          <Actions notice={notice} actions={actions} extra={go} />
+          {actions.permissionCard && (
+            <PermissionResetPanel
+              platform={notice.platform}
+              reset={actions.reset}
+              variant="handoff"
+              showTrigger={false}
+              onOpenSettings={actions.openSettings}
+            />
+          )}
+        </>
       ) : (
         <div className={styles.actions}>
           <HandoffResult notice={notice} />

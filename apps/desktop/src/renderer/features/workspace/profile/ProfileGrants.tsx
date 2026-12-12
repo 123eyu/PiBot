@@ -118,6 +118,14 @@ export function Grants({ botId, groupId }: { botId?: string; groupId?: string })
     if (scope.kind === "private_origin")
       return t("permissions.privateOriginScope", { origin: grantLabel(grant, t) });
     if (scope.kind === "web_read") return t("permissions.webReadScope");
+    // Messaging and reading the same Bot are separate grants; both rows would read 「小媒」.
+    if (scope.kind === "bot_pair")
+      return t(
+        scope.access === "read"
+          ? "permissions.botPairScope.read"
+          : "permissions.botPairScope.message",
+        { bot: grantLabel(grant, t) },
+      );
     if (scope.kind === "paid_image")
       return t("permissions.paidImageScope", { model: grantLabel(grant, t) });
     if (scope.kind === "connector")

@@ -61,6 +61,13 @@ export class RunQueue {
   readonly repo: RunsRepo;
   readonly retired = new Set<string>();
   private readonly entries = new Map<string, Entry>();
+  liveReply(messageId: string) {
+    for (const entry of this.entries.values()) {
+      const live = entry.run.liveReply?.();
+      if (live?.messageId === messageId) return live;
+    }
+    return undefined;
+  }
   private readonly busy = new Set<string>();
   private readonly shutdown = new AbortController();
   private stopping = false;

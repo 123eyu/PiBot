@@ -10,11 +10,13 @@ import { ChatMessage } from "../messages/ChatMessage.tsx";
 import { JumpLatest } from "../messages/JumpLatest.tsx";
 import { MessageTime } from "../messages/MessageTime.tsx";
 import { userBubbleStyle } from "../messages/user-bubble.ts";
+import { BotChatReads } from "../status/BotChatReads.tsx";
 import { ChatNoticeLines } from "../status/ChatNotices.tsx";
 import { SandboxNoticesProvider } from "../status/SandboxNotices.tsx";
 import { AgentStepsContext, agentStepDetails } from "../tools/agent-steps.ts";
 import type { ChatScreenModel } from "./chat-screen-model.ts";
 import { StarterCards } from "./StarterCards.tsx";
+import { WelcomeCards } from "./WelcomeCards.tsx";
 
 const suggestions = [
   "suggestion.plan",
@@ -30,6 +32,18 @@ const imageSuggestions = [
   "suggestion.image.avatar",
 ] as const;
 type HistoryMessage = ChatScreenModel["state"]["messages"][number];
+
+/**
+ * What an empty chat offers: a role's or an image Bot's own starters; for an ordinary Bot with a
+ * model, the four cards only Pi Bot can do (without a model the composer's "set up a model" line is
+ * the next step, so nothing competes with it). An external agent keeps the plain suggestions.
+ */
+function welcomeKind({ state, starters, model }: ChatScreenModel) {
+  if (starters.length || state.bot?.category === "image" || state.bot?.kind === "agent")
+    return "starters";
+  if (state.metadataLoading || state.metadataError || !model) return undefined;
+  return "cards";
+}
 type TurnPosition = NonNullable<ComponentProps<typeof ChatMessage>["turn"]>;
 /**
  * A run's split replies — which continue the one before, which ends the turn, and every
@@ -116,6 +130,7 @@ export function renderChatHistory(screen: ChatScreenModel) {
     memoryNotices,
   } = screen;
   const turns = turnPositions(state.messages);
+  const welcome = welcomeKind(screen);
   const agentName = state.bot?.kind === "agent" ? state.bot.name : undefined;
   const agentSteps = agentName
     ? { agentName, details: agentStepDetails(state.messages) }
@@ -192,20 +207,27 @@ export function renderChatHistory(screen: ChatScreenModel) {
                 <>
                   <h1>{t("chat.hello", { name })}</h1>
                   <p>{t("chat.empty")}</p>
-                  <StarterCards
-                    items={
-                      starters.length
-                        ? starters
-                        : (state.bot?.category === "image" ? imageSuggestions : suggestions).map(
-                            (key) => t(key),
-                          )
-                    }
-                    disabled={busy}
-                    onPick={(text) => {
-                      editText(text);
-                      textarea.current?.focus();
-                    }}
-                  />
+                  {welcome === "cards" ? (
+                    <WelcomeCards screen={screen} />
+                  ) : (
+                    welcome === "starters" && (
+                      <StarterCards
+                        items={
+                          starters.length
+                            ? starters
+                            : (state.bot?.category === "image"
+                                ? imageSuggestions
+                                : suggestions
+                              ).map((key) => t(key))
+                        }
+                        disabled={busy}
+                        onPick={(text) => {
+                          editText(text);
+                          textarea.current?.focus();
+                        }}
+                      />
+                    )
+                  )}
                 </>
               ) : null}
             </section>
@@ -292,6 +314,7 @@ export function renderChatHistory(screen: ChatScreenModel) {
               </div>
             )}
           <ChatNoticeLines notices={notices.tail} botName={noticeBotName} />
+          <BotChatReads conversationId={state.conversationId} />
         </div>
       </div>
     </div>

@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
   IdSchema,
+  type MemoryDreamSummary,
   MemoryDreamSummarySchema,
+  type MemoryDreamTrigger,
+  MemoryDreamTriggerSchema,
   type MemoryFailureReason,
   MemoryFailureReasonSchema,
   MemoryModelFallbackSchema,
@@ -11,20 +14,23 @@ import { z } from "zod";
 import { visibleImportedRows } from "../conversations/conversations.ts";
 import { transaction } from "../database/database.ts";
 
-const select = `id,day,started_at AS startedAt,finished_at AS finishedAt,status,cursor,
+const select = `id,day,started_at AS startedAt,finished_at AS finishedAt,status,cursor,trigger,
   merged,retired,proposed,tokens,MAX(COALESCE(cost_usd,0),0) AS costUsd,undo_json AS undoJson,undone, model_fallback AS fallbackJson, failure_reason AS storedReason, budget_update AS budgetUpdate,
   COALESCE((SELECT mode FROM memory_dream_modes WHERE run_id=memory_dream_runs.id),'full') AS mode,
   (SELECT changed_since FROM memory_dream_modes WHERE run_id=memory_dream_runs.id) AS changedSince,
   COALESCE((SELECT batch_limited FROM memory_dream_modes WHERE run_id=memory_dream_runs.id),0) AS batchLimited,
   COALESCE((SELECT stage FROM memory_dream_modes WHERE run_id=memory_dream_runs.id),'reflection') AS stage`;
 const scalar = MemoryDreamSummarySchema.omit({
+  trigger: true,
   undoable: true,
+  tidied: true,
   fallback: true,
   failureReason: true,
   budgetUpdated: true,
 }).extend({
   day: z.string(),
   cursor: z.string().nullable(),
+  trigger: MemoryDreamTriggerSchema.nullable(),
   mode: z.enum(["light", "full"]),
   changedSince: z.string().nullable(),
   batchLimited: z.number().int().min(0).max(1),
@@ -39,6 +45,31 @@ const receipts = z.array(z.strictObject({ botId: IdSchema, proposalId: IdSchema 
 
 export type DreamReceipt = z.infer<typeof receipts>[number];
 export type DreamRun = NonNullable<ReturnType<MemoryDreamRepo["last"]>>;
+export const DREAM_INBOX_DISMISSED_KEY = "memory-dream:inbox-dismissed";
+
+/** Shared summary projection for settings and inbox cards so undoability and counts always match. */
+export function toMemoryDreamSummary(run: DreamRun): MemoryDreamSummary {
+  const {
+    day: _day,
+    cursor: _cursor,
+    mode: _mode,
+    changedSince: _since,
+    batchLimited: _batchLimited,
+    stage: _stage,
+    receipts: runReceipts,
+    undone,
+    budgetUpdate,
+    ...summary
+  } = run;
+  return {
+    ...summary,
+    // Each archived receipt was either a retired note or a merged duplicate; adding the kept
+    // merge survivors yields the exact count of notes acted on without inventing a scan total.
+    tidied: runReceipts.length + run.merged,
+    ...(budgetUpdate && { budgetUpdated: true as const }),
+    undoable: run.status !== "running" && !undone && runReceipts.length > 0,
+  };
+}
 
 type DreamSourceOwner = { scope: "bot" | "user"; ownerId: string };
 type DreamSourceProgress = DreamSourceOwner & { through: number };
@@ -77,9 +108,10 @@ export class MemoryDreamRepo {
 
   private parse(row: Record<string, unknown> | undefined) {
     if (!row) return undefined;
-    const { undoJson, fallbackJson, storedReason, ...state } = scalar.parse(row);
+    const { undoJson, fallbackJson, storedReason, trigger, ...state } = scalar.parse(row);
     return {
       ...state,
+      ...(trigger && { trigger }),
       receipts: receipts.parse(JSON.parse(undoJson)),
       ...(fallbackJson && { fallback: MemoryModelFallbackSchema.parse(JSON.parse(fallbackJson)) }),
       ...(storedReason && { failureReason: storedReason }),
@@ -93,13 +125,14 @@ export class MemoryDreamRepo {
     mode: DreamRun["mode"],
     changedSince: string | null,
     stage: DreamRun["stage"] = "program",
+    trigger: MemoryDreamTrigger = "manual",
   ) {
     const id = randomUUID();
     transaction(this.db, () => {
       this.db
-        .prepare(`INSERT INTO memory_dream_runs(id,day,started_at,status,cursor)
-          VALUES(?,?,?,'running',?)`)
-        .run(id, `${day}/${startedAt}/${id}`, startedAt, cursor);
+        .prepare(`INSERT INTO memory_dream_runs(id,day,started_at,status,cursor,trigger)
+          VALUES(?,?,?,'running',?,?)`)
+        .run(id, `${day}/${startedAt}/${id}`, startedAt, cursor, trigger);
       this.db
         .prepare("INSERT INTO memory_dream_modes(run_id,mode,changed_since,stage) VALUES(?,?,?,?)")
         .run(id, mode, changedSince, stage);
@@ -146,13 +179,14 @@ export class MemoryDreamRepo {
     );
   }
 
-  resume(id: string) {
+  resume(id: string, trigger?: MemoryDreamTrigger) {
     const updated = this.db
       .prepare(`UPDATE memory_dream_runs SET status='running', finished_at=NULL,
+        trigger=COALESCE(?,trigger),
         failure_reason=CASE WHEN failure_reason IN ('no_model','local_only_no_model') THEN failure_reason END
         WHERE id=? AND (status IN ('failed','interrupted') OR (status='limited' AND budget_update IN ('continue','retry')))
           AND undone=0`)
-      .run(id);
+      .run(trigger ?? null, id);
     if (updated.changes !== 1) throw new Error("dream_resume_unowned");
   }
 
@@ -205,8 +239,8 @@ export class MemoryDreamRepo {
   }
 
   /** Called in the ordinary extraction settlement transaction after coverage is recorded. */
-  recordFacts(extractionId: string, acceptedProposals: readonly string[]) {
-    if (!acceptedProposals.length) return;
+  recordFacts(extractionId: string, factProposalIds: readonly string[]) {
+    if (!factProposalIds.length) return;
     this.pruneFacts();
     this.db
       .prepare(`INSERT OR IGNORE INTO memory_dream_source_facts
@@ -218,16 +252,39 @@ export class MemoryDreamRepo {
         JOIN scoped_memory_proposals p ON p.bot_id=e.bot_id
           AND p.id IN (SELECT value FROM json_each(?))
         JOIN messages src ON src.id=p.message_id AND src.conversation_id=c.id
-        JOIN scoped_memories m ON m.id=p.resolved_memory_id AND m.scope=p.scope AND m.owner_id=p.owner_id
         WHERE e.id=? AND e.status='done' AND e.reason<>'correction' AND e.group_id IS NULL
           AND b.kind IS NULL AND b.archived_at IS NULL AND b.memory_extraction=1
           AND c.kind='dm' AND ${visibleImportedRows("c.import_id")} AND c.internal_task_id IS NULL
           AND coverage.import_id IS NULL AND src.import_id IS NULL
           AND src.role='user' AND src.status='done' AND src.bot_id IS NULL
-          AND p.status='accepted' AND p.action IN ('add','update')
+          AND p.status IN ('pending','accepted') AND p.action IN ('add','update')
           AND ((p.scope='bot' AND p.owner_id=e.bot_id) OR (p.scope='user' AND p.owner_id='user'))
         ORDER BY p.id`)
-      .run(JSON.stringify(acceptedProposals), extractionId);
+      .run(JSON.stringify(factProposalIds), extractionId);
+  }
+
+  /** The human confirmation can arrive after Dream's watermark passed a pending fact. Give
+   * only that now-approved reference a new sequence; never copy an unapproved candidate into
+   * the model's memory catalog. Called in the same transaction as proposal acceptance. */
+  confirmFact(proposalId: string) {
+    transaction(this.db, () => {
+      const fact = this.db
+        .prepare(`SELECT extraction_id AS extractionId,scope,owner_id AS ownerId
+        FROM memory_dream_source_facts WHERE proposal_id=?`)
+        .get(proposalId);
+      if (!fact) return;
+      this.db.prepare("DELETE FROM memory_dream_source_facts WHERE proposal_id=?").run(proposalId);
+      this.db
+        .prepare(`INSERT INTO memory_dream_source_facts
+        (extraction_id,proposal_id,scope,owner_id,extracted_at) VALUES(?,?,?,?,?)`)
+        .run(
+          String(fact.extractionId),
+          proposalId,
+          String(fact.scope),
+          String(fact.ownerId),
+          new Date().toISOString(),
+        );
+    });
   }
 
   /** Return references to still-current facts only. Topic and message IDs stay out of the draft. */
@@ -319,6 +376,15 @@ export class MemoryDreamRepo {
 
   markUndone(id: string) {
     this.db.prepare("UPDATE memory_dream_runs SET undone=1 WHERE id=?").run(id);
+  }
+
+  dismissInbox(id: string) {
+    const parsed = IdSchema.parse(id);
+    this.db
+      .prepare(
+        "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      )
+      .run(DREAM_INBOX_DISMISSED_KEY, parsed);
   }
 
   prune(before: string) {

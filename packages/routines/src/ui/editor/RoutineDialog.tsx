@@ -1,10 +1,16 @@
+import {
+  routineCheckAccessFixable,
+  routineCheckErrorText,
+  routineCheckStatsLine,
+} from "@pibot/client-core";
 import type { Routine, RoutineDraft, RoutinePatch } from "@pibot/protocol";
 import { type Peer, useRpc, useSettings, useSettingsDialog } from "@pibot/renderer-kit";
 import { Button, CloseButton, Icon, IconTile } from "@pibot/ui";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { useRemote, useRoutineAction } from "../shell/remote.ts";
+import { useRemote, useRoutineAction, useRoutineRefresh } from "../shell/remote.ts";
 import styles from "../shell/routines.module.css";
 import { RunHistory } from "../timeline/RunHistory.tsx";
+import { CheckAccessAllowButton } from "./CheckAccessAllowButton.tsx";
 import { RoutineConfirmation } from "./RoutineConfirmation.tsx";
 import { RoutineEditor, type RoutineSubmitOptions, routineDraft } from "./RoutineEditor.tsx";
 import { useRoutineBot } from "./use-routine-bot.ts";
@@ -53,6 +59,15 @@ export function RoutineDialog({
     [id, botId],
   );
   const remote = useRemote(load);
+  const loadCheckStatus = useCallback(
+    async (peer: Peer) => {
+      if (!id) return null;
+      return peer.call("routines.checkStatus", { id });
+    },
+    [id],
+  );
+  const checkStatus = useRemote(loadCheckStatus);
+  useRoutineRefresh(checkStatus.refresh, botId, id ? { routineId: id } : undefined);
   const [saved, setSaved] = useState<Routine | null | undefined>(() => (id ? undefined : null));
   const [expectedVersion, setExpectedVersion] = useState<number>();
   const syncLocalVersion = useRef(false);
@@ -174,6 +189,76 @@ export function RoutineDialog({
             {t("routines.reauthorizationRequired")}
           </p>
         )}
+        {checkStatus.value && (
+          <div className={styles.checkDetailStrip}>
+            <span className={styles.note}>{routineCheckStatsLine(checkStatus.value, t)}</span>
+            {checkStatus.value.failureNoticeActive && id && (
+              <div role="alert" className={styles.checkFailureStrip}>
+                <p className={styles.checkFailureText}>
+                  {t("routines.checkFirst.failureNoticeInline", {
+                    count: checkStatus.value.consecutiveFailures,
+                    reason: routineCheckErrorText(
+                      checkStatus.value.lastErrorCode,
+                      checkStatus.value.lastErrorMessage,
+                      t,
+                    ),
+                  })}
+                </p>
+                <div className={styles.row}>
+                  {remote.value && routineCheckAccessFixable(checkStatus.value.lastErrorCode) && (
+                    <CheckAccessAllowButton
+                      routine={remote.value}
+                      onDone={() => {
+                        changed();
+                        remote.refresh();
+                        checkStatus.refresh();
+                      }}
+                    />
+                  )}
+                  <Button
+                    variant="secondary"
+                    disabled={disabled || !!confirm}
+                    onClick={() => {
+                      if (!peer) return;
+                      void action
+                        .run(() => peer.call("routines.checkNow", { id, wakeOnChange: true }))
+                        .then((r) => {
+                          if (r) {
+                            changed();
+                            checkStatus.refresh();
+                          }
+                        });
+                    }}
+                  >
+                    {t("routines.checkFirst.retry")}
+                  </Button>
+                  {remote.value?.enabled && (
+                    <Button
+                      variant="secondary"
+                      disabled={disabled || dirty || !!confirm}
+                      onClick={() => {
+                        if (!peer) return;
+                        void action
+                          .run(() => peer.call("routines.setEnabled", { id, enabled: false }))
+                          .then((r) => {
+                            if (r) {
+                              changed();
+                              syncLocalVersion.current = true;
+                              setSaved(r);
+                              remote.refresh();
+                              checkStatus.refresh();
+                            }
+                          });
+                      }}
+                    >
+                      {t("routines.checkFirst.pause")}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         {confirm === "leave" && (
           <RoutineConfirmation
             message={t("routines.leave")}
@@ -198,6 +283,7 @@ export function RoutineDialog({
           <RoutineEditor
             key={id ?? "new"}
             saved={saved ?? undefined}
+            checkSummary={checkStatus.value}
             initial={saved ? routineDraft(saved) : initial}
             botId={botId}
             disabled={disabled || !!confirm}
@@ -210,6 +296,10 @@ export function RoutineDialog({
             }}
             onPreauthUpdated={() => {
               changed();
+            }}
+            onCheckRan={() => {
+              changed();
+              checkStatus.refresh();
             }}
           />
         )}

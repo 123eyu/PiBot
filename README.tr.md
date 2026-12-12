@@ -61,6 +61,7 @@ One API key, every model.
 - **Bağlantılar.** Uygulamalar, MCP sunucuları, beceriler ve bilgi tabanları.
 - **Modeller.** Ollama aracılığıyla yerel modeller, OpenRouter, kendi API anahtarlarınız ve desteklenen abonelik oturum açmaları.
 - **İsteğe bağlı diğer cihazlar.** Bir Android uygulaması, başka bilgisayarlarda veya sunucularda çalışan yürütücüler (runners), kendi barındırabileceğiniz bir aktarıcı (relay) ve ACP üzerinden düzenleyicilerden kullanım.
+- **Topluluk istemcisi:** [HarmonyOS NEXT](../../tree/community/harmony) (resmî değil, yazarı tarafından sürdürülüyor).
 
 Pi Bot; macOS 13 Ventura veya üzeri, Windows 10 / 11 ve 64-bit Linux üzerinde çalışır. Telemetri içermez ve Pi Bot'un kendi sunucuları sohbetlerinizi veya dosyalarınızı asla almaz. Seçtiğiniz model sağlayıcısı dışında yalnızca güncelleme kontrolleri, Botlarınızın kullandığı web siteleri ve aramalar ile açtığınız özellikler (telefon, yürütücüler, bağlantılar) için bağlantı kurar; her biri önceden açıklanır. Tüm giden bağlantılar için [docs/privacy](docs/privacy/en/outbound-connections.md) dosyasına bakın.
 

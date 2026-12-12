@@ -159,6 +159,14 @@ function actionFields(value: unknown) {
 export const PersonalTodoToolSchema = z
   .preprocess(actionFields, PersonalTodoToolDeclarationSchema)
   .pipe(PersonalTodoInputSchema);
+export const TODO_MERGE_FIELDS = ["title", "dueAt", "color", "sticker", "endAt"] as const;
+const TodoMergeFieldsSchema = z.strictObject({
+  title: PersonalTodoSchema.shape.title,
+  dueAt: PersonalTodoSchema.shape.dueAt,
+  color: decorations.color,
+  sticker: decorations.sticker,
+  endAt: decorations.endAt,
+});
 export const PersonalTodoMethods = {
   "personalTodos.create": {
     params: z
@@ -211,6 +219,35 @@ export const PersonalTodoMethods = {
   "personalTodos.setStatus": {
     params: z.strictObject({ ...guard, id: IdSchema, status: z.enum(["open", "done"]) }),
     result: PersonalTodoSchema,
+  },
+  /**
+   * A phone's offline edit merged field by field (maintainers 2026-12-10): a field only the phone
+   * changed takes the phone's value, one only the computer changed keeps it, and one both changed
+   * goes to whichever change is later; the other value comes back in `conflicts` so the phone can
+   * keep it in the to-do's change record and say so once. Computers without it refuse the method
+   * and the phone replays the plain guarded update instead.
+   */
+  "personalTodos.merge": {
+    params: z.strictObject({
+      id: IdSchema,
+      /** The fields as the phone knew them when the edit was made. */
+      before: TodoMergeFieldsSchema,
+      fields: TodoMergeFieldsSchema,
+      editedAt: z.iso.datetime(),
+    }),
+    result: z.strictObject({
+      todo: PersonalTodoSchema,
+      conflicts: z
+        .array(
+          z.strictObject({
+            field: z.enum(TODO_MERGE_FIELDS),
+            kept: z.enum(["phone", "computer"]),
+            /** The value that lost, as text (a title, a date or a decoration name). */
+            other: z.string().max(500).nullable(),
+          }),
+        )
+        .max(TODO_MERGE_FIELDS.length),
+    }),
   },
 };
 export type PersonalTodo = z.infer<typeof PersonalTodoSchema>;

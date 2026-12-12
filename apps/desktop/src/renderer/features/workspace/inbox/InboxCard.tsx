@@ -1,4 +1,3 @@
-import type { InboxItem } from "@pibot/protocol";
 import {
   locateConversation,
   useAction,
@@ -21,6 +20,7 @@ import { GroupPlanInboxCard } from "./GroupPlanInboxCard.tsx";
 import { HandoffInboxCard } from "./HandoffInboxCard.tsx";
 import { InboxOriginCard } from "./InboxOriginCard.tsx";
 import styles from "./inbox.module.css";
+import { MemoryDreamInboxCard } from "./MemoryDreamInboxCard.tsx";
 import { PersonalTodoCard } from "./PersonalTodoCard.tsx";
 import { RoutineInboxCard } from "./RoutineInboxCard.tsx";
 import type { InboxDisplayItem } from "./use-inbox.ts";
@@ -43,7 +43,7 @@ function InboxCardBody({
   item: InboxDisplayItem;
   close(): void;
   refresh(): Promise<void>;
-  record(item: InboxItem): void;
+  record(item: InboxDisplayItem): void;
   forget?(cursor: string): void;
 }) {
   const { peer } = useRpc();
@@ -66,6 +66,16 @@ function InboxCardBody({
     );
   if (item.kind === "connector_auth") return <ConnectorAuthInbox item={item} refresh={refresh} />;
   if (item.kind === "background_task") return <BackgroundTaskInboxCard item={item} />;
+  if (item.kind === "memory_dream")
+    return (
+      <MemoryDreamInboxCard
+        item={item}
+        close={close}
+        refresh={refresh}
+        record={record}
+        forget={forget}
+      />
+    );
   if (item.kind === "routine_proposal")
     return <RoutineProposalInbox item={item} close={close} record={record} />;
   if (item.kind === "computer_handoff") return <HandoffInboxCard item={item} close={close} />;
@@ -73,7 +83,8 @@ function InboxCardBody({
     item.kind === "routine_approval" ||
     item.kind === "routine_missed" ||
     item.kind === "routines_paused_away" ||
-    item.kind === "routine_trigger_error"
+    item.kind === "routine_trigger_error" ||
+    item.kind === "routine_check_error"
   )
     return <RoutineInboxCard item={item} refresh={refresh} record={record} />;
   if (item.kind !== "approval" && item.kind !== "memory" && item.kind !== "provider") return null;

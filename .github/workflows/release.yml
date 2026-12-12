@@ -501,7 +501,7 @@ jobs:
           if-no-files-found: error
 
   build-resident-linux:
-    name: Build resident Linux packages (x64 and arm64)
+    name: Build resident Linux packages and Docker runners (x64 and arm64)
     needs: [prepare, check]
     if: needs.prepare.outputs.npm_only != 'true' && needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.update_only != 'true'
     runs-on: ubuntu-latest
@@ -519,6 +519,21 @@ jobs:
         with:
           name: resident-linux
           path: dist/resident/PiBot-Resident-*-linux-*.tar.gz
+          if-no-files-found: error
+      - name: Build runner packages for the shared Docker image
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils-aarch64-linux-gnu
+          pnpm runner:package --platform linux --arch x64
+          PIBOT_RUNNER_STRIP=/usr/bin/aarch64-linux-gnu-strip pnpm runner:package --platform linux --arch arm64
+          mkdir -p dist/docker-runner
+          for arch in x64 arm64; do
+            tar -czf "dist/docker-runner/PiBot-Docker-Runner-linux-${arch}.tar.gz" -C "dist/runner/linux-${arch}" .
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-runner-linux
+          path: dist/docker-runner/PiBot-Docker-Runner-linux-*.tar.gz
           if-no-files-found: error
 
   build-android:
@@ -923,6 +938,10 @@ jobs:
         with:
           name: resident-linux
           path: dist/resident
+      - uses: actions/download-artifact@v4
+        with:
+          name: docker-runner-linux
+          path: dist/docker-runner
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3

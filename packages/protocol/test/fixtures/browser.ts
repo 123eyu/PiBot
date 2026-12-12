@@ -301,6 +301,12 @@ export const browserExtensionMethodCases = {
     badParams: { botId: id },
     badResult: { ok: false },
   },
+  "browserExtension.reconnect": {
+    params: undefined,
+    result: { connected: true },
+    badParams: { force: true },
+    badResult: { connected: "yes" },
+  },
   "browserExtension.record": {
     params: {
       botId: id,
@@ -337,6 +343,12 @@ export const browserExtensionHostCases = {
     result: { browser: "chrome" as const, exact: false },
     badParams: { all: true },
     badResult: { browser: "safari", exact: false },
+  },
+  "host.browser.extensionReconnect": {
+    params: undefined,
+    result: { connected: true },
+    badParams: { force: true },
+    badResult: { connected: "yes" },
   },
   "host.browser.extensionRegister": {
     params: { enabled: true },

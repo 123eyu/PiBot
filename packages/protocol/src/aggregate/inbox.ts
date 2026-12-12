@@ -9,11 +9,14 @@ import {
   InboxCursorSchema,
   InboxOriginSchema,
   InboxPageSchema,
+  KernelNowViewMethod,
+  MemoryDreamSummarySchema,
   MemoryProposalSchema,
   PersonalTodoSchema,
   UserQuestionInboxItemSchema,
 } from "@pibot/protocol-base";
 import {
+  RoutineCheckSummarySchema,
   RoutineProposalSchema,
   RoutineRunViewSchema,
   RoutineSchema,
@@ -61,6 +64,13 @@ const inboxItemSchema = z.discriminatedUnion("kind", [
     routine: RoutineSchema,
   }),
   z.strictObject({
+    kind: z.literal("routine_check_error"),
+    cursor: InboxCursorSchema,
+    origin: InboxOriginSchema.optional(),
+    routine: RoutineSchema,
+    checkSummary: RoutineCheckSummarySchema,
+  }),
+  z.strictObject({
     kind: z.literal("routine_missed"),
     cursor: InboxCursorSchema,
     origin: InboxOriginSchema.optional(),
@@ -97,6 +107,12 @@ const inboxItemSchema = z.discriminatedUnion("kind", [
     conversationKind: ConversationSchema.shape.kind.nullable(),
   }),
   z.strictObject({
+    kind: z.literal("memory_dream"),
+    cursor: InboxCursorSchema,
+    origin: InboxOriginSchema.optional(),
+    summary: MemoryDreamSummarySchema,
+  }),
+  z.strictObject({
     kind: z.literal("provider"),
     cursor: InboxCursorSchema,
     origin: InboxOriginSchema.optional(),
@@ -125,5 +141,9 @@ export type InboxItem = z.infer<typeof inboxItemSchema>;
 export const InboxItemSchema: z.ZodType<InboxItem> = inboxItemSchema;
 
 export const InboxMethods = {
+  "inbox.now": {
+    params: KernelNowViewMethod.params,
+    result: KernelNowViewMethod.result.extend({ waiting: z.array(InboxItemSchema).max(50) }),
+  },
   "inbox.list": { params: InboxPageSchema, result: z.array(InboxItemSchema).max(200) },
 } as const;

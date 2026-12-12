@@ -5,6 +5,7 @@ import { AgentErrorCodeSchema } from "../core/errors.ts";
 import { IdSchema } from "../core/ids.ts";
 import {
   CalendarTriggerMessageSchema,
+  CheckTriggerMessageSchema,
   ConnectionTriggerMessageSchema,
   GithubTriggerMessageSchema,
 } from "../core/routine-triggers.ts";
@@ -57,6 +58,7 @@ export const MessageSchema = z.strictObject({
       github: GithubTriggerMessageSchema.optional(),
       connection: ConnectionTriggerMessageSchema.optional(),
       calendar: CalendarTriggerMessageSchema.optional(),
+      check: CheckTriggerMessageSchema.optional(),
       scheduledFor: CanonicalTimeSchema,
       paths: z.array(AbsolutePathSchema).max(50),
       extraCount: z.number().int().nonnegative().safe(),

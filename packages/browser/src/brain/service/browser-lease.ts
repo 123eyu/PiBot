@@ -2,10 +2,16 @@ import type { BrowserEnvironment, BrowserRunScope } from "@pibot/brain/kit";
 import { RpcError } from "@pibot/browser-contract/full";
 
 type Owner = Pick<BrowserRunScope, "botId" | "runId">;
+type LeaseScope = Pick<
+  BrowserRunScope,
+  "botId" | "runId" | "conversationId" | "executionTaskId" | "routineRunId" | "routineSource"
+>;
 interface Lease {
   runId: string;
   active: boolean;
   ready: Promise<void>;
+  /** Interactive conversation key for safe same-conversation tab continuity across turns. */
+  scope?: string;
 }
 
 /** The host has one browser profile per Bot; its permissions cannot belong to two runs. */
@@ -15,11 +21,19 @@ export class BrowserLeases {
     private readonly local: BrowserEnvironment,
     private readonly groupId?: string,
   ) {}
-  async acquire(owner: Owner, signal: AbortSignal, temporary = false) {
+  private continuationScope(owner: LeaseScope, temporary: boolean): string | undefined {
+    // Routines, trials and temporary fetches must never inherit an interactive chat's live pages.
+    if (temporary || owner.routineRunId || owner.routineSource || !owner.conversationId)
+      return undefined;
+    return `${this.groupId ?? ""}|${owner.conversationId}|${owner.executionTaskId ?? ""}`;
+  }
+  async acquire(owner: LeaseScope, signal: AbortSignal, temporary = false) {
     signal.throwIfAborted();
     const previous = this.owners.get(owner.botId);
     if (previous?.runId === owner.runId) return previous.ready;
     if (previous?.active) throw new RpcError(-32011, "browser_resource_busy");
+    const scope = this.continuationScope(owner, temporary);
+    const keepPages = Boolean(scope && previous?.scope === scope);
     // Publish before the first await, including a still-unconfirmed handoff. A timeout is not
     // proof the host finished draining, so its run keeps this lease until actual SDK drain.
     let refused = false;
@@ -33,6 +47,7 @@ export class BrowserLeases {
               botId: owner.botId,
               runId: owner.runId,
               ...(temporary ? { temporary: true } : {}),
+              ...(keepPages ? { keepPages: true } : {}),
               ...(this.groupId ? { groupId: this.groupId } : {}),
             },
             AbortSignal.any([signal, this.local.shutdown.signal, AbortSignal.timeout(15_000)]),
@@ -46,12 +61,18 @@ export class BrowserLeases {
       }
       signal.throwIfAborted();
     });
-    const lease = { runId: owner.runId, active: true, ready };
+    const lease: Lease = { runId: owner.runId, active: true, ready, ...(scope ? { scope } : {}) };
     this.owners.set(owner.botId, lease);
     try {
       await ready;
     } catch (error) {
-      if (refused && this.owners.get(owner.botId) === lease) this.owners.delete(owner.botId);
+      if (refused && this.owners.get(owner.botId) === lease) {
+        // A refused temporary fetch did not take over; preserve the previous conversation's scope.
+        if (previous) this.owners.set(owner.botId, previous);
+        else this.owners.delete(owner.botId);
+      } else {
+        lease.scope = undefined;
+      }
       throw error;
     }
   }
@@ -77,6 +98,9 @@ export class BrowserLeases {
   drained(owner: Owner) {
     const lease = this.owners.get(owner.botId);
     if (lease?.runId === owner.runId) lease.active = false;
+  }
+  clearScopes() {
+    for (const lease of this.owners.values()) lease.scope = undefined;
   }
   dispose() {
     this.owners.clear();

@@ -22,6 +22,8 @@ export const remoteEn = {
   "remote.resident.installAdapter":
     "This agent uses an adapter. Download its pinned adapter now? (y/N):",
   "remote.resident.pair": "Scan or enter this pairing code on your phone (expires {expires}):",
+  "remote.resident.generatedPassphrase":
+    "Save this encryption passphrase now in a password manager. It is shown only once. If lost, you must pair again and re-enter keys. Keep these logs private.",
   "remote.resident.pairPrivate": "Do not share the code or logs containing it.",
   "remote.resident.setupFailed":
     "Setup did not finish. Check that the brain is running and try again, or set up from the phone.",
@@ -334,6 +336,12 @@ export const remoteEn = {
   "remote.offline.bots": "Bots that can reply offline",
   "remote.offline.models": "Models synced automatically",
   "remote.offline.providers": "Providers synced to phone",
+  "remote.offline.search": "Web search",
+  "remote.offline.searchShare": "Also give the {provider} search key to the phone",
+  "remote.offline.searchShareNote":
+    "When neither the computer nor a resident host is reachable, the phone searches with it (a model service's own search comes first). Like model keys it travels only over the encrypted pairing session and is never shown or logged; turning this off or revoking the phone clears it.",
+  "remote.offline.searchNone":
+    "This computer uses a search service without a key, so the phone can only use a model service's own search when it stands in.",
   "remote.offline.modelsCount": "models",
   "remote.offline.synced": "Synced",
   "remote.offline.noModels": "No Bot uses a model yet.",

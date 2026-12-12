@@ -32,8 +32,9 @@ export class RoutineDisplayRepo {
       (SELECT COUNT(*) FROM approvals a JOIN routine_runs rr ON rr.id=a.routine_run_id WHERE rr.routine_id=? AND a.status='pending') +
       (SELECT COUNT(*) FROM routine_runs WHERE routine_id=? AND (status='missed' OR (status='skipped_missed' AND error_code='missed_too_old' AND inbox_dismissed_at IS NULL))) +
       (SELECT COUNT(*) FROM routine_proposals WHERE status='open' AND json_extract(payload,'$.routineId')=?) +
-      (SELECT COUNT(*) FROM routines WHERE id=? AND deleted_at IS NULL AND paused_reason IN ('trigger_error','away_7d')) AS n`)
-      .get(routineId, routineId, routineId, routineId);
+      (SELECT COUNT(*) FROM routines WHERE id=? AND deleted_at IS NULL AND paused_reason IN ('trigger_error','away_7d')) +
+      (SELECT COUNT(*) FROM routine_check_state WHERE routine_id=? AND failure_notified_at IS NOT NULL AND failure_dismissed_at IS NULL) AS n`)
+      .get(routineId, routineId, routineId, routineId, routineId);
     return {
       onceOutcome: once
         ? RoutineOnceOutcomeSchema.strip().parse(requireRoutineRun(this.db, String(once.id)))

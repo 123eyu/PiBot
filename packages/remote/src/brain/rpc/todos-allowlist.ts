@@ -12,6 +12,7 @@ export const todoPhoneMethods = [
   "personalTodos.undatedCount",
   "personalTodos.create",
   "personalTodos.update",
+  "personalTodos.merge",
   "personalTodos.setStatus",
   "personalTodos.delete",
 ] as const satisfies readonly (keyof typeof Methods)[];

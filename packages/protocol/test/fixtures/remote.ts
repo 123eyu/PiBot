@@ -296,6 +296,28 @@ export const remoteMethodCases = {
     badParams: { localTopicId: id },
     badResult: { topicId: id },
   },
+  "remote.offline.fallback": {
+    params: {},
+    result: { version: "0123456789abcdef" },
+    badParams: { ifVersion: "x" },
+    badResult: { version: "x" },
+  },
+  "remote.offline.fallbackUpload": {
+    params: {
+      drafts: [
+        {
+          clientId: id,
+          botId: id,
+          title: "Note",
+          text: "Draft",
+          createdAt: "2026-12-10T00:00:00.000Z",
+        },
+      ] as never[],
+    },
+    result: { accepted: [id] as never[] },
+    badParams: { drafts: [] },
+    badResult: { accepted: ["x"] },
+  },
   "remote.offline.get": {
     params: { deviceId: id },
     result: { deviceId: id, models: [] as never[], bots: [] as never[], pending: false },

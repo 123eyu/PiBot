@@ -1,0 +1,311 @@
+/*
+ * A Bot operating a window: the glow around it, the Bot's cursor and the corner pill. Shared by
+ * the Bot browser pane (drawn above the page picture) and the desktop overlay windows (drawn above
+ * another app's window), so both look the same. Everything here sits outside what the model sees.
+ */
+.agent-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--agent-glow) 70%, transparent),
+    inset 0 0 16px 2px color-mix(in srgb, var(--agent-glow) 40%, transparent),
+    inset 0 0 40px 4px color-mix(in srgb, var(--agent-glow) 12%, transparent);
+  animation: agent-breathe 2.6s ease-in-out infinite;
+}
+.agent-glow[data-state="waiting"] {
+  animation: none;
+}
+.agent-glow[data-state="paused"] {
+  animation: none;
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--agent-glow-paused) 70%, transparent),
+    inset 0 0 16px 2px color-mix(in srgb, var(--agent-glow-paused) 30%, transparent);
+}
+@keyframes agent-breathe {
+  50% {
+    opacity: 0.72;
+  }
+}
+
+/* The arrow's tip is the action point: the element is translated to (x - 3, y - 2). */
+.agent-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+  transition: transform 320ms var(--ease-out);
+  will-change: transform;
+}
+.agent-cursor svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  overflow: visible;
+}
+.agent-cursor path {
+  fill: var(--agent-cursor);
+  stroke: var(--agent-cursor-edge);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+/* Clicks and typing briefly light up the spot. */
+.agent-ring {
+  position: absolute;
+  left: -6px;
+  top: -7px;
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--agent-glow);
+  opacity: 0;
+}
+.agent-ring[data-on="a"] {
+  animation: agent-ring-a 700ms ease-out;
+}
+.agent-ring[data-on="b"] {
+  animation: agent-ring-b 700ms ease-out;
+}
+@keyframes agent-ring-a {
+  from {
+    opacity: 0.9;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+@keyframes agent-ring-b {
+  from {
+    opacity: 0.9;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+
+/* The pill, fixed in the bottom-right corner, and above it the card that needs the person. */
+.agent-dock {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+/* The Bot is working near the pill: it fades and lets clicks through until the Bot moves on. */
+.agent-dock > * {
+  pointer-events: auto;
+}
+.agent-dock[data-faded] {
+  opacity: 0.18;
+}
+.agent-dock[data-faded] > * {
+  pointer-events: none;
+}
+.agent-card {
+  width: 480px;
+  max-width: 100%;
+  max-height: 60vh;
+  overflow: auto;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-soft);
+}
+
+.agent-pill {
+  --pill-ink: var(--agent-ink);
+  --pill-solid: var(--agent-fill-solid);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  box-sizing: border-box;
+  height: 38px;
+  max-width: 100%;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--agent-fill);
+  color: var(--pill-ink);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  box-shadow:
+    inset 0 0 0 1px var(--agent-edge),
+    var(--agent-shadow);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  white-space: nowrap;
+  user-select: none;
+}
+/* No blur behind it (a separate window without an OS material): a fill that reads on its own. */
+.agent-pill[data-solid] {
+  background: var(--agent-fill-solid);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.agent-pill[data-open] {
+  width: 560px;
+  height: 46px;
+  gap: 8px;
+  padding: 0 7px 0 9px;
+  font-size: 13px;
+}
+.agent-pill[data-state="paused"] {
+  --pill-ink: var(--agent-paused-ink);
+  --pill-solid: var(--agent-paused);
+  background: var(--agent-paused);
+}
+.agent-face {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: inline-flex;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.agent-face svg,
+.agent-face img {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+.agent-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  margin: 0 2px;
+  border-radius: 50%;
+  background: var(--avatar-pink);
+  animation: agent-pulse 1.2s ease-in-out infinite;
+}
+.agent-pill[data-state="waiting"] .agent-dot,
+.agent-pill[data-state="paused"] .agent-dot {
+  background: var(--pill-ink);
+  animation: none;
+}
+@keyframes agent-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.agent-step {
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+.agent-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-text b {
+  font-weight: 600;
+}
+.agent-sep {
+  opacity: 0.55;
+}
+.agent-hint {
+  flex: none;
+  font-size: 12px;
+  opacity: 0.6;
+  margin-right: 2px;
+}
+.agent-btn {
+  flex: none;
+  height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--pill-ink) 16%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.agent-btn:hover {
+  background: color-mix(in srgb, var(--pill-ink) 26%, transparent);
+}
+.agent-btn[data-kind="primary"] {
+  padding: 0 15px;
+  background: var(--pill-ink);
+  color: var(--pill-solid);
+  font-weight: 600;
+}
+.agent-btn[data-kind="stop"] {
+  background: var(--agent-stop);
+  color: var(--on-tone);
+}
+.agent-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* The collapsed pill's stop: a round button with a square. */
+.agent-stop-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--agent-stop);
+  color: var(--on-tone);
+  cursor: pointer;
+}
+.agent-stop-icon::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: currentColor;
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-glow,
+  .agent-dot,
+  .agent-ring[data-on="a"],
+  .agent-ring[data-on="b"],
+  .agent-pill[data-state] .agent-dot {
+    animation: none;
+  }
+  .agent-cursor {
+    transition: none;
+  }
+}
+
+/* A question for the person on a desktop app's overlay (Allow / Skip), opened above the pill. */
+.agent-ask {
+  --pill-ink: var(--text);
+  --pill-solid: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 420px;
+  max-width: 100%;
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--b2);
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--shadow-soft);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.agent-ask-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

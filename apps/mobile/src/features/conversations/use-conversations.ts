@@ -30,15 +30,20 @@ async function pages<T extends { id: string }>(read: (before: string | undefined
 }
 const target = (row: Pick<Conversation, "kind" | "id">) =>
   row.kind === "bot" ? { botId: row.id } : { groupId: row.id };
-/** Last message of one conversation; a preview is decoration, so a failure keeps the old one. */
+/**
+ * Last message of the conversation's current topic; a preview is decoration, so a failure keeps
+ * the old one. An empty answer is a fresh topic (made on this phone or the computer): its row
+ * shows no line, not the last message of the topic before it.
+ */
 async function previewOf(runtime: MobileRuntime, row: Conversation, signal: AbortSignal) {
   const page = await runtime
     .call("chat.history", { ...target(row), limit: 1 }, signal)
     .catch((error: unknown) => {
       if (signal.aborted) throw error;
-      return [];
+      return undefined;
     });
-  return page[0] ? preview(page[0]) : row.preview;
+  if (!page) return row.preview;
+  return page[0] ? preview(page[0]) : undefined;
 }
 /** Last message of each conversation, a few requests at a time (the gateway caps concurrency). */
 async function withPreviews(runtime: MobileRuntime, rows: Conversation[], signal: AbortSignal) {
@@ -160,8 +165,8 @@ export function useConversationsState() {
       shownFor.current = mobile.selectedId;
       show(copy(mobile.selectedId));
       setBots(new Map());
+      setRunning({});
     }
-    setRunning({});
     void load();
     const peer = mobile.peer;
     if (!peer) return;

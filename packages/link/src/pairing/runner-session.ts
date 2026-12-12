@@ -11,6 +11,7 @@ import {
 } from "../core/bytes.ts";
 import { dhPublic, type EndpointKeys, sharedSecret } from "../keys/endpoint.ts";
 import { deriveRoomKey } from "../room/ticket.ts";
+import { RUNNER_LINK_CAPABILITIES } from "../transport/capabilities.ts";
 import { establishNoise } from "../transport/handshake.ts";
 import { type BinaryTransport, encryptedPort } from "../transport/port.ts";
 import { acceptIdentity, identityProof } from "./identity.ts";
@@ -200,6 +201,7 @@ export async function connectRunnerSession(options: {
         ? `pibot-phone-runner-session-v1:${options.authorizationSignature}`
         : "pibot-runner-session-v1",
     ),
+    capabilities: RUNNER_LINK_CAPABILITIES,
     signal: options.signal,
     // A paired relay can be just as slow as the relay used to pair.
     timeoutMs: options.timeoutMs ?? RUNNER_HANDSHAKE_MS,

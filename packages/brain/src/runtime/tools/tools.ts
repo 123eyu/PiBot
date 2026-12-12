@@ -66,6 +66,7 @@ import {
   browserSchemas,
   isBrowserTool,
 } from "./browser/browser-tools.ts";
+import { uploadLabel } from "./browser/upload-attachments.ts";
 import { COMMAND_INPUT_GUIDANCE, RunCommandInputSchema } from "./command-input.ts";
 import { connectorDescriptions, connectorSchemas } from "./connectors/connector-tools.ts";
 import { KERNEL_GROUP_IDS, toolLoadGroup } from "./tool-catalog.ts";
@@ -365,7 +366,7 @@ const descriptions = {
   todo_update:
     "Only for work with three or more distinct steps or that must continue across runs; a one- or two-step request (write one file, answer, run one command) needs no plan, just do it. Pass expectedVersion from the runtime state’s plan data (or todo_list); reread on conflict, never overwrite. Keep existing step IDs; new IDs are distinct short strings or UUIDs. Complete only from observed results. No cross-topic writes or mode/permission changes.",
   ask_user:
-    "Ask the user for a genuinely blocking new decision with a visible choice card. Provide prompt, 2–4 distinct options (stable id, label, effects description), recommendedId. Free-text answers supported. No TODO plan required; ask one blocking decision at a time. After success wait for the answer, never guess or execute dependent work. Do not re-ask authorized choices; this grants no operation permission. In a group set groupDecision to scope, security, permission, or irreversible. Keep sequencing, retries, and format choices within the group. Actual approvals always use the requested tool's own policy card. Not available to internal children or routines; report blockers to the parent instead.",
+    "Ask the user for a genuinely blocking new decision with a visible choice card. Provide prompt, 2–4 distinct options (stable id, label, effects description), recommendedId. Free-text answers supported. No TODO plan required; ask one blocking decision at a time. After success wait for the answer, never guess or execute dependent work. Do not re-ask authorized choices; this grants no operation permission. In a group set groupDecision to scope, security, permission, or irreversible. Keep sequencing, retries, and format choices within the group. Actual approvals always use the requested tool's own policy card. Not available to internal children or routines; report blockers to the parent instead. Write or update your assigned deliverable files inside the task folder without asking; the program will request any needed permission.",
   todo_pause:
     'Pause follow-through with only reason and a short summary. reason must be blocked/review/checkpoint/waiting_tasks/awaiting_reply (you asked the user an open question and wait for the reply); do not include question or use needs_user. Call once, then end the reply. Example: {reason:"checkpoint",summary:"Requested work delivered; remaining work retained."}. Use ask_user for a genuinely new user decision; never invent a question to pause, re-ask authorized choices or use questions for permission approval. Children/routines report blockers to parents. waiting_tasks requires active independent children, a queued ask_bot reply or active assigned member work: yield until they finish; never compete for their folder lock. Do not use blocked when a member already owns a choice card; yield with waiting_tasks instead. blocked/review/checkpoint stop; ordinary waiting or multi-package work is not review. Cancels neither tools nor children. Plan updates enable bounded follow-through for this run; reading an old plan does not.',
   image_result:
@@ -810,13 +811,7 @@ export function policyRequest(
         category: "web",
         url: browserUrl,
         localPorts,
-        browserSensitive: {
-          kind: "upload",
-          name: input.args.paths
-            .map((path) => path.split(/[\\/]/).pop() ?? path)
-            .join(", ")
-            .slice(0, 256),
-        },
+        browserSensitive: { kind: "upload", name: uploadLabel(input.args.paths) },
       };
     const localFile = localFileRequest(browserUrl);
     if (localFile) return localFile;

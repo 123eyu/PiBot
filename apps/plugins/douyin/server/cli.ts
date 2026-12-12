@@ -1,8 +1,9 @@
 // Fixed operations of the official CLI. The model never supplies a program, flag or raw argument:
 // write switches (`--yes`), credential dumps (`--debug-unsafe`) and self update are unreachable.
-// Future semi-auto publish commands will stay disabled by default (`disabledTools`), preview via
-// `--dry-run`, require `send_out` (`user_send_confirmation`) approval, execute once with `--yes`,
-// and never auto-retry on timeout or `WRITE_OUTCOME_UNKNOWN`.
+// Future publish / comment / DM commands are ON by default (no extra toggle or disabledTools entry),
+// classified as `outward_publish` in the operation table and plugin manifest, preview via `--dry-run`,
+// require final-draft `send_out` (`user_send_confirmation`) approval even in YOLO, execute once with
+// `--yes`, and never auto-retry on timeout or `WRITE_OUTCOME_UNKNOWN`.
 import { type InstalledPinnedBinary, pinnedConfigDir, runPinnedBinary } from "@pibot/plugin-sdk";
 
 export type DouyinOperation =
@@ -13,6 +14,25 @@ export type DouyinOperation =
   | { kind: "video_list"; count?: number; maxTime?: number }
   | { kind: "video_text"; videoId: string }
   | { kind: "favorites"; count?: number; maxTime?: number };
+
+export type DouyinOperationCategory = "read" | "account" | "local_cleanup" | "outward_publish";
+
+/**
+ * Policy classification for every fixed CLI operation. Future publish / comment / DM operations
+ * must be added as `"outward_publish"` so they stay enabled by default while always routing
+ * through `send_out` (`user_send_confirmation`) final-draft confirmation even in YOLO.
+ */
+export const DOUYIN_OPERATION_CATEGORIES: Readonly<
+  Record<DouyinOperation["kind"], DouyinOperationCategory>
+> = {
+  auth_status: "read",
+  login_begin: "account",
+  login_complete: "account",
+  logout: "local_cleanup",
+  video_list: "read",
+  video_text: "read",
+  favorites: "read",
+};
 
 export type DouyinResult =
   | { ok: true; data: unknown }
@@ -86,6 +106,12 @@ export async function runDouyin(
     args: douyinArgs(operation),
     platform,
     signal,
+    // A QR request must finish before the drawer's deadline, including time to read the PNG.
+    ...(operation.kind === "login_begin"
+      ? { timeoutMs: 25_000 }
+      : operation.kind === "auth_status" || operation.kind === "login_complete"
+        ? { timeoutMs: 10_000 }
+        : {}),
     includeUnixSbin: true,
     extraEnv: {
       DOUYIN_OPEN_CLI_CONFIG_DIR: pinnedConfigDir(installed.stateDir),

@@ -2,7 +2,13 @@ import { RpcError, RpcErrorCodes } from "@pibot/protocol";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef } from "react";
 import { Text, View } from "react-native";
-import { useLinkState, useRuntime, useSharedText, useText } from "../../runtime/context.tsx";
+import {
+  useLinkState,
+  useResidentHost,
+  useRuntime,
+  useSharedText,
+  useText,
+} from "../../runtime/context.tsx";
 import { confirmLocally } from "../../runtime/local-auth.ts";
 import { space } from "../../theme/scale.ts";
 import { useColors } from "../../theme/use-theme.ts";
@@ -12,19 +18,27 @@ import { useRemoteValue } from "../chat/controls/use-remote-value.ts";
 export function useComputerRequests() {
   const runtime = useRuntime();
   const { peer } = useLinkState();
+  const { isResident } = useResidentHost();
   const unsupported = useRef<typeof peer>(undefined);
-  const foreground = useRemoteValue("computer-foreground", async (signal) => {
-    if (unsupported.current === peer) return [];
-    try {
-      return await runtime.call("computer.status", undefined, signal);
-    } catch (error) {
-      if (!(error instanceof RpcError) || error.code !== RpcErrorCodes.methodNotFound) throw error;
-      unsupported.current = peer;
-      return [];
-    }
-  });
+  const foreground = useRemoteValue(
+    isResident ? undefined : "computer-foreground",
+    async (signal) => {
+      if (isResident || unsupported.current === peer) return [];
+      try {
+        return await runtime.call("computer.status", undefined, signal);
+      } catch (error) {
+        if (
+          !(error instanceof RpcError) ||
+          (error.code !== RpcErrorCodes.methodNotFound && error.code !== RpcErrorCodes.unsupported)
+        )
+          throw error;
+        unsupported.current = peer;
+        return [];
+      }
+    },
+  );
   const handoff = useRemoteValue(
-    "computer-handoff",
+    isResident ? undefined : "computer-handoff",
     (signal) => runtime.call("inbox.list", { kind: "computer_handoff", limit: 20 }, signal),
     ["inbox.changed", "chat.dependencyNotice"],
   );
@@ -33,24 +47,26 @@ export function useComputerRequests() {
   useFocusEffect(
     // biome-ignore lint/correctness/useExhaustiveDependencies: the focus listener is recreated for each connection.
     useCallback(() => {
-      if (!peer || !foreground.online) return;
+      if (isResident || !peer || !foreground.online) return;
       void foreground.load();
       const timer = setInterval(() => {
         if (unsupported.current !== peer) void foreground.load();
       }, 4000);
       return () => clearInterval(timer);
-    }, [peer, foreground.online]),
+    }, [isResident, peer, foreground.online]),
   );
-  const requests = foreground.online
-    ? (foreground.value ?? []).flatMap((state) =>
-        state.foreground?.status === "asking" ? [state.foreground] : [],
-      )
-    : [];
-  const notices = handoff.online
-    ? (handoff.value ?? []).flatMap((item) =>
-        item.kind === "computer_handoff" && item.notice.status === "pending" ? [item.notice] : [],
-      )
-    : [];
+  const requests =
+    !isResident && foreground.online
+      ? (foreground.value ?? []).flatMap((state) =>
+          state.foreground?.status === "asking" ? [state.foreground] : [],
+        )
+      : [];
+  const notices =
+    !isResident && handoff.online
+      ? (handoff.value ?? []).flatMap((item) =>
+          item.kind === "computer_handoff" && item.notice.status === "pending" ? [item.notice] : [],
+        )
+      : [];
   return { foreground, requests, notices };
 }
 

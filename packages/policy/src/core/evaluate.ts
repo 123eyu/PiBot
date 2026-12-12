@@ -1,6 +1,7 @@
 import { evaluateComputer } from "../targets/computer.ts";
 import { agentDelegationPolicy } from "./agent-delegation.ts";
 import { ownBackgroundDecision } from "./background-decision.ts";
+import { botContactPolicy } from "./bot-contact.ts";
 import { commandNetwork } from "./command-consent.ts";
 import { createPolicyTrace, explainPolicyResult } from "./explain.ts";
 import { externalOwnerOnly, externalRequestDecision } from "./external-request.ts";
@@ -85,6 +86,7 @@ function judge(
       return evaluateComputer({ ...input, request: input.request }, trace);
     if (input.request.category === "memory") return memoryWritePolicy(input.request);
     if (input.request.category === "agent_delegation") return agentDelegationPolicy(input, trace);
+    if (input.request.category === "bot_contact") return botContactPolicy(input, trace);
     if (
       input.request.category === "bot_management" ||
       input.request.category === "work_dispatch" ||

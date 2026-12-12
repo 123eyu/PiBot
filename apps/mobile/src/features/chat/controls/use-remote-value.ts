@@ -1,12 +1,13 @@
 import type { Events } from "@pibot/protocol";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLinkState } from "../../../runtime/context.tsx";
 import { useAction } from "../../../runtime/use-action.ts";
 
 type EventName = keyof typeof Events;
 /**
  * A value read from the computer for one chat scope, re-read when the scope, connection or one of
- * the given events changes. Writes use a separate action so a background re-read never blocks them.
+ * the given events changes. Keeps the previous value across reconnects for the same scope so
+ * status transitions do not blank or jump the layout.
  */
 export function useRemoteValue<T>(
   key: string | undefined,
@@ -15,6 +16,8 @@ export function useRemoteValue<T>(
 ) {
   const mobile = useLinkState();
   const [value, setValue] = useState<T>();
+  const scope = key ? `${mobile.selectedId ?? ""}:${key}` : undefined;
+  const shownFor = useRef<string | undefined>(scope);
   const action = useAction(`${mobile.selectedId}:${key}`, mobile.peer);
   const write = useAction(`${mobile.selectedId}:${key}`, mobile.peer);
   const load = () =>
@@ -26,7 +29,10 @@ export function useRemoteValue<T>(
     });
   // biome-ignore lint/correctness/useExhaustiveDependencies: the scope key and connection own the value; read is recreated each render.
   useEffect(() => {
-    setValue(undefined);
+    if (shownFor.current !== scope) {
+      shownFor.current = scope;
+      setValue(undefined);
+    }
     void load();
     const peer = mobile.peer;
     if (!peer || !key) return;

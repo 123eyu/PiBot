@@ -4,7 +4,7 @@ import { useRpc, waitRpc } from "@pibot/renderer-kit";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type InboxKind = InboxGroup;
-export type InboxDisplayItem = InboxItem & { providerConnected?: true };
+export type InboxDisplayItem = InboxItem & { providerConnected?: true; dreamUndone?: true };
 const emptyCounts = { approval: 0, memory: 0, provider: 0 };
 export function useInbox(kind?: InboxKind) {
   const { peer } = useRpc();
@@ -161,6 +161,7 @@ export function useInbox(kind?: InboxKind) {
             if (active) setError(true);
           });
       }),
+      peer?.on("memory.dream.finished", changed),
       peer?.on("providers.changed", changed),
       peer?.on("providers.loginState", (event) => {
         changed();

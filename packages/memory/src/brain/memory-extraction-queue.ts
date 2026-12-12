@@ -123,6 +123,38 @@ export class MemoryExtractionQueue {
       this.warn("memory_extraction_boundary_failed", error);
     }
   }
+  /** Ask ordinary, policy-checked extraction to cover today's quiet topics before Dream.
+   * Early morning also covers yesterday's conversations. The queue still owns its normal
+   * provenance, cadence, retry and shared-budget limits; Dream never drafts raw transcripts. */
+  async prepareDailyReview(signal: AbortSignal) {
+    if (this.stopped || this.paused) return false;
+    const now = new Date();
+    const start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+    if (now.getHours() < 6) start.setDate(start.getDate() - 1);
+    const at = now.toISOString();
+    let after = "";
+    let queued = false;
+    for (;;) {
+      signal.throwIfAborted();
+      const page = boundaryTopics(this.deps.db, {
+        at,
+        before: at,
+        since: start.toISOString(),
+        after,
+        exit: true,
+      });
+      for (const topic of page)
+        if (this.repo.enqueue({ ...topic, reason: "boundary" }, at)) queued = true;
+      const last = page.at(-1);
+      if (!last || page.length < 100) break;
+      after = last.conversationId;
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    if (queued) this.wake();
+    return queued;
+  }
+
   correction(conversationId: string, sourceMessageId: string) {
     try {
       if (this.stopped) return;

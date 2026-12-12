@@ -53,6 +53,11 @@ const NOT_PUBLISH_ZH = /^(取消|关闭|删除|编辑|隐藏|举报|查看|展�
 const COMPOSER =
   /comment|reply|message|tweet|post|chat|caption|status|评论|回复|消息|私信|留言|弹幕|发帖|动态|说点什么|写下/;
 const SEARCH = /search|find|filter|搜索|查找|筛选/;
+// Login / account fields belong in their own row on a publish card, not under published content.
+const ACCOUNT_ZH =
+  /^(?:登录|发布|用户|当前|你的)?(?:账号|帐号|用户名|登录名|电子邮箱|邮箱地址|邮箱|手机号码|手机号)$/;
+const ACCOUNT_EN =
+  /^(?:(?:your|sign[\s-]?in|log[\s-]?in|login|account|user|member)\s+)?(?:user(?:\s*name|\s*id)?|username|userid|account(?:\s*name|\s*id)?|login(?:\s*name|\s*id)?|e-?mail(?:\s*address)?|phone(?:\s*number)?|mobile(?:\s*number)?|handle)$/;
 const TEXT_ENTRY = new Set(["textbox", "searchbox", "combobox", "spinbutton", "textarea"]);
 
 const plain = (value: string | undefined) =>
@@ -73,6 +78,13 @@ export function publishControlName(name: string | undefined): boolean {
 export function composerFieldName(name: string | undefined): boolean {
   const text = plain(name);
   return !!text && !SEARCH.test(text) && COMPOSER.test(text);
+}
+
+/** Whether a text field names a login/account identifier rather than content to publish. */
+export function accountFieldName(name: string | undefined): boolean {
+  const text = plain(name);
+  if (!text || SEARCH.test(text) || COMPOSER.test(text)) return false;
+  return /\p{Script=Han}/u.test(text) ? ACCOUNT_ZH.test(text) : ACCOUNT_EN.test(text);
 }
 
 /**

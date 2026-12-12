@@ -1,4 +1,5 @@
 .field {
+  container: next-reply-field / inline-size;
   position: relative;
   flex: 1;
   min-width: 0;
@@ -93,6 +94,20 @@
 }
 @media (max-width: 600px) {
   .accept {
+    display: none;
+  }
+}
+/* In narrow split panes, drop the pill label before clipping the suggestion text to a sliver. */
+@container next-reply-field (max-width: 280px) {
+  .suggestion {
+    gap: 6px;
+  }
+  .label {
+    display: none;
+  }
+}
+@container next-reply-field (max-width: 150px) {
+  .suggestion:not([data-completion]) {
     display: none;
   }
 }

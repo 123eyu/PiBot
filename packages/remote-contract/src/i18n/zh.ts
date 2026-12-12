@@ -19,6 +19,8 @@ export const remoteZh = {
   "remote.resident.addBot": "输入编号将已安装的外部 Agent 添加为 Bot（回车跳过）：",
   "remote.resident.installAdapter": "此 Agent 需要适配器。现在下载固定版本适配器？（y/N）：",
   "remote.resident.pair": "在手机扫描二维码或输入配对码（有效期至 {expires}）：",
+  "remote.resident.generatedPassphrase":
+    "请立即将加密口令保存到密码管理器。口令只显示一次；丢失后只能重新配对并重新填写密钥。请妥善保管这份日志。",
   "remote.resident.pairPrivate": "请勿分享配对码或含配对码的日志。",
   "remote.resident.setupFailed": "设置未完成。请检查主机是否运行并重试，或使用手机设置。",
   "remote.resident.agentDetectionUnavailable":
@@ -309,6 +311,12 @@ export const remoteZh = {
   "remote.offline.bots": "可离线回复的 Bot",
   "remote.offline.models": "自动同步的模型",
   "remote.offline.providers": "同步到手机的提供方",
+  "remote.offline.search": "联网搜索",
+  "remote.offline.searchShare": "{provider} 的搜索 Key 也给手机用",
+  "remote.offline.searchShareNote":
+    "电脑和常驻主机都连不上时，手机用它搜索（模型服务自带搜索时先用自带的）。和模型 Key 一样只经加密配对会话下发，不显示、不进日志；关掉或撤销这台手机即清除。",
+  "remote.offline.searchNone":
+    "电脑上用的是不需要 Key 的搜索服务，手机兜底时只能用模型服务自带的搜索。",
   "remote.offline.modelsCount": "个模型",
   "remote.offline.synced": "已同步",
   "remote.offline.noModels": "还没有 Bot 在用模型。",

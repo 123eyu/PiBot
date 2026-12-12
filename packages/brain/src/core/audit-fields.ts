@@ -137,6 +137,9 @@ export function auditToolFields(
       /^(?:readable_conversations|[a-f0-9-]{36})$/i.test(target)
     )
       detail.target = target;
+  } else if (tool === "message_bot" || tool === "read_bot_chats") {
+    // The Bot named in the call, so the records page says who was contacted, not just "an action".
+    if (typeof input.bot === "string") detail.target = auditText(input.bot, redactor, 200);
   } else if (tool === "generate_video" && result?.videoModel) {
     detail.providerId = auditText(result.videoModel.provider, redactor);
     detail.modelId = auditText(result.videoModel.id, redactor);
@@ -179,6 +182,8 @@ export function auditToolFields(
       if (paths.length) detail[field] = paths.map((fact) => auditText(fact.value, redactor, 4096));
     }
     if (input.docker === true) detail.reasonCode = "docker_access";
+    // A Windows command runs without a sandbox; recorded so the audit alone answers it.
+    else if (result?.analysis?.warnings.includes("windows_unisolated")) detail.isolated = false;
     // The folder the command ran in, masked like commandHome; the log shows only its last part.
     if (result?.cwd) detail.cwd = auditText(result.cwd, redactor, 4096);
     let programs =

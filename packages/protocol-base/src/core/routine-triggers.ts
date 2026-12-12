@@ -67,6 +67,13 @@ export const CalendarTriggerMessageSchema = z.strictObject({
   events: z.array(CalendarTriggerEventSchema).max(20),
   total: z.number().int().nonnegative().safe(),
 });
+/** Diff context handed to a routine run woken by a check-first detector (bounded <=4 KB). */
+export const CheckTriggerMessageSchema = z.strictObject({
+  kind: z.enum(["web", "feed", "status", "command"]),
+  target: z.string().min(1).max(500),
+  summary: z.string().min(1).max(4096),
+});
 export type ConnectionTriggerMessage = z.infer<typeof ConnectionTriggerMessageSchema>;
 export type CalendarTriggerMessage = z.infer<typeof CalendarTriggerMessageSchema>;
 export type CalendarTriggerEvent = z.infer<typeof CalendarTriggerEventSchema>;
+export type CheckTriggerMessage = z.infer<typeof CheckTriggerMessageSchema>;

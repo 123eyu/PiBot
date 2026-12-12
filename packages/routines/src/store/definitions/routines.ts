@@ -14,10 +14,11 @@ import {
   type WorkspaceSnapshot,
 } from "@pibot/protocol";
 import { ConversationsRepo, readPage, transaction } from "@pibot/storage";
+import { RoutineCheckStateRepo } from "./checks.ts";
 import { RoutinePreauthRepo } from "./preauth.ts";
 import { RoutineTriggersRepo } from "./triggers.ts";
 
-const columns = `id,bot_id AS botId,name,instructions,workplace,notify,max_duration_min AS maxDurationMin,carry_last_result AS carryLastResult,output,workflow,missed_policy AS missedPolicy,im_delivery AS imDelivery,enabled,auto_approve AS autoApprove,auto_approve_at AS autoApproveAt,auto_approve_windows_ack AS autoApproveWindowsAck,trial_completed_at AS trialCompletedAt,paused_reason AS pausedReason,last_scheduled_at AS lastScheduledAt,topic_conversation_id AS topicConversationId,version,created_at AS createdAt,updated_at AS updatedAt,deleted_at AS deletedAt`;
+const columns = `id,bot_id AS botId,name,instructions,check_json AS checkJson,workplace,notify,max_duration_min AS maxDurationMin,carry_last_result AS carryLastResult,output,workflow,missed_policy AS missedPolicy,im_delivery AS imDelivery,enabled,auto_approve AS autoApprove,auto_approve_at AS autoApproveAt,auto_approve_windows_ack AS autoApproveWindowsAck,trial_completed_at AS trialCompletedAt,paused_reason AS pausedReason,last_scheduled_at AS lastScheduledAt,topic_conversation_id AS topicConversationId,version,created_at AS createdAt,updated_at AS updatedAt,deleted_at AS deletedAt`;
 export class RoutinesRepo {
   constructor(private readonly db: DatabaseSync) {}
   /**
@@ -29,9 +30,11 @@ export class RoutinesRepo {
     const triggers = new RoutineTriggersRepo(this.db).forRoutines(ids);
     const invalid = new Set<string>();
     const preauth = new RoutinePreauthRepo(this.db).forRoutines(ids, invalid);
-    return rows.map((row) =>
-      RoutineSchema.parse({
-        ...row,
+    return rows.map((row) => {
+      const { checkJson, ...rest } = row;
+      return RoutineSchema.parse({
+        ...rest,
+        ...(checkJson == null ? {} : { check: JSON.parse(String(checkJson)) }),
         workplace: JSON.parse(String(row.workplace)),
         enabled: row.enabled === 1,
         autoApprove: row.autoApprove === 1,
@@ -49,8 +52,8 @@ export class RoutinesRepo {
         ...(invalid.has(String(row.id))
           ? { authorizationError: "routine_preauth_reauthorization_required" }
           : {}),
-      }),
-    );
+      });
+    });
   }
   require(id: string) {
     const value = this.get(id);
@@ -81,7 +84,7 @@ export class RoutinesRepo {
     // Counts are authoritative over the whole DB; next cron time is computed by scheduler, not a page.
     const routines = this.db
       .prepare(
-        "SELECT COUNT(CASE WHEN enabled=1 AND paused_reason IS NULL AND b.archived_at IS NULL AND EXISTS (SELECT 1 FROM routine_triggers t WHERE t.routine_id=r.id AND t.deleted_at IS NULL AND (t.kind<>'once' OR json_extract(t.state,'$.consumedAt') IS NULL)) THEN 1 END) AS enabled,COUNT(CASE WHEN paused_reason='away_7d' THEN 1 END) AS awayPaused FROM routines r JOIN bots b ON b.id=r.bot_id WHERE r.deleted_at IS NULL",
+        "SELECT COUNT(CASE WHEN enabled=1 AND paused_reason IS NULL AND b.archived_at IS NULL AND (r.check_json IS NOT NULL OR EXISTS (SELECT 1 FROM routine_triggers t WHERE t.routine_id=r.id AND t.deleted_at IS NULL AND (t.kind<>'once' OR json_extract(t.state,'$.consumedAt') IS NULL))) THEN 1 END) AS enabled,COUNT(CASE WHEN paused_reason='away_7d' THEN 1 END) AS awayPaused FROM routines r JOIN bots b ON b.id=r.bot_id WHERE r.deleted_at IS NULL",
       )
       .get();
     const runs = this.db
@@ -135,13 +138,14 @@ export class RoutinesRepo {
           .run(id, draft.name, topic.id);
       this.db
         .prepare(
-          "INSERT INTO routines(id,bot_id,name,instructions,workplace,notify,max_duration_min,carry_last_result,output,workflow,missed_policy,im_delivery,enabled,topic_conversation_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO routines(id,bot_id,name,instructions,check_json,workplace,notify,max_duration_min,carry_last_result,output,workflow,missed_policy,im_delivery,enabled,topic_conversation_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         )
         .run(
           id,
           draft.botId,
           draft.name,
           draft.instructions,
+          draft.check ? JSON.stringify(draft.check) : null,
           JSON.stringify(draft.workplace),
           draft.notify,
           draft.maxDurationMin,
@@ -155,7 +159,7 @@ export class RoutinesRepo {
           now,
           now,
         );
-      new RoutineTriggersRepo(this.db).replace(id, draft.triggers);
+      new RoutineTriggersRepo(this.db).replace(id, draft.triggers, draft.check != null);
       new RoutinePreauthRepo(this.db).replace(id, draft.preauth, snapshot);
       return this.require(id);
     });
@@ -189,6 +193,10 @@ export class RoutinesRepo {
       if (changedBot && parsed.workflow === undefined) next.workflow = null;
       if (!next.workflow && !next.instructions.trim())
         throw new TypeError("Instructions required without workflow");
+      const nextCheck = next.check ?? null;
+      const nextTriggersCount = parsed.triggers ? parsed.triggers.length : current.triggers.length;
+      if (!nextTriggersCount && !nextCheck)
+        throw new TypeError("At least one trigger or check is required");
       this.validateOwner(next.botId, next.workplace);
       if (changedBot) {
         this.db
@@ -207,12 +215,13 @@ export class RoutinesRepo {
       }
       this.db
         .prepare(
-          "UPDATE routines SET bot_id=?,name=?,instructions=?,workplace=?,notify=?,max_duration_min=?,carry_last_result=?,output=?,workflow=?,missed_policy=?,im_delivery=?,enabled=?,updated_at=?,version=version+1 WHERE id=? AND version=?",
+          "UPDATE routines SET bot_id=?,name=?,instructions=?,check_json=?,workplace=?,notify=?,max_duration_min=?,carry_last_result=?,output=?,workflow=?,missed_policy=?,im_delivery=?,enabled=?,updated_at=?,version=version+1 WHERE id=? AND version=?",
         )
         .run(
           next.botId,
           next.name,
           next.instructions,
+          nextCheck ? JSON.stringify(nextCheck) : null,
           JSON.stringify(next.workplace),
           next.notify,
           next.maxDurationMin,
@@ -226,11 +235,14 @@ export class RoutinesRepo {
           id,
           expectedVersion,
         );
+      if (JSON.stringify(current.check ?? null) !== JSON.stringify(nextCheck))
+        new RoutineCheckStateRepo(this.db).reset(id);
       if (parsed.name)
         this.db
           .prepare("UPDATE conversations SET title=? WHERE id=?")
           .run(parsed.name, current.topicConversationId);
-      if (parsed.triggers) new RoutineTriggersRepo(this.db).replace(id, parsed.triggers);
+      if (parsed.triggers)
+        new RoutineTriggersRepo(this.db).replace(id, parsed.triggers, nextCheck !== null);
       if (parsed.preauth && !changedBot)
         new RoutinePreauthRepo(this.db).replace(id, parsed.preauth, snapshot);
       return this.require(id);
@@ -298,6 +310,7 @@ export class RoutinesRepo {
           "UPDATE routine_preauth SET revoked_at=? WHERE routine_id=? AND revoked_at IS NULL",
         )
         .run(now, id);
+      new RoutineCheckStateRepo(this.db).reset(id);
       // Conversation retains routine_id even after soft deletion; UI can display the deleted marker.
       return true;
     });

@@ -161,6 +161,8 @@ export const externalAgentsZh = {
   "externalAgents.session.commandsHint": "在消息开头输入 /名字，{name} 会自己执行。",
   "externalAgents.profile.settings": "Agent 设置",
   "externalAgents.status.login": "{name} 需要重新登录：在终端运行 {command}，登录后点“重新检查”。",
+  "externalAgents.status.loginManual":
+    "{name} 需要重新登录：没有已知的登录命令，请按它自己的方式登录后点“重新检查”。",
   "externalAgents.status.quota":
     "{name} 的账号额度或套餐已用尽：升级套餐、充值或换个账号后点“重新检查”；也可以在资料页给它换模型。",
   "externalAgents.status.loginBadge": "需要登录",
@@ -429,6 +431,8 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.profile.settings": "Agent settings",
   "externalAgents.status.login":
     "{name} needs you to sign in again: run {command} in a terminal, then check again.",
+  "externalAgents.status.loginManual":
+    "{name} needs you to sign in again: no login command is known for it; sign in using its own login flow, then check again.",
   "externalAgents.status.quota":
     "{name}'s account quota or plan is exhausted: upgrade, top up or change accounts, then check again. You can also change its model in the profile.",
   "externalAgents.status.loginBadge": "Sign in needed",

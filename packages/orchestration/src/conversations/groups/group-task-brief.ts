@@ -211,5 +211,6 @@ export async function taskBrief(
       label: root ? [root.name, root.rel].filter(Boolean).join("/") : displayFolder,
     },
     workspace: own ? "own" : "shared",
+    ...(own && service.memberWorktrees.unisolated?.(task.id) ? { unisolated: true as const } : {}),
   });
 }

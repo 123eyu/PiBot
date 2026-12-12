@@ -336,12 +336,11 @@ export class GroupWakes {
           // The sign-off run is found again by its id when it assigns the next stage.
           if (gate.kind === "wake") {
             const result = gate.record.result;
+            // A coordinator sign-off condition is judged by the coordinator, not a failed program
+            // check; only failed or unavailable checks mark the hand-off unmet.
             const state =
               lightweightHandoff(gate.record) &&
-              (!result ||
-                result.unavailable ||
-                handoffUnmet(result) ||
-                !!gate.record.spec.condition)
+              (!result || result.unavailable || handoffUnmet(result))
                 ? "unmet"
                 : "met";
             service.handoffs.repo.setState(task.id, state, record.id);

@@ -15,10 +15,12 @@ const category: Record<PhoneDataMethod, keyof Omit<PhoneDataState, "platform">> 
   "phoneData.mediaGet": "media",
   "phoneData.smsCode": "smsCode",
 };
-/** Phone-side work on top of the relay round trip; an SMS wait adds its own duration. */
+// The phone starts the requested SMS wait on its own monotonic clock. The RPC timeout is a
+// separate, longer deadline for transport/setup overhead, not the cutoff for arriving messages.
+const SMS_RPC_GRACE_MS = 30_000;
 const deadline = (method: PhoneDataMethod, params: unknown) =>
   method === "phoneData.smsCode"
-    ? (params as { waitMs: number }).waitMs + 30_000
+    ? (params as { waitMs: number }).waitMs + SMS_RPC_GRACE_MS
     : method === "phoneData.mediaGet"
       ? 45_000
       : 20_000;

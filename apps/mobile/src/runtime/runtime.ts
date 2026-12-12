@@ -8,6 +8,7 @@ import {
   RpcError,
   RpcErrorCodes,
 } from "@pibot/protocol";
+import { z } from "zod";
 import { scopeTarget } from "../features/chat/controls/scope.ts";
 import { CachedConversationsSchema } from "../features/conversations/model.ts";
 import { appendPhoneDataLog, readPhoneDataPrefs } from "../features/phone-data/prefs.ts";
@@ -19,7 +20,14 @@ import {
 } from "../features/phone-data/serve.ts";
 import type { SmsShortcutInbox } from "../features/phone-data/sms-shortcut.ts";
 import { uploadShared } from "../features/share/upload.ts";
-import { StoredApprovalsSchema, StoredTopicsSchema, storeKeys } from "../storage/phone-store.ts";
+import { StoredEditsSchema, StoredTodosSchema, todoKeys } from "../features/todos/model.ts";
+import type { MobileKey } from "../i18n/messages.ts";
+import {
+  StoredApprovalsSchema,
+  StoredGroupPlanSchema,
+  StoredTopicsSchema,
+  storeKeys,
+} from "../storage/phone-store.ts";
 import type { MobileStorage } from "../storage/state.ts";
 import { ComputerSchema, PendingSchema } from "../storage/types.ts";
 import { reportLinkEvent } from "../transport/diagnostics.ts";
@@ -35,12 +43,27 @@ import type {
 } from "../transport/link-port.ts";
 import { type MobilePeer, MobileSession, type SessionState } from "../transport/session.ts";
 import type { DesktopAbout } from "./compat.ts";
+import { OpenMetricsTracker, readDiagnosticsSummary } from "./open-metrics.ts";
+
+export interface ResidentHostState {
+  computerId: string;
+  kind: "desktop" | "resident";
+  setupNeeded: boolean;
+  isolationAvailable?: boolean;
+}
+const hostCacheKey = (computerId: string) => `cache:${computerId}:host`;
+const CachedHostSchema = z.object({
+  kind: z.enum(["desktop", "resident"]),
+  isolationAvailable: z.boolean().optional(),
+});
 
 export interface MobileSnapshot extends SessionState {
   ready: boolean;
   devices: Computer[];
   selectedId?: string;
   pending: number;
+  /** Durable outbox messages for the selected computer, updated optimistically on send. */
+  outbox: PendingMessage[];
   /**
    * Sends the computer just accepted, kept in memory for a few seconds so the bubble stays on
    * screen until the reloaded history carries the stored message (no blink in between).
@@ -53,10 +76,16 @@ export interface MobileSnapshot extends SessionState {
    * receipt). It stays queued; the thread offers retry or removal.
    */
   failed?: string;
+  /** Plain-language reason key for the stopped outbox message. */
+  failedReason?: MobileKey;
   revision: number;
   refreshVersion: number;
+  /** Bumped when phone-data switches change so push wake registration re-syncs with the desktop. */
+  phoneDataRevision: number;
   /** The selected computer's version handshake (kept while offline). */
   desktop?: DesktopAbout;
+  /** The selected host's kind, setup state and isolation status (kind/isolation kept offline). */
+  host?: ResidentHostState;
   /** List items from the computer this app version could not read and left out. */
   skipped: number;
   /**
@@ -151,6 +180,23 @@ function unsettled(error: unknown) {
     );
   return error instanceof Error && error.name === "TimeoutError";
 }
+function sendFailureReason(error: unknown): MobileKey {
+  if (error instanceof RpcError) {
+    if (error.code === RpcErrorCodes.noModel) return "pendingFailNoModel";
+    if (error.code === RpcErrorCodes.busy) return "pendingFailBusy";
+    if (error.code === RpcErrorCodes.timeout) return "pendingFailTimeout";
+    if (error.code === RpcErrorCodes.invalidParams) return "pendingFailInvalid";
+    if (error.code === RpcErrorCodes.unsupported || error.code === RpcErrorCodes.methodNotFound)
+      return "pendingFailUnsupported";
+  }
+  if (error instanceof Error) {
+    if (error.name === "TimeoutError") return "pendingFailTimeout";
+    if (error.message === "share_unavailable") return "pendingFailAttachment";
+    if (error.message === "attachments_too_large") return "pendingFailTooLarge";
+    if (error.message === "receipt_scope_changed") return "pendingFailInvalid";
+  }
+  return "pendingFailGeneric";
+}
 const pauseFor = (signal: AbortSignal, ms: number) =>
   new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -168,10 +214,12 @@ export class MobileRuntime {
     ready: false,
     devices: [],
     pending: 0,
+    outbox: [],
     delivered: [],
     uploads: {},
     revision: 0,
     refreshVersion: 0,
+    phoneDataRevision: 0,
     skipped: 0,
     keepConnected: false,
     status: "offline",
@@ -189,6 +237,7 @@ export class MobileRuntime {
   private wakeUntil = 0;
   private wakeWork?: Promise<void>;
   private pushRegistration?: { token: string | null; language: "zh" | "en"; computerId: string };
+  private pushWakeDirty = new Set<string>();
   private wakeReads = 0;
   private backgroundTimer?: ReturnType<typeof setTimeout>;
   private stopping?: Promise<void>;
@@ -204,6 +253,8 @@ export class MobileRuntime {
   private language: "zh" | "en" = "en";
   /** How this phone reads what the computer sends (shared by every session). */
   readonly lenient = createLenient(() => this.noteSkip());
+  /** Local-only open → readable and open → usable timing metrics (no telemetry). */
+  readonly openMetrics = new OpenMetricsTracker();
   constructor(
     readonly storage: MobileStorage,
     private readonly link: MobileLink,
@@ -218,7 +269,38 @@ export class MobileRuntime {
       storage,
       () => {
         const state = this.session.state;
-        this.patch(state);
+        const selectedId = this.state.selectedId;
+        let host = this.state.host;
+        if (state.status === "online" && selectedId) {
+          if (state.hostKind) {
+            const nextHost: ResidentHostState = {
+              computerId: selectedId,
+              kind: state.hostKind,
+              setupNeeded: state.setupNeeded === true,
+              isolationAvailable: state.isolationAvailable,
+            };
+            const cachedChanged =
+              host?.computerId !== selectedId ||
+              host.kind !== nextHost.kind ||
+              host.isolationAvailable !== nextHost.isolationAvailable;
+            host = nextHost;
+            if (cachedChanged) {
+              void this.storage.data
+                .put(hostCacheKey(selectedId), {
+                  kind: nextHost.kind,
+                  ...(nextHost.isolationAvailable !== undefined
+                    ? { isolationAvailable: nextHost.isolationAvailable }
+                    : {}),
+                })
+                .catch(() => {
+                  /* Non-secret display hint only; live devices.self refreshes it on connect. */
+                });
+            }
+          } else {
+            host = undefined;
+          }
+        }
+        this.patch({ ...state, host });
         // A resumed reconnect keeps every screen; one whose read the drop cut off reads again.
         if (state.resync !== undefined && state.resync !== this.resyncSeen) {
           this.resyncSeen = state.resync;
@@ -226,9 +308,16 @@ export class MobileRuntime {
         }
         if (state.status === "online") {
           this.offlineSince = undefined;
+          this.openMetrics.markUsable();
           void this.flush();
           if (this.state.selectedId) void this.flushEvidenceExports(this.state.selectedId);
           void this.checkAbout();
+          const selected = this.state.selectedId;
+          const push = this.pushRegistration;
+          if (selected && this.pushWakeDirty.has(selected) && push?.computerId === selected)
+            void this.registerPush(push.token, push.language, selected).catch(() => {
+              // Retried on the next online session; local switch checks remain authoritative.
+            });
         } else if (state.status === "offline") this.offlineSince ??= Date.now();
         if (
           !this.foreground &&
@@ -326,18 +415,31 @@ export class MobileRuntime {
     return this.wakeWork;
   }
   private async runWake(id: string, signal: AbortSignal) {
-    if (!this.linkService || this.disposed) return;
+    if (this.disposed) return;
     const device = this.state.devices.find((d) => d.id === id);
     if (!device) return;
-    if (this.foreground) return;
+    if (this.foreground) {
+      // Already in the foreground: make sure the requested computer is selected and connecting.
+      if (this.state.selectedId !== id) await this.select(id);
+      else if (this.state.status !== "online") {
+        if (this.session.running()) this.session.reconnectNow();
+        else await this.session.start(device);
+      }
+      return;
+    }
     if (this.state.selectedId !== id) await this.select(id);
     await this.serviceWork;
     this.wakeUntil = Date.now() + 60_000;
-    if (!this.serviceOn)
-      this.serviceOn = await this.linkService.start(this.linkService.text("wake", ""));
-    if (!this.serviceOn) {
-      this.wakeUntil = 0;
-      return;
+    // Best-effort short foreground service extends the Android background window. Even if Android
+    // 12+/14+ refuses FGS start from background (battery optimized / vendor limits), still attempt
+    // to connect within the OS's active FCM background execution window instead of giving up.
+    if (this.linkService && !this.serviceOn) {
+      try {
+        this.serviceOn = await this.linkService.start(this.linkService.text("wake", ""));
+      } catch {
+        this.serviceOn = false;
+      }
+      if (!this.serviceOn) reportLinkEvent("wake_service_refused");
     }
     clearTimeout(this.backgroundTimer);
     try {
@@ -537,10 +639,12 @@ export class MobileRuntime {
   }
   /** The phone-data page changed a switch: show it on the computer now. */
   phoneDataChanged(computerId: string) {
+    this.pushWakeDirty.add(computerId);
+    this.patch({ phoneDataRevision: this.state.phoneDataRevision + 1 });
     const push = this.pushRegistration;
-    if (push?.computerId === computerId)
+    if (push?.computerId === computerId && this.state.status === "online")
       void this.registerPush(push.token, push.language, computerId).catch(() => {
-        // Local switch checks remain authoritative if the connection was lost before reporting.
+        // Marked dirty above so the next online session re-syncs the wake flag.
       });
     // In-flight reads started under the old switches are revoked before anything else.
     // The transport is invalidated too, without waiting for the new manifest's native probe.
@@ -573,14 +677,20 @@ export class MobileRuntime {
     return work;
   }
   async initialize() {
-    const devices = await this.storage.computers();
+    const [devices, keepConnected] = await Promise.all([
+      this.storage.computers(),
+      this.storage.data.get(KEEP_CONNECTED_KEY).catch(() => false),
+      this.openMetrics.load(this.storage.data),
+    ]);
     if (this.disposed) return;
-    // Before any composer or share can create new copies; an unreadable outbox keeps every file.
-    await this.storage.sweepShare().catch(() => undefined);
-    const keepConnected =
-      (await this.storage.data.get(KEEP_CONNECTED_KEY).catch(() => false)) === true;
-    this.patch({ devices, ready: true, keepConnected: !!this.linkService && keepConnected });
+    this.patch({
+      devices,
+      ready: true,
+      keepConnected: !!this.linkService && keepConnected === true,
+    });
     if (devices[0]) await this.select(devices[0].id);
+    // Defer stale share-file cleanup off the cold-start paint path so cached screens open first.
+    if (!this.disposed) void this.storage.sweepShare().catch(() => undefined);
   }
   select(id: string) {
     return this.serial(async () => {
@@ -608,45 +718,73 @@ export class MobileRuntime {
     const same = this.state.desktop?.computerId === id;
     // What was skipped and what the handshake said belong to the computer they came from.
     if (!same) this.skipped = 0;
+    const [rawHost, outbox] = await Promise.all([
+      this.storage.data.get(hostCacheKey(id)).catch(() => undefined),
+      this.storage.outbox(id),
+    ]);
+    const cachedHost = CachedHostSchema.safeParse(rawHost);
+    const host: ResidentHostState | undefined =
+      this.state.host?.computerId === id
+        ? { ...this.state.host, setupNeeded: false }
+        : cachedHost.success
+          ? {
+              computerId: id,
+              kind: cachedHost.data.kind,
+              setupNeeded: false,
+              isolationAvailable: cachedHost.data.isolationAvailable,
+            }
+          : undefined;
     this.patch({
       selectedId: id,
       desktop: same ? this.state.desktop : undefined,
+      host,
       skipped: this.skipped,
-      pending: (await this.storage.outbox(id)).length,
+      outbox,
+      pending: outbox.length,
       delivered: [],
       uploads: {},
       failed: undefined,
+      failedReason: undefined,
     });
     // Before the first screens render (the provider waits for initialize): they open with the
     // last list and approvals instead of a blank state while the link comes up.
-    await this.warm(id);
+    const cached = await this.warm(id);
+    this.openMetrics.markReadable(cached);
     if (!this.disposed && this.foreground) await this.session.start(device);
   }
-  /** Proposal 10: reads the copies the first screens show into the phone store's memory. */
-  private async warm(id: string) {
+  /** Reads the cached copies the main screens need into the phone store's memory before first paint. */
+  private async warm(id: string): Promise<boolean> {
     const store = this.storage.store;
-    const [rows] = await Promise.all([
-      store.read(storeKeys.conversations(id), CachedConversationsSchema),
-      store.read(storeKeys.approvals(id), StoredApprovalsSchema),
-    ]).catch(() => [undefined]);
-    // The newest chats' topic lists now, their messages right after (not on the start path), so
-    // opening one of them shows its thread in the first frame.
+    const [rows, , todos] = await Promise.all([
+      store.read(storeKeys.conversations(id), CachedConversationsSchema).catch(() => undefined),
+      store.read(storeKeys.approvals(id), StoredApprovalsSchema).catch(() => undefined),
+      store.read(todoKeys.copy(id), StoredTodosSchema).catch(() => undefined),
+      store.read(todoKeys.edits(id), StoredEditsSchema).catch(() => undefined),
+    ]);
+    // Warm the newest chats' topics, group plans and histories right after (off the blocking start
+    // path) so the home screen paints and the link starts immediately while threads warm up.
     const recent = (rows ?? []).slice(0, WARM_CHATS);
-    const topics = await Promise.all(
-      recent.map((row) =>
-        store
-          .read(storeKeys.topics(id, row.kind, row.id), StoredTopicsSchema)
-          .then((copy) => ({ row, topicId: copy?.current ?? row.topicId }))
-          .catch(() => ({ row, topicId: undefined })),
-      ),
-    );
     void (async () => {
+      const topics = await Promise.all(
+        recent.map((row) =>
+          store
+            .read(storeKeys.topics(id, row.kind, row.id), StoredTopicsSchema)
+            .then((copy) => ({ row, topicId: copy?.current ?? row.topicId }))
+            .catch(() => ({ row, topicId: undefined })),
+        ),
+      );
       for (const { row, topicId } of topics) {
-        if (!topicId || this.state.selectedId !== id || this.disposed) return;
+        if (this.state.selectedId !== id || this.disposed) return;
+        if (row.kind === "group")
+          await store
+            .read(storeKeys.groupPlan(id, row.id), StoredGroupPlanSchema)
+            .catch(() => undefined);
+        if (!topicId) continue;
         const target = scopeTarget({ kind: row.kind, id: row.id, topicId });
         await store.history(id, JSON.stringify(target)).catch(() => []);
       }
     })();
+    return !!(rows?.length || todos?.syncedAt);
   }
   networkChanged() {
     return this.serial(async () => {
@@ -685,6 +823,9 @@ export class MobileRuntime {
     const kept = this.backgroundTimer !== undefined || this.serviceOn;
     clearTimeout(this.backgroundTimer);
     this.backgroundTimer = undefined;
+    this.openMetrics.startOpen("resume");
+    this.openMetrics.markReadable(true);
+    if (this.state.status === "online") this.openMetrics.markUsable();
     this.syncService();
     return this.serial(async () => {
       if (this.disposed) return;
@@ -767,11 +908,14 @@ export class MobileRuntime {
         this.patch({
           selectedId: undefined,
           desktop: undefined,
+          host: undefined,
           peer: null,
+          outbox: [],
           pending: 0,
           delivered: [],
           uploads: {},
           failed: undefined,
+          failedReason: undefined,
         });
       }
       await this.storage.forget(id);
@@ -797,6 +941,77 @@ export class MobileRuntime {
       signal: AbortSignal.any([sessionSignal, ...(signal ? [signal] : [])]),
       timeoutMs,
     }) as Promise<MethodResults[K]>;
+  }
+  /**
+   * Runs one bounded RPC sequence against a paired computer even when invoked from a headless
+   * notification action (app backgrounded or swiped away). Starts the session on demand and
+   * releases it cleanly afterward if the app is still in the background.
+   */
+  async withBackgroundSession<T>(
+    computerId: string,
+    signal: AbortSignal,
+    work: (peer: MobilePeer, sessionSignal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    if (this.disposed) throw new Error("offline");
+    const device = this.state.devices.find((d) => d.id === computerId);
+    if (!device) throw new Error("offline");
+    if (this.state.selectedId === computerId && this.state.status === "online") {
+      const { peer, signal: sessionSignal } = this.session.current();
+      return work(peer, AbortSignal.any([sessionSignal, signal]));
+    }
+    let startedHere = false;
+    try {
+      if (this.state.selectedId !== computerId) await this.select(computerId);
+      signal.throwIfAborted();
+      if (!this.session.running()) {
+        startedHere = true;
+        await this.session.start(device);
+      } else if (this.state.status !== "online") {
+        this.session.reconnectNow();
+      }
+      if (this.state.status !== "online") {
+        await new Promise<void>((resolve, reject) => {
+          const check = () => {
+            if (signal.aborted) {
+              cleanup();
+              reject(signal.reason ?? new Error("offline"));
+              return;
+            }
+            if (this.state.selectedId === computerId && this.state.status === "online") {
+              cleanup();
+              resolve();
+              return;
+            }
+            if (
+              this.state.status === "offline" &&
+              (this.state.error === "room_empty" || this.state.error === "unavailable")
+            ) {
+              cleanup();
+              reject(new Error("offline"));
+            }
+          };
+          const cleanup = () => {
+            off();
+            signal.removeEventListener("abort", check);
+          };
+          const off = this.subscribe(check);
+          signal.addEventListener("abort", check, { once: true });
+          check();
+        });
+      }
+      const { peer, signal: sessionSignal } = this.session.current();
+      return await work(peer, AbortSignal.any([sessionSignal, signal]));
+    } finally {
+      if (
+        startedHere &&
+        !this.disposed &&
+        !this.foreground &&
+        !this.state.keepConnected &&
+        Date.now() >= this.wakeUntil
+      ) {
+        await this.session.stop(true).catch(() => undefined);
+      }
+    }
   }
   supportsGroupEvidence() {
     if (this.state.status !== "online") return false;
@@ -847,11 +1062,18 @@ export class MobileRuntime {
    * `files`: shared or attached files already copied into the share store.
    * Once this resolves the outbox owns them; on a refusal they still belong to the caller.
    */
-  async send(target: ChatTarget, text: string, mentions?: string[], files?: PendingFile[]) {
+  /** `clientId`: a caller's own id (a task the phone queued), so it is never sent twice. */
+  async send(
+    target: ChatTarget,
+    text: string,
+    mentions?: string[],
+    files?: PendingFile[],
+    clientId?: string,
+  ) {
     const computerId = this.state.selectedId;
     if (!computerId) throw new Error("offline");
     const message = PendingSchema.parse({
-      clientId: crypto.randomUUID(),
+      clientId: clientId ?? crypto.randomUUID(),
       computerId,
       target,
       text,
@@ -859,9 +1081,23 @@ export class MobileRuntime {
       files: files?.length ? files : undefined,
       createdAt: new Date().toISOString(),
     });
-    await this.storage.enqueue(message);
-    const pending = (await this.storage.outbox(computerId)).length;
-    if (this.state.selectedId === computerId) this.patch({ pending });
+    // Optimistically display the bubble on the same frame before the durable write finishes.
+    if (this.state.selectedId === computerId) {
+      const next = [...this.state.outbox, message];
+      this.patch({ outbox: next, pending: next.length });
+    }
+    try {
+      await this.storage.enqueue(message);
+    } catch (error) {
+      if (this.state.selectedId === computerId) {
+        const rolledBack = this.state.outbox.filter((row) => row.clientId !== message.clientId);
+        this.patch({ outbox: rolledBack, pending: rolledBack.length });
+      }
+      throw error;
+    }
+    const stored = await this.storage.outbox(computerId);
+    if (this.state.selectedId === computerId)
+      this.patch({ outbox: stored, pending: stored.length });
     void this.flush();
   }
   private flush() {
@@ -889,7 +1125,8 @@ export class MobileRuntime {
     if (!id || !this.foreground || this.state.status !== "online") return;
     let current: string | undefined;
     let session: AbortSignal | undefined;
-    if (this.state.failed) this.patch({ failed: undefined });
+    if (this.state.failed || this.state.failedReason)
+      this.patch({ failed: undefined, failedReason: undefined });
     try {
       const { connection, signal } = this.session.current();
       session = signal;
@@ -928,8 +1165,10 @@ export class MobileRuntime {
         current = undefined;
         if (this.state.selectedId === id) {
           const { [message.clientId]: _sent, ...uploads } = this.state.uploads;
+          const remaining = await this.storage.outbox(id);
           this.patch({
-            pending: (await this.storage.outbox(id)).length,
+            outbox: remaining,
+            pending: remaining.length,
             uploads,
             delivered: [
               ...this.state.delivered.slice(-19),
@@ -952,9 +1191,18 @@ export class MobileRuntime {
       if (this.state.selectedId === id) {
         const uploads = { ...this.state.uploads };
         if (current) delete uploads[current];
-        // Proposal 5: a send the link cut short is still 待发送, not "not sent"; today's lost
-        // sends were marked failed in the gap of a path switch and then waited for a tap.
-        this.patch(lost ? { uploads } : { error: "uncertain", failed: current, uploads });
+        // A send the link cut short stays queued for ordered delivery once reconnected; an explicit
+        // refusal or timeout stops with a plain-language reason and a one-tap retry.
+        this.patch(
+          lost
+            ? { uploads }
+            : {
+                error: "uncertain",
+                failed: current,
+                failedReason: current ? sendFailureReason(error) : undefined,
+                uploads,
+              },
+        );
       }
       return lost ? "lost" : "stopped";
     }
@@ -991,7 +1239,8 @@ export class MobileRuntime {
   }
   /** The owner retries the outbox message the last drain stopped at. */
   retry() {
-    if (this.state.failed) this.patch({ failed: undefined, error: undefined });
+    if (this.state.failed || this.state.failedReason)
+      this.patch({ failed: undefined, failedReason: undefined, error: undefined });
     return this.flush();
   }
   /**
@@ -1003,7 +1252,13 @@ export class MobileRuntime {
       const id = this.state.selectedId;
       if (!id || this.state.failed !== clientId || this.flushing) throw new Error("busy");
       await this.storage.acknowledge(id, clientId);
-      this.patch({ failed: undefined, pending: (await this.storage.outbox(id)).length });
+      const remaining = await this.storage.outbox(id);
+      this.patch({
+        failed: undefined,
+        failedReason: undefined,
+        outbox: remaining,
+        pending: remaining.length,
+      });
     });
   }
   private settle(clientId: string) {
@@ -1028,9 +1283,20 @@ export class MobileRuntime {
         token !== null &&
         (prefs.media || prefs.smsCode || prefs.calls || prefs.notifications),
     );
+    this.pushWakeDirty.delete(computerId);
+  }
+  /** Marks resident host initial model setup finished without waiting for a reconnect. */
+  markHostSetupComplete(computerId: string) {
+    if (this.state.selectedId !== computerId) return;
+    this.session.clearSetupNeeded();
+    if (this.state.host?.computerId === computerId && this.state.host.setupNeeded)
+      this.patch({ host: { ...this.state.host, setupNeeded: false } });
   }
   refresh() {
     this.patch({ refreshVersion: this.state.refreshVersion + 1 });
+  }
+  diagnosticsSummary() {
+    return readDiagnosticsSummary(this.storage.data, this.openMetrics.summary());
   }
   dispose() {
     this.stopping ??= this.stop();

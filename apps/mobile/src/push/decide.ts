@@ -30,6 +30,8 @@ export interface Notice {
   route: NoticeRoute;
   /** The desktop pushes this kind even while the phone is linked (approvals always notify). */
   pushedWhileLinked: boolean;
+  /** Dangerous or special-review approvals must unlock and open the app before allowing. */
+  requiresUnlock?: boolean;
 }
 type Handled =
   | "approval.requested"
@@ -84,6 +86,8 @@ export function toNotice<K extends Handled>(
         botId: p.botId,
         route: { screen: "approval", id: p.id },
         pushedWhileLinked: true,
+        requiresUnlock:
+          p.risk === "danger" || !!(p.computer || p.login || p.draft || p.windowsConsentOffer),
       };
     }
     case "chat.done":

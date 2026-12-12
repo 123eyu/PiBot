@@ -552,7 +552,11 @@ export class ApprovalService {
                                 ? zh
                                   ? `这个 Bot 用 ${providerLabel(scope.provider)} / ${scope.model} 付费生成图片（换模型会再问）`
                                   : `This Bot generating paid images with ${providerLabel(scope.provider)} / ${scope.model} (another model asks again)`
-                                : scope.root;
+                                : scope.kind === "bot_pair"
+                                  ? zh
+                                    ? `这个 Bot ${scope.access === "read" ? "读取" : "联系"}同一个 Bot（${this.bots.get(scope.botId)?.name ?? scope.botId}）；发消息和读聊天分开记住`
+                                    : `This Bot ${scope.access === "read" ? "reading" : "messaging"} the same Bot (${this.bots.get(scope.botId)?.name ?? scope.botId}); messaging and reading are remembered separately`
+                                  : scope.root;
         display.facts.push({
           kind: "warning",
           value: `${zh ? "记住授权的实际范围" : "Actual scope of remembered permission"}: ${deviceScope ? `${deviceScope} · ` : ""}${description}`,

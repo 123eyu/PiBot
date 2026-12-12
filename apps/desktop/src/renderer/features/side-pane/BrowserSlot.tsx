@@ -1,8 +1,21 @@
 import { BrowserPane, useBrowserActivity } from "@pibot/browser/ui";
 import type { Peer } from "@pibot/renderer-kit";
 import { useCallback, useEffect, useState } from "react";
+import { useBrowserAgent } from "./browser-agent.tsx";
 import { useBrowserPaneRequests } from "./browser-requests.ts";
 import type { SidePaneControl } from "./use-side-pane.ts";
+
+const IDLE_RUN: Parameters<typeof useBrowserAgent>[0] = {
+  bot: undefined,
+  runId: undefined,
+  activity: { approvals: [], tools: [], error: false },
+  waiting: undefined,
+  conversationId: undefined,
+  decide: undefined,
+  refresh: async () => {},
+  stopping: false,
+  onStop: () => {},
+};
 
 /**
  * Activity only updates the indicator. Only explicit user requests switch the open pane.
@@ -27,6 +40,7 @@ export function BrowserSlot({
   running,
   conversationId,
   onFeedback,
+  run,
 }: {
   botId: string;
   botName: string;
@@ -36,7 +50,10 @@ export function BrowserSlot({
   running: boolean;
   conversationId?: string;
   onFeedback?(conversationId: string, text: string): void;
+  /** This chat's run, for the glow, cursor and pill over the page while it works here. */
+  run?: Parameters<typeof useBrowserAgent>[0];
 }) {
+  const agent = useBrowserAgent(run ?? IDLE_RUN);
   // One header row. The side pane draws none for this tab; the browser's own header
   // carries fullscreen, wide and close.
   return (
@@ -48,6 +65,7 @@ export function BrowserSlot({
       running={running}
       conversationId={conversationId}
       onFeedback={onFeedback}
+      agent={run ? agent : undefined}
       wide={pane.wide}
       onToggleWide={pane.full ? pane.toggleWide : undefined}
       onClose={pane.full ? pane.close : undefined}

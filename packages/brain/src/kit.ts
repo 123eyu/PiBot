@@ -5,7 +5,16 @@
  */
 
 // One canonical file identity encoding for every recorder and checker (execution core/file-identity).
-export { canonicalPath } from "@pibot/execution";
+export {
+  boundFileDiff,
+  CheckHttpStatusError,
+  canonicalPath,
+  ExecError,
+  fetchCheckTarget,
+  textDiff,
+  type WebCheckFetchOptions,
+  type WebCheckFetchResult,
+} from "@pibot/execution";
 export {
   type FileIdentity,
   fileIdentity,
@@ -90,7 +99,11 @@ export type {
 } from "./core/orchestration.ts";
 export { fallbackPersona } from "./core/personas/bot.ts";
 export { resolvePersonaLanguage } from "./core/personas/language.ts";
-export { phoneOfflineRule, phoneSystemPrompt } from "./core/personas/phone.ts";
+export {
+  phoneFallbackTexts,
+  phoneOfflineRule,
+  phoneSystemPrompt,
+} from "./core/personas/phone.ts";
 export type { BrainRedactor } from "./core/privacy.ts";
 export { redactValue } from "./core/privacy.ts";
 export {

@@ -45,6 +45,7 @@ export function stepInstructions(
   narrower = false,
   upstreamChecks?: string,
   upstreamFiles?: string,
+  priorAnswers?: string,
 ): string | undefined {
   const failed = previous?.result?.items.filter((item) => item.status === "fail") ?? [];
   const text = redact(
@@ -118,10 +119,15 @@ export function stepInstructions(
     files && withEvidence.length + 2 + files.length <= BRIEF_CHARS
       ? `${withEvidence}\n\n${files}`
       : withEvidence;
+  const answers = priorAnswers ? redact(priorAnswers) : "";
+  const withAnswers =
+    answers && withFiles.length + 2 + answers.length <= BRIEF_CHARS
+      ? `${withFiles}\n\n${answers}`
+      : withFiles;
   const children = groupWorkflowBriefPrompts.executionChildren;
-  return plan.source.kind === "dynamic" && withFiles.length + 2 + children.length <= BRIEF_CHARS
-    ? `${withFiles}\n\n${children}`
-    : withFiles;
+  return plan.source.kind === "dynamic" && withAnswers.length + 2 + children.length <= BRIEF_CHARS
+    ? `${withAnswers}\n\n${children}`
+    : withAnswers;
 }
 
 /** Defer only declared human checks; missing evidence and unreadable program checks still stop. */

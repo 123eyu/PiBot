@@ -7,6 +7,8 @@ interface BrowserTab {
   title?: string;
   groupId?: number;
   status?: "loading" | "complete" | "unloaded";
+  /** The address a navigation is going to before it commits (Chrome). */
+  pendingUrl?: string;
 }
 interface BrowserWindow {
   id?: number;
@@ -27,6 +29,8 @@ interface BrowserPort {
   onDisconnect: { addListener(listener: () => void): void };
 }
 interface BrowserNamespace {
+  /** Whether the person allowed the extension to read file URLs (off for store installs). */
+  extension: { isAllowedFileSchemeAccess(callback: (allowed: boolean) => void): void };
   runtime: {
     id: string;
     /** Set inside a callback or listener when the last API call failed; reading it clears it. */
@@ -41,6 +45,7 @@ interface BrowserNamespace {
           sendResponse: BrowserCallback<unknown>,
         ) => boolean | undefined,
       ): void;
+      removeListener(listener: (...args: never[]) => unknown): void;
     };
     onInstalled: { addListener(listener: () => void): void };
     onStartup: { addListener(listener: () => void): void };
@@ -69,8 +74,12 @@ interface BrowserNamespace {
     get(tabId: number): Promise<BrowserTab>;
     onRemoved: { addListener(listener: (tabId: number) => void): void };
     onUpdated: {
-      addListener(listener: (tabId: number, change: { status?: string }) => void): void;
-      removeListener(listener: (tabId: number, change: { status?: string }) => void): void;
+      addListener(
+        listener: (tabId: number, change: { status?: string; url?: string }) => void,
+      ): void;
+      removeListener(
+        listener: (tabId: number, change: { status?: string; url?: string }) => void,
+      ): void;
     };
     update(tabId: number, options: { active?: boolean; url?: string }): Promise<BrowserTab>;
     remove(tabId: number): Promise<void>;
@@ -121,7 +130,16 @@ interface BrowserNamespace {
     };
   };
   scripting: {
-    executeScript(options: { target: { tabId: number }; files: string[] }): Promise<unknown[]>;
+    executeScript(options: {
+      target: { tabId: number };
+      files: string[];
+      injectImmediately?: boolean;
+    }): Promise<unknown[]>;
+    executeScript<T>(options: {
+      target: { tabId: number };
+      func: () => T;
+      injectImmediately?: boolean;
+    }): Promise<{ result?: T }[]>;
   };
 }
 declare const chrome: BrowserNamespace;

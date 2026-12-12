@@ -26,10 +26,17 @@ export const BrowserExtensionMethods = {
        * Absent: the extension went away and the Bot browser took over. Otherwise the extension
        * is there but cannot do this step: it is too old, or the browser disabled it until the
        * user accepts its new permission; the model finishes the step with computer use.
+       * "not_responding": the extension stopped answering and reconnecting did not help; the
+       * line offers the user a one-click reconnect.
        */
-      reason: z.enum(["update_required", "needs_approval"]).optional(),
+      reason: z.enum(["update_required", "needs_approval", "not_responding"]).optional(),
     }),
     result: z.strictObject({ ok: z.literal(true) }),
+  },
+  /** The line's "Reconnect" button: drop the wedged connection and wait for a fresh one. */
+  "browserExtension.reconnect": {
+    params: empty,
+    result: z.strictObject({ connected: z.boolean() }),
   },
   "browserExtension.record": {
     params: z.strictObject({

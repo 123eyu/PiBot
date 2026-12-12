@@ -1,5 +1,6 @@
 import { access } from "node:fs/promises";
 import { dirname, isAbsolute, join, win32 } from "node:path";
+import { matchesPathSpelling } from "../core/paths.ts";
 import { ExecError, type ExecOptions } from "../core/types.ts";
 import { gitNetworkSettings } from "../git/git-network.ts";
 import {
@@ -182,7 +183,8 @@ export function createManagedGit(options: ExecOptions) {
       probe.exitCode !== 0 ||
       probe.overflow ||
       values.length !== 4 ||
-      values[0] !== path ||
+      !isAbsolute(values[0] ?? "") ||
+      !(await matchesPathSpelling(values[0] as string, root.path)) ||
       !isAbsolute(values[1] ?? "") ||
       !isAbsolute(values[2] ?? "")
     )

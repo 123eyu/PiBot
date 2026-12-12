@@ -287,6 +287,13 @@ export class RoutineLedger implements UnattendedSendLedger {
     if (connection) inputs.push({ kind: "connection_items", count: connection });
     const calendar = trigger.routineTrigger?.calendar?.total;
     if (calendar) inputs.push({ kind: "calendar_events", count: calendar });
+    const check = trigger.routineTrigger?.check;
+    if (check)
+      inputs.push({
+        kind: "check_change",
+        checkKind: check.kind,
+        target: check.target,
+      });
     const current = context.outputFolder ? await realDirectory(context.outputFolder) : undefined;
     if (current)
       for (const file of await fileFacts(await listFiles(current, signal), false, signal))

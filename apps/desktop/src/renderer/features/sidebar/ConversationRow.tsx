@@ -127,7 +127,6 @@ export function ConversationRow({
                 />
               )}
             </strong>
-            {bot?.kind === "agent" && <AgentAccountBadge botId={bot.id} />}
             {(time || pinned) && (
               <span className={styles.meta}>
                 {pinned && (
@@ -147,6 +146,9 @@ export function ConversationRow({
               </span>
             )}
           </span>
+          {bot?.kind === "agent" && (
+            <AgentAccountBadge botId={bot.id} className={styles.accountBadge} />
+          )}
           <span
             className={
               status === "waiting" || (!status && group?.paused)

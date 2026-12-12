@@ -7,6 +7,7 @@ import {
   type ManagedGit,
   type ManagedGitAuthority,
   type ManagedGitRepository,
+  samePathSpelling,
 } from "@pibot/execution";
 import { containsPath } from "@pibot/policy";
 import { RpcError } from "@pibot/workspaces-contract/full";
@@ -80,7 +81,7 @@ export async function commitGroupWorktree(
         bytes += info.size;
         if (bytes > 32 * 1024 * 1024)
           throw new RpcError(-32602, "group_workspace_commit_unavailable");
-        if ((await realpath(absolute)) !== absolute)
+        if (!samePathSpelling(await realpath(absolute), absolute))
           throw new RpcError(-32602, "group_workspace_sensitive_output");
         const content = await readFile(absolute);
         const text = content.toString("utf8");

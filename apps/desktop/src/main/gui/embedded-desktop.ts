@@ -11,6 +11,7 @@ import type { BackgroundPresentation } from "../../shared/background-presentatio
 import { registerBackgroundBridge } from "../background/background-bridge.ts";
 import { startBrainHost } from "../brain/brain-host.ts";
 import { createWindowFramePorts } from "../browser-frames/browser-frames-window.ts";
+import { createAgentOverlayWindow } from "../computer/agent-overlay-window.ts";
 import { createComputerGuard } from "../computer/computer-guard-adapter.ts";
 import { createComputerHost } from "../computer/computer-host.ts";
 import { createLiveIsland } from "../island/live-island.ts";
@@ -249,13 +250,17 @@ export async function startEmbeddedDesktop(options: {
     logger,
     outputDir,
     createWindow: (input) => ownedIsland.createGuardWindow(input),
+    createOverlay: (input) =>
+      createAgentOverlayWindow({ outputDir, logger, onAction: input.onAction }),
   });
   computer = createComputerHost({
     logger,
     outputDir,
     blocked: computerGuard.blocked,
     officeBlocked: computerGuard.listed,
-    withHiddenOverlay: (fn) => ownedIsland.withHiddenForScreenshot(fn),
+    withHiddenOverlay: (fn) =>
+      computerGuard.withOverlayHidden(() => ownedIsland.withHiddenForScreenshot(fn)),
+    acted: (runId, target) => computerGuard.acted(runId, target),
     withEscapeReleased: (fn) => computerGuard.withEscapeReleased(fn),
   });
   // The Bot browsers run in this process here, so overlay frames go straight to the window.

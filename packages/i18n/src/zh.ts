@@ -23,6 +23,7 @@ import { remoteZh } from "@pibot/remote-contract/i18n";
 import { routineProposalsZh, routinesZh } from "@pibot/routines-contract/i18n";
 import { skillsZh, teachZh, workflowsZh } from "@pibot/skills-contract/i18n";
 import {
+  botContactZh,
   builtinZh,
   piHealthZh,
   piManagerZh,
@@ -60,6 +61,7 @@ import { memoryLocalZh } from "./sections/memory-local-model.ts";
 import { memorySettingsZh } from "./sections/memory-settings.ts";
 import { messageActionsZh } from "./sections/message-actions.ts";
 import { networkZh } from "./sections/network.ts";
+import { nowViewZh } from "./sections/now-view.ts";
 import { panelsZh } from "./sections/panels.ts";
 import { permissionsZh } from "./sections/permissions.ts";
 import { personalTodosZh } from "./sections/personal-todos.ts";
@@ -190,6 +192,51 @@ const common = {
   "suggestion.write": "帮我起草一封邮件",
   "suggestion.learn": "用简单的话解释一个概念",
   "suggestion.brainstorm": "和我一起想几个点子",
+  "welcomeCards.tidy.title": "整理下载或桌面文件夹",
+  "welcomeCards.tidy.detail": "先给你看整理方案，你同意后才动文件",
+  "welcomeCards.tidy.stepTitle": "先选一个要整理的文件夹",
+  "welcomeCards.tidy.stepBody":
+    "{name} 只在这个对话里用你选的文件夹。它会先列出整理方案，你同意后才移动文件，不会删除任何东西。",
+  "welcomeCards.tidy.downloads": "选下载文件夹",
+  "welcomeCards.tidy.desktop": "选桌面",
+  "welcomeCards.tidy.prompt":
+    "帮我整理「{folder}」这个文件夹：先看看里面都有什么，按类型和用途给出整理方案（建哪些子文件夹、每类文件放哪、哪些像是重复或过期的）。先把方案列给我，等我同意后再移动；不要删除任何文件，看起来可以清理的只列出来，由我决定。",
+  "welcomeCards.browser.title": "用我的浏览器帮我办件事",
+  "welcomeCards.browser.detail": "用你已登录的网站，比如看看当前打开的网页",
+  "welcomeCards.browser.detailSetup": "先连上 Pi Bot 浏览器扩展，一分钟装好",
+  "welcomeCards.browser.prompt":
+    "用我自己的浏览器看一下我当前打开的网页，总结要点，再告诉我你能接着帮我做什么。",
+  "welcomeCards.browser.optedOutTitle": "你选了让 Bot 用它自己的浏览器",
+  "welcomeCards.browser.optedOutBody":
+    "想让 Bot 用你的浏览器和已登录的网站，在 设置 › 浏览器 里切换过来。",
+  "welcomeCards.browser.unsupportedTitle": "你的默认浏览器还装不了 Pi Bot 扩展",
+  "welcomeCards.browser.unsupportedBody":
+    "扩展支持 Chrome、Edge、Brave 和 Firefox，在 设置 › 浏览器 里可以看怎么连接；在这之前，Bot 会用它自己的浏览器。",
+  "welcomeCards.browser.failed": "暂时读不到浏览器扩展的状态。",
+  "welcomeCards.browser.settings": "打开浏览器设置",
+  "welcomeCards.team.title": "一键拉起一支小队",
+  "welcomeCards.team.detail": "两三个 Bot 组成一个群，分工合作",
+  "welcomeCards.team.agentTitle": "把你的 {agent} 和 Pi Bot 的审查、测试拉进一个群",
+  "welcomeCards.team.agentDetail": "{agent} 写代码，审查和测试把关",
+  "welcomeCards.team.pickTitle": "选一支小队",
+  "welcomeCards.team.pickBody": "点一支看看成员和分工，确认后才会创建。",
+  "welcomeCards.team.agentStepTitle": "这个群会有这些成员",
+  "welcomeCards.team.agentStepBody":
+    "已有的 Bot 直接加入，没有的会新建；外部 Agent 用它们自己的账号和模型，由审查 Bot 统筹分工。可以勾选多个外部 Agent。",
+  "welcomeCards.team.agentSeparator": "、",
+  "welcomeCards.team.agentMore": "{agents} 等 Agent",
+  "welcomeCards.team.existing": "已有",
+  "welcomeCards.team.new": "新建",
+  "welcomeCards.team.agentConfirm": "加入前先确认",
+  "welcomeCards.team.create": "建群",
+  "welcomeCards.team.groupName": "{agent} 开发组",
+  "welcomeCards.team.otherTeams": "换成别的小队",
+  "welcomeCards.team.empty": "现在没有可用的小队模板，可以在 新建 › 群聊 里自己挑成员。",
+  "welcomeCards.routine.title": "开一个高频例行任务",
+  "welcomeCards.routine.detail": "比如盯一个网页，有变化就告诉你",
+  "welcomeCards.routine.name": "盯网页变动",
+  "welcomeCards.routine.instructions":
+    "这个网页有实质变化时，用几句话告诉我变了什么、和我有什么关系。",
   "suggestion.image.poster": "画一张简洁的活动海报，主题是周末市集",
   "suggestion.image.illustration": "画一只水彩风格的橘猫趴在窗台上",
   "suggestion.image.product": "给一个白色陶瓷杯拍一张干净的产品图",
@@ -434,6 +481,7 @@ export const zhSections = {
   groupZh,
   teamsZh,
   piManagerZh,
+  botContactZh,
   piSettingsZh,
   piHealthZh,
   builtinZh,
@@ -462,6 +510,7 @@ export const zhSections = {
   secretZh,
   settingsPagesZh,
   liveIslandZh,
+  nowViewZh,
   languagePacksZh,
 } as const;
 

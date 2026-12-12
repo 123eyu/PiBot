@@ -13,6 +13,7 @@ import {
   withEntry,
 } from "./browser-publish.ts";
 import { BROWSER_RUN_STEPS, type BrowserRunStepName } from "./browser-run-tools.ts";
+import { uploadLabel } from "./upload-attachments.ts";
 
 export interface BrowserRunStep {
   /** 0-based; people and the model read it 1-based. */
@@ -76,7 +77,16 @@ export function browserRunApprovalKey(prepared: PreparedTool): string {
 }
 
 /** A short, page-free label for a step: the site, the element the model named, the file names. */
-export function browserRunStepLabel(step: BrowserRunStep, language: "zh" | "en"): string {
+export function browserRunStepLabel(
+  step: BrowserRunStep,
+  language: "zh" | "en",
+  uploadNames?: readonly (string | null)[],
+  /**
+   * For a person's card: the page's name for a ref from the Bot's latest snapshot. A bare ref
+   * ("e2") means nothing to a person, so without a name the card says what kind of step it is.
+   */
+  named?: (ref: string) => { role: string; name: string } | undefined,
+): string {
   const zh = language === "zh";
   const input = step.call.input as {
     url?: string;
@@ -94,6 +104,39 @@ export function browserRunStepLabel(step: BrowserRunStep, language: "zh" | "en")
   )
     .replace(/[\p{Cc}\p{Cf}]+/gu, " ")
     .slice(0, 60);
+  if (named) {
+    const known = input.ref
+      ? named(input.ref)
+          ?.name.replace(/[\p{Cc}\p{Cf}]+/gu, " ")
+          .trim()
+          .slice(0, 60)
+      : (input.target?.name ?? input.target?.text ?? "")
+          .replace(/[\p{Cc}\p{Cf}]+/gu, " ")
+          .trim()
+          .slice(0, 60);
+    const quoted = known ? (zh ? `「${known}」` : `"${known}"`) : "";
+    const count = input.text?.length ?? 0;
+    switch (step.name) {
+      case "click":
+        return zh
+          ? quoted
+            ? `点击${quoted}`
+            : "点击页面上的一个按钮或链接"
+          : quoted
+            ? `click ${quoted}`
+            : "click a button or link on the page";
+      case "type":
+        return zh
+          ? `在${quoted || "输入框"}里输入 ${count} 个字`
+          : `type ${count} characters into ${quoted || "a text box"}`;
+      case "select":
+        return zh
+          ? `在${quoted || "下拉框"}里选择一项`
+          : `choose an option in ${quoted || "a list"}`;
+      default:
+        break;
+    }
+  }
   switch (step.name) {
     case "open":
       return zh ? `打开 ${siteOf(input.url)}` : `open ${siteOf(input.url)}`;
@@ -108,10 +151,8 @@ export function browserRunStepLabel(step: BrowserRunStep, language: "zh" | "en")
     case "keys":
       return zh ? `按键 ${(input.keys ?? []).join("+")}` : `press ${(input.keys ?? []).join("+")}`;
     case "upload": {
-      const files = (input.paths ?? [])
-        .map((path) => path.split(/[\\/]/).pop() ?? path)
-        .join(", ")
-        .slice(0, 120);
+      // A chat attachment is named as the person's file, as the page receives it.
+      const files = uploadLabel(input.paths ?? [], uploadNames).slice(0, 120);
       return zh ? `上传 ${files}` : `upload ${files}`;
     }
     case "scroll":
@@ -174,6 +215,7 @@ export async function prepareBrowserRun(
         key,
         { tool: step.call.tool, args: step.call.input } as BrowserInput,
         site,
+        prepared.uploadNames,
       );
       if (entry) pending = withEntry(pending, entry);
     }
@@ -242,7 +284,7 @@ export async function prepareBrowserRun(
   const seen = new Set<string>();
   const facts: ApprovalFact[] = [];
   const add = (fact: ApprovalFact) => {
-    const key = `${fact.kind}:${fact.value}`;
+    const key = `${fact.kind}:${fact.labelKey ?? ""}:${fact.value}`;
     if (seen.has(key)) return;
     seen.add(key);
     facts.push(fact);
@@ -256,12 +298,22 @@ export async function prepareBrowserRun(
     else if (!mustAskNow((checks[index] as PreparedTool).result) && domain && visits.has(domain))
       continue;
     for (const fact of (checks[index] as PreparedTool).result.facts) add(fact);
+    // The latest snapshot names refs only until the script loads another page.
+    const reloaded = steps
+      .slice(0, index)
+      .some((earlier) => earlier.name === "open" || earlier.name === "back");
+    const label = browserRunStepLabel(
+      step,
+      language,
+      (checks[index] as PreparedTool).uploadNames,
+      (ref) => (reloaded ? undefined : local.browserComposer.element(key, ref)),
+    );
     add({
       kind: "warning",
       value:
         language === "zh"
-          ? `第 ${index + 1} 步：${local.deps.redactor.redact(browserRunStepLabel(step, language))}`
-          : `Step ${index + 1}: ${local.deps.redactor.redact(browserRunStepLabel(step, language))}`,
+          ? `第 ${index + 1} 步：${local.deps.redactor.redact(label)}`
+          : `Step ${index + 1}: ${local.deps.redactor.redact(label)}`,
     });
   }
   add({

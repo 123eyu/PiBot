@@ -208,7 +208,9 @@ export function useChatPage(kind: ChatScope["kind"], id: string, opened?: string
     lookFor: (botId: string | null | undefined) => {
       if (kind === "bot") return entry?.looks[0];
       const bot = botId ? conversations.bots.get(botId) : undefined;
-      return bot ? botLook(bot) : undefined;
+      if (bot) return botLook(bot);
+      // Before bots.list finishes on cold start, fall back to the cached DM conversation entry.
+      return botId ? conversations.find("bot", botId)?.looks[0] : undefined;
     },
   };
 }

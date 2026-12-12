@@ -115,5 +115,6 @@ export function useOfflineModels(deviceId: string) {
       return params ? write(params) : load();
     },
     setBot: (botId: string, offline: boolean) => write({ deviceId, bot: { botId, offline } }),
+    setSearchShare: (searchShare: boolean) => write({ deviceId, searchShare }),
   };
 }

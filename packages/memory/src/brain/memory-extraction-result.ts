@@ -44,7 +44,7 @@ export function applyExtractionCandidates(
     applied: 0,
     proposed: 0,
     reasons: {} as Record<string, number>,
-    acceptedFactProposalIds: [] as string[],
+    factProposalIds: [] as string[],
   };
   if (parsed.dropped) counts.reasons.candidate_invalid = parsed.dropped;
   const mainBot = memory.active(row.botId).isMain;
@@ -125,17 +125,13 @@ export function applyExtractionCandidates(
       const code = value.memory ? "candidate_applied" : "candidate_proposed";
       if (value.memory) {
         counts.applied++;
-        if (
-          !receipt &&
-          !row.groupId &&
-          value.proposal.status === "accepted" &&
-          (value.memory.scope === "bot" || value.memory.scope === "user")
-        )
-          counts.acceptedFactProposalIds.push(value.proposal.id);
         receipt?.notes.push({ id: value.memory.id, text: value.memory.text });
       } else {
         counts.proposed++;
       }
+      // Pending extraction facts stay references only until the person accepts them.
+      if (!receipt && !row.groupId && ["bot", "user"].includes(value.proposal.scope ?? "bot"))
+        counts.factProposalIds.push(value.proposal.id);
       counts.reasons[code] = (counts.reasons[code] ?? 0) + 1;
     } catch (error) {
       const code = candidateErrorCode(error);

@@ -23,6 +23,18 @@ export const botBrowserZh = {
   "botBrowser.takeoverWindowBanner":
     "网页已在单独的窗口里打开，像平时用浏览器一样在那里操作，完成后点「交还给{name}」。你的操作不交给模型。",
   "botBrowser.showWindow": "显示窗口",
+  // The Bot-at-work pill over the page picture; {step} counts the run's steps so far.
+  "botBrowser.overlay.label": "{name}的控制条",
+  "botBrowser.overlay.working": "正在用浏览器",
+  "botBrowser.overlay.waiting": "等你确认",
+  "botBrowser.overlay.step": "第 {step} 步",
+  "botBrowser.overlay.takeOver": "我来接管",
+  "botBrowser.overlay.stop": "停止",
+  "botBrowser.overlay.youDrive": "你在操作",
+  "botBrowser.overlay.pausedAt": "{name}停在第 {step} 步",
+  "botBrowser.overlay.paused": "{name}在等你",
+  "botBrowser.overlay.endTask": "停止任务",
+  "botBrowser.overlay.continue": "继续让{name}做",
   // Google compatibility mode.
   "googleCompat.title": "Google 兼容模式",
   "googleCompat.offNote":
@@ -109,6 +121,14 @@ export const botBrowserZh = {
   "browserExtension.update.needsApproval":
     "浏览器更新了 Pi Bot 插件，需要你在浏览器的扩展页面点一下「重新启用」同意新权限；在那之前，这类步骤只能改用电脑操作。",
   "browserExtension.update.openPage": "打开插件页面",
+  // Grey line when the extension stopped answering and reconnecting by itself did not work.
+  "browserExtension.notResponding.line":
+    "你浏览器里的 Pi Bot 插件没有响应，自动重连没成功。这只影响刚才这一步，Bot 之后仍可以用你的浏览器。",
+  "browserExtension.notResponding.reconnect": "重新连接",
+  "browserExtension.notResponding.connecting": "正在重新连接…",
+  "browserExtension.notResponding.connected": "已重新连上，可以让 Bot 再试一次。",
+  "browserExtension.notResponding.failed":
+    "还是没连上：请确认浏览器开着、Pi Bot 插件已启用，再点一次。",
   "browserExtension.install.description":
     "装好后，Bot 可以在你的浏览器里用你已有的登录状态。它在自己的「Pi Bot」标签组里操作，提交表单时遵循你设置的权限。当前任务继续使用 Bot 自带的浏览器。",
   "browserExtension.install.step.open": "在 {browser} 里打开 Pi Bot Browser 的商店页",
@@ -166,6 +186,17 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "botBrowser.takeoverWindowBanner":
     "The page is open in its own window. Use it there like any browser, then choose “Hand back to {name}”. Nothing you do is sent to the model.",
   "botBrowser.showWindow": "Show window",
+  "botBrowser.overlay.label": "{name}'s controls",
+  "botBrowser.overlay.working": "Using the browser",
+  "botBrowser.overlay.waiting": "Waiting for you",
+  "botBrowser.overlay.step": "step {step}",
+  "botBrowser.overlay.takeOver": "Take over",
+  "botBrowser.overlay.stop": "Stop",
+  "botBrowser.overlay.youDrive": "You're in control",
+  "botBrowser.overlay.pausedAt": "{name} paused at step {step}",
+  "botBrowser.overlay.paused": "{name} is waiting for you",
+  "botBrowser.overlay.endTask": "End task",
+  "botBrowser.overlay.continue": "Let {name} continue",
   "googleCompat.title": "Google compatibility mode",
   "googleCompat.offNote":
     "Google doesn't allow signing in to a Google account from embedded browsers. When on, {name}'s browser presents itself as Firefox on Google's sites only, so Google allows the sign-in; other sites are unchanged.",
@@ -250,6 +281,13 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "browserExtension.update.needsApproval":
     "Your browser updated the Pi Bot extension and needs you to choose “Re-enable” on its extensions page to accept the new permission; until then, such steps can only use computer use.",
   "browserExtension.update.openPage": "Open the extension page",
+  "browserExtension.notResponding.line":
+    "The Pi Bot extension in your browser stopped answering, and reconnecting by itself did not work. Only that step is affected; the Bot can still use your browser afterwards.",
+  "browserExtension.notResponding.reconnect": "Reconnect",
+  "browserExtension.notResponding.connecting": "Reconnecting…",
+  "browserExtension.notResponding.connected": "Reconnected. You can ask the Bot to try again.",
+  "browserExtension.notResponding.failed":
+    "Still not connected: check that the browser is open and the Pi Bot extension is enabled, then try again.",
   "browserExtension.install.description":
     "With the extension, Bots can use your existing sign-ins in your browser. They work in their own Pi Bot tab group and follow your permissions when submitting forms. This task continues in the built-in Bot browser.",
   "browserExtension.install.step.open": "Open Pi Bot Browser’s store page in {browser}",

@@ -1,8 +1,10 @@
 import type { GroupTask, MethodParams } from "@pibot/protocol";
-import { useMemo } from "react";
-import { useRuntime } from "../../../runtime/context.tsx";
+import { useEffect, useMemo, useState } from "react";
+import { useLinkState, useRuntime } from "../../../runtime/context.tsx";
+import { StoredGroupPlanSchema, storeKeys } from "../../../storage/phone-store.ts";
 import {
   continuePlan,
+  type GroupPlanState,
   planView,
   readGroupPlan,
   readGroupTasks,
@@ -17,11 +19,51 @@ import { useRemoteValue } from "./use-remote-value.ts";
  * sheet. Retry and continue call the same methods as the desktop cards, so both stay identical.
  */
 export function useGroupPlan(scope: ChatScope | undefined) {
-  const runtime = useRuntime();
+  const runtime = useRuntime(),
+    mobile = useLinkState();
+  const store = runtime.storage.store;
   const group = scope?.kind === "group" ? scope : undefined;
+  const cacheKey =
+    mobile.selectedId && group ? storeKeys.groupPlan(mobile.selectedId, group.id) : undefined;
+  const [cached, setCached] = useState<GroupPlanState | undefined>(() =>
+    cacheKey ? store.peek(cacheKey, StoredGroupPlanSchema) : undefined,
+  );
+  // Seed from local cache immediately so opening a group chat shows its last plan state before online.
+  useEffect(() => {
+    if (!cacheKey) {
+      setCached(undefined);
+      return;
+    }
+    const warm = store.peek(cacheKey, StoredGroupPlanSchema);
+    setCached(warm);
+    if (warm) return;
+    let active = true;
+    void store
+      .read(cacheKey, StoredGroupPlanSchema)
+      .then((saved) => {
+        if (active && saved) setCached(saved);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [cacheKey, store]);
   const state = useRemoteValue(
     group ? `groupplan:${scopeKey(group)}` : undefined,
-    (signal) => readGroupPlan(runtime, (group as ChatScope).id, signal),
+    async (signal) => {
+      const next = await readGroupPlan(runtime, (group as ChatScope).id, signal);
+      signal.throwIfAborted();
+      if (cacheKey) {
+        if (next) {
+          setCached(next);
+          void store.write(cacheKey, next).catch(() => undefined);
+        } else {
+          setCached(undefined);
+          void runtime.storage.data.removePrefix(cacheKey).catch(() => undefined);
+        }
+      }
+      return next;
+    },
     // A step settling changes its task (group.task); start, replan and stop change the card.
     [
       "groups.plan.changed",
@@ -32,7 +74,7 @@ export function useGroupPlan(scope: ChatScope | undefined) {
       "execution.question.answered",
     ],
   );
-  const value = state.value ?? undefined;
+  const value = state.value === undefined ? cached : (state.value ?? undefined);
   const view = useMemo(() => (value ? planView(value) : undefined), [value]);
   const after = () => void state.load();
   return {

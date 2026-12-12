@@ -111,6 +111,13 @@
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
+.privacyNotice {
+  margin: 0;
+  color: var(--text);
+}
+.privacyNotice strong {
+  font-weight: 700;
+}
 .link {
   display: inline-flex;
   align-items: center;

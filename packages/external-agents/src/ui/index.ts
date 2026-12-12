@@ -1,6 +1,8 @@
 export { ConfirmUnisolatedDialog } from "./agents/ConfirmUnisolatedDialog.tsx";
+export { CreateAgentDialog } from "./agents/CreateAgentDialog.tsx";
 export { ExternalAgentsCategory } from "./agents/ExternalAgentsCategory.tsx";
 export { AgentLogo } from "./agents/shared.tsx";
+export { useAgents } from "./agents/use-agents.ts";
 export { AgentBotProfile } from "./profile/AgentBotProfile.tsx";
 export { UnisolatedBadge } from "./profile/AgentIsolation.tsx";
 export { AgentPanel } from "./profile/AgentPanel.tsx";

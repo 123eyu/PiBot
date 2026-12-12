@@ -532,7 +532,7 @@ describe("renderer", () => {
       );
       const t = createTranslator(language);
       expect(html).toContain(t("chat.hello", { name: "Pi" }));
-      expect(html).toContain(t("suggestion.plan"));
+      expect(html).toContain(t("welcomeCards.tidy.title"));
       expect(html).not.toContain("Test model");
       expect(html).toContain(t("appMenu.title"));
       expect(html).toContain(t("workspace.new"));

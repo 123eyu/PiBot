@@ -11,6 +11,8 @@ import { z } from "zod";
 export const todoKeys = {
   copy: (computerId: string) => `cache:${computerId}:todos`,
   edits: (computerId: string) => `cache:${computerId}:todo-edits`,
+  /** Values a field merge set aside, per to-do (the change record in the sheet). */
+  history: (computerId: string) => `cache:${computerId}:todo-history`,
 };
 export const TODO_PAGE = 100;
 /** Open to-dos are read whole (undated ones have no range to ask for), up to this many pages. */
@@ -61,7 +63,15 @@ export const TodoEditSchema = z.discriminatedUnion("kind", [
     at,
     fields: TodoFieldsSchema,
   }),
-  z.strictObject({ kind: z.literal("update"), id: IdSchema, at, base, fields: TodoFieldsSchema }),
+  z.strictObject({
+    kind: z.literal("update"),
+    id: IdSchema,
+    at,
+    base,
+    fields: TodoFieldsSchema,
+    /** The fields as they were when the edit was made: the computer merges field by field. */
+    before: TodoFieldsSchema.optional(),
+  }),
   z.strictObject({
     kind: z.literal("status"),
     id: IdSchema,
@@ -79,6 +89,25 @@ export const StoredEditsSchema = z.object({
 });
 export type StoredEdits = z.infer<typeof StoredEditsSchema>;
 export const emptyEdits: StoredEdits = { edits: [], created: [] };
+export const TodoHistorySchema = z
+  .array(
+    z.strictObject({
+      todoId: IdSchema,
+      at: z.iso.datetime(),
+      field: z.enum(["title", "dueAt", "color", "sticker", "endAt"]),
+      kept: z.enum(["phone", "computer"]),
+      other: z.string().max(500).nullable(),
+    }),
+  )
+  .max(200);
+export type TodoHistory = z.infer<typeof TodoHistorySchema>;
+export const fieldsOf = (row: TodoRow): TodoFields => ({
+  title: row.title,
+  dueAt: row.dueAt,
+  color: row.color,
+  sticker: row.sticker,
+  endAt: row.endAt,
+});
 
 const later = (a: string | undefined, b: string | undefined) =>
   !a ? b : !b ? a : Date.parse(a) >= Date.parse(b) ? a : b;

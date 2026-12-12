@@ -29,8 +29,95 @@ export const readableTaskResult = `(m.task_result_id IS NULL OR EXISTS(
   WHERE t.id=m.task_result_id AND r.message_id=m.id AND t.group_id=c.group_id
     AND t.assignee_bot_id=m.bot_id AND t.status='done'))`;
 
+// Another Bot's direct chats with the person (read_bot_chats, behind a per-pair allowance). Never
+// groups, task topics, unfinished imports or topics with people from messaging apps.
+const otherBotDm = `c.kind='dm' AND c.bot_id=$target AND c.archived_at IS NULL AND c.internal_task_id IS NULL
+  AND ${visibleImportedRows("c.import_id")}
+  AND EXISTS(SELECT 1 FROM bots b WHERE b.id=$target AND b.archived_at IS NULL)
+  AND NOT EXISTS(SELECT 1 FROM channel_guest_topics g WHERE g.pibot_conversation_id=c.id)`;
+
 export class ReadMessagesRepo {
   constructor(private readonly db: DatabaseSync) {}
+
+  /** One of `targetBotId`'s readable direct-chat topics, or undefined. */
+  otherBotTopic(targetBotId: string, conversationId: string): { title: string } | undefined {
+    IdSchema.parse(targetBotId);
+    IdSchema.parse(conversationId);
+    const row = this.db
+      .prepare(`SELECT CASE WHEN length(CAST(c.title AS BLOB))>2000 THEN '' ELSE c.title END AS title
+      FROM conversations c WHERE c.id=$id AND ${otherBotDm}`)
+      .get({ $target: targetBotId, $id: conversationId });
+    return row ? { title: String(row.title ?? "") } : undefined;
+  }
+
+  /** `targetBotId`'s direct-chat topics, most recently active first; `before` is a topic id. */
+  otherBotTopics(
+    targetBotId: string,
+    page: { before?: string; limit?: number },
+    signal: AbortSignal,
+  ) {
+    IdSchema.parse(targetBotId);
+    signal.throwIfAborted();
+    const cursor = page.before
+      ? this.db
+          .prepare(
+            `SELECT c.updated_at AS at FROM conversations c WHERE c.id=$id AND ${otherBotDm}`,
+          )
+          .get({ $target: targetBotId, $id: IdSchema.parse(page.before) })
+      : undefined;
+    if (page.before && !cursor) throw new TypeError("message_scope_unavailable");
+    const rows = this.db
+      .prepare(`SELECT c.id,CASE WHEN length(CAST(c.title AS BLOB))>2000 THEN '' ELSE c.title END AS title,
+      c.created_at AS createdAt,c.updated_at AS updatedAt FROM conversations c WHERE ${otherBotDm}
+      ${cursor ? "AND (c.updated_at,c.id) < ($at,$before)" : ""}
+      ORDER BY c.updated_at DESC,c.id DESC LIMIT $limit`)
+      .all({
+        $target: targetBotId,
+        ...(cursor ? { $at: String(cursor.at), $before: String(page.before) } : {}),
+        $limit: Math.min(Math.max(page.limit ?? 20, 1), 50) + 1,
+      });
+    signal.throwIfAborted();
+    return rows;
+  }
+
+  /** One of those topics' finished messages, newest first; `before` is a message id. */
+  otherBotMessages(
+    targetBotId: string,
+    conversationId: string,
+    page: { before?: string; limit?: number },
+    signal: AbortSignal,
+  ) {
+    signal.throwIfAborted();
+    if (!this.otherBotTopic(targetBotId, conversationId))
+      throw new TypeError("message_scope_unavailable");
+    const cursor = page.before
+      ? this.db
+          .prepare(
+            `SELECT ${historyAt()} AS at, ${historyAfter()} AS after, rowid FROM messages WHERE id=? AND conversation_id=?`,
+          )
+          .get(IdSchema.parse(page.before), conversationId)
+      : undefined;
+    if (page.before && !cursor) throw new TypeError("message_scope_unavailable");
+    // Oversize bodies are omitted entirely, not sliced before secret redaction.
+    const rows = this.db
+      .prepare(`SELECT m.id,m.role,m.created_at AS createdAt,
+      CASE WHEN length(CAST(m.content AS BLOB))>16000 THEN '' ELSE m.content END AS content,
+      length(CAST(m.content AS BLOB))>16000 AS truncated FROM messages m JOIN conversations c ON c.id=m.conversation_id
+      WHERE c.id=$id AND ${otherBotDm} AND m.status='done' AND m.role IN ('user','assistant')
+      AND (m.role='user' OR m.bot_id=$target)
+      ${cursor ? `AND ${historyBeforeNamedPredicate("m")}` : ""}
+      ORDER BY ${historyOrderDesc("m")} LIMIT $limit`)
+      .all({
+        $target: targetBotId,
+        $id: conversationId,
+        ...(cursor
+          ? { $at: String(cursor.at), $after: Number(cursor.after), $row: Number(cursor.rowid) }
+          : {}),
+        $limit: Math.min(Math.max(page.limit ?? 30, 1), 50) + 1,
+      });
+    signal.throwIfAborted();
+    return rows;
+  }
 
   caller(
     botId: string,
@@ -83,8 +170,10 @@ export class ReadMessagesRepo {
     signal.throwIfAborted();
     if (page.before && !this.scope(botId, page.before))
       throw new TypeError("message_scope_unavailable");
+    const titleExpr =
+      "COALESCE(NULLIF(c.title,''), (SELECT t.title FROM group_tasks t WHERE t.thread_conversation_id=c.id AND t.group_id=c.group_id), '')";
     const rows = this.db
-      .prepare(`SELECT c.id,c.kind,CASE WHEN length(CAST(c.title AS BLOB))>2000 THEN '' ELSE c.title END AS title,
+      .prepare(`SELECT c.id,c.kind,CASE WHEN length(CAST(${titleExpr} AS BLOB))>2000 THEN '' ELSE ${titleExpr} END AS title,
       c.group_id AS groupId,c.thread_of AS threadOf,c.created_at AS createdAt,
       CASE WHEN c.import_id IS NOT NULL THEN c.import_source END AS importSource
       FROM conversations c WHERE c.id>$before AND ${readable} ORDER BY c.id LIMIT $limit`)

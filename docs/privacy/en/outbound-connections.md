@@ -108,6 +108,7 @@ Off by default. The preview names the model. For cloud models, it also shows est
 - **What is sent:** ordinary web requests. The Bot's browser is separate from yours and has none of your browser's sign-ins; it signs in only where you sign in for it or with an account you saved, and the first automatic sign-in and first form submission on each site ask you. By default it can't open addresses on this computer or your private network.
 - **Pi Bot's browser extension:** if you install it (Chrome, Edge or Firefox), a Bot can work in your own browser, with that browser's sign-ins. The extension talks to the desktop app only through the browser's local native messaging; it sends nothing to Pi Bot's servers. The browser store installs and updates it.
 - **Images in chat:** images that a reply links from the web aren't loaded automatically. Each one is fetched only when you click it.
+- **Routine check-first watchers:** checks access the configured URL directly from this computer (or your resident host / phone) without going through any Pi Bot service, and saved snippets stay local on the device.
 - **Default:** allowed.
 - **To stop it:** set **Visit websites** to **Ask** or **Never** in Settings › Permissions.
 
@@ -174,7 +175,7 @@ The Gmail plugin has two sign-in methods:
 ### Relay
 
 - **Receiver:** the official relay `relay.pibot.space` (on Cloudflare), or your own relay if you set one up (see [Self-hosting the relay](../../guide/en/15-self-hosting-relay.md)).
-- **What is sent:** end-to-end encrypted data between your computer, paired phones and runners; the relay can't read it and stores no chats. It sees IP addresses, connection times, frame sizes and which devices are online. The official relay counts accepted connections per day by device kind (computer, phone, runner), with no room ID, device or IP address.
+- **What is sent:** end-to-end encrypted data between your computer, paired phones and runners; the relay can't read it and stores no chats. When one side briefly disconnects, the room may hold encrypted frames in a short-lived mailbox (at most 60 seconds or 512 KB, ciphertext only) so they deliver immediately on reconnect, and deletes them on delivery, overflow, or expiry. It sees IP addresses, connection times, frame sizes and which devices are online. The official relay counts accepted connections per day by device kind (computer, phone, runner), with no room ID, device or IP address.
 - **When:** while **Allow paired devices to connect** is on (Settings › Devices), and during pairing. A runner connects to the relay it was paired with.
 - **Default:** off.
 - **To stop it:** turn off **Allow paired devices to connect**, or choose a self-hosted relay under **Advanced**.

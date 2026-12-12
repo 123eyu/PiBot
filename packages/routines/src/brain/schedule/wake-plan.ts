@@ -133,6 +133,14 @@ export async function buildWakePlan(options: {
     before = page.at(-1)?.id ?? "";
     await setImmediate(undefined, { signal });
   }
+  const earliestCheck = routines.checks.repo.earliestNextCheck();
+  if (earliestCheck) {
+    context.active = true;
+    if (!paused && !routines.host.suspended) {
+      const at = Math.max(now, Date.parse(earliestCheck.at));
+      plan.nextAt = earlier(plan.nextAt, new Date(at).toISOString());
+    }
+  }
   if (context.active && routines.settings.get().pauseWhenAway) {
     const last = routines.settings.lastUiActiveAt();
     if (last)

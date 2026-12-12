@@ -43,6 +43,68 @@ export {
 } from "./security-lock.ts";
 export { type TranslationKey, type TranslationTable, zh } from "./zh.ts";
 
+/** Nighttime receipts get a morning-friendly label; manual/daytime and older receipts do not
+ * pretend they ran last night. */
+export function memoryDreamTitleKey(
+  startedAt: string,
+  now = new Date(),
+  trigger?: "schedule" | "idle" | "manual",
+): TranslationKey {
+  if (trigger === "manual") return "memorySettings.dream.title";
+  const start = new Date(startedAt);
+  const age = now.getTime() - start.getTime();
+  const hour = start.getHours();
+  const earlierNight = hour < 6 || (hour >= 23 && start.toDateString() !== now.toDateString());
+  return age >= 0 && age < 86_400_000 && now.getHours() >= 6 && earlierNight
+    ? "memorySettings.dream.nightTitle"
+    : "memorySettings.dream.title";
+}
+
+/**
+ * Formats a Dream inbox summary using only counts Dream actually recorded:
+ * `tidied` (archived copies + kept merge survivors + retired notes), `merged` (kept survivors),
+ * `retired`, and `proposed`. Falls back to retired/proposed-only copy when no groups were merged.
+ */
+export function memoryDreamInboxLine(summary: {
+  merged: number;
+  retired: number;
+  proposed: number;
+  tidied?: number;
+}): { key: TranslationKey; vars: TranslationVars } {
+  const { merged, retired, proposed } = summary;
+  const scanned = summary.tidied ?? merged + retired;
+  if (merged > 0) {
+    return proposed > 0
+      ? {
+          key: "memorySettings.dream.inboxTidiedProposed",
+          vars: { scanned, kept: merged, proposed },
+        }
+      : {
+          key: "memorySettings.dream.inboxTidied",
+          vars: { scanned, kept: merged },
+        };
+  }
+  if (retired > 0) {
+    return proposed > 0
+      ? {
+          key: "memorySettings.dream.inboxRetiredProposed",
+          vars: { retired, proposed },
+        }
+      : {
+          key: "memorySettings.dream.inboxRetired",
+          vars: { retired },
+        };
+  }
+  return {
+    key: "memorySettings.dream.inboxProposedOnly",
+    vars: { proposed },
+  };
+}
+
+export function memoryDreamTriggerKey(trigger: "schedule" | "idle" | "manual"): TranslationKey {
+  return `memorySettings.dream.trigger.${trigger}`;
+}
+
 export type TranslationVars = Readonly<Record<string, string | number>>;
 
 const BUILTIN_TABLES = { zh, en } as const;

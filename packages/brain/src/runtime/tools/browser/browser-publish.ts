@@ -1,9 +1,10 @@
-import { browserPublishTarget } from "@pibot/policy";
+import { accountFieldName, browserPublishTarget } from "@pibot/policy";
 import type { ApprovalFact } from "@pibot/protocol-base";
 import type { ToolRunContext } from "../../../core/local-types.ts";
 import { runPermissionScope } from "../../../core/run-permissions.ts";
 import type { LocalService } from "../../../local-service.ts";
 import type { BrowserInput } from "../tools.ts";
+import { uploadFileNames } from "./upload-attachments.ts";
 
 /** Something the Bot put on a site that has not gone out yet: a field's text or chosen files. */
 export interface ComposerEntry {
@@ -14,6 +15,8 @@ export interface ComposerEntry {
   label: string;
   text: string;
   upload?: true;
+  /** Login / account identifier typed on this site; shown separately from publish content. */
+  account?: true;
 }
 
 /** What a publishing step sends, judged before it runs and bound into its approval. */
@@ -153,22 +156,28 @@ function elementOf(local: LocalService, key: string, args: Args): Element | unde
   return undefined;
 }
 
-/** The entry a type or upload step adds on `site`, or undefined for other steps. */
+/**
+ * The entry a type or upload step adds on `site`, or undefined for other steps. `uploadNames` are
+ * the upload's prepared names (a chat attachment goes under the person's own file name).
+ */
 export function composerEntry(
   local: LocalService,
   key: string,
   input: BrowserInput,
   site: string | undefined,
+  uploadNames?: readonly (string | null)[],
 ): ComposerEntry | undefined {
   if (!site) return undefined;
   const args = input.args as Args;
   if (input.tool === "browser_type") {
     const element = elementOf(local, key, args);
+    const label = element?.name ?? "";
     return {
       site,
       field: element ? `${element.role}|${element.name}` : `ref|${args.ref ?? ""}`,
-      label: element?.name ?? "",
+      label,
       text: args.text ?? "",
+      ...(accountFieldName(label) ? { account: true as const } : {}),
     };
   }
   if (input.tool === "browser_upload")
@@ -176,7 +185,7 @@ export function composerEntry(
       site,
       field: "upload",
       label: "",
-      text: (args.paths ?? []).map((path) => path.split(/[\\/]/).pop() ?? path).join(", "),
+      text: uploadFileNames(args.paths ?? [], uploadNames).join(", "),
       upload: true,
     };
   return undefined;
@@ -216,8 +225,9 @@ export function browserPublishFor(
     ...(element ? { element } : {}),
     targeted: !!(args.ref || args.target || args.screenshotId),
     ...(args.keys ? { keys: args.keys } : {}),
-    content: entries.length > 0,
-    lastField: entries.filter((entry) => !entry.upload).at(-1)?.label,
+    // Typing into an account/login box alone is not publish content waiting to go out.
+    content: entries.some((entry) => !entry.account),
+    lastField: entries.filter((entry) => !entry.upload && !entry.account).at(-1)?.label,
   });
   return label === undefined ? undefined : { site, label, entries };
 }
@@ -227,16 +237,27 @@ export function browserPublishFor(
  * adds a translation note per language (approval-display).
  */
 export function publishFacts(local: LocalService, publish: BrowserPublish): ApprovalFact[] {
-  return publish.entries.map((entry) => {
+  const accounts = publish.entries.filter((entry) => entry.account);
+  const content = publish.entries.filter((entry) => !entry.account);
+  const accountRows: ApprovalFact[] = accounts.map((entry) => ({
+    kind: "read" as const,
+    labelKey: "publishAccount" as const,
+    value: local.deps.redactor.redact(entry.text).trim().slice(0, 200) || "-",
+  }));
+  // A field's page name is often only its placeholder ("Write something"), which read on the card
+  // as if it were the text going out. It only helps to tell several fields apart.
+  const named = content.filter((entry) => !entry.upload).length > 1;
+  const contentRows: ApprovalFact[] = content.map((entry) => {
     const text = local.deps.redactor.redact(entry.text).slice(0, 10_000) || "-";
     return entry.upload
       ? { kind: "write" as const, labelKey: "publishFiles" as const, value: text }
       : {
           kind: "write" as const,
           labelKey: "publishText" as const,
-          value: entry.label ? `${entry.label.slice(0, 80)}\n${text}` : text,
+          value: named && entry.label ? `${entry.label.slice(0, 80)}\n${text}` : text,
         };
   });
+  return [...accountRows, ...contentRows];
 }
 
 /** Called once a browser step ran: keeps the composer in step with the page. */
@@ -247,6 +268,7 @@ export function recordComposerStep(
   site: string | undefined,
   resultText: string,
   published: BrowserPublish | undefined,
+  uploadNames?: readonly (string | null)[],
 ) {
   const key = composerKey(local, context);
   const composer = local.browserComposer;
@@ -259,7 +281,7 @@ export function recordComposerStep(
     composer.clear(key);
   else if (published) composer.clear(key, published.site);
   else {
-    const entry = composerEntry(local, key, input, site);
+    const entry = composerEntry(local, key, input, site, uploadNames);
     if (entry) composer.add(key, entry);
   }
 }

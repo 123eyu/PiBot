@@ -13,7 +13,9 @@ export interface InstallStatus extends Partial<InstallResult>, Partial<InstallFa
   reported?: boolean;
   at?: string;
 }
-export declare function findInstalled(): Promise<string | undefined>;
+export declare function findInstalled(options?: {
+  anywhere?: boolean;
+}): Promise<string | undefined>;
 export declare function launch(path: string): void;
 export declare function installPiBot(options?: {
   signal?: AbortSignal;

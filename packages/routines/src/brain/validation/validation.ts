@@ -156,7 +156,8 @@ export async function validateRoutine(
     if (
       op.scope.kind === "connector_tool" ||
       op.scope.kind === "web_read" ||
-      op.scope.kind === "private_origin"
+      op.scope.kind === "private_origin" ||
+      op.scope.kind === "bot_pair"
     )
       throw new RpcError(-32602, "Unsupported preauthorization scope");
     const root =

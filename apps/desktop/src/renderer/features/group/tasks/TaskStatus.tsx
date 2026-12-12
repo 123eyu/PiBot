@@ -3,6 +3,7 @@ import type { GroupTask, GroupTaskBrief } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import type { GroupSnapshot } from "../data.ts";
 import styles from "../group.module.css";
+import { handoffDisplay } from "./TaskHandoff.tsx";
 
 const UNFINISHED_STEP = new Set(["waiting", "ready", "running", "blocked"]);
 
@@ -41,15 +42,16 @@ export function TaskStatus({
     task.status === "open" && task.activity?.waitingForBotId
       ? data.bots.find((bot) => bot.id === task.activity?.waitingForBotId)?.name
       : undefined;
+  const handoff = task.handoff ? handoffDisplay(task.handoff) : undefined;
   return (
     <span
       className={styles.taskStatus}
-      data-status={task.handoff?.state === "unmet" ? "error" : status}
+      data-status={handoff?.state === "unmet" ? "error" : status}
       data-queue-stop={queueStop ? true : undefined}
     >
       {queueStop ??
-        (task.handoff?.state === "unmet"
-          ? t("group.handoff.state.unmet")
+        (handoff?.state === "unmet"
+          ? t(handoff.labelKey)
           : task.status === "open" && task.activity?.stop?.code === "context_full"
             ? t("group.taskState.contextFull")
             : finishing

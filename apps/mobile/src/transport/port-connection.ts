@@ -146,13 +146,36 @@ export function portConnection(input: {
           "devices.self",
           {
             extendedThinking: 1,
+            residentHost: 1,
             runOrigin: 2,
             groupEvidence: 1,
             memoryLayers: 1,
             compactionParts: 1,
             inheritedModels: 1,
+            phoneFallback: 1,
           },
           options,
+        )
+        .catch(
+          fallback({
+            extendedThinking: 1,
+            residentHost: 1,
+            runOrigin: 2,
+            groupEvidence: 1,
+            memoryLayers: 1,
+            compactionParts: 1,
+            inheritedModels: 1,
+          }),
+        )
+        .catch(
+          fallback({
+            extendedThinking: 1,
+            runOrigin: 2,
+            groupEvidence: 1,
+            memoryLayers: 1,
+            compactionParts: 1,
+            inheritedModels: 1,
+          }),
         )
         .catch(
           fallback({
@@ -182,6 +205,11 @@ export function portConnection(input: {
         lanAddresses: value.lanAddresses,
         directMode: value.direct.mode,
         ...(value.eventStream ? { eventStream: value.eventStream } : {}),
+        ...(value.hostKind ? { hostKind: value.hostKind } : {}),
+        ...(value.setupNeeded !== undefined ? { setupNeeded: value.setupNeeded } : {}),
+        ...(value.isolationAvailable !== undefined
+          ? { isolationAvailable: value.isolationAvailable }
+          : {}),
       };
     },
     send(message, requestSignal, attachmentIds) {

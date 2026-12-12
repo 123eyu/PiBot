@@ -38,6 +38,18 @@ export const toolbarEvents = {
 /** The main-process peer of the current brain child; the host RPC surface and toolbars use it. */
 export type MainPeer = Peer<typeof Methods, typeof toolbarEvents>;
 
+/** A Bot's display name, paging bots.list (it has no lookup by id). */
+export async function botNameOf(peer: MainPeer, id: string, signal?: AbortSignal) {
+  let before: string | undefined;
+  for (;;) {
+    const page = await peer.call("bots.list", { before, limit: 200 }, { signal });
+    const bot = page.find((item) => item.id === id);
+    if (bot) return bot.name;
+    if (page.length < 200) throw new RpcError(RpcErrorCodes.invalidParams, "bot_not_found");
+    before = page.at(-1)?.id;
+  }
+}
+
 export function createHostServices(
   options: BrainHostOptions,
   deps: {
@@ -104,18 +116,7 @@ export function createHostServices(
         await deps.requirePeer().call("browser.takeover", { ...params, on: false }, { signal });
       },
       settings: (signal) => deps.requirePeer().call("settings.get", undefined, { signal }),
-      botName: async (id, signal) => {
-        let before: string | undefined;
-        for (;;) {
-          const page = await deps
-            .requirePeer()
-            .call("bots.list", { before, limit: 200 }, { signal });
-          const bot = page.find((item) => item.id === id);
-          if (bot) return bot.name;
-          if (page.length < 200) throw new RpcError(RpcErrorCodes.invalidParams, "bot_not_found");
-          before = page.at(-1)?.id;
-        }
-      },
+      botName: (id, signal) => botNameOf(deps.requirePeer(), id, signal),
     },
   });
   // Plain redaction skips short strings; browser OTPs must also protect console/diagnostic output.

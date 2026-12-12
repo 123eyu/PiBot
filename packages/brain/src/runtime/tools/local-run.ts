@@ -107,6 +107,7 @@ import { memoryProjectPath } from "../memory/project.ts";
 import { canAskUser } from "../questions/user-question-tools.ts";
 import { createBrowserToolPort } from "./browser/browser-adapter.ts";
 import { isBrowserTool, visualBrowserTools } from "./browser/browser-tools.ts";
+import { removeStagedUploads, stageUploads } from "./browser/upload-staging.ts";
 import {
   commandBrowserOpenGuidance,
   commandFailureGuidance,
@@ -227,6 +228,10 @@ export class LocalRun implements ToolRuntime {
   private discovery?: ToolSetSnapshot["discovery"];
   private readonly lockOwner: WriteLockOwner;
   private browserTools?: BrowserToolPort;
+  /** This run handed a page chat attachments under their own names (removed when it finishes). */
+  private uploadsStaged = false;
+  /** Per tool call: a clock of its own that stops while one of its cards waits (browser_run). */
+  private readonly approvalClocks = new Map<string, <T>(work: () => Promise<T>) => Promise<T>>();
   constructor(
     readonly local: LocalService,
     readonly context: ToolRunContext,
@@ -897,6 +902,36 @@ export class LocalRun implements ToolRuntime {
     state.started = true;
     this.local.tools.update(state.recordId, { status: "running" });
     this.emit(state, "start", { status: "running" });
+  }
+  /**
+   * `paused` runs while a card of this call waits for the person (see approveDerived). Returns
+   * the release; a call id has one clock at a time.
+   */
+  pauseDuringApprovals(callId: string, paused: <T>(work: () => Promise<T>) => Promise<T>) {
+    this.approvalClocks.set(callId, paused);
+    return () => {
+      if (this.approvalClocks.get(callId) === paused) this.approvalClocks.delete(callId);
+    };
+  }
+  /** Waits for a card of this call; a clock the call registered does not run meanwhile. */
+  whileApproving<T>(callId: string, work: () => Promise<T>): Promise<T> {
+    const paused = this.approvalClocks.get(callId);
+    return paused ? paused(work) : work();
+  }
+  /** See upload-staging.ts; the files go when this run finishes. */
+  async stageUploads(
+    files: readonly { path: string; name: string | null }[],
+    signal: AbortSignal,
+  ): Promise<{ paths: string[]; staged: string[] }> {
+    if (this.closed) throw new ToolAuthorizationError("Tool run finished");
+    this.uploadsStaged = true;
+    return stageUploads(
+      this.local.deps.dataDir,
+      this.context.runId,
+      files,
+      this.local.deps.platform,
+      signal,
+    );
   }
   /** Async preparation is not authority: recheck at the final side-effect dispatch. */
   assertDispatch(prepared: PreparedToolView): void {
@@ -1846,7 +1881,9 @@ export class LocalRun implements ToolRuntime {
     // Parking also ends this process's view of the run: its command watch stops here. The folder
     // lock is released only after the watch stopped, so the next writer's changes never land in
     // this run's "this turn".
-    const browser = this.local.browserProvider?.finishRun(this.context) ?? Promise.resolve();
+    const browser = (this.local.browserProvider?.finishRun(this.context) ?? Promise.resolve()).then(
+      () => this.removeStagedUploads(),
+    );
     // A command deadline may return before its underlying process drains. Keep its folder
     // lease through exec retirement while letting unrelated Windows sessions continue.
     const commandTarget = this.selectedTarget ?? (this.remote ? undefined : this.target);
@@ -1889,6 +1926,27 @@ export class LocalRun implements ToolRuntime {
     this.closed = true;
     this.states.clear();
   };
+
+  /** After the pages stopped acting for this run, so no upload still reads a staged file. */
+  private async removeStagedUploads() {
+    if (!this.uploadsStaged) return;
+    this.uploadsStaged = false;
+    try {
+      await removeStagedUploads(this.local.deps.dataDir, this.context.runId);
+    } catch (error) {
+      // The folder holds only links to the person's own attachments, in Pi Bot's data folder;
+      // a later upload's sweep removes it. The run's cleanup must not fail on it.
+      this.local.deps.logger.warn(
+        JSON.stringify({
+          module: "browser-upload",
+          event: "staged_cleanup_failed",
+          botId: this.context.botId,
+          runId: this.context.runId,
+          errorCode: (error as NodeJS.ErrnoException | undefined)?.code ?? "unknown",
+        }),
+      );
+    }
+  }
 
   // Keep live access to private state: an awaited step must observe later cancellation and scope changes.
   private operationContext() {

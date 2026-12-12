@@ -76,6 +76,11 @@ export type PolicyRequest =
   /** Hand one piece of work to an external agent Bot (`agent` = its display name). */
   | { category: "agent_delegation"; agent?: string }
   /**
+   * One Bot messages another Bot (`message`) or reads its direct chats (`read`). `target` is the
+   * other Bot's id, resolved by the capability, never the model's text. Remembered per pair.
+   */
+  | { category: "bot_contact"; operation: "message" | "read"; target: string }
+  /**
    * The default Pi manages Bots and groups ("list" reads metadata only). `mainDirect` is set by
    * the kernel, never by the capability or the model: true only in Pi's own direct chat typed by
    * the person on this computer. Absent or false is refused.

@@ -1,3 +1,4 @@
+import type path from "node:path";
 import type { PlanStepWorkspace } from "@pibot/brain/orchestration-kit";
 import type { WorkflowStep } from "@pibot/protocol-base";
 import type { GroupWorkflowRunRecord, GroupWorkflowStepRecord } from "@pibot/storage";
@@ -67,14 +68,24 @@ export function planStepWorkspace(
 }
 
 /** The output folder as the member sees it from its own workspace (its working folder). */
-export function workspaceFolder(workflow: StoredWorkflow, step: WorkflowStep) {
+export function workspaceFolder(
+  workflow: StoredWorkflow,
+  step: WorkflowStep,
+  paths: typeof path.posix,
+) {
   const root =
     workflow.delivery?.workspaceRoot ??
     workflow.workplace?.folders?.find((item) => item.id === workflow.workplace?.primaryFolderId)
       ?.path;
-  if (!root || !workflow.folder.startsWith(root)) return undefined;
-  const relative = workflow.folder.slice(root.length).replace(/^[\\/]+/, "");
-  return relative && !relative.split(/[\\/]/).includes("..") && step.deliverables.length
+  if (!root || !paths.isAbsolute(root) || !paths.isAbsolute(workflow.folder)) return undefined;
+  // The target's rules normalize separators and Windows drive-letter spelling before
+  // containment is tested; a sibling whose name only shares a prefix is not a child.
+  const relative = paths.relative(root, workflow.folder);
+  return relative &&
+    !paths.isAbsolute(relative) &&
+    relative !== ".." &&
+    !relative.startsWith(`..${paths.sep}`) &&
+    step.deliverables.length
     ? relative
     : undefined;
 }

@@ -192,8 +192,11 @@ export const ChatNoticeSchema = z.discriminatedUnion("kind", [
     conversationId: IdSchema,
     botId: IdSchema,
     kind: z.literal("browser_extension"),
-    /** Absent: install card. Otherwise one grey line: update the extension / allow it again. */
-    reason: z.enum(["update_required", "needs_approval"]).optional(),
+    /**
+     * Absent: install card. Otherwise one grey line: update the extension / allow it again /
+     * it stopped answering (with a reconnect button). Lines with a reason are shown live only.
+     */
+    reason: z.enum(["update_required", "needs_approval", "not_responding"]).optional(),
     createdAt: z.iso.datetime(),
   }),
   /**

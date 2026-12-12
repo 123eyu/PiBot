@@ -1,5 +1,5 @@
 import type { Params, Result } from "@pibot/protocol-base";
-import { BrowserHostMethods, IdSchema } from "@pibot/protocol-base";
+import { BrowserHostMethods, BrowserTypeMismatchSchema, IdSchema } from "@pibot/protocol-base";
 import { z } from "zod";
 
 const extensionMethodNames = [
@@ -23,19 +23,43 @@ const extensionMethodNames = [
  * strictly and silently drops a method it does not know, so Pi Bot sends these (and `keys`,
  * `upload`) only after the extension's hello reported a version that has them.
  */
-const trustedMethodNames = ["fill", "waitRequest"] as const;
+const trustedMethodNames = ["fill", "waitRequest", "uploadChunk"] as const;
 const extensionRequestNames = [
   ...extensionMethodNames,
   ...trustedMethodNames,
   "inspect",
+  "agent",
   "stop",
 ] as const;
 export type ExtensionMethodName =
   | (typeof extensionMethodNames)[number]
   | (typeof trustedMethodNames)[number]
-  | "inspect";
+  | "inspect"
+  | "agent";
 /** The first extension version with trusted input, keys, uploads and request waits. */
 export const EXTENSION_TRUSTED_INPUT_VERSION = "0.0.4.0";
+/**
+ * The first extension version whose `fill` replaces the field (never appends), types into rich
+ * editors paragraph by paragraph and says why a read-back differs when asked with `detail`.
+ */
+export const EXTENSION_EDITOR_INPUT_VERSION = "0.0.4.3";
+/**
+ * The first extension version that shows the Bot at work in its own tab (edge glow, the Bot's
+ * cursor, a corner pill with Stop) between an `agent` "working" and "done".
+ */
+export const EXTENSION_AGENT_OVERLAY_VERSION = "0.0.4.4";
+/**
+ * The first extension version (0.0.4.5) that takes an upload's file contents from Pi Bot (`uploadChunk`,
+ * then `upload` with `staged`). A store install has no access to file URLs by default, and
+ * Chrome then refuses to hand local paths to a page through the debugger; the contents still go.
+ * It also finds the hidden file input behind an "Upload" button.
+ */
+export const EXTENSION_UPLOAD_DATA_VERSION = "0.0.4.5";
+/** One `uploadChunk`: base64 characters, a multiple of 4, well under the 1 MB native message limit. */
+export const UPLOAD_CHUNK_CHARS = 524_288;
+/** Upload limits for contents sent through the extension (per file, and per upload). */
+export const UPLOAD_DATA_FILE_MAX = 25 * 1024 * 1024;
+export const UPLOAD_DATA_TOTAL_MAX = 40 * 1024 * 1024;
 /** Dotted numeric versions ("0.0.3.6" < "0.0.4.0"); anything unparsable counts as oldest. */
 export function extensionVersionAtLeast(version: string | undefined, minimum: string): boolean {
   if (!version || !/^\d+(?:\.\d+){0,3}$/.test(version)) return false;
@@ -53,10 +77,11 @@ const hostMethod = (name: (typeof extensionMethodNames)[number]) =>
 type HostShaped = {
   [K in Exclude<
     ExtensionMethodName,
-    "open" | "wait" | (typeof trustedMethodNames)[number]
+    "open" | "wait" | "agent" | (typeof trustedMethodNames)[number]
   >]: (typeof BrowserHostMethods)[`host.browser.${K}`];
 };
 const typeMethod = BrowserHostMethods["host.browser.type"];
+const uploadMethod = BrowserHostMethods["host.browser.upload"];
 const waitMethod = BrowserHostMethods["host.browser.wait"];
 const pageResult = BrowserHostMethods["host.browser.click"].result;
 const extensionMethods = {
@@ -86,12 +111,48 @@ const extensionMethods = {
    * goes in again as trusted input through the debugger. `trusted` says the debugger was used.
    */
   fill: {
-    params: typeMethod.params,
+    // `detail`: 0.0.4.3 and later report `mismatch`; never sent to older extensions.
+    params: typeMethod.params.extend({ detail: z.literal(true).optional() }),
     // `verified` is absent when the field could not be read back (it navigated away, say).
     result: pageResult.extend({
       verified: z.boolean().optional(),
       trusted: z.boolean().optional(),
+      mismatch: BrowserTypeMismatchSchema.optional(),
     }),
+  },
+  /** `staged` (0.0.4.5 and later): the contents already sent with `uploadChunk`, in path order. */
+  upload: {
+    params: uploadMethod.params.extend({
+      staged: z
+        .strictObject({
+          id: z.string().uuid(),
+          files: z
+            .array(
+              z.strictObject({
+                name: z.string().min(1).max(255),
+                type: z.string().max(200),
+                size: z.number().int().min(0).max(UPLOAD_DATA_FILE_MAX),
+              }),
+            )
+            .min(1)
+            .max(10),
+        })
+        .optional(),
+    }),
+    result: uploadMethod.result,
+  },
+  /** One piece of an upload's file contents, held by the extension until `upload` uses it. */
+  uploadChunk: {
+    params: z.strictObject({
+      botId: IdSchema,
+      groupId: IdSchema.optional(),
+      runId: IdSchema.optional(),
+      id: z.string().uuid(),
+      file: z.number().int().min(0).max(9),
+      index: z.number().int().min(0).max(200),
+      data: z.string().max(UPLOAD_CHUNK_CHARS),
+    }),
+    result: z.null(),
   },
   /** Waits for a response whose URL contains `value`; only the match and its status come back. */
   waitRequest: {
@@ -108,6 +169,19 @@ const extensionMethods = {
       matched: z.boolean(),
       status: z.number().int().min(0).max(999).optional(),
     }),
+  },
+  /**
+   * A run starts or ends working in the user's browser. The extension draws the overlay only in
+   * between, so an older Pi Bot that never says "done" never leaves one behind.
+   */
+  agent: {
+    params: z.strictObject({
+      botId: IdSchema,
+      groupId: IdSchema.optional(),
+      botName: z.string().min(1).max(200).optional(),
+      state: z.enum(["working", "done"]),
+    }),
+    result: z.null(),
   },
   /**
    * What a click on (or Enter in) `ref` would do, so the host applies the site and submit

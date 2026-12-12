@@ -1,5 +1,9 @@
 import {
+  CheckUrlSchema,
   type Routine,
+  type RoutineCheck,
+  RoutineCheckSchema,
+  type RoutineCheckSummary,
   type RoutineDraft,
   RoutineDraftSchema,
   RoutineOutputDefaults,
@@ -19,6 +23,9 @@ import styles from "../shell/routines.module.css";
 import { triggerOffered, useTriggerSources } from "../triggers/ConnectionFields.tsx";
 import { systemTimezone } from "../triggers/cron.ts";
 import { TriggerEditor } from "../triggers/TriggerEditor.tsx";
+import { type CheckAccessCard, CheckAccessConfirmModal } from "./CheckAccessConfirmModal.tsx";
+import { withCheckAccess } from "./check-access.ts";
+import { RoutineCheckSection } from "./RoutineCheckSection.tsx";
 import { OptionRow, RoutineOptions } from "./RoutineOptions.tsx";
 import {
   type PendingAutoApprove,
@@ -33,6 +40,7 @@ export function routineDraft(routine: Routine): RoutineDraft {
     name: routine.name,
     instructions: routine.instructions,
     triggers: routine.triggers.map((t) => t.config),
+    check: routine.check ?? null,
     workplace: routine.workplace,
     preauth: routine.preauth.filter((p) => !p.revokedAt).map((p) => p.operation),
     notify: routine.notify,
@@ -55,6 +63,7 @@ export interface RoutineSubmitOptions {
 export interface RoutineEditorProps {
   initial?: RoutinePatch;
   saved?: Routine;
+  checkSummary?: RoutineCheckSummary | null;
   botId?: string;
   disabled?: boolean;
   submitLabel?: string;
@@ -64,12 +73,14 @@ export interface RoutineEditorProps {
   onDraftChange?(draft: RoutineDraft): void;
   onAutoApproveUpdated?(): void;
   onPreauthUpdated?(): void;
+  onCheckRan?(): void;
 }
 
 // A caller can supply a partial proposal and its own resolve callback; no separate proposal form is needed.
 export function RoutineEditor({
   initial,
   saved,
+  checkSummary,
   botId,
   disabled,
   submitLabel,
@@ -79,9 +90,10 @@ export function RoutineEditor({
   onDraftChange,
   onAutoApproveUpdated,
   onPreauthUpdated,
+  onCheckRan,
 }: RoutineEditorProps) {
   const { t } = useSettings();
-  useRpc();
+  const { peer } = useRpc();
   const moreSettingsId = useId();
   const [draft, setDraft] = useState<RoutineDraft>(() => ({
     botId: botId ?? "",
@@ -97,6 +109,10 @@ export function RoutineEditor({
     ...initial,
     output: initial?.output ? RoutineOutputSchema.parse(initial.output) : RoutineOutputDefaults,
     workflow: initial?.workflow ? WorkflowBindingSchema.parse(initial.workflow) : null,
+    // A prefilled check may still lack its URL; it opens with the field to fill, saving validates it.
+    check: initial?.check
+      ? (RoutineCheckSchema.safeParse(initial.check).data ?? (initial.check as RoutineCheck))
+      : null,
     triggers: onceRequest
       ? [{ kind: "once", at: "", timezone: onceRequest.timezone }]
       : initial
@@ -105,8 +121,19 @@ export function RoutineEditor({
   }));
   const [dirty, setDirty] = useState(false);
   const [invalid, setInvalid] = useState(false);
+  // Bumped on each refused save whose check address is missing or wrong, so the check section
+  // marks that field and brings it into view again even when it was already marked.
+  const [revealCheckUrl, setRevealCheckUrl] = useState(0);
+  const [triggersTouched, setTriggersTouched] = useState(() => !!initial || !!onceRequest);
   const [moreOpen, setMoreOpen] = useState(false);
   const [pendingAutoApprove, setPendingAutoApprove] = useState<PendingAutoApprove>();
+  // Saving waits on the check's access card; "Not now" cancels the save and keeps the editor.
+  const [accessCard, setAccessCard] = useState<{
+    card: CheckAccessCard;
+    value: RoutineDraft;
+    runFirst: boolean;
+  }>();
+  const [accessRefusal, setAccessRefusal] = useState<string>();
   const action = useRoutineAction();
   const permissions = useRoutinePermissions(draft.botId);
   const folders = useRoutineFolders(
@@ -144,6 +171,25 @@ export function RoutineEditor({
     setDirty(true);
     setInvalid(false);
   };
+  const updateCheck = (next: RoutineCheck | null) => {
+    setDraft((old) => {
+      // Turning check-first on for a brand-new draft clears the untouched default 08:30 cron so
+      // it will not wake the Bot unconditionally; turning it off restores a default trigger if empty.
+      if (next && !old.check && !saved && !triggersTouched) {
+        return { ...old, check: next, triggers: [] };
+      }
+      if (!next && old.triggers.length === 0) {
+        return {
+          ...old,
+          check: null,
+          triggers: [{ kind: "cron", expr: "30 8 * * *", timezone: systemTimezone() }],
+        };
+      }
+      return { ...old, check: next };
+    });
+    setDirty(true);
+    setInvalid(false);
+  };
   const validate = () => {
     if (
       bot.blocked ||
@@ -157,6 +203,13 @@ export function RoutineEditor({
       )
     )
       return undefined;
+    const check = draft.check;
+    if (check && check.kind !== "command" && !CheckUrlSchema.safeParse(check.url).success) {
+      // The generic notice sits below the fold and names no field; the address is the one
+      // thing a prefilled web check still needs.
+      setRevealCheckUrl((count) => count + 1);
+      return undefined;
+    }
     const parsed = RoutineDraftSchema.safeParse(draft);
     if (!parsed.success) {
       setInvalid(true);
@@ -164,14 +217,36 @@ export function RoutineEditor({
     }
     return parsed.data;
   };
+  const send = (value: RoutineDraft, runFirst: boolean) =>
+    void onSubmit(value, {
+      runFirst,
+      ...(pendingAutoApprove?.enabled ? { pendingAutoApprove } : {}),
+    });
   const submitDraft = (runFirst: boolean) => {
     const value = validate();
-    if (value && !disabled && !action.disabled) {
-      void onSubmit(value, {
-        runFirst,
-        ...(pendingAutoApprove?.enabled ? { pendingAutoApprove } : {}),
-      });
+    if (!value || disabled || action.disabled) return;
+    setAccessRefusal(undefined);
+    const check = value.check;
+    if (!check || check.kind === "command" || !peer) {
+      send(value, runFirst);
+      return;
     }
+    void action
+      .run(() =>
+        peer.call("routines.checkAccess", {
+          botId: value.botId,
+          ...(saved && saved.botId === value.botId ? { routineId: saved.id } : {}),
+          check,
+          workplace: value.workplace,
+        }),
+      )
+      .then((needs) => {
+        if (!needs) return;
+        if (needs.status === "refused")
+          setAccessRefusal(t(`routines.checkFirst.error.${needs.reason}`));
+        else if (needs.status === "confirm") setAccessCard({ card: needs, value, runFirst });
+        else send(value, runFirst);
+      });
   };
 
   const moreSummary = useMemo(() => {
@@ -291,14 +366,31 @@ export function RoutineEditor({
           </label>
         </section>
 
+        <RoutineCheckSection
+          savedId={saved?.id}
+          savedCheck={saved?.check}
+          botId={draft.botId}
+          workplace={draft.workplace}
+          value={draft.check}
+          checkSummary={checkSummary}
+          revealUrl={revealCheckUrl}
+          disabled={!!disabled || action.disabled}
+          onChange={updateCheck}
+          onCheckRan={onCheckRan}
+        />
+
         <TriggerEditor
           botId={draft.botId}
           sources={sources}
           initialOnce={onceRequest?.localTime}
           key={`triggers-${draft.botId}`}
           disabled={!!disabled || action.disabled}
+          allowEmpty={draft.check != null}
           values={draft.triggers}
-          change={(triggers) => update({ triggers })}
+          change={(triggers) => {
+            setTriggersTouched(true);
+            update({ triggers });
+          }}
         />
 
         {/* An agent's own requests are answered on a card each time; pre-approvals do not
@@ -410,6 +502,24 @@ export function RoutineEditor({
         <p role="alert" className={styles.error}>
           {t(action.error)}
         </p>
+      )}
+      {accessRefusal && (
+        <p role="alert" className={styles.error}>
+          {accessRefusal}
+        </p>
+      )}
+      {accessCard && (
+        <CheckAccessConfirmModal
+          needs={accessCard.card}
+          onCancel={() => setAccessCard(undefined)}
+          onConfirm={() => {
+            const { card, value, runFirst } = accessCard;
+            setAccessCard(undefined);
+            const check = value.check ? withCheckAccess(value.check, card) : value.check;
+            setDraft((old) => ({ ...old, check: check ?? null }));
+            send({ ...value, check }, runFirst);
+          }}
+        />
       )}
     </form>
   );

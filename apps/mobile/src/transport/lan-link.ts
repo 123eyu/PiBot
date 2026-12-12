@@ -1,5 +1,6 @@
 import {
   base64url,
+  CAP_SESSION_RESUME,
   destroyEndpoint,
   dhPublic,
   encryptedPort,
@@ -8,7 +9,12 @@ import {
   establishNoise,
   type LinkWire,
   negotiateDirect,
+  type PathEvent,
+  PHONE_LINK_CAPABILITIES,
   type RandomBytes,
+  type ResumableDirectWire,
+  ResumablePathSession,
+  type ResumableRelayWire,
   type RtcPeerFactory,
   type SocketConstructor,
   type SocketEvent,
@@ -48,6 +54,8 @@ interface Options {
   discoverEnabled?: boolean;
   /** T4: a relay session's TCP upgrade must remain the selected LAN transport. */
   allowDirect?: boolean;
+  /** Opens a warm-standby relay wire when a resumable LAN-first session is established. */
+  openRelay?: (signal: AbortSignal, period?: number) => Promise<ResumableRelayWire>;
 }
 async function openSocket(Socket: SocketConstructor, url: string, signal: AbortSignal) {
   signal.throwIfAborted();
@@ -99,10 +107,183 @@ async function connectAddress(
       remoteStatic: dhPublic(unbase64(credential.publicKey, 32)),
       random: options.random,
       prologue: LAN_PROLOGUE,
+      capabilities:
+        options.openRelay && options.allowDirect !== false ? PHONE_LINK_CAPABILITIES : 0,
       signal,
       timeoutMs: 5000,
     });
     const port = encryptedPort(channel, wire.transport, { signal });
+    if ((channel.capabilities & CAP_SESSION_RESUME) !== 0 && options.openRelay) {
+      let ice: string | undefined;
+      const hint = await mobileNetworkHint(signal);
+      const data = await negotiateDirect({
+        failureHint: () => hint,
+        onDiagnostic: (event) => {
+          if ((event.event === "ice" || event.event === "connection") && event.state !== "closed")
+            ice =
+              event.state === "failed" || event.state === "disconnected" ? event.state : undefined;
+          reportDirectDiagnostic(event);
+        },
+        port,
+        createPeer: options.createRtcPeer,
+        role: "initiator",
+        signal,
+      });
+      const directNoise = await establishDirectNoise(data, {
+        role: "initiator",
+        staticSecret: keys.dhSecret,
+        remoteStatic: dhPublic(unbase64(credential.publicKey, 32)),
+        random: options.random,
+        capabilities: PHONE_LINK_CAPABILITIES,
+        signal,
+      });
+      port.dispose?.();
+      await wire.close().catch(() => {});
+      const initialDirect: ResumableDirectWire = {
+        transport: directNoise.transport,
+        channel: directNoise.channel,
+        pathKind: "lan",
+        ...(directNoise.pathIpv6 ? { pathIpv6: true as const } : {}),
+        ...(directNoise.pathStats ? { stats: directNoise.pathStats } : {}),
+        ...(directNoise.ice ? { ice: directNoise.ice } : {}),
+        async close() {
+          directNoise.channel.dispose();
+          directNoise.transport.close();
+        },
+        reason: () =>
+          ice === "failed"
+            ? "direct_ice_failed"
+            : ice === "disconnected"
+              ? "direct_ice_disconnected"
+              : "direct_channel_closed",
+      };
+      let stunUrl: string | undefined;
+      const linkEvents = new Set<(event: PathEvent) => void>();
+      const openRelay = options.openRelay;
+      const resumable = new ResumablePathSession({
+        role: "initiator",
+        channel: directNoise.channel,
+        initialDirect,
+        random: options.random,
+        signal,
+        openRelay,
+        onDiagnostic: reportDirectDiagnostic,
+        onEvent: (event) => {
+          reportPathEvent(event);
+          for (const listener of [...linkEvents]) {
+            try {
+              listener(event);
+            } catch {
+              /* Observers never interrupt transport lifecycle. */
+            }
+          }
+        },
+        async direct(signalingPort, active): Promise<ResumableDirectWire> {
+          let nextIce: string | undefined;
+          const nextHint = await mobileNetworkHint(active);
+          const nextData = await negotiateDirect({
+            failureHint: () => nextHint,
+            stunEnabled: stunUrl !== undefined,
+            onDiagnostic: (event) => {
+              if (
+                (event.event === "ice" || event.event === "connection") &&
+                event.state !== "closed"
+              )
+                nextIce =
+                  event.state === "failed" || event.state === "disconnected"
+                    ? event.state
+                    : undefined;
+              reportDirectDiagnostic(event);
+            },
+            port: signalingPort,
+            createPeer: (rtc) => options.createRtcPeer({ ...rtc, stunUrl }),
+            role: "initiator",
+            signal: active,
+          });
+          const nextSeed = unbase64(credential.seed, 32);
+          const nextIdentity = endpointKeys(nextSeed);
+          nextSeed.fill(0);
+          try {
+            const nextNoise = await establishDirectNoise(nextData, {
+              role: "initiator",
+              staticSecret: nextIdentity.dhSecret,
+              remoteStatic: dhPublic(unbase64(credential.publicKey, 32)),
+              random: options.random,
+              capabilities: PHONE_LINK_CAPABILITIES,
+              signal: active,
+            });
+            return {
+              transport: nextNoise.transport,
+              channel: nextNoise.channel,
+              pathKind: nextNoise.pathKind,
+              ...(nextNoise.pathIpv6 ? { pathIpv6: true as const } : {}),
+              ...(nextNoise.pathStats ? { stats: nextNoise.pathStats } : {}),
+              ...(nextNoise.ice ? { ice: nextNoise.ice } : {}),
+              async close() {
+                nextNoise.channel.dispose();
+                nextNoise.transport.close();
+              },
+              reason: () =>
+                nextIce === "failed"
+                  ? "direct_ice_failed"
+                  : nextIce === "disconnected"
+                    ? "direct_ice_disconnected"
+                    : "direct_channel_closed",
+            };
+          } finally {
+            destroyEndpoint(nextIdentity);
+          }
+        },
+      });
+      const epoch = `link:${base64url(options.random(16))}`;
+      const base = portConnection({
+        port: resumable.port,
+        path: "direct",
+        pathKind: "lan",
+        closed: resumable.closed,
+        epoch,
+        onDirectSettings: (settings) => {
+          stunUrl = settings.mode === "stun" ? settings.stunUrl : undefined;
+        },
+        close: (reason) => resumable.close(reason),
+      });
+      return {
+        ...base,
+        path: "lan",
+        lanAddress: url,
+        onClose(fn) {
+          const abort = () => fn();
+          resumable.closed.addEventListener("abort", abort, { once: true });
+          if (resumable.closed.aborted) abort();
+          return () => resumable.closed.removeEventListener("abort", abort);
+        },
+        onPathState: (fn) =>
+          resumable.onPathState((state) =>
+            fn({
+              path: state.path === "direct" && state.kind === "lan" ? "lan" : state.path,
+              ...(state.path === "direct" && (state.kind === "lan" || state.kind === "punched")
+                ? { pathKind: state.kind }
+                : {}),
+              suspended: state.suspended,
+            }),
+          ),
+        onLinkEvent: (fn) => {
+          linkEvents.add(fn);
+          return () => linkEvents.delete(fn);
+        },
+        onDirectFailure: (fn) => resumable.onDirectFailure(fn),
+        latency: () => resumable.latency(),
+        onLatency: (fn) => resumable.onLatency(fn),
+        networkChanged: () => resumable.networkChanged(),
+        suspend: (reason) => resumable.suspend(reason),
+        resumeFromSuspend: () => resumable.resumeFromSuspend(),
+        isResumable: () => !resumable.closed.aborted && resumable.session.isResumable(),
+        pulse: () => resumable.pulse(),
+        setExternalClock: (active: boolean) => resumable.setExternalClock(active),
+        probe: (timeoutMs) => resumable.probe(timeoutMs),
+        endReason: () => resumable.endReason(),
+      };
+    }
     const session = await lanPathSession({
       onDiagnostic: reportDirectDiagnostic,
       onEvent: reportPathEvent,

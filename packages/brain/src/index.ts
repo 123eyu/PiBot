@@ -64,7 +64,10 @@ import { ChatNoticeService, registerChatNoticeRpc } from "./conversations/chat/c
 import { ContextHintService, registerChatContextHint } from "./conversations/chat/context-hint.ts";
 import { registerConversationRetry } from "./conversations/chat/conversation-retry.ts";
 import { registerMessageActions } from "./conversations/chat/message-actions.ts";
-import { registerNavigationRpc } from "./conversations/chat/navigation-service.ts";
+import {
+  registerNavigationRpc,
+  type UpcomingSource,
+} from "./conversations/chat/navigation-service.ts";
 import { abortable } from "./core/abort.ts";
 import {
   type BrainCapability,
@@ -576,6 +579,9 @@ export async function startBrain(opts: {
       get inboxSources() {
         return inboxSources;
       },
+      get upcomingSources() {
+        return upcomingSources;
+      },
       get sleepParticipants() {
         return sleepParticipants;
       },
@@ -823,8 +829,9 @@ export async function startBrain(opts: {
     const activeRuns = createActiveRunStatus(new RunsRepo(db), (value) =>
       rpcPeer.emit("runtime.activeRuns", value),
     );
+    const activityRepo = new LiveActivityRepo(db);
     const liveActivity = createLiveActivity(
-      new LiveActivityRepo(db),
+      activityRepo,
       (value) => rpcPeer.emit("runtime.liveActivity", value),
       () => logger.warn(JSON.stringify({ module: "live-island", event: "read_failed" })),
       { redact: redactor.redactProviderDetail },
@@ -1109,7 +1116,14 @@ export async function startBrain(opts: {
         .catch(() => logger.warn(JSON.stringify({ module: "permissions", event: "emit_failed" })));
     // Capabilities add their inbox kinds at registration; the inbox reads this list per query.
     const inboxSources: InboxSource[] = [];
-    registerNavigationRpc(handle, db, peer, chat, inboxSources, composition.inboxItemSchema);
+    const upcomingSources: UpcomingSource[] = [];
+    registerNavigationRpc(handle, db, peer, chat, inboxSources, composition.inboxItemSchema, {
+      activity: activityRepo,
+      stepForRun: liveActivity.stepForRun,
+      upcomingSources,
+      host: opts.resident ? "resident" : "computer",
+      redact: redactor.redactProviderDetail,
+    });
     registerPersonalTodoRpc(handle, capabilities);
     registerSearchRpc(handle, search);
     registerAppRpc(startup);

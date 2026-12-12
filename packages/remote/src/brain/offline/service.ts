@@ -4,11 +4,13 @@ import {
   OFFLINE_MAX_VIEW_MODELS,
   type OfflineDeviceView,
   OfflineDeviceViewSchema,
+  OfflineFallbackMethods,
   OfflineMethods,
 } from "@pibot/remote-contract";
 import { AuditRepo, BotsRepo, transaction } from "@pibot/storage";
 import { RemoteOfflineRepo } from "../../store/index.ts";
 import type { RemoteResources } from "../runtime/context.ts";
+import { type FallbackDispatch, OfflineFallback } from "./fallback.ts";
 import { OfflineImport } from "./import.ts";
 import { type OfflineCatalog, OfflineModels } from "./models.ts";
 import { OfflineSnapshots } from "./snapshot.ts";
@@ -17,12 +19,16 @@ export type OfflinePhoneMethod =
   | "remote.runnerControl.pull"
   | "remote.offline.manifest"
   | "remote.offline.snapshot"
-  | "remote.offline.upload";
+  | "remote.offline.upload"
+  | "remote.offline.fallback"
+  | "remote.offline.fallbackUpload";
 export const isOfflinePhoneMethod = (method: string): method is OfflinePhoneMethod =>
   method === "remote.runnerControl.pull" ||
   method === "remote.offline.manifest" ||
   method === "remote.offline.snapshot" ||
-  method === "remote.offline.upload";
+  method === "remote.offline.upload" ||
+  method === "remote.offline.fallback" ||
+  method === "remote.offline.fallbackUpload";
 
 /**
  * The computer side of a phone's direct model use. The user chooses models and Bots per
@@ -40,6 +46,7 @@ export class RemoteOfflineService {
   private readonly models: OfflineModels;
   private readonly snapshots: OfflineSnapshots;
   private readonly importer: OfflineImport;
+  private readonly fallback: OfflineFallback;
   constructor(
     private readonly r: RemoteResources,
     /** Tells that phone to pull again (or, with clear, to drop all it holds). */
@@ -49,6 +56,7 @@ export class RemoteOfflineService {
     this.models = new OfflineModels(r);
     this.snapshots = new OfflineSnapshots(r, this.repo, this.models);
     this.importer = new OfflineImport(r, this.repo, () => this.snapshots.language());
+    this.fallback = new OfflineFallback(r, this.repo, this.snapshots);
   }
   private phone(deviceId: string) {
     const device = this.r.devices.active(deviceId);
@@ -126,6 +134,10 @@ export class RemoteOfflineService {
         };
       }),
       pending: grants.some((grant) => !grant.deliveredAt),
+      search: {
+        provider: this.fallback.searchProvider(),
+        shared: this.fallback.searchShared(deviceId),
+      },
     };
     const checked = OfflineDeviceViewSchema.safeParse(result);
     if (!checked.success) {
@@ -178,11 +190,21 @@ export class RemoteOfflineService {
     this.phone(deviceId);
     const catalog = this.models.catalog();
     const bot = input.bot;
-    if (!this.snapshots.activeBots().some((entry) => entry.id === bot.botId))
+    if (bot && !this.snapshots.activeBots().some((entry) => entry.id === bot.botId))
       throw new RpcError(RpcErrorCodes.invalidParams, "offline_bot_unavailable");
     transaction(this.r.ctx.db, () => {
-      this.repo.setBot(deviceId, bot.botId, bot.offline);
-      this.audit(deviceId, bot.offline ? "bot_offline_on" : "bot_offline_off", "user");
+      if (bot) {
+        this.repo.setBot(deviceId, bot.botId, bot.offline);
+        this.audit(deviceId, bot.offline ? "bot_offline_on" : "bot_offline_off", "user");
+      }
+      if (input.searchShare !== undefined) {
+        this.fallback.setSearchShared(deviceId, input.searchShare);
+        this.audit(
+          deviceId,
+          input.searchShare ? "search_key_shared" : "search_key_unshared",
+          "user",
+        );
+      }
     });
     await this.syncGrants(deviceId, catalog);
     this.notify(deviceId, {});
@@ -192,6 +214,7 @@ export class RemoteOfflineService {
   clear(deviceId: string) {
     for (const removed of this.repo.clearDevice(deviceId))
       this.audit(deviceId, "key_cleared", "user", removed);
+    this.fallback.clear(deviceId);
   }
   clearNotice(deviceId: string) {
     this.notify(deviceId, { clear: true });
@@ -202,9 +225,27 @@ export class RemoteOfflineService {
     method: OfflinePhoneMethod,
     input: unknown,
     signal: AbortSignal,
-    extendedThinking: boolean,
+    flags: { extendedThinking: boolean; phoneFallback: boolean },
+    dispatch?: FallbackDispatch,
   ) {
     this.phone(deviceId);
+    const { extendedThinking, phoneFallback } = flags;
+    if (method === "remote.offline.fallback" || method === "remote.offline.fallbackUpload") {
+      if (!phoneFallback)
+        throw new RpcError(RpcErrorCodes.unsupported, "offline_fallback_not_negotiated");
+      if (method === "remote.offline.fallbackUpload")
+        return this.fallback.drafts(
+          deviceId,
+          OfflineFallbackMethods[method].params.parse(input).drafts,
+          signal,
+        );
+      return this.fallback.pull(
+        deviceId,
+        OfflineFallbackMethods[method].params.parse(input),
+        dispatch,
+        signal,
+      );
+    }
     if (method === "remote.runnerControl.pull") {
       const { RunnerControlMethods } = await import("@pibot/remote-contract");
       const params = RunnerControlMethods[method].params.parse(input);
@@ -214,14 +255,20 @@ export class RemoteOfflineService {
     }
     if (method === "remote.offline.snapshot") {
       const { botId } = OfflineMethods[method].params.parse(input);
-      return this.snapshots.forBot(deviceId, botId, signal);
+      return this.snapshots.forBot(deviceId, botId, signal, phoneFallback);
     }
     if (method === "remote.offline.upload")
       return this.importer.upload(deviceId, OfflineMethods[method].params.parse(input), signal);
     const params = OfflineMethods[method].params.parse(input);
     const catalog = this.models.catalog();
     await this.syncGrants(deviceId, catalog);
-    const manifest = await this.snapshots.manifest(deviceId, signal, extendedThinking, catalog);
+    const manifest = await this.snapshots.manifest(
+      deviceId,
+      signal,
+      extendedThinking,
+      catalog,
+      phoneFallback,
+    );
     const held = new Map(params.keys.map((key) => [key.grantId, key.digest]));
     const keys: { grantId: string; key: string; digest: string }[] = [];
     const sent = new Set<string>();

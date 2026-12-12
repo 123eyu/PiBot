@@ -101,6 +101,10 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "routine.step.blocked": ["scheduling"],
   "routine.step.rerun": ["scheduling"],
   "routine.first_run.promoted": ["scheduling"],
+  "routine.check.changed": ["scheduling"],
+  "routine.check.woke": ["scheduling"],
+  "routine.check.command": ["scheduling", "run"],
+  "routine.check.blocked": ["scheduling", "approval"],
   "group.topic.renamed": ["collaboration"],
   "group.topic.restored": ["collaboration"],
   "group.topic.switched": ["collaboration"],
@@ -205,6 +209,8 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "team.created": ["collaboration"],
   "pi.managed": ["collaboration"],
   "pi.dispatched": ["collaboration"],
+  "bot.messaged": ["collaboration"],
+  "bot.chat_read": ["collaboration"],
   "pi.dispatch_model": ["collaboration"],
   "pi.health_checked": ["collaboration"],
   "pi.repaired": ["collaboration"],
@@ -629,6 +635,10 @@ export function auditSummary(
     case "oauth.changed":
       return auditAuth(detail, t);
     case "permissions.changed":
+      if (detail.reasonCode === "computer_permissions_reset")
+        return t("audit.computerPermissions.reset");
+      if (detail.reasonCode === "computer_permissions_reset_failed")
+        return t("audit.computerPermissions.resetFailed");
       if (
         detail.reasonCode === "sandbox_outside_remembered" ||
         detail.reasonCode === "sandbox_outside_remember_not_saved"
@@ -695,6 +705,16 @@ export function auditSummary(
       return t("audit.pi.dispatched", {
         target: safeAuditText(detail.target),
         title: safeAuditText(detail.taskTitle),
+      });
+    case "bot.messaged":
+      return t("audit.bot.messaged", {
+        target: safeAuditText(detail.target),
+        title: safeAuditText(detail.taskTitle),
+      });
+    case "bot.chat_read":
+      return t("audit.bot.chat_read", {
+        target: safeAuditText(detail.target),
+        count: detail.messageCount ?? 0,
       });
     case "pi.settings_changed":
       return t("audit.pi.settings_changed");
@@ -1092,6 +1112,8 @@ function recordOutcome(entry: AuditEntry, t: T): AuditOutcome {
     entry.kind === "pi.managed" ||
     entry.kind === "pi.dispatched" ||
     entry.kind === "pi.dispatch_model" ||
+    entry.kind === "bot.messaged" ||
+    entry.kind === "bot.chat_read" ||
     entry.kind === "pi.health_checked" ||
     entry.kind === "team.created" ||
     entry.kind === "team.exported"

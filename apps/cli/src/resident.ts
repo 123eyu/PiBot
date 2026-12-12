@@ -9,7 +9,11 @@ import { z } from "zod";
 import { dataDirRefusal } from "./data-dir-guard.ts";
 import { createHeadless, type Headless } from "./headless.ts";
 import { cliHost } from "./host.ts";
-import { openResidentCipher, takeBrainPassphrase } from "./resident-cipher.ts";
+import {
+  generatedBrainPassphrase,
+  openResidentCipher,
+  takeBrainPassphrase,
+} from "./resident-cipher.ts";
 import {
   type ControlRequest,
   privateDirectory,
@@ -72,7 +76,7 @@ async function updateRemote(brain: Headless, name?: string) {
       disclosureAccepted: true,
     });
 }
-async function serve(dataDir: string, name?: string) {
+async function serve(dataDir: string, name?: string, container = false) {
   const started = performance.now();
   delete process.env.PIBOT_API_KEY;
   let passphrase = await takeBrainPassphrase();
@@ -91,6 +95,8 @@ async function serve(dataDir: string, name?: string) {
       root = claimed;
       await privateDirectory(root);
       try {
+        if (container && passphrase === undefined)
+          passphrase = await generatedBrainPassphrase(root);
         cipher = await openResidentCipher(root, passphrase, stopping.signal);
       } finally {
         passphrase = undefined;
@@ -214,6 +220,7 @@ export async function residentMain(argv: string[]) {
         name: { type: "string" },
         json: { type: "boolean" },
         lang: { type: "string" },
+        container: { type: "boolean" },
       },
       allowPositionals: true,
       strict: true,
@@ -227,7 +234,8 @@ export async function residentMain(argv: string[]) {
       throw new Error("invalid_brain_language");
     const name = parsed.values.name ? DeviceNameSchema.parse(parsed.values.name) : undefined;
     if (operation === "serve" && !parsed.positionals.length && !json)
-      return await serve(dataDir, name);
+      return await serve(dataDir, name, parsed.values.container);
+    if (parsed.values.container) throw new Error("invalid_brain_arguments");
     if (operation === "setup" && !parsed.positionals.length && !json && !name) {
       return await runSetup(dataDir, parsed.values.lang, (value) =>
         showPair(value, parsed.values.lang),
@@ -269,6 +277,15 @@ export async function residentMain(argv: string[]) {
       error instanceof Error && /^[a-z0-9_]{1,80}$/.test(error.message)
         ? error.message
         : "brain_unavailable";
+    // An unexpected failure (a missing module, a file error) keeps its system code, so a person
+    // running a server can tell what broke; the message itself may carry paths and stays out.
+    const detail = (error as { code?: unknown } | null)?.code;
+    if (
+      code === "brain_unavailable" &&
+      typeof detail === "string" &&
+      /^[A-Z0-9_]{1,60}$/.test(detail)
+    )
+      process.stderr.write(`brain_unavailable: ${detail}\n`);
     if (operation === "setup" && !json) {
       process.stderr.write(`${setupText(language)["remote.resident.setupFailed"]} (${code})\n`);
     } else output({ ready: false, error: code });

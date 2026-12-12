@@ -22,6 +22,9 @@ let logger: RunnerLogger | undefined;
 const lifecycle: RunnerLifecycle = { stage: "starting" };
 
 async function main(): Promise<number> {
+  const environmentPairCode = process.env.PIBOT_RUNNER_PAIR_CODE;
+  // Even status, tray and daemon helpers must not inherit a one-time code.
+  delete process.env.PIBOT_RUNNER_PAIR_CODE;
   const invalidArguments = () => {
     const failure = runnerFailure(new Error("invalid_arguments"));
     if (process.stderr.isTTY)
@@ -101,6 +104,7 @@ async function main(): Promise<number> {
     return 0;
   }
   if (args.daemon) {
+    if (args.container || environmentPairCode) return invalidArguments();
     await prepareRunnerDataDir(dataDir);
     const { startLinuxDaemon } = await import("./linux-process.ts");
     const cancellation = new AbortController();
@@ -143,16 +147,6 @@ async function main(): Promise<number> {
       redactor,
       logger,
     });
-    const { decodeRunnerPairCode } = await import("@pibot/link");
-    if (args.code) {
-      redactor.add(args.code);
-      redactor.add(args.code.split("@")[0] ?? args.code);
-    }
-    const decoded = args.code ? decodeRunnerPairCode(args.code) : undefined;
-    decoded?.psk.fill(0);
-    decoded?.prologue.fill(0);
-    if (decoded?.relay && args.relay && validateRunnerRelay(args.relay) !== decoded.relay)
-      throw new Error("pairing_relay_mismatch");
     await runRunner({
       lifecycle,
       dataDir,
@@ -161,12 +155,13 @@ async function main(): Promise<number> {
       redactor,
       pair: args.command === "pair",
       pairCode: args.code,
+      environmentPairCode: args.command === "start" ? environmentPairCode : undefined,
+      container: args.container,
+      explicitRelay: args.relay,
       deviceName: args.name,
       listen: args.listen,
       proxy,
-      relay: validateRunnerRelay(
-        decoded?.relay ?? args.relay ?? process.env.PIBOT_RUNNER_RELAY ?? OFFICIAL_RUNNER_RELAY,
-      ),
+      relay: args.relay ?? process.env.PIBOT_RUNNER_RELAY ?? OFFICIAL_RUNNER_RELAY,
       pairingOutput: (code) => {
         // Tray pairing reads the authenticated control port; losing its UI cannot break stdout.
         if (process.env.PIBOT_RUNNER_TRAY_PAIR !== "1")
@@ -253,9 +248,12 @@ main()
     } catch {
       // The console line below still carries the code.
     }
-    const line = process.stderr.isTTY
-      ? runnerText(failure.messageZh, failure.messageEn)
-      : JSON.stringify({ level: "error", event: "runner.failed", ...failure });
+    const line =
+      failure.code === "runner_pair_required"
+        ? `${failure.messageZh}\n${failure.messageEn}`
+        : process.stderr.isTTY
+          ? runnerText(failure.messageZh, failure.messageEn)
+          : JSON.stringify({ level: "error", event: "runner.failed", ...failure });
     const report = () => process.stderr.write(`${line}\n`, () => finish(runnerExitCode(error)));
     if (process.env.PIBOT_RUNNER_TRAY_PAIR === "1" && process.connected && process.send)
       process.send({ code: failure.code }, report);

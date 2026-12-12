@@ -20,6 +20,8 @@ export const BuiltinAppSchema = z.strictObject({
   outsideSandbox: z.literal("always").optional(),
   /** Plain-language explanation shown before connect and at the top of details when outsideSandbox is "always". */
   outsideSandboxNotice: localized.optional(),
+  /** Prominent bold privacy or device-collection disclosure shown on the connect card and details. */
+  privacyNotice: localized.optional(),
   /** Outbound hosts disclosed to the user on the connect / details drawer. */
   networkDomains: z.array(z.string().min(1).max(253)).max(64).optional(),
   modes: z

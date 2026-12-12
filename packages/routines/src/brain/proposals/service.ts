@@ -5,6 +5,7 @@ import {
   CanonicalTimeSchema,
   type MethodParams,
   OnceTimeInputSchema,
+  type RoutineCheckAccessNeeds,
   type RoutineDraft,
   RoutineDraftSchema,
   RoutinePartialDraftSchema,
@@ -16,7 +17,14 @@ import {
 } from "@pibot/protocol";
 import { resolveOnceTime } from "@pibot/scheduler";
 import { AuditRepo, BotsRepo, MessagesRepo, transaction } from "@pibot/storage";
-import { RoutineProposalsRepo } from "../../store/index.ts";
+import { checkConfigHash, RoutineProposalsRepo } from "../../store/index.ts";
+import {
+  accessCovers,
+  botCheck,
+  checkAccessNeeds,
+  checkOwner,
+  withAccess,
+} from "../checks/access.ts";
 import type { RoutineService } from "../service.ts";
 import { validateRoutineTriggers } from "../validation/validation.ts";
 import { queryRoutines } from "../views/query.ts";
@@ -177,6 +185,27 @@ export class RoutineProposalService {
         stop,
       );
     }
+    // The access card is the person's answer, never the Bot's: drop any it wrote itself.
+    if (draft.check !== undefined) draft.check = botCheck(draft.check, old) ?? null;
+    const effectiveCheck = draft.check === undefined ? old?.check : draft.check;
+    let checkAccess: RoutineCheckAccessNeeds | undefined;
+    if (
+      effectiveCheck &&
+      effectiveCheck.kind !== "command" &&
+      !(old?.check && checkConfigHash(old.check) === checkConfigHash(effectiveCheck))
+    ) {
+      const needs = await checkAccessNeeds(
+        this.s.deps.local,
+        checkOwner(
+          { botId: context.botId, ...(draft.workplace ? { workplace: draft.workplace } : {}) },
+          old,
+        ),
+        effectiveCheck,
+        stop,
+      );
+      if (needs.status === "refused") throw new RpcError(-32602, `routine_check_${needs.reason}`);
+      if (!accessCovers(effectiveCheck, needs)) checkAccess = needs;
+    }
     const boundary = await proposedBoundary(
       this.s.deps.local,
       { ...draft, botId: context.botId },
@@ -199,13 +228,21 @@ export class RoutineProposalService {
     stop.throwIfAborted();
     this.active(context.botId);
     const missing = new Set(missingFields);
-    if (!old)
-      for (const key of ["name", "instructions", "triggers"] as const)
-        if (!draft[key]) missing.add(key);
-    // An external agent's proposal always waits for the user's card, even with auto-approve on:
-    // its routine later runs the agent on its own, outside this conversation (owner 2026-12-02).
+    if (!old) {
+      if (!draft.name) missing.add("name");
+      if (!draft.instructions) missing.add("instructions");
+      if (!draft.triggers?.length && !draft.check) missing.add("triggers");
+    }
+    // An external agent's proposal and any new or changed command check always wait for the
+    // user's card, even with auto-approve/YOLO on.
     const agentBot = new BotsRepo(this.s.deps.db).get(context.botId)?.kind === "agent";
-    if (!agentBot && runYolo(this.s.deps.local, context))
+    const nextCheck = draft.check === undefined ? old?.check : draft.check;
+    const requiresExplicitCard =
+      agentBot ||
+      !!checkAccess ||
+      (nextCheck?.kind === "command" &&
+        (!old?.check || checkConfigHash(nextCheck) !== checkConfigHash(old.check)));
+    if (!requiresExplicitCard && runYolo(this.s.deps.local, context))
       return saveYoloRoutine(
         this,
         context,
@@ -233,6 +270,7 @@ export class RoutineProposalService {
           blockedPreauth,
           ...(timeQuestions.length ? { questions: timeQuestions.slice(0, 20) } : {}),
           ...(onceRequest ? { onceRequest } : {}),
+          ...(checkAccess ? { checkAccess } : {}),
         },
       });
       this.audit(result, context);
@@ -240,7 +278,7 @@ export class RoutineProposalService {
     });
     this.changed(proposal);
     this.s.deps.local.yolo.onRunEnabled(context, async () => {
-      if (agentBot || this.repo.get(proposal.id)?.status !== "open") return;
+      if (requiresExplicitCard || this.repo.get(proposal.id)?.status !== "open") return;
       const result = await saveYoloRoutine(this, context, call, old, proposal.payload, stop);
       if (result.isError && runYolo(this.s.deps.local, context)) {
         transaction(this.s.deps.db, () => {
@@ -304,6 +342,7 @@ export class RoutineProposalService {
           name: old.name,
           instructions: old.instructions,
           triggers: old.triggers.map((t) => t.config),
+          check: old.check ?? null,
           workplace: old.workplace,
           preauth: old.preauth.filter((op) => !op.revokedAt).map((op) => op.operation),
           notify: old.notify,
@@ -317,6 +356,31 @@ export class RoutineProposalService {
     const parsed = RoutineDraftSchema.safeParse({ ...base, ...p.payload.draft, ...params.edits });
     if (!parsed.success) throw new RpcError(-32602, "routine_proposal_missing");
     const draft = parsed.data;
+    // The card showed the check's local-network / background-reading lines; accepting it with
+    // them confirmed is the person's answer, as long as the check still needs what was shown.
+    const shown = p.payload.checkAccess;
+    if (
+      params.confirmCheckAccess &&
+      shown?.status === "confirm" &&
+      draft.check?.kind !== "command"
+    ) {
+      const check = draft.check;
+      if (check) {
+        const needs = await checkAccessNeeds(
+          this.s.deps.local,
+          checkOwner(draft, old),
+          check,
+          this.s.signal(),
+        );
+        if (
+          needs.status === "confirm" &&
+          needs.origin === shown.origin &&
+          (!needs.local || shown.local) &&
+          (!needs.background || shown.background)
+        )
+          draft.check = withAccess(check, needs);
+      }
+    }
     // Changing the assignee cannot inherit the old Bot's consent; explicit edits are fresh consent.
     if (old && old.botId !== draft.botId) draft.preauth = params.edits?.preauth ?? [];
     const answers = Object.fromEntries(
@@ -328,6 +392,7 @@ export class RoutineProposalService {
               "name",
               "instructions",
               "triggers",
+              "check",
               "workplace",
               "preauth",
               "notify",

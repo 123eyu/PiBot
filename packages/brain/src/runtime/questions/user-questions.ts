@@ -1,5 +1,5 @@
 import { type KernelMethodParams, RpcError } from "@pibot/protocol-base";
-import { MessagesRepo } from "@pibot/storage";
+import { MessagesRepo, pendingQuestionsForRuns, RunsRepo } from "@pibot/storage";
 import type { ChatService } from "../../conversations/chat/chat.ts";
 import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
 import type { GroupOrchestrationPort } from "../../core/orchestration.ts";
@@ -18,6 +18,22 @@ export function registerUserQuestionRpc(
   const messages = new MessagesRepo(local.deps.db);
   const pending = new Set<string>();
   handle(
+    "execution.question.pendingForRun",
+    async ({ botId, conversationId, runId }, { source }) => {
+      if (source !== "acp") throw new RpcError(-32601, "acp_method_unavailable");
+      const run = new RunsRepo(local.deps.db).get(runId);
+      if (
+        !run ||
+        run.botId !== botId ||
+        run.conversationId !== conversationId ||
+        run.groupId ||
+        run.kind !== "chat"
+      )
+        throw new RpcError(-32602, "question_unavailable");
+      return pendingQuestionsForRuns(local.deps.db, [runId]);
+    },
+  );
+  handle(
     "execution.question.answer",
     async (
       { messageId, reply }: KernelMethodParams["execution.question.answer"],
@@ -35,6 +51,8 @@ export function registerUserQuestionRpc(
           "optionId" in reply
             ? initial.pause.question.options.find((option) => option.id === reply.optionId)
             : undefined;
+        if (initial.pause.fixedOptions && "custom" in reply)
+          throw new RpcError(-32602, "question_unavailable");
         if ("optionId" in reply && !option) throw new RpcError(-32602, "question_unavailable");
         const answer = local.deps.redactor.redact(
           option ? option.label : "custom" in reply ? reply.custom : "",
@@ -56,6 +74,7 @@ export function registerUserQuestionRpc(
           return current;
         };
         const commit = () => {
+          signal.throwIfAborted();
           const current = assertCurrent();
           const answerValue = {
             text: answer,
@@ -80,10 +99,28 @@ export function registerUserQuestionRpc(
               },
             });
           }
+          local.approvals.audit.append({
+            botId: initial.bot.id,
+            runId: initial.message.runId ?? undefined,
+            kind: "execution.todo.changed",
+            summary: "Question answered / 选择卡已回答",
+            detail: {
+              actor: "user",
+              target: sourceId,
+              reasonCode: "question_answered",
+              ...(source === "acp" ? { origin: "editor_acp" } : {}),
+            },
+          });
         };
         assertCurrent();
         const text = `${initial.pause.question.prompt}\n${answer}${option ? `\n${option.description}` : ""}`;
-        const display = { questionAnswerText: answer, questionMessageId: sourceId };
+        const display = {
+          questionAnswerText: answer,
+          questionMessageId: sourceId,
+          inputOrigin:
+            source === "acp" ? ("acp" as const) : phone ? ("phone" as const) : ("user" as const),
+        };
+        let continuation: { runId: string; assistantMessageId: string } | undefined;
         const continuationSignal = AbortSignal.any([
           signal,
           local.shutdown.signal,
@@ -110,8 +147,8 @@ export function registerUserQuestionRpc(
               undefined,
               display,
             );
-        } else
-          await chat.confirmRoutine(
+        } else {
+          const receipt = await chat.confirmRoutine(
             initial.bot.id,
             text,
             initial.conversation.id,
@@ -124,15 +161,17 @@ export function registerUserQuestionRpc(
             {
               ...display,
               phoneDeviceId,
-              inputOrigin: source === "acp" ? "acp" : phone ? "phone" : "user",
             },
           );
+          if (source === "acp")
+            continuation = { runId: receipt.runId, assistantMessageId: receipt.assistantMessageId };
+        }
         local.deps.peer.emit("inbox.changed", {});
         local.deps.peer.emit("execution.question.answered", {
           botId: initial.bot.id,
           conversationIds: [...new Set([initial.message.conversationId, initial.conversation.id])],
         });
-        return { ok: true as const };
+        return { ok: true as const, ...(continuation ? { continuation } : {}) };
       } finally {
         pending.delete(sourceId);
       }

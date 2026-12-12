@@ -7,6 +7,7 @@ import { ownBackgroundDecision } from "../core/background-decision.ts";
 import { createPolicyTrace } from "../core/explain.ts";
 import { intrinsicDecision } from "../core/intrinsic-decisions.ts";
 import type { PolicyResult } from "../core/types.ts";
+import { decideFallback, PortableFallbackRequestSchema } from "./fallback.ts";
 
 export const PortablePolicyRequestSchema = z.discriminatedUnion("category", [
   z.strictObject({ category: z.literal("background") }),
@@ -23,6 +24,8 @@ export type PortablePolicyRequest = z.infer<typeof PortablePolicyRequestSchema>;
 export type PortablePolicyResult = Pick<PolicyResult, "decision" | "reason" | "explanation">;
 
 export function decidePortable(input: unknown): PortablePolicyResult {
+  const fallback = PortableFallbackRequestSchema.safeParse(input);
+  if (fallback.success) return decideFallback(fallback.data);
   const trace = createPolicyTrace();
   const parsed = PortablePolicyRequestSchema.safeParse(input);
   if (!parsed.success) {
@@ -57,4 +60,5 @@ export function decidePortable(input: unknown): PortablePolicyResult {
   return { decision: result.decision, reason: result.reason, explanation: result.explanation };
 }
 
+export { isPrivateHost, type PortableFallbackRequest } from "./fallback.ts";
 export { decideRunnerPortable } from "./runner.ts";

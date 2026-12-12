@@ -9,6 +9,7 @@ import {
   DeliverableSchema,
   WorkflowInputValuesSchema,
   WorkflowParamValuesSchema,
+  withoutUnusedAcceptanceFields,
 } from "../skills/contract.ts";
 
 /**
@@ -52,7 +53,10 @@ export const HandoffDoneWhenSchema = z.strictObject({
   checks: z
     .strictObject({
       deliverables: z.array(DeliverableSchema).min(1).max(HANDOFF_FILES),
-      criteria: z.array(AcceptanceSchema).min(1).max(HANDOFF_ACCEPTANCE),
+      criteria: z
+        .array(z.preprocess(withoutUnusedAcceptanceFields, AcceptanceSchema))
+        .min(1)
+        .max(HANDOFF_ACCEPTANCE),
     })
     .optional(),
   /** Human-language expectations are references, never proof that acceptance passed. */

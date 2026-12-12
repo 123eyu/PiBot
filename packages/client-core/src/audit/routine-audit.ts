@@ -19,6 +19,10 @@ const summaries = {
   "routine.step.blocked": "audit.routine.stepBlocked",
   "routine.step.rerun": "audit.routine.stepRerun",
   "routine.first_run.promoted": "audit.routine.firstRunPromoted",
+  "routine.check.changed": "audit.routine.checkChanged",
+  "routine.check.woke": "audit.routine.checkWoke",
+  "routine.check.command": "audit.routine.checkCommand",
+  "routine.check.blocked": "audit.routine.checkBlocked",
   "routine.run.cancelled": "audit.routine.runStopped",
 } satisfies Record<RoutineAuditKind, TranslationKey>;
 
@@ -146,6 +150,13 @@ export function routineAuditResult(
     case "routine.step.rerun":
     case "routine.first_run.promoted":
       return result("audit.result.confirmed");
+    case "routine.check.changed":
+      return result("audit.result.changed");
+    case "routine.check.woke":
+    case "routine.check.command":
+      return result("audit.result.recorded");
+    case "routine.check.blocked":
+      return result("audit.result.paused", "warn");
     case "routine.run.cancelled":
       return result("audit.result.stopped");
     default:
