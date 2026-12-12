@@ -623,7 +623,16 @@ export class RemoteConnections {
         });
         const off = session.onPresence((online) => {
           if (signal.aborted) return;
-          this.r.devices.active(id);
+          // Revoking a connected phone closes its room, and the room reports "offline" from inside
+          // an abort listener. Throwing there escapes as an uncaught error and takes the brain
+          // down, so a revoked (or removed) device is simply treated as offline here.
+          let active = true;
+          try {
+            this.r.devices.active(id);
+          } catch {
+            active = false;
+          }
+          online &&= active;
           entry.online = online;
           // A phone that left cannot see the page; the Bot gets its browser back.
           if (!online)
