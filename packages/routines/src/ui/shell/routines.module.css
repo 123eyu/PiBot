@@ -147,6 +147,10 @@
 .stack textarea {
   resize: vertical;
 }
+/* A field a refused save points at is marked in place, not only in a notice below the form. */
+.stack input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
 .stack input[type="checkbox"] {
   accent-color: var(--page-c, var(--avatar-orange));
 }

@@ -94,7 +94,14 @@ export function routineCheckErrorText(
   errorCode: string | null | undefined,
   errorMessage: string | null | undefined,
   t: Translator,
+  httpStatus?: number | null,
 ): string {
+  if (errorCode === "http_status") {
+    // A saved check keeps the status only inside its stored message ("... 404 / ... HTTP 404").
+    const status = httpStatus ?? Number(errorMessage?.match(/\b([1-5]\d\d)\b/u)?.[1]);
+    if (Number.isInteger(status) && status >= 100 && status <= 599)
+      return t("routines.checkFirst.error.http_status_code", { status });
+  }
   if (errorCode && Object.hasOwn(KNOWN_CHECK_ERROR_KEYS, errorCode)) {
     return t(KNOWN_CHECK_ERROR_KEYS[errorCode as keyof typeof KNOWN_CHECK_ERROR_KEYS]);
   }

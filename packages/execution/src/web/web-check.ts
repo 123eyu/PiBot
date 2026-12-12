@@ -174,6 +174,17 @@ async function privateAddresses(
 }
 
 /**
+ * An error status from a watched page. The status travels with the error so the routine can say
+ * "404" instead of only "an error status"; it is a number from the response line, never content.
+ */
+export class CheckHttpStatusError extends ExecError {
+  constructor(readonly status: number) {
+    super("web_failed", "http_status");
+    this.name = "CheckHttpStatusError";
+  }
+}
+
+/**
  * Fetches one target URL for routine check-first watchers using the same DNS pinning, private
  * network refusal, cookie-less transport, proxy handling and per-hop domain policy as `fetchPage`.
  */
@@ -330,19 +341,18 @@ export async function fetchCheckTarget(
         }
 
         if (!response.ok && ![403, 429, 503].includes(response.status))
-          throw new ExecError("web_failed", "http_status");
+          throw new CheckHttpStatusError(response.status);
         if (!supportedMime(options.mode, mimeType))
-          throw new ExecError(
-            response.ok ? "web_blocked" : "web_failed",
-            response.ok ? "unsupported_content_type" : "http_status",
-          );
+          throw response.ok
+            ? new ExecError("web_blocked", "unsupported_content_type")
+            : new CheckHttpStatusError(response.status);
 
         stage = "body_failed";
         const bytes = await readBoundedBytes(response, signal, maxBytes);
         const content = new TextDecoder().decode(bytes);
 
         if (options.mode === "feed") {
-          if (!response.ok) throw new ExecError("web_failed", "http_status");
+          if (!response.ok) throw new CheckHttpStatusError(response.status);
           return {
             url: url.href,
             domain,
@@ -370,7 +380,7 @@ export async function fetchCheckTarget(
         const blocked =
           blockedPage(responseFacts, content) ??
           blockedPage(responseFacts, `${extracted.title}\n${text}`);
-        if (!response.ok && !blocked) throw new ExecError("web_failed", "http_status");
+        if (!response.ok && !blocked) throw new CheckHttpStatusError(response.status);
         return {
           url: url.href,
           domain,
