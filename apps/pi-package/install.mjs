@@ -25,9 +25,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { get as httpsGet } from "node:https";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
-import { Readable, Transform } from "node:stream";
+import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 
@@ -84,13 +85,19 @@ async function macArch() {
   return translated.stdout.trim() === "1" ? "arm64" : "x64";
 }
 
-/** Where an installed Pi Bot lives, if anywhere. */
-export async function findInstalled() {
+/**
+ * Where an installed Pi Bot lives. On macOS only the Applications folders count unless
+ * `anywhere` is set: Spotlight also finds a copy in Downloads, the Trash, a build folder or an
+ * open disk image, and treating that as installed left people with nothing in Applications.
+ * @param {{ anywhere?: boolean }} [options]
+ */
+export async function findInstalled(options = {}) {
   if (process.platform === "darwin") {
     for (const dir of ["/Applications", join(home(), "Applications")]) {
       const path = join(dir, `${APP_NAME}.app`);
       if (existsSync(path)) return path;
     }
+    if (!options.anywhere) return undefined;
     const found = await run("mdfind", ["kMDItemCFBundleIdentifier == 'app.pibot.desktop'"], {
       timeout: 10_000,
     });
@@ -178,28 +185,61 @@ async function resolveRelease(signal) {
 }
 
 /**
+ * One GET with `node:https`, following redirects. Node's `fetch` read the installer at a fraction
+ * of the speed `node:https` and curl reach on the same connection, so the large download uses
+ * the plain client. Every hop stays on https; the caller checks where the last one ended.
+ * @param {string} url @param {AbortSignal} signal @param {number} [hops]
+ * @returns {Promise<{ response: import("node:http").IncomingMessage, url: string }>}
+ */
+function httpsResponse(url, signal, hops = 0) {
+  return new Promise((resolve, reject) => {
+    const request = httpsGet(url, { signal }, (response) => {
+      const status = response.statusCode ?? 0;
+      const location = response.headers.location;
+      if (status >= 300 && status < 400 && location) {
+        // Only the headers of a redirect matter; drop its body so the socket is released.
+        response.resume();
+        let next;
+        try {
+          next = new URL(location, url);
+        } catch {
+          reject(new InstallError("server", { status: "redirect" }));
+          return;
+        }
+        if (next.protocol !== "https:" || hops >= 5) {
+          reject(new InstallError("server", { status: "redirect" }));
+          return;
+        }
+        httpsResponse(next.href, signal, hops + 1).then(resolve, reject);
+        return;
+      }
+      resolve({ response, url });
+    });
+    // A stalled connection gives up after a minute without data; a slow one may take as long
+    // as it needs. The same socket timer keeps running while the body streams.
+    request.setTimeout(60_000, () => request.destroy(new InstallError("network")));
+    request.on("error", reject);
+  });
+}
+
+/**
  * @param {{ url: string, sha512: string, size: number }} release
  * @param {string} dest
  * @param {AbortSignal} signal
  * @param {(done: number, total: number) => void} onProgress
  */
 async function download(release, dest, signal, onProgress) {
-  // A stalled connection aborts after a minute without data; a slow one may take as long as it needs.
-  const idle = new AbortController();
-  let timer = setTimeout(() => idle.abort(), 60_000);
-  const both = AbortSignal.any([signal, idle.signal]);
+  let response;
   try {
-    const response = await fetch(release.url, { signal: both });
-    if (!response.ok || !response.body)
-      throw new InstallError("server", { status: String(response.status) });
-    if (!response.url.startsWith(DOWNLOADS))
-      throw new InstallError("server", { status: "redirect" });
+    const reply = await httpsResponse(release.url, signal);
+    response = reply.response;
+    const status = response.statusCode ?? 0;
+    if (status < 200 || status >= 300) throw new InstallError("server", { status: String(status) });
+    if (!reply.url.startsWith(DOWNLOADS)) throw new InstallError("server", { status: "redirect" });
     const hash = createHash("sha512");
     let done = 0;
     const meter = new Transform({
       transform(chunk, _encoding, callback) {
-        clearTimeout(timer);
-        timer = setTimeout(() => idle.abort(), 60_000);
         done += chunk.length;
         if (done > release.size) {
           callback(new InstallError("corrupt"));
@@ -210,9 +250,7 @@ async function download(release, dest, signal, onProgress) {
         callback(null, chunk);
       },
     });
-    await pipeline(Readable.fromWeb(response.body), meter, createWriteStream(dest), {
-      signal: both,
-    });
+    await pipeline(response, meter, createWriteStream(dest), { signal });
     if (done !== release.size || hash.digest("base64") !== release.sha512)
       throw new InstallError("corrupt");
   } catch (error) {
@@ -220,7 +258,7 @@ async function download(release, dest, signal, onProgress) {
     if (signal.aborted) throw new InstallError("aborted");
     throw new InstallError("network");
   } finally {
-    clearTimeout(timer);
+    response?.destroy();
   }
 }
 

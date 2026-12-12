@@ -111,6 +111,14 @@ const text = {
     en: "Pi Bot is installed and open. Run /pibot in pi any time to bring it to the front.",
     zh: "Pi Bot 已经装好并打开了。以后在 pi 里输入 /pibot 就能把它调出来。",
   },
+  already: {
+    en: "Pi Bot was already installed at {path}, so nothing was downloaded. Run /pibot in pi to open it.",
+    zh: "这台电脑上已经装了 Pi Bot（{path}），所以没有重新下载。在 pi 里输入 /pibot 就能打开它。",
+  },
+  alreadyRegistered: {
+    en: "Pi Bot was already installed on this computer, so nothing was downloaded. Run /pibot in pi to open it.",
+    zh: "这台电脑上已经装了 Pi Bot，所以没有重新下载。在 pi 里输入 /pibot 就能打开它。",
+  },
   confirmTitle: { en: "Install Pi Bot?", zh: "安装 Pi Bot？" },
   confirmBody: {
     en: "Pi Bot is not on this computer yet. Download it from pibot.space (about 300 MB), check it against the published SHA-512 and install it for you? An installed Pi Bot is never replaced.",
@@ -200,6 +208,14 @@ async function onStartup(ctx: CommandContext): Promise<void> {
   if (status && !status.reported) {
     writeStatus({ ...status, reported: true });
     if (status.state === "installed") ctx.ui.notify(text.installed[lang()], "info");
+    // Say where the copy is, so an install that downloaded nothing is never silent.
+    else if (status.state === "already")
+      ctx.ui.notify(
+        status.path && status.path !== "registered"
+          ? text.already[lang()].replace("{path}", status.path)
+          : text.alreadyRegistered[lang()],
+        "info",
+      );
     else if (status.state === "failed" && status.code)
       ctx.ui.notify(failureText({ code: status.code, detail: status.detail ?? {} }), "warning");
     return;
@@ -229,7 +245,8 @@ export default function pibot(pi: PiApi): void {
       const outcome = await openPiBot(pi);
       if (outcome === "missing" && ctx.hasUI) {
         // Installed but its link not registered yet (first start pending): just start it.
-        const installed = await findInstalled();
+        // Any copy will do for opening, including one outside the Applications folders.
+        const installed = await findInstalled({ anywhere: true });
         if (installed && installed !== "registered") {
           launch(installed);
           say("opened", "info");
