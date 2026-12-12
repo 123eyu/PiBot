@@ -4,7 +4,7 @@ import type { Bot, Group } from "@pibot/protocol";
 import { useSettings } from "@pibot/renderer-kit";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-type ByLanguage = { zh: string[]; en: string[] };
+type ByLanguage = { zh: string[]; en: string[]; former?: { zh: string[]; en: string[] }[] };
 
 const same = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, index) => value === b[index]);
@@ -19,9 +19,10 @@ function botStarters(
   const rolePrompts = bot.role?.id ? catalog.get(bot.role.id) : undefined;
   if (!rolePrompts) return saved;
   const current = toBuiltinLanguage(language) === "zh" ? rolePrompts.zh : rolePrompts.en;
-  return (same(saved, rolePrompts.zh) || same(saved, rolePrompts.en)) && current.length
-    ? current
-    : saved;
+  const own = [rolePrompts, ...(rolePrompts.former ?? [])].some(
+    (set) => same(saved, set.zh) || same(saved, set.en),
+  );
+  return own && current.length ? current : saved;
 }
 
 function roundRobinMemberStarters(

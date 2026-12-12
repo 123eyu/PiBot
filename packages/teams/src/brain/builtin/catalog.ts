@@ -1,4 +1,5 @@
 import type { BuiltinCatalog, BuiltinRoleView } from "@pibot/protocol";
+import { FORMER_QUICK_PROMPTS } from "./former-quick-prompts.ts";
 import { type BuiltinContent, usesSkills } from "./load.ts";
 
 /** The read-only catalog in the UI language, read from the role files. */
@@ -48,6 +49,11 @@ export function catalogView(
       quickPromptsByLanguage: {
         zh: pack.zh.template.bots[0]?.quickPrompts ?? [],
         en: pack.en.template.bots[0]?.quickPrompts ?? [],
+        ...(FORMER_QUICK_PROMPTS[id]
+          ? {
+              former: FORMER_QUICK_PROMPTS[id].map((set) => ({ zh: [...set.zh], en: [...set.en] })),
+            }
+          : {}),
       },
       needs,
       autoCheck: bot.autoCheck ?? false,

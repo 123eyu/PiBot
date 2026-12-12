@@ -2,7 +2,7 @@ import type { Bot } from "@pibot/protocol";
 import { useRpc, useSettings } from "@pibot/renderer-kit";
 import { useEffect, useState } from "react";
 
-type ByLanguage = { zh: string[]; en: string[] };
+type ByLanguage = { zh: string[]; en: string[]; former?: { zh: string[]; en: string[] }[] };
 const same = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, index) => value === b[index]);
 
@@ -36,5 +36,8 @@ export function useStarters(bot: Pick<Bot, "quickPrompts" | "role"> | undefined)
   const prompts = role?.id === roleId ? role?.prompts : undefined;
   if (!prompts || !saved.length) return saved;
   const current = language === "zh" ? prompts.zh : prompts.en;
-  return (same(saved, prompts.zh) || same(saved, prompts.en)) && current.length ? current : saved;
+  const own = [prompts, ...(prompts.former ?? [])].some(
+    (set) => same(saved, set.zh) || same(saved, set.en),
+  );
+  return own && current.length ? current : saved;
 }
