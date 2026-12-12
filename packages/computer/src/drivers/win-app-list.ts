@@ -122,6 +122,10 @@ export function createWindowsAppList(
       }
       return waitOn(startRead(false), signal);
     },
+    /** The last list read, however old; only a fallback when a fresh read fails. */
+    known(): CuaAppInfo[] | undefined {
+      return last?.apps;
+    },
     /** Starts the first enumeration early, so the first grant check does not wait for all of it. */
     warm() {
       if (!last) inBackground();
