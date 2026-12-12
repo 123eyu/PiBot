@@ -54,6 +54,55 @@ export async function saveHostApiKey(
 }
 
 /** Creates or updates a custom/preset provider on the host; secrets stay on the host only. */
+/** Only URLs the save path would accept: no credentials in the address itself. */
+function plainEndpoint(baseUrl: string) {
+  const url = new URL(baseUrl);
+  return !(
+    url.username ||
+    url.password ||
+    [...url.searchParams.keys()].some((name) => /key|token|secret|password|auth/i.test(name))
+  );
+}
+
+/**
+ * The model ids an endpoint offers. A saved provider with no new key is asked through its saved
+ * credentials (the phone never sees them); otherwise the typed URL, format and key are used once.
+ */
+export async function fetchHostModelIds(
+  runtime: MobileRuntime,
+  input: { savedProviderId?: string; baseUrl: string; api: CustomProvider["api"]; apiKey?: string },
+  signal?: AbortSignal,
+) {
+  const found = input.savedProviderId
+    ? await runtime.call(
+        "customProviders.fetchSavedModels",
+        { providerId: input.savedProviderId },
+        signal,
+      )
+    : await (() => {
+        const parsed = CustomProviderSchema.safeParse({
+          id: "discovery",
+          name: "discovery",
+          baseUrl: input.baseUrl,
+          api: input.api,
+          ...(input.apiKey ? { apiKey: input.apiKey } : {}),
+          models: [{ id: "discovery" }],
+        });
+        if (!parsed.success || !plainEndpoint(parsed.data.baseUrl))
+          throw new Error("hostCustomInvalid");
+        return runtime.call(
+          "customProviders.fetchModels",
+          {
+            baseUrl: parsed.data.baseUrl,
+            api: parsed.data.api,
+            ...(parsed.data.apiKey ? { apiKey: parsed.data.apiKey } : {}),
+          },
+          signal,
+        );
+      })();
+  return [...new Set(found.models.map((model) => model.id))];
+}
+
 export async function saveHostCustomProvider(
   runtime: MobileRuntime,
   input: CustomProvider,
@@ -61,13 +110,7 @@ export async function saveHostCustomProvider(
 ) {
   const parsed = CustomProviderSchema.safeParse(input);
   if (!parsed.success || !parsed.data.models.length) throw new Error("hostCustomInvalid");
-  const url = new URL(parsed.data.baseUrl);
-  if (
-    url.username ||
-    url.password ||
-    [...url.searchParams.keys()].some((name) => /key|token|secret|password|auth/i.test(name))
-  )
-    throw new Error("hostCustomInvalid");
+  if (!plainEndpoint(parsed.data.baseUrl)) throw new Error("hostCustomInvalid");
   return runtime.call("customProviders.upsert", parsed.data, signal);
 }
 

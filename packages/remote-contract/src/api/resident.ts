@@ -13,5 +13,8 @@ export const residentModelMethods = [
   "providers.test",
   "models.refresh",
   "customProviders.upsert",
+  // Read-only model lists, so a phone setting up a host picks models instead of typing ids.
+  "customProviders.fetchModels",
+  "customProviders.fetchSavedModels",
   "settings.set",
 ] as const;

@@ -182,6 +182,7 @@ function unsettled(error: unknown) {
 }
 function sendFailureReason(error: unknown): MobileKey {
   if (error instanceof RpcError) {
+    if (error.code === RpcErrorCodes.noModel) return "pendingFailNoModel";
     if (error.code === RpcErrorCodes.busy) return "pendingFailBusy";
     if (error.code === RpcErrorCodes.timeout) return "pendingFailTimeout";
     if (error.code === RpcErrorCodes.invalidParams) return "pendingFailInvalid";
