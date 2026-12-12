@@ -85,7 +85,10 @@ export function stepInstructions(
         ? "上游产物路径已列在依赖上下文中；按这些路径直接读取（独立工作区内相对于当前工作目录），不要仅列出群文件夹根目录，.pibot 是隐藏目录。 / Upstream output paths are listed in the dependency context; read those paths directly (relative to the current working directory in an isolated workspace). Do not look only at the group folder root: .pibot is hidden."
         : "",
       plan.source.kind === "dynamic"
-        ? "电脑操作截图由 Pi Bot 自动保存为本轮凭证，不在产物目录。通过 delivery_evidence({}) 查看截图凭证，不要搜索 Pi Bot 数据目录或自行复制其截图。 / Pi Bot stores computer-use screenshots as this run's evidence, not in the artifact folder. Use delivery_evidence({}) to find screenshot evidence; never search Pi Bot's data directory or copy its stored screenshots."
+        ? // The program copies each step's screenshots into the plan output folder (group-screenshot.ts)
+          // and lists them in dependents' context; saying they were "not in the artifact folder"
+          // made coordinators refuse to hand screenshots on.
+          "电脑操作截图由 Pi Bot 自动记录为本轮凭证，并另存一份到本计划产物目录的 screenshots/<步骤id>/；依赖本步骤的成员会在依赖上下文里拿到这些图片路径。通过 delivery_evidence({}) 查看截图凭证，不要搜索 Pi Bot 数据目录或自行复制截图。 / Pi Bot records computer-use screenshots as this run's evidence and saves a copy under this plan's output folder at screenshots/<step id>/; members whose step depends on this one receive those image paths in their dependency context. Use delivery_evidence({}) to find screenshot evidence; never search Pi Bot's data directory or copy screenshots yourself."
         : "",
       step.acceptance.some((item) => item.check === "exists" && screenshotEvidenceCriterion(item))
         ? "只把用户要求的说明写入 Markdown 交付路径；程序会独立检查本轮确有截图凭证。 / Write the requested description at the Markdown delivery path; the program independently checks that this run recorded an available screenshot."

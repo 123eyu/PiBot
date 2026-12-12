@@ -8,6 +8,7 @@ import {
 } from "@pibot/storage";
 import type { GroupService } from "./group-service.ts";
 import { requestVerificationAssignee } from "./group-verification-assignment.ts";
+import { reviewDeclined } from "./group-verification-declined.ts";
 import {
   implementationAuthors,
   verificationFacts,
@@ -230,6 +231,26 @@ export class GroupAutoVerification {
       }
       return;
     }
+    const root = this.service.deps.local.tasks.budgetRoot(source);
+    const sourceId = this.service.runs.get(root)?.userMessageId ?? source.userMessageId;
+    const request = sourceId ? new MessagesRepo(this.service.deps.db).get(sourceId) : undefined;
+    const text =
+      request?.role === "user" && request.conversationId === group.conversationId
+        ? request.content
+        : "";
+    // The user said no review step: their instruction outranks the automatic check plan.
+    if (reviewDeclined(text)) {
+      this.service.deps.logger.info(
+        JSON.stringify({
+          module: "group-verification",
+          event: "skipped",
+          runId: source.id,
+          groupId: group.id,
+          code: "verification_declined_by_user",
+        }),
+      );
+      return;
+    }
     if (group.paused || cycle.limited)
       throw new RpcError(-32602, group.paused ? "verification_paused" : "verification_round_limit");
     const team = selectVerifiers(
@@ -246,13 +267,6 @@ export class GroupAutoVerification {
       await requestVerificationAssignee(this.service, source, facts, signal);
       return;
     }
-    const root = this.service.deps.local.tasks.budgetRoot(source);
-    const sourceId = this.service.runs.get(root)?.userMessageId ?? source.userMessageId;
-    const request = sourceId ? new MessagesRepo(this.service.deps.db).get(sourceId) : undefined;
-    const text =
-      request?.role === "user" && request.conversationId === group.conversationId
-        ? request.content
-        : "";
     await this.service.plans.verify(
       source,
       verificationPlan(
