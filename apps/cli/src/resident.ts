@@ -277,6 +277,15 @@ export async function residentMain(argv: string[]) {
       error instanceof Error && /^[a-z0-9_]{1,80}$/.test(error.message)
         ? error.message
         : "brain_unavailable";
+    // An unexpected failure (a missing module, a file error) keeps its system code, so a person
+    // running a server can tell what broke; the message itself may carry paths and stays out.
+    const detail = (error as { code?: unknown } | null)?.code;
+    if (
+      code === "brain_unavailable" &&
+      typeof detail === "string" &&
+      /^[A-Z0-9_]{1,60}$/.test(detail)
+    )
+      process.stderr.write(`brain_unavailable: ${detail}\n`);
     if (operation === "setup" && !json) {
       process.stderr.write(`${setupText(language)["remote.resident.setupFailed"]} (${code})\n`);
     } else output({ ready: false, error: code });
