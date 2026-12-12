@@ -33,7 +33,8 @@
     "./isolation-remedy": "./src/sandbox/isolation-remedy.ts",
     "./isolation-probe": "./src/sandbox/isolation-probe.ts",
     "./linux-userns": "./src/sandbox/linux-userns.ts",
-    "./resource-manifest": "./src/core/resource-manifest.ts"
+    "./resource-manifest": "./src/core/resource-manifest.ts",
+    "./chromium": "./src/browser/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
