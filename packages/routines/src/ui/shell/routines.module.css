@@ -147,8 +147,9 @@
 .stack textarea {
   resize: vertical;
 }
-/* A field a refused save points at is marked in place, not only in a notice below the form. */
-.stack input[aria-invalid="true"] {
+/* A field a refused save points at is marked in place, not only in a notice below the form. Same
+   :not() chain as the base field rule, or that rule wins on specificity and the border stays grey. */
+.stack input:not([type="checkbox"]):not([type="radio"])[aria-invalid="true"] {
   border-color: var(--danger);
 }
 .stack input[type="checkbox"] {
