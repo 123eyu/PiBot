@@ -16,6 +16,8 @@ export const DEFAULT_PERMISSIONS = Object.freeze({
     run_command: "ask",
     // Opens the category; "ask" is the global default ("always allow" needs an explicit list).
     computer: "ask",
+    // Operating a phone starts like operating the computer.
+    phone_control: "ask",
     read_file: "always",
     list_dir: "always",
     // Owner decision 2026-10-23: writes inside the workplace are checkpointed and can be undone,

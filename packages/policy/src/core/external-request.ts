@@ -12,6 +12,7 @@ const sensitive = new Set<PolicyRequest["category"]>([
   "image_generation",
   "list_dir",
   "local_network",
+  "phone_control",
   "phone_data",
   "plugin_install",
   "read_ai_config",

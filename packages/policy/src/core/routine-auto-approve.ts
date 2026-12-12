@@ -86,8 +86,8 @@ export interface RoutineAutoApproveOptions {
  *   other Bots, cloud metadata, local network, blocked apps, `permission_never`) stays `deny`.
  * - Hard limits (`danger`, strict sandbox / outside-sandbox, outside-workspace writes, user sends,
  *   paid generation, secrets (unless the routine's own token grants cover every use), computer
- *   use, memory, settings security, git hooks/config, always-ask connectors) ALWAYS remain `ask`
- *   and never auto-approve.
+ *   use, operating a phone, memory, settings security, git hooks/config, always-ask connectors)
+ *   ALWAYS remain `ask` and never auto-approve.
  * - Commands require an active sandbox (`isolated: true`), except ordinary Windows commands when
  *   the user explicitly acknowledged the Windows no-sandbox warning for this routine.
  */
@@ -106,6 +106,7 @@ export function applyRoutineAutoApprove(
   const blockedByHardLimit =
     result.risk === "danger" ||
     (result.category as string | undefined) === "computer" ||
+    (result.category as string | undefined) === "phone_control" ||
     (result.category as string | undefined) === "memory" ||
     // Tokens stay a hard limit unless every one matched this routine's own token grant; a Bot's
     // chat grant never stands in for the routine.

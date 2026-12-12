@@ -9,6 +9,7 @@ import { OFFICIAL_RELAY_URL, PHONE_DATA_PORT, type PhoneDataPort } from "@pibot/
 import { endpointDevices } from "../devices/endpoints.ts";
 import { createLanRemoteLink } from "../lan/link.ts";
 import { createRemoteLink } from "../link/adapter.ts";
+import { registerPhoneControl } from "../phone-control/index.ts";
 import { phoneDataPort } from "../phone-data/port.ts";
 import { phoneDataTools } from "../phone-data/tools.ts";
 import { runnerWorkplaceTools } from "../runners/tools.ts";
@@ -127,6 +128,7 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
       const phoneData = phoneDataPort(service.connections);
       ctx.ports.provide<PhoneDataPort>(PHONE_DATA_PORT, phoneData);
       phoneDataTools(ctx, phoneData);
+      const phoneControl = registerPhoneControl(ctx);
       runnerWorkplaceTools(ctx, service);
       // Device identity/session updates are installed only on the authenticated phone gateway.
       ctx.sleep.participate({
@@ -134,7 +136,13 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
         pause: (signal) => service.pause(signal),
         resume: () => service.resume(),
       });
-      return { start: () => service.start(), stop: () => service.stop() };
+      return {
+        start: () => service.start(),
+        stop: async () => {
+          await phoneControl.dispose();
+          await service.stop();
+        },
+      };
     },
   };
 }

@@ -6,6 +6,8 @@ export const CategorySchema = z.enum([
   "run_command",
   "connector",
   "computer",
+  // Operating a phone (phone_screen / phone_act / phone_run); same defaults as the computer.
+  "phone_control",
   "read_file",
   "list_dir",
   "write_file",
@@ -47,6 +49,8 @@ export const PermissionLevelsSchema = z.strictObject({
   // Existing persisted settings predate connectors; absence keeps the conservative ask default.
   connector: LevelSchema.default("ask"),
   computer: LevelSchema,
+  // Settings saved before it have no entry; absence asks, the computer's default.
+  phone_control: LevelSchema.default("ask"),
   read_file: LevelSchema,
   list_dir: LevelSchema,
   write_file: LevelSchema,
@@ -64,6 +68,7 @@ export const PermissionLevelsSchema = z.strictObject({
 });
 export const PermissionOverridesSchema = PermissionLevelsSchema.omit({
   connector: true,
+  phone_control: true,
   agent_delegation: true,
   bot_contact: true,
   bot_management: true,
@@ -74,6 +79,7 @@ export const PermissionOverridesSchema = PermissionLevelsSchema.omit({
   .partial()
   .extend({
     connector: LevelSchema.optional(),
+    phone_control: LevelSchema.optional(),
     agent_delegation: LevelSchema.optional(),
     bot_contact: LevelSchema.optional(),
     bot_management: LevelSchema.optional(),

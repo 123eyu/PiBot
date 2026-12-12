@@ -355,4 +355,83 @@ export const remoteEn = {
   "remote.offline.botNoModel":
     "Its model can't be used on a phone (for example a subscription login)",
   "remote.offline.botToggle": "Usable offline: {name}",
+  "remote.phoneControl.title": "Bots operating phones",
+  "remote.phoneControl.note":
+    "When on, Bots can see what is on this phone's screen and tap, type, swipe and open apps. Sending, paying, deleting and similar steps ask you every time; banking, wallet and password apps are invisible to Bots.",
+  "remote.phoneControl.allow": "Let Bots operate this phone",
+  "remote.phoneControl.allowNamed": "Let Bots operate: {name}",
+  "remote.phoneControl.viaPinky": "Through Pinky",
+  "remote.phoneControl.viaApp": "Pi Bot phone app",
+  "remote.phoneControl.offline": "Offline",
+  "remote.phoneControl.lastUsed": "Last used: {time}",
+  "remote.phoneControl.empty": "No phones Bots can operate yet.",
+  "remote.phoneControl.pinky": "Phones connected through Pinky",
+  "remote.phoneControl.pinkyNote":
+    "Pinky is a third-party program. When on, Pi Bot starts it as you, outside the sandbox (pinkyctl mcp), the first time a Bot uses a phone, and uses it only to read the screen, tap, type, swipe and open apps. Pinky also asks about payments in its own window, which Pi Bot cannot answer for you; keep Pinky's safety setting at its default (payments only) and let Pi Bot's cards ask about the rest. Pinky turns on anonymous usage statistics by default; you can turn them off in Pinky's settings.",
+  "remote.phoneControl.pinkyMissing":
+    "To let Bots operate an iPhone or an Android phone connected by USB, install Pinky first (github.com/DIYgod/pinky). Pi Bot never downloads or installs it for you.",
+  "remote.phoneControl.pinkyUnsupported": "Pinky does not support this computer's system.",
+  "remote.phoneControl.confirmTitle": "Let Bots operate \u201c{name}\u201d?",
+  "remote.phoneControl.confirmBody":
+    "What they can do: see the phone's current screen (notifications and dialogs included), tap, type, swipe, go back and open apps.\nAlways asked first: sending, paying, deleting, ordering, calling, installing, opening links that leave the app and changing settings.\nNever touched: banking, wallet, payment and password-manager apps, and password or code fields.\nHow to stop: stop the round in Pi Bot; with Pinky you can also press Stop in Pinky or on the phone, or just touch the phone to take over.\nWhere to undo: Settings \u2192 Remote access \u2192 Bots operating phones, turn this switch off.",
+  "remote.phoneControl.confirmAllow": "Allow",
+  "remote.phoneControl.cancel": "Cancel",
+  "remote.phoneControl.card.screen":
+    "{bot} wants to see the screen of the phone \u201c{phone}\u201d",
+  "remote.phoneControl.card.act": "{bot} wants to operate the phone \u201c{phone}\u201d",
+  "remote.phoneControl.card.run":
+    "{bot} wants to do {count} steps on the phone \u201c{phone}\u201d",
+  "remote.phoneControl.card.risky": "{bot} wants to {risks} on the phone \u201c{phone}\u201d",
+  "remote.phoneControl.card.lead":
+    "If you allow it, for this round the Bot can see what is on this phone's screen and tap, type, swipe and open apps; sending, paying, deleting and similar steps still ask you separately. You can stop the round in Pi Bot at any time, or turn this off in Settings \u2192 Remote access \u2192 Bots operating phones.",
+  "remote.phoneControl.card.riskLead":
+    "This step will {risks}, which always needs your confirmation. Check the target against the screenshot; after you allow it Pi Bot reads the screen again and does nothing if it changed.",
+  "remote.phoneControl.card.pinky":
+    "This phone is operated through Pinky, a third-party program; Pinky also asks about payments in its own window, which Pi Bot cannot answer for you.",
+  "remote.phoneControl.card.phone": "Phone",
+  "remote.phoneControl.card.step": "Step",
+  "remote.phoneControl.card.stepN": "Step {n}",
+  "remote.phoneControl.card.needs": "Needs confirmation",
+  "remote.phoneControl.card.sees": "Can see",
+  "remote.phoneControl.card.seesValue":
+    "Text and elements on the current screen, notifications and dialogs included; not banking, wallet or password apps",
+  "remote.phoneControl.risk.send": "send",
+  "remote.phoneControl.risk.pay": "pay",
+  "remote.phoneControl.risk.order": "place an order",
+  "remote.phoneControl.risk.delete": "delete",
+  "remote.phoneControl.risk.call": "make a call",
+  "remote.phoneControl.risk.install": "install an app",
+  "remote.phoneControl.risk.link": "open a link outside the app",
+  "remote.phoneControl.risk.settings": "change settings",
+  "remote.phoneControl.step.tap": "Tap \u201c{target}\u201d",
+  "remote.phoneControl.step.longPress": "Press and hold \u201c{target}\u201d",
+  "remote.phoneControl.step.type": "Type \u201c{text}\u201d into \u201c{target}\u201d",
+  "remote.phoneControl.step.typeFocused": "Type \u201c{text}\u201d",
+  "remote.phoneControl.step.submit": "{step} and press Enter",
+  "remote.phoneControl.step.swipe": "Swipe {direction}",
+  "remote.phoneControl.step.swipeIn": "Swipe {direction} in \u201c{target}\u201d",
+  "remote.phoneControl.step.key": "Press {key}",
+  "remote.phoneControl.step.openApp": "Open {app}",
+  "remote.phoneControl.step.back": "Go back",
+  "remote.phoneControl.step.home": "Go to the home screen",
+  "remote.phoneControl.step.wait": "Wait for \u201c{text}\u201d",
+  "remote.phoneControl.dir.up": "up",
+  "remote.phoneControl.dir.down": "down",
+  "remote.phoneControl.dir.left": "left",
+  "remote.phoneControl.dir.right": "right",
+  "remote.phoneControl.joiner": ", ",
+  "policy.reason.phone_commit_confirmation":
+    "This step sends, pays, deletes or commits to something, so it always asks you",
+  "policy.reason.phone_finance_app":
+    "Banking, wallet, payment and password apps are off limits to Bots",
+  "policy.reason.phone_secret_field": "Bots never type into password, PIN or code fields",
+  "policy.reason.phone_unsafe_link": "Bots never open this kind of link",
+  "policy.reason.phone_not_allowed": "You have not let Bots operate this phone",
+  "policy.reason.phone_ambiguous": "Several phones match and the Bot did not say which",
+  "policy.reason.phone_offline": "No phone Bots may operate is online",
+  "policy.reason.phone_unknown": "No such phone",
+  "policy.reason.phone_unavailable": "The phone could not be read right now",
+  "policy.reason.phone_invalid": "The call's arguments are not valid",
+  "policy.reason.phone_step_invalid":
+    "The step's target is not on the current screen, or the step is malformed",
 } as const;

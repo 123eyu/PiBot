@@ -29,6 +29,7 @@ export const CATEGORY_LOOK: Record<Category, [IconName, Tone]> = {
   run_command: ["terminal", "orange"],
   connector: ["plug", "amber"],
   computer: ["hand", "pink"],
+  phone_control: ["hand", "teal"],
   read_file: ["file", "blue"],
   list_dir: ["folder", "amber"],
   write_file: ["edit", "pink"],

@@ -19,6 +19,7 @@ import { z } from "zod";
 import { pathApi } from "../paths/paths.ts";
 import { PolicyInputError } from "./errors.ts";
 import { OutsideSandboxFactsSchema } from "./outside-sandbox.ts";
+import { PHONE_CONTROL_RISKS } from "./phone-control.ts";
 import type { EvaluationInput, Platform } from "./types.ts";
 
 /** This run's allowed local-network targets (origins or hosts), supplied by brain. */
@@ -207,6 +208,12 @@ const requestSchema = z.discriminatedUnion("category", [
     apps: z.array(ComputerAppIdSchema).max(MAX_COMPUTER_APPS).optional(),
     coordinates: z.boolean().optional(),
     alwaysApps: z.array(ComputerAppIdSchema).max(MAX_COMPUTER_APPS).optional(),
+  }),
+  z.strictObject({
+    category: z.literal("phone_control"),
+    operation: z.enum(["screen", "act", "run"]),
+    risks: z.array(z.enum(PHONE_CONTROL_RISKS)).max(PHONE_CONTROL_RISKS.length).optional(),
+    blocked: z.enum(["finance_app", "secret_field", "unsafe_link"]).optional(),
   }),
   ...(["read_ai_config"] as const).map((category) =>
     z.strictObject({ category: z.literal(category) }),

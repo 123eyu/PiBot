@@ -479,6 +479,8 @@ export type ToolCardDescriber = (
   invalid?: { code: string; text: string };
   /** Offer "auto-approve this task" on the card (a dispatch that opens a topic of its own). */
   taskAutoApprove?: true;
+  /** A picture the card shows (the phone screen a step acts on); display only. */
+  screenshot?: import("@pibot/protocol-base").Approval["screenshot"];
 };
 
 /** True when the call must be confirmed on a card now; cheap, synchronous, no file or network. */

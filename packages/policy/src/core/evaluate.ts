@@ -10,6 +10,7 @@ import { intrinsicDecision } from "./intrinsic-decisions.ts";
 import { jev } from "./jev.ts";
 import { effectiveLevel } from "./levels.ts";
 import { memoryWritePolicy } from "./memory-write.ts";
+import { phoneControlPolicy } from "./phone-control.ts";
 import { piManagerPolicy } from "./pi-manager.ts";
 import { preparePolicyFacts } from "./prepare-facts.ts";
 import { parseInput } from "./request-input.ts";
@@ -85,6 +86,8 @@ function judge(
     if (input.request.category === "computer")
       return evaluateComputer({ ...input, request: input.request }, trace);
     if (input.request.category === "memory") return memoryWritePolicy(input.request);
+    if (input.request.category === "phone_control")
+      return phoneControlPolicy({ ...input, request: input.request }, trace);
     if (input.request.category === "agent_delegation") return agentDelegationPolicy(input, trace);
     if (input.request.category === "bot_contact") return botContactPolicy(input, trace);
     if (

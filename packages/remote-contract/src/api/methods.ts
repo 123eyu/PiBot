@@ -15,6 +15,7 @@ import {
 import { RemoteGroupEvidenceMethods } from "./group-evidence.ts";
 import { OfflineEvents, OfflineMethods } from "./offline.ts";
 import { OfflineFallbackMethods } from "./offline-fallback.ts";
+import { PhoneControlMethods } from "./phone-control.ts";
 import {
   PhoneDataStateSchema,
   RemoteShareReceiptSchema,
@@ -186,6 +187,8 @@ export const RemoteMethods = {
   ...OfflineMethods,
   ...OfflineFallbackMethods,
   ...RunnerControlMethods,
+  // Which phones Bots may operate (desktop settings page).
+  ...PhoneControlMethods,
 } as const;
 export const RemoteEvents = {
   "devices.changed": z.strictObject({}),

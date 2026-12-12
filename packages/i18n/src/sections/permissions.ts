@@ -186,6 +186,8 @@ export const permissionsZh = {
   "tool.historyOutputNote": "历史预览：本轮运行前 32 KB 中最多 200 行，可打开完整输出。",
   "tool.outputNote": "仅保留最后 200 行，超长文本会截断。",
   "permissions.note.computer": "每个任务先弹授权卡。系统授权、不能操作的应用在「操作电脑」页。",
+  "permissions.note.phone_control":
+    "只对你在「远程访问」里允许的手机生效。发送、付款、删除这类步骤每次都问；银行、钱包、密码类 App 一律不碰。",
   "permissions.note.read_ai_config":
     "每次单独批准，内容先脱敏；自动批准模式仅放行这一次，不记住授权",
   "permissions.note.read_messages":
@@ -198,6 +200,7 @@ export const permissionsZh = {
   "sidebar.waitingFor": "等你处理：{title}",
   "approval.label": "操作审批",
   "approval.danger": "危险操作：请仔细检查，每次都需要你的允许。",
+  "approval.phoneScreenshot": "Bot 要操作时手机屏幕的样子",
   "approval.dangerReview": "危险操作，请仔细检查。",
   "approval.deny": "拒绝",
   "approval.allowOnce": "本次允许",
@@ -450,6 +453,7 @@ export const permissionsZh = {
   "permissions.operations": "本机操作",
   "permissions.category.run_command": "运行命令",
   "permissions.category.computer": "操作电脑",
+  "permissions.category.phone_control": "操作手机",
   "permissions.category.connector": "使用插件",
   "permissions.note.connector":
     "调用对该 Bot 可见的已启用工具；只读工具按权限调用，写入经过发送草稿。",
@@ -569,6 +573,9 @@ export const permissionsZh = {
   "tool.phone_sms_code": "接收短信验证码",
   "tool.phone_calls": "读取通话记录",
   "tool.phone_notifications": "读取手机通知",
+  "tool.phone_screen": "查看手机屏幕",
+  "tool.phone_act": "操作手机",
+  "tool.phone_run": "在手机上连续操作",
   "tool.tool_discover": "查找工具",
   "tool.group_plan": "制定计划",
   "tool.todo_pause": "暂停任务清单",
@@ -889,6 +896,8 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "tool.outputNote": "Only the last 200 lines are kept; very long text is truncated.",
   "permissions.note.computer":
     "Each task asks first with a grant card. System permissions and blocked apps are on the Computer use page.",
+  "permissions.note.phone_control":
+    "Only for phones you allow under Remote access. Sending, paying, deleting and similar steps ask every time; banking, wallet and password apps are never touched.",
   "permissions.note.read_ai_config":
     "Approve each read; sensitive values are removed first. Auto-approve allows once without remembering.",
   "permissions.note.read_messages":
@@ -902,6 +911,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "sidebar.waitingFor": "Waiting for you: {title}",
   "approval.label": "Operation approval",
   "approval.danger": "Dangerous operation: review carefully. Permission is required every time.",
+  "approval.phoneScreenshot": "The phone screen when the Bot asked",
   "approval.dangerReview": "Dangerous operation. Review carefully.",
   "approval.deny": "Deny",
   "approval.allowOnce": "Allow this time",
@@ -1181,6 +1191,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "permissions.operations": "Local operations",
   "permissions.category.run_command": "Run commands",
   "permissions.category.computer": "Use computer",
+  "permissions.category.phone_control": "Operate phones",
   "permissions.category.connector": "Use plugins",
   "permissions.note.connector":
     "Call enabled tools visible to this Bot. Read-only tools follow connector permissions; writes use send drafts.",
@@ -1303,6 +1314,9 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "tool.phone_sms_code": "Receive an SMS code",
   "tool.phone_calls": "Read call history",
   "tool.phone_notifications": "Read phone notifications",
+  "tool.phone_screen": "Read the phone screen",
+  "tool.phone_act": "Operate the phone",
+  "tool.phone_run": "Do several steps on the phone",
   "tool.tool_discover": "Find tools",
   "tool.group_plan": "Make a plan",
   "tool.todo_pause": "Pause task list",

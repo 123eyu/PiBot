@@ -379,6 +379,7 @@ export class ApprovalService {
         lead?: string;
         facts: ApprovalFact[];
         taskAutoApprove?: true;
+        screenshot?: Approval["screenshot"];
       };
       modelOptions?: ApprovalModelOption[];
       evaluateModel?: Waiting["evaluateModel"];
@@ -594,6 +595,8 @@ export class ApprovalService {
       };
     };
     const texts = { zh: textFor("zh"), en: textFor("en") };
+    // Display only and the same in both languages; the decision is bound by the call itself.
+    const screenshot = card?.text?.(context.language).screenshot;
     const { title, shown, facts } = texts[context.language];
     const searchDisclosure =
       call.tool === "web_search" && result.reason === "search_disclosure_required"
@@ -675,6 +678,7 @@ export class ApprovalService {
         ? { windowsConsentOffer: true as const }
         : {}),
       ...(card?.computer ? { computer: card.computer } : {}),
+      ...(screenshot ? { screenshot } : {}),
       ...(card?.login ? { login: card.login } : {}),
       ...(card?.connectorNetworkSite ? { connectorNetworkSite: card.connectorNetworkSite } : {}),
       ...(connector
