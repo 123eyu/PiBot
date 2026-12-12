@@ -129,6 +129,12 @@ export const botBrowserZh = {
   "browserExtension.notResponding.connected": "已重新连上，可以让 Bot 再试一次。",
   "browserExtension.notResponding.failed":
     "还是没连上：请确认浏览器开着、Pi Bot 插件已启用，再点一次。",
+  // Grey line when a dialog in the user's browser (a file picker, say) holds the Bot's tabs.
+  "browserExtension.dialogOpen.line":
+    "你浏览器里有个对话框（比如选择文件）挡住了 Bot 的标签页，关掉它 Bot 才能继续。",
+  "browserExtension.dialogOpen.show": "显示那个窗口",
+  "browserExtension.dialogOpen.shown": "已调到前面，关掉对话框后让 Bot 再试一次。",
+  "browserExtension.dialogOpen.failed": "没能调出那个窗口，请在浏览器里找到它并关掉对话框。",
   "browserExtension.install.description":
     "装好后，Bot 可以在你的浏览器里用你已有的登录状态。它在自己的「Pi Bot」标签组里操作，提交表单时遵循你设置的权限。当前任务继续使用 Bot 自带的浏览器。",
   "browserExtension.install.step.open": "在 {browser} 里打开 Pi Bot Browser 的商店页",
@@ -288,6 +294,13 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "browserExtension.notResponding.connected": "Reconnected. You can ask the Bot to try again.",
   "browserExtension.notResponding.failed":
     "Still not connected: check that the browser is open and the Pi Bot extension is enabled, then try again.",
+  "browserExtension.dialogOpen.line":
+    "A dialog in your browser (such as a file picker) is blocking the Bot's tab. Close it so the Bot can go on.",
+  "browserExtension.dialogOpen.show": "Show that window",
+  "browserExtension.dialogOpen.shown":
+    "Brought to the front. Close the dialog, then ask the Bot to try again.",
+  "browserExtension.dialogOpen.failed":
+    "Couldn't bring that window forward. Find it in your browser and close the dialog.",
   "browserExtension.install.description":
     "With the extension, Bots can use your existing sign-ins in your browser. They work in their own Pi Bot tab group and follow your permissions when submitting forms. This task continues in the built-in Bot browser.",
   "browserExtension.install.step.open": "Open Pi Bot Browser’s store page in {browser}",

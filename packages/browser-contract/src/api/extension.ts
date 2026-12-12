@@ -29,13 +29,15 @@ const extensionRequestNames = [
   ...trustedMethodNames,
   "inspect",
   "agent",
+  "reveal",
   "stop",
 ] as const;
 export type ExtensionMethodName =
   | (typeof extensionMethodNames)[number]
   | (typeof trustedMethodNames)[number]
   | "inspect"
-  | "agent";
+  | "agent"
+  | "reveal";
 /** The first extension version with trusted input, keys, uploads and request waits. */
 export const EXTENSION_TRUSTED_INPUT_VERSION = "0.0.4.0";
 /**
@@ -55,6 +57,13 @@ export const EXTENSION_AGENT_OVERLAY_VERSION = "0.0.4.4";
  * It also finds the hidden file input behind an "Upload" button.
  */
 export const EXTENSION_UPLOAD_DATA_VERSION = "0.0.4.5";
+/**
+ * The first extension version (0.0.4.6) in which the person cannot operate the Bot's tab while
+ * the Bot works there, can take it over from the pill and hand it back (`takeover` events), the
+ * pill speaks Pi Bot's language (`agent` with `lang`), a Bot step never opens the system file
+ * picker (`browser_file_chooser`) and `reveal` brings the Bot's window forward.
+ */
+export const EXTENSION_TAKEOVER_VERSION = "0.0.4.6";
 /** One `uploadChunk`: base64 characters, a multiple of 4, well under the 1 MB native message limit. */
 export const UPLOAD_CHUNK_CHARS = 524_288;
 /** Upload limits for contents sent through the extension (per file, and per upload). */
@@ -77,7 +86,7 @@ const hostMethod = (name: (typeof extensionMethodNames)[number]) =>
 type HostShaped = {
   [K in Exclude<
     ExtensionMethodName,
-    "open" | "wait" | "agent" | (typeof trustedMethodNames)[number]
+    "open" | "wait" | "agent" | "reveal" | (typeof trustedMethodNames)[number]
   >]: (typeof BrowserHostMethods)[`host.browser.${K}`];
 };
 const typeMethod = BrowserHostMethods["host.browser.type"];
@@ -180,7 +189,17 @@ const extensionMethods = {
       groupId: IdSchema.optional(),
       botName: z.string().min(1).max(200).optional(),
       state: z.enum(["working", "done"]),
+      /** Pi Bot's language for the pill (0.0.4.6 and later); otherwise the browser's. */
+      lang: z.enum(["zh", "en"]).optional(),
     }),
+    result: z.null(),
+  },
+  /**
+   * Brings the window with the Bot's tab to the front, so the person can deal with what holds it
+   * (a dialog such as a file picker). 0.0.4.6 and later.
+   */
+  reveal: {
+    params: z.strictObject({ botId: IdSchema, groupId: IdSchema.optional() }),
     result: z.null(),
   },
   /**
@@ -222,8 +241,17 @@ export const ExtensionResponseSchema = z
     "result or error is required",
   );
 export const ExtensionEventSchema = z.strictObject({
-  event: z.enum(["hello", "stop"]),
+  event: z.enum(["hello", "stop", "takeover"]),
   payload: z.unknown(),
+});
+/**
+ * The person took the Bot's tab over from the pill (`on`), or it went back to the Bot: handed
+ * back, stopped, or the run ended. `domain` is the tab's hostname when it ended (never the URL).
+ */
+export const ExtensionTakeoverSchema = z.strictObject({
+  botId: z.string().min(1).max(128),
+  on: z.boolean(),
+  domain: z.string().max(253).optional(),
 });
 export const ExtensionHelloSchema = z.strictObject({
   version: z.string().min(1).max(32),

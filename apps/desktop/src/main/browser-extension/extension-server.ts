@@ -3,7 +3,7 @@ import { chmod, mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { z } from "zod";
-import { ExtensionHost } from "./extension-host.ts";
+import { type ExtensionEvents, ExtensionHost } from "./extension-host.ts";
 
 const MAX_LINE = 2 * 1024 * 1024;
 const ENDPOINT_FILE = "browser-extension.json";
@@ -29,7 +29,9 @@ export async function startExtensionServer(options: {
   dataDir: string;
   logger: { info(message: string): void; warn(message: string): void };
   onChange(): void;
-  onStop(params: { botId: string; tab?: string }): void;
+  events: ExtensionEvents;
+  /** A connection closed: whatever it held (a takeover) ends with it. */
+  onClosed?(host: ExtensionHost): void;
   /** The browser to use when several are connected, by the id `ExtensionHost.id` reports. */
   preferred?(): string | undefined;
 }) {
@@ -96,7 +98,7 @@ export async function startExtensionServer(options: {
           authed = true;
           clearTimeout(authTimer);
           const app = typeof message.app === "string" ? message.app.slice(0, 200) : undefined;
-          host = new ExtensionHost(send, options.onStop, app);
+          host = new ExtensionHost(send, options.events, app);
           connections.set(socket, host);
           continue;
         }
@@ -106,6 +108,7 @@ export async function startExtensionServer(options: {
             log("connected", { browser: host?.id ?? "unknown", open: connections.size });
             options.onChange();
           } else if (message.event === "stop") host?.stop(message.payload);
+          else if (message.event === "takeover") host?.takeover(message.payload);
           else if (typeof message.id === "string") host?.response(message);
         } catch {
           // A malformed frame from the extension fails only itself; the bridge stays up.
@@ -117,6 +120,7 @@ export async function startExtensionServer(options: {
       clearTimeout(authTimer);
       const id = host?.id;
       host?.close();
+      if (host) options.onClosed?.(host);
       if (connections.delete(socket)) {
         if (id && id === pinned && !liveHosts().some((other) => other.id === id))
           pinnedAwaySince = Date.now();

@@ -2,9 +2,11 @@ import { access, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createNavigationCheck, type UserBrowser } from "@pibot/browser/host";
+import { EXTENSION_TAKEOVER_VERSION, extensionVersionAtLeast } from "@pibot/browser-contract";
 import { browserPlatform as botBrowserPlatform } from "../browser-adapter/platform.ts";
 import type { DesktopRegistrationSkipReason } from "../window/login-item-scope.ts";
 import { type BrowserDetection, detectDefaultBrowser } from "./browser-detection.ts";
+import type { ExtensionHost } from "./extension-host.ts";
 import { startExtensionServer } from "./extension-server.ts";
 import { extensionVersions } from "./extension-versions.ts";
 import {
@@ -44,12 +46,36 @@ export async function createUserBrowser(options: {
   fallback(
     botId: string,
     runId: string,
-    reason?: "update_required" | "needs_approval" | "not_responding",
+    reason?: "update_required" | "needs_approval" | "not_responding" | "dialog_open",
   ): void;
+  /** Tell brain the person took a Bot's tab over or gave it back (audited when it ends). */
+  takeover(input: {
+    botId: string;
+    on: boolean;
+    browser: (typeof BROWSERS)[number] | "unknown";
+    domain?: string;
+    durationMs?: number;
+  }): void;
   changed(): void;
 }): Promise<UserBrowser & { close(): Promise<void> }> {
   const stops = new Set<string>();
   const told = new Set<string>();
+  // Bots whose tab the person has taken over from the pill, and through which connection.
+  const takeovers = new Map<string, { since: number; host: ExtensionHost }>();
+  const browserOf = (host: ExtensionHost) =>
+    BROWSERS.find((known) => known === host.browser) ?? "unknown";
+  const endTakeover = (botId: string, domain?: string) => {
+    const taken = takeovers.get(botId);
+    if (!taken) return;
+    takeovers.delete(botId);
+    options.takeover({
+      botId,
+      on: false,
+      browser: browserOf(taken.host),
+      ...(domain ? { domain } : {}),
+      durationMs: Math.max(0, Date.now() - taken.since),
+    });
+  };
   const seenPath = join(options.dataDir, "background-runtime", "browser-extension-seen.json");
   type Seen = Partial<Record<(typeof BROWSERS)[number], number>>;
   // Which browsers' extensions have said hello, and when: the browser to start when none is open.
@@ -89,8 +115,26 @@ export async function createUserBrowser(options: {
       }
       options.changed();
     },
-    // The toolbar's stop: the Bot's next page action ends with a clear "stopped in your browser".
-    onStop: ({ botId }) => stops.add(botId),
+    events: {
+      // The toolbar's stop: the Bot's next page action ends with a clear "stopped in your browser".
+      stop: ({ botId }) => {
+        stops.add(botId);
+      },
+      takeover: ({ botId, on, domain }, host) => {
+        if (!on) {
+          endTakeover(botId, domain);
+          return;
+        }
+        if (takeovers.has(botId)) return;
+        if (takeovers.size >= 256) endTakeover(takeovers.keys().next().value ?? "");
+        takeovers.set(botId, { since: Date.now(), host });
+        options.takeover({ botId, on: true, browser: browserOf(host) });
+      },
+    },
+    // A browser that went away cannot be holding a tab for the person any more.
+    onClosed: (host) => {
+      for (const [botId, taken] of [...takeovers]) if (taken.host === host) endTakeover(botId);
+    },
     // With several browsers connected (say ego lite and Chrome), Bots work in the default one.
     preferred: () => (detected?.value.kind === "supported" ? detected.value.browser : undefined),
   });
@@ -293,6 +337,17 @@ export async function createUserBrowser(options: {
     supported: () => detected?.value.kind === "supported" || Object.keys(seen).length > 0,
     navigation,
     takeStop: (botId: string) => stops.delete(botId),
+    takenOver: (botId: string) => takeovers.has(botId),
+    reveal: async (botId: string, signal?: AbortSignal) => {
+      const host = server?.host;
+      // Older extensions drop a method they do not know; the call would only time out.
+      if (!host || !extensionVersionAtLeast(host.version, EXTENSION_TAKEOVER_VERSION)) return false;
+      return host.call("reveal", { botId }, signal).then(
+        () => true,
+        // The chat line tells the person to find the window themselves; nothing else to do.
+        () => false,
+      );
+    },
     fallback: (botId, runId, reason) => {
       // Every page action of a run without the extension lands here; tell the brain once per run.
       const key = `${runId}:${reason ?? ""}`;

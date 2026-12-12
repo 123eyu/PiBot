@@ -188,6 +188,25 @@ export function startBrainHost(options: BrainHostOptions) {
           ),
         );
     },
+    takeover: (input) => {
+      // The audit row is written by brain; without one connected it is lost, so say so.
+      if (!mainPeer) {
+        options.logger.warn(
+          JSON.stringify({ module: "browser-extension", event: "takeover_unsent", on: input.on }),
+        );
+        return;
+      }
+      mainPeer.call("browserExtension.takeover", input).catch((error: unknown) =>
+        options.logger.warn(
+          JSON.stringify({
+            module: "browser-extension",
+            event: "takeover_record_failed",
+            on: input.on,
+            code: error instanceof RpcError ? error.code : null,
+          }),
+        ),
+      );
+    },
     changed: () => undefined,
   }).then(
     (value) => {
@@ -214,6 +233,10 @@ export function startBrainHost(options: BrainHostOptions) {
       (await userBrowserReady)?.navigation(rules, href, request) ?? { kind: "site", url: href },
     fallback: (botId, runId, reason) => userBrowser?.fallback(botId, runId, reason),
     takeStop: (botId) => userBrowser?.takeStop?.(botId) ?? false,
+    takenOver: (botId) => userBrowser?.takenOver?.(botId) ?? false,
+    language: () => language,
+    reveal: async (botId, signal) =>
+      (await (await userBrowserReady)?.reveal?.(botId, signal)) ?? false,
     botName: (botId, signal) => botNameOf(requirePeer(), botId, signal),
     status: async () =>
       (await userBrowserReady)?.status() ?? {

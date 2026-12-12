@@ -71,11 +71,14 @@ export function businessPorts(
   const destination = (owner: string) =>
     owner === "main" ? main : owner === "acp" ? acp : renderer;
   // The extension fallback notice is raised only by the main process, which sees the
-  // extension connection; a page must not be able to post one into a chat.
+  // extension connection; a page must not be able to post one into a chat. The same holds for
+  // the audit rows of what Bots and the person did in the user's own browser.
   const hostOnly = new Set([
     "providerImport.stage",
     "providerImport.resolve",
     "browserExtension.fallback",
+    "browserExtension.record",
+    "browserExtension.takeover",
   ]);
   const methods = new Set([
     ...hostOnly,
