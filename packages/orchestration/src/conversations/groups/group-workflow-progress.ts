@@ -511,11 +511,15 @@ export class GroupWorkflowProgress {
     // The user's stop also ends the plan's source run (its budget root), as its stop button does.
     if (actor === "user" && record.budgetRootRunId) runs.push(record.budgetRootRunId);
     if (actor === "user") {
-      // Clear pending group approvals and background commands started under this plan so the
-      // group does not stay stuck reporting `group_topic_busy` after the user stopped it.
-      this.service.deps.local.approvals.cancelGroup(record.groupId);
+      // Approvals and background commands left by this plan's runs kept the group reporting
+      // `group_topic_busy` after the user stopped it. Only this plan's runs: other topics in the
+      // group keep their own approvals and commands.
+      const planRuns = new Set<string>(runs);
+      for (const step of this.repo.steps(record.id))
+        if (step.executionRunId) planRuns.add(step.executionRunId);
+      this.service.deps.local.approvals.cancelRuns(planRuns);
       const stopBackground = this.service.deps.local.background
-        .stopWhere((row) => row.groupId === record.groupId, "user")
+        .stopWhere((row) => !!row.runId && planRuns.has(row.runId), "user")
         .catch(() => {
           this.service.deps.logger.warn(
             JSON.stringify({
