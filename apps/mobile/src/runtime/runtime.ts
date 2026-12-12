@@ -255,6 +255,11 @@ export class MobileRuntime {
   private serviceWork: Promise<void> = Promise.resolve();
   private offlineSince?: number;
   private language: "zh" | "en" = "en";
+  /** The foreground state the computer last acknowledged, and the one on its way to it. */
+  private foregroundSent?: boolean;
+  private foregroundSending?: boolean;
+  /** A screen's read was refused in the background; it must run again on the return. */
+  private readRefused = false;
   /** How this phone reads what the computer sends (shared by every session). */
   readonly lenient = createLenient(() => this.noteSkip());
   /** Local-only open → readable and open → usable timing metrics (no telemetry). */
@@ -274,6 +279,7 @@ export class MobileRuntime {
       () => {
         const state = this.session.state;
         const selectedId = this.state.selectedId;
+        const wasOnline = this.state.status === "online";
         let host = this.state.host;
         if (state.status === "online" && selectedId) {
           if (state.hostKind) {
@@ -312,6 +318,15 @@ export class MobileRuntime {
           if (state.resync > 0) this.refresh();
         }
         if (state.status === "online") {
+          // A kept session that was reconnecting when the app came back never connects again
+          // (a new connection reports on connect and resumes its own stream), so the return's
+          // report and catch-up happen when it is online once more.
+          if (!wasOnline && this.foregroundSent !== true && this.foregroundSending !== true)
+            this.catchUpOnReturn();
+          else if (!wasOnline && this.foreground && this.readRefused) {
+            this.readRefused = false;
+            this.refresh();
+          }
           this.offlineSince = undefined;
           this.openMetrics.markUsable();
           void this.flush();
@@ -402,15 +417,7 @@ export class MobileRuntime {
     });
     void this.reportPhoneData(computer.id, connection, signal);
     // The computer keeps the last state per phone across sessions; say where this one starts.
-    void connection
-      .reportForeground?.(
-        this.foreground,
-        this.language,
-        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-      )
-      .catch(() => {
-        /* An older computer or a lost session: the next session reports again. */
-      });
+    this.sendForeground(connection, signal);
     return off;
   }
   /** `serviceStarted`: the push handler already started the short service; this run owns it. */
@@ -491,22 +498,60 @@ export class MobileRuntime {
   setLanguage(language: "zh" | "en") {
     this.language = language;
   }
-  private reportForeground(foreground: boolean) {
+  private reportForeground() {
     let current: ReturnType<MobileSession["current"]>;
     try {
       current = this.session.current();
     } catch {
-      return; // Offline: the next session reports its state on connect.
+      // Not online now. A new connection reports on connect; a kept one that comes back online
+      // without connecting again reports from the state listener (catchUpOnReturn).
+      return;
     }
-    void current.connection
-      .reportForeground?.(
-        foreground,
-        this.language,
-        AbortSignal.any([current.signal, AbortSignal.timeout(10_000)]),
+    this.sendForeground(current.connection, current.signal);
+  }
+  /**
+   * The computer holds events back while this phone is in the background, so it must learn of
+   * every change; an older computer or a lost request is retried on the next return online.
+   */
+  private sendForeground(connection: LinkConnection, signal: AbortSignal) {
+    const value = this.foreground;
+    const sent = connection.reportForeground?.(
+      value,
+      this.language,
+      AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+    );
+    if (!sent) {
+      // A connection without the report (fixtures) has nothing to hold back by it.
+      this.foregroundSent = value;
+      return;
+    }
+    this.foregroundSending = value;
+    void sent
+      .then(
+        () => {
+          this.foregroundSent = value;
+        },
+        () => {
+          if (this.foregroundSent === value) this.foregroundSent = undefined;
+        },
       )
-      .catch(() => {
-        /* Lost with the session; the next session reports again. */
+      .finally(() => {
+        if (this.foregroundSending === value) this.foregroundSending = undefined;
       });
+  }
+  /**
+   * Back in the foreground on a session that did not connect again (kept through the background,
+   * or resumed in place after a suspend): tell the computer, then read what it held back from
+   * this phone's cursor (MobileSession.catchUp) and re-run the reads refused meanwhile.
+   */
+  private catchUpOnReturn() {
+    if (!this.foreground || this.state.status !== "online") return;
+    if (this.foregroundSent !== true && this.foregroundSending !== true) this.reportForeground();
+    void this.session.catchUp();
+    if (this.readRefused) {
+      this.readRefused = false;
+      this.refresh();
+    }
   }
   /**
    * The remote-control service runs while a paired computer's link is up or coming back. Android
@@ -806,7 +851,7 @@ export class MobileRuntime {
     if (this.foreground === active) return Promise.resolve();
     this.foreground = active;
     this.session.setNativeClock(!active && this.serviceOn && this.state.keepConnected);
-    this.reportForeground(active);
+    this.reportForeground();
     if (!active && this.backgroundGraceMs <= 0) {
       this.cancelPair();
       return this.serial(async () => {
@@ -842,6 +887,7 @@ export class MobileRuntime {
       // Still linked (or retrying) after the background: probe a link that reads online (the OS
       // may have frozen it) and cut a retry backoff short, instead of tearing everything down.
       if (kept && this.session.running()) {
+        this.catchUpOnReturn();
         void this.session.resume().then(() => {
           if (this.state.status === "online") void this.flush();
         });
@@ -851,6 +897,9 @@ export class MobileRuntime {
       if (!device) return;
       this.session.markResume();
       await this.session.start(device);
+      // Only a session suspended in the background is online here (resumed in place); a fresh
+      // connection is still connecting and reports and reads on its own.
+      this.catchUpOnReturn();
     });
   }
   async preparePair(qr: string, name: string) {
@@ -945,7 +994,12 @@ export class MobileRuntime {
     timeoutMs = 20_000,
   ): Promise<MethodResults[K]> {
     // Event-driven reloads may still land during the background grace; the link is up then.
-    if (!this.foreground && this.backgroundTimer === undefined) throw new Error("offline");
+    if (!this.foreground && this.backgroundTimer === undefined) {
+      // "Stay connected" keeps the link (and its events) in the background, so screens still try
+      // to read; what they missed is read again on the return (catchUpOnReturn).
+      this.readRefused = true;
+      throw new Error("offline");
+    }
     const { peer, signal: sessionSignal } = this.session.current();
     return peer.call(method, params, {
       signal: AbortSignal.any([sessionSignal, ...(signal ? [signal] : [])]),

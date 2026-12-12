@@ -145,6 +145,14 @@ export function streamPort() {
         error: { code: RpcErrorCodes.closed, message: "connection_closed" },
       });
   };
+  const finish = (events: Replay, reset = false) => {
+    if (reset) seq = 0;
+    for (const event of [...events, ...queued].sort((a, b) => a.params.seq - b.params.seq))
+      deliver(event);
+    queued.length = 0;
+    size = 0;
+    syncing = false;
+  };
   return {
     port: {
       post: (message: unknown) => post(message),
@@ -199,13 +207,20 @@ export function streamPort() {
     /** The connection ended: unanswered requests fail now; the stream and its cursor stay. */
     detach,
     /** events.resume answered (`reset`: the stream could not be resumed; start over at 0). */
-    finish(events: Replay, reset = false) {
-      if (reset) seq = 0;
-      for (const event of [...events, ...queued].sort((a, b) => a.params.seq - b.params.seq))
-        deliver(event);
-      queued.length = 0;
-      size = 0;
-      syncing = false;
+    finish,
+    /**
+     * A catch-up read on the attached connection: live events queue behind it as during an
+     * attach, so the answer and what the computer pushes meanwhile are delivered once, in order.
+     * The returned function delivers the answer; it does nothing once this connection is gone
+     * (a later attach owns the queue then). Undefined when detached or already syncing.
+     */
+    hold() {
+      if (!raw || syncing) return undefined;
+      const held = attachment;
+      syncing = true;
+      return (events: Replay) => {
+        if (attachment === held) finish(events);
+      };
     },
     /** Start a new stream after this sequence (the desktop's position when it answered). */
     reset(after: number) {
