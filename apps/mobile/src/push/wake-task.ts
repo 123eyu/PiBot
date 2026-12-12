@@ -8,6 +8,7 @@ import { z } from "zod";
 import { readPhoneDataPrefs } from "../features/phone-data/prefs.ts";
 import { en, zh } from "../i18n/messages.ts";
 import { mobileOwner } from "../runtime/bootstrap.ts";
+import { nativeLinkService } from "../runtime/link-service-native.ts";
 import { readDisplayPrefs } from "../theme/display.tsx";
 import { readCredential } from "../transport/credential.ts";
 import {
@@ -86,6 +87,27 @@ export async function ensureWakeTaskRegistered(): Promise<boolean> {
   return registration;
 }
 
+/** True when this call started the service (not when "Stay connected" already runs it). */
+async function startWakeService(): Promise<boolean> {
+  const service = nativeLinkService(currentLanguage);
+  if (!service) return false;
+  try {
+    if (await service.running?.()) return false;
+    return await service.start(service.text("wake", ""));
+  } catch {
+    // Refused (vendor limits, no exemption left): the runtime still tries within the push window.
+    return false;
+  }
+}
+
+async function stopWakeService() {
+  await nativeLinkService(currentLanguage)
+    ?.stop()
+    .catch(() => {
+      // The service ends with the process anyway; a failed stop leaves nothing else behind.
+    });
+}
+
 /** Installed from the entry module, including when Expo launches JS without mounting React. */
 export function installWakeTask() {
   TaskManager.defineTask<Notifications.NotificationTaskPayload>(
@@ -116,6 +138,13 @@ export function installWakeTask() {
       if (Platform.OS !== "android") return;
       const parsed = Push.safeParse(extractWakePayload(data));
       if (!parsed.success || !(await Notifications.getPermissionsAsync()).granted) return;
+      // Start the short foreground service first, while the high-priority push still allows it:
+      // Samsung's freezer stops a background process within seconds, before the runtime, the
+      // credential reads and the ticket check below are done (seen on a Galaxy S25: frozen 6 s
+      // after the push, so the computer's 30 s wake ran out). A service already kept by
+      // "Stay connected" is left as it is. Nothing is read or sent until the ticket checks out.
+      const early = await startWakeService();
+      let handedOver = false;
       const runtime = await mobileOwner.acquire(currentLanguage);
       try {
         for (const device of runtime.getSnapshot().devices) {
@@ -149,10 +178,14 @@ export function installWakeTask() {
           const seenKey = `pref:${device.id}:wake`;
           if ((await runtime.storage.data.get(seenKey)) === ticket.id) return;
           await runtime.storage.data.put(seenKey, ticket.id);
-          await runtime.wake(device.id, AbortSignal.timeout(240_000));
+          handedOver = true;
+          await runtime.wake(device.id, AbortSignal.timeout(240_000), early);
           return;
         }
       } finally {
+        // Any path that did not hand the service to the runtime (bad or stale ticket, phone data
+        // off, already handled) ends it here; the runtime stops a handed-over one itself.
+        if (early && !handedOver) await stopWakeService();
         await mobileOwner.release();
       }
     },

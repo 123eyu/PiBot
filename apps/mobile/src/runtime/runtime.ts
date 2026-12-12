@@ -123,6 +123,8 @@ export interface LinkService {
   start(text: LinkServiceText): Promise<boolean>;
   update(text: LinkServiceText): Promise<void>;
   stop(): Promise<void>;
+  /** Whether the service is up in this process (kept by "Stay connected" or a wake). */
+  running?(): Promise<boolean>;
   /** "wake": the short service for one on-demand request (push wake, follow-up task). */
   text(state: "online" | "reconnecting" | "wake", computerName: string): LinkServiceText;
 }
@@ -408,9 +410,14 @@ export class MobileRuntime {
       });
     return off;
   }
-  wake(id: string, signal: AbortSignal) {
+  /** `serviceStarted`: the push handler already started the short service; this run owns it. */
+  wake(id: string, signal: AbortSignal, serviceStarted = false) {
+    if (serviceStarted && this.linkService) this.serviceOn = true;
     this.wakeWork ??= this.runWake(id, signal).finally(() => {
       this.wakeWork = undefined;
+      // Early returns (already in the foreground, an unknown computer) skip runWake's own
+      // cleanup; this stops a handed-over service nobody wants any more.
+      if (serviceStarted) this.syncService();
     });
     return this.wakeWork;
   }
