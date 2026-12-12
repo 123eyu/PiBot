@@ -40,9 +40,9 @@ function log(owner: GroupMemberWorktrees, event: string, fields: Record<string, 
 
 /**
  * Removes a step workspace that will never be merged (a redone attempt, a conflict the plan moved
- * past, an ended plan). Its work is committed to its own branch first, and that branch stays, as
- * for every other cleanup of a managed worktree; inside Pi Bot's folder repository the whole
- * repository goes with the plan, so only the records are closed here.
+ * past, an ended plan). Its work is committed to its own branch first, and that branch stays while
+ * it holds commits nobody merged (an empty one goes with the worktree); inside Pi Bot's folder
+ * repository the whole repository goes with the plan, so only the records are closed here.
  */
 export async function discardStepWorkspace(
   owner: GroupMemberWorktrees,

@@ -64,7 +64,10 @@ export type ManagedGitWrite =
       managedId: string;
       parent: ManagedPathIdentity;
       integratedInto?: ManagedGitRepository;
-      /** Removes only a verified clean tree; its existing branch and commits remain. */
+      /**
+       * Removes only a verified clean tree; its branch remains while it holds commits the source
+       * does not have (a branch with nothing of its own is dropped like a merged one).
+       */
       preserveBranch?: true;
     };
 
@@ -293,6 +296,9 @@ export function createManagedGit(options: ExecOptions) {
       "-c",
       "core.logAllRefUpdates=true",
     ];
+    // A merged step branch (or one whose commits are all in the source) is dropped with its
+    // worktree; a discarded step keeps a branch that still holds work nobody merged.
+    let dropBranch = false;
     let args: string[],
       cwd: string,
       identities: ManagedPathIdentity[],
@@ -405,6 +411,9 @@ export function createManagedGit(options: ExecOptions) {
           )))
       )
         throw new ExecError("file_conflict");
+      dropBranch =
+        !operation.preserveBranch ||
+        (await ancestor(source.root.path, target.head, source.head, authority.signal));
       const locked = await read(
         source.root.path,
         ["worktree", "list", "--porcelain", "-z"],
@@ -486,7 +495,7 @@ export function createManagedGit(options: ExecOptions) {
       const abort = [...gitPrefix, "merge", "--abort"].map(quote).join(" ");
       command += ` || { ${abort}; exit 1; }`;
     }
-    return runManagedRecipe(options, {
+    const result = await runManagedRecipe(options, {
       ...authority,
       // SRT anchors mandatory editor/agent config denies at its host cwd. A fixed
       // Git checkout/removal must handle tracked config files in the authorized tree;
@@ -585,6 +594,70 @@ export function createManagedGit(options: ExecOptions) {
         }
       },
     });
+    if (operation.kind === "remove" && dropBranch)
+      await dropStepBranch(program, hardening, source, operation, authority);
+    return result;
+  }
+  /**
+   * Removes `pibot/worktrees/<id>` after its worktree is gone, so finished plans do not leave a
+   * branch per step in the person's repository. `update-ref -d <ref> <head>` deletes only if the
+   * ref still names the head that was verified merged, and the name is Pi Bot's own namespace,
+   * never a branch the person made.
+   */
+  async function dropStepBranch(
+    program: string,
+    hardening: string[],
+    source: ManagedGitRepository,
+    operation: Extract<ManagedGitWrite, { kind: "remove" }>,
+    authority: ManagedGitAuthority,
+  ) {
+    if (!id.test(operation.managedId) || !oid.test(operation.worktree.head)) return;
+    const args = [
+      "update-ref",
+      "-d",
+      `refs/heads/pibot/worktrees/${operation.managedId}`,
+      operation.worktree.head,
+    ];
+    const prefix =
+      options.platform === "win32"
+        ? [program, "-C", source.root.path, ...hardening]
+        : [
+            "/usr/bin/env",
+            "GIT_CONFIG_GLOBAL=/dev/null",
+            "GIT_CONFIG_SYSTEM=/dev/null",
+            "GIT_CONFIG_NOSYSTEM=1",
+            program,
+            "-C",
+            source.root.path,
+            ...hardening,
+          ];
+    try {
+      await runManagedRecipe(options, {
+        ...authority,
+        cwd: join(options.tempDir, "managed-operations"),
+        identities: [source.root, source.git, source.common],
+        // Deleting a ref takes packed-refs.lock even when the ref is loose.
+        writePaths: [
+          join(source.common.path, "refs", "heads", "pibot"),
+          join(source.common.path, "logs", "refs", "heads", "pibot"),
+          join(source.common.path, "packed-refs.lock"),
+          join(source.common.path, "packed-refs"),
+        ],
+        denyPaths: [join(source.common.path, "config"), join(source.common.path, "hooks")],
+        command: [...prefix, ...args].map(managedQuote).join(" "),
+        ...(options.platform === "win32"
+          ? {
+              windowsSteps: [
+                { executable: program, args: ["-C", source.root.path, ...hardening, ...args] },
+              ],
+            }
+          : {}),
+        label: "managed_git",
+      });
+    } catch {
+      // The worktree is already removed; a branch left behind holds only merged or empty history
+      // and is harmless, so a failed or cancelled cleanup must not turn the removal into a failure.
+    }
   }
   async function writeChanges(
     repository: ManagedGitRepository,
