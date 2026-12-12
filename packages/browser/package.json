@@ -9,7 +9,8 @@
   "exports": {
     "./brain": "./src/brain/index.ts",
     "./host": "./src/host/public.ts",
-    "./ui": "./src/ui/index.ts"
+    "./ui": "./src/ui/index.ts",
+    "./view-client": "./src/host/view-client.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.ui.json"
