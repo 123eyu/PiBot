@@ -374,7 +374,13 @@ export async function createUserBrowser(options: {
         ...(!server?.host && startFailed && versions.awaitingPermission()
           ? { needsApproval: true as const }
           : {}),
-        ...(active && active !== id && NAMES[active]
+        // The Chrome build of the extension also runs in Edge, Brave and Chromium and says
+        // "chrome" there, so it cannot tell those apart from Chrome; naming Chrome would be wrong
+        // when the default Edge is the one connected (Windows acceptance 2026-12-12).
+        ...(active &&
+        active !== id &&
+        NAMES[active] &&
+        !(active === "chrome" && (id === "edge" || id === "brave" || id === "chromium"))
           ? { activeBrowser: { name: NAMES[active] } }
           : {}),
         extension: server?.host
