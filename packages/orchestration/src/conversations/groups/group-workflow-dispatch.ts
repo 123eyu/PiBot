@@ -33,6 +33,7 @@ import { stepMerged, workspaceFolder, workspaceSteps } from "./group-plan-step-w
 import { assertPlanWorkplace } from "./group-plan-workplace.ts";
 import type { GroupService } from "./group-service.ts";
 import { resumeSummary, resumeSummaryCounts } from "./group-step-resume-summary.ts";
+import { commandSources, recordedUpstreamCommands } from "./group-upstream-commands.ts";
 import { changedCodeFiles } from "./group-verification-facts.ts";
 import { stepHandoff, stepInstructions } from "./group-workflow-brief.ts";
 import { reviewPrompt, reviewRequirements, summaryStep } from "./group-workflow-delivery-review.ts";
@@ -391,6 +392,14 @@ export class GroupWorkflowDispatcher {
     const upstreamFiles = definition.acceptance.some((item) => item.check === "verdict")
       ? this.recordedFiles(record, definition.dependsOn, steps, place.cwd, access.paths)
       : [];
+    const upstreamCommands = definition.acceptance.some((item) => item.check === "verdict")
+      ? await recordedUpstreamCommands(
+          service,
+          record.groupId,
+          commandSources(definition.dependsOn, steps, progressOf(record).implementation),
+          signal,
+        )
+      : [];
     let memberWorkflow: WorkflowRun | undefined;
     if (typeof definition.task !== "string") {
       const skills = service.deps.local.skills;
@@ -572,6 +581,7 @@ export class GroupWorkflowDispatcher {
         upstreamChecks.length ? JSON.stringify(upstreamChecks) : undefined,
         upstreamFiles.length ? JSON.stringify(upstreamFiles) : undefined,
         priorAnswers || undefined,
+        upstreamCommands.length ? JSON.stringify(upstreamCommands) : undefined,
       );
     const reviewText =
       review && reviewPrompt(service, review, workflow.contract.steps ?? [], states);

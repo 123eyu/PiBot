@@ -46,6 +46,8 @@ export function stepInstructions(
   upstreamChecks?: string,
   upstreamFiles?: string,
   priorAnswers?: string,
+  /** Git and check commands the upstream members ran, with exit codes and output tails. */
+  upstreamCommands?: string,
 ): string | undefined {
   const failed = previous?.result?.items.filter((item) => item.status === "fail") ?? [];
   const text = redact(
@@ -119,11 +121,20 @@ export function stepInstructions(
     files && withEvidence.length + 2 + files.length <= BRIEF_CHARS
       ? `${withEvidence}\n\n${files}`
       : withEvidence;
+  const commands = upstreamCommands
+    ? redact(
+        `上游成员运行的命令（Pi Bot 记录的命令、退出码和输出末尾） / Commands the upstream members ran (Pi Bot's records: command, exit code, end of output):\n${upstreamCommands}`,
+      )
+    : "";
+  const withCommands =
+    commands && withFiles.length + 2 + commands.length <= BRIEF_CHARS
+      ? `${withFiles}\n\n${commands}`
+      : withFiles;
   const answers = priorAnswers ? redact(priorAnswers) : "";
   const withAnswers =
-    answers && withFiles.length + 2 + answers.length <= BRIEF_CHARS
-      ? `${withFiles}\n\n${answers}`
-      : withFiles;
+    answers && withCommands.length + 2 + answers.length <= BRIEF_CHARS
+      ? `${withCommands}\n\n${answers}`
+      : withCommands;
   const children = groupWorkflowBriefPrompts.executionChildren;
   return plan.source.kind === "dynamic" && withAnswers.length + 2 + children.length <= BRIEF_CHARS
     ? `${withAnswers}\n\n${children}`
