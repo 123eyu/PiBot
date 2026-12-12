@@ -19,7 +19,7 @@
 对于 Debian 系统（包括 64 位 Raspberry Pi OS），安装系统依赖并解压（将 VERSION、ARCH 换成实际版本号及架构）：
 
 ```sh
-sudo apt install bubblewrap socat git ca-certificates libstdc++6
+sudo apt install bubblewrap socat git ca-certificates libstdc++6 libatomic1 procps
 sudo mkdir -p /opt/pibot-resident
 sudo tar --no-same-owner -xzf PiBot-Resident-VERSION-linux-ARCH.tar.gz -C /opt/pibot-resident
 mkdir -m 700 -p "$HOME/.local/share/pibot-brain"

@@ -19,7 +19,7 @@ Choose the resident Linux tarball from [GitHub Releases](https://github.com/w01f
 On Debian-based systems (including Raspberry Pi OS 64-bit), install the system dependencies and extract the archive (replace VERSION and ARCH):
 
 ```sh
-sudo apt install bubblewrap socat git ca-certificates libstdc++6
+sudo apt install bubblewrap socat git ca-certificates libstdc++6 libatomic1 procps
 sudo mkdir -p /opt/pibot-resident
 sudo tar --no-same-owner -xzf PiBot-Resident-VERSION-linux-ARCH.tar.gz -C /opt/pibot-resident
 mkdir -m 700 -p "$HOME/.local/share/pibot-brain"
