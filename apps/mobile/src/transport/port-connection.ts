@@ -48,9 +48,14 @@ export function portConnection(input: {
     input.port,
     input.closed,
     // Before (or without) negotiation only the pre-manifest methods keep their legacy path.
+    // Phone control uses its own local switch and Android Accessibility gate inside its handler.
     (method) =>
       !revoked &&
-      (modern ? enabled.has(phoneCapabilityForMethod(method)) : isLegacyPhoneMethod(method)),
+      (method.startsWith("phoneControl.")
+        ? true
+        : modern
+          ? enabled.has(phoneCapabilityForMethod(method))
+          : isLegacyPhoneMethod(method)),
   );
   const metadata = remotePeer(split.port);
   const interactiveListeners = new Set<(state: "available" | "quit") => void>();
@@ -296,6 +301,13 @@ export function portConnection(input: {
         timeoutMs: 10_000,
       });
       if (result.enabled) await accept(result.enabled);
+    },
+    async notifyPhoneControlStopped(reason, requestSignal) {
+      await metadata.call(
+        "remote.phoneControl.stopped",
+        { reason },
+        { signal: signal(requestSignal), timeoutMs: 5_000 },
+      );
     },
     onInteractive(listener) {
       interactiveListeners.add(listener);

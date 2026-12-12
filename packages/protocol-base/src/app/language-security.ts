@@ -161,6 +161,7 @@ export const LOCKED_MOBILE_SECURITY_PREFIXES = [
   "offlineRunner",
   "pair",
   "permissions",
+  "phoneControl",
   "phoneData",
   "revoke",
   "rp",

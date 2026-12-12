@@ -153,6 +153,7 @@ export const phoneMethods = [
   // report the phone's data switches. Desktop → phone calls are not phone methods.
   "remote.share.upload",
   "remote.phoneData.state",
+  "remote.phoneControl.stopped",
   // The computer's run records, read-only and last 3 days only (window,
   // page sizes and the log page are enforced in records-limits.ts). backgroundCommands.stop/open
   // and runs.revealLog/openLog stay off: they act on the computer.

@@ -11,7 +11,7 @@ import {
 import type { Approval } from "@pibot/protocol";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { type ReactNode, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage, useLinkState, useSharedText, useText } from "../../runtime/context.tsx";
 import { BlurTarget, Glass, GlassScope, useGlassTarget } from "../../theme/glass.tsx";
@@ -311,6 +311,23 @@ function Detail({ approval }: { approval: Approval }) {
                       </View>
                     )}
                     <Facts approval={approval} />
+                    {approval.screenshot && (
+                      <View style={{ marginHorizontal: 16, marginBottom: 12 }}>
+                        <Image
+                          accessibilityLabel={shared("approval.phoneScreenshot")}
+                          source={{
+                            uri: `data:${approval.screenshot.mimeType};base64,${approval.screenshot.data}`,
+                          }}
+                          resizeMode="contain"
+                          style={{
+                            width: "100%",
+                            height: 280,
+                            borderRadius: radius.code,
+                            backgroundColor: colors.tert,
+                          }}
+                        />
+                      </View>
+                    )}
                     <Why approval={approval} />
                     {approval.taskAutoApprove && !deadline.expired && !special && (
                       <Pressable

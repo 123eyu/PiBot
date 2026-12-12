@@ -36,6 +36,27 @@ export const phoneDataZh = {
   phoneDataLogSms: "短信验证码",
   phoneDataLogCalls: "通话记录 · {count} 项",
   phoneDataLogNotifications: "通知 · {count} 项",
+  phoneControlLog: "操作手机 · {count} 步",
+  phoneControlOperatingBanner: "Bot 正在操作手机",
+  phoneControlStopButton: "停止",
+  phoneControlStoppedBanner: "已停止 Bot 操作手机",
+  phoneControlContinue: "继续",
+  phoneControlCaptureTitle: "Pi Bot 截屏授权已开启",
+  phoneControlCaptureBody: "用于 Bot 操作手机时在审批卡上附截图。点「停止」可立即收回。",
+  phoneControlIosUnsupported:
+    "iPhone 不允许 App 操作其他 App，因此暂不支持经 Pi Bot 手机 App 操作；如需操作 iPhone，请在电脑上使用 Pinky。",
+  phoneControlAccessibilityHint:
+    "打开后允许已配对电脑上的 Bot 查看屏幕并点按、输入、滑动或打开 App（仍需在电脑端允许）。银行、钱包和密码类 App 会在手机端拦截，触摸屏幕或点「停止」可随时接管。",
+  phoneControlAccessibilityGranted:
+    "已开启安卓无障碍服务；Bot 不操作时它不做任何事。Bot 操作时会显示顶部浮条，随时可点「停止」或直接触摸屏幕接管。所有电脑的这个开关都关闭后，无障碍服务也会一并停用。",
+  phoneControlAccessibilityNeeded:
+    "本地开关已打开，但安卓「无障碍」里尚未开启 Pi Bot。请点击下方按钮前往系统无障碍设置开启。",
+  phoneControlOpenAccessibility: "前往无障碍设置",
+  phoneControlScreenshotHint:
+    "截屏授权（可选）：默认关闭，不附截图时 Bot 仍可读取无障碍元素树。开启后会弹出系统截屏确认，用于审批卡显示当前屏幕。",
+  phoneControlScreenshotGranted: "已开启截屏授权（仅用于审批卡和读屏）；可随时收回。",
+  phoneControlScreenshotAllow: "授权截屏",
+  phoneControlScreenshotRevoke: "停止截屏",
   phoneDataLogRefused: "未提供",
   phoneDataSaveFailed: "没有保存，请重试",
   phoneDataNoComputer: "先配对一台电脑",
@@ -98,6 +119,28 @@ export const phoneDataEn: Record<keyof typeof phoneDataZh, string> = {
   phoneDataLogSms: "SMS code",
   phoneDataLogCalls: "Call history · {count} items",
   phoneDataLogNotifications: "Notifications · {count} items",
+  phoneControlLog: "Phone control · {count} steps",
+  phoneControlOperatingBanner: "Bot is operating this phone",
+  phoneControlStopButton: "Stop",
+  phoneControlStoppedBanner: "Bots stopped on this phone",
+  phoneControlContinue: "Continue",
+  phoneControlCaptureTitle: "Pi Bot screen capture active",
+  phoneControlCaptureBody: "Optional screenshots for approval cards. Tap Stop to revoke.",
+  phoneControlIosUnsupported:
+    "iPhone does not let apps control other apps, so operating this phone through the Pi Bot app is unsupported. Use Pinky on your computer for iPhone.",
+  phoneControlAccessibilityHint:
+    "When on (and also enabled on your computer), Bots can read the screen and tap, type, swipe and open apps. Banking, wallet and password apps are blocked on the phone; tap Stop or touch the screen at any time to take over.",
+  phoneControlAccessibilityGranted:
+    "Android Accessibility is active; it does nothing while no Bot is operating. A banner with Stop stays visible while a Bot operates this phone, and touching the screen takes over. Once this switch is off for every computer, the Accessibility service is turned off too.",
+  phoneControlAccessibilityNeeded:
+    "This switch is on, but Pi Bot is not enabled in Android Accessibility settings yet. Open Accessibility settings below to turn it on.",
+  phoneControlOpenAccessibility: "Open Accessibility settings",
+  phoneControlScreenshotHint:
+    "Optional screen capture: off by default (Bots still read the accessibility tree without screenshots). Allowing it opens Android's screen capture prompt so approval cards can show the screen.",
+  phoneControlScreenshotGranted:
+    "Screen capture consent is active for screenshots and approval cards. You can revoke it any time.",
+  phoneControlScreenshotAllow: "Allow screenshots",
+  phoneControlScreenshotRevoke: "Stop screen capture",
   phoneDataLogRefused: "Not provided",
   phoneDataSaveFailed: "Not saved. Try again",
   phoneDataNoComputer: "Pair a computer first",

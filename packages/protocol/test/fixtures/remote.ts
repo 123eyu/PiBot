@@ -258,6 +258,12 @@ export const remoteMethodCases = {
     badParams: { platform: "web", media: true, smsCode: false },
     badResult: {},
   },
+  "remote.phoneControl.stopped": {
+    params: { reason: "user_stop" },
+    result: { ok: true },
+    badParams: { reason: "other" },
+    badResult: {},
+  },
   "remote.offline.manifest": {
     params: { keys: [] as never[] },
     result: { version: "0123456789abcdef", keys: [] as never[] },

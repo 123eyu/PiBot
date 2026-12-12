@@ -12,7 +12,7 @@ import {
   RpcError,
   RpcErrorCodes,
 } from "@pibot/protocol";
-import { residentModelMethods } from "@pibot/remote-contract";
+import { type PhoneControlStopReason, residentModelMethods } from "@pibot/remote-contract";
 import { z } from "zod";
 import type { RemoteReceiptsRepo } from "../../store/index.ts";
 import { isPhoneBrowserMethod, type PhoneBrowser } from "../browser/phone-browser.ts";
@@ -50,6 +50,8 @@ const SEND_SETTLE_MS = 120_000;
  * capability instead (start / end, duration, site); refusals are still audited here.
  */
 const unaudited = new Set([
+  // Audited once inside execute, before the stop takes effect.
+  "remote.phoneControl.stopped",
   "remote.browser.frame",
   "remote.browser.input",
   // One row per slice would bury the log; a finished upload is audited once, and the chat.send
@@ -80,6 +82,8 @@ interface GatewayOptions {
   browser: PhoneBrowser;
   /** The phone reported which data switches it has on (display only; it enforces them). */
   phoneData?(state: MethodParams["remote.phoneData.state"]): unknown;
+  /** The person tapped Stop or touched the phone screen while a Bot was operating it. */
+  phoneControlStopped?(reason: PhoneControlStopReason): void;
   phoneCapabilityAllowed?(method: string): boolean;
   /** This phone's offline manifest, snapshots and upload (the remote capability answers). */
   offline?(
@@ -328,6 +332,13 @@ export function phoneGateway(options: GatewayOptions) {
           ok: true as const,
         }
       );
+    }
+    if (method === "remote.phoneControl.stopped") {
+      // The person's stop is recorded before anything acts on it, so the record survives a
+      // listener that fails; the generic wrapper skips this method (see `quiet`).
+      options.audit(method, "allowed", input);
+      options.phoneControlStopped?.((input as MethodParams["remote.phoneControl.stopped"]).reason);
+      return { ok: true as const };
     }
     const copied =
       input && typeof input === "object" ? ({ ...input } as Record<string, unknown>) : input;

@@ -18,7 +18,12 @@ export const PHONE_RISKS = [
 ] as const;
 export const PhoneRiskSchema = z.enum(PHONE_RISKS);
 export type PhoneRisk = z.infer<typeof PhoneRiskSchema>;
-export const PhoneBlockSchema = z.enum(["finance_app", "secret_field", "unsafe_link"]);
+export const PhoneBlockSchema = z.enum([
+  "finance_app",
+  "protected_app",
+  "secret_field",
+  "unsafe_link",
+]);
 export type PhoneBlock = z.infer<typeof PhoneBlockSchema>;
 
 const words = (list: readonly string[]) => list.map((word) => word.toLowerCase());
@@ -118,11 +123,17 @@ const SETTINGS_APPS = [
   "com.samsung.android.settings",
 ];
 const SETTINGS_NAMES = words(["settings", "设置", "system settings", "系统设置"]);
+/** Settings entries that hand out power (accessibility services, device admin): always ask. */
+const POWER_SETTINGS =
+  /accessibility|无障碍|device admin|设备管理|admin app|install unknown|未知来源|special app access|特殊应用权限|usage access|使用情况访问/i;
+const CONFIRM_LABEL =
+  /^(?:ok|apply|save|allow|activate|enable|turn on|install|确定|保存|应用|好|允许|激活|启用|开启|打开|安装)$/i;
 const TOGGLE_ROLES = new Set(["switch", "checkbox", "radio", "slider", "seekbar", "toggle"]);
 const SEARCH = /search|搜索|查找|搜一搜/i;
 
-// Banking, wallet, payment and password-manager apps are invisible to Bots. Ids cover the common
-// apps in China and the US; names catch the rest.
+// Banking, wallet, payment, password-manager and authenticator apps are invisible to Bots. Ids
+// cover the common apps in China, India and the US; names catch the rest. The Android module's
+// PhoneControlGuard.kt keeps the same lists: change both together.
 export const BLOCKED_PHONE_APP_IDS: readonly string[] = [
   "com.eg.android.alipaygphone",
   "com.alipay.iphoneclient",
@@ -143,6 +154,14 @@ export const BLOCKED_PHONE_APP_IDS: readonly string[] = [
   "net.kortina.labs.venmo",
   "com.squareup.cash",
   "com.google.android.apps.walletnfcrel",
+  "com.google.android.apps.nbu.paisa.user",
+  "com.phonepe.app",
+  "net.one97.paytm",
+  "in.org.npci.upiapp",
+  "com.samsung.android.spay",
+  "com.mipay.wallet",
+  "com.huawei.wallet",
+  "com.finshell.wallet",
   "com.apple.passbook",
   "com.chase.sig.android",
   "com.chase",
@@ -158,7 +177,13 @@ export const BLOCKED_PHONE_APP_IDS: readonly string[] = [
   "com.lastpass.ilastpass",
   "com.dashlane",
   "com.keepassdroid",
+  "keepass2android.keepass2android",
+  "com.kunzisoft.keepass.free",
+  "com.kunzisoft.keepass.pro",
   "com.apple.passwords",
+  "com.google.android.apps.authenticator2",
+  "com.azure.authenticator",
+  "com.authy.authy",
 ];
 const BLOCKED_NAMES = [
   /\bbank(?:ing)?\b/i,
@@ -171,17 +196,31 @@ const BLOCKED_NAMES = [
   /\bvenmo\b/i,
   /cash app/i,
   /\bzelle\b/i,
+  /phonepe|paytm|\bgoogle pay\b|\bbhim\b/i,
   /证券|brokerage/i,
   /passwords?\b/i,
   /密码/,
   /1password|bitwarden|lastpass|keepass|dashlane/i,
+  /authenticator|身份验证器/i,
 ];
+// Apps a Bot could use to give itself more power: Pi Bot itself (its approval cards, switches and
+// settings), the system permission dialog and the package installer. Shown by name, never acted on.
+export const PROTECTED_PHONE_APP_IDS: readonly string[] = [
+  "space.pibot.mobile",
+  "space.pibot.app",
+  "com.google.android.permissioncontroller",
+  "com.android.permissioncontroller",
+  "com.google.android.packageinstaller",
+  "com.android.packageinstaller",
+];
+const PROTECTED_NAMES = [/^pi ?bot$/i];
 const SECRET_STATES = new Set(["password", "secure", "secret", "obscured"]);
 const SECRET_LABEL =
   /密码|验证码|校验码|动态码|口令|password|passcode|\bpin\b|one[- ]time|verification code|security code|\bcvv\b|\bcvc\b|\botp\b|two-factor|2fa/i;
 const UNSAFE_SCHEMES =
   /^(?:file|content|data|intent|android-app|javascript|itms-services|shortcuts|workflow):/i;
-const PAY_SCHEMES = /^(?:upi|alipays?|paypal|bitcoin|ethereum|weixin:\/\/wxpay|wxpay|cashme):/i;
+const PAY_SCHEMES =
+  /^(?:(?:upi|alipays?|paypal|bitcoin|ethereum|wxpay|cashme|phonepe|paytmmp|tez):|weixin:\/\/wxpay)/i;
 
 const normal = (text: string) => text.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 const latin = /^[a-z0-9 ]+$/;
@@ -193,10 +232,18 @@ function mentions(label: string, keyword: string) {
 }
 const appId = (app: PhoneScreen["app"]) => app.id?.toLowerCase();
 
+/** A finance, password or authenticator app: nothing of it reaches a Bot. */
 export function isBlockedPhoneApp(app: { id?: string; name?: string }): boolean {
   const id = app.id?.toLowerCase();
   if (id && BLOCKED_PHONE_APP_IDS.includes(id)) return true;
   return !!app.name && BLOCKED_NAMES.some((pattern) => pattern.test(app.name ?? ""));
+}
+
+/** Pi Bot itself, the permission dialog or the installer: a Bot never reads or acts in them. */
+export function isProtectedPhoneApp(app: { id?: string; name?: string }): boolean {
+  const id = app.id?.toLowerCase();
+  if (id && PROTECTED_PHONE_APP_IDS.includes(id)) return true;
+  return !!app.name && PROTECTED_NAMES.some((pattern) => pattern.test(app.name?.trim() ?? ""));
 }
 
 /** A password, passcode or one-time-code field: Bots never type into it. */
@@ -238,16 +285,17 @@ export function phoneStepBlock(
 ): PhoneBlock | undefined {
   if (step.action === "open_app" && step.app) {
     if (isLink(step.app) && UNSAFE_SCHEMES.test(step.app)) return "unsafe_link";
+    // A payment link opens a payment app (or its sheet inside another app).
+    if (isLink(step.app) && PAY_SCHEMES.test(step.app)) return "finance_app";
+    if (!isLink(step.app) && isProtectedPhoneApp({ id: step.app, name: step.app }))
+      return "protected_app";
     if (!isLink(step.app) && isBlockedPhoneApp({ id: step.app, name: step.app }))
       return "finance_app";
   }
-  if (
-    screen &&
-    step.action !== "home" &&
-    step.action !== "open_app" &&
-    (screen.blocked || isBlockedPhoneApp(screen.app))
-  )
-    return "finance_app";
+  if (screen && step.action !== "home" && step.action !== "open_app") {
+    if (isProtectedPhoneApp(screen.app)) return "protected_app";
+    if (screen.blocked || isBlockedPhoneApp(screen.app)) return "finance_app";
+  }
   if (step.action === "type") {
     const field = element ?? screen?.elements.find((item) => item.states.includes("focused"));
     if (field && isSecretField(field)) return "secret_field";
@@ -285,8 +333,19 @@ export function phoneStepRisks(
   }
   if (inSettings) {
     const toggle = !!element && TOGGLE_ROLES.has(element.role.toLowerCase());
+    // On a screen about accessibility services or device admin every tap asks: their buttons
+    // ("Use", "Activate this admin app") vary by vendor and give a Bot lasting power.
+    const powerScreen =
+      !!screen &&
+      [...screen.texts, ...screen.elements.map((item) => item.text)].some((text) =>
+        POWER_SETTINGS.test(text),
+      );
     if (
-      (step.action === "tap" && (toggle || /^(?:ok|apply|save|确定|保存|应用|好)$/i.test(label))) ||
+      (step.action === "tap" &&
+        (toggle ||
+          CONFIRM_LABEL.test(normal(label)) ||
+          POWER_SETTINGS.test(label) ||
+          powerScreen)) ||
       (step.action === "swipe" && toggle) ||
       step.action === "type"
     )
@@ -302,8 +361,19 @@ export function phoneStepRisks(
   return PHONE_RISKS.filter((risk) => risks.has(risk));
 }
 
-/** Nothing of a blocked app (name, content, picture) reaches a Bot; only that one is in front. */
+/**
+ * Nothing of a blocked app (name, content, picture) reaches a Bot; only that one is in front. A
+ * protected app keeps its name so the Bot can say why it stopped (Pi Bot itself, a permission
+ * dialog, the installer); its content is withheld all the same.
+ */
 export function hideBlockedApp(screen: PhoneScreen): PhoneScreen {
+  if (isProtectedPhoneApp(screen.app)) {
+    const app = {
+      ...(screen.app.id ? { id: screen.app.id } : {}),
+      ...(screen.app.name ? { name: screen.app.name } : {}),
+    };
+    return { phone: screen.phone, app, blocked: true, elements: [], texts: [] };
+  }
   if (!screen.blocked && !isBlockedPhoneApp(screen.app)) return screen;
   return { phone: screen.phone, app: {}, blocked: true, elements: [], texts: [] };
 }

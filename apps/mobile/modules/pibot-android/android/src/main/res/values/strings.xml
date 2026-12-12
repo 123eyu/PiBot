@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pibot_accessibility_description">Lets Bots on your paired Pi Bot computer read the screen and tap, type, swipe and open apps when you turn on Accessibility actions in Pi Bot. Banking, wallet and password apps are blocked on the phone; you can stop at any time.</string>
+    <string name="pibot_screen_capture_title">Pi Bot screen capture active</string>
+    <string name="pibot_screen_capture_body">Optional screenshots for approval cards when Bots operate this phone. Tap Stop to revoke.</string>
+    <string name="pibot_stop_label">Stop</string>
+</resources>

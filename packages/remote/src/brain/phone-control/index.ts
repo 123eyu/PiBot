@@ -20,9 +20,13 @@ export function registerPhoneControl(ctx: CapabilityContext) {
   const settings = new PhoneControlSettingsRepo(ctx.db);
   const audit = new AuditRepo(ctx.db, ctx.redactor);
   const bots = new BotsRepo(ctx.db);
-  const service = new PhoneControlService(settings, (code, driver) =>
-    ctx.logger.warn(JSON.stringify({ module: "remote", event: "phone_control", driver, code })),
-  );
+  const warn = (code: string, driver: string) =>
+    ctx.logger.warn(JSON.stringify({ module: "remote", event: "phone_control", driver, code }));
+  const service = new PhoneControlService(settings, warn, (runId) => {
+    // The person stopped from the phone: the same stop as the chat's Stop button (audited
+    // there). Not awaited: the stop must not wait for the run it ends.
+    void ctx.chat.userStop(runId).catch(() => warn("run_stop_failed", "phone"));
+  });
   ctx.ports.provide<PhoneControlDrivers>(PHONE_CONTROL_DRIVERS_PORT, {
     register: (driver) => service.register(driver),
   });

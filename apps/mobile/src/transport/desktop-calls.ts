@@ -1,8 +1,8 @@
 import {
+  type DesktopPhoneMethod,
+  DesktopPhoneMethods,
   PHONE_CALL_ID_PREFIX,
   PHONE_RESULT_MAX_BYTES,
-  type PhoneDataMethod,
-  PhoneDataMethods,
   type Port,
   RpcError,
   RpcErrorCodes,
@@ -10,7 +10,7 @@ import {
 
 /** Answers one desktop call; throw an RpcError whose message is a phone error code. */
 export type DesktopCallHandler = (
-  method: PhoneDataMethod,
+  method: DesktopPhoneMethod,
   params: unknown,
   signal: AbortSignal,
 ) => Promise<unknown>;
@@ -28,6 +28,21 @@ const isDesktopCall = (raw: unknown): raw is { id: string; method: string; param
 };
 const fail = (code: string) => new RpcError(RpcErrorCodes.unsupported, code);
 
+/** UTF-8 size of a string: the computer measures answers in bytes, and CJK text is 3 per char. */
+export function utf8Bytes(text: string) {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      bytes += 4;
+      i++;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
 /**
  * Splits the computer's calls to this phone off the session port. The phone's own Peers see the
  * port without them (they would otherwise answer "method not found"); calls reach the one
@@ -37,7 +52,7 @@ const fail = (code: string) => new RpcError(RpcErrorCodes.unsupported, code);
 export function splitDesktopCalls(
   port: Port,
   closed: AbortSignal,
-  allowed: (method: PhoneDataMethod) => boolean = () => true,
+  allowed: (method: DesktopPhoneMethod) => boolean = () => true,
 ) {
   let handler: DesktopCallHandler | undefined;
   let active = 0;
@@ -53,10 +68,10 @@ export function splitDesktopCalls(
     else port.post({ jsonrpc: "2.0", id, result: body.result });
   };
   async function answer(id: string, method: string, params: unknown) {
-    if (!Object.hasOwn(PhoneDataMethods, method))
+    if (!Object.hasOwn(DesktopPhoneMethods, method))
       return reply(id, { error: new RpcError(RpcErrorCodes.methodNotFound, "phone_method") });
-    const name = method as PhoneDataMethod;
-    const parsed = PhoneDataMethods[name].params.safeParse(params);
+    const name = method as DesktopPhoneMethod;
+    const parsed = DesktopPhoneMethods[name].params.safeParse(params);
     if (!parsed.success)
       return reply(id, { error: new RpcError(RpcErrorCodes.invalidParams, "phone_params") });
     if (!allowed(name)) return reply(id, { error: fail("capability_off") });
@@ -69,10 +84,14 @@ export function splitDesktopCalls(
     active++;
     try {
       const signal = AbortSignal.any([closed, controller.signal]);
-      const result = PhoneDataMethods[name].result.parse(await current(name, parsed.data, signal));
+      const result = DesktopPhoneMethods[name].result.parse(
+        await current(name, parsed.data, signal),
+      );
       signal.throwIfAborted();
       if (!allowed(name)) throw fail("capability_off");
-      if (JSON.stringify(result).length > PHONE_RESULT_MAX_BYTES - 200) throw fail("phone_busy");
+      // Not "busy": the work already ran, so the computer must not take this as "try again".
+      if (utf8Bytes(JSON.stringify(result)) > PHONE_RESULT_MAX_BYTES - 200)
+        throw fail("phone_result_too_large");
       reply(id, { result });
     } catch (error) {
       // Only the phone's own snake_case codes leave the phone; native messages never do.

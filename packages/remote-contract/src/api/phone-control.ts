@@ -23,6 +23,10 @@ export const ControlledPhoneSchema = z.strictObject({
   online: z.boolean(),
   /** A short reason the phone cannot be operated right now (needs a step on the phone, …). */
   note: z.string().max(300).optional(),
+  /** The same reason as a fixed code, so settings can show it in the person's language. */
+  noteCode: z
+    .enum(["offline", "build_unsupported", "switch_off", "accessibility_off", "ios_unsupported"])
+    .optional(),
 });
 
 export const PhoneElementSchema = z.strictObject({
@@ -180,6 +184,14 @@ export type PhoneActResult = z.infer<typeof PhoneActResultSchema>;
 export type PhoneRunResult = z.infer<typeof PhoneRunResultSchema>;
 
 /**
+ * Which piece of work a call belongs to: an opaque token, the same for every call of one Bot run.
+ * A person's Stop holds for the run it interrupted; a new run (a new message) starts afresh.
+ */
+export interface PhoneCallOptions {
+  run?: string;
+}
+
+/**
  * One way of operating phones (strategy). Phone ids are the full `ControlledPhone.id`. Drivers
  * act exactly as told: the common layer has already judged, asked and re-read; a driver's own
  * safety rules (a phone-side block list, Pinky's gateway) are an extra layer, never the only one.
@@ -192,16 +204,31 @@ export interface PhoneControlDriver {
   /** The whole current screen. `screenshot` asks for a picture as well, when the phone has one. */
   screen(
     phone: string,
-    options: { screenshot?: boolean },
+    options: { screenshot?: boolean } & PhoneCallOptions,
     signal: AbortSignal,
   ): Promise<PhoneScreen>;
   /** One step, with `target` already resolved to an element number of the latest read. */
-  act(phone: string, step: PhoneAction, signal: AbortSignal): Promise<PhoneActResult>;
+  act(
+    phone: string,
+    step: PhoneAction,
+    signal: AbortSignal,
+    options?: PhoneCallOptions,
+  ): Promise<PhoneActResult>;
   /**
    * Several steps in one round trip. Optional: the common layer uses it only for steps that need
    * no judgement of the screen between them (swipe, back, home, wait); others go through `act`.
    */
-  run?(phone: string, steps: readonly PhoneAction[], signal: AbortSignal): Promise<PhoneRunResult>;
+  run?(
+    phone: string,
+    steps: readonly PhoneAction[],
+    signal: AbortSignal,
+    options?: PhoneCallOptions,
+  ): Promise<PhoneRunResult>;
+  /**
+   * The person stopped Bots on a phone outside any call (Stop on the phone, a touch on its
+   * screen): the common layer ends the runs that were operating it. Returns an unsubscribe.
+   */
+  onStopped?(listener: (phone: string, reason: PhoneControlStopReason) => void): () => void;
   /** Releases processes, leases and connections the driver holds. */
   dispose?(): Promise<void>;
 }
@@ -245,6 +272,73 @@ export const PhoneControlSetSchema = z.union([
 export type PhoneControlView = z.infer<typeof PhoneControlViewSchema>;
 export type PhoneControlSet = z.infer<typeof PhoneControlSetSchema>;
 
+export const PhoneControlStopReasonSchema = z.enum(["user_stop", "user_touch", "disabled"]);
+export type PhoneControlStopReason = z.infer<typeof PhoneControlStopReasonSchema>;
+
+/** Screen snapshot sent by a paired phone over the encrypted session (driver adds `phone`). */
+export const PhoneControlScreenshotStatusSchema = z.enum([
+  "granted",
+  "consent_needed",
+  "unavailable",
+]);
+export type PhoneControlScreenshotStatus = z.infer<typeof PhoneControlScreenshotStatusSchema>;
+
+export const PhoneScreenWireSchema = PhoneScreenSchema.omit({ phone: true }).extend({
+  screenshotStatus: PhoneControlScreenshotStatusSchema.optional(),
+});
+export const PhoneActWireResultSchema = z.strictObject({
+  status: PhoneActStatusSchema,
+  message: z.string().max(20_000),
+  screen: PhoneScreenWireSchema.optional(),
+});
+export const PhoneRunWireResultSchema = z.strictObject({
+  steps: z.array(PhoneActWireResultSchema).max(25),
+  screen: PhoneScreenWireSchema.optional(),
+});
+export type PhoneScreenWire = z.infer<typeof PhoneScreenWireSchema>;
+export type PhoneActWireResult = z.infer<typeof PhoneActWireResultSchema>;
+export type PhoneRunWireResult = z.infer<typeof PhoneRunWireResultSchema>;
+
+/** Desktop → paired phone RPC methods (answered by the phone app, never by a desktop handler). */
+/** Opaque per-run token (see `PhoneCallOptions`); the phone keeps a Stop in force for it. */
+const RunTokenSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{8,64}$/)
+  .optional();
+export const PhoneControlDeviceMethods = {
+  "phoneControl.screen": {
+    params: z.strictObject({
+      screenshot: z.boolean().optional(),
+      botName: z.string().max(80).optional(),
+      run: RunTokenSchema,
+    }),
+    result: PhoneScreenWireSchema,
+  },
+  "phoneControl.act": {
+    params: z.strictObject({
+      step: PhoneActionSchema,
+      botName: z.string().max(80).optional(),
+      run: RunTokenSchema,
+    }),
+    result: PhoneActWireResultSchema,
+  },
+  "phoneControl.run": {
+    params: z.strictObject({
+      steps: z.array(PhoneActionSchema).min(1).max(25),
+      botName: z.string().max(80).optional(),
+      run: RunTokenSchema,
+    }),
+    result: PhoneRunWireResultSchema,
+  },
+  "phoneControl.stop": {
+    params: z.strictObject({
+      reason: z.enum(["done", "aborted", "approval_pending", "disabled"]).optional(),
+    }),
+    result: z.strictObject({ ok: z.literal(true) }),
+  },
+} as const;
+export type PhoneControlDeviceMethod = keyof typeof PhoneControlDeviceMethods;
+
 export const PhoneControlMethods = {
   "remote.phoneControl.get": {
     params: z.union([z.undefined(), z.strictObject({})]),
@@ -253,5 +347,10 @@ export const PhoneControlMethods = {
   "remote.phoneControl.set": {
     params: PhoneControlSetSchema,
     result: PhoneControlViewSchema,
+  },
+  // Phone session → desktop: the person tapped Stop or touched the phone screen to take over.
+  "remote.phoneControl.stopped": {
+    params: z.strictObject({ reason: PhoneControlStopReasonSchema }),
+    result: z.strictObject({ ok: z.literal(true) }),
   },
 } as const;

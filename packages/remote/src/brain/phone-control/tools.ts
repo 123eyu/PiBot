@@ -7,10 +7,12 @@ import type {
 import type { ApprovalFact } from "@pibot/protocol-base";
 import {
   type ControlledPhone,
+  isProtectedPhoneApp,
   type PhoneAction,
   type PhoneActResult,
   type PhoneControlDriver,
   PhoneControlError,
+  type PhoneControlStopReason,
   type PhoneElement,
   type PhoneScreen,
   phoneStepBlock,
@@ -174,6 +176,7 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
     error: unknown,
   ): Result => {
     if (!(error instanceof PhoneControlError) || context.signal.aborted) throw error;
+    if (error.status === "stopped") service.stop(phone.id, "user_stop", context.runId);
     record(context, tool, phone, action, error.status);
     return {
       text: ctx.redactor.redact(clip(`Not done (${error.status}). ${error.detail}`)),
@@ -201,6 +204,35 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
     };
   };
 
+  /** The person stopped Bots on this phone during this run: nothing more happens in it. */
+  const stoppedResult = (
+    context: ToolRunContext,
+    tool: PhoneTool,
+    phone: ControlledPhone,
+    action: "screen" | "run" | PhoneAction["action"],
+    reason: PhoneControlStopReason,
+  ): Result => {
+    record(context, tool, phone, action, "stopped");
+    return {
+      text: `Not done (stopped): the user ${reason === "user_touch" ? "touched the phone screen to take over" : reason === "disabled" ? "turned off phone control" : "pressed Stop"}. Do not operate the phone again in this turn; wait for the user. / 没有执行：用户${reason === "user_touch" ? "触摸了手机屏幕接管" : reason === "disabled" ? "关闭了 Bot 操作手机" : "按了停止"}，这一轮不要再操作手机，等用户指示。`,
+      summary: say(context.language, "用户停止了操作手机", "The user stopped phone control"),
+      isError: true,
+    };
+  };
+
+  /** Starts a call on a phone; a run the person stopped gets its refusal instead. */
+  const start = (
+    context: ToolRunContext,
+    tool: PhoneTool,
+    phone: ControlledPhone,
+    action: "screen" | "run" | PhoneAction["action"],
+  ): { run: string } | { stopped: Result } => {
+    const reason = service.stoppedReason(context.runId);
+    if (reason) return { stopped: stoppedResult(context, tool, phone, action, reason) };
+    service.begin(phone.id, context.runId);
+    return { run: service.runToken(context.runId) };
+  };
+
   const blockedResult = (
     context: ToolRunContext,
     tool: PhoneTool,
@@ -213,7 +245,9 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
       text: `Not done [phone_${block}]: ${
         block === "secret_field"
           ? "Bots never type into password, PIN or code fields; ask the user to type it. / Bot 不在密码、PIN 或验证码输入框里输入，请用户自己输入。"
-          : "banking, wallet, payment and password apps are off limits to Bots. / 银行、钱包、支付和密码类 App 不允许 Bot 操作。"
+          : block === "protected_app"
+            ? "Bots never act in Pi Bot itself, permission dialogs or the app installer; ask the user to do this part. / Bot 不在 Pi Bot 自身、权限弹窗或安装器里操作，请用户自己完成。"
+            : "banking, wallet, payment and password apps are off limits to Bots. / 银行、钱包、支付和密码类 App 不允许 Bot 操作。"
       }`,
       summary: say(context.language, "Pi Bot 拦下了这一步", "Pi Bot refused this step"),
       isError: true,
@@ -231,8 +265,13 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
     if ("refused" in found) return found.refused;
     const { choice } = found;
     const picture = !!args.screenshot && context.modelAcceptsImages === true;
+    const began = start(context, "phone_screen", choice.phone, "screen");
+    if ("stopped" in began) return began.stopped;
     try {
-      const read = await service.read(choice, signal, picture ? { screenshot: true } : {});
+      const read = await service.read(choice, signal, {
+        run: began.run,
+        ...(picture ? { screenshot: true } : {}),
+      });
       service.used(choice.phone);
       record(context, "phone_screen", choice.phone, "screen", read.blocked ? "hidden" : "allowed");
       return {
@@ -261,8 +300,11 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
     const judgedStep = prepared.steps[0];
     if (!judgedStep) return { text: "Not done: no step.", isError: true };
     const action = judgedStep.step.action;
+    const began = start(context, "phone_act", choice.phone, action);
+    if ("stopped" in began) return began.stopped;
+    const options = { run: began.run };
     try {
-      const now = await service.read(choice, signal, { fresh: true });
+      const now = await service.read(choice, signal, { fresh: true, ...options });
       const verdict = recheck(judgedStep, now, true, prepared);
       if ("block" in verdict)
         return blockedResult(context, "phone_act", choice.phone, action, verdict.block);
@@ -273,10 +315,12 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
         choice.phone.id,
         stepForDriver(judgedStep.step, verdict.element),
         signal,
+        options,
       );
       service.changed(choice.phone.id);
       service.used(choice.phone);
       record(context, "phone_act", choice.phone, action, result.status, judgedStep.risks);
+      if (result.status === "stopped") service.stop(choice.phone.id, "user_stop", context.runId);
       const ok = result.status === "done" || result.status === "uncertain";
       return {
         text: ctx.redactor.redact(
@@ -305,21 +349,31 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
     const lines: string[] = [];
     const summary = (done: number) =>
       say(context.language, `在手机上做了 ${done} 步`, `Did ${done} steps on the phone`);
+    const began = start(context, "phone_run", choice.phone, "run");
+    if ("stopped" in began) return began.stopped;
+    const options = { run: began.run };
     try {
       const plain = steps.every(
         (step) => PLAIN_STEPS.has(step.step.action) && step.step.target === undefined,
       );
       if (plain && choice.driver.run) {
-        const first = await service.read(choice, signal, { fresh: true });
-        if (first.blocked || (steps[0] && phoneStepBlock(steps[0].step, first, undefined)))
-          return blockedResult(context, "phone_run", choice.phone, "run", "finance_app");
+        const first = await service.read(choice, signal, { fresh: true, ...options });
+        const block = first.blocked
+          ? isProtectedPhoneApp(first.app)
+            ? "protected_app"
+            : "finance_app"
+          : steps[0] && phoneStepBlock(steps[0].step, first, undefined);
+        if (block) return blockedResult(context, "phone_run", choice.phone, "run", block);
         const result = await choice.driver.run(
           choice.phone.id,
           steps.map((step) => step.step),
           signal,
+          options,
         );
         service.changed(choice.phone.id);
         service.used(choice.phone);
+        if (result.steps.some((step) => step.status === "stopped"))
+          service.stop(choice.phone.id, "user_stop", context.runId);
         const done = result.steps.filter((step) => step.status === "done").length;
         record(
           context,
@@ -343,7 +397,7 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
       }
       for (const [index, judgedStep] of steps.entries()) {
         signal.throwIfAborted();
-        const now = await service.read(choice, signal, { fresh: true });
+        const now = await service.read(choice, signal, { fresh: true, ...options });
         const verdict = recheck(judgedStep, now, index === 0, prepared);
         const done = lines.length ? `${lines.join("\n")}\n` : "";
         if ("block" in verdict) {
@@ -365,15 +419,18 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
           choice.phone.id,
           stepForDriver(judgedStep.step, verdict.element),
           signal,
+          options,
         );
         service.changed(choice.phone.id);
         lines.push(statusLine(index, label, result));
-        if (result.status !== "done" && result.status !== "uncertain") {
+        if (result.status === "stopped") service.stop(choice.phone.id, "user_stop", context.runId);
+        // A step that may not have happened leaves the rest guessing; read the screen first.
+        if (result.status !== "done") {
           service.used(choice.phone);
           record(context, "phone_run", choice.phone, "run", result.status, prepared.risks);
           return {
             text: ctx.redactor.redact(
-              `${UNTRUSTED}\n${lines.join("\n")}\nStopped at step ${index + 1}; later steps did not run.`,
+              `${UNTRUSTED}\n${lines.join("\n")}\nStopped at step ${index + 1}; later steps did not run.${result.status === "uncertain" ? " Read the screen with phone_screen before doing anything else; do not repeat the step blindly." : ""}`,
             ),
             summary: summary(index),
             isError: true,

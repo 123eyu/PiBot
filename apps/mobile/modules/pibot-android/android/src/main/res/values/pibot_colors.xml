@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phone-control banner (light). Mirrors the app theme's card, text, accent and danger tokens. -->
+<resources>
+    <color name="pibot_overlay_background">#F5FFFFFF</color>
+    <color name="pibot_overlay_stroke">#22000000</color>
+    <color name="pibot_overlay_text">#FF18191F</color>
+    <color name="pibot_overlay_accent">#FF9159FE</color>
+    <color name="pibot_overlay_stop_background">#FFE5484D</color>
+    <color name="pibot_overlay_stop_text">#FFFFFFFF</color>
+</resources>
