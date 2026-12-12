@@ -106,11 +106,12 @@ export async function runDouyin(
     args: douyinArgs(operation),
     platform,
     signal,
-    // A QR request must finish before the drawer's deadline, including time to read the PNG.
+    // A QR request must finish before the drawer's deadline, including time to read the PNG. Status
+    // checks stay under the sign-in controller's 18 s bound; 10 s timed out on a busy Windows machine.
     ...(operation.kind === "login_begin"
       ? { timeoutMs: 25_000 }
       : operation.kind === "auth_status" || operation.kind === "login_complete"
-        ? { timeoutMs: 10_000 }
+        ? { timeoutMs: 15_000 }
         : {}),
     includeUnixSbin: true,
     extraEnv: {
