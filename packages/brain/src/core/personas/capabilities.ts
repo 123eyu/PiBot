@@ -184,9 +184,13 @@ export function capabilityPrompt(language: "zh" | "en", facts: CapabilityFacts):
       zh ? capabilitiesPrompts.botBrowser.zh : capabilitiesPrompts.botBrowser.en,
     ),
     facts.resident
-      ? zh
-        ? "此主机没有电脑界面或 Bot 浏览器；网页可尝试使用网页抓取。"
-        : "This host has no computer interface or Bot browser; try web fetch for webpages."
+      ? available.has("browser_open")
+        ? zh
+          ? "此主机没有电脑界面；Bot 浏览器在主机上无界面运行，用户在手机上查看和接管。"
+          : "This host has no computer interface; the Bot browser runs headless here and the user watches or takes over from the phone."
+        : zh
+          ? "此主机没有电脑界面或 Bot 浏览器；网页可尝试使用网页抓取。"
+          : "This host has no computer interface or Bot browser; try web fetch for webpages."
       : "",
     zh
       ? `${available.has("ui_tree") ? "" : "未提供电脑工具，不能操作电脑界面；"}不能读取其他应用聊天、其他AI工具配置或主动对外发消息。`

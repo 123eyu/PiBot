@@ -177,6 +177,12 @@ export const remoteMethodCases = {
     badParams: { extra: true },
     badResult: {},
   },
+  "resident.browser.install": {
+    params: undefined,
+    result: { state: "ready", source: "downloaded", version: "1.0.0.0", sandbox: true },
+    badParams: { extra: true },
+    badResult: { state: "unknown" },
+  },
   "remote.session.update": {
     params: { foreground: true, language: "en" },
     result: { ok: true },

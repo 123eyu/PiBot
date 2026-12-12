@@ -487,7 +487,8 @@ export class RemoteConnections {
                 throw new RpcError(RpcErrorCodes.unsupported, "remote_approval_requires_desktop");
             },
             resident: this.r.hostKind === "resident",
-            self: async (residentHost) => ({
+            ...(this.r.residentBrowser ? { residentBrowser: this.r.residentBrowser } : {}),
+            self: async (residentHost, residentBrowser) => ({
               ...(residentHost
                 ? {
                     hostKind: this.r.hostKind,
@@ -498,6 +499,9 @@ export class RemoteConnections {
                           isolationAvailable: (
                             await this.r.ctx.local.target.isolationStatus(signal)
                           ).available,
+                          ...(residentBrowser && this.r.residentBrowser
+                            ? { browser: this.r.residentBrowser.status() }
+                            : {}),
                         }
                       : {}),
                   }
