@@ -232,6 +232,7 @@ export const externalAgentsZh = {
   "externalAgents.receipt.toolOutput": "步骤输出",
   "externalAgents.receipt.locations": "涉及的路径",
   "externalAgents.receipt.billing": "费用由 {name} 账号承担",
+  "externalAgents.receipt.billingCustom": "费用按 {name} 自己的设置计算，不经过 Pi Bot",
   "externalAgents.receipt.plan": "{name} 的计划",
   "errors.agent_unavailable":
     "这个外部 Agent 现在启动不了：程序、适配器或沙箱不可用。请到这个 Bot 资料的「Agent」标签查看。",
@@ -510,6 +511,7 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.receipt.toolOutput": "Step output",
   "externalAgents.receipt.locations": "Paths involved",
   "externalAgents.receipt.billing": "Billed to your {name} account",
+  "externalAgents.receipt.billingCustom": "Any cost follows {name}'s own setup, not Pi Bot",
   "externalAgents.receipt.plan": "{name}'s plan",
   "errors.agent_unavailable":
     "This external agent cannot start right now: its program, adapter or sandbox is unavailable. See the Agent tab of this Bot's panel.",
