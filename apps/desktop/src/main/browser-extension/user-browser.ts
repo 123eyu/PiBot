@@ -161,6 +161,7 @@ export async function createUserBrowser(options: {
     if (before) server?.drop();
     const deadline = Date.now() + 8_000;
     while (Date.now() < deadline && !signal?.aborted) {
+      // The server keeps Bots on the browser they were using, so this is that browser back.
       const host = server?.host;
       if (host && host !== before) return true;
       await new Promise((resolve) => setTimeout(resolve, 250));
@@ -265,10 +266,16 @@ export async function createUserBrowser(options: {
   };
   let registrationWork = Promise.resolve();
   return {
+    reconnected: (signal?: AbortSignal) => server?.reconnected(signal) ?? Promise.resolve(),
     extension: () => {
       const host = server?.host;
       return host
-        ? { call: (method, params, signal) => host.call(method as never, params, signal) }
+        ? {
+            call: (method, params, signal) => {
+              server?.used(host);
+              return host.call(method as never, params, signal);
+            },
+          }
         : undefined;
     },
     browserId: () => {
