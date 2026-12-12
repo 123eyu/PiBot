@@ -235,7 +235,9 @@ const common = {
     "Tap one to see its members and roles; nothing is created until you confirm.",
   "welcomeCards.team.agentStepTitle": "This group will have",
   "welcomeCards.team.agentStepBody":
-    "Bots you already have join as they are and missing ones are created. {agent} uses its own account and model; the reviewer coordinates the work.",
+    "Bots you already have join as they are and missing ones are created. Each outside agent uses its own account and model; the reviewer coordinates the work. You can choose more than one agent.",
+  "welcomeCards.team.agentSeparator": ", ",
+  "welcomeCards.team.agentMore": "{agents} and more",
   "welcomeCards.team.existing": "Already yours",
   "welcomeCards.team.new": "New",
   "welcomeCards.team.agentConfirm": "Confirm before it joins",

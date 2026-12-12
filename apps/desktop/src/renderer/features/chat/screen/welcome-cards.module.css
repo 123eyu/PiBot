@@ -79,8 +79,18 @@
   font-size: 13px;
   text-align: left;
 }
-button.row {
+button.row,
+label.row {
   cursor: pointer;
+}
+/* An installed agent left out of the group stays listed, quieter, so it can be ticked back in. */
+.row[data-off] {
+  opacity: 0.6;
+}
+.row input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
 }
 button.row:hover:not(:disabled) {
   background: var(--hover);

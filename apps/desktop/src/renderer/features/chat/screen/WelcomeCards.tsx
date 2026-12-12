@@ -10,7 +10,7 @@ import { BrowserExtensionInstallCard } from "../status/BrowserExtensionInstallCa
 import type { ChatScreenModel } from "./chat-screen-model.ts";
 import { StepCard } from "./StepCard.tsx";
 import starter from "./starter-cards.module.css";
-import { useTeamAgent, WelcomeTeamStep } from "./WelcomeTeamStep.tsx";
+import { agentNames, useTeamAgents, WelcomeTeamStep } from "./WelcomeTeamStep.tsx";
 import styles from "./welcome-cards.module.css";
 
 type ExtensionStatus = z.infer<typeof BrowserExtensionStatusSchema>;
@@ -53,7 +53,8 @@ export function WelcomeCards({ screen }: { screen: ChatScreenModel }) {
   const [picking, setPicking] = useState(false);
   const [pickError, setPickError] = useState<TranslationKey>();
   const extension = useExtensionStatus();
-  const agent = useTeamAgent();
+  const agents = useTeamAgents();
+  const agent = agents.length ? agentNames(agents, t) : undefined;
   const status = typeof extension.status === "object" ? extension.status : undefined;
   const usable = status?.extension === "connected" && status.preference !== "bot";
   const disabled = busy || sendingBlocked;
@@ -121,12 +122,8 @@ export function WelcomeCards({ screen }: { screen: ChatScreenModel }) {
       id: "team",
       icon: "users",
       tone: "teal",
-      title: agent
-        ? t("welcomeCards.team.agentTitle", { agent: agent.name })
-        : t("welcomeCards.team.title"),
-      detail: agent
-        ? t("welcomeCards.team.agentDetail", { agent: agent.name })
-        : t("welcomeCards.team.detail"),
+      title: agent ? t("welcomeCards.team.agentTitle", { agent }) : t("welcomeCards.team.title"),
+      detail: agent ? t("welcomeCards.team.agentDetail", { agent }) : t("welcomeCards.team.detail"),
       pick: () => setStep("team"),
     },
     {
@@ -203,7 +200,7 @@ export function WelcomeCards({ screen }: { screen: ChatScreenModel }) {
           settings={() => openSettings("browser")}
         />
       )}
-      {step === "team" && <WelcomeTeamStep agent={agent} close={() => setStep(undefined)} />}
+      {step === "team" && <WelcomeTeamStep agents={agents} close={() => setStep(undefined)} />}
     </div>
   );
 }

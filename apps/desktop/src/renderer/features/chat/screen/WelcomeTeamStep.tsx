@@ -5,6 +5,7 @@ import {
   type DetectedAgent,
   type KnownAgentId,
 } from "@pibot/external-agents-contract";
+import type { TranslationKey } from "@pibot/i18n";
 import type { BuiltinPlan } from "@pibot/protocol";
 import {
   useAction,
@@ -20,7 +21,7 @@ import { useEffect, useState } from "react";
 import { StepCard } from "./StepCard.tsx";
 import styles from "./welcome-cards.module.css";
 
-/** The agents whose name the team card would use, most common first. */
+/** Installed agents in the order the team card lists them, most common first. */
 const AGENT_ORDER: readonly KnownAgentId[] = [
   "codex",
   "claude",
@@ -43,30 +44,43 @@ export type TeamAgent = {
 };
 
 /**
- * An agent installed on this computer (the brain's cached background detection), so the team card
- * can offer it a seat; none found keeps the regular team card.
+ * The agents installed on this computer (the brain's cached background detection), so the team
+ * card can offer them seats; none found keeps the regular team card.
  */
-export function useTeamAgent(): TeamAgent | undefined {
+export function useTeamAgents(): TeamAgent[] {
   const { agents, added, isolation } = useAgents();
   // This platform cannot run agents at all: the regular team card stays.
-  if (isolation === "unavailable") return undefined;
-  for (const agentId of AGENT_ORDER) {
+  if (isolation === "unavailable") return [];
+  return AGENT_ORDER.flatMap((agentId) => {
     const detected = agents.find((agent) => agent.agentId === agentId && agent.installed);
-    if (!detected) continue;
-    return {
-      agentId,
-      name: agentDescriptor(agentId).name,
-      detected,
-      bot: added.find((bot) => bot.agentId === agentId && !bot.custom),
-    };
-  }
-  return undefined;
+    if (!detected) return [];
+    return [
+      {
+        agentId,
+        name: agentDescriptor(agentId).name,
+        detected,
+        bot: added.find((bot) => bot.agentId === agentId && !bot.custom),
+      },
+    ];
+  });
 }
 
-export function WelcomeTeamStep({ agent, close }: { agent?: TeamAgent; close(): void }) {
-  const [templates, setTemplates] = useState(!agent);
-  return agent && !templates ? (
-    <AgentTeam agent={agent} close={close} others={() => setTemplates(true)} />
+/** "Codex", "Codex、Claude Code", or the first two and "等" / "and more" for a longer list. */
+export function agentNames(
+  agents: readonly Pick<TeamAgent, "name">[],
+  t: (key: TranslationKey, values?: Record<string, string>) => string,
+) {
+  const names = agents
+    .slice(0, 2)
+    .map((agent) => agent.name)
+    .join(t("welcomeCards.team.agentSeparator"));
+  return agents.length > 2 ? t("welcomeCards.team.agentMore", { agents: names }) : names;
+}
+
+export function WelcomeTeamStep({ agents, close }: { agents: TeamAgent[]; close(): void }) {
+  const [templates, setTemplates] = useState(!agents.length);
+  return agents.length && !templates ? (
+    <AgentTeam agents={agents} close={close} others={() => setTemplates(true)} />
   ) : (
     <TeamTemplates close={close} />
   );
@@ -126,10 +140,19 @@ function TeamTemplates({ close }: { close(): void }) {
 }
 
 /**
- * The detected agent plus Pi Bot's reviewer and tester in one group. The step lists exactly who
- * joins and who is new; an agent not yet added goes through its own "before you create" card.
+ * The chosen agents plus Pi Bot's reviewer and tester in one group. The step lists exactly who
+ * joins and who is new; each chosen agent not yet added goes through its own "before you create"
+ * card, one after another, before the group is created.
  */
-function AgentTeam({ agent, close, others }: { agent: TeamAgent; close(): void; others(): void }) {
+function AgentTeam({
+  agents,
+  close,
+  others,
+}: {
+  agents: TeamAgent[];
+  close(): void;
+  others(): void;
+}) {
   const t = useT();
   const { peer } = useRpc();
   const { navigate } = useNavigation();
@@ -138,7 +161,23 @@ function AgentTeam({ agent, close, others }: { agent: TeamAgent; close(): void; 
   const task = useAction();
   const [plan, setPlan] = useState<BuiltinPlan>();
   const [planFailed, setPlanFailed] = useState(false);
-  const [creatingAgent, setCreatingAgent] = useState(false);
+  // The first agent is chosen to start with, as the card's title promised; any of the rest can be
+  // added and the first one taken out, but at least one stays.
+  const [chosen, setChosen] = useState<ReadonlySet<KnownAgentId>>(
+    () => new Set(agents.slice(0, 1).map((agent) => agent.agentId)),
+  );
+  // Agent Bots made so far in this step (added on their own cards), by agent.
+  const [made, setMade] = useState<ReadonlyMap<KnownAgentId, string>>(new Map());
+  const [creatingAgent, setCreatingAgent] = useState<TeamAgent>();
+  const picked = agents.filter((agent) => chosen.has(agent.agentId));
+  const botOf = (agent: TeamAgent) => agent.bot?.botId ?? made.get(agent.agentId);
+  const toggle = (agentId: KnownAgentId, on: boolean) =>
+    setChosen((current) => {
+      const next = new Set(current);
+      if (on) next.add(agentId);
+      else next.delete(agentId);
+      return next;
+    });
   const [revision, setRevision] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision re-reads who already exists.
   useEffect(() => {
@@ -157,7 +196,16 @@ function AgentTeam({ agent, close, others }: { agent: TeamAgent; close(): void; 
   const roles = new Map(catalog?.roles.map((role) => [role.id, role]));
   const planned = new Map(plan?.bots.map((bot) => [bot.roleId, bot]));
 
-  const finish = (agentBotId: string) => {
+  /** The next chosen agent still to be added, or the group once every one has a Bot. */
+  const proceed = (made: ReadonlyMap<KnownAgentId, string>) => {
+    const missing = picked.find((agent) => !(agent.bot?.botId ?? made.get(agent.agentId)));
+    if (missing) {
+      setCreatingAgent(missing);
+      return;
+    }
+    finish(picked.map((agent) => (agent.bot?.botId ?? made.get(agent.agentId)) as string));
+  };
+  const finish = (agentBotIds: string[]) => {
     if (!peer) return;
     void task
       .run(async (signal) => {
@@ -180,8 +228,8 @@ function AgentTeam({ agent, close, others }: { agent: TeamAgent; close(): void; 
         return peer.call(
           "groups.create",
           {
-            name: t("welcomeCards.team.groupName", { agent: agent.name }),
-            botIds: [agentBotId, reviewer, tester],
+            name: t("welcomeCards.team.groupName", { agent: agentNames(picked, t) }),
+            botIds: [...agentBotIds, reviewer, tester],
             coordinatorBotId: reviewer,
           },
           { signal },
@@ -197,17 +245,42 @@ function AgentTeam({ agent, close, others }: { agent: TeamAgent; close(): void; 
 
   return (
     <StepCard icon="users" tone="teal" title={t("welcomeCards.team.agentStepTitle")}>
-      <p className={styles.body}>{t("welcomeCards.team.agentStepBody", { agent: agent.name })}</p>
+      <p className={styles.body}>{t("welcomeCards.team.agentStepBody")}</p>
       <div className={styles.rows}>
-        <div className={styles.row}>
-          <AgentLogo agentId={agent.agentId} />
-          <span className={styles.rowText}>
-            <span>{agent.bot?.name ?? agent.name}</span>
-          </span>
-          <Chip className={styles.chip} tone={agent.bot ? "ok" : "warn"}>
-            {t(agent.bot ? "welcomeCards.team.existing" : "welcomeCards.team.agentConfirm")}
-          </Chip>
-        </div>
+        {agents.map((agent) => {
+          const on = chosen.has(agent.agentId);
+          const existing = !!botOf(agent);
+          const content = (
+            <>
+              <AgentLogo agentId={agent.agentId} />
+              <span className={styles.rowText}>
+                <span>{agent.bot?.name ?? agent.name}</span>
+              </span>
+              {on && (
+                <Chip className={styles.chip} tone={existing ? "ok" : "warn"}>
+                  {t(existing ? "welcomeCards.team.existing" : "welcomeCards.team.agentConfirm")}
+                </Chip>
+              )}
+            </>
+          );
+          // One installed agent has nothing to choose between, so it is a plain row.
+          return agents.length > 1 ? (
+            <label key={agent.agentId} className={styles.row} data-off={on ? undefined : ""}>
+              <input
+                type="checkbox"
+                checked={on}
+                // The last chosen agent stays: an agent team needs at least one agent.
+                disabled={task.busy || (on && chosen.size === 1)}
+                onChange={(event) => toggle(agent.agentId, event.currentTarget.checked)}
+              />
+              {content}
+            </label>
+          ) : (
+            <div key={agent.agentId} className={styles.row}>
+              {content}
+            </div>
+          );
+        })}
         {ROLES.map((roleId) => {
           const bot = planned.get(roleId);
           const role = roles.get(roleId);
@@ -235,8 +308,8 @@ function AgentTeam({ agent, close, others }: { agent: TeamAgent; close(): void; 
       <div className={styles.actions}>
         <Button
           loading={task.busy}
-          disabled={!plan}
-          onClick={() => (agent.bot ? finish(agent.bot.botId) : setCreatingAgent(true))}
+          disabled={!plan || !picked.length}
+          onClick={() => proceed(made)}
         >
           {t("welcomeCards.team.create")}
         </Button>
@@ -249,12 +322,15 @@ function AgentTeam({ agent, close, others }: { agent: TeamAgent; close(): void; 
       </div>
       {creatingAgent && (
         <CreateAgentDialog
-          agentId={agent.agentId}
-          detected={agent.detected}
-          onClose={() => setCreatingAgent(false)}
+          key={creatingAgent.agentId}
+          agentId={creatingAgent.agentId}
+          detected={creatingAgent.detected}
+          onClose={() => setCreatingAgent(undefined)}
           onCreated={(botId) => {
-            setCreatingAgent(false);
-            finish(botId);
+            const next = new Map(made).set(creatingAgent.agentId, botId);
+            setMade(next);
+            setCreatingAgent(undefined);
+            proceed(next);
           }}
         />
       )}
