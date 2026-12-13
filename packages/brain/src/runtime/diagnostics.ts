@@ -2,6 +2,8 @@ import {
   DiagnosticsSnapshotSchema,
   REMOTE_DIAGNOSTICS_PORT,
   type RemoteDiagnosticsPort,
+  WORKSPACE_DIAGNOSTICS_PORT,
+  type WorkspaceDiagnosticsPort,
 } from "@pibot/protocol-base";
 import { DiagnosticsRepo } from "@pibot/storage";
 import type { KernelRegisterRpc } from "../core/business-rpc.ts";
@@ -42,6 +44,7 @@ export function registerDiagnosticsRpc(
     }
     let remoteLinks: ReturnType<RemoteDiagnosticsPort["snapshot"]> | undefined;
     let remoteSummary: ReturnType<NonNullable<RemoteDiagnosticsPort["summary"]>> | undefined;
+    let workspaceCopies: ReturnType<WorkspaceDiagnosticsPort["copies"]> | undefined;
     try {
       const remote = getPorts?.()?.get<RemoteDiagnosticsPort>(REMOTE_DIAGNOSTICS_PORT);
       remoteLinks = remote?.snapshot();
@@ -49,10 +52,17 @@ export function registerDiagnosticsRpc(
     } catch {
       // Remote diagnostics are optional; never block log export.
     }
+    try {
+      const workspace = getPorts?.()?.get<WorkspaceDiagnosticsPort>(WORKSPACE_DIAGNOSTICS_PORT);
+      workspaceCopies = workspace?.copies();
+    } catch {
+      // Workspace copy diagnostics are optional; never block log export.
+    }
     return DiagnosticsSnapshotSchema.parse({
       ...snapshot,
       ...(remoteLinks?.length ? { remoteLinks } : {}),
       ...(remoteSummary ? { remoteSummary } : {}),
+      ...(workspaceCopies?.length ? { workspaceCopies } : {}),
     });
   });
 }

@@ -7,6 +7,7 @@ import type {
 } from "@pibot/brain/kit";
 import { abortable } from "@pibot/brain/kit";
 import {
+  type CowCopyStats,
   createGitReader,
   createManagedFolders,
   createManagedGit,
@@ -21,6 +22,7 @@ import {
   ManagedWorktreesRepo,
 } from "@pibot/storage";
 import {
+  type DiagnosticWorkspaceCopy,
   type Group,
   RpcError,
   type Run,
@@ -71,6 +73,9 @@ export class GroupMemberWorktrees {
   private readonly chains = new Map<string, Promise<void>>();
   /** Plan step runs whose prepare took turns in the shared folder, with the fixed reason. */
   private readonly fallbacks = new Map<string, string>();
+  /** Bounded diagnostic history of recent workspace copies (never stores paths or contents). */
+  private readonly recentCopies: DiagnosticWorkspaceCopy[] = [];
+  readonly windowsVolumeCache = new Map<string, boolean>();
   readonly turns: StepTurns;
   constructor(readonly service: GroupService) {
     const local = service.deps.local;
@@ -224,6 +229,33 @@ export class GroupMemberWorktrees {
         ...(isolated === false ? { isolated } : {}),
       },
     });
+  }
+  /** Records a content-free copy/clone summary for exported diagnostics and structured logs. */
+  recordCopy(context: Pick<ToolRunContext, "groupId" | "runId">, stats: CowCopyStats) {
+    const entry: DiagnosticWorkspaceCopy = {
+      operation: stats.operation,
+      mode: stats.mode,
+      files: stats.files,
+      durationMs: stats.durationMs,
+      at: new Date().toISOString(),
+    };
+    this.recentCopies.push(entry);
+    if (this.recentCopies.length > 50) this.recentCopies.splice(0, this.recentCopies.length - 50);
+    this.service.deps.local.deps.logger.info(
+      JSON.stringify({
+        module: "workspace",
+        event: "workspace_copy",
+        operation: stats.operation,
+        mode: stats.mode,
+        files: stats.files,
+        durationMs: stats.durationMs,
+        groupId: context.groupId,
+        runId: context.runId,
+      }),
+    );
+  }
+  copyDiagnostics(): DiagnosticWorkspaceCopy[] {
+    return this.recentCopies.slice();
   }
   /** The group's primary folder decides where its member worktrees live. */
   host(boundary: WorkspaceSnapshot): WorktreeHost {

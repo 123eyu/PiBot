@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { ToolRunContext } from "@pibot/brain/kit";
-import { managedWorktreePath } from "@pibot/execution";
+import {
+  cloneDependencyDirectories,
+  findDependencyDirs,
+  isManagedFolderRepository,
+  managedWorktreePath,
+} from "@pibot/execution";
 import { type ManagedRecord, transaction } from "@pibot/storage";
 import { type Group, RpcError } from "@pibot/workspaces-contract/full";
 import { preserveManagedFailure } from "../managed/managed-failure.ts";
@@ -24,6 +29,8 @@ export type WorkspaceOperations = Pick<
   | "current"
   | "verify"
   | "state"
+  | "recordCopy"
+  | "windowsVolumeCache"
 >;
 function fail(code: string): never {
   throw new RpcError(-32602, code);
@@ -146,6 +153,47 @@ export async function createMemberWorktree(
           { ...authority, home: baseline.home, dataDir: local.deps.dataDir, signal },
         );
         if (created.parent) owner.registry.setAllocationIdentity(requestId, created.parent);
+        if (!host.remote) {
+          mark("clone_deps");
+          const sourceRoot = baseline.boundary.primaryPath;
+          try {
+            const found = await findDependencyDirs(sourceRoot, { signal });
+            if (found.length) {
+              // Only clone dependency dirs that Git ignores in the source repo; Pi Bot's shadow
+              // repo always excludes clonable dependency directories via `.git/info/exclude`.
+              const eligible = isManagedFolderRepository(sourceRoot, original)
+                ? found
+                : [...(await owner.git.ignoredPaths(sourceRoot, found, signal))].filter((dir) =>
+                    found.includes(dir),
+                  );
+              if (eligible.length) {
+                const depResult = await cloneDependencyDirectories({
+                  sourceRoot,
+                  worktreeRoot: path,
+                  candidates: eligible,
+                  platform: local.deps.platform,
+                  env: local.deps.env,
+                  signal,
+                  windowsVolumeCache: owner.windowsVolumeCache,
+                  assertAuthorized: authority.assertAuthorized,
+                });
+                owner.recordCopy(context, depResult.copy);
+              }
+            }
+          } catch (error) {
+            if (signal.aborted) throw error;
+            // Dependency cloning is an optimization; never fail worktree setup if it fails.
+            local.deps.logger.warn(
+              JSON.stringify({
+                module: "workspace",
+                event: "workspace_deps_clone_skipped",
+                groupId: context.groupId,
+                runId: context.runId,
+                code: error instanceof Error ? error.name : "unknown",
+              }),
+            );
+          }
+        }
         mark("inspect_created");
         const actual = await host.inspect(path, signal);
         tree = owner.registry.update(id, tree.version, {
