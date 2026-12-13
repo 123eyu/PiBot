@@ -300,9 +300,7 @@ function ChatView({
         ? t("chatPlaceholderNamed", { name: page.entry.name })
         : t("placeholder");
   const panelAlert =
-    page.yolo.enabled ||
-    !!page.groupPlan.view?.retryable.size ||
-    page.browser.takeover;
+    page.yolo.enabled || !!page.groupPlan.view?.retryable.size || page.browser.takeover;
   const panelActive =
     panelAlert || page.changes.files.length > 0 || page.browser.open || page.plan.items.length > 0;
   // An external agent runs only on the computer; offline its history stays readable and

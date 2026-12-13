@@ -58,16 +58,16 @@ function HeldPlanCard({
       <View style={{ borderLeftWidth: 3, borderLeftColor: colors["action-card-decision"] }}>
         <View style={{ padding: 14, gap: 10 }}>
           <View style={{ gap: 4 }}>
-            <Text style={[type.small, { color: colors["action-card-decision"], fontWeight: "600" }]}>
+            <Text
+              style={[type.small, { color: colors["action-card-decision"], fontWeight: "600" }]}
+            >
               {t("gpHeldTitle")}
             </Text>
             <Text style={[type.rowTitle, { color: colors.text }]} numberOfLines={2}>
               {plan.card.plan.name}
             </Text>
             <Text style={[type.preview, { color: colors.text2 }]}>
-              {kind === "replan_limit"
-                ? t("gpHeldReplanLimit")
-                : t("gpHeldFixSkipped", { steps })}
+              {kind === "replan_limit" ? t("gpHeldReplanLimit") : t("gpHeldFixSkipped", { steps })}
             </Text>
           </View>
           <View accessibilityRole="radiogroup" style={{ gap: 8 }}>

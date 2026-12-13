@@ -231,9 +231,7 @@ export function TodosScreen({ embedded = false }: { embedded?: boolean }) {
       row={editing.row}
       initialDate={editing.date}
       onClose={() => setEditing(undefined)}
-      onSave={(fields) =>
-        editing.row ? todos.update(editing.row, fields) : todos.create(fields)
-      }
+      onSave={(fields) => (editing.row ? todos.update(editing.row, fields) : todos.create(fields))}
       onDelete={(row) => todos.remove(row)}
       history={editing.row ? () => todos.history(editing.row?.id ?? "") : undefined}
     />

@@ -137,9 +137,7 @@ export function RunReceiptCard({
     return null;
   if (!embedded && messageId && isQuietReceipt(data)) return null;
 
-  const chips = receiptSummaryChips(data, t).filter(
-    (chip) => !(embedded && chip.id === "files"),
-  );
+  const chips = receiptSummaryChips(data, t).filter((chip) => !(embedded && chip.id === "files"));
   const readParts = [
     data.inputs.files.total ? t("receipt.lineFiles", { count: data.inputs.files.total }) : "",
     data.inputs.web.total ? t("receipt.linePages", { count: data.inputs.web.total }) : "",
@@ -147,10 +145,7 @@ export function RunReceiptCard({
   const readSegment = readParts.length
     ? t("receipt.lineRead", { items: readParts.join(t("tool.group.separator")) })
     : undefined;
-  const lineParts = [
-    ...(readSegment ? [readSegment] : []),
-    ...chips.map((chip) => chip.text),
-  ];
+  const lineParts = [...(readSegment ? [readSegment] : []), ...chips.map((chip) => chip.text)];
   const summaryText = lineParts.length ? lineParts.join(" · ") : t("receipt.title");
   const origin = runOriginLine(data, t);
   const hasDanger =

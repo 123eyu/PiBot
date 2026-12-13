@@ -9,12 +9,7 @@ import {
 } from "@pibot/protocol";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import {
-  useLinkState,
-  useRuntime,
-  useSharedText,
-  useText,
-} from "../../../runtime/context.tsx";
+import { useLinkState, useRuntime, useSharedText, useText } from "../../../runtime/context.tsx";
 import { useAction } from "../../../runtime/use-action.ts";
 import { radius, space, type } from "../../../theme/scale.ts";
 import { useColors } from "../../../theme/use-theme.ts";

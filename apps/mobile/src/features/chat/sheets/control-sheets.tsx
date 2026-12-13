@@ -125,13 +125,7 @@ export function TaskPanelSheet({
           lead={
             <Icon name="shield" color={page.yolo.enabled ? colors.warn : colors.text} size={18} />
           }
-          right={
-            page.yolo.enabled ? (
-              <StateTag kind="wait" label={t("status")} />
-            ) : (
-              chevron
-            )
-          }
+          right={page.yolo.enabled ? <StateTag kind="wait" label={t("status")} /> : chevron}
           onPress={() => open("yolo")}
         />
         {page.workplace.enabled && (

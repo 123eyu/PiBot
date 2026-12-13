@@ -362,9 +362,7 @@ export function ChatListScreen() {
 
   const header = (
     <View style={{ paddingBottom: 2 }}>
-      {searching && (
-        <SearchField value={query} onChangeText={setQuery} placeholder={t("search")} />
-      )}
+      {searching && <SearchField value={query} onChangeText={setQuery} placeholder={t("search")} />}
       {backOnlineBanner && online && (
         <View
           accessibilityRole="text"
@@ -410,9 +408,7 @@ export function ChatListScreen() {
         <ComputerOfflineCard
           lastSeen={mobile.lastSeen}
           readyNames={readyBotNames}
-          onPress={() =>
-            canReplyOffline ? router.push("/offline") : setOfflineDetails(true)
-          }
+          onPress={() => (canReplyOffline ? router.push("/offline") : setOfflineDetails(true))}
         />
       )}
       {!online && connecting && !list.rows.length && (
@@ -420,9 +416,7 @@ export function ChatListScreen() {
           <Banner
             tone="accent"
             icon="spinner"
-            text={
-              mobile.reconnecting ? t("reconnecting") : t("listConnecting", { name: computer })
-            }
+            text={mobile.reconnecting ? t("reconnecting") : t("listConnecting", { name: computer })}
           />
         </View>
       )}
@@ -457,11 +451,7 @@ export function ChatListScreen() {
                 setSearching((openSearch) => !openSearch);
               }}
             />
-            <HeaderPill
-              icon="plus"
-              label={t("chatAddTitle")}
-              onPress={() => setAddOpen(true)}
-            />
+            <HeaderPill icon="plus" label={t("chatAddTitle")} onPress={() => setAddOpen(true)} />
           </>
         }
       />

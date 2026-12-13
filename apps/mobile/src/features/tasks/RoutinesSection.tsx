@@ -70,7 +70,10 @@ function aggregateWeeklySavings(
       checks += summary.week.checks;
       wakes += summary.week.wakes;
     }
-    if (typeof summary.estimatedSavedUsd === "number" && Number.isFinite(summary.estimatedSavedUsd)) {
+    if (
+      typeof summary.estimatedSavedUsd === "number" &&
+      Number.isFinite(summary.estimatedSavedUsd)
+    ) {
       saved += summary.estimatedSavedUsd;
       hasSavings = true;
     }
@@ -80,7 +83,9 @@ function aggregateWeeklySavings(
     {
       ...first,
       week: { checks, wakes },
-      ...(hasSavings && saved > 0 ? { estimatedSavedUsd: saved } : { estimatedSavedUsd: undefined }),
+      ...(hasSavings && saved > 0
+        ? { estimatedSavedUsd: saved }
+        : { estimatedSavedUsd: undefined }),
     },
     shared,
   );
@@ -232,8 +237,7 @@ export function RoutinesSection({
       };
     }
     if (runFailed && row.lastRun) {
-      const reason =
-        runErrorText(row.lastRun.errorCode, shared) ?? shared("errors.genericFailure");
+      const reason = runErrorText(row.lastRun.errorCode, shared) ?? shared("errors.genericFailure");
       return {
         failed: true,
         prefix: undefined,
@@ -330,9 +334,7 @@ export function RoutinesSection({
                     </Text>
                     <Text numberOfLines={2} style={[type.caption, { color: colors.text2 }]}>
                       {meta.prefix ? `${meta.prefix} · ` : ""}
-                      {!!meta.status && (
-                        <Text style={{ color: meta.tone }}>{meta.status}</Text>
-                      )}
+                      {!!meta.status && <Text style={{ color: meta.tone }}>{meta.status}</Text>}
                     </Text>
                   </View>
                   {row.canToggle && (

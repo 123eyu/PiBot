@@ -181,11 +181,7 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
             </View>
             {deadline.time ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <Icon
-                  name="clock"
-                  color={urgent ? colors.warn : colors.text2}
-                  size={13}
-                />
+                <Icon name="clock" color={urgent ? colors.warn : colors.text2} size={13} />
                 <Text
                   style={[
                     type.small,
@@ -256,9 +252,7 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
           {directRun ? (
             <Text style={muted}>
               {shared(
-                windowsDirectRun
-                  ? "facts.value.windows_unisolated"
-                  : "facts.value.outside_sandbox",
+                windowsDirectRun ? "facts.value.windows_unisolated" : "facts.value.outside_sandbox",
               )}
             </Text>
           ) : (
@@ -354,9 +348,7 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
                   opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
                 })}
               >
-                {approval.risk === "danger" && (
-                  <Icon name="face" color={colors.onPrim} size={16} />
-                )}
+                {approval.risk === "danger" && <Icon name="face" color={colors.onPrim} size={16} />}
                 <Text
                   numberOfLines={1}
                   style={[type.button, { color: colors.onPrim, fontWeight: "600" }]}
@@ -409,9 +401,7 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
             >
               {secondaryLinks.map((link, index) => (
                 <Fragment key={link.key}>
-                  {index > 0 && (
-                    <Text style={[type.caption, { color: colors.text2 }]}>·</Text>
-                  )}
+                  {index > 0 && <Text style={[type.caption, { color: colors.text2 }]}>·</Text>}
                   <Pressable
                     accessibilityRole="button"
                     accessibilityState={{ disabled: !!link.disabled }}
