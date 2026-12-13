@@ -19,6 +19,20 @@ async function welcomePage(page: Page) {
   throw new Error("Welcome did not reach the Start button or model routes");
 }
 
+async function waitForEnabledButton(page: Page, labelKey: string) {
+  const labels = JSON.stringify(page.texts(labelKey));
+  const until = Date.now() + 35_000;
+  while (Date.now() < until) {
+    if (
+      await page.eval<boolean>(`[...document.querySelectorAll('button:not(:disabled)')].some(el =>
+      el.getClientRects().length && ${labels}.includes(el.innerText.trim()))`)
+    )
+      return;
+    await page.settle(200);
+  }
+  throw new Error(`Welcome control never became available: ${labelKey}`);
+}
+
 async function chooseRoute(page: Page, route: "recommended" | "local" | "provider") {
   const radio = `fieldset[aria-label] input[type="radio"][value="${route}"]`;
   const available = await page.eval<boolean>(`(() => {
@@ -83,7 +97,7 @@ export default async function welcomeModelCatalog(
   } else {
     await step("welcome-after-recommended", async () => {
       await chooseRoute(page, "recommended");
-      await page.waitFor("welcome.model.openrouterSignIn");
+      await waitForEnabledButton(page, "welcome.model.openrouterSignIn");
     });
     await step("welcome-after-local", async () => {
       await chooseRoute(page, "local");
@@ -91,8 +105,11 @@ export default async function welcomeModelCatalog(
         throw new Error("local_model_controls_missing");
     });
     await chooseRoute(page, "provider");
-    await page.click("welcome.model.keyFullList");
-    await step("welcome-after-provider-options", () => openPicker(page, "models.provider"));
+    await step("welcome-after-provider-options", async () => {
+      await waitForEnabledButton(page, "welcome.model.keyFullList");
+      await page.click("welcome.model.keyFullList");
+      await openPicker(page, "models.provider");
+    });
   }
 
   await step(`welcome-${phase}-moonshot`, async () => {
