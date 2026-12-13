@@ -1,0 +1,35 @@
+.layout {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+.layout[data-side-by-side] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--pane-width));
+}
+.conversation:not([hidden]),
+.pane,
+.content {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+.pane {
+  border-inline-start: 1px solid var(--b1);
+}
+.pane[data-takeover] {
+  border-inline-start: 0;
+}
+.back {
+  align-self: flex-start;
+  flex: none;
+  max-inline-size: 100%;
+}
+.backIcon {
+  flex: none;
+  transform: scaleX(-1);
+}
+.content {
+  flex: 1;
+}

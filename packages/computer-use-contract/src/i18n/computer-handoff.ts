@@ -7,7 +7,7 @@ export const computerHandoffZh = {
   "computerHandoff.continue": "我弄好了，继续",
   "computerHandoff.decline": "不用了",
   "computerHandoff.openSettings": "打开系统设置",
-  "computerHandoff.openChat": "去对话",
+  "computerHandoff.openChat": "打开对话",
   "computerHandoff.expiresMinutes": "{minutes} 分钟内没处理，这一步就算没做成。",
   "computerHandoff.expiresHours": "{hours} 小时内没处理，这一步就算没做成。",
   "computerHandoff.runWaiting": "等你操作",
@@ -62,7 +62,7 @@ export const computerHandoffEn: Record<keyof typeof computerHandoffZh, string> =
   "computerHandoff.continue": "Done, continue",
   "computerHandoff.decline": "No thanks",
   "computerHandoff.openSettings": "Open System Settings",
-  "computerHandoff.openChat": "Go to chat",
+  "computerHandoff.openChat": "Open chat",
   "computerHandoff.expiresMinutes":
     "If this isn't handled within {minutes} minutes, the step counts as not done.",
   "computerHandoff.expiresHours":

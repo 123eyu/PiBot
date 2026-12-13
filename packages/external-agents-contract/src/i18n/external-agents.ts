@@ -14,7 +14,7 @@ export const externalAgentsZh = {
   "externalAgents.detectAgain": "重新检测",
   "externalAgents.detecting": "正在查看这台电脑上装了哪些……",
   "externalAgents.detectFailed": "没能查看这台电脑上的程序，请稍后重试。",
-  "externalAgents.retry": "重试",
+  "externalAgents.retry": "再试一次",
   "externalAgents.privacyNote":
     "Pi Bot 在启动后不久和你打开这一类时查看这些程序装没装（只看程序路径和版本），不读它们的账号和对话。",
   "externalAgents.installed": "已安装",
@@ -279,7 +279,7 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.detectAgain": "Detect again",
   "externalAgents.detecting": "Checking what is installed on this computer…",
   "externalAgents.detectFailed": "Could not check the programs on this computer. Try again later.",
-  "externalAgents.retry": "Retry",
+  "externalAgents.retry": "Try again",
   "externalAgents.privacyNote":
     "Pi Bot checks whether these programs are installed (their paths and versions only) shortly after it starts and when you open this category. It never reads their accounts or chats.",
   "externalAgents.installed": "Installed",

@@ -44,7 +44,7 @@ export const liveIslandZh = {
 } as const;
 
 export const liveIslandEn = {
-  "liveIsland.title": "Live island",
+  "liveIsland.title": "Live Island",
   "liveIsland.windowTitle": "Pi Bot live island",
   "liveIsland.show": "Show the live island",
   "liveIsland.showNote":

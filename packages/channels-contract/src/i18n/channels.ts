@@ -127,7 +127,7 @@ export const channelsZh = {
   "channels.failure.unsupported": "当前版本暂未启用 {platform} 连接适配器。",
   "channels.failure.secrets_unavailable": "读不到系统钥匙串，请解锁后重试。",
   "channels.failure.internal": "连接出了问题，请重试。",
-  "channels.retry": "重试",
+  "channels.retry": "再试一次",
   "channels.pairing.title": "等你确认",
   "channels.pairing.section": "等你确认 · {count}",
   "channels.pairing.hint": "核对对方在{platform}里收到的配对码，一致再允许。",
@@ -292,7 +292,7 @@ export const channelsZh = {
   "channels.im.command.unknown": "当前 Bot 没有 /{name} 这个命令。",
   "channels.im.failed": "没能交给{name}，请稍后再试。",
   "channels.im.approval.title": "{bot} 需要你确认",
-  "channels.im.approval.once": "允许这一次",
+  "channels.im.approval.once": "允许",
   "channels.im.approval.round": "这一轮都允许",
   "channels.im.approval.deny": "拒绝",
   "channels.im.approval.localOnly": "这一步需要到 Pi Bot 里处理（电脑或手机端）。",
@@ -483,7 +483,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.failure.secrets_unavailable":
     "Cannot read the system keychain. Unlock it and try again.",
   "channels.failure.internal": "Something went wrong with the connection. Try again.",
-  "channels.retry": "Retry",
+  "channels.retry": "Try again",
   "channels.pairing.title": "Waiting for you",
   "channels.pairing.section": "Waiting for you · {count}",
   "channels.pairing.hint":
@@ -658,7 +658,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.im.command.unknown": "The current Bot doesn’t have a /{name} command.",
   "channels.im.failed": "Couldn't pass this to {name}. Try again in a moment.",
   "channels.im.approval.title": "{bot} needs your OK",
-  "channels.im.approval.once": "Allow once",
+  "channels.im.approval.once": "Allow",
   "channels.im.approval.round": "Allow for this round",
   "channels.im.approval.deny": "Deny",
   "channels.im.approval.localOnly":

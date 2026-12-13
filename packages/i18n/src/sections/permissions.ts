@@ -145,7 +145,7 @@ export const permissionsZh = {
   "approval.connectorHint.bot": "允许这个 Bot 使用此连接；工具权限与对外发送确认仍然生效。",
   "approval.connectorHint.all": "允许所有 Bot 使用此连接；工具权限与对外发送确认仍然生效。",
   "approval.connectorAccess": "使用此连接的范围",
-  "approval.connectorOnce": "只这一次",
+  "approval.connectorOnce": "这一次",
   "approval.connectorBot": "总是允许这个 Bot 使用",
   "approval.connectorAll": "所有 Bot 都可以用",
   "approval.connectorAllow": "允许",
@@ -203,7 +203,7 @@ export const permissionsZh = {
   "approval.phoneScreenshot": "Bot 要操作时手机屏幕的样子",
   "approval.dangerReview": "危险操作，请仔细检查。",
   "approval.deny": "拒绝",
-  "approval.allowOnce": "本次允许",
+  "approval.allowOnce": "允许",
   "approval.allowRound": "这一轮都允许",
   "approval.windowsConsentAgree": "同意并直接运行",
   "approval.windowsConsentTitle": "在这台电脑上直接运行普通命令？",
@@ -641,8 +641,8 @@ export const permissionsZh = {
     "此网站会一直保留在这个 Bot 的允许列表中，直到你在它的权限设置中移除。",
   "tool.website.retryGroupScope":
     "此网站会一直保留在这个群的允许列表中，直到你在群权限设置中移除。",
-  "tool.website.retrySkip": "保持阻止",
-  "tool.website.retryConfirm": "允许此网站并重试",
+  "tool.website.retrySkip": "拒绝",
+  "tool.website.retryConfirm": "允许此网站并再试一次",
   "tool.website.retryHelp": "Pi Bot 会重新检查权限，再用同一条命令继续。",
   "tool.website.retryRan":
     "刚才的命令可能已经执行了一部分。确认后，Pi Bot 会重新检查权限，再从头执行这条命令。",
@@ -914,7 +914,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.phoneScreenshot": "The phone screen when the Bot asked",
   "approval.dangerReview": "Dangerous operation. Review carefully.",
   "approval.deny": "Deny",
-  "approval.allowOnce": "Allow this time",
+  "approval.allowOnce": "Allow",
   "approval.allowRound": "Allow for this round",
   "approval.windowsConsentAgree": "Agree and run directly",
   "approval.windowsConsentTitle": "Run ordinary commands directly on this computer?",
@@ -1390,8 +1390,8 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
     "This website stays on this Bot’s allowed list until you remove it in the Bot’s permission settings.",
   "tool.website.retryGroupScope":
     "This website stays on this group’s allowed list until you remove it in the group’s permission settings.",
-  "tool.website.retrySkip": "Keep blocked",
-  "tool.website.retryConfirm": "Allow this website and retry",
+  "tool.website.retrySkip": "Deny",
+  "tool.website.retryConfirm": "Allow this website and try again",
   "tool.website.retryHelp": "Pi Bot checks permissions again before running the same command.",
   "tool.website.retryRan":
     "The command may have already completed some steps. Pi Bot checks permissions again before running it from the beginning.",

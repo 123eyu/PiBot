@@ -88,7 +88,7 @@ const common = {
   "common.save": "保存",
   "common.delete": "删除",
   "common.replace": "替换",
-  "common.retry": "重试",
+  "common.retry": "再试一次",
   "common.loading": "加载中…",
   "common.search": "搜索",
   "combobox.searchPlaceholder": "输入名称或 ID 搜索…",
@@ -320,7 +320,7 @@ const common = {
     "浏览器扩展已连接到另一个 Pi Bot。点「在这里连接」可改为连接这里。",
   "settings.browserExtensionInstall": "打开商店页",
   "settings.browserExtensionCheck": "检查连接",
-  "settings.browserExtensionRetry": "重试连接",
+  "settings.browserExtensionRetry": "再试一次连接",
   "settings.browserExtensionEdgeHelp":
     "可从 Chrome 网上应用店安装。Edge 如有提示，请选择允许来自其他商店的扩展。",
   "settings.browserExtensionSafariHelp":
@@ -329,7 +329,7 @@ const common = {
     "如果 Chrome 网上应用店打不开，请检查浏览器的网络或代理设置。也可以在 Firefox 中安装 Pi Bot 浏览器扩展，或继续用 Bot 自带的浏览器。",
   "settings.browserExtensionCheckHelp": "在浏览器工具栏打开 Pi Bot 扩展，再点「检查连接」。",
   "settings.browserExtensionStatus.registration_failed":
-    "Pi Bot 没能设置与浏览器的连接。请点「重试连接」。",
+    "Pi Bot 没能设置与浏览器的连接。请点「再试一次连接」。",
   "settings.browserExtensionConnectHere": "在这里连接",
   "settings.browserPreference": "使用方式",
   "settings.browserPreferenceUser": "优先用你的浏览器（用你的登录）",
@@ -374,7 +374,7 @@ const common = {
   "settings.runCleanupEstimateError": "暂时无法估算可清理大小，你可以重试估算，或直接继续清理。",
   "settings.runCleanupEstimateIncomplete":
     "目前只估算了 Pi Bot 能检查的文件。可以重试，获取更完整的估算。",
-  "settings.runCleanupEstimateRetry": "重试估算",
+  "settings.runCleanupEstimateRetry": "重新估算",
   "settings.runCleanupDays": "天数",
   "settings.backgroundCommands": "后台命令",
   "settings.backgroundLimit": "总时长上限",

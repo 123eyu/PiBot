@@ -6,7 +6,7 @@ export const offlineZh = {
   offlineRunnerNormal: "风险：常规；请核对命令与目录",
   offlineRunnerOnceOnly:
     "只允许本次；自动批准模式和已记住授权均不能代答。文件与命令只在授权执行端执行。",
-  offlineRunnerAllowOnce: "允许一次",
+  offlineRunnerAllowOnce: "允许",
   offlineRunnerDeny: "拒绝",
   offlineRunnerConfirmFailed: "未能确认，请重试或拒绝",
   offlineRunnerOutput: "执行端输出（外部数据）",
@@ -88,7 +88,7 @@ export const offlineEn: Record<keyof typeof offlineZh, string> = {
   offlineRunnerNormal: "Risk: normal. Check the command and folder.",
   offlineRunnerOnceOnly:
     "This operation only. Auto-approve and remembered approvals cannot answer. Commands and files run only on the authorized runner.",
-  offlineRunnerAllowOnce: "Allow once",
+  offlineRunnerAllowOnce: "Allow",
   offlineRunnerDeny: "Deny",
   offlineRunnerConfirmFailed: "Could not confirm. Retry or deny.",
   offlineRunnerOutput: "Runner output (external data)",

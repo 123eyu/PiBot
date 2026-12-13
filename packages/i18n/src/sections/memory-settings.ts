@@ -20,7 +20,7 @@ export const memorySettingsZh = {
     "本机的 Ollama 向量模型暂不可用。请检查 Ollama 及其本地模型，或切回内置模型。",
   "memorySettings.semantic.problem.unsupported": "这台设备无法运行内置模型。可以继续按关键词查找。",
   "memorySettings.semantic.failed": "暂时无法更改设置。请重试。",
-  "memorySettings.semantic.retry": "重试",
+  "memorySettings.semantic.retry": "再试一次",
   "memorySettings.semantic.rebuild": "重建索引",
   "memorySettings.semantic.turnOff": "关掉",
   "memorySettings.maintenance.lastExtraction": "最近一次：{time}。",
@@ -259,7 +259,7 @@ export const memorySettingsEn = {
   "memorySettings.semantic.problem.unsupported":
     "This device cannot run the built-in model. You can keep using keyword search.",
   "memorySettings.semantic.failed": "The setting could not be changed. Try again.",
-  "memorySettings.semantic.retry": "Retry",
+  "memorySettings.semantic.retry": "Try again",
   "memorySettings.semantic.rebuild": "Rebuild index",
   "memorySettings.semantic.turnOff": "Turn off",
   "memorySettings.maintenance.lastExtraction": "Last attempt: {time}.",

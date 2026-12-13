@@ -33,7 +33,7 @@ export const botBrowserZh = {
   "botBrowser.overlay.youDrive": "你在操作",
   "botBrowser.overlay.pausedAt": "{name}停在第 {step} 步",
   "botBrowser.overlay.paused": "{name}在等你",
-  "botBrowser.overlay.endTask": "停止任务",
+  "botBrowser.overlay.endTask": "停止",
   "botBrowser.overlay.continue": "继续让{name}做",
   // Google compatibility mode.
   "googleCompat.title": "Google 兼容模式",
@@ -201,7 +201,7 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "botBrowser.overlay.youDrive": "You're in control",
   "botBrowser.overlay.pausedAt": "{name} paused at step {step}",
   "botBrowser.overlay.paused": "{name} is waiting for you",
-  "botBrowser.overlay.endTask": "End task",
+  "botBrowser.overlay.endTask": "Stop",
   "botBrowser.overlay.continue": "Let {name} continue",
   "googleCompat.title": "Google compatibility mode",
   "googleCompat.offNote":

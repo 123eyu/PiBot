@@ -29,15 +29,51 @@
   /* Linux has none of the first five, so without its own Latin faces the CJK font drew English
      too, with full-width curly quotes ("I’ m"). Latin faces go before the CJK fallback. */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans",
-    Ubuntu, Cantarell, "DejaVu Sans", "Noto Sans CJK SC", sans-serif;
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI",
+    "Microsoft YaHei", "Noto Sans", Ubuntu, Cantarell, "DejaVu Sans", "Noto Sans CJK SC", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-size-small: 0.75rem;
+  --font-size-secondary: 0.8125rem;
+  --font-size-body: 0.875rem;
+  --font-size-card-title: 1rem;
+  --font-size-page-title: 1.25rem;
+  --font-size-display: 1.625rem;
   --radius-row: 12px;
   --radius-card: 16px;
   --radius-pill: 999px;
-  /* Motion: a slight overshoot for toggles, a quick settle for sliding selections. */
+  /* Transition curves for entry, exit, and completion. */
   --ease-spring: cubic-bezier(0.3, 1.4, 0.5, 1);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.8, 0, 0.8, 0.2);
+  --dur-quick: 160ms;
+  --dur-small: 200ms;
+  --dur-base: 260ms;
+  --dur-move: 320ms;
+  --dur-scene: 420ms;
+  --motion-exit-scale: 0.7;
+  --dur-move-out: 220ms;
+  --dur-scene-out: 300ms;
+  --dur-reduced-motion: var(--dur-quick);
+  --move-panel: 60px;
+  --move-card: 10px;
+  --move-page: 36px;
+  --move-menu: 6px;
+  --scale-complete: 1.06;
+  --dur-breathe: 2.6s;
+  --dur-pulse: 1.2s;
+  --dur-success: 1.2s;
+  --dur-loading: 1.6s;
+  --dur-upgrade: 700ms;
+  --dur-stagger-min: 15ms;
+  --dur-stagger-max: 60ms;
+  --motion-stagger-limit: 6;
+  --action-card-bg: var(--card);
+  --action-card-header-bg: var(--tert);
+  --action-card-border: var(--b2);
+  --action-card-shadow: var(--shadow-soft);
+  --action-card-danger: var(--danger);
+  --action-card-decision: var(--warn);
+  --action-card-proposal: var(--ink-violet);
   /* Icons and text on a filled tone (icon tiles, coloured buttons) stay white in both themes. */
   --on-tone: #ffffff;
   /*

@@ -1,5 +1,5 @@
-import { useT } from "@pibot/renderer-kit";
-import { Icon } from "@pibot/ui";
+import { hostPlatform, useT } from "@pibot/renderer-kit";
+import { formatShortcut, Icon } from "@pibot/ui";
 import styles from "../chat.module.css";
 
 export function JumpLatest({
@@ -12,8 +12,10 @@ export function JumpLatest({
   jumpLatest(): void;
 }) {
   const t = useT();
+  const platform =
+    hostPlatform() ?? (/Mac/i.test(globalThis.navigator?.platform ?? "") ? "darwin" : undefined);
   const title = t("chat.jumpLatest", {
-    shortcut: /Mac/i.test(globalThis.navigator?.platform ?? "") ? "⌘↓" : "Ctrl+↓",
+    shortcut: formatShortcut({ mod: true, key: "ArrowDown" }, platform),
   });
   return (
     <button

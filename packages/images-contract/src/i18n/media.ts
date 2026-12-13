@@ -16,7 +16,7 @@ export const mediaZh = {
   "media.multi.send": "生成提示词和参考图片将发送给列出的模型服务。",
   "media.attachmentRetained": "原图片附件已保留。",
   "media.deliveryUnknown": "尚未确认是否已保存到工作文件夹。",
-  "media.retrySaveOnly": "仅重试保存",
+  "media.retrySaveOnly": "只再试一次保存",
   "media.resendExisting": "重发原图片",
   "media.noRegeneration": "只保存或重发会复用原图，不会重新生成或收费。",
   "media.reusePending": "正在处理原图片；如需审批，请在审批卡中确认。",
@@ -156,7 +156,7 @@ export const mediaEn: { [K in keyof typeof mediaZh]: string } = {
   "media.multi.send": "Prompts and reference images will be sent to the listed model services.",
   "media.attachmentRetained": "Original image attachment retained.",
   "media.deliveryUnknown": "Saving to the working folder is unconfirmed.",
-  "media.retrySaveOnly": "Retry saving only",
+  "media.retrySaveOnly": "Try saving only",
   "media.resendExisting": "Resend original image",
   "media.noRegeneration":
     "Saving or resending reuses the original image without regeneration or a new charge.",

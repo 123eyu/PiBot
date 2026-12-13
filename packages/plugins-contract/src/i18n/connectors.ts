@@ -292,12 +292,12 @@ export const connectorsZh = {
   "connectors.uninstallConnections": "会一起移除的连接：",
   "connectors.uninstallSkillsKept": "已复制给 Bot / 群的技能会保留，移除后仍可在各自的技能里管理。",
   "connectors.removing": "正在移除，等待连接真实排空…",
-  "connectors.uninstallRetry": "重试移除",
+  "connectors.uninstallRetry": "再试一次移除",
   "connectors.uninstallFailed": "移除失败，可以重试。",
   "connectors.uninstallCancelled": "移除已取消，可以重试。",
   "connectors.uninstallUnknown": "移除结果尚未确认，请检查状态或重试恢复。",
   "connectors.cleanupIncomplete": "清理未完成。私有数据仍未标记为已删除，请手动重试清理。",
-  "connectors.cleanupRetry": "重试清理",
+  "connectors.cleanupRetry": "再清理一次",
   "connectors.removed": "已移除",
   "connectors.removedNamed": "已移除 {name}",
   "connectors.status.disabled": "已导入 · 未启用",
@@ -416,7 +416,7 @@ export const connectorsZh = {
   "connectors.recovery.oauthRenewal":
     "如果你之前已经登录，升级后可能需要重新登录，才能确认授权属于这个网址。",
   "connectors.recovery.saveRemoteKey": "保存密钥并连接",
-  "connectors.recovery.packageLogin": "请按这个服务的文档登录，完成后点「重试」。",
+  "connectors.recovery.packageLogin": "请按这个服务的文档登录，完成后点「再试一次」。",
   "connectors.recovery.loginGuide": "打开服务文档",
   "connectors.paste.fillKeys": "填写服务密钥",
   "connectors.paste.pickKeyFile": "重新选择配置文件并预览",
@@ -470,20 +470,20 @@ export const connectorsZh = {
   "connectors.paste.error.commandCredential":
     "命令中含有密钥。请使用服务商指定的运行设置来保存密钥，再从命令中移除密钥选项。",
   "connectors.recovery.authorize": "前往授权",
-  "connectors.recovery.extend": "延长等待并重试",
+  "connectors.recovery.extend": "延长等待并再试一次",
   "connectors.recovery.runAsMe": "按我的身份运行（需确认）",
   "connectors.recovery.reconfirm": "重新确认",
   "connectors.recovery.login": "查看登录方法",
   "connectors.recovery.copyLogin": "复制终端登录命令",
-  "connectors.recovery.loginCopied": "已复制登录命令。请在终端中粘贴并运行，登录后点「重试」。",
-  "connectors.recovery.loginRun": "复制下面的登录命令并在终端中运行，登录后点「重试」。",
+  "connectors.recovery.loginCopied": "已复制登录命令。请在终端中粘贴并运行，登录后点「再试一次」。",
+  "connectors.recovery.loginRun": "复制下面的登录命令并在终端中运行，登录后点「再试一次」。",
   "connectors.recovery.loginInstructions":
-    "打开服务商的安装指南，找到此程序的登录步骤，在终端中完成后点「重试」。",
-  "connectors.recovery.importPaths": "导入常用命令路径并重试",
+    "打开服务商的安装指南，找到此程序的登录步骤，在终端中完成后点「再试一次」。",
+  "connectors.recovery.importPaths": "导入常用命令路径并再试一次",
   "connectors.recovery.windowsPaths":
     "Pi Bot 会读取 Windows 目前为此电脑和你的账号设置的命令文件夹，供你确认。",
   "connectors.recovery.pathsConfirm": "将这些文件夹添加到命令环境后，Pi Bot 会重试此连接。",
-  "connectors.recovery.savePaths": "确认导入并重试",
+  "connectors.recovery.savePaths": "确认导入并再试一次",
   "connectors.recovery.pathsUnavailable": "没有找到可添加的命令文件夹，或文件夹数量超过上限。",
   "connectors.recovery.downloading": "首次启动可能需要下载组件，请等待 1–2 分钟…",
   "connectors.recovery.startupCurrent": "当前等待 {seconds} 秒。留空使用自动设置，下次启动时生效。",
@@ -828,14 +828,14 @@ export const connectorsEn: Record<keyof typeof connectorsZh, string> = {
   "connectors.uninstallSkillsKept":
     "Skills already copied to Bots or groups are kept; manage them in each one's skills after removal.",
   "connectors.removing": "Removing; waiting for connections to drain…",
-  "connectors.uninstallRetry": "Retry removal",
+  "connectors.uninstallRetry": "Try removing again",
   "connectors.uninstallFailed": "Removal failed. You can retry.",
   "connectors.uninstallCancelled": "Removal cancelled. You can retry.",
   "connectors.uninstallUnknown":
     "Removal outcome is unconfirmed. Check its status or retry recovery.",
   "connectors.cleanupIncomplete":
     "Cleanup is incomplete. Private data has not been marked as removed; retry cleanup manually.",
-  "connectors.cleanupRetry": "Retry cleanup",
+  "connectors.cleanupRetry": "Try cleanup again",
   "connectors.removed": "Removed",
   "connectors.removedNamed": "Removed {name}",
   "connectors.status.disabled": "Imported · Disabled",
@@ -964,7 +964,7 @@ export const connectorsEn: Record<keyof typeof connectorsZh, string> = {
     "If you signed in before upgrading, you may need to sign in again so Pi Bot can verify the grant belongs to this address.",
   "connectors.recovery.saveRemoteKey": "Save key and connect",
   "connectors.recovery.packageLogin":
-    "Follow the service’s sign-in instructions, then select Retry.",
+    "Follow the service’s sign-in instructions, then select Try again.",
   "connectors.recovery.loginGuide": "Open service documentation",
   "connectors.paste.fillKeys": "Enter your service keys",
   "connectors.paste.pickKeyFile": "Select the configuration file again and preview",
@@ -1030,23 +1030,23 @@ export const connectorsEn: Record<keyof typeof connectorsZh, string> = {
   "connectors.paste.error.commandCredential":
     "The command contains an access key. Save it through the provider’s documented environment setting and remove the key option from the command.",
   "connectors.recovery.authorize": "Continue to authorization",
-  "connectors.recovery.extend": "Wait longer and retry",
+  "connectors.recovery.extend": "Wait longer and try again",
   "connectors.recovery.runAsMe": "Run as me (confirmation required)",
   "connectors.recovery.reconfirm": "Confirm again",
   "connectors.recovery.login": "Show sign-in instructions",
   "connectors.recovery.copyLogin": "Copy Terminal sign-in command",
   "connectors.recovery.loginCopied":
-    "Login command copied. Paste and run it in Terminal, then select Retry.",
+    "Login command copied. Paste and run it in Terminal, then select Try again.",
   "connectors.recovery.loginRun":
-    "Copy the command below and run it in Terminal, then select Retry.",
+    "Copy the command below and run it in Terminal, then select Try again.",
   "connectors.recovery.loginInstructions":
-    "Open the provider’s setup guide and follow the Terminal sign-in steps for this program. Then select Retry.",
-  "connectors.recovery.importPaths": "Import command folders and retry",
+    "Open the provider’s setup guide and follow the Terminal sign-in steps for this program. Then select Try again.",
+  "connectors.recovery.importPaths": "Import command folders and try again",
   "connectors.recovery.windowsPaths":
     "Pi Bot will read the command folders currently set in Windows for this computer and your account. You can review them before saving.",
   "connectors.recovery.pathsConfirm":
     "Pi Bot will add these folders to the command environment and retry this connection.",
-  "connectors.recovery.savePaths": "Confirm import and retry",
+  "connectors.recovery.savePaths": "Confirm import and try again",
   "connectors.recovery.pathsUnavailable":
     "There were no command folders to add, or there were too many to import.",
   "connectors.recovery.downloading":

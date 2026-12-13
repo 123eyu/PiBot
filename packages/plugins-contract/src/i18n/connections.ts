@@ -139,7 +139,7 @@ export const connectionsZh = {
   "connections.result.enableAssign": "启用并分配给 Bot",
   "connections.result.confirmAssign": "确认启用并分配",
   "connections.result.recipientsSaved": "已分配给 {names}。",
-  "connections.result.retryEnable": "重试启用",
+  "connections.result.retryEnable": "再试一次启用",
   "connections.result.pickBotFirst": "先点选至少一个 Bot 或群",
   "connections.result.lookupFailed": "暂时无法读取刚带来的连接。已保留现有状态，请重试。",
   "connections.reason.unknown_item": "列表已经变了，请重新看看",
@@ -333,7 +333,7 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.result.enableAssign": "Enable & assign to a Bot",
   "connections.result.confirmAssign": "Confirm & enable",
   "connections.result.recipientsSaved": "Assigned to {names}.",
-  "connections.result.retryEnable": "Retry enabling",
+  "connections.result.retryEnable": "Try enabling again",
   "connections.result.pickBotFirst": "Select at least one Bot or group first",
   "connections.result.lookupFailed":
     "The new connections could not be read yet. Existing state is kept. Retry when ready.",

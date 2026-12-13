@@ -89,7 +89,7 @@ const common = {
   "common.save": "Save",
   "common.delete": "Delete",
   "common.replace": "Replace",
-  "common.retry": "Retry",
+  "common.retry": "Try again",
   "common.loading": "Loading…",
   "common.search": "Search",
   "combobox.searchPlaceholder": "Search by name or ID…",
@@ -341,7 +341,7 @@ const common = {
     "The browser extension is connected to another Pi Bot. Choose Connect here to switch it to this one.",
   "settings.browserExtensionInstall": "Open store",
   "settings.browserExtensionCheck": "Check connection",
-  "settings.browserExtensionRetry": "Retry connection",
+  "settings.browserExtensionRetry": "Try connecting again",
   "settings.browserExtensionEdgeHelp":
     "Install from the Chrome Web Store. If Edge asks, allow extensions from other stores.",
   "settings.browserExtensionSafariHelp":
@@ -398,7 +398,7 @@ const common = {
     "Couldn’t estimate reclaimable space right now. You can retry the estimate or still proceed with cleanup.",
   "settings.runCleanupEstimateIncomplete":
     "This estimate only counts files Pi Bot could check. Retry for a fuller estimate.",
-  "settings.runCleanupEstimateRetry": "Retry estimate",
+  "settings.runCleanupEstimateRetry": "Estimate again",
   "settings.runCleanupDays": "Days",
   "settings.backgroundCommands": "Background commands",
   "settings.backgroundLimit": "Total time limit",

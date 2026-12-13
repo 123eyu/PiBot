@@ -92,7 +92,7 @@ export const executionZh = {
   "execution.older": "显示更早的",
   "execution.listBound": "当前最多显示 100 条记录。",
   "execution.taskInput": "给它补充一句",
-  "execution.retryInput": "核对并重试原消息",
+  "execution.retryInput": "核对并重新发送原消息",
   "execution.inputUncertain":
     "消息接纳状态待核实；重试会使用同一标识，切换话题也会保留本次重试记录。",
   "execution.inputDeferred":
@@ -263,7 +263,7 @@ export const executionEn: Record<keyof typeof executionZh, string> = {
   "execution.older": "Load older records",
   "execution.listBound": "Up to 100 records are displayed.",
   "execution.taskInput": "Send it an update",
-  "execution.retryInput": "Retry the original input",
+  "execution.retryInput": "Try the original input again",
   "execution.inputUncertain":
     "Input acceptance is unconfirmed. Retry uses the same ID, which is retained while switching topics in this window.",
   "execution.inputDeferred":

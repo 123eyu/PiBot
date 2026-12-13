@@ -16,7 +16,7 @@ export const backgroundZh = {
   "background.botWaiting": "Bot 正在等待结果",
   "background.autoContinue": "结束后 Bot 继续",
   "background.manualContinue": "完成后点「让 Bot 继续」",
-  "background.continued": "Bot 已接着做",
+  "background.continued": "Bot 已继续",
   "background.ended": "已结束",
   "background.continue": "让 Bot 继续",
   "background.viewOutput": "查看输出",
