@@ -799,11 +799,7 @@
   text-overflow: ellipsis;
 }
 .searchKey {
-  position: absolute;
-  inset-inline-end: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  max-inline-size: 44px;
+  flex: none;
   padding-inline: 4px;
   color: var(--text2);
   background: var(--card);

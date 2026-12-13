@@ -210,10 +210,10 @@
   margin-inline: 4px;
 }
 .composerControls {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 8px;
   min-inline-size: 0;
   padding-bottom: 1px;
 }
@@ -231,16 +231,29 @@
     animation: none;
   }
 }
+.composerTools,
+.composerToolsContent {
+  display: contents;
+}
+.composerToolsToggle.composerToolsToggle {
+  display: none;
+}
+.composerActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
 .composerFolder {
   min-inline-size: 0;
-  max-inline-size: 42%;
+  max-inline-size: 30%;
   color: var(--text2);
   font-size: var(--font-size-secondary);
 }
 .composerModel {
-  margin-inline-start: auto;
   min-inline-size: 0;
-  max-inline-size: 50%;
+  max-inline-size: 45%;
 }
 .composerModel:empty,
 .composerYolo:empty {
@@ -615,6 +628,7 @@
   }
 }
 .user {
+  position: relative;
   align-self: flex-end;
   /* Keep long user prompts readable and visually distinct from full-width assistant replies when
      the chat column expands on wide screens. */
@@ -633,6 +647,15 @@
   box-shadow: 0 6px 16px -10px var(--chat-c, var(--b3));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* Hover actions sit beneath the bubble without setting its size. */
+.user > :global([data-message-toolbar]) {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  margin: 0;
+  max-width: none;
 }
 /* A message the default Pi sent on the person's request: a quiet label above the bubble. */
 .fromPi {
@@ -1359,8 +1382,31 @@
 }
 
 @container chat-column (max-width: 620px) {
-  .composerFolder [data-folder-picker] > span,
-  .composerFolder [data-folder-picker] > svg:not(:first-child) {
+  .composerControls {
+    gap: 4px;
+  }
+  .composerTools:has(.composerFolder:not(:empty), .composerModel:not(:empty)) .composerToolsToggle {
+    display: inline-flex;
+  }
+  .composerToolsContent {
     display: none;
+  }
+  .composerToolsContent[data-open] {
+    position: absolute;
+    z-index: 2;
+    inset-block-end: calc(100% + 4px);
+    inset-inline-start: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    max-inline-size: 100%;
+    padding: 6px;
+    border: 1px solid var(--b1);
+    border-radius: var(--radius-card);
+    background: var(--card);
+  }
+  .composerFolder,
+  .composerModel {
+    max-inline-size: none;
   }
 }

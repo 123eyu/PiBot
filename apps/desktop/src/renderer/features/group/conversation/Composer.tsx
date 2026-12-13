@@ -642,65 +642,67 @@ export function GroupComposer({
             />
             {topicTools}
             <YoloBadgeHost className={chatStyles.composerYolo} />
-            <SendOptions
-              disabled={disabled || attachments.reading}
-              busy={busy}
-              modeControl={{
-                mode: groupMode.mode,
-                ready: groupMode.ready,
-                change: (mode) => void groupMode.change(mode),
-              }}
-              send={
-                (!text.trim() && !attachments.drafts.length) || disabled
-                  ? undefined
-                  : (mode) => void send(mode, true)
-              }
-            />
-            {stopAll && (
-              <IconButton
-                variant="secondary"
-                className={chatStyles.composerButton}
-                label={t("group.stopAll")}
-                title={t("group.stopAllHint")}
-                disabled={stopping}
-                onClick={stopAll}
-              >
-                <Icon name="stop" />
-              </IconButton>
-            )}
-            {pendingAddition ? (
-              <IconButton
-                type="button"
-                variant="primary"
-                className={chatStyles.composerButton}
-                label={t("chat.appendConfirm")}
-                disabled={controller.getSnapshot().sending}
-                onClick={() => {
-                  textarea.current?.focus({ preventScroll: true });
-                  void controller.confirmAppend().then((confirmedText) => {
-                    if (typeof confirmedText === "string") {
-                      history.reset();
-                      attachments.clear();
-                      setText((current) => (current === confirmedText ? "" : current));
-                    }
-                  });
+            <div className={chatStyles.composerActions} data-composer-actions>
+              {pendingAddition ? (
+                <IconButton
+                  type="button"
+                  variant="primary"
+                  className={chatStyles.composerButton}
+                  label={t("chat.appendConfirm")}
+                  disabled={controller.getSnapshot().sending}
+                  onClick={() => {
+                    textarea.current?.focus({ preventScroll: true });
+                    void controller.confirmAppend().then((confirmedText) => {
+                      if (typeof confirmedText === "string") {
+                        history.reset();
+                        attachments.clear();
+                        setText((current) => (current === confirmedText ? "" : current));
+                      }
+                    });
+                  }}
+                >
+                  <Icon name="check" />
+                </IconButton>
+              ) : (
+                <IconButton
+                  type="submit"
+                  variant="primary"
+                  className={chatStyles.composerButton}
+                  label={t("group.send")}
+                  disabled={
+                    disabled || attachments.reading || (!text.trim() && !attachments.drafts.length)
+                  }
+                >
+                  <Icon name="arrow" />
+                </IconButton>
+              )}
+              <SendOptions
+                disabled={disabled || attachments.reading}
+                busy={busy}
+                modeControl={{
+                  mode: groupMode.mode,
+                  ready: groupMode.ready,
+                  change: (mode) => void groupMode.change(mode),
                 }}
-              >
-                <Icon name="check" />
-              </IconButton>
-            ) : (
-              <IconButton
-                type="submit"
-                variant="primary"
-                className={chatStyles.composerButton}
-                label={t("group.send")}
-                disabled={
-                  disabled || attachments.reading || (!text.trim() && !attachments.drafts.length)
+                send={
+                  (!text.trim() && !attachments.drafts.length) || disabled
+                    ? undefined
+                    : (mode) => void send(mode, true)
                 }
-              >
-                <Icon name="arrow" />
-              </IconButton>
-            )}
+              />
+              {stopAll && (
+                <IconButton
+                  variant="secondary"
+                  className={chatStyles.composerButton}
+                  label={t("group.stopAll")}
+                  title={t("group.stopAllHint")}
+                  disabled={stopping}
+                  onClick={stopAll}
+                >
+                  <Icon name="stop" />
+                </IconButton>
+              )}
+            </div>
           </div>
         </form>
       </div>

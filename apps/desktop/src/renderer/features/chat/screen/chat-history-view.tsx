@@ -136,6 +136,7 @@ export function renderChatHistory(screen: ChatScreenModel) {
     executionReplies,
     captureScroll,
     loadMore,
+    showHistoryEnd,
     memoryNotices,
   } = screen;
   const turns = turnPositions(state.messages);
@@ -217,11 +218,13 @@ export function renderChatHistory(screen: ChatScreenModel) {
               {t("chat.loadEarlier")}
             </Button>
           )}
-          {!state.loading && !state.hasMore && state.messages.length > 0 && (
-            <p className={styles.notice}>{t("chat.noMoreHistory")}</p>
-          )}
+          {showHistoryEnd &&
+            !state.loading &&
+            !state.hasMore &&
+            !state.historyError &&
+            state.messages.length > 0 && <p className={styles.notice}>{t("chat.noMoreHistory")}</p>}
           {!state.loading && !state.historyError && state.messages.length === 0 && (
-            <section className={styles.empty}>
+            <section className={styles.empty} data-chat-empty>
               <BotAvatar bot={state.bot} size={88} label={name} />
               {topic.importSource ? (
                 <p>{t("conversationImport.emptyTopic")}</p>

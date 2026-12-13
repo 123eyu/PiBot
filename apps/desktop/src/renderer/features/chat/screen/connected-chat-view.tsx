@@ -64,7 +64,6 @@ export function renderConnectedChat(screen: ChatScreenModel) {
     folderRequest,
     folderModel,
     workplaceName,
-    sendingBlocked,
     attachmentDrop,
     messageFocus,
     sidePane,
@@ -185,7 +184,9 @@ export function renderConnectedChat(screen: ChatScreenModel) {
           ) : undefined
         }
         panelOpen={panelOpen}
-        newTopicDisabled={sendingBlocked}
+        newTopicDisabled={
+          disconnected || state.pending || state.stopping || !!state.appendUncertain
+        }
         changes={
           !topic.locked && (
             <div className={sidePaneStyles.pills}>

@@ -1,5 +1,12 @@
 import { type KeyboardEvent, type RefObject, useLayoutEffect, useRef } from "react";
 
+export function contextMenuPoint(opener: HTMLElement, x = 0, y = 0) {
+  if (x !== 0 || y !== 0) return { x, y };
+  // Some platforms also emit contextmenu for keyboard and accessibility actions.
+  const rect = opener.getBoundingClientRect();
+  return { x: rect.left, y: rect.bottom };
+}
+
 export function useMenuPopover(
   menu: RefObject<HTMLDivElement | null>,
   opener: HTMLElement,
