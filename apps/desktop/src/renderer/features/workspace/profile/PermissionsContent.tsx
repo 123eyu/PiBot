@@ -6,8 +6,8 @@ import {
   useSettings,
   useT,
 } from "@pibot/renderer-kit";
-import { Button, Icon, IconTile } from "@pibot/ui";
-import type { ReactNode } from "react";
+import { Button, Icon, IconTile, type IconTileProps, Switch } from "@pibot/ui";
+import { type ReactNode, useState } from "react";
 import { CATEGORY_LOOK } from "../../settings/permissions/permission-operations.tsx";
 import permissionStyles from "../../settings/permissions/permissions.module.css";
 import type { usePermissions } from "../../settings/permissions/use-permissions.ts";
@@ -16,6 +16,24 @@ import { ProfileNetwork } from "./ProfileNetwork.tsx";
 type PermissionState = ReturnType<typeof usePermissions>;
 const levels: Level[] = ["never", "ask", "always"];
 const operations: Category[] = ["run_command", "read_file", "list_dir", "write_file"];
+const connections: Category[] = [
+  "connector",
+  "send_out",
+  "read_ai_config",
+  "read_messages",
+  "agent_delegation",
+  "bot_contact",
+];
+const device: Category[] = ["computer", "phone_control"];
+
+function effectiveLevel(state: PermissionState, category: Category) {
+  return (
+    state.data?.effective?.levels[category] ??
+    state.data?.overrides?.[category] ??
+    state.global?.levels[category] ??
+    "never"
+  );
+}
 
 export function PermissionCategoryRow({
   state,
@@ -36,12 +54,7 @@ export function PermissionCategoryRow({
     <PermissionRow<Level>
       icon={{ name: CATEGORY_LOOK[category][0], tone: CATEGORY_LOOK[category][1] }}
       label={t(`permissions.category.${category}`)}
-      value={
-        state.data?.effective?.levels[category] ??
-        override ??
-        state.global?.levels[category] ??
-        "never"
-      }
+      value={effectiveLevel(state, category)}
       overridden={override !== undefined}
       disabled={state.busy || state.refreshing || !state.connected || state.error || soon}
       note={soon ? t("common.comingSoon") : note}
@@ -59,6 +72,7 @@ export function PermissionsContent({
   imageOnly = false,
   computer,
   grants,
+  local,
   browser,
   activity,
   piManager = false,
@@ -70,10 +84,83 @@ export function PermissionsContent({
   piManager?: boolean;
   computer?: ReactNode;
   grants?: ReactNode;
+  local?: ReactNode;
   browser?: ReactNode;
   activity?: ReactNode;
 }) {
   const { t, language } = useSettings();
+  const [overridesOnly, setOverridesOnly] = useState(false);
+  const overrides = state.data?.overrides;
+  const changed = (category: Category) => overrides?.[category] !== undefined;
+  const categories = imageOnly
+    ? (["read_messages"] as const)
+    : [
+        ...operations,
+        "web" as const,
+        ...device,
+        ...connections,
+        ...(piManager ? PI_MANAGER_CATEGORIES : []),
+      ];
+  const overrideCount = categories.filter(changed).length + Number(!!overrides?.network);
+  const groupSummary = (items: readonly Category[]) =>
+    levels
+      .flatMap((level) => {
+        const count = items.filter((item) => effectiveLevel(state, item) === level).length;
+        return count ? [`${t(`panel.permissionSummary.${level}`)} ${count}`] : [];
+      })
+      .join(" · ");
+  const rows = (items: readonly Category[]) =>
+    items
+      .filter((category) => !overridesOnly || changed(category))
+      .map((category) => (
+        <PermissionCategoryRow
+          key={category}
+          state={state}
+          category={category}
+          note={
+            PI_MANAGER_CATEGORIES.find((entry) => entry === category) &&
+            t(`permissions.note.${category as (typeof PI_MANAGER_CATEGORIES)[number]}`)
+          }
+          options={
+            category === "send_out" ||
+            category === "read_ai_config" ||
+            category === "bot_contact" ||
+            (category === "phone_control" && effectiveLevel(state, category) !== "always")
+              ? ["never", "ask"]
+              : levels
+          }
+        />
+      ));
+  const category = (
+    label: string,
+    items: readonly Category[],
+    children?: ReactNode,
+    extraOverride = false,
+    look?: Pick<IconTileProps, "icon" | "tone">,
+  ) => {
+    const modified = items.some(changed) || extraOverride;
+    if (overridesOnly && !modified) return null;
+    return (
+      <details className={styles.permissionCategory} data-permission-category>
+        <summary>
+          {look && <IconTile {...look} size="lg" />}
+          <span className={styles.rowText}>
+            <strong>{label}</strong>
+            {items.length > 0 && <small>{groupSummary(items)}</small>}
+          </span>
+          {modified && (
+            <span
+              role="img"
+              className={styles.permissionChanged}
+              aria-label={t("panel.overridden")}
+            />
+          )}
+          <Icon name="chevronRight" size={14} className={styles.foldChevron} />
+        </summary>
+        {children}
+      </details>
+    );
+  };
   const disabled = state.busy || state.refreshing || !state.connected || state.error;
   const externalLanguagePackActive = language !== "zh" && language !== "en";
   return (
@@ -98,90 +185,119 @@ export function PermissionsContent({
           {t("common.loading")}
         </p>
       )}
-      {state.data &&
-        state.global &&
-        (imageOnly ? (
-          <section className={styles.section}>
-            <h2>{t("panel.chatHistory")}</h2>
-            <div className={styles.card}>
-              <PermissionCategoryRow state={state} category="read_messages" />
-            </div>
+      {state.data && state.global && (
+        <>
+          <section className={styles.permissionOverview} data-permission-overview>
+            <strong>{t("panel.permissionOverview")}</strong>
+            <span>{t("panel.permissionOverrides", { count: overrideCount })}</span>
+            <p>{t("panel.permissionLimits")}</p>
+            {(["always", "ask", "never"] as const).map((level) => {
+              const matching = categories.filter(
+                (category) => effectiveLevel(state, category) === level,
+              );
+              return (
+                <section key={level} className={styles.permissionLevel} data-level={level}>
+                  <strong>{t(`panel.permissionSummary.${level}`)}</strong>
+                  <ul className={styles.permissionCounts}>
+                    {matching.length ? (
+                      matching.map((category) => (
+                        <li className={styles.permissionCount} key={category}>
+                          {t(`permissions.category.${category}`)}
+                        </li>
+                      ))
+                    ) : (
+                      <li className={styles.permissionCount}>{t("panel.permissionNone")}</li>
+                    )}
+                  </ul>
+                </section>
+              );
+            })}
           </section>
-        ) : (
-          <>
-            {piManager && (
-              <section className={styles.section}>
-                <h2>{t("permissions.piSection")}</h2>
-                <div className={styles.card}>
-                  {PI_MANAGER_CATEGORIES.map((category) => (
-                    <PermissionCategoryRow
-                      key={category}
-                      state={state}
-                      category={category}
-                      note={t(`permissions.note.${category}`)}
-                    />
-                  ))}
-                </div>
-                <p className={styles.note}>{t("permissions.piNote")}</p>
-              </section>
-            )}
-            <section className={styles.section}>
-              <h2>{t("permissions.operations")}</h2>
-              <div className={styles.card}>
-                {operations.map((category) => (
-                  <PermissionCategoryRow key={category} state={state} category={category} />
-                ))}
-              </div>
-            </section>
-            <section className={styles.section}>
-              <h2>{t("permissions.network")}</h2>
-              <div className={styles.card}>
-                <PermissionCategoryRow state={state} category="web" />
-                <ProfileNetwork
-                  network={state.data.effective?.network ?? state.data.network}
-                  inherited={!state.data.overrides?.network}
-                  disabled={disabled}
-                  save={state.save}
-                />
-              </div>
-            </section>
-            {computer}
-            <section className={styles.section}>
-              <h2>{t("permissions.connectionsAndSending")}</h2>
-              <div className={styles.card}>
-                {(
-                  [
-                    "connector",
-                    "send_out",
-                    "read_ai_config",
-                    "read_messages",
-                    "agent_delegation",
-                    "bot_contact",
-                  ] as const
-                ).map((category) => (
-                  <PermissionCategoryRow
-                    key={category}
-                    state={state}
-                    category={category}
-                    options={
-                      category === "send_out" ||
-                      category === "read_ai_config" ||
-                      category === "bot_contact"
-                        ? ["never", "ask"]
-                        : levels
-                    }
-                  />
-                ))}
-              </div>
-              {/* Read-only by owner decision 2026-11-24: the mark comes with the role. */}
-              {state.data.overrides?.confirmEverySend && (
-                <p className={styles.note}>{t("permissions.confirmEverySend")}</p>
+          <div className={styles.permissionFilter}>
+            <span>{t("panel.permissionsByCategory")}</span>
+            <span className={styles.permissionFilter}>
+              {t("panel.permissionsChangedOnly")}
+              <Switch
+                label={t("panel.permissionsChangedOnly")}
+                checked={overridesOnly}
+                onCheckedChange={setOverridesOnly}
+              />
+            </span>
+          </div>
+          {imageOnly ? (
+            <>
+              {category(t("panel.chatHistory"), categories, rows(categories))}
+              {grants}
+            </>
+          ) : (
+            <>
+              {category(
+                t("permissions.operations"),
+                operations,
+                <>
+                  {rows(operations)}
+                  {local}
+                </>,
+                false,
+                { icon: "terminal", tone: "amber" },
               )}
-            </section>
-          </>
-        ))}
-      {grants}
-      {!imageOnly && browser}
+              {category(
+                t("permissions.network"),
+                ["web"],
+                <>
+                  {rows(["web"])}
+                  {(!overridesOnly || overrides?.network) && (
+                    <ProfileNetwork
+                      network={state.data.effective?.network ?? state.data.network}
+                      inherited={!overrides?.network}
+                      disabled={disabled}
+                      save={state.save}
+                    />
+                  )}
+                </>,
+                !!overrides?.network,
+                { icon: "network", tone: "green" },
+              )}
+              {category(
+                t("permissions.category.computer"),
+                device,
+                <>
+                  {(!overridesOnly || changed("computer")) && computer}
+                  {rows(["phone_control"])}
+                </>,
+                false,
+                { icon: "hand", tone: "pink" },
+              )}
+              {category(
+                t("permissions.connectionsAndSending"),
+                connections,
+                <>
+                  {rows(connections)}
+                  {overrides?.confirmEverySend && (
+                    <p className={styles.note}>{t("permissions.confirmEverySend")}</p>
+                  )}
+                  {grants}
+                </>,
+                !!overrides?.confirmEverySend,
+                { icon: "send", tone: "violet" },
+              )}
+              {browser &&
+                category(t("panel.browser"), [], browser, false, { icon: "globe", tone: "blue" })}
+              {piManager &&
+                category(
+                  t("permissions.piSection"),
+                  PI_MANAGER_CATEGORIES,
+                  <>
+                    {rows(PI_MANAGER_CATEGORIES)}
+                    <p className={styles.note}>{t("permissions.piNote")}</p>
+                  </>,
+                  false,
+                  { icon: "users", tone: "violet" },
+                )}
+            </>
+          )}
+        </>
+      )}
       {activity}
     </div>
   );

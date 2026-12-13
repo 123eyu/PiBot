@@ -51,7 +51,7 @@ export class ChangesService {
   authorizeDiscardPath?: ChangesPort["authorizeDiscardPath"];
   /** Only the managed registry can attest an explicit binding and issue narrow admin writes. */
   managedLayout?: ChangesPort["managedLayout"];
-  readonly discardCheckpoints = new DiscardCheckpoints(this);
+  readonly discardCheckpoints: DiscardCheckpoints;
   readonly reader: GitReader;
   readonly turn: RunChanges;
   readonly platform: "darwin" | "linux" | "win32";
@@ -98,6 +98,7 @@ export class ChangesService {
         return `${source.groupId ? `group:${source.groupId}` : `dm:${source.botId}`}|${source.groupId ? "" : (source.conversationId ?? "")}`;
       },
     });
+    this.discardCheckpoints = new DiscardCheckpoints(this);
   }
   /** Every RPC gets the service lifetime plus a bound; nothing waits on a stuck Git forever. */
   signal(timeoutMs = 60_000) {

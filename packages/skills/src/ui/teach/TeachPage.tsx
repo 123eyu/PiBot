@@ -51,7 +51,7 @@ function Ended({
               // The Bot's newest topic is now the trial run; show the skill beside a fresh
               // draft instead of reopening that run.
               navigate({ name: "chat", botId: bot.id, draftId: crypto.randomUUID() });
-              openBotPanel(bot.id, "memory", true, saved.skill.id);
+              openBotPanel(bot.id, "skills", true, saved.skill.id);
             }}
           >
             {t("teach.openSkill")}

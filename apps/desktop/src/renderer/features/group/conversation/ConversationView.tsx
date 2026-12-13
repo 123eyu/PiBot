@@ -11,6 +11,7 @@ import {
 import { BotAvatar, groupColor, KeychainErrorCard, useNavigation, useT } from "@pibot/renderer-kit";
 import { Button, GroupAvatar } from "@pibot/ui";
 import {
+  type ComponentProps,
   Fragment,
   type MutableRefObject,
   type ReactNode,
@@ -51,6 +52,7 @@ import { useGroupStarters } from "./use-group-starters.ts";
 
 export function GroupConversationView({
   peer,
+  groupMode,
   target,
   data,
   images,
@@ -68,6 +70,7 @@ export function GroupConversationView({
   executionTasks,
 }: {
   peer: ChatPeer;
+  groupMode: ComponentProps<typeof GroupComposer>["groupMode"];
   target: GroupTarget;
   data: GroupSnapshot;
   images: boolean;
@@ -605,6 +608,7 @@ export function GroupConversationView({
         </p>
       ) : (
         <GroupComposer
+          groupMode={groupMode}
           conversationId={target.draftId ? undefined : target.conversationId}
           topicTools={topicTools}
           statusBar={statusBar}

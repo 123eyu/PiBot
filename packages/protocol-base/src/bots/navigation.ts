@@ -2,7 +2,7 @@ import { z } from "zod";
 import { IdSchema } from "../core/ids.ts";
 import { ProviderImportPreviewSchema } from "../providers/import-link.ts";
 
-export const BotPanelTabSchema = z.enum(["details", "topics", "memory", "permissions"]);
+export const BotPanelTabSchema = z.enum(["details", "topics", "skills", "memory", "permissions"]);
 export const BotNavigationSchema = z
   .strictObject({
     botId: IdSchema,

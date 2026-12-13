@@ -26,7 +26,7 @@ export type SettingsTarget =
   | "remote-privacy"
   | "remote-advanced";
 /** `agent`: an external agent Bot's settings, program and sandbox; not in navigation events. */
-export type BotPanelTab = "details" | "agent" | "topics" | "memory" | "permissions";
+export type BotPanelTab = "details" | "agent" | "topics" | "skills" | "memory" | "permissions";
 export interface MessageFocus {
   messageId: string;
   toolCallId?: string;

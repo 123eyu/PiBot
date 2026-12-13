@@ -9,6 +9,7 @@ import {
 } from "@pibot/ui";
 import { ChangesHeaderActions, ChangesIcon } from "@pibot/workspaces/ui";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { LayoutHint } from "../../app/layout-hints.tsx";
 import styles from "./side-pane.module.css";
 import type { SidePaneControl, SidePaneTab } from "./use-side-pane.ts";
 
@@ -158,7 +159,10 @@ export function SidePane({ pane, slots }: { pane: SidePaneControl; slots: SidePa
                   {slot.content}
                 </ChangesHeaderActions.Provider>
               ) : (
-                slot.content
+                <>
+                  {slot.id === "tasks" && <LayoutHint kind="tasks" />}
+                  {slot.content}
+                </>
               )}
             </div>
           ))}

@@ -4,7 +4,13 @@ import { Button } from "@pibot/ui";
 import { useEffect, useState } from "react";
 import styles from "./execution.module.css";
 
-export function BudgetPanel({ settings }: { settings: ExecutionSettings }) {
+export function BudgetPanel({
+  settings,
+  openLimits,
+}: {
+  settings: ExecutionSettings;
+  openLimits?(): void;
+}) {
   const t = useT();
   const { peer } = useRpc();
   const [budget, setBudget] = useState<BudgetSnapshot | null>();
@@ -55,8 +61,24 @@ export function BudgetPanel({ settings }: { settings: ExecutionSettings }) {
     };
   }, [peer, settings.botId, settings.conversationId, refresh]);
   return (
-    <div className={`${styles.steps} ${styles.budgetCard}`}>
-      <strong data-tone="green">{t("execution.usage")}</strong>
+    <details className={styles.paneFold}>
+      <summary>
+        {t("execution.usage")}
+        {budget && !failed && (
+          <small>
+            {t("execution.usageSummary", {
+              duration: t("agentWork.duration", {
+                minutes: Math.floor(budget.activeMillis / 60_000),
+                seconds: Math.floor(budget.activeMillis / 1000) % 60,
+              }),
+              requests: t("execution.usageRequests", { count: budget.requests }),
+              cost: budget.unknownCostRequests
+                ? t("execution.costUnavailable")
+                : t("agentWork.knownCost", { cost: budget.knownCostUsd.toFixed(4) }),
+            })}
+          </small>
+        )}
+      </summary>
       {failed ? (
         <p role="alert">
           {t("execution.loadError")}{" "}
@@ -74,7 +96,7 @@ export function BudgetPanel({ settings }: { settings: ExecutionSettings }) {
             {(
               [
                 [
-                  "agentWork.tools",
+                  "execution.operationsCount",
                   budget.tools,
                   budget.limits.toolCalls,
                   String(budget.tools),
@@ -137,7 +159,11 @@ export function BudgetPanel({ settings }: { settings: ExecutionSettings }) {
           )}
         </>
       )}
-      {/* The limits themselves are edited in the Bot's「设置」tab (BotLimits). */}
-    </div>
+      {openLimits && (
+        <Button variant="ghost" onClick={openLimits}>
+          {t("execution.nextRunLimits")}
+        </Button>
+      )}
+    </details>
   );
 }

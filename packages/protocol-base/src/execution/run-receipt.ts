@@ -319,7 +319,24 @@ export type DeliveryItem = z.infer<typeof DeliveryItemSchema>;
 export type ReceiptBudgetRaise = NonNullable<RunReceipt["budgetRaise"]>;
 export type ReceiptUncertainCall = z.infer<typeof ReceiptUncertainCallSchema>;
 export type ReceiptBuckets = z.infer<typeof ReceiptBucketsSchema>;
+export const TOPIC_RECEIPT_PAGE = 16;
+export const TopicReceiptEntrySchema = RunReceiptSchema.pick({
+  runId: true,
+  inputs: true,
+  outputs: true,
+  approvals: true,
+  cost: true,
+}).extend({ budgetRootId: IdSchema });
+
+export type TopicReceiptEntry = z.infer<typeof TopicReceiptEntrySchema>;
 export const RunReceiptMethods = {
+  "runs.topicReceipts": {
+    params: z.strictObject({ conversationId: IdSchema, before: IdSchema.optional() }),
+    result: z.strictObject({
+      entries: z.array(TopicReceiptEntrySchema).max(TOPIC_RECEIPT_PAGE),
+      nextBefore: IdSchema.optional(),
+    }),
+  },
   "runs.receipt": {
     params: z.strictObject({ runId: IdSchema }),
     result: RunReceiptSchema,

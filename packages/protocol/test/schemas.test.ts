@@ -1900,6 +1900,12 @@ const methodCases = {
     badParams: { botId: id, conversationId: id },
     badResult: { runId: "" },
   },
+  "runs.topicReceipts": {
+    params: { conversationId: id },
+    result: { entries: [], nextBefore: id },
+    badParams: { conversationId: "" },
+    badResult: { entries: [], nextBefore: "" },
+  },
   "runs.receipt": {
     params: { runId: id },
     result: (() => {
