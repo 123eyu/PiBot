@@ -69,8 +69,8 @@ export async function runRunner(options: {
     throw new Error("unsupported_platform");
   // Report a broken service environment before opening credentials or acquiring ownership.
   UnsafeSandboxEnvironmentError.assertSafe(process.env);
-  await prepareRunnerDataDir(options.dataDir);
-  const lock = await acquireRunnerLock(options.dataDir);
+  if (!options.container) await prepareRunnerDataDir(options.dataDir);
+  const lock = await acquireRunnerLock(options.dataDir, options.container === true);
   let passphrase = options.environmentPassphrase;
   options.environmentPassphrase = undefined;
   const shutdown = new AbortController();

@@ -10,7 +10,7 @@ RUN case "$TARGETARCH" in amd64) arch=x64 ;; arm64) arch=arm64 ;; *) exit 1 ;; e
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      bubblewrap socat git ca-certificates libstdc++6 util-linux \
+      bubblewrap socat git ca-certificates libstdc++6 libatomic1 procps util-linux \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 pibot \
     && useradd --uid 10001 --gid 10001 --home-dir /home/pibot --create-home pibot \

@@ -10,9 +10,25 @@ You do not need to keep a desktop computer awake to use Pi Bot. A resident host 
 
 A runner is not a brain: installing only the runner on a server does not create a team of Bots. A resident brain also has local execution, subject to its own permissions. Neither a desktop app nor a public web console needs to be running. There is no open web administration port.
 
+## Deploy with one command (Docker)
+
+On a 64-bit Linux Docker host, set `PIBOT_IMAGE` to an image built from this release, or use the default tag once the image is published.
+
+```sh
+docker run -d --name pibot-brain --init --restart unless-stopped --stop-timeout 120 \
+  --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+  --security-opt systempaths=unconfined --security-opt no-new-privileges --cap-drop ALL \
+  -v brain-data:/data -v brain-secret:/run/secrets/pibot \
+  "${PIBOT_IMAGE:-ghcr.io/w01fb0ss/pibot:latest}"
+```
+
+You can also use the [brain Compose file](../../../docker/resident/docker-compose.yml) with `docker compose up -d`. Both examples leave the container unprivileged. `systempaths=unconfined` allows bubblewrap to mount a new `/proc` inside its own sandbox. Startup stops with instructions if the kernel or container configuration still prevents isolation. The data directory inside the container is `/data`. For a bind mount, use a private directory owned by UID/GID 10001 with mode 0700.
+
+Open `docker logs -f pibot-brain` privately to pair your phone. On the first successful initialization Pi Bot displays a generated encryption passphrase once and saves it in the separate secret volume. Save it in your password manager and keep those logs private. Keep both volumes when recreating the container. An explicit existing passphrase or passphrase file still takes precedence.
+
 ## Install on Linux and Raspberry Pi
 
-You need outbound Internet access, a 64-bit x86 or ARM Linux server/NAS, and persistent storage. Use a 64-bit OS on Raspberry Pi (4 GB RAM recommended), with the data on SSD rather than SD card. A Docker image is planned for a later version; for now, install as described below.
+You need outbound Internet access, a 64-bit x86 or ARM Linux server/NAS, and persistent storage. Use a 64-bit OS on Raspberry Pi (4 GB RAM recommended), with the data on SSD rather than SD card.
 
 Choose the resident Linux tarball from [GitHub Releases](https://github.com/w01fb0ss/PiBot/releases), with the architecture matching `uname -m` (`x86_64` = x64, `aarch64` = arm64). Use a 64-bit Linux system with glibc and a supported modern kernel. The package includes Node and its dependencies; no separate Node installation is needed.
 

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { requireContainerVolume } from "@pibot/execution/container-volume";
 import { createNativeRunnerRtcFactory } from "@pibot/link-node";
 import { DeviceNameSchema, RemoteMethods } from "@pibot/remote-contract";
 import QRCode from "qrcode";
@@ -90,8 +91,9 @@ async function updateRemote(brain: Headless, name?: string) {
 async function serve(dataDir: string, name?: string, container = false) {
   const started = performance.now();
   delete process.env.PIBOT_API_KEY;
-  let passphrase = await takeBrainPassphrase();
+  if (container) await requireContainerVolume(dataDir);
   if (await dataDirRefusal(dataDir)) throw new Error("resident_data_dir_unavailable");
+  let passphrase = await takeBrainPassphrase();
   const rtc = createNativeRunnerRtcFactory();
   let cipher: Awaited<ReturnType<typeof openResidentCipher>> | undefined;
   let root = "";
@@ -103,6 +105,7 @@ async function serve(dataDir: string, name?: string, container = false) {
   const stopping = new AbortController();
   let browser: Awaited<ReturnType<typeof createResidentBrowser>> | undefined;
   const brain = createHeadless(dataDir, {
+    container,
     prepare: async (claimed) => {
       root = claimed;
       await privateDirectory(root);
@@ -257,6 +260,8 @@ export async function residentMain(argv: string[]) {
     const dataDir = resolve(
       parsed.values.data ?? process.env.PIBOT_BRAIN_DATA_DIR ?? "./pibot-brain-data",
     );
+    if (parsed.values.container && dataDir !== "/data")
+      throw new Error("container_data_dir_invalid");
     if (parsed.values.lang && !["zh", "en"].includes(parsed.values.lang))
       throw new Error("invalid_brain_language");
     const name = parsed.values.name ? DeviceNameSchema.parse(parsed.values.name) : undefined;
