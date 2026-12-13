@@ -1,3 +1,4 @@
+import { hostPlatform } from "@pibot/renderer-kit";
 import { useCallback, useEffect, useState } from "react";
 
 export type SidePaneTab = "changes" | "tasks" | "browser" | "preview";
@@ -44,7 +45,7 @@ export function useSidePane(active: boolean) {
   useEffect(() => {
     if (!active || !state.open || state.full) return;
     const onKey = (event: KeyboardEvent) => {
-      const command = navigator.platform.startsWith("Mac") ? event.metaKey : event.ctrlKey;
+      const command = hostPlatform() === "darwin" ? event.metaKey : event.ctrlKey;
       if (command && event.shiftKey && !event.altKey && event.code === "KeyE") {
         event.preventDefault();
         toggleWide();

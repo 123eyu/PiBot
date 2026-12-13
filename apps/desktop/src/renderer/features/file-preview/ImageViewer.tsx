@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ViewerProps } from "./engine.ts";
 import styles from "./preview.module.css";
 export default function ImageViewer({ file, result, update, fail, ready }: ViewerProps) {
   const host = useRef<HTMLDivElement>(null);
+  const [naturalWidth, setNaturalWidth] = useState<number>();
   const extension =
     "officeRender" in file.source ? "png" : file.name.toLowerCase().split(".").pop();
   const mime =
@@ -25,13 +26,21 @@ export default function ImageViewer({ file, result, update, fail, ready }: Viewe
     >
       <img
         className={styles.image}
-        style={{ width: `${Math.round(file.reading.zoom * 90)}%` }}
+        style={{
+          width:
+            file.reading.fitWidth === false && naturalWidth
+              ? Math.round(file.reading.zoom * naturalWidth)
+              : `${Math.round(file.reading.zoom * 100)}%`,
+        }}
         src={`data:${mime};base64,${result.data}`}
         alt={file.name}
         onLoad={(event) => {
           if (event.currentTarget.naturalWidth * event.currentTarget.naturalHeight > 40_000_000)
             fail();
-          else ready?.();
+          else {
+            setNaturalWidth(event.currentTarget.naturalWidth);
+            ready?.();
+          }
           host.current?.scrollTo(file.reading.x, file.reading.y);
         }}
         onError={fail}

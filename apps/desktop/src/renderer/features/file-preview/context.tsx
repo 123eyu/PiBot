@@ -1,4 +1,4 @@
-import { useRpc } from "@pibot/renderer-kit";
+import { useRpc, useT } from "@pibot/renderer-kit";
 import { createContext, useCallback, useEffect, useState } from "react";
 import type { SidePaneSlot } from "../side-pane/SidePane.tsx";
 import type { SidePaneControl } from "../side-pane/use-side-pane.ts";
@@ -21,6 +21,7 @@ export function useFilePreview(
   visible = true,
 ) {
   const { peer } = useRpc();
+  const t = useT();
   const [workspace, setWorkspace] = useState<{
     scope: string;
     peer: typeof peer;
@@ -102,6 +103,9 @@ export function useFilePreview(
   }, [workspace, current, pane.tab, pane.close]);
   const slot: SidePaneSlot = {
     id: "preview",
+    status: current?.files.length
+      ? t("preview.fileCount", { count: current.files.length })
+      : undefined,
     content:
       visible && current?.files.length ? (
         <FilePreviewWorkspace

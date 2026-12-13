@@ -14,6 +14,8 @@ export function SidePaneActions({
   pane,
   changes,
   browserActive,
+  browserLive,
+  hasChanges,
   disabled,
   openTasks,
   openChanges,
@@ -24,6 +26,8 @@ export function SidePaneActions({
   pane: SidePaneControl;
   changes: SourceState;
   browserActive: boolean;
+  browserLive?: boolean;
+  hasChanges?: boolean;
   disabled: boolean;
   openTasks(): void;
   openChanges(): void;
@@ -81,7 +85,7 @@ export function SidePaneActions({
         )}
       </Button>
       {(hasDirectory ?? !!status) &&
-        ((status?.total ?? 0) > 0 || (pane.open && pane.tab === "changes")) && (
+        (hasChanges || (status?.total ?? 0) > 0 || (pane.open && pane.tab === "changes")) && (
           <Button
             variant="ghost"
             className={styles.entry}
@@ -110,7 +114,7 @@ export function SidePaneActions({
         >
           <Icon name="globe" size={15} />
           <span className={styles.entryLabel}>{t("sidePane.browserEntry")}</span>
-          {browserActive && <i className={styles.liveDot} aria-hidden="true" />}
+          {browserLive && <i className={styles.liveDot} aria-hidden="true" />}
         </Button>
       )}
       {previewCount > 0 && (

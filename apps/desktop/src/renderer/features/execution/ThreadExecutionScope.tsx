@@ -2,7 +2,7 @@ import { useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import { type ReactNode, useState } from "react";
 import { OfficePreviewContext, useOfficePreview } from "../office/preview-context.tsx";
-import { SidePane } from "../side-pane/SidePane.tsx";
+import { SidePane, SidePaneLayout } from "../side-pane/SidePane.tsx";
 import { useSidePane } from "../side-pane/use-side-pane.ts";
 import styles from "./execution.module.css";
 import { TasksPane } from "./TasksPane.tsx";
@@ -30,20 +30,26 @@ export function ThreadExecutionScope({
     <OfficePreviewContext.Provider value={officePreview.open}>
       <ExecutionContext.Provider value={workspace}>
         <div className={styles.threadScope}>
-          <Button variant="ghost" onClick={() => workspace.open()}>
-            {t("agentWork.tasks")}
-          </Button>
-          {children}
-          <SidePane
-            pane={pane}
-            slots={[
-              officePreview.slot,
-              {
-                id: "tasks",
-                content: <TasksPane selected={selected} back={() => setSelected(undefined)} />,
-              },
-            ]}
-          />
+          <SidePaneLayout
+            control={pane}
+            pane={
+              <SidePane
+                pane={pane}
+                slots={[
+                  officePreview.slot,
+                  {
+                    id: "tasks",
+                    content: <TasksPane selected={selected} back={() => setSelected(undefined)} />,
+                  },
+                ]}
+              />
+            }
+          >
+            <Button variant="ghost" onClick={() => workspace.open()}>
+              {t("agentWork.tasks")}
+            </Button>
+            {children}
+          </SidePaneLayout>
         </div>
       </ExecutionContext.Provider>
     </OfficePreviewContext.Provider>

@@ -9,9 +9,11 @@ import {
   SegmentedControl,
 } from "@pibot/ui";
 import type { ChangesStatus, ChangesTarget } from "@pibot/workspaces-contract/full";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useContext, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import styles from "./changes.module.css";
 import { formatCount } from "./diff/FileList.tsx";
+import { ChangesHeaderActions } from "./header-actions.ts";
 import { GitRemoteActions } from "./history/GitRemoteActions.tsx";
 import { ChangesIcon } from "./icons.tsx";
 import type { ChangesScopeName, FileTag } from "./model.ts";
@@ -43,6 +45,7 @@ export function RepoBar({
 }) {
   const t = useT(),
     comboText = useComboboxText();
+  const headerActions = useContext(ChangesHeaderActions);
   if (!status) return <div className={styles.repo} />;
   const rootName = (root: ChangesStatus["root"]) =>
     root.id === "home"
@@ -56,6 +59,27 @@ export function RepoBar({
     roots = status.roots.filter((root) => root.kind !== "worktree"),
     primary = roots.find((root) => root.role === "primary"),
     selectedOrdinary = roots.some((root) => root.id === status.root.id);
+  const menu = (actions || evidence || (target && git.state === "repo")) && (
+    <PopupMenu label={t("changes.moreActions")} icon="more">
+      {actions}
+      {evidence}
+      {target && git.state === "repo" && (
+        <>
+          <Button variant="ghost" onClick={openRefs}>
+            {t("changes.refs.title")}
+          </Button>
+          <Upstream upstream={git.upstream} />
+          <GitRemoteActions
+            key={JSON.stringify([target, status.root.path])}
+            target={target}
+            status={status}
+            disabled={busy || running}
+            refresh={refresh}
+          />
+        </>
+      )}
+    </PopupMenu>
+  );
   return (
     <div className={styles.repo}>
       <div className={styles.repoSummary}>
@@ -102,27 +126,7 @@ export function RepoBar({
           </div>
         ) : null}
         {review}
-        {(actions || evidence || (target && git.state === "repo")) && (
-          <PopupMenu label={t("changes.moreActions")} icon="more">
-            {actions}
-            {evidence}
-            {target && git.state === "repo" && (
-              <>
-                <Button variant="ghost" onClick={openRefs}>
-                  {t("changes.refs.title")}
-                </Button>
-                <Upstream upstream={git.upstream} />
-                <GitRemoteActions
-                  key={JSON.stringify([target, status.root.path])}
-                  target={target}
-                  status={status}
-                  disabled={busy || running}
-                  refresh={refresh}
-                />
-              </>
-            )}
-          </PopupMenu>
-        )}
+        {headerActions ? createPortal(menu, headerActions) : menu}
       </div>
     </div>
   );

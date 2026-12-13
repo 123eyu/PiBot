@@ -153,7 +153,7 @@ export function BrowserPane({
   teaching = false,
   agent,
 }: BrowserPaneProps) {
-  const { SaveLoginPrompt, TakeoverAccounts } = useBrowserUiPorts();
+  const { PopupMenu, SaveLoginPrompt, TakeoverAccounts } = useBrowserUiPorts();
   const t = useT();
   const workspace = useContext(WorkspaceContext);
   const chatColor = paneColor(
@@ -165,7 +165,7 @@ export function BrowserPane({
   const sink = useRef<HTMLTextAreaElement>(null);
   const frameBox = useRef<HTMLDivElement>(null);
   const activity = useBrowserActivity(botId, { running, peer, groupId });
-  const { visible, onScreen } = usePaneVisible(root);
+  const { visible } = usePaneVisible(root);
   const state = activity.state;
   const open = !!state?.open;
   const takeover = !!state?.takeover;
@@ -332,16 +332,6 @@ export function BrowserPane({
     },
     [botId, groupId, peer],
   );
-  const handBackRef = useRef(handBack);
-  handBackRef.current = handBack;
-  const wasOnScreen = useRef(false);
-  useEffect(() => {
-    // Only the visible → hidden edge counts: a pane mounted mid-takeover is not "leaving".
-    const left = wasOnScreen.current && !onScreen;
-    wasOnScreen.current = onScreen;
-    if (left && takeover) handBackRef.current();
-  }, [onScreen, takeover]);
-
   const takeoverButton = takeover ? (
     <Button
       variant="primary"
@@ -382,7 +372,7 @@ export function BrowserPane({
   // The Bot-at-work layer: over the picture only while this run works here (or waits for the
   // person who took it over); paused while the person drives, waiting while a card is open.
   const overlayState =
-    !agent || teaching || state?.recording || !frames.meta || sleeping
+    !agent || teaching || state?.recording || sleeping
       ? undefined
       : takeover
         ? running
@@ -390,7 +380,7 @@ export function BrowserPane({
           : undefined
         : agent.waiting && agent.acting
           ? ("waiting" as const)
-          : agent.acting && running
+          : frames.meta && agent.acting && running
             ? ("working" as const)
             : undefined;
   const pointer = useMemo(() => {
@@ -415,6 +405,7 @@ export function BrowserPane({
       aria-label={t("botBrowser.title", { name: botName })}
     >
       <header className={styles.head}>
+        <BrowserIcon name="globe" size={16} />
         <strong className={styles.title}>{t("botBrowser.title", { name: botName })}</strong>
         {tag && (
           <span className={`${styles.tag} ${tag.className}`}>
@@ -423,6 +414,9 @@ export function BrowserPane({
           </span>
         )}
         <span className={styles.spacer} />
+        <PopupMenu label={t("botBrowser.displayInfo")} icon="info">
+          <p className={styles.displayInfo}>{t("botBrowser.footnote")}</p>
+        </PopupMenu>
         {fullscreen ? (
           <>
             <span className={styles.escHint}>{t("botBrowser.escHint")}</span>
@@ -551,6 +545,7 @@ export function BrowserPane({
             key={shown?.id ?? "none"}
             url={shown?.url ?? ""}
             editable={!!shown && !!peer && !sleeping}
+            loading={shown?.loading}
             focusRequest={focusAddress}
             actions={
               peer && conversationId && !teaching ? (
@@ -591,11 +586,17 @@ export function BrowserPane({
               <BrowserIcon name={googleRefused ? "alert" : "hand"} />
               <span className={styles.bannerText}>
                 {googleRefused
-                  ? t("botBrowser.googleSigninRefused")
+                  ? t("botBrowser.googleRefusedShort")
                   : inWindow
                     ? t("botBrowser.takeoverWindowBanner", { name: botName })
                     : t("botBrowser.takeoverBanner", { name: botName })}
               </span>
+              {googleRefused && (
+                <details className={styles.compatDetail}>
+                  <summary>{t("botBrowser.googleWhy")}</summary>
+                  <p>{t("botBrowser.googleSigninRefused")}</p>
+                </details>
+              )}
               {((takeover && !teaching && !state?.recording && peer) || inWindow) && (
                 <div className={styles.bannerActions}>
                   {takeover && !teaching && !state?.recording && peer && (
@@ -673,7 +674,13 @@ export function BrowserPane({
             />
           )}
           {sleeping ? (
-            <button type="button" className={styles.sleeping} disabled={busy} onClick={wake}>
+            <button
+              type="button"
+              data-browser-sleeping
+              className={styles.sleeping}
+              disabled={busy}
+              onClick={wake}
+            >
               <strong>{busy ? t("botBrowser.waking") : t("botBrowser.sleeping")}</strong>
               <span>{t("botBrowser.sleepingBody")}</span>
             </button>
@@ -697,8 +704,7 @@ export function BrowserPane({
                   doing={agent.doing}
                   step={agent.step}
                   pointer={pointer}
-                  // Beside the chat the same card is already in view; full screen hides the chat.
-                  card={fullscreen ? agent.card : undefined}
+                  card={agent.card}
                   busy={busy || agent.stopping}
                   size={box}
                   onStop={agent.onStop}
@@ -727,6 +733,11 @@ export function BrowserPane({
       )}
       {/* "Save this account?" after a takeover login (only site and username here). */}
       {!takeover && !groupId && <SaveLoginPrompt botId={botId} />}
+      {agent?.card && !overlayState && (
+        <div className={styles.pageApproval} aria-live="polite">
+          {agent.card}
+        </div>
+      )}
       <footer className={styles.foot}>
         {error && (
           <p className={styles.error} role="alert">
@@ -747,7 +758,6 @@ export function BrowserPane({
             {!teaching && !(agent && overlayState) && takeoverButton}
           </div>
         )}
-        <p className={styles.footnote}>{t("botBrowser.footnote")}</p>
       </footer>
     </section>
   );

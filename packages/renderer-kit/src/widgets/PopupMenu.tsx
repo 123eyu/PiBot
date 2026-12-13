@@ -21,6 +21,7 @@ export function PopupMenu({
   onOpenChange,
   disabled = false,
   showLabel = false,
+  closeOnAction = false,
 }: {
   label: string;
   children: ReactNode;
@@ -29,6 +30,7 @@ export function PopupMenu({
   onOpenChange?(open: boolean): void;
   disabled?: boolean;
   showLabel?: boolean;
+  closeOnAction?: boolean;
 }) {
   const [open, setOpen] = useState(false),
     [position, setPosition] = useState<CSSProperties>(),
@@ -122,6 +124,7 @@ export function PopupMenu({
       {open &&
         position &&
         createPortal(
+          // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation of native menu buttons also emits click.
           <div
             id={id}
             ref={panel}
@@ -129,6 +132,15 @@ export function PopupMenu({
             style={position}
             role="dialog"
             aria-label={label}
+            onClick={(event) => {
+              if (
+                closeOnAction &&
+                event.target instanceof Element &&
+                event.target.closest("button, [role=menuitem]")
+              ) {
+                setOpen(false);
+              }
+            }}
           >
             <InPopupMenu.Provider value={true}>{children}</InPopupMenu.Provider>
           </div>,

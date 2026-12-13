@@ -130,7 +130,7 @@ export function useChatWorkspace({
     closeOtherPanel: closeBotPanel,
     preview: officePreview.open,
   });
-  const browserActive = useBrowserSlot(state.bot?.id, {
+  const browser = useBrowserSlot(state.bot?.id, {
     peer: disconnected ? null : peer,
     running: busy,
     pane: sidePane,
@@ -186,7 +186,7 @@ export function useChatWorkspace({
     skillCommands,
     nextReply,
     changes,
-    browserActive,
+    browser,
     sendFromPane,
     captureScroll,
     loadMore,

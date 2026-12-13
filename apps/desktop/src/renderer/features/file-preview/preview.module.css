@@ -25,7 +25,8 @@
 }
 .tab {
   display: flex;
-  flex: none;
+  flex: 0 1 118px;
+  min-width: 0;
   max-width: 180px;
   align-items: center;
   border-radius: var(--radius-pill);
@@ -64,15 +65,11 @@
   margin-right: 3px;
 }
 .fileMenu {
-  width: 34px;
+  max-inline-size: 130px;
   flex: none;
-  overflow: hidden;
-}
-.fileMenu > div {
-  width: 34px;
 }
 .fileMenu button {
-  max-width: 34px;
+  max-inline-size: 100%;
 }
 .toolbar {
   flex: none;
@@ -294,4 +291,34 @@
   border: 0;
   border-radius: 10px;
   background: color-mix(in srgb, var(--avatar-violet) 8%, transparent);
+}
+
+.loadingSkeleton {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  color: var(--text2);
+}
+.loadingSkeleton i {
+  height: 10px;
+  width: 85%;
+  border-radius: var(--radius-pill);
+  background: var(--b1);
+  animation: previewSkeleton var(--dur-loading) var(--ease-out) infinite alternate;
+}
+.loadingSkeleton i:first-child {
+  width: 60%;
+}
+.loadingSkeleton i:nth-child(3) {
+  width: 72%;
+}
+@keyframes previewSkeleton {
+  to {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loadingSkeleton i {
+    animation: none;
+  }
 }

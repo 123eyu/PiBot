@@ -1,6 +1,6 @@
 import { OfficeOpenControl, OfficePreviewPane, OfficeSheetTabs } from "@pibot/office/ui";
 import { previewKind } from "@pibot/protocol";
-import { RevealFileButton, useRpc, useT } from "@pibot/renderer-kit";
+import { PopupMenu, RevealFileButton, useRpc, useT } from "@pibot/renderer-kit";
 import { Button, Icon } from "@pibot/ui";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { ViewerProps } from "./engine.ts";
@@ -73,12 +73,13 @@ export function FilePreviewPane({
     setEngineFailed(false);
     setRetry((value) => value + 1);
   }, [reopened]);
-  const { page, sheet, zoom } = file.reading;
+  const { page, sheet, zoom, fitWidth } = file.reading;
   const office = result && ["docx", "xlsx", "pptx"].includes(result.kind);
   const patch = (value: Partial<ReadingState>) => update(file.key, value);
   const refresh = () => {
     patch({ revision: undefined, page: 0, sheet: 0, x: 0, y: 0, sheets: {} });
     setEngineFailed(false);
+    setFallback(false);
     setInfo({ total: 0 });
     setRetry((value) => value + 1);
   };
@@ -98,6 +99,27 @@ export function FilePreviewPane({
             ? MediaViewer
             : ImageViewer;
   const failed = error || engineFailed;
+  const fitable =
+    kind === "pdf" || kind === "image" || kind === "svg" || kind === "docx" || kind === "pptx";
+  const zoomable = !!kind && kind !== "audio" && kind !== "video";
+  const canRetry =
+    engineFailed ||
+    (error &&
+      ![
+        "preview_limit",
+        "preview_unsupported",
+        "preview_encoding",
+        "preview_missing",
+        "office_render_expired",
+      ].includes(error));
+  const placeholder = (
+    <div data-preview-loading className={styles.loadingSkeleton} role="status">
+      <i />
+      <i />
+      <i />
+      <p>{t("preview.loading")}</p>
+    </div>
+  );
   return (
     <div className={styles.reader}>
       <div className={styles.toolbar}>
@@ -123,44 +145,55 @@ export function FilePreviewPane({
               }}
             >
               <Icon name="arrow" size={15} />
-              {t("office.open")}
+              {t("preview.openSystem")}
             </Button>
           ))}
         <div className={styles.controls}>
-          <Button
-            variant="ghost"
-            title={t("preview.zoomOut")}
-            aria-label={t("preview.zoomOut")}
-            disabled={zoom <= 0.5}
-            onClick={() => patch({ zoom: Math.max(0.5, Math.round((zoom - 0.1) * 10) / 10) })}
-          >
-            −
-          </Button>
-          <Button
-            variant="ghost"
-            title={t("preview.fit")}
-            aria-label={t("preview.fit")}
-            onClick={() => patch({ zoom: 1 })}
-          >
-            {Math.round(zoom * 100)}%
-          </Button>
-          <Button
-            variant="ghost"
-            title={t("preview.zoomIn")}
-            aria-label={t("preview.zoomIn")}
-            disabled={zoom >= 2}
-            onClick={() => patch({ zoom: Math.min(2, Math.round((zoom + 0.1) * 10) / 10) })}
-          >
-            +
-          </Button>
-          <Button
-            variant="ghost"
-            title={t("office.refresh")}
-            aria-label={t("office.refresh")}
-            onClick={refresh}
-          >
-            <Icon name="refresh" size={15} />
-          </Button>
+          {zoomable && (
+            <>
+              <Button
+                variant="ghost"
+                title={t("preview.zoomOut")}
+                aria-label={t("preview.zoomOut")}
+                disabled={zoom <= 0.5}
+                onClick={() => patch({ zoom: Math.max(0.5, Math.round((zoom - 0.1) * 10) / 10) })}
+              >
+                −
+              </Button>
+              <Button
+                variant="ghost"
+                title={t("preview.actualSize")}
+                aria-label={t("preview.actualSize")}
+                onClick={() => patch({ zoom: 1, fitWidth: false })}
+              >
+                {Math.round(zoom * 100)}%
+              </Button>
+              <Button
+                variant="ghost"
+                title={t("preview.zoomIn")}
+                aria-label={t("preview.zoomIn")}
+                disabled={zoom >= 2}
+                onClick={() => patch({ zoom: Math.min(2, Math.round((zoom + 0.1) * 10) / 10) })}
+              >
+                +
+              </Button>
+              {fitable && (
+                <Button
+                  variant="ghost"
+                  title={t("preview.fit")}
+                  aria-pressed={fitWidth !== false}
+                  onClick={() => patch({ zoom: 1, fitWidth: true })}
+                >
+                  {t("preview.fit")}
+                </Button>
+              )}
+            </>
+          )}
+          <PopupMenu label={t("preview.moreActions")} closeOnAction>
+            <button type="button" role="menuitem" onClick={refresh}>
+              {t("office.refresh")}
+            </button>
+          </PopupMenu>
         </div>
       </div>
       {openFailed && (
@@ -169,7 +202,9 @@ export function FilePreviewPane({
         </p>
       )}
       <div className={styles.body}>
-        {failed ? (
+        {source && fallback ? (
+          <OfficePreviewPane name={file.name} source={source} />
+        ) : failed ? (
           <div className={styles.status} role="alert">
             <p>
               {t(
@@ -188,9 +223,11 @@ export function FilePreviewPane({
                             : "preview.failed",
               )}
             </p>
-            <Button variant="secondary" onClick={refresh}>
-              {t("common.retry")}
-            </Button>
+            {canRetry && (
+              <Button variant="secondary" onClick={refresh}>
+                {t("common.retry")}
+              </Button>
+            )}
             {office && (
               <Button variant="ghost" onClick={() => setFallback(true)}>
                 {t("office.contentPreview")}
@@ -198,23 +235,14 @@ export function FilePreviewPane({
             )}
           </div>
         ) : !props ? (
-          <p className={styles.status} role="status">
-            {t("common.loading")}
-          </p>
+          placeholder
         ) : (
-          <Suspense
-            fallback={
-              <p className={styles.status} role="status">
-                {t("common.loading")}
-              </p>
-            }
-          >
+          <Suspense fallback={placeholder}>
             <PreviewBoundary key={retry} fail={fail}>
               <Viewer {...props} />
             </PreviewBoundary>
           </Suspense>
         )}
-        {source && fallback && <OfficePreviewPane name={file.name} source={source} />}
       </div>
       {info.sheets?.length ? (
         <OfficeSheetTabs

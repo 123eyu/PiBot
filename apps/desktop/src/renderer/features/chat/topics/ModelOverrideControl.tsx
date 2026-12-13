@@ -335,6 +335,13 @@ export function ModelOverrideControl({
                     })
                   : t("chat.thinkingUnsupported")
               }
+              compactLabel={
+                levels.length
+                  ? thinking === DEFAULT
+                    ? t("chat.topicModel.memberThinking")
+                    : t(`models.thinking.${thinking}`)
+                  : undefined
+              }
               marker={<ThinkingSignal value={thinking} />}
               value={thinking}
               options={thinkingChoices}
