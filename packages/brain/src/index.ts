@@ -122,6 +122,7 @@ import { createStartupProgress } from "./runtime/startup/startup-progress.ts";
 import { createStartupTiming } from "./runtime/startup/startup-timing.ts";
 import { registerCapabilityRpc } from "./runtime/tools/capabilities/capability-rpc.ts";
 import { registerLocalRpc } from "./runtime/tools/local-rpc.ts";
+import { registerWslIsolationRpc } from "./runtime/tools/wsl-isolation.ts";
 import { workspaceResources } from "./runtime/workspaces/gateway.ts";
 import type { ManagedResourcesPort } from "./runtime/workspaces/port.ts";
 
@@ -1021,6 +1022,8 @@ export async function startBrain(opts: {
       settingsRpc.register(method, registerBusinessRpc(startup, method, action));
     }
     registerLocalRpc(handle, capabilities);
+    registerWslIsolationRpc(handle, capabilities);
+    capabilities.wslIsolation?.start();
     registerDiagnosticsRpc(handle, capabilities, () => startup.ports);
     registerCapabilityRpc(handle, capabilities);
     registerBotHooksRpc(handle, capabilities);

@@ -119,6 +119,7 @@ export * from "./execution/tasks.ts";
 export * from "./execution/todo-pause-input.ts";
 export * from "./execution/tool-calls.ts";
 export * from "./execution/tool-performance.ts";
+export * from "./execution/wsl-isolation.ts";
 export * from "./groups/dynamic-plan.ts";
 export * from "./groups/execution.ts";
 export * from "./groups/files.ts";

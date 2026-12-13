@@ -72,6 +72,7 @@ import { LocalRun } from "./runtime/tools/local-run.ts";
 import type { SkillsPort } from "./runtime/tools/skills/port.ts";
 import { createToolDefinitions } from "./runtime/tools/tools.ts";
 import { WebsiteRetries } from "./runtime/tools/website-retry.ts";
+import { WslIsolation } from "./runtime/tools/wsl-isolation.ts";
 import { UnattendedAuthorizationPort } from "./runtime/unattended/authorization-port.ts";
 import type { WorkspaceServices } from "./runtime/workspaces/port.ts";
 
@@ -104,6 +105,7 @@ type CapabilityPolicyProvider = (
 ) => CapabilityToolPolicy | Promise<CapabilityToolPolicy>;
 
 export class LocalService {
+  readonly wslIsolation?: WslIsolation;
   endpoints?: import("@pibot/protocol-base").EndpointCapabilityPort;
   private definitions?: ReturnType<typeof createToolDefinitions>;
   get toolDefinitions() {
@@ -486,7 +488,15 @@ export class LocalService {
           },
           platform: deps.platform,
           ...(deps.appVersion
-            ? { wsl: { dataDir: deps.dataDir, appVersion: deps.appVersion } }
+            ? {
+                wsl: {
+                  dataDir: deps.dataDir,
+                  appVersion: deps.appVersion,
+                  verifyWorkspace: (choice, workspace, signal) =>
+                    this.wslIsolation?.verifyWorkspace(choice, workspace, signal) ??
+                    Promise.resolve(undefined),
+                },
+              }
             : {}),
           proxy: deps.proxy,
           env: deps.env,
@@ -503,6 +513,8 @@ export class LocalService {
       (context) => this.collaboration?.publicWebTaskScope?.(this.tasks.source(context)),
       (providerId) => this.models?.providerName(providerId) ?? null,
     );
+    if (deps.platform === "win32" && !deps.executionLocation && deps.appVersion)
+      this.wslIsolation = new WslIsolation(this);
     this.tools = new ToolCallsRepo(deps.db);
     this.logs = new RunLogs(deps, this.tools, this.shutdown.signal);
     this.permissions = new PermissionService(

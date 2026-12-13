@@ -78,6 +78,7 @@ export {
 } from "./core/paths.ts";
 export * from "./core/types.ts";
 export {
+  installedWindowsRoot,
   windowsProgramFiles,
   windowsSystemDrive,
   windowsSystemRoot,

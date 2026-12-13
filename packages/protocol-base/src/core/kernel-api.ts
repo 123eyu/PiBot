@@ -11,6 +11,7 @@ import {
   AcpMethods,
   FileDialogFilterSchema,
 } from "../execution/independent-background.ts";
+import { WslIsolationEvents, WslIsolationMethods } from "../execution/wsl-isolation.ts";
 import { SkillDropPathsSchema } from "../skills/skill-drop.ts";
 import {
   AbsolutePathSchema,
@@ -152,6 +153,7 @@ export const KernelEvents = {
   ...ApprovalEvents,
   ...ToolCallEvents,
   ...PermissionEvents,
+  ...WslIsolationEvents,
   ...RuntimeEvents,
   ...ChatEvents,
   ...BotEvents,
@@ -298,6 +300,7 @@ export const KernelMethods = {
   ...RunsRetryMethods,
   ...RunsResumeMethods,
   ...RunReceiptMethods,
+  ...WslIsolationMethods,
   ...RunRetentionMethods,
   ...RuntimeMethods,
   ...BotMethods,

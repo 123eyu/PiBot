@@ -1,5 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { win32 } from "node:path";
 import { z } from "zod";
 import { wslBubblewrap } from "./command-manifest.ts";
@@ -39,8 +48,16 @@ export interface WslSelfTestResult {
   infrastructureFailure: boolean;
 }
 
-function resultPath(paths: WslPaths, registration: WslRegistration) {
-  return win32.join(paths.state, `self-test-${registration.id.toLowerCase()}.json`);
+function resultPrefix(registration: WslRegistration) {
+  return `self-test-${registration.id.toLowerCase()}`;
+}
+
+function resultPath(paths: WslPaths, registration: WslRegistration, workspace?: string) {
+  const prefix = resultPrefix(registration);
+  return win32.join(
+    paths.state,
+    `${workspace ? `${prefix}-${workspaceHash(workspace)}` : prefix}.json`,
+  );
 }
 
 function summarize(record: StoredResult, cached: boolean): WslSelfTestResult {
@@ -62,7 +79,9 @@ export async function cachedSelfTest(
   appVersion: string,
   workspace: string,
 ) {
-  const state = await readWslState(resultPath(paths, registration), StoredResult);
+  const state =
+    (await readWslState(resultPath(paths, registration, workspace), StoredResult)) ??
+    (await readWslState(resultPath(paths, registration), StoredResult));
   return state?.probeVersion === PROBE_VERSION &&
     state.appVersion === appVersion &&
     state.workspaceHash === workspaceHash(workspace)
@@ -74,8 +93,21 @@ function workspaceHash(workspace: string) {
   return createHash("sha256").update(wslPath(workspace).toLowerCase()).digest("hex");
 }
 
-export async function invalidateSelfTest(paths: WslPaths, registration: WslRegistration) {
+export async function invalidateSelfTest(
+  paths: WslPaths,
+  registration: WslRegistration,
+  workspace?: string,
+) {
   await rm(resultPath(paths, registration), { force: true });
+  if (workspace) {
+    await rm(resultPath(paths, registration, workspace), { force: true });
+    return;
+  }
+  const prefix = `${resultPrefix(registration)}-`;
+  for (const name of await readdir(paths.state)) {
+    if (name.startsWith(prefix) && /^[a-f0-9]{64}\.json$/.test(name.slice(prefix.length)))
+      await rm(win32.join(paths.state, name), { force: true });
+  }
 }
 
 const BASELINE = `
@@ -255,6 +287,6 @@ export async function runSelfTest(
     },
   };
   signal.throwIfAborted();
-  await saveWslState(resultPath(paths, registration), record);
+  await saveWslState(resultPath(paths, registration, workspace), record);
   return summarize(record, false);
 }

@@ -9,6 +9,7 @@ export interface RpcRequestContext {
   source?: "acp";
   /** Assigned by the authenticated host port, never by request parameters. */
   desktopMain?: boolean;
+  desktopRenderer?: boolean;
   /** The paired phone sent this request; assigned by the remote kernel bridge, never by params. */
   phone?: boolean;
   phoneDeviceId?: string;

@@ -55,7 +55,15 @@ export interface CommandTiming {
 }
 export interface ExecOptions {
   /** Per-device WSL configuration, read from this data directory after explicit consent. */
-  wsl?: { dataDir: string; appVersion: string };
+  wsl?: {
+    dataDir: string;
+    appVersion: string;
+    verifyWorkspace?(
+      choice: import("../wsl/host.ts").WslDistributionChoice,
+      workspace: string,
+      signal: AbortSignal,
+    ): Promise<import("../wsl/self-test.ts").WslSelfTestResult | undefined>;
+  };
   onDiagnostic?(event: CommandDiagnostic): void;
   onTiming?(event: CommandTiming): void;
   /** A foreground command entered a stage (or exited); a loop-stall report then names it. */
