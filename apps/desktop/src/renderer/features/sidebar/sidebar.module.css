@@ -599,15 +599,18 @@
 }
 @container app-sidebar (width < 250px) {
   .connect {
-    gap: 6px;
-    padding-inline: 6px;
+    gap: 4px;
+    padding-inline: 4px;
   }
   .connect > span:first-child {
-    inline-size: 28px;
-    block-size: 28px;
+    inline-size: 22px;
+    block-size: 22px;
   }
-  .connectHint,
-  .connectChevron {
+  .connect .connectTitle {
+    font-size: var(--font-size-small);
+  }
+  .connect .connectHint,
+  .connect .connectChevron {
     display: none;
   }
 }

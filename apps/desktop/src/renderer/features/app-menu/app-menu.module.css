@@ -50,7 +50,7 @@
   animation: menuIn var(--dur-small) var(--ease-out);
 }
 .menu:lang(en) {
-  inline-size: min(344px, calc(100vw - 16px));
+  inline-size: min(368px, calc(100vw - 16px));
 }
 @keyframes menuIn {
   from {
