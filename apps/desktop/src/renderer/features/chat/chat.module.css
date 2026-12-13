@@ -1132,6 +1132,43 @@
   cursor: pointer;
 }
 
+.extensionActionBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-self: stretch;
+  max-width: 600px;
+  margin: 4px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--b2);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.extensionActionIcon {
+  flex: none;
+  color: var(--text2);
+}
+.extensionActionText {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.extensionActionStatus {
+  color: var(--text2);
+  font-size: 12px;
+}
+.extensionActionBtn {
+  flex: none;
+  min-height: 28px;
+  padding: 4px 11px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
 .sandboxWebsiteDialog {
   color: var(--text);
   font-size: 14px;

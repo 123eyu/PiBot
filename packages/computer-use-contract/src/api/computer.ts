@@ -48,7 +48,11 @@ export const ComputerMethods = {
     result: ok,
   },
   "computer.foreground.resolve": {
-    params: z.strictObject({ requestId: IdSchema, allow: z.boolean() }),
+    params: z.strictObject({
+      requestId: IdSchema,
+      allow: z.boolean(),
+      skipFutureAsk: z.boolean().optional(),
+    }),
     result: ok,
   },
   // Snapshot for reconnecting windows; later changes arrive as `computer.state` events.

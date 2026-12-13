@@ -172,6 +172,10 @@ export async function startEmbeddedDesktop(options: {
     },
     // The old "Quit": stops the brain and its routines with the app.
     quitAll: () => app.quit(),
+    computerUse: {
+      active: () => computerGuard?.isActive() ?? false,
+      stopAll: () => computerGuard?.stopAll(),
+    },
     inbox: {
       count: (signal) => {
         if (!brain) return Promise.reject(new Error("brain_unavailable"));
@@ -244,6 +248,22 @@ export async function startEmbeddedDesktop(options: {
       openWindow?.();
       brain?.navigate(target);
     },
+    resolveApproval: async (approvalId, decision) => {
+      if (!brain) throw new Error("brain_unavailable");
+      await brain.resolveApproval(approvalId, decision);
+    },
+    resolveDraft: async (approvalId, action, reviewedDigest) => {
+      if (!brain) throw new Error("brain_unavailable");
+      await brain.resolveDraft(approvalId, action, reviewedDigest);
+    },
+    resolveHandoff: async (id, action) => {
+      if (!brain) throw new Error("brain_unavailable");
+      await brain.resolveHandoff(id, action);
+    },
+    openComputerSettings: async (pane) => {
+      if (!brain) throw new Error("brain_unavailable");
+      await brain.openComputerSettings(pane);
+    },
   });
   island = ownedIsland;
   window.on("focus", () => ownedIsland.foreground(true));
@@ -254,6 +274,7 @@ export async function startEmbeddedDesktop(options: {
     createWindow: (input) => ownedIsland.createGuardWindow(input),
     createOverlay: (input) =>
       createAgentOverlayWindow({ outputDir, logger, onAction: input.onAction }),
+    visibilityChanged: () => tray?.refresh(),
   });
   computer = createComputerHost({
     logger,

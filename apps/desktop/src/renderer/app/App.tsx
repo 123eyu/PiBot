@@ -115,6 +115,11 @@ function Routes() {
       // the chat header's new-topic button; without a main Bot it opens "New Bot".
       closeSettings();
       if (navigation.view === "inbox") openWorkspace({ name: "inbox" });
+      else if (navigation.view === "audit")
+        navigate({
+          name: "audit",
+          ...(navigation.botId ? { auditBotId: navigation.botId } : {}),
+        });
       else if (navigation.view === "settings") openSettings("general");
       else if (navigation.view === "about" || navigation.view === "updates")
         setAppPanel(navigation.view);

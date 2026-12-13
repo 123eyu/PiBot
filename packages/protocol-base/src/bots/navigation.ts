@@ -21,6 +21,7 @@ export const ShellNavigationSchema = z.discriminatedUnion("view", [
   z.strictObject({ view: z.literal("inbox") }),
   z.strictObject({ view: z.literal("provider-import"), preview: ProviderImportPreviewSchema }),
   z.strictObject({ view: z.enum(["settings", "about", "updates"]) }),
+  z.strictObject({ view: z.literal("audit"), botId: IdSchema.optional() }),
   z.strictObject({ view: z.literal("new-chat"), botId: IdSchema.optional() }),
   // A group chat, optionally one task's thread (the live island opens a busy group step).
   z.strictObject({

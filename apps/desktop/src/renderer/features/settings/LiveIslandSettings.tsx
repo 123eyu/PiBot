@@ -174,6 +174,11 @@ export function LiveIslandSettings({
           ))}
         </fieldset>
       </SettingsRow>
+      {on && kinds.size === 0 && (
+        <SettingsLine role="status" tone="warn" dot="warn">
+          {t("liveIsland.kindsEmpty")}
+        </SettingsLine>
+      )}
       <SettingsRow
         icon="palette"
         tone="pink"

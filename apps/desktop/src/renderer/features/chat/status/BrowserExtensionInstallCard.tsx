@@ -87,13 +87,20 @@ export function BrowserExtensionInstallCard({
   const id = status.defaultBrowser?.id;
   const store = id ? browserExtensionStores[id] : undefined;
   if (phase === "ready" && status.extension === "connected") return null;
-  if (!store) return null;
   const browser = status.defaultBrowser?.name ?? "";
+  // When the default browser cannot host the extension (e.g. Safari), offer the first installed
+  // supported browser so the user still gets a one-click path to connect their logins.
+  const recommended = !store
+    ? status.installedBrowsers?.find((candidate) => candidate.id in browserExtensionStores)
+    : undefined;
+  const recommendedStore = recommended ? browserExtensionStores[recommended.id] : undefined;
+  const activeStore = store ?? recommendedStore;
+  const activeId = store ? id : recommended?.id;
+  const activeBrowser = store ? browser : (recommended?.name ?? "");
 
   const install = () => {
-    if (!store) return;
-    // The main process hands https links to the system browser, which is this default browser.
-    window.open(store, "_blank", "noopener,noreferrer");
+    if (!activeStore) return;
+    window.open(activeStore, "_blank", "noopener,noreferrer");
     setPhase("waiting");
     setDeadline(Date.now() + WAIT_MS);
   };
@@ -105,12 +112,18 @@ export function BrowserExtensionInstallCard({
     }
     setDismissed(true);
   };
+  const closeCard = () => {
+    setPhase("closed");
+    requested?.onClose();
+  };
   const title =
     phase === "success"
-      ? t("browserExtension.install.success", { browser })
+      ? t("browserExtension.install.success", { browser: activeBrowser || browser })
       : phase === "failed"
         ? t("browserExtension.install.failed")
-        : t("browserExtension.install.title", { browser });
+        : !store
+          ? t("browserExtension.unsupported.title")
+          : t("browserExtension.install.title", { browser });
 
   return (
     <section
@@ -123,7 +136,7 @@ export function BrowserExtensionInstallCard({
         <strong>{title}</strong>
       </header>
       <div className={lively.extensionBody}>
-        {phase === "ready" && (
+        {phase === "ready" && store && (
           <>
             <p>{t("browserExtension.install.description")}</p>
             {id === "edge" && <p>{t("settings.browserExtensionEdgeHelp")}</p>}
@@ -140,46 +153,65 @@ export function BrowserExtensionInstallCard({
             </ol>
           </>
         )}
-        {phase === "waiting" && <p>{t("browserExtension.install.waiting", { browser })}</p>}
+        {phase === "ready" && !store && (
+          <>
+            <p>
+              {browser
+                ? t("browserExtension.unsupported.description", { browser })
+                : t("browserExtension.unsupported.descriptionUnknown")}
+            </p>
+            <p>
+              {recommended
+                ? t("browserExtension.unsupported.recommend", { browser: recommended.name })
+                : t("browserExtension.unsupported.noOther")}
+            </p>
+          </>
+        )}
+        {phase === "waiting" && (
+          <p>{t("browserExtension.install.waiting", { browser: activeBrowser })}</p>
+        )}
         {phase === "success" && <p>{t("browserExtension.install.successNote")}</p>}
         {phase === "failed" && (
           <p>
             {t("browserExtension.install.failedNote")}
-            {id !== "firefox" && ` ${t("settings.browserExtensionStoreHelp")}`}
+            {activeId !== "firefox" && ` ${t("settings.browserExtensionStoreHelp")}`}
           </p>
         )}
       </div>
-      <footer>
-        {(phase === "ready" || phase === "failed") && (
-          <>
-            <Button variant="primary" onClick={install}>
-              {t(
-                phase === "ready"
-                  ? "browserExtension.install.open"
-                  : "browserExtension.install.again",
-              )}
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setPhase("closed");
-                requested?.onClose();
-              }}
-            >
-              {t("browserExtension.install.useBot")}
-            </Button>
-          </>
-        )}
-        {phase === "waiting" && (
-          <Button variant="ghost" onClick={install}>
-            {t("browserExtension.install.again")}
-          </Button>
-        )}
+      <footer className={lively.extensionFooter}>
         {phase !== "success" && !requested && (
           <Button variant="ghost" onClick={neverAsk}>
             {t("browserExtension.install.never")}
           </Button>
         )}
+        <div className={lively.extensionFooterRight}>
+          {(phase === "ready" || phase === "failed") && (
+            <>
+              <Button variant="secondary" onClick={closeCard}>
+                {t("browserExtension.install.useBot")}
+              </Button>
+              {activeStore && (
+                <Button variant="primary" onClick={install}>
+                  {phase === "failed"
+                    ? t("browserExtension.install.again")
+                    : !store && recommended
+                      ? t("browserExtension.unsupported.installIn", { browser: recommended.name })
+                      : t("browserExtension.install.open")}
+                </Button>
+              )}
+            </>
+          )}
+          {phase === "waiting" && activeStore && (
+            <Button variant="secondary" onClick={install}>
+              {t("browserExtension.install.again")}
+            </Button>
+          )}
+          {phase === "success" && (
+            <Button variant="secondary" onClick={closeCard}>
+              {t("browserExtension.install.close")}
+            </Button>
+          )}
+        </div>
       </footer>
     </section>
   );

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AvatarImageSchema } from "../bots/app-profile.ts";
 import { UiNavigationSchema } from "../bots/navigation.ts";
+import { ComputerHandoffMessageSchema } from "../chat/notices.ts";
 import { IdSchema } from "../core/ids.ts";
 
 /** What a busy Bot is doing, as the live island groups it (and the user filters it). */
@@ -26,6 +27,36 @@ export const LiveIslandPositionSchema = z.strictObject({
 export type LiveIslandPosition = z.infer<typeof LiveIslandPositionSchema>;
 
 const label = z.string().min(1).max(64);
+/**
+ * Simple confirmation metadata for direct allow/deny on the Live Island (calendar, send draft,
+ * or one-time normal-risk confirmation only). Complex, dangerous, or multi-choice approvals omit
+ * this field and always open the conversation card.
+ */
+export const LiveIslandApprovalSchema = z.strictObject({
+  approvalId: IdSchema,
+  kind: z.enum(["calendar", "draft", "approval"]),
+  summary: z.string().min(1).max(240).optional(),
+  localizedSummary: z
+    .strictObject({ zh: z.string().min(1).max(240), en: z.string().min(1).max(240) })
+    .optional(),
+  reviewedDigest: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+  expiresAt: z.iso.datetime(),
+});
+export type LiveIslandApproval = z.infer<typeof LiveIslandApprovalSchema>;
+
+/** Pending "need you for a moment" handoff shown directly on the Live Island. */
+export const LiveIslandHandoffSchema = z.strictObject({
+  id: IdSchema,
+  message: ComputerHandoffMessageSchema,
+  appName: z.string().min(1).max(200),
+  platform: z.enum(["darwin", "win32", "linux"]),
+  expiresAt: z.iso.datetime(),
+});
+export type LiveIslandHandoff = z.infer<typeof LiveIslandHandoffSchema>;
+
 /**
  * One busy Bot on the island. Metadata only: the Bot, its avatar, and a short title the
  * program already shows elsewhere (plan step, group task, routine name, approval card title).
@@ -57,6 +88,10 @@ export const LiveActivityItemSchema = z.strictObject({
   localizedTitle: z
     .strictObject({ zh: z.string().min(1).max(200), en: z.string().min(1).max(200) })
     .optional(),
+  /** Present only for simple confirmations that can be answered directly on the island. */
+  islandApproval: LiveIslandApprovalSchema.optional(),
+  /** Present for pending computer-use handoff notices. */
+  islandHandoff: LiveIslandHandoffSchema.optional(),
   startedAt: z.iso.datetime(),
   target: UiNavigationSchema,
 });

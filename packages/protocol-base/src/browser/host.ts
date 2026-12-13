@@ -211,6 +211,16 @@ export const BrowserExtensionStatusSchema = z.strictObject({
    * come back: the browser most likely disabled it until the user accepts that permission.
    */
   needsApproval: z.literal(true).optional(),
+  /** Supported browsers detected on this computer, used when the default browser is unsupported. */
+  installedBrowsers: z
+    .array(
+      z.strictObject({
+        id: z.enum(["chrome", "edge", "brave", "chromium", "firefox"]),
+        name: z.string().max(100),
+      }),
+    )
+    .max(10)
+    .optional(),
 });
 /**
  * One key of a `browser_keys` press: a modifier (cmd = Command on macOS, Ctrl elsewhere), a named

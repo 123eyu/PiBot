@@ -226,11 +226,11 @@ export const permissionsZh = {
   "approval.systemServiceDetails": "查看系统服务标识",
   "approval.rememberPrograms":
     "以后在整个工作文件夹（含所有子文件夹）运行同一组程序 {programs} 不再询问",
-  "approval.rememberWeb": "以后访问 {scope} 不再询问（不含子域名）",
+  "approval.rememberWeb": "以后访问 {scope}（只有这个地址）不再询问",
   "approval.rememberPrivateOrigin": "记住这个内网地址（{origin}），以后不再询问（可在权限里撤销）",
   "permissions.privateOriginScope": "内网地址 · {origin}",
   // Remembered form submissions in the Bot browser, per site.
-  "approval.rememberSubmit": "以后在 {scope}（含子域名）提交表单不再询问",
+  "approval.rememberSubmit": "以后在 {scope}（这个网站，含子域名）提交表单不再询问",
   "permissions.submitScope": "提交表单 · {site}",
   // "always allow" on a web_fetch card remembers reading public pages for this Bot.
   "approval.rememberWebRead":
@@ -939,12 +939,12 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.systemServiceDetails": "Show system service identifier",
   "approval.rememberPrograms":
     "Don’t ask again for the same programs ({programs}) in the working folders, including all subfolders",
-  "approval.rememberWeb": "Don’t ask again for {scope} (subdomains excluded)",
+  "approval.rememberWeb": "Don’t ask again for {scope} (only this address)",
   "approval.rememberPrivateOrigin":
     "Remember this private address ({origin}) and don’t ask again (revocable in Permissions)",
   "permissions.privateOriginScope": "Private address · {origin}",
   "approval.rememberSubmit":
-    "Don’t ask again before submitting forms on {scope} (subdomains included)",
+    "Don’t ask again before submitting forms on {scope} (this website, including subdomains)",
   "permissions.submitScope": "Submit forms · {site}",
   "approval.rememberWebRead":
     "Don’t ask again when this Bot reads public web pages (read-only fetch; the Bot browser, logins and form submissions still ask, private addresses stay blocked)",

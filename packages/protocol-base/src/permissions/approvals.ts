@@ -353,3 +353,64 @@ export type Approval = z.infer<typeof ApprovalSchema>;
 export type ApprovalFact = z.infer<typeof ApprovalFactSchema>;
 export type ApprovalStatus = z.infer<typeof ApprovalStatusSchema>;
 export type ApprovalFinalStatus = z.infer<typeof ApprovalFinalStatusSchema>;
+
+/**
+ * Whether a pending approval is a simple confirmation that may be answered directly on the
+ * Live Island (calendar, send draft, or normal-risk one-time allow). Dangerous, outside-sandbox,
+ * persistent/multi-choice, computer-access, login, secret or security-settings cards always open
+ * in the main window.
+ */
+export function isSimpleIslandApproval(
+  approval: Pick<
+    Approval,
+    | "status"
+    | "risk"
+    | "category"
+    | "isolation"
+    | "computer"
+    | "login"
+    | "connectorConsent"
+    | "connectorNetworkSite"
+    | "modelOptions"
+    | "secretUses"
+    | "canAddWritableFolder"
+    | "taskAutoApprove"
+    | "windowsConsentOffer"
+    | "directRunRemember"
+    | "pibotConfirmation"
+    | "draft"
+  >,
+): boolean {
+  if (approval.status !== "pending" || approval.risk !== "normal") return false;
+  if (
+    approval.isolation.reason === "outside_sandbox" ||
+    approval.isolation.windowsYoloConsent === true
+  )
+    return false;
+  if (
+    approval.computer ||
+    approval.login ||
+    approval.connectorConsent ||
+    approval.connectorNetworkSite ||
+    approval.modelOptions?.length ||
+    approval.secretUses?.length ||
+    approval.canAddWritableFolder ||
+    approval.taskAutoApprove ||
+    approval.windowsConsentOffer ||
+    approval.directRunRemember !== undefined ||
+    approval.pibotConfirmation ||
+    approval.category === "settings_change"
+  )
+    return false;
+  if (approval.draft) return true;
+  if (approval.category === "run_command" && !approval.isolation.available) return false;
+  return (
+    approval.category === "read_file" ||
+    approval.category === "write_file" ||
+    approval.category === "web" ||
+    approval.category === "connector" ||
+    approval.category === "send_out" ||
+    approval.category === "memory" ||
+    approval.category === "run_command"
+  );
+}

@@ -9,8 +9,8 @@ import {
 import { face } from "./avatar-face.ts";
 
 // Live island page. The page itself has no script (CSP default-src 'none'); this sandboxed
-// preload draws the pill with DOM APIs and textContent only, and sends clicks and the pill's
-// size back to the process that owns the window. Nothing is exposed to the page's main world.
+// preload draws the pill and expanded cards with DOM APIs and textContent only, and sends
+// clicks and the measured size back to the owner process. Nothing is exposed to the main world.
 
 const SVG = "http://www.w3.org/2000/svg";
 const WHEEL_STEP = 40;
@@ -18,12 +18,14 @@ const FLIP_GAP_MS = 320;
 const TRACKPAD_STEP = 16;
 const WHEEL_IDLE_MS = 180;
 const DRAG_THRESHOLD = 4;
+const RING_RADIUS = 15;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const mac = process.platform === "darwin";
 
 let state: IslandState | undefined;
 let currentKey: string | undefined;
 let otherOffset = 0;
-let otherFlipped = false;
+let othersExpanded = false;
 /** Items already brought forward for an approval, so the user can still flip away from one. */
 let announcedWaiting = new Set<string>();
 let hovering = false;
@@ -40,6 +42,7 @@ let wheelFlipped = false;
 let flipped = false;
 let ticker: ReturnType<typeof setInterval> | undefined;
 let reported = "";
+const skipAskChoice = new Map<string, boolean>();
 
 const send = (action: Record<string, unknown>) => ipcRenderer.send(LIVE_ISLAND_ACTION, action);
 
@@ -54,28 +57,106 @@ function elapsed(startedAt: number, labels: IslandState["labels"]) {
   return template.replace("{count}", String(count));
 }
 
-function arrow(label: string, d: string, step: number) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "arrow";
-  button.setAttribute("aria-label", label);
-  button.title = label;
+function formatClock(ms: number) {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function formatPaused(pausedAt: number, template: string) {
+  const elapsedMs = Math.max(0, Date.now() - pausedAt);
+  const totalSeconds = Math.floor(elapsedMs / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return template.replace("{time}", `${minutes}:${String(seconds).padStart(2, "0")}`);
+}
+
+function svgIcon(paths: readonly string[]) {
   const svg = document.createElementNS(SVG, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
-  const path = document.createElementNS(SVG, "path");
-  path.setAttribute("d", d);
-  path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "2.4");
-  path.setAttribute("stroke-linecap", "round");
-  path.setAttribute("stroke-linejoin", "round");
-  svg.append(path);
-  button.append(svg);
-  button.addEventListener("click", (event) => {
-    event.stopPropagation();
-    flip(step);
-  });
-  return button;
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of paths) {
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "2");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    svg.append(path);
+  }
+  return svg;
+}
+
+const ICONS = {
+  calendar: [
+    "M8 2v4M16 2v4M3 10h18",
+    "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
+  ],
+  send: ["M22 2L11 13", "M22 2l-7 20-4-9-9-4 20-7z"],
+  check: ["M20 6L9 17l-5-5"],
+  hand: [
+    "M18 11V6a2 2 0 0 0-4 0v4",
+    "M14 10V4a2 2 0 0 0-4 0v6",
+    "M10 10.5V6a2 2 0 0 0-4 0v8",
+    "M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2a8 8 0 0 1-6.9-4L4 13.5a2 2 0 0 1 3.3-2.2L6 13",
+  ],
+  info: ["M12 16v-4M12 8h.01", "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"],
+  chevronDown: ["M6 9l6 6 6-6"],
+} as const;
+
+function countdownRing(expiresAt: number, durationMs: number) {
+  const wrap = document.createElement("div");
+  wrap.className = "ring";
+  wrap.dataset.expiresAt = String(expiresAt);
+  wrap.dataset.durationMs = String(durationMs);
+  wrap.setAttribute("role", "timer");
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", "0 0 36 36");
+  svg.setAttribute("aria-hidden", "true");
+  const track = document.createElementNS(SVG, "circle");
+  track.setAttribute("class", "ring-track");
+  track.setAttribute("cx", "18");
+  track.setAttribute("cy", "18");
+  track.setAttribute("r", String(RING_RADIUS));
+  const bar = document.createElementNS(SVG, "circle");
+  bar.setAttribute("class", "ring-bar");
+  bar.setAttribute("cx", "18");
+  bar.setAttribute("cy", "18");
+  bar.setAttribute("r", String(RING_RADIUS));
+  bar.setAttribute("stroke-dasharray", String(RING_CIRCUMFERENCE));
+  const remaining = Math.max(0, expiresAt - Date.now());
+  const ratio = Math.max(0, Math.min(1, remaining / Math.max(1_000, durationMs)));
+  bar.setAttribute("stroke-dashoffset", String(RING_CIRCUMFERENCE * (1 - ratio)));
+  svg.append(track, bar);
+  const label = document.createElement("span");
+  label.className = "ring-text";
+  label.textContent = formatClock(remaining);
+  wrap.append(svg, label);
+  return wrap;
+}
+
+function updateLiveTimers() {
+  if (!state) return;
+  const now = Date.now();
+  for (const node of document.querySelectorAll<HTMLElement>(".time[data-started]"))
+    node.textContent = elapsed(Number(node.dataset.started), state.labels);
+  for (const node of document.querySelectorAll<HTMLElement>(".guard-hint[data-paused-at]")) {
+    const pausedAt = Number(node.dataset.pausedAt);
+    const tpl = node.dataset.pausedTpl ?? "{time}";
+    node.textContent = formatPaused(pausedAt, tpl);
+  }
+  for (const ring of document.querySelectorAll<HTMLElement>(".ring[data-expires-at]")) {
+    const expiresAt = Number(ring.dataset.expiresAt);
+    const durationMs = Math.max(1_000, Number(ring.dataset.durationMs) || 600_000);
+    const remaining = Math.max(0, expiresAt - now);
+    const ratio = Math.max(0, Math.min(1, remaining / durationMs));
+    const bar = ring.querySelector(".ring-bar");
+    if (bar) bar.setAttribute("stroke-dashoffset", String(RING_CIRCUMFERENCE * (1 - ratio)));
+    const text = ring.querySelector<HTMLElement>(".ring-text");
+    if (text) text.textContent = formatClock(remaining);
+  }
 }
 
 function currentIndex(items: IslandState["items"]) {
@@ -100,7 +181,6 @@ function flipOthers(step: number) {
   if (!state || state.items.length < 2) return;
   const count = state.items.length;
   otherOffset = (((otherOffset + step) % count) + count) % count;
-  otherFlipped = true;
   render();
 }
 
@@ -115,7 +195,6 @@ function statusTooltip(row: HTMLElement, label: string, ...parts: HTMLElement[])
       !parts.some((part) => part.scrollWidth > part.clientWidth)
     )
       return;
-    // A DOM tooltip leaves with its row, even when the pointer stays still during a flip.
     tooltip = document.createElement("div");
     tooltip.className = "tooltip";
     tooltip.setAttribute("aria-hidden", "true");
@@ -131,8 +210,133 @@ function statusTooltip(row: HTMLElement, label: string, ...parts: HTMLElement[])
   });
 }
 
+function cardButton(label: string, primary: boolean, onClick: () => void) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = primary ? "card-btn primary" : "card-btn";
+  button.textContent = label;
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onClick();
+  });
+  return button;
+}
+
+function itemExpandedCard(item: IslandState["items"][number]) {
+  const cardData = item.card;
+  if (!cardData) return undefined;
+  const card = document.createElement("div");
+  card.className = "island-card";
+  card.setAttribute("role", "group");
+  card.setAttribute("aria-label", cardData.title);
+
+  const head = document.createElement("div");
+  head.className = "card-head";
+  const iconWrap = document.createElement("span");
+  iconWrap.className = "card-icon";
+  if (cardData.cardType === "handoff") {
+    iconWrap.dataset.tone = "amber";
+    iconWrap.append(svgIcon(ICONS.hand));
+  } else if (cardData.kind === "calendar") {
+    iconWrap.dataset.tone = "danger";
+    iconWrap.append(svgIcon(ICONS.calendar));
+  } else if (cardData.kind === "draft") {
+    iconWrap.append(svgIcon(ICONS.send));
+  } else {
+    iconWrap.append(svgIcon(ICONS.check));
+  }
+  const copy = document.createElement("div");
+  copy.className = "card-copy";
+  const title = document.createElement("div");
+  title.className = "card-title";
+  title.textContent = cardData.title;
+  title.title = cardData.title;
+  copy.append(title);
+  const subText = cardData.cardType === "handoff" ? cardData.body : cardData.summary;
+  if (subText) {
+    const sub = document.createElement("div");
+    sub.className = "card-sub";
+    sub.textContent = subText;
+    copy.append(sub);
+  }
+  head.append(iconWrap, copy, countdownRing(cardData.expiresAt, cardData.durationMs));
+  card.append(head);
+
+  const foot = document.createElement("div");
+  foot.className = "card-foot";
+  const left = document.createElement("div");
+  left.className = "card-left";
+  const openBtn = document.createElement("button");
+  openBtn.type = "button";
+  openBtn.className = "card-link";
+  openBtn.textContent = cardData.openLabel;
+  openBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    send({ kind: "open", key: item.key });
+  });
+  left.append(openBtn);
+
+  const actions = document.createElement("div");
+  actions.className = "card-actions";
+  if (cardData.cardType === "approval") {
+    const disableAll = () => {
+      for (const btn of actions.querySelectorAll("button")) btn.disabled = true;
+    };
+    actions.append(
+      cardButton(cardData.denyLabel, false, () => {
+        disableAll();
+        send({
+          kind: "approval",
+          approvalId: cardData.approvalId,
+          approvalKind: cardData.kind,
+          decision: "deny",
+        });
+      }),
+      cardButton(cardData.allowLabel, true, () => {
+        disableAll();
+        send({
+          kind: "approval",
+          approvalId: cardData.approvalId,
+          approvalKind: cardData.kind,
+          decision: "allow",
+          ...(cardData.reviewedDigest ? { reviewedDigest: cardData.reviewedDigest } : {}),
+        });
+      }),
+    );
+  } else {
+    actions.append(
+      cardButton(cardData.declineLabel, false, () => {
+        send({ kind: "handoff", id: cardData.id, action: "decline" });
+      }),
+    );
+    if (cardData.settingsPane && cardData.settingsLabel) {
+      const pane = cardData.settingsPane;
+      actions.append(
+        cardButton(cardData.settingsLabel, false, () => {
+          send({ kind: "handoff", id: cardData.id, action: "settings", pane });
+        }),
+      );
+    }
+    actions.append(
+      cardButton(cardData.primaryLabel, true, () => {
+        send({ kind: "handoff", id: cardData.id, action: "continue" });
+      }),
+    );
+  }
+  foot.append(left, actions);
+  card.append(foot);
+  return card;
+}
+
 function fullRow(current: IslandState) {
   const items = current.items;
+  if (!items.length && current.feedback) {
+    const pill = document.createElement("div");
+    pill.className = "pill feedback";
+    pill.dataset.tone = current.feedback.tone;
+    pill.textContent = current.feedback.text;
+    return [pill];
+  }
   const index = currentIndex(items);
   const item = items[index];
   if (!item) return [];
@@ -148,6 +352,9 @@ function fullRow(current: IslandState) {
     }
     send({ kind: "open", key: item.key });
   });
+  const dot = document.createElement("span");
+  dot.className = item.waiting ? "dot wait" : "dot";
+  dot.setAttribute("aria-hidden", "true");
   const details = document.createElement("span");
   details.className = flipped ? "details flip" : "details";
   const text = document.createElement("span");
@@ -173,32 +380,40 @@ function fullRow(current: IslandState) {
   } else {
     statusTooltip(details, label, text);
   }
-  const time = document.createElement("span");
-  time.className = "time";
-  time.dataset.started = String(item.startedAt);
-  time.textContent = elapsed(item.startedAt, current.labels);
-  pill.append(face(item.avatar), details, time);
-  if (items.length > 1) {
-    const nav = document.createElement("span");
-    nav.className = "nav";
-    const arrows = document.createElement("span");
-    arrows.className = "arrows";
-    arrows.append(
-      arrow(current.labels.previous, "M6 15l6-6 6 6", -1),
-      arrow(current.labels.next, "M6 9l6 6 6-6", 1),
-    );
-    const position = document.createElement("span");
-    position.className = "index";
-    position.textContent = `${index + 1}/${items.length}`;
-    nav.append(arrows, position);
-    pill.append(nav);
+  pill.append(face(item.avatar), dot, details);
+  if (!item.card) {
+    const time = document.createElement("span");
+    time.className = "time";
+    time.dataset.started = String(item.startedAt);
+    time.textContent = elapsed(item.startedAt, current.labels);
+    pill.append(time);
   }
-  if (items.length < 2) return [pill];
-  // The next busy Bot peeks out under the pill, so it reads as a stack you can flip.
-  const peek = document.createElement("div");
-  peek.className = "peek";
-  peek.setAttribute("aria-hidden", "true");
-  return [pill, peek];
+  if (items.length > 1) {
+    const pager = document.createElement("button");
+    pager.type = "button";
+    pager.className = "pager";
+    pager.setAttribute("aria-label", current.labels.next);
+    pager.title = current.labels.next;
+    const idx = document.createElement("span");
+    idx.textContent = `${index + 1}/${items.length}`;
+    pager.append(idx, svgIcon(ICONS.chevronDown));
+    pager.addEventListener("click", (event) => {
+      event.stopPropagation();
+      flip(1);
+    });
+    pill.append(pager);
+  }
+  const nodes: HTMLElement[] = [pill];
+  const expanded = itemExpandedCard(item);
+  if (expanded) nodes.push(expanded);
+  else if (items.length > 1) {
+    // The next busy Bot peeks out under the pill, so it reads as a stack you can flip.
+    const peek = document.createElement("div");
+    peek.className = "peek";
+    peek.setAttribute("aria-hidden", "true");
+    nodes.push(peek);
+  }
+  return nodes;
 }
 
 function guardButton(label: string, primary: boolean, action: Record<string, unknown>) {
@@ -219,86 +434,219 @@ function guardRows(current: IslandState) {
   const nodes: HTMLElement[] = [];
   for (const row of guard.rows) {
     const pill = document.createElement("div");
-    pill.className = `pill guard ${row.mode}`;
+    pill.className = `pill guard ${row.mode}${row.hasTarget ? " clickable" : ""}`;
+    if (row.hasTarget) {
+      pill.setAttribute("role", "button");
+      pill.setAttribute("aria-label", `${row.botName} · ${guard.labels.openChat}`);
+      pill.addEventListener("click", () => {
+        if (suppressClick) {
+          suppressClick = false;
+          return;
+        }
+        send({ kind: "guardOpen", botId: row.botId, destination: "chat" });
+      });
+    }
     const dot = document.createElement("span");
     dot.className = "guard-dot";
+    if (row.color && (row.mode === "background" || row.mode === "foreground"))
+      dot.style.background = `var(--avatar-${row.color})`;
     const text = document.createElement("span");
     text.className = "guard-text";
     text.textContent = row.text;
     statusTooltip(text, row.text, text);
     pill.append(face(row.avatar), dot, text);
-    if (row.showEscHint) {
+    if (row.mode === "done") {
+      const logBtn = document.createElement("button");
+      logBtn.type = "button";
+      logBtn.className = "guard-btn primary";
+      logBtn.textContent = guard.labels.viewLog;
+      logBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        send({ kind: "guardOpen", botId: row.botId, destination: "log" });
+      });
+      pill.append(logBtn);
+      nodes.push(pill);
+      continue;
+    }
+    if (row.mode === "paused" && row.pausedAt) {
+      const pausedHint = document.createElement("span");
+      pausedHint.className = "guard-hint";
+      pausedHint.dataset.pausedAt = String(row.pausedAt);
+      pausedHint.dataset.pausedTpl = guard.labels.pausedFor;
+      pausedHint.textContent = formatPaused(row.pausedAt, guard.labels.pausedFor);
+      pill.append(pausedHint);
+    } else if (row.showEscHint) {
       const hint = document.createElement("span");
       hint.className = "guard-hint";
       hint.textContent = guard.labels.escHint;
       pill.append(hint);
+    } else if (row.showBackgroundHint) {
+      const hint = document.createElement("span");
+      hint.className = "guard-hint";
+      hint.textContent = guard.labels.backgroundHint;
+      pill.append(hint);
     }
-    if (row.canPause)
-      pill.append(guardButton(guard.labels.pause, false, { kind: "pause", botId: row.botId }));
-    if (row.canResume)
-      pill.append(guardButton(guard.labels.resume, false, { kind: "resume", botId: row.botId }));
-    const stop = guardButton(guard.labels.stop, true, { kind: "stop", botId: row.botId });
-    stop.title = guard.labels.hint;
-    pill.append(stop);
+    if (row.mode === "paused") {
+      if (row.canResume) {
+        pill.append(
+          guardButton(row.resumeLabel ?? guard.labels.resume, true, {
+            kind: "resume",
+            botId: row.botId,
+          }),
+        );
+      }
+      const stop = guardButton(guard.labels.stop, false, { kind: "stop", botId: row.botId });
+      stop.title = guard.labels.hint;
+      pill.append(stop);
+    } else {
+      if (row.canPause)
+        pill.append(guardButton(guard.labels.pause, false, { kind: "pause", botId: row.botId }));
+      const stop = guardButton(guard.labels.stop, true, { kind: "stop", botId: row.botId });
+      stop.title = guard.labels.hint;
+      pill.append(stop);
+    }
     nodes.push(pill);
     if (row.confirm) {
+      const confirm = row.confirm;
       const ask = document.createElement("div");
-      ask.className = "guard-confirm";
-      const question = document.createElement("span");
-      question.className = "guard-text";
-      question.textContent = row.confirm.text;
-      statusTooltip(question, row.confirm.text, question);
-      ask.append(
-        question,
-        guardButton(guard.labels.skip, false, {
-          kind: "foreground",
-          requestId: row.confirm.requestId,
-          allow: false,
+      ask.className = "island-card";
+      ask.setAttribute("role", "group");
+      ask.setAttribute("aria-label", confirm.text);
+
+      const head = document.createElement("div");
+      head.className = "card-head";
+      const iconWrap = document.createElement("span");
+      iconWrap.className = "card-icon";
+      iconWrap.dataset.tone = "pink";
+      iconWrap.append(svgIcon(ICONS.hand));
+      const copy = document.createElement("div");
+      copy.className = "card-copy";
+      const title = document.createElement("div");
+      title.className = "card-title";
+      title.textContent = confirm.text;
+      title.title = confirm.text;
+      copy.append(title);
+      if (confirm.detail) {
+        const sub = document.createElement("div");
+        sub.className = "card-sub";
+        sub.textContent = confirm.detail;
+        copy.append(sub);
+      }
+      head.append(iconWrap, copy);
+      if (confirm.expiresAt) {
+        head.append(countdownRing(confirm.expiresAt, confirm.durationMs ?? 600_000));
+      }
+      ask.append(head);
+
+      const foot = document.createElement("div");
+      foot.className = "card-foot";
+      const left = document.createElement("div");
+      left.className = "card-left";
+      if (confirm.skipAppLabel) {
+        const label = document.createElement("label");
+        label.className = "card-check";
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = skipAskChoice.get(confirm.requestId) === true;
+        box.addEventListener("change", () => {
+          skipAskChoice.set(confirm.requestId, box.checked);
+        });
+        label.append(box, document.createTextNode(confirm.skipAppLabel));
+        left.append(label);
+      }
+      const actions = document.createElement("div");
+      actions.className = "card-actions";
+      actions.append(
+        cardButton(guard.labels.skip, false, () => {
+          skipAskChoice.delete(confirm.requestId);
+          send({
+            kind: "guard",
+            action: { kind: "foreground", requestId: confirm.requestId, allow: false },
+          });
         }),
-        guardButton(row.confirm.allowLabel ?? guard.labels.allow, true, {
-          kind: "foreground",
-          requestId: row.confirm.requestId,
-          allow: true,
+        cardButton(confirm.allowLabel ?? guard.labels.allow, true, () => {
+          const skipFutureAsk = skipAskChoice.get(confirm.requestId) === true;
+          skipAskChoice.delete(confirm.requestId);
+          send({
+            kind: "guard",
+            action: {
+              kind: "foreground",
+              requestId: confirm.requestId,
+              allow: true,
+              ...(skipFutureAsk ? { skipFutureAsk: true } : {}),
+            },
+          });
         }),
       );
+      foot.append(left, actions);
+      ask.append(foot);
       nodes.push(ask);
     }
+  }
+  if (current.computerTip) {
+    const tip = document.createElement("div");
+    tip.className = "tip-bar";
+    tip.setAttribute("role", "note");
+    const textWrap = document.createElement("span");
+    textWrap.className = "tip-text";
+    textWrap.append(svgIcon(ICONS.info));
+    if (current.computerTip.before)
+      textWrap.append(document.createTextNode(current.computerTip.before));
+    const kbd = document.createElement("kbd");
+    kbd.textContent = current.computerTip.shortcut;
+    textWrap.append(kbd);
+    if (current.computerTip.after)
+      textWrap.append(document.createTextNode(current.computerTip.after));
+    const gotIt = document.createElement("button");
+    gotIt.type = "button";
+    gotIt.className = "guard-btn primary";
+    gotIt.textContent = current.computerTip.gotIt;
+    gotIt.addEventListener("click", (event) => {
+      event.stopPropagation();
+      send({ kind: "dismissTip", tip: "computer" });
+    });
+    tip.append(textWrap, gotIt);
+    nodes.push(tip);
   }
   if (current.items.length > 0) {
     const count = current.items.length;
     otherOffset = ((otherOffset % count) + count) % count;
     const rotated = [...current.items.slice(otherOffset), ...current.items.slice(0, otherOffset)];
-    const summary = rotated.map((item) => `${item.name} ${item.text}`).join(" · ");
-    const lineText = current.labels.othersWorking
-      .replace("{count}", String(count))
-      .replace("{summary}", summary);
     const others = document.createElement("div");
     others.className = "guard-others";
-    const text = document.createElement("span");
-    text.className = otherFlipped ? "guard-others-text flip" : "guard-others-text";
-    text.textContent = lineText;
-    const leading = rotated[0];
-    if (leading) {
-      text.setAttribute("role", "button");
-      text.setAttribute("aria-label", leading.open);
-      text.addEventListener("click", (event) => {
+    const list = document.createElement("div");
+    list.className = "guard-others-list";
+    const visible = othersExpanded ? rotated : rotated.slice(0, 2);
+    for (const item of visible) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "guard-other-chip";
+      chip.setAttribute("aria-label", item.open);
+      const avatar = face(item.avatar);
+      avatar.className = "face sm";
+      chip.append(avatar, document.createTextNode(`${item.name} ${item.text}`));
+      chip.addEventListener("click", (event) => {
         event.stopPropagation();
-        send({ kind: "open", key: leading.key });
+        send({ kind: "open", key: item.key });
       });
+      list.append(chip);
     }
-    statusTooltip(text, lineText, text);
-    others.append(text);
+    others.append(list);
     if (count > 1) {
-      const cycle = document.createElement("button");
-      cycle.type = "button";
-      cycle.className = "guard-cycle";
-      cycle.textContent = current.labels.cycle;
-      cycle.setAttribute("aria-label", current.labels.next);
-      cycle.addEventListener("click", (event) => {
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "guard-cycle";
+      toggle.textContent = othersExpanded ? current.labels.cycle : `⌄ ${current.labels.expand}`;
+      toggle.setAttribute("aria-label", current.labels.expand);
+      toggle.addEventListener("click", (event) => {
         event.stopPropagation();
-        flipOthers(1);
+        if (othersExpanded) flipOthers(1);
+        else {
+          othersExpanded = true;
+          render();
+        }
       });
-      others.append(cycle);
+      others.append(toggle);
     }
     nodes.push(others);
   }
@@ -320,7 +668,7 @@ function avatarsRow(current: IslandState) {
       send({ kind: "open", key: item.key });
     });
   }
-  for (const item of current.items) pill.append(face(item.avatar));
+  for (const entry of current.items) pill.append(face(entry.avatar));
   const dot = document.createElement("span");
   dot.className = "dot";
   const count = document.createElement("span");
@@ -374,39 +722,27 @@ function render() {
     return;
   }
   pendingRender = false;
-  // Computer-use is always top-priority and stays pinned above concurrent Bots.
   const waiting = state.items.some((item) => item.waiting);
   const rows = state.guard
     ? guardRows(state)
-    : state.mode === "avatars" && !hovering && !waiting
+    : state.mode === "avatars" && !hovering && !waiting && !state.feedback
       ? avatarsRow(state)
       : fullRow(state);
   host.replaceChildren(...rows);
   flipped = false;
-  otherFlipped = false;
   report(host);
-  if (state.guard) {
-    if (ticker) {
-      clearInterval(ticker);
-      ticker = undefined;
-    }
-    return;
-  }
-  ticker ??= setInterval(() => {
-    if (!state) return;
-    for (const time of document.querySelectorAll<HTMLElement>(".time"))
-      time.textContent = elapsed(Number(time.dataset.started), state.labels);
-  }, 1000);
+  ticker ??= setInterval(updateLiveTimers, 1000);
 }
 
 ipcRenderer.on(LIVE_ISLAND_STATE, (_event, raw: unknown) => {
   if (raw === null) {
     state = undefined;
     otherOffset = 0;
-    otherFlipped = false;
+    othersExpanded = false;
     hovering = false;
     pointerDown = false;
     pendingRender = false;
+    skipAskChoice.clear();
     resetDrag(document.getElementById("host"));
     wheel = 0;
     clearInterval(ticker);
@@ -418,7 +754,7 @@ ipcRenderer.on(LIVE_ISLAND_STATE, (_event, raw: unknown) => {
   if (!parsed.success) return;
   if (state?.mode !== parsed.data.mode) hovering = false;
   state = parsed.data;
-  // A new approval comes to the front once; flipping to another item afterwards is kept.
+  // A new approval or handoff comes to the front once; flipping away afterwards is kept.
   const waiting = state.items.filter((item) => item.waiting).map((item) => item.key);
   const fresh = waiting.find((key) => !announcedWaiting.has(key));
   if (fresh) currentKey = fresh;
@@ -462,7 +798,9 @@ window.addEventListener("DOMContentLoaded", () => {
     if (
       event.target instanceof Element &&
       event.target.closest(".pill") &&
-      !event.target.closest(".nav, .arrow, .guard-btn, .guard-cycle, .guard-confirm")
+      !event.target.closest(
+        ".pager, .guard-btn, .guard-cycle, .island-card, .tip-bar, button, input, label",
+      )
     ) {
       dragState = {
         pointerId: event.pointerId,
@@ -503,6 +841,11 @@ window.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("pointerup", releasePointer);
   window.addEventListener("pointercancel", releasePointer);
   window.addEventListener("blur", releasePointer);
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && state?.computerTip) {
+      send({ kind: "dismissTip", tip: "computer" });
+    }
+  });
   // Resizing or showing a window under a stationary cursor can synthesize mouseenter.
   host?.addEventListener("pointermove", () => {
     if (hovering || dragState?.dragging || state?.guard || state?.mode !== "avatars") return;

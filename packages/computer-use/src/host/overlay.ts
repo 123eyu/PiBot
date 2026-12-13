@@ -53,7 +53,7 @@ export function createOverlayPresenter(options: {
       const shown = new Set<string>();
       const byBot = new Map(rows.map((row) => [row.botId, row]));
       for (const entry of entries) {
-        if (entry.mode === "background" || !options.createOverlay) continue;
+        if (entry.mode === "done" || !options.createOverlay) continue;
         const target = targets.get(entry.runId);
         const row = byBot.get(entry.botId);
         if (!target || !row || target.window.width < 80 || target.window.height < 60) continue;
@@ -84,9 +84,9 @@ export function createOverlayPresenter(options: {
                   },
                 }
               : {}),
-            canResume: row.canResume,
-            showEscHint: row.showEscHint,
-            confirm: row.confirm,
+            canResume: false,
+            showEscHint: false,
+            confirm: null,
             labels: { ...labels, label: labels.label.replace("{bot}", entry.botName) },
           },
           target.window,

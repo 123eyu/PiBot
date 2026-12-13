@@ -93,16 +93,16 @@ export function approvalNotification(options: {
   }
   const name = shorten(clean(options.botName ?? ""), 64) || "Bot";
   const operation = operations[tool]?.[zh ? 0 : 1] ?? (zh ? "执行操作" : "proceed");
-  const title = zh ? `${name} 等待批准：${operation}` : `${name}: approval needed to ${operation}`;
+  const title = zh ? `${name} · 等你确认：${operation}` : `${name} · Waiting for you: ${operation}`;
   const summary = shorten(clean(target), 96);
   const body = [
     summary ? (zh ? `目标：${summary}。` : `Target: ${summary}.`) : "",
     result.risk === "danger"
       ? zh
-        ? "危险操作，请谨慎确认。"
-        : "Dangerous operation; review carefully."
+        ? "危险操作，请打开对话确认。"
+        : "Dangerous operation; open chat to review."
       : "",
-    zh ? "点击回到聊天，允许或拒绝。" : "Click to return to chat and allow or deny.",
+    zh ? "点击打开对话，允许或拒绝。" : "Click to open chat and allow or deny.",
   ]
     .filter(Boolean)
     .join(" ");

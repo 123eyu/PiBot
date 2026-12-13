@@ -889,6 +889,30 @@ export function startBrainHost(options: BrainHostOptions) {
         throw new Error("brain_unavailable");
       return inboxTotal(await mainPeer.call("inbox.counts", undefined, { signal }));
     },
+    async resolveApproval(id: string, decision: "allow" | "deny") {
+      if (state !== "ready" || stopped || replacing || !mainPeer)
+        throw new Error("brain_unavailable");
+      await mainPeer.call("approvals.resolve", { id, decision, remember: false });
+    },
+    async resolveDraft(approvalId: string, action: "send" | "discard", reviewedDigest?: string) {
+      if (state !== "ready" || stopped || replacing || !mainPeer)
+        throw new Error("brain_unavailable");
+      await mainPeer.call("drafts.resolve", {
+        approvalId,
+        action,
+        ...(action === "send" && reviewedDigest ? { reviewedDigest } : {}),
+      });
+    },
+    async resolveHandoff(id: string, action: "continue" | "decline") {
+      if (state !== "ready" || stopped || replacing || !mainPeer)
+        throw new Error("brain_unavailable");
+      await mainPeer.call("computer.handoff.resolve", { id, action });
+    },
+    async openComputerSettings(pane: "accessibility" | "screen" | "automation") {
+      if (state !== "ready" || stopped || replacing || !mainPeer)
+        throw new Error("brain_unavailable");
+      await mainPeer.call("computer.openSystemSettings", { pane });
+    },
     loginItem,
     navigate(target: UiNavigation) {
       if (stopped) return;

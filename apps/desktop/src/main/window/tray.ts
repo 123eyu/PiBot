@@ -31,6 +31,8 @@ export function createTray(options: {
   /** Offered only while closing really leaves routines running; see each caller. */
   closeWindow?: { available(): boolean; run(): void };
   quitAll(): void;
+  /** Emergency stop when any Bot is actively operating the computer. */
+  computerUse?: { active(): boolean; stopAll(): void };
   inbox?: { count(signal: AbortSignal): Promise<number> };
   routines?: {
     pause(until: string): Promise<void>;
@@ -155,6 +157,11 @@ export function createTray(options: {
         : status,
     );
     const rows: Electron.MenuItemConstructorOptions[] = [{ label: status, enabled: false }];
+    if (options.computerUse?.active())
+      rows.push({
+        label: t("tray.stopComputerAll"),
+        click: () => options.computerUse?.stopAll(),
+      });
     if (keyringNotice) rows.push({ label: t("tray.keyringRestart"), enabled: false });
     if (inboxCount > 0)
       rows.push({

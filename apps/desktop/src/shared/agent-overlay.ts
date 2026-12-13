@@ -22,7 +22,7 @@ export const AgentOverlayStateSchema = z.strictObject({
     .string()
     .regex(/^[a-z]{1,20}$/)
     .optional(),
-  mode: z.enum(["foreground", "paused", "waiting"]),
+  mode: z.enum(["background", "foreground", "paused", "waiting"]),
   text: line,
   pointer: z
     .strictObject({
