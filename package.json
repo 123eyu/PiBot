@@ -34,6 +34,7 @@
     "app:package": "pnpm --filter @pibot/desktop package --dir && pnpm cache:prune",
     "app:run": "node tools/dev/app.ts",
     "test-env": "node tools/dev/test-env/index.ts",
+    "autotest": "node tools/dev/autotest/index.ts",
     "cache:prune": "node tools/dev/prune-backups.ts",
     "fake-llm": "node tools/fake-llm/index.ts",
     "acceptance:replay": "node tools/dev/replay-acceptance/index.ts",
