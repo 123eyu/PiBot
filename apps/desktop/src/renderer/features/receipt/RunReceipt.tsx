@@ -10,11 +10,15 @@ import { RevealFileButton, useNavigation, useRpc, useSettings, useT } from "@pib
 import { Button, Icon, OneLineText } from "@pibot/ui";
 import { useChangesLink } from "@pibot/workspaces/ui";
 import { memo, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { LayoutHint } from "../../app/layout-hints.tsx";
 import { useBackgroundRun } from "../chat/status/use-background-run.ts";
 import { agentReceiptSection } from "./agent-receipt.ts";
 import { GroupExecutionFact } from "./GroupExecutionFact.tsx";
 import styles from "./receipt.module.css";
 import { useRunReceipt } from "./receipt-store.ts";
+
+const jumpHighlight = styles.jumpHighlight;
+
 import { quietReceipt, receiptHighlight, receiptLine, receiptQuestions } from "./receipt-view.ts";
 
 export const RunReceipt = memo(function RunReceipt({
@@ -56,7 +60,15 @@ export const RunReceipt = memo(function RunReceipt({
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const detail = useRef<HTMLDivElement>(null);
+  const highlightedStep = useRef<HTMLElement | null>(null);
+  const [canReturn, setCanReturn] = useState(false);
   const [open, setOpen] = useState(false);
+  useEffect(
+    () => () => {
+      if (jumpHighlight) highlightedStep.current?.classList.remove(jumpHighlight);
+    },
+    [],
+  );
   const { data, error, retry } = useRunReceipt(peer, runId);
   const background = useBackgroundRun(data?.botId, runId);
   const ready =
@@ -111,9 +123,38 @@ export const RunReceipt = memo(function RunReceipt({
     ? receiptSections(data, t).filter((section) => !agent || section.id !== "cost")
     : [];
   if (open && agent) sections.push(agentReceiptSection(agent, t));
+  const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clearJump = () => {
+    if (jumpHighlight) highlightedStep.current?.classList.remove(jumpHighlight);
+    highlightedStep.current = null;
+    setCanReturn(false);
+  };
+  const jumpToApproval = (toolCallId: string) => {
+    const step = detail.current?.querySelector<HTMLElement>(
+      `[data-receipt-steps] [data-tool-call-id="${CSS.escape(toolCallId)}"]`,
+    );
+    if (!step) return;
+    clearJump();
+    const trigger = step.querySelector<HTMLButtonElement>("button[aria-expanded]");
+    if (trigger?.getAttribute("aria-expanded") === "false") trigger.click();
+    trigger?.focus({ preventScroll: true });
+    step.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "instant" : "smooth" });
+    if (jumpHighlight) step.classList.add(jumpHighlight);
+    highlightedStep.current = step;
+    setCanReturn(true);
+  };
+  const backToReceipt = () => {
+    clearJump();
+    button.current?.focus({ preventScroll: true });
+    button.current?.scrollIntoView({
+      block: "nearest",
+      behavior: reducedMotion() ? "instant" : "smooth",
+    });
+  };
   const showDetails = () => {
     setOpen((value) => !value);
-    if (!open && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (open) clearJump();
+    if (!open && !reducedMotion()) {
       requestAnimationFrame(() => {
         const element = detail.current;
         if (element && element.getBoundingClientRect().bottom > innerHeight)
@@ -131,7 +172,7 @@ export const RunReceipt = memo(function RunReceipt({
         event.preventDefault();
         event.stopPropagation();
         setOpen(false);
-        button.current?.focus();
+        backToReceipt();
       }}
     >
       <button
@@ -160,6 +201,18 @@ export const RunReceipt = memo(function RunReceipt({
         <span>{t(open ? "receipt.hide" : "receipt.details")}</span>
         <Icon name="chevron" size={13} className={open ? styles.up : undefined} />
       </button>
+      {messageId && !quiet && (
+        <>
+          <LayoutHint kind="receipt" anchor={button} afterDismiss={() => button.current?.focus()} />
+          {!!stepCount && (
+            <LayoutHint
+              kind="receiptSteps"
+              anchor={button}
+              afterDismiss={() => button.current?.focus()}
+            />
+          )}
+        </>
+      )}
       {highlight && (
         <div className={`${styles.attention} ${styles[highlight.tone]}`}>
           <p role="status">{highlight.text}</p>
@@ -269,22 +322,7 @@ export const RunReceipt = memo(function RunReceipt({
                         {steps && (
                           <Button
                             variant="ghost"
-                            onClick={() => {
-                              const step = detail.current?.querySelector<HTMLElement>(
-                                `[data-receipt-steps] [data-tool-call-id="${CSS.escape(approval.toolCallId)}"]`,
-                              );
-                              const trigger =
-                                step?.querySelector<HTMLButtonElement>("button[aria-expanded]");
-                              if (trigger?.getAttribute("aria-expanded") === "false")
-                                trigger.click();
-                              trigger?.focus({ preventScroll: true });
-                              step?.scrollIntoView({
-                                block: "nearest",
-                                behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-                                  ? "instant"
-                                  : "smooth",
-                              });
-                            }}
+                            onClick={() => jumpToApproval(approval.toolCallId)}
                           >
                             {t("receipt.jumpApproval")}
                           </Button>
@@ -312,6 +350,15 @@ export const RunReceipt = memo(function RunReceipt({
               {t("receipt.viewActivity")}
             </Button>
             <p className={styles.footnote}>{t("receipt.footnote")}</p>
+            {canReturn && (
+              <Button
+                variant="secondary"
+                className={styles.returnToReceipt}
+                onClick={backToReceipt}
+              >
+                {t("receipt.backToReceipt")}
+              </Button>
+            )}
           </div>
         )}
       </div>

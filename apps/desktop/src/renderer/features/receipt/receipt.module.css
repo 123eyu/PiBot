@@ -178,3 +178,31 @@
   padding-block: 6px;
   color: var(--text2);
 }
+
+.returnToReceipt {
+  position: sticky;
+  inset-block-end: 8px;
+  z-index: 1;
+  justify-self: end;
+}
+.jumpHighlight {
+  border-radius: var(--radius-row);
+  outline: 1px solid var(--accent);
+  animation: receipt-jump var(--dur-success) var(--ease-out);
+}
+:global([data-work-receipt]):has([data-layout-hint="receipt"], [data-layout-hint="receiptSteps"])
+  > .summary {
+  animation: receipt-jump var(--dur-upgrade) var(--ease-out);
+}
+@keyframes receipt-jump {
+  30% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jumpHighlight,
+  :global([data-work-receipt]):has([data-layout-hint="receipt"], [data-layout-hint="receiptSteps"])
+    > .summary {
+    animation: none;
+  }
+}
