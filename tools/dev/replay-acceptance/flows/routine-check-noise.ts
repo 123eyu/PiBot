@@ -281,16 +281,10 @@ export async function runRoutineCheckNoise(
     if (!openedCheckSettings) throw new Error("check_settings_missing");
   };
 
-  const clickCheckNowAndWait = async (): Promise<string> => {
+  const clickCheckNowAndWait = async () => {
     const checkNowLabels = page.texts("routines.checkFirst.checkNow");
     const checkingLabels = page.texts("routines.checkFirst.checking");
     const before = fixture.counts();
-    const outcomes = [
-      ...page.texts("routines.checkFirst.outcome.baseline"),
-      ...page.texts("routines.checkFirst.outcome.unchanged"),
-      ...page.texts("routines.checkFirst.outcome.changed"),
-      ...page.texts("routines.checkFirst.outcome.failed"),
-    ];
     await js(`(() => {
       const dialog = __rcn.topDialog();
       if (!dialog) throw new Error("routine_dialog_missing");
@@ -302,17 +296,16 @@ export async function runRoutineCheckNoise(
     const deadline = Date.now() + 25_000;
     while (Date.now() < deadline) {
       await page.settle(350);
-      const state = await js<{ busy: boolean; text: string }>(`(() => {
+      const state = await js<{ busy: boolean; outcome: string | null; text: string }>(`(() => {
         const dialog = __rcn.topDialog();
         const text = __rcn.norm(dialog?.innerText || "");
         const busy = !!__rcn.findButton(dialog || document, ${JSON.stringify(checkingLabels)}, { exact: true });
-        return { busy, text };
+        const outcome = dialog?.querySelector("[data-outcome]")?.getAttribute("data-outcome") ?? null;
+        return { busy, outcome, text };
       })()`);
       const after = fixture.counts();
       const fetched = after.baseline > before.baseline || after.threeStrikes > before.threeStrikes;
-      if (!state.busy && fetched && outcomes.some((label) => state.text.includes(label))) {
-        return state.text;
-      }
+      if (!state.busy && fetched && state.outcome) return state;
     }
     throw new Error("check_now_timed_out");
   };
@@ -347,7 +340,8 @@ export async function runRoutineCheckNoise(
       await createWebCheckRoutine(ROUTINE_BASELINE, fixture.baselineUrl);
       await openRoutineDialog(ROUTINE_BASELINE);
 
-      await clickCheckNowAndWait();
+      const baseline = await clickCheckNowAndWait();
+      if (baseline.outcome !== "baseline") throw new Error(`expected_baseline:${baseline.outcome}`);
       const hitsAfterBaseline = fixture.counts().baseline;
       if (hitsAfterBaseline < 2) {
         throw new Error(`expected_baseline_double_fetch: hits=${hitsAfterBaseline}`);
@@ -361,21 +355,14 @@ export async function runRoutineCheckNoise(
       })()`);
       if (!autoRule) throw new Error("auto_noise_rule_did_not_stay_on_the_counter_line");
 
-      const secondText = await clickCheckNowAndWait();
-      const unchangedVisible = page
-        .texts("routines.checkFirst.outcome.unchanged")
-        .some((label) => secondText.includes(label));
-      if (!unchangedVisible) {
+      const secondCheck = await clickCheckNowAndWait();
+      if (secondCheck.outcome !== "unchanged") {
         throw new Error("subsequent_check_not_quiet_after_baseline_noise_ignore");
       }
 
       fixture.changePrice();
-      const priceChangedText = await clickCheckNowAndWait();
-      if (
-        !page
-          .texts("routines.checkFirst.outcome.changed")
-          .some((label) => priceChangedText.includes(label))
-      )
+      const priceCheck = await clickCheckNowAndWait();
+      if (priceCheck.outcome !== "changed")
         throw new Error("product_change_was_ignored_with_counter");
 
       await deleteOpenRoutine();
@@ -387,13 +374,19 @@ export async function runRoutineCheckNoise(
       await openRoutineDialog(ROUTINE_SUGGESTION);
 
       // Run 1 establishes the steady baseline (fetches #1 & #2 match), then 3 single-line changes.
-      await clickCheckNowAndWait();
-      await clickCheckNowAndWait();
-      await clickCheckNowAndWait();
-      await clickCheckNowAndWait();
+      const baseline = await clickCheckNowAndWait();
+      if (baseline.outcome !== "baseline" || fixture.counts().threeStrikes !== 2)
+        throw new Error(`expected_steady_suggestion_baseline:${baseline.outcome}`);
+      for (let revision = 1; revision <= 3; revision += 1) {
+        const check = await clickCheckNowAndWait();
+        if (check.outcome !== "changed" || !check.text.includes(`revision-${revision}`))
+          throw new Error(`expected_heartbeat_change:${revision}:${check.outcome}`);
+      }
 
       const ignoreLabels = page.texts("routines.checkFirst.noiseIgnore");
       const keepLabels = page.texts("routines.checkFirst.noiseKeep");
+      // The last-check result updates before the separate saved check status loads the card.
+      await page.waitFor("routines.checkFirst.noiseIgnore", 15_000);
       const cardPresent = await js<boolean>(`(() => {
         const dialog = __rcn.topDialog();
         if (!dialog) return false;
@@ -411,13 +404,10 @@ export async function runRoutineCheckNoise(
         }
         return true;
       })()`);
-      await page.settle(800);
+      await page.waitFor("routines.checkFirst.noiseRestore", 15_000);
 
-      const postIgnoreText = await clickCheckNowAndWait();
-      const quietAfterIgnore = page
-        .texts("routines.checkFirst.outcome.unchanged")
-        .some((label) => postIgnoreText.includes(label));
-      if (!quietAfterIgnore) {
+      const postIgnore = await clickCheckNowAndWait();
+      if (postIgnore.outcome !== "unchanged") {
         throw new Error("check_woke_again_after_user_ignored_noise_line");
       }
 
@@ -427,16 +417,21 @@ export async function runRoutineCheckNoise(
         return dialog ? __rcn.clickButton(dialog, ${JSON.stringify(restoreLabels)}, { exact: true }) : false;
       })()`);
       if (!restored) throw new Error("noise_restore_button_missing");
-      await page.settle(800);
+      const restoreDeadline = Date.now() + 15_000;
+      while (await page.has("routines.checkFirst.noiseRestore")) {
+        if (Date.now() > restoreDeadline) throw new Error("noise_rule_still_present_after_restore");
+        await page.settle(150);
+      }
 
-      const stillListed = await js<boolean>(`(() => {
-        const dialog = __rcn.topDialog();
-        return dialog ? !!__rcn.findButton(dialog, ${JSON.stringify(restoreLabels)}, { exact: true }) : false;
-      })()`);
-      if (stillListed) throw new Error("noise_rule_still_present_after_restore");
+      const restoredBaseline = await clickCheckNowAndWait();
+      if (restoredBaseline.outcome !== "baseline")
+        throw new Error("restore_did_not_reset_baseline");
+      const restoredCheck = await clickCheckNowAndWait();
+      if (restoredCheck.outcome !== "changed")
+        throw new Error("restored_heartbeat_change_not_seen");
 
       await deleteOpenRoutine();
-      return `3-in-a-row card appeared, ignore suppressed check #4, and restore removed rule (hits=${fixture.counts().threeStrikes})`;
+      return `3-in-a-row card appeared, ignore kept the next check quiet, and restore detected a later heartbeat (hits=${fixture.counts().threeStrikes})`;
     });
   } finally {
     await fixture.close().catch(() => {
