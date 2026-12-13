@@ -1,6 +1,24 @@
 import type { Page } from "../../cdp/page.ts";
 import type { FlowScriptEnv, FlowStepFn } from "./routine-fixes.ts";
 
+async function welcomePage(page: Page) {
+  const until = Date.now() + 60_000;
+  while (Date.now() < until) {
+    const view = await page.eval<"intro" | "model" | null>(`(() => {
+      const routes = ${JSON.stringify(page.texts("welcome.model.route"))};
+      const start = ${JSON.stringify(page.texts("welcome.start"))};
+      if ([...document.querySelectorAll('fieldset[aria-label]')].some(el =>
+        el.getClientRects().length && routes.includes(el.getAttribute("aria-label")))) return "model";
+      if ([...document.querySelectorAll('button:not(:disabled)')].some(el =>
+        el.getClientRects().length && start.includes(el.innerText.trim()))) return "intro";
+      return null;
+    })()`);
+    if (view) return view;
+    await page.settle(200);
+  }
+  throw new Error("Welcome did not reach the Start button or model routes");
+}
+
 async function chooseRoute(page: Page, route: "recommended" | "local" | "provider") {
   const radio = `fieldset[aria-label] input[type="radio"][value="${route}"]`;
   const available = await page.eval<boolean>(`(() => {
@@ -47,13 +65,16 @@ export default async function welcomeModelCatalog(
   env: FlowScriptEnv,
 ) {
   const phase = env.args[0] === "before" ? "before" : "after";
-  if (!(await page.has("welcome.model.route"))) {
+  const onModel = phase === "before" && (await page.has("welcome.model.route"));
+  if (!onModel && (await welcomePage(page)) === "intro") {
     await step(`welcome-${phase}-intro`, async () => {
-      await page.waitFor("welcome.start", 30_000);
+      if ((await welcomePage(page)) !== "intro") throw new Error("Welcome left Intro unexpectedly");
     });
     await page.click("welcome.start");
   }
-  await page.waitFor("welcome.model.route", 30_000);
+  if (phase === "before") await page.waitFor("welcome.model.route", 30_000);
+  else if ((await welcomePage(page)) !== "model")
+    throw new Error("Start did not open model routes");
   if (phase === "before") {
     await step("welcome-before-recommended", () => page.click("welcome.model.recommended"));
     await step("welcome-before-local", () => page.click("welcome.model.local"));

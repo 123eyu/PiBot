@@ -166,7 +166,12 @@ function readCdpIdentityFile(filePath: string, expectedPort: number) {
   return parsed;
 }
 
-async function executeFlow(page: Page, item: ReplayItem, repoRoot: string): Promise<FlowStep[]> {
+async function executeFlow(
+  page: Page,
+  item: ReplayItem,
+  repoRoot: string,
+  steps: FlowStep[],
+): Promise<FlowStep[]> {
   const absPath = resolve(repoRoot, item.flow.modulePath);
   const mod = (await import(pathToFileURL(absPath).href)) as Record<string, unknown>;
 
@@ -199,7 +204,6 @@ async function executeFlow(page: Page, item: ReplayItem, repoRoot: string): Prom
   if (typeof defaultFn !== "function") {
     throw new Error(`flow_default_export_missing:${item.flow.modulePath}`);
   }
-  const steps: FlowStep[] = [];
   const step: FlowStepFn = async (name, run) => {
     try {
       const result = await run();
@@ -352,7 +356,7 @@ async function runSingleItem(input: {
       focus: item.tags.includes("popup-audit"),
     });
 
-    rawSteps = await executeFlow(page, item, projectRoot);
+    rawSteps = await executeFlow(page, item, projectRoot, rawSteps);
     consoleErrors = [...page.errors];
 
     const failedSteps = rawSteps.filter((step) => !step.ok);

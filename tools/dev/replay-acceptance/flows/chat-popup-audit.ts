@@ -18,11 +18,18 @@ export default async function chatPopupAudit(page: Page, step: FlowStepFn, env: 
       .texts(key)
       .map((text) => `${selector}[aria-label=${JSON.stringify(text)}]`)
       .join(",");
-  const botKey = await page.eval<string | undefined>(`(() => {
-    const row = [...document.querySelectorAll("nav button[data-sidebar-key]")].find((button) =>
-      button.innerText.trim().split("\\n")[0] === ${JSON.stringify(bot)});
+  const findBotKey = () =>
+    page.eval<string | undefined>(`(() => {
+    const row = [...document.querySelectorAll('nav button[data-sidebar-key^="dm:"]')].find((button) =>
+      button.querySelector("strong")?.textContent.trim() === ${JSON.stringify(bot)});
     return row?.dataset.sidebarKey;
   })()`);
+  const botReadyBy = Date.now() + 8000;
+  let botKey = await findBotKey();
+  while (!botKey && Date.now() < botReadyBy) {
+    await page.settle(100);
+    botKey = await findBotKey();
+  }
   if (!botKey) throw new Error(`Bot fixture missing: ${bot}`);
   const botRow = `nav button[data-sidebar-key=${JSON.stringify(botKey)}]`;
   await page.pointer(botRow);

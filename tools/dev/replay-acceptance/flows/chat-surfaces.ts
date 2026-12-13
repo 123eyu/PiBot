@@ -71,6 +71,13 @@ export default async function chatSurfaces(page: Page, step: FlowStepFn, env: Fl
   const labels = (keys: string[]) => keys.map((key) => page.texts(key)[0]);
   const byLabel = (selector: string, key: string) =>
     `${selector}[aria-label=${JSON.stringify(page.texts(key)[0])}]`;
+  const openBot = async () => {
+    const find = `[...document.querySelectorAll('nav button[data-sidebar-key^="dm:"]')]
+      .find((el) => el.querySelector("strong")?.textContent.trim() === ${JSON.stringify(bot)})`;
+    await waitForDom(`!!(${find})`, `sidebar Bot ${bot}`);
+    const key = await js<string>(`${find}?.dataset.sidebarKey`);
+    await clickControl(`nav button[data-sidebar-key=${JSON.stringify(key)}]`, `sidebar Bot ${bot}`);
+  };
   const layer = () => js<string>("window.__cs.layerText()");
   const dismiss = async (name: string) => {
     await page.shot(name);
@@ -94,10 +101,7 @@ export default async function chatSurfaces(page: Page, step: FlowStepFn, env: Fl
 
   await step("open-bot", async () => {
     await page.waitFor("workspace.inboxShort", 60_000);
-    await need(
-      `(() => { const b = [...document.querySelectorAll("nav button")].find((b) => b.innerText.split("\\n")[0].trim() === ${JSON.stringify(bot)}); b?.click(); return !!b; })()`,
-      `sidebar Bot ${bot}`,
-    );
+    await openBot();
     await page.settle(800);
     return js<string>("window.__cs.header()?.innerText.replace(/\\n/g, ' ')");
   });
@@ -396,10 +400,7 @@ export default async function chatSurfaces(page: Page, step: FlowStepFn, env: Fl
 
   // The native minimum is 960 px; narrower widths are emulated to catch header overlaps early.
   await step("narrow-header", async () => {
-    await need(
-      `(() => { const b = [...document.querySelectorAll("nav button")].find((b) => b.innerText.split("\\n")[0].trim() === ${JSON.stringify(bot)}); b?.click(); return !!b; })()`,
-      `sidebar Bot ${bot}`,
-    );
+    await openBot();
     await page.settle(600);
     const report: string[] = [];
     try {
