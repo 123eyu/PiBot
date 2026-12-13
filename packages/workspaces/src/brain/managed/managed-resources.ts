@@ -97,7 +97,8 @@ export function createManagedResources(
   local.changes.managedConfiguration = configurations;
   const groupTaskWorktrees = new GroupTaskWorktreeActions(groups, ports, members);
   const previousLayout = local.changes.managedLayout,
-    previousLease = local.changes.userWriteLease;
+    previousLease = local.changes.userWriteLease,
+    previousDiscardPath = local.changes.authorizeDiscardPath;
   const owned = <T>(
     botId: string,
     parent: AbortSignal | undefined,
@@ -129,21 +130,33 @@ export function createManagedResources(
   };
   const layout: NonNullable<typeof local.changes.managedLayout> = {
     allows: worktrees.managedLayout.allows,
-    write: (scope, operations, signal) =>
+    write: (scope, operations, signal, guard) =>
       owned(scope.botId, signal, (bound) =>
-        worktrees.managedLayout.write(scope, operations, bound),
+        worktrees.managedLayout.write(scope, operations, bound, guard),
       ),
   };
   local.changes.managedLayout = layout;
-  const lease: NonNullable<typeof local.changes.userWriteLease> = (scope, signal, operation) =>
+  const authorizeDiscardPath: NonNullable<typeof local.changes.authorizeDiscardPath> = (
+    scope,
+    path,
+    signal,
+  ) => authority.authorize(scope, "checkpoint_create", [path], signal);
+  local.changes.authorizeDiscardPath = authorizeDiscardPath;
+  const lease: NonNullable<typeof local.changes.userWriteLease> = (
+    scope,
+    signal,
+    operation,
+    restorePath,
+  ) =>
     owned(scope.botId, signal, async (bound) => {
       const permission = await authority.authorize(
         scope,
-        "changes_write",
-        [scope.root.path],
+        restorePath ? "checkpoint_restore" : "changes_write",
+        [restorePath ?? scope.root.path],
         bound,
       );
       return lifecycle.exclusive(scope, [scope.root.path], bound, async () => {
+        if (restorePath) await lifecycle.assertIdle(scope, [scope.root.path], bound);
         permission.assertAuthorized();
         return operation(bound, permission.assertAuthorized);
       });
@@ -235,6 +248,8 @@ export function createManagedResources(
           local.changes.managedConfiguration = previousConfiguration;
         if (local.changes.managedLayout === layout) local.changes.managedLayout = previousLayout;
         if (local.changes.userWriteLease === lease) local.changes.userWriteLease = previousLease;
+        if (local.changes.authorizeDiscardPath === authorizeDiscardPath)
+          local.changes.authorizeDiscardPath = previousDiscardPath;
       })();
       return disposing;
     },

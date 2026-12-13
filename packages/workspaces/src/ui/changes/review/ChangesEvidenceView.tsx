@@ -2,6 +2,7 @@ import { useComboboxText, useT } from "@pibot/renderer-kit";
 import { Button, Combobox, Icon } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import { WorkspaceEvidencePanel as ReviewEvidencePanel } from "../../shell/ports.tsx";
+import { baseName } from "../model.ts";
 import styles from "./changes-evidence.module.css";
 
 export interface EvidenceScope {
@@ -37,9 +38,9 @@ export function ChangesEvidenceView({
         <strong>{t("agentReview.title")}</strong>
       </header>
       <div className={styles.scope}>
-        <span className={styles.path} title={scope.path}>
+        <span className={styles.path} title={baseName(scope.path)}>
           <Icon name="folder" size={14} />
-          <span>{scope.path}</span>
+          <span>{baseName(scope.path)}</span>
         </span>
         {members.length > 1 && selectedBot && (
           <Combobox

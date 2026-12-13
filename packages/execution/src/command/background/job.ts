@@ -154,6 +154,9 @@ export function createBackgroundStarter(deps: JobDependencies) {
       output(maxChars) {
         return output.text(maxChars);
       },
+      errorOutput(maxChars) {
+        return output.errors(maxChars);
+      },
       record() {
         return {
           group: pid,

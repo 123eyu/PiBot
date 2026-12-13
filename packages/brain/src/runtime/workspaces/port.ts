@@ -70,6 +70,12 @@ export interface TurnFileSource {
   path: string;
   rootIdentity: { canonicalPath: string; device: string; inode: string };
 }
+export type ChangesWriteGuard = <T extends Pick<CommandResult, "exitCode">>(
+  signal: AbortSignal,
+  assertAuthorized: () => void,
+  operate: () => Promise<T>,
+) => Promise<T>;
+
 export interface ChangesPort {
   readonly turn: RunChangesPort;
   /**
@@ -93,12 +99,19 @@ export interface ChangesPort {
       scope: ChangesScope,
       operations: GitWriteOperation[],
       signal: AbortSignal,
+      guard?: ChangesWriteGuard,
     ): Promise<Pick<CommandResult, "exitCode" | "durationMs" | "timedOut" | "stopped">>;
   };
+  authorizeDiscardPath?: (
+    scope: ChangesScope,
+    path: string,
+    signal: AbortSignal,
+  ) => Promise<{ assertAuthorized(): void }>;
   userWriteLease?: <T>(
     scope: ChangesScope,
     signal: AbortSignal,
     operation: (signal: AbortSignal, assertAuthorized: () => void) => Promise<T>,
+    restorePath?: string,
   ) => Promise<T>;
   recordFinding(
     context: ToolRunContext,

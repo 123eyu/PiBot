@@ -3,9 +3,7 @@ import { useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import type { GitIdentity } from "@pibot/workspaces-contract/full";
 import { useState } from "react";
-import { GitInstallCard } from "../../git/GitInstallCard.tsx";
 import styles from "../changes.module.css";
-import { formatCount } from "../diff/FileList.tsx";
 import { ChangesIcon } from "../icons.tsx";
 import { changesErrorKey } from "../model.ts";
 
@@ -13,7 +11,6 @@ import { changesErrorKey } from "../model.ts";
 export function CommitBox({
   botName,
   selected,
-  total,
   authorMissing,
   writesIsolated,
   draft,
@@ -21,7 +18,6 @@ export function CommitBox({
 }: {
   botName: string;
   selected: number;
-  total: number;
   authorMissing: boolean;
   writesIsolated: boolean;
   draft(signal: AbortSignal): Promise<string>;
@@ -42,19 +38,6 @@ export function CommitBox({
     (!author || (!!author.name && !!author.email));
   return (
     <div className={styles.commitBox}>
-      <label className={styles.visuallyHidden} htmlFor="changes-commit-message">
-        {t("changes.commit.message")}
-      </label>
-      <textarea
-        id="changes-commit-message"
-        className={styles.textarea}
-        rows={message ? 4 : 1}
-        maxLength={10_000}
-        placeholder={t("changes.commit.placeholder")}
-        value={message}
-        disabled={committing}
-        onChange={(event) => setMessage(event.currentTarget.value)}
-      />
       {authorMissing && (
         <div className={styles.authorRow}>
           <span>{t("changes.commit.authorMissing")}</span>
@@ -78,6 +61,20 @@ export function CommitBox({
         </div>
       )}
       <div className={styles.commitRow}>
+        <label className={styles.visuallyHidden} htmlFor="changes-commit-message">
+          {t("changes.commit.message")}
+        </label>
+        <textarea
+          id="changes-commit-message"
+          className={styles.textarea}
+          rows={1}
+          maxLength={10_000}
+          placeholder={t("changes.commit.placeholder")}
+          value={message}
+          disabled={committing}
+          onChange={(event) => setMessage(event.currentTarget.value)}
+        />
+
         <button
           type="button"
           className={styles.mini}
@@ -113,11 +110,6 @@ export function CommitBox({
             </>
           )}
         </button>
-        <span className={styles.selection}>
-          {selected === total
-            ? t("changes.commit.all", { count: formatCount(total) })
-            : t("changes.commit.some", { count: formatCount(selected), total: formatCount(total) })}
-        </span>
         <Button
           className={styles.smallPrimary}
           disabled={!ready}
@@ -135,7 +127,7 @@ export function CommitBox({
             }
           }}
         >
-          {t("changes.commit.submit")}
+          {t("changes.commit.submitCount", { count: selected })}
         </Button>
       </div>
       {error && (
@@ -143,7 +135,6 @@ export function CommitBox({
           {t(error)}
         </p>
       )}
-      {error === "changes.error.changes_git_unavailable" && <GitInstallCard context="changes" />}
       <p className={styles.footNote}>
         {t("changes.commit.hooks")}
         {!writesIsolated && ` ${t("changes.commit.notIsolated")}`}

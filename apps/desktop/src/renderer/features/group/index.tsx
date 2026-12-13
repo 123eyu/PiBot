@@ -29,7 +29,7 @@ import { ExecutionContext, useExecutionWorkspace } from "../execution/workspace.
 import { useGroupFolders } from "../folders/use-group-folders.ts";
 import { OfficePreviewContext, useOfficePreview } from "../office/preview-context.tsx";
 import { BrowserSlot, useGroupBrowserSlot } from "../side-pane/BrowserSlot.tsx";
-import { SidePane } from "../side-pane/SidePane.tsx";
+import { SidePane, SidePaneLayout } from "../side-pane/SidePane.tsx";
 import { SidePaneActions } from "../side-pane/SidePaneActions.tsx";
 import sidePaneStyles from "../side-pane/side-pane.module.css";
 import { useSidePane } from "../side-pane/use-side-pane.ts";
@@ -421,6 +421,8 @@ export function GroupChat({
                 previewCount={officePreview.count}
                 hasDirectory={!!(selectedTopic ? historicalFolder : folderModel)}
                 browserActive={!!browserBot}
+                browserLive={browser.live}
+                hasChanges={changes.hasChanges}
                 disabled={!group || !data.identityReady || isDraft}
                 openTasks={execution.open}
                 openChanges={changes.togglePill}
@@ -593,145 +595,154 @@ export function GroupChat({
           </Button>
         </p>
       )}
-      <div
-        className={`${chatStyles.body} ${sidePane.open ? (sidePane.full ? sidePaneStyles.fullBody : sidePane.wide ? sidePaneStyles.wideBody : "") : ""}`}
-      >
-        {group ? (
-          // Reset message drafts without remounting the group's sidebar on task navigation.
-          <MessageReplyProvider key={JSON.stringify([viewConversationId, threadId])}>
-            <GroupConversationView
-              peer={peer}
-              target={{
-                groupId,
-                conversationId: viewConversationId ?? group.conversationId,
-                ...(draftId
-                  ? { draftId, draftSelection: draftFolders.selection, draftOptions }
-                  : {}),
-              }}
-              topicTools={
-                <>
-                  <div className={chatStyles.composerFolder}>
-                    {folderControl}
-                    {isDraft && (
-                      <span className={chatStyles.visuallyHidden}>{t("folders.draftNote")}</span>
-                    )}
-                  </div>
-                  <div className={chatStyles.composerModel}>{modelControl}</div>
-                </>
-              }
-              statusBar={
-                !readonly && !isDraft && data.identityReady ? (
-                  <GroupRunBar
-                    group={group}
-                    bots={data.bots}
-                    runs={data.runs}
-                    busy={action.busy || data.error}
-                    toggle={() => void pause()}
-                  />
-                ) : undefined
-              }
-              readonly={readonly}
-              linkedHistory={linkedHistory}
-              data={data}
-              executionTasks={groupExecution.page?.items}
-              images={images}
-              refresh={controller.refresh}
-              openTask={readonly ? undefined : openThread}
-              openTasks={readonly ? undefined : () => openThread()}
-              sendRef={paneSend}
-              draftFeedbackRef={draftFeedback}
-              layoutKey={`${sidePane.open}|${sidePane.wide}|${sidePane.full}|${!!panel}`}
-              openWorkplace={openWorkplace}
-            />
-          </MessageReplyProvider>
-        ) : (
-          <p role="status" className={styles.note}>
-            {t(data.loading ? "common.loading" : "group.deleted")}
-          </p>
-        )}
-        {browser.watchers}
-        {group && !isDraft && (!readonly || sidePane.tab === "preview") && (
-          <SidePane
-            pane={sidePane}
-            slots={[
-              officePreview.slot,
-              {
-                id: "tasks",
-                content: (
-                  <GroupTaskWorkspace
-                    key={group.conversationId}
-                    selectedExecutionTask={selectedExecutionTask}
-                    peer={peer}
-                    data={data}
-                    models={catalog.models}
-                    task={thread.task}
-                    threadId={threadId}
-                    threadError={thread.error}
-                    retryThread={thread.retry}
-                    openThread={openThread}
-                    refresh={controller.refresh}
-                    taskSummary={taskSummary}
-                    execution={groupExecution}
-                  >
-                    <TasksPane
-                      selected={selectedExecutionTask}
-                      back={() => setSelectedExecutionTask(undefined)}
+      <div className={chatStyles.body}>
+        <SidePaneLayout
+          control={sidePane}
+          pane={
+            group &&
+            !isDraft &&
+            (!readonly || sidePane.tab === "preview") && (
+              <SidePane
+                pane={sidePane}
+                slots={[
+                  officePreview.slot,
+                  {
+                    id: "tasks",
+                    content: (
+                      <GroupTaskWorkspace
+                        key={group.conversationId}
+                        selectedExecutionTask={selectedExecutionTask}
+                        peer={peer}
+                        data={data}
+                        models={catalog.models}
+                        task={thread.task}
+                        threadId={threadId}
+                        threadError={thread.error}
+                        retryThread={thread.retry}
+                        openThread={openThread}
+                        refresh={controller.refresh}
+                        taskSummary={taskSummary}
+                        execution={groupExecution}
+                      >
+                        <TasksPane
+                          selected={selectedExecutionTask}
+                          back={() => setSelectedExecutionTask(undefined)}
+                        />
+                      </GroupTaskWorkspace>
+                    ),
+                  },
+                  {
+                    id: "changes",
+                    status: running
+                      ? t("changes.repo.running", { name: runningNames || t("group.member") })
+                      : undefined,
+                    content: changes.target ? (
+                      <ChangesPane
+                        key={changes.target.conversationKey}
+                        peer={peer}
+                        conversationKey={changes.target.conversationKey}
+                        ownerBotId={group.coordinatorBotId}
+                        botName={coordinator?.name ?? t("group.member")}
+                        runningName={runningNames || t("group.member")}
+                        running={running}
+                        wide={sidePane.wide}
+                        active={sidePane.tab === "changes"}
+                        request={changes.request}
+                        send={sendFromPane}
+                      />
+                    ) : null,
+                  },
+                  {
+                    id: "browser",
+                    content: browserBot ? (
+                      <BrowserSlot
+                        key={`${group.id}:${browserBot.id}`}
+                        groupId={group.id}
+                        botId={browserBot.id}
+                        botName={browserBot.name}
+                        peer={rpcPeer}
+                        pane={sidePane}
+                        running={running}
+                        conversationId={group?.conversationId}
+                        run={{
+                          bot: browserBot,
+                          runId: browserRun?.id,
+                          activity: browserActivity.state,
+                          waiting: browserActivity.state.approvals.find(
+                            (approval) => approval.runId === browserRun?.id,
+                          ),
+                          conversationId: group?.conversationId,
+                          decide: browserActivity.decide,
+                          refresh: browserActivity.refresh,
+                          stopping: !!browserRun && browserStopping === browserRun.id,
+                          onStop: stopBrowserRun,
+                        }}
+                        onFeedback={(conversationId, text) =>
+                          draftFeedback.current?.(conversationId, text)
+                        }
+                      />
+                    ) : null,
+                  },
+                ]}
+              />
+            )
+          }
+        >
+          {group ? (
+            // Reset message drafts without remounting the group's sidebar on task navigation.
+            <MessageReplyProvider key={JSON.stringify([viewConversationId, threadId])}>
+              <GroupConversationView
+                peer={peer}
+                target={{
+                  groupId,
+                  conversationId: viewConversationId ?? group.conversationId,
+                  ...(draftId
+                    ? { draftId, draftSelection: draftFolders.selection, draftOptions }
+                    : {}),
+                }}
+                topicTools={
+                  <>
+                    <div className={chatStyles.composerFolder}>
+                      {folderControl}
+                      {isDraft && (
+                        <span className={chatStyles.visuallyHidden}>{t("folders.draftNote")}</span>
+                      )}
+                    </div>
+                    <div className={chatStyles.composerModel}>{modelControl}</div>
+                  </>
+                }
+                statusBar={
+                  !readonly && !isDraft && data.identityReady ? (
+                    <GroupRunBar
+                      group={group}
+                      bots={data.bots}
+                      runs={data.runs}
+                      busy={action.busy || data.error}
+                      toggle={() => void pause()}
                     />
-                  </GroupTaskWorkspace>
-                ),
-              },
-              {
-                id: "changes",
-                content: changes.target ? (
-                  <ChangesPane
-                    key={changes.target.conversationKey}
-                    peer={peer}
-                    conversationKey={changes.target.conversationKey}
-                    ownerBotId={group.coordinatorBotId}
-                    botName={coordinator?.name ?? t("group.member")}
-                    runningName={runningNames || t("group.member")}
-                    running={running}
-                    wide={sidePane.wide}
-                    active
-                    request={changes.request}
-                    send={sendFromPane}
-                  />
-                ) : null,
-              },
-              {
-                id: "browser",
-                content: browserBot ? (
-                  <BrowserSlot
-                    key={`${group.id}:${browserBot.id}`}
-                    groupId={group.id}
-                    botId={browserBot.id}
-                    botName={browserBot.name}
-                    peer={rpcPeer}
-                    pane={sidePane}
-                    running={running}
-                    conversationId={group?.conversationId}
-                    run={{
-                      bot: browserBot,
-                      runId: browserRun?.id,
-                      activity: browserActivity.state,
-                      waiting: browserActivity.state.approvals.find(
-                        (approval) => approval.runId === browserRun?.id,
-                      ),
-                      conversationId: group?.conversationId,
-                      decide: browserActivity.decide,
-                      refresh: browserActivity.refresh,
-                      stopping: !!browserRun && browserStopping === browserRun.id,
-                      onStop: stopBrowserRun,
-                    }}
-                    onFeedback={(conversationId, text) =>
-                      draftFeedback.current?.(conversationId, text)
-                    }
-                  />
-                ) : null,
-              },
-            ]}
-          />
-        )}
+                  ) : undefined
+                }
+                readonly={readonly}
+                linkedHistory={linkedHistory}
+                data={data}
+                executionTasks={groupExecution.page?.items}
+                images={images}
+                refresh={controller.refresh}
+                openTask={readonly ? undefined : openThread}
+                openTasks={readonly ? undefined : () => openThread()}
+                sendRef={paneSend}
+                draftFeedbackRef={draftFeedback}
+                layoutKey={`${sidePane.open}|${sidePane.wide}|${sidePane.full}|${!!panel}`}
+                openWorkplace={openWorkplace}
+              />
+            </MessageReplyProvider>
+          ) : (
+            <p role="status" className={styles.note}>
+              {t(data.loading ? "common.loading" : "group.deleted")}
+            </p>
+          )}
+        </SidePaneLayout>
+        {browser.watchers}
         {group && panel && (
           <GroupPanel
             peer={peer}

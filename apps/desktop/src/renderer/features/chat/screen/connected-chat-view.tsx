@@ -8,7 +8,7 @@ import { OfficePreviewContext } from "../../office/preview-context.tsx";
 import { ContinuationPrompt } from "../../runtime/ContinuationPrompt.tsx";
 import { ForceRelease } from "../../runtime/ForceRelease.tsx";
 import { BrowserSlot } from "../../side-pane/BrowserSlot.tsx";
-import { SidePane } from "../../side-pane/SidePane.tsx";
+import { SidePane, SidePaneLayout } from "../../side-pane/SidePane.tsx";
 import { SidePaneActions } from "../../side-pane/SidePaneActions.tsx";
 import sidePaneStyles from "../../side-pane/side-pane.module.css";
 import { ProjectMemoryFolderMenu } from "../../workspace/memory/project/ProjectMemory.tsx";
@@ -71,7 +71,7 @@ export function renderConnectedChat(screen: ChatScreenModel) {
     setSelectedExecutionTask,
     execution,
     changes,
-    browserActive,
+    browser,
     sendFromPane,
     activity,
     runId,
@@ -192,7 +192,9 @@ export function renderConnectedChat(screen: ChatScreenModel) {
                 changes={changes.state}
                 previewCount={officePreview.count}
                 hasDirectory={!!folderModel}
-                browserActive={browserActive}
+                browserActive={browser.available}
+                browserLive={browser.live}
+                hasChanges={changes.hasChanges}
                 disabled={!state.bot}
                 openTasks={execution.open}
                 openChanges={changes.togglePill}
@@ -242,93 +244,102 @@ export function renderConnectedChat(screen: ChatScreenModel) {
           {t(`chat.focus.${messageFocus.notice}`)}
         </p>
       )}
-      <div
-        className={`${styles.body} ${sidePane.open ? (sidePane.full ? sidePaneStyles.fullBody : sidePane.wide ? sidePaneStyles.wideBody : "") : ""}`}
-      >
-        <div className={styles.chatColumn}>
-          {drainFailed && (
-            <div role="alert" className={styles.health}>
-              <span>{t("runtime.drainFailedBot")}</span>
-              <ForceRelease botId={state.bot?.id} />
-            </div>
-          )}
-          <ContinuationPrompt conversationId={state.conversationId} />
-          {state.bot?.kind === "agent" && !isDraft && (
-            <AgentAccountStatusBand
-              name={name}
-              status={agentAccountStatus}
-              command={agentAccountStatus.command ?? ""}
-              onCheck={() => void checkAgentStatus()}
-              onProfile={() => state.bot && openBotPanel(state.bot.id, "agent", true)}
-            />
-          )}
-          {renderChatHistory(screen)}
-          {!topic.locked && renderChatComposer(screen, folderControl, modelControl)}
-        </div>
-        {state.bot && (
-          <SidePane
-            pane={sidePane}
-            slots={[
-              officePreview.slot,
-              {
-                id: "tasks",
-                content: state.conversationId ? (
-                  <TasksPane
-                    selected={selectedExecutionTask}
-                    back={() => setSelectedExecutionTask(undefined)}
-                  />
-                ) : null,
-              },
-              {
-                id: "changes",
-                content: changes.target ? (
-                  <ChangesPane
-                    key={JSON.stringify(changes.target)}
-                    peer={peer}
-                    conversationKey={changes.target.conversationKey}
-                    topicId={changes.target.topicId}
-                    ownerBotId={state.bot.id}
-                    botName={name}
-                    running={busy}
-                    {...(folderHolder ? { runningName: folderHolder } : {})}
-                    wide={sidePane.wide}
-                    active={visible}
-                    request={changes.request}
-                    send={sendFromPane}
-                  />
-                ) : null,
-              },
-              {
-                id: "browser",
-                content: browserActive ? (
-                  <BrowserSlot
-                    botId={state.bot.id}
-                    botName={name}
-                    peer={disconnected ? null : peer}
-                    pane={sidePane}
-                    running={busy}
-                    conversationId={state.conversationId}
-                    run={{
-                      bot: state.bot,
-                      runId: runId ?? undefined,
-                      activity: activity.state,
-                      waiting,
-                      conversationId: state.conversationId,
-                      decide: activity.decide,
-                      refresh: activity.refresh,
-                      stopping: !!state.stopping,
-                      onStop: () => void controller.abort(),
-                    }}
-                    onFeedback={(conversationId, feedback) => {
-                      if (feedbackTopic.current === conversationId)
-                        setText((current) => (current ? `${current}\n\n${feedback}` : feedback));
-                    }}
-                  />
-                ) : null,
-              },
-            ]}
-          />
-        )}
+      <div className={styles.body}>
+        <SidePaneLayout
+          control={sidePane}
+          pane={
+            state.bot && (
+              <SidePane
+                pane={sidePane}
+                slots={[
+                  officePreview.slot,
+                  {
+                    id: "tasks",
+                    content: state.conversationId ? (
+                      <TasksPane
+                        selected={selectedExecutionTask}
+                        back={() => setSelectedExecutionTask(undefined)}
+                      />
+                    ) : null,
+                  },
+                  {
+                    id: "changes",
+                    status: busy
+                      ? t("changes.repo.running", { name: folderHolder ?? name })
+                      : undefined,
+                    content: changes.target ? (
+                      <ChangesPane
+                        key={JSON.stringify(changes.target)}
+                        peer={peer}
+                        conversationKey={changes.target.conversationKey}
+                        topicId={changes.target.topicId}
+                        ownerBotId={state.bot.id}
+                        botName={name}
+                        running={busy}
+                        {...(folderHolder ? { runningName: folderHolder } : {})}
+                        wide={sidePane.wide}
+                        active={visible && sidePane.tab === "changes"}
+                        request={changes.request}
+                        send={sendFromPane}
+                      />
+                    ) : null,
+                  },
+                  {
+                    id: "browser",
+                    content: browser.available ? (
+                      <BrowserSlot
+                        botId={state.bot.id}
+                        botName={name}
+                        peer={disconnected ? null : peer}
+                        pane={sidePane}
+                        running={busy}
+                        conversationId={state.conversationId}
+                        run={{
+                          bot: state.bot,
+                          runId: runId ?? undefined,
+                          activity: activity.state,
+                          waiting,
+                          conversationId: state.conversationId,
+                          decide: activity.decide,
+                          refresh: activity.refresh,
+                          stopping: !!state.stopping,
+                          onStop: () => void controller.abort(),
+                        }}
+                        onFeedback={(conversationId, feedback) => {
+                          if (feedbackTopic.current === conversationId)
+                            setText((current) =>
+                              current ? `${current}\n\n${feedback}` : feedback,
+                            );
+                        }}
+                      />
+                    ) : null,
+                  },
+                ]}
+              />
+            )
+          }
+        >
+          <div className={styles.chatColumn}>
+            {drainFailed && (
+              <div role="alert" className={styles.health}>
+                <span>{t("runtime.drainFailedBot")}</span>
+                <ForceRelease botId={state.bot?.id} />
+              </div>
+            )}
+            <ContinuationPrompt conversationId={state.conversationId} />
+            {state.bot?.kind === "agent" && !isDraft && (
+              <AgentAccountStatusBand
+                name={name}
+                status={agentAccountStatus}
+                command={agentAccountStatus.command ?? ""}
+                onCheck={() => void checkAgentStatus()}
+                onProfile={() => state.bot && openBotPanel(state.bot.id, "agent", true)}
+              />
+            )}
+            {renderChatHistory(screen)}
+            {!topic.locked && renderChatComposer(screen, folderControl, modelControl)}
+          </div>
+        </SidePaneLayout>
         {panelOpen && state.bot && (
           <BotProfile
             key={state.bot.id}

@@ -1,4 +1,5 @@
-import { useT } from "@pibot/renderer-kit";
+import { PopupMenu, useT } from "@pibot/renderer-kit";
+import { Button, OneLineText } from "@pibot/ui";
 import type { ChangesDiff, DiffHunk, ReviewFinding } from "@pibot/workspaces-contract/full";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import styles from "../changes.module.css";
@@ -220,7 +221,7 @@ export function DiffView({
     card.scrollIntoView({ block: "center" });
   }, [revealFinding, data]);
   return (
-    <section className={styles.diff} aria-label={file.display}>
+    <section data-change-diff className={styles.diff} aria-label={file.display}>
       <header className={styles.diffHead}>
         {!wide && actions.back && (
           <button
@@ -235,7 +236,9 @@ export function DiffView({
         )}
         <Tag file={file} />
         <div className={styles.diffPath}>
-          <b title={file.display}>{baseName(file.display)}</b>
+          <b title={file.display}>
+            <OneLineText>{baseName(file.display)}</OneLineText>
+          </b>
           <span>
             {folder} · <FileStat file={file} />
           </span>
@@ -249,38 +252,6 @@ export function DiffView({
             onClick={actions.fileComment}
           >
             <ChangesIcon name="comment" />
-          </button>
-        )}
-        <button
-          type="button"
-          className={styles.iconGhost}
-          aria-pressed={wrap}
-          aria-label={t("changes.diff.wrap")}
-          title={t("changes.diff.wrap")}
-          onClick={() => setWrap((value) => !value)}
-        >
-          <ChangesIcon name="wrap" />
-        </button>
-        {actions.previewFile && (
-          <button
-            type="button"
-            className={styles.iconGhost}
-            aria-label={t("changes.diff.preview")}
-            title={t("changes.diff.preview")}
-            onClick={actions.previewFile}
-          >
-            <ChangesIcon name="eye" />
-          </button>
-        )}
-        {actions.openFile && (
-          <button
-            type="button"
-            className={styles.iconGhost}
-            aria-label={t("changes.diff.open")}
-            title={t("changes.diff.open")}
-            onClick={actions.openFile}
-          >
-            <ChangesIcon name="open" />
           </button>
         )}
         {editable && actions.discardFile && (
@@ -317,6 +288,21 @@ export function DiffView({
         >
           <ChangesIcon name="down" />
         </button>
+        <PopupMenu label={t("changes.fileActions")} icon="more" closeOnAction>
+          <Button variant="ghost" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
+            {t("changes.diff.wrap")}
+          </Button>
+          {actions.previewFile && (
+            <Button variant="ghost" onClick={actions.previewFile}>
+              {t("changes.diff.preview")}
+            </Button>
+          )}
+          {actions.openFile && (
+            <Button variant="ghost" onClick={actions.openFile}>
+              {t("changes.diff.open")}
+            </Button>
+          )}
+        </PopupMenu>
       </header>
       <div ref={scroller} className={styles.diffScroll} data-wrap={wrap || undefined}>
         {commentable && hint && !lineless && (

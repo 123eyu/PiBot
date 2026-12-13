@@ -17,7 +17,8 @@ export interface PaneTakeoverProps {
   children: ReactNode;
   pane?: ReactNode;
   /** Desired side-by-side pane width in CSS pixels. */
-  paneWidth: number;
+  paneWidth: number | "wide";
+  fullscreen?: boolean;
   backLabel: string;
   onBack: () => void;
   className?: string;
@@ -27,6 +28,7 @@ export function PaneTakeover({
   children,
   pane,
   paneWidth,
+  fullscreen,
   backLabel,
   onBack,
   className,
@@ -37,9 +39,35 @@ export function PaneTakeover({
   const back = useRef<HTMLButtonElement>(null);
   const paneRegion = useRef<HTMLDivElement>(null);
   const previousTakeover = useRef(false);
+  const retainedPane = useRef<ReactNode>(undefined);
+  const retainedTakeover = useRef(false);
+  const [leaving, setLeaving] = useState(false);
   const hasPane = pane != null && typeof pane !== "boolean";
   const [width, setWidth] = useState<number>();
-  const takeover = hasPane && width !== undefined && width - paneWidth < MIN_CONVERSATION_WIDTH;
+  const preferredWidth =
+    paneWidth === "wide" ? Math.max(440, (width ?? 440) - MIN_CONVERSATION_WIDTH) : paneWidth;
+  const takeover =
+    hasPane &&
+    (fullscreen || (width !== undefined && width - preferredWidth < MIN_CONVERSATION_WIDTH));
+
+  useLayoutEffect(() => {
+    if (hasPane) {
+      retainedPane.current = pane;
+      retainedTakeover.current = !!takeover;
+      setLeaving(false);
+      return;
+    }
+    if (retainedPane.current == null) return;
+    setLeaving(true);
+    // CSS normally finishes the exit. This also handles a parent hidden during the animation.
+    const timer = setTimeout(() => {
+      retainedPane.current = undefined;
+      setLeaving(false);
+    }, 380);
+    return () => clearTimeout(timer);
+  }, [hasPane, pane, takeover]);
+  const closing = !hasPane && (leaving || retainedPane.current != null);
+  const shownTakeover = takeover || (closing && retainedTakeover.current);
 
   useLayoutEffect(() => {
     const element = container.current;
@@ -89,8 +117,9 @@ export function PaneTakeover({
     <div
       ref={container}
       className={[styles.layout, className].filter(Boolean).join(" ")}
-      data-side-by-side={hasPane && !takeover ? true : undefined}
-      style={{ "--pane-width": `${paneWidth}px` } as CSSProperties}
+      data-side-by-side={(hasPane || closing) && !shownTakeover ? true : undefined}
+      data-takeover={shownTakeover || undefined}
+      style={{ "--pane-width": `${preferredWidth}px` } as CSSProperties}
     >
       <div
         ref={conversation}
@@ -103,11 +132,18 @@ export function PaneTakeover({
       >
         {children}
       </div>
-      {hasPane && (
+      {(hasPane || closing) && (
         <div
           ref={paneRegion}
           className={styles.pane}
-          data-takeover={takeover ? true : undefined}
+          data-takeover={shownTakeover ? true : undefined}
+          data-closing={closing || undefined}
+          inert={closing || undefined}
+          onAnimationEnd={(event) => {
+            if (!closing || event.currentTarget !== event.target) return;
+            retainedPane.current = undefined;
+            setLeaving(false);
+          }}
           tabIndex={-1}
         >
           {takeover && (
@@ -116,7 +152,7 @@ export function PaneTakeover({
               <OneLineText>{backLabel}</OneLineText>
             </Button>
           )}
-          <div className={styles.content}>{pane}</div>
+          <div className={styles.content}>{hasPane ? pane : retainedPane.current}</div>
         </div>
       )}
     </div>

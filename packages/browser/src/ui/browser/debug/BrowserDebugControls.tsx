@@ -3,6 +3,7 @@ import { type Peer, useT } from "@pibot/renderer-kit";
 import { Button, CloseButton, IconTile } from "@pibot/ui";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useBrowserUiPorts } from "../../shell/ports.tsx";
 import styles from "../pane/bot-browser.module.css";
 import { ElementOutline } from "../pane/ElementOutline.tsx";
 import type { FrameMeta } from "../pane/use-browser-frames.ts";
@@ -36,6 +37,8 @@ export function BrowserDebugControls({
   onFeedback?(conversationId: string, text: string): void;
 }) {
   const t = useT();
+  const { PopupMenu } = useBrowserUiPorts();
+  const [diagnostics, setDiagnostics] = useState(false);
   const [selecting, setSelecting] = useState(false),
     [selected, setSelected] = useState<BrowserElementSummary>(),
     [hover, setHover] = useState<BrowserElementSummary>();
@@ -168,32 +171,48 @@ export function BrowserDebugControls({
   const box = element?.bounds;
   return (
     <div className={styles.debugBar}>
-      <BrowserDiagnosticsMenu
-        botId={botId}
-        groupId={groupId}
-        conversationId={conversationId}
-        peer={peer}
-        tabId={meta?.tabId}
-        documentId={meta?.documentId}
-        url={url}
-        disabled={diagnosticsDisabled}
-        onFeedback={onFeedback}
-      />
-      <Button
-        variant="ghost"
-        aria-pressed={selecting}
-        disabled={disabled || busy || !meta?.documentId || !onFeedback}
-        aria-busy={busy}
-        onClick={() => {
-          setSelecting(!selecting);
-          setSelected(undefined);
-          setHover(undefined);
-          setError(false);
-          setBusy(false);
+      <PopupMenu
+        label={t("botBrowser.more")}
+        onOpenChange={(open) => {
+          if (!open) setDiagnostics(false);
         }}
       >
-        {t("browserDebug.select")}
-      </Button>
+        <Button
+          variant="ghost"
+          aria-expanded={diagnostics}
+          disabled={diagnosticsDisabled}
+          onClick={() => setDiagnostics(!diagnostics)}
+        >
+          {t("browserDebug.title")} · {t("browserDebug.tabNetwork")}
+        </Button>
+        <BrowserDiagnosticsMenu
+          botId={botId}
+          groupId={groupId}
+          conversationId={conversationId}
+          peer={peer}
+          tabId={meta?.tabId}
+          documentId={meta?.documentId}
+          url={url}
+          disabled={diagnosticsDisabled}
+          expanded={diagnostics}
+          onFeedback={onFeedback}
+        />
+        <Button
+          variant="ghost"
+          aria-pressed={selecting}
+          disabled={disabled || busy || !meta?.documentId || !onFeedback}
+          aria-busy={busy}
+          onClick={() => {
+            setSelecting(!selecting);
+            setSelected(undefined);
+            setHover(undefined);
+            setError(false);
+            setBusy(false);
+          }}
+        >
+          {t("browserDebug.select")}
+        </Button>
+      </PopupMenu>
       {frameBox.current &&
         createPortal(
           <>

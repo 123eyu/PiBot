@@ -28,7 +28,13 @@ export function useBrowserSlot(
   // The user opened a page in this Bot's browser (chat line or Records): show it.
   const { show } = options.pane;
   useBrowserPaneRequests(botId ? [botId] : [], () => show("browser"));
-  return activity.active || activity.sleeping;
+  return {
+    available: activity.active || activity.sleeping,
+    live:
+      !activity.sleeping &&
+      !!activity.state?.open &&
+      (options.running || activity.state.takeover || activity.state.recording),
+  };
 }
 
 export function BrowserSlot({
@@ -67,8 +73,8 @@ export function BrowserSlot({
       onFeedback={onFeedback}
       agent={run ? agent : undefined}
       wide={pane.wide}
-      onToggleWide={pane.full ? pane.toggleWide : undefined}
-      onClose={pane.full ? pane.close : undefined}
+      onToggleWide={pane.toggleWide}
+      onClose={pane.close}
       fullscreen={pane.full}
       onToggleFullscreen={pane.toggleFull}
     />
@@ -86,16 +92,17 @@ function BrowserWatch({
   botId: string;
   peer: Peer | null;
   running: boolean;
-  report(botId: string, active: boolean): void;
+  report(botId: string, active: boolean, live: boolean): void;
   groupId?: string;
 }) {
-  const { active, sleeping } = useBrowserActivity(botId, { running, peer, groupId });
+  const { active, sleeping, state } = useBrowserActivity(botId, { running, peer, groupId });
   // A sleeping browser still offers its tabs in the pane.
   const shown = active || sleeping;
+  const live = !sleeping && !!state?.open && (running || state.takeover || state.recording);
   useEffect(() => {
-    report(botId, shown);
-    return () => report(botId, false);
-  }, [botId, shown, report]);
+    report(botId, shown, live);
+    return () => report(botId, false, false);
+  }, [botId, shown, live, report]);
   return null;
 }
 
@@ -113,12 +120,12 @@ export function useGroupBrowserSlot(
     otherPanelOpen: boolean;
   },
 ) {
-  const [activeIds, setActiveIds] = useState<ReadonlySet<string>>(() => new Set());
-  const report = useCallback((botId: string, active: boolean) => {
-    setActiveIds((previous) => {
-      if (previous.has(botId) === active) return previous;
-      const next = new Set(previous);
-      if (active) next.add(botId);
+  const [activity, setActivity] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const report = useCallback((botId: string, active: boolean, live: boolean) => {
+    setActivity((previous) => {
+      if (active ? previous.get(botId) === live : !previous.has(botId)) return previous;
+      const next = new Map(previous);
+      if (active) next.set(botId, live);
       else next.delete(botId);
       return next;
     });
@@ -136,9 +143,7 @@ export function useGroupBrowserSlot(
     options.groupId,
   );
   const botId =
-    preferred && activeIds.has(preferred)
-      ? preferred
-      : scopedBotIds.find((id) => activeIds.has(id));
+    preferred && activity.has(preferred) ? preferred : scopedBotIds.find((id) => activity.has(id));
   const watchers = scopedBotIds.map((id) => (
     <BrowserWatch
       key={`${options.groupId}:${id}`}
@@ -149,5 +154,5 @@ export function useGroupBrowserSlot(
       report={report}
     />
   ));
-  return { botId, watchers };
+  return { botId, watchers, live: !!botId && activity.get(botId) === true };
 }

@@ -70,3 +70,15 @@
     animation: choice-fade var(--dur-reduced-motion) var(--ease-out);
   }
 }
+
+.compactLabel.compactLabel {
+  display: none;
+}
+@container chat-column (max-width: 620px) {
+  .fullLabel.fullLabel {
+    display: none;
+  }
+  .compactLabel.compactLabel {
+    display: block;
+  }
+}

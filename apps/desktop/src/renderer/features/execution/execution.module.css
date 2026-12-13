@@ -1439,3 +1439,7 @@ button.stepText {
 .decisionChoices small {
   color: var(--text2);
 }
+.childRow:has([data-confirm-stop]),
+.detailActions:has([data-confirm-stop]) {
+  flex-wrap: wrap;
+}

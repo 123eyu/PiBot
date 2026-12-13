@@ -13,6 +13,7 @@ interface Choice {
 export function ComposerChoice({
   label,
   selectedLabel,
+  compactLabel,
   icon,
   marker,
   value,
@@ -24,6 +25,7 @@ export function ComposerChoice({
 }: {
   label: string;
   selectedLabel: string;
+  compactLabel?: string;
   icon?: IconName;
   marker?: ReactNode;
   value: string;
@@ -50,7 +52,10 @@ export function ComposerChoice({
       >
         {icon && <Icon name={icon} size={14} />}
         {marker}
-        <OneLineText>{selectedLabel}</OneLineText>
+        <OneLineText className={compactLabel ? styles.fullLabel : undefined}>
+          {selectedLabel}
+        </OneLineText>
+        {compactLabel && <OneLineText className={styles.compactLabel}>{compactLabel}</OneLineText>}
         <Icon name="chevron" size={12} />
       </Button>
       {opener && !disabled && (

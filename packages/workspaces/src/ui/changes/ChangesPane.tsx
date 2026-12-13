@@ -1,6 +1,6 @@
 import { Button, Icon, IconTile } from "@pibot/ui";
 import type { MethodResults } from "@pibot/workspaces-contract/full";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useWorkspaceExecution as useExecution } from "../shell/ports.tsx";
 import styles from "./changes.module.css";
 import { useChangesLink } from "./context.ts";
@@ -149,6 +149,25 @@ function isTyping(target: EventTarget | null) {
   );
 }
 
+function ChangesSubpage({ back, children }: { back(): void; children: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => root.current?.querySelector("button")?.focus(), []);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape returns from this pane subpage.
+    <div
+      className={styles.subpage}
+      ref={root}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        event.preventDefault();
+        back();
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 /** The changes sidebar: scopes, file list, diff, comments, discard and commit. */
 export function ChangesPane({
   wide,
@@ -185,7 +204,14 @@ export function ChangesPane({
   useEffect(() => {
     if (!active || (!wide && view !== "diff")) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        isTyping(event.target)
+      )
+        return;
       if (event.key === "j" || event.key === "k") {
         event.preventDefault();
         step(event.key === "j" ? 1 : -1);
@@ -293,43 +319,87 @@ export function ChangesPane({
   );
   if (evidence)
     return (
-      <ChangesEvidenceView
-        key={JSON.stringify(evidence)}
-        scope={evidence}
-        members={execution?.topics ?? []}
-        back={() => setEvidence(undefined)}
-      />
+      <ChangesSubpage back={() => setEvidence(undefined)}>
+        <ChangesEvidenceView
+          key={JSON.stringify(evidence)}
+          scope={evidence}
+          members={execution?.topics ?? []}
+          back={() => setEvidence(undefined)}
+        />
+      </ChangesSubpage>
     );
   if (refsOpen)
     return (
-      <GitRefsPanel
-        key={JSON.stringify(model.target)}
-        model={model}
-        back={() => setRefsOpen(false)}
-      />
+      <ChangesSubpage back={() => setRefsOpen(false)}>
+        <GitRefsPanel
+          key={JSON.stringify(model.target)}
+          model={model}
+          back={() => setRefsOpen(false)}
+        />
+      </ChangesSubpage>
     );
   if (resourcesOpen)
     return (
-      <WorkspaceResources
-        model={model}
-        back={() => setResourcesOpen(false)}
-        onReview={showReview}
-      />
+      <ChangesSubpage back={() => setResourcesOpen(false)}>
+        <WorkspaceResources
+          model={model}
+          back={() => setResourcesOpen(false)}
+          onReview={showReview}
+        />
+      </ChangesSubpage>
     );
+  const openEvidence = () => {
+    if (!execution?.conversationId) return;
+    returnToEvidence.current = true;
+    setEvidence({
+      conversationId: execution.conversationId,
+      rootId: status.root.id,
+      path: status.root.path,
+    });
+  };
+  const evidenceAvailable = !!execution?.conversationId && execution.topics.length > 0;
   const list = <ScopeList model={model} />;
   return (
-    <div className={styles.pane}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape returns from the current diff before closing the pane.
+    <div
+      className={styles.pane}
+      data-running={model.running || undefined}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if (model.confirm) {
+          if (!model.busy) model.setConfirm(undefined);
+        } else if (view === "diff" && file) {
+          model.setView("list");
+        } else if (model.commit) {
+          model.setCommit(undefined);
+        } else return;
+        event.preventDefault();
+      }}
+    >
       <RepoBar
         status={status}
         rootId={model.rootId}
         selectRoot={model.setRootId}
         running={model.running}
-        botName={model.runningName}
         openRefs={() => setRefsOpen(true)}
         target={model.target}
         busy={model.busy}
         refresh={() => model.source?.refresh()}
         actions={<ManagedResourcesPanel model={model} open={() => setResourcesOpen(true)} />}
+        evidence={
+          evidenceAvailable && (
+            <Button variant="ghost" onClick={openEvidence}>
+              {t("agentReview.title")}
+            </Button>
+          )
+        }
+        review={
+          scope !== "history" &&
+          status.root.kind !== "worktree" &&
+          (model.files.length > 0 || model.reviews.history.length > 0) ? (
+            <ReviewButton model={model} />
+          ) : undefined
+        }
       />
       <ScopeBar
         scope={scope}
@@ -339,13 +409,6 @@ export function ChangesPane({
           uncommitted: model.repo ? status.total : undefined,
           turn: model.turnCount,
         }}
-        review={
-          scope !== "history" &&
-          status.root.kind !== "worktree" &&
-          (model.files.length > 0 || model.reviews.history.length > 0) ? (
-            <ReviewButton model={model} />
-          ) : undefined
-        }
       />
       {/* Notices such as the Git install card can be taller than a short window: this middle
           region scrolls so their buttons stay reachable while the bars above and below stay put. */}
@@ -389,21 +452,29 @@ export function ChangesPane({
           )}
         </div>
       </div>
+      {status.root.role === "readonly" && (!model.files.length || scope !== "uncommitted") && (
+        <p className={styles.readonlyFooter}>{t("changes.readonly.root")}</p>
+      )}
       <Footer model={model} />
-      {execution?.conversationId && execution.topics.length > 0 && (
+      {model.undo && (
+        <div data-discard-undo className={styles.discardUndo} key={model.undo.id}>
+          <span role="status">{t(model.undo.label)}</span>
+          <Button
+            variant="secondary"
+            disabled={model.busy}
+            onClick={() => void model.undoDiscard()}
+          >
+            {t("changes.discard.undo")}
+          </Button>
+          <div className={styles.undoCountdown} aria-hidden="true" />
+        </div>
+      )}
+      {evidenceAvailable && (
         <button
           ref={evidenceButton}
           type="button"
           className={evidenceStyles.entry}
-          onClick={() => {
-            if (!execution.conversationId) return;
-            returnToEvidence.current = true;
-            setEvidence({
-              conversationId: execution.conversationId,
-              rootId: status.root.id,
-              path: status.root.path,
-            });
-          }}
+          onClick={openEvidence}
         >
           <span>
             <IconTile icon="audit" tone="violet" size="sm" />

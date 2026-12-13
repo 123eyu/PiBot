@@ -1,5 +1,6 @@
 import { useT } from "@pibot/renderer-kit";
-import { useMemo } from "react";
+import { Icon } from "@pibot/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
 import styles from "./changes.module.css";
 import { FileList, type FileListActions, formatCount, pluralCount } from "./diff/FileList.tsx";
 import { type FileRow, rowOffsets } from "./diff/file-rows.ts";
@@ -39,6 +40,36 @@ export function ListPanel({
   actions: FileListActions;
 }) {
   const t = useT();
+  const [filtering, setFiltering] = useState(false);
+  const search = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (filtering) search.current?.focus();
+  }, [filtering]);
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.key !== "/" ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      )
+        return;
+      const target = event.target;
+      if (
+        !(target instanceof HTMLElement) ||
+        target.closest("input, textarea, select, [contenteditable=true]")
+      )
+        return;
+      if (!panel.current?.closest("aside")?.contains(target)) return;
+      event.preventDefault();
+      setFiltering(true);
+      search.current?.focus();
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
   const offsets = useMemo(() => rowOffsets(rows), [rows]);
   const summary = useMemo(() => {
     const counts = new Map<FileTag, number>();
@@ -50,7 +81,7 @@ export function ListPanel({
   }, [files]);
   return (
     <>
-      <div className={styles.summary}>
+      <div ref={panel} className={styles.summary}>
         <b>{t("changes.list.files", { count: pluralCount(files.length) })}</b>
         {!!summary.added && <span className={styles.plus}>+{formatCount(summary.added)}</span>}
         {!!summary.removed && <span className={styles.minus}>−{formatCount(summary.removed)}</span>}
@@ -64,17 +95,19 @@ export function ListPanel({
             {t("changes.list.matched", { count: formatCount(matched) })}
           </span>
         )}
-      </div>
-      <div className={styles.tools}>
-        <label className={styles.search}>
-          <span className={styles.visuallyHidden}>{t("changes.list.filter")}</span>
-          <input
-            type="search"
-            value={query}
-            placeholder={t("changes.list.filterPlaceholder")}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-          />
-        </label>
+        <button
+          type="button"
+          className={styles.iconGhost}
+          aria-label={t("changes.list.filter")}
+          title={`${t("changes.list.filter")} (/)`}
+          aria-expanded={filtering}
+          onClick={() => {
+            if (filtering) setQuery("");
+            setFiltering(!filtering);
+          }}
+        >
+          <Icon name="search" size={15} />
+        </button>
         <fieldset className={styles.layoutToggle}>
           <legend className={styles.visuallyHidden}>{t("changes.list.layout")}</legend>
           <button
@@ -97,6 +130,25 @@ export function ListPanel({
           </button>
         </fieldset>
       </div>
+      {filtering && (
+        <label className={styles.search}>
+          <span className={styles.visuallyHidden}>{t("changes.list.filter")}</span>
+          <input
+            ref={search}
+            type="search"
+            value={query}
+            placeholder={t("changes.list.filterPlaceholder")}
+            onChange={(event) => setQuery(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.preventDefault();
+              setQuery("");
+              setFiltering(false);
+              panel.current?.querySelector("button")?.focus();
+            }}
+          />
+        </label>
+      )}
       <FileList
         rows={rows}
         offsets={offsets}

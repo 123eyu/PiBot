@@ -3,6 +3,7 @@ import { useT } from "@pibot/renderer-kit";
 import { Button, StatusDot } from "@pibot/ui";
 import { BackgroundPortButtons } from "./BackgroundPortButtons.tsx";
 import { stoppedReasonKey } from "./background-reason.ts";
+import { ConfirmExecutionStop } from "./ConfirmExecutionStop.tsx";
 import styles from "./execution.module.css";
 
 /** Task rows and completion events share actions with the original tool line. */
@@ -14,6 +15,7 @@ export function BackgroundCommandCompact({
   stopping,
   act,
   toggleOutput,
+  expanded,
 }: {
   row: BackgroundCommand;
   event: boolean;
@@ -22,6 +24,7 @@ export function BackgroundCommandCompact({
   stopping: boolean;
   act(action: "stop" | "continue" | number): void;
   toggleOutput(): void;
+  expanded: boolean;
 }) {
   const t = useT();
   const running = row.status === "running";
@@ -42,12 +45,16 @@ export function BackgroundCommandCompact({
       variant="secondary"
       className={styles.compactAction}
       disabled={busy}
+      aria-expanded={expanded}
       onClick={toggleOutput}
     >
-      {t("background.viewOutput")}
+      {t(expanded ? "background.hideOutput" : "background.viewOutput")}
     </Button>
   );
-  const exit = row.exitCode != null ? t("background.exitCode", { code: row.exitCode }) : undefined;
+  const exit =
+    row.exitCode != null
+      ? t(row.exitCode ? "activity.exitFailed" : "activity.exitDone", { code: row.exitCode })
+      : undefined;
   if (event)
     return (
       <div className={styles.backgroundEvent}>
@@ -56,7 +63,7 @@ export function BackgroundCommandCompact({
             !
           </span>
         )}
-        <span>{t("background.finished")}</span>
+        {!exit && <span>{t("background.finished")}</span>}
         <span aria-hidden="true">·</span>
         {command}
         {exit && <span className={warning ? styles.commandWarning : undefined}>· {exit}</span>}
@@ -94,19 +101,23 @@ export function BackgroundCommandCompact({
         </span>
       </div>
       <div className={styles.commandSummary}>
-        <span
-          className={warning ? styles.commandWarning : running ? styles.commandRunning : undefined}
-        >
-          {t(
-            running
-              ? "background.runningShort"
-              : row.status === "stopped"
-                ? (stoppedReason ?? "background.stoppedShort")
-                : row.status === "failed"
-                  ? "background.failedShort"
-                  : "background.ended",
-          )}
-        </span>
+        {!exit && (
+          <span
+            className={
+              warning ? styles.commandWarning : running ? styles.commandRunning : undefined
+            }
+          >
+            {t(
+              running
+                ? "background.runningShort"
+                : row.status === "stopped"
+                  ? (stoppedReason ?? "background.stoppedShort")
+                  : row.status === "failed"
+                    ? "background.failedShort"
+                    : "background.ended",
+            )}
+          </span>
+        )}
         {exit && <span className={warning ? styles.commandWarning : undefined}>· {exit}</span>}
       </div>
       <div className={styles.commandActions}>
@@ -123,14 +134,19 @@ export function BackgroundCommandCompact({
         <span className={styles.commandSpacer} />
         {output}
         {running && (
-          <Button
-            variant="secondary"
-            className={`${styles.compactAction} ${styles.commandStop}`}
-            disabled={busy}
-            onClick={() => act("stop")}
-          >
-            {t(stopping ? "background.stopping" : "background.stop")}
-          </Button>
+          <ConfirmExecutionStop
+            onStop={() => act("stop")}
+            trigger={(confirm) => (
+              <Button
+                variant="secondary"
+                className={`${styles.compactAction} ${styles.commandStop}`}
+                disabled={busy}
+                onClick={confirm}
+              >
+                {t(stopping ? "background.stopping" : "background.stop")}
+              </Button>
+            )}
+          />
         )}
         {row.continuation === "manual" && (
           <Button

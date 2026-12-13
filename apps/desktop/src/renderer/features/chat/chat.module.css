@@ -1334,3 +1334,10 @@
 .jumpLatest > svg {
   transform: rotate(180deg);
 }
+
+@container chat-column (max-width: 620px) {
+  .composerFolder [data-folder-picker] > span,
+  .composerFolder [data-folder-picker] > svg:not(:first-child) {
+    display: none;
+  }
+}

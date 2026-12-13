@@ -678,6 +678,7 @@ export class BackgroundService {
     return {
       row: this.view(row),
       output: job ? job.output(Math.min(Math.max(maxChars, 200), 20_000)) : null,
+      errorOutput: job?.errorOutput?.(Math.min(Math.max(maxChars, 200), 20_000)),
       permissionOnly: job?.permissionOnly,
       logPath: row.logPath,
     };

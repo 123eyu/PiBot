@@ -3,6 +3,7 @@ export interface OfficeReadingState {
   page: number;
   sheet: number;
   zoom: number;
+  fitWidth?: boolean;
   x: number;
   y: number;
 }

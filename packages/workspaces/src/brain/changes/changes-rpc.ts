@@ -48,6 +48,11 @@ export function registerChangesRpc(handle: RegisterRpc, changes: ChangesService)
   handle("changes.turn", (params) => turnFiles(changes, params, changes.signal()));
   handle("changes.log", (params) => changesLog(changes, params, changes.signal()));
   handle("changes.discard", (params) => discard(changes, params, changes.signal(180_000)));
+  handle("changes.undoDiscard", async ({ id, ...target }, context) => {
+    const signal = AbortSignal.any([context.signal, changes.signal(30_000)]);
+    const scope = await changes.scope(target, signal);
+    return changes.discardCheckpoints.undo(scope, id, signal);
+  });
   handle("changes.discardOffice", (params) =>
     discardOffice(changes, params, changes.signal(180_000)),
   );
