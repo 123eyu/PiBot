@@ -54,9 +54,15 @@ type MergeConflict = {
   kept: "phone" | "computer";
   other: string | null;
 };
+const DATE_RANGE_FIELDS = ["dueAt", "endAt"] as const;
+function validDateRange(dueAt: string | null | undefined, endAt: string | null | undefined) {
+  return !endAt || (!!dueAt && endAt >= dueAt.slice(0, 10));
+}
 /**
  * Field by field: only the phone changed it → the phone's value; only the computer → kept; both
  * to different values → the later change wins (the phone's edit time against the row's own).
+ * If independent edits to `dueAt` and `endAt` cross or leave an `endAt` without a `dueAt`, the
+ * pair is resolved as a unit in favour of the later edit so the saved row stays valid.
  */
 function mergeTodo(
   current: PersonalTodo,
@@ -64,6 +70,8 @@ function mergeTodo(
   fields: Partial<MergeFields>,
   editedAt: string,
 ) {
+  if (!validDateRange(fields.dueAt, fields.endAt))
+    throw new RpcError(RpcErrorCodes.invalidParams, "invalid_date_range");
   const values: MergeFields = {
     title: current.title,
     dueAt: current.dueAt,
@@ -71,9 +79,8 @@ function mergeTodo(
     sticker: current.sticker ?? null,
     endAt: current.endAt ?? null,
   };
-  const conflicts: MergeConflict[] = [];
+  let conflicts: MergeConflict[] = [];
   const phoneLater = Date.parse(editedAt) > Date.parse(current.updatedAt);
-  let changed = false;
   for (const field of TODO_MERGE_FIELDS) {
     const was = before[field] ?? null;
     const phone = fields[field] ?? null;
@@ -88,8 +95,30 @@ function mergeTodo(
       if (!phoneLater) continue;
     }
     (values as Record<string, unknown>)[field] = phone;
-    changed = true;
   }
+  if (!validDateRange(values.dueAt, values.endAt)) {
+    conflicts = conflicts.filter(
+      (conflict) => conflict.field !== "dueAt" && conflict.field !== "endAt",
+    );
+    for (const field of DATE_RANGE_FIELDS) {
+      const was = before[field] ?? null;
+      const phone = fields[field] ?? null;
+      const computer = current[field] ?? null;
+      const keptValue = phoneLater ? phone : computer;
+      const otherValue = phoneLater ? computer : phone;
+      values[field] = keptValue;
+      if (otherValue !== keptValue && otherValue !== was) {
+        conflicts.push({
+          field,
+          kept: phoneLater ? "phone" : "computer",
+          other: otherValue,
+        });
+      }
+    }
+  }
+  const changed = TODO_MERGE_FIELDS.some(
+    (field) => (values[field] ?? null) !== (current[field] ?? null),
+  );
   return { values, conflicts, changed };
 }
 export function executePersonalTodo(
