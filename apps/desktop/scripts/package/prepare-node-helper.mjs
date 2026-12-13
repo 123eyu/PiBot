@@ -34,6 +34,17 @@ const DIGESTS = {
 const MAX_ARCHIVE = 200 * 1024 * 1024;
 const run = promisify(execFile);
 
+// GitHub's Windows runner image dropped `unzip` in 2026-12; Windows' own bsdtar reads zip archives.
+const windowsTar = () => join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+const zipTool = async (unzipArgs, tarArgs, options) => {
+  try {
+    return await run("unzip", unzipArgs, options);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+    return run(process.platform === "win32" ? windowsTar() : "tar", tarArgs, options);
+  }
+};
+
 /**
  * Downloads (or reuses from .cache) and verifies the archive for one target, then writes the
  * binary and its licence into `binDirectory` as `node` / `node.exe` and `node-LICENSE`.
@@ -75,7 +86,8 @@ export async function prepareNodeHelper(desktop, platform, arch, binDirectory) {
   if (downloaded) await writeFile(archive, bytes, { mode: 0o600 });
   const temporary = await mkdtemp(join(tmpdir(), "pibot-node-helper-"));
   try {
-    if (suffix === "zip") await run("unzip", ["-q", archive, "-d", temporary]);
+    if (suffix === "zip")
+      await zipTool(["-q", archive, "-d", temporary], ["-xf", archive, "-C", temporary]);
     else await run("tar", ["-xzf", archive, "-C", temporary]);
     const root = join(temporary, name);
     const executable = platform === "win32" ? "node.exe" : "node";

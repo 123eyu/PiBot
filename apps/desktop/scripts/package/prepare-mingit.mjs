@@ -32,6 +32,17 @@ export const MINGIT_DIGESTS = {
 const MAX_ARCHIVE = 100 * 1024 * 1024;
 const run = promisify(execFile);
 
+// GitHub's Windows runner image dropped `unzip` in 2026-12; Windows' own bsdtar reads zip archives.
+const windowsTar = () => join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+const zipTool = async (unzipArgs, tarArgs, options) => {
+  try {
+    return await run("unzip", unzipArgs, options);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+    return run(process.platform === "win32" ? windowsTar() : "tar", tarArgs, options);
+  }
+};
+
 /**
  * Downloads (or reuses from .cache) and verifies MinGit for one Windows architecture, then
  * replaces `<binDirectory>/mingit` with the verified zip, its manifest and the licence text.
@@ -67,14 +78,20 @@ export async function prepareMinGit(desktop, arch, binDirectory) {
   }
   if (downloaded) await writeFile(archive, bytes, { mode: 0o600 });
   // The launcher must be in the archive; the licence travels beside it as well as inside it.
-  const { stdout: listing } = await run("unzip", ["-Z1", archive], { maxBuffer: 4 * 1024 * 1024 });
+  const { stdout: listing } = await zipTool(["-Z1", archive], ["-tf", archive], {
+    maxBuffer: 4 * 1024 * 1024,
+  });
   const names = new Set(listing.split(/\r?\n/));
   if (!names.has("cmd/git.exe") || !names.has("LICENSE.txt"))
     throw new Error(`MinGit archive for win-${arch} lacks cmd/git.exe or LICENSE.txt`);
-  const { stdout: licence } = await run("unzip", ["-p", archive, "LICENSE.txt"], {
-    encoding: "buffer",
-    maxBuffer: 16 * 1024 * 1024,
-  });
+  const { stdout: licence } = await zipTool(
+    ["-p", archive, "LICENSE.txt"],
+    ["-xOf", archive, "LICENSE.txt"],
+    {
+      encoding: "buffer",
+      maxBuffer: 16 * 1024 * 1024,
+    },
+  );
   // Builds before the zip layout left the unpacked tree in the same output folder.
   await rm(join(binDirectory, "git"), { recursive: true, force: true });
   const target = join(binDirectory, "mingit");
