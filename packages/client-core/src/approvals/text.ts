@@ -55,7 +55,7 @@ export function routinePreauthScopeText(
     });
   }
   if (scope.kind === "apps") {
-    return t("routines.scope.apps", { apps: scope.apps.join(", ") });
+    return t("routines.scope.apps", { apps: scope.apps.join(", "), count: scope.apps.length });
   }
   if (scope.kind === "connector") {
     return t("routines.scope.connector", { connector: scope.connectorId });
