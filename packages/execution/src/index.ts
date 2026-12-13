@@ -269,3 +269,9 @@ export {
   type WebCheckFetchResult,
 } from "./web/web-check.ts";
 export { fetchImage } from "./web/web-image.ts";
+export { wslAlpineRelease } from "./wsl/alpine.ts";
+export type { WslAudit, WslAuditEvent } from "./wsl/audit.ts";
+export type { WslDetection, WslDistribution, WslUnavailableReason } from "./wsl/detect.ts";
+export { MANAGED_WSL_DISTRIBUTION, type WslDistributionChoice, WslError } from "./wsl/host.ts";
+export { createWslRuntime, type WslRuntimeOptions } from "./wsl/runtime.ts";
+export type { WslSelfTestResult } from "./wsl/self-test.ts";

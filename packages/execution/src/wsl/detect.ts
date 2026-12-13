@@ -1,5 +1,15 @@
-import { execFile } from "node:child_process";
+import { stat } from "node:fs/promises";
 import { win32 } from "node:path";
+import { listRegistrations, type WslHost, wslHost } from "./host.ts";
+import {
+  powerShellArgs,
+  runWslProcess,
+  type WslHostOptions,
+  type WslProcess,
+  type WslProcessResult,
+  windowsPowerShell,
+  wslSystemRoot,
+} from "./process.ts";
 
 export interface WslDistribution {
   name: string;
@@ -7,17 +17,21 @@ export interface WslDistribution {
   default: boolean;
 }
 
-export type WslDetection =
-  | { available: true; distribution: string; distributions: WslDistribution[] }
-  | {
-      available: false;
-      reason: "wsl_platform_unsupported" | "wsl_unavailable" | "wsl_no_default" | "wsl_default_v1";
-    };
+export type WslUnavailableReason =
+  | "wsl_platform_unsupported"
+  | "wsl_feature_disabled"
+  | "wsl_kernel_missing"
+  | "wsl_virtualization_unavailable"
+  | "wsl_unavailable";
 
-/** wsl.exe uses UTF-16LE on some supported Windows versions and UTF-8 on others. */
-function decode(buffer: Buffer) {
-  return buffer.toString(buffer.includes(0) ? "utf16le" : "utf8").replace(/^\uFEFF/, "");
-}
+export type WslDetection =
+  | {
+      available: true;
+      status: "wsl_ready";
+      distributions: WslDistribution[];
+      distribution?: string;
+    }
+  | { available: false; reason: WslUnavailableReason; distributions: WslDistribution[] };
 
 /** Status/header labels are localized, so only names from --quiet and the numeric version count. */
 export function parseWslDistributions(quiet: string, verbose: string): WslDistribution[] {
@@ -28,22 +42,20 @@ export function parseWslDistributions(quiet: string, verbose: string): WslDistri
     .filter(Boolean);
   if (
     names.length > 64 ||
-    new Set(names).size !== names.length ||
+    new Set(names.map((name) => name.toLowerCase())).size !== names.length ||
     names.some((name) => name.length > 256 || /[\p{Cc}\p{Cf}]/u.test(name))
   )
     throw new Error("wsl_list_invalid");
+  // Longest first keeps "Ubuntu" from claiming "Ubuntu Test".
+  names.sort((a, b) => b.length - a.length);
   const rows: WslDistribution[] = [];
   for (const line of verbose.replace(/^\uFEFF/, "").split(/\r?\n/)) {
     const text = line.trimStart();
     const isDefault = text.startsWith("*");
     const content = (isDefault ? text.slice(1) : text).trimStart();
-    // Longest first keeps "Ubuntu" from claiming "Ubuntu Test".
-    const name = names
-      .slice()
-      .sort((a, b) => b.length - a.length)
-      .find(
-        (candidate) => content.startsWith(candidate) && /^\s/.test(content.slice(candidate.length)),
-      );
+    const name = names.find(
+      (candidate) => content.startsWith(candidate) && /^\s/.test(content.slice(candidate.length)),
+    );
     if (!name) continue;
     const match = /\s([12])\s*$/.exec(content.slice(name.length));
     if (!match || rows.some((row) => row.name === name)) throw new Error("wsl_list_invalid");
@@ -54,59 +66,133 @@ export function parseWslDistributions(quiet: string, verbose: string): WslDistri
   return rows;
 }
 
-function list(program: string, args: string[], signal: AbortSignal): Promise<string> {
-  return new Promise((resolve, reject) => {
-    // A discovery timeout can kill the client: no user command has been dispatched here.
-    let result: { error: boolean; stdout: Buffer } | undefined;
-    const child = execFile(
-      program,
-      args,
-      { encoding: "buffer", maxBuffer: 64 * 1024, timeout: 10_000, windowsHide: true, signal },
-      (error, stdout) => {
-        result = { error: !!error, stdout };
-      },
-    );
-    // execFile can call back on AbortError before close; retain discovery ownership until exit.
-    child.once("close", () => {
-      if (!result || result.error) reject(new Error("wsl_unavailable"));
-      else resolve(decode(result.stdout));
-    });
-  });
+function facts(result: WslProcessResult): string {
+  return `${result.stdout} ${result.stderr} ${(Number(result.code) >>> 0).toString(16)}`;
 }
 
-/** Discovery never installs WSL, starts a distro shell, or changes its default/configuration. */
-export async function detectWsl(options: {
-  platform: NodeJS.Platform;
-  systemRoot?: string;
-  signal: AbortSignal;
-}): Promise<WslDetection> {
-  options.signal.throwIfAborted();
-  if (options.platform !== "win32") return { available: false, reason: "wsl_platform_unsupported" };
+export function classifyWslFailure(result: WslProcessResult): WslUnavailableReason | undefined {
+  const text = facts(result);
   if (
-    !options.systemRoot ||
-    !/^[a-z]:\\(?:[^\\]+\\)*Windows$/i.test(options.systemRoot) ||
-    /[\p{Cc}\p{Cf}]/u.test(options.systemRoot)
+    result.missing ||
+    /8007019e|WSL_E_(?:WSL_)?OPTIONAL_COMPONENT_REQUIRED|WSL_E_WSL_NOT_INSTALLED/i.test(text)
   )
-    return { available: false, reason: "wsl_unavailable" };
-  const program = win32.join(options.systemRoot, "System32", "wsl.exe");
-  try {
-    const results = await Promise.allSettled([
-      list(program, ["--list", "--quiet"], options.signal),
-      list(program, ["--list", "--verbose"], options.signal),
-    ]);
-    options.signal.throwIfAborted();
-    const [quiet, verbose] = results.map((result) => {
-      if (result.status === "rejected") throw new Error("wsl_unavailable");
-      return result.value;
-    });
-    if (quiet === undefined || verbose === undefined) throw new Error("wsl_unavailable");
-    const distributions = parseWslDistributions(quiet, verbose);
-    const current = distributions.find((item) => item.default);
-    if (!current) return { available: false, reason: "wsl_no_default" };
-    if (current.version !== 2) return { available: false, reason: "wsl_default_v1" };
-    return { available: true, distribution: current.name, distributions };
-  } catch {
-    options.signal.throwIfAborted();
-    return { available: false, reason: "wsl_unavailable" };
+    return "wsl_feature_disabled";
+  if (
+    /800701bc|\b1bc\b|WSL_E_WSL2_KERNEL_(?:FILE_)?NOT_FOUND|WSL_E_KERNEL_UPDATE_REQUIRED/i.test(
+      text,
+    )
+  )
+    return "wsl_kernel_missing";
+  if (
+    /8037010[269]|800704ec|80070422|0xc0370102|HCS_E_(?:HYPERV_NOT_INSTALLED|SERVICE_NOT_AVAILABLE|VIRTUALIZATION_DISABLED)|WSL_E_(?:.*POLICY.*|VIRTUAL_MACHINE_PLATFORM_REQUIRED|WSL2_NOT_SUPPORTED)|ERROR_(?:ACCESS_DISABLED_BY_POLICY|SERVICE_DISABLED)/i.test(
+      text,
+    )
+  )
+    return "wsl_virtualization_unavailable";
+  return undefined;
+}
+
+async function listDistributions(host: WslHost, signal: AbortSignal) {
+  const { run, program } = host;
+  const [quiet, verbose] = await Promise.all([
+    run(program, ["--list", "--all", "--quiet"], signal),
+    run(program, ["--list", "--verbose"], signal),
+  ]);
+  if (quiet.code === 0 && verbose.code === 0 && quiet.stdout.trim() && verbose.stdout.trim()) {
+    try {
+      return parseWslDistributions(quiet.stdout, verbose.stdout);
+    } catch {
+      // A registration can change between the two commands, so fall through to a single read.
+    }
   }
+  // A genuinely empty list can be a localized error. Some WSL releases also emit nothing
+  // with redirected stdout, even when registered distros exist.
+  const rows = await listRegistrations(host, signal);
+  return rows.map(({ name, version, default: isDefault }) => ({
+    name,
+    version,
+    default: isDefault,
+  }));
+}
+
+async function inboxReadiness(systemRoot: string, run: WslProcess, signal: AbortSignal) {
+  try {
+    if (!(await stat(win32.join(systemRoot, "System32", "lxss", "tools", "kernel"))).isFile())
+      return "wsl_kernel_missing";
+  } catch (error) {
+    // The Windows inbox client has no system distro, but stores its separately installed kernel here.
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "wsl_kernel_missing";
+    return "wsl_unavailable";
+  }
+  const result = await run(
+    windowsPowerShell(systemRoot),
+    powerShellArgs(`
+$service = Get-Service -Name vmcompute -ErrorAction SilentlyContinue
+$hostInfo = Get-CimInstance Win32_ComputerSystem
+$processors = @(Get-CimInstance Win32_Processor)
+if (!$service -or $service.StartType -eq 'Disabled' -or
+    (!$hostInfo.HypervisorPresent -and !($processors | Where-Object { $_.VirtualizationFirmwareEnabled }))) {
+  'unavailable'
+} else { 'ready' }
+`),
+    signal,
+  );
+  if (result.code !== 0) return "wsl_unavailable";
+  if (result.stdout.trim() === "ready") return undefined;
+  return result.stdout.trim() === "unavailable"
+    ? "wsl_virtualization_unavailable"
+    : "wsl_unavailable";
+}
+
+/** Check the WSL2 VM without booting a user's distro or changing the Windows default version. */
+export async function detectWsl(
+  options: WslHostOptions & { signal: AbortSignal; run?: WslProcess },
+): Promise<WslDetection> {
+  const { signal, run = runWslProcess } = options;
+  const unavailable = (
+    reason: WslUnavailableReason,
+    distributions: WslDistribution[] = [],
+  ): WslDetection => ({ available: false, reason, distributions });
+  signal.throwIfAborted();
+  if (options.platform !== "win32") return unavailable("wsl_platform_unsupported");
+  const root = wslSystemRoot(options);
+  if (!root) return unavailable("wsl_unavailable");
+  const program = win32.join(root, "System32", "wsl.exe");
+  try {
+    const status = await run(program, ["--status"], signal);
+    const statusFailure = classifyWslFailure(status);
+    if (statusFailure || status.code !== 0) return unavailable(statusFailure ?? "wsl_unavailable");
+    const probe = await run(
+      program,
+      ["--system", "--cd", "/", "--exec", "/bin/sh", "-c", "printf pibot-wsl-ready"],
+      signal,
+      30_000,
+    );
+    const distributions = await listDistributions(wslHost(root, run), signal);
+    if (probe.code !== 0 || probe.stdout.trim() !== "pibot-wsl-ready") {
+      const failure = classifyWslFailure(probe);
+      if (failure) return unavailable(failure, distributions);
+      const version = await run(program, ["--version"], signal);
+      if (/^\s*[^:\r\n]+:\s*\d+\.\d+/m.test(version.stdout))
+        return unavailable("wsl_unavailable", distributions);
+      const inboxFailure = await inboxReadiness(root, run, signal);
+      if (inboxFailure) return unavailable(inboxFailure, distributions);
+    }
+    const current = distributions.find((item) => item.default && item.version === 2);
+    return { available: true, status: "wsl_ready", distributions, distribution: current?.name };
+  } catch {
+    signal.throwIfAborted();
+    return unavailable("wsl_unavailable");
+  }
+}
+
+export function createWslDetector(options: WslHostOptions & { run?: WslProcess }) {
+  let cached: { result: WslDetection; expires: number } | undefined;
+  return async (signal: AbortSignal, refresh = false): Promise<WslDetection> => {
+    signal.throwIfAborted();
+    if (!refresh && cached && cached.expires > Date.now()) return structuredClone(cached.result);
+    const result = await detectWsl({ ...options, signal });
+    cached = { result, expires: Date.now() + 30_000 };
+    return structuredClone(result);
+  };
 }
