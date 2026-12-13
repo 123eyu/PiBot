@@ -55,7 +55,9 @@ export function TasksScreen() {
   const subtitle = paused
     ? t("routinesSubtitlePaused")
     : routineCount > 0
-      ? t("routinesSubtitle", { count: routineCount })
+      ? t(routineCount === 1 ? "routinesSubtitle.one" : "routinesSubtitle", {
+          count: routineCount,
+        })
       : t("routinesSubtitleEmpty");
   const mainBot =
     conversations.rows.find((row) => row.kind === "bot" && row.main) ??
