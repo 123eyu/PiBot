@@ -119,7 +119,7 @@ describe("welcome and settings static rendering", () => {
       expect(nav).toContain(t("settings.models").replaceAll("&", "&amp;"));
       expect(html).toContain(t("setup.close"));
       // The proxy switch now lives in Data & Network.
-      expect(html.match(/role="switch"/g)).toHaveLength(2);
+      expect(html.match(/role="switch"/g)).toHaveLength(3);
     },
   );
   it.each(["zh", "en"] as const)("renders long thinking lists as a picker in %s", (language) => {

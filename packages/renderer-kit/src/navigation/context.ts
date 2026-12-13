@@ -68,6 +68,7 @@ export type View = {
   threadId?: string;
   focus?: MessageFocus;
   approvalFocus?: { id: string };
+  inboxCursor?: string;
 };
 export type TeamOverlay =
   | { name: "team" }
@@ -80,7 +81,7 @@ export type TeamOverlay =
 export type WorkspaceOverlay =
   | TeamOverlay
   | { name: "profile"; botId: string; target?: BotPanelTab }
-  | { name: "inbox" };
+  | { name: "inbox"; approvalId?: string; cursor?: string };
 export interface SettingsOverlay {
   section: SettingsSectionId;
   target?: SettingsTarget;

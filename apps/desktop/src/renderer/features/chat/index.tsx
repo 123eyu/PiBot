@@ -1,9 +1,9 @@
 import { SecretsPage } from "@pibot/credentials/ui";
 import { ConnectorsPage } from "@pibot/plugins/ui";
-import { useNavigation, useRpc, useSettings } from "@pibot/renderer-kit";
+import { useNavigation, useRpc, useSettings, useWorkspace } from "@pibot/renderer-kit";
 import { RoutinesPage } from "@pibot/routines/ui";
 import { SkillCopyEditor, SkillDetailExtras, SkillWriter, TeachPage } from "@pibot/skills/ui";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { AuditLog } from "../audit/index.tsx";
 import { GroupChat } from "../group/index.tsx";
 import { Sidebar } from "../sidebar/index.tsx";
@@ -20,7 +20,13 @@ export function ChatScreen() {
   const groupScope = useRef({ peer, revision: 0 });
   if (groupScope.current.peer !== peer)
     groupScope.current = { peer, revision: groupScope.current.revision + 1 };
-  const { t } = useSettings();
+  const { settings, t } = useSettings();
+  const { inboxCount } = useWorkspace();
+  useEffect(() => {
+    void window.pibotBadge?.(settings?.showInboxBadge === false ? 0 : inboxCount).catch(() => {
+      // Older desktop shells can expose neither a numeric badge nor its IPC handler.
+    });
+  }, [settings?.showInboxBadge, inboxCount]);
   const retainedDm = view.name === "chat" && !view.groupId;
   const retainedPeer = useRef(peer);
   if (peer) retainedPeer.current = peer;

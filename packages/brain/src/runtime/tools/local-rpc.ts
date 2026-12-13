@@ -232,9 +232,26 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         autoApproveTask,
         conversationId,
       },
-      { source, phone },
+      { source, phone, desktopMain },
     ) => {
       const approval = approvals.repo.get(id);
+      const notification = desktopMain === true;
+      if (
+        notification &&
+        (remember ||
+          rememberDirectRun ||
+          preauthorize ||
+          rememberSecrets?.length ||
+          connectorConsent ||
+          modelOptionId ||
+          allowConversation ||
+          allowTaskWeb ||
+          allowSession ||
+          allowRun ||
+          grantWindowsConsent ||
+          autoApproveTask)
+      )
+        throw new RpcError(-32602, "approval_changed");
       // The device consent rides only on the round answer of the card that offered it, from the
       // person on this computer or the paired phone; an editor (ACP) never gives it.
       if (
@@ -275,6 +292,7 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         rememberDirectRun,
         allowRun === true,
         autoApproveTask === true,
+        notification,
       );
       // Recorded only once the round answer was accepted for a live card; a superseded card ran
       // nothing, so the person agreed to nothing that happened.

@@ -55,6 +55,7 @@ export interface BrainHostOptions {
   redactor: Redactor;
   onLoginItem(openAtLogin: boolean): void;
   onSettings(settings: Settings): void;
+  openApproval?(id: string): void;
   focusBot(botId: string, tab: BotNavigation["tab"], target?: BotNavigation): void;
   /** The tray's "waiting for you" count follows this instead of polling the brain. */
   onInboxChanged?(): void;

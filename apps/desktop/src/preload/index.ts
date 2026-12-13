@@ -115,6 +115,11 @@ contextBridge.exposeInMainWorld(
   }),
 );
 
+contextBridge.exposeInMainWorld("pibotBadge", (count: number) => {
+  if (!Number.isSafeInteger(count) || count < 0) return Promise.resolve(false);
+  return ipcRenderer.invoke("pibot:inbox-badge", count) as Promise<boolean>;
+});
+
 // MessagePorts are transferable DOM objects, not contextBridge-cloneable values.
 // Install only the subscription in the main world; keep all Electron objects isolated.
 contextBridge.executeInMainWorld({

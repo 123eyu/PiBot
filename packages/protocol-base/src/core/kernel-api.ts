@@ -334,6 +334,10 @@ export const KernelMethods = {
    * The user pressed retry on a keychain error: the next secret access asks the system again
    * instead of waiting out the background back-off (which stays for automatic access).
    */
+  "app.secretStorageStatus": {
+    params: noParams,
+    result: z.strictObject({ available: z.boolean() }),
+  },
   "app.retryKeychain": { params: noParams, result: z.null() },
   "app.storageInfo": {
     params: noParams,
@@ -543,6 +547,8 @@ export const KernelHostMethods = {
       conversationId: IdSchema.optional(),
       messageId: IdSchema.optional(),
       routineRunId: IdSchema.optional(),
+      approvalId: IdSchema.optional(),
+      answerable: z.literal(true).optional(),
     }),
     result: z.strictObject({
       shown: z.boolean(),

@@ -10,6 +10,7 @@ import {
   app,
   type BrowserWindow,
   ipcMain,
+  Notification,
   nativeTheme,
   autoUpdater as nativeUpdater,
 } from "electron";
@@ -60,6 +61,14 @@ export function startAppUpdates(options: {
   let updater: AppUpdater | undefined;
   let disposed = false;
   let signatureNotice = false;
+  let notifiedVersion: string | undefined;
+  let readyNotice: Notification | undefined;
+  const closeNotice = () => {
+    const existing = readyNotice;
+    readyNotice = undefined;
+    existing?.removeAllListeners();
+    existing?.close();
+  };
   const macSigningTracker =
     process.platform === "darwin" && app.isPackaged
       ? createMacSigningTracker({
@@ -71,8 +80,40 @@ export function startAppUpdates(options: {
   const withSignatureNotice = (state: DesktopUpdateState): DesktopUpdateState =>
     signatureNotice ? { ...state, signatureNotice: true } : state;
   const push = (state: DesktopUpdateState) => {
-    if (!window.isDestroyed())
-      window.webContents.send(DESKTOP_UPDATES_STATE_CHANNEL, withSignatureNotice(state));
+    if (window.isDestroyed()) return;
+    window.webContents.send(DESKTOP_UPDATES_STATE_CHANNEL, withSignatureNotice(state));
+    if (state.phase !== "downloaded") {
+      closeNotice();
+      return;
+    }
+    if (!state.version || state.version === notifiedVersion || !state.notice) return;
+    notifiedVersion = state.version;
+    if (window.isFocused() || !Notification.isSupported()) return;
+    closeNotice();
+    try {
+      const t = createTranslator(options.language());
+      const notification = new Notification({
+        title: "Pi Bot",
+        body: t("globalNotice.updateReadyOpen"),
+      });
+      readyNotice = notification;
+      notification.once("click", () => {
+        if (window.isDestroyed()) return;
+        if (window.isMinimized()) window.restore();
+        window.show();
+        window.focus();
+        closeNotice();
+      });
+      notification.once("close", closeNotice);
+      notification.once("failed", () => {
+        logger.warn("update notification unavailable");
+        closeNotice();
+      });
+      notification.show();
+    } catch {
+      logger.warn("update notification unavailable");
+      closeNotice();
+    }
   };
   const ready = (async () => {
     let macSigningKind: MacSigningKind | undefined;
@@ -163,6 +204,7 @@ export function startAppUpdates(options: {
     if (disposed) return;
     disposed = true;
     lifetime.abort();
+    closeNotice();
     app.off("will-quit", dispose);
     ipcMain.removeHandler(DESKTOP_UPDATES_CHANNEL);
     updater?.dispose();

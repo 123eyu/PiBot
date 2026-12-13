@@ -112,6 +112,23 @@ export class SearchRepo {
             `SELECT id FROM conversations c WHERE ${visible} AND kind IN ('dm','group') AND title LIKE ? ESCAPE '\\' ORDER BY updated_at DESC,id DESC LIMIT ?`,
           )
           .all(pattern, limit);
+    const files = from
+      ? []
+      : this.db
+          .prepare(
+            `SELECT a.id, a.message_id AS messageId, m.conversation_id AS conversationId, a.name
+       FROM (SELECT id, message_id, name FROM attachments ORDER BY rowid DESC LIMIT 4000) a
+       JOIN messages m ON m.id=a.message_id JOIN conversations c ON c.id=m.conversation_id
+       WHERE ${visible} AND ${visibleImportedRows("m.import_id")} AND a.name LIKE ? ESCAPE '\\'
+       LIMIT ?`,
+          )
+          .all(pattern, Math.min(limit, 50))
+          .map((row) => ({
+            id: String(row.id),
+            messageId: String(row.messageId),
+            conversationId: String(row.conversationId),
+            name: [...String(row.name)].slice(0, 125).join(""),
+          }));
     const page = readTransaction(this.db, () =>
       Array.from(query).length >= 3 && !new ChatSearchIndex(this.db).pending()
         ? this.indexed(query, pattern, limit, from)
@@ -139,6 +156,7 @@ export class SearchRepo {
       bots: botRows.map((r) => bots.get(String(r.id))).filter((b) => b !== undefined),
       groups: groupRows.map((r) => groups.get(String(r.id))).filter((g) => g !== undefined),
       messages: found,
+      ...(files.length ? { files } : {}),
       nextCursor: page.next,
     };
   }

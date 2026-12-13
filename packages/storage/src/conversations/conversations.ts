@@ -22,7 +22,7 @@ const columns =
   "id,kind,bot_id AS botId,pi_session_file AS piSessionFile,group_id AS groupId,thread_of AS threadOf,routine_id AS routineId,workplace_folder_id AS workplaceFolderId,workplace_revision AS workplaceRevision,title,archived_at AS archivedAt,created_at AS createdAt,updated_at AS updatedAt,import_source AS importSource,model_override AS modelOverride";
 
 // Staged imports and batches being removed are invisible even while their rows still exist.
-export function visibleImportedRows(column: "import_id" | "c.import_id") {
+export function visibleImportedRows(column: "import_id" | "c.import_id" | "m.import_id") {
   return `(${column} IS NULL OR ${column} IN (
     SELECT id FROM import_jobs WHERE state='completed' AND cleanup_phase IS NULL))`;
 }

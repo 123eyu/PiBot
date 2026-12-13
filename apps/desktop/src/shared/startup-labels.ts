@@ -29,6 +29,8 @@ export const STARTUP_LABEL_KEYS = [
   "startup.readonly",
   "startup.refreshing",
   "startup.startingPhase",
+  "startup.migrating",
+  "startup.progress",
   "startup.step.capabilities",
   "startup.step.network",
   "startup.step.recovery",

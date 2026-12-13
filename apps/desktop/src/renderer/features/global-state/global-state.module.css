@@ -1,0 +1,65 @@
+.notice,
+.queued {
+  width: min(100% - 24px, 54rem);
+  margin: 8px auto;
+  animation: enter var(--dur-small) var(--ease-out);
+}
+.notice {
+  position: relative;
+  z-index: 1;
+}
+.queued {
+  box-sizing: border-box;
+  max-height: 11rem;
+  overflow: auto;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-card);
+  background: var(--card);
+}
+.queued li,
+.checks li {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+}
+.queued li + li,
+.checks li + li {
+  border-block-start: 1px solid var(--b1);
+}
+.queued li > div {
+  min-width: 0;
+  font-size: var(--font-size-secondary);
+}
+.queued li > div > span {
+  display: block;
+}
+.queued li > div > span + span {
+  color: var(--text2);
+}
+.checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--move-menu)));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notice,
+  .queued {
+    animation: none;
+  }
+}

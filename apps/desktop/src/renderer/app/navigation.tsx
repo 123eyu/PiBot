@@ -19,6 +19,7 @@ function returnTarget(view: View): View {
   const target = { ...view };
   delete target.focus;
   delete target.approvalFocus;
+  delete target.inboxCursor;
   delete target.groupPanel;
   return target;
 }
@@ -89,7 +90,11 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
       }
       if (overlay.name === "inbox") {
         if (view.name !== "inbox") inboxReturn.current = returnTarget(view);
-        navigate({ name: "inbox" });
+        navigate({
+          name: "inbox",
+          approvalFocus: overlay.approvalId ? { id: overlay.approvalId } : undefined,
+          inboxCursor: overlay.cursor,
+        });
         setBotPanel(undefined);
       } else openBotPanel(overlay.botId, overlay.target ?? "details");
     },

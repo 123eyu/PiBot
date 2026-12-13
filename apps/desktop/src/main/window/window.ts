@@ -95,6 +95,20 @@ export function createWindow(options: {
     hasOverlay = false;
     window = new BrowserWindow(base);
   }
+  const supportsInboxBadge = process.platform === "darwin" || process.platform === "linux";
+  ipcMain.handle("pibot:inbox-badge", (event, count: unknown) => {
+    if (
+      !supportsInboxBadge ||
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame ||
+      options.isQuitting() ||
+      typeof count !== "number" ||
+      !Number.isSafeInteger(count) ||
+      count < 0
+    )
+      return false;
+    return app.setBadgeCount(Math.min(count, 999));
+  });
   // Keep the native paths in the host. A renderer can redeem only a fresh, one-use drop ID.
   const skillDrops = new Map<string, { paths: string[]; expires: number }>();
   ipcMain.handle(SKILL_DROP_CHANNEL, (event, value: unknown) => {
@@ -399,6 +413,8 @@ export function createWindow(options: {
     ipcMain.removeHandler(STARTUP_SNAPSHOT_CHANNEL);
     ipcMain.removeHandler(SYSTEM_PROXY_CHANNEL);
     ipcMain.removeHandler(SKILL_DROP_CHANNEL);
+    ipcMain.removeHandler("pibot:inbox-badge");
+    if (supportsInboxBadge) app.setBadgeCount(0);
     ipcMain.off(RENDERER_RECOVERY_CHANNEL, onRecovery);
     if (stallDetect) ipcMain.off(STALL_DETECT_CHANNEL, onStall);
     skillDrops.clear();

@@ -90,14 +90,17 @@ export function businessPorts(
     "settings.get",
     "diagnostics.snapshot",
     "bots.list",
-    // Tray "waiting for you" line: a count only, never inbox contents.
+    // A bounded Inbox page and its count supply clickable labels for the local tray.
     "inbox.counts",
+    "inbox.list",
+    "approvals.resolve",
   ]);
   const mainEvents = new Set([
     "settings.changed",
     "credentials.changed",
     "bots.changed",
     "inbox.changed",
+    "approval.resolved",
     "runtime.activeRuns",
     // Live island: Bot names, avatars and short titles only.
     "runtime.liveActivity",

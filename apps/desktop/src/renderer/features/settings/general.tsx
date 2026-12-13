@@ -148,6 +148,20 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
             }}
           />
         </SettingsRow>
+        <SettingsRow
+          icon="inbox"
+          tone="amber"
+          label={t("globalNotice.badge")}
+          note={t(platform === "win32" ? "globalNotice.badgeWindows" : "globalNotice.badgeNote")}
+        >
+          {feedback("badge")}
+          <Switch
+            label={t("globalNotice.badge")}
+            checked={platform !== "win32" && settings?.showInboxBadge !== false}
+            disabled={disabled || platform === "win32"}
+            onCheckedChange={(showInboxBadge) => change("badge", { showInboxBadge })}
+          />
+        </SettingsRow>
         <LanguagePacksSection
           disabled={disabled}
           open={() => openSettings("general", "language-packs")}

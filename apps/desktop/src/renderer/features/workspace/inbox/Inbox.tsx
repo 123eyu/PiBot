@@ -96,6 +96,18 @@ export function Inbox({ close }: { close(): void }) {
   const [kind, setKind] = useState<InboxKind>();
   const allTab = useRef<HTMLButtonElement>(null);
   const list = useInbox(kind);
+  const focused = useRef<HTMLDivElement>(null);
+  const requested = view.inboxCursor ?? view.approvalFocus?.id;
+  useEffect(() => {
+    if (!requested) return;
+    setNow(false);
+    setKind(undefined);
+  }, [requested]);
+  useEffect(() => {
+    if (!requested || list.loading) return;
+    focused.current?.scrollIntoView({ block: "nearest" });
+    focused.current?.focus({ preventScroll: true });
+  }, [requested, list.loading]);
   const refresh = useCallback(async () => list.reload(), [list.reload]);
   const total = inboxTotal(list.counts);
   const count = (value: InboxKind | undefined) =>
@@ -196,16 +208,29 @@ export function Inbox({ close }: { close(): void }) {
                   <span className={styles.emptyNote}>{t("workspace.inboxEmptyNote")}</span>
                 </div>
               )}
-              {list.items.map((item) => (
-                <InboxCard
-                  key={item.cursor}
-                  item={item}
-                  close={close}
-                  refresh={refresh}
-                  record={list.record}
-                  forget={list.forget}
-                />
-              ))}
+              {list.items.map((item) => {
+                const selected =
+                  requested &&
+                  (item.cursor === requested ||
+                    (item.kind === "approval" && item.approval.id === requested));
+                const card = (
+                  <InboxCard
+                    key={item.cursor}
+                    item={item}
+                    close={close}
+                    refresh={refresh}
+                    record={list.record}
+                    forget={list.forget}
+                  />
+                );
+                return selected ? (
+                  <div key={item.cursor} ref={focused} tabIndex={-1}>
+                    {card}
+                  </div>
+                ) : (
+                  card
+                );
+              })}
               {list.more && (
                 <Button variant="pill" loading={list.loading} onClick={() => void list.loadMore()}>
                   {t("workspace.more")}

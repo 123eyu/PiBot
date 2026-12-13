@@ -336,6 +336,7 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     sendingBlocked,
     draftLocked,
     model,
+    activeModelOverride,
     attachments,
     attachmentDrop,
     agentCommands: agentOptions.options?.commands,

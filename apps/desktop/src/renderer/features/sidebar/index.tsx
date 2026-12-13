@@ -20,12 +20,13 @@ import {
   SegmentedControl,
   shortcutAriaKeys,
 } from "@pibot/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LayoutHint } from "../../app/layout-hints.tsx";
 import { useRuntimeHealth } from "../../app/runtime-health.ts";
 import { AppMenu } from "../app-menu/AppMenu.tsx";
 import { ConversationImportDialog } from "../app-menu/conversation-import/ConversationImportDialog.tsx";
 import { UpdateNotice } from "../app-menu/UpdatesPanel.tsx";
+import { GlobalSearchExtras } from "../global-state/GlobalSearchExtras.tsx";
 import { CommandPauseBanner } from "../runtime/CommandPause.tsx";
 import { ForceRelease } from "../runtime/ForceRelease.tsx";
 import { updateBot } from "../settings/operations.ts";
@@ -98,6 +99,25 @@ export function Sidebar() {
   const searchRevision = useRef(0);
   const [importRevision, setImportRevision] = useState(0);
   const search = useRef<HTMLInputElement>(null);
+  const searchTrigger = useRef<HTMLButtonElement>(null);
+  const searchDialog = useRef<HTMLDialogElement>(null);
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setQuery("");
+    setSearchScope("all");
+  };
+  useLayoutEffect(() => {
+    if (!searchOpen) return;
+    const dialog = searchDialog.current;
+    const opener = document.activeElement;
+    dialog?.showModal();
+    search.current?.focus({ preventScroll: true });
+    return () => {
+      dialog?.close();
+      if (opener instanceof HTMLElement && opener.isConnected)
+        opener.focus({ preventScroll: true });
+    };
+  }, [searchOpen]);
   const platform = hostPlatform();
   const connection = useConnectionSummary(peer);
   useEffect(() => {
@@ -113,9 +133,13 @@ export function Sidebar() {
       if (platform === "darwin" ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey)
         return;
       if (document.querySelector("dialog[open]")) return;
-      if (event.code === "KeyK" && search.current && !search.current.closest("[inert]")) {
+      if (
+        event.code === "KeyK" &&
+        searchTrigger.current &&
+        !searchTrigger.current.closest("[inert]")
+      ) {
         event.preventDefault();
-        search.current.focus();
+        setSearchOpen(true);
       } else if (
         event.code === "KeyN" &&
         newButton.current &&
@@ -356,32 +380,19 @@ export function Sidebar() {
         </div>
       </div>
       <CommandPauseBanner className={styles.health} />
-      <div className={styles.search}>
-        <Icon name="search" size={15} className={styles.searchIcon} />
-        <input
-          ref={search}
-          aria-label={t("workspace.search")}
-          placeholder={t("workspace.searchChatsAndMessages")}
-          title={t("workspace.searchChatsAndMessages")}
-          aria-keyshortcuts={shortcutAriaKeys(searchShortcut, platform)}
-          value={query}
-          maxLength={200}
-          onFocus={() => setSearchOpen(true)}
-          onChange={(event) => setQuery(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return;
-            if (event.key === "Enter") rememberSearch();
-            if (event.key === "Escape") {
-              event.preventDefault();
-              setQuery("");
-              setSearchScope("all");
-              setSearchOpen(false);
-              search.current?.blur();
-            }
-          }}
-        />
+      <Button
+        ref={searchTrigger}
+        variant="ghost"
+        className={styles.searchTrigger}
+        aria-keyshortcuts={shortcutAriaKeys(searchShortcut, platform)}
+        aria-haspopup="dialog"
+        data-global-search-trigger
+        onClick={() => setSearchOpen(true)}
+      >
+        <Icon name="search" size={15} />
+        <OneLineText>{t("workspace.search")}</OneLineText>
         <kbd className={styles.searchKey}>{formatShortcut(searchShortcut, platform)}</kbd>
-      </div>
+      </Button>
       <div className={styles.shortcuts}>
         <Button
           variant="ghost"
@@ -427,31 +438,7 @@ export function Sidebar() {
         </Button>
       </div>
       <div className={styles.scroll}>
-        {(searchOpen || query.trim()) && (
-          <div className={styles.searchTools}>
-            <SegmentedControl
-              label={t("workspace.searchScope")}
-              value={searchScope}
-              options={searchScopes.map((value) => ({
-                value,
-                label: t(`workspace.searchScope.${value}`),
-              }))}
-              onValueChange={setSearchScope}
-            />
-            {!query.trim() && recentSearches.length > 0 && (
-              <div className={styles.recentSearches}>
-                <p>{t("workspace.recentSearches")}</p>
-                {recentSearches.map((term) => (
-                  <Button key={term} variant="ghost" onClick={() => setQuery(term)}>
-                    <Icon name="clock" size={14} />
-                    <OneLineText>{term}</OneLineText>
-                  </Button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        {!query.trim() && !data.loading && !data.entries.length && !data.error && (
+        {!data.loading && !data.entries.length && !data.error && (
           <p className={styles.empty}>{t("workspace.empty")}</p>
         )}
         {data.loading && (
@@ -459,90 +446,67 @@ export function Sidebar() {
             {t("common.loading")}
           </p>
         )}
-        {query.trim() ? (
-          <SearchResults
-            query={query.trim()}
-            results={results}
-            searching={searching}
-            error={searchError}
-            searchingMore={searchingMore}
-            searchOlder={searchOlder}
-            busy={task.busy}
-            scope={searchScope}
-            remember={rememberSearch}
-            open={(key) => {
-              rememberSearch();
-              open(key);
-            }}
-            openMessage={(message) => {
-              rememberSearch();
-              openMessage(message);
-            }}
-          />
-        ) : (
-          <>
-            {/* WeChat-style pinning: pinned chats are ordinary rows at the top of the same list. */}
-            {data.entries.some((e) => e.pinnedAt) && (
-              <div className={styles.pinnedBlock}>
-                {data.entries.filter((e) => e.pinnedAt).map(renderEntry)}
-              </div>
-            )}
-            {regular
-              .filter((e) => !e.groupId || !data.sections.some((s) => s.id === e.groupId))
-              .map(renderEntry)}
-            {data.sections.map((section) => (
-              <section key={section.id} className={styles.section}>
-                <div className={styles.sectionHeading}>
-                  <Button
-                    variant="ghost"
-                    aria-expanded={!section.collapsed}
-                    disabled={task.busy}
-                    onClick={() => {
-                      if (peer)
-                        void task.run(async () => {
-                          await peer.call("sidebar.groups.update", {
-                            id: section.id,
-                            collapsed: !section.collapsed,
-                          });
-                          await data.refresh();
-                        });
-                    }}
-                  >
-                    <Icon
-                      name="chevron"
-                      size={13}
-                      className={styles.sectionChevron}
-                      style={{ transform: section.collapsed ? "rotate(-90deg)" : undefined }}
-                    />
-                    <span className={styles.sectionName}>{section.name}</span>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className={styles.sectionSettings}
-                    aria-label={`${section.name} · ${t("workspace.sectionMenu")}`}
-                    title={`${section.name} · ${t("workspace.sectionMenu")}`}
-                    onClick={() => setDialog({ kind: "section", section })}
-                  >
-                    <Icon name="more" size={16} />
-                  </Button>
-                </div>
-                {!section.collapsed &&
-                  regular.filter((e) => e.groupId === section.id).map(renderEntry)}
-              </section>
-            ))}
-            {data.hasMoreSections && (
-              <Button variant="ghost" onClick={() => void data.moreSections()}>
-                {t("workspace.more")}
-              </Button>
-            )}
-            {data.hasMore && (
-              <Button variant="ghost" onClick={() => void data.more()}>
-                {t("workspace.more")}
-              </Button>
-            )}
-          </>
+
+        {/* WeChat-style pinning: pinned chats are ordinary rows at the top of the same list. */}
+        {data.entries.some((e) => e.pinnedAt) && (
+          <div className={styles.pinnedBlock}>
+            {data.entries.filter((e) => e.pinnedAt).map(renderEntry)}
+          </div>
         )}
-        {!query.trim() && <SidebarArchive />}
+        {regular
+          .filter((e) => !e.groupId || !data.sections.some((s) => s.id === e.groupId))
+          .map(renderEntry)}
+        {data.sections.map((section) => (
+          <section key={section.id} className={styles.section}>
+            <div className={styles.sectionHeading}>
+              <Button
+                variant="ghost"
+                aria-expanded={!section.collapsed}
+                disabled={task.busy}
+                onClick={() => {
+                  if (peer)
+                    void task.run(async () => {
+                      await peer.call("sidebar.groups.update", {
+                        id: section.id,
+                        collapsed: !section.collapsed,
+                      });
+                      await data.refresh();
+                    });
+                }}
+              >
+                <Icon
+                  name="chevron"
+                  size={13}
+                  className={styles.sectionChevron}
+                  style={{ transform: section.collapsed ? "rotate(-90deg)" : undefined }}
+                />
+                <span className={styles.sectionName}>{section.name}</span>
+              </Button>
+              <Button
+                variant="ghost"
+                className={styles.sectionSettings}
+                aria-label={`${section.name} · ${t("workspace.sectionMenu")}`}
+                title={`${section.name} · ${t("workspace.sectionMenu")}`}
+                onClick={() => setDialog({ kind: "section", section })}
+              >
+                <Icon name="more" size={16} />
+              </Button>
+            </div>
+            {!section.collapsed && regular.filter((e) => e.groupId === section.id).map(renderEntry)}
+          </section>
+        ))}
+        {data.hasMoreSections && (
+          <Button variant="ghost" onClick={() => void data.moreSections()}>
+            {t("workspace.more")}
+          </Button>
+        )}
+        {data.hasMore && (
+          <Button variant="ghost" onClick={() => void data.more()}>
+            {t("workspace.more")}
+          </Button>
+        )}
+
+        <SidebarArchive />
         {data.error && (
           <p role="alert" className={styles.danger}>
             {t("workspace.sidebarLoadFailed")}{" "}
@@ -631,6 +595,106 @@ export function Sidebar() {
           </IconButton>
         </div>
       </div>
+      {searchOpen && (
+        <dialog
+          ref={searchDialog}
+          className={styles.globalSearch}
+          aria-label={t("workspace.search")}
+          data-global-search
+          onCancel={(event) => {
+            event.preventDefault();
+            closeSearch();
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            const options = Array.from(
+              event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                "[data-search-options] button:enabled",
+              ),
+            );
+            if (event.key === "Enter" && event.target === search.current && options[0]) {
+              event.preventDefault();
+              options[0].click();
+            }
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            const current =
+              event.target instanceof HTMLButtonElement ? options.indexOf(event.target) : -1;
+            if (current === -1 && event.target !== search.current) return;
+            const next = current + (event.key === "ArrowDown" ? 1 : -1);
+            const target = next < 0 ? search.current : options[next];
+            if (!target) return;
+            event.preventDefault();
+            target.focus();
+          }}
+        >
+          <div className={styles.searchTop}>
+            <Icon name="search" size={18} />
+            <input
+              ref={search}
+              type="search"
+              aria-label={t("workspace.search")}
+              placeholder={t("globalNotice.searchPlaceholder")}
+              value={query}
+              maxLength={200}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+            />
+            <IconButton label={t("common.cancel")} variant="ghost" onClick={closeSearch}>
+              <Icon name="close" />
+            </IconButton>
+          </div>
+          <div className={styles.searchTools}>
+            <SegmentedControl
+              label={t("workspace.searchScope")}
+              value={searchScope}
+              options={searchScopes.map((value) => ({
+                value,
+                label: t(`workspace.searchScope.${value}`),
+              }))}
+              onValueChange={setSearchScope}
+            />
+            {!query.trim() && recentSearches.length > 0 && (
+              <div className={styles.recentSearches}>
+                <p>{t("workspace.recentSearches")}</p>
+                {recentSearches.map((term) => (
+                  <Button key={term} variant="ghost" onClick={() => setQuery(term)}>
+                    <Icon name="clock" size={14} />
+                    <OneLineText>{term}</OneLineText>
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className={styles.searchOptions} data-search-options>
+            {query.trim() && (
+              <SearchResults
+                query={query.trim()}
+                results={results}
+                searching={searching}
+                error={searchError}
+                searchingMore={searchingMore}
+                searchOlder={searchOlder}
+                busy={task.busy}
+                scope={searchScope}
+                remember={rememberSearch}
+                close={closeSearch}
+                open={(key) => {
+                  rememberSearch();
+                  open(key);
+                  closeSearch();
+                }}
+                openMessage={(message) => {
+                  rememberSearch();
+                  openMessage(message);
+                  closeSearch();
+                }}
+              />
+            )}
+            {searchScope === "all" && (
+              <GlobalSearchExtras query={query.trim()} close={closeSearch} />
+            )}
+          </div>
+        </dialog>
+      )}
       {menu && (
         <ConversationMenu
           {...menu}

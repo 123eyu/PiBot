@@ -299,30 +299,23 @@ export class RoutineCheckScheduler {
       if (fresh) await this.service.publish(queued, fresh);
     }
     if (newlyNotifiedFailure) {
-      await this.notifyConsecutiveFailure(
-        routine,
-        result.errorMessage ?? result.errorCode ?? "check_failed",
-      );
+      await this.notifyConsecutiveFailure(routine);
     }
     this.service.changed(routine.id);
   }
 
-  private async notifyConsecutiveFailure(routine: Routine, reason: string): Promise<void> {
+  private async notifyConsecutiveFailure(routine: Routine): Promise<void> {
     // "Never notify" covers this routine's alerts too; the Inbox item still shows the failure.
     if (!this.service.deps.host.notify || routine.notify === "never") return;
-    const redactor = this.service.deps.redactor;
-    // The brain has no UI language; failure reasons are stored as "中文 / English" pairs.
-    const [zh, en = zh] = reason.split(" / ");
     const times = ROUTINE_CHECK_FAILURE_NOTICE_THRESHOLD;
-    const body = redactor
-      .redact(
-        `${routine.name} 的检查连续 ${times} 次失败：${zh} / Check failed ${times} times in a row: ${en}`,
-      )
-      .slice(0, 140);
+    const body =
+      this.service.noticeLanguage() === "zh"
+        ? `一项例行检查已连续失败 ${times} 次。`
+        : `A routine check failed ${times} times in a row.`;
     await abortable(
       this.service.deps.host.notify(
         {
-          title: redactor.redact(`Pi · ${routine.name}`),
+          title: "Pi Bot",
           body,
           botId: routine.botId,
           conversationId: routine.topicConversationId,

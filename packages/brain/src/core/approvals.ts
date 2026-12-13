@@ -48,7 +48,12 @@ import type {
   ApprovalFolderChange,
   PreparedApprovalFolderChange,
 } from "./approval-folder-change.ts";
-import { approvalNotification } from "./approval-notification.ts";
+import {
+  approvalNotification,
+  canAnswerCommandNotification,
+  canShowNotificationActions,
+  notificationReadCommand,
+} from "./approval-notification.ts";
 import { approvalCallHash, approvalFactsHash } from "./approval-pause.ts";
 import { auditLeaf, auditText, auditToolFields } from "./audit-fields.ts";
 import { isolationView } from "./isolation-view.ts";
@@ -77,12 +82,13 @@ interface Waiting {
   approval: Approval;
   context: ToolRunContext;
   evaluate(): Promise<PolicyResult>;
+  notificationCommand?: string;
   finish(
     status: ApprovalFinalStatus,
     remember?: boolean,
     result?: PolicyResult,
     preauthorize?: boolean,
-    by?: ResolvedBy,
+    by?: ResolvedBy | "notification",
     rememberSecrets?: string[],
     connectorConsent?: "once" | "bot" | "all",
     folderChange?: PreparedApprovalFolderChange,
@@ -442,6 +448,25 @@ export class ApprovalService {
           tool: auditText(card.connector.tool, deps.redactor, 4096),
         }
       : undefined;
+    const localRead = notificationReadCommand(result);
+    const nativeRead =
+      call.tool === "run_command" &&
+      Object.keys(call.input).every((key) => key === "command") &&
+      localRead &&
+      call.input.command === localRead &&
+      deps.redactor.redact(localRead) === localRead &&
+      isolation.available &&
+      this.cardCategory(call, result) === "run_command" &&
+      !card?.text &&
+      !card?.title &&
+      !card?.directRunRemember &&
+      !device &&
+      !this.isExternalRequest(context) &&
+      !context.groupId &&
+      !context.executionTaskId &&
+      !context.routineRunId
+        ? localRead
+        : undefined;
     // The card is written in both languages so it follows a later language switch;
     // `title` / `facts` keep the language of the moment (audit, notifications, older readers).
     const textFor = (
@@ -568,8 +593,11 @@ export class ApprovalService {
           .filter((f) => f.kind === "read")
           .map((f) => auditLeaf(f.value, deps.redactor))
           .join(zh ? "、" : ", ");
-      const title =
-        result.category === "read_ai_config"
+      const title = nativeRead
+        ? zh
+          ? `隔离环境中的只读命令：${nativeRead}`
+          : `Read-only command in the isolated workspace: ${nativeRead}`
+        : result.category === "read_ai_config"
           ? zh
             ? `${botName} 想读其他 AI 工具的配置`
             : `${botName} wants to read another AI tool's configuration`
@@ -861,7 +889,7 @@ export class ApprovalService {
         remember = false,
         current?: PolicyResult,
         preauthorize = false,
-        by: ResolvedBy = "user",
+        answeredBy: ResolvedBy | "notification" = "user",
         rememberSecrets: string[] = [],
         connectorChoice?: "once" | "bot" | "all",
         folderChange?: PreparedApprovalFolderChange,
@@ -873,6 +901,8 @@ export class ApprovalService {
         allowRun = false,
       ) => {
         if (finished) return;
+        const notificationAnswer = answeredBy === "notification";
+        const by: ResolvedBy = answeredBy === "notification" ? "user" : answeredBy;
         const checked = current?.explanation ?? result.explanation;
         const terminal =
           status === "allowed"
@@ -1076,6 +1106,12 @@ export class ApprovalService {
               ...(connectorChoice ? { connectorConsent: connectorChoice } : {}),
               status,
               ...(by === "acp" ? { answeredVia: "acp" as const } : {}),
+              ...(notificationAnswer
+                ? {
+                    answeredVia: "system_notification" as const,
+                    answerDevice: "local" as const,
+                  }
+                : {}),
               actor:
                 current?.decision === "deny"
                   ? "system"
@@ -1116,7 +1152,10 @@ export class ApprovalService {
       };
       timer = setTimeout(pause, Math.max(1, Date.parse(approval.expiresAt) - Date.now()));
       context.signal.addEventListener("abort", abort, { once: true });
+      const notificationCommand =
+        nativeRead && canShowNotificationActions(approval, result) ? nativeRead : undefined;
       this.waiting.set(approval.id, {
+        notificationCommand,
         lifetimeRunId: card?.lifetimeRunId ?? context.runId,
         ...(taskWebScope ? { taskWebScope } : {}),
         ...(editorSessionShape ? { editorSessionShape } : {}),
@@ -1156,29 +1195,22 @@ export class ApprovalService {
         void Promise.resolve()
           .then(() => {
             const notification = approvalNotification({
-              botName: this.bots.get(context.botId)?.name,
-              tool: call.tool,
-              result,
+              approval,
+              answerable: !!notificationCommand,
               language: resolvePersonaLanguage(
                 this.settings.get().language,
                 Intl.DateTimeFormat().resolvedOptions().locale,
               ),
-              redactor: deps.redactor,
             });
             return deps.host.notify?.(
               {
                 ...notification,
                 botId: context.botId,
+                approvalId: approval.id,
                 tab: "permissions",
-                ...(context.routineRunId
-                  ? {
-                      title: deps.redactor.redact(`Pi · ${context.routineName ?? "Routine"}`),
-                      body: deps.redactor.redact(approval.title).slice(0, 80),
-                      routineRunId: context.routineRunId,
-                      ...(context.conversationId
-                        ? { conversationId: context.conversationId, messageId: context.messageId }
-                        : {}),
-                    }
+                ...(context.routineRunId ? { routineRunId: context.routineRunId } : {}),
+                ...(context.conversationId && !context.groupId
+                  ? { conversationId: context.conversationId, messageId: context.messageId }
                   : {}),
               },
               AbortSignal.any([context.signal, AbortSignal.timeout(5000)]),
@@ -1227,8 +1259,14 @@ export class ApprovalService {
     rememberDirectRun = false,
     allowRun = false,
     autoApproveTask = false,
+    notification = false,
   ): Promise<{ ok: true; superseded?: true }> {
     const waiter = this.waiting.get(id);
+    if (
+      notification &&
+      (!waiter?.notificationCommand || !canAnswerCommandNotification(waiter.approval))
+    )
+      throw new RpcError(-32602, "approval_changed");
     const request = waiter?.approval ?? this.repo.get(id);
     if (
       request &&
@@ -1316,6 +1354,7 @@ export class ApprovalService {
     )
       throw new RpcError(-32602, "video_approval_changed");
     const storedPause = new ApprovalPausesRepo(this.deps.db).get(id);
+    if (notification && storedPause) throw new RpcError(-32602, "approval_changed");
     if (storedPause && this.pausedResolve) {
       // Persistent/session grants require the new run's current authority, not a stopped waiter.
       if (
@@ -1415,6 +1454,7 @@ export class ApprovalService {
     if (Date.now() >= Date.parse(waiter.approval.expiresAt)) {
       waiter.expire();
       if (
+        !notification &&
         !waiter.context.routineRunId &&
         this.pausedResolve &&
         new ApprovalPausesRepo(this.deps.db).get(id)
@@ -1436,7 +1476,7 @@ export class ApprovalService {
       throw new RpcError(-32602, "Approval has expired");
     }
     if (decision === "deny") {
-      waiter.finish("denied");
+      waiter.finish("denied", false, undefined, false, notification ? "notification" : by);
       return { ok: true as const };
     }
     const selection = modelOption && (await waiter.evaluateModel?.(modelOption.id));
@@ -1447,6 +1487,7 @@ export class ApprovalService {
     if (Date.now() >= Date.parse(waiter.approval.expiresAt)) {
       waiter.expire();
       if (
+        !notification &&
         !waiter.context.routineRunId &&
         this.pausedResolve &&
         new ApprovalPausesRepo(this.deps.db).get(id)
@@ -1467,6 +1508,8 @@ export class ApprovalService {
         );
       throw new RpcError(-32602, "Approval has expired");
     }
+    if (notification && !canShowNotificationActions(waiter.approval, result))
+      throw new RpcError(-32602, "approval_changed");
     if (result.decision === "deny") {
       if (modelOption) throw new RpcError(-32602, "video_approval_changed");
       waiter.finish("denied", false, result);
@@ -1546,7 +1589,7 @@ export class ApprovalService {
         remember,
         result,
         preauthorize,
-        by,
+        notification ? "notification" : by,
         rememberSecrets,
         connectorConsent,
         undefined,

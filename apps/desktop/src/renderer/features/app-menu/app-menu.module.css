@@ -622,3 +622,9 @@
   margin: 4px 0 0;
   color: var(--text2);
 }
+
+.updateRuns {
+  max-block-size: 11rem;
+  overflow: auto;
+  padding-inline-start: 1.25rem;
+}
