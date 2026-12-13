@@ -77,6 +77,7 @@ import { toolFoldZh } from "./sections/tool-fold.ts";
 import { toolNamesZh } from "./sections/tool-names.ts";
 import { topicWorkplaceZh } from "./sections/topic-workplace.ts";
 import { workspaceZh } from "./sections/workspace.ts";
+import { wslIsolationZh } from "./sections/wsl-isolation.ts";
 import { yoloZh } from "./sections/yolo.ts";
 
 const common = {
@@ -614,6 +615,7 @@ export const zhSections = {
   backgroundRecordsZh,
   common,
   permissionsZh,
+  wslIsolationZh,
   chatZh,
   capabilitiesZh,
   setupZh,

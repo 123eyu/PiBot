@@ -16,6 +16,8 @@ import {
 } from "@pibot/renderer-kit";
 import { ActionCard, Button, Chip, Icon, OneLineText, Switch } from "@pibot/ui";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useWslIsolation } from "../../wsl-isolation/use-wsl-isolation.tsx";
+import { WslSettingsCard } from "../../wsl-isolation/WslCards.tsx";
 import { CommandProtectionCard } from "./CommandProtectionCard.tsx";
 import { DockerPermissions } from "./docker-permissions.tsx";
 import { AllowedDomains, CommandNetworkRows } from "./network-permissions.tsx";
@@ -82,6 +84,8 @@ export function PermissionsSettings({
   const [sub, setSub] = useState(target);
   const [onlyChanged, setOnlyChanged] = useState(false);
   const platform = hostPlatform();
+  const wsl = useWslIsolation();
+  const wslActive = wsl?.status?.active === true;
   const root = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Each page switch starts at the top.
   useLayoutEffect(() => {
@@ -92,8 +96,8 @@ export function PermissionsSettings({
   const unavailable = data?.isolation.available === false;
   const windowsNative = platform === "win32" && unavailable;
   useEffect(() => {
-    onIssuesChange?.(Number(settings.error) + Number(unavailable));
-  }, [onIssuesChange, settings.error, unavailable]);
+    onIssuesChange?.(Number(settings.error) + Number(unavailable && !wslActive));
+  }, [onIssuesChange, settings.error, unavailable, wslActive]);
   const disabled = !settings.connected || settings.busy || settings.refreshing || settings.error;
   const change = (category: Category, value: Level) =>
     void settings.save({ levels: { [category]: value } });
@@ -185,10 +189,15 @@ export function PermissionsSettings({
                 disabled={disabled}
                 info
                 unisolated={category === "run_command" && windowsNative}
+                showIsolationBadge={!wslActive}
                 note={
                   category === "run_command"
                     ? windowsNative
-                      ? t("permissions.note.run_command.windows")
+                      ? t(
+                          wslActive
+                            ? "permissions.wsl.native"
+                            : "permissions.note.run_command.windows",
+                        )
                       : data.isolation.available
                         ? t("permissions.isolationOn")
                         : isolationReasonText(data.isolation.reason, t)
@@ -253,25 +262,29 @@ export function PermissionsSettings({
         {status}
         {data && settings.global && (
           <>
-            <ActionCard
-              variant="panel"
-              icon={<Icon name="shield" size={18} />}
-              title={t(
-                unavailable
-                  ? "settings.permissions.isolationMissing"
-                  : "settings.permissions.isolated",
-              )}
-              description={
-                unavailable
-                  ? isolationReasonText(data.isolation.reason, t)
-                  : t("settings.permissions.isolationDetails")
-              }
-              headerEnd={
-                data.isolation.available ? (
-                  <Chip tone="ok">{t("settings.permissions.isolationStatus")}</Chip>
-                ) : undefined
-              }
-            />
+            {platform === "win32" ? (
+              <WslSettingsCard />
+            ) : (
+              <ActionCard
+                variant="panel"
+                icon={<Icon name="shield" size={18} />}
+                title={t(
+                  unavailable
+                    ? "settings.permissions.isolationMissing"
+                    : "settings.permissions.isolated",
+                )}
+                description={
+                  unavailable
+                    ? isolationReasonText(data.isolation.reason, t)
+                    : t("settings.permissions.isolationDetails")
+                }
+                headerEnd={
+                  data.isolation.available ? (
+                    <Chip tone="ok">{t("settings.permissions.isolationStatus")}</Chip>
+                  ) : undefined
+                }
+              />
+            )}
             {platform === "linux" && unavailable && data.isolation.reason && (
               <CommandProtectionCard
                 reason={data.isolation.reason}

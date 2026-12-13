@@ -52,6 +52,7 @@ export function LevelRow({
   note,
   info = false,
   unisolated = false,
+  showIsolationBadge = true,
   change,
 }: {
   category: Category;
@@ -62,6 +63,7 @@ export function LevelRow({
   /** Short note, long explanation behind ⓘ. */
   info?: boolean;
   unisolated?: boolean;
+  showIsolationBadge?: boolean;
   change(category: Category, level: Level): void;
 }) {
   const t = useT();
@@ -77,7 +79,9 @@ export function LevelRow({
       label={
         <>
           {t(`permissions.category.${category}`)}{" "}
-          {unisolated && <span className={yoloStyles.badge}>{t("permissions.unisolated")}</span>}
+          {unisolated && showIsolationBadge && (
+            <span className={yoloStyles.badge}>{t("permissions.unisolated")}</span>
+          )}
         </>
       }
       note={note ?? (short ? t(short) : long)}

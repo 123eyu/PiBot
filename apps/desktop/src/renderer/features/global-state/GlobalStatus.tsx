@@ -4,6 +4,7 @@ import { ActionCard, Button, Icon, OneLineText } from "@pibot/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useOptionalUpdates } from "../app-menu/updates.tsx";
 import { ContinuationPrompt } from "../runtime/ContinuationPrompt.tsx";
+import { WslChatNotice } from "../wsl-isolation/WslCards.tsx";
 import styles from "./global-state.module.css";
 import { useOfflineSends } from "./offline-sends.tsx";
 
@@ -264,6 +265,7 @@ export function GlobalStatus({
           </ActionCard>
         </div>
       )}
+      {!outside && brain === "ready" && <WslChatNotice />}
       {offline?.problem && (
         <p className={styles.notice} role="status">
           {t(
