@@ -74,7 +74,8 @@ export function useApprovalsState() {
   // Proposal 4/10: the last pending list opens at once (read-only until the computer answers).
   const [items, setItems] = useState<Approval[]>(() => copy(mobile.selectedId)),
     [hasMore, setHasMore] = useState(false),
-    [total, setTotal] = useState<number>();
+    [total, setTotal] = useState<number>(),
+    [extraWaiting, setExtraWaiting] = useState(0);
   const [remember, setRemember] = useState<Record<string, boolean>>({});
   // Dispatch cards' "auto-approve this task" starts ticked (owner 2026-12-02); this holds the unticks.
   const [autoTaskOff, setAutoTaskOff] = useState<Record<string, boolean>>({});
@@ -133,7 +134,14 @@ export function useApprovalsState() {
       signal.throwIfAborted();
       show(more ? [...itemsRef.current, ...page].slice(-500) : page);
       setHasMore(page.length === 50);
-      if (counts) setTotal(counts.approval + (counts.routine_approval ?? 0));
+      if (counts) {
+        setTotal(counts.approval + (counts.routine_approval ?? 0));
+        setExtraWaiting(
+          (counts.group_plan_action ?? 0) +
+            (counts.user_question ?? 0) +
+            (counts.computer_handoff ?? 0),
+        );
+      }
     });
   // biome-ignore lint/correctness/useExhaustiveDependencies: effects own the canonical device/peer/route, not transient request state.
   useEffect(() => {
@@ -143,6 +151,7 @@ export function useApprovalsState() {
       itemsRef.current = copy(mobile.selectedId);
       setItems(itemsRef.current);
       setTotal(undefined);
+      setExtraWaiting(0);
       setHasMore(false);
       setRemember({});
       setUnsent(undefined);
@@ -305,6 +314,7 @@ export function useApprovalsState() {
     resolveSpecial,
     items,
     total: total ?? items.length,
+    extraWaiting,
     hasMore,
     load,
     resolve,

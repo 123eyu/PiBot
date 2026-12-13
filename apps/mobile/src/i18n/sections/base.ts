@@ -1,8 +1,10 @@
 // Shared app chrome, connection states, fixed error texts and run states.
 export const baseZh = {
   chat: "对话",
-  tasks: "任务",
-  approvals: "审批",
+  inboxTab: "待办",
+  tasks: "例行任务",
+  approvals: "待办",
+  logTab: "记录",
   devices: "设备",
   back: "返回",
   more: "更多",
@@ -69,8 +71,10 @@ export const baseZh = {
 } as const;
 export const baseEn: Record<keyof typeof baseZh, string> = {
   chat: "Chats",
-  tasks: "Tasks",
-  approvals: "Approvals",
+  inboxTab: "Inbox",
+  tasks: "Routines",
+  approvals: "Inbox",
+  logTab: "Log",
   devices: "Devices",
   back: "Back",
   more: "More",

@@ -373,9 +373,9 @@ export function restrictPhoneParams(method: string, params: unknown) {
     if (typeof input.routineId !== "string")
       throw new RpcError(RpcErrorCodes.invalidParams, "remote_parameter_unavailable");
   }
-  // The phone retries a step that waits for the user, as the desktop decision card does; skip,
-  // reassign and the final acceptance change what the plan delivers and stay on the computer.
-  if (method === "groups.workflow.resolve" && (input.action !== "retry" || input.ownerBotId))
+  // Paired phones answer group step decisions with the same single-choice options as the desktop
+  // card (retry, skip, reassign, accept); only reassign may specify a replacement ownerBotId.
+  if (method === "groups.workflow.resolve" && input.action !== "reassign" && input.ownerBotId)
     throw new RpcError(RpcErrorCodes.invalidParams, "remote_parameter_unavailable");
   // Only "check" (continue a start the user already confirmed, cut off before it was admitted).
   // Starting, relaxing checks and modifying a plan need the full card and stay on the computer.
