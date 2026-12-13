@@ -168,13 +168,15 @@ export async function validateProbeWorkspace(
   workspace: string,
   signal: AbortSignal,
 ) {
+  const requested = wslPath(workspace);
+  // Resolve only after ruling out UNC and mapped drives, since realpath can contact the share.
+  await requireLocalDrive(host, workspace.charAt(0), signal);
   const mapped = await realpath(workspace).catch(() => {
     throw new WslError("wsl_path_unsupported");
   });
   // Validate both names so a junction cannot turn a different drive into an allowed bind source.
-  if (wslPath(mapped).toLowerCase() !== wslPath(workspace).toLowerCase() || mapped.length <= 3)
+  if (wslPath(mapped).toLowerCase() !== requested.toLowerCase() || mapped.length <= 3)
     throw new WslError("wsl_path_unsupported");
-  await requireLocalDrive(host, mapped.charAt(0), signal);
   return mapped;
 }
 

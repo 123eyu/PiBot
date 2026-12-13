@@ -3,6 +3,7 @@ import { createWslDetector } from "./detect.ts";
 import { hasBubblewrap, installBubblewrap } from "./existing.ts";
 import {
   findRegistration,
+  requireLocalDrive,
   requireWsl2,
   type WslDistributionChoice,
   WslError,
@@ -37,10 +38,19 @@ export function createWslRuntime(options: WslRuntimeOptions) {
     return { host: wslHost(systemRoot, run), paths: wslPaths(dataDir), audit };
   }
 
+  async function locked<T>(
+    ctx: ReturnType<typeof context>,
+    signal: AbortSignal,
+    use: () => Promise<T>,
+  ) {
+    await requireLocalDrive(ctx.host, ctx.paths.runtimes.charAt(0), signal);
+    return withWslLock(ctx.paths, signal, use);
+  }
+
   function managed(confirmed: true, signal: AbortSignal, rebuild: boolean) {
     if (confirmed !== true) throw new WslError("wsl_confirmation_required");
     const ctx = context();
-    return withWslLock(ctx.paths, signal, () => prepareManaged(ctx, signal, rebuild));
+    return locked(ctx, signal, () => prepareManaged(ctx, signal, rebuild));
   }
 
   return {
@@ -49,12 +59,13 @@ export function createWslRuntime(options: WslRuntimeOptions) {
     rebuildManaged: (confirmed: true, signal: AbortSignal) => managed(confirmed, signal, true),
     unregisterManaged(signal: AbortSignal) {
       const ctx = context();
-      return withWslLock(ctx.paths, signal, () => unregisterManaged(ctx, signal));
+      return locked(ctx, signal, () => unregisterManaged(ctx, signal));
     },
     prepareExisting(name: string, confirmed: true, signal: AbortSignal) {
       if (confirmed !== true) throw new WslError("wsl_confirmation_required");
-      const { host, paths } = context();
-      return withWslLock(paths, signal, async () => {
+      const ctx = context();
+      const { host, paths } = ctx;
+      return locked(ctx, signal, async () => {
         const registration = requireWsl2(
           await findRegistration(host, { kind: "existing", name }, signal),
         );
@@ -74,8 +85,9 @@ export function createWslRuntime(options: WslRuntimeOptions) {
       options?: { refresh?: true },
     ) {
       if (!appVersion || appVersion.length > 128) throw new WslError("wsl_state_invalid");
-      const { host, paths } = context();
-      return withWslLock(paths, signal, async () => {
+      const ctx = context();
+      const { host, paths } = ctx;
+      return locked(ctx, signal, async () => {
         const ready =
           choice.kind === "managed" ? await managedRegistration(host, paths, signal) : undefined;
         const registration = requireWsl2(

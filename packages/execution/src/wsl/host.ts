@@ -132,7 +132,7 @@ $substitutes = @(& (Join-Path $PSHOME '..\\..\\subst.exe'))
 if ($LASTEXITCODE -ne 0) { exit 1 }
 if ($substitutes | Where-Object { $_ -notmatch '^[a-zA-Z]:\\\\: => ' }) { exit 1 }
 $rows = @([IO.DriveInfo]::GetDrives() | Where-Object {
-  $_.IsReady -and ($_.DriveType -eq 'Fixed' -or $_.DriveType -eq 'Removable')
+  $_.DriveType -eq 'Fixed' -or $_.DriveType -eq 'Removable'
 } | ForEach-Object {
   $letter = $_.Name.Substring(0, 1).ToUpperInvariant()
   if (!($substitutes | Where-Object { $_.StartsWith($letter + ':', [StringComparison]::OrdinalIgnoreCase) })) {
