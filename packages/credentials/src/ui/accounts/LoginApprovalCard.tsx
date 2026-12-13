@@ -36,7 +36,7 @@ function KeyIcon() {
 
 /**
  * First automatic login on a site: "<Bot> wants to log in to <site> as <account>".
- * Buttons: deny / allow once / always allow; "always" remembers this Bot + site (or,
+ * The remember option applies to this Bot and site (or,
  * on a routine card, preauthorizes this routine). Several accounts → the user picks one and
  * nothing can be remembered. Resolves through `credentials.login.resolve` so the pick reaches
  * brain with the answer; the backend's event/read is the only proof of the outcome.
@@ -58,6 +58,7 @@ export function LoginApprovalCard({
     request.accounts.length === 1 ? request.accounts[0]?.id : undefined,
   );
   const [busy, setBusy] = useState<"deny" | "once" | "always">();
+  const [retain, setRetain] = useState(false);
   const [error, setError] = useState(false);
   const [now, setNow] = useState(Date.now);
   const active = useRef(true);
@@ -81,7 +82,6 @@ export function LoginApprovalCard({
   }, [remaining, approval.status, refresh]);
   const isRoutineCard = approval.source === "routine" || approval.source === "trial";
   const routine = approval.source === "routine" && !!approval.canPreauthorize;
-  const preauthorizePrimary = routine && approval.preauthorizeDefault === true;
   const canAlways = !paused && (approval.canRemember || routine) && approval.risk !== "danger";
   const site = credentialSiteLabel(request.site);
   const resolve = async (kind: "deny" | "once" | "always") => {
@@ -116,6 +116,7 @@ export function LoginApprovalCard({
       id={`approval-${approval.id}`}
       className={`${approvalStyles.approval} ${inbox ? approvalStyles.inbox : approvalStyles.lively}`}
       data-tone="violet"
+      data-chat-awaiting="true"
       aria-label={t("credentials.card.label")}
     >
       <header>
@@ -183,6 +184,17 @@ export function LoginApprovalCard({
         {isRoutineCard && !routine && approval.nonPreauthorizableReason && (
           <small>{t(`routines.nonRememberable.${approval.nonPreauthorizableReason}`)}</small>
         )}
+        {canAlways && (
+          <label className={approvalStyles.check}>
+            <input
+              type="checkbox"
+              checked={retain}
+              disabled={disabled}
+              onChange={(event) => setRetain(event.currentTarget.checked)}
+            />
+            {t(routine ? "approval.scope.routine" : "approval.loginRemember")}
+          </label>
+        )}
         <div className={approvalStyles.actions}>
           <Button
             variant="secondary"
@@ -194,27 +206,13 @@ export function LoginApprovalCard({
             {t("approval.deny")}
           </Button>
           <Button
-            variant={canAlways && (!routine || preauthorizePrimary) ? "secondary" : "primary"}
-            className={
-              canAlways && (!routine || preauthorizePrimary) ? undefined : approvalStyles.allow
-            }
-            loading={busy === "once"}
+            variant="primary"
+            loading={busy === "once" || busy === "always"}
             disabled={disabled || !chosen}
-            onClick={() => void resolve("once")}
+            onClick={() => void resolve(retain && canAlways ? "always" : "once")}
           >
-            {t(isRoutineCard ? "routines.allowOnce" : "approval.allowOnce")}
+            {t("approval.loginAction")}
           </Button>
-          {canAlways && (
-            <Button
-              variant={routine && !preauthorizePrimary ? "secondary" : "primary"}
-              className={routine && !preauthorizePrimary ? undefined : approvalStyles.allow}
-              loading={busy === "always"}
-              disabled={disabled || !chosen}
-              onClick={() => void resolve("always")}
-            >
-              {t(routine ? "routines.allowFuture" : "approval.allowAlways")}
-            </Button>
-          )}
           {(error || expired) && (
             <Button variant="ghost" onClick={() => void refresh()}>
               {t("common.retry")}

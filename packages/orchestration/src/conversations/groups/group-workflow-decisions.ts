@@ -425,6 +425,7 @@ export class GroupWorkflowDecisions {
         attempt,
         state: "pending",
         reasonCode: code,
+        recommendedAction: "retry",
         confirmationRequired: !MERGE_REASONS.has(code) && this.canConfirm(current),
         ...(note ? { note } : {}),
         ...(reading ? { reading } : {}),

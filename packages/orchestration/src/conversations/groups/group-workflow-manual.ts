@@ -38,6 +38,7 @@ export class GroupWorkflowManualReview {
         attempt: first.attempt,
         state: "pending",
         confirmationRequired: true,
+        recommendedAction: "accept",
         reasonCode: "plan_manual_review",
         reviewSteps,
       };

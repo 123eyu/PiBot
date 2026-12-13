@@ -1,7 +1,12 @@
 import { routineCheckProposalLine, routineCheckProposalTarget } from "@pibot/client-core";
-import type { Routine, RoutineDraft, RoutineProposal } from "@pibot/protocol";
+import {
+  type Routine,
+  type RoutineDraft,
+  RoutineDraftSchema,
+  type RoutineProposal,
+} from "@pibot/protocol";
 import { type Peer, useRpc, useSettings } from "@pibot/renderer-kit";
-import { Button, Card } from "@pibot/ui";
+import { ActionCard, Button, Icon, OneLineText } from "@pibot/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   RoutineEditor,
@@ -46,6 +51,7 @@ export function RoutineProposalCard({
   const [base, setBase] = useState<Routine>();
   const [edited, setEdited] = useState<RoutineDraft>();
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState(false);
   const [missing, setMissing] = useState(false);
   const load = useCallback(
     async (peer: Peer) => {
@@ -143,154 +149,200 @@ export function RoutineProposalCard({
   const stale =
     !!current.payload.routineId && (!base || base.version !== current.payload.expectedVersion);
   const disabled = action.disabled || remote.loading || !!remote.error || stale;
+  const open = current.status === "open";
+  const valid =
+    RoutineDraftSchema.safeParse(draft).success &&
+    !current.payload.missingFields.some(
+      (field) => !fields.includes(field as (typeof fields)[number]) && !answers[field]?.trim(),
+    );
+  const submitLabel = t(
+    current.payload.routineId ? "routineProposal.save" : "routineProposal.build",
+  );
   return (
-    <Card className={styles.stack}>
-      <h2>{t(current.payload.routineId ? "routineProposal.update" : "routineProposal.create")}</h2>
-      <strong>{draft.name ?? t("routineProposal.untitled")}</strong>
-      {proposedCheck && (
-        <div
-          className={styles.checkProposalBox}
-          data-command={proposedCheck.kind === "command" || undefined}
-        >
-          <p className={styles.checkProposalLead}>
-            {routineCheckProposalLine(proposedCheck, botName, t)}
+    <div data-chat-awaiting={open || undefined} tabIndex={-1}>
+      <ActionCard
+        className={styles.stack}
+        tone="proposal"
+        icon={<Icon name="clock" />}
+        title={t(current.payload.routineId ? "routineProposal.update" : "routineProposal.create")}
+        dismiss={
+          open
+            ? {
+                label: t("routineProposal.decline"),
+                disabled: action.disabled,
+                onClick: () => void finish(false),
+              }
+            : undefined
+        }
+        alternate={
+          open
+            ? {
+                label: t(editing ? "routineProposal.hideEditor" : "routineProposal.edit"),
+                disabled: remote.loading || stale,
+                "aria-expanded": editing,
+                onClick: () => setEditing((value) => !value),
+              }
+            : undefined
+        }
+        primary={
+          open && !editing
+            ? { label: submitLabel, disabled: disabled || !valid, onClick: () => void finish(true) }
+            : undefined
+        }
+      >
+        <strong>{draft.name ?? t("routineProposal.untitled")}</strong>
+        {draft.instructions && (
+          <p className={styles.note}>
+            <OneLineText>{draft.instructions}</OneLineText>
           </p>
-          <p
-            className={proposedCheck.kind === "command" ? styles.checkProposalCommand : styles.note}
+        )}
+        <p className={styles.note}>{t("routineProposal.summaryOwner", { name: botName })}</p>
+        <p className={styles.note}>
+          {t(draft.imDelivery ? "routineProposal.summaryMessaging" : "routineProposal.summaryChat")}
+        </p>
+        {proposedCheck && (
+          <div
+            className={styles.checkProposalBox}
+            data-command={proposedCheck.kind === "command" || undefined}
           >
-            {routineCheckProposalTarget(proposedCheck, t)}
-          </p>
-          {current.status === "open" && current.payload.checkAccess?.status === "confirm" && (
-            <>
-              {current.payload.checkAccess.local && (
-                <p className={styles.warn}>
-                  {t("routines.checkAccess.proposalLocal", {
-                    host: current.payload.checkAccess.host,
-                  })}
-                </p>
-              )}
-              {current.payload.checkAccess.background && (
-                <p className={styles.warn}>
-                  {t("routines.checkAccess.proposalBackground", {
-                    host: current.payload.checkAccess.host,
-                  })}
-                </p>
-              )}
-              <p className={styles.note}>{t("routines.checkAccess.proposalUndo")}</p>
-            </>
-          )}
-        </div>
-      )}
-      {draft.triggers?.map((trigger) => (
-        <p key={JSON.stringify(trigger)} className={styles.note}>
-          {trigger.kind === "cron"
-            ? cronText(trigger.expr, trigger.timezone, language)
-            : trigger.kind === "once"
-              ? `${t("routines.once")} · ${onceText(trigger.at, trigger.timezone, language)}`
-              : trigger.kind === "folder"
-                ? trigger.path
-                : appTriggerText(trigger, t)}
-        </p>
-      ))}
-      {current.status !== "open" ? (
-        <p role="status">{t(`routineProposal.${current.status}`)}</p>
-      ) : (
-        <>
-          <p className={styles.note}>{t("routineProposal.note")}</p>
-          {current.payload.questions?.map((question) => (
-            <p key={question} role="alert" className={styles.warn}>
-              {question}
+            <p className={styles.checkProposalLead}>
+              {routineCheckProposalLine(proposedCheck, botName, t)}
             </p>
-          ))}
-          {current.payload.missingFields.length > 0 && (
-            <section className={styles.stack}>
-              <h3>{t("routineProposal.required")}</h3>
-              {current.payload.missingFields.map((field) =>
-                fields.includes(field as (typeof fields)[number]) ? (
-                  <p key={field} className={styles.note}>
-                    {t(`routineProposal.field.${field as (typeof fields)[number]}`)}
+            <p
+              className={
+                proposedCheck.kind === "command" ? styles.checkProposalCommand : styles.note
+              }
+            >
+              {routineCheckProposalTarget(proposedCheck, t)}
+            </p>
+            {current.status === "open" && current.payload.checkAccess?.status === "confirm" && (
+              <>
+                {current.payload.checkAccess.local && (
+                  <p className={styles.warn}>
+                    {t("routines.checkAccess.proposalLocal", {
+                      host: current.payload.checkAccess.host,
+                    })}
                   </p>
-                ) : (
-                  <label key={field} className={styles.field}>
-                    {field}
-                    <input
-                      required
-                      maxLength={1000}
-                      value={answers[field] ?? ""}
-                      disabled={disabled}
-                      onChange={(e) => {
-                        setAnswers((old) => ({ ...old, [field]: e.currentTarget.value }));
-                        setMissing(false);
-                      }}
-                    />
-                  </label>
-                ),
-              )}
-            </section>
-          )}
-          {base && (
-            <details>
-              <summary>{t("routineProposal.changes")}</summary>
-              <dl>
-                {fields
-                  .filter(
-                    (field) =>
-                      (edited ?? current.payload.draft)[field] !== undefined &&
-                      JSON.stringify(routineDraft(base)[field]) !==
-                        JSON.stringify((edited ?? current.payload.draft)[field]),
-                  )
-                  .map((field) => (
-                    <div key={field}>
-                      <dt>{t(`routineProposal.field.${field}`)}</dt>
-                      <dd>
-                        {JSON.stringify(routineDraft(base)[field])} →{" "}
-                        {JSON.stringify((edited ?? current.payload.draft)[field])}
-                      </dd>
-                    </div>
-                  ))}
-              </dl>
-            </details>
-          )}
-          {current.payload.blockedPreauth.map(({ operation }) => (
-            <label className={styles.warn} key={JSON.stringify(operation)}>
-              <input type="checkbox" checked={false} disabled readOnly />{" "}
-              {operationText(operation, t)} · {t("routineProposal.blocked")}
-            </label>
-          ))}
-          {(!current.payload.routineId || base) && (
-            <RoutineEditor
-              initial={draft}
-              onceRequest={current.payload.onceRequest}
-              saved={base}
-              onDraftChange={setEdited}
-              disabled={disabled}
-              submitLabel={t(
-                current.payload.routineId ? "routineProposal.save" : "routineProposal.build",
-              )}
-              onSubmit={(draft, options) => finish(true, draft, options)}
-            />
-          )}
-          <Button variant="secondary" disabled={action.disabled} onClick={() => void finish(false)}>
-            {t("routineProposal.decline")}
-          </Button>
-        </>
-      )}
-      {remote.loading && <p role="status">{t("common.loading")}</p>}
-      {remote.error && (
-        <p className={styles.error} role="alert">
-          {t("routineProposal.stale")} <Button onClick={remote.refresh}>{t("common.retry")}</Button>
-        </p>
-      )}
-      {action.error && (
-        <p className={styles.error} role="alert">
-          {t(action.error)}
-        </p>
-      )}
-      {missing && (
-        <p className={styles.error} role="alert">
-          {t("routineProposal.fill")}
-        </p>
-      )}
-    </Card>
+                )}
+                {current.payload.checkAccess.background && (
+                  <p className={styles.warn}>
+                    {t("routines.checkAccess.proposalBackground", {
+                      host: current.payload.checkAccess.host,
+                    })}
+                  </p>
+                )}
+                <p className={styles.note}>{t("routines.checkAccess.proposalUndo")}</p>
+              </>
+            )}
+          </div>
+        )}
+        {draft.triggers?.map((trigger) => (
+          <p key={JSON.stringify(trigger)} className={styles.note}>
+            {trigger.kind === "cron"
+              ? cronText(trigger.expr, trigger.timezone, language)
+              : trigger.kind === "once"
+                ? `${t("routines.once")} · ${onceText(trigger.at, trigger.timezone, language)}`
+                : trigger.kind === "folder"
+                  ? trigger.path
+                  : appTriggerText(trigger, t)}
+          </p>
+        ))}
+        {current.status !== "open" ? (
+          <p role="status">{t(`routineProposal.${current.status}`)}</p>
+        ) : (
+          <>
+            <p className={styles.note}>{t("routineProposal.note")}</p>
+            {current.payload.questions?.map((question) => (
+              <p key={question} role="alert" className={styles.warn}>
+                {question}
+              </p>
+            ))}
+            {current.payload.missingFields.length > 0 && (
+              <section className={styles.stack}>
+                <h3>{t("routineProposal.required")}</h3>
+                {current.payload.missingFields.map((field) =>
+                  fields.includes(field as (typeof fields)[number]) ? (
+                    <p key={field} className={styles.note}>
+                      {t(`routineProposal.field.${field as (typeof fields)[number]}`)}
+                    </p>
+                  ) : (
+                    <label key={field} className={styles.field}>
+                      {field}
+                      <input
+                        required
+                        maxLength={1000}
+                        value={answers[field] ?? ""}
+                        disabled={disabled}
+                        onChange={(e) => {
+                          setAnswers((old) => ({ ...old, [field]: e.currentTarget.value }));
+                          setMissing(false);
+                        }}
+                      />
+                    </label>
+                  ),
+                )}
+              </section>
+            )}
+            {base && (
+              <details>
+                <summary>{t("routineProposal.changes")}</summary>
+                <dl>
+                  {fields
+                    .filter(
+                      (field) =>
+                        (edited ?? current.payload.draft)[field] !== undefined &&
+                        JSON.stringify(routineDraft(base)[field]) !==
+                          JSON.stringify((edited ?? current.payload.draft)[field]),
+                    )
+                    .map((field) => (
+                      <div key={field}>
+                        <dt>{t(`routineProposal.field.${field}`)}</dt>
+                        <dd>
+                          {JSON.stringify(routineDraft(base)[field])} →{" "}
+                          {JSON.stringify((edited ?? current.payload.draft)[field])}
+                        </dd>
+                      </div>
+                    ))}
+                </dl>
+              </details>
+            )}
+            {current.payload.blockedPreauth.map(({ operation }) => (
+              <label className={styles.warn} key={JSON.stringify(operation)}>
+                <input type="checkbox" checked={false} disabled readOnly />{" "}
+                {operationText(operation, t)} · {t("routineProposal.blocked")}
+              </label>
+            ))}
+            {editing && (!current.payload.routineId || base) && (
+              <RoutineEditor
+                initial={draft}
+                onceRequest={current.payload.onceRequest}
+                saved={base}
+                onDraftChange={setEdited}
+                disabled={disabled}
+                submitLabel={submitLabel}
+                onSubmit={(draft, options) => finish(true, draft, options)}
+              />
+            )}
+          </>
+        )}
+        {remote.loading && <p role="status">{t("common.loading")}</p>}
+        {remote.error && (
+          <p className={styles.error} role="alert">
+            {t("routineProposal.stale")}{" "}
+            <Button onClick={remote.refresh}>{t("common.retry")}</Button>
+          </p>
+        )}
+        {action.error && (
+          <p className={styles.error} role="alert">
+            {t(action.error)}
+          </p>
+        )}
+        {missing && (
+          <p className={styles.error} role="alert">
+            {t("routineProposal.fill")}
+          </p>
+        )}
+      </ActionCard>
+    </div>
   );
 }

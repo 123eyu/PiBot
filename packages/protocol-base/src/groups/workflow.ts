@@ -46,6 +46,9 @@ export const GroupWorkflowStepStatusSchema = z.enum([
   "blocked",
   "skipped",
 ]);
+export const GroupWorkflowDecisionActionSchema = z.enum(["retry", "skip", "reassign", "accept"]);
+export type GroupWorkflowDecisionAction = z.infer<typeof GroupWorkflowDecisionActionSchema>;
+
 export const GroupWorkflowDecisionSchema = z.strictObject({
   groupId: IdSchema,
   workflowRunId: IdSchema,
@@ -71,7 +74,9 @@ export const GroupWorkflowDecisionSchema = z.strictObject({
     .max(20)
     .optional(),
   reasonCode: z.string().min(1).max(100).optional(),
-  resolution: z.enum(["retry", "skip", "reassign", "accept"]).optional(),
+  resolution: GroupWorkflowDecisionActionSchema.optional(),
+  /** A suggestion for the choice UI. The ordinary resolution request still carries the user’s action. */
+  recommendedAction: z.enum(["retry", "accept"]).optional(),
   reassignedTo: z.string().min(1).max(200).optional(),
   note: z.string().max(500).optional(),
   /** `context_full`: what the stopped run was reading (redacted file names) for the card. */
