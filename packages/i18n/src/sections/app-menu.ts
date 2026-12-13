@@ -71,6 +71,10 @@ export const appMenuZh = {
   "appMenu.update.installing": "正在关闭 Pi Bot 并安装更新…",
   "appMenu.update.updatingTitle": "正在更新 Pi Bot…",
   "appMenu.update.updatingDetail": "更新完成后 Pi Bot 会自动打开。",
+  "appMenu.update.downloadInstaller": "下载安装包",
+  "appMenu.update.error.signature": "无法验证新版本的签名",
+  "appMenu.update.signatureFailedDetail":
+    "这份 Pi Bot 无法核实新版本的签名，更新已停止。请从官网下载完整安装包。",
   "appMenu.update.error.network": "暂时无法检查更新，请检查网络后重试。",
   "appMenu.update.error.download": "新版本没有下载完成，请重试。",
   "appMenu.update.error.install": "暂时无法安装这个更新。可以重试，或前往官网下载安装。",
@@ -199,6 +203,10 @@ export const appMenuEn = {
   "appMenu.update.installing": "Closing Pi Bot to install the update…",
   "appMenu.update.updatingTitle": "Updating Pi Bot…",
   "appMenu.update.updatingDetail": "Pi Bot opens again when the update is done.",
+  "appMenu.update.downloadInstaller": "Download installer",
+  "appMenu.update.error.signature": "Couldn’t verify the update’s signature",
+  "appMenu.update.signatureFailedDetail":
+    "Pi Bot stopped the update because it couldn’t verify the signature against this installed copy. Download the full installer from the official website.",
   "appMenu.update.error.network":
     "Couldn’t check for updates. Check your connection and try again.",
   "appMenu.update.error.download": "The new version didn’t finish downloading. Try again.",
