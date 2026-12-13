@@ -37,6 +37,7 @@ function runNodeScript(
 ): Promise<SubprocessResult> {
   return new Promise((resolveRun, rejectRun) => {
     const signal = AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs)]);
+    signal.throwIfAborted();
     const child = spawn(process.execPath, [...args], {
       cwd: projectRoot,
       env: process.env,
@@ -47,17 +48,29 @@ function runNodeScript(
     child.stdout?.on("data", (chunk: Buffer) => outChunks.push(chunk));
     child.stderr?.on("data", (chunk: Buffer) => errChunks.push(chunk));
 
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
     const onAbort = () => {
       child.kill("SIGTERM");
-      rejectRun(new Error("subprocess_aborted_or_timed_out"));
+      // A cancelled test-env start owns a staged app until its rollback finishes.
+      // Do not begin the stop/purge subprocess while that rollback is still running.
+      killTimer = setTimeout(() => child.kill("SIGKILL"), 32_000);
+      killTimer.unref();
+    };
+    const cleanup = () => {
+      clearTimeout(killTimer);
+      signal.removeEventListener("abort", onAbort);
     };
     signal.addEventListener("abort", onAbort, { once: true });
     child.once("error", (error) => {
-      signal.removeEventListener("abort", onAbort);
+      cleanup();
       rejectRun(error);
     });
     child.once("close", (code) => {
-      signal.removeEventListener("abort", onAbort);
+      cleanup();
+      if (signal.aborted) {
+        rejectRun(new Error("subprocess_aborted_or_timed_out"));
+        return;
+      }
       resolveRun({
         code: code ?? 1,
         stdout: Buffer.concat(outChunks).toString("utf8"),
@@ -127,7 +140,7 @@ async function startTestEnv(input: {
   return parsed.manifest;
 }
 
-async function stopTestEnv(input: { name: string; envDir: string }): Promise<void> {
+async function stopTestEnv(input: { name: string; envDir: string }): Promise<boolean> {
   const entry = join(projectRoot, "tools", "dev", "test-env", "index.ts");
   // Always use a fresh bounded timeout for cleanup even if the outer run timed out or aborted.
   const cleanupSignal = AbortSignal.timeout(45_000);
@@ -140,6 +153,7 @@ async function stopTestEnv(input: { name: string; envDir: string }): Promise<voi
       `test_env_stop_failed(${result.code}): ${(result.stderr || result.stdout).trim().slice(0, 400)}`,
     );
   }
+  return (JSON.parse(result.stdout) as { reason?: string }).reason !== "not_found";
 }
 
 function readCdpIdentityFile(filePath: string, expectedPort: number) {
@@ -291,7 +305,7 @@ async function runSingleItem(input: {
   const fakeLogDir = join(envDir, "fake-llm");
 
   let fakeLlm: Awaited<ReturnType<typeof startFakeLlm>> | undefined;
-  let envStarted = false;
+  let startAttempted = false;
   let cdp: Cdp | undefined;
   let page: Page | undefined;
   let rawSteps: FlowStep[] = [];
@@ -316,13 +330,13 @@ async function runSingleItem(input: {
       signal: itemSignal,
     });
 
+    startAttempted = true;
     const manifest = await startTestEnv({
       name: shortTag,
       envDir,
       buildPath,
       signal: itemSignal,
     });
-    envStarted = true;
 
     cdp =
       platform === "darwin"
@@ -383,21 +397,16 @@ async function runSingleItem(input: {
     }
 
     let cleanupError: string | undefined;
-    if (envStarted) {
-      try {
-        await stopTestEnv({ name: shortTag, envDir });
-      } catch (error) {
-        cleanupError = error instanceof Error ? error.message : String(error);
-      }
-    } else {
-      await rm(envDir, { recursive: true, force: true }).catch(() => {
-        // Temporary envDir may never have been created if start failed early.
-      });
-    }
     if (fakeLlm) {
       await fakeLlm.stop().catch((error) => {
-        cleanupError ??= error instanceof Error ? error.message : String(error);
+        cleanupError = error instanceof Error ? error.message : String(error);
       });
+    }
+    try {
+      const stopped = startAttempted && (await stopTestEnv({ name: shortTag, envDir }));
+      if (!stopped) await rm(envDir, { recursive: true, force: true });
+    } catch (error) {
+      cleanupError ??= error instanceof Error ? error.message : String(error);
     }
     if (cleanupError) {
       failureReason = failureReason

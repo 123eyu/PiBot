@@ -1,5 +1,6 @@
-import { isAbsolute, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { realpath } from "node:fs/promises";
+import { dirname, isAbsolute, join, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export interface CdpIdentity {
   pid: number;
@@ -37,42 +38,65 @@ export function parseCdpIdentity(value: unknown): CdpIdentity {
       throw invalid();
   return v as unknown as CdpIdentity;
 }
-export function assertCdpProcess(identity: CdpIdentity, command: unknown, processes: unknown) {
+async function canonical(path: string) {
+  if (!isAbsolute(path)) throw invalid();
+  try {
+    return await realpath(path);
+  } catch {
+    throw invalid();
+  }
+}
+
+export async function assertCdpProcess(
+  identity: CdpIdentity,
+  command: unknown,
+  processes: unknown,
+) {
   const args = (command as { arguments?: unknown })?.arguments;
   const rows = (processes as { processInfo?: unknown })?.processInfo;
   if (
     !Array.isArray(args) ||
     args.length > 512 ||
     args.some((x) => typeof x !== "string" || x.length > 32768) ||
-    args[0] !== identity.executable ||
+    typeof args[0] !== "string" ||
     !Array.isArray(rows) ||
     rows.length > 1024 ||
     rows.filter((row) => row?.type === "browser" && row?.id === identity.pid).length !== 1
   )
     throw invalid();
+  if ((await canonical(args[0])) !== (await canonical(identity.executable))) throw invalid();
   for (const expected of [
     `--pibot-test-run=${identity.runId}`,
     `--remote-debugging-port=${identity.port}`,
-    `--user-data-dir=${join(identity.dataDir, "gui-instance")}`,
   ]) {
     const name = expected.split("=")[0] as string;
     const values = args.filter((arg) => arg === name || arg.startsWith(`${name}=`));
     if (!values.length || values.some((arg) => arg !== expected)) throw invalid();
   }
+  const prefix = "--user-data-dir=";
+  const profiles = args.filter((arg) => arg === "--user-data-dir" || arg.startsWith(prefix));
+  const expectedProfile = await canonical(join(identity.dataDir, "gui-instance"));
+  if (!profiles.length) throw invalid();
+  for (const profile of profiles) {
+    if (
+      !profile.startsWith(prefix) ||
+      (await canonical(profile.slice(prefix.length))) !== expectedProfile
+    )
+      throw invalid();
+  }
   if (!args.includes("--enable-automation")) throw invalid();
 }
-export function ownedRenderer(url: string, identity: CdpIdentity) {
+export async function ownedRenderer(url: string, identity: CdpIdentity) {
   try {
     const actual = new URL(url);
     actual.search = "";
     actual.hash = "";
-    const bundle = identity.executable.slice(0, -"/Contents/MacOS/Pi Bot".length);
-    return (
-      actual.href ===
-      pathToFileURL(
-        join(bundle, "Contents", "Resources", "app.asar", "out", "renderer", "index.html"),
-      ).href
-    );
+    const executable = await canonical(identity.executable);
+    const bundle = dirname(dirname(dirname(executable)));
+    const suffix = sep + join("Contents", "Resources", "app.asar", "out", "renderer", "index.html");
+    const path = fileURLToPath(actual);
+    // app.asar's virtual directories cannot be resolved by the host Node process.
+    return path.endsWith(suffix) && (await canonical(path.slice(0, -suffix.length))) === bundle;
   } catch {
     return false;
   }
