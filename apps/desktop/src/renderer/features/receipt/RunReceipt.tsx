@@ -1,194 +1,364 @@
 import {
+  formatReceiptDuration,
   receiptBudgetRaise,
   receiptSections,
-  receiptSummaryChips,
   runOriginLine,
 } from "@pibot/client-core";
 import type { AgentTurnFacts } from "@pibot/external-agents-contract";
-import type { RunReceipt as Receipt } from "@pibot/protocol";
-import { PopupMenu, RevealFileButton, useNavigation, useRpc, useT } from "@pibot/renderer-kit";
-import { Button, Chip, type ChipProps, Icon, IconTile } from "@pibot/ui";
-import { memo, useEffect, useId, useRef, useState } from "react";
+import type { Approval, RunReceipt as Receipt } from "@pibot/protocol";
+import { RevealFileButton, useNavigation, useRpc, useSettings, useT } from "@pibot/renderer-kit";
+import { Button, Icon, OneLineText } from "@pibot/ui";
+import { useChangesLink } from "@pibot/workspaces/ui";
+import { memo, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { LayoutHint } from "../../app/layout-hints.tsx";
 import { useBackgroundRun } from "../chat/status/use-background-run.ts";
-import { agentReceiptChips, agentReceiptSection } from "./agent-receipt.ts";
+import { agentReceiptSection } from "./agent-receipt.ts";
 import { GroupExecutionFact } from "./GroupExecutionFact.tsx";
 import styles from "./receipt.module.css";
 import { useRunReceipt } from "./receipt-store.ts";
 
-/** Each summary chip and details section keeps one colour, so a receipt reads at a glance. */
-function chipTone(chip: {
-  id: string;
-  tone: "muted" | "ok" | "warn" | "danger";
-}): ChipProps["tone"] {
-  if (chip.tone === "danger") return "danger";
-  if (chip.tone === "warn") return "warn";
-  if (chip.tone === "ok") return "ok";
-  return chip.id === "cost" ? "green" : "blue";
-}
-const sectionTone: Record<string, string> = {
-  outcome: "red",
-  delivery: "green",
-  uncertain: "amber",
-  inputs: "blue",
-  outputs: "green",
-  approvals: "amber",
-  actions: "orange",
-  cost: "teal",
-  unverified: "amber",
-};
+const jumpHighlight = styles.jumpHighlight;
 
-/**
- * Attention stays in the summary; its evidence and recovery actions live in the details.
- * `embedded` renders it as the footer of another card (the turn's
- * changed-files card) so a reply never gets two cards; `files: false` then skips the file list.
- */
+import { quietReceipt, receiptHighlight, receiptLine, receiptQuestions } from "./receipt-view.ts";
+
 export const RunReceipt = memo(function RunReceipt({
   runId,
   messageId,
   embedded = false,
   files = true,
+  attachments = false,
   agent,
+  steps,
+  stepCount,
+  failedSteps,
+  focusSteps = false,
+  approvalTrail = [],
   onStoppedChange,
+  onReady,
 }: {
-  /** An external agent's turn; its own figures replace Pi Bot's cost and approval count. */
   agent?: AgentTurnFacts;
   runId: string;
-  /** Under a reply: shown only when this message is the run's own reply. */
   messageId?: string;
   embedded?: boolean;
   files?: boolean;
-  /** Lets the reply omit its duplicate status only while this receipt actually shows it. */
+  attachments?: boolean;
+  steps?: ReactNode;
+  stepCount?: number;
+  failedSteps?: number;
+  focusSteps?: boolean;
+  approvalTrail?: Pick<
+    Approval,
+    "id" | "toolCallId" | "title" | "status" | "resolvedAt" | "remembered"
+  >[];
   onStoppedChange?(stopped: boolean): void;
+  onReady?(ready: boolean): void;
 }) {
   const { peer } = useRpc();
   const { openAudit } = useNavigation();
-  const t = useT();
+  const changes = useChangesLink();
+  const { t, language } = useSettings();
   const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  const highlightedStep = useRef<HTMLElement | null>(null);
+  const [canReturn, setCanReturn] = useState(false);
   const [open, setOpen] = useState(false);
+  useEffect(
+    () => () => {
+      if (jumpHighlight) highlightedStep.current?.classList.remove(jumpHighlight);
+    },
+    [],
+  );
   const { data, error, retry } = useRunReceipt(peer, runId);
   const background = useBackgroundRun(data?.botId, runId);
-  const stopped = data?.outcome === "stopped" && (!messageId || data.messageId === messageId);
+  const ready =
+    !!data && data.outcome !== "running" && (!messageId || data.messageId === messageId);
+  const stopped = ready && data.outcome === "stopped";
   useEffect(() => {
     onStoppedChange?.(stopped);
     return () => onStoppedChange?.(false);
   }, [onStoppedChange, stopped]);
-  const frame = embedded ? styles.footer : styles.card;
+  useEffect(() => {
+    onReady?.(ready);
+    return () => onReady?.(false);
+  }, [onReady, ready]);
+  useEffect(() => {
+    if (focusSteps && ready) setOpen(true);
+  }, [focusSteps, ready]);
+
   if (!data)
     return error ? (
-      <div className={`${frame} ${styles.failed}`} role="status">
+      <div className={styles.failed} role="status">
         <span>{t("receipt.error")}</span>
         <button type="button" className={styles.link} onClick={retry}>
           {t("common.retry")}
         </button>
       </div>
     ) : null;
-  if (data.outcome === "running" || (messageId && data.messageId !== messageId)) return null;
-  // Inside the changed-files card the file count is already its title.
-  const ownChips = receiptSummaryChips(data, t).filter((chip) => files || chip.id !== "files");
-  const summaryChips = agent
-    ? [
-        ...ownChips.filter((chip) => chip.id !== "cost" && chip.id !== "approvals"),
-        ...agentReceiptChips(agent, t),
-      ]
-    : ownChips;
-  const ownSections = receiptSections(data, t, { files });
-  const quiet = t("receipt.quiet");
-  const sections = agent
-    ? [
-        ...ownSections
-          .filter((section) => section.id !== "cost")
-          // Pi Bot's records do not see the agent's own steps: "only replied" would be false.
-          .map((section) =>
-            agent.steps
-              ? { ...section, rows: section.rows.filter((row) => row.value !== quiet) }
-              : section,
-          ),
-        agentReceiptSection(agent, t),
-      ]
-    : ownSections;
-  const chips = background.pending
-    ? [
-        {
-          id: "outcome",
-          text: t(background.waiting ? "background.receiptWaiting" : "background.continued"),
-          tone: "muted" as const,
-        },
-        ...summaryChips.filter((chip) => chip.id !== "outcome"),
-      ]
-    : summaryChips;
-  const origin = runOriginLine(data, t);
-  const summary = chips.map((chip) => chip.text).join(" · ");
+  if (!ready) return null;
+  const highlight = receiptHighlight(data, t);
+  const away = data.runnerDevice || data.origin?.kind !== "desktop" || data.source !== "chat";
+  const origin =
+    away && (data.origin || data.runnerDevice || data.source !== "chat")
+      ? runOriginLine(data, t)
+      : undefined;
+  const quiet = !!messageId && quietReceipt(data) && !agent && !stepCount && !background.pending;
+  const line = receiptLine(data, t, {
+    origin,
+    agent,
+    files,
+    attachments,
+    stepCount,
+    failedSteps,
+    background: background.pending
+      ? t(background.waiting ? "background.receiptWaiting" : "background.continued")
+      : undefined,
+  });
+  const summary = line.map((part) => part.text).join(" · ");
+  const condensed = line
+    .filter((part) => !part.extra)
+    .map((part) => part.text)
+    .join(" · ");
+  const sections = open
+    ? receiptSections(data, t).filter((section) => !agent || section.id !== "cost")
+    : [];
+  if (open && agent) sections.push(agentReceiptSection(agent, t));
+  const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clearJump = () => {
+    if (jumpHighlight) highlightedStep.current?.classList.remove(jumpHighlight);
+    highlightedStep.current = null;
+    setCanReturn(false);
+  };
+  const jumpToApproval = (toolCallId: string) => {
+    const step = detail.current?.querySelector<HTMLElement>(
+      `[data-receipt-steps] [data-tool-call-id="${CSS.escape(toolCallId)}"]`,
+    );
+    if (!step) return;
+    clearJump();
+    const trigger = step.querySelector<HTMLButtonElement>("button[aria-expanded]");
+    if (trigger?.getAttribute("aria-expanded") === "false") trigger.click();
+    trigger?.focus({ preventScroll: true });
+    step.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "instant" : "smooth" });
+    if (jumpHighlight) step.classList.add(jumpHighlight);
+    highlightedStep.current = step;
+    setCanReturn(true);
+  };
+  const backToReceipt = () => {
+    clearJump();
+    button.current?.focus({ preventScroll: true });
+    button.current?.scrollIntoView({
+      block: "nearest",
+      behavior: reducedMotion() ? "instant" : "smooth",
+    });
+  };
+  const showDetails = () => {
+    setOpen((value) => !value);
+    if (open) clearJump();
+    if (!open && !reducedMotion()) {
+      requestAnimationFrame(() => {
+        const element = detail.current;
+        if (element && element.getBoundingClientRect().bottom > innerHeight)
+          button.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      });
+    }
+  };
   return (
-    <section className={frame} aria-label={t("receipt.title")}>
-      <div className={styles.top}>
-        <IconTile icon="audit" tone="teal" size="sm" className={styles.icon} />
-        <b className={styles.title}>{t("receipt.title")}</b>
-        <ul className={styles.chips} title={summary}>
-          {chips.map((chip) => (
-            <li key={chip.id}>
-              <Chip tone={chipTone(chip)}>{chip.text}</Chip>
-            </li>
-          ))}
-        </ul>
-        {/* Maintainers 2026-11-13: 加预算继续 sits in the summary, not only inside 明细. */}
-        {data.budgetRaise && <BudgetRaise receipt={data} reload={retry} compact />}
-        <button
-          type="button"
-          className={styles.toggle}
-          aria-expanded={open}
-          aria-controls={id}
-          onClick={() => setOpen((value) => !value)}
-        >
-          {t(open ? "receipt.hide" : "receipt.details")}
-          <Icon name="chevron" size={13} className={open ? styles.up : undefined} />
-        </button>
-      </div>
-      {origin && <p className={styles.origin}>{origin}</p>}
-      {data.groupExecution && <GroupExecutionFact fact={data.groupExecution} />}
-      <div id={id} hidden={!open}>
-        {data.trigger && (
-          <p>{t("background.receiptTrigger", { id: data.backgroundCommandId ?? "" })}</p>
-        )}
+    <section
+      className={embedded ? styles.footer : styles.card}
+      aria-label={t("receipt.title")}
+      data-work-receipt={quiet ? "quiet" : (highlight?.kind ?? "regular")}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || !open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        backToReceipt();
+      }}
+    >
+      <button
+        type="button"
+        ref={button}
+        className={quiet && !open ? `${styles.summary} ${styles.quietTrigger}` : styles.summary}
+        aria-expanded={open}
+        aria-controls={id}
+        aria-label={t("receipt.summaryAccessible", {
+          summary: quiet ? t("receipt.quiet") : summary,
+        })}
+        title={quiet ? t("receipt.quiet") : summary}
+        onClick={showDetails}
+      >
+        <Icon
+          name={highlight ? "warning" : quiet ? "audit" : "check"}
+          size={14}
+          className={highlight ? styles[highlight.tone] : undefined}
+        />
+        <OneLineText className={`${styles.summaryText} ${styles.fullLine}`}>
+          {quiet ? t("receipt.title") : summary}
+        </OneLineText>
+        <OneLineText className={`${styles.summaryText} ${styles.compactLine}`}>
+          {quiet ? t("receipt.title") : condensed}
+        </OneLineText>
+        <span>{t(open ? "receipt.hide" : "receipt.details")}</span>
+        <Icon name="chevron" size={13} className={open ? styles.up : undefined} />
+      </button>
+      {messageId && !quiet && (
+        <>
+          <LayoutHint kind="receipt" anchor={button} afterDismiss={() => button.current?.focus()} />
+          {!!stepCount && (
+            <LayoutHint
+              kind="receiptSteps"
+              anchor={button}
+              afterDismiss={() => button.current?.focus()}
+            />
+          )}
+        </>
+      )}
+      {highlight && (
+        <div className={`${styles.attention} ${styles[highlight.tone]}`}>
+          <p role="status">{highlight.text}</p>
+          {highlight.kind === "budget" ? (
+            <BudgetRaise receipt={data} reload={retry} compact />
+          ) : (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                if (highlight.kind === "outside") openAudit(data.botId, data.groupId ?? undefined);
+                else if (highlight.kind === "stopped")
+                  openAudit(data.botId, data.groupId ?? undefined);
+                else setOpen(true);
+              }}
+            >
+              {t(
+                highlight.kind === "outside" || highlight.kind === "stopped"
+                  ? "receipt.viewActivity"
+                  : "receipt.details",
+              )}
+            </Button>
+          )}
+        </div>
+      )}
+      <div id={id} ref={detail} hidden={!open}>
         {open && (
-          <div className={styles.sections}>
-            {sections.map((section) => (
-              <div
-                key={section.id}
-                className={styles.section}
-                data-tone={sectionTone[section.id] ?? "blue"}
-              >
-                <h4>{section.title}</h4>
-                {section.rows.length ? (
-                  <dl>
-                    {section.rows.map((row) => (
-                      <div key={row.key} className={row.tone && styles[row.tone]}>
-                        {/* An unlabeled row is a sentence across the whole width. */}
-                        {row.label && <dt>{row.label}</dt>}
-                        <dd className={row.code ? styles.code : undefined}>
-                          {row.value}
-                          {row.filePath && (
-                            <PopupMenu label={t("messages.actions")} icon="more">
-                              <RevealFileButton source={{ runId, path: row.filePath }} />
-                            </PopupMenu>
+          <div className={styles.questions}>
+            <header className={styles.receiptMeta}>
+              <p>
+                {line
+                  .filter((part) => ["outcome", "time"].includes(part.key))
+                  .map((part) => part.text)
+                  .join(" · ")}
+              </p>
+              {data.finishedAt && (
+                <time dateTime={data.finishedAt}>
+                  {new Intl.DateTimeFormat(language, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  }).format(new Date(data.finishedAt))}
+                </time>
+              )}
+              {origin && <p>{origin}</p>}
+              {data.cost && (
+                <p>
+                  {t("receipt.cost.active")} · {formatReceiptDuration(data.cost.activeMs, t)}
+                </p>
+              )}
+              {data.trigger && (
+                <p>{t("background.receiptTrigger", { id: data.backgroundCommandId ?? "" })}</p>
+              )}
+            </header>
+            {receiptQuestions.map(({ key, sections: ids }) => (
+              <section key={key} className={styles.question}>
+                <h4>{t(key)}</h4>
+                {ids
+                  .flatMap((sectionId) => sections.filter((section) => section.id === sectionId))
+                  .map((section) => (
+                    <dl key={section.id} className={styles.facts}>
+                      {section.rows.length
+                        ? section.rows.map((row) => (
+                            <div key={row.key}>
+                              {row.label && <dt>{row.label}</dt>}
+                              <dd className={row.code ? styles.code : undefined}>{row.value}</dd>
+                              {row.filePath && (
+                                <div className={styles.rowActions}>
+                                  {changes && (
+                                    <Button
+                                      variant="ghost"
+                                      onClick={() =>
+                                        changes.open({ scope: "turn", runId, path: row.filePath })
+                                      }
+                                    >
+                                      {t("changes.card.view")}
+                                    </Button>
+                                  )}
+                                  <RevealFileButton
+                                    className={styles.reveal}
+                                    source={{ runId, path: row.filePath }}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          ))
+                        : section.empty && (
+                            <div>
+                              <dd>{section.empty}</dd>
+                            </div>
                           )}
-                        </dd>
-                      </div>
+                    </dl>
+                  ))}
+                {key === "receipt.question.asked" && approvalTrail.length > 0 && (
+                  <ul className={styles.approvalTrail}>
+                    {approvalTrail.map((approval) => (
+                      <li key={approval.id}>
+                        <span>
+                          {approval.title} · {t(`approval.${approval.status}`)}
+                        </span>
+                        {approval.resolvedAt && (
+                          <time dateTime={approval.resolvedAt}>
+                            {new Intl.DateTimeFormat(language, { timeStyle: "short" }).format(
+                              new Date(approval.resolvedAt),
+                            )}
+                          </time>
+                        )}
+                        {approval.remembered && <small>{t("receipt.rememberedAnswer")}</small>}
+                        {steps && (
+                          <Button
+                            variant="ghost"
+                            onClick={() => jumpToApproval(approval.toolCallId)}
+                          >
+                            {t("receipt.jumpApproval")}
+                          </Button>
+                        )}
+                      </li>
                     ))}
-                  </dl>
-                ) : (
-                  <p className={styles.empty}>{section.empty}</p>
+                  </ul>
                 )}
-              </div>
+                {key === "receipt.question.did" && steps}
+                {key === "receipt.question.checked" && data.groupExecution && (
+                  <GroupExecutionFact fact={data.groupExecution} />
+                )}
+                {key === "receipt.question.checked" &&
+                  data.budgetRaise &&
+                  highlight?.kind !== "budget" && <BudgetRaise receipt={data} reload={retry} />}
+                {key === "receipt.question.cost" && agent && (
+                  <p>{t("receipt.agentEvidence", { name: agent.name })}</p>
+                )}
+              </section>
             ))}
-            {data.outcome === "failed" && (
+            <Button
+              variant="ghost"
+              onClick={() => openAudit(data.botId, data.groupId ?? undefined)}
+            >
+              {t("receipt.viewActivity")}
+            </Button>
+            <p className={styles.footnote}>{t("receipt.footnote")}</p>
+            {canReturn && (
               <Button
-                variant="ghost"
-                onClick={() => openAudit(data.botId, data.groupId ?? undefined)}
+                variant="secondary"
+                className={styles.returnToReceipt}
+                onClick={backToReceipt}
               >
-                {t("receipt.viewActivity")}
+                {t("receipt.backToReceipt")}
               </Button>
             )}
-            <p className={styles.footnote}>{t("receipt.footnote")}</p>
           </div>
         )}
       </div>

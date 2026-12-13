@@ -180,3 +180,42 @@
   border-radius: var(--radius-row);
   box-shadow: var(--shadow-soft);
 }
+
+.scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: var(--font-size-small);
+  color: var(--text2);
+}
+.scope select {
+  max-inline-size: 100%;
+}
+.approvalTimer {
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--tert);
+  color: var(--text2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.approvalTimer[data-closing] {
+  color: var(--warn);
+  background: var(--warnBg);
+}
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.approvalCard {
+  --action-card-bot: var(--chat-c, var(--ink-violet));
+}
+.approvalCard[data-tone] > header {
+  background: color-mix(in srgb, var(--action-card-marker) 9%, var(--action-card-bg));
+}

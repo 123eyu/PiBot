@@ -7,9 +7,8 @@ import {
 } from "@pibot/client-core";
 import { type Approval, isPiManagerCategory } from "@pibot/protocol";
 import { approvalStyles as styles, useRpc, useSettings } from "@pibot/renderer-kit";
-import { Button, Icon } from "@pibot/ui";
+import { ActionCard, Icon } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
-import lively from "./lively.module.css";
 import own from "./manager-card.module.css";
 
 type Decide = (
@@ -38,10 +37,10 @@ export function ManagerApprovalCard({
   const { t, language } = useSettings();
   const text = approvalText(approval, language);
   const lead = "lead" in text ? text.lead : undefined;
+  const yoloSkip = yoloNotCoveredText(approval, t);
   const { peer } = useRpc();
   const [always, setAlways] = useState(false);
-  // Owner 2026-12-02: ticked by default; unticking keeps the task's own topic asking as before.
-  const [autoTask, setAutoTask] = useState(true);
+  const [autoTask, setAutoTask] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [now, setNow] = useState(Date.now);
@@ -88,97 +87,97 @@ export function ManagerApprovalCard({
     <section
       tabIndex={-1}
       id={`approval-${approval.id}`}
-      className={`${styles.approval} ${inbox ? styles.inbox : lively.card}`}
       aria-label={t("approval.label")}
+      data-chat-awaiting
     >
-      {!inbox && (
-        <header>
-          <span aria-hidden="true">
-            <Icon
-              name={
-                rememberCategory === "work_dispatch"
-                  ? "arrow"
-                  : rememberCategory === "pi_repair"
-                    ? "shield"
-                    : rememberCategory === "settings_change"
-                      ? "settings"
-                      : "users"
-              }
-            />
-          </span>
-          <strong>{text.title}</strong>
-        </header>
-      )}
-      {inbox && <strong>{text.title}</strong>}
-      {yoloNotCoveredText(approval, t) && (
-        <p className={styles.warning}>{yoloNotCoveredText(approval, t)}</p>
-      )}
-      {lead && <p className={`${styles.context} ${own.lead}`}>{lead}</p>}
-      <dl
-        className={`${styles.facts} ${
-          approval.category === "settings_change" ? own.settingsFacts : ""
-        }`}
+      <ActionCard
+        title={text.title}
+        variant={inbox ? "compact" : "chat"}
+        tone={approval.risk === "danger" ? "danger" : "confirmation"}
+        icon={
+          <Icon
+            name={
+              rememberCategory === "work_dispatch"
+                ? "arrow"
+                : rememberCategory === "pi_repair"
+                  ? "shield"
+                  : rememberCategory === "settings_change"
+                    ? "settings"
+                    : "users"
+            }
+          />
+        }
+        headerEnd={
+          remaining > 0 ? (
+            <small role="timer">
+              {t(pauses ? "approval.chatCountdown" : "approval.countdown", {
+                time: approvalCountdown(remaining),
+              })}
+            </small>
+          ) : undefined
+        }
+        dismiss={{
+          label: t("approval.deny"),
+          disabled: busy || expired,
+          onClick: () => void resolve("deny"),
+        }}
+        primary={{
+          label: t(always && canRemember ? "approval.allowRemember" : "approval.allowOnce"),
+          loading: busy,
+          disabled: expired,
+          onClick: () => void resolve("allow"),
+        }}
       >
-        {text.facts.map((fact) => (
-          <div key={JSON.stringify(fact)}>
-            <dt>{fact.label ?? t(`facts.${fact.kind}`)}</dt>
-            <dd>{approvalFactText(fact, t)}</dd>
-          </div>
-        ))}
-      </dl>
-      <footer className={own.choices}>
-        {canRemember && (
-          <label className={`${styles.check} ${own.check}`}>
-            <input
-              type="checkbox"
-              checked={always}
-              disabled={busy}
-              onChange={(event) => setAlways(event.currentTarget.checked)}
-            />
-            {t(`approval.piRemember.${rememberCategory}`)}
-          </label>
-        )}
-        {approval.taskAutoApprove && remaining > 0 && (
-          <label className={`${styles.check} ${own.check}`}>
-            <input
-              type="checkbox"
-              checked={autoTask}
-              disabled={busy}
-              onChange={(event) => setAutoTask(event.currentTarget.checked)}
-            />
-            {t("approval.taskAutoApprove")}
-          </label>
-        )}
-        {approval.taskAutoApprove && approval.windowsCommandsAsk && remaining > 0 && (
-          <small>{t("approval.windowsCommandsAsk")}</small>
-        )}
-        {error && (
-          <p role="alert" className={styles.risk}>
-            {t("approval.error")}
-          </p>
-        )}
-        <div className={styles.actions}>
-          <Button
-            variant="secondary"
-            disabled={busy || expired}
-            onClick={() => void resolve("deny")}
-          >
-            {t("approval.deny")}
-          </Button>
-          <Button loading={busy} disabled={expired} onClick={() => void resolve("allow")}>
-            {t("approval.allow")}
-          </Button>
+        {yoloSkip && <p className={styles.warning}>{yoloSkip}</p>}
+        {lead && <p className={`${styles.context} ${own.lead}`}>{lead}</p>}
+        <dl
+          className={`${styles.facts} ${
+            approval.category === "settings_change" ? own.settingsFacts : ""
+          }`}
+        >
+          {text.facts.map((fact) => (
+            <div key={JSON.stringify(fact)}>
+              <dt>{fact.label ?? t(`facts.${fact.kind}`)}</dt>
+              <dd>{approvalFactText(fact, t)}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className={own.choices}>
+          {canRemember && (
+            <label className={`${styles.check} ${own.check}`}>
+              <input
+                type="checkbox"
+                checked={always}
+                disabled={busy}
+                onChange={(event) => setAlways(event.currentTarget.checked)}
+              />
+              {t(`approval.piRemember.${rememberCategory}`)}
+            </label>
+          )}
+          {approval.taskAutoApprove && remaining > 0 && (
+            <label className={`${styles.check} ${own.check}`}>
+              <input
+                type="checkbox"
+                checked={autoTask}
+                disabled={busy}
+                onChange={(event) => setAutoTask(event.currentTarget.checked)}
+              />
+              {t("approval.taskAutoApprove")}
+            </label>
+          )}
+          {approval.taskAutoApprove && approval.windowsCommandsAsk && remaining > 0 && (
+            <small>{t("approval.windowsCommandsAsk")}</small>
+          )}
+          {error && (
+            <p role="alert" className={styles.risk}>
+              {t("approval.error")}
+            </p>
+          )}
+          {remaining === 0 && (
+            <p role="status">{t(expired ? "approval.expired" : "approval.awaitingExpiry")}</p>
+          )}
         </div>
-        {remaining > 0 ? (
-          <small role="timer">
-            {t(pauses ? "approval.chatCountdown" : "approval.countdown", {
-              time: approvalCountdown(remaining),
-            })}
-          </small>
-        ) : (
-          <p role="status">{t(expired ? "approval.expired" : "approval.awaitingExpiry")}</p>
-        )}
-      </footer>
+      </ActionCard>
     </section>
   );
 }

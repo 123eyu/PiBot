@@ -9,6 +9,7 @@ const newTopicShortcut = { mod: true, shift: true, key: "O" };
 const shortcuts = [
   [{ mod: true, key: "L" }, "chat.focusComposer"],
   [newTopicShortcut, "workspace.newTopic"],
+  [{ mod: true, key: "J" }, "chat.focusPendingCard"],
   [{ mod: true, key: "/" }, "chat.shortcutList"],
   [{ mod: true, shift: true, key: "T" }, "chat.cycleThinking"],
 ] as const;
@@ -77,6 +78,19 @@ export function ChatHeader({
     ) {
       event.preventDefault();
       onNewTopic();
+    } else if (event.code === "KeyJ" && !event.shiftKey) {
+      const cards = header.current
+        ?.closest("main")
+        ?.querySelectorAll<HTMLElement>("[data-chat-awaiting]");
+      const card =
+        cards && [...cards].findLast((candidate) => candidate.getClientRects().length > 0);
+      if (!card) return;
+      event.preventDefault();
+      card.focus({ preventScroll: true });
+      card.scrollIntoView({
+        block: "center",
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
     } else if (event.code === "Slash" && !event.shiftKey) {
       event.preventDefault();
       setShowShortcuts(true);

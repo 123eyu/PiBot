@@ -112,12 +112,17 @@ export const appMenuZh = {
   "layoutHint.sidebar": "设置移到了左下角的齿轮。",
   "layoutHint.composer": "文件夹、模型和执行方式移到了这里，发消息前可以直接调整。",
   "layoutHint.thinking": "思考强度现在有自己的菜单。",
+  "layoutHint.receipt": "工作收据移到了回复下面这一行。点击就能看明细。",
+  "layoutHint.receiptSteps": "做过的步骤收进了这一行。点明细能按顺序查看。",
 } as const;
 export const appMenuEn = {
   "layoutHint.dismiss": "Got it",
   "layoutHint.sidebar": "Settings moved to the gear in the bottom left.",
   "layoutHint.composer": "Folders, models and message mode moved here. Adjust them before sending.",
   "layoutHint.thinking": "Thinking level now has its own menu.",
+  "layoutHint.receipt": "The work receipt is now below the reply. Select it for details.",
+  "layoutHint.receiptSteps":
+    "Completed steps moved into this receipt. Open its details to see them in order.",
   "appMenu.feedbackRepository": "GitHub repository",
   "appMenu.feedbackTitle": "Title",
   "appMenu.feedbackOpen": "Open on GitHub",

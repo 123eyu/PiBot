@@ -2,6 +2,7 @@
 // T11（外壳、侧栏、私聊）往这里加。
 
 export const chatZh = {
+  "chat.focusPendingCard": "跳到最近一张等你处理的卡片",
   "chat.paneBack": "对话",
   "chat.openBotSettings": "Bot 设置",
   "chat.openGroupSettings": "群设置",
@@ -324,6 +325,7 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "chat.externalAgent": "External agent",
   "chat.focusComposer": "Focus the composer",
   "chat.shortcutList": "Keyboard shortcuts",
+  "chat.focusPendingCard": "Jump to the latest card waiting for you",
   "chat.cycleThinking": "Cycle thinking levels",
   "chat.thinkingAt": "Thinking {level}",
   "chat.thinkingUnsupported": "This model does not support thinking",

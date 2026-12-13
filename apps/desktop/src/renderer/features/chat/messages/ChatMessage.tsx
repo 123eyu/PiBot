@@ -5,6 +5,7 @@ import {
   errorActionSpec,
   errorTextKey,
   interruptedMessage,
+  isQuietStep,
   messageBubbleText,
   providerFailureText,
   runErrorText,
@@ -109,6 +110,7 @@ interface ChatMessageProps {
     continued: boolean;
     last: boolean;
     tools?: Message["tools"];
+    parts?: readonly Message[];
     /** Maintainers 2026-11-13 (layout A): every file the turn delivered, by the reply that sent it. */
     attachments?: { messageId: string; attachments: Message["attachments"] }[];
     /** The user message that started this run (从这里重来 on a Bot reply retries from it). */
@@ -157,6 +159,7 @@ export const ChatMessage = memo(function ChatMessage({
   const replyMenu = useMessageReplyMenu(message, name, preview, turn?.origin);
   const messageActions = useMessageActions();
   const [stoppedReceiptMessage, setStoppedReceiptMessage] = useState<string | null>(null);
+  const [receiptOwnsSteps, setReceiptOwnsSteps] = useState(false);
   const [retryingKeychain, setRetryingKeychain] = useState(false);
   const onReceiptStoppedChange = useCallback(
     (stopped: boolean) => setStoppedReceiptMessage(stopped ? message.id : null),
@@ -178,20 +181,75 @@ export const ChatMessage = memo(function ChatMessage({
   const background = useBackgroundRun(message.botId ?? botId, runId);
   // An agent turn's own figures; parsed once so the memoised receipt keeps its props stable.
   const agentFacts = useMemo(() => agentTurnFacts(receiptMessage.usage), [receiptMessage.usage]);
-  // The run's work receipt, merged into the turn's changed-files card when there is one.
   const receipt = useCallback(
-    (embedded: boolean) =>
-      runId && receiptMessageId ? (
+    (embedded: boolean) => {
+      if (!runId || !receiptMessageId) return null;
+      const parts = turn?.parts ?? [receiptMessage];
+      const tools = turn?.tools ?? receiptMessage.tools ?? [];
+      const recorded = tools.filter((tool) => !isQuietStep(tool));
+      const ids = new Set(parts.map((part) => part.id));
+      const approvals = activity?.approvals.filter(
+        (approval) =>
+          !!approval.messageId && ids.has(approval.messageId) && approval.status !== "pending",
+      );
+      const historical =
+        botId && activity && refreshApprovals && decideApproval
+          ? parts.map((part) => (
+              <ToolActivity
+                key={part.id}
+                messageId={part.id}
+                conversationId={part.conversationId}
+                runId={runId}
+                botId={botId}
+                messageStatus={part.status}
+                paths={toolPaths}
+                records={part.tools}
+                live={activity.tools}
+                approvals={activity.approvals}
+                approvalContext={approvalContext}
+                inlineApprovals={inlineApprovals}
+                refresh={refreshApprovals}
+                decide={decideApproval}
+                focusToolCallId={focusToolCallId}
+                receiptHistory
+              />
+            ))
+          : undefined;
+      return (
         <RunReceipt
           runId={runId}
           messageId={receiptMessageId}
           embedded={embedded || endCard}
           files={!embedded}
+          attachments={Boolean(turn?.attachments?.length || receiptMessage.attachments?.length)}
           agent={agentFacts}
           onStoppedChange={onReceiptStoppedChange}
+          onReady={historical ? setReceiptOwnsSteps : undefined}
+          steps={historical}
+          stepCount={recorded.length}
+          failedSteps={recorded.filter((tool) => tool.status === "error").length}
+          focusSteps={!!focusToolCallId}
+          approvalTrail={approvals}
         />
-      ) : null,
-    [runId, receiptMessageId, agentFacts, onReceiptStoppedChange, endCard],
+      );
+    },
+    [
+      runId,
+      receiptMessageId,
+      receiptMessage,
+      turn,
+      botId,
+      activity,
+      refreshApprovals,
+      decideApproval,
+      toolPaths,
+      approvalContext,
+      inlineApprovals,
+      focusToolCallId,
+      endCard,
+      agentFacts,
+      onReceiptStoppedChange,
+    ],
   );
   if (silentWake(message)) return null;
   // The restart notice is one model-facing message whose content also lists command ids;
@@ -350,6 +408,7 @@ export const ChatMessage = memo(function ChatMessage({
         decide={decideApproval}
         focusToolCallId={focusToolCallId}
         slim={stepsAfterText}
+        receiptOwnsSteps={receiptOwnsSteps}
       />
     );
   return (

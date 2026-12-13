@@ -1,4 +1,5 @@
 import { AcpGroupMethods } from "./acp.ts";
+import { GroupWorkflowDecisionActionSchema } from "./workflow.ts";
 
 export type { AcpGroupRunReceipt, AcpGroupSnapshot } from "./acp.ts";
 export {
@@ -222,7 +223,7 @@ export const GroupMethods = {
     params: groupId.extend({
       workflowRunId: IdSchema,
       stepId: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/),
-      action: z.enum(["retry", "skip", "reassign", "accept"]),
+      action: GroupWorkflowDecisionActionSchema,
       ownerBotId: IdSchema.optional(),
       confirmed: z.literal(true),
     }),

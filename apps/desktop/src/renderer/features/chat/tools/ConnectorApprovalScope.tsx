@@ -1,7 +1,6 @@
 import { pickLocalized } from "@pibot/i18n";
 import type { Approval } from "@pibot/protocol";
-import { approvalStyles as styles, useComboboxText, useSettings } from "@pibot/renderer-kit";
-import { Combobox } from "@pibot/ui";
+import { approvalStyles as styles, useSettings } from "@pibot/renderer-kit";
 import { useId } from "react";
 
 type Choice = "once" | "bot" | "all";
@@ -17,7 +16,6 @@ export function ConnectorApprovalScope({
   disabled: boolean;
 }) {
   const { t, language } = useSettings(),
-    comboboxText = useComboboxText(),
     hint = useId();
   const display = request.display;
   return (
@@ -34,21 +32,27 @@ export function ConnectorApprovalScope({
           </div>
         </dl>
       )}
-      <Combobox
-        {...comboboxText}
-        label={t("approval.connectorAccess")}
-        placeholder={t("approval.connectorOnce")}
-        value={choice}
-        disabled={disabled}
-        onValueChange={(value) => {
-          if (value === "once" || value === "bot" || value === "all") setChoice(value);
-        }}
-        options={[
-          { value: "once", label: t("approval.connectorOnce") },
-          { value: "bot", label: t("approval.connectorBot") },
-          { value: "all", label: t("approval.connectorAll") },
-        ]}
-      />
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          checked={choice !== "once"}
+          disabled={disabled}
+          onChange={(event) => setChoice(event.currentTarget.checked ? "bot" : "once")}
+        />
+        {t("approval.dontAskAgain")}
+      </label>
+      {choice !== "once" && (
+        <select
+          aria-describedby={hint}
+          aria-label={t("approval.rememberScope")}
+          value={choice}
+          disabled={disabled}
+          onChange={(event) => setChoice(event.currentTarget.value === "all" ? "all" : "bot")}
+        >
+          <option value="bot">{t("approval.connectorBot")}</option>
+          <option value="all">{t("approval.connectorAll")}</option>
+        </select>
+      )}
       <p id={hint} className={styles.note} role="status">
         {t(`approval.connectorHint.${choice}`)}
       </p>
