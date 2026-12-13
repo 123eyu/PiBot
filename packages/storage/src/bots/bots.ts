@@ -270,7 +270,7 @@ export class BotsRepo {
         .get();
       if (row) return parseBot(row);
       // Persona text belongs to brain; store only supplies the specified persistence defaults.
-      return this.insert(
+      const bot = this.insert(
         {
           name: "Pi",
           isMain: true,
@@ -285,6 +285,14 @@ export class BotsRepo {
         },
         "free",
       );
+      // Pin the built-in default Pi on creation so it stays at the top of the sidebar by default;
+      // ON CONFLICT DO NOTHING ensures a user's later unpin is never overwritten.
+      this.db
+        .prepare(
+          "INSERT INTO sidebar_entries(conversation_key, bot_id, pinned_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+        )
+        .run(`dm:${bot.id}`, bot.id, bot.createdAt);
+      return bot;
     });
   }
   private checkCategory(bot: Bot): void {
