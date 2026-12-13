@@ -1,6 +1,6 @@
 import { en, zh } from "@pibot/i18n";
 import { useNavigation, useRpc, useSettings, useT, useWorkspace } from "@pibot/renderer-kit";
-import { RoutineOverlay, routineTarget } from "@pibot/routines/ui";
+import { RoutineOverlay, routineTarget, useRoutineNavigation } from "@pibot/routines/ui";
 import { TeamOverlays } from "@pibot/teams/ui";
 import { Card, Logo, ThemeProvider } from "@pibot/ui";
 import { RestoreRequestProvider } from "@pibot/workspaces/ui";
@@ -16,6 +16,8 @@ import { UpdatesProvider } from "../features/app-menu/updates.tsx";
 import { ComposerDraftProvider } from "../features/chat/composer/composer-drafts.tsx";
 import { ChatScreen } from "../features/chat/index.tsx";
 import { TaskInputProvider } from "../features/execution/task-inputs.tsx";
+import { GlobalStatus } from "../features/global-state/GlobalStatus.tsx";
+import { OfflineSendsProvider } from "../features/global-state/offline-sends.tsx";
 import { WelcomeFlow } from "../features/welcome/index.tsx";
 import { WorkspaceProvider } from "../features/workspace/data.tsx";
 import { ProjectMemoryDialog } from "../features/workspace/memory/project/ProjectMemory.tsx";
@@ -57,7 +59,7 @@ function BrainStatusScreen() {
       <Card className={styles.card}>
         <Logo size={72} />
         <h1>{t("app.name")}</h1>
-        <p role="status">{t(`brain.${state}`)}</p>
+        {state === "failed" ? <GlobalStatus outside /> : <p role="status">{t(`brain.${state}`)}</p>}
       </Card>
     </main>
   );
@@ -66,6 +68,7 @@ function BrainStatusScreen() {
 function Routes() {
   const { state, peer, navigation, consumeNavigation } = useRpc();
   const { settings, update, t } = useSettings();
+  const { openRoutines } = useRoutineNavigation();
   const {
     settingsOverlay,
     dialog,
@@ -125,7 +128,13 @@ function Routes() {
         return () => owner.abort();
       }
       closeSettings();
-      if (navigation.view === "inbox") openWorkspace({ name: "inbox" });
+      if (navigation.view === "inbox")
+        openWorkspace({
+          name: "inbox",
+          approvalId: navigation.approvalId,
+          cursor: navigation.cursor,
+        });
+      else if (navigation.view === "routines") openRoutines(navigation.routineId);
       else if (navigation.view === "audit")
         navigate({
           name: "audit",
@@ -202,6 +211,7 @@ function Routes() {
     openBotPanel,
     openSettings,
     openWorkspace,
+    openRoutines,
     showDialog,
   ]);
   const showCache = !!display?.snapshot && covering;
@@ -228,6 +238,7 @@ function Routes() {
           systemLocale={display.systemLocale}
         />
       )}
+      {settings.onboardingCompleted && state !== "ready" && !showCache && <GlobalStatus outside />}
       <div inert={state !== "ready" || !peer || showCache}>
         {settings.onboardingCompleted ? (
           <ChatScreen />
@@ -291,7 +302,9 @@ function Themed() {
                   <TeamsPorts>
                     <UpdatesProvider>
                       <DisplaySizeProvider>
-                        <Routes />
+                        <OfflineSendsProvider>
+                          <Routes />
+                        </OfflineSendsProvider>
                       </DisplaySizeProvider>
                     </UpdatesProvider>
                   </TeamsPorts>

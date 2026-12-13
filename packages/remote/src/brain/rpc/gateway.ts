@@ -7,6 +7,7 @@ import {
   Events,
   IdSchema,
   type MethodParams,
+  type MethodResults,
   Methods,
   type Port,
   RpcError,
@@ -441,6 +442,13 @@ export function phoneGateway(options: GatewayOptions) {
       tasks.add(work);
       try {
         const value = Methods[method].result.parse(await work);
+        if (method === "audit.list") {
+          // Notification provenance is desktop-only. Older phones accept the existing ACP value.
+          for (const { detail } of value as MethodResults["audit.list"]) {
+            if (detail.answeredVia === "system_notification") delete detail.answeredVia;
+            delete detail.answerDevice;
+          }
+        }
         if (!extendedThinking) projectLegacyResult(method, value);
         if (!inheritedModels) projectLegacyInheritanceResult(method, value);
         if (!memoryLayers) projectLegacyMemoryResult(method, value);

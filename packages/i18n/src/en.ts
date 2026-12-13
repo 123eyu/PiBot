@@ -50,6 +50,7 @@ import { draftsEn } from "./sections/drafts.ts";
 import { executionEn } from "./sections/execution.ts";
 import { filePreviewEn } from "./sections/file-preview.ts";
 import { foldersEn } from "./sections/folders.ts";
+import { globalNoticeEn } from "./sections/global-notice.ts";
 import { groupEn } from "./sections/group.ts";
 import { independentBackgroundEn } from "./sections/independent-background.ts";
 import { keychainEn } from "./sections/keychain.ts";
@@ -390,6 +391,8 @@ const common = {
   "startup.connecting": "Connecting to the background service…",
   "startup.connectingPhase": "Connecting to the background service… ({step})",
   "startup.startingPhase": "Starting… ({step})",
+  "startup.progress": "Startup progress",
+  "startup.migrating": "Updating local data",
   "startup.step.recovery": "recovering data",
   "startup.step.network": "preparing the network",
   "startup.step.capabilities": "preparing features",
@@ -591,6 +594,7 @@ const common = {
 } as const;
 
 export const enSections = {
+  globalNoticeEn,
   linuxStartup: linuxStartupEn,
   memoryGraphEn,
   memoryLocalEn,

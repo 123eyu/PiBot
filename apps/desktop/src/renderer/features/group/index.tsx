@@ -28,6 +28,7 @@ import { TasksPane } from "../execution/TasksPane.tsx";
 import { TopicReceipt } from "../execution/TopicReceipt.tsx";
 import { ExecutionContext, useExecutionWorkspace } from "../execution/workspace.tsx";
 import { useGroupFolders } from "../folders/use-group-folders.ts";
+import { GlobalStatus } from "../global-state/GlobalStatus.tsx";
 import { OfficePreviewContext, useOfficePreview } from "../office/preview-context.tsx";
 import { BrowserSlot, useGroupBrowserSlot } from "../side-pane/BrowserSlot.tsx";
 import { SidePane, SidePaneLayout } from "../side-pane/SidePane.tsx";
@@ -571,6 +572,7 @@ export function GroupChat({
           navigate({ name: "chat", groupId, draftId: crypto.randomUUID() });
         }}
       />
+      <GlobalStatus conversationId={viewConversationId} />
       {usage && (
         <div className={styles.notice}>
           <span>{t("group.usage")}</span>

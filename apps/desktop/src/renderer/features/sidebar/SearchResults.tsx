@@ -9,7 +9,7 @@ import {
   useT,
   useWorkspace,
 } from "@pibot/renderer-kit";
-import { Button, GroupAvatar } from "@pibot/ui";
+import { Button, GroupAvatar, Icon } from "@pibot/ui";
 import { type ReactNode, useMemo } from "react";
 import { Highlight, searchSnippet, searchText } from "./search-snippet.tsx";
 import styles from "./sidebar.module.css";
@@ -93,6 +93,7 @@ export function SearchResults({
   openMessage,
   scope,
   remember,
+  close,
 }: {
   query: string;
   results?: Results;
@@ -105,6 +106,7 @@ export function SearchResults({
   openMessage(message: Message): void;
   scope: SearchScope;
   remember(): void;
+  close?(): void;
 }) {
   const t = useT(),
     { peer } = useRpc(),
@@ -143,6 +145,7 @@ export function SearchResults({
       const target = await locateConversation(peer, id, signal, data.bots, data.groups);
       signal.throwIfAborted();
       navigate(target);
+      close?.();
     });
   const resolve = (owner: Partial<Owner> | undefined, conversationId: string, botId?: string) => {
     const group = owner?.groupId
@@ -167,6 +170,15 @@ export function SearchResults({
       )}
     </>
   );
+  const openFileMessage = (conversationId: string, messageId: string) =>
+    void action.run(async (signal) => {
+      if (!peer) return;
+      const target = await locateConversation(peer, conversationId, signal, data.bots, data.groups);
+      signal.throwIfAborted();
+      navigate({ ...target, focus: { messageId } });
+      close?.();
+    });
+  const files = scope === "all" ? (source?.files ?? []) : [];
   const chatCount =
     (results?.bots.length ?? 0) + (results?.groups.length ?? 0) + (results?.topics?.length ?? 0);
   return (
@@ -238,6 +250,23 @@ export function SearchResults({
           </SearchRow>
         );
       })}
+      {!!files.length && (
+        <div role="presentation" className={styles.searchHead}>
+          {t("globalNotice.files")}
+        </div>
+      )}
+      {files.map((file) => (
+        <SearchRow
+          key={file.id}
+          avatar={<Icon name="file" />}
+          title={<Highlight text={file.name} query={query} />}
+          disabled={busy || action.busy}
+          open={() => {
+            remember();
+            void openFileMessage(file.conversationId, file.messageId);
+          }}
+        />
+      ))}
       {results?.nextCursor && (
         <Button variant="ghost" disabled={searchingMore} onClick={searchOlder}>
           {searchingMore ? t("common.loading") : t("workspace.searchOlder")}
@@ -248,7 +277,8 @@ export function SearchResults({
         !results.bots.length &&
         !results.groups.length &&
         !results.messages.length &&
-        !results.topics?.length && <p className={styles.searchEmpty}>{t("workspace.noMatch")}</p>}
+        !results.topics?.length &&
+        !files.length && <p className={styles.searchEmpty}>{t("workspace.noMatch")}</p>}
       {busy && <p role="status">{t("common.loading")}</p>}
     </>
   );

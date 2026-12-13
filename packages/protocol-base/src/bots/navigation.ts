@@ -18,7 +18,12 @@ export type BotNavigation = z.infer<typeof BotNavigationSchema>;
  * the brain fills it in; without one the window opens "New Bot".
  */
 export const ShellNavigationSchema = z.discriminatedUnion("view", [
-  z.strictObject({ view: z.literal("inbox") }),
+  z.strictObject({
+    view: z.literal("inbox"),
+    approvalId: IdSchema.optional(),
+    cursor: z.string().min(1).max(1024).optional(),
+  }),
+  z.strictObject({ view: z.literal("routines"), routineId: IdSchema.optional() }),
   z.strictObject({ view: z.literal("provider-import"), preview: ProviderImportPreviewSchema }),
   z.strictObject({ view: z.enum(["settings", "about", "updates"]) }),
   z.strictObject({ view: z.literal("audit"), botId: IdSchema.optional() }),

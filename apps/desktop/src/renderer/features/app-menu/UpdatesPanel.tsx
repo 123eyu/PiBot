@@ -5,7 +5,6 @@ import {
   type ActionCardAction,
   Button,
   type DotState,
-  Icon,
   Logo,
   StatusDot,
 } from "@pibot/ui";
@@ -39,7 +38,8 @@ function UpdateStatus({
   details?: () => void;
 }) {
   const t = useT();
-  const { run, check, openDownload } = useUpdates();
+  const { openSettings } = useNavigation();
+  const { run, check, openDownload, askInstall, waitingToInstall, cancelWait } = useUpdates();
   const [linkFailed, setLinkFailed] = useState(false);
   const version = state.version ?? "";
   const notice = place === "notice";
@@ -87,7 +87,12 @@ function UpdateStatus({
         : window.pibot.platform === "win32"
           ? t("appMenu.update.restartHintWin")
           : t("appMenu.update.restartHint");
-      primary = { label: t("appMenu.update.restart"), onClick: () => run("install") };
+      if (waitingToInstall) {
+        detail = t("globalNotice.updateWaiting");
+        primary = { label: t("appMenu.update.cancel"), onClick: cancelWait };
+        break;
+      }
+      primary = { label: t("appMenu.update.restart"), onClick: askInstall };
       alternate =
         notice && !state.error ? { ...later, label: t("appMenu.update.installOnQuit") } : later;
       break;
@@ -119,6 +124,16 @@ function UpdateStatus({
       {detail && <p className={styles.note}>{detail}</p>}
       {state.notes && ["available", "downloading", "downloaded"].includes(state.phase) && (
         <UpdateNotes notes={state.notes} limit={notice ? 3 : undefined} />
+      )}
+      {state.phase === "error" && (state.error === "network" || state.error === "download") && (
+        <div className={styles.actions}>
+          <Button variant="ghost" onClick={() => openSettings("dataNetwork", "network-proxy")}>
+            {t("settings.proxy.expand")}
+          </Button>
+          <Button variant="ghost" onClick={download.onClick}>
+            {download.label}
+          </Button>
+        </div>
       )}
       {linkFailed && (
         <p role="alert" className={styles.error}>
@@ -243,13 +258,11 @@ export function UpdatesPanel() {
       </p>
       <p className={styles.note}>{t("appMenu.manualUpdates")}</p>
       <div className={styles.actions}>
-        <Button
-          variant="secondary"
-          disabled={legacy ? fallback.busy : !idle}
-          onClick={() => check()}
-        >
-          {t("appMenu.update.recheck")}
-        </Button>
+        {(legacy || state?.phase !== "error") && (
+          <Button variant="secondary" disabled={legacy ? fallback.busy : !idle} onClick={check}>
+            {t("appMenu.update.recheck")}
+          </Button>
+        )}
         {legacy && result?.status === "available" && (
           <Button
             onClick={() => {
@@ -273,34 +286,12 @@ export function UpdateNotice() {
 
 function SidebarUpdateNotice() {
   const t = useT(),
-    { openSettings } = useNavigation(),
-    { state, noticeHeld, run } = useUpdates();
+    { state, noticeHeld } = useUpdates();
   const [details, setDetails] = useState(false);
   const showUpdate = !!(state?.notice && !noticeHeld && state.version);
-  const showSignature = state?.signatureNotice === true;
-  if (!showUpdate && !showSignature && !details) return null;
+  if (!showUpdate && !details) return null;
   return (
     <div className={styles.noticeStack}>
-      {showSignature && (
-        <section
-          className={`${styles.notice} ${styles.signatureNotice}`}
-          aria-label={t("appMenu.update.signatureNoticeLabel")}
-        >
-          <p role="status" className={`${styles.status} ${styles.noticeTitle}`}>
-            <Icon name="shield" size={16} />
-            <span>{t("appMenu.update.signatureNoticeTitle")}</span>
-          </p>
-          <p className={styles.note}>{t("appMenu.update.signatureNoticeBody")}</p>
-          <div className={styles.actions}>
-            <Button variant="secondary" onClick={() => openSettings("computer")}>
-              {t("appMenu.update.signatureNoticeComputerSettings")}
-            </Button>
-            <Button variant="ghost" onClick={() => run("dismissSignatureNotice")}>
-              {t("appMenu.update.signatureNoticeDismiss")}
-            </Button>
-          </div>
-        </section>
-      )}
       {showUpdate && state && (
         <UpdateStatus state={state} place="notice" details={() => setDetails(true)} />
       )}

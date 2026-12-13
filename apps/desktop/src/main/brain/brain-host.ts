@@ -405,6 +405,7 @@ export function startBrainHost(options: BrainHostOptions) {
       mainPeer.on(event, () => toolbars.notifyAll());
     const owner = ++epoch;
     mainPeer.on("inbox.changed", () => options.onInboxChanged?.());
+    mainPeer.on("approval.resolved", ({ id }) => capabilities.closeApproval(id));
     mainPeer.on("runtime.activeRuns", ({ count, groupWork }) => {
       if (stopped || replacing || owner !== epoch || state === "failed") return;
       activeRunCount = count;
@@ -475,6 +476,18 @@ export function startBrainHost(options: BrainHostOptions) {
         ),
       setLoginItem: loginItem,
       onBusyChange: (busy) => watchdog.setBusy(busy),
+      notificationLanguage: () => language,
+      answerNotification: async (id, decision) => {
+        if (stopped || replacing || owner !== epoch || state !== "ready")
+          throw new RpcError(RpcErrorCodes.closed, "brain_disconnected");
+        await requirePeer().call(
+          "approvals.resolve",
+          { id, decision, remember: false },
+          {
+            timeoutMs: 5000,
+          },
+        );
+      },
       attachments,
       officeRender: officeRender.render,
       capabilities,
@@ -912,6 +925,29 @@ export function startBrainHost(options: BrainHostOptions) {
       if (state !== "ready" || stopped || replacing || !mainPeer)
         throw new Error("brain_unavailable");
       await mainPeer.call("computer.openSystemSettings", { pane });
+    },
+    async trayInbox(signal: AbortSignal) {
+      if (state !== "ready" || stopped || replacing || !mainPeer)
+        throw new Error("brain_unavailable");
+      const [counts, items] = await Promise.all([
+        mainPeer.call("inbox.counts", undefined, { signal }),
+        mainPeer.call("inbox.list", { limit: 20 }, { signal }),
+      ]);
+      const t = createTranslator(language);
+      return {
+        count: inboxTotal(counts),
+        items: items.map((item, index) => ({
+          cursor: item.cursor,
+          label:
+            item.kind === "approval"
+              ? options.redactor.redact(
+                  item.approval.localized?.[language]?.title ?? item.approval.title,
+                )
+              : item.kind === "personal_todo"
+                ? options.redactor.redact(item.todo.title)
+                : t("globalNotice.pendingItem", { index: index + 1 }),
+        })),
+      };
     },
     loginItem,
     navigate(target: UiNavigation) {

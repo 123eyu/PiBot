@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { AgentRuntime } from "@pibot/agent";
 import type { BrainHost, BrainRedactor, LocalService, RunQueue } from "@pibot/brain/kit";
-import { abortable, requireImageModel } from "@pibot/brain/kit";
+import { abortable, requireImageModel, resolvePersonaLanguage } from "@pibot/brain/kit";
 import type { Logger } from "@pibot/observability";
 import {
   type AuditDetail,
@@ -20,7 +20,7 @@ import {
   RpcErrorCodes,
 } from "@pibot/protocol";
 import { TriggerQueue } from "@pibot/scheduler";
-import { AuditRepo, BotsRepo, transaction } from "@pibot/storage";
+import { AuditRepo, BotsRepo, SettingsRepo, transaction } from "@pibot/storage";
 import {
   RoutineRunsRepo,
   RoutineSettingsRepo,
@@ -247,6 +247,12 @@ export class RoutineService {
     });
     this.changed(r.routineId ?? undefined);
   }
+  noticeLanguage() {
+    return resolvePersonaLanguage(
+      new SettingsRepo(this.deps.db).get().language,
+      Intl.DateTimeFormat().resolvedOptions().locale,
+    );
+  }
   async notify(run: RoutineRun) {
     const routine = run.routineId ? this.repo.get(run.routineId) : null,
       draft = routine ?? run.trialDraft;
@@ -261,14 +267,20 @@ export class RoutineService {
         !(run.blockedSteps?.length ?? 0))
     )
       return;
+    const zh = this.noticeLanguage() === "zh";
+    const attention = run.status !== "done" || !!run.attentionReason || !!run.blockedSteps?.length;
     if (this.deps.host.notify)
       await abortable(
         this.deps.host.notify(
           {
-            title: this.deps.redactor.redact(`Pi · ${draft.name}`),
-            body: this.deps.redactor
-              .redact(run.attentionReason || run.summary || run.errorCode || run.status)
-              .slice(0, 80),
+            title: "Pi Bot",
+            body: attention
+              ? zh
+                ? "例行任务需要你查看。"
+                : "A routine needs your attention."
+              : zh
+                ? "例行任务已完成。"
+                : "A routine finished.",
             botId: run.botId,
             routineRunId: run.id,
             ...(run.conversationId ? { conversationId: run.conversationId } : {}),

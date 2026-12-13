@@ -4,8 +4,8 @@ import { ChangesLinkContext, ChangesPane } from "@pibot/workspaces/ui";
 import { AutoCheckFolderMenu } from "../../autocheck/AutoCheckFolderMenu.tsx";
 import { TasksPane } from "../../execution/TasksPane.tsx";
 import { ExecutionContext } from "../../execution/workspace.tsx";
+import { GlobalStatus } from "../../global-state/GlobalStatus.tsx";
 import { OfficePreviewContext } from "../../office/preview-context.tsx";
-import { ContinuationPrompt } from "../../runtime/ContinuationPrompt.tsx";
 import { ForceRelease } from "../../runtime/ForceRelease.tsx";
 import { BrowserSlot } from "../../side-pane/BrowserSlot.tsx";
 import { SidePane, SidePaneLayout } from "../../side-pane/SidePane.tsx";
@@ -241,6 +241,13 @@ export function renderConnectedChat(screen: ChatScreenModel) {
             navigate({ name: "chat", botId: state.bot.id, draftId: crypto.randomUUID() });
         }}
       />
+      <GlobalStatus
+        conversationId={state.conversationId}
+        keychainError={state.requestError === "secrets_unavailable"}
+        onRetry={() => {
+          if (state.retryText !== undefined) void screen.send(state.retryText);
+        }}
+      />
       {messageFocus.notice && (
         <p className={styles.focusNotice} role="status">
           {t(`chat.focus.${messageFocus.notice}`)}
@@ -358,7 +365,6 @@ export function renderConnectedChat(screen: ChatScreenModel) {
                 <ForceRelease botId={state.bot?.id} />
               </div>
             )}
-            <ContinuationPrompt conversationId={state.conversationId} />
             {state.bot?.kind === "agent" && !isDraft && (
               <AgentAccountStatusBand
                 name={name}

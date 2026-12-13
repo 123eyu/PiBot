@@ -1,3 +1,4 @@
+import { createTranslator } from "@pibot/i18n";
 import type { Logger } from "@pibot/observability";
 import {
   type BotNavigation,
@@ -61,6 +62,7 @@ export function createHostCapabilities(options: {
   takeSkillDrop?(params: { dropId: string }): string[] | null;
   gui?: Pick<Peer<typeof GuiHostMethods, Record<string, never>>, "call">;
   foreground?(): boolean;
+  openApproval?(id: string): void;
   redactor: Redactor;
   logger: Logger;
   focusBot(
@@ -286,7 +288,10 @@ export function createHostCapabilities(options: {
       signal.throwIfAborted();
       options.logger.info(JSON.stringify({ module: "host", event: "path.revealed", audit: true }));
     },
-    async notify(params: HostParams["host.notify"]): Promise<HostResults["host.notify"]> {
+    async notify(
+      params: HostParams["host.notify"],
+      actions?: { locale: "zh" | "en"; answer(decision: "allow" | "deny"): Promise<void> },
+    ): Promise<HostResults["host.notify"]> {
       check();
       const target = BotNavigationSchema.parse({
         botId: params.botId,
@@ -297,35 +302,79 @@ export function createHostCapabilities(options: {
       if (options.foreground?.() ?? BrowserWindow.getFocusedWindow())
         return { shown: false, reason: "foreground" };
       if (!Notification.isSupported()) return { shown: false, reason: "unsupported" };
-      notices.get(params.botId)?.dispose();
+      const noticeId = params.approvalId ?? params.botId;
+      if (params.approvalId && notices.has(noticeId)) return { shown: true };
+      notices.get(noticeId)?.dispose();
       // Bound retained native handles even when a future multi-Bot caller produces many notices.
       if (notices.size >= 100) notices.values().next().value?.dispose();
       const clean = (text: string) =>
         options.redactor.redact(text).replace(/[\p{Cc}\p{Cf}]/gu, " ");
       let notification: Notification | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let live = true;
       const dispose = () => {
+        if (!live) return;
+        live = false;
         clearTimeout(timer);
-        notices.delete(params.botId);
+        notices.delete(noticeId);
         notification?.removeAllListeners();
         notification?.close();
       };
+      const choices =
+        actions &&
+        params.approvalId &&
+        params.answerable &&
+        (process.platform === "darwin" || process.platform === "win32");
+      const open = () => {
+        if (shutdown.signal.aborted || options.window?.isDestroyed()) return;
+        if (params.approvalId && options.openApproval) options.openApproval(params.approvalId);
+        else options.focusBot(target.botId, target.tab, target);
+      };
       try {
+        const t = createTranslator(actions?.locale ?? "en");
         notification = new Notification({
+          ...(choices
+            ? {
+                actions: [
+                  { type: "button", text: t("globalNotice.allow") },
+                  { type: "button", text: t("globalNotice.deny") },
+                  { type: "button", text: t("globalNotice.open") },
+                ],
+              }
+            : {}),
           title: clean(params.title),
-          body: [...clean(params.body)].slice(0, params.routineRunId ? 80 : 2000).join(""),
+          body: [
+            ...clean(
+              !choices && params.answerable
+                ? `${params.body} · ${t("globalNotice.open")} Pi Bot`
+                : params.body,
+            ),
+          ]
+            .slice(0, params.routineRunId ? 80 : 2000)
+            .join(""),
         });
         notification.once("click", () => {
+          if (!live) return;
           dispose();
-          if (!shutdown.signal.aborted && !options.window?.isDestroyed())
-            options.focusBot(target.botId, target.tab, target);
+          open();
         });
+        if (choices)
+          notification.on("action", ({ actionIndex: index }) => {
+            if (!live || shutdown.signal.aborted) return;
+            dispose();
+            if (index !== 0 && index !== 1) {
+              open();
+              return;
+            }
+            // The callback owns the live approval handle. Cold activation may only open a window.
+            void actions.answer(index === 0 ? "allow" : "deny").catch(open);
+          });
         notification.once("close", dispose);
         notification.once("failed", () => {
           options.logger.warn("system notification unavailable");
           dispose();
         });
-        notices.set(params.botId, { dispose });
+        notices.set(noticeId, { dispose });
         timer = setTimeout(dispose, 600_000);
         notification.show();
         return { shown: true };
@@ -334,6 +383,9 @@ export function createHostCapabilities(options: {
         options.logger.warn("system notification unavailable");
         return { shown: false, reason: "failed" };
       }
+    },
+    closeApproval(id: string) {
+      notices.get(id)?.dispose();
     },
     dispose() {
       shutdown.abort();

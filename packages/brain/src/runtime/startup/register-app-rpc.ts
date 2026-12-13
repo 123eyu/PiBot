@@ -113,6 +113,9 @@ export function registerAppRpc(ctx: StartupContext) {
     });
     return null;
   });
+  ctx.handle("app.secretStorageStatus", async () => ({
+    available: await ctx.opts.host.secrets.isAvailable(),
+  }));
   ctx.handle("app.retryKeychain", async () => {
     ctx.opts.host.secrets.retryAccess?.();
     const botId = ctx.bots.getMain()?.id;

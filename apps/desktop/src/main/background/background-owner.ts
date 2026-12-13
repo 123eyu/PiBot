@@ -887,7 +887,7 @@ export async function startBackgroundOwner(options: {
         resourcesDir: fileURLToPath(new URL("../../resources/", import.meta.url)),
         language,
         open,
-        show: (view) => navigate({ view }),
+        show: (target) => navigate(target),
         // The old "Quit": with a window attached it closes only the GUI, and this owner keeps
         // scheduling when the exit preference says so. Without a window, or when the owner
         // would stop with it, it did the same as "Quit completely", so it is not offered.
@@ -902,9 +902,9 @@ export async function startBackgroundOwner(options: {
         },
         inbox: {
           // Never wakes a standby brain: a menu count is not worth a brain start.
-          count: (signal) => {
+          read: (signal) => {
             if (!brain || !childReady) return Promise.reject(new Error("background_not_ready"));
-            return brain.inboxCount(signal);
+            return brain.trayInbox(signal);
           },
         },
         computerUse: {
@@ -954,6 +954,7 @@ export async function startBackgroundOwner(options: {
           return ownedServer.gui(method, params, options);
         },
       },
+      openApproval: (approvalId) => navigate({ view: "inbox", approvalId }),
       focusBot: (botId, tab, target) => navigate(target ?? { botId, tab }),
     });
     lifetime.own(() => capabilities?.dispose());
@@ -1092,7 +1093,10 @@ export async function startBackgroundOwner(options: {
           activeRuns = count;
           tray?.updateActiveRuns(count);
         },
-        onLiveActivity: (value) => island?.activity(value),
+        onLiveActivity: (value) => {
+          island?.activity(value);
+          tray?.updateLiveActivity(value);
+        },
         onStartupProgress: (phase) => {
           startupProgressAt = new Date().toISOString();
           startupPhase = phase;

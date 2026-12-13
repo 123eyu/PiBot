@@ -50,6 +50,7 @@ import { draftsZh } from "./sections/drafts.ts";
 import { executionZh } from "./sections/execution.ts";
 import { filePreviewZh } from "./sections/file-preview.ts";
 import { foldersZh } from "./sections/folders.ts";
+import { globalNoticeZh } from "./sections/global-notice.ts";
 import { groupZh } from "./sections/group.ts";
 import { independentBackgroundZh } from "./sections/independent-background.ts";
 import { keychainZh } from "./sections/keychain.ts";
@@ -364,6 +365,8 @@ const common = {
   "startup.connecting": "正在连接后台…",
   "startup.connectingPhase": "正在连接后台…（{step}）",
   "startup.startingPhase": "正在启动…（{step}）",
+  "startup.progress": "启动进度",
+  "startup.migrating": "正在更新本机数据",
   "startup.step.recovery": "恢复数据",
   "startup.step.network": "准备网络",
   "startup.step.capabilities": "准备功能",
@@ -542,6 +545,7 @@ const common = {
 } as const;
 
 export const zhSections = {
+  globalNoticeZh,
   linuxStartup: linuxStartupZh,
   memoryGraphZh,
   memoryLocalZh,

@@ -861,3 +861,66 @@
     transform: none;
   }
 }
+
+.searchTrigger.searchTrigger {
+  margin: 4px 8px;
+  min-width: 0;
+  justify-content: flex-start;
+}
+.searchTrigger kbd {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+.globalSearch {
+  width: min(42rem, 100% - 32px);
+  max-height: min(42rem, 75dvh);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--b1);
+  background: var(--card);
+  color: var(--text);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+}
+.globalSearch[open] {
+  display: flex;
+  flex-direction: column;
+}
+.globalSearch::backdrop {
+  background: var(--overlay);
+  backdrop-filter: blur(3px);
+}
+.searchTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-block-end: 1px solid var(--b1);
+}
+.searchTop input {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-row);
+  padding: 8px;
+}
+.searchTop input:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.searchOptions {
+  overflow: auto;
+  min-height: 0;
+  padding: 8px;
+}
+.searchOptions h2 {
+  color: var(--text2);
+  margin: 10px 6px 6px;
+  font-size: var(--font-size-secondary);
+}
+.searchOptions > section > button {
+  width: 100%;
+  justify-content: flex-start;
+}

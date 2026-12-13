@@ -160,9 +160,9 @@ export async function startEmbeddedDesktop(options: {
     resourcesDir: fileURLToPath(new URL("../../resources/", import.meta.url)),
     language,
     open: () => openWindow?.(),
-    show: (view) => {
+    show: (target) => {
       openWindow?.();
-      brain?.navigate({ view });
+      brain?.navigate(target);
     },
     // The window's close button already hides to the tray and leaves this process (and its
     // routines) running; the tray item does the same, so it is shown only while there is a window.
@@ -177,9 +177,9 @@ export async function startEmbeddedDesktop(options: {
       stopAll: () => computerGuard?.stopAll(),
     },
     inbox: {
-      count: (signal) => {
+      read: (signal) => {
         if (!brain) return Promise.reject(new Error("brain_unavailable"));
-        return brain.inboxCount(signal);
+        return brain.trayInbox(signal);
       },
     },
     routines: {
@@ -303,6 +303,10 @@ export async function startEmbeddedDesktop(options: {
     resourcesDir,
     routines: host,
     routineTesting: testDirectory !== undefined,
+    openApproval: (approvalId) => {
+      openWindow?.();
+      brain?.navigate({ view: "inbox", approvalId });
+    },
     focusBot: (botId, tab, target) => {
       openWindow?.();
       brain?.navigate(target ?? { botId, tab });
@@ -319,7 +323,10 @@ export async function startEmbeddedDesktop(options: {
       activeRuns = count;
       tray?.updateActiveRuns(count);
     },
-    onLiveActivity: (value) => ownedIsland.activity(value),
+    onLiveActivity: (value) => {
+      ownedIsland.activity(value);
+      tray?.updateLiveActivity(value);
+    },
     onLoginItem: (openAtLogin) => {
       saved.state.openAtLogin = openAtLogin;
       saved.save();

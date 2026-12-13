@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { createTranslator, type Language, toIntlLocale } from "@pibot/i18n";
+import type { LiveActivity, UiNavigation } from "@pibot/protocol";
 import type { TrayState } from "@pibot/routines/host";
 import { INDEFINITE_PAUSE_UNTIL, isIndefinitePause } from "@pibot/routines-contract";
 import { Menu, Notification, nativeImage, nativeTheme, Tray } from "electron";
@@ -27,13 +28,17 @@ export function createTray(options: {
   language: Language;
   open(): void;
   /** Opens the window on a page that belongs to no single Bot. */
-  show(view: "inbox" | "new-chat"): void;
+  show(target: UiNavigation): void;
   /** Offered only while closing really leaves routines running; see each caller. */
   closeWindow?: { available(): boolean; run(): void };
   quitAll(): void;
   /** Emergency stop when any Bot is actively operating the computer. */
   computerUse?: { active(): boolean; stopAll(): void };
-  inbox?: { count(signal: AbortSignal): Promise<number> };
+  inbox?: {
+    read(
+      signal: AbortSignal,
+    ): Promise<{ count: number; items: { cursor: string; label: string }[] }>;
+  };
   routines?: {
     pause(until: string): Promise<void>;
     resume(): Promise<void>;
@@ -66,6 +71,10 @@ export function createTray(options: {
   let background: BackgroundPresentation | null = null;
   let keyringNotice = false;
   let inboxCount = 0;
+  let inboxItems: { cursor: string; label: string }[] = [];
+  let activities: LiveActivity["items"] = [];
+  const shortLabel = (value: string) =>
+    [...value.replace(/[\p{Cc}\p{Cf}]/gu, " ").trim()].slice(0, 76).join("");
   let inboxRequest: AbortController | undefined;
   let inboxAgain = false;
   let busy = false,
@@ -87,11 +96,12 @@ export function createTray(options: {
     inboxRequest = request;
     const timer = setTimeout(() => request.abort(), 5000);
     void options.inbox
-      .count(request.signal)
+      .read(request.signal)
       .then(
-        (count) => {
-          if (destroyed || count === inboxCount) return;
+        ({ count, items }) => {
+          if (destroyed) return;
           inboxCount = count;
+          inboxItems = items;
           schedule();
         },
         () => {
@@ -166,12 +176,36 @@ export function createTray(options: {
     if (inboxCount > 0)
       rows.push({
         label: t("tray.waiting", { count: inboxCount }),
-        click: () => options.show("inbox"),
+        click: () => options.show({ view: "inbox" }),
       });
+    for (const { cursor, label } of inboxItems)
+      rows.push({ label: shortLabel(label), click: () => options.show({ view: "inbox", cursor }) });
+    if (activities.length) rows.push({ type: "separator" });
+    for (const item of activities) {
+      const label = item.localizedTitle?.[options.language === "zh" ? "zh" : "en"] ?? item.title;
+      rows.push({
+        label: shortLabel(label ? `${item.botName} · ${label}` : item.botName),
+        click: () => options.show(item.target),
+      });
+    }
+    if (state?.next) {
+      const next = state.next;
+      rows.push({
+        label: shortLabel(
+          t("globalNotice.nextRoutine", {
+            name: next.name,
+            time: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "numeric" }).format(
+              new Date(next.at),
+            ),
+          }),
+        ),
+        click: () => options.show({ view: "routines", routineId: next.routineId }),
+      });
+    }
     rows.push(
       { type: "separator" },
       { label: t("tray.open"), click: options.open },
-      { label: t("tray.newChat"), click: () => options.show("new-chat") },
+      { label: t("tray.newChat"), click: () => options.show({ view: "new-chat" }) },
     );
     const ready = !background || backgroundPreferencesEditable(background);
     if (state && options.routines) {
@@ -242,6 +276,10 @@ export function createTray(options: {
     updateActiveRuns(count: number) {
       if (destroyed || activeRuns === count) return;
       activeRuns = count;
+      schedule();
+    },
+    updateLiveActivity(value: LiveActivity) {
+      activities = value.items;
       schedule();
     },
     /** Called on inbox changes and brain readiness; bursts collapse into one count request. */

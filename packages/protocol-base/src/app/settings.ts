@@ -76,6 +76,7 @@ export const SettingsSchema = z.strictObject({
   onboardingCompleted: z.boolean(),
   openAtLogin: z.boolean(),
   showTrayIcon: z.boolean(),
+  showInboxBadge: z.boolean().optional(),
   closeToTrayHintShown: z.boolean(),
   /** Prefer the user's connected browser over the isolated Bot browser. */
   browserExtensionPreference: z.enum(["user", "bot"]).optional(),

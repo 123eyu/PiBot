@@ -12,7 +12,7 @@ import {
   resolveGroupMentions,
   slashHelpRequest,
 } from "@pibot/protocol";
-import { BotAvatar, useT, useWorkspace } from "@pibot/renderer-kit";
+import { BotAvatar, useNavigation, useT, useWorkspace } from "@pibot/renderer-kit";
 import { Button, Icon, IconButton } from "@pibot/ui";
 import { type MutableRefObject, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { LayoutHint } from "../../../app/layout-hints.tsx";
@@ -47,6 +47,11 @@ import { RunStatusNotice } from "../../chat/status/RunStatusNotice.tsx";
 import { YoloBadgeHost } from "../../chat/status/YoloBadgeHost.tsx";
 import { ExecutionPanel } from "../../execution/ExecutionPanel.tsx";
 import { useExecution } from "../../execution/workspace.tsx";
+import {
+  OFFLINE_SEND_SETTLED,
+  type OfflineReceipt,
+  useOfflineSends,
+} from "../../global-state/offline-sends.tsx";
 import type { PublicRun } from "../data.ts";
 import styles from "../group.module.css";
 import type { useGroupExecutionMode } from "../tasks/use-group-execution-mode.ts";
@@ -117,6 +122,19 @@ export function GroupComposer({
 }) {
   const t = useT();
   const workspace = useWorkspace();
+  const offline = useOfflineSends();
+  const { navigate } = useNavigation();
+  useEffect(() => {
+    const reload = (event: Event) => {
+      const detail = (event as CustomEvent<OfflineReceipt>).detail;
+      if (detail.groupId !== controller.target.groupId) return;
+      if (detail.conversationId === controller.target.conversationId) void controller.refresh();
+      else if (draft && detail.draftId === controller.target.draftId && detail.conversationId)
+        navigate({ name: "chat", groupId: detail.groupId, topicId: detail.conversationId });
+    };
+    window.addEventListener(OFFLINE_SEND_SETTLED, reload);
+    return () => window.removeEventListener(OFFLINE_SEND_SETTLED, reload);
+  }, [controller, draft, navigate]);
   const reply = useMessageReply();
   const [additionTargetError, setAdditionTargetError] = useState<"ambiguous" | "unavailable">();
   const pendingAddition = controller.getSnapshot().appendUncertain;
@@ -306,7 +324,7 @@ export function GroupComposer({
       textarea.current?.setSelectionRange(prefix.length, prefix.length);
     });
   };
-  const send = async (mode: ChatAdditionMode = "steer") => {
+  const send = async (mode: ChatAdditionMode = "steer", explicitSend = false) => {
     if (disabled || attachments.reading || (!text.trim() && !attachments.drafts.length)) return;
     textarea.current?.focus({ preventScroll: true });
     const value = text;
@@ -323,15 +341,44 @@ export function GroupComposer({
     }
     setAdditionTargetError(undefined);
     beforeSend();
-    const sendQueued = () =>
-      controller.send(
-        value,
-        attachments.drafts.map((d) => d.input),
-        pickedMentions(value, picks.current, members),
-        reply?.draft?.message.id,
+    const files = attachments.drafts.map((d) => d.input);
+    const mentions = pickedMentions(value, picks.current, members);
+    const replyToMessageId = reply?.draft?.message.id;
+    const sendQueued = async () => {
+      if (!offline || (offline.online && navigator.onLine) || slashHelpRequest(value))
+        return controller.send(value, files, mentions, replyToMessageId);
+      if (!explicitSend) return false;
+      const {
+        groupId,
+        threadId,
+        conversationId: topicId,
+        draftId,
+        draftSelection,
+        draftOptions,
+      } = controller.target;
+      return offline.enqueue(
+        t("group.title"),
+        {
+          groupId,
+          threadId,
+          topicId,
+          text: value,
+          replyToMessageId,
+          ...(files.length ? { attachments: files } : {}),
+          ...(mentions.length && !threadId ? { mentions } : {}),
+        },
+        draftId
+          ? {
+              draftId,
+              groupDraft: { groupId, requestId: draftId, selection: draftSelection, draftOptions },
+            }
+          : undefined,
       );
+    };
     if (
-      await (target.run &&
+      await ((offline?.online ?? true) &&
+      navigator.onLine &&
+      target.run &&
       !waiting &&
       !reply?.draft &&
       (attachments.drafts.length || !slashHelpRequest(value))
@@ -488,7 +535,7 @@ export function GroupComposer({
           className={chatStyles.composer}
           onSubmit={(e) => {
             e.preventDefault();
-            void send();
+            void send(undefined, true);
           }}
         >
           <NextReplyField suggestion={nextReply}>
@@ -579,7 +626,7 @@ export function GroupComposer({
                 if (history.onKeyDown(e, composing.current)) return;
                 if (shouldSend(e.nativeEvent, composing.current)) {
                   e.preventDefault();
-                  void send();
+                  void send(undefined, true);
                 }
               }}
             />
@@ -606,7 +653,7 @@ export function GroupComposer({
               send={
                 (!text.trim() && !attachments.drafts.length) || disabled
                   ? undefined
-                  : (mode) => void send(mode)
+                  : (mode) => void send(mode, true)
               }
             />
             {stopAll && (

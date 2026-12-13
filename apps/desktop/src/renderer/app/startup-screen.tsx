@@ -40,19 +40,26 @@ const stepOrder: readonly StartupLabelKey[] = [
   "startup.step.capabilities",
   "startup.step.services",
 ];
-/** Done / current / waiting dots for the step progress; decorative, the text says the step. */
+/** Ordered startup steps; the status text separately names the current operation. */
 function StepDots({
-  phase,
+  completed,
   done = false,
   t,
 }: {
-  phase: string | null;
+  completed: number;
   done?: boolean;
   t: (key: StartupLabelKey) => string;
 }) {
-  const current = done ? stepOrder.length : phase ? stepOrder.indexOf(stepKey(phase)) : -1;
+  const current = done ? stepOrder.length : completed;
   return (
-    <span className={styles.steps} aria-hidden="true">
+    <span
+      className={styles.steps}
+      role="progressbar"
+      aria-label={t("startup.progress")}
+      aria-valuemin={0}
+      aria-valuemax={stepOrder.length}
+      aria-valuenow={Math.max(0, current)}
+    >
       {stepOrder.map((key, index) => (
         <i
           key={key}
@@ -65,11 +72,16 @@ function StepDots({
 }
 /** The owner sends a phase with each progress beat; older owners send nothing, so this is null. */
 function useStartupPhase() {
-  const [phase, setPhase] = useState<string | null>(null);
+  const [progress, setProgress] = useState({ phase: null as string | null, completed: -1 });
   useEffect(() => {
-    return window.pibotStartup?.onProgress((value) => setPhase(value.phase));
+    return window.pibotStartup?.onProgress(({ phase }) =>
+      setProgress(({ completed }) => ({
+        phase,
+        completed: Math.max(completed, phase ? stepOrder.indexOf(stepKey(phase)) : -1),
+      })),
+    );
   }, []);
-  return phase;
+  return progress;
 }
 
 // The cached screen can mount twice (before and after the background answers); time it once.
@@ -93,7 +105,7 @@ export function CachedStartupScreen({
   const theme = useStartupTheme(snapshot.theme);
   const language = resolveStartupLanguage(snapshot.language, systemLocale ?? navigator.language);
   const t = startupTranslator(labels[language]);
-  const phase = useStartupPhase();
+  const { phase, completed } = useStartupPhase();
   useEffect(() => {
     if (cachedTimingSent) return;
     const frame = setTimeout(() => {
@@ -117,12 +129,14 @@ export function CachedStartupScreen({
         <span className={styles.bannerText}>
           {connected
             ? t("startup.refreshing")
-            : phase
-              ? t("startup.connectingPhase", { step: t(stepKey(phase)) })
-              : t("startup.connecting")}{" "}
+            : phase === "migrations"
+              ? t("startup.migrating")
+              : phase
+                ? t("startup.connectingPhase", { step: t(stepKey(phase)) })
+                : t("startup.connecting")}{" "}
           <small>{t("startup.readonly")}</small>
         </span>
-        <StepDots phase={phase} done={connected} t={t} />
+        <StepDots completed={completed} done={connected} t={t} />
       </div>
     </section>
   );
@@ -137,7 +151,7 @@ export function StartupPlaceholder({
   labels: StartupLabelTables | null;
 }) {
   const theme = useStartupTheme("system");
-  const phase = useStartupPhase();
+  const { phase, completed } = useStartupPhase();
   const t = labels
     ? startupTranslator(labels[resolveStartupLanguage("system", systemLocale)])
     : null;
@@ -147,9 +161,13 @@ export function StartupPlaceholder({
         <span className={styles.mark} aria-hidden="true" />
         <p role="status">
           {t &&
-            (phase ? t("startup.startingPhase", { step: t(stepKey(phase)) }) : t("brain.starting"))}
+            (phase === "migrations"
+              ? t("startup.migrating")
+              : phase
+                ? t("startup.startingPhase", { step: t(stepKey(phase)) })
+                : t("brain.starting"))}
         </p>
-        {t && <StepDots phase={phase} t={t} />}
+        {t && <StepDots completed={completed} t={t} />}
       </div>
     </main>
   );

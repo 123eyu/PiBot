@@ -69,6 +69,22 @@ export function AuditDetails({
       t,
     ),
     ...auditFactRows(enriched, t, botName),
+    ...(entry.detail.answeredVia === "system_notification"
+      ? [
+          {
+            label: t("globalNotice.answeredAt"),
+            value: t("globalNotice.answeredAtNotification"),
+          },
+        ]
+      : []),
+    ...(entry.detail.answerDevice === "local"
+      ? [
+          {
+            label: t("globalNotice.device"),
+            value: t("globalNotice.localDevice"),
+          },
+        ]
+      : []),
   ];
   const content = auditSummary(enriched, t, { botName });
   const group = auditGroup(entry);
