@@ -138,6 +138,18 @@ export function renderChatHistory(screen: ChatScreenModel) {
     memoryNotices,
   } = screen;
   const turns = turnPositions(state.messages);
+  const lastMessage = state.messages.at(-1);
+  const lastFailedRetry =
+    !busy &&
+    !sendingBlocked &&
+    !topic.locked &&
+    lastMessage?.role === "assistant" &&
+    (lastMessage.status === "error" || lastMessage.status === "aborted")
+      ? retries.get(lastMessage.id)
+      : undefined;
+  const onBrowserRetry = lastFailedRetry
+    ? () => void send(lastFailedRetry.text, lastFailedRetry.ids)
+    : undefined;
   const welcome = welcomeKind(screen);
   const agentName = state.bot?.kind === "agent" ? state.bot.name : undefined;
   const agentSteps = agentName
@@ -321,7 +333,11 @@ export function renderChatHistory(screen: ChatScreenModel) {
                 />
               </div>
             )}
-          <ChatNoticeLines notices={notices.tail} botName={noticeBotName} />
+          <ChatNoticeLines
+            notices={notices.tail}
+            botName={noticeBotName}
+            onBrowserRetry={onBrowserRetry}
+          />
           <BotChatReads conversationId={state.conversationId} />
         </div>
       </div>

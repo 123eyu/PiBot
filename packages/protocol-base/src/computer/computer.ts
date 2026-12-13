@@ -5,6 +5,7 @@ import {
   ComputerAppIdSchema,
   ComputerAppListSchema,
   ComputerAppSchema,
+  ComputerGrantChoiceDurationSchema,
   ComputerGrantDurationSchema,
   plainText,
 } from "./apps.ts";
@@ -164,6 +165,7 @@ export const ComputerForegroundSchema = z.strictObject({
   status: z.enum(["asking", "queued", "waiting_idle", "waiting_unlock", "running"]),
   queuePosition: z.number().int().positive().optional(),
   visibilityReason: ComputerWindowVisibilitySchema.optional(),
+  expiresAt: time.optional(),
 });
 export const ComputerRunStateSchema = z.enum([
   "idle",
@@ -233,7 +235,7 @@ export const ComputerGrantResolveSchema = z.discriminatedUnion("decision", [
     approvalId: IdSchema,
     decision: z.literal("allow"),
     apps: ComputerAppIdListSchema,
-    duration: ComputerGrantDurationSchema,
+    duration: ComputerGrantChoiceDurationSchema,
     foregroundAsk: z.boolean(),
     allowCoordinates: z.boolean(),
     // "don't ask again" adds the apps to the Bot's always-list (never coordinates).

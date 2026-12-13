@@ -1,7 +1,7 @@
 // Expose local operations through the validated brain RPC dispatcher.
 import { join } from "node:path";
 import { discoverCommandPaths, listHostSshAliases } from "@pibot/execution";
-import { PI_MANAGER_CATEGORIES, RpcError } from "@pibot/protocol-base";
+import { isSimpleIslandApproval, PI_MANAGER_CATEGORIES, RpcError } from "@pibot/protocol-base";
 import { BotsRepo, transaction } from "@pibot/storage";
 import { registerDraftRpc } from "../../conversations/drafts/drafts.ts";
 import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
@@ -232,7 +232,7 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         autoApproveTask,
         conversationId,
       },
-      { source, phone },
+      { source, phone, desktopMain },
     ) => {
       const approval = approvals.repo.get(id);
       // The device consent rides only on the round answer of the card that offered it, from the
@@ -259,6 +259,27 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         throw new RpcError(-32602, "pi_manager_no_acp");
       if (phone && (approval?.computer || approval?.login))
         throw new RpcError(-32602, "approval_changed");
+      // Direct Live Island answers come over the desktop-main port and are strictly limited to
+      // one-time simple confirmations (never persistent, dangerous, outside-sandbox, or complex).
+      if (desktopMain) {
+        if (
+          remember ||
+          rememberDirectRun ||
+          preauthorize ||
+          rememberSecrets?.length ||
+          connectorConsent ||
+          modelOptionId ||
+          allowConversation ||
+          allowTaskWeb ||
+          allowSession ||
+          allowRun ||
+          grantWindowsConsent ||
+          autoApproveTask
+        )
+          throw new RpcError(-32602, "approval_requires_card");
+        if (decision === "allow" && (!approval || !isSimpleIslandApproval(approval)))
+          throw new RpcError(-32602, "approval_requires_card");
+      }
       if (approval?.draft) throw new RpcError(-32602, "Use drafts.resolve for send drafts");
       const answered = await approvals.resolve(
         id,

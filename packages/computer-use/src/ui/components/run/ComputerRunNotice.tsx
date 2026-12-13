@@ -1,13 +1,23 @@
 import { bringAskKey } from "@pibot/computer-use-contract/full";
-import { hostPlatform, useRpc, useT } from "@pibot/renderer-kit";
+import { hostPlatform, useNavigation, useRpc, useT } from "@pibot/renderer-kit";
 import { Button, IconTile, StatusDot } from "@pibot/ui";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "../computer.module.css";
 import { computerErrorKey } from "../presentation.ts";
 import { useComputerStates } from "../state-store.ts";
 
+function formatTimer(expiresAt: string | undefined, now: number): string | undefined {
+  if (!expiresAt) return undefined;
+  const deadline = Date.parse(expiresAt);
+  if (!Number.isFinite(deadline)) return undefined;
+  const sec = Math.max(0, Math.ceil((deadline - now) / 1000));
+  const mins = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return `${mins}:${String(rem).padStart(2, "0")}`;
+}
+
 /**
- * Run-level computer notices under a reply: the foreground request (also on the indicator bar,
+ * Run-level computer notices under a reply: the foreground request (also on the live island,
  * either place may answer it), waiting for the foreground, and "stopped, grant revoked".
  */
 export function ComputerRunNotice({
@@ -25,20 +35,39 @@ export function ComputerRunNotice({
 }) {
   const t = useT();
   const { peer } = useRpc();
+  const { navigate } = useNavigation();
   const state = useComputerStates().get(botId);
   const [busy, setBusy] = useState(false);
+  const [skipApp, setSkipApp] = useState(false);
   const [error, setError] = useState<ReturnType<typeof computerErrorKey>>();
+  const [now, setNow] = useState(Date.now);
   const locked = useRef(false);
+  const isAsking = !!(
+    state &&
+    state.runId === runId &&
+    showActive &&
+    state.foreground?.status === "asking"
+  );
+  useEffect(() => {
+    if (!isAsking) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [isAsking]);
   if (!state || state.runId !== runId) return null;
   const foreground = state.foreground;
   if (showActive && foreground?.status === "asking") {
+    const countdown = formatTimer(foreground.expiresAt, now);
     const answer = async (allow: boolean) => {
       if (!peer || locked.current) return;
       locked.current = true;
       setBusy(true);
       setError(undefined);
       try {
-        await peer.call("computer.foreground.resolve", { requestId: foreground.requestId, allow });
+        await peer.call("computer.foreground.resolve", {
+          requestId: foreground.requestId,
+          allow,
+          ...(allow && skipApp ? { skipFutureAsk: true } : {}),
+        });
       } catch (e) {
         setError(computerErrorKey(e));
       } finally {
@@ -48,8 +77,16 @@ export function ComputerRunNotice({
     };
     return (
       <section className={styles.foregroundAsk} aria-label={t("computerUse.foreground.label")}>
-        <IconTile icon="hand" tone="amber" size="sm" />
-        <span>
+        <div className={styles.foregroundTop}>
+          <IconTile icon="hand" tone="amber" size="sm" />
+          <strong>{t("computerUse.foreground.title")}</strong>
+          {countdown && (
+            <span className={styles.foregroundTimer} role="timer">
+              {countdown}
+            </span>
+          )}
+        </div>
+        <p className={styles.foregroundBody}>
           {t(
             foreground.visibilityReason
               ? bringAskKey(foreground.visibilityReason, hostPlatform())
@@ -57,7 +94,18 @@ export function ComputerRunNotice({
             { app: foreground.app.name, action: foreground.action },
           )}
           {error && <> · {t(error)}</>}
-        </span>
+        </p>
+        {!foreground.visibilityReason && (
+          <label className={styles.foregroundSkipCheck}>
+            <input
+              type="checkbox"
+              checked={skipApp}
+              disabled={busy || !peer}
+              onChange={(event) => setSkipApp(event.currentTarget.checked)}
+            />
+            <span>{t("computerUse.foreground.skipApp", { app: foreground.app.name })}</span>
+          </label>
+        )}
         <div className={styles.foregroundActions}>
           <Button variant="secondary" disabled={busy || !peer} onClick={() => void answer(false)}>
             {t("computerUse.foreground.skip")}
@@ -103,7 +151,14 @@ export function ComputerRunNotice({
     return (
       <p className={styles.chatNote} role="status">
         <StatusDot state="stopped" />
-        {t("computerUse.chat.stopped")}
+        <span>{t("computerUse.chat.stopped")}</span>
+        <button
+          type="button"
+          className={styles.logLink}
+          onClick={() => navigate({ name: "audit", auditBotId: botId })}
+        >
+          {t("computerUse.chat.viewLog")}
+        </button>
       </p>
     );
   return null;

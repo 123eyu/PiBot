@@ -423,12 +423,12 @@ const common = {
   "settings.browserUnknown": "未知",
   "settings.browserExtension": "Pi Bot 浏览器扩展",
   "settings.browserExtensionNeedsApproval":
-    "浏览器更新了插件，需要你在扩展页面点「重新启用」同意新权限",
+    "浏览器更新了扩展，需要你在扩展页面点「重新启用」同意新权限",
   "settings.browserExtensionStatus.connected": "已连接",
   "settings.browserExtensionActive": "Bot 正在用 {name}：默认浏览器里的扩展没连上",
   "settings.browserExtensionStatus.installed": "未连接（以前连接过）",
   "settings.browserExtensionStatus.not_installed": "尚未检测到扩展",
-  "settings.browserExtensionStatus.unsupported": "使用 Bot 自带浏览器",
+  "settings.browserExtensionStatus.unsupported": "使用 Bot 浏览器",
   "settings.browserExtensionStatus.separate_data_dir":
     "请在使用默认数据目录的已安装 Pi Bot 中注册浏览器扩展。",
   "settings.browserExtensionStatus.other_instance":
@@ -439,16 +439,16 @@ const common = {
   "settings.browserExtensionEdgeHelp":
     "可从 Chrome 网上应用店安装。Edge 如有提示，请选择允许来自其他商店的扩展。",
   "settings.browserExtensionSafariHelp":
-    "Safari 没有 Pi Bot 扩展。Bot 会自动用自带浏览器。如果想用你已有的登录状态，可以在 Chrome 或 Firefox 中安装扩展。",
+    "Safari 没有 Pi Bot 扩展。Bot 会自动用 Bot 浏览器。如果想用你已有的登录状态，可以在 Chrome 或 Firefox 中安装扩展。",
   "settings.browserExtensionStoreHelp":
-    "如果 Chrome 网上应用店打不开，请检查浏览器的网络或代理设置。也可以在 Firefox 中安装 Pi Bot 浏览器扩展，或继续用 Bot 自带的浏览器。",
+    "如果 Chrome 网上应用店打不开，请检查浏览器的网络或代理设置。也可以在 Firefox 中安装 Pi Bot 浏览器扩展，或继续用 Bot 浏览器。",
   "settings.browserExtensionCheckHelp": "在浏览器工具栏打开 Pi Bot 扩展，再点「检查连接」。",
   "settings.browserExtensionStatus.registration_failed":
     "Pi Bot 没能设置与浏览器的连接。请点「再试一次连接」。",
   "settings.browserExtensionConnectHere": "在这里连接",
   "settings.browserPreference": "使用方式",
   "settings.browserPreferenceUser": "优先用你的浏览器（用你的登录）",
-  "settings.browserPreferenceBot": "只用 Pi Bot 自带的 Bot 浏览器",
+  "settings.browserPreferenceBot": "只用 Bot 浏览器",
   "settings.startup": "启动",
   "settings.openAtLogin": "登录时启动",
   "settings.openAtLoginNote": "登录这台电脑后自动启动 Pi Bot。",

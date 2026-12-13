@@ -124,8 +124,8 @@ export function SystemPermissionRows({
     pane: preferredPane,
     onResetComplete: state.reload,
   });
-  const openPreferredSettings =
-    platform === "darwin" ? () => void state.open(preferredPane) : undefined;
+  const canOpenSettings = platform === "darwin" || platform === "win32" || platform === "linux";
+  const openPreferredSettings = canOpenSettings ? () => void state.open(preferredPane) : undefined;
   const onReady = onboarding?.onReady;
   useEffect(() => {
     const data = state.data;
@@ -160,7 +160,7 @@ export function SystemPermissionRows({
             />
             <span className={styles.permLabel}>{t(`computerUse.permission.${item.kind}`)}</span>
             <StatusTag item={item} />
-            {platform === "darwin" && (
+            {canOpenSettings && (
               <Button
                 variant="secondary"
                 disabled={state.opening}
@@ -209,7 +209,7 @@ export function SystemPermissionRows({
                 <Chip tone={statusTone(item) ?? "neutral"}>
                   {t(`computerUse.permissionStatus.${item.status}`)}
                 </Chip>
-                {missing(item) && platform === "darwin" && (
+                {missing(item) && canOpenSettings && (
                   <Button
                     variant="pill"
                     disabled={state.opening}
@@ -282,7 +282,7 @@ export function SystemPermissionRows({
           label={t(`computerUse.permission.${item.kind}`)}
           note={t(`computerUse.permission.${item.kind}Note`)}
         >
-          {missing(item) && platform === "darwin" ? (
+          {missing(item) && canOpenSettings ? (
             <Button
               variant="secondary"
               disabled={state.opening}

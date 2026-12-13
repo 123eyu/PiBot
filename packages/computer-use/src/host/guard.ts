@@ -203,35 +203,47 @@ export function createComputerGuard(options: {
         allow: t("computerGuard.allow"),
         skip: t("computerGuard.skip"),
         escHint: t("computerGuard.escHint"),
+        backgroundHint: t("computerGuard.backgroundHint"),
         hint: t("computerGuard.stopHint", { key: shortcut.label }),
+        pausedFor: t("computerGuard.pausedFor"),
+        viewLog: t("liveIsland.viewLog"),
+        openChat: t("liveIsland.openChat"),
+        stopShortcut: shortcut.label,
       },
       rows: entries.map((entry) => {
         const app = entry.apps[0]?.trim() ?? "";
         const step = entry.step?.trim() ?? "";
-        const vars = { bot: entry.botName, app, step };
+        const vars = { bot: entry.botName, app, step, count: entry.stepCount ?? 0 };
         const text =
-          entry.mode === "paused"
-            ? t(
-                entry.pausedBy === "activity"
-                  ? "computerGuard.pausedActivity"
-                  : entry.pausedBy === "locked"
-                    ? "computerGuard.pausedLocked"
-                    : "computerGuard.pausedUser",
-                vars,
-              )
-            : entry.mode === "waiting"
-              ? step
-                ? t("computerGuard.waiting", vars)
-                : app
-                  ? t("computerGuard.waitingNoStep", vars)
-                  : t("computerGuard.operatingGeneric", vars)
-              : app && step
-                ? t("computerGuard.operatingStep", vars)
-                : app
-                  ? t("computerGuard.operating", vars)
-                  : step
-                    ? t("computerGuard.operatingGenericStep", vars)
-                    : t("computerGuard.operatingGeneric", vars);
+          entry.mode === "done"
+            ? app
+              ? t(vars.count === 1 ? "computerGuard.done.one" : "computerGuard.done", vars)
+              : t(
+                  vars.count === 1 ? "computerGuard.doneGeneric.one" : "computerGuard.doneGeneric",
+                  vars,
+                )
+            : entry.mode === "paused"
+              ? t(
+                  entry.pausedBy === "activity"
+                    ? "computerGuard.pausedActivity"
+                    : entry.pausedBy === "locked"
+                      ? "computerGuard.pausedLocked"
+                      : "computerGuard.pausedUser",
+                  vars,
+                )
+              : entry.mode === "waiting"
+                ? step
+                  ? t("computerGuard.waiting", vars)
+                  : app
+                    ? t("computerGuard.waitingNoStep", vars)
+                    : t("computerGuard.operatingGeneric", vars)
+                : app && step
+                  ? t("computerGuard.operatingStep", vars)
+                  : app
+                    ? t("computerGuard.operating", vars)
+                    : step
+                      ? t("computerGuard.operatingGenericStep", vars)
+                      : t("computerGuard.operatingGeneric", vars);
         const color =
           entry.botColor && AVATAR_COLORS.has(entry.botColor) ? entry.botColor : undefined;
         const avatar = entry.avatar ?? {
@@ -240,18 +252,25 @@ export function createComputerGuard(options: {
           eyes: "marks",
           image: null,
         };
+        const confirmApp = entry.confirm?.windowApp ?? entry.confirm?.appName ?? app;
         return {
           botId: entry.botId,
+          botName: entry.botName,
           avatar,
           ...(color ? { color } : {}),
           mode: entry.mode,
           text,
-          canPause: entry.mode !== "paused",
+          resumeLabel: t("computerGuard.resume", { bot: entry.botName }),
+          ...(entry.pausedAt ? { pausedAt: entry.pausedAt } : {}),
+          ...(entry.target ? { target: entry.target } : {}),
+          canPause: entry.mode !== "paused" && entry.mode !== "done",
           canResume: entry.pausedBy === "user",
           showEscHint: entry.mode === "foreground" && escapeWanted && escapeAvailable,
+          showBackgroundHint: entry.mode === "background",
           confirm: entry.confirm
             ? {
                 requestId: entry.confirm.requestId,
+                ...(entry.confirm.expiresAt ? { expiresAt: entry.confirm.expiresAt } : {}),
                 ...(entry.confirm.visibilityReason && entry.confirm.windowApp
                   ? {
                       text: t(bringAskKey(entry.confirm.visibilityReason, platform), {
@@ -260,10 +279,18 @@ export function createComputerGuard(options: {
                       allowLabel: t("computerUse.foreground.bringAllow"),
                     }
                   : {
-                      text: t("computerGuard.confirm", {
-                        bot: entry.botName,
-                        action: entry.confirm.action,
-                      }),
+                      text: t("computerGuard.confirm", { bot: entry.botName }),
+                      detail: confirmApp
+                        ? t("computerGuard.confirmDetail", {
+                            app: confirmApp,
+                            action: entry.confirm.action,
+                          })
+                        : t("computerGuard.confirmDetailGeneric", {
+                            action: entry.confirm.action,
+                          }),
+                      ...(entry.confirm.canSkipFutureAsk && confirmApp
+                        ? { skipAppLabel: t("computerGuard.confirmSkipApp", { app: confirmApp }) }
+                        : {}),
                     }),
               }
             : null,
@@ -276,15 +303,19 @@ export function createComputerGuard(options: {
     language = params.language;
     stopKey = params.stopKey;
     entries = params.entries;
+    const activeEntries = entries.filter((entry) => entry.mode !== "done");
     registerShortcut(
-      entries.length > 0,
-      entries.some((entry) => entry.mode === "foreground"),
+      activeEntries.length > 0,
+      activeEntries.some((entry) => entry.mode === "foreground"),
     );
     paint();
     return null;
   }
 
-  /** Rows whose window is on screen go onto that window; the island keeps the rest. */
+  /**
+   * Live Island is the single control center for all active computer-use rows; the operated
+   * window receives only the glow, cursor and compact stop button (never expands).
+   */
   function paint() {
     if (!entries.length) {
       overlays.present([], [], overlayLabels(), undefined);
@@ -293,20 +324,14 @@ export function createComputerGuard(options: {
       return;
     }
     const state = render();
-    const onWindow = overlays.present(entries, state.rows, overlayLabels(), undefined);
-    const rows = state.rows.filter((row) => !onWindow.has(row.botId));
-    if (!rows.length) {
-      window?.hide();
-      setVisible(false);
-      return;
-    }
+    overlays.present(entries, state.rows, overlayLabels(), undefined);
     window ??= options.createWindow({
       outputDir: options.outputDir,
       title: createTranslator(language)("computerGuard.title"),
       onAction: accept,
     });
-    window.show({ ...state, rows });
-    setVisible(true);
+    window.show(state);
+    setVisible(entries.some((entry) => entry.mode !== "done"));
   }
 
   function overlayLabels() {
@@ -414,7 +439,15 @@ export function createComputerGuard(options: {
     /** A run is about to act in this window at this point: move its overlay there. */
     acted(runId: string, target: OverlayTarget) {
       overlays.acted(runId, target);
-      if (entries.some((entry) => entry.runId === runId && entry.mode !== "background")) paint();
+      if (entries.some((entry) => entry.runId === runId && entry.mode !== "done")) paint();
+    },
+    /** Stops every active computer-use run (e.g. from the tray menu emergency stop). */
+    stopAll() {
+      if (entries.some((entry) => entry.mode !== "done")) push({ kind: "stopAll" });
+    },
+    /** Whether at least one Bot is currently operating the computer. */
+    isActive() {
+      return entries.some((entry) => entry.mode !== "done");
     },
     /** Screenshots never contain the on-window overlay. */
     withOverlayHidden<T>(fn: () => Promise<T>): Promise<T> {

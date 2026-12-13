@@ -520,6 +520,7 @@ export class ComputerGrantService implements ComputerGrantGate {
         throw new RpcError(-32602, "Paused approval requires a one-time user decision");
       if (params.decision === "allow") {
         if (
+          params.duration === "always" ||
           params.always ||
           params.preauthorize ||
           params.apps.some(

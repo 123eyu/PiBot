@@ -154,6 +154,19 @@
 .extensionBody li + li {
   margin-top: 3px;
 }
+.extensionFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.extensionFooterRight {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 
 @keyframes rise {
   from {

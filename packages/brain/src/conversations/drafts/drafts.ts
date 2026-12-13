@@ -674,6 +674,12 @@ export function registerDraftRpc(handle: KernelRegisterRpc, service: DraftServic
   );
   handle("drafts.list", async (params) => service.list(params));
   handle("drafts.resolve", async (params, { source, desktopMain, phone, signal }) => {
+    if (desktopMain) {
+      if (params.content !== undefined || params.rememberTarget || params.rememberTool)
+        throw new RpcError(-32602, "approval_requires_card");
+      if (params.action === "send" && !params.reviewedDigest)
+        throw new RpcError(-32602, "approval_requires_card");
+    }
     if (phone && params.action === "send") {
       const review = await service.phoneReview(params.approvalId, signal);
       if (!review || review.contentDigest !== params.reviewedDigest)

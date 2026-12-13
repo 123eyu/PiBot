@@ -126,6 +126,11 @@ function Routes() {
       }
       closeSettings();
       if (navigation.view === "inbox") openWorkspace({ name: "inbox" });
+      else if (navigation.view === "audit")
+        navigate({
+          name: "audit",
+          ...(navigation.botId ? { auditBotId: navigation.botId } : {}),
+        });
       else if (navigation.view === "about" || navigation.view === "updates")
         setAppPanel(navigation.view);
       else if (navigation.view === "provider-import") {

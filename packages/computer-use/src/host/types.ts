@@ -1,3 +1,5 @@
+import type { UiNavigation } from "@pibot/computer-use-contract/full";
+
 export type GuardAvatar = {
   shape: string;
   color: string;
@@ -13,20 +15,38 @@ export type GuardRenderState = {
     allow: string;
     skip: string;
     escHint: string;
+    backgroundHint: string;
     hint: string;
+    pausedFor: string;
+    viewLog: string;
+    openChat: string;
+    stopShortcut: string;
   };
   rows: {
     botId: string;
+    botName: string;
     avatar: GuardAvatar;
     /** Avatar colour token name (`--avatar-<color>`); the dot falls back to the default. */
     color?: string;
-    mode: "background" | "foreground" | "paused" | "waiting";
+    mode: "background" | "foreground" | "paused" | "waiting" | "done";
     text: string;
+    resumeLabel?: string;
+    pausedAt?: number;
+    target?: UiNavigation;
     canPause: boolean;
     canResume: boolean;
-    /** Shown on actively running rows (hidden when paused so mouse and keyboard return to user). */
+    /** Shown on actively running foreground rows (hidden when paused so mouse and keyboard return to user). */
     showEscHint: boolean;
-    confirm: { requestId: string; text: string; allowLabel?: string } | null;
+    /** Shown on background rows ("Not using your mouse"). */
+    showBackgroundHint?: boolean;
+    confirm: {
+      requestId: string;
+      text: string;
+      detail?: string;
+      allowLabel?: string;
+      expiresAt?: string;
+      skipAppLabel?: string;
+    } | null;
   }[];
 };
 
@@ -48,7 +68,7 @@ export type OverlayTarget = {
 
 /**
  * What the "Bot at work" layer over the operated window shows: the glow, the Bot's cursor and
- * the corner pill. The pill carries the same controls as the island row it replaces.
+ * the compact corner stop pill (never expands; full controls live on the Live Island).
  */
 export type OverlayRenderState = {
   theme?: "light" | "dark";
@@ -56,7 +76,7 @@ export type OverlayRenderState = {
   botName: string;
   avatar: GuardAvatar;
   color?: string;
-  mode: "foreground" | "paused" | "waiting";
+  mode: "background" | "foreground" | "paused" | "waiting";
   text: string;
   /** The Bot's action point relative to the window's top-left; `seq` restarts the ring. */
   pointer?: { x: number; y: number; kind: OverlayTarget["kind"]; seq: number };

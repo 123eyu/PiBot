@@ -102,9 +102,10 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
     if (phone && params.decision === "allow") {
       const approval = approvals.get(params.approvalId);
       const offered = approval?.computer?.apps;
+      const wantsAlways = params.always || params.duration === "always";
       if (
         !offered ||
-        (params.always && approval?.routineRunId) ||
+        (wantsAlways && approval?.routineRunId && !approval?.canPreauthorize) ||
         (params.preauthorize && !approval?.canPreauthorize) ||
         params.apps.some(
           (id: string) => !offered.some((app) => sameAppId(app.id, id) && !app.blocked),
@@ -136,8 +137,8 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
     local.computerHandoff.resolve(id, action);
     return { ok: true };
   });
-  handle("computer.foreground.resolve", async ({ requestId, allow }, { phone }) => {
-    gate.runs.foregroundResolve(requestId, allow, !phone);
+  handle("computer.foreground.resolve", async ({ requestId, allow, skipFutureAsk }, { phone }) => {
+    gate.runs.foregroundResolve(requestId, allow, !phone, skipFutureAsk === true);
     return { ok: true };
   });
   handle("computer.status", async (_params, { phone }) => {

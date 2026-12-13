@@ -90,13 +90,16 @@ export function chooseOnCard(
   params: Extract<ComputerGrantResolve, { decision: "allow" }>,
   names: (id: string) => string,
 ): GrantOptions & { always: boolean; preauthorize: boolean } {
-  if (card.context.externalRequest && (params.always || params.preauthorize))
+  const isRoutine = card.context.routineSource === "routine" && !!card.context.routineRunId;
+  const alwaysSelected = params.duration === "always";
+  const wantAlways = params.always === true || (alwaysSelected && !isRoutine);
+  const wantPreauthorize = params.preauthorize === true || (alwaysSelected && isRoutine);
+  if (card.context.externalRequest && (wantAlways || wantPreauthorize))
     throw new RpcError(-32602, "external_request_owner_only");
   if (new AppBlocklistRepo(local.deps.db).blockedAmong(params.apps).size)
     throw new RpcError(-32602, "computer_app_blocked");
-  if (params.preauthorize === true) {
-    if (card.context.routineSource !== "routine" || !card.context.routineRunId)
-      throw new RpcError(-32602, "Invalid routine consent");
+  if (wantPreauthorize) {
+    if (!isRoutine) throw new RpcError(-32602, "Invalid routine consent");
     // Unrestricted computer use (coordinates) can never be pre-authorized on a routine.
     if (params.allowCoordinates)
       throw new RpcError(-32602, "Routine computer preauthorization cannot include coordinates");
@@ -105,13 +108,16 @@ export function chooseOnCard(
     (id) =>
       card.offered.find((app) => sameAppId(app.id, id)) ?? { id, name: names(id).slice(0, 200) },
   );
+  // The per-run token always stays bounded to this run (revoked on finish/stop); "always"
+  // records the persistent always-list / routine preauth and uses a today window for this run.
+  const duration = params.duration === "always" ? "today" : params.duration;
   return {
     apps,
-    duration: params.duration,
+    duration,
     foregroundAsk: params.foregroundAsk,
     allowCoordinates: params.allowCoordinates,
-    always: params.always === true,
-    preauthorize: params.preauthorize === true,
+    always: wantAlways,
+    preauthorize: wantPreauthorize,
   };
 }
 

@@ -92,6 +92,11 @@ export function businessPorts(
     "bots.list",
     // Tray "waiting for you" line: a count only, never inbox contents.
     "inbox.counts",
+    // Live Island simple confirmations and handoffs go through the exact same audited RPCs.
+    "approvals.resolve",
+    "drafts.resolve",
+    "computer.handoff.resolve",
+    "computer.openSystemSettings",
   ]);
   const mainEvents = new Set([
     "settings.changed",

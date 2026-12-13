@@ -7,7 +7,13 @@ import {
   RpcErrorCodes,
 } from "@pibot/browser-contract/full";
 import { botBrowserZh } from "@pibot/browser-contract/i18n";
-import { avatarColors, type Peer, useT, WorkspaceContext } from "@pibot/renderer-kit";
+import {
+  avatarColors,
+  NavigationContext,
+  type Peer,
+  useT,
+  WorkspaceContext,
+} from "@pibot/renderer-kit";
 import { Button, CloseButton, IconTile } from "@pibot/ui";
 import {
   type CSSProperties,
@@ -192,6 +198,7 @@ export function BrowserPane({
   const [busy, setBusy] = useState(false);
   // The refusal banner offers this Bot's Google compatibility switch, behind a confirm.
   const googleCompat = useGoogleCompat(peer, botId, groupId);
+  const navigation = useContext(NavigationContext);
   const [compatConfirm, setCompatConfirm] = useState(false);
   const [compatMove, setCompatMove] = useState(false);
   useEffect(() => {
@@ -611,7 +618,13 @@ export function BrowserPane({
               {googleRefused && (
                 <details className={styles.compatDetail}>
                   <summary>{t("botBrowser.googleWhy")}</summary>
-                  <p>{t("botBrowser.googleSigninRefused")}</p>
+                  <p>
+                    {t(
+                      googleCompat.state?.enabled
+                        ? "botBrowser.googleSigninRefusedCompatOn"
+                        : "botBrowser.googleSigninRefused",
+                    )}
+                  </p>
                 </details>
               )}
               {((takeover && !teaching && !state?.recording && peer) || inWindow) && (
@@ -644,6 +657,15 @@ export function BrowserPane({
                   onClick={() => setCompatConfirm(true)}
                 >
                   {t("googleCompat.bannerButton")}
+                </button>
+              )}
+              {googleRefused && googleCompat.state?.enabled && navigation && (
+                <button
+                  type="button"
+                  className={styles.bannerAction}
+                  onClick={() => navigation.navigate({ name: "connectors" })}
+                >
+                  {t("googleCompat.officialButton")}
                 </button>
               )}
             </div>
@@ -695,6 +717,16 @@ export function BrowserPane({
               onConfirm={async () => {
                 await googleCompat.set(true);
                 setCompatConfirm(false);
+                if (peer && shown) {
+                  void run(() =>
+                    peer.call("browser.navigate", {
+                      botId,
+                      ...(groupId ? { groupId } : {}),
+                      tabId: shown.id,
+                      action: "reload",
+                    }),
+                  );
+                }
               }}
             />
           )}

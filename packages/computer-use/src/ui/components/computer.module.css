@@ -1,6 +1,190 @@
 /* Operating-the-computer UI. Builds on chat/local-exec.module.css (.approval, .facts, .check). */
 
 /* ---- grant card ---- */
+.grantHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.grantHeading {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.grantSub {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--text2);
+}
+.appPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 10px 14px 4px;
+}
+.appPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--b2);
+  background: var(--tert);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+.appPill:has(input:checked) {
+  background: color-mix(in srgb, var(--chat-c, var(--avatar-pink)) 11%, var(--card));
+  border-color: color-mix(in srgb, var(--chat-c, var(--avatar-pink)) 55%, transparent);
+}
+.appPill input {
+  flex: none;
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--chat-c, var(--avatar-pink));
+}
+.appPill[data-locked] {
+  cursor: not-allowed;
+  opacity: 0.65;
+  background: var(--tert);
+}
+.appPillName {
+  font-weight: 500;
+  color: var(--text);
+}
+.lockIcon {
+  flex: none;
+  color: var(--text2);
+}
+.pillHint {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--chat-ink, var(--ink-pink));
+  background: color-mix(in srgb, var(--chat-c, var(--avatar-pink)) 14%, transparent);
+}
+.pillHint[data-tone="danger"] {
+  color: var(--danger);
+  background: var(--dangerBg);
+}
+.pillHint[data-tone="muted"] {
+  color: var(--text2);
+  background: var(--b1);
+}
+.cardNotices {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 8px 14px 10px;
+  padding: 8px 10px;
+  list-style: none;
+  border-radius: 10px;
+  background: var(--tert);
+  color: var(--text2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.cardNotices li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.cardNotices svg {
+  flex: none;
+  color: var(--text2);
+}
+.morePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 10px;
+}
+.moreNote {
+  margin: 2px 14px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text2);
+}
+.grantFooter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.grantStatus:empty {
+  display: none;
+}
+.grantFooterBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.grantMeta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.countdownInline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text2);
+  font-variant-numeric: tabular-nums;
+}
+.countdownRing {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.ringTrack {
+  fill: none;
+  stroke: var(--b2);
+  stroke-width: 2;
+}
+.ringFill {
+  fill: none;
+  stroke: var(--chat-c, var(--avatar-pink));
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.moreToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  padding: 3px 6px;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.moreToggle:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.moreToggle:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.chevronClosed {
+  transition: transform 150ms ease;
+}
+.chevronOpen {
+  transform: rotate(180deg);
+  transition: transform 150ms ease;
+}
 .subtitle {
   margin: 0;
   padding: 0 16px 10px;
@@ -741,19 +925,57 @@ button.stepRow.stepRow:hover {
 /* Run notices: the foreground ask is an amber band; waiting / paused / stopped are grey bands. */
 /* The sentence takes the full width; the buttons get their own right-aligned row and never wrap. */
 .foregroundAsk.foregroundAsk {
-  align-items: flex-start;
-  gap: 8px 10px;
-  padding: 10px 12px;
-  font-size: 12.5px;
-  animation: rise 300ms var(--ease-out) both;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warnBg) 65%, var(--card));
+  box-shadow: var(--shadow-soft);
+  font-size: 13px;
+  animation: rise 240ms var(--ease-out) both;
 }
-.foregroundAsk.foregroundAsk > span:not(:first-child) {
-  flex: 1 1 calc(100% - 40px);
+.foregroundTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.foregroundTop strong {
+  flex: 1;
   min-width: 0;
-  padding-top: 1px;
+  font-size: 13.5px;
+}
+.foregroundTimer {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--warn);
+  background: var(--warnBg);
+}
+.foregroundBody {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text2);
+}
+.foregroundSkipCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--text2);
+  cursor: pointer;
+}
+.foregroundAsk .foregroundSkipCheck input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--warn);
 }
 .foregroundActions {
-  flex: 1 0 100%;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -766,6 +988,7 @@ button.stepRow.stepRow:hover {
 }
 .chatNote[role="status"] {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   width: fit-content;
@@ -774,6 +997,23 @@ button.stepRow.stepRow:hover {
   padding: 6px 12px;
   border-radius: 12px;
   background: var(--tert);
+}
+.logLink {
+  border: 0;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.logLink:hover {
+  background: var(--hover);
+}
+.logLink:focus-visible {
+  outline: 2px solid var(--accent);
 }
 
 /* Settings / profile lists: chips and the picker as soft cards; checked apps tinted pink. */

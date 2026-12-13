@@ -107,6 +107,7 @@ export async function startBackgroundOwner(options: {
   let hostWork = 0;
   const powerInputs = routineOutbox(options.logger);
   let tray: ReturnType<typeof createTray> | undefined;
+  let guardControl: { isActive(): boolean; stopAll(): void } | undefined;
   let trayState: TrayState | null = null;
   let activeRuns = 0;
   let trayVisible = true;
@@ -906,6 +907,10 @@ export async function startBackgroundOwner(options: {
             return brain.inboxCount(signal);
           },
         },
+        computerUse: {
+          active: () => guardControl?.isActive() ?? false,
+          stopAll: () => guardControl?.stopAll(),
+        },
         routines: {
           pause: async (until) => {
             await ensureWorking("host");
@@ -965,6 +970,22 @@ export async function startBackgroundOwner(options: {
         wakeGui();
         return islandOpen.open(target);
       },
+      resolveApproval: async (approvalId, decision) => {
+        if (!brain || !childReady) throw new Error("background_not_ready");
+        await brain.resolveApproval(approvalId, decision);
+      },
+      resolveDraft: async (draftId, decision, reviewedDigest) => {
+        if (!brain || !childReady) throw new Error("background_not_ready");
+        await brain.resolveDraft(draftId, decision, reviewedDigest);
+      },
+      resolveHandoff: async (handoffId, action) => {
+        if (!brain || !childReady) throw new Error("background_not_ready");
+        await brain.resolveHandoff(handoffId, action);
+      },
+      openComputerSettings: async (pane) => {
+        if (!brain || !childReady) throw new Error("background_not_ready");
+        await brain.openComputerSettings(pane);
+      },
     });
     island = ownedIsland;
     lifetime.own(() => {
@@ -985,8 +1006,13 @@ export async function startBackgroundOwner(options: {
           logger: options.logger,
           onAction: input.onAction,
         }),
+      visibilityChanged: () => tray?.refresh(),
     });
-    lifetime.own(() => computerGuard.dispose());
+    guardControl = computerGuard;
+    lifetime.own(() => {
+      guardControl = undefined;
+      computerGuard.dispose();
+    });
     const computer = createComputerHost({
       logger: options.logger,
       outputDir: options.outputDir,

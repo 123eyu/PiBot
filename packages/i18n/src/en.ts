@@ -460,7 +460,7 @@ const common = {
     "Bots are using {name}: the extension in your default browser isn't connected",
   "settings.browserExtensionStatus.installed": "Disconnected (previously connected)",
   "settings.browserExtensionStatus.not_installed": "Extension not detected yet",
-  "settings.browserExtensionStatus.unsupported": "Uses built-in Bot browser",
+  "settings.browserExtensionStatus.unsupported": "Uses Bot browser",
   "settings.browserExtensionStatus.separate_data_dir":
     "The browser extension can be registered from the installed Pi Bot using its default data folder.",
   "settings.browserExtensionStatus.other_instance":
@@ -471,17 +471,17 @@ const common = {
   "settings.browserExtensionEdgeHelp":
     "Install from the Chrome Web Store. If Edge asks, allow extensions from other stores.",
   "settings.browserExtensionSafariHelp":
-    "There is no Pi Bot extension for Safari. Bots use their built-in browser automatically. Install the extension in Chrome or Firefox to use your existing sign-ins.",
+    "There is no Pi Bot extension for Safari. Bots use the Bot browser automatically. Install the extension in Chrome or Firefox to use your existing sign-ins.",
   "settings.browserExtensionStoreHelp":
-    "If the Chrome Web Store is unavailable, check your browser’s network or proxy settings. You can also install the Pi Bot extension in Firefox or keep using the built-in Bot browser.",
+    "If the Chrome Web Store is unavailable, check your browser’s network or proxy settings. You can also install the Pi Bot extension in Firefox or keep using the Bot browser.",
   "settings.browserExtensionCheckHelp":
     "Open the Pi Bot extension from your browser toolbar, then choose Check connection again.",
   "settings.browserExtensionStatus.registration_failed":
-    "Pi Bot could not set up the browser connection. Choose Retry connection.",
+    "Pi Bot could not set up the browser connection. Choose Try connecting again.",
   "settings.browserExtensionConnectHere": "Connect here",
   "settings.browserPreference": "Use browser",
   "settings.browserPreferenceUser": "Prefer your browser (use your sign-in)",
-  "settings.browserPreferenceBot": "Use only Pi Bot's built-in Bot browser",
+  "settings.browserPreferenceBot": "Use only the Bot browser",
   "settings.startup": "Startup",
   "settings.openAtLogin": "Open at login",
   "settings.openAtLoginNote": "Start Pi Bot automatically when you log in to this computer.",
