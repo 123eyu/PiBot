@@ -118,10 +118,11 @@ export default async function desktopPopups(page: Page, step: FlowStepFn, _env: 
             const popup = document.querySelector('[role="menu"]:popover-open');
             const rect = popup.getBoundingClientRect();
             const labels = [...popup.querySelectorAll('fieldset > label')];
-            const size = labels.find(label => label.textContent.trim() === 'Medium');
+            const size = labels.find(label => label.textContent.trim() === 'Medium')?.querySelector('span');
             const connections = document.querySelector('[data-connectors-trigger]');
             const name = [...(connections?.querySelectorAll('span') ?? [])]
               .find(el => el.textContent.trim() === 'Connections' && el.children.length === 0);
+            const english = document.documentElement.lang === 'en';
             const text = document.createRange();
             if (size) text.selectNodeContents(size);
             return {
@@ -130,8 +131,8 @@ export default async function desktopPopups(page: Page, step: FlowStepFn, _env: 
                 return item.right <= rect.right && item.left >= rect.left;
               }),
               focusVisible: document.activeElement?.matches(':focus-visible') ?? false,
-              textFits: !size || text.getBoundingClientRect().height <= parseFloat(getComputedStyle(size).lineHeight) + 1,
-              connectionsFits: !name || name.scrollWidth <= name.clientWidth + 1,
+              textFits: !english || Boolean(size && text.getClientRects().length === 1),
+              connectionsFits: !english || Boolean(name && name.scrollWidth <= name.clientWidth + 1),
             };
           })()`);
           if (!state.fits) throw new Error("Avatar preferences overflow their menu");
