@@ -19,7 +19,10 @@ async function markControl(page: Page, selector: string, label?: string) {
       const fromIds = (el.getAttribute("aria-labelledby") || "").split(" ")
         .map((id) => document.getElementById(id)?.textContent?.trim());
       return !labels || [...fromIds, el.getAttribute("aria-label"), el.innerText?.trim(),
-        el.querySelector("strong")?.textContent?.trim()].some((value) => labels.includes(value));
+        el.querySelector("strong")?.textContent?.trim(),
+        el.closest("nav") ? el.querySelector(":scope > span")?.textContent?.trim() : null,
+        el.matches('[role="tab"]') ? el.querySelector("span > span")?.textContent?.trim() : null]
+        .some((value) => labels.includes(value));
     });
     if (!target) return false;
     target.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -107,7 +110,7 @@ export default async function routinePopupMatrix(page: Page, step: FlowStepFn) {
     placement: "center",
   });
   const datePicker = (label: string): Popup => ({
-    selector: '[role="dialog"][popover]',
+    selector: '[role="dialog"][aria-label]',
     label,
     placement: "anchor",
   });
@@ -129,6 +132,33 @@ export default async function routinePopupMatrix(page: Page, step: FlowStepFn) {
         throw new Error(`requested viewport width was not applied: ${width}`);
       for (const input of ["mouse", "keyboard"] as const) {
         const prefix = `${width}-${input}`;
+        await step(`${prefix}-todo-date-fields`, async () => {
+          await activate(page, input, "nav button", "workspace.inboxShort");
+          await activate(page, input, "main [role=tab]", "personalTodos.tab");
+          await activate(page, input, "main button", "personalTodos.list");
+          const title = `回放日历 ${prefix}`;
+          await page.fill("personalTodos.new", `明天 ${title}`);
+          await page.key("Enter");
+          await page.waitFor(title);
+          await activate(page, input, "main article button", title);
+          await activate(page, input, "main form button", "personalTodos.pickDate");
+          for (const key of ["personalTodos.date", "personalTodos.end", "personalTodos.time"]) {
+            await activate(
+              page,
+              input,
+              'main form button[aria-haspopup="dialog"]',
+              key,
+              "ArrowDown",
+            );
+            await sample(page, `${prefix}-${key}`, datePicker(key));
+            if (input === "mouse") await page.pointer(mark);
+            else await page.key("Escape");
+            await requireClosed(page, datePicker(key));
+          }
+          await activate(page, input, "main form button", "personalTodos.deleteShort");
+          await page.waitFor("personalTodos.undo");
+          return "framed start date, end date, and time popups on a disposable to-do";
+        });
         await step(`${prefix}-routine-form-and-date-fields`, async () => {
           await activate(page, input, "[data-routines-trigger]");
           await page.waitFor("routines.title");
@@ -212,7 +242,10 @@ export default async function routinePopupMatrix(page: Page, step: FlowStepFn) {
           await page.waitFor("activity.searchPlaceholder");
           for (const label of ["audit.bot", "activity.time", "activity.moreTypes"]) {
             await activate(page, input, 'main button[role="combobox"]', label);
-            const list: Popup = { selector: '[role="listbox"]', placement: "anchor" };
+            const list: Popup = {
+              selector: 'div:has(> input[role="combobox"]):has(> [role="listbox"])',
+              placement: "anchor",
+            };
             await sample(page, `${prefix}-${label}`, list);
             if (input === "mouse") await page.pointer(mark);
             else await page.key("Escape");

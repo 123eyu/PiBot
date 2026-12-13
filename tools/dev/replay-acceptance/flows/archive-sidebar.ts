@@ -54,19 +54,19 @@ export default async function run(page: Page, step: StepFn, env: ScriptEnv) {
         if (mode === "present") {
           await page.pointer("[data-sidebar-archive]");
           await page.settle(400);
-          const framed = await page.eval<boolean>(`(() => {
-          const dialog = [...document.querySelectorAll("dialog[open]")].at(-1);
-          if (!dialog) return false;
-          const rect = dialog.getBoundingClientRect();
-          return Math.abs(rect.left + rect.width / 2 - innerWidth / 2) < 4
-            && Math.abs(rect.top + rect.height / 2 - innerHeight / 2) < 4
-            && parseFloat(getComputedStyle(dialog).borderTopLeftRadius) > 0;
-        })()`);
-          if (!framed) throw new Error("Archive list is not centred with its dialog frame");
-          await page.waitFor("workspace.archivedBots");
-          await page.waitFor("workspace.deletePermanently", 15000);
-          await page.waitFor("workspace.dissolveArchived", 15000);
           await step(`archive-sections-${lang}-${appearance}`, async () => {
+            const framed = await page.eval<boolean>(`(() => {
+            const dialog = [...document.querySelectorAll("dialog[open]")].at(-1);
+            if (!dialog) return false;
+            const rect = dialog.getBoundingClientRect();
+            return Math.abs(rect.left + rect.width / 2 - innerWidth / 2) < 4
+              && Math.abs(rect.top + rect.height / 2 - innerHeight / 2) < 4
+              && parseFloat(getComputedStyle(dialog).borderTopLeftRadius) > 0;
+          })()`);
+            if (!framed) throw new Error("Archive list is not centred with its dialog frame");
+            await page.waitFor("workspace.archivedBots");
+            await page.waitFor("workspace.deletePermanently", 15000);
+            await page.waitFor("workspace.dissolveArchived", 15000);
             if (!(await page.has("group.archived"))) throw new Error("Group section missing");
             if (
               !(await page.has("workspace.deletePermanently")) ||

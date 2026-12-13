@@ -329,6 +329,63 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     scenario: "text",
     fixture: "seed-questions",
   },
+  {
+    id: "desktop-popups",
+    title: "Avatar, archive and Connections popups",
+    description: "Checks placement at 1280 and 960 pixels using mouse and keyboard.",
+    tags: ["popup-audit"],
+    flow: {
+      kind: "script",
+      modulePath: "tools/dev/replay-acceptance/flows/desktop-popups.ts",
+    },
+    scenario: "text",
+    fixture: "seed-present",
+    interactive: true,
+    timeoutMs: 240_000,
+  },
+  {
+    id: "chat-popup-audit",
+    title: "Chat and sidebar popups",
+    description: "Checks placement at 1280 and 960 pixels using mouse and keyboard.",
+    tags: ["popup-audit"],
+    flow: {
+      kind: "script",
+      modulePath: "tools/dev/replay-acceptance/flows/chat-popup-audit.ts",
+      args: ["巡检研究员"],
+    },
+    scenario: "text",
+    fixture: "seed-default",
+    interactive: true,
+    timeoutMs: 240_000,
+  },
+  {
+    id: "settings-popups",
+    title: "Settings dialogs and pickers",
+    description: "Checks placement at 1280 and 960 pixels using mouse and keyboard.",
+    tags: ["popup-audit"],
+    flow: {
+      kind: "script",
+      modulePath: "tools/dev/replay-acceptance/flows/settings-popups.ts",
+    },
+    scenario: "text",
+    fixture: "seed-default",
+    interactive: true,
+    timeoutMs: 240_000,
+  },
+  {
+    id: "routine-popup-matrix",
+    title: "To-do, routine and records popups",
+    description: "Checks placement at 1280 and 960 pixels using mouse and keyboard.",
+    tags: ["popup-audit"],
+    flow: {
+      kind: "script",
+      modulePath: "tools/dev/replay-acceptance/flows/routine-popup-matrix.ts",
+    },
+    scenario: "text",
+    fixture: "seed-default",
+    interactive: true,
+    timeoutMs: 240_000,
+  },
 ];
 
 export function selectCatalogItems(

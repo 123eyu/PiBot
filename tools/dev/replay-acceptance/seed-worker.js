@@ -130,7 +130,7 @@ function seedPendingQuestions(db, mainBot, memberBot) {
     );
   };
 
-  addQuestion("待确认历史问题", 3, false);
+  addQuestion("待确认历史问题", 4, false);
   addQuestion("待确认最新问题", 0, false);
   addQuestion("待确认群问题", 1, true);
 }

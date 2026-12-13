@@ -2,9 +2,9 @@ import type { Page } from "../../cdp/page.ts";
 import type { FlowScriptEnv as ScriptEnv, FlowStepFn as StepFn } from "./routine-fixes.ts";
 
 /**
- * Run outside the sandbox on a dedicated instance seeded with inboxQuestionFixture().
+ * Run on a dedicated instance seeded with disposable inbox questions.
  * Repeat in zh/en × light/dark (set appearance in the app first):
- * --flow acceptance --script tools/ui-driver/flows/regression/inbox-context.ts --arg zh --arg light
+ * --flow acceptance --script tools/dev/replay-acceptance/flows/inbox-context.ts --arg zh --arg light
  * Add --arg empty or --arg full for the empty/all-four-groups screenshot matrix.
  * Use an isolated fixture with the corresponding pending sources; this flow never seeds data.
  * Read-only capture: this flow does not answer, dismiss or approve any card.
@@ -108,8 +108,13 @@ export default async function inboxContext(page: Page, step: StepFn, env: Script
     await page.click("workspace.inboxAll", { exact: false });
     return;
   }
-  for (const title of ["New question", "Old question", "Group question"]) {
-    await step(`inbox-${language}-${theme}-${title.replaceAll(" ", "-")}`, async () => {
+  const cases = [
+    { name: "new-question", title: "待确认最新问题", stale: false },
+    { name: "old-question", title: "待确认历史问题", stale: true },
+    { name: "group-question", title: "待确认群问题", stale: false },
+  ];
+  for (const { name, title, stale } of cases) {
+    await step(`inbox-${language}-${theme}-${name}`, async () => {
       const found = await page.eval<boolean>(`(() => {
         const card = [...document.querySelectorAll('[data-inbox-kind="user_question"]')]
           .find(el => el.textContent.includes(${JSON.stringify(title)}));
@@ -118,8 +123,8 @@ export default async function inboxContext(page: Page, step: StepFn, env: Script
         const origin = card.querySelector('footer');
         const button = [...(origin?.querySelectorAll('button') ?? [])]
           .find(el => el.textContent.includes(${JSON.stringify(language === "zh" ? "打开对话" : "Open chat")}));
-        const stale = /${language === "zh" ? "可能(?:已经)?不需要了|已过期" : "may no longer be needed|stale"}/i.test(card.textContent);
-        return !!origin?.querySelector('time') && !!button && stale === ${title === "Old question"};
+        const stale = ${JSON.stringify(page.texts("workspace.inboxOldQuestion"))}.some(label => origin?.textContent.includes(label));
+        return !!origin?.querySelector('time') && !!button && stale === ${stale};
       })()`);
       if (!found) throw new Error(`Missing source header or stale status: ${title}`);
     });

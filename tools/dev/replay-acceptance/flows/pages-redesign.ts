@@ -1,4 +1,5 @@
 import type { Page } from "../../cdp/page.ts";
+import { chooseDisplayPreference, readDisplayPreferences } from "./display-preferences.ts";
 
 export interface FlowStep {
   name: string;
@@ -50,35 +51,10 @@ const helpers = String.raw`(() => {
   return true;
 })()`;
 
-async function setAppearance(
-  page: Page,
-  language: "zh" | "en",
-  theme: "light" | "dark",
-): Promise<void> {
-  const expanded =
-    await page.eval<boolean>(`[...document.querySelectorAll('button[aria-haspopup="menu"]')]
-    .some(el => ${JSON.stringify(page.texts("appMenu.title"))}.includes(el.getAttribute('aria-label'))
-      && el.getAttribute('aria-expanded') === 'true')`);
-  if (!expanded) await page.click("appMenu.title");
-  await page.settle(300);
-  for (const [key, value] of [
-    ["language.label", language],
-    ["theme.label", theme],
-  ] as const) {
-    const labels = page.texts(key);
-    await page.eval<boolean>(`(() => {
-      const field = [...document.querySelectorAll('[role="menu"] fieldset')]
-        .find(el => ${JSON.stringify(labels)}.includes(el.querySelector('legend')?.textContent));
-      const input = [...(field?.querySelectorAll('input') ?? [])]
-        .find(el => el.value === ${JSON.stringify(value)});
-      if (!input || input.disabled) return false;
-      input.click();
-      return true;
-    })()`);
-    await page.settle(350);
-  }
+async function setAppearance(page: Page, language: string, theme: string) {
+  await chooseDisplayPreference(page, "language", language);
+  await chooseDisplayPreference(page, "theme", theme);
   await page.key("Escape");
-  await page.settle(400);
 }
 
 /**
@@ -380,9 +356,9 @@ export async function runPagesRedesign(
   });
 
   if (includeMatrix) {
-    const originalWindow = await page.windowBounds();
+    const previous = await readDisplayPreferences(page);
     try {
-      await page.setWindowBounds(originalWindow?.windowId, { width: 1280, height: 820 });
+      await page.viewportWidth(1280);
       await setAppearance(page, "zh", "light");
       await captureKeyViews("1280-light-zh");
 
@@ -390,23 +366,16 @@ export async function runPagesRedesign(
       await captureKeyViews("1280-dark-zh");
 
       await setAppearance(page, "zh", "light");
-      await page.setWindowBounds(originalWindow?.windowId, { width: 960, height: 820 });
-      await page.settle(400);
+      await page.viewportWidth(960);
       await captureKeyViews("960-light-zh");
 
-      await page.setWindowBounds(originalWindow?.windowId, { width: 1280, height: 820 });
+      await page.viewportWidth(1280);
       await setAppearance(page, "en", "light");
       await captureKeyViews("1280-light-en");
     } finally {
-      await setAppearance(page, "zh", "light").catch(() => {});
-      if (originalWindow?.windowId) {
-        await page
-          .setWindowBounds(originalWindow.windowId, {
-            width: originalWindow.bounds.width,
-            height: originalWindow.bounds.height,
-          })
-          .catch(() => {});
-      }
+      await page.key("Escape");
+      await setAppearance(page, previous.language, previous.theme);
+      await page.viewportWidth();
     }
   }
 }
