@@ -124,10 +124,12 @@ async function startTestEnv(input: {
     "--dir",
     input.envDir,
     "--no-browser",
+    // Copying and scanning a fresh signed bundle can delay the macOS window hand-off.
+    ...(process.platform === "darwin" ? ["--wait-ms", "75000"] : []),
     "--json",
     ...(input.buildPath ? ["--build", input.buildPath] : []),
   ];
-  const result = await runNodeScript(args, { signal: input.signal, timeoutMs: 120_000 });
+  const result = await runNodeScript(args, { signal: input.signal, timeoutMs: 150_000 });
   if (result.code !== 0) {
     throw new Error(
       `test_env_start_failed(${result.code}): ${(result.stderr || result.stdout).trim().slice(0, 500)}`,
@@ -166,7 +168,12 @@ function readCdpIdentityFile(filePath: string, expectedPort: number) {
   return parsed;
 }
 
-async function executeFlow(page: Page, item: ReplayItem, repoRoot: string): Promise<FlowStep[]> {
+async function executeFlow(
+  page: Page,
+  item: ReplayItem,
+  repoRoot: string,
+  steps: FlowStep[],
+): Promise<FlowStep[]> {
   const absPath = resolve(repoRoot, item.flow.modulePath);
   const mod = (await import(pathToFileURL(absPath).href)) as Record<string, unknown>;
 
@@ -199,7 +206,6 @@ async function executeFlow(page: Page, item: ReplayItem, repoRoot: string): Prom
   if (typeof defaultFn !== "function") {
     throw new Error(`flow_default_export_missing:${item.flow.modulePath}`);
   }
-  const steps: FlowStep[] = [];
   const step: FlowStepFn = async (name, run) => {
     try {
       const result = await run();
@@ -252,7 +258,7 @@ async function executeFlow(page: Page, item: ReplayItem, repoRoot: string): Prom
   return steps;
 }
 
-async function retainFailureScreenshots(
+async function retainScreenshots(
   stagingDir: string,
   outDir: string,
   itemId: string,
@@ -289,6 +295,7 @@ async function runSingleItem(input: {
   platform: SupportedPlatform;
   buildPath?: string;
   outDir: string;
+  keepScreenshots: boolean;
   signal: AbortSignal;
 }): Promise<ReplayItemResult> {
   const { item, platform, buildPath, outDir } = input;
@@ -346,9 +353,12 @@ async function runSingleItem(input: {
           )
         : await Cdp.attach(manifest.cdpPort, 60_000);
     page = new Page(cdp, stagingShots, { signal: itemSignal });
-    await page.start({ waitForApp: item.waitForApp ?? true });
+    await page.start({
+      waitForApp: item.waitForApp ?? true,
+      focus: item.tags.includes("popup-audit"),
+    });
 
-    rawSteps = await executeFlow(page, item, projectRoot);
+    rawSteps = await executeFlow(page, item, projectRoot, rawSteps);
     consoleErrors = [...page.errors];
 
     const failedSteps = rawSteps.filter((step) => !step.ok);
@@ -371,9 +381,9 @@ async function runSingleItem(input: {
     const failed = Boolean(failureReason);
     let screenshots: string[] = [];
     let stepResults: ReplayStepResult[] = [];
-    if (failed) {
+    if (failed || input.keepScreenshots) {
       try {
-        const retained = await retainFailureScreenshots(stagingShots, outDir, item.id, rawSteps);
+        const retained = await retainScreenshots(stagingShots, outDir, item.id, rawSteps);
         screenshots = retained.screenshots;
         stepResults = retained.stepResults;
       } catch {
@@ -439,8 +449,10 @@ export async function executeReplayRun(input: {
   only: readonly string[];
   buildPath?: string;
   outDir: string;
+  keepScreenshots: boolean;
   timeoutMs: number;
   signal: AbortSignal;
+  onItemComplete: (result: ReplayItemResult) => void;
 }): Promise<ReplayReport> {
   const platform = currentSupportedPlatform();
   const startedAt = new Date().toISOString();
@@ -470,9 +482,11 @@ export async function executeReplayRun(input: {
       platform,
       buildPath: input.buildPath,
       outDir: input.outDir,
+      keepScreenshots: input.keepScreenshots,
       signal: runSignal,
     });
     results.push(result);
+    input.onItemComplete(result);
   }
 
   const report: ReplayReport = {
@@ -494,6 +508,6 @@ export async function executeReplayRun(input: {
     items: results,
   };
 
-  await writeReplayReport(input.outDir, report);
+  await writeReplayReport(input.outDir, report, input.keepScreenshots);
   return report;
 }

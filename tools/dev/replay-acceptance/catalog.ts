@@ -18,7 +18,7 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     tags: ["smoke", "routines", "inbox", "settings"],
     flow: {
       kind: "named",
-      modulePath: "tools/ui-driver/flows/smoke.ts",
+      modulePath: "tools/dev/replay-acceptance/flows/smoke.ts",
       exportName: "smoke",
     },
     scenario: "text",
@@ -88,11 +88,11 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     tags: ["plugins", "connections", "mcp"],
     flow: {
       kind: "named",
-      modulePath: "tools/ui-driver/flows/plugins.ts",
+      modulePath: "tools/dev/replay-acceptance/flows/plugins.ts",
       exportName: "plugins",
     },
     scenario: "text",
-    fixture: "seed-default",
+    fixture: "seed-connections",
   },
   {
     id: "skills",
@@ -101,7 +101,7 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     tags: ["skills", "groups", "bots"],
     flow: {
       kind: "named",
-      modulePath: "tools/ui-driver/flows/skills.ts",
+      modulePath: "tools/dev/replay-acceptance/flows/skills.ts",
       exportName: "skills",
     },
     scenario: "text",
@@ -128,7 +128,7 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     tags: ["models", "settings", "catalog"],
     flow: {
       kind: "script",
-      modulePath: "tools/ui-driver/flows/models-catalog.ts",
+      modulePath: "tools/dev/replay-acceptance/flows/models-catalog.ts",
       args: ["after"],
     },
     scenario: "text",
@@ -141,7 +141,7 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     tags: ["memory", "settings"],
     flow: {
       kind: "script",
-      modulePath: "tools/ui-driver/flows/memory-settings.ts",
+      modulePath: "tools/dev/replay-acceptance/flows/memory-settings.ts",
       args: ["user", "empty"],
     },
     scenario: "memory",
@@ -154,7 +154,7 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     tags: ["memory", "ownership", "bots"],
     flow: {
       kind: "script",
-      modulePath: "tools/ui-driver/flows/memory-settings.ts",
+      modulePath: "tools/dev/replay-acceptance/flows/memory-settings.ts",
       args: ["user", "ownership", "巡检研究员", "1"],
     },
     scenario: "memory",
@@ -168,7 +168,7 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     tags: ["welcome", "models", "onboarding"],
     flow: {
       kind: "script",
-      modulePath: "tools/ui-driver/flows/welcome-model-catalog.ts",
+      modulePath: "tools/dev/replay-acceptance/flows/welcome-model-catalog.ts",
       args: ["after"],
     },
     scenario: "text",
@@ -257,7 +257,7 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     tags: ["regression", "bots", "routines", "inbox", "groups", "acceptance"],
     flow: {
       kind: "script",
-      modulePath: "tools/ui-driver/flows/regression/bots-routines-menus.ts",
+      modulePath: "tools/dev/replay-acceptance/flows/bots-routines-menus.ts",
     },
     scenario: "routines",
     fixture: "seed-default",
@@ -270,7 +270,7 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     tags: ["regression", "chat", "topics", "inbox", "acceptance"],
     flow: {
       kind: "script",
-      modulePath: "tools/ui-driver/flows/regression/chat-surfaces.ts",
+      modulePath: "tools/dev/replay-acceptance/flows/chat-surfaces.ts",
       args: ["巡检研究员", "synthetic"],
     },
     scenario: "text",
@@ -284,7 +284,7 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     tags: ["regression", "settings", "plugins", "memory", "acceptance"],
     flow: {
       kind: "script",
-      modulePath: "tools/ui-driver/flows/regression/settings-connections.ts",
+      modulePath: "tools/dev/replay-acceptance/flows/settings-connections.ts",
     },
     scenario: "text",
     fixture: "seed-default",
@@ -297,7 +297,7 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     tags: ["regression", "archive", "sidebar", "acceptance"],
     flow: {
       kind: "script",
-      modulePath: "tools/ui-driver/flows/regression/archive-sidebar.ts",
+      modulePath: "tools/dev/replay-acceptance/flows/archive-sidebar.ts",
       args: ["empty"],
     },
     scenario: "text",
@@ -310,7 +310,7 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     tags: ["regression", "archive", "sidebar", "acceptance"],
     flow: {
       kind: "script",
-      modulePath: "tools/ui-driver/flows/regression/archive-sidebar.ts",
+      modulePath: "tools/dev/replay-acceptance/flows/archive-sidebar.ts",
       args: ["present"],
     },
     scenario: "text",
@@ -323,11 +323,83 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     tags: ["regression", "inbox", "acceptance"],
     flow: {
       kind: "script",
-      modulePath: "tools/ui-driver/flows/regression/inbox-context.ts",
+      modulePath: "tools/dev/replay-acceptance/flows/inbox-context.ts",
       args: ["zh", "light", "questions"],
     },
     scenario: "text",
     fixture: "seed-questions",
+  },
+  {
+    id: "desktop-popups",
+    title: "Avatar, archive and Connections popups",
+    description: "Checks placement at 1280 and 960 pixels using mouse and keyboard.",
+    tags: ["popup-audit"],
+    flow: {
+      kind: "script",
+      modulePath: "tools/dev/replay-acceptance/flows/desktop-popups.ts",
+    },
+    scenario: "text",
+    fixture: "seed-present",
+    interactive: true,
+    timeoutMs: 300_000,
+  },
+  {
+    id: "chat-popup-audit",
+    title: "Chat and sidebar popups",
+    description: "Checks placement at 1280 and 960 pixels using mouse and keyboard.",
+    tags: ["popup-audit"],
+    flow: {
+      kind: "script",
+      modulePath: "tools/dev/replay-acceptance/flows/chat-popup-audit.ts",
+      args: ["巡检研究员"],
+    },
+    scenario: "text",
+    fixture: "seed-default",
+    interactive: true,
+    timeoutMs: 240_000,
+  },
+  {
+    id: "settings-popups",
+    title: "Settings dialogs and pickers",
+    description: "Checks placement at 1280 and 960 pixels using mouse and keyboard.",
+    tags: ["popup-audit"],
+    flow: {
+      kind: "script",
+      modulePath: "tools/dev/replay-acceptance/flows/settings-popups.ts",
+    },
+    scenario: "text",
+    fixture: "seed-default",
+    interactive: true,
+    timeoutMs: 240_000,
+  },
+  {
+    id: "routine-popup-matrix",
+    title: "To-do, routine and records popups",
+    description: "Checks placement at 1280 and 960 pixels using mouse and keyboard.",
+    tags: ["popup-audit"],
+    flow: {
+      kind: "script",
+      modulePath: "tools/dev/replay-acceptance/flows/routine-popup-matrix.ts",
+    },
+    scenario: "text",
+    fixture: "seed-default",
+    interactive: true,
+    timeoutMs: 240_000,
+  },
+  {
+    id: "welcome-model-popups",
+    title: "Welcome provider and region pickers",
+    description: "Checks placement at 1280 and 960 pixels using mouse and keyboard.",
+    tags: ["popup-audit"],
+    flow: {
+      kind: "script",
+      modulePath: "tools/dev/replay-acceptance/flows/welcome-model-popups.ts",
+    },
+    scenario: "text",
+    fixture: "none",
+    waitForApp: false,
+    interactive: true,
+    timeoutMs: 180_000,
   },
 ];
 

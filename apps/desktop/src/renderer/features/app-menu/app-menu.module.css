@@ -49,6 +49,9 @@
   box-shadow: var(--shadow-soft);
   animation: menuIn var(--dur-small) var(--ease-out);
 }
+.menu:lang(en) {
+  inline-size: min(408px, calc(100vw - 16px));
+}
 @keyframes menuIn {
   from {
     opacity: 0;
@@ -301,6 +304,15 @@
 .pref fieldset {
   width: 100%;
   font-size: 12.5px;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.pref fieldset > label {
+  min-width: 0;
+}
+.prefs .pref :where(fieldset) > label > span {
+  padding-inline: 5px;
+  white-space: normal;
+  overflow-wrap: normal;
 }
 
 .noticeStack {

@@ -152,10 +152,14 @@ export function useChatWorkspace({
     const container = scroll.current;
     if (container) anchor.current = { height: container.scrollHeight, top: container.scrollTop };
   };
+  const [historyEnd, setHistoryEnd] = useState<string>();
   const loadMore = async () => {
     if (state.loadingMore || !state.hasMore || state.loading) return;
     captureScroll();
     await controller.loadMore();
+    const result = controller.getSnapshot();
+    if (!result.hasMore && !result.historyError && result.conversationId === state.conversationId)
+      setHistoryEnd(result.conversationId ?? undefined);
   };
   const requestKey: TranslationKey | undefined = state.appendUncertain
     ? "chat.appendUncertain"
@@ -190,6 +194,7 @@ export function useChatWorkspace({
     sendFromPane,
     captureScroll,
     loadMore,
+    showHistoryEnd: !!historyEnd && historyEnd === state.conversationId,
     requestKey,
   };
 }

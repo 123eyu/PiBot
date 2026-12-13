@@ -14,7 +14,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { menuKeys, useMenuPopover } from "../../workspace/profile/use-menu-popover.ts";
+import {
+  contextMenuPoint,
+  menuKeys,
+  useMenuPopover,
+} from "../../workspace/profile/use-menu-popover.ts";
 import { copyableImage, copyImage } from "./copy-image.ts";
 import { MessageActionsProvider, useMessageActions } from "./MessageActionsContext.tsx";
 import { MessageRetryDialog } from "./MessageRetryDialog.tsx";
@@ -360,7 +364,8 @@ export function useMessageReplyMenu(
       event.stopPropagation();
       const selected = pressed.current ?? selectedWithin(event.currentTarget);
       pressed.current = undefined;
-      open(event.currentTarget, event.clientX, event.clientY, event.target, selected);
+      const { x, y } = contextMenuPoint(event.currentTarget, event.clientX, event.clientY);
+      open(event.currentTarget, x, y, event.target, selected);
     },
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       if (
@@ -375,8 +380,8 @@ export function useMessageReplyMenu(
       }
       if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
         event.preventDefault();
-        const box = event.currentTarget.getBoundingClientRect();
-        open(event.currentTarget, box.left, box.bottom, event.target);
+        const { x, y } = contextMenuPoint(event.currentTarget);
+        open(event.currentTarget, x, y, event.target);
       }
     },
   };

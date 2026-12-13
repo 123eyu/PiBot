@@ -2,8 +2,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ReplayReport } from "./types.ts";
 
-function formatMarkdown(report: ReplayReport): string {
-  const status = report.summary.failed === 0 ? "PASSED" : "FAILED";
+function formatMarkdown(report: ReplayReport, keepScreenshots: boolean): string {
+  const status = report.summary.failed === 0 && report.summary.skipped === 0 ? "PASSED" : "FAILED";
   const lines: string[] = [
     `# Replay Acceptance Report (${status})`,
     "",
@@ -14,7 +14,7 @@ function formatMarkdown(report: ReplayReport): string {
     `- Build: \`${report.buildPath}\``,
     `- Filter: ${report.only.length ? report.only.map((t) => `\`${t}\``).join(", ") : "`default (auto)`"}`,
     `- Summary: **${report.summary.passed} passed**, **${report.summary.failed} failed**, **${report.summary.skipped} skipped** (of ${report.summary.total})`,
-    `- Screenshots: retained for failed items only`,
+    `- Screenshots: ${keepScreenshots ? "retained for all executed items when available" : "retained for failed items only"}`,
     "",
     "## Results",
     "",
@@ -61,6 +61,16 @@ function formatMarkdown(report: ReplayReport): string {
     }
   }
 
+  const passingScreenshots = report.items.filter(
+    (item) => item.status === "passed" && item.screenshots.length > 0,
+  );
+  if (passingScreenshots.length > 0) {
+    lines.push("", "## Passing Screenshots", "");
+    for (const item of passingScreenshots) {
+      lines.push(`- ${item.id} [screenshots](screenshots/${item.id}/)`);
+    }
+  }
+
   lines.push("");
   return lines.join("\n");
 }
@@ -68,13 +78,14 @@ function formatMarkdown(report: ReplayReport): string {
 export async function writeReplayReport(
   outDir: string,
   report: ReplayReport,
+  keepScreenshots: boolean,
 ): Promise<{ jsonPath: string; mdPath: string }> {
   await mkdir(outDir, { recursive: true, mode: 0o700 });
   const jsonPath = join(outDir, "report.json");
   const mdPath = join(outDir, "report.md");
   await Promise.all([
     writeFile(jsonPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 }),
-    writeFile(mdPath, formatMarkdown(report), { mode: 0o600 }),
+    writeFile(mdPath, formatMarkdown(report, keepScreenshots), { mode: 0o600 }),
   ]);
   return { jsonPath, mdPath };
 }

@@ -1,5 +1,12 @@
 import { type KeyboardEvent, type RefObject, useLayoutEffect, useRef } from "react";
 
+export function contextMenuPoint(opener: HTMLElement, x = 0, y = 0) {
+  if (x !== 0 || y !== 0) return { x, y };
+  // Some platforms also emit contextmenu for keyboard and accessibility actions.
+  const rect = opener.getBoundingClientRect();
+  return { x: rect.left, y: rect.bottom };
+}
+
 export function useMenuPopover(
   menu: RefObject<HTMLDivElement | null>,
   opener: HTMLElement,
@@ -7,6 +14,7 @@ export function useMenuPopover(
   y: number,
   close: () => void,
   placement: "point" | "above" = "point",
+  focusVisible?: boolean,
 ) {
   const closeRef = useRef(close);
   closeRef.current = close;
@@ -28,7 +36,8 @@ export function useMenuPopover(
     // An inline failure/retry row can grow the open menu near a window edge.
     const observer = new ResizeObserver(position);
     observer.observe(element);
-    element.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    const focusOptions: FocusOptions & { focusVisible?: boolean } = { focusVisible };
+    element.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus(focusOptions);
     const dismiss = () => closeRef.current();
     const pointer = (event: PointerEvent) => {
       if (
@@ -77,7 +86,7 @@ export function useMenuPopover(
       element.hidePopover();
       if (restoreFocus && opener.isConnected) opener.focus({ preventScroll: true });
     };
-  }, [menu, opener, x, y, placement]);
+  }, [menu, opener, x, y, placement, focusVisible]);
 }
 
 export function menuKeys(event: KeyboardEvent<HTMLDivElement>, close: () => void) {

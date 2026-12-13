@@ -194,13 +194,32 @@ export async function routineRows(
       );
       checkSummary = { ...baseCheckSummary, estimatedSavedUsd };
     }
-    let next =
-      eligible(s, routine) && !isIndefinitePause(pausedUntil)
-        ? await nextAt(routine, Math.max(now, Date.parse(pausedUntil ?? "") || now), step, true)
-        : null;
-    if (eligible(s, routine) && !isIndefinitePause(pausedUntil) && checkSummary?.nextCheckAt) {
+    const scheduled = eligible(s, routine) && !isIndefinitePause(pausedUntil);
+    let next = scheduled
+      ? await nextAt(routine, Math.max(now, Date.parse(pausedUntil ?? "") || now), step, true)
+      : null;
+    if (scheduled && checkSummary?.nextCheckAt) {
       const checkMs = Date.parse(checkSummary.nextCheckAt);
       if (Number.isFinite(checkMs) && (next === null || checkMs < next)) next = checkMs;
+    }
+    let referenceSchedule: number | null = null;
+    const trigger =
+      !routine.check && routine.triggers.length === 1 ? routine.triggers[0] : undefined;
+    if (next === null && trigger?.config.kind === "cron") {
+      await step();
+      try {
+        referenceSchedule = nextCron(trigger.config.expr, trigger.config.timezone, now);
+      } catch (error) {
+        // An old disabled schedule can still be edited even when it has no valid clock reference.
+        s.deps.local.deps.logger.warn(
+          JSON.stringify({
+            module: "routines",
+            event: "routine_reference_schedule_failed",
+            routineId: id,
+            ...safeErrorDetails(error),
+          }),
+        );
+      }
     }
     const state = repo.state(id);
     if (state.lastResult?.summary)
@@ -210,6 +229,9 @@ export async function routineRows(
     rows.push({
       routineId: id,
       nextAt: next === null ? null : new Date(next).toISOString(),
+      ...(referenceSchedule === null
+        ? {}
+        : { referenceScheduleAt: new Date(referenceSchedule).toISOString() }),
       ...state,
       ...(checkSummary ? { checkSummary } : {}),
       ...(workspaceUnavailable?.kind ? { workspaceUnavailable: workspaceUnavailable.kind } : {}),

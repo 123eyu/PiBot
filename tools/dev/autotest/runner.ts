@@ -500,6 +500,7 @@ export async function executeAutotestRun(input: {
           "--timeout-ms",
           String(options.timeoutMs),
           "--json",
+          ...(options.keepScreenshots ? ["--keep-screenshots"] : []),
           ...options.only.flatMap((tag) => ["--only", tag]),
         ];
         // Give the outer subprocess slightly more grace than replay's own timeout so replay can

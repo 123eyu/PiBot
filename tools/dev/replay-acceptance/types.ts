@@ -1,6 +1,11 @@
 import type { SupportedPlatform } from "../test-env/types.ts";
 
-export type ReplayFixtureKind = "none" | "seed-default" | "seed-present" | "seed-questions";
+export type ReplayFixtureKind =
+  | "none"
+  | "seed-default"
+  | "seed-present"
+  | "seed-questions"
+  | "seed-connections";
 
 export type ReplayFlowSpec =
   | {
@@ -41,6 +46,7 @@ export interface ParsedReplayOptions {
   list: boolean;
   dryRun: boolean;
   outDir?: string;
+  keepScreenshots: boolean;
   json: boolean;
   platformOverride?: SupportedPlatform;
   timeoutMs: number;
@@ -116,6 +122,7 @@ export interface ReplayDryRunPlan {
   platform: SupportedPlatform;
   buildSource: string;
   outDir: string;
+  keepScreenshots: boolean;
   only: string[];
   selectedCount: number;
   totalCatalogCount: number;

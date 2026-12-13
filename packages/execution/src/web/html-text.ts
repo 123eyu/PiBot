@@ -2,7 +2,21 @@
 // the Bot browser snapshot without loading the sandbox, undici or the rest of exec.
 // linkedom (~200 modules with its CSS/DOM helpers) loads on the first page read, not with the
 // brain: no first-screen request parses HTML.
-export async function htmlText(html: string, options: { maxElements?: number } = {}) {
+const LINE_BOUNDARY_ELEMENTS =
+  "address,article,aside,blockquote,dd,div,dl,dt,fieldset,figcaption,figure,h1,h2,h3,h4,h5,h6,li,main,ol,p,pre,section,table,th,td,tr,ul,br";
+
+function blockLines(root: Element) {
+  for (const node of root.querySelectorAll(LINE_BOUNDARY_ELEMENTS)) {
+    node.before("\n");
+    node.after("\n");
+  }
+  return root.textContent ?? "";
+}
+
+export async function htmlText(
+  html: string,
+  options: { maxElements?: number; preserveBlockLines?: boolean } = {},
+): Promise<{ title: string; text: string; legacyText?: string }> {
   const [{ Readability }, { parseHTML }] = await Promise.all([
     import("@mozilla/readability"),
     import("linkedom"),
@@ -11,17 +25,30 @@ export async function htmlText(html: string, options: { maxElements?: number } =
   const title = document.querySelector("title")?.textContent?.trim() ?? "";
   for (const node of document.querySelectorAll("script,style,noscript,iframe,nav,header,footer"))
     node.remove();
-  const fallback = document.body?.textContent || document.documentElement?.textContent || "";
+  const root = document.body?.textContent ? document.body : document.documentElement;
+  const fallback = root?.textContent ?? "";
+  const result = (resultTitle: string, text: string, source?: Element) => {
+    if (!options.preserveBlockLines || !source) return { title: resultTitle, text };
+    const lines = blockLines(source);
+    return lines === text
+      ? { title: resultTitle, text }
+      : { title: resultTitle, text: lines, legacyText: text };
+  };
   // Readability took 1.4–3.5 s of the desktop main thread on a 13k-element article while
   // its result there differed from the plain text by 3%; very large pages use the plain text.
   if (options.maxElements && document.querySelectorAll("*").length > options.maxElements)
-    return { title, text: fallback };
+    return result(title, fallback, root);
   try {
-    const article = new Readability(document.cloneNode(true) as unknown as Document).parse();
-    return { title: article?.title || title, text: article?.textContent || fallback };
+    // Keep Readability's article element. Its textContent concatenates adjacent HTML blocks
+    // when the original markup is minified, but the elements still carry their boundaries.
+    const article = new Readability(document.cloneNode(true) as unknown as Document, {
+      serializer: (node) => node as Element,
+    }).parse();
+    if (!article?.textContent) return result(title, fallback, root);
+    return result(article.title || title, article.textContent, article.content ?? undefined);
   } catch {
     // Readability rejects some valid HTML layouts; plain extracted text remains useful reference data.
-    return { title, text: fallback };
+    return result(title, fallback, root);
   }
 }
 

@@ -2,6 +2,7 @@ import type { AgentErrorCode, Bot, Group, SidebarEntry } from "@pibot/protocol";
 import { BotAvatar, botAvatarLook, groupColor, useSettings, useT } from "@pibot/renderer-kit";
 import { GroupAvatar, Icon } from "@pibot/ui";
 import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import { contextMenuPoint } from "../workspace/profile/use-menu-popover.ts";
 import { AgentAccountBadge } from "./AgentAccountBadge.tsx";
 import { firstSentence, messagePreview } from "./preview.ts";
 import styles from "./sidebar.module.css";
@@ -81,13 +82,14 @@ export function ConversationRow({
         onClick={open}
         onContextMenu={(event) => {
           event.preventDefault();
-          menu({ x: event.clientX, y: event.clientY, opener: event.currentTarget });
+          const opener = event.currentTarget;
+          menu({ ...contextMenuPoint(opener, event.clientX, event.clientY), opener });
         }}
         onKeyDown={(event) => {
           if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
             event.preventDefault();
-            const rect = event.currentTarget.getBoundingClientRect();
-            menu({ x: rect.left, y: rect.bottom, opener: event.currentTarget });
+            const opener = event.currentTarget;
+            menu({ ...contextMenuPoint(opener), opener });
           }
         }}
       >

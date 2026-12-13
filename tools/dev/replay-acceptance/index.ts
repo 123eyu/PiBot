@@ -99,6 +99,7 @@ async function main(): Promise<void> {
       platform,
       buildSource,
       outDir,
+      keepScreenshots: options.keepScreenshots,
       only: options.only,
       selectedCount: selected.length,
       totalCatalogCount: REPLAY_CATALOG.length,
@@ -130,8 +131,13 @@ async function main(): Promise<void> {
       only: options.only,
       buildPath: options.buildPath ? resolve(options.buildPath) : undefined,
       outDir,
+      keepScreenshots: options.keepScreenshots,
       timeoutMs: options.timeoutMs,
       signal: controller.signal,
+      onItemComplete: ({ id, status, durationMs, reason }) => {
+        const detail = reason ? ` (${reason})` : "";
+        console.error(`[replay] ${id}: ${status} in ${Math.round(durationMs / 1_000)}s${detail}`);
+      },
     });
     if (options.json) console.log(JSON.stringify(report, null, 2));
     else console.log(formatRunSummary(report));

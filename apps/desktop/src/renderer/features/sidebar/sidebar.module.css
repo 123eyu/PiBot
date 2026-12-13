@@ -513,7 +513,7 @@
     opacity: 0;
   }
 }
-@container app-sidebar (width < 250px) {
+@container app-sidebar (width < 276px) {
   .shortcuts {
     gap: 4px;
     padding-inline: 8px;
@@ -596,6 +596,29 @@
 .connectChevron {
   flex: none;
   color: var(--text2);
+}
+@container app-sidebar (width < 250px) {
+  .footer {
+    padding-inline: 8px;
+  }
+  .footerActions {
+    gap: 4px;
+  }
+  .connect {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+  .connect > span:first-child {
+    inline-size: 22px;
+    block-size: 22px;
+  }
+  .connect .connectTitle {
+    font-size: var(--font-size-small);
+  }
+  .connect .connectHint,
+  .connect .connectChevron {
+    display: none;
+  }
 }
 .rename button:focus-visible {
   outline: 2px solid var(--accent);
@@ -799,11 +822,7 @@
   text-overflow: ellipsis;
 }
 .searchKey {
-  position: absolute;
-  inset-inline-end: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  max-inline-size: 44px;
+  flex: none;
   padding-inline: 4px;
   color: var(--text2);
   background: var(--card);

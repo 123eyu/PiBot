@@ -91,7 +91,6 @@
   }
 }
 .content:not([hidden]) {
-  animation: sidePaneContent var(--dur-base) var(--ease-out);
   flex: 1;
   min-height: 0;
   display: flex;
@@ -237,12 +236,6 @@
   .entryLabel,
   .badge {
     display: none;
-  }
-}
-
-@keyframes sidePaneContent {
-  from {
-    opacity: 0;
   }
 }
 

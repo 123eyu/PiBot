@@ -319,7 +319,10 @@ export function SettingsScreen({
                       data-settings-section={item}
                       data-dialog-initial-focus={section === item ? true : undefined}
                       aria-current={section === item ? "page" : undefined}
-                      onClick={() => select(item)}
+                      onClick={(event) => {
+                        if (!dirty) event.currentTarget.focus({ preventScroll: true });
+                        select(item);
+                      }}
                     >
                       <IconTile icon={LOOK[item][0]} tone={LOOK[item][1]} />
                       <OneLineText>{t(`settings.${item}`)}</OneLineText>

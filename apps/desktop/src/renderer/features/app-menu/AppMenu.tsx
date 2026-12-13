@@ -44,7 +44,12 @@ export function AppMenu({ needsAttention = false }: { needsAttention?: boolean }
     zhLabel: t("language.zh"),
     enLabel: t("language.en"),
   });
-  const [menu, setMenu] = useState<{ opener: HTMLElement; x: number; y: number }>(),
+  const [menu, setMenu] = useState<{
+      opener: HTMLElement;
+      x: number;
+      y: number;
+      focusVisible: boolean;
+    }>(),
     [panel, setPanel] = useState<Panel>(),
     [failed, setFailed] = useState(false);
   const show = (next: Panel) => {
@@ -69,7 +74,16 @@ export function AppMenu({ needsAttention = false }: { needsAttention?: boolean }
         onClick={(event) => {
           const rect = event.currentTarget.getBoundingClientRect();
           setFailed(false);
-          setMenu(menu ? undefined : { opener: event.currentTarget, x: rect.left, y: rect.top });
+          setMenu(
+            menu
+              ? undefined
+              : {
+                  opener: event.currentTarget,
+                  x: rect.left,
+                  y: rect.top,
+                  focusVisible: event.detail === 0,
+                },
+          );
         }}
       >
         <UserAvatar size={36} image={settings?.userAvatar} />

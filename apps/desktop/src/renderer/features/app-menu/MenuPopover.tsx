@@ -12,6 +12,7 @@ export function MenuPopover({
   children,
   placement,
   tabThrough,
+  focusVisible,
 }: {
   opener: HTMLElement;
   x: number;
@@ -21,9 +22,10 @@ export function MenuPopover({
   children: ReactNode;
   placement?: "above";
   tabThrough?: boolean;
+  focusVisible?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  useMenuPopover(ref, opener, x, y, close, placement);
+  useMenuPopover(ref, opener, x, y, close, placement, focusVisible);
   return (
     <div
       ref={ref}

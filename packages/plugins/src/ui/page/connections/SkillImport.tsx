@@ -915,7 +915,6 @@ export function SkillImportDialog({
       )}
       {phase.at === "input" && (
         <>
-          <p className={styles.note}>{t("skills.link.subtitle")}</p>
           <TextField
             label={t("skills.link.label")}
             type="url"

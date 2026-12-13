@@ -387,7 +387,10 @@ export function Sidebar() {
         aria-keyshortcuts={shortcutAriaKeys(searchShortcut, platform)}
         aria-haspopup="dialog"
         data-global-search-trigger
-        onClick={() => setSearchOpen(true)}
+        onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true });
+          setSearchOpen(true);
+        }}
       >
         <Icon name="search" size={15} />
         <OneLineText>{t("workspace.search")}</OneLineText>
@@ -566,6 +569,8 @@ export function Sidebar() {
             className={styles.connect}
             data-connectors-trigger
             aria-current={view.name === "connectors" ? "page" : undefined}
+            aria-description={connection?.flagged ? connection.text : undefined}
+            title={connection?.flagged ? connection.text : undefined}
             onClick={() => navigate({ name: "connectors" })}
           >
             <IconTile icon="link" tone="blue" size="lg" />
@@ -607,6 +612,12 @@ export function Sidebar() {
           }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return;
+            if (event.key === "Escape") {
+              // A populated search input otherwise consumes Escape to clear its value.
+              event.preventDefault();
+              closeSearch();
+              return;
+            }
             const options = Array.from(
               event.currentTarget.querySelectorAll<HTMLButtonElement>(
                 "[data-search-options] button:enabled",

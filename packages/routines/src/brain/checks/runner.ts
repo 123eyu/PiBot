@@ -265,8 +265,11 @@ export async function executeRoutineCheck(
         };
       }
       const existingNoise = previous?.noise ?? emptyNoiseState();
-      const rawText = normalizeText(fetched.text);
-      const textFiltered = check.textFilter ? applyTextFilter(rawText, check.textFilter) : rawText;
+      const focusText = (text: string) => {
+        const normalized = normalizeText(text);
+        return check.textFilter ? applyTextFilter(normalized, check.textFilter) : normalized;
+      };
+      const textFiltered = focusText(fetched.text);
 
       if (!previous?.fingerprint) {
         let baselineSource = textFiltered;
@@ -310,10 +313,7 @@ export async function executeRoutineCheck(
               secondFetched.privateNetwork === true,
             );
             if (!secondFetched.blocked) {
-              const rawText2 = normalizeText(secondFetched.text);
-              const textFiltered2 = check.textFilter
-                ? applyTextFilter(rawText2, check.textFilter)
-                : rawText2;
+              const textFiltered2 = focusText(secondFetched.text);
               autoRules = detectBaselineNoise(
                 textFiltered,
                 textFiltered2,
@@ -349,7 +349,13 @@ export async function executeRoutineCheck(
 
       const filtered = applyNoiseRules(textFiltered, existingNoise.rules);
       const fingerprint = sha256(filtered);
-      if (fingerprint === previous.fingerprint) {
+      const currentFormat = fingerprint === previous.fingerprint;
+      const sameLegacyContent =
+        !currentFormat &&
+        fetched.legacyText !== undefined &&
+        sha256(applyNoiseRules(focusText(fetched.legacyText), existingNoise.rules)) ===
+          previous.fingerprint;
+      if (currentFormat || sameLegacyContent) {
         return {
           outcome: "unchanged",
           durationMs,
@@ -357,6 +363,8 @@ export async function executeRoutineCheck(
           target,
           summary: null,
           fingerprint,
+          // Existing watchers migrate only when the original extraction matches exactly.
+          ...(!currentFormat ? { snapshotText: filtered } : {}),
           noiseUpdate: { kind: "unchanged" },
           httpStatus: fetched.status,
           errorCode: null,

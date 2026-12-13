@@ -364,6 +364,7 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
   "models.defaultModel": "Default model",
   "models.auxiliaryModel": "Auxiliary model",
   "models.auxiliaryFollow": "Follow main model",
+  "models.auxiliarySummary": "For context, translation, and drafts. Follows the main model.",
   "models.auxiliaryNote":
     "Used for context compaction, handoffs, translation, personas, drafts and web page extraction. Defaults to the current Bot’s main model, which is also used if the selected model is unavailable; web page extraction only uses a selected auxiliary model, and without one pages go to the main model as full text. These operations send the relevant conversation content (for page extraction, the page text and the Bot's question) to the selected model's provider.",
   "models.auxiliaryUnavailable":

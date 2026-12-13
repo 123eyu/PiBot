@@ -18,6 +18,7 @@ export interface ParsedAutotestOptions {
   skipBuild: boolean;
   worktreeMode: WorktreeMode;
   only: string[];
+  keepScreenshots: boolean;
   timeoutMs: number;
   buildTimeoutMs: number;
   notify: boolean;

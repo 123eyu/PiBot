@@ -40,10 +40,8 @@
   padding: 20px 24px 32px;
   box-sizing: border-box;
 }
-.pageTitle h1:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-  border-radius: 4px;
+.pageTitle h1[tabindex="-1"]:focus {
+  outline: none;
 }
 .pageContent h2 {
   overflow-wrap: anywhere;
@@ -194,20 +192,13 @@
 .item:hover {
   transform: translateY(-2px);
 }
-/* Maintainers 2026-11-19 (design routine-cards.png): cards in a row share one height, the result is three
-   lines in a soft box and "next run" sits on the card's bottom edge. */
-.item > .open {
-  align-self: stretch;
-}
 .itemTitle {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .itemSummary {
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: var(--bg);
+  padding-block: 4px;
   color: var(--text);
   font-size: 12.5px;
   line-height: 1.55;
@@ -239,7 +230,7 @@
   --rc: var(--danger);
 }
 .item[data-tone="neutral"] {
-  --rc: var(--b3);
+  --rc: transparent;
 }
 .item > [role="alert"] {
   grid-column: 1 / -1;
@@ -272,6 +263,10 @@
 }
 .open:hover {
   background: var(--hover);
+}
+/* Match card heights while keeping the next run at the bottom. */
+.item > .open {
+  align-self: stretch;
 }
 /* Bot panel: one row per scheduled task (name, cadence · next run, switch). */
 .panelOpen {

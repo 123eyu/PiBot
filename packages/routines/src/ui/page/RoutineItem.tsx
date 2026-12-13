@@ -17,6 +17,7 @@ import styles from "../shell/routines.module.css";
 import { routineScheduleSummary, routineSummary } from "../shell/summary.ts";
 import { runFailureKey } from "../timeline/RunHistory.tsx";
 import { hasRetiredTrigger, watchesEvents } from "../triggers/app-trigger-text.ts";
+import { systemTimezone } from "../triggers/cron.ts";
 import type { RoutineRowState } from "./rows.ts";
 export function RoutineItem({
   routine,
@@ -82,7 +83,17 @@ export function RoutineItem({
         : routine.triggers.some((trigger) => watchesEvents(trigger.config))
           ? t("routines.onChange")
           : t("routines.noPlan");
-  // The card's top edge carries what needs attention first — running, waiting, failing, off.
+  const timezone = systemTimezone();
+  const singleTrigger =
+    !routine.check && routine.triggers.length === 1 ? routine.triggers[0]?.config : undefined;
+  const localScheduleAt =
+    (singleTrigger?.kind === "cron" || singleTrigger?.kind === "once") &&
+    singleTrigger.timezone !== timezone
+      ? singleTrigger.kind === "once"
+        ? singleTrigger.at
+        : (state?.nextAt ?? state?.referenceScheduleAt)
+      : undefined;
+  // Color distinguishes routines that need attention. The state badge also names why.
   const tone: Tone =
     status === "running"
       ? "blue"
@@ -129,6 +140,13 @@ export function RoutineItem({
           {stateLabel}
         </Chip>
         <span className={styles.note}>{routineScheduleSummary(routine, language, t)}</span>
+        {localScheduleAt && (
+          <span className={styles.note}>
+            {t("routines.detail.localSchedule", {
+              time: routineTime(localScheduleAt, language, timezone),
+            })}
+          </span>
+        )}
         {checkSummary && (
           <span className={styles.checkStats}>
             {checkSavings ?? routineCheckStatsLine(checkSummary, t)}

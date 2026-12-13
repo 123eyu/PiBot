@@ -156,6 +156,7 @@ export const chatZh = {
   "errors.task_workplace_changed":
     "子任务记录的工作文件夹已不是同一个文件夹（被移动、替换或无法确认身份），没有继续运行。请确认文件夹后重新派发。",
   "chat.sendOptions": "发送选项",
+  "chat.composerSettings": "对话设置",
   "chat.addition.steer": "立即补充当前任务",
   "chat.addition.followUp": "等当前任务结束后处理",
   "chat.additionHint.steer": "在当前步骤后的安全边界补充，不会瞬间打断或另开任务。",
@@ -499,6 +500,7 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "errors.task_workplace_changed":
     "The child task's working folder is no longer the same folder (moved, replaced, or its identity can't be confirmed), so it didn't run. Check the folder and dispatch again.",
   "chat.sendOptions": "Send options",
+  "chat.composerSettings": "Conversation settings",
   "chat.addition.steer": "Add to the current task",
   "chat.addition.followUp": "Handle after the current task",
   "chat.additionHint.steer":
