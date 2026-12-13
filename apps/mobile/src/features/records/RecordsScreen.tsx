@@ -17,7 +17,8 @@ import {
   SectionTitle,
   Separator,
 } from "../../ui/controls.tsx";
-import { NavBar, OfflineBanner } from "../../ui/headers.tsx";
+import { NavBar, OfflineBanner, TabHeader } from "../../ui/headers.tsx";
+import { useTabBarInset } from "../../ui/tab-bar.tsx";
 import { useTimeText } from "../../ui/time.ts";
 import { useConversations } from "../conversations/conversations-context.tsx";
 import {
@@ -55,7 +56,7 @@ function dayKey(iso: string) {
  * copy kept by the background sync, so it also opens offline. Same filters as the desktop's
  * request: all / chats / routines / commands / apps / failed, plus one Bot or group.
  */
-export function RecordsScreen() {
+export function RecordsScreen({ asTab = false }: { asTab?: boolean }) {
   const router = useRouter(),
     t = useText(),
     colors = useColors(),
@@ -64,6 +65,7 @@ export function RecordsScreen() {
     mobile = useLinkState(),
     conversations = useConversations(),
     records = useRecords(),
+    tabInset = useTabBarInset(),
     { context, filters } = useRecordPresent();
   const [filter, setFilter] = useState<RecordFilter>("all");
   const [scope, setScope] = useState<RecordScope>();
@@ -139,7 +141,11 @@ export function RecordsScreen() {
   let shown = 0;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <NavBar title={t("records")} subtitle={t("recordsNote")} onBack={() => router.back()} />
+      {asTab ? (
+        <TabHeader title={t("logTab")} tab="records" subtitle={t("recordsNote")} />
+      ) : (
+        <NavBar title={t("logTab")} subtitle={t("recordsNote")} onBack={() => router.back()} />
+      )}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -169,7 +175,7 @@ export function RecordsScreen() {
             tintColor={colors.text2}
           />
         }
-        contentContainerStyle={{ paddingBottom: 12 }}
+        contentContainerStyle={{ paddingBottom: asTab ? tabInset : 12 }}
       >
         {!online && (
           <View style={{ marginHorizontal: 16, marginTop: 2 }}>

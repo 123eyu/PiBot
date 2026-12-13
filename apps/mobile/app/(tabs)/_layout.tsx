@@ -19,18 +19,17 @@ function AppTabBar({ state, navigateToTab }: TabBarProps) {
         if (route) navigateToTab(route.key);
       }}
       tabs={[
-        // Unread chats are one blue dot (the sidebar mark); pending approvals a violet count.
+        // Unread chats are one blue dot; pending inbox items a red waiting count.
         { name: "chat", label: t("chat"), icon: "message", badge: conversations.unread.size > 0 },
-        { name: "todos", label: t("todos"), icon: "calendar" },
-        { name: "tasks", label: t("tasks"), icon: "clock" },
         {
           name: "approvals",
-          label: t("approvals"),
+          label: t("inboxTab"),
           icon: "inbox",
-          // Group plans waiting for a choice count like approvals: both wait for the person.
           badge: approvals.waiting,
         },
-        { name: "devices", label: t("devices"), icon: "laptop" },
+        { name: "tasks", label: t("tasks"), icon: "clock" },
+        { name: "records", label: t("logTab"), icon: "audit" },
+        { name: "devices", label: t("devices"), icon: "phone" },
       ]}
     />
   );
@@ -45,9 +44,9 @@ export default function TabLayout() {
         tabBar={(props) => <AppTabBar {...props} />}
       >
         <Tabs.Screen name="chat" />
-        <Tabs.Screen name="todos" />
-        <Tabs.Screen name="tasks" />
         <Tabs.Screen name="approvals" />
+        <Tabs.Screen name="tasks" />
+        <Tabs.Screen name="records" />
         <Tabs.Screen name="devices" />
       </Tabs>
     </GlassScope>
