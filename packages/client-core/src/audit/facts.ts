@@ -152,6 +152,7 @@ function changesOperation(tool: string, detail: AuditDetail, t: AuditT): string 
       ? t("audit.operation.changesCommitFiles", { count })
       : t("audit.operation.changesCommit");
   }
+  if (tool === "changes.undoDiscard") return t("audit.operation.changesUndoDiscard");
   if (tool === "changes.discard") {
     const file = leaf(detail.path);
     const label = t("audit.operation.changesDiscard");

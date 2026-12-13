@@ -4,6 +4,7 @@ import { Button, Chip, Icon, StatusDot, Switch } from "@pibot/ui";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Markdown } from "../chat/messages/Markdown.tsx";
 import { RunReceipt } from "../receipt/RunReceipt.tsx";
+import { ConfirmExecutionStop } from "./ConfirmExecutionStop.tsx";
 import styles from "./execution.module.css";
 import { RunApprovals } from "./RunApprovals.tsx";
 import { TaskCheckpoint } from "./TaskCheckpoint.tsx";
@@ -22,6 +23,7 @@ export function TaskDetails({ task, readOnly = false }: { task: TaskSummary; rea
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
+  const [stopError, setStopError] = useState(false);
   const [verified, setVerified] = useState(false);
   const [draft, setDraft] = useState("");
   const [delivered, setDelivered] = useState(false),
@@ -50,6 +52,7 @@ export function TaskDetails({ task, readOnly = false }: { task: TaskSummary; rea
     lifecycle.current = controller;
     actionLock.current = false;
     setSaving(false);
+    setStopError(false);
     loaded.current = false;
     return () => controller.abort();
   }, [peer, task.botId, task.conversationId, task.id]);
@@ -237,21 +240,36 @@ export function TaskDetails({ task, readOnly = false }: { task: TaskSummary; rea
             >
               {t(pending ? "execution.retryInput" : "execution.append")}
             </Button>
-            <Button
-              variant="secondary"
-              className={styles.detailStop}
-              disabled={!peer || saving || task.status === "stopping"}
-              onClick={() =>
-                void act((signal) =>
-                  peer
-                    ? peer.call("execution.tasks.cancel", scope, { signal, timeoutMs: 10_000 })
-                    : Promise.resolve(),
-                )
-              }
-            >
-              {t("execution.stopTask")}
-            </Button>
+            <ConfirmExecutionStop
+              task
+              onStop={() => {
+                setStopError(false);
+                void act(async (signal) => {
+                  if (!peer) return;
+                  try {
+                    await peer.call("execution.tasks.cancel", scope, { signal, timeoutMs: 10_000 });
+                  } catch {
+                    if (!signal.aborted) setStopError(true);
+                  }
+                }, false);
+              }}
+              trigger={(confirm) => (
+                <Button
+                  variant="secondary"
+                  className={styles.detailStop}
+                  disabled={!peer || saving || task.status === "stopping"}
+                  onClick={confirm}
+                >
+                  {t(stopError ? "common.retry" : "execution.stopTask")}
+                </Button>
+              )}
+            />
           </div>
+          {stopError && (
+            <p role="alert" className={styles.error}>
+              {t("execution.stopTaskFailed")}
+            </p>
+          )}
           {task.status === "stopping" && (
             <p className={styles.hint}>{t("execution.stoppingHint")}</p>
           )}

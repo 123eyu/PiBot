@@ -340,6 +340,10 @@ export const permissionsZh = {
   "facts.value.windows_delete_dynamic":
     "删除藏在动态写法或子命令里（如 cmd /c、-Command、脚本块、Invoke-Expression 或别名），需要本次确认",
   "facts.value.windows_delete_unparsed": "无法解析删除命令的目标路径，需要本次确认",
+  "approval.commandLead": "允许后，Pi 会在下方列出的范围内运行这条命令。",
+  "approval.commandWriteLead": "这条命令可能会修改下方列出的文件或文件夹。",
+  "approval.commandDeleteLead":
+    "这条命令可能会删除下方列出的文件或文件夹。Pi 无法恢复由命令删除的内容。",
   "facts.value.windows_unisolated":
     "这条命令没有命令沙箱。它在 Windows 中以你的账户运行，可以读写你有权访问的文件，也可以使用你的网络。",
   "facts.value.wsl_isolated": "这条命令在 WSL 隔离里运行。",
@@ -1066,6 +1070,10 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
     "The delete is inside dynamic or nested syntax (such as cmd /c, -Command, a script block, Invoke-Expression, or an alias); approve this call individually",
   "facts.value.windows_delete_unparsed":
     "The delete target path could not be resolved; approve this call individually",
+  "approval.commandLead": "If allowed, Pi will run this command within the scope below.",
+  "approval.commandWriteLead": "This command may modify the files or folders listed below.",
+  "approval.commandDeleteLead":
+    "This command may delete the files or folders listed below. Pi cannot restore files deleted by the command.",
   "facts.value.windows_unisolated":
     "There is no command sandbox for this run. The command runs in Windows under your account. It can read and write files you can access and use your network.",
   "facts.value.wsl_isolated": "This command runs in WSL isolation.",

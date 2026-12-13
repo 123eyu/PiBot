@@ -1416,3 +1416,8 @@ button.stepText {
   font: inherit;
   font-size: 12.5px;
 }
+
+.childRow:has([data-confirm-stop]),
+.detailActions:has([data-confirm-stop]) {
+  flex-wrap: wrap;
+}

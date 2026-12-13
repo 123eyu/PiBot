@@ -131,7 +131,10 @@ export const BackgroundCommandMethods = {
   "backgroundCommands.continue": { params: job, result: BackgroundCommandSchema },
   "backgroundCommands.output": {
     params: job,
-    result: z.strictObject({ text: z.string().max(20_000).nullable() }),
+    result: z.strictObject({
+      text: z.string().max(20_000).nullable(),
+      errors: z.string().max(20_000).optional(),
+    }),
   },
   /**
    * Opens http://localhost:<port>/ in a new tab of this Bot's own browser (it used to open

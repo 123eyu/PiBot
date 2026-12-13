@@ -22,9 +22,13 @@ export function registerBackgroundRpc(
     background.continuation.request(botId, id);
     return background.toolOutput(botId, id, 200).row;
   });
-  handle("backgroundCommands.output", async ({ botId, id }) => ({
-    text: background.toolOutput(botId, id, 20_000).output,
-  }));
+  handle("backgroundCommands.output", async ({ botId, id }) => {
+    const output = background.toolOutput(botId, id, 20_000);
+    return {
+      text: output.output,
+      ...(output.errorOutput !== undefined ? { errors: output.errorOutput } : {}),
+    };
+  });
   handle("backgroundCommands.open", ({ botId, id, port }) =>
     background.open(botId, id, port, AbortSignal.any([shutdown, AbortSignal.timeout(15_000)])),
   );

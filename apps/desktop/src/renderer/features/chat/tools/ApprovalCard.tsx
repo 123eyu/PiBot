@@ -83,6 +83,7 @@ interface ApprovalCardProps {
   refresh(): Promise<void>;
   decide: ApprovalDecision;
   inbox?: boolean;
+  mirror?: boolean;
   context?: { botName: string; groupName: string };
 }
 export function ApprovalCard(props: ApprovalCardProps) {
@@ -136,6 +137,7 @@ function StandardApprovalCard({
   refresh,
   decide,
   inbox = false,
+  mirror = false,
   context,
   conversationId,
 }: ApprovalCardProps) {
@@ -349,7 +351,7 @@ function StandardApprovalCard({
     return (
       <section
         tabIndex={-1}
-        id={`approval-${approval.id}`}
+        id={mirror ? undefined : `approval-${approval.id}`}
         className={`${styles.approval} ${inbox ? styles.inbox : lively.card}`}
         aria-label={t("approval.label")}
       >
@@ -425,6 +427,21 @@ function StandardApprovalCard({
       !(windowsDirectRun && isWindowsRunDisclosureFact(fact, t)) &&
       !(fact.kind === "program" && fact.value.startsWith("script-file:")),
   );
+  const writes = facts.filter((fact) => fact.kind === "write");
+  const deleteRisk =
+    approval.facts.some(
+      (fact) => fact.kind === "warning" && /delete|remove_workplace_root/.test(fact.value),
+    ) || approval.explanation?.some((step) => /delete|remove_workplace_root/.test(step.code));
+  const commandLead =
+    approval.command &&
+    (("lead" in text && text.lead) ||
+      t(
+        deleteRisk
+          ? "approval.commandDeleteLead"
+          : writes.length
+            ? "approval.commandWriteLead"
+            : "approval.commandLead",
+      ));
   const sandboxService = isServiceApproval(approval);
   const serviceTarget = approval.facts.findLast((fact) => fact.kind === "network")?.value;
   const systemService = (approval.explanation ?? []).some(
@@ -464,7 +481,8 @@ function StandardApprovalCard({
   return (
     <section
       tabIndex={-1}
-      id={`approval-${approval.id}`}
+      data-command-approval={!!approval.command || undefined}
+      id={mirror ? undefined : `approval-${approval.id}`}
       className={`${styles.approval} ${inbox ? styles.inbox : lively.card} ${approval.risk === "danger" ? styles.danger : ""}`}
       data-tone={approval.risk === "danger" ? "red" : undefined}
       aria-label={t("approval.label")}
@@ -543,9 +561,11 @@ function StandardApprovalCard({
           </strong>
         </header>
       )}
-      {(originalModel || approval.category === "phone_control") && "lead" in text && text.lead && (
-        <p className={styles.context}>{text.lead}</p>
-      )}
+      {commandLead && <p className={deleteRisk ? styles.risk : styles.context}>{commandLead}</p>}
+      {!commandLead &&
+        (originalModel || approval.category === "phone_control") &&
+        "lead" in text &&
+        text.lead && <p className={styles.context}>{text.lead}</p>}
       {approval.screenshot && (
         // The phone screen the step was judged on, so the person can check its target.
         <img
@@ -630,7 +650,11 @@ function StandardApprovalCard({
         {facts.map((fact) => (
           <div
             key={JSON.stringify(fact)}
-            className={fact.risk === "danger" ? styles.risk : undefined}
+            className={
+              fact.risk === "danger" || (deleteRisk && fact.kind === "write")
+                ? styles.risk
+                : undefined
+            }
           >
             <dt>{fact.label ?? t(`facts.${fact.labelKey ?? fact.kind}`)}</dt>
             <dd style={fact.kind === "write" ? { whiteSpace: "pre-wrap" } : undefined}>
