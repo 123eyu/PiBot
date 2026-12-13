@@ -47,12 +47,13 @@ import { ExecutionPanel } from "../../execution/ExecutionPanel.tsx";
 import { useExecution } from "../../execution/workspace.tsx";
 import type { PublicRun } from "../data.ts";
 import styles from "../group.module.css";
-import { useGroupExecutionMode } from "../tasks/use-group-execution-mode.ts";
+import type { useGroupExecutionMode } from "../tasks/use-group-execution-mode.ts";
 import { groupSendTarget } from "./send-target.ts";
 import { useAgentImageCapabilities } from "./use-agent-image-capabilities.ts";
 
 export function GroupComposer({
   controller,
+  groupMode,
   messages,
   notices,
   members,
@@ -76,6 +77,7 @@ export function GroupComposer({
   threadBotId,
 }: {
   controller: GroupConversation;
+  groupMode: ReturnType<typeof useGroupExecutionMode>;
   runs: PublicRun[];
   cycleId?: string | null;
   coordinatorBotId?: string;
@@ -103,7 +105,6 @@ export function GroupComposer({
 }) {
   const t = useT();
   const reply = useMessageReply();
-  const groupMode = useGroupExecutionMode(controller.peer, controller.target.groupId);
   const [additionTargetError, setAdditionTargetError] = useState<"ambiguous" | "unavailable">();
   const pendingAddition = controller.getSnapshot().appendUncertain;
   const recipient = () => {

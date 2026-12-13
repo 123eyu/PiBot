@@ -1443,3 +1443,176 @@ button.stepText {
 .detailActions:has([data-confirm-stop]) {
   flex-wrap: wrap;
 }
+
+.attention {
+  display: grid;
+  gap: 6px;
+  color: var(--text);
+}
+
+.attentionRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-card);
+  background: var(--warnBg);
+  animation: attentionIn 240ms var(--ease-out);
+}
+
+.attentionRow > .attentionIcon,
+.attentionRow time {
+  color: var(--warn);
+}
+
+.attentionRow time {
+  font-variant-numeric: tabular-nums;
+}
+
+.statusCard,
+.paneFold {
+  min-width: 0;
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-card);
+  background: var(--card);
+}
+
+.statusCard {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.statusActions,
+.paneEmptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.statusActions {
+  justify-content: flex-start;
+}
+
+.paneFold {
+  padding: 8px 12px;
+}
+
+.paneFold summary {
+  padding-block: 4px;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.paneFold .foldIcon {
+  vertical-align: middle;
+}
+
+.paneFold summary > small {
+  display: block;
+  margin: 4px 0;
+  color: var(--text2);
+  font-weight: 400;
+}
+
+.receiptSections {
+  display: grid;
+  gap: 12px;
+  margin: 10px 0;
+}
+
+.receiptSections section {
+  min-width: 0;
+}
+
+.receiptSections section + section {
+  border-top: 1px solid var(--b1);
+  padding-top: 8px;
+}
+
+.receiptSections dl {
+  margin: 4px 0;
+}
+
+.receiptSections dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.receiptSections dd {
+  margin: 0;
+  text-align: end;
+}
+
+.receiptSections section > span {
+  display: block;
+  color: var(--text2);
+}
+
+.planSegments {
+  display: flex;
+  gap: 3px;
+}
+
+.planSegments > i {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--b1);
+}
+
+.planSegments > [data-state="done"] {
+  background: var(--avatar-green);
+}
+
+.planSegments > [data-state="blocked"] {
+  background: var(--warn);
+}
+
+.planSegments > [data-state="running"] {
+  background: linear-gradient(100deg, var(--accent) 35%, var(--card), var(--accent) 65%);
+  background-size: 250% 100%;
+  animation: activeSegment 1.8s linear infinite;
+}
+
+.planSegments > [data-state="stopped"] {
+  background: var(--text2);
+}
+
+@keyframes attentionIn {
+  from {
+    transform: translateY(-4px);
+    opacity: 0;
+  }
+}
+
+@keyframes activeSegment {
+  to {
+    background-position: -250% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attentionRow,
+  .planSegments > [data-state="running"] {
+    animation: none;
+  }
+  .planSegments > [data-state="running"] {
+    background: var(--accent);
+  }
+}
+
+.liveAction {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 7px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+}

@@ -63,7 +63,7 @@ export function useBotPanelMenu(bot: Bot | undefined, busy: boolean) {
         ]),
   ];
   return {
-    menu: <PanelMenu label={t("panel.more")} items={items} />,
+    menu: <PanelMenu label={t("panel.botMenu")} items={items} />,
     notice: (
       <>
         {task.error && (

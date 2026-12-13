@@ -9,7 +9,7 @@ import {
 import { visibleTaskText } from "@pibot/protocol-base";
 import { BotAvatar, useRpc, useSettings, useT } from "@pibot/renderer-kit";
 import { Button, Chip } from "@pibot/ui";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Markdown } from "../../chat/messages/Markdown.tsx";
 import { RelaxationDetails } from "../../receipt/RelaxationDetails.tsx";
 import type { GroupSnapshot } from "../data.ts";
@@ -142,6 +142,8 @@ export function GroupPlanCard({
   fillComposer,
   embedded = false,
   taskPanel = false,
+  controls,
+  coordinatorBotId,
 }: {
   message: Pick<Message, "id"> & { usage?: unknown };
   bots: GroupSnapshot["bots"];
@@ -150,6 +152,8 @@ export function GroupPlanCard({
   /** Inside another card (the inbox): no frame or tinted surface of its own. */
   embedded?: boolean;
   taskPanel?: boolean;
+  controls?: ReactNode;
+  coordinatorBotId?: string;
   /** GroupSession owns send cancellation; the card only guards its local form updates. */
   sendChanges?(text: string): Promise<boolean>;
   /** Puts text in the group's input for the user to edit (「新开计划」 fills the old goal). */
@@ -196,6 +200,8 @@ export function GroupPlanCard({
         titles={titles}
         bots={byId}
         taskPanel
+        controls={controls}
+        coordinatorBotId={coordinatorBotId}
         fillComposer={fillComposer}
       />
     );

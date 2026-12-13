@@ -4,11 +4,14 @@ import {
   BotAvatar,
   groupColor,
   botPanelStyles as panelStyles,
+  useAction,
   useNavigation,
   useT,
+  waitRpc,
 } from "@pibot/renderer-kit";
-import { GroupAvatar } from "@pibot/ui";
+import { GroupAvatar, Icon, OneLineText } from "@pibot/ui";
 import { UsedFolders } from "../folders/UsedFolders.tsx";
+import { InlineBotField } from "../workspace/new-chat/InlineBotField.tsx";
 import { PanelFrame } from "../workspace/profile/BotPanelFrame.tsx";
 import { PanelMenu } from "../workspace/profile/PanelMenu.tsx";
 import type { GroupSnapshot } from "./data.ts";
@@ -48,7 +51,23 @@ export function GroupPanel({
   const t = useT(),
     { openWorkspace } = useNavigation(),
     group = data.group;
+  const action = useAction();
   if (!group) return null;
+  const locked = !data.identityReady || !data.membersReady || data.error;
+  const rename = async (name: string) => {
+    if (locked || action.busy) return false;
+    const next = await action.run(
+      (signal) =>
+        waitRpc(
+          () => peer.call("groups.update", { groupId: group.id, name }),
+          AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+        ),
+      () => "group.saveFailed",
+    );
+    if (next?.id !== group.id) return false;
+    await refresh();
+    return true;
+  };
   return (
     <PanelFrame
       tone={groupColor(data.bots.find((bot) => bot.id === group.coordinatorBotId))}
@@ -72,37 +91,57 @@ export function GroupPanel({
         if (chosen) changeTab(chosen);
       }}
       close={close}
+      compactHeader={
+        <>
+          <Icon name="users" size={26} />
+          <OneLineText>{group.name}</OneLineText>
+        </>
+      }
       items={groupTabs.map((value) => ({ value, label: t(`group.${value}`) }))}
       header={
-        <>
+        <div className={panelStyles.profileIdentity}>
           {/* The member collage sits on a soft round card. */}
           <span className={styles.panelAvatar}>
-            <GroupAvatar size={60}>
+            <GroupAvatar size={52}>
               {data.bots.map((bot) => (
                 <BotAvatar key={bot.id} bot={bot} label={bot.name} size={30} />
               ))}
             </GroupAvatar>
           </span>
-          <strong className={styles.panelName}>{group.name}</strong>
-          <span className={styles.panelLine}>
-            {t("group.memberCount", {
-              count: group.members.length,
-              name:
-                data.bots.find((bot) => bot.id === group.coordinatorBotId)?.name ??
-                t("group.member"),
-            })}
-          </span>
-        </>
+          <div className={panelStyles.identityText}>
+            <InlineBotField
+              label={t("group.name")}
+              hint={t("panel.editName")}
+              value={group.name}
+              maxLength={200}
+              required
+              showSaved
+              disabled={locked || action.busy}
+              className={panelStyles.name}
+              save={rename}
+            />
+            <span className={styles.panelLine}>
+              {t("group.memberCount", {
+                count: group.members.length,
+                name:
+                  data.bots.find((bot) => bot.id === group.coordinatorBotId)?.name ??
+                  t("group.member"),
+              })}
+            </span>
+          </div>
+        </div>
       }
     >
       {tab === "details" && (
-        <GroupSettings key={group.id} peer={peer} data={{ ...data, group }} refresh={refresh}>
+        <>
           <section className={panelStyles.section} aria-label={t("group.members")}>
             <h2>{t("group.members")}</h2>
             <GroupMembers peer={peer} data={data} places={places} refresh={refresh} />
           </section>
-          <UsedFolders groupId={group.id} />
-        </GroupSettings>
+          <GroupSettings key={group.id} peer={peer} data={{ ...data, group }} refresh={refresh}>
+            <UsedFolders groupId={group.id} />
+          </GroupSettings>
+        </>
       )}
       {tab === "topics" && (
         <GroupTopics

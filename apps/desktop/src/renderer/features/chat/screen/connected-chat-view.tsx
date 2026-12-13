@@ -42,6 +42,8 @@ export function renderConnectedChat(screen: ChatScreenModel) {
     draftId,
     state,
     setText,
+    setDraftModeSelection,
+    textarea,
     draftOptions,
     setDraftOptions,
     panelOpen,
@@ -255,12 +257,42 @@ export function renderConnectedChat(screen: ChatScreenModel) {
                   officePreview.slot,
                   {
                     id: "tasks",
-                    content: state.conversationId ? (
+                    content: (
                       <TasksPane
+                        key={state.conversationId ?? draftId ?? "draft"}
                         selected={selectedExecutionTask}
                         back={() => setSelectedExecutionTask(undefined)}
+                        close={sidePane.close}
+                        runId={runId ?? undefined}
+                        activity={activity.state.runActivity}
+                        supplement={() => {
+                          sidePane.close();
+                          requestAnimationFrame(() => textarea.current?.focus());
+                        }}
+                        stop={
+                          runId && !state.stopping && !disconnected
+                            ? () => void controller.abort()
+                            : undefined
+                        }
+                        start={
+                          state.bot.category !== "image" &&
+                          state.bot.kind !== "agent" &&
+                          !disconnected &&
+                          !topic.readOnly &&
+                          (isDraft ||
+                            execution.topics.some(
+                              (entry) => !!entry.settings && !entry.error && !entry.mutating,
+                            ))
+                            ? (mode) => {
+                                if (isDraft) setDraftModeSelection({ id: draftId, mode });
+                                else if (state.bot) void execution.changeMode(state.bot.id, mode);
+                                sidePane.close();
+                                requestAnimationFrame(() => textarea.current?.focus());
+                              }
+                            : undefined
+                        }
                       />
-                    ) : null,
+                    ),
                   },
                   {
                     id: "changes",

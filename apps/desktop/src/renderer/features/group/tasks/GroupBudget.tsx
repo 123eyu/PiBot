@@ -9,10 +9,12 @@ export function GroupBudget({
   peer,
   group,
   cycleId,
+  openLimits,
 }: {
   peer: ChatPeer;
   group: Group;
   cycleId?: string | null;
+  openLimits(): void;
 }) {
   const t = useT(),
     [revision, refresh] = useState(0);
@@ -69,8 +71,21 @@ export function GroupBudget({
   const current = value?.key === key ? value : undefined,
     usage = current?.usage;
   return (
-    <section className={styles.groupBudget}>
-      <h3>{t("execution.usage")}</h3>
+    <details className={styles.taskFold}>
+      <summary>
+        {usage
+          ? t("execution.usageSummary", {
+              duration: t("agentWork.duration", {
+                minutes: Math.floor(usage.totals.activeMillis / 60_000),
+                seconds: Math.floor(usage.totals.activeMillis / 1000) % 60,
+              }),
+              requests: t("execution.usageRequests", { count: usage.totals.requests }),
+              cost: usage.totals.unknownCostRequests
+                ? t("execution.costUnavailable")
+                : t("agentWork.knownCost", { cost: usage.totals.knownCostUsd.toFixed(4) }),
+            })
+          : t("execution.usage")}
+      </summary>
       {current?.error && (
         <p role="alert" className={styles.error}>
           {t("execution.loadError")}{" "}
@@ -85,7 +100,7 @@ export function GroupBudget({
           <p className={styles.note}>{t("group.groupUsageRoots", { count: usage.rootCount })}</p>
           <dl className={styles.groupUsage}>
             <div>
-              <dt>{t("agentWork.tools")}</dt>
+              <dt>{t("execution.operationsCount")}</dt>
               <dd>{usage.totals.tools}</dd>
             </div>
             <div>
@@ -129,7 +144,9 @@ export function GroupBudget({
           )}
         </>
       )}
-      {/* The shared limits are edited in 群设置 (GroupLimits); this pane shows usage. */}
-    </section>
+      <Button variant="ghost" onClick={openLimits}>
+        {t("execution.nextRunLimits")}
+      </Button>
+    </details>
   );
 }

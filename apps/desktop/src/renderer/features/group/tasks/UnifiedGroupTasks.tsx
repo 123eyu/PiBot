@@ -66,7 +66,7 @@ export function UnifiedGroupTasks({
       : undefined;
     const expanded = selected === node.id;
     return (
-      <li key={node.id} className={styles.executionTaskNode}>
+      <li key={node.id} className={styles.executionTaskNode} data-group-task-depth={ancestors.size}>
         <div
           className={styles.taskRow}
           // Each task card carries a left bar in its assignee's colour.
@@ -161,7 +161,6 @@ export function UnifiedGroupTasks({
     done = nodes.filter((node) => !groupTaskNodeActive(node)),
     main = active.filter((node) => node.main),
     children = active.filter((node) => !node.main),
-    nestedChildren = main.some((node) => node.children.some(groupTaskNodeActive)),
     doneMain = done.filter((node) => node.main),
     doneChildren = done.filter((node) => !node.main);
   return (
@@ -181,15 +180,17 @@ export function UnifiedGroupTasks({
         </p>
       )}
       {list.busy && !nodes.length && <p role="status">{t("common.loading")}</p>}
-      <h3 data-tone="teal">{t("group.mainTasks")}</h3>
-      {!list.busy && !main.length && <p className={styles.note}>{t("group.noOpenMainTasks")}</p>}
-      <ul className={styles.executionTaskTree}>{main.map((node) => render(node, new Set()))}</ul>
-      {(!nestedChildren || !!children.length) && (
+      {!!main.length && (
+        <>
+          <h3 data-tone="teal">{t("group.mainTasks")}</h3>
+          <ul className={styles.executionTaskTree}>
+            {main.map((node) => render(node, new Set()))}
+          </ul>
+        </>
+      )}
+      {!!children.length && (
         <>
           <h3 data-tone="blue">{t("execution.children")}</h3>
-          {!list.busy && !children.length && (
-            <p className={styles.note}>{t("group.noOpenSubtasks")}</p>
-          )}
           <ul className={styles.executionTaskTree}>
             {children.map((node) => render(node, new Set()))}
           </ul>

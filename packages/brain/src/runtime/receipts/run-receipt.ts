@@ -14,8 +14,11 @@ import {
   type Run,
   type RunReceipt,
   RunReceiptSchema,
+  TOPIC_RECEIPT_PAGE,
+  type TopicReceiptEntry,
 } from "@pibot/protocol-base";
 import {
+  ConversationsRepo,
   costRaise,
   ExecutionRepo,
   RunReceiptRepo,
@@ -55,6 +58,40 @@ export class RunReceiptService {
     if (this.cache.size > CACHE_ENTRIES)
       this.cache.delete(this.cache.keys().next().value as string);
     return receipt;
+  }
+
+  async topicPage(conversationId: string, before: string | undefined, signal: AbortSignal) {
+    const { db } = this.local.deps;
+    const conversations = new ConversationsRepo(db);
+    const topic = conversations.get(conversationId);
+    if (!topic || conversations.isInternal(conversationId))
+      throw new RpcError(RpcErrorCodes.invalidParams, "conversation_not_found");
+    const runs = new RunsRepo(db);
+    const page = runs.list(
+      {
+        conversationId,
+        ...(topic.groupId ? { groupId: topic.groupId } : { botId: topic.botId ?? undefined }),
+      },
+      { before, limit: TOPIC_RECEIPT_PAGE + 1 },
+    );
+    const entries: TopicReceiptEntry[] = [];
+    for (const run of page.slice(0, TOPIC_RECEIPT_PAGE)) {
+      signal.throwIfAborted();
+      if (run.groupId !== topic.groupId || (!topic.groupId && run.botId !== topic.botId)) continue;
+      const { inputs, outputs, approvals, cost } = await this.get(run.id, signal);
+      entries.push({
+        runId: run.id,
+        budgetRootId: this.local.tasks.budgetRoot(run),
+        inputs,
+        outputs,
+        approvals,
+        cost,
+      });
+    }
+    return {
+      entries,
+      nextBefore: page.length > TOPIC_RECEIPT_PAGE ? page[TOPIC_RECEIPT_PAGE - 1]?.id : undefined,
+    };
   }
 
   private async build(
@@ -391,6 +428,13 @@ function shorten(label: string) {
 
 export function registerReceiptRpc(handle: KernelRegisterRpc, local: LocalService) {
   const receipts = new RunReceiptService(local);
+  handle("runs.topicReceipts", ({ conversationId, before }, { signal }) =>
+    receipts.topicPage(
+      conversationId,
+      before,
+      AbortSignal.any([signal, local.shutdown.signal, AbortSignal.timeout(20_000)]),
+    ),
+  );
   handle("runs.receipt", ({ runId }) =>
     receipts.get(runId, AbortSignal.any([local.shutdown.signal, AbortSignal.timeout(20_000)])),
   );

@@ -1410,3 +1410,220 @@ div + div > .cardGroupTitle {
 .row:has(> .segSmall) > .segSmall {
   margin-left: auto;
 }
+
+.profileIdentity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  text-align: start;
+  gap: 6px 10px;
+  width: 100%;
+}
+
+.profileIdentity > .avatar {
+  position: relative;
+  align-self: start;
+}
+
+.profileIdentity .inlineInput {
+  text-align: start;
+}
+
+.identityText {
+  min-width: 0;
+}
+
+.identityText > .job {
+  min-height: 0;
+  max-width: none;
+  text-overflow: ellipsis;
+}
+
+.editAvatar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--b1);
+  background: var(--card);
+  color: var(--text);
+  opacity: 0;
+}
+
+.avatar:is(:hover, :focus-visible) .editAvatar {
+  opacity: 1;
+}
+
+.identityChips {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 6px;
+}
+
+.identityChips,
+.profileIdentity > .avatarCard,
+.profileIdentity > .avatarHint {
+  grid-column: 1 / -1;
+}
+
+.identityChips > button {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.stickyTabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.stickyTabs[data-compact] {
+  padding-block: 6px 2px;
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+}
+
+.compactIdentity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 6px;
+  font-weight: 650;
+}
+
+.profileFold,
+.permissionOverview {
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+}
+
+.profileFold summary {
+  padding: 5px 0;
+  cursor: pointer;
+}
+
+.profileFold summary > small {
+  display: block;
+  color: var(--text2);
+}
+
+.profileSectionTitle {
+  font-size: var(--font-size-card-title);
+  margin: 0 0 8px;
+}
+
+.profileStack {
+  display: grid;
+  gap: 8px;
+}
+
+.personaPreview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.permissionOverview {
+  display: grid;
+  gap: 6px;
+}
+
+.permissionOverview p {
+  margin: 0;
+  color: var(--text2);
+}
+
+.permissionCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 0;
+  margin: 4px 0;
+  list-style: none;
+}
+
+.permissionLevel {
+  color: var(--text2);
+}
+
+.permissionLevel[data-level="ask"] > strong {
+  color: var(--warn);
+}
+
+.permissionLevel[data-level="always"] > strong {
+  color: var(--ok);
+}
+
+.permissionCount {
+  padding: 3px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  color: var(--text);
+}
+
+.permissionFilter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--text2);
+}
+
+.permissionCategory {
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+}
+
+.permissionCategory > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+
+.permissionCategory[open] > summary > .foldChevron {
+  transform: rotate(90deg);
+}
+
+.permissionChanged {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-start: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.profileNameField {
+  position: relative;
+}
+
+.profileNameField > .name {
+  padding-inline-end: 25px;
+  text-overflow: ellipsis;
+}
+
+.profileNameField > :is(svg) {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: 8px;
+  pointer-events: none;
+  opacity: 0;
+  color: var(--text2);
+}
+
+.profileNameField:is(:hover, :focus-within) > :is(svg) {
+  opacity: 1;
+}

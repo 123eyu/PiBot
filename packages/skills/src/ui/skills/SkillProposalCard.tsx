@@ -125,7 +125,7 @@ export function SkillProposalCard({
             <Button
               variant="secondary"
               className={styles.mini}
-              onClick={() => openBotPanel(proposal.botId, "memory")}
+              onClick={() => openBotPanel(proposal.botId, "skills")}
             >
               {t("skills.proposal.view")}
             </Button>

@@ -25,6 +25,7 @@ import { YoloControl } from "../chat/status/YoloControl.tsx";
 import { useLocalActivity } from "../chat/tools/local-activity.ts";
 import { ModelOverrideControl } from "../chat/topics/ModelOverrideControl.tsx";
 import { TasksPane } from "../execution/TasksPane.tsx";
+import { TopicReceipt } from "../execution/TopicReceipt.tsx";
 import { ExecutionContext, useExecutionWorkspace } from "../execution/workspace.tsx";
 import { useGroupFolders } from "../folders/use-group-folders.ts";
 import { OfficePreviewContext, useOfficePreview } from "../office/preview-context.tsx";
@@ -46,6 +47,7 @@ import { GroupPanel, type GroupTab } from "./Panel.tsx";
 import { useGroupWorkplaces } from "./resources/use-group-workplaces.ts";
 import { GroupTaskWorkspace } from "./tasks/GroupTaskWorkspace.tsx";
 import { groupTaskIsChild } from "./tasks/group-task-tree.ts";
+import { useGroupExecutionMode } from "./tasks/use-group-execution-mode.ts";
 import { useGroupExecutionTasks } from "./tasks/use-group-execution-tasks.ts";
 import { useTaskSummary } from "./tasks/use-task-summary.ts";
 import { GroupTopics } from "./topics/GroupTopics.tsx";
@@ -110,6 +112,7 @@ export function GroupChat({
   const places = workplaces.snapshot;
   const thread = useThread(peer, groupId, threadId, data.tasks);
   const group = data.group;
+  const groupMode = useGroupExecutionMode(peer, groupId);
   const [historyTopic, setSelectedTopic] = useState<GroupTopic>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: selections never cross groups
   useEffect(() => setSelectedTopic(undefined), [groupId]);
@@ -219,6 +222,20 @@ export function GroupChat({
   }, [baseSidePane.close, threadId, navigate, groupId]);
   const sidePane = { ...baseSidePane, close: closeSidePane };
   const officePreview = useOfficePreview(viewConversationId, sidePane, close);
+  const focusComposer = () => {
+    sidePane.close();
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>("[data-chat-composer-input]")?.focus(),
+    );
+  };
+  const startFromTasks =
+    groupMode.ready && !readonly
+      ? (mode: Parameters<typeof groupMode.change>[0]) => {
+          void groupMode.change(mode).then((saved) => {
+            if (saved) focusComposer();
+          });
+        }
+      : undefined;
   useEffect(() => {
     if (threadId) {
       setPanel(undefined);
@@ -413,30 +430,31 @@ export function GroupChat({
           )
         }
         changes={
-          !readonly && (
-            <div className={sidePaneStyles.pills}>
-              <SidePaneActions
-                pane={sidePane}
-                changes={changes.state}
-                previewCount={officePreview.count}
-                hasDirectory={!!(selectedTopic ? historicalFolder : folderModel)}
-                browserActive={!!browserBot}
-                browserLive={browser.live}
-                hasChanges={changes.hasChanges}
-                disabled={!group || !data.identityReady || isDraft}
-                openTasks={execution.open}
-                openChanges={changes.togglePill}
-                taskFailures={
-                  data.tasks.filter(
-                    (task) =>
-                      task.status === "open" &&
-                      task.activity?.failure &&
-                      groupTaskIsChild(task, group?.coordinatorBotId ?? ""),
-                  ).length
-                }
-              />
-            </div>
-          )
+          <div className={sidePaneStyles.pills}>
+            <SidePaneActions
+              pane={sidePane}
+              changes={changes.state}
+              previewCount={officePreview.count}
+              hasDirectory={!readonly && !isDraft && !!folderModel}
+              conversationId={viewConversationId}
+              browserActive={!readonly && !isDraft && !!browserBot}
+              browserLive={browser.live}
+              hasChanges={changes.hasChanges}
+              disabled={!group || !data.identityReady}
+              openTasks={execution.open}
+              openChanges={changes.togglePill}
+              taskFailures={
+                readonly || isDraft
+                  ? 0
+                  : data.tasks.filter(
+                      (task) =>
+                        task.status === "open" &&
+                        task.activity?.failure &&
+                        groupTaskIsChild(task, group?.coordinatorBotId ?? ""),
+                    ).length
+              }
+            />
+          </div>
         }
         yolo={
           !readonly && (
@@ -600,36 +618,67 @@ export function GroupChat({
           control={sidePane}
           pane={
             group &&
-            !isDraft &&
-            (!readonly || sidePane.tab === "preview") && (
+            (!readonly || sidePane.tab === "preview" || sidePane.tab === "tasks") && (
               <SidePane
                 pane={sidePane}
                 slots={[
                   officePreview.slot,
                   {
                     id: "tasks",
-                    content: (
-                      <GroupTaskWorkspace
-                        key={group.conversationId}
-                        selectedExecutionTask={selectedExecutionTask}
-                        peer={peer}
-                        data={data}
-                        models={catalog.models}
-                        task={thread.task}
-                        threadId={threadId}
-                        threadError={thread.error}
-                        retryThread={thread.retry}
-                        openThread={openThread}
-                        refresh={controller.refresh}
-                        taskSummary={taskSummary}
-                        execution={groupExecution}
-                      >
-                        <TasksPane
-                          selected={selectedExecutionTask}
-                          back={() => setSelectedExecutionTask(undefined)}
+                    content:
+                      readonly && viewConversationId ? (
+                        <TopicReceipt
+                          key={viewConversationId}
+                          conversationId={viewConversationId}
                         />
-                      </GroupTaskWorkspace>
-                    ),
+                      ) : isDraft ? (
+                        <TasksPane
+                          back={() => setSelectedExecutionTask(undefined)}
+                          start={startFromTasks}
+                        />
+                      ) : (
+                        <GroupTaskWorkspace
+                          key={group.conversationId}
+                          selectedExecutionTask={selectedExecutionTask}
+                          peer={peer}
+                          data={data}
+                          models={catalog.models}
+                          task={thread.task}
+                          threadId={threadId}
+                          threadError={thread.error}
+                          retryThread={thread.retry}
+                          openThread={openThread}
+                          refresh={controller.refresh}
+                          taskSummary={taskSummary}
+                          execution={groupExecution}
+                          close={sidePane.close}
+                          start={startFromTasks}
+                          openLimits={() => {
+                            sidePane.close();
+                            setPanel("details");
+                            revealGroupLimits();
+                          }}
+                          controls={
+                            <>
+                              <Button
+                                variant="ghost"
+                                disabled={action.busy || data.error}
+                                onClick={() => void pause()}
+                              >
+                                {t(group.paused ? "group.bar.continue" : "group.bar.pause")}
+                              </Button>
+                              <Button variant="ghost" onClick={focusComposer}>
+                                {t("execution.supplement")}
+                              </Button>
+                            </>
+                          }
+                        >
+                          <TasksPane
+                            selected={selectedExecutionTask}
+                            back={() => setSelectedExecutionTask(undefined)}
+                          />
+                        </GroupTaskWorkspace>
+                      ),
                   },
                   {
                     id: "changes",
@@ -693,6 +742,7 @@ export function GroupChat({
             <MessageReplyProvider key={JSON.stringify([viewConversationId, threadId])}>
               <GroupConversationView
                 peer={peer}
+                groupMode={groupMode}
                 target={{
                   groupId,
                   conversationId: viewConversationId ?? group.conversationId,

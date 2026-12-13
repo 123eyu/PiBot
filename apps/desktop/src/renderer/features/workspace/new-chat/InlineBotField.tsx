@@ -14,6 +14,7 @@ export function InlineBotField({
   requiredMessage,
   resetKey,
   placeholder,
+  showSaved = false,
 }: {
   label: string;
   /** Hover tooltip that says the text can be edited in place. */
@@ -21,6 +22,7 @@ export function InlineBotField({
   requiredMessage?: string;
   resetKey?: string;
   placeholder?: string;
+  showSaved?: boolean;
   value: string;
   maxLength: number;
   disabled: boolean;
@@ -36,6 +38,7 @@ export function InlineBotField({
   const t = useT();
   const [draft, setDraft] = useState(value);
   const [editing, setEditing] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState<false | true | string>(false);
   const baseline = useRef(value);
   const active = useRef(true);
@@ -96,12 +99,20 @@ export function InlineBotField({
         setRefocus(true);
         return;
       }
-      if (saved) baseline.current = text;
+      if (saved) {
+        baseline.current = text;
+        if (showSaved) setConfirmed(true);
+      }
       setDraft(baseline.current);
       setError(!saved);
       setEditing(false);
     }
   };
+  useEffect(() => {
+    if (!confirmed) return;
+    const timer = window.setTimeout(() => setConfirmed(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [confirmed]);
   const props = {
     ref: (node: HTMLInputElement | HTMLTextAreaElement | null) => {
       field.current = node;
@@ -120,6 +131,7 @@ export function InlineBotField({
         return;
       }
       baseline.current = value;
+      setConfirmed(false);
       setEditing(true);
       setError(false);
     },
@@ -144,6 +156,11 @@ export function InlineBotField({
   return (
     <>
       {multiline ? <textarea {...props} rows={6} /> : <input {...props} />}
+      {confirmed && (
+        <span className={styles.note} role="status">
+          {t("workspace.saved")}
+        </span>
+      )}
       {error && (
         <span className={styles.error} role="alert">
           {typeof error === "string" ? error : t("workspace.failed")}

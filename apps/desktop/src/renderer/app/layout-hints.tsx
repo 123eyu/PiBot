@@ -13,10 +13,11 @@ import {
 import styles from "./layout-hints.module.css";
 
 const receiptHints = ["receipt", "receiptSteps"] as const;
-const hints = ["sidebar", "composer", "thinking", ...receiptHints] as const;
+const taskHints = ["tasks"] as const;
+const hints = ["sidebar", "composer", "thinking", ...receiptHints, ...taskHints] as const;
 type Hint = (typeof hints)[number];
 const storageKey = "pibot.layoutHints";
-const revision = "v2,";
+const revision = "v3,";
 
 const Context = createContext<
   | {
@@ -34,7 +35,12 @@ function readPending(existing: boolean): readonly Hint[] {
     const stored = localStorage.getItem(storageKey);
     if (stored !== null) {
       const known = stored.split(",");
-      const added = existing && !stored.startsWith(revision) ? receiptHints : [];
+      const added =
+        existing && !stored.startsWith(revision)
+          ? stored.startsWith("v2,")
+            ? taskHints
+            : [...receiptHints, ...taskHints]
+          : [];
       const pending = new Set([...known, ...added]);
       return hints.filter((kind) => pending.has(kind));
     }

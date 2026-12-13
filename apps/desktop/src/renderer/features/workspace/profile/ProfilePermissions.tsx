@@ -25,15 +25,19 @@ export function ProfilePermissions({ bot }: { bot: Bot }) {
       grants={
         <>
           {!image && <ProfileConnections botId={bot.id} />}
-          {!image && peer && window.pibot.platform !== "win32" && (
-            <BotSandboxPermissions
-              peer={peer}
-              botId={bot.id}
-              disabled={state.busy || !state.connected}
-            />
-          )}
           <ProfileGrants botId={bot.id} />
         </>
+      }
+      local={
+        !image &&
+        peer &&
+        window.pibot.platform !== "win32" && (
+          <BotSandboxPermissions
+            peer={peer}
+            botId={bot.id}
+            disabled={state.busy || !state.connected}
+          />
+        )
       }
       browser={<ProfileBrowser key={bot.id} bot={bot} />}
       activity={<PermissionActivity botId={bot.id} />}

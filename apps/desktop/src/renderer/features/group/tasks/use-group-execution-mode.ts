@@ -56,7 +56,8 @@ export function useGroupExecutionMode(peer: ChatPeer, groupId: string) {
   const change = async (mode: ExecutionMode) => {
     const signal = lifetime.current?.signal,
       settings = current?.settings;
-    if (!signal || signal.aborted || !settings || locked.current) return;
+    if (!signal || signal.aborted || !settings || locked.current) return false;
+    if (settings.mode === mode) return true;
     locked.current = true;
     setState((old) => old && { ...old, busy: true, error: false });
     try {
@@ -65,16 +66,17 @@ export function useGroupExecutionMode(peer: ChatPeer, groupId: string) {
         { groupId, expectedVersion: settings.version, mode },
         { signal, timeoutMs: 10000 },
       );
-      if (!signal.aborted)
-        setState((old) => ({
-          groupId,
-          settings:
-            old?.groupId === groupId && old.settings && old.settings.version > next.version
-              ? old.settings
-              : next,
-          busy: false,
-          error: false,
-        }));
+      if (signal.aborted) return false;
+      setState((old) => ({
+        groupId,
+        settings:
+          old?.groupId === groupId && old.settings && old.settings.version > next.version
+            ? old.settings
+            : next,
+        busy: false,
+        error: false,
+      }));
+      return true;
     } catch {
       if (!signal.aborted) setState((old) => old && { ...old, busy: false, error: true });
     } finally {
