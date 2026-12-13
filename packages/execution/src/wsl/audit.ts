@@ -9,7 +9,9 @@ export interface WslAuditEvent {
     | "unregister"
     | "self_test"
     | "select_commands"
-    | "clear_commands";
+    | "clear_commands"
+    | "decline_setup"
+    | "enable_feature";
   source: "managed" | "existing";
   outcome: "started" | "passed" | "failed" | "cancelled";
   reason?: WslFailure;

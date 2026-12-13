@@ -2870,6 +2870,22 @@ const methodCases = {
     badParams: { secret: true },
     badResult: { ...permissions, levels: {} },
   },
+  "permissions.wslIsolation": {
+    params: { action: "status" },
+    result: {
+      active: false,
+      offer: false,
+      dismissed: false,
+      busy: false,
+      reboot: false,
+      available: false,
+      reason: "wsl_feature_disabled",
+      failedChecks: [],
+      distributions: [],
+    },
+    badParams: { action: "enable" },
+    badResult: { active: false },
+  },
   "permissions.commandProtection": {
     params: { action: "install", dependency: "bubblewrap" },
     badParams: { action: "install", dependency: "another-package" },
@@ -4969,6 +4985,7 @@ const eventCases = {
       summary: "ls",
     },
   },
+  "permissions.wslIsolation.changed": { payload: {}, bad: { path: "" } },
   "permissions.changed": {
     payload: permissions,
     bad: { ...permissions, isolation: { available: "yes" } },

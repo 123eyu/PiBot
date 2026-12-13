@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { win32 } from "node:path";
 import { z } from "zod";
+import type { ExecOptions } from "../core/types.ts";
 import { installedWindowsRoot } from "../core/windows-environment.ts";
 import { findRegistration, localWslDrives, WslError, wslHost } from "./host.ts";
 import { managedRegistration } from "./managed.ts";
@@ -34,12 +35,12 @@ export function needsNativeWindowsCommand(command: string) {
   return aliases.test(command) || windowsReferences.test(command);
 }
 
-export function wslCommandProvider(options: {
-  platform: NodeJS.Platform;
-  dataDir: string;
-  appVersion: string;
-  env: Readonly<NodeJS.ProcessEnv>;
-}) {
+export function wslCommandProvider(
+  options: NonNullable<ExecOptions["wsl"]> & {
+    platform: NodeJS.Platform;
+    env: Readonly<NodeJS.ProcessEnv>;
+  },
+) {
   const systemRoot = installedWindowsRoot(options.env);
   if (options.platform !== "win32" || !systemRoot) return undefined;
   let paths: ReturnType<typeof wslPaths>;
@@ -51,7 +52,7 @@ export function wslCommandProvider(options: {
   }
   const host = wslHost(systemRoot, runWslProcess);
   const selection = win32.join(paths.state, wslSelectionName);
-  return async (scope: WslCommandScope, signal: AbortSignal) => {
+  return async (scope: WslCommandScope, signal: AbortSignal, preflight = false) => {
     if (needsNativeWindowsCommand(scope.command)) return undefined;
     try {
       const choice = await readWslState(selection, WslChoiceSchema);
@@ -78,7 +79,11 @@ export function wslCommandProvider(options: {
           ? (await managedRegistration(host, paths, signal)).registration
           : await findRegistration(host, choice, signal);
       if (registration?.version !== 2) return undefined;
-      const tested = await cachedSelfTest(paths, registration, options.appVersion, scope.workspace);
+      const cached = await cachedSelfTest(paths, registration, options.appVersion, scope.workspace);
+      // Only policy preflight may create evidence. Dispatch rechecks the approved binding verbatim.
+      const tested =
+        cached ??
+        (preflight ? await options.verifyWorkspace?.(choice, scope.workspace, signal) : undefined);
       if (!tested?.passed) return undefined;
       const binding = createHash("sha256")
         .update(

@@ -1,8 +1,10 @@
 import { rm } from "node:fs/promises";
 import { win32 } from "node:path";
+import { z } from "zod";
 import { auditWslAction, type WslAudit } from "./audit.ts";
 import { WslChoiceSchema, wslSelectionName } from "./command-route.ts";
 import { createWslDetector } from "./detect.ts";
+import { enableWslFeature, wslBootSession } from "./enable.ts";
 import { hasBubblewrap, installBubblewrap } from "./existing.ts";
 import {
   findRegistration,
@@ -11,6 +13,7 @@ import {
   type WslDistributionChoice,
   WslError,
   wslHost,
+  wslNativeArchitecture,
 } from "./host.ts";
 import { managedRegistration, prepareManaged, unregisterManaged } from "./managed.ts";
 import { runWslProcess, type WslHostOptions, type WslProcess, wslSystemRoot } from "./process.ts";
@@ -20,7 +23,13 @@ import {
   runSelfTest,
   validateProbeWorkspace,
 } from "./self-test.ts";
-import { saveWslState, withWslLock, wslPaths } from "./state.ts";
+import { privateDirectory, readWslState, saveWslState, withWslLock, wslPaths } from "./state.ts";
+
+const preferences = z.strictObject({
+  dismissed: z.boolean().optional(),
+  restartBoot: z.iso.datetime().optional(),
+});
+const preferencesFile = "setup-preferences.json";
 
 export interface WslRuntimeOptions extends WslHostOptions {
   dataDir: string;
@@ -58,6 +67,60 @@ export function createWslRuntime(options: WslRuntimeOptions) {
 
   return {
     detect,
+    async setupState(signal: AbortSignal) {
+      const { host, paths } = context();
+      await requireLocalDrive(host, paths.state.charAt(0), signal);
+      const [selection, saved] = await Promise.all([
+        readWslState(win32.join(paths.state, wslSelectionName), WslChoiceSchema),
+        readWslState(win32.join(paths.state, preferencesFile), preferences),
+      ]);
+      const boot = saved?.restartBoot ? await wslBootSession(host, signal) : undefined;
+      return {
+        selection,
+        dismissed: saved?.dismissed === true,
+        reboot: !!saved?.restartBoot && (!boot || saved.restartBoot === boot),
+      };
+    },
+    async dismissSetup(signal: AbortSignal) {
+      const ctx = context();
+      return locked(ctx, signal, async () => {
+        const path = win32.join(ctx.paths.state, preferencesFile);
+        const saved = await readWslState(path, preferences);
+        await auditWslAction(audit, "decline_setup", "managed", signal, () =>
+          saveWslState(path, { ...saved, dismissed: true }),
+        );
+      });
+    },
+    async enableFeature(confirmed: true, signal: AbortSignal) {
+      if (confirmed !== true) throw new WslError("wsl_confirmation_required");
+      const ctx = context();
+      await locked(ctx, signal, async () => {
+        const status = await detect(signal, true);
+        if (status.available) return;
+        if (status.reason !== "wsl_feature_disabled" && status.reason !== "wsl_kernel_missing")
+          throw new WslError("wsl_unavailable");
+        const path = win32.join(ctx.paths.state, preferencesFile);
+        const saved = await readWslState(path, preferences);
+        const boot = await wslBootSession(ctx.host, signal);
+        if (!boot) throw new WslError("wsl_unavailable");
+        if (saved?.restartBoot === boot) throw new WslError("wsl_restart_required");
+        await auditWslAction(audit, "enable_feature", "managed", signal, async () => {
+          await enableWslFeature(ctx.host, signal);
+          await saveWslState(path, { ...saved, restartBoot: boot });
+        });
+      });
+      return detect(signal, true);
+    },
+    architecture: (signal: AbortSignal) => wslNativeArchitecture(context().host, signal),
+    async setupWorkspace(signal: AbortSignal) {
+      const { host, paths } = context();
+      const workspace = win32.join(paths.state, "setup-probe");
+      await requireLocalDrive(host, workspace.charAt(0), signal);
+      await privateDirectory(paths.runtimes);
+      await privateDirectory(paths.state);
+      await privateDirectory(workspace);
+      return validateProbeWorkspace(host, workspace, signal);
+    },
     async selectForCommands(
       choice: WslDistributionChoice | undefined,
       confirmed: true,
@@ -72,8 +135,13 @@ export function createWslRuntime(options: WslRuntimeOptions) {
           choice ? "select_commands" : "clear_commands",
           choice?.kind ?? "managed",
           signal,
-          () =>
-            choice ? saveWslState(path, WslChoiceSchema.parse(choice)) : rm(path, { force: true }),
+          async () => {
+            if (choice) return saveWslState(path, WslChoiceSchema.parse(choice));
+            const offerPath = win32.join(ctx.paths.state, preferencesFile);
+            const saved = await readWslState(offerPath, preferences);
+            await saveWslState(offerPath, { ...saved, dismissed: true });
+            await rm(path, { force: true });
+          },
         );
       });
     },
@@ -129,7 +197,7 @@ export function createWslRuntime(options: WslRuntimeOptions) {
           choice.kind,
           signal,
           async () => {
-            await invalidateSelfTest(paths, registration);
+            await invalidateSelfTest(paths, registration, mappedWorkspace);
             return runSelfTest(host, paths, registration, appVersion, mappedWorkspace, signal);
           },
           (result) => result.failedChecks,

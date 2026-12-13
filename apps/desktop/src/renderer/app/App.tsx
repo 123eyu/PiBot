@@ -23,6 +23,7 @@ import { WorkspaceProvider } from "../features/workspace/data.tsx";
 import { ProjectMemoryDialog } from "../features/workspace/memory/project/ProjectMemory.tsx";
 import { NewChatDialogs } from "../features/workspace/new-chat/NewChatDialogs.tsx";
 import { newChatDialog } from "../features/workspace/new-chat/new-chat-dialog.ts";
+import { WslIsolationProvider } from "../features/wsl-isolation/use-wsl-isolation.tsx";
 import styles from "../page.module.css";
 import { BrowserPorts } from "./browser-ports.tsx";
 import { ConnectorsPorts } from "./connectors-ports.tsx";
@@ -328,19 +329,21 @@ export function App({
   return (
     <StartupDisplayProvider initial={snapshot} systemLocale={systemLocale}>
       <RpcProvider>
-        <SettingsProvider>
-          <WorkspacesPorts>
-            <RestoreRequestProvider>
-              <TaskInputProvider>
-                <ComposerDraftProvider>
-                  <LayoutHintsProvider existing={!!snapshot}>
-                    <Themed />
-                  </LayoutHintsProvider>
-                </ComposerDraftProvider>
-              </TaskInputProvider>
-            </RestoreRequestProvider>
-          </WorkspacesPorts>
-        </SettingsProvider>
+        <WslIsolationProvider>
+          <SettingsProvider>
+            <WorkspacesPorts>
+              <RestoreRequestProvider>
+                <TaskInputProvider>
+                  <ComposerDraftProvider>
+                    <LayoutHintsProvider existing={!!snapshot}>
+                      <Themed />
+                    </LayoutHintsProvider>
+                  </ComposerDraftProvider>
+                </TaskInputProvider>
+              </RestoreRequestProvider>
+            </WorkspacesPorts>
+          </SettingsProvider>
+        </WslIsolationProvider>
       </RpcProvider>
     </StartupDisplayProvider>
   );

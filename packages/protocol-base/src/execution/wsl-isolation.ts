@@ -1,0 +1,91 @@
+import { z } from "zod";
+
+const distroName = z
+  .string()
+  .min(1)
+  .max(256)
+  .refine((name) => !/[\p{Cc}\p{Cf}]/u.test(name));
+const choice = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("managed") }),
+  z.strictObject({ kind: z.literal("existing"), name: distroName }),
+]);
+const reason = z.enum([
+  "wsl_platform_unsupported",
+  "wsl_feature_disabled",
+  "wsl_kernel_missing",
+  "wsl_virtualization_unavailable",
+  "wsl_unavailable",
+  "wsl_arch_unsupported",
+  "wsl_busy",
+  "wsl_confirmation_required",
+  "wsl_state_invalid",
+  "wsl_distribution_not_found",
+  "wsl_distribution_v1",
+  "wsl_distribution_conflict",
+  "wsl_distribution_not_initialized",
+  "wsl_distribution_unsupported",
+  "wsl_download_failed",
+  "wsl_checksum_mismatch",
+  "wsl_import_failed",
+  "wsl_initialize_failed",
+  "wsl_unregister_failed",
+  "wsl_path_unsupported",
+  "wsl_install_denied",
+  "wsl_install_failed",
+  "wsl_restart_required",
+  "wsl_checks_failed",
+]);
+const check = z.enum([
+  "windowsExecutablesBlocked",
+  "otherMountsHidden",
+  "networkIsolated",
+  "filesystemPermissions",
+]);
+const confirm = z.literal(true);
+
+export const WslStatusSchema = z.strictObject({
+  active: z.boolean(),
+  offer: z.boolean(),
+  dismissed: z.boolean(),
+  busy: z.boolean(),
+  reboot: z.boolean(),
+  available: z.boolean(),
+  selection: choice.optional(),
+  reason: reason.optional(),
+  problem: reason.optional(),
+  failedChecks: z.array(check).max(4),
+  distributions: z
+    .array(
+      z.strictObject({
+        name: distroName,
+        version: z.union([z.literal(1), z.literal(2)]),
+        default: z.boolean(),
+      }),
+    )
+    .max(64),
+  download: z
+    .strictObject({
+      version: z.string().max(32),
+      bytes: z.number().int().positive(),
+      origin: z.literal("dl-cdn.alpinelinux.org"),
+    })
+    .optional(),
+});
+
+export type WslStatus = z.infer<typeof WslStatusSchema>;
+export const WslIsolationMethods = {
+  "permissions.wslIsolation": {
+    params: z.discriminatedUnion("action", [
+      z.strictObject({ action: z.literal("status"), refresh: z.literal(true).optional() }),
+      z.strictObject({ action: z.literal("enable"), confirm }),
+      z.strictObject({ action: z.literal("disable"), confirm }),
+      z.strictObject({ action: z.literal("dismiss"), confirm }),
+      z.strictObject({ action: z.literal("select"), confirm, choice }),
+    ]),
+    result: WslStatusSchema,
+  },
+} as const;
+
+export const WslIsolationEvents = {
+  "permissions.wslIsolation.changed": z.strictObject({}),
+} as const;

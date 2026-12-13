@@ -196,7 +196,7 @@ export function createExec(options: ExecOptions) {
     },
     async wslCommandBinding(scope: WslCommandScope, signal: AbortSignal) {
       available();
-      return (await wsl?.(scope, signal))?.binding;
+      return (await wsl?.(scope, signal, true))?.binding;
     },
     runCommand(input: RunCommandOptions & { gitInitialization?: GitInitialization }) {
       available(input.runId);

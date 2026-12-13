@@ -77,6 +77,7 @@ import { toolFoldEn } from "./sections/tool-fold.ts";
 import { toolNamesEn } from "./sections/tool-names.ts";
 import { topicWorkplaceEn } from "./sections/topic-workplace.ts";
 import { workspaceEn } from "./sections/workspace.ts";
+import { wslIsolationEn } from "./sections/wsl-isolation.ts";
 import { yoloEn } from "./sections/yolo.ts";
 import type { TranslationTable } from "./zh.ts";
 
@@ -664,6 +665,7 @@ export const enSections = {
   backgroundRecordsEn,
   common,
   permissionsEn,
+  wslIsolationEn,
   chatEn,
   capabilitiesEn,
   setupEn,

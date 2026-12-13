@@ -164,6 +164,11 @@ export function registerBusinessRpc<K extends keyof typeof KernelMethods>(
       ...context,
       source: source === "acp" ? source : undefined,
       desktopMain: source === "desktop-main",
+      desktopRenderer:
+        source === undefined &&
+        !!ctx.opts?.requestSource &&
+        origin.origin === "desktop" &&
+        !isPhone,
       ...(isPhone ? { phone: true, phoneDeviceId } : {}),
       origin,
     };

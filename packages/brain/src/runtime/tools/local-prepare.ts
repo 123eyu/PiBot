@@ -705,6 +705,9 @@ async function prepareToolCurrent(
       }
     : undefined;
   const routePlatform = workplace.boundary.location?.platform ?? local.deps.platform;
+  if (input.tool === "run_command" && !remote && !context.routineSource)
+    await local.wslIsolation?.offerForCommand(context.runId, signal);
+
   let wslBinding =
     input.tool === "run_command" &&
     routePlatform === "win32" &&
