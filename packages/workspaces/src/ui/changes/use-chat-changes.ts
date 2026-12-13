@@ -42,6 +42,13 @@ export function useChatChanges({
     [conversationKey, topicId],
   );
   const { state } = useChangesSource(peer, target, active);
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
+  const key = target && JSON.stringify(target);
+  const hasChanges = (state.status?.total ?? 0) > 0 || !!state.status?.hasTurnChanges;
+  useEffect(() => {
+    if (!key || !hasChanges) return;
+    setSeen((previous) => (previous.has(key) ? previous : new Set([...previous, key])));
+  }, [key, hasChanges]);
   const [request, setRequest] = useState<ChangesRequest>();
   const seq = useRef(0);
   const { show, close, open: paneOpen, tab } = pane;
@@ -54,8 +61,8 @@ export function useChatChanges({
   );
   const togglePill = useCallback(() => {
     if (paneOpen && tab === "changes") close();
-    else open({ scope: "uncommitted" });
-  }, [paneOpen, tab, close, open]);
+    else show("changes");
+  }, [paneOpen, tab, close, show]);
   const link = useMemo<ChangesLink>(
     () => ({ peer, open, ...(preview ? { preview } : {}) }),
     [peer, open, preview],
@@ -68,5 +75,12 @@ export function useChatChanges({
   useEffect(() => {
     if (paneOpen && otherPanelOpen) closeOtherPanel();
   }, [paneOpen]);
-  return { state, request, link, togglePill, target };
+  return {
+    state,
+    request,
+    link,
+    togglePill,
+    target,
+    hasChanges: hasChanges || (!!key && seen.has(key)),
+  };
 }

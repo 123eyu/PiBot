@@ -295,7 +295,7 @@ const Row = memo(function Row({
         <FileStat file={file} />
       </span>
       {actions.revealSource && (
-        <PopupMenu label={t("messages.actions")} icon="more">
+        <PopupMenu label={t("changes.fileActions")} icon="more">
           <RevealFileButton source={actions.revealSource(file)} className={styles.revealItem} />
         </PopupMenu>
       )}

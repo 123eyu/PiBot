@@ -95,7 +95,24 @@ export async function discard(
   );
   if (!entry || entry.status === "conflicted") throw changesError("changes_stale");
   const facts = { path: params.path, target: params.hunk ? "hunk" : "file" };
-  const write = { action: "changes.discard" as const, mode, program, facts };
+  let undo: Awaited<ReturnType<typeof service.discardCheckpoints.around>>["undo"];
+  const guard: Parameters<typeof executeWrite>[2]["guard"] = async (
+    bound,
+    assertAuthorized,
+    operate,
+  ) => {
+    const value = await service.discardCheckpoints.around(
+      scope,
+      params.path,
+      bound,
+      assertAuthorized,
+      operate,
+      (result) => result.exitCode === 0,
+    );
+    undo = value.undo;
+    return value.result;
+  };
+  const write = { action: "changes.discard" as const, mode, program, facts, guard };
   if (params.hunk) {
     if (!entry.inHead || entry.status !== "modified")
       throw changesError("changes_hunk_unsupported");
@@ -119,7 +136,7 @@ export async function discard(
       { ...write, operations: [{ kind: "applyReverse", patchFile: "patch" }], files: { patch } },
       signal,
     );
-    return { ok: true as const };
+    return { ok: true as const, ...(undo ? { undo } : {}) };
   }
   await executeWrite(
     service,
@@ -127,7 +144,7 @@ export async function discard(
     { ...write, operations: [await discardOperation(service, root, entry)], files: {} },
     signal,
   );
-  return { ok: true as const };
+  return { ok: true as const, ...(undo ? { undo } : {}) };
 }
 
 async function discardOperation(

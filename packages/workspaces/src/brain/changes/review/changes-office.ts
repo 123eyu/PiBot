@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstat, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { OfficeCompareFormat, OfficeComparePort } from "@pibot/office-contract";
+import type { OfficeCompareFormat } from "@pibot/office-contract";
 import { containsPath } from "@pibot/policy";
 import type { ChangesDiff, MethodParams } from "@pibot/workspaces-contract/full";
 import { type ChangesScope, changesError } from "../changes-scope.ts";
@@ -69,7 +69,7 @@ export async function discardOffice(
   service: ChangesService,
   params: MethodParams["changes.discardOffice"],
   signal: AbortSignal,
-): Promise<{ ok: true }> {
+) {
   const format = officeFormat(params.path);
   const port = service.office;
   if (!format || !port) throw changesError("changes_office_unsupported");
@@ -123,9 +123,18 @@ export async function discardOffice(
       revalidate: async () => assertCurrent(),
     });
   const lease = service.userWriteLease;
-  if (lease)
-    await lease(scope, signal, (bound, assertAuthorized) => write(bound, assertAuthorized));
-  else await write(signal, () => undefined);
+  if (!lease) throw changesError("changes_busy");
+  const { undo } = await lease(scope, signal, (bound, assertAuthorized) =>
+    service.discardCheckpoints.around(
+      scope,
+      params.path,
+      bound,
+      assertAuthorized,
+      () => write(bound, assertAuthorized),
+      () => true,
+      params.digest,
+    ),
+  );
   service.forget(root);
   service.notify(scope);
   service.local.approvals.audit.append({
@@ -140,5 +149,5 @@ export async function discardOffice(
       target: params.item,
     },
   });
-  return { ok: true as const };
+  return { ok: true as const, ...(undo ? { undo } : {}) };
 }

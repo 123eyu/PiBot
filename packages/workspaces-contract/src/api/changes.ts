@@ -40,6 +40,9 @@ const scopedTarget = <T extends z.ZodRawShape>(shape: T) =>
     .strictObject({ ...targetFields, ...shape })
     .refine((p) => validTarget(p as { conversationKey: string; topicId?: string }));
 const ok = z.strictObject({ ok: z.literal(true) });
+const discarded = ok.extend({
+  undo: z.strictObject({ id: IdSchema, expiresAt: count }).optional(),
+});
 const shortText = z.string().min(1).max(200);
 export const GitSetupStatusSchema = z.strictObject({
   state: z.enum(["available", "missing", "installing", "failed", "unsupported"]),
@@ -158,7 +161,7 @@ export const ChangesMethods = {
       path,
       hunk: z.strictObject({ index: count, digest: z.string().regex(/^[0-9a-f]{64}$/) }).optional(),
     }),
-    result: ok,
+    result: discarded,
   },
   /**
    * Takes one object of a Word / Excel / PowerPoint file back to the older version.
@@ -178,6 +181,10 @@ export const ChangesMethods = {
       (p) => (p.scope === "commit") === !!p.commit && (p.scope === "turn") === !!p.runId,
       "Scope requires its commit or runId",
     ),
+    result: discarded,
+  },
+  "changes.undoDiscard": {
+    params: scopedTarget({ id: IdSchema }),
     result: ok,
   },
   "changes.commit": {

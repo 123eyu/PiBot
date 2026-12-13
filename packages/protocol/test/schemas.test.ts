@@ -3514,6 +3514,12 @@ const methodCases = {
     },
     badResult: { ok: false },
   },
+  "changes.undoDiscard": {
+    params: { conversationKey: `dm:${id}`, id },
+    result: { ok: true },
+    badParams: { conversationKey: `dm:${id}`, id: "wrong" },
+    badResult: { ok: false },
+  },
   "changes.commit": {
     params: { conversationKey: `dm:${id}`, paths: ["a.ts"], message: "Fix" },
     result: { commit: "0".repeat(40) },

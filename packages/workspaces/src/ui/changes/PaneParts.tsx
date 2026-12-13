@@ -1,7 +1,15 @@
-import { useComboboxText, useT } from "@pibot/renderer-kit";
-import { Button, Combobox, Icon, IconTile, type IconTileProps, SegmentedControl } from "@pibot/ui";
+import { PopupMenu, useComboboxText, useT } from "@pibot/renderer-kit";
+import {
+  ActionCard,
+  Button,
+  Combobox,
+  Icon,
+  IconTile,
+  type IconTileProps,
+  SegmentedControl,
+} from "@pibot/ui";
 import type { ChangesStatus, ChangesTarget } from "@pibot/workspaces-contract/full";
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import styles from "./changes.module.css";
 import { formatCount } from "./diff/FileList.tsx";
 import { GitRemoteActions } from "./history/GitRemoteActions.tsx";
@@ -13,8 +21,9 @@ export function RepoBar({
   rootId,
   selectRoot,
   running,
-  botName,
   actions,
+  review,
+  evidence,
   openRefs,
   target,
   busy = false,
@@ -24,8 +33,9 @@ export function RepoBar({
   rootId?: string;
   selectRoot(id: string | undefined): void;
   running: boolean;
-  botName: string;
   actions?: ReactNode;
+  review?: ReactNode;
+  evidence?: ReactNode;
   openRefs?(): void;
   target?: ChangesTarget;
   busy?: boolean;
@@ -75,18 +85,6 @@ export function RepoBar({
               </span>
             )}
           </span>
-          {status.root.role === "readonly" && (
-            <span className={styles.pill}>
-              <ChangesIcon name="lock" size={12} />
-              {t("changes.repo.readonly")}
-            </span>
-          )}
-          {running && (
-            <span className={styles.pillAccent}>
-              <span className={styles.spin} aria-hidden="true" />
-              {t("changes.repo.running", { name: botName })}
-            </span>
-          )}
         </div>
         {git.state === "repo" ? (
           <div className={styles.repoBranchRow}>
@@ -101,33 +99,37 @@ export function RepoBar({
               <span className={styles.branchName}>{git.branch ?? t("changes.repo.detached")}</span>
               <ChangesIcon name="down" size={11} />
             </Button>
-            <Upstream upstream={git.upstream} />
           </div>
-        ) : (
-          <span className={styles.pill}>
-            {t(git.reason === "git_unavailable" ? "changes.repo.noGit" : "changes.repo.notRepo")}
-          </span>
+        ) : null}
+        {review}
+        {(actions || evidence || (target && git.state === "repo")) && (
+          <PopupMenu label={t("changes.moreActions")} icon="more">
+            {actions}
+            {evidence}
+            {target && git.state === "repo" && (
+              <>
+                <Button variant="ghost" onClick={openRefs}>
+                  {t("changes.refs.title")}
+                </Button>
+                <Upstream upstream={git.upstream} />
+                <GitRemoteActions
+                  key={JSON.stringify([target, status.root.path])}
+                  target={target}
+                  status={status}
+                  disabled={busy || running}
+                  refresh={refresh}
+                />
+              </>
+            )}
+          </PopupMenu>
         )}
       </div>
-      {(actions || (target && git.state === "repo")) && (
-        <div className={styles.repoActions}>
-          {actions}
-          {target && git.state === "repo" && (
-            <GitRemoteActions
-              key={JSON.stringify([target, status.root.path])}
-              target={target}
-              status={status}
-              disabled={busy || running}
-              refresh={refresh}
-            />
-          )}
-        </div>
-      )}
     </div>
   );
 }
 
-/** "· N commits ahead of the remote" from local refs only; nothing when in sync or no upstream. */
+/** Local ref counts stay with the push and pull actions. */
+
 function Upstream({ upstream }: { upstream?: { ahead: number; behind: number } | null }) {
   const t = useT();
   if (!upstream || (!upstream.ahead && !upstream.behind)) return null;
@@ -265,9 +267,8 @@ export function ConfirmDiscard({
   confirm(): void;
 }) {
   const t = useT();
-  const id = useId();
-  const cancelButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => cancelButton.current?.focus(), []);
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => card.current?.querySelector("button")?.focus(), []);
   const name = request.display.split("/").pop() ?? request.display;
   const body = request.office
     ? t("changes.discard.officeBody")
@@ -279,39 +280,40 @@ export function ConfirmDiscard({
           ? t("changes.discard.deletedBody")
           : t("changes.discard.fileBody");
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape dismisses the controls within this confirmation.
     <div
-      className={styles.overlay}
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby={id}
+      ref={card}
+      className={styles.discardConfirm}
+      data-discard-confirm
       onKeyDown={(event) => {
         if (event.key === "Escape" && !busy) {
-          event.stopPropagation();
+          event.preventDefault();
           cancel();
         }
       }}
     >
-      <div className={styles.dialog}>
-        <b id={id}>
-          {request.office
+      <ActionCard
+        variant="compact"
+        tone="danger"
+        title={
+          request.office
             ? t("changes.discard.officeTitle")
             : request.hunk
               ? t("changes.discard.hunkTitle")
-              : t("changes.discard.fileTitle", { name })}
-        </b>
-        <p className={styles.mono}>{request.display}</p>
-        <p>{body}</p>
-        <div className={styles.dialogActions}>
-          <Button ref={cancelButton} variant="secondary" disabled={busy} onClick={cancel}>
-            {t("common.cancel")}
-          </Button>
-          <Button className={styles.dangerButton} loading={busy} onClick={confirm}>
-            {request.tag === "A" || request.tag === "U"
-              ? t("changes.discard.delete")
-              : t("changes.discard.confirm")}
-          </Button>
-        </div>
-      </div>
+              : t("changes.discard.fileTitle", { name })
+        }
+        description={`${body} ${t("changes.discard.undoHint")}`}
+        dismiss={{ label: t("common.cancel"), disabled: busy, onClick: cancel }}
+        primary={{
+          label: t(
+            request.tag === "A" || request.tag === "U"
+              ? "changes.discard.delete"
+              : "changes.discard.confirm",
+          ),
+          loading: busy,
+          onClick: confirm,
+        }}
+      />
     </div>
   );
 }

@@ -73,6 +73,12 @@ export function useChangesPane(options: ChangesPaneOptions) {
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
   const [editing, setEditing] = useState<CommentAnchor>();
   const [confirm, setConfirm] = useState<DiscardRequest>();
+  const [undo, setUndo] = useState<{
+    id: string;
+    expiresAt: number;
+    target: ChangesTarget;
+    label: TranslationKey;
+  }>();
   /** The file whose per-object revert came back stale, so the list stops offering it. */
   const [staleAt, setStaleAt] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -256,14 +262,37 @@ export function useChangesPane(options: ChangesPaneOptions) {
       setBusy(false);
     }
   };
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setUndo(undefined), Math.max(0, undo.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [undo]);
+  const recordDiscard = (
+    result: { undo?: { id: string; expiresAt: number } },
+    label: TranslationKey,
+  ) => {
+    if (result.undo) setUndo({ ...result.undo, target, label });
+    else flash("changes.discard.undoUnavailable");
+  };
+  const undoDiscard = async () => {
+    if (busy || !undo) return;
+    const saved = undo;
+    const restored = await call(() =>
+      peer.call("changes.undoDiscard", { ...saved.target, id: saved.id }, { timeoutMs: 35_000 }),
+    );
+    if (!restored) return;
+    setUndo(undefined);
+    flash("changes.discard.undoDone");
+    source?.refresh();
+  };
   const discard = async () => {
     const request = confirm;
-    if (!request) return;
+    if (!request || busy) return;
     if (request.office) {
       setBusy(true);
       setNotice(undefined);
       try {
-        await peer.call(
+        const result = await peer.call(
           "changes.discardOffice",
           {
             ...target,
@@ -276,7 +305,7 @@ export function useChangesPane(options: ChangesPaneOptions) {
           { timeoutMs: 200_000 },
         );
         setStaleAt(undefined);
-        flash("changes.discard.doneOffice");
+        recordDiscard(result, "changes.discard.doneOffice");
       } catch (error) {
         const key = changesErrorKey(error);
         flash(key, true);
@@ -297,7 +326,8 @@ export function useChangesPane(options: ChangesPaneOptions) {
       ),
     );
     setConfirm(undefined);
-    if (done) flash(request.hunk ? "changes.discard.doneHunk" : "changes.discard.done");
+    if (done)
+      recordDiscard(done, request.hunk ? "changes.discard.doneHunk" : "changes.discard.done");
     source?.refresh();
   };
   const commitNow = async (message: string, author?: GitIdentity) => {
@@ -547,6 +577,8 @@ export function useChangesPane(options: ChangesPaneOptions) {
     confirm,
     setConfirm,
     discard,
+    undo,
+    undoDiscard,
     busy,
     notice,
     setNotice,

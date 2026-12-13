@@ -63,6 +63,11 @@ export const ChangesErrorCodeSchema = z.enum([
   "changes_operation_in_progress",
   "changes_busy",
   "changes_stale",
+  "changes_discard_checkpoint_unavailable",
+  "changes_discard_checkpoint_volume",
+  "changes_discard_checkpoint_file",
+  "changes_discard_undo_expired",
+  "changes_discard_undo_interrupted",
   "changes_author_missing",
   "changes_isolation_unavailable",
   "changes_git_unavailable",
@@ -181,6 +186,8 @@ export const ChangesStatusSchema = z.strictObject({
   /** Git printed more status than the reader accepts; the list is empty instead of partial. */
   overflow: z.boolean(),
   totals: ChangesTotalsSchema.nullable(),
+  /** This conversation still has a recorded run with file changes. */
+  hasTurnChanges: z.boolean().optional(),
   /** Line counts are still being computed; a changes.changed event with reason "stats" follows. */
   statsPending: z.boolean(),
 });

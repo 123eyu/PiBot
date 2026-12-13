@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { ChangesPort } from "@pibot/brain/kit";
 import {
   ExecError,
   type GitWriteOperation,
@@ -11,6 +12,8 @@ import {
 import { type ChangesScope, changesError } from "../changes-scope.ts";
 import type { ChangesService } from "../changes-service.ts";
 import { notRepoError, probeRepo } from "../git/changes-repo.ts";
+
+type WriteGuard = Parameters<NonNullable<ChangesPort["managedLayout"]>["write"]>[3];
 
 export type WriteMode = "sandbox" | "direct";
 
@@ -35,17 +38,35 @@ async function run(
   operations: GitWriteOperation[],
   signal: AbortSignal,
   assertAuthorized?: () => void,
+  guard?: WriteGuard,
 ) {
   const root = scope.root.path;
-  const { deps } = service.local;
   const probe = await probeRepo(service.reader, root, service.platform, signal);
   if (probe.state !== "repo") throw notRepoError(probe);
   if (probe.state === "repo" && !probe.info.layoutOk) {
     const managed = service.managedLayout;
     if (!managed || !(await managed.allows(scope, signal)))
       throw changesError("changes_readonly_root");
-    return managed.write(scope, operations, signal);
+    return managed.write(scope, operations, signal, guard);
   }
+  const operate = () =>
+    runOrdinary(service, scope, mode, program, operations, signal, assertAuthorized);
+  if (!guard) return operate();
+  if (!assertAuthorized) throw changesError("changes_busy");
+  return guard(signal, assertAuthorized, operate);
+}
+
+async function runOrdinary(
+  service: ChangesService,
+  scope: ChangesScope,
+  mode: WriteMode,
+  program: string,
+  operations: GitWriteOperation[],
+  signal: AbortSignal,
+  assertAuthorized?: () => void,
+) {
+  const root = scope.root.path;
+  const { deps } = service.local;
   // Windows only, and only from the user's changes.discard / changes.commit clicks.
   if (mode === "direct")
     return runGitWriteDirect(
@@ -90,6 +111,7 @@ export async function executeWrite(
     action: "changes.discard" | "changes.commit" | "changes.refWrite" | "changes.sync";
     failure?: (output: string) => import("@pibot/workspaces-contract/full").ChangesErrorCode;
     verify?: (signal: AbortSignal) => Promise<void>;
+    guard?: WriteGuard;
     mode: WriteMode;
     program: string;
     operations: GitWriteOperation[];
@@ -152,6 +174,7 @@ async function executeUnlocked(
         input.operations.map((operation) => resolve(operation, work)),
         signal,
         assertAuthorized,
+        input.guard,
       );
     } catch (error) {
       cleanupUncertain =

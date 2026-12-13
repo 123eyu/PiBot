@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import type { ChangesPort } from "@pibot/brain/kit";
 import {
   createManagedGit,
   type GitWriteOperation,
@@ -66,6 +67,7 @@ export class ManagedWorktreeService {
       scope: Awaited<ReturnType<ManagedResourcePorts["scope"]>>,
       operations: GitWriteOperation[],
       signal: AbortSignal,
+      guard?: Parameters<NonNullable<ChangesPort["managedLayout"]>["write"]>[3],
     ) =>
       this.lifetime.run(signal, async (signal) => {
         primaryManagedScope(scope);
@@ -86,12 +88,16 @@ export class ManagedWorktreeService {
         try {
           return await this.ports.exclusive(scope, [value.path], signal, async () => {
             await this.ports.assertIdle(scope, [value.path], signal);
-            const result = await this.git.writeChanges(repository, operations, {
-              ...authority,
-              home: scope.home,
-              dataDir: this.ports.dataDir,
-              signal,
-            });
+            const operate = () =>
+              this.git.writeChanges(repository, operations, {
+                ...authority,
+                home: scope.home,
+                dataDir: this.ports.dataDir,
+                signal,
+              });
+            const result = await (guard
+              ? guard(signal, authority.assertAuthorized, operate)
+              : operate());
             const after = await this.git.inspect(value.path, signal);
             this.repo.update(value.id, value.version, { ...value, head: after.head });
             return result;

@@ -1937,3 +1937,78 @@ figure.imageBox {
   color: var(--text2);
   font-size: 11.5px;
 }
+
+.discardConfirm,
+.discardUndo {
+  margin: 8px 12px;
+  animation: showDiscard var(--dur-base) var(--ease-out);
+}
+.discardUndo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 12px 0;
+  background: var(--card);
+  border: 1px solid var(--b1);
+  border-radius: 12px;
+}
+.undoCountdown {
+  width: 100%;
+  height: 2px;
+  background: var(--ok);
+  transform-origin: left;
+  animation: undoCountdown 8s linear forwards;
+}
+@keyframes showDiscard {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes undoCountdown {
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .undoCountdown {
+    animation: none;
+  }
+}
+
+.subpage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  animation: changesSubpageIn var(--dur-base) var(--ease-out);
+}
+.readonlyFooter {
+  margin: 4px 12px;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+@keyframes changesSubpageIn {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .subpage {
+    animation-name: showDiscard;
+  }
+}
+
+.commitRow .textarea {
+  flex: 1;
+  min-width: 64px;
+  max-height: 80px;
+}
+.fileRow > div:has(button[aria-haspopup="dialog"]) {
+  opacity: 0;
+}
+.fileRow:is(:hover, :focus-within) > div:has(button[aria-haspopup="dialog"]) {
+  opacity: 1;
+}
