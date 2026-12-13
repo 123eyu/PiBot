@@ -85,6 +85,7 @@ export function AppMenu({ needsAttention = false }: { needsAttention?: boolean }
         <MenuPopover
           {...menu}
           placement="above"
+          tabThrough
           label={t("appMenu.title")}
           close={() => setMenu(undefined)}
         >
