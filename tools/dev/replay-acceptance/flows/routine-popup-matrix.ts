@@ -25,7 +25,7 @@ async function markControl(page: Page, selector: string, label?: string) {
         .some((value) => labels.includes(value));
     });
     if (!target) return false;
-    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    target.scrollIntoView({ block: "center", inline: "nearest" });
     target.setAttribute("data-replay-popup-control", "");
     return true;
   })()`);
@@ -40,10 +40,16 @@ async function activate(
   key: "Enter" | "ArrowDown" = "Enter",
 ) {
   await markControl(page, selector, label);
-  if (input === "mouse") await page.pointer(mark);
-  else {
-    await page.eval(`document.querySelector(${JSON.stringify(mark)}).focus({preventScroll:true})`);
-    await page.key(key);
+  try {
+    if (input === "mouse") await page.pointer(mark);
+    else {
+      await page.eval(
+        `document.querySelector(${JSON.stringify(mark)}).focus({preventScroll:true})`,
+      );
+      await page.key(key);
+    }
+  } catch (error) {
+    throw new Error(`could not activate ${label ?? selector}: ${String(error)}`);
   }
 }
 
@@ -57,7 +63,8 @@ function popupExpression(page: Page, popup: Popup) {
 }
 
 async function sample(page: Page, shot: string, popup: Popup) {
-  const geometry = await page.eval<string>(`(() => {
+  const result = await page.eval<{ geometry: string } | { error: string }>(`(() => {
+    try {
     const el = ${popupExpression(page, popup)};
     if (!el) throw new Error("popup missing");
     const rect = el.getBoundingClientRect();
@@ -91,10 +98,14 @@ async function sample(page: Page, shot: string, popup: Popup) {
         if (Math.abs(width - rect.right) > 24) throw new Error("log drawer not on the right edge");
         break;
     }
-    return [rect.x, rect.y, rect.width, rect.height].map(Math.round).join(",");
+    return { geometry: [rect.x, rect.y, rect.width, rect.height].map(Math.round).join(",") };
+    } catch (error) {
+      return { error: error.message };
+    }
   })()`);
+  if ("error" in result) throw new Error(`${popup.label ?? popup.selector}: ${result.error}`);
   await page.shot(shot);
-  return geometry;
+  return result.geometry;
 }
 
 async function requireClosed(page: Page, popup: Popup) {
@@ -102,8 +113,37 @@ async function requireClosed(page: Page, popup: Popup) {
     throw new Error(`popup did not close: ${popup.label ?? popup.selector}`);
 }
 
+async function resetOverlays(page: Page) {
+  const overlay = [
+    "dialog[open]",
+    "[popover]:popover-open",
+    "#sidebar-new-menu",
+    "main aside[aria-label]",
+    '[role="dialog"][aria-label]',
+    'div:has(> input[role="combobox"]):has(> [role="listbox"])',
+  ].join(",");
+  for (let attempts = 0; attempts < 5; attempts += 1) {
+    if (
+      !(await page.eval<boolean>(`[...document.querySelectorAll(${JSON.stringify(overlay)})]
+      .some((el) => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden")`))
+    )
+      return;
+    if (await page.has("routines.discard")) {
+      await activate(page, "keyboard", "dialog[open] button", "routines.discard");
+    } else {
+      await page.key("Escape");
+    }
+  }
+  throw new Error("could not dismiss the previous popup");
+}
+
 export default async function routinePopupMatrix(page: Page, step: FlowStepFn) {
   await page.waitForApp();
+  const check: FlowStepFn = (name, run) =>
+    step(name, async () => {
+      await resetOverlays(page);
+      return run();
+    });
   const dialog = (label: string): Popup => ({
     selector: "dialog[open]",
     label,
@@ -132,13 +172,13 @@ export default async function routinePopupMatrix(page: Page, step: FlowStepFn) {
         throw new Error(`requested viewport width was not applied: ${width}`);
       for (const input of ["mouse", "keyboard"] as const) {
         const prefix = `${width}-${input}`;
-        await step(`${prefix}-todo-date-fields`, async () => {
+        await check(`${prefix}-todo-date-fields`, async () => {
           await activate(page, input, "nav button", "workspace.inboxShort");
           await activate(page, input, "main [role=tab]", "personalTodos.tab");
           await activate(page, input, "main button", "personalTodos.list");
           const title = `回放日历 ${prefix}`;
           await page.fill("personalTodos.new", `明天 ${title}`);
-          await page.key("Enter");
+          await activate(page, input, "main form button[type=submit]", "personalTodos.doneButton");
           await page.waitFor(title);
           await activate(page, input, "main article button", title);
           await activate(page, input, "main form button", "personalTodos.pickDate");
@@ -159,7 +199,8 @@ export default async function routinePopupMatrix(page: Page, step: FlowStepFn) {
           await page.waitFor("personalTodos.undo");
           return "framed start date, end date, and time popups on a disposable to-do";
         });
-        await step(`${prefix}-routine-form-and-date-fields`, async () => {
+        await check(`${prefix}-routine-form-and-date-fields`, async () => {
+          await activate(page, input, "[data-audit-trigger]");
           await activate(page, input, "[data-routines-trigger]");
           await page.waitFor("routines.title");
           const headingFocused = await page.eval<boolean>(`(() => {
@@ -189,12 +230,19 @@ export default async function routinePopupMatrix(page: Page, step: FlowStepFn) {
           await requireClosed(page, dialog("routines.new"));
           return "new routine, recurring time, and one-time date picker";
         });
-        await step(`${prefix}-routine-detail-and-confirmation`, async () => {
+        await check(`${prefix}-routine-detail-and-confirmation`, async () => {
+          await activate(page, input, "[data-routines-trigger]");
           await activate(page, input, "main button", routineName);
           await page.waitFor("routines.detail.recentRuns");
           await sample(page, `${prefix}-routine-detail`, dialog(routineName));
           await activate(page, input, "dialog[open] button", "routines.detail.deleteTask");
           await sample(page, `${prefix}-routine-confirm`, confirm);
+          if (
+            !(await page.eval<boolean>(
+              `document.activeElement?.matches('dialog[open] [role="alertdialog"] button')`,
+            ))
+          )
+            throw new Error("routine delete confirmation did not receive focus");
           if (input === "mouse")
             await activate(
               page,
@@ -210,7 +258,7 @@ export default async function routinePopupMatrix(page: Page, step: FlowStepFn) {
           await requireClosed(page, dialog(routineName));
           return "routine detail opened, then in-place deletion confirmation cancelled";
         });
-        await step(`${prefix}-new-menu-bot-and-group`, async () => {
+        await check(`${prefix}-new-menu-bot-and-group`, async () => {
           for (const [item, title] of [
             ["bot", "workspace.newBot"],
             ["group", "workspace.newGroup"],
@@ -237,7 +285,7 @@ export default async function routinePopupMatrix(page: Page, step: FlowStepFn) {
           }
           return "anchored New menu and centred Bot, custom Bot and group forms";
         });
-        await step(`${prefix}-records-filters-and-drawer`, async () => {
+        await check(`${prefix}-records-filters-and-drawer`, async () => {
           await activate(page, input, "[data-audit-trigger]");
           await page.waitFor("activity.searchPlaceholder");
           for (const label of ["audit.bot", "activity.time", "activity.moreTypes"]) {

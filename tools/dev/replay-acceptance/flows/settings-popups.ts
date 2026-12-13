@@ -6,7 +6,7 @@ const target = "[data-settings-replay-target]";
 type Input = "mouse" | "keyboard";
 
 async function labelTarget(page: Page, selector: string, key: string, startsWith = false) {
-  const found = await page.eval<boolean>(`(() => {
+  const locate = `(() => {
     document.querySelector("${target}")?.removeAttribute("data-settings-replay-target");
     const texts = ${JSON.stringify(page.texts(key))};
     const option = [...document.querySelectorAll(${JSON.stringify(selector)})].find(el => {
@@ -18,8 +18,16 @@ async function labelTarget(page: Page, selector: string, key: string, startsWith
     if (!option) return false;
     option.setAttribute("data-settings-replay-target", "");
     return true;
-  })()`);
-  if (!found) throw new Error(`Settings control missing: ${key}`);
+  })()`;
+  const until = Date.now() + 8_000;
+  while (Date.now() < until) {
+    if (await page.eval<boolean>(locate)) return;
+    await page.settle(150);
+  }
+  const section = await page.eval<string | null>(
+    `document.querySelector('[data-settings-section][aria-current="page"]')?.getAttribute("data-settings-section") ?? null`,
+  );
+  throw new Error(`Settings control missing: ${key} (active section: ${section})`);
 }
 
 async function keyboardTarget(page: Page, selector: string) {
@@ -66,21 +74,36 @@ async function inspect(page: Page, selector: string, kind: "picker" | "search" |
 }
 
 async function closePopup(page: Page, selector: string) {
-  await page.key("Escape");
-  const closed = await page.eval<boolean>(`(() => {
-    const el = document.querySelector(${JSON.stringify(selector)});
-    return el?.getAttribute("aria-expanded") === "false" && Boolean(el.closest("dialog[open]"));
+  const focus = await page.eval<string | null>(`(() => {
+    const owner = document.querySelector(${JSON.stringify(selector)});
+    const popup = owner && document.getElementById(owner.getAttribute("aria-controls"));
+    const focused = document.activeElement;
+    if (focused === owner) return "trigger";
+    if (popup?.contains(focused) || popup?.parentElement?.querySelector('input[role="combobox"]') === focused)
+      return "popup";
+    return focused?.tagName ?? null;
   })()`);
-  if (!closed) throw new Error(`Escape should dismiss only the popup: ${selector}`);
+  await page.key("Escape");
+  const result = await page.eval<{
+    expanded: string | null | undefined;
+    settings: boolean;
+  }>(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    return { expanded: el?.getAttribute("aria-expanded"), settings: Boolean(document.querySelector(${JSON.stringify(dialog)})) };
+  })()`);
+  if (result.expanded !== "false" || !result.settings)
+    throw new Error(
+      `Escape did not dismiss only the popup (focus: ${focus}, expanded: ${result.expanded}, Settings open: ${result.settings})`,
+    );
 }
 
 async function auditPicker(page: Page, step: FlowStepFn, width: number, input: Input, key: string) {
-  await labelTarget(page, `${dialog} button[aria-haspopup="listbox"]`, key);
   await step(`${width}-${input}-${key}`, async () => {
+    await labelTarget(page, `${dialog} button[aria-haspopup="listbox"]`, key);
     await activate(page, target, input, "ArrowDown");
     await inspect(page, target, "picker");
   });
-  await closePopup(page, target);
+  await step(`${width}-${input}-${key}-dismiss`, () => closePopup(page, target));
 }
 
 // Run only on the owned test instance; no model, account, application or permission is changed.
@@ -122,7 +145,7 @@ export default async function settingsPopups(page: Page, step: FlowStepFn, _env:
           if (input === "keyboard") await page.key("ArrowDown");
           await inspect(page, search, "search");
         });
-        await closePopup(page, search);
+        await step(`${width}-${input}-settings-search-dismiss`, () => closePopup(page, search));
         await settingsTab("models");
         await auditPicker(page, step, width, input, "models.defaultModel");
         await auditPicker(page, step, width, input, "models.auxiliaryModel");
@@ -153,7 +176,9 @@ export default async function settingsPopups(page: Page, step: FlowStepFn, _env:
           await activate(page, target, input);
           await inspect(page, target, "app");
         });
-        await closePopup(page, target);
+        await step(`${width}-${input}-computer-application-picker-dismiss`, () =>
+          closePopup(page, target),
+        );
         await page.key("Escape");
       }
     }

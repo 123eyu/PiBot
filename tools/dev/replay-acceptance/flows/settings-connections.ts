@@ -58,7 +58,12 @@ export default async function settingsConnections(
     );
     await page.settle();
   };
-  const section = (name: string) => page.pointer(`[data-settings-section="${name}"]`);
+  const section = async (name: string) => {
+    const button = `[data-settings-section="${name}"]`;
+    const active = `document.querySelector(${json(`${button}[aria-current="page"]`)})`;
+    if (!(await evaluate<boolean>(`return Boolean(${active});`))) await page.pointer(button);
+    await wait(active, `Settings section did not open: ${name}`);
+  };
   const subpage = "dialog[data-settings-screen][open] [data-settings-subpage]:not([hidden])";
   const back = (name: string) => click(`settings.${name}`, `${subpage} button`);
   const chooseRadio = async (key: string, value: string) => {
@@ -106,6 +111,10 @@ export default async function settingsConnections(
   for (let index = 0; index < 3; index++) await page.key("Escape");
   await step("open-settings", async () => {
     await page.pointer("[data-settings-trigger]");
+    await wait(
+      `Boolean(document.querySelector('dialog[data-settings-screen][open]')) && !document.querySelector('dialog[data-settings-screen]').getAnimations().some(animation => animation.playState === "running")`,
+      "Settings opening animation did not settle",
+    );
     await section("general");
     await wait(
       'visible(document.querySelector("#settings-language")) && visible(document.querySelector("#settings-theme"))',
@@ -333,15 +342,35 @@ export default async function settingsConnections(
     );
   });
   await step("permissions-command-path-validation", async () => {
-    await click("permissions.edit", `${subpage} button`);
-    const before = await value("permissions.paths");
     try {
-      await fill("permissions.paths", "relative/bin", true);
-      await page.waitFor("permissions.pathsInvalid");
+      await assert(
+        `(() => {
+          const label = [...document.querySelectorAll(${json(`${subpage} strong > span`)})].find(el =>
+            visible(el) && ${labels("permissions.paths")}.includes(scrub(el.textContent)));
+          const edit = [...(label?.closest("strong")?.parentElement?.parentElement?.querySelectorAll('button[aria-expanded]') ?? [])]
+            .find(el => ${labels("permissions.edit")}.includes(scrub(el.innerText)));
+          if (!edit || edit.disabled) return false;
+          edit.click(); return true;
+        })()`,
+        "Search path editor control is missing",
+      );
+      await wait(
+        `visible(${fieldSelector("permissions.paths")})`,
+        "Search path editor did not open",
+      );
+      const before = await value("permissions.paths");
+      try {
+        await fill("permissions.paths", "relative/bin");
+        await evaluate(`${fieldSelector("permissions.paths")}.blur();`);
+        await page.waitFor("permissions.pathsInvalid");
+      } finally {
+        await fill("permissions.paths", before, true);
+      }
+      const pathWarning = `find('${subpage} [role="alert"]', ${labels("permissions.pathsInvalid")})`;
+      await wait(`!${pathWarning}`, "The warning stayed after restoring the saved path list");
     } finally {
-      await fill("permissions.paths", before, true);
+      await back("permissions");
     }
-    await back("permissions");
   });
   await step("permissions-account-form", async () => {
     await click("credentials.title", "dialog[data-settings-screen] main button", true);
@@ -421,18 +450,28 @@ export default async function settingsConnections(
     );
   });
 
-  const tab = (id: string) => click(`connections.tab.${id}`, '[role="tab"]', true);
+  const tab = async (id: string) => {
+    const selector = `([...document.querySelectorAll('button[role="tab"]')].filter(visible).find(tab =>
+      ${labels(`connections.tab.${id}`)}.includes(scrub([...tab.childNodes]
+        .filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join(" ")))))`;
+    await assert(
+      `(() => {
+      const tab = ${selector};
+      if (!tab) return false;
+      tab.click(); return true;
+    })()`,
+      `Connections tab unavailable: ${id}`,
+    );
+    await wait(
+      `${selector}?.getAttribute("aria-selected") === "true"`,
+      `Connections tab inactive: ${id}`,
+    );
+  };
   await step("connections-tabs", async () => {
     await dismissSettings();
     await page.pointer("[data-connectors-trigger]");
     await page.waitFor("connections.subtitle");
-    for (const id of ["apps", "mcp", "skills", "knowledge"]) {
-      await tab(id);
-      await assert(
-        `find('[role="tab"]', ${labels(`connections.tab.${id}`)}, true)?.getAttribute("aria-selected") === "true"`,
-        `Connections tab inactive: ${id}`,
-      );
-    }
+    for (const id of ["apps", "mcp", "skills", "knowledge"]) await tab(id);
     await tab("apps");
     for (const key of [
       "builtinApps.calendar.name",
@@ -479,7 +518,7 @@ export default async function settingsConnections(
     await openImport();
     await fill("connectors.json", '{"mcpServers": {broken');
     await click("connectors.preview", "dialog[open] button");
-    await page.waitFor("connectors.invalid");
+    await page.waitFor("connectors.paste.error.json");
     await fill(
       "connectors.json",
       JSON.stringify({ mcpServers: { "regression-echo": { command: "echo", args: ["hello"] } } }),

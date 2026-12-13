@@ -33,9 +33,11 @@ const helpers = String.raw`(() => {
     },
     button(root, text, last = true) {
       const bs = [...root.querySelectorAll("button,[role=menuitem],[role=option],summary")]
-        .filter((b) => this.visible(b) && ((b.innerText || "").trim() === text || b.getAttribute("aria-label") === text));
+        .filter((b) => this.visible(b) && ((b.innerText || "").trim() === text ||
+          b.getAttribute("aria-label") === text || b.querySelector("strong")?.innerText.trim() === text));
       const b = last ? bs[bs.length - 1] : bs[0];
       if (!b) throw new Error("no button " + text);
+      b.scrollIntoView({ block: "center" });
       b.click();
       return true;
     },
@@ -46,7 +48,8 @@ const helpers = String.raw`(() => {
       return true;
     },
     more(panelId) {
-      const b = [...document.getElementById(panelId).querySelectorAll("button")].find((b) => b.title === "更多" || b.getAttribute("aria-label") === "更多");
+      const b = document.getElementById(panelId)?.querySelector('button[aria-haspopup="menu"]');
+      if (!b) throw new Error("panel menu missing: " + panelId);
       b.click();
       return true;
     },
@@ -216,7 +219,9 @@ export default async function (page: Page, step: FlowStepFn, _env: FlowScriptEnv
     );
     await page.waitFor("workspace.panel.topics");
     await page.settle(600);
-    await expectText("模型", "自动操作", "人设与工作规范", "运行上限（含费用上限）");
+    await expectText("panel.chooseModel", "panel.habits", "panel.persona");
+    await js(`__rg.button(document.getElementById("bot-panel"), "它是谁")`);
+    await expectText("workspace.persona", "builtin.profile.norms");
     await page.shot("bot-profile-details");
     await js(`__rg.button(document.getElementById("bot-panel"), "技能")`);
     await page.settle(500);
@@ -224,21 +229,24 @@ export default async function (page: Page, step: FlowStepFn, _env: FlowScriptEnv
     await page.shot("bot-profile-skills");
     await js(`__rg.button(document.getElementById("bot-panel"), "权限")`);
     await page.settle(500);
-    // The role tightens 运行命令; the override is marked and can be reset.
+    // The role denies commands; open the folded operations category to see the override.
+    await page.waitFor("panel.permissionOverview");
+    await js(
+      `__rg.button(document.getElementById("bot-panel"), "${page.texts("permissions.operations")[0]}")`,
+    );
     return expectText("已单独设置", "恢复");
   });
   await step("bot-run-limit-validation", async () => {
-    await js(`__rg.button(document.getElementById("bot-panel"), "资料")`);
+    // Run limits are a property of a saved topic. Use the seeded one without sending a prompt.
+    await js(`document.querySelector('#bot-panel [aria-label="关闭"]').click()`);
+    await js(`__rg.sidebar("巡检研究员")`);
     await page.settle(600);
-    await js(
-      `[...document.getElementById("bot-panel").querySelectorAll("button")].find((b) => b.innerText.trim() === "下次运行的上限").click()`,
-    );
-    await page.settle(400);
-    await js(
-      `(() => { const ins = [...document.getElementById("bot-panel").querySelectorAll("input")].filter(__rg.visible).slice(-8); return __rg.set(ins[0], "-5"); })()`,
-    );
-    await js(`__rg.button(document.getElementById("bot-panel"), "保存")`);
-    await page.settle(500);
+    await js(`document.querySelector("[data-chat-header] [data-bot-panel-trigger]").click()`);
+    await page.waitFor("panel.moreSettings");
+    await js(`__rg.button(document.getElementById("bot-panel"), "更多设置")`);
+    await page.waitFor("execution.nextBudget");
+    await js(`__rg.button(document.getElementById("bot-panel"), "下次运行的上限")`);
+    await page.fill("execution.limit.toolCalls", "-5");
     const out = await expectText("请输入 1 到 10000 之间的有效数字。");
     await js(`__rg.button(document.getElementById("bot-panel"), "恢复默认")`);
     return out;
@@ -473,7 +481,7 @@ export default async function (page: Page, step: FlowStepFn, _env: FlowScriptEnv
     await page.click("personalTodos.tab", { exact: false });
     await page.click("personalTodos.list");
     await page.fill("personalTodos.new", original);
-    await page.key("Enter");
+    await page.click("personalTodos.doneButton");
     await page.waitFor(original);
     const editTodo = async (name: string) => {
       await js(`(() => {
@@ -488,7 +496,7 @@ export default async function (page: Page, step: FlowStepFn, _env: FlowScriptEnv
     };
     await editTodo(original);
     await page.fill("personalTodos.title", edited);
-    await page.key("Enter");
+    await page.click("personalTodos.doneButton");
     await page.waitFor(edited);
     await js(`(() => {
       const row = [...document.querySelectorAll("main article")].find((el) =>
