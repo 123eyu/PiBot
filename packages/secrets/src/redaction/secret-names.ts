@@ -68,10 +68,11 @@ export function isUserSecretName(name: string): boolean {
 /** Conservative lexical detection: no shell evaluation and no interpolation of values. */
 export function referencedSecretNames(command: string): string[] {
   const names = new Set<string>();
+  // PowerShell's env: drive ignores case ($env:, $Env:, $ENV:) and also accepts ${env:NAME}.
   const pattern =
-    /\$env:([A-Z][A-Z0-9_]{0,63})\b|\$\{([A-Z][A-Z0-9_]{0,63})\}|\$([A-Z][A-Z0-9_]{0,63})\b|%([A-Z][A-Z0-9_]{0,63})%/g;
+    /\$[Ee][Nn][Vv]:([A-Z][A-Z0-9_]{0,63})\b|\$\{[Ee][Nn][Vv]:([A-Z][A-Z0-9_]{0,63})\}|\$\{([A-Z][A-Z0-9_]{0,63})\}|\$([A-Z][A-Z0-9_]{0,63})\b|%([A-Z][A-Z0-9_]{0,63})%/g;
   for (const match of command.matchAll(pattern)) {
-    const name = match[1] ?? match[2] ?? match[3] ?? match[4];
+    const name = match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5];
     if (name) names.add(name);
   }
   return [...names].sort();

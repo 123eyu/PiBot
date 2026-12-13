@@ -1,6 +1,11 @@
 import { SafeSecretSchema } from "@pibot/protocol-base";
 import { describe, expect, it } from "vitest";
-import { assertSafeSecretValue, createRedactor, keyHint } from "../src/index.ts";
+import {
+  assertSafeSecretValue,
+  createRedactor,
+  keyHint,
+  referencedSecretNames,
+} from "../src/index.ts";
 
 const invalid = [
   "",
@@ -131,5 +136,31 @@ describe("keyHint", () => {
 
   it.each(invalid)("rejects unsafe hint input %j", (value) => {
     expect(() => keyHint(value)).toThrow("Unsafe secret value");
+  });
+});
+
+describe("referencedSecretNames", () => {
+  it.each([
+    ["echo $GITHUB_TOKEN", ["GITHUB_TOKEN"]],
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal shell variable syntax
+    ["echo ${GITHUB_TOKEN}", ["GITHUB_TOKEN"]],
+    ["echo %GITHUB_TOKEN%", ["GITHUB_TOKEN"]],
+    ["echo $env:GITHUB_TOKEN", ["GITHUB_TOKEN"]],
+    ["echo $Env:GITHUB_TOKEN", ["GITHUB_TOKEN"]],
+    ["echo $ENV:GITHUB_TOKEN", ["GITHUB_TOKEN"]],
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal shell variable syntax
+    ["echo ${env:GITHUB_TOKEN}", ["GITHUB_TOKEN"]],
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal shell variable syntax
+    ["echo ${Env:GITHUB_TOKEN}", ["GITHUB_TOKEN"]],
+  ])("finds the reference in %s", (command, expected) => {
+    expect(referencedSecretNames(command)).toEqual(expected);
+  });
+
+  it("keeps secret names uppercase-only", () => {
+    expect(referencedSecretNames("echo $env:github_token")).toEqual([]);
+  });
+
+  it("does not read the PowerShell drive name as a variable", () => {
+    expect(referencedSecretNames("$ENV:API_KEY; $Env:OTHER_KEY")).toEqual(["API_KEY", "OTHER_KEY"]);
   });
 });
