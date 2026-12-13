@@ -163,6 +163,20 @@ export function portConnection(input: {
           options,
         )
         .catch(
+          // A computer from before the Jev phone fallback still knows the resident browser.
+          fallback({
+            extendedThinking: 1,
+            residentHost: 1,
+            residentBrowser: 1,
+            runOrigin: 2,
+            groupEvidence: 1,
+            memoryLayers: 1,
+            compactionParts: 1,
+            inheritedModels: 1,
+            phoneFallback: 1,
+          }),
+        )
+        .catch(
           fallback({
             extendedThinking: 1,
             residentHost: 1,
