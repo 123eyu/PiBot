@@ -11,6 +11,7 @@ export const MANAGED_WSL_DISTRIBUTION = "pibot-sandbox";
 
 export type WslFailure =
   | "wsl_platform_unsupported"
+  | "wsl_virtualization_unavailable"
   | "wsl_unavailable"
   | "wsl_arch_unsupported"
   | "wsl_busy"
