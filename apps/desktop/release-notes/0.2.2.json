@@ -18,7 +18,8 @@
     "模型：支持 GPT-6.3 Astra（pi 升级到 1.10）；新增火山方舟 Agent Plan 预设，选一下填 Key 就能用。",
     "更省内存：内置插件用到才启动，闲置自动退出。",
     "其他：聊天里你发给 Bot 的附件，确认一次后可以上传到网页；浏览器扩展打开慢的页面不再超时，富文本编辑器多行输入可靠、链接不重复粘贴；Windows 抖音扫码登录卡住时会给原因和重试按钮（#68）。",
-    "升级说明（macOS）：本版本的应用内更新切换为 Apple 公证（Developer ID）签名。升级后首次打开时，系统可能会询问一次钥匙串权限，请选择「始终允许」；如果「操作电脑」不再生效，请打开「设置 › 操作电脑」，在系统设置里选中 Pi Bot 点「−」移除再点「+」加回。"
+    "升级说明（macOS）：本版本的应用内更新切换为 Apple 公证（Developer ID）签名。升级后首次打开时，系统可能会询问一次钥匙串权限，请选择「始终允许」；如果「操作电脑」不再生效，请打开「设置 › 操作电脑」，在系统设置里选中 Pi Bot 点「−」移除再点「+」加回。",
+    "感谢：@Pybsama（浏览器扩展和 Bot 浏览器更准地认出页面上的按钮和输入框 #65；表格增删行时公式里的函数、文字和工作表名不再被改坏 #66；Windows 上的插件拿到完整的系统和用户环境变量 #69）。"
   ],
   "en": [
     "Social media, end to end: the social media Bot writes RedNote / X / Reddit posts in your signed-in browser, uploads images and fills the text, and always shows you the final post (with a translation) before you tap Send. Its starter cards are now RedNote, X and Douyin.",
@@ -39,6 +40,7 @@
     "Models: GPT-6.3 Astra (pi 1.10), and a Volcano Ark Agent Plan preset—pick it and paste your key.",
     "Less memory: built-in plugins start when used and quit when idle.",
     "Also: files you send a Bot in chat can be uploaded to a web page after one confirmation; the browser extension no longer times out on slow pages, rich editors keep every line and paste links once; Douyin QR sign-in on Windows explains a stall and offers retry (#68).",
-    "Upgrading (macOS): in-app updates now use Apple's notarized (Developer ID) signature. macOS may ask once for Keychain access—choose \"Always Allow\". If Computer Use stops working, open Settings › Computer Use and remove Pi Bot with − then add it back with +."
+    "Upgrading (macOS): in-app updates now use Apple's notarized (Developer ID) signature. macOS may ask once for Keychain access—choose \"Always Allow\". If Computer Use stops working, open Settings › Computer Use and remove Pi Bot with − then add it back with +.",
+    "Thanks to @Pybsama (more accurate page targets in the browser extension and Bot browser, #65; Excel formulas keep functions, text and sheet names when rows move, #66; Windows plugins get the full system and user environment, #69)."
   ]
 }
