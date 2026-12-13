@@ -64,6 +64,7 @@ interface RowActions {
 interface RowProps {
   message: Message;
   group: boolean;
+  groupId?: string;
   look?: AvatarLook;
   userColor: string;
   stats?: string;
@@ -125,6 +126,7 @@ const ThreadRow = memo(
   function ThreadRow({
     message,
     group,
+    groupId,
     look,
     userColor,
     stats,
@@ -164,7 +166,7 @@ const ThreadRow = memo(
           onRetry={canRetry ? () => actions.current.retry(message) : undefined}
           extra={
             <>
-              {group && <GroupPlanMessageCard message={message} />}
+              {groupId && <GroupPlanMessageCard message={message} groupId={groupId} />}
               {question && (
                 <QuestionCard
                   pause={question}
@@ -213,6 +215,7 @@ const ThreadRow = memo(
   (a, b) =>
     sameMessage(a.message, b.message) &&
     a.group === b.group &&
+    a.groupId === b.groupId &&
     sameLook(a.look, b.look) &&
     a.userColor === b.userColor &&
     a.stats === b.stats &&
@@ -546,6 +549,7 @@ export function ChatThread({
       <ThreadRow
         message={message}
         group={page.kind === "group"}
+        groupId={page.scope?.kind === "group" ? page.scope.id : undefined}
         look={look}
         userColor={userColor}
         stats={message.id === runInfo.messageId ? stats : undefined}
