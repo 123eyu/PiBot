@@ -30,10 +30,15 @@ export function RoutineDialog({
   const [confirm, setConfirm] = useState<"leave" | "delete">();
   const [saveStatus, setSaveStatus] = useState<SaveIndicator>("idle");
   const deleteButton = useRef<HTMLButtonElement>(null);
+  const deleteCard = useRef<HTMLDivElement>(null);
+  const cancelDelete = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const previousConfirm = useRef(confirm);
   useLayoutEffect(() => {
-    if (!confirm && previousConfirm.current) {
+    if (confirm === "delete" && previousConfirm.current !== "delete") {
+      deleteCard.current?.scrollIntoView({ block: "nearest" });
+      cancelDelete.current?.focus({ preventScroll: true });
+    } else if (!confirm && previousConfirm.current) {
       const opener =
         previousConfirm.current === "delete" ? deleteButton.current : closeButton.current;
       const target = opener && !opener.disabled ? opener : closeButton.current;
@@ -331,6 +336,7 @@ export function RoutineDialog({
 
         {confirm === "delete" && activeRoutine && (
           <div
+            ref={deleteCard}
             role="alertdialog"
             aria-label={t("routines.detail.deleteTask")}
             className={styles.deleteConfirmCard}
@@ -360,7 +366,7 @@ export function RoutineDialog({
               </p>
             )}
             <div className={styles.deleteConfirmActions}>
-              <Button variant="ghost" onClick={() => setConfirm(undefined)}>
+              <Button ref={cancelDelete} variant="ghost" onClick={() => setConfirm(undefined)}>
                 {t("common.cancel")}
               </Button>
               <Button
