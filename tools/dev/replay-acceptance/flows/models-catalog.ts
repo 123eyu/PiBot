@@ -6,9 +6,11 @@ export default async function modelsCatalog(page: Page, step: FlowStepFn, env: F
   const phase = env.args[0] === "before" ? "before" : "after";
   await page.waitFor("workspace.inboxShort", 30_000);
   for (let index = 0; index < 3; index++) await page.key("Escape");
-  if (phase === "before") await page.click("appMenu.title");
-  await page.click("settings.title");
-  await page.click("settings.models");
+  if (phase === "before") {
+    await page.click("appMenu.title");
+    await page.click("settings.title");
+    await page.click("settings.models");
+  }
 
   const checkSubpage = async () => {
     const result = await page.eval<boolean>(`(async () => {
@@ -23,6 +25,13 @@ export default async function modelsCatalog(page: Page, step: FlowStepFn, env: F
 
   if (phase === "after") {
     await step("models-after-overview", async () => {
+      await page.pointer("[data-settings-trigger]");
+      await page.waitFor("settings.models", 15_000);
+      await page.eval(`(async () => {
+        const scene = document.querySelector('dialog[data-settings-screen][open]');
+        await Promise.allSettled(scene.getAnimations().map(animation => animation.finished));
+      })()`);
+      await page.pointer('dialog[open] [data-settings-section="models"]');
       await page.waitFor("models.defaultModel");
       await page.waitFor("models.configured");
       if (await page.has("models.search")) throw new Error("catalog_search_on_overview");
