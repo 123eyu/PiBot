@@ -1,7 +1,7 @@
 import type { Page } from "../../cdp/page.ts";
 import type { FlowScriptEnv, FlowStepFn } from "./routine-fixes.ts";
 
-async function welcomePage(page: Page) {
+export async function welcomePage(page: Page) {
   const until = Date.now() + 60_000;
   while (Date.now() < until) {
     const view = await page.eval<"intro" | "model" | null>(`(() => {
@@ -19,7 +19,7 @@ async function welcomePage(page: Page) {
   throw new Error("Welcome did not reach the Start button or model routes");
 }
 
-async function waitForEnabledButton(page: Page, labelKey: string) {
+export async function waitForEnabledButton(page: Page, labelKey: string) {
   const labels = JSON.stringify(page.texts(labelKey));
   const until = Date.now() + 35_000;
   while (Date.now() < until) {
@@ -33,7 +33,7 @@ async function waitForEnabledButton(page: Page, labelKey: string) {
   throw new Error(`Welcome control never became available: ${labelKey}`);
 }
 
-async function chooseRoute(page: Page, route: "recommended" | "local" | "provider") {
+export async function chooseRoute(page: Page, route: "recommended" | "local" | "provider") {
   const radio = `fieldset[aria-label] input[type="radio"][value="${route}"]`;
   const available = await page.eval<boolean>(`(() => {
     const radio = document.querySelector(${JSON.stringify(radio)});

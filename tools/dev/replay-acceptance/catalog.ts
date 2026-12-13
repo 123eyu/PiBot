@@ -386,6 +386,21 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     interactive: true,
     timeoutMs: 240_000,
   },
+  {
+    id: "welcome-model-popups",
+    title: "Welcome provider and region pickers",
+    description: "Checks placement at 1280 and 960 pixels using mouse and keyboard.",
+    tags: ["popup-audit"],
+    flow: {
+      kind: "script",
+      modulePath: "tools/dev/replay-acceptance/flows/welcome-model-popups.ts",
+    },
+    scenario: "text",
+    fixture: "none",
+    waitForApp: false,
+    interactive: true,
+    timeoutMs: 180_000,
+  },
 ];
 
 export function selectCatalogItems(
