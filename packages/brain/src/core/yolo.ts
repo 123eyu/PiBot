@@ -36,7 +36,7 @@ import type { ToolRunContext } from "./local-types.ts";
  * Read at every decision, so turning it off returns to asking at the next one.
  */
 export function runYolo(local: LocalService, context: ToolRunContext): boolean {
-  if (externalRequest(local, context)) return false;
+  if (context.delegatedHumanApproval || externalRequest(local, context)) return false;
   if (context.executionTaskId) return local.taskAuthority.yolo(context);
   if (context.routineRunId || context.routineSource || !context.conversationId) return false;
   return new ConversationYoloRepo(local.deps.db).active(context.conversationId, context.groupId);

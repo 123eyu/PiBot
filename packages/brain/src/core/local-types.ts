@@ -53,6 +53,8 @@ export interface ToolRunContext {
   /** Render delegated approval cards in the delegating topic. */
   approvalCardContext?: ToolRunContext;
   endpointPhoneId?: string;
+  /** A mapped ACP permission or recovery waits for a person's answer when policy asks. */
+  delegatedHumanApproval?: true;
   /** The external agent's real HOME; its delegated requests expand `~` to it. */
   delegatedHome?: string;
   /**
@@ -61,6 +63,8 @@ export interface ToolRunContext {
    * from tool or RPC arguments.
    */
   delegatedNetworkCalls?: Set<string>;
+  /** Host-issued command IDs for bounded, isolated recovery of blocked ACP actions. */
+  delegatedRecoveryCalls?: Map<string, "command" | "write" | "create">;
   /** Live reply text before throttled persistence; can only tighten plan confirmation. */
   currentReplyText?(): string;
   /** Actual session model capability, set before registering its tools; unknown is not image-capable. */
@@ -417,6 +421,7 @@ export interface PreparedTool {
   >;
   /** Kernel-only optimistic write condition, bound by this call's approval fingerprint. */
   projectNotesWrite?: { expectedHash: string | null };
+  delegatedCreateOnly?: true;
   browserSecretUses?: import("@pibot/protocol-base").BrowserSecretUse[];
   hostSsh?: import("../runtime/tools/host-ssh-prepare.ts").PreparedHostSshCall;
   /**

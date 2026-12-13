@@ -784,10 +784,7 @@ export async function runExternalAgent(
                 tell(existsForAgentNote(input.path, deps.language()));
                 return false;
               }
-              const outcome = await current.writeForAgent({
-                path: input.path,
-                content: input.content,
-              });
+              const outcome = await current.writeForAgent(input);
               if (!outcome.allowed) {
                 tell(writeRefusedForAgentNote(input.path, deps.language()));
                 return false;

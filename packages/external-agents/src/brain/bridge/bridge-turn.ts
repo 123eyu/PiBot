@@ -214,6 +214,8 @@ export class BridgeTurn {
       this.run ??= this.toolRun();
       const started = performance.now();
       const id = `agent_outside_${randomUUID()}`;
+      this.context.delegatedRecoveryCalls ??= new Map();
+      this.context.delegatedRecoveryCalls.set(id, "command");
       if (limitNetwork) this.context.delegatedNetworkCalls ??= new Set();
       const limited = limitNetwork ? this.context.delegatedNetworkCalls : undefined;
       limited?.add(id);
@@ -225,6 +227,7 @@ export class BridgeTurn {
         );
       } finally {
         limited?.delete(id);
+        this.context.delegatedRecoveryCalls.delete(id);
       }
       this.note({
         event: "agent_outside_command",
@@ -244,15 +247,31 @@ export class BridgeTurn {
    * gate, card, checked write path (protected paths, links, size) and audit as for its own Bots,
    * in this turn's queue.
    */
-  writeForAgent(input: { path: string; content: string }) {
+  writeForAgent({
+    path,
+    content,
+    createOnly,
+  }: {
+    path: string;
+    content: string;
+    createOnly: boolean;
+  }) {
     const work = this.queue.then(async () => {
       if (!this.live) return { allowed: false as const, reason: OUTSIDE_TURN };
       this.run ??= this.toolRun();
       const started = performance.now();
-      const outcome = await this.run.runSynthetic(
-        { id: `agent_write_${randomUUID()}`, tool: "write_file", input },
-        this.context.signal,
-      );
+      const id = `agent_write_${randomUUID()}`;
+      this.context.delegatedRecoveryCalls ??= new Map();
+      this.context.delegatedRecoveryCalls.set(id, createOnly ? "create" : "write");
+      let outcome: Awaited<ReturnType<ToolRun["runSynthetic"]>>;
+      try {
+        outcome = await this.run.runSynthetic(
+          { id, tool: "write_file", input: { path, content } },
+          this.context.signal,
+        );
+      } finally {
+        this.context.delegatedRecoveryCalls.delete(id);
+      }
       this.note({
         event: "agent_outside_write",
         outcome: !outcome.allowed ? "refused" : outcome.result.isError ? "error" : "ok",
@@ -264,15 +283,7 @@ export class BridgeTurn {
     return work;
   }
 
-  /**
-   * A command the agent's own terminal ran and its sandbox refused while it ran (owner
-   * 2026-12-05). The block is recorded for exactly this command in this turn's run, then Pi Bot
-   * reruns it as its own `run_command` outside the sandbox (or with the refused writes outside
-   * the agent's folders, or, refused only for websites, in Pi Bot's own sandbox reaching just the
-   * websites its card names), through the same gate, card, executor and audit as for its own
-   * Bots and in this turn's queue. The agent's sandbox stays as launched. `offered` is false when no rerun
-   * may be offered (policy, strict sandbox, platform, protected locations).
-   */
+  /** Replay a proven read-only network command through the ordinary gated tool queue. */
   runBlockedForAgent(
     input: { command: string; cwd: string; stepId: string },
     block: SandboxBlock,
@@ -300,37 +311,32 @@ export class BridgeTurn {
       if (!rerun) return { offered: false as const, noticed };
       offering?.();
       const id = `agent_rerun_${randomUUID()}`;
-      const networkOnly = "networkOnly" in rerun;
-      if (networkOnly) this.context.delegatedNetworkCalls ??= new Set();
-      const limited = networkOnly ? this.context.delegatedNetworkCalls : undefined;
-      limited?.add(id);
+      this.context.delegatedRecoveryCalls ??= new Map();
+      this.context.delegatedNetworkCalls ??= new Set();
+      this.context.delegatedRecoveryCalls.set(id, "command");
+      this.context.delegatedNetworkCalls.add(id);
       let outcome: Awaited<ReturnType<ToolRun["runSynthetic"]>>;
       try {
         outcome = await this.run.runSynthetic(
           {
             id,
             tool: "run_command",
-            input: { command: input.command, cwd: input.cwd, ...(networkOnly ? {} : rerun) },
+            input: { command: input.command, cwd: input.cwd },
           },
           this.context.signal,
         );
       } finally {
-        limited?.delete(id);
+        this.context.delegatedNetworkCalls.delete(id);
+        this.context.delegatedRecoveryCalls.delete(id);
       }
       finish?.(!outcome.allowed ? "refused" : outcome.result.isError ? "failed" : "done");
       this.note({
         event: "agent_sandbox_rerun",
-        route: networkOnly ? "network" : "outsideSandbox" in rerun ? "outside" : "writes",
+        route: "network",
         outcome: !outcome.allowed ? "refused" : outcome.result.isError ? "error" : "ok",
         ms: Math.round(performance.now() - started),
       });
-      return {
-        offered: true as const,
-        noticed,
-        outside: "outsideSandbox" in rerun,
-        network: networkOnly,
-        outcome,
-      };
+      return { offered: true as const, noticed, outcome };
     });
     this.queue = work.catch(() => undefined);
     return work;
