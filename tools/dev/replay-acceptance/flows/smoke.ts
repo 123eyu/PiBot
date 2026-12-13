@@ -39,19 +39,52 @@ export async function smoke(page: Page): Promise<FlowStep[]> {
     await page.waitFor("routines.bot");
     return `bot: ${await page.selectIndex("routines.bot", 1)}`;
   });
+  await step("app-picker", async () => {
+    await page.click("routines.computerPreauth.chooseApps");
+    await page.click("computerUse.profile.add");
+    await page.waitFor("computerUse.picker.search", 15_000);
+    await page.fill("computerUse.picker.search", "pibot-smoke-no-matching-app");
+    await page.waitFor("computerUse.picker.noMatch", 15_000);
+    await page.shot("app-picker-open");
+    const closed = await page.eval<boolean>(`(() => {
+      const done = ${JSON.stringify(page.texts("computerUse.picker.done"))};
+      const disclosure = [...document.querySelectorAll("dialog[open] button[aria-expanded=true]")]
+        .find((button) => done.includes(button.textContent.trim()) && !button.disabled);
+      disclosure?.click();
+      return !!disclosure;
+    })()`);
+    await page.settle();
+    if (
+      !closed ||
+      !(await page.has("routines.computerPreauth.chooseApps")) ||
+      (await page.has("computerUse.picker.search"))
+    )
+      throw new Error("Done did not close the routine app picker");
+  });
   await step("folder-picker", async () => {
     await page.click("routines.moreSettings.expand");
-    const selector = "button[data-folder-picker=field]";
+    const selector = "dialog[open] button[data-folder-picker=field]:enabled";
     const until = Date.now() + 8000;
-    while (
-      !(await page.eval(`!!document.querySelector(${JSON.stringify(`${selector}:enabled`)})`))
-    ) {
+    while (!(await page.eval(`!!document.querySelector(${JSON.stringify(selector)})`))) {
       if (Date.now() >= until) throw new Error("routine folder picker never became ready");
       await page.settle(100);
     }
+    // Its row can already be in view but occluded by the editor's footer.
+    await page.eval(
+      `document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center", behavior: "instant" })`,
+    );
     await page.pointer(selector);
     await page.waitFor("routines.folders.title");
     await page.waitFor("folders.pickOther");
+    const visible = await page.eval<boolean>(`(() => {
+      const id = document.querySelector(${JSON.stringify(selector)}).getAttribute("aria-controls");
+      const panel = id && document.getElementById(id);
+      const option = panel?.querySelector("button:enabled");
+      if (!option || !panel.closest("dialog[open]")) return false;
+      const r = option.getBoundingClientRect();
+      return option.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    })()`);
+    if (!visible) throw new Error("Routine folder picker is not reachable inside the editor");
     await page.shot("folder-picker-open");
     await page.key("Escape");
     if (!(await page.has("routines.bot")) || (await page.has("folders.pickOther")))
@@ -92,22 +125,6 @@ export async function smoke(page: Page): Promise<FlowStep[]> {
     await page.click("settings.title");
     await page.click("settings.routines");
     await page.waitFor("routines.globalSettings");
-  });
-  await step("app-picker", async () => {
-    await page.pointer('[data-settings-screen][open] [data-settings-section="computer"]');
-    await page.waitFor("computerUse.blocklist.add");
-    await page.click("computerUse.blocklist.add");
-    await page.waitFor("computerUse.picker.search", 15_000);
-    const search = "pibot-smoke-no-matching-app";
-    await page.fill("computerUse.picker.search", search);
-    await page.waitFor("computerUse.picker.noMatch", 15_000);
-    await page.shot("app-picker-open");
-    await page.key("Escape");
-    if (
-      !(await page.has("computerUse.blocklist.add")) ||
-      (await page.has("computerUse.picker.search"))
-    )
-      throw new Error("Escape did not close just the installed-app picker");
   });
   await step("settings-close", async () => {
     await page.key("Escape");

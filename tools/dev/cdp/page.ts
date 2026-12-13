@@ -198,14 +198,21 @@ export class Page {
 
   async key(key: "Escape" | "Enter" | "Tab" | "F10" | "ArrowDown" | "Space", shift = false) {
     const codes = { Escape: 27, Enter: 13, Tab: 9, F10: 121, ArrowDown: 40, Space: 32 };
-    for (const type of ["keyDown", "keyUp"] as const)
-      await this.cdp.send("Input.dispatchKeyEvent", {
-        type,
-        key: key === "Space" ? " " : key,
-        code: key,
-        modifiers: shift ? 8 : 0,
-        windowsVirtualKeyCode: codes[key],
-      });
+    const value = key === "Space" ? " " : key;
+    const text = key === "Enter" ? "\r" : key === "Space" ? " " : undefined;
+    const physical = {
+      key: value,
+      code: key,
+      modifiers: shift ? 8 : 0,
+      windowsVirtualKeyCode: codes[key],
+    };
+    await this.cdp.send(
+      "Input.dispatchKeyEvent",
+      text
+        ? { ...physical, type: "keyDown", text, unmodifiedText: text }
+        : { ...physical, type: "rawKeyDown" },
+    );
+    await this.cdp.send("Input.dispatchKeyEvent", { ...physical, type: "keyUp" });
     await this.settle();
   }
 

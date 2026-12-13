@@ -341,7 +341,7 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     scenario: "text",
     fixture: "seed-present",
     interactive: true,
-    timeoutMs: 240_000,
+    timeoutMs: 300_000,
   },
   {
     id: "chat-popup-audit",

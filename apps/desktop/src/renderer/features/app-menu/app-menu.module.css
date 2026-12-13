@@ -291,7 +291,7 @@
   font-size: 13px;
   color: var(--text2);
 }
-.prefs .pref > span {
+.pref > span {
   display: flex;
   align-items: center;
   gap: 6px;

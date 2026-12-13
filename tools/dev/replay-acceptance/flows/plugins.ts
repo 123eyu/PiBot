@@ -26,7 +26,8 @@ export async function plugins(page: Page): Promise<FlowStep[]> {
       document.querySelector('[data-replay-connection-target]')?.removeAttribute('data-replay-connection-target');
       const target = [...document.querySelectorAll(${JSON.stringify(selector)})].find(el =>
         el.getClientRects().length && ${JSON.stringify(names)}.some(name =>
-          (el.getAttribute("aria-label") || el.innerText || "").trim().startsWith(name)));
+          (el.getAttribute("aria-label") || el.innerText || "").trim().startsWith(name)
+          || el.querySelector("b")?.textContent.trim() === name));
       if (!target) return false;
       target.setAttribute('data-replay-connection-target','');
       return true;
@@ -81,7 +82,11 @@ export async function plugins(page: Page): Promise<FlowStep[]> {
   });
   await step("details", async () => {
     await tab("connections.tab.mcp");
-    await page.waitFor(connection[1]);
+    const deadline = Date.now() + 8_000;
+    while (!(await page.has(connection[0])) && !(await page.has(connection[1]))) {
+      if (Date.now() >= deadline) throw new Error("Seeded MCP connection is missing");
+      await page.settle(150);
+    }
     await connector(connection);
     await page.waitFor("connections.drawer.tab.overview");
   });
@@ -159,7 +164,7 @@ export async function plugins(page: Page): Promise<FlowStep[]> {
         "Preview shows generated metadata, retired defaults, or an empty skills section",
       );
     }
-    await page.key("Escape");
   });
+  await page.key("Escape");
   return steps;
 }

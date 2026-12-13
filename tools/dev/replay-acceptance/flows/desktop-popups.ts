@@ -84,7 +84,13 @@ export default async function desktopPopups(page: Page, step: FlowStepFn, _env: 
     await show(await button('[role="menu"]:popover-open [role="menuitem"]', key), input);
   };
   const closeAll = async () => {
-    for (let attempt = 0; attempt < 3; attempt++) await close();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const open = await page.eval(
+        `Boolean(document.querySelector('dialog[open], [role="menu"], :popover-open'))`,
+      );
+      if (!open) break;
+      await close();
+    }
   };
   await page.waitFor("workspace.inboxShort", 60_000);
   const prior = await readDisplayPreferences(page);
@@ -102,7 +108,22 @@ export default async function desktopPopups(page: Page, step: FlowStepFn, _env: 
         };
         await check("avatar-menu", async () => {
           await show(menu, input);
-          return frame('[role="menu"]:popover-open', "popup", width);
+          const result = await frame('[role="menu"]:popover-open', "popup", width);
+          const state = await page.eval<{ fits: boolean; focusVisible: boolean }>(`(() => {
+            const popup = document.querySelector('[role="menu"]:popover-open');
+            const rect = popup.getBoundingClientRect();
+            return {
+              fits: [...popup.querySelectorAll('fieldset > label')].every(label => {
+                const item = label.getBoundingClientRect();
+                return item.right <= rect.right && item.left >= rect.left;
+              }),
+              focusVisible: document.activeElement?.matches(':focus-visible') ?? false,
+            };
+          })()`);
+          if (!state.fits) throw new Error("Avatar preferences overflow their menu");
+          if (state.focusVisible !== (input === "keyboard"))
+            throw new Error("Avatar menu focus ring does not match how it was opened");
+          return result;
         });
         for (const name of ["profile", "aboutYou", "about", "updates", "feedback"]) {
           await check(`avatar-${name}`, async () => {
@@ -138,6 +159,23 @@ export default async function desktopPopups(page: Page, step: FlowStepFn, _env: 
             return frame("dialog[open]", "dialog", width);
           });
         }
+        for (const [name, key] of [
+          ["message-retry", "messages.retry"],
+          ["message-forward", "messages.forward"],
+          ["message-create-group", "messages.createGroup"],
+        ]) {
+          await check(name, async () => {
+            await page.pointer('nav [data-sidebar-key^="dm:"][data-main-bot]');
+            const message = 'main article[data-message-id][tabindex="0"]';
+            if (input === "pointer") await page.pointer(message, "right");
+            else {
+              await page.eval(`document.querySelector(${JSON.stringify(message)})?.focus()`);
+              await page.key("F10", true);
+            }
+            await show(await button('[role="menu"]:popover-open [role="menuitem"]', key), input);
+            return frame("dialog[open]", "dialog", width);
+          });
+        }
         if (!(await page.has("connections.subtitle")))
           await show("[data-connectors-trigger]", input);
         await page.waitFor("connections.subtitle");
@@ -150,6 +188,7 @@ export default async function desktopPopups(page: Page, step: FlowStepFn, _env: 
           ["plugin-import", "connections.add.plugin"],
           ["custom-mcp", "connections.add.mcp"],
           ["skill-import", "connections.add.skill"],
+          ["plugin-link", "skills.link.title"],
         ]) {
           await check(name, async () => {
             await show(await add(), input);
@@ -159,7 +198,7 @@ export default async function desktopPopups(page: Page, step: FlowStepFn, _env: 
         }
         await check("connection-tokens", async () => {
           await show(await button("button", "connections.tokens.title"), input);
-          return frame("dialog[open]", "drawer", width);
+          return frame("dialog[open]", "dialog", width);
         });
       }
     }

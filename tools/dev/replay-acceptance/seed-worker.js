@@ -53,11 +53,12 @@ function seedConnection(db, botId) {
   if (!connector) throw new Error("seed_fixture_connector_missing");
   db.prepare("UPDATE connectors SET catalog_version=1 WHERE id=?").run(connector.id);
   db.prepare(`INSERT INTO connector_tools
-    (connector_id, catalog_version, tool_name, description, schema_json, enabled, read_only, suggested_read_only)
-    VALUES (?,1,?,?,?,1,1,1)`).run(
+    (connector_id, catalog_version, tool_name, title, description, schema_json, enabled, read_only, suggested_read_only)
+    VALUES (?,1,?,?,?,?,1,1,1)`).run(
     connector.id,
     "fixture_read",
     "Synthetic read-only tool",
+    "Reads one synthetic record.",
     JSON.stringify({ type: "object" }),
   );
 }
