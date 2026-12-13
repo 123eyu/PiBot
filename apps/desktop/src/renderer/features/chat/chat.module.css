@@ -356,7 +356,7 @@
   background: var(--card);
 }
 @container chat-header (width <= 740px) {
-  .newTopicLabel {
+  .newTopic .newTopicLabel {
     display: none;
   }
   .newTopic {

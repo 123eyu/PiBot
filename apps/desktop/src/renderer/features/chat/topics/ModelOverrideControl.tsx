@@ -321,31 +321,25 @@ export function ModelOverrideControl({
             }
           }}
         />
-        {composer && chatModel ? (
+        {composer && levels.length > 0 ? (
           <span key={pulse} className={pulse ? styles.thinkingPulse : undefined}>
             <ComposerChoice
               label={thinkingTitle}
-              selectedLabel={
-                levels.length
-                  ? t("chat.thinkingAt", {
-                      level:
-                        thinking === DEFAULT
-                          ? t("chat.topicModel.memberThinking")
-                          : t(`models.thinking.${thinking}`),
-                    })
-                  : t("chat.thinkingUnsupported")
-              }
-              compactLabel={
-                levels.length
-                  ? thinking === DEFAULT
+              selectedLabel={t("chat.thinkingAt", {
+                level:
+                  thinking === DEFAULT
                     ? t("chat.topicModel.memberThinking")
-                    : t(`models.thinking.${thinking}`)
-                  : undefined
+                    : t(`models.thinking.${thinking}`),
+              })}
+              compactLabel={
+                thinking === DEFAULT
+                  ? t("chat.topicModel.memberThinking")
+                  : t(`models.thinking.${thinking}`)
               }
               marker={<ThinkingSignal value={thinking} />}
               value={thinking}
               options={thinkingChoices}
-              disabled={disabled || pending || !levels.length}
+              disabled={disabled || pending}
               choose={pickThinking}
               hint={(close) => <LayoutHint kind="thinking" afterDismiss={close} />}
               footer={
