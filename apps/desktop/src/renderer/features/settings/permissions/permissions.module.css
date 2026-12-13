@@ -138,3 +138,14 @@
 .summaryLevels > div > span:last-child {
   width: 100%;
 }
+
+.onlyChangedToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--b1);
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+}

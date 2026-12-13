@@ -203,7 +203,25 @@
   color: var(--text2);
 }
 .scope select {
+  box-sizing: border-box;
   max-inline-size: 100%;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid var(--b2);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-small);
+}
+.scope select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.scope select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 .approvalTimer {
   padding: 2px 7px;
