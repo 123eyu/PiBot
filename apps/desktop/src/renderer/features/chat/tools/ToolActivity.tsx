@@ -66,7 +66,7 @@ export function ToolActivity({
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const contentId = useId();
   const { steps, unmatched: unattached } = toolSteps(messageId, records, live, approvals);
-  const unmatched = inlineApprovals ? [] : unattached;
+  const unmatched = inlineApprovals && !receiptHistory ? [] : unattached;
   const ended = messageStatus !== "streaming";
   // Computer steps are read once per run and only when the reply used computer or browser tools.
   const computer = steps.some((step) => isComputerTool(step.tool.tool));
@@ -158,8 +158,7 @@ export function ToolActivity({
       interceptApproval={
         forceOpen &&
         step.approval?.status === "pending" &&
-        "id" in step.approval &&
-        !inlineApprovals
+        ("id" in step.approval || inlineApprovals)
       }
       expanded={opened.has(step.tool.toolCallId)}
       onExpandedChange={(value) =>
@@ -194,7 +193,7 @@ export function ToolActivity({
         )
       }
     >
-      {!inlineApprovals &&
+      {(!inlineApprovals || receiptHistory) &&
         step.approval &&
         !yoloOf(step) &&
         ("id" in step.approval ? (
