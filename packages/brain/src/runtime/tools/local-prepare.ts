@@ -65,6 +65,11 @@ import {
   routineSelection,
   topicWorkplaceSnapshot,
 } from "../../resources/workplaces/run-workplace.ts";
+import {
+  delegatedDataProtected,
+  refuseDelegated,
+  requiresOutsideExecution,
+} from "../external-agents/delegated-boundary.ts";
 import { projectNotesEdit, projectNotesPath } from "../notes/project-notes-edit.ts";
 import { workflowOutputRoots } from "../workflows/workflow-folder.ts";
 import { loginNeedsChoice } from "./browser/browser-login.ts";
@@ -173,6 +178,7 @@ export function toolFingerprint(prepared: PreparedTool, authorization = prepared
     prepared.browserSecretUses,
     prepared.memorySafety,
     prepared.projectNotesWrite,
+    prepared.delegatedCreateOnly,
     gitConfigurationFingerprint(prepared.gitConfiguration),
     gitHookFingerprint(prepared.gitHook),
     gitEntriesFingerprint(prepared.gitEntries),
@@ -457,7 +463,8 @@ async function prepareToolCurrent(
   const settings = local.tasks.settings(context, runPermissions(local, context));
   const guest = externalRequest(local, context);
   // Read per decision, so switching YOLO off asks again from the next one.
-  const yolo = runYolo(local, context);
+  const agentRecovery = context.delegatedRecoveryCalls?.has(call.id) === true;
+  const yolo = !agentRecovery && runYolo(local, context);
   const browserCall =
     (isBrowserTool(input.tool) && !capabilityTarget) || input.tool === "browser_login";
   if (
@@ -1383,7 +1390,7 @@ async function prepareToolCurrent(
       }
     }
   }
-  const finalResult = browserSecretPolicy(
+  let finalResult = browserSecretPolicy(
     writeOut
       ? explainPolicyResult(
           { ...writeOut, explanation: [...result.explanation, ...writeOut.explanation] },
@@ -1409,13 +1416,48 @@ async function prepareToolCurrent(
     finalResult.facts.push({ kind: "warning", value: wslFallback });
     recordPolicyStep(finalResult, "boundary", wslFallback, "info");
   }
-  // A command Pi Bot runs for an external agent because of websites the agent's sandbox blocks
-  // reaches exactly the websites its card names, whatever the Bot's network setting allows.
-  if (input.tool === "run_command" && context.delegatedNetworkCalls?.has(call.id))
-    finalResult.commandNetwork = {
-      allowAll: false,
-      domains: [...new Set(finalResult.analysis?.domains ?? [])],
-    };
+  if ((agentRecovery || context.delegatedHumanApproval) && finalResult.decision !== "deny") {
+    if (
+      await delegatedDataProtected(
+        local,
+        context,
+        finalResult,
+        signal,
+        input.tool === "run_command" ? workplace.cwd : undefined,
+      )
+    )
+      finalResult = refuseDelegated(finalResult, "agent_protected_data");
+  }
+  if (agentRecovery && finalResult.decision !== "deny") {
+    const network = context.delegatedNetworkCalls?.has(call.id) === true;
+    if (appSettings?.strictSandbox)
+      finalResult = refuseDelegated(finalResult, "outside_sandbox_strict");
+    else if (
+      remote ||
+      (local.deps.platform !== "darwin" && local.deps.platform !== "linux") ||
+      requiresOutsideExecution(finalResult) ||
+      (input.tool === "run_command" &&
+        (input.args.outsideSandbox ||
+          input.args.docker ||
+          !!finalResult.privateTargets?.length ||
+          (network && (!finalResult.analysis?.domains.length || finalResult.analysis.incomplete))))
+    )
+      finalResult = refuseDelegated(finalResult, "agent_isolation_required");
+    else {
+      if (input.tool === "run_command")
+        finalResult.commandNetwork = {
+          allowAll: false,
+          domains: network ? [...new Set(finalResult.analysis?.domains ?? [])] : [],
+        };
+      // Broad permission levels cannot release an action retried beyond the agent's own sandbox.
+      finalResult = explainPolicyResult(
+        { ...finalResult, decision: "ask", reason: "agent_isolated_retry", canRemember: false },
+        "boundary",
+        "agent_isolated_retry",
+      );
+      delete finalResult.grantScope;
+    }
+  }
   const capabilityBinding = inspected?.binding ?? capability.binding;
   const browserTabMissingText =
     browserTabMissing === "closed_by_user"
@@ -1429,6 +1471,9 @@ async function prepareToolCurrent(
   return {
     ...(commandSkill && skillRuntimeApplies ? { commandSkill } : {}),
     ...(skillSecretUses ? { skillSecretUses } : {}),
+    ...(context.delegatedRecoveryCalls?.get(call.id) === "create"
+      ? { delegatedCreateOnly: true as const }
+      : {}),
     ...(projectChange ? { projectNotesWrite: { expectedHash: projectChange.expectedHash } } : {}),
     ...(browserSecretUses.length ? { browserSecretUses } : {}),
     ...(browserPublish && finalResult.decision !== "deny" ? { browserPublish } : {}),

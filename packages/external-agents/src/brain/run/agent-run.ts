@@ -40,6 +40,7 @@ import { attachCreatedFiles } from "./agent-outputs.ts";
 import { runAgentReview } from "./agent-review.ts";
 import {
   existsForAgentNote,
+  isAgentHardRefusal,
   outsideChangeNote,
   requestRefusedNote,
   writeRefusedForAgentNote,
@@ -784,10 +785,7 @@ export async function runExternalAgent(
                 tell(existsForAgentNote(input.path, deps.language()));
                 return false;
               }
-              const outcome = await current.writeForAgent({
-                path: input.path,
-                content: input.content,
-              });
+              const outcome = await current.writeForAgent(input);
               if (!outcome.allowed) {
                 tell(writeRefusedForAgentNote(input.path, deps.language()));
                 return false;
@@ -828,7 +826,11 @@ export async function runExternalAgent(
                   reasonCode: decision.reason,
                 },
               );
-              if (decision.reason === EXTERNAL_AGENT_EXPLICIT_ALWAYS_REQUIRED)
+              if (
+                !decision.allowed &&
+                (decision.reason === EXTERNAL_AGENT_EXPLICIT_ALWAYS_REQUIRED ||
+                  isAgentHardRefusal(decision.reason))
+              )
                 turn.permissionRefused({ ...params.toolCall, kind }, decision.reason);
             },
           },

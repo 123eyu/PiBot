@@ -61,6 +61,7 @@ export function mustAskNow(
     result?.decision === "ask" &&
     (result.risk === "danger" ||
       result.reason === JEV_REVIEW_REASON ||
+      result.reason === "agent_isolated_retry" ||
       result.reason === "browser_sensitive_confirmation" ||
       result.reason === BROWSER_PUBLISH_REASON ||
       result.reason === "browser_secret_confirmation" ||

@@ -175,7 +175,6 @@ export {
   authorizeDelegatedAction,
   type DelegatedDecision,
   type DelegatedReach,
-  type DelegatedRerun,
   delegatedCommandReach,
   delegatedWriteOutside,
   recordDelegatedSandboxBlock,

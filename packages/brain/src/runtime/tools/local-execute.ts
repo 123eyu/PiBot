@@ -499,6 +499,7 @@ export async function executeTool(
         },
       };
     }
+    const createOnly = prepared.delegatedCreateOnly === true;
     if (
       input.tool === "list_dir" ||
       input.tool === "find_files" ||
@@ -510,10 +511,13 @@ export async function executeTool(
       return await executeFileTool(
         run,
         prepared,
-        input.tool === "write_file" && prepared.projectNotesWrite
+        input.tool === "write_file" && (prepared.projectNotesWrite || createOnly)
           ? {
               ...input,
-              args: { ...input.args, expectedHash: prepared.projectNotesWrite.expectedHash },
+              args: {
+                ...input.args,
+                expectedHash: createOnly ? null : prepared.projectNotesWrite?.expectedHash,
+              },
             }
           : input,
         auditFields,

@@ -19,6 +19,7 @@ export function recordSandboxNotices(
   prepared: PreparedTool,
   block: SandboxBlock,
   retrySignal?: AbortSignal,
+  showWebsiteConsent = true,
 ) {
   const registry = context.sandboxBlocks;
   const conversationId = context.conversationId;
@@ -39,6 +40,7 @@ export function recordSandboxNotices(
   for (const item of block.items) {
     if (named && item.kind === "other") continue;
     const domain =
+      showWebsiteConsent &&
       item.kind === "network" &&
       item.rule === "proxy_denied" &&
       item.networkDomain &&
@@ -124,6 +126,7 @@ export function linkSandboxApproval(
       OUTSIDE_WRITE_REASON,
       "local_service_once",
       "system_service_once",
+      "agent_isolated_retry",
     ].includes(prepared.result.reason) ||
     typeof input.command !== "string" ||
     !context.conversationId ||

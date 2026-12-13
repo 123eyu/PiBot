@@ -198,6 +198,7 @@ export class ApprovalService {
   runAllows(context: ToolRunContext, category: string | undefined): boolean {
     return (
       !!category &&
+      !context.delegatedHumanApproval &&
       !this.isExternalRequest(context) &&
       !!this.runCategories.get(context.runId)?.has(category)
     );
@@ -223,6 +224,7 @@ export class ApprovalService {
   ): boolean {
     return (
       plain &&
+      !context.delegatedHumanApproval &&
       !this.isExternalRequest(context) &&
       !context.routineRunId &&
       !context.routineSource &&
@@ -652,7 +654,8 @@ export class ApprovalService {
         !card?.login &&
         !card?.connectorNetworkSite &&
         !connector &&
-        !card?.modelOptions?.length,
+        !card?.modelOptions?.length &&
+        !context.delegatedRecoveryCalls?.has(call.id),
       this.cardCategory(call, result),
     );
     // This computer runs Windows and has not agreed to run ordinary commands directly.
@@ -1447,7 +1450,13 @@ export class ApprovalService {
       )
     )
       return { ok: true as const };
-    if (waiter.approval.connectorNetworkSite && by !== "user") return { ok: true as const };
+    if (
+      by !== "user" &&
+      (waiter.approval.connectorNetworkSite ||
+        waiter.context.delegatedHumanApproval ||
+        waiter.context.delegatedRecoveryCalls?.has(waiter.approval.toolCallId))
+    )
+      return { ok: true as const };
     waiter.context.signal.throwIfAborted();
     if (preauthorize && (remember || decision !== "allow" || !waiter.approval.canPreauthorize))
       throw new RpcError(-32602, "Invalid routine consent");

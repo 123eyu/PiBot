@@ -3,8 +3,19 @@ import { expect, it, vi } from "vitest";
 import { askForUnmappedAction, authorizeDelegatedAction } from "./delegated-authorization.ts";
 
 const prepare = vi.hoisted(() => vi.fn());
-vi.mock("../tools/local-prepare.ts", () => ({ prepareTool: prepare }));
+vi.mock("../tools/local-prepare.ts", () => ({
+  prepareTool: prepare,
+  toolFingerprint: () => "prepared-test-command",
+}));
 vi.mock("../../core/yolo.ts", () => ({ runYolo: () => false }));
+vi.mock("@pibot/storage", async (original) => ({
+  ...(await original<typeof import("@pibot/storage")>()),
+  SettingsRepo: class {
+    get() {
+      return { strictSandbox: false };
+    }
+  },
+}));
 
 const signal = new AbortController().signal;
 const context = { signal } as Parameters<typeof authorizeDelegatedAction>[1];

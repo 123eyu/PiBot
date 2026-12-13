@@ -1,17 +1,7 @@
-// An external agent's own command that its sandbox refused while it ran. The sandbox is fixed at
-// launch, so nothing the person allows can let the agent's terminal past it; Pi Bot can tell only
-// afterwards, from the sandbox's own reports and the command's output, that this is why it failed
-// (a command whose reach Pi Bot sees before it runs goes through `runForAgent` instead). As for
-// its own Bots (owner 2026-12-05), Pi Bot then shows the block and offers to run that exact command
-// once outside the sandbox itself, after the person's card, and hands the result to the agent.
+// A blocked read-only network command can be offered to the person in Pi Bot's sandbox.
 import { resolve } from "node:path";
 import type { SessionUpdate } from "@pibot/acp-schemas";
-import {
-  type AgentCommandOutcome,
-  isSharedTempItem,
-  type SandboxBlock,
-  type SandboxBlockItem,
-} from "@pibot/execution";
+import type { AgentCommandOutcome, SandboxBlock, SandboxBlockItem } from "@pibot/execution";
 import type { TurnPermissionCalls } from "./permission-bridge.ts";
 
 type CallUpdate = Extract<SessionUpdate, { sessionUpdate: "tool_call" | "tool_call_update" }>;
@@ -28,10 +18,6 @@ export interface RerunOutcome {
   offered: boolean;
   /** The chat already shows the block on the agent's step. */
   noticed: boolean;
-  /** The rerun left the sandbox; otherwise it only had the refused writes opened. */
-  outside?: boolean;
-  /** The rerun stayed in Pi Bot's sandbox, reaching only the websites the command names. */
-  network?: boolean;
   outcome?:
     | { allowed: true; result: { text: string; isError?: boolean } }
     | { allowed: false; reason: string };
@@ -171,16 +157,7 @@ export class SandboxReruns {
       // The reason codes stay visible on the records page (audit-quiet.ts excludes them by name).
       this.ports.audit(allowed, allowed ? "pibot_reran_blocked_command" : "pibot_rerun_refused");
       if (result.outcome.allowed)
-        tell(
-          rerunNote(
-            command,
-            block,
-            result.network === true ? "network" : result.outside === true ? "outside" : "writes",
-            result.outcome.result,
-            paused,
-            this.ports.language(),
-          ),
-        );
+        tell(rerunNote(command, block, result.outcome.result, paused, this.ports.language()));
     } finally {
       if (paused && !told) tell(notRerunNote(command, this.ports.language()));
     }
@@ -197,14 +174,7 @@ function blockedText(block: SandboxBlock, language: "zh" | "en") {
     credential_read: ["读取登录信息", "reading the login in"],
   };
   const named = block.items.filter((item) => item.kind !== "other").slice(0, 4);
-  if (!named.length)
-    return block.items.some(isSharedTempItem)
-      ? language === "zh"
-        ? "访问 $TMPDIR 以外的系统临时文件夹"
-        : "accessing a system temp folder outside $TMPDIR"
-      : language === "zh"
-        ? "一项沙箱规则"
-        : "a sandbox rule";
+  if (!named.length) return language === "zh" ? "一项沙箱规则" : "a sandbox rule";
   return named
     .map((item) => {
       if (item.rule === "mach_register")
@@ -230,7 +200,6 @@ function notRerunNote(command: string, language: "zh" | "en") {
 function rerunNote(
   command: string,
   block: SandboxBlock,
-  route: "outside" | "writes" | "network",
   result: { text: string; isError?: boolean },
   paused: boolean,
   language: "zh" | "en",
@@ -246,15 +215,13 @@ function rerunNote(
       : "Pi Bot paused your last turn for this, so you would not carry on before the result."
     : "";
   const blocked = blockedText(block, language);
-  // Only the person's writes were opened, never the system temp folder: a tool that puts its temp
-  // file there (macOS diff on a pipe) fails again, and the agent can avoid it.
-  const temp =
-    route === "writes" && block.items.some(isSharedTempItem)
-      ? language === "zh"
-        ? "\n$TMPDIR 以外的临时文件夹（/tmp 等）不会放开：临时文件写在 $TMPDIR 里面；要比较内容时，先把它写到 $TMPDIR 下的文件，再比较两个普通文件（不要用 diff - 或 diff <(…)）。"
-        : "\nTemp folders outside $TMPDIR (/tmp and the like) are not opened: keep temp files inside $TMPDIR; to compare content, write it to a file under $TMPDIR first and compare two plain files (not diff - or diff <(…))."
-      : "";
   return language === "zh"
-    ? `[Pi Bot] 你刚才运行的命令被沙箱拦下了（${blocked}），你自己的终端放不开这个限制。经 Pi Bot 放行后，Pi Bot 已${route === "outside" ? "在沙箱外" : route === "network" ? "在它自己的沙箱里只放开命令里的网站" : "放开被拦的写入位置"}替你运行了一次${result.isError ? "，但没有成功" : ""}。${why}不要再自己运行这条命令，按下面的结果继续。${temp}\n命令：${shown}\n结果：\n${output}`
-    : `[Pi Bot] The command you just ran was blocked by the sandbox (${blocked}), which your own terminal cannot get past. Pi Bot allowed it and ran it once for you ${route === "outside" ? "outside the sandbox" : route === "network" ? "in its own sandbox, reaching only the websites the command names" : "with the blocked write locations opened"}${result.isError ? ", but it did not succeed" : ""}.${why ? ` ${why}` : ""} Do not run this command again yourself; continue from this result.${temp}\nCommand: ${shown}\nResult:\n${output}`;
+    ? `[Pi Bot] 你刚才运行的命令被沙箱拦下了（${blocked}）。经用户同意，Pi Bot 已在隔离环境中替你运行一次，只允许访问卡片列出的网站${result.isError ? "，但没有成功" : ""}。${why}请按下面的结果继续。
+命令：${shown}
+结果：
+${output}`
+    : `[Pi Bot] The sandbox blocked your command (${blocked}). The user approved one run in Pi Bot's sandbox with access limited to the websites shown on the card${result.isError ? ", but it did not succeed" : ""}.${why} Continue from this result.
+Command: ${shown}
+Result:
+${output}`;
 }
