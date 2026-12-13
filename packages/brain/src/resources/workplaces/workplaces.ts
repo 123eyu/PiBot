@@ -255,6 +255,18 @@ export class WorkplaceService {
       throw error;
     }
   }
+  /** Marks or clears a working folder's sensitivity flag, returning the updated registry. */
+  async setSensitive(botId: string, folderId: string, sensitive: boolean): Promise<Workplaces> {
+    await this.list(botId);
+    try {
+      this.repo.setSensitive(botId, folderId, sensitive);
+    } catch (error) {
+      if (error instanceof TypeError) throw new RpcError(-32602, error.message);
+      throw error;
+    }
+    return this.list(botId);
+  }
+
   /** @deprecated The old "remove folder" is now "remove record". */
   async remove(botId: string, folderId: string) {
     await this.forget(botId, folderId);

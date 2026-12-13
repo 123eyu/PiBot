@@ -200,6 +200,18 @@ const schemas = {
   todo_update: TodoUpdateSchema,
   todo_pause: TodoPauseSchema,
   ask_user: AskUserToolSchema,
+  declare_needs: z.strictObject({
+    items: z
+      .array(
+        z.strictObject({
+          kind: z.enum(["domain", "folder", "outside_program"]),
+          target: z.string().trim().min(1).max(512),
+          why: z.string().trim().min(1).max(400),
+        }),
+      )
+      .min(1)
+      .max(16),
+  }),
   find_files: z.strictObject({
     pattern: z.string().trim().min(1).max(500),
     path: path.optional(),
@@ -367,6 +379,8 @@ const descriptions = {
     "Only for work with three or more distinct steps or that must continue across runs; a one- or two-step request (write one file, answer, run one command) needs no plan, just do it. Pass expectedVersion from the runtime state’s plan data (or todo_list); reread on conflict, never overwrite. Keep existing step IDs; new IDs are distinct short strings or UUIDs. Complete only from observed results. No cross-topic writes or mode/permission changes.",
   ask_user:
     "Ask the user for a genuinely blocking new decision with a visible choice card. Provide prompt, 2–4 distinct options (stable id, label, effects description), recommendedId. Free-text answers supported. No TODO plan required; ask one blocking decision at a time. After success wait for the answer, never guess or execute dependent work. Do not re-ask authorized choices; this grants no operation permission. In a group set groupDecision to scope, security, permission, or irreversible. Keep sequencing, retries, and format choices within the group. Actual approvals always use the requested tool's own policy card. Not available to internal children or routines; report blockers to the parent instead. Write or update your assigned deliverable files inside the task folder without asking; the program will request any needed permission.",
+  declare_needs:
+    "Before starting a multi-step task that will need extra websites (kind='domain'), extra folders outside the workspace (kind='folder'), or read-only/project outside-sandbox tools such as gh/aws/gcloud/kubectl/docker (kind='outside_program'), call declare_needs once upfront so the user can approve all needed items on a single card for this task only (in memory, expires when the task ends). Never pass protected/system/credential paths, private hosts, or publishing/admin commands; unavailable after reading untrusted web or email content.",
   todo_pause:
     'Pause follow-through with only reason and a short summary. reason must be blocked/review/checkpoint/waiting_tasks/awaiting_reply (you asked the user an open question and wait for the reply); do not include question or use needs_user. Call once, then end the reply. Example: {reason:"checkpoint",summary:"Requested work delivered; remaining work retained."}. Use ask_user for a genuinely new user decision; never invent a question to pause, re-ask authorized choices or use questions for permission approval. Children/routines report blockers to parents. waiting_tasks requires active independent children, a queued ask_bot reply or active assigned member work: yield until they finish; never compete for their folder lock. Do not use blocked when a member already owns a choice card; yield with waiting_tasks instead. blocked/review/checkpoint stop; ordinary waiting or multi-package work is not review. Cancels neither tools nor children. Plan updates enable bounded follow-through for this run; reading an old plan does not.',
   image_result:
@@ -841,6 +855,7 @@ export function policyRequest(
     input.tool === "task_cancel"
   )
     return { category: "planning" };
+  if (input.tool === "declare_needs") return { category: "planning", ownerOnly: true };
   if (input.tool === "review_finding") return { category: "review" };
   if (input.tool === "skill_propose") return { category: "skill_proposal" };
   if (input.tool === "check_command_propose") return { category: "check_proposal" };
@@ -1054,7 +1069,8 @@ export function blockedReason(reason: string, category?: PolicyRequest["category
       "这条 Git 命令可能运行项目钩子或可执行配置，每次都要用户当场确认；例行任务、后台、Docker、在沙箱外运行、Windows 或无法检查的执行端（如旧版执行端）下不能确认，未执行 / This Git command may run project hooks or executable config, which the user must confirm each time; that is not possible in routines, background, Docker, outside-sandbox runs, on Windows or on an execution device that cannot check them (such as an older runner), so it did not run",
     readonly_workplace:
       "只读参考文件夹不能写入。cwd 可以是只读目录；writePaths 是写入声明，不是执行目录。仅当实际是只读查询时，省略不必要的 writePaths 或传 [] 后重走完整校验；保留真实写入目标，不把未知或写入命令伪装为只读 / Reference folders are read-only. cwd may be a read-only folder; writePaths declares writes, not the execution directory. Only for an actual read-only query, omit unnecessary writePaths or use [] and retry through all checks. Keep real write targets; never disguise unknown or mutating commands as read-only",
-    privilege_escalation_denied: "不允许提权命令 / Privilege escalation is not allowed",
+    privilege_escalation_denied:
+      "这条命令需要管理员权限（如 sudo / su / runas），Pi Bot 不会自动提权运行。请用通俗的话向用户说明为什么需要管理员权限，并把用户可以直接复制运行的命令展示给用户，由用户自己在终端中执行；不要改用其他提权方式重试。 / This command requires administrator privileges (such as sudo, su, or runas), which Pi Bot does not run automatically. Explain plainly to the user why administrator privileges are needed and show a copyable command for them to run in their own terminal; do not retry with another elevation method.",
     outside_sandbox_strict:
       "用户开启了严格沙箱，不能在沙箱外运行；如实告诉用户被拦的原因，不要换命令绕过 / The user turned on strict sandbox, so commands cannot run outside it; tell the user what was blocked and why, and do not work around it",
     outside_sandbox_no_block:

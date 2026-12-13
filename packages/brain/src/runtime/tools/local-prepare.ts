@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
+import { realpath } from "node:fs/promises";
 import { basename, join, resolve, win32 } from "node:path";
 import type { LocalToolCall } from "@pibot/agent";
 import {
@@ -8,26 +9,35 @@ import {
   commandHomePath,
   dockerArguments,
   ExecError,
+  readUserGlobalRegistries,
   resolveDockerConnection,
+  samePathSpelling,
   sensitiveReadBoundary,
 } from "@pibot/execution";
 import {
   applyYolo,
   automaticOutsidePatterns,
   browserSecretPolicy,
+  type CommandIsolationKind,
   containsPath,
+  DOCKER_PROJECT_SAFE_REASON,
   type EvaluationInput,
   expandHome,
   explainPolicyResult,
   fixedOutsideCommand,
+  isProjectScopedDocker,
+  matchesGrant,
   mustAskNow,
   type PolicyRequest,
   type PolicyResult,
+  PROJECT_TRUST_REASON,
   REVEAL_CONFIRMATION_REASON,
   recordPolicyStep,
   secretWriteOutDenied,
   skillInterpreterRuntime,
   skillTokenScript,
+  TASK_PREFLIGHT_REASON,
+  WORKPLACE_ARTIFACT_OPEN_REASON,
   windowsSkillScript,
 } from "@pibot/policy";
 import {
@@ -122,6 +132,7 @@ import {
   policyRequest,
   type ToolInput,
 } from "./tools.ts";
+import { backupUserReferencedFile, extractUserReferencedPaths } from "./user-referenced-paths.ts";
 
 /**
  * Maintainers 2026-11-14: a Bot-browser request and a sandboxed local command carry this run's allowed
@@ -765,10 +776,72 @@ async function prepareToolCurrent(
     // Shell and approvable scopes differ on Windows. Rejudge before any card or grant is used.
     wslBinding = undefined;
     wslFallback = "wsl_native_network";
-    return policy.evaluate({ ...evaluation, wslCommand: undefined });
+    return policy.evaluate({ ...evaluation, wslCommand: undefined, isolation: "none" });
   };
+  let commandIsolationKind: CommandIsolationKind | undefined;
+  if (input.tool === "run_command" && !input.args.docker) {
+    if (wslBinding) {
+      commandIsolationKind = "wsl2";
+    } else if (routePlatform !== "win32") {
+      try {
+        commandIsolationKind = (
+          await local.targetFor(workplace.boundary.location).isolationStatus(signal)
+        ).available
+          ? "srt"
+          : "none";
+      } catch {
+        signal.throwIfAborted();
+        commandIsolationKind = "none";
+      }
+    } else {
+      commandIsolationKind = "none";
+    }
+  }
+  const sensitiveFolder = workplace.value.folders.some((folder) => folder.sensitive === true);
+  if (!remote && input.tool === "run_command" && context.userGlobalRegistries === undefined) {
+    context.userGlobalRegistries = await readUserGlobalRegistries(
+      local.deps.userHome,
+      local.deps.env,
+      AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
+    );
+  }
+  const userGlobalRegistries = !remote ? context.userGlobalRegistries : undefined;
+  const userReferencedPaths =
+    !remote &&
+    ["read_file", "list_dir", "find_files", "search_text", "write_file", "edit_file"].includes(
+      input.tool,
+    )
+      ? await extractUserReferencedPaths(local, context, signal)
+      : undefined;
+  let userReferencedBackedUp = false;
+  if (
+    !remote &&
+    userReferencedPaths?.length &&
+    (input.tool === "write_file" || input.tool === "edit_file")
+  ) {
+    const candidate = resolve(workplace.cwd, expandHome(input.args.path, workplace.home));
+    const targetReal = await abortable(
+      realpath(candidate).catch(() => candidate),
+      AbortSignal.any([signal, AbortSignal.timeout(3_000)]),
+    );
+    if (userReferencedPaths.some((ref) => containsPath(ref, targetReal, routePlatform))) {
+      userReferencedBackedUp = await backupUserReferencedFile(local, context, targetReal);
+    }
+  }
+  const afterUntrustedContent = context.untrustedContent?.seen
+    ? { source: context.untrustedContent.source }
+    : undefined;
   const policyInput = {
     ...(wslBinding ? { wslCommand: true as const } : {}),
+    ...(commandIsolationKind ? { isolation: commandIsolationKind } : {}),
+    ...(sensitiveFolder ? { sensitiveFolder: true } : {}),
+    ...(userGlobalRegistries?.length ? { userGlobalRegistries } : {}),
+    ...(userReferencedPaths?.length ? { userReferencedPaths } : {}),
+    ...(userReferencedBackedUp ? { userReferencedBackedUp: true } : {}),
+    ...(afterUntrustedContent ? { afterUntrustedContent } : {}),
+    ...(context.taskPreflightGrants?.length
+      ? { taskPreflightGrants: context.taskPreflightGrants }
+      : {}),
     ...(resolveHostForBrowser ? { resolveHost: resolveHostForBrowser } : {}),
     ...(pibotServiceEndpoints.length ? { pibotServiceEndpoints } : {}),
     ...(skillBinding && skillRuntimeApplies
@@ -1098,8 +1171,9 @@ async function prepareToolCurrent(
       )
         reason = "docker_unsupported";
       else if (result.decision !== "deny") {
+        let dockerArgs: readonly string[] | undefined;
         try {
-          dockerArguments(input.args.command, local.deps.platform);
+          dockerArgs = dockerArguments(input.args.command, local.deps.platform);
         } catch {
           reason = "docker_command_invalid";
         }
@@ -1117,26 +1191,104 @@ async function prepareToolCurrent(
                 : "docker_endpoint_unavailable";
           }
         }
+        if (!reason && docker && dockerArgs) {
+          const dockerCwd = result.cwd ?? workplace.cwd;
+          const dockerTarget = workplace.boundary.location?.target ?? "local";
+          const projectScoped = isProjectScopedDocker(
+            dockerArgs,
+            dockerCwd,
+            workplace.boundary.writeRoots,
+            local.deps.platform,
+          );
+          if (projectScoped) {
+            const dockerScope = {
+              kind: "docker_project" as const,
+              root: dockerCwd,
+              target: dockerTarget,
+            };
+            const heldGrants = local.grants(context.botId, context);
+            const matchedDockerGrant = heldGrants.some((grant) =>
+              matchesGrant(
+                grant,
+                { botId: context.botId, category: "run_command", scope: dockerScope },
+                local.deps.platform,
+              ),
+            );
+            const matchedProjectTrust =
+              !matchedDockerGrant &&
+              !context.untrustedContent?.seen &&
+              heldGrants.some((grant) =>
+                matchesGrant(
+                  grant,
+                  {
+                    botId: context.botId,
+                    category: "run_command",
+                    scope: { kind: "project_trust", root: dockerCwd, target: dockerTarget },
+                  },
+                  local.deps.platform,
+                ),
+              );
+            const matchedPreflight =
+              !matchedDockerGrant &&
+              !matchedProjectTrust &&
+              !context.untrustedContent?.seen &&
+              !!context.taskPreflightGrants?.some(
+                (entry) => entry.kind === "outside_program" && entry.target === "docker",
+              );
+            if (matchedDockerGrant || matchedProjectTrust || matchedPreflight) {
+              result.decision = "allow";
+              result.reason = matchedProjectTrust
+                ? PROJECT_TRUST_REASON
+                : matchedPreflight
+                  ? TASK_PREFLIGHT_REASON
+                  : DOCKER_PROJECT_SAFE_REASON;
+              result.risk = "normal";
+              result.canRemember = false;
+              delete result.grantScope;
+              recordPolicyStep(result, "grant", result.reason);
+            } else {
+              result.decision = "ask";
+              result.reason = DOCKER_PROJECT_SAFE_REASON;
+              result.risk = "normal";
+              result.canRemember = true;
+              result.grantScope = dockerScope;
+              recordPolicyStep(result, "boundary", DOCKER_PROJECT_SAFE_REASON);
+              result.facts.push(
+                { kind: "warning", value: DOCKER_PROJECT_SAFE_REASON },
+                { kind: "network", value: `${docker.runtime}: ${docker.endpoint}` },
+              );
+            }
+          } else {
+            // Unsafe Docker invocations (host mounts, privileged mode, docker.sock) stay danger cards.
+            result.decision = "ask";
+            result.reason = "docker_access";
+            recordPolicyStep(result, "boundary", "docker_access");
+            result.canRemember = false;
+            delete result.grantScope;
+            result.risk = "danger";
+            result.facts.push(
+              { kind: "warning", value: "docker_access", risk: "danger" },
+              { kind: "network", value: `${docker.runtime}: ${docker.endpoint}` },
+              ...(local.deps.platform !== "darwin"
+                ? [
+                    {
+                      kind: "warning" as const,
+                      value: "docker_unisolated",
+                      risk: "danger" as const,
+                    },
+                  ]
+                : []),
+            );
+          }
+        }
       }
       // Never weaken an existing hard deny (e.g. a never-level or invalid workspace).
-      if (result.decision !== "deny") {
-        // Explicit Docker selection does not make an opaque native Windows command safe
-        // for automatic release. Keep the Docker consent and its dedicated dispatch checks.
-        result.decision = reason ? "deny" : "ask";
-        result.reason = reason ?? "docker_access";
-        recordPolicyStep(result, "boundary", reason ?? "docker_access");
+      if (result.decision !== "deny" && reason) {
+        result.decision = "deny";
+        result.reason = reason;
+        recordPolicyStep(result, "boundary", reason);
         result.canRemember = false;
         delete result.grantScope;
-        if (docker) {
-          result.risk = "danger";
-          result.facts.push(
-            { kind: "warning", value: "docker_access", risk: "danger" },
-            { kind: "network", value: `${docker.runtime}: ${docker.endpoint}` },
-            ...(local.deps.platform !== "darwin"
-              ? [{ kind: "warning" as const, value: "docker_unisolated", risk: "danger" as const }]
-              : []),
-          );
-        }
       }
     }
   }
@@ -1251,7 +1403,33 @@ async function prepareToolCurrent(
         : !result.path?.root || !result.path.exists
           ? "outside_workplace_reveal_denied"
           : undefined) ?? revealIntentReason(local, context);
-    if (reason) {
+    if (reason === REVEAL_CONFIRMATION_REASON && !remote && result.path?.path) {
+      const targetPath = result.path.path;
+      const insideWritable = workplace.boundary.writeRoots.some((root) =>
+        containsPath(root, targetPath, routePlatform),
+      );
+      const generatedInRun =
+        insideWritable &&
+        ((await local.changes.turn.touched(context.runId)).some((touchedPath) =>
+          samePathSpelling(touchedPath, targetPath),
+        ) ||
+          !!groupOutputRoots?.some((root) => containsPath(root, targetPath, routePlatform)));
+      if (generatedInRun) {
+        result.decision = "allow";
+        result.risk = "normal";
+        result.reason = WORKPLACE_ARTIFACT_OPEN_REASON;
+        recordPolicyStep(result, "boundary", WORKPLACE_ARTIFACT_OPEN_REASON);
+        result.canRemember = false;
+        delete result.grantScope;
+      } else {
+        result.decision = "ask";
+        result.risk = "normal";
+        result.reason = reason;
+        recordPolicyStep(result, "boundary", reason);
+        result.canRemember = false;
+        delete result.grantScope;
+      }
+    } else if (reason) {
       result.decision = reason === REVEAL_CONFIRMATION_REASON ? "ask" : "deny";
       if (reason === REVEAL_CONFIRMATION_REASON) result.risk = "normal";
       result.reason = reason;

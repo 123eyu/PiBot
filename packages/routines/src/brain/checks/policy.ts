@@ -255,6 +255,7 @@ export async function authorizeCommandCheck(
   const settings = local.permissions.effective(owner.botId);
   const permissionSources = local.permissions.sources(owner.botId);
   const grants = local.grants(owner.botId);
+  const platform = place.boundary.location?.platform ?? local.deps.platform;
   const result = await policy.evaluate({
     botId: owner.botId,
     request: { category: "run_command", command, cwd: place.cwd },
@@ -264,6 +265,8 @@ export async function authorizeCommandCheck(
     boundary: place.boundary,
     grants,
     commandIsolation: async () => true,
+    isolation: platform === "win32" ? "none" : isolation.available ? "srt" : "none",
+    sensitiveFolder: place.value.folders.some((folder) => folder.sensitive === true),
     signal,
   });
   const policySteps = result.explanation.map((step) => step.code);
