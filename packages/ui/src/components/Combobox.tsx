@@ -39,6 +39,7 @@ export interface ComboboxProps {
    * options' names and context lines; matching the trigger cut every option to a few letters.
    */
   popupMinWidth?: number;
+  placement?: "auto" | "above";
   hideLabel?: boolean;
   triggerIcon?: IconName;
   /** Display text for the trigger when it differs from the selected option's label. */
@@ -92,6 +93,7 @@ export function Combobox({
   id,
   variant = "field",
   popupMinWidth,
+  placement,
   hideLabel = false,
   triggerIcon,
   triggerLabel,
@@ -113,6 +115,7 @@ export function Combobox({
     open,
     trigger,
     popupMinWidth ?? (variant === "field" ? 0 : 360),
+    placement,
   );
   const { visible, remaining } = useMatches(options, query);
   const selected = useMemo(

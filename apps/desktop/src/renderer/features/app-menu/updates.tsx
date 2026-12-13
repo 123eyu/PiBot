@@ -31,9 +31,13 @@ interface UpdatesValue {
 const UpdatesContext = createContext<UpdatesValue | null>(null);
 
 export function useUpdates() {
-  const value = useContext(UpdatesContext);
+  const value = useOptionalUpdates();
   if (!value) throw new Error("UpdatesProvider missing");
   return value;
+}
+
+export function useOptionalUpdates() {
+  return useContext(UpdatesContext);
 }
 
 export function UpdatesProvider({ children }: { children: ReactNode }) {

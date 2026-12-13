@@ -20,6 +20,7 @@ import chatStyles from "../chat/chat.module.css";
 import { groupDraftKey, useDraftTopicOptions } from "../chat/composer/composer-drafts.tsx";
 import { MessageReplyProvider } from "../chat/messages/MessageReply.tsx";
 import { userBubbleStyle } from "../chat/messages/user-bubble.ts";
+import { YoloBadgeProvider } from "../chat/status/YoloBadgeHost.tsx";
 import { YoloControl } from "../chat/status/YoloControl.tsx";
 import { useLocalActivity } from "../chat/tools/local-activity.ts";
 import { ModelOverrideControl } from "../chat/topics/ModelOverrideControl.tsx";
@@ -69,7 +70,7 @@ export function GroupChat({
   threadId?: string;
 }) {
   const t = useT();
-  const { navigate, view } = useNavigation();
+  const { navigate, view, openSettings } = useNavigation();
   const groupCache = useGroupSessionCache();
   const controller = useMemo(
     () => new GroupData(peer, groupId, groupCache),
@@ -318,11 +319,68 @@ export function GroupChat({
     : !linkedHistory && folderModel
       ? folderLabel(folderModel, t)
       : "";
+  const modelControl = group && !readonly && coordinator && coordinator.kind !== "agent" && (
+    <ModelOverrideControl
+      key={isDraft ? draftId : group.conversationId}
+      peer={peer}
+      kind="groupTopic"
+      composer
+      openThinkingDefaults={() => openSettings("models")}
+      override={isDraft ? draftOptions?.modelOverride : group.topicModelOverride}
+      disabled={!data.identityReady}
+      save={async (override) => {
+        if (isDraft) {
+          setDraftOptions((current) => ({
+            ...current,
+            modelOverride: override ?? undefined,
+          }));
+          return;
+        }
+        await peer.call("chat.topicModel.set", {
+          conversationId: group.conversationId,
+          override,
+        });
+      }}
+    />
+  );
+  const folderControl = (
+    <>
+      {!readonly && folderModel && (
+        <FolderPicker
+          model={folderModel}
+          placement="above"
+          variant={isDraft ? "draft" : undefined}
+          fullDraft={isDraft}
+          inherit={isDraft ? draftFolders.inherit : undefined}
+          disabled={!group || !data.identityReady}
+          openRequest={folderRequest}
+          footer={
+            !isDraft ? (
+              <>
+                <ProjectMemoryFolderMenu model={folderModel} />
+                <AutoCheckFolderMenu
+                  botIds={memberIds}
+                  conversationId={group?.conversationId}
+                  nameOf={(id) => data.bots.find((bot) => bot.id === id)?.name ?? t("group.member")}
+                />
+              </>
+            ) : undefined
+          }
+        />
+      )}
+      {readonly && folderText && (
+        <span className={chatStyles.subtitleText} title={folderText}>
+          {folderText}
+        </span>
+      )}
+    </>
+  );
   // Reply cards read the sidebar link from context; `body` keeps the chat markup unindented.
   const body = (
     // Like a DM's Bot colour, the coordinator's colour tints the header band, strip and panel.
     <main className={chatStyles.main} style={userBubbleStyle(coordinator?.avatarColor, "group")}>
       <ChatHeader
+        active={view.name === "chat" && view.groupId === groupId}
         name={group?.name ?? t("group.title")}
         state={running ? "working" : "idle"}
         profileLabel={t("group.panel")}
@@ -330,6 +388,8 @@ export function GroupChat({
         profileDisabled={!group || !data.identityReady}
         onProfile={() => (panel ? close() : setPanel("details"))}
         panelOpen={!!panel}
+        agentBadge={group && <span>{t("chat.groupMemberCount", { count: data.bots.length })}</span>}
+        status={readonly ? folderControl : undefined}
         avatar={
           <GroupAvatar size={36}>
             {data.bots.map((bot) => (
@@ -351,63 +411,6 @@ export function GroupChat({
               running={running}
             />
           )
-        }
-        modelOverride={
-          group &&
-          !readonly &&
-          coordinator &&
-          coordinator.kind !== "agent" && (
-            <ModelOverrideControl
-              key={isDraft ? draftId : group.conversationId}
-              peer={peer}
-              kind="groupTopic"
-              override={isDraft ? draftOptions?.modelOverride : group.topicModelOverride}
-              disabled={!data.identityReady}
-              save={async (override) => {
-                if (isDraft) {
-                  setDraftOptions((current) => ({
-                    ...current,
-                    modelOverride: override ?? undefined,
-                  }));
-                  return;
-                }
-                await peer.call("chat.topicModel.set", {
-                  conversationId: group.conversationId,
-                  override,
-                });
-              }}
-            />
-          )
-        }
-        folders={
-          <>
-            {!readonly && folderModel && (
-              <FolderPicker
-                model={folderModel}
-                disabled={!group || !data.identityReady}
-                openRequest={folderRequest}
-                footer={
-                  !isDraft ? (
-                    <>
-                      <ProjectMemoryFolderMenu model={folderModel} />
-                      <AutoCheckFolderMenu
-                        botIds={memberIds}
-                        conversationId={group?.conversationId}
-                        nameOf={(id) =>
-                          data.bots.find((bot) => bot.id === id)?.name ?? t("group.member")
-                        }
-                      />
-                    </>
-                  ) : undefined
-                }
-              />
-            )}
-            {readonly && folderText && (
-              <span className={chatStyles.subtitleText} title={folderText}>
-                {folderText}
-              </span>
-            )}
-          </>
         }
         changes={
           !readonly && (
@@ -436,6 +439,7 @@ export function GroupChat({
         yolo={
           !readonly && (
             <YoloControl
+              openProfile={group && data.identityReady ? () => setPanel("details") : undefined}
               key={`${groupId}:${isDraft ? draftId : (group?.conversationId ?? "current")}`}
               peer={data.identityReady ? peer : null}
               conversationId={isDraft ? undefined : group?.conversationId}
@@ -604,20 +608,16 @@ export function GroupChat({
                   ? { draftId, draftSelection: draftFolders.selection, draftOptions }
                   : {}),
               }}
-              draftFolders={
-                isDraft ? (
-                  <div className={chatStyles.draftFolders}>
-                    {t("folders.draftLine", { folder: "\u0000" }).split("\u0000")[0]}
-                    <FolderPicker
-                      model={draftFolders.model}
-                      variant="draft"
-                      inherit={draftFolders.inherit}
-                      placement="above"
-                    />
-                    {t("folders.draftLine", { folder: "\u0000" }).split("\u0000")[1]}
-                    <span className={chatStyles.draftFoldersNote}>· {t("folders.draftNote")}</span>
+              topicTools={
+                <>
+                  <div className={chatStyles.composerFolder}>
+                    {folderControl}
+                    {isDraft && (
+                      <span className={chatStyles.visuallyHidden}>{t("folders.draftNote")}</span>
+                    )}
                   </div>
-                ) : undefined
+                  <div className={chatStyles.composerModel}>{modelControl}</div>
+                </>
               }
               statusBar={
                 !readonly && !isDraft && data.identityReady ? (
@@ -759,7 +759,9 @@ export function GroupChat({
   return (
     <OfficePreviewContext.Provider value={officePreview.open}>
       <ExecutionContext.Provider value={execution}>
-        <ChangesLinkContext.Provider value={changes.link}>{body}</ChangesLinkContext.Provider>
+        <ChangesLinkContext.Provider value={changes.link}>
+          <YoloBadgeProvider>{body}</YoloBadgeProvider>
+        </ChangesLinkContext.Provider>
       </ExecutionContext.Provider>
     </OfficePreviewContext.Provider>
   );

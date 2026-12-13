@@ -20,13 +20,13 @@ export function ChatScreen() {
   const groupScope = useRef({ peer, revision: 0 });
   if (groupScope.current.peer !== peer)
     groupScope.current = { peer, revision: groupScope.current.revision + 1 };
-  const { t, settings } = useSettings();
+  const { t } = useSettings();
   const retainedDm = view.name === "chat" && !view.groupId;
   const retainedPeer = useRef(peer);
   if (peer) retainedPeer.current = peer;
   const target = { botId: view.botId, topicId: view.topicId, draftId: view.draftId };
   return (
-    <div className={styles.shell} data-chat-font={settings?.chatFontSize ?? "medium"}>
+    <div className={styles.shell}>
       <Sidebar />
       {retainedPeer.current && retainedDm && (
         <div className={styles.chatViewport} hidden={view.name !== "chat"}>

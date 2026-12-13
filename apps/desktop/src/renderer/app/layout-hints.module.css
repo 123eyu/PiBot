@@ -1,0 +1,33 @@
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-row);
+  background: var(--tert);
+  color: var(--text);
+  font-size: var(--font-size-small);
+  animation: hint-arrive var(--dur-upgrade) var(--ease-out) both;
+}
+
+.hint p {
+  flex: 1;
+  margin: 0;
+}
+
+.hint button {
+  flex: none;
+}
+
+@keyframes hint-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--move-card)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hint {
+    animation: none;
+  }
+}

@@ -1,11 +1,20 @@
 import type { DesktopUpdateState } from "@pibot/protocol";
 import { useNavigation, useRpc, useSettings, useT } from "@pibot/renderer-kit";
-import { Button, type DotState, Icon, Logo, StatusDot } from "@pibot/ui";
+import {
+  ActionCard,
+  type ActionCardAction,
+  Button,
+  type DotState,
+  Icon,
+  Logo,
+  StatusDot,
+} from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
+import { AppDialog } from "./AppDialog.tsx";
 import { openWebsite } from "./AppPanels.tsx";
 import styles from "./app-menu.module.css";
 import notesStyles from "./update-notes.module.css";
-import { useUpdates } from "./updates.tsx";
+import { useOptionalUpdates, useUpdates } from "./updates.tsx";
 
 /** The update message leads with a state dot (checking breathes, ready is green, failed red). */
 const phaseDot: Record<DesktopUpdateState["phase"], DotState> = {
@@ -20,30 +29,35 @@ const phaseDot: Record<DesktopUpdateState["phase"], DotState> = {
 };
 
 /** Message, progress and actions for one update state; shared by the panel and the notice. */
-function UpdateStatus({ state, place }: { state: DesktopUpdateState; place: "panel" | "notice" }) {
-  const t = useT(),
-    { run, check, openDownload } = useUpdates();
+function UpdateStatus({
+  state,
+  place,
+  details,
+}: {
+  state: DesktopUpdateState;
+  place: "panel" | "notice";
+  details?: () => void;
+}) {
+  const t = useT();
+  const { run, check, openDownload } = useUpdates();
   const [linkFailed, setLinkFailed] = useState(false);
   const version = state.version ?? "";
-  const later = (
-    <Button variant="ghost" onClick={() => run("dismiss")}>
-      {t("appMenu.update.later")}
-    </Button>
-  );
-  const download = (
-    <Button
-      variant={state.installable ? "secondary" : "primary"}
-      onClick={() => {
-        setLinkFailed(false);
-        void openDownload().catch(() => setLinkFailed(true));
-      }}
-    >
-      {t("appMenu.download")}
-    </Button>
-  );
-  let message: string | undefined;
+  const notice = place === "notice";
+  const later: ActionCardAction = {
+    label: t("appMenu.update.later"),
+    onClick: () => run("dismiss"),
+  };
+  const download: ActionCardAction = {
+    label: t("appMenu.download"),
+    onClick: () => {
+      setLinkFailed(false);
+      void openDownload().catch(() => setLinkFailed(true));
+    },
+  };
+  let message: string;
   let detail: string | undefined;
-  let actions: React.ReactNode = null;
+  let primary: ActionCardAction | undefined;
+  let alternate: ActionCardAction | undefined;
   switch (state.phase) {
     case "idle":
     case "checking":
@@ -53,75 +67,47 @@ function UpdateStatus({ state, place }: { state: DesktopUpdateState; place: "pan
       message = t("appMenu.update.current");
       break;
     case "available":
-      message =
-        place === "notice"
-          ? t("appMenu.update.noticeTitle", { version })
-          : t("appMenu.update.available", { version });
+      message = t(notice ? "appMenu.update.noticeTitle" : "appMenu.update.available", { version });
       if (state.reason) detail = t(`appMenu.update.reason.${state.reason}`);
-      actions = (
-        <>
-          {state.installable ? (
-            <Button onClick={() => run("download")}>{t("appMenu.update.update")}</Button>
-          ) : (
-            download
-          )}
-          {place === "notice" && later}
-        </>
-      );
+      primary = state.installable
+        ? { label: t("appMenu.update.update"), onClick: () => run("download") }
+        : download;
+      if (notice) alternate = later;
       break;
     case "downloading":
       message = t("appMenu.update.downloading", { version, percent: state.percent ?? 0 });
-      actions = (
-        <Button variant="secondary" onClick={() => run("cancel")}>
-          {t("appMenu.update.cancel")}
-        </Button>
-      );
+      primary = { label: t("appMenu.update.cancel"), onClick: () => run("cancel") };
       break;
     case "downloaded":
-      message = t("appMenu.update.downloaded");
+      message = notice
+        ? t("appMenu.update.readyVersion", { version })
+        : t("appMenu.update.downloaded");
       detail = state.error
         ? t("appMenu.update.error.install")
         : window.pibot.platform === "win32"
           ? t("appMenu.update.restartHintWin")
           : t("appMenu.update.restartHint");
-      actions = (
-        <>
-          <Button onClick={() => run("install")}>{t("appMenu.update.restart")}</Button>
-          {later}
-        </>
-      );
+      primary = { label: t("appMenu.update.restart"), onClick: () => run("install") };
+      alternate =
+        notice && !state.error ? { ...later, label: t("appMenu.update.installOnQuit") } : later;
       break;
     case "installing":
       message = t("appMenu.update.installing");
       break;
     case "error":
       message = t(`appMenu.update.error.${state.error ?? "network"}`);
-      actions = (
-        <>
-          {state.error === "install" || state.error === "unsupported" ? (
-            download
-          ) : (
-            <Button
-              variant="secondary"
-              onClick={() => (state.error === "download" ? run("download") : check())}
-            >
-              {t("common.retry")}
-            </Button>
-          )}
-          {place === "notice" && later}
-        </>
-      );
+      primary =
+        state.error === "install" || state.error === "unsupported"
+          ? download
+          : {
+              label: t("common.retry"),
+              onClick: () => (state.error === "download" ? run("download") : check()),
+            };
+      if (notice) alternate = later;
       break;
   }
-  return (
+  const content = (
     <>
-      <p
-        role="status"
-        className={`${styles.status} ${place === "notice" ? styles.noticeTitle : ""}`}
-      >
-        <StatusDot state={phaseDot[state.phase]} />
-        <span>{message}</span>
-      </p>
       {state.phase === "downloading" && (
         <progress
           className={styles.progress}
@@ -132,27 +118,71 @@ function UpdateStatus({ state, place }: { state: DesktopUpdateState; place: "pan
       )}
       {detail && <p className={styles.note}>{detail}</p>}
       {state.notes && ["available", "downloading", "downloaded"].includes(state.phase) && (
-        <UpdateNotes notes={state.notes} />
+        <UpdateNotes notes={state.notes} limit={notice ? 3 : undefined} />
       )}
       {linkFailed && (
         <p role="alert" className={styles.error}>
           {t("workspace.failed")}
         </p>
       )}
-      {actions && <div className={styles.actions}>{actions}</div>}
+      {notice && details && (
+        <button className={styles.releaseDetails} type="button" onClick={details}>
+          {t("appMenu.update.allNotes")}
+        </button>
+      )}
+    </>
+  );
+  if (notice) {
+    return (
+      <div role="status" data-sidebar-update={state.phase}>
+        <ActionCard
+          variant="compact"
+          title={message}
+          icon={<StatusDot state={phaseDot[state.phase]} />}
+          alternate={alternate}
+          primary={primary}
+        >
+          {content}
+        </ActionCard>
+      </div>
+    );
+  }
+  return (
+    <>
+      <p role="status" className={styles.status}>
+        <StatusDot state={phaseDot[state.phase]} />
+        <span>{message}</span>
+      </p>
+      {content}
+      {(primary || alternate) && (
+        <div className={styles.actions}>
+          {alternate && (
+            <Button variant="ghost" onClick={alternate.onClick}>
+              {alternate.label}
+            </Button>
+          )}
+          {primary && <Button onClick={primary.onClick}>{primary.label}</Button>}
+        </div>
+      )}
     </>
   );
 }
 
 /** Maintainers 2026-11-13: what the new version changes, as plain text lines in the UI language. */
-function UpdateNotes({ notes }: { notes: NonNullable<DesktopUpdateState["notes"]> }) {
+function UpdateNotes({
+  notes,
+  limit,
+}: {
+  notes: NonNullable<DesktopUpdateState["notes"]>;
+  limit?: number;
+}) {
   const { t, language } = useSettings();
   const lines = language.startsWith("zh") ? notes.zh : notes.en;
   return (
     <section className={notesStyles.notes} aria-label={t("appMenu.update.notes")}>
       <h3>{t("appMenu.update.notes")}</h3>
       <ul>
-        {lines.map((line) => (
+        {(limit ? lines.slice(0, limit) : lines).map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>
@@ -237,12 +267,18 @@ export function UpdatesPanel() {
 
 /** The non-blocking corner prompts: app updates and the one-time macOS signature transition note. */
 export function UpdateNotice() {
+  const updates = useOptionalUpdates();
+  return updates ? <SidebarUpdateNotice /> : null;
+}
+
+function SidebarUpdateNotice() {
   const t = useT(),
     { openSettings } = useNavigation(),
     { state, noticeHeld, run } = useUpdates();
+  const [details, setDetails] = useState(false);
   const showUpdate = !!(state?.notice && !noticeHeld && state.version);
   const showSignature = state?.signatureNotice === true;
-  if (!showUpdate && !showSignature) return null;
+  if (!showUpdate && !showSignature && !details) return null;
   return (
     <div className={styles.noticeStack}>
       {showSignature && (
@@ -266,9 +302,12 @@ export function UpdateNotice() {
         </section>
       )}
       {showUpdate && state && (
-        <section className={styles.notice} aria-label={t("appMenu.update.noticeLabel")}>
-          <UpdateStatus state={state} place="notice" />
-        </section>
+        <UpdateStatus state={state} place="notice" details={() => setDetails(true)} />
+      )}
+      {details && (
+        <AppDialog title={t("appMenu.updates")} close={() => setDetails(false)}>
+          <UpdatesPanel />
+        </AppDialog>
       )}
     </div>
   );

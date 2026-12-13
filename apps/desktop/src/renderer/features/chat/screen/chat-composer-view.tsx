@@ -1,7 +1,9 @@
 import { ERROR_ACTION_LABELS, errorActionSpec } from "@pibot/client-core";
 import { attachmentContinuationOf } from "@pibot/protocol";
-import { FolderPicker, KeychainErrorCard } from "@pibot/renderer-kit";
+import { KeychainErrorCard } from "@pibot/renderer-kit";
 import { Button, Card, IconButton } from "@pibot/ui";
+import type { ReactNode } from "react";
+import { LayoutHint } from "../../../app/layout-hints.tsx";
 import { ExecutionPanel } from "../../execution/ExecutionPanel.tsx";
 import {
   MemoryNoticesStatus,
@@ -23,6 +25,7 @@ import { CompactionActions } from "../status/CompactionActions.tsx";
 import { ContextHintNotice } from "../status/ContextHintNotice.tsx";
 import { RunStatusNotice } from "../status/RunStatusNotice.tsx";
 import { SubscriptionAuthNotice } from "../status/SubscriptionAuthNotice.tsx";
+import { YoloBadgeHost } from "../status/YoloBadgeHost.tsx";
 import type { ChatScreenModel } from "./chat-screen-model.ts";
 
 // The compaction row appears by itself only after an automatic compaction or context overflow
@@ -37,7 +40,11 @@ function compactionFailure(messages: ChatScreenModel["state"]["messages"]): stri
   return last?.errorCode && compactionFailures.has(last.errorCode) ? last.id : undefined;
 }
 
-export function renderChatComposer(screen: ChatScreenModel) {
+export function renderChatComposer(
+  screen: ChatScreenModel,
+  folderControl: ReactNode,
+  modelControl: ReactNode,
+) {
   const {
     peer,
     disconnected,
@@ -64,8 +71,6 @@ export function renderChatComposer(screen: ChatScreenModel) {
     name,
     runId,
     busy,
-    folders,
-    folderModel,
     sendingBlocked,
     draftLocked,
     model,
@@ -75,7 +80,6 @@ export function renderChatComposer(screen: ChatScreenModel) {
     credentialsSettings,
     workplaceSettings,
     openSettings,
-    draftLine,
     send,
     nextReply,
     requestKey,
@@ -334,32 +338,7 @@ export function renderChatComposer(screen: ChatScreenModel) {
             {t("chat.additionWaiting")}
           </p>
         )}
-      {/* Maintainers 2026-11-13: the mode switch and a draft's folder line share one row above the
-          composer; stacked they took two rows of height. They wrap only on a narrow window. */}
-      <div className={styles.composerControls}>
-        {state.bot?.category !== "image" && (
-          <ModeSwitch
-            botId={state.bot?.id}
-            draftMode={isDraft ? draftMode : undefined}
-            onDraftMode={
-              isDraft ? (mode) => setDraftModeSelection({ id: draftId, mode }) : undefined
-            }
-          />
-        )}
-        {isDraft && folderModel && (
-          <div className={styles.draftFolders}>
-            {draftLine[0]}
-            <FolderPicker
-              model={folderModel}
-              variant="draft"
-              inherit={folders.inherit}
-              placement="above"
-            />
-            {draftLine[1]}
-            <span className={styles.draftFoldersNote}>· {t("folders.draftNote")}</span>
-          </div>
-        )}
-      </div>
+      {screen.visible && state.bot && <LayoutHint kind="composer" />}
       <form
         className={styles.composer}
         onSubmit={(event) => {
@@ -370,15 +349,9 @@ export function renderChatComposer(screen: ChatScreenModel) {
           }
         }}
       >
-        <AttachmentButton
-          disabled={draftLocked || attachments.reading}
-          add={attachments.add}
-          organize={
-            canOrganize ? () => requestCompact(state.conversationId ?? undefined) : undefined
-          }
-        />
         <NextReplyField suggestion={nextReply}>
           <textarea
+            data-chat-composer-input
             ref={textarea}
             className={styles.input}
             rows={1}
@@ -425,109 +398,143 @@ export function renderChatComposer(screen: ChatScreenModel) {
             }}
           />
         </NextReplyField>
-        <SendOptions
-          botId={state.bot?.id}
-          image={state.bot?.category === "image"}
-          agent={state.bot?.kind === "agent"}
-          busy={!!runId}
-          disabled={
-            disconnected || state.loading || state.pending || !state.bot || state.metadataError
-          }
-          draftMode={isDraft ? draftMode : undefined}
-          onDraftMode={isDraft ? (mode) => setDraftModeSelection({ id: draftId, mode }) : undefined}
-          send={
-            (!text.trim() && !attachments.drafts.length && !retryDraft.attachments.length) ||
-            sendingBlocked
-              ? undefined
-              : (mode) => {
-                  textarea.current?.focus({ preventScroll: true });
-                  void send(text, undefined, mode);
-                }
-          }
-        />
-        {state.appendUncertain ? (
-          <IconButton
-            className={styles.composerButton}
-            type="button"
-            label={t("chat.appendConfirm")}
-            disabled={disconnected || state.pending}
-            onClick={(event) => {
-              // A fast receipt can turn this reused button into Send before its default action.
-              event.preventDefault();
-              textarea.current?.focus({ preventScroll: true });
-              void controller.confirmAppend().then((confirmedText) => {
-                if (confirmedText === undefined) return;
-                resetInputHistory();
-                attachments.clear();
-                setText((current) => (current === confirmedText ? "" : current));
-              });
-            }}
-          >
-            <svg
-              aria-hidden="true"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="m5 12 4 4L19 6" />
-            </svg>
-          </IconButton>
-        ) : (
-          <IconButton
-            className={styles.composerButton}
-            type="submit"
-            variant="primary"
-            label={t("chat.send")}
-            title={
-              runId && !waiting
-                ? t(
-                    state.bot?.category === "image"
-                      ? "media.steerUnsupported"
-                      : "chat.additionHint.steer",
-                  )
-                : t("chat.send")
+        <div className={styles.composerControls}>
+          <AttachmentButton
+            disabled={draftLocked || attachments.reading}
+            add={attachments.add}
+            organize={
+              canOrganize ? () => requestCompact(state.conversationId ?? undefined) : undefined
             }
+          />
+          {state.bot?.category !== "image" && (
+            <ModeSwitch
+              botId={state.bot?.id}
+              draftMode={isDraft ? draftMode : undefined}
+              onDraftMode={
+                isDraft ? (mode) => setDraftModeSelection({ id: draftId, mode }) : undefined
+              }
+            />
+          )}
+          <div className={styles.composerFolder}>
+            {folderControl}
+            {isDraft && screen.folderModel && (
+              <span className={styles.visuallyHidden}>{t("folders.draftNote")}</span>
+            )}
+          </div>
+          <div className={styles.composerModel}>{modelControl}</div>
+          <YoloBadgeHost className={styles.composerYolo} />
+          <SendOptions
+            botId={state.bot?.id}
+            image={state.bot?.category === "image"}
+            agent={state.bot?.kind === "agent"}
+            busy={!!runId}
             disabled={
-              state.loading ||
-              sendingBlocked ||
-              attachments.reading ||
-              (!text.trim() && !attachments.drafts.length && !retryDraft.attachments.length) ||
-              !state.bot ||
-              state.metadataError ||
-              (state.requestError === "uncertain" && state.historyError)
+              disconnected || state.loading || state.pending || !state.bot || state.metadataError
             }
-          >
-            <svg
-              aria-hidden="true"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+            draftMode={isDraft ? draftMode : undefined}
+            onDraftMode={
+              isDraft ? (mode) => setDraftModeSelection({ id: draftId, mode }) : undefined
+            }
+            send={
+              (!text.trim() && !attachments.drafts.length && !retryDraft.attachments.length) ||
+              sendingBlocked
+                ? undefined
+                : (mode) => {
+                    textarea.current?.focus({ preventScroll: true });
+                    void send(text, undefined, mode);
+                  }
+            }
+          />
+          {state.appendUncertain ? (
+            <IconButton
+              className={styles.composerButton}
+              type="button"
+              label={t("chat.appendConfirm")}
+              disabled={disconnected || state.pending}
+              onClick={(event) => {
+                // A fast receipt can turn this reused button into Send before its default action.
+                event.preventDefault();
+                textarea.current?.focus({ preventScroll: true });
+                void controller.confirmAppend().then((confirmedText) => {
+                  if (confirmedText === undefined) return;
+                  resetInputHistory();
+                  attachments.clear();
+                  setText((current) => (current === confirmedText ? "" : current));
+                });
+              }}
             >
-              <path d="M12 19V5m-6 6 6-6 6 6" />
-            </svg>
-          </IconButton>
-        )}
-        {runId && (
-          <IconButton
-            className={styles.composerButton}
-            type="button"
-            label={t("chat.stop")}
-            disabled={disconnected || state.stopping}
-            onClick={() => void controller.abort()}
-          >
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-              <rect x="3" y="3" width="10" height="10" rx="2" />
-            </svg>
-          </IconButton>
-        )}
+              <svg
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="m5 12 4 4L19 6" />
+              </svg>
+            </IconButton>
+          ) : (
+            <IconButton
+              className={styles.composerButton}
+              type="submit"
+              variant="primary"
+              label={t("chat.send")}
+              title={
+                runId && !waiting
+                  ? t(
+                      state.bot?.category === "image"
+                        ? "media.steerUnsupported"
+                        : "chat.additionHint.steer",
+                    )
+                  : t("chat.send")
+              }
+              disabled={
+                state.loading ||
+                sendingBlocked ||
+                attachments.reading ||
+                (!text.trim() && !attachments.drafts.length && !retryDraft.attachments.length) ||
+                !state.bot ||
+                state.metadataError ||
+                (state.requestError === "uncertain" && state.historyError)
+              }
+            >
+              <svg
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M12 19V5m-6 6 6-6 6 6" />
+              </svg>
+            </IconButton>
+          )}
+          {runId && (
+            <IconButton
+              className={styles.composerButton}
+              type="button"
+              label={t("chat.stop")}
+              disabled={disconnected || state.stopping}
+              onClick={() => void controller.abort()}
+            >
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="currentColor"
+              >
+                <rect x="3" y="3" width="10" height="10" rx="2" />
+              </svg>
+            </IconButton>
+          )}
+        </div>
       </form>
       <div className={styles.hint} id="chat-input-hint">
         {t("chat.inputHint")}

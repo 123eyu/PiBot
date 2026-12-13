@@ -13,7 +13,7 @@ import { useRef } from "react";
 import { menuKeys, useMenuPopover } from "../workspace/profile/use-menu-popover.ts";
 import styles from "./sidebar.module.css";
 
-export type NewMenuAction = "bot" | "group" | "import" | "section";
+export type NewMenuAction = "bot" | "group" | "import" | "conversation-import" | "section";
 
 /** Maintainers 2026-11-13 (batch1 `plus`): what the sidebar ＋ can make, one colour per kind. */
 const ROWS: readonly {
@@ -22,6 +22,7 @@ const ROWS: readonly {
   tone: Tone;
   title: TranslationKey;
   note: TranslationKey;
+  shortcut?: number;
 }[] = [
   {
     id: "bot",
@@ -29,6 +30,7 @@ const ROWS: readonly {
     tone: "violet",
     title: "workspace.newBot",
     note: "workspace.createNote",
+    shortcut: 1,
   },
   {
     id: "group",
@@ -36,6 +38,7 @@ const ROWS: readonly {
     tone: "teal",
     title: "workspace.newGroup",
     note: "workspace.groupNote",
+    shortcut: 2,
   },
   {
     id: "import",
@@ -43,6 +46,14 @@ const ROWS: readonly {
     tone: "blue",
     title: "builtin.custom.import",
     note: "workspace.newImportNote",
+    shortcut: 3,
+  },
+  {
+    id: "conversation-import",
+    icon: "message",
+    tone: "blue",
+    title: "conversationImport.title",
+    note: "workspace.importConversationsHint",
   },
   {
     id: "section",
@@ -50,6 +61,7 @@ const ROWS: readonly {
     tone: "amber",
     title: "workspace.newSectionItem",
     note: "workspace.newSectionNote",
+    shortcut: 4,
   },
 ];
 
@@ -89,7 +101,7 @@ export function NewMenu({
       onKeyDown={(event) => {
         const row =
           (event.metaKey || event.ctrlKey) && /^[1-4]$/.test(event.key)
-            ? ROWS[Number(event.key) - 1]
+            ? ROWS.find((item) => item.shortcut === Number(event.key))
             : undefined;
         if (row) {
           event.preventDefault();
@@ -99,24 +111,31 @@ export function NewMenu({
         menuKeys(event, close);
       }}
     >
-      {ROWS.map((row, index) => {
-        const shortcut = { mod: true, key: String(index + 1) };
+      {ROWS.map((row) => {
+        const shortcut = row.shortcut ? { mod: true, key: String(row.shortcut) } : undefined;
         return (
-          <Button
-            key={row.id}
-            variant="ghost"
-            role="menuitem"
-            data-new-menu={row.id}
-            aria-keyshortcuts={shortcutAriaKeys(shortcut, platform)}
-            onClick={() => pick(row.id)}
-          >
-            <IconTile icon={row.icon} tone={row.tone} size="lg" />
-            <span className={styles.newMenuText}>
-              <OneLineText className={styles.newMenuTitle}>{t(row.title)}</OneLineText>
-              <OneLineText className={styles.newMenuNote}>{t(row.note)}</OneLineText>
-            </span>
-            <kbd className={styles.newMenuKey}>{formatShortcut(shortcut, platform)}</kbd>
-          </Button>
+          <div key={row.id} className={styles.newMenuItem}>
+            {row.id === "import" && (
+              <p className={styles.newMenuGroup}>{t("workspace.newImportGroup")}</p>
+            )}
+            {row.id === "section" && <div className={styles.newMenuDivider} />}
+            <Button
+              variant="ghost"
+              role="menuitem"
+              data-new-menu={row.id}
+              aria-keyshortcuts={shortcut ? shortcutAriaKeys(shortcut, platform) : undefined}
+              onClick={() => pick(row.id)}
+            >
+              <IconTile icon={row.icon} tone={row.tone} size="lg" />
+              <span className={styles.newMenuText}>
+                <OneLineText className={styles.newMenuTitle}>{t(row.title)}</OneLineText>
+                <OneLineText className={styles.newMenuNote}>{t(row.note)}</OneLineText>
+              </span>
+              {shortcut && (
+                <kbd className={styles.newMenuKey}>{formatShortcut(shortcut, platform)}</kbd>
+              )}
+            </Button>
+          </div>
         );
       })}
     </div>

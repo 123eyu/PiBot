@@ -63,7 +63,7 @@ export function GroupConversationView({
   openWorkplace,
   readonly = false,
   linkedHistory = false,
-  draftFolders,
+  topicTools,
   statusBar,
   executionTasks,
 }: {
@@ -83,7 +83,7 @@ export function GroupConversationView({
   openWorkplace?: () => void;
   readonly?: boolean;
   linkedHistory?: boolean;
-  draftFolders?: ReactNode;
+  topicTools?: ReactNode;
   statusBar?: ReactNode;
   executionTasks?: readonly GroupExecutionTask[];
 }) {
@@ -606,7 +606,7 @@ export function GroupConversationView({
       ) : (
         <GroupComposer
           conversationId={target.draftId ? undefined : target.conversationId}
-          draftFolders={draftFolders}
+          topicTools={topicTools}
           statusBar={statusBar}
           draft={!!target.draftId}
           draftFeedbackRef={draftFeedbackRef}

@@ -1,6 +1,6 @@
 import type { MethodResults } from "@pibot/protocol";
-import { useRpc, useT } from "@pibot/renderer-kit";
-import { Button, Chip, Logo, TextField } from "@pibot/ui";
+import { hostPlatform, useRpc, useT } from "@pibot/renderer-kit";
+import { Button, Chip, Icon, Logo, TextField } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import styles from "./app-menu.module.css";
 
@@ -11,7 +11,7 @@ export async function openWebsite(
   if (!peer) throw new Error("app_offline");
   await peer.call("app.openLink", { url });
 }
-export function AboutPanel() {
+export function AboutPanel({ openUpdates }: { openUpdates?: () => void }) {
   const t = useT(),
     { peer } = useRpc();
   const [data, setData] = useState<{
@@ -22,6 +22,7 @@ export function AboutPanel() {
     [attempt, setAttempt] = useState(0),
     [search, setSearch] = useState(""),
     [limit, setLimit] = useState(60);
+  const [feedback, setFeedback] = useState<string>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: Retry explicitly starts a fresh request.
   useEffect(() => {
     let alive = true;
@@ -47,16 +48,42 @@ export function AboutPanel() {
     data?.dependencies.filter((d) =>
       `${d.name} ${d.version} ${d.license}`.toLowerCase().includes(search.toLowerCase()),
     ) ?? [];
+  const version = data?.info.version.split(":")[0];
+  const commit = typeof __PIBOT_COMMIT__ === "string" ? __PIBOT_COMMIT__ : undefined;
+  const copyDetails = async () => {
+    if (!data) return;
+    try {
+      await navigator.clipboard.writeText(
+        [`Pi Bot ${version}`, commit, `pi ${data.info.piVersion}`, hostPlatform()]
+          .filter(Boolean)
+          .join(" · "),
+      );
+      setFeedback(t("appMenu.versionCopied"));
+    } catch {
+      setFeedback(t("workspace.failed"));
+    }
+  };
+  const openAboutLink = (url: string) =>
+    void openWebsite(peer, url).catch(() => setFeedback(t("workspace.failed")));
   return (
     <>
       <div className={styles.brand}>
         <Logo size={76} />
         <h2>{t("appMenu.productName")}</h2>
-        <p className={styles.note}>
-          {data
-            ? `v${data.info.version.split(":")[0]}${typeof __PIBOT_COMMIT__ !== "undefined" && __PIBOT_COMMIT__ ? ` · ${__PIBOT_COMMIT__.slice(0, 8)}` : ""} · pi ${data.info.piVersion}`
-            : t("common.loading")}
-        </p>
+        {data ? (
+          <Button
+            variant="ghost"
+            title={t("appMenu.copyVersion")}
+            onClick={() => void copyDetails()}
+          >
+            {[`v${version}`, commit?.slice(0, 8), `pi ${data.info.piVersion}`]
+              .filter(Boolean)
+              .join(" · ")}
+            <Icon name="copy" size={14} />
+          </Button>
+        ) : (
+          <p className={styles.note}>{t("common.loading")}</p>
+        )}
       </div>
       {error && (
         <p role="alert" className={styles.error}>
@@ -64,6 +91,32 @@ export function AboutPanel() {
           <Button variant="ghost" onClick={() => setAttempt((n) => n + 1)}>
             {t("common.retry")}
           </Button>
+        </p>
+      )}
+      <div className={styles.actions}>
+        {openUpdates && (
+          <Button variant="ghost" onClick={openUpdates}>
+            {t("appMenu.update.allNotes")}
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          disabled={!peer}
+          onClick={() => openAboutLink("https://github.com/w01fb0ss/PiBot/tree/main/docs/privacy")}
+        >
+          {t("appMenu.privacy")}
+        </Button>
+        <Button
+          variant="ghost"
+          disabled={!peer}
+          onClick={() => openAboutLink("https://github.com/w01fb0ss/PiBot")}
+        >
+          {t("appMenu.sourceCode")}
+        </Button>
+      </div>
+      {feedback && (
+        <p role="status" className={styles.note}>
+          {feedback}
         </p>
       )}
       {data && (

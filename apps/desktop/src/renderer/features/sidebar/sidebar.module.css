@@ -1,4 +1,5 @@
 .sidebar {
+  container: app-sidebar / inline-size;
   width: 300px;
   flex: none;
   display: flex;
@@ -98,6 +99,20 @@
   padding: 0;
   border-radius: 50%;
 }
+.footer:has([data-layout-hint="sidebar"]) .settings {
+  animation: settings-moved var(--dur-pulse) var(--ease-out);
+}
+@keyframes settings-moved {
+  40% {
+    background: var(--tert);
+    transform: scale(var(--scale-complete));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .footer:has([data-layout-hint="sidebar"]) .settings {
+    animation: none;
+  }
+}
 .menu {
   position: fixed;
   inset: auto;
@@ -117,7 +132,7 @@
 }
 @media (max-width: 1050px) {
   .sidebar {
-    width: 250px;
+    width: 228px;
   }
 }
 
@@ -408,29 +423,25 @@
 .summary {
   flex: 1;
 }
-.acpStatus,
 .footerActions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 .shortcuts {
-  /* Three coloured pills. Equal thirds cut the English "Routines" (with its icon) to
-     "Routin…" while "Log" had room to spare, so each pill starts from its own label width and
-     shares what is left; an ellipsis remains only for a very narrow sidebar. */
   display: flex;
   gap: 6px;
   padding: 0 12px 10px;
 }
 .shortcuts .shortcut {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
-  height: 32px;
-  min-height: 32px;
-  padding: 0 8px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 6px;
   border-radius: 10px;
   gap: 5px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   justify-content: center;
   color: var(--tone-ink);
@@ -460,6 +471,7 @@
 }
 .shortcuts .shortcut[aria-current="page"] {
   background: color-mix(in srgb, var(--tone) 26%, transparent);
+  box-shadow: inset 0 0 0 1px var(--tone-ink);
 }
 .shortcutLabel {
   min-width: 0;
@@ -471,13 +483,6 @@
   background: var(--tert);
   border: 1px solid var(--b2);
 }
-.pendingDot {
-  width: 7px;
-  height: 7px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--tone);
-}
 .count {
   flex: none;
   min-width: 16px;
@@ -487,63 +492,53 @@
   display: grid;
   place-items: center;
   border-radius: var(--radius-pill);
-  font-size: 10.5px;
+  font-size: var(--font-size-small);
   color: var(--on-tone);
-  background: var(--tone);
+  background: var(--tone-ink);
+  animation: inbox-pop var(--dur-small) var(--ease-spring);
 }
-.shortcut[data-empty] .count,
-.shortcut[data-empty] .pendingDot {
+.shortcut[data-empty] .count {
   display: none;
 }
-/* Placed after base shortcut rules so narrow-sidebar spacing wins the cascade at <=1050px. */
-@media (max-width: 1050px) {
+@keyframes inbox-pop {
+  from {
+    opacity: 0;
+  }
+  60% {
+    transform: scale(var(--scale-complete));
+  }
+}
+@keyframes sidebar-fade {
+  from {
+    opacity: 0;
+  }
+}
+@container app-sidebar (width < 250px) {
   .shortcuts {
     gap: 4px;
-    padding: 0 8px 10px;
+    padding-inline: 8px;
   }
   .shortcuts .shortcut {
-    padding: 0 6px;
-    gap: 4px;
-    font-size: 11.5px;
+    padding-inline: 4px;
+    gap: 3px;
+    font-size: var(--font-size-small);
   }
   .shortcuts .shortcut > svg {
-    width: 13px;
-    height: 13px;
-  }
-  /* The count pill already carries the amber pending marker; dropping the extra dot saves space. */
-  .shortcuts .pendingDot {
     display: none;
   }
 }
-.acpConnection {
-  min-width: 0;
-}
-.acpStatus {
-  min-width: 0;
-  padding: 4px 8px 4px 10px;
-  border-radius: var(--radius-pill);
-  font-size: 11px;
-  color: var(--ok);
-  background: var(--okBg);
-}
-.acpDisconnect {
-  flex: none;
-  min-height: 26px;
-  padding: 0 5px;
-  font-size: 11px;
-  -webkit-app-region: no-drag;
+@media (prefers-reduced-motion: reduce) {
+  .count {
+    animation: sidebar-fade var(--dur-reduced-motion) var(--ease-out);
+  }
+  .shortcuts .shortcut:hover {
+    transform: none;
+  }
 }
 .acpError {
   margin: 4px 0 0;
   color: var(--danger);
   font-size: 11px;
-}
-/* One line only; the full sentence is in the title tooltip. */
-.statusText {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .statusDot {
   width: 6px;
@@ -797,4 +792,68 @@
   background: var(--tert);
   color: var(--text2);
   font: 11.5px var(--font-mono, ui-monospace, monospace);
+}
+
+.search input {
+  padding-inline-end: 47px;
+  text-overflow: ellipsis;
+}
+.searchKey {
+  position: absolute;
+  inset-inline-end: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  max-inline-size: 44px;
+  padding-inline: 4px;
+  color: var(--text2);
+  background: var(--card);
+  border: 1px solid var(--b2);
+  border-radius: 5px;
+  font: var(--font-size-small) var(--font-mono);
+  pointer-events: none;
+}
+.searchTools {
+  display: grid;
+  gap: 8px;
+  margin: 4px 10px 10px;
+}
+.searchTools fieldset {
+  width: 100%;
+  font-size: var(--font-size-small);
+}
+.recentSearches {
+  display: grid;
+  gap: 3px;
+}
+.recentSearches p,
+.newMenuGroup {
+  margin: 4px 6px;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.recentSearches button {
+  justify-content: flex-start;
+  min-height: 32px;
+  padding: 5px 9px;
+}
+.newMenuItem {
+  min-inline-size: 0;
+}
+.newMenuDivider {
+  margin: 4px 6px;
+  border-block-start: 1px solid var(--b1);
+}
+.footerActions .settings svg {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.footerActions .settings:hover svg {
+  transform: rotate(40deg);
+}
+.connectHint[data-attention] {
+  color: var(--warn);
+}
+@media (prefers-reduced-motion: reduce) {
+  .footerActions .settings:hover svg {
+    transform: none;
+  }
 }

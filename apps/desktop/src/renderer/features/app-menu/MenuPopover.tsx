@@ -10,6 +10,8 @@ export function MenuPopover({
   close,
   label,
   children,
+  placement,
+  tabThrough,
 }: {
   opener: HTMLElement;
   x: number;
@@ -17,9 +19,11 @@ export function MenuPopover({
   close(): void;
   label?: string;
   children: ReactNode;
+  placement?: "above";
+  tabThrough?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  useMenuPopover(ref, opener, x, y, close);
+  useMenuPopover(ref, opener, x, y, close, placement);
   return (
     <div
       ref={ref}
@@ -27,7 +31,11 @@ export function MenuPopover({
       role="menu"
       aria-label={label}
       className={styles.menu}
-      onKeyDown={(event) => menuKeys(event, close)}
+      onKeyDown={(event) => {
+        // The preference radios keep native Tab and arrow movement within the app menu.
+        if (tabThrough && (event.key === "Tab" || event.target instanceof HTMLInputElement)) return;
+        menuKeys(event, close);
+      }}
     >
       {children}
     </div>

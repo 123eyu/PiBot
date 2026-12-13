@@ -8,12 +8,15 @@ import {
   RpcError,
   resolveThinkingLevel,
   type ThinkingLevel,
+  thinkingLevelOrder,
   thinkingLevelsForModel,
 } from "@pibot/protocol";
-import { modelDisplayName, useComboboxText, useT } from "@pibot/renderer-kit";
+import { hostPlatform, modelDisplayName, useComboboxText, useT } from "@pibot/renderer-kit";
 import { Combobox } from "@pibot/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { LayoutHint } from "../../../app/layout-hints.tsx";
 import styles from "../chat.module.css";
+import { ComposerChoice } from "../composer/ComposerChoice.tsx";
 
 type CatalogModel = ModelInfo | ImageModelInfo;
 const EMPTY_MODELS: CatalogModel[] = [];
@@ -125,6 +128,8 @@ export function ModelOverrideControl({
   inheritedOverride,
   catalog,
   disabled,
+  composer = false,
+  openThinkingDefaults,
   save,
 }: PickerScope & {
   peer: ChatPeer;
@@ -132,9 +137,13 @@ export function ModelOverrideControl({
   inheritedOverride?: ModelOverride;
   catalog?: readonly CatalogModel[];
   disabled?: boolean;
+  composer?: boolean;
+  openThinkingDefaults?: () => void;
   save(override: ModelOverride | null): Promise<unknown>;
 }) {
   const t = useT();
+  const root = useRef<HTMLDivElement>(null);
+  const [pulse, setPulse] = useState(0);
   const groupTopic = kind === "groupTopic";
   const isTopic = kind !== "task";
   const text = useComboboxText();
@@ -238,8 +247,59 @@ export function ModelOverrideControl({
       void persist({ provider, id, ...(thinkingLevel && { thinkingLevel }) });
     }
   };
+  const pickThinking = (next: string) => {
+    if (!chatModel || next === thinking) return;
+    if (groupTopic && next === DEFAULT) {
+      choose(chatModel, undefined);
+      return;
+    }
+    const level = levels.find((level) => level === next);
+    if (level) choose(chatModel, level);
+  };
+  const cycleThinking = useEffectEvent((event: KeyboardEvent) => {
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.repeat ||
+      event.code !== "KeyT" ||
+      !event.shiftKey ||
+      event.altKey ||
+      (hostPlatform() === "darwin"
+        ? !event.metaKey || event.ctrlKey
+        : !event.ctrlKey || event.metaKey) ||
+      disabled ||
+      pending ||
+      !levels.length ||
+      !root.current?.getClientRects().length ||
+      root.current.closest("[inert]") ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    const ordered = thinkingLevelOrder.filter((level) => levels.includes(level));
+    const current = thinking === DEFAULT ? -1 : ordered.indexOf(thinking);
+    const next = ordered[(current + 1) % ordered.length];
+    if (!next || next === thinking) return;
+    event.preventDefault();
+    pickThinking(next);
+    setPulse((count) => count + 1);
+  });
+  useEffect(() => {
+    if (!composer) return;
+    const listener = (event: KeyboardEvent) => cycleThinking(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, [composer]);
+  const thinkingChoices = [
+    ...(groupTopic ? [{ value: DEFAULT, label: t("chat.topicModel.memberThinking") }] : []),
+    ...levels.map((level) => ({
+      value: level,
+      label: t(`models.thinking.${level}`),
+      detail: t(`chat.thinkingHelp.${level}`),
+      marker: <ThinkingSignal value={level} />,
+    })),
+  ];
   return (
-    <div className={styles.modelOverride}>
+    <div ref={root} className={styles.modelOverride}>
       <div className={styles.modelOverridePickers}>
         <Combobox
           {...text}
@@ -248,6 +308,7 @@ export function ModelOverrideControl({
           label={title}
           placeholder={t(groupTopic ? "chat.topicModel.members" : "chat.topicModel.default")}
           triggerLabel={modelName}
+          placement={composer ? "above" : undefined}
           options={options}
           value={value}
           disabled={disabled || pending}
@@ -260,44 +321,69 @@ export function ModelOverrideControl({
             }
           }}
         />
-        {chatModel && levels.length > 0 && (
-          <>
-            {isTopic && (
-              <span className={styles.headerSeparator} aria-hidden="true">
-                ·
-              </span>
-            )}
-            <div className={styles.modelOverrideThinking}>
-              <Combobox
-                {...text}
-                variant={variant}
-                hideLabel
-                label={thinkingTitle}
-                placeholder={thinkingTitle}
-                popupMinWidth={180}
-                options={[
-                  ...(groupTopic
-                    ? [{ value: DEFAULT, label: t("chat.topicModel.memberThinking") }]
-                    : []),
-                  ...levels.map((level) => ({
-                    value: level,
-                    label: t(`models.thinking.${level}`),
-                  })),
-                ]}
-                value={thinking}
-                disabled={disabled || pending}
-                onValueChange={(next) => {
-                  if (next === thinking) return;
-                  if (groupTopic && next === DEFAULT) {
-                    choose(chatModel, undefined);
-                    return;
-                  }
-                  const level = levels.find((level) => level === next);
-                  if (level) choose(chatModel, level);
-                }}
-              />
-            </div>
-          </>
+        {composer && chatModel ? (
+          <span key={pulse} className={pulse ? styles.thinkingPulse : undefined}>
+            <ComposerChoice
+              label={thinkingTitle}
+              selectedLabel={
+                levels.length
+                  ? t("chat.thinkingAt", {
+                      level:
+                        thinking === DEFAULT
+                          ? t("chat.topicModel.memberThinking")
+                          : t(`models.thinking.${thinking}`),
+                    })
+                  : t("chat.thinkingUnsupported")
+              }
+              marker={<ThinkingSignal value={thinking} />}
+              value={thinking}
+              options={thinkingChoices}
+              disabled={disabled || pending || !levels.length}
+              choose={pickThinking}
+              hint={(close) => <LayoutHint kind="thinking" afterDismiss={close} />}
+              footer={
+                openThinkingDefaults
+                  ? {
+                      label: t("chat.thinkingDefaults"),
+                      action: openThinkingDefaults,
+                    }
+                  : undefined
+              }
+            />
+          </span>
+        ) : (
+          chatModel &&
+          levels.length > 0 && (
+            <>
+              {isTopic && (
+                <span className={styles.headerSeparator} aria-hidden="true">
+                  ·
+                </span>
+              )}
+              <div className={styles.modelOverrideThinking}>
+                <Combobox
+                  {...text}
+                  variant={variant}
+                  hideLabel
+                  label={thinkingTitle}
+                  placeholder={thinkingTitle}
+                  popupMinWidth={180}
+                  options={[
+                    ...(groupTopic
+                      ? [{ value: DEFAULT, label: t("chat.topicModel.memberThinking") }]
+                      : []),
+                    ...levels.map((level) => ({
+                      value: level,
+                      label: t(`models.thinking.${level}`),
+                    })),
+                  ]}
+                  value={thinking}
+                  disabled={disabled || pending}
+                  onValueChange={pickThinking}
+                />
+              </div>
+            </>
+          )
         )}
       </div>
       {(error || remote.failed) && (
@@ -306,5 +392,16 @@ export function ModelOverrideControl({
         </span>
       )}
     </div>
+  );
+}
+
+function ThinkingSignal({ value }: { value: ThinkingLevel | typeof DEFAULT }) {
+  const strength = value === DEFAULT ? -1 : thinkingLevelOrder.indexOf(value);
+  return (
+    <span className={styles.thinkingSignal} aria-hidden="true">
+      {[1, 2, 3, 4, 5].map((bar) => (
+        <span key={bar} data-lit={strength >= bar} />
+      ))}
+    </span>
   );
 }

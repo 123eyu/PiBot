@@ -3,6 +3,7 @@
   margin: 0;
 }
 .trigger {
+  position: relative;
   width: 40px;
   height: 40px;
   flex: none;
@@ -18,7 +19,7 @@
 }
 /* The avatar opens the personal & app menu; a violet ring says it is clickable. */
 .trigger {
-  transition: box-shadow 200ms ease;
+  transition: box-shadow var(--dur-small) var(--ease-out);
 }
 .trigger:hover,
 .trigger[aria-expanded="true"] {
@@ -40,13 +41,13 @@
   max-height: calc(100dvh - 16px);
   overflow: auto;
   /* A floating card; items lead with coloured tiles. */
-  min-width: 280px;
+  inline-size: min(288px, calc(100vw - 16px));
   background: var(--card);
   color: var(--text);
   border: 1px solid var(--b1);
   border-radius: 14px;
   box-shadow: var(--shadow-soft);
-  animation: menuIn 180ms var(--ease-out);
+  animation: menuIn var(--dur-small) var(--ease-out);
 }
 @keyframes menuIn {
   from {
@@ -71,7 +72,7 @@
   padding: 10px 8px;
   gap: 12px;
 }
-.profile span {
+.profile > span:last-child {
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -257,51 +258,141 @@
   font-size: 13px;
   color: var(--text2);
 }
+.prefs .pref > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.typeMark {
+  inline-size: 15px;
+  text-align: center;
+  font-weight: 600;
+}
 .pref fieldset {
   width: 100%;
   font-size: 12.5px;
 }
 
-/* In-app corner prompts: non-blocking stack anchored bottom-right. */
 .noticeStack {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 20;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  pointer-events: none;
+  gap: 8px;
 }
 .notice {
-  pointer-events: auto;
   box-sizing: border-box;
-  width: min(360px, calc(100vw - 32px));
-  padding: 16px 18px;
+  min-inline-size: 0;
+  padding: 10px 12px;
   background: var(--card);
   color: var(--text);
-  border: 0;
-  border-left: 4px solid var(--avatar-green);
-  border-radius: 16px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-soft);
-  font-size: 14px;
-  animation: menuIn 300ms var(--ease-out);
-}
-.signatureNotice {
-  border-left-color: var(--avatar-blue);
+  font-size: var(--font-size-body);
+  animation: menuIn var(--dur-move) var(--ease-out);
 }
 .signatureNotice .status svg {
   flex: none;
-  color: var(--avatar-blue);
+  color: var(--accent);
 }
 .notice p {
   margin: 0 0 6px;
 }
 .notice .actions {
-  margin-top: 12px;
+  margin-top: 8px;
 }
 .noticeTitle {
   font-weight: 600;
+}
+.avatarDot {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  inline-size: 9px;
+  block-size: 9px;
+  background: var(--accent);
+  border: 2px solid var(--side);
+  border-radius: 50%;
+  animation: dot-complete var(--dur-small) var(--ease-spring);
+}
+@keyframes dot-complete {
+  from {
+    opacity: 0;
+  }
+  60% {
+    transform: scale(var(--scale-complete));
+  }
+}
+@keyframes menu-fade {
+  from {
+    opacity: 0;
+  }
+}
+.userAvatar {
+  position: relative;
+  display: block;
+  inline-size: var(--user-avatar-size);
+  block-size: var(--user-avatar-size);
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--warnBg);
+  flex: none;
+}
+.userAvatarHead,
+.userAvatarBody {
+  position: absolute;
+  background: var(--avatar-amber);
+}
+.userAvatarHead {
+  inset-inline: 28%;
+  inset-block-start: 18%;
+  block-size: 46%;
+  border-radius: 50%;
+}
+.userAvatarHead::before,
+.userAvatarHead::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 34%;
+  inline-size: 13%;
+  block-size: 26%;
+  border-radius: var(--radius-pill);
+  background: var(--on-tone);
+}
+.userAvatarHead::before {
+  inset-inline-start: 28%;
+}
+.userAvatarHead::after {
+  inset-inline-end: 28%;
+}
+.userAvatarBody {
+  inset-block-end: -29%;
+  inset-inline: 20%;
+  block-size: 63%;
+  border-radius: 50% 50% 0 0;
+}
+.menuVersion {
+  margin-inline-start: auto;
+  flex: none;
+  max-inline-size: 48%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent);
+  font-size: var(--font-size-small);
+}
+.releaseDetails {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  text-align: start;
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+}
+.releaseDetails:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .status {
   display: flex;
@@ -456,8 +547,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .menu,
-  .notice {
-    animation: none;
+  .notice,
+  .avatarDot {
+    animation: menu-fade var(--dur-reduced-motion) var(--ease-out);
   }
   .progress::-webkit-progress-value {
     transition: none;

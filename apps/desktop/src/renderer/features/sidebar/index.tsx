@@ -1,11 +1,31 @@
 import { activeComputerState, computerStateText, useComputerStates } from "@pibot/computer-use/ui";
 import { type MethodResults, RpcError, RpcErrorCodes, type SidebarEntry } from "@pibot/protocol";
-import { useAction, useNavigation, useRpc, useT, useWorkspace } from "@pibot/renderer-kit";
+import {
+  hostPlatform,
+  useAction,
+  useNavigation,
+  useRpc,
+  useT,
+  useWorkspace,
+} from "@pibot/renderer-kit";
 import { useRoutineNavigation } from "@pibot/routines/ui";
-import { Button, Icon, IconTile } from "@pibot/ui";
+import {
+  ActionCard,
+  Button,
+  formatShortcut,
+  Icon,
+  IconButton,
+  IconTile,
+  OneLineText,
+  SegmentedControl,
+  shortcutAriaKeys,
+} from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
+import { LayoutHint } from "../../app/layout-hints.tsx";
 import { useRuntimeHealth } from "../../app/runtime-health.ts";
 import { AppMenu } from "../app-menu/AppMenu.tsx";
+import { ConversationImportDialog } from "../app-menu/conversation-import/ConversationImportDialog.tsx";
+import { UpdateNotice } from "../app-menu/UpdatesPanel.tsx";
 import { CommandPauseBanner } from "../runtime/CommandPause.tsx";
 import { ForceRelease } from "../runtime/ForceRelease.tsx";
 import { updateBot } from "../settings/operations.ts";
@@ -17,17 +37,22 @@ import { navigationError } from "./conversation-navigation.ts";
 import { EntryDialog, type EntryDialogTarget } from "./EntryDialog.tsx";
 import { NewMenu, type NewMenuAction } from "./NewMenu.tsx";
 import { summaryPreview } from "./preview.ts";
-import { SearchResults } from "./SearchResults.tsx";
+import { SearchResults, type SearchScope, searchScopes } from "./SearchResults.tsx";
 import { SidebarArchive } from "./SidebarArchive.tsx";
 import styles from "./sidebar.module.css";
+import { useConnectionSummary } from "./use-connection-summary.ts";
 import { useConversationNavigation } from "./use-conversation-navigation.ts";
+
+const searchShortcut = { mod: true, key: "K" };
+const newShortcut = { mod: true, key: "N" };
+const settingsShortcut = { mod: true, key: "," };
 
 export function Sidebar() {
   const t = useT();
   const data = useWorkspace();
   const { peer } = useRpc();
   const runtimeHealth = useRuntimeHealth();
-  const { view, navigate, openWorkspace, openAudit, showDialog } = useNavigation();
+  const { view, navigate, openWorkspace, openAudit, openSettings, showDialog } = useNavigation();
   const { openRoutines } = useRoutineNavigation();
   const task = useAction();
   const [menu, setMenu] = useState<{
@@ -38,9 +63,16 @@ export function Sidebar() {
   }>();
   const [dialog, setDialog] = useState<EntryDialogTarget>();
   const [newMenu, setNewMenu] = useState<{ opener: HTMLElement; x: number; y: number }>();
+  const newButton = useRef<HTMLButtonElement>(null);
+  const [importConversations, setImportConversations] = useState(false);
+  const openNewMenu = (opener: HTMLElement) => {
+    const rect = opener.getBoundingClientRect();
+    setNewMenu((current) => (current ? undefined : { opener, x: rect.left, y: rect.bottom + 6 }));
+  };
   const chooseNew = (action: NewMenuAction) => {
     if (action === "bot" || action === "group") showDialog(() => newChatDialog(action));
     else if (action === "import") openWorkspace({ name: "team" });
+    else if (action === "conversation-import") setImportConversations(true);
     else setDialog({ kind: "create" });
   };
   const [editing, setEditing] = useState<string>();
@@ -48,6 +80,16 @@ export function Sidebar() {
   const [renameError, setRenameError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchScope, setSearchScope] = useState<SearchScope>("all");
+  const [recentSearches, setRecentSearches] = useState<readonly string[]>([]);
+  const rememberSearch = () => {
+    const value = query.trim();
+    if (value)
+      setRecentSearches((recent) =>
+        [value, ...recent.filter((entry) => entry !== value)].slice(0, 6),
+      );
+  };
   const [results, setResults] = useState<MethodResults["search.query"]>();
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(false);
@@ -56,6 +98,36 @@ export function Sidebar() {
   const searchRevision = useRef(0);
   const [importRevision, setImportRevision] = useState(0);
   const search = useRef<HTMLInputElement>(null);
+  const platform = hostPlatform();
+  const connection = useConnectionSummary(peer);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      if (platform === "darwin" ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey)
+        return;
+      if (document.querySelector("dialog[open]")) return;
+      if (event.code === "KeyK" && search.current && !search.current.closest("[inert]")) {
+        event.preventDefault();
+        search.current.focus();
+      } else if (
+        event.code === "KeyN" &&
+        newButton.current &&
+        !newButton.current.closest("[inert]")
+      ) {
+        event.preventDefault();
+        newButton.current.click();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [platform]);
   useEffect(() => {
     return peer?.on("import.progress", ({ state, removed }) => {
       const hidden = state === "undoing" && removed?.topics === 0 && removed.messages === 0;
@@ -268,44 +340,47 @@ export function Sidebar() {
       <div className={styles.titlebar}>
         <div className={styles.topActions}>
           <Button
+            ref={newButton}
             variant="ghost"
             aria-label={t("workspace.new")}
-            title={t("workspace.new")}
+            title={`${t("workspace.newWhat")} · ${formatShortcut(newShortcut, platform)}`}
+            aria-keyshortcuts={shortcutAriaKeys(newShortcut, platform)}
             aria-haspopup="menu"
             aria-expanded={!!newMenu}
             aria-controls={newMenu ? "sidebar-new-menu" : undefined}
             data-new-menu-trigger
-            onClick={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect();
-              setNewMenu(
-                newMenu
-                  ? undefined
-                  : { opener: event.currentTarget, x: rect.left, y: rect.bottom + 6 },
-              );
-            }}
+            onClick={(event) => openNewMenu(event.currentTarget)}
           >
             <Icon name="plus" />
           </Button>
         </div>
       </div>
-      {runtimeHealth.reason === "interactive_drain_failed" && (
-        <div role="alert" className={styles.health}>
-          <IconTile icon="warning" tone="red" size="sm" />
-          <span>{t("runtime.drainFailedGlobal")}</span>
-          <ForceRelease />
-        </div>
-      )}
       <CommandPauseBanner className={styles.health} />
       <div className={styles.search}>
         <Icon name="search" size={15} className={styles.searchIcon} />
         <input
           ref={search}
           aria-label={t("workspace.search")}
-          placeholder={t("common.search")}
+          placeholder={t("workspace.searchChatsAndMessages")}
+          title={t("workspace.searchChatsAndMessages")}
+          aria-keyshortcuts={shortcutAriaKeys(searchShortcut, platform)}
           value={query}
           maxLength={200}
+          onFocus={() => setSearchOpen(true)}
           onChange={(event) => setQuery(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Enter") rememberSearch();
+            if (event.key === "Escape") {
+              event.preventDefault();
+              setQuery("");
+              setSearchScope("all");
+              setSearchOpen(false);
+              search.current?.blur();
+            }
+          }}
         />
+        <kbd className={styles.searchKey}>{formatShortcut(searchShortcut, platform)}</kbd>
       </div>
       <div className={styles.shortcuts}>
         <Button
@@ -318,9 +393,11 @@ export function Sidebar() {
           aria-current={view.name === "inbox" ? "page" : undefined}
           onClick={() => openWorkspace({ name: "inbox" })}
         >
-          <span className={styles.pendingDot} />
-          <span className={styles.shortcutLabel}>{t("workspace.inboxShort")}</span>
-          <span className={styles.count}>{data.inboxCount}</span>
+          <Icon name="inbox" size={14} />
+          <OneLineText className={styles.shortcutLabel}>{t("workspace.inboxShort")}</OneLineText>
+          <span key={data.inboxCount} className={styles.count} aria-hidden="true">
+            {data.inboxCount}
+          </span>
         </Button>
         <Button
           variant="ghost"
@@ -333,7 +410,7 @@ export function Sidebar() {
           onClick={() => openRoutines()}
         >
           <Icon name="clock" size={14} />
-          <span className={styles.shortcutLabel}>{t("workspace.routinesShort")}</span>
+          <OneLineText className={styles.shortcutLabel}>{t("workspace.routinesShort")}</OneLineText>
         </Button>
         <Button
           variant="ghost"
@@ -346,10 +423,34 @@ export function Sidebar() {
           onClick={() => openAudit()}
         >
           <Icon name="audit" size={14} />
-          <span className={styles.shortcutLabel}>{t("workspace.auditShort")}</span>
+          <OneLineText className={styles.shortcutLabel}>{t("workspace.auditShort")}</OneLineText>
         </Button>
       </div>
       <div className={styles.scroll}>
+        {(searchOpen || query.trim()) && (
+          <div className={styles.searchTools}>
+            <SegmentedControl
+              label={t("workspace.searchScope")}
+              value={searchScope}
+              options={searchScopes.map((value) => ({
+                value,
+                label: t(`workspace.searchScope.${value}`),
+              }))}
+              onValueChange={setSearchScope}
+            />
+            {!query.trim() && recentSearches.length > 0 && (
+              <div className={styles.recentSearches}>
+                <p>{t("workspace.recentSearches")}</p>
+                {recentSearches.map((term) => (
+                  <Button key={term} variant="ghost" onClick={() => setQuery(term)}>
+                    <Icon name="clock" size={14} />
+                    <OneLineText>{term}</OneLineText>
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {!query.trim() && !data.loading && !data.entries.length && !data.error && (
           <p className={styles.empty}>{t("workspace.empty")}</p>
         )}
@@ -367,8 +468,16 @@ export function Sidebar() {
             searchingMore={searchingMore}
             searchOlder={searchOlder}
             busy={task.busy}
-            open={open}
-            openMessage={openMessage}
+            scope={searchScope}
+            remember={rememberSearch}
+            open={(key) => {
+              rememberSearch();
+              open(key);
+            }}
+            openMessage={(message) => {
+              rememberSearch();
+              openMessage(message);
+            }}
           />
         ) : (
           <>
@@ -472,9 +581,22 @@ export function Sidebar() {
         {data.unavailable && <p className={styles.note}>{t("workspace.unavailable")}</p>}
       </div>
       <div className={styles.footer}>
+        {runtimeHealth.reason === "interactive_drain_failed" && (
+          <ActionCard
+            variant="compact"
+            tone="danger"
+            title={t("workspace.restartRequired")}
+            icon={<IconTile icon="warning" tone="red" size="sm" />}
+            supplementary={<ForceRelease />}
+          >
+            <span role="alert">{t("runtime.drainFailedGlobal")}</span>
+          </ActionCard>
+        )}
+        <UpdateNotice />
         <AcpConnection />
+        <LayoutHint kind="sidebar" />
         <div className={styles.footerActions}>
-          <AppMenu />
+          <AppMenu needsAttention={data.inboxCount > 0} />
           <Button
             variant="secondary"
             className={styles.connect}
@@ -484,11 +606,28 @@ export function Sidebar() {
           >
             <IconTile icon="link" tone="blue" size="lg" />
             <span className={styles.connectText}>
-              <span className={styles.connectTitle}>{t("workspace.connectApps")}</span>
-              <span className={styles.connectHint}>{t("workspace.connectHint")}</span>
+              <OneLineText className={styles.connectTitle}>
+                {t("workspace.connectApps")}
+              </OneLineText>
+              <OneLineText
+                className={styles.connectHint}
+                data-attention={connection?.flagged || undefined}
+              >
+                {connection?.text ?? t("workspace.connectHint")}
+              </OneLineText>
             </span>
             <Icon name="chevronRight" size={14} className={styles.connectChevron} />
           </Button>
+          <IconButton
+            variant="ghost"
+            className={styles.settings}
+            label={t("settings.title")}
+            title={`${t("settings.title")} · ${formatShortcut(settingsShortcut, platform)}`}
+            aria-keyshortcuts={shortcutAriaKeys(settingsShortcut, platform)}
+            onClick={() => openSettings("general")}
+          >
+            <Icon name="settings" size={19} />
+          </IconButton>
         </div>
       </div>
       {menu && (
@@ -501,6 +640,9 @@ export function Sidebar() {
         />
       )}
       {newMenu && <NewMenu {...newMenu} close={() => setNewMenu(undefined)} choose={chooseNew} />}
+      {importConversations && (
+        <ConversationImportDialog open close={() => setImportConversations(false)} />
+      )}
       {dialog && (
         <EntryDialog key={dialog.kind} target={dialog} close={() => setDialog(undefined)} />
       )}

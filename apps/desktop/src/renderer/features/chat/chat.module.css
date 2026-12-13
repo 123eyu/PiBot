@@ -10,24 +10,10 @@
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
-  /* Message reading sizes, chosen in Settings › General (chatFontSize). Only the message text,
-     code and the message box scale; the sidebar, header and cards keep the app's type scale. */
-  --chat-text: 15px;
-  --chat-code: 13px;
-  --chat-input: 15px;
+  --chat-text: var(--font-size-body);
+  --chat-code: var(--font-size-small);
+  --chat-input: var(--font-size-body);
   --chat-input-line: 22px;
-}
-.shell[data-chat-font="small"] {
-  --chat-text: 14px;
-  --chat-code: 12.5px;
-  --chat-input: 14px;
-  --chat-input-line: 21px;
-}
-.shell[data-chat-font="large"] {
-  --chat-text: 16.5px;
-  --chat-code: 14.5px;
-  --chat-input: 16.5px;
-  --chat-input-line: 25px;
 }
 .main {
   position: relative;
@@ -108,7 +94,9 @@
   -webkit-app-region: drag;
 }
 .profileTrigger {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   align-self: flex-start;
   min-width: 0;
   max-width: 100%;
@@ -120,7 +108,7 @@
   color: var(--text);
   text-align: left;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: 650;
   line-height: 20px;
   overflow: hidden;
@@ -171,8 +159,26 @@
   flex: 1;
   min-width: 0;
 }
+.headerNameRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+.headerNameRow svg {
+  flex: none;
+}
+.headerBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-inline-size: 0;
+  max-inline-size: 60%;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
 .headerSubtitle {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 18px;
   color: var(--text2);
   white-space: nowrap;
@@ -180,25 +186,14 @@
 .headerSubline {
   --subtitle-trigger-chevron-size: 12px;
   --subtitle-trigger-radius: 6px;
-  position: relative;
   display: flex;
   align-items: center;
+  gap: 5px;
   min-width: 0;
-  height: 20px;
 }
-/*
- * The topic title is the longest and least needed item (the topic list names it too), so it gives
- * way first; the folder and model keep their width up to a cap and do not shrink at all above
- * 900 px (flex-shrink is proportional, so any shrink factor still cut them by a pixel and showed an
- * ellipsis while the title had room). At 1280 px in English with YOLO on, an equal share cut them
- * to "Bot's own fol…" / "Default mo…". The caps keep title + folder + model inside the narrowest
- * header above 900 px.
- */
 .headerTopic {
+  min-inline-size: 0;
   display: flex;
-  flex: 0 100 auto;
-  /* A short topic keeps its own width; a long one keeps at least 5em once the others need room. */
-  min-width: calc-size(max-content, min(size, 5em + 22px));
 }
 .modelOverride {
   position: relative;
@@ -213,18 +208,6 @@
   align-items: center;
   gap: 4px;
 }
-/* In the header each picker shares the same line as the topic and folder. Only the
-   model name needs to truncate; the short thinking level stays readable. */
-.headerSubline .modelOverride,
-.headerSubline .modelOverridePickers {
-  display: contents;
-}
-/* The model name stays whole while the topic title still has room to give way (0.2.1). */
-:where(.headerSubline) .modelOverridePickers > :first-child {
-  flex: none;
-  max-width: 12em;
-  min-width: calc(var(--subtitle-trigger-chevron-size) + 11px);
-}
 .modelOverrideThinking {
   flex: none;
   -webkit-app-region: no-drag;
@@ -235,87 +218,124 @@
   font-size: 12px;
   white-space: normal;
 }
-.headerSubline .modelOverrideError {
-  position: absolute;
-  z-index: 2;
-  top: 100%;
-  inset-inline-end: 0;
-  min-width: 14em;
-  padding: 8px;
-  border-radius: 8px;
-  background: var(--card);
-}
-@container chat-header (680px < width <= 780px) {
-  .headerTopic {
-    min-width: calc-size(max-content, min(size, 4em + 22px));
-  }
-  .headerSubline .headerSeparator {
-    margin-inline: 5px;
-  }
-}
-@container chat-header (max-width: 680px) {
-  .headerTopic {
-    min-width: calc(var(--subtitle-trigger-chevron-size) + 11px);
-  }
-  .headerSubline .headerSeparator {
-    margin-inline: 3px;
-  }
-}
-/* Below the action buttons there is a full line for the topic, folder, model and level. */
-@container chat-header (max-width: 520px) {
-  .header:has(.modelOverride) > * {
-    align-self: flex-start;
-    margin-block-start: 3px;
-  }
-  .headerLead:has(.modelOverride) {
-    min-width: 0;
-  }
-  .headerSubline:has(.modelOverride) {
-    position: absolute;
-    inset-inline: 16px 20px;
-    bottom: 3px;
-  }
-}
 .headerSeparator {
   flex: none;
-  margin: 0 8px;
-}
-.headerFolder {
-  display: flex;
-  flex: none;
-  max-width: min(14em, 100%);
-}
-.headerTopic ~ .headerFolder {
-  max-width: min(14em, calc(100% - 5em - 44px));
-}
-.headerFolder > .subtitleText {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  margin-inline: 4px;
 }
 .composerControls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
-  margin: 0 0 8px;
+  gap: 4px 8px;
+  min-inline-size: 0;
+  padding-bottom: 1px;
 }
-.composerControls:empty {
+.composerArea:has([data-layout-hint="composer"]) .composerControls {
+  animation: chat-controls-moved var(--dur-pulse) var(--ease-out);
+}
+@keyframes chat-controls-moved {
+  40% {
+    background: var(--tert);
+    transform: translateY(calc(-0.5 * var(--move-menu)));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composerArea:has([data-layout-hint="composer"]) .composerControls {
+    animation: none;
+  }
+}
+.composerFolder {
+  min-inline-size: 0;
+  max-inline-size: 42%;
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+}
+.composerModel {
+  margin-inline-start: auto;
+  min-inline-size: 0;
+  max-inline-size: 50%;
+}
+.composerModel:empty,
+.composerYolo:empty {
   display: none;
 }
-.draftFolders {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 0 4px;
-  color: var(--text2);
-  font-size: 13px;
+.composerModel .modelOverride {
+  max-inline-size: none;
+  margin: 0;
 }
-.draftFoldersNote {
-  font-size: 12px;
+.composerModel .modelOverridePickers {
+  flex-wrap: nowrap;
+}
+:where(.composerModel) .modelOverridePickers > * {
+  min-inline-size: 0;
+}
+.thinkingSignal {
+  display: inline-flex;
+  flex: none;
+  align-items: end;
+  gap: 2px;
+  block-size: 14px;
+}
+.thinkingSignal > span {
+  inline-size: 2px;
+  block-size: 4px;
+  border-radius: 1px;
+  background: var(--b3);
+}
+.thinkingSignal > span:nth-child(2) {
+  block-size: 6px;
+}
+.thinkingSignal > span:nth-child(3) {
+  block-size: 8px;
+}
+.thinkingSignal > span:nth-child(4) {
+  block-size: 10px;
+}
+.thinkingSignal > span:nth-child(5) {
+  block-size: 12px;
+}
+.thinkingSignal > [data-lit="true"] {
+  background: var(--accent);
+}
+.thinkingPulse {
+  display: block;
+  animation: thinking-pulse var(--dur-small) var(--ease-spring);
+}
+@keyframes thinking-pulse {
+  50% {
+    transform: scale(var(--scale-complete));
+  }
+}
+@keyframes thinking-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thinkingPulse {
+    animation: thinking-fade var(--dur-reduced-motion) var(--ease-out);
+  }
+}
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.chatShortcuts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.chatShortcuts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.chatShortcuts dd {
+  margin: 0;
 }
 .newTopic {
   flex: none;
@@ -335,31 +355,7 @@
   transform: translateY(-1px);
   background: var(--card);
 }
-/* With the YOLO badge in the header, "New topic" gives its words to the folder and model sooner. */
-@container chat-header (max-width: 1120px) {
-  .header:has([data-yolo-badge]) .newTopicLabel {
-    display: none;
-  }
-  .header:has([data-yolo-badge]) .newTopic {
-    width: 34px;
-    padding: 0;
-    justify-content: center;
-  }
-}
-/* The header's content width includes sidebar and window-control space, on every platform. */
-@container chat-header (max-width: 900px) {
-  .headerLead {
-    min-width: calc(8 * 12.5px + 70px);
-  }
-  /* Too narrow to reserve words for each item: all of them truncate, chevrons stay visible. */
-  .headerTopic {
-    min-width: calc-size(max-content, min(size, 3em + 22px));
-  }
-  .headerFolder,
-  .headerSubline .modelOverride {
-    flex: 0 1 auto;
-    min-width: calc(var(--subtitle-trigger-chevron-size) + 30px);
-  }
+@container chat-header (width <= 740px) {
   .newTopicLabel {
     display: none;
   }
@@ -882,26 +878,26 @@
 .composer {
   --composer-max-height: 160px;
   display: flex;
-  align-items: flex-end;
-  gap: 10px;
+  flex-direction: column;
+  gap: 4px;
   min-height: 52px;
   box-sizing: border-box;
-  padding: 6px 6px 6px 8px;
+  padding: 8px 10px 6px;
   /* The composer is ringed in the conversation's colour and glows when focused. */
   border: 1.5px solid color-mix(in srgb, var(--chat-c, var(--b3)) 45%, transparent);
   border-radius: 24px;
   background: var(--card);
   box-shadow: var(--shadow-soft);
   transition:
-    border-color 200ms ease,
-    box-shadow 200ms ease;
+    border-color var(--dur-small) var(--ease-out),
+    box-shadow var(--dur-small) var(--ease-out);
 }
 /* The send button is filled with the conversation's colour; Stop and confirm keep their look. */
 .composer button[type="submit"]:not(:disabled) {
   background: var(--chat-c, var(--prim));
   color: var(--on-tone);
   box-shadow: 0 6px 16px -8px var(--chat-c, var(--b3));
-  transition: transform 120ms ease;
+  transition: transform var(--dur-quick) var(--ease-out);
 }
 .composer button[type="submit"]:not(:disabled):active {
   transform: scale(0.92);

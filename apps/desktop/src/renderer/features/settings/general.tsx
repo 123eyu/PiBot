@@ -1,4 +1,4 @@
-import { ChatFontSizeSchema, type Settings } from "@pibot/protocol";
+import type { Settings } from "@pibot/protocol";
 import {
   SettingsPage,
   SettingsRow,
@@ -9,6 +9,7 @@ import {
   useTask,
 } from "@pibot/renderer-kit";
 import { SegmentedControl, Switch } from "@pibot/ui";
+import { displaySizes, useDisplaySize } from "../../app/display-size.tsx";
 import { LoginStartRow } from "../background/LoginStartRow.tsx";
 import { BackgroundLimit } from "./BackgroundLimit.tsx";
 import { DataStorageSection } from "./DataStorageSection.tsx";
@@ -39,6 +40,7 @@ export function GeneralSettings({ showNetworkProxy = false }: { showNetworkProxy
     zhLabel: t("language.zh"),
     enLabel: t("language.en"),
   });
+  const display = useDisplaySize();
   return (
     <SettingsPage>
       <TaskStatus task={task} />
@@ -77,12 +79,12 @@ export function GeneralSettings({ showNetworkProxy = false }: { showNetworkProxy
           <SegmentedControl
             label={t("chatFont.label")}
             disabled={disabled}
-            value={settings?.chatFontSize ?? "medium"}
-            options={ChatFontSizeSchema.options.map((value) => ({
+            value={display.size}
+            options={displaySizes.map((value) => ({
               value,
               label: t(`chatFont.${value}`),
             }))}
-            onValueChange={(chatFontSize) => change({ chatFontSize })}
+            onValueChange={display.change}
           />
         </SettingsRow>
       </SettingsSection>

@@ -28,6 +28,7 @@ declare global {
         listener: (value: import("../shared/startup-progress.ts").StartupProgressEvent) => void,
       ): () => void;
     };
+    readonly pibotDisplay?: (factor: 0.9 | 1 | 1.12 | 1.25) => void;
     readonly pibot: {
       readonly platform: NodeJS.Platform;
       /** Whether this desktop session can show the live island (Wayland cannot place it). */
