@@ -70,7 +70,7 @@ export async function preparePolicyFacts(
         if (wsl) {
           const hostPath = (path: string) =>
             path.replace(
-              /^\/mnt\/([a-z])(?=\/|$)/i,
+              /^\/mnt\/([a-z])(?:\/|$)/i,
               (_prefix, drive: string) => `${drive.toUpperCase()}:/`,
             );
           result.reads = result.reads.map(hostPath);

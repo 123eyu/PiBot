@@ -16,6 +16,7 @@ import {
   automaticOutsidePatterns,
   browserSecretPolicy,
   containsPath,
+  type EvaluationInput,
   expandHome,
   explainPolicyResult,
   fixedOutsideCommand,
@@ -704,7 +705,7 @@ async function prepareToolCurrent(
       }
     : undefined;
   const routePlatform = workplace.boundary.location?.platform ?? local.deps.platform;
-  const wslBinding =
+  let wslBinding =
     input.tool === "run_command" &&
     routePlatform === "win32" &&
     primary &&
@@ -732,6 +733,30 @@ async function prepareToolCurrent(
           signal,
         )
       : undefined;
+  let wslFallback: "wsl_native_background" | "wsl_native_network" | undefined;
+  if (wslBinding && input.tool === "run_command" && input.args.background) {
+    wslFallback = "wsl_native_background";
+    wslBinding = undefined;
+  }
+  const evaluateTool = async (evaluation: EvaluationInput) => {
+    const result = await policy.evaluate(evaluation);
+    if (
+      !wslBinding ||
+      result.decision === "deny" ||
+      !result.analysis?.network ||
+      !(
+        settings.network.allowAll ||
+        settings.network.domains.length ||
+        result.commandNetwork?.domains.length
+      )
+    )
+      return result;
+
+    // Shell and approvable scopes differ on Windows. Rejudge before any card or grant is used.
+    wslBinding = undefined;
+    wslFallback = "wsl_native_network";
+    return policy.evaluate({ ...evaluation, wslCommand: undefined });
+  };
   const policyInput = {
     ...(wslBinding ? { wslCommand: true as const } : {}),
     ...(resolveHostForBrowser ? { resolveHost: resolveHostForBrowser } : {}),
@@ -902,7 +927,7 @@ async function prepareToolCurrent(
             ? refused("browser_no_page")
             : input.tool === "browser_login" && !login
               ? refused("browser_login_no_account")
-              : await policy.evaluate({
+              : await evaluateTool({
                   ...policyInput,
                   request: withPrivateNetwork(
                     local,
@@ -1235,21 +1260,6 @@ async function prepareToolCurrent(
   let cwd = backgroundInput?.cwd ?? result.cwd ?? workplace.cwd;
   const commandPlatform = workplace.boundary.location?.platform ?? local.deps.platform;
   if (input.tool === "run_command" && commandPlatform === "win32") {
-    if (wslBinding && result.decision !== "deny") {
-      const reason = input.args.background
-        ? "wsl_background_unsupported"
-        : (settings.network.allowAll || settings.network.domains.length > 0) &&
-            result.analysis?.network
-          ? "wsl_network_unsupported"
-          : undefined;
-      if (reason) {
-        result.decision = "deny";
-        result.reason = reason;
-        result.canRemember = false;
-        delete result.grantScope;
-        recordPolicyStep(result, "boundary", reason);
-      }
-    }
     if (input.args.cwd) {
       const requested = expandHome(input.args.cwd, workplace.home);
       const cwdSignal = AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
@@ -1392,6 +1402,10 @@ async function prepareToolCurrent(
       ...memoryApprovalFacts(local, context.botId, memoryFacts),
       ...finalResult.facts.filter((fact) => fact.value !== "memory_scope_user"),
     ];
+  if (wslFallback) {
+    finalResult.facts.push({ kind: "warning", value: wslFallback });
+    recordPolicyStep(finalResult, "boundary", wslFallback, "info");
+  }
   // A command Pi Bot runs for an external agent because of websites the agent's sandbox blocks
   // reaches exactly the websites its card names, whatever the Bot's network setting allows.
   if (input.tool === "run_command" && context.delegatedNetworkCalls?.has(call.id))
