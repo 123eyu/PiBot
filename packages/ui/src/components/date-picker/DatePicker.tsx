@@ -343,18 +343,19 @@ function usePopupPosition(
       if (!trigger.current || !popup.current) return;
       const field = trigger.current.getBoundingClientRect();
       const card = popup.current.getBoundingClientRect();
-      // The natural height, also while a max-height below makes the card scroll: measuring the
-      // clipped box would flip the decision back and forth on every resize.
-      const height = Math.max(card.height, popup.current.scrollHeight);
       const margin = 8;
       const gap = 6;
       const below = window.innerHeight - field.bottom - gap - margin;
       const left = Math.max(margin, Math.min(field.left, window.innerWidth - card.width - margin));
       const modal = !!trigger.current.closest("dialog");
-      if (modal && below < height && below >= MODAL_MIN_BELOW) {
+      // Keep the cap even when the last measured box fits: measuring a capped box can
+      // otherwise remove maxHeight and make ResizeObserver toggle between two sizes.
+      if (modal && below >= MODAL_MIN_BELOW) {
         setPosition({ left, top: field.bottom + gap, maxHeight: below, overflowY: "auto" });
         return;
       }
+      // Include content that still overflows the height cap while the anchor is scrolling.
+      const height = Math.max(card.height, popup.current.scrollHeight);
       const upward = below < height && field.top - gap - margin > below;
       setPosition({
         left,

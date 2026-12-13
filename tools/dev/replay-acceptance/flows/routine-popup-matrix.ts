@@ -37,15 +37,18 @@ async function activate(
   input: Input,
   selector: string,
   label?: string,
-  key: "Enter" | "ArrowDown" = "Enter",
+  key: "Enter" | "ArrowDown" | "Space" = "Enter",
 ) {
   await markControl(page, selector, label);
   try {
     if (input === "mouse") await page.pointer(mark);
     else {
-      await page.eval(
-        `document.querySelector(${JSON.stringify(mark)}).focus({preventScroll:true})`,
-      );
+      const focused = await page.eval<boolean>(`(() => {
+        const control = document.querySelector(${JSON.stringify(mark)});
+        control?.focus({preventScroll:true});
+        return control === document.activeElement;
+      })()`);
+      if (!focused) throw new Error("marked control did not receive focus");
       await page.key(key);
     }
   } catch (error) {
@@ -181,7 +184,9 @@ export default async function routinePopupMatrix(page: Page, step: FlowStepFn) {
           await activate(page, input, "main form button[type=submit]", "personalTodos.doneButton");
           await page.waitFor(title);
           await activate(page, input, "main article button", title);
-          await activate(page, input, "main form button", "personalTodos.pickDate");
+          // The title auto-focuses on edit. Space activates the date toggle without accidentally
+          // submitting the inline form if a list refresh briefly moves focus to the title.
+          await activate(page, input, "main form button", "personalTodos.pickDate", "Space");
           for (const key of ["personalTodos.date", "personalTodos.end", "personalTodos.time"]) {
             await activate(
               page,
