@@ -277,9 +277,6 @@ export function Inbox({ close }: { close(): void }) {
                     <IconTile icon="check" tone="green" size="lg" className={styles.emptyMark} />
                     <strong>{t(kind ? "workspace.inboxDone" : "workspace.inboxEmpty")}</strong>
                     <span className={styles.emptyNote}>{t("workspace.inboxEmptyNote")}</span>
-                    <button type="button" className={styles.inlineLink} onClick={openHandled}>
-                      {t("workspace.inboxHandledLink")} ›
-                    </button>
                   </div>
                   {runningPreview[0] && (
                     <button
