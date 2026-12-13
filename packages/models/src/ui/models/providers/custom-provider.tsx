@@ -199,6 +199,7 @@ export function CustomProviderForm({
             </p>
           )}
           <Button
+            data-settings-save-draft
             type="submit"
             disabled={
               editor.credentialBlocked ||
@@ -530,6 +531,7 @@ export function CustomProviderForm({
           </p>
         )}
         <Button
+          data-settings-save-draft
           type="submit"
           disabled={
             editor.credentialBlocked ||

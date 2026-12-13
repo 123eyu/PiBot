@@ -104,7 +104,9 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
       setSettingsOverlay(
         section === "passwords"
           ? { section: "permissions", target: "passwords" }
-          : { section, target },
+          : target === "network-proxy"
+            ? { section: "dataNetwork", target }
+            : { section, target },
       );
     },
     [],

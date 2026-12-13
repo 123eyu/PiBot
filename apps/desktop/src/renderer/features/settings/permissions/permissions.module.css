@@ -113,3 +113,28 @@
     transition: none;
   }
 }
+
+.globalSummaries {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.summaryLevels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.summaryLevels > div {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  min-width: 0;
+  gap: 6px;
+  color: var(--text2);
+}
+
+.summaryLevels > div > span:last-child {
+  width: 100%;
+}

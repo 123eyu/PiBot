@@ -1,20 +1,21 @@
 // Arrange the global permissions and command environment settings.
 import { isolationReasonText } from "@pibot/client-core";
 import { PasswordSettings, useCredentialList } from "@pibot/credentials/ui";
-import type { Category, Level } from "@pibot/protocol";
+import { type Category, DEFAULT_PERMISSION_LEVELS, type Level } from "@pibot/protocol";
 import {
+  hostPlatform,
   layoutStyles,
   SettingsBack,
-  SettingsFold,
   SettingsLine,
   SettingsLinkRow,
   SettingsPage,
   SettingsSection,
+  type SettingsTarget,
   useSettings,
   useT,
 } from "@pibot/renderer-kit";
-import { Button, Icon } from "@pibot/ui";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { ActionCard, Button, Chip, Icon, OneLineText, Switch } from "@pibot/ui";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CommandProtectionCard } from "./CommandProtectionCard.tsx";
 import { DockerPermissions } from "./docker-permissions.tsx";
 import { AllowedDomains, CommandNetworkRows } from "./network-permissions.tsx";
@@ -27,18 +28,48 @@ import { SshHosts } from "./ssh-hosts.tsx";
 import { UnisolatedYoloRow } from "./unisolated-yolo.tsx";
 import { usePermissions } from "./use-permissions.ts";
 
-const LOCAL: Category[] = ["run_command", "read_file", "list_dir", "write_file"];
+const groups = [
+  [
+    "permissions-local",
+    "settings.permissions.local",
+    "folder",
+    "blue",
+    ["run_command", "read_file", "list_dir", "write_file"],
+  ],
+  ["permissions-network", "permissions.network", "globe", "green", ["web"]],
+  [
+    "permissions-computer",
+    "permissions.category.computer",
+    "hand",
+    "pink",
+    ["computer", "phone_control"],
+  ],
+  [
+    "permissions-connections",
+    "permissions.connectionsAndSending",
+    "plug",
+    "violet",
+    ["connector", "send_out", "read_ai_config", "read_messages"],
+  ],
+  [
+    "permissions-bots",
+    "settings.permissions.bots",
+    "bot",
+    "teal",
+    ["agent_delegation", "bot_contact"],
+  ],
+] as const;
+const levels = ["always", "ask", "never"] as const;
+const tones = { always: "ok", ask: "warn", never: "danger" } as const;
 
-type SubPage = "sandbox" | "ssh" | "domains" | "accounts" | "direct-runs";
-
-/**
- * Settings · Permissions: the global defaults every Bot starts from. Per-Bot overrides,
- * grants and routine preauthorizations live in each Bot's profile panel only.
- * One-line notes with the long text behind ⓘ;
- * PATH, Docker and SSH form 「命令环境」; SSH hosts, the website allowlist and saved accounts
- * open as second-level pages, so each function shows in exactly one place.
- */
-export function PermissionsSettings({ target }: { target?: "passwords" | "direct-runs" }) {
+/** Global defaults remain separate from each Bot's overrides and routine preauthorizations. */
+export function PermissionsSettings({
+  target,
+  onIssuesChange,
+}: {
+  target?: SettingsTarget;
+  onIssuesChange?(count: number): void;
+}) {
   const { t, language } = useSettings();
   const settings = usePermissions();
   const externalLanguagePackActive = language !== "zh" && language !== "en";
@@ -48,7 +79,9 @@ export function PermissionsSettings({ target }: { target?: "passwords" | "direct
       <span>{t("languagePacks.lockNotice")}</span>
     </p>
   ) : null;
-  const [sub, setSub] = useState<SubPage | undefined>(target === "passwords" ? "accounts" : target);
+  const [sub, setSub] = useState(target);
+  const [onlyChanged, setOnlyChanged] = useState(false);
+  const platform = hostPlatform();
   const root = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Each page switch starts at the top.
   useLayoutEffect(() => {
@@ -56,6 +89,11 @@ export function PermissionsSettings({ target }: { target?: "passwords" | "direct
     if (scroller) scroller.scrollTop = 0;
   }, [sub]);
   const data = settings.data;
+  const unavailable = data?.isolation.available === false;
+  const windowsNative = platform === "win32" && unavailable;
+  useEffect(() => {
+    onIssuesChange?.(Number(settings.error) + Number(unavailable));
+  }, [onIssuesChange, settings.error, unavailable]);
   const disabled = !settings.connected || settings.busy || settings.refreshing || settings.error;
   const change = (category: Category, value: Level) =>
     void settings.save({ levels: { [category]: value } });
@@ -77,7 +115,7 @@ export function PermissionsSettings({ target }: { target?: "passwords" | "direct
     </>
   );
   const subPage = (title: string, body: ReactNode, lead?: ReactNode) => (
-    <div ref={root} className={layoutStyles.page}>
+    <div ref={root} className={layoutStyles.page} data-settings-subpage tabIndex={-1}>
       <SettingsBack label={t("settings.permissions")} onClick={() => setSub(undefined)} />
       <h2 className={layoutStyles.subTitle}>{title}</h2>
       {lead && <p className={layoutStyles.lead}>{lead}</p>}
@@ -85,20 +123,23 @@ export function PermissionsSettings({ target }: { target?: "passwords" | "direct
       {body}
     </div>
   );
-  if (sub === "sandbox")
-    return subPage(t("permissions.sandboxRemembered"), <SandboxRemembered disabled={disabled} />);
+  if (sub === "permissions-remembered")
+    return subPage(
+      t("settings.permissions.sandboxRemembered"),
+      <SandboxRemembered disabled={disabled} />,
+    );
   if (sub === "direct-runs")
     return subPage(
       t("permissions.sandboxOutsideCommands"),
       <SandboxOutsideCommandsRow disabled={disabled} initiallyOpen />,
     );
-  if (sub === "accounts")
+  if (sub === "passwords")
     return subPage(
       t("credentials.title"),
       <PasswordSettings focus={target === "passwords"} embedded />,
       t("credentials.intro"),
     );
-  if (sub === "ssh")
+  if (sub === "permissions-ssh")
     return subPage(
       t("ssh.title"),
       <>
@@ -110,7 +151,7 @@ export function PermissionsSettings({ target }: { target?: "passwords" | "direct
         )}
       </>,
     );
-  if (sub === "domains")
+  if (sub === "permissions-sites")
     return subPage(
       t("permissions.domains"),
       <>
@@ -125,127 +166,180 @@ export function PermissionsSettings({ target }: { target?: "passwords" | "direct
           </div>
         )}
       </>,
-      t(
-        window.pibot.platform === "win32"
-          ? "permissions.domainsNoteWindows"
-          : "permissions.domainsNote",
-      ),
+      t(windowsNative ? "permissions.domainsNoteWindows" : "permissions.domainsNote"),
     );
-  const enabledHosts = Object.values(data?.sshHosts ?? {}).filter((host) => host.enabled).length;
-  const sandboxed = window.pibot.platform !== "win32";
-  return (
-    <div ref={root}>
-      <SettingsPage lead={t("permissions.note")}>
-        {lockNotice}
+  const current = groups.find(([id]) => id === sub);
+  if (current) {
+    const [id, label, , , categories] = current;
+    return subPage(
+      t(label),
+      <>
         {status}
-        {data && settings.global && (
-          <>
-            <SettingsSection title={t("permissions.operations")}>
-              {window.pibot.platform === "linux" &&
-                !data.isolation.available &&
-                data.isolation.reason && (
-                  <CommandProtectionCard
-                    reason={data.isolation.reason}
-                    refreshed={(status) => {
-                      if (status.available) void settings.refresh();
-                    }}
-                  />
-                )}
-              {LOCAL.map((category) => (
-                <LevelRow
-                  key={category}
-                  category={category}
-                  levels={data.levels}
-                  disabled={disabled}
-                  info
-                  note={
-                    category === "run_command"
-                      ? window.pibot.platform === "win32"
-                        ? t("permissions.note.run_command.windows")
-                        : data.isolation.available
-                          ? t("permissions.isolationOn")
-                          : isolationReasonText(data.isolation.reason, t)
-                      : undefined
-                  }
-                  change={change}
-                />
-              ))}
-            </SettingsSection>
-            <SettingsSection title={t("permissions.commandEnv")}>
-              {sandboxed ? (
-                <SandboxRemembered disabled={disabled} open={() => setSub("sandbox")} />
-              ) : (
-                <UnisolatedYoloRow disabled={disabled} />
-              )}
-            </SettingsSection>
-            <SettingsSection title={t("permissions.network")}>
+        {data && (
+          <SettingsSection>
+            {categories.map((category) => (
               <LevelRow
-                category="web"
+                key={category}
+                category={category}
                 levels={data.levels}
                 disabled={disabled}
                 info
+                unisolated={category === "run_command" && windowsNative}
+                note={
+                  category === "run_command"
+                    ? windowsNative
+                      ? t("permissions.note.run_command.windows")
+                      : data.isolation.available
+                        ? t("permissions.isolationOn")
+                        : isolationReasonText(data.isolation.reason, t)
+                    : undefined
+                }
                 change={change}
               />
+            ))}
+            {id === "permissions-network" && (
               <CommandNetworkRows
                 data={{ ...data, network: data.overrides?.network ?? data.network }}
                 disabled={disabled}
                 save={settings.save}
-                openDomains={() => setSub("domains")}
+                openDomains={() => setSub("permissions-sites")}
               />
-            </SettingsSection>
-            <SettingsSection title={t("permissions.category.computer")}>
-              <LevelRow
-                category="computer"
-                levels={data.levels}
-                disabled={disabled}
-                info
-                change={change}
-              />
-            </SettingsSection>
-            <SettingsSection title={t("permissions.connectionsAndSending")}>
-              {(
-                [
-                  "connector",
-                  "send_out",
-                  "read_ai_config",
-                  "read_messages",
-                  "agent_delegation",
-                  "bot_contact",
-                ] as const
-              ).map((category) => (
-                <LevelRow
-                  key={category}
-                  category={category}
-                  levels={data.levels}
-                  disabled={disabled}
-                  info
-                  change={change}
-                />
-              ))}
-              <SavedAccountsRow open={() => setSub("accounts")} />
-            </SettingsSection>
-            <SettingsFold
-              icon="shield"
-              tone="orange"
-              title={t("permissions.advanced")}
-              summary={t(sandboxed ? "permissions.advancedSandbox" : "permissions.advancedSummary")}
-            >
-              {sandboxed && (
+            )}
+          </SettingsSection>
+        )}
+      </>,
+    );
+  }
+  if (sub === "permissions-advanced") {
+    const enabledHosts = Object.values(data?.sshHosts ?? {}).filter((host) => host.enabled).length;
+    return subPage(
+      t("permissions.advanced"),
+      <>
+        {status}
+        {data && (
+          <>
+            <SettingsSection>
+              {windowsNative ? (
+                <UnisolatedYoloRow disabled={disabled} />
+              ) : (
                 <>
                   <StrictSandboxRow disabled={disabled} />
                   <SandboxOutsideCommandsRow disabled={disabled} />
                 </>
               )}
               <PathPermissions data={data} disabled={disabled} save={settings.save} />
+            </SettingsSection>
+            <SettingsSection title={t("settings.permissions.highPrivilege")}>
               <DockerPermissions data={data} disabled={disabled} save={settings.save} />
               <SettingsLinkRow
                 icon="server"
                 tone="violet"
                 label={t("ssh.title")}
                 note={t("ssh.summary", { count: enabledHosts })}
-                onClick={() => setSub("ssh")}
+                onClick={() => setSub("permissions-ssh")}
               />
-            </SettingsFold>
+            </SettingsSection>
+          </>
+        )}
+      </>,
+      t(windowsNative ? "permissions.advancedSummary" : "permissions.advancedSandbox"),
+    );
+  }
+  const summaries = groups.flatMap(([, , , , categories]): readonly Category[] => categories);
+  return (
+    <div ref={root}>
+      <SettingsPage>
+        {lockNotice}
+        {status}
+        {data && settings.global && (
+          <>
+            <ActionCard
+              variant="panel"
+              icon={<Icon name="shield" size={18} />}
+              title={t(
+                unavailable
+                  ? "settings.permissions.isolationMissing"
+                  : "settings.permissions.isolated",
+              )}
+              description={
+                unavailable
+                  ? isolationReasonText(data.isolation.reason, t)
+                  : t("settings.permissions.isolationDetails")
+              }
+              headerEnd={
+                data.isolation.available ? (
+                  <Chip tone="ok">{t("settings.permissions.isolationStatus")}</Chip>
+                ) : undefined
+              }
+            />
+            {platform === "linux" && unavailable && data.isolation.reason && (
+              <CommandProtectionCard
+                reason={data.isolation.reason}
+                refreshed={(result) => {
+                  if (result.available) void settings.refresh();
+                }}
+              />
+            )}
+            <SettingsSection>
+              <div className={permissionStyles.globalSummaries}>
+                <div className={permissionStyles.summaryLevels}>
+                  {levels.map((level) => {
+                    const current = summaries.filter(
+                      (category) =>
+                        data.levels[category] === level &&
+                        (!onlyChanged ||
+                          data.levels[category] !== DEFAULT_PERMISSION_LEVELS[category]),
+                    );
+                    const names = current
+                      .map((category) => t(`permissions.category.${category}`))
+                      .join(" · ");
+                    return (
+                      <div key={level}>
+                        <Chip tone={tones[level]}>
+                          {t(`settings.permissions.summary.${level}`)}
+                        </Chip>
+                        <OneLineText>{names || t("settings.permissions.empty")}</OneLineText>
+                      </div>
+                    );
+                  })}
+                </div>
+                <Switch
+                  checked={onlyChanged}
+                  onCheckedChange={setOnlyChanged}
+                  label={t("settings.permissions.onlyChanged")}
+                />
+              </div>
+            </SettingsSection>
+            <SettingsSection title={t("settings.permissions.categories")}>
+              {groups.map(([id, label, icon, tone, categories]) => (
+                <SettingsLinkRow
+                  key={id}
+                  icon={icon}
+                  tone={tone}
+                  label={t(label)}
+                  note={categories
+                    .map((category) => t(`permissions.category.${category}`))
+                    .join(" · ")}
+                  onClick={() => setSub(id)}
+                />
+              ))}
+            </SettingsSection>
+            <SettingsSection>
+              <SavedAccountsRow open={() => setSub("passwords")} />
+              {!windowsNative && (
+                <SandboxRemembered
+                  disabled={disabled}
+                  open={() => setSub("permissions-remembered")}
+                />
+              )}
+              <SettingsLinkRow
+                icon="shield"
+                tone="orange"
+                label={t("permissions.advanced")}
+                note={t("settings.permissions.highPrivilege")}
+                onClick={() => setSub("permissions-advanced")}
+              />
+            </SettingsSection>
           </>
         )}
       </SettingsPage>

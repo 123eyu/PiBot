@@ -9,7 +9,22 @@ export type SettingsTarget =
   | "passwords"
   | "network-proxy"
   | "direct-runs"
-  | "messaging";
+  | "messaging"
+  | "language-packs"
+  | "live-island"
+  | "provider-add"
+  | "web-search"
+  | "permissions-local"
+  | "permissions-network"
+  | "permissions-computer"
+  | "permissions-connections"
+  | "permissions-bots"
+  | "permissions-remembered"
+  | "permissions-advanced"
+  | "permissions-ssh"
+  | "permissions-sites"
+  | "remote-privacy"
+  | "remote-advanced";
 /** `agent`: an external agent Bot's settings, program and sandbox; not in navigation events. */
 export type BotPanelTab = "details" | "agent" | "topics" | "memory" | "permissions";
 export interface MessageFocus {

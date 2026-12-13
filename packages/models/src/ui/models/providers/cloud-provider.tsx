@@ -272,6 +272,7 @@ export function CloudProviderForm({
       )}
       <p className={styles.note}>{t("auth.cloudNote")}</p>
       <Button
+        data-settings-save-draft
         type="submit"
         loading={task.busy}
         disabled={disabled || (localIdentity && !identityAcknowledged)}

@@ -1,6 +1,6 @@
 import { ChannelsSettingsPage } from "@pibot/channels/ui";
 import { RemoteSettingsPage } from "@pibot/remote/ui";
-import { useT } from "@pibot/renderer-kit";
+import { type SettingsTarget, useT } from "@pibot/renderer-kit";
 import { SegmentedControl } from "@pibot/ui";
 import { useEffect, useState } from "react";
 import styles from "./remote-access.module.css";
@@ -8,8 +8,10 @@ import styles from "./remote-access.module.css";
 /** Remote access settings: Phones & computers (paired devices) | Messaging apps. */
 export function RemoteAccessSettings({
   initialTab = "devices",
+  target,
 }: {
   initialTab?: "devices" | "messaging";
+  target?: SettingsTarget;
 }) {
   const t = useT();
   const [tab, setTab] = useState<"devices" | "messaging">(initialTab);
@@ -28,7 +30,20 @@ export function RemoteAccessSettings({
         ]}
         onValueChange={setTab}
       />
-      {tab === "devices" ? <RemoteSettingsPage /> : <ChannelsSettingsPage />}
+      {tab === "devices" ? (
+        <RemoteSettingsPage
+          key={target}
+          initialPage={
+            target === "remote-privacy"
+              ? "privacy"
+              : target === "remote-advanced"
+                ? "advanced"
+                : undefined
+          }
+        />
+      ) : (
+        <ChannelsSettingsPage />
+      )}
     </div>
   );
 }

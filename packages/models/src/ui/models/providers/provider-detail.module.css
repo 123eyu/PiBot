@@ -147,6 +147,19 @@
   background: var(--card);
   box-shadow: var(--shadow-soft);
 }
+.advanced {
+  display: grid;
+  gap: 12px;
+  background: var(--card);
+  border-radius: var(--radius-card);
+  padding: 12px 16px;
+}
+
+.advanced > summary {
+  cursor: pointer;
+  color: var(--text2);
+}
+
 .included details summary {
   display: flex;
   align-items: center;
@@ -272,4 +285,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.advanced[open] > summary {
+  margin-block-end: 12px;
 }

@@ -93,9 +93,11 @@ function StatusTag({ item }: { item: Item }) {
 export function SystemPermissionRows({
   compact = false,
   onboarding,
+  onIssuesChange,
 }: {
   compact?: boolean;
   onboarding?: { onReady(ready: boolean): void };
+  onIssuesChange?(count: number): void;
 }) {
   const t = useT();
   const state = useSystemPermissions();
@@ -110,6 +112,12 @@ export function SystemPermissionRows({
   const missingCore = items.filter((item) => item.kind !== "automation" && missing(item));
   const permissionIssue =
     missingCore.length > 0 || state.data?.unavailableReason === "permission_missing";
+  const issues = state.error
+    ? 1
+    : Math.max(missingCore.length, Number(Boolean(state.data?.unavailableReason)));
+  useEffect(() => {
+    onIssuesChange?.(issues);
+  }, [issues, onIssuesChange]);
   const preferredPane: "accessibility" | "screen" =
     missingCore[0]?.kind === "screen" ? "screen" : "accessibility";
   const reset = usePermissionReset({

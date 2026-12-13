@@ -152,6 +152,15 @@ export function DataStorageSection({ disabled }: { disabled: boolean }) {
       })}${storage.truncated ? t("settings.storageUsageTruncated") : ""}`
     : undefined;
 
+  const slices =
+    storage &&
+    ([
+      ["chats", storage.categories.databaseBytes + storage.categories.botsAndMediaBytes],
+      ["logs", storage.categories.logsAndCacheBytes],
+      ["runtimes", storage.categories.runtimesBytes],
+      ["other", storage.categories.otherBytes],
+    ] as const);
+
   const estimateCurrent =
     cleanupDaysValid &&
     estimateState.status !== "idle" &&
@@ -162,11 +171,15 @@ export function DataStorageSection({ disabled }: { disabled: boolean }) {
 
   return (
     <>
-      <SettingsSection title={t("settings.data")}>
+      <SettingsSection id="settings-storage">
         <SettingsRow
           icon="folder"
           tone="blue"
-          label={t("settings.dataLocation")}
+          label={
+            storage
+              ? t("settings.dataUsage.title", { total: formatBytes(storage.totalBytes) })
+              : t("settings.dataLocation")
+          }
           note={
             <>
               <span>{t("settings.dataLocationNote")}</span>
@@ -234,7 +247,29 @@ export function DataStorageSection({ disabled }: { disabled: boolean }) {
           </Button>
         </SettingsRow>
 
+        {storage && slices && (
+          <div className={styles.usage}>
+            <div className={styles.meter} aria-hidden="true">
+              {slices.map(([name, bytes]) => (
+                <span
+                  key={name}
+                  data-storage-slice={name}
+                  style={{ flexGrow: bytes / Math.max(storage.totalBytes, 1) }}
+                />
+              ))}
+            </div>
+            <ul className={styles.legend}>
+              {slices.map(([name, bytes]) => (
+                <li key={name}>
+                  <i data-storage-slice={name} />
+                  {t(`settings.dataUsage.${name}`, { size: formatBytes(bytes) })}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <SettingsRow
+          id="settings-clear-preview"
           icon="trash"
           tone="pink"
           label={t("startup.clear")}

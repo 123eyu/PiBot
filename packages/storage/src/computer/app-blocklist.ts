@@ -94,23 +94,28 @@ export class AppBlocklistRepo {
 }
 
 const RETENTION_KEY = "computer.screenshotRetentionDays";
+const STOP_KEY = "computer.stopKey";
 export class ComputerSettingsRepo {
   constructor(private readonly db: DatabaseSync) {}
 
   get(): ComputerSettings {
     const row = this.db.prepare("SELECT value FROM settings WHERE key=?").get(RETENTION_KEY);
+    const key = this.db.prepare("SELECT value FROM settings WHERE key=?").get(STOP_KEY);
     return ComputerSettingsSchema.parse({
+      ...(key ? { stopKey: JSON.parse(String(key.value)) } : {}),
       screenshotRetentionDays: row ? JSON.parse(String(row.value)) : 7,
     });
   }
 
-  set(settings: ComputerSettings): ComputerSettings {
-    const value = ComputerSettingsSchema.parse(settings);
-    this.db
-      .prepare(
+  set(patch: Partial<ComputerSettings>): ComputerSettings {
+    return transaction(this.db, () => {
+      const value = ComputerSettingsSchema.parse({ ...this.get(), ...patch });
+      const write = this.db.prepare(
         "INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-      )
-      .run(RETENTION_KEY, JSON.stringify(value.screenshotRetentionDays));
-    return value;
+      );
+      write.run(RETENTION_KEY, JSON.stringify(value.screenshotRetentionDays));
+      if (value.stopKey) write.run(STOP_KEY, JSON.stringify(value.stopKey));
+      return value;
+    });
   }
 }
