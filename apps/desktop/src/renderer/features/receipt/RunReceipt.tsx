@@ -103,6 +103,10 @@ export const RunReceipt = memo(function RunReceipt({
       : undefined,
   });
   const summary = line.map((part) => part.text).join(" · ");
+  const condensed = line
+    .filter((part) => !part.extra)
+    .map((part) => part.text)
+    .join(" · ");
   const sections = open
     ? receiptSections(data, t).filter((section) => !agent || section.id !== "cost")
     : [];
@@ -147,15 +151,11 @@ export const RunReceipt = memo(function RunReceipt({
           size={14}
           className={highlight ? styles[highlight.tone] : undefined}
         />
-        <OneLineText className={styles.summaryText}>
-          {quiet
-            ? t("receipt.title")
-            : line.map((part, index) => (
-                <span key={part.key} className={part.extra ? styles.extraPart : undefined}>
-                  {index > 0 && " · "}
-                  {part.text}
-                </span>
-              ))}
+        <OneLineText className={`${styles.summaryText} ${styles.fullLine}`}>
+          {quiet ? t("receipt.title") : summary}
+        </OneLineText>
+        <OneLineText className={`${styles.summaryText} ${styles.compactLine}`}>
+          {quiet ? t("receipt.title") : condensed}
         </OneLineText>
         <span>{t(open ? "receipt.hide" : "receipt.details")}</span>
         <Icon name="chevron" size={13} className={open ? styles.up : undefined} />

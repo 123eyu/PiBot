@@ -42,9 +42,15 @@
 .summaryText {
   flex: 1;
 }
+.summaryText.compactLine {
+  display: none;
+}
 @container (max-width: 480px) {
-  .extraPart {
+  .summaryText.fullLine {
     display: none;
+  }
+  .summaryText.compactLine {
+    display: block;
   }
 }
 .quietTrigger {

@@ -3,6 +3,7 @@ import {
   groupExecutionText,
   type ReceiptSection,
   receiptAttention,
+  receiptSections,
   receiptSummaryChips,
 } from "@pibot/client-core";
 import type { AgentTurnFacts } from "@pibot/external-agents-contract";
