@@ -54,6 +54,20 @@ async function activate(
   }
 }
 
+async function waitForScene(page: Page) {
+  const until = Date.now() + 8_000;
+  while (Date.now() < until) {
+    const settled = await page.eval<boolean>(`(() => {
+      const scene = document.querySelector(${JSON.stringify(dialog)});
+      return !!scene && getComputedStyle(scene).clipPath === "none" &&
+        scene.getAnimations().every(animation => animation.playState !== "running" && !animation.pending);
+    })()`);
+    if (settled) return;
+    await page.settle(150);
+  }
+  throw new Error("Settings scene reveal did not settle");
+}
+
 async function inspect(page: Page, selector: string, kind: "picker" | "search" | "app") {
   const positioned = await page.eval<boolean>(`(() => {
     const trigger = document.querySelector(${JSON.stringify(selector)});
@@ -125,6 +139,7 @@ export default async function settingsPopups(page: Page, step: FlowStepFn, _env:
       for (const input of ["mouse", "keyboard"] as const) {
         await step(`${width}-${input}-settings-scene`, async () => {
           await activate(page, "[data-settings-trigger]", input);
+          await waitForScene(page);
           const filled = await page.eval<boolean>(`(() => {
             const scene = document.querySelector(${JSON.stringify(dialog)});
             const box = scene?.getBoundingClientRect();
