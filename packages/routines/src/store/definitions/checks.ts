@@ -184,9 +184,11 @@ function buildSummary(
   state: RoutineCheckStateRecord | undefined,
   daily: RoutineCheckDailyStats,
   total: CheckTotals = { checks: 0, wakes: 0 },
+  week: CheckTotals = { checks: 0, wakes: 0 },
 ): RoutineCheckSummary {
   return RoutineCheckSummarySchema.parse({
     total,
+    week,
     today: daily,
     lastCheckedAt: state?.lastCheckedAt ?? null,
     lastChangedAt: state?.lastChangedAt ?? null,
@@ -278,6 +280,31 @@ export class RoutineCheckStateRepo {
     return byRoutine;
   }
 
+  /** Rolling 7-day check and wake counts per routine (today and the preceding 6 local days). */
+  weekForRoutines(routineIds: readonly string[], dayKey = localDayKey()): Map<string, CheckTotals> {
+    const byRoutine = new Map<string, CheckTotals>();
+    if (!routineIds.length) return byRoutine;
+    const anchor = new Date(`${dayKey}T12:00:00`);
+    const sinceDate = Number.isNaN(anchor.getTime())
+      ? new Date(Date.now() - 6 * 86_400_000)
+      : new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - 6, 12);
+    const sinceKey = localDayKey(sinceDate.getTime());
+    const rows = this.db
+      .prepare(
+        `SELECT routine_id AS routineId, SUM(checks) AS checks, SUM(wakes) AS wakes
+         FROM routine_check_daily
+         WHERE day_key>=? AND day_key<=? AND routine_id IN (SELECT value FROM json_each(?))
+         GROUP BY routine_id`,
+      )
+      .all(sinceKey, dayKey, JSON.stringify(routineIds.map((id) => IdSchema.parse(id))));
+    for (const row of rows)
+      byRoutine.set(IdSchema.parse(row.routineId), {
+        checks: Number(row.checks ?? 0),
+        wakes: Number(row.wakes ?? 0),
+      });
+    return byRoutine;
+  }
+
   summariesForRoutines(
     routineIds: readonly string[],
     dayKey = localDayKey(),
@@ -285,12 +312,18 @@ export class RoutineCheckStateRepo {
     const states = this.forRoutines(routineIds);
     const daily = this.dailyForRoutines(routineIds, dayKey);
     const totals = this.totalsForRoutines(routineIds);
+    const weekly = this.weekForRoutines(routineIds, dayKey);
     const out = new Map<string, RoutineCheckSummary>();
     for (const routineId of routineIds) {
       const id = IdSchema.parse(routineId);
       out.set(
         id,
-        buildSummary(states.get(id), daily.get(id) ?? emptyDaily(dayKey), totals.get(id)),
+        buildSummary(
+          states.get(id),
+          daily.get(id) ?? emptyDaily(dayKey),
+          totals.get(id),
+          weekly.get(id),
+        ),
       );
     }
     return out;

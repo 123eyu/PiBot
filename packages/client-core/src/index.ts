@@ -111,6 +111,7 @@ export {
   routineCheckSummaryText,
   routineCheckTarget,
   routineCheckTotalsLine,
+  routineCheckWeeklySavingsLine,
 } from "./routines/check-text.ts";
 export {
   cronText,

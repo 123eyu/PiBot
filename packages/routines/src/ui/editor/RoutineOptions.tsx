@@ -161,7 +161,12 @@ export function RoutineOptions({
           />
         }
       />
-      <OptionRow icon="moon" tone="amber" label={t("routines.missed")}>
+      <OptionRow
+        icon="moon"
+        tone="amber"
+        label={t("routines.missed")}
+        note={t("routines.missed.residentNote")}
+      >
         <div className={styles.chips}>
           {(["global", "catchup", "skip", "ask"] as const).map((v) => (
             <button

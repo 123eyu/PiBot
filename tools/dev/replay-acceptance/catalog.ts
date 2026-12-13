@@ -53,6 +53,21 @@ export const REPLAY_CATALOG: readonly ReplayItem[] = [
     timeoutMs: 240_000,
   },
   {
+    id: "pages-redesign",
+    title: "To-dos, Routines, and Records pages",
+    description:
+      "Verifies quick-add date parsing, inline to-do edit, undo delete toast, calendar undated side panel, detail-first auto-save routine view, and records search/pills/drawer.",
+    tags: ["inbox", "todos", "routines", "audit", "pages"],
+    flow: {
+      kind: "script",
+      modulePath: "tools/dev/replay-acceptance/flows/pages-redesign.ts",
+      args: ["巡检调度（不运行）"],
+    },
+    scenario: "routines",
+    fixture: "seed-default",
+    timeoutMs: 240_000,
+  },
+  {
     id: "topics",
     title: "Bot panel topics tab",
     description: "Opens a seeded Bot, opens the Bot panel, and verifies the Topics tab renders.",

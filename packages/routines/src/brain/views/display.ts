@@ -5,6 +5,7 @@ import { isIndefinitePause, RpcError } from "@pibot/protocol";
 import { nextCron } from "@pibot/scheduler";
 import { BotsRepo } from "@pibot/storage";
 import { RoutineCheckStateRepo, RoutineDisplayRepo } from "../../store/index.ts";
+import { estimateWeeklySavingsUsd, loadModelsByKey } from "../checks/savings.ts";
 import { safeErrorDetails } from "../safe-error.ts";
 import { dateWindow } from "../schedule/date.ts";
 import type { RoutineService } from "../service.ts";
@@ -175,11 +176,24 @@ export async function routineRows(
     checkSummaries = new RoutineCheckStateRepo(s.deps.db).summariesForRoutines(ids);
   const probes: WorkspaceProbes = new Map(),
     rows: MethodResults["routines.rows"]["rows"] = [];
+  let modelsCache: Map<string, import("@pibot/agent").ModelInfo> | undefined;
   for (const id of ids) {
     await step();
     const routine = s.require(id);
     const workspaceUnavailable = await taskWorkspaceUnavailable(s, routine, signal, probes); // An indefinite pause has no "after the pause" point; asking cron past year 9999 would fail.
-    const checkSummary = routine.check ? (checkSummaries.get(id) ?? null) : null;
+    const baseCheckSummary = routine.check ? (checkSummaries.get(id) ?? null) : null;
+    let checkSummary = baseCheckSummary;
+    if (baseCheckSummary?.week && baseCheckSummary.week.checks > baseCheckSummary.week.wakes) {
+      if (!modelsCache) modelsCache = await loadModelsByKey(s.deps.agent);
+      const estimatedSavedUsd = await estimateWeeklySavingsUsd(
+        s.deps.db,
+        s.deps.agent,
+        routine,
+        baseCheckSummary,
+        modelsCache,
+      );
+      checkSummary = { ...baseCheckSummary, estimatedSavedUsd };
+    }
     let next =
       eligible(s, routine) && !isIndefinitePause(pausedUntil)
         ? await nextAt(routine, Math.max(now, Date.parse(pausedUntil ?? "") || now), step, true)

@@ -11,7 +11,9 @@ export function ActivityRow({
   sources,
   botNameOf,
   expanded,
+  selected,
   toggle,
+  onOpenDrawer,
 }: {
   entry: ActivityEntry;
   bot?: Bot;
@@ -19,17 +21,27 @@ export function ActivityRow({
   /** Names a Bot another Bot contacted; its rows recorded the id the model passed. */
   botNameOf(botId: string): string | undefined;
   expanded: boolean;
+  selected?: boolean;
   toggle(): void;
+  onOpenDrawer?(): void;
 }) {
   return entry.type === "routine-run" ? (
-    <RoutineRunRow run={entry.run} expanded={expanded} toggle={toggle} />
+    <RoutineRunRow
+      run={entry.run}
+      expanded={expanded}
+      selected={selected}
+      toggle={toggle}
+      onOpenDrawer={onOpenDrawer}
+    />
   ) : (
     <AuditRow
       entry={withBotContactName(entry.entry, botNameOf)}
       bot={bot}
       source={sources.get(commandKey(entry.entry))}
       expanded={expanded}
+      selected={selected}
       toggle={toggle}
+      onOpenDrawer={onOpenDrawer}
     />
   );
 }

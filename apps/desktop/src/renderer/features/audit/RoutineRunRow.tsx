@@ -10,11 +10,15 @@ import { RoutineRunDetails } from "./RoutineRunDetails.tsx";
 export function RoutineRunRow({
   run,
   expanded,
+  selected,
   toggle,
+  onOpenDrawer,
 }: {
   run: RoutineHistoryView;
   expanded: boolean;
+  selected?: boolean;
   toggle(): void;
+  onOpenDrawer?(): void;
 }) {
   const { t, language } = useSettings();
   const id = useId();
@@ -23,7 +27,11 @@ export function RoutineRunRow({
   const name = safeAuditText(run.bot?.name ?? "", 200) || t("activity.routineBotMissing");
   const mark = activityMark("scheduling");
   return (
-    <article className={styles.entry} data-tone={mark.tone}>
+    <article
+      className={styles.entry}
+      data-tone={mark.tone}
+      data-drawer-open={selected || undefined}
+    >
       <button
         type="button"
         className={styles.row}
@@ -71,7 +79,7 @@ export function RoutineRunRow({
         />
       </button>
       <div id={id} hidden={!expanded}>
-        {expanded && <RoutineRunDetails run={run} />}
+        {expanded && <RoutineRunDetails run={run} onOpenDrawer={onOpenDrawer} />}
       </div>
     </article>
   );

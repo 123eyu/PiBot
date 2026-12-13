@@ -14,7 +14,13 @@ import { RunLogButton } from "../run-log/Viewer.tsx";
 import styles from "./audit.module.css";
 import { locateRoutineRun } from "./run-navigation.ts";
 
-export function RoutineRunDetails({ run }: { run: RoutineHistoryView }) {
+export function RoutineRunDetails({
+  run,
+  onOpenDrawer,
+}: {
+  run: RoutineHistoryView;
+  onOpenDrawer?(): void;
+}) {
   const { peer } = useRpc();
   const { t, language } = useSettings();
   const { navigate } = useNavigation();
@@ -44,25 +50,28 @@ export function RoutineRunDetails({ run }: { run: RoutineHistoryView }) {
         if (target && !signal.aborted) navigate(target);
       });
   };
-  const date = (value: string | null) =>
-    value ? new Date(value).toLocaleString(language) : t("activity.routineNotStarted");
   const receipt = useRunReceipt(peer, run.runId ?? undefined).data;
   const facts = [
     ...runOriginFacts(receipt ?? {}, t).map(({ label, value }) => [label, value]),
     [t("activity.routineTask"), name],
     [t("audit.bot"), safeAuditText(run.bot?.name ?? "", 200) || t("activity.routineBotMissing")],
     [t("activity.routineReason"), t(`routines.reason.${run.reason}`)],
-    [t("activity.routineCreated"), date(run.createdAt)],
-    [t("activity.routineStarted"), date(run.startedAt)],
-    [
-      t("activity.routineActive"),
-      t("activity.routineSeconds", { seconds: (run.activeMs / 1000).toFixed(1) }),
-    ],
-    [
-      t("activity.routineWaiting"),
-      t("activity.routineSeconds", { seconds: (run.waitingMs / 1000).toFixed(1) }),
-    ],
-    ...(run.finishedAt ? [[t("activity.routineFinished"), date(run.finishedAt)]] : []),
+    ...(run.activeMs > 0
+      ? [
+          [
+            t("activity.routineActive"),
+            t("activity.routineSeconds", { seconds: (run.activeMs / 1000).toFixed(1) }),
+          ],
+        ]
+      : []),
+    ...(run.waitingMs > 0
+      ? [
+          [
+            t("activity.routineWaiting"),
+            t("activity.routineSeconds", { seconds: (run.waitingMs / 1000).toFixed(1) }),
+          ],
+        ]
+      : []),
   ];
   return (
     <div className={styles.details}>
@@ -114,6 +123,11 @@ export function RoutineRunDetails({ run }: { run: RoutineHistoryView }) {
         ))}
       </dl>
       <div className={styles.links}>
+        {onOpenDrawer && (
+          <button type="button" className={styles.primaryLink} onClick={onOpenDrawer}>
+            {t("activity.openLog")} <Icon name="chevronRight" size={13} />
+          </button>
+        )}
         <button
           type="button"
           className={styles.primaryLink}
@@ -122,22 +136,23 @@ export function RoutineRunDetails({ run }: { run: RoutineHistoryView }) {
         >
           {t("activity.routineOpenChat")} <Icon name="arrow" size={13} />
         </button>
-        {run.runId ? (
-          <RunLogButton
-            label={t("activity.routineOpenOutput")}
-            details={{
-              runId: run.runId,
-              botId: run.botId,
-              command: name,
-              exitCode: null,
-              durationMs: run.activeMs,
-            }}
-          />
-        ) : (
-          <button type="button" disabled>
-            {t("activity.routineOpenOutput")}
-          </button>
-        )}
+        {!onOpenDrawer &&
+          (run.runId ? (
+            <RunLogButton
+              label={t("activity.routineOpenOutput")}
+              details={{
+                runId: run.runId,
+                botId: run.botId,
+                command: name,
+                exitCode: null,
+                durationMs: run.activeMs,
+              }}
+            />
+          ) : (
+            <button type="button" disabled>
+              {t("activity.routineOpenOutput")}
+            </button>
+          ))}
       </div>
       {!canLocate && <p className={styles.note}>{t("activity.chatUnavailable")}</p>}
       {!run.runId && <p className={styles.note}>{t("activity.routineNoOutput")}</p>}
