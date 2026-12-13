@@ -386,7 +386,7 @@ export function NavBar({
   tint,
 }: {
   title: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   onBack: () => void;
   onTitlePress?: () => void;
   titleHint?: string;
@@ -451,11 +451,13 @@ export function NavBar({
               </Text>
               {!!onTitlePress && <Icon name="chevron" color={colors.text2} size={14} />}
             </View>
-            {!!subtitle && (
-              <Text numberOfLines={1} style={[type.headSub, { color: colors.text2 }]}>
-                {subtitle}
-              </Text>
-            )}
+            {typeof subtitle === "string"
+              ? !!subtitle && (
+                  <Text numberOfLines={1} style={[type.headSub, { color: colors.text2 }]}>
+                    {subtitle}
+                  </Text>
+                )
+              : subtitle}
           </View>
         </Pressable>
         {right}
