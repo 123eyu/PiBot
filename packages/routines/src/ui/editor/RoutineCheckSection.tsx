@@ -87,6 +87,16 @@ export function RoutineCheckSection({
   );
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<RoutineCheckNowResult>();
+  const summary = testResult?.summary;
+  const preview =
+    value?.kind === "web" && summary?.startsWith("--- a/")
+      ? summary
+          .split("\n")
+          .slice(3)
+          .filter((line) => line !== "\\ No newline at end of file")
+          .join("\n")
+          .trimEnd()
+      : summary;
   const [testError, setTestError] = useState<ReturnType<typeof routineError>>();
   const noiseAction = useRoutineAction();
   const [accessCard, setAccessCard] = useState<CheckAccessCard>();
@@ -644,9 +654,7 @@ export function RoutineCheckSection({
                     )}
                   </p>
                 )}
-                {testResult.summary && (
-                  <pre className={styles.checkPreview}>{testResult.summary}</pre>
-                )}
+                {preview && <pre className={styles.checkPreview}>{preview}</pre>}
               </div>
             ) : checkSummary?.lastCheckedAt && checkSummary.lastOutcome ? (
               <div className={styles.checkResultMeta}>
