@@ -310,23 +310,36 @@ export async function runRoutineCheckNoise(
     throw new Error("check_now_timed_out");
   };
 
+  const clickWhenReady = async (root: string, label: string, missing: string) => {
+    const labels = page.texts(label);
+    const deadline = Date.now() + 15_000;
+    for (;;) {
+      const clicked = await js<boolean>(`(() => {
+        const row = ${root};
+        return row ? __rcn.clickButton(row, ${JSON.stringify(labels)}, { exact: true }) : false;
+      })()`);
+      if (clicked) return;
+      if (Date.now() > deadline) throw new Error(missing);
+      await page.settle(150);
+    }
+  };
+
   const deleteOpenRoutine = async () => {
-    const deleteLabels = page.texts("routines.detail.deleteTask");
-    await js(`(() => {
-      const dialog = __rcn.topDialog();
-      if (!dialog || !__rcn.clickButton(dialog, ${JSON.stringify(deleteLabels)}, { exact: true }))
-        throw new Error("delete_routine_button_missing");
-      return true;
-    })()`);
-    await page.settle(400);
-    await js(`(() => {
-      const dialog = __rcn.topDialog();
-      const confirm = dialog?.querySelector('[role="alertdialog"]');
-      if (!__rcn.clickButton(confirm ?? dialog, ${JSON.stringify(deleteLabels)}, { exact: true }))
-        throw new Error("confirm_delete_routine_button_missing");
-      return true;
-    })()`);
-    await page.settle(800);
+    await clickWhenReady(
+      '__rcn.topDialog()?.querySelector(":scope > footer")',
+      "routines.detail.deleteTask",
+      "delete_routine_button_missing",
+    );
+    await clickWhenReady(
+      `__rcn.topDialog()?.querySelector('[role="alertdialog"]')`,
+      "routines.detail.deleteTask",
+      "confirm_delete_routine_button_missing",
+    );
+    const deadline = Date.now() + 15_000;
+    while (await js<boolean>("Boolean(__rcn.topDialog())")) {
+      if (Date.now() > deadline) throw new Error("delete_routine_dialog_still_open");
+      await page.settle(150);
+    }
   };
 
   try {
@@ -364,9 +377,20 @@ export async function runRoutineCheckNoise(
       const priceCheck = await clickCheckNowAndWait();
       if (priceCheck.outcome !== "changed")
         throw new Error("product_change_was_ignored_with_counter");
+      const preview = await js<string>(`(() => {
+        const change = [...(__rcn.topDialog()?.querySelectorAll("pre") ?? [])]
+          .find((entry) => __rcn.visible(entry) && entry.innerText.includes("Price $59.00"));
+        change?.scrollIntoView({ block: "center" });
+        return change?.innerText ?? "";
+      })()`);
+      if (!preview.includes("Price $49.00") || !preview.includes("Price $59.00"))
+        throw new Error("price_change_preview_missing_lines");
+      await page.shot("price-change-preview");
+      const rawMarkers = /^(--- a\/|\+\+\+ b\/|@@|\\ No newline at end of file)/m.test(preview);
+      const markerEvidence = rawMarkers ? "raw diff headers present" : "no raw diff headers";
 
       await deleteOpenRoutine();
-      return `baseline double-fetch hits=${hitsAfterBaseline}, counter stayed quiet, actual price change detected`;
+      return `baseline double-fetch hits=${hitsAfterBaseline}, counter stayed quiet, actual price change detected (${markerEvidence})`;
     });
 
     await step("three-strikes-noise-card-ignore-and-restore", async () => {
@@ -411,20 +435,14 @@ export async function runRoutineCheckNoise(
         throw new Error("check_woke_again_after_user_ignored_noise_line");
       }
 
-      const restoreLabels = page.texts("routines.checkFirst.noiseRestore");
       const heartbeatRow = `[...(__rcn.topDialog()?.querySelectorAll("li") ?? [])]
         .find((row) => __rcn.visible(row) && row.innerText.includes("Mirror heartbeat batch: revision-3"))`;
       // The quiet check also reloads the saved status. Wait for the enabled action in its row.
-      const actionDeadline = Date.now() + 15_000;
-      for (;;) {
-        const clicked = await js<boolean>(`(() => {
-          const row = ${heartbeatRow};
-          return row ? __rcn.clickButton(row, ${JSON.stringify(restoreLabels)}, { exact: true }) : false;
-        })()`);
-        if (clicked) break;
-        if (Date.now() > actionDeadline) throw new Error("noise_restore_button_missing");
-        await page.settle(150);
-      }
+      await clickWhenReady(
+        heartbeatRow,
+        "routines.checkFirst.noiseRestore",
+        "noise_restore_button_missing",
+      );
       const restoreDeadline = Date.now() + 15_000;
       while (await js<boolean>(`Boolean(${heartbeatRow})`)) {
         if (Date.now() > restoreDeadline) throw new Error("noise_rule_still_present_after_restore");
