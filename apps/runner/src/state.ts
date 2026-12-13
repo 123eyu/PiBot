@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import { link, open, rename, unlink } from "node:fs/promises";
+import { link, lstat, open, rename, unlink } from "node:fs/promises";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import type { IsolationStatus } from "@pibot/execution";
+import { requireContainerVolume } from "@pibot/execution/container-volume";
 import { sameFile as sameEntity } from "@pibot/execution/file-identity";
 import { type ComputerStatus, ComputerStatusSchema } from "@pibot/protocol-base";
 import { parseIsolation } from "./isolation.ts";
@@ -22,7 +23,7 @@ export type RunningState = StateBase & {
 type DrainIncompleteState = StateBase & { status: "drain_incomplete" };
 type State = RunningState | DrainIncompleteState;
 
-type Lock = { version: 1; pid: number; startedAt: string; token: string };
+type Lock = { version: 1; pid: number; startedAt: string; token: string; container?: true };
 
 /**
  * What the running process knows about its link to the desktop. `status` reports it so a paired
@@ -82,8 +83,16 @@ function parseState(value: unknown): State {
 }
 
 function parseLock(value: unknown): Lock {
+  const container =
+    value && typeof value === "object" && "container" in value ? value.container : undefined;
   if (
-    !exact(value, ["version", "pid", "startedAt", "token"]) ||
+    !exact(value, [
+      "version",
+      "pid",
+      "startedAt",
+      "token",
+      ...(container === true ? ["container"] : []),
+    ]) ||
     value.version !== 1 ||
     !Number.isInteger(value.pid) ||
     (value.pid as number) <= 0 ||
@@ -106,7 +115,7 @@ export function processAlive(pid: number) {
 }
 
 async function atomic(path: string, body: string) {
-  const temporary = `${path}.${process.pid}.next`;
+  const temporary = `${path}.${randomBytes(8).toString("hex")}.next`;
   try {
     const handle = await open(temporary, "wx", 0o600);
     try {
@@ -135,7 +144,7 @@ function missing(error: unknown) {
 }
 
 async function readBounded(path: string, maximum: number) {
-  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const info = await handle.stat();
     if (
@@ -190,21 +199,46 @@ async function waitForClaim() {
   await new Promise<void>((resolve) => setTimeout(resolve, 25));
 }
 
-async function acquireMutationClaim(path: string, token: string) {
+async function newMutationClaim(path: string, token: string, container: boolean) {
+  const staging = container ? `${path}.${token}.next` : path;
+  const handle = await open(staging, "wx", 0o600);
+  try {
+    await handle.writeFile(`${container ? "container:" : ""}${token}\n`, "utf8");
+    await handle.sync();
+    if (container) {
+      // Recovery can identify even a process killed immediately after publishing its claim.
+      await link(staging, path);
+      await unlink(staging);
+    }
+    return handle;
+  } catch (error) {
+    await handle.close().catch(() => {});
+    await unlink(staging).catch(() => {});
+    throw error;
+  }
+}
+
+async function clearContainerMutationClaim(path: string) {
+  try {
+    const before = await lstat(path, { bigint: true });
+    if (
+      !before.isFile() ||
+      !/^container:[0-9a-f]{32}\n$/.test(await readBounded(path, LOCK_MAX_BYTES))
+    )
+      return;
+    if (sameEntity(before, await lstat(path, { bigint: true }))) await unlink(path);
+  } catch (error) {
+    if (!missing(error)) throw error;
+  }
+}
+
+async function acquireMutationClaim(path: string, token: string, container: boolean) {
   for (let attempt = 0; attempt < 80; attempt++) {
     try {
-      const handle = await open(path, "wx", 0o600);
-      try {
-        await handle.writeFile(`${token}\n`, "utf8");
-        await handle.sync();
-        return handle;
-      } catch (error) {
-        await handle.close().catch(() => {});
-        await unlink(path).catch(() => {});
-        throw error;
-      }
+      return await newMutationClaim(path, token, container);
     } catch (error) {
       if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
+      if (container) await clearContainerMutationClaim(path);
       await waitForClaim();
     }
   }
@@ -218,7 +252,8 @@ async function releaseMutationClaim(path: string, handle: Awaited<ReturnType<typ
   await unlink(path);
 }
 
-export async function acquireRunnerLock(dataDir: string) {
+export async function acquireRunnerLock(dataDir: string, container = false) {
+  if (container) await requireContainerVolume(dataDir);
   const path = join(dataDir, "runner.lock");
   const claimPath = join(dataDir, "runner.lock.claim");
   const token = randomBytes(16).toString("hex");
@@ -228,6 +263,7 @@ export async function acquireRunnerLock(dataDir: string) {
     pid: process.pid,
     startedAt: new Date().toISOString(),
     token,
+    ...(container ? { container } : {}),
   };
   const owner = await open(ownerPath, "wx", 0o600);
   try {
@@ -240,7 +276,7 @@ export async function acquireRunnerLock(dataDir: string) {
   }
   let acquired = false;
   try {
-    const claim = await acquireMutationClaim(claimPath, token);
+    const claim = await acquireMutationClaim(claimPath, token, container);
     try {
       try {
         await link(ownerPath, path);
@@ -255,7 +291,12 @@ export async function acquireRunnerLock(dataDir: string) {
         } catch {
           throw new Error("runner_lock_invalid");
         }
-        if (processAlive(existing.pid)) throw new Error("runner_already_running");
+        // A verified volume flock excludes the old container even when a new process has its PID.
+        // Legacy records can still be owned by the native runner, so keep the usual PID check.
+        const ownerGone = existing.container
+          ? container
+          : !processAlive(existing.pid) || (container && existing.pid === process.pid);
+        if (!ownerGone) throw new Error("runner_already_running");
         await unlink(path);
         await unlink(join(dataDir, `runner.lock.owner-${existing.token}`)).catch((error) => {
           if (!missing(error)) throw error;
@@ -286,7 +327,7 @@ export async function acquireRunnerLock(dataDir: string) {
       released = true;
       let claim: Awaited<ReturnType<typeof open>> | undefined;
       try {
-        claim = await acquireMutationClaim(claimPath, token);
+        claim = await acquireMutationClaim(claimPath, token, container);
         const claimed = parseLock(await readJson(path, LOCK_MAX_BYTES));
         if (claimed.token !== token || !(await sameFile(ownerPath, path)))
           throw new Error("runner_lock_lost");

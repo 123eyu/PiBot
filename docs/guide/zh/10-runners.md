@@ -7,6 +7,7 @@
 本页内容：
 
 - [安装执行端](#安装执行端)
+- [一条命令部署（Docker）](#一条命令部署docker)
 - [配对](#配对)
 - [让话题在执行端文件夹里工作](#让话题在执行端文件夹里工作)
 - [执行端上的命令和审批](#执行端上的命令和审批)
@@ -30,6 +31,20 @@ systemctl --user enable --now pibot-runner
 ```
 
 > 截图待补：Windows / macOS 执行端托盘菜单。
+
+## 一条命令部署（Docker）
+
+在 64 位 Linux Docker 主机上，使用和[常驻大脑](18-resident-host.md)相同的镜像。在 Pi Bot 里点「添加执行端」，在私密终端里将 `PIBOT_RUNNER_PAIR_CODE` 设为一次性配对码，再运行下面的命令。
+
+```sh
+docker run -d --name pibot-runner --init --restart unless-stopped --stop-timeout 120 \
+  --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+  --security-opt systempaths=unconfined --security-opt no-new-privileges --cap-drop ALL \
+  -v runner-data:/data -v runner-secret:/run/secrets/pibot \
+  -e PIBOT_RUNNER_PAIR_CODE "${PIBOT_IMAGE:-ghcr.io/w01fb0ss/pibot:latest}" runner
+```
+
+也可以使用[执行端 Compose 文件](../../../docker/resident/docker-compose.runner.yml)。执行端需要独立的数据卷和口令卷。重建容器时请保留这两个卷，并省略配对码。运行 `docker exec pibot-runner pibot runner status --json` 查看连接状态。若命令隔离无法启动，请查看容器日志并使用上面的安全选项。
 
 ## 配对
 

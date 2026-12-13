@@ -7,6 +7,7 @@ Useful when your code and data live on an always-on machine or server, or when c
 On this page:
 
 - [Install a runner](#install-a-runner)
+- [Deploy with one command (Docker)](#deploy-with-one-command-docker)
 - [Pair](#pair)
 - [Have a topic work in a runner folder](#have-a-topic-work-in-a-runner-folder)
 - [Commands and approvals on a runner](#commands-and-approvals-on-a-runner)
@@ -30,6 +31,20 @@ systemctl --user enable --now pibot-runner
 ```
 
 > Screenshot to be added: the Windows / macOS runner tray menu.
+
+## Deploy with one command (Docker)
+
+Use the same image as the [resident brain](18-resident-host.md) on a 64-bit Linux Docker host. In Pi Bot, choose **Add a runner** and set `PIBOT_RUNNER_PAIR_CODE` to the one-time code in your private terminal session before running this command.
+
+```sh
+docker run -d --name pibot-runner --init --restart unless-stopped --stop-timeout 120 \
+  --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+  --security-opt systempaths=unconfined --security-opt no-new-privileges --cap-drop ALL \
+  -v runner-data:/data -v runner-secret:/run/secrets/pibot \
+  -e PIBOT_RUNNER_PAIR_CODE "${PIBOT_IMAGE:-ghcr.io/w01fb0ss/pibot:latest}" runner
+```
+
+For Compose, use the [runner Compose file](../../../docker/resident/docker-compose.runner.yml). The runner needs its own data and secret volumes. Reuse them and omit the pairing code when recreating the container. Run `docker exec pibot-runner pibot runner status --json` to check its connection. If command isolation cannot start, check the container logs and use the security options above.
 
 ## Pair
 

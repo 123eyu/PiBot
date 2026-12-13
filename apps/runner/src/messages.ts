@@ -21,6 +21,14 @@ export const runnerMessages = {
     zh: "另一份执行端正在恢复。请稍候，再试一次。",
     en: "Another copy of Pi Bot Runner is recovering. Wait a moment, then try again.",
   },
+  container_data_dir_invalid: {
+    zh: "请将私有数据卷挂载到 /data，目录须归容器运行用户所有。",
+    en: "Mount a private data volume at /data and make the container user its owner.",
+  },
+  container_volume_lock_required: {
+    zh: "未取得数据卷的占用锁。请使用部署示例启动执行端。",
+    en: "The data volume is not locked for this runner. Start it with the deployment example.",
+  },
   passphrase_required: {
     zh: "需要口令才能保护或打开配对信息。请从终端运行执行端并输入口令。",
     en: "A passphrase is needed to protect or open the pairing details. Run Pi Bot Runner in a terminal to enter it.",

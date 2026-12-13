@@ -1,6 +1,7 @@
 import { dirname, join, resolve } from "node:path";
 import { isSea } from "node:sea";
 import { fileURLToPath } from "node:url";
+import { requireContainerVolume } from "@pibot/execution/container-volume";
 import { parseArguments, usage } from "./args.ts";
 import { prepareRunnerDataDir, runnerDataDir } from "./data-dir.ts";
 import { runnerAppContents } from "./entry-paths.ts";
@@ -124,7 +125,8 @@ async function main(): Promise<number> {
     }
     return 0;
   }
-  await prepareRunnerDataDir(dataDir);
+  if (args.container) await requireContainerVolume(dataDir);
+  else await prepareRunnerDataDir(dataDir);
   const redactor = createRunnerRedactor();
   const environmentPassphrase = takeEnvironmentPassphrase(redactor);
   logger = createRunnerLogger(
