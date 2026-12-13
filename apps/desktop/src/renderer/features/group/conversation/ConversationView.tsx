@@ -1,5 +1,13 @@
 import type { ChatPeer } from "@pibot/client-core";
-import { GroupConversation, type GroupTarget, groupTimeline, replyCards } from "@pibot/client-core";
+import {
+  ERROR_ACTION_LABELS,
+  errorActionSpec,
+  errorTextKey,
+  GroupConversation,
+  type GroupTarget,
+  groupTimeline,
+  replyCards,
+} from "@pibot/client-core";
 import { BotAvatar, groupColor, KeychainErrorCard, useNavigation, useT } from "@pibot/renderer-kit";
 import { Button, GroupAvatar } from "@pibot/ui";
 import {
@@ -502,27 +510,83 @@ export function GroupConversationView({
             <KeychainErrorCard onRetry={() => composerRetry.current?.()} busy={state.sending} />
           </div>
         ) : (
-          <p role="alert" className={chatStyles.composerNotice}>
-            {t(
-              state.appendUncertain
-                ? "chat.appendUncertain"
-                : state.requestError === "append_target_required"
-                  ? "chat.groupAdditionTarget"
-                  : state.requestError === "append_unavailable"
-                    ? "chat.appendUnavailable"
-                    : state.requestError === "append_full"
-                      ? "chat.appendFull"
-                      : state.requestError === "append_duplicate"
-                        ? "chat.appendDuplicate"
-                        : state.requestError === "busy"
-                          ? "group.sendBusy"
-                          : state.requestError === "uncertain"
-                            ? "group.uncertain"
-                            : state.requestError === "quote_unavailable"
-                              ? "chat.quoteUnavailable"
-                              : `errors.${state.requestError}`,
-            )}
-          </p>
+          <div role="alert" className={chatStyles.composerNotice}>
+            <span>
+              {t(
+                state.appendUncertain
+                  ? "chat.appendUncertain"
+                  : state.requestError === "append_target_required"
+                    ? "chat.groupAdditionTarget"
+                    : state.requestError === "append_unavailable"
+                      ? "chat.appendUnavailable"
+                      : state.requestError === "append_full"
+                        ? "chat.appendFull"
+                        : state.requestError === "append_duplicate"
+                          ? "chat.appendDuplicate"
+                          : state.requestError === "busy"
+                            ? "group.sendBusy"
+                            : state.requestError === "uncertain"
+                              ? "group.uncertain"
+                              : state.requestError === "quote_unavailable"
+                                ? "chat.quoteUnavailable"
+                                : errorTextKey(state.requestError),
+              )}
+            </span>{" "}
+            {(() => {
+              const spec = errorActionSpec(state.requestError);
+              const actions = new Set([spec.primaryAction, spec.secondaryAction].filter(Boolean));
+              return (
+                <>
+                  {!state.appendUncertain &&
+                    (actions.has("retry") || actions.has("retry_after_quota")) &&
+                    composerRetry.current && (
+                      <Button
+                        variant="ghost"
+                        disabled={state.sending}
+                        onClick={() => composerRetry.current?.()}
+                      >
+                        {t(
+                          ERROR_ACTION_LABELS[actions.has("retry") ? "retry" : "retry_after_quota"],
+                        )}
+                      </Button>
+                    )}
+                  {actions.has("open_models") && (
+                    <Button variant="ghost" onClick={() => openSettings("models")}>
+                      {t(ERROR_ACTION_LABELS.open_models)}
+                    </Button>
+                  )}
+                  {actions.has("open_credentials") && (
+                    <Button variant="ghost" onClick={() => openSettings("models")}>
+                      {t(ERROR_ACTION_LABELS.open_credentials)}
+                    </Button>
+                  )}
+                  {actions.has("open_network") && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => openSettings("general", "network-proxy")}
+                    >
+                      {t(ERROR_ACTION_LABELS.open_network)}
+                    </Button>
+                  )}
+                  {actions.has("open_remote") && (
+                    <Button variant="ghost" onClick={() => openSettings("remote")}>
+                      {t(ERROR_ACTION_LABELS.open_remote)}
+                    </Button>
+                  )}
+                  {actions.has("open_workplace") && openWorkplace && (
+                    <Button variant="ghost" onClick={openWorkplace}>
+                      {t(ERROR_ACTION_LABELS.open_workplace)}
+                    </Button>
+                  )}
+                  {!state.appendUncertain && (
+                    <Button variant="ghost" onClick={() => controller.clearRequestError()}>
+                      {t(ERROR_ACTION_LABELS.dismiss)}
+                    </Button>
+                  )}
+                </>
+              );
+            })()}
+          </div>
         ))}
       {(activities.error || groupApprovals.error) && (
         <p role="alert" className={chatStyles.composerNotice}>

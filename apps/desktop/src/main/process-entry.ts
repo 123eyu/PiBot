@@ -5,6 +5,7 @@ import type { TranslationKey } from "@pibot/i18n";
 import { createLogger } from "@pibot/observability";
 import { createRedactor } from "@pibot/secrets";
 import { app, dialog, shell } from "electron";
+import { resolveStallDetectEnabled } from "../shared/stall-detect.ts";
 import type { prelaunchBackground } from "./background/background-prelaunch.ts";
 import type { prelaunchBrainProcess } from "./brain/brain-process.ts";
 import { monitorMainEventLoop } from "./event-loop-monitor.ts";
@@ -129,6 +130,7 @@ export async function startMain(options: {
         dataDir,
         outputDir,
         dev,
+        stallDetect: resolveStallDetectEnabled(dev, originalEnv),
         rendererUrl: originalEnv.ELECTRON_RENDERER_URL,
         logger,
         systemLocale: process.platform === "win32" ? systemLocale : undefined,

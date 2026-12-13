@@ -8,6 +8,7 @@ import type { Redactor } from "@pibot/secrets";
 import { resolveDataDir } from "@pibot/storage";
 import { app, ipcMain, nativeTheme, powerMonitor, powerSaveBlocker, screen } from "electron";
 import type { BackgroundPresentation } from "../../shared/background-presentation.ts";
+import { resolveStallDetectEnabled } from "../../shared/stall-detect.ts";
 import { registerBackgroundBridge } from "../background/background-bridge.ts";
 import { startBrainHost } from "../brain/brain-host.ts";
 import { createWindowFramePorts } from "../browser-frames/browser-frames-window.ts";
@@ -107,6 +108,7 @@ export async function startEmbeddedDesktop(options: {
     bounds: saved.state.bounds,
     outputDir,
     logger,
+    stallDetect: resolveStallDetectEnabled(dev, originalEnv),
     isQuitting: () => quitting,
     saveBounds: (bounds) => {
       saved.state.bounds = bounds;

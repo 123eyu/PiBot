@@ -7,6 +7,11 @@ import {
   RENDERER_RECOVERY_CHANNEL,
   RendererRecoveryActionSchema,
 } from "../../shared/renderer-recovery.ts";
+import {
+  RendererStallReportSchema,
+  STALL_DETECT_ARG,
+  STALL_DETECT_CHANNEL,
+} from "../../shared/stall-detect.ts";
 import { pickStartupLabels } from "../../shared/startup-labels.ts";
 import { STARTUP_SNAPSHOT_CHANNEL } from "../../shared/startup-snapshot.ts";
 import { parseSystemProxy, SYSTEM_PROXY_CHANNEL } from "../../shared/system-proxy.ts";
@@ -24,6 +29,7 @@ export function createWindow(options: {
   bounds: Bounds;
   outputDir: string;
   logger: Logger;
+  stallDetect?: boolean;
   systemLocale?: string | Promise<string>;
   /** Settles when the GUI client has registered its handlers; absent means already. */
   adopted?: Promise<void>;
@@ -35,6 +41,8 @@ export function createWindow(options: {
 }) {
   const colors = windowColors(nativeTheme.shouldUseDarkColors);
   const overlay = process.platform !== "darwin";
+  const stallDetect = options.stallDetect === true;
+  const baseArgs = stallDetect ? [STALL_DETECT_ARG] : [];
   const base: Electron.BrowserWindowConstructorOptions = {
     ...options.bounds,
     minWidth: 960,
@@ -48,6 +56,7 @@ export function createWindow(options: {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      ...(baseArgs.length ? { additionalArguments: baseArgs } : {}),
     },
   };
   let window: BrowserWindow;
@@ -60,7 +69,10 @@ export function createWindow(options: {
       ...(overlay
         ? {
             // Only this window carries the flag; the system-title-bar fallback below does not.
-            webPreferences: { ...base.webPreferences, additionalArguments: [TITLE_OVERLAY_ARG] },
+            webPreferences: {
+              ...base.webPreferences,
+              additionalArguments: [...baseArgs, TITLE_OVERLAY_ARG],
+            },
             titleBarOverlay: {
               color: colors.color,
               symbolColor: colors.symbolColor,
@@ -341,6 +353,21 @@ export function createWindow(options: {
     }
   };
   ipcMain.on(RENDERER_RECOVERY_CHANNEL, onRecovery);
+  const onStall = (event: Electron.IpcMainEvent, value: unknown) => {
+    if (
+      window.isDestroyed() ||
+      options.isQuitting() ||
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame
+    )
+      return;
+    const parsed = RendererStallReportSchema.safeParse(value);
+    if (!parsed.success) return;
+    options.logger.warn(
+      JSON.stringify({ module: "renderer-stall", event: "stall_detected", ...parsed.data }),
+    );
+  };
+  if (stallDetect) ipcMain.on(STALL_DETECT_CHANNEL, onStall);
   window.webContents.on("did-navigate", () => {
     faultReported = false;
   });
@@ -373,6 +400,7 @@ export function createWindow(options: {
     ipcMain.removeHandler(SYSTEM_PROXY_CHANNEL);
     ipcMain.removeHandler(SKILL_DROP_CHANNEL);
     ipcMain.off(RENDERER_RECOVERY_CHANNEL, onRecovery);
+    if (stallDetect) ipcMain.off(STALL_DETECT_CHANNEL, onStall);
     skillDrops.clear();
     ipcMain.off("pibot:startup-timing", requestTiming);
     ipcMain.off("pibot:first-screen-ready", firstScreenReady);

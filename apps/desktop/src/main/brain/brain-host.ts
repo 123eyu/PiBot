@@ -41,6 +41,7 @@ import {
   powerSaveBlocker,
   shell,
 } from "electron";
+import { resolveStallDetectEnabled } from "../../shared/stall-detect.ts";
 import { createUserBrowser } from "../browser-extension/user-browser.ts";
 import { registerHostRpc } from "../host/host-rpc.ts";
 import { trashKnowledgeNote } from "../host/knowledge-trash.ts";
@@ -718,6 +719,7 @@ export function startBrainHost(options: BrainHostOptions) {
     let transferred = false;
     const bootstrap = () => {
       bootstrappedMono = performance.now();
+      const stallDetect = resolveStallDetectEnabled(options.dev, options.originalEnv);
       processHandle.postMessage(
         {
           dataDir: options.dataDir,
@@ -726,6 +728,7 @@ export function startBrainHost(options: BrainHostOptions) {
           version: app.getVersion(),
           platform: process.platform,
           dev: options.dev,
+          stallDetect,
           independent: options.business !== undefined,
           ...(terminalPath.length ? { terminalPath } : {}),
         },

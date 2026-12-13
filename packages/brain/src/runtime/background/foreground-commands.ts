@@ -127,6 +127,14 @@ export class ForegroundCommands {
     this.retired.delete(botId);
   }
 
+  hasActive(runId: string): boolean {
+    if (this.stopping) return false;
+    for (const entry of this.entries.values()) {
+      if (entry.source.context.runId === runId && entry.job.running) return true;
+    }
+    return false;
+  }
+
   dispose() {
     this.entries.clear();
   }

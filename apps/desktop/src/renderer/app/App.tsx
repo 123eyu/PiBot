@@ -29,6 +29,7 @@ import { RoutinesPorts } from "./routines-ports.tsx";
 import { RpcProvider } from "./rpc.tsx";
 import { SettingsProvider } from "./settings.tsx";
 import { SkillsPorts } from "./skills-ports.tsx";
+import { useRendererStallWatchdog } from "./stall-watchdog.ts";
 import { StartupCapture } from "./startup-capture.tsx";
 import { useStartupCover } from "./startup-cover.ts";
 import { StartupDisplayProvider, useStartupDisplay } from "./startup-display.tsx";
@@ -76,6 +77,7 @@ function Routes() {
   } = useNavigation();
   const [appPanel, setAppPanel] = useState<"about" | "updates">();
   const [navigationFailed, setNavigationFailed] = useState(false);
+  useRendererStallWatchdog(view.name);
   const workspace = useWorkspace();
   const display = useStartupDisplay();
   // Only a successful first screen counts toward the startup timing; a failed read still ends

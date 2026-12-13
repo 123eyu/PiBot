@@ -37,6 +37,7 @@ interface StartupContext {
   stopSessionRecovery(): Promise<void>;
   stopStartupMaintenance(): Promise<void>;
   loopWatch?: { stop(): void };
+  stallWatch?: { stop(): void };
   quietForMs(): number;
   markPhase(phase: string): void;
   chat: ChatService;
@@ -248,6 +249,7 @@ export function createBrainController(ctx: StartupContext): Awaited<ReturnType<t
           () => ctx.peer.dispose(),
           () => ctx.logger.info("Brain stopped"),
           () => ctx.loopWatch?.stop(),
+          () => ctx.stallWatch?.stop(),
           () => ctx.db.close(),
         ];
         for (const step of steps) {

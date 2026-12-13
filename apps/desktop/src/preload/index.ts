@@ -23,6 +23,12 @@ import {
   RENDERER_RECOVERY_CHANNEL,
   type RendererRecoveryFault,
 } from "../shared/renderer-recovery.ts";
+import {
+  type RendererStallReport,
+  RendererStallReportSchema,
+  STALL_DETECT_ARG,
+  STALL_DETECT_CHANNEL,
+} from "../shared/stall-detect.ts";
 import { parseStartupLabels } from "../shared/startup-labels.ts";
 import {
   STARTUP_PROGRESS_CHANNEL,
@@ -45,6 +51,8 @@ contextBridge.exposeInMainWorld(
   Object.freeze({
     /** Windows/Linux: main drew the window controls as an overlay (title strip needed). */
     titleOverlay: process.argv.includes(TITLE_OVERLAY_ARG),
+    /** Dev/test builds only: enables renderer stall watchdog and IPC log forwarding. */
+    stallDetect: process.argv.includes(STALL_DETECT_ARG),
     async locale() {
       const value: unknown = await ipcRenderer.invoke(STARTUP_SNAPSHOT_CHANNEL, "locale");
       return typeof value === "string" && value.length < 100 ? value : "en";
@@ -59,6 +67,11 @@ contextBridge.exposeInMainWorld(
     },
     reportFault(fault: RendererRecoveryFault) {
       ipcRenderer.send(RENDERER_RECOVERY_CHANNEL, fault);
+    },
+    reportStall(report: RendererStallReport) {
+      if (!process.argv.includes(STALL_DETECT_ARG)) return;
+      const parsed = RendererStallReportSchema.safeParse(report);
+      if (parsed.success) ipcRenderer.send(STALL_DETECT_CHANNEL, parsed.data);
     },
     reloadWindow() {
       ipcRenderer.send(RENDERER_RECOVERY_CHANNEL, "reload");

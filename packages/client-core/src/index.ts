@@ -33,6 +33,17 @@ export {
 } from "./chat/controller.ts";
 export { readCurrentTopic } from "./chat/current-topic.ts";
 export {
+  ERROR_ACTION_CATALOG,
+  ERROR_ACTION_LABELS,
+  type ErrorActionKind,
+  type ErrorActionSpec,
+  EXTRA_REQUEST_ERROR_CODES,
+  errorActionSpec,
+  errorTextKey,
+  type GroupOnlyRequestError,
+  type UserFacingErrorCode,
+} from "./chat/error-actions.ts";
+export {
   type ForwardCard,
   type ForwardCardItem,
   forwardCard,
@@ -87,6 +98,11 @@ export { runOriginFacts, runOriginLine, storedRunOrigin } from "./receipt/origin
 export * from "./receipt/presentation.ts";
 export { relaxationText, visibleRelaxations } from "./receipt/relaxations.ts";
 export {
+  KNOWN_CHECK_ERROR_KEYS,
+  ROUTINE_CHECK_ERROR_ACTION_LABELS,
+  ROUTINE_CHECK_ERROR_ACTIONS,
+  type RoutineCheckErrorAction,
+  type RoutineCheckErrorCode,
   routineCheckAccessFixable,
   routineCheckErrorText,
   routineCheckProposalLine,

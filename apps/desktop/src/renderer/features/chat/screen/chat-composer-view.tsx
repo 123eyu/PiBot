@@ -1,3 +1,4 @@
+import { ERROR_ACTION_LABELS, errorActionSpec } from "@pibot/client-core";
 import { attachmentContinuationOf } from "@pibot/protocol";
 import { FolderPicker, KeychainErrorCard } from "@pibot/renderer-kit";
 import { Button, Card, IconButton } from "@pibot/ui";
@@ -71,6 +72,9 @@ export function renderChatComposer(screen: ChatScreenModel) {
     attachments,
     skillCommands,
     modelsSettings,
+    credentialsSettings,
+    workplaceSettings,
+    openSettings,
     draftLine,
     send,
     nextReply,
@@ -192,19 +196,58 @@ export function renderChatComposer(screen: ChatScreenModel) {
                     )}
                   </Button>
                 )}
-              {(state.requestError === "no_model" ||
-                state.requestError === "quota_exhausted" ||
-                (state.requestError === "image_unsupported" && state.bot?.kind !== "agent") ||
-                state.requestError === "scanned_pdf_unsupported" ||
-                state.requestError === "attachment_context_full") && (
-                <Button variant="ghost" onClick={modelsSettings}>
-                  {t(
-                    state.requestError === "quota_exhausted"
-                      ? "chat.changeModel"
-                      : "chat.goToSettings",
-                  )}
-                </Button>
-              )}
+              {(() => {
+                const spec = errorActionSpec(state.requestError);
+                const actions = new Set([spec.primaryAction, spec.secondaryAction].filter(Boolean));
+                const showModelButton =
+                  state.requestError === "no_model" ||
+                  state.requestError === "quota_exhausted" ||
+                  (state.requestError === "image_unsupported" && state.bot?.kind !== "agent") ||
+                  state.requestError === "scanned_pdf_unsupported" ||
+                  state.requestError === "attachment_context_full" ||
+                  (actions.has("open_models") && state.bot?.kind !== "agent");
+                return (
+                  <>
+                    {showModelButton && (
+                      <Button variant="ghost" onClick={modelsSettings}>
+                        {t(
+                          state.requestError === "quota_exhausted"
+                            ? "chat.changeModel"
+                            : "chat.goToSettings",
+                        )}
+                      </Button>
+                    )}
+                    {actions.has("open_credentials") && (
+                      <Button variant="ghost" onClick={credentialsSettings}>
+                        {t(ERROR_ACTION_LABELS.open_credentials)}
+                      </Button>
+                    )}
+                    {actions.has("open_network") && (
+                      <Button
+                        variant="ghost"
+                        onClick={() => openSettings("general", "network-proxy")}
+                      >
+                        {t(ERROR_ACTION_LABELS.open_network)}
+                      </Button>
+                    )}
+                    {actions.has("open_remote") && (
+                      <Button variant="ghost" onClick={() => openSettings("remote")}>
+                        {t(ERROR_ACTION_LABELS.open_remote)}
+                      </Button>
+                    )}
+                    {actions.has("open_workplace") && (
+                      <Button variant="ghost" onClick={workplaceSettings}>
+                        {t(ERROR_ACTION_LABELS.open_workplace)}
+                      </Button>
+                    )}
+                    {!state.appendUncertain && (
+                      <Button variant="ghost" onClick={() => controller.clearRequestError()}>
+                        {t(ERROR_ACTION_LABELS.dismiss)}
+                      </Button>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           </Card>
         ))}

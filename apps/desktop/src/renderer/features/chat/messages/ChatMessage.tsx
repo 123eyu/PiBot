@@ -1,6 +1,9 @@
 import { messageChannelSource } from "@pibot/channels-contract";
 import {
   chatPermissionFailureText,
+  ERROR_ACTION_LABELS,
+  errorActionSpec,
+  errorTextKey,
   interruptedMessage,
   messageBubbleText,
   providerFailureText,
@@ -556,7 +559,7 @@ export const ChatMessage = memo(function ChatMessage({
                       ? t("errors.agentImageUnsupported", {
                           agent: agentFacts?.name ?? bot?.name ?? "",
                         })
-                      : t(`errors.${failureCode ?? "internal"}`)}
+                      : t(errorTextKey(failureCode))}
             </p>
             {(providerFailure || agentFacts?.errorDetail) && (
               <details className={styles.errorDetails}>
@@ -634,23 +637,79 @@ export const ChatMessage = memo(function ChatMessage({
                   )}
                 </Button>
               )}
-              {(message.errorCode === "auth_failed" ||
-                message.errorCode === "claude_subscription_unsupported" ||
-                message.errorCode === "subscription_unsupported") && (
-                <Button variant="ghost" onClick={onCredentialsSettings ?? onModelsSettings}>
-                  {t("chat.checkKey")}
-                </Button>
-              )}
-              {message.errorCode === "no_model" && (
-                <Button variant="ghost" onClick={onModelsSettings}>
-                  {t("chat.goToSettings")}
-                </Button>
-              )}
-              {message.errorCode === "workplace_unavailable" && onWorkplaceSettings && (
-                <Button variant="ghost" onClick={onWorkplaceSettings}>
-                  {t("chat.openWorkplace")}
-                </Button>
-              )}
+              {(() => {
+                const spec = errorActionSpec(failureCode);
+                const actions = new Set([spec.primaryAction, spec.secondaryAction].filter(Boolean));
+                return (
+                  <>
+                    {!preview && !permissionFailure && actions.has("open_permissions") && (
+                      <Button
+                        variant="ghost"
+                        onClick={() =>
+                          navigation.openAudit(message.botId ?? botId, imageActor?.groupId)
+                        }
+                      >
+                        {t(ERROR_ACTION_LABELS.open_permissions)}
+                      </Button>
+                    )}
+                    {(actions.has("open_credentials") ||
+                      message.errorCode === "auth_failed" ||
+                      message.errorCode === "claude_subscription_unsupported" ||
+                      message.errorCode === "subscription_unsupported") && (
+                      <Button variant="ghost" onClick={onCredentialsSettings ?? onModelsSettings}>
+                        {t("chat.checkKey")}
+                      </Button>
+                    )}
+                    {actions.has("open_network") && (
+                      <Button
+                        variant="ghost"
+                        onClick={() => navigation.openSettings("general", "network-proxy")}
+                      >
+                        {t(ERROR_ACTION_LABELS.open_network)}
+                      </Button>
+                    )}
+                    {actions.has("open_remote") && (
+                      <Button variant="ghost" onClick={() => navigation.openSettings("remote")}>
+                        {t(ERROR_ACTION_LABELS.open_remote)}
+                      </Button>
+                    )}
+                    {actions.has("open_workplace") && onWorkplaceSettings && (
+                      <Button variant="ghost" onClick={onWorkplaceSettings}>
+                        {t("chat.openWorkplace")}
+                      </Button>
+                    )}
+                    {message.errorCode === "no_model" && (
+                      <Button variant="ghost" onClick={onModelsSettings}>
+                        {t("chat.goToSettings")}
+                      </Button>
+                    )}
+                    {!preview &&
+                      actions.has("new_topic") &&
+                      (message.botId ?? botId) &&
+                      !imageActor?.groupId && (
+                        <Button
+                          variant="ghost"
+                          onClick={() =>
+                            navigation.navigate({
+                              name: "chat",
+                              botId: message.botId ?? botId,
+                              draftId: crypto.randomUUID(),
+                            })
+                          }
+                        >
+                          {t(ERROR_ACTION_LABELS.new_topic)}
+                        </Button>
+                      )}
+                    {!preview &&
+                      spec.primaryAction === "export_logs" &&
+                      typeof window.pibot?.exportLogs === "function" && (
+                        <Button variant="ghost" onClick={() => void window.pibot.exportLogs()}>
+                          {t(ERROR_ACTION_LABELS.export_logs)}
+                        </Button>
+                      )}
+                  </>
+                );
+              })()}
             </div>
             {!heading &&
               failureCode !== "output_limit" &&

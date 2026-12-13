@@ -94,7 +94,7 @@ export function startBrainProcess(
   ) {
     process.exit(1);
   }
-  const { dataDir, resourcesDir, version, platform, dev, terminalPath } = parsed.data;
+  const { dataDir, resourcesDir, version, platform, dev, stallDetect, terminalPath } = parsed.data;
   sanitizeBrainEnv(process.env, dataDir);
   const logger = createLogger({
     dir: join(dataDir, "logs"),
@@ -411,6 +411,7 @@ export function startBrainProcess(
         platform,
         terminalPath,
         dev,
+        ...(stallDetect !== undefined ? { stallDetect } : {}),
         ...(process.env.PIBOT_LOCAL_GMAIL === "1" ? { includeLocalGmail: true } : {}),
       });
     })();

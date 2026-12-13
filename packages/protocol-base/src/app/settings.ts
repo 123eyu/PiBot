@@ -163,6 +163,7 @@ export const BrainBootstrapSchema = z.strictObject({
   version: name,
   platform: z.enum(["darwin", "win32", "linux"]),
   dev: z.boolean(),
+  stallDetect: z.boolean().optional(),
   independent: z.boolean().optional(),
   /** Sanitized login-shell PATH, injected by the desktop host. */
   terminalPath: z.array(z.string().min(1).max(4096)).max(256).optional(),

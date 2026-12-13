@@ -161,6 +161,10 @@ export class GroupSession {
         this.cacheVersion,
       );
   }
+  clearRequestError(): void {
+    if (this.state.appendUncertain || !this.state.requestError) return;
+    this.publish({ requestError: undefined });
+  }
   start = start.bind(this);
   history = history.bind(this);
   refresh = refresh.bind(this);

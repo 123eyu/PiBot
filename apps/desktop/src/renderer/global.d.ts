@@ -12,10 +12,12 @@ declare global {
     readonly pibotSkillDrop?: (files: File[]) => Promise<string | null>;
     readonly pibotStartup?: {
       readonly titleOverlay?: boolean;
+      readonly stallDetect?: boolean;
       locale(): Promise<string>;
       labels(): Promise<import("../shared/startup-labels.ts").StartupLabelTables | null>;
       ready(): Promise<void>;
       reportFault(fault: import("../shared/renderer-recovery.ts").RendererRecoveryFault): void;
+      reportStall?(report: import("../shared/stall-detect.ts").RendererStallReport): void;
       reloadWindow(): void;
       read(): Promise<import("../shared/startup-snapshot.ts").StartupSnapshot | null>;
       save(value: import("../shared/startup-snapshot.ts").StartupSnapshot): Promise<void>;
