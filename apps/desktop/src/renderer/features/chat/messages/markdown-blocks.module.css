@@ -1,0 +1,56 @@
+.code {
+  min-width: 0;
+  margin-block: 8px;
+  border-radius: var(--radius-row);
+  background: var(--tert);
+  overflow: hidden;
+}
+.codeHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 12px 6px;
+  border-bottom: 1px solid var(--b1);
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.code .codeText {
+  margin: 0;
+  line-height: 1.5;
+  white-space: pre;
+  overflow: auto;
+}
+.code .codeText[data-collapsed] {
+  max-height: calc(12lh + 24px);
+  overflow-y: hidden;
+}
+.table {
+  position: relative;
+  max-width: 100%;
+}
+.tableScroller {
+  overflow-x: auto;
+}
+.tableScroller table {
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  table-layout: auto;
+}
+.tableScroller td,
+.tableScroller th {
+  white-space: nowrap;
+}
+.table[data-more]::after {
+  position: absolute;
+  inset: 0 0 1.3em auto;
+  width: 24px;
+  background: linear-gradient(to left, var(--card), transparent);
+  pointer-events: none;
+  content: "";
+}
+.table small {
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}

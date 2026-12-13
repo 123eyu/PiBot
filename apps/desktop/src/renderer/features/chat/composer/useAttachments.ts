@@ -20,7 +20,11 @@ export interface AttachmentIssue {
   key: TranslationKey;
   agent?: string;
 }
-function readFile(file: File, signal: AbortSignal): Promise<string> {
+function readFile(
+  file: File,
+  signal: AbortSignal,
+  progress: (percent: number) => void,
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     const abort = () => reader.abort();
@@ -28,6 +32,9 @@ function readFile(file: File, signal: AbortSignal): Promise<string> {
     const cleanup = () => {
       clearTimeout(timer);
       signal.removeEventListener("abort", abort);
+    };
+    reader.onprogress = (event) => {
+      if (event.lengthComputable) progress(Math.round((event.loaded / event.total) * 100));
     };
     reader.onload = () => {
       cleanup();
@@ -55,6 +62,7 @@ export function useAttachments(
   );
   const [issues, setIssues] = useState<AttachmentIssue[]>([]);
   const [reading, setReading] = useState(false);
+  const [progress, setProgress] = useState<{ name: string; percent: number }>();
   const current = useRef(drafts);
   const capabilities = useRef({ supportsImages, disabled, imageAgent });
   capabilities.current = { supportsImages, disabled, imageAgent };
@@ -125,7 +133,12 @@ export function useAttachments(
             continue;
           }
           try {
-            const data = await readFile(file, signal);
+            setProgress({ name: file.name, percent: 0 });
+            const data = await readFile(file, signal, (percent) => {
+              setProgress((current) =>
+                current?.percent === percent ? current : { name: file.name, percent },
+              );
+            });
             if (signal.aborted || capabilities.current.disabled) break;
             // Report the offending file before sending; the brain still checks the signature.
             if (
@@ -156,6 +169,7 @@ export function useAttachments(
         if (!signal.aborted) {
           setIssues(rejected);
           setReading(false);
+          setProgress(undefined);
         }
       }
     },
@@ -167,6 +181,7 @@ export function useAttachments(
       drafts,
       issues,
       reading,
+      progress,
       add,
       dismissIssue: (id: string) => setIssues((items) => items.filter((item) => item.id !== id)),
       clear: () => {
@@ -175,6 +190,6 @@ export function useAttachments(
       },
       remove: (id: string) => replace(current.current.filter((item) => item.id !== id)),
     }),
-    [drafts, issues, reading, add, replace],
+    [drafts, issues, reading, progress, add, replace],
   );
 }

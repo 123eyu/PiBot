@@ -64,7 +64,7 @@ import { MessageAttachments } from "./MessageAttachments.tsx";
 import { MessageForwardCard } from "./MessageForwardCard.tsx";
 import { MessageImageDelivery } from "./MessageImageDelivery.tsx";
 import { MessageImageResults } from "./MessageImageResults.tsx";
-import { QuotedMessage, useMessageReplyMenu } from "./MessageReply.tsx";
+import { MessageToolbar, QuotedMessage, useMessageReplyMenu } from "./MessageReply.tsx";
 import { mentionText } from "./markdown-mentions.tsx";
 import { ReplyContent } from "./ReplyContent.tsx";
 import { VideoJobCard } from "./VideoJobCard.tsx";
@@ -77,6 +77,7 @@ interface ChatMessageProps {
   name: string;
   busy: boolean;
   retry?: string;
+  retryLabel?: "group.retryOneBot";
   retryAttachments?: string[];
   onRetry(text: string, attachmentIds?: string[]): void;
   onModelsSettings(): void;
@@ -128,6 +129,7 @@ export const ChatMessage = memo(function ChatMessage({
   name,
   busy,
   retry,
+  retryLabel,
   retryAttachments,
   onRetry,
   onModelsSettings,
@@ -350,6 +352,7 @@ export const ChatMessage = memo(function ChatMessage({
           />
           {userFooter}
           {!preview && <MessageTranslation message={message} />}
+          {!preview && <MessageToolbar message={message} name={name ?? ""} />}
         </article>
       </>
     );
@@ -600,6 +603,9 @@ export const ChatMessage = memo(function ChatMessage({
           <p className={styles.notice}>{t("chat.answeredOnPhone")}</p>
         )}
         {!preview && <MessageTranslation message={message} />}
+        {!preview && (
+          <MessageToolbar message={message} name={name ?? ""} retryFrom={turn?.origin} />
+        )}
         {background.pending && (
           <p className={styles.notice} role="status">
             {t(background.waiting ? "background.taskWaiting" : "background.continued")}
@@ -692,7 +698,7 @@ export const ChatMessage = memo(function ChatMessage({
                   {t(
                     message.errorCode === "quota_exhausted"
                       ? "chat.retryAfterQuota"
-                      : "common.retry",
+                      : (retryLabel ?? "common.retry"),
                   )}
                 </Button>
               )}

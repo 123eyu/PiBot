@@ -90,9 +90,20 @@ export function GroupMembers({
           const bot = data.bots.find((b) => b.id === botId);
           const name = bot?.name ?? t("group.member");
           const workspace = group.memberWorkspaces?.find((w) => w.botId === botId);
-          const protectedMember =
-            botId === group.coordinatorBotId ||
-            (group.workplace.kind === "folder" && group.workplace.botId === botId);
+          const removeReason =
+            botId === group.coordinatorBotId
+              ? "group.removeCoordinator"
+              : group.workplace.kind === "folder" && group.workplace.botId === botId
+                ? "group.removeFolderOwner"
+                : group.members.length <= 2
+                  ? "group.removeMinimum"
+                  : data.runs.some(
+                        (run) =>
+                          run.botId === botId &&
+                          (run.status === "running" || run.status === "queued"),
+                      )
+                    ? "group.removeRunning"
+                    : undefined;
           return (
             <div
               key={botId}
@@ -125,18 +136,17 @@ export function GroupMembers({
                 </span>
                 <Icon name="chevronRight" size={14} />
               </button>
-              {/* The coordinator (and the folder's owner) cannot be removed, so no button. */}
-              {!protectedMember && (
+              <span title={removeReason ? t(removeReason) : undefined}>
                 <Button
                   variant="ghost"
                   className={styles.memberRemove}
                   aria-label={t("group.removeMember", { name })}
-                  disabled={action.busy || group.members.length <= 2 || data.error}
+                  disabled={!!removeReason || action.busy || data.error || !data.membersReady}
                   onClick={() => setRemoving(botId)}
                 >
                   <Icon name="close" size={14} />
                 </Button>
-              )}
+              </span>
             </div>
           );
         })}

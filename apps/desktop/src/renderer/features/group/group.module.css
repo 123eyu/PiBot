@@ -558,7 +558,7 @@ button.taskSource:focus-visible,
   position: absolute;
   bottom: calc(100% + 6px);
   left: 12px;
-  width: min(260px, calc(100% - 24px));
+  width: min(300px, calc(100% - 24px));
   max-height: 240px;
   overflow: auto;
   padding: 5px;
@@ -587,6 +587,11 @@ button.taskSource:focus-visible,
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+.mention[aria-disabled="true"] {
+  color: var(--text2);
+  opacity: 0.7;
+  cursor: default;
 }
 .mention:hover,
 .mention[aria-selected="true"] {
@@ -1298,23 +1303,9 @@ button.taskSource:focus-visible,
     0 0 0 4px var(--avatar-amber);
 }
 .memberList .memberRemove {
-  position: absolute;
-  top: 2px;
-  right: 2px;
   width: 24px;
   height: 24px;
   min-height: 24px;
-  opacity: 0;
-  transition: opacity 150ms ease;
-}
-.memberList > .member:hover .memberRemove,
-.memberList > .member:focus-within .memberRemove {
-  opacity: 1;
-}
-@media (hover: none) {
-  .memberList .memberRemove {
-    opacity: 1;
-  }
 }
 /* D-remove: a soft red confirm — tile, the question, then the actions on one row. */
 .confirm {
@@ -2202,4 +2193,37 @@ button.briefRowButton:focus-visible {
   .briefProgress > span {
     transition: none;
   }
+}
+
+.runBar .rounds {
+  flex: 0 1 auto;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.runBar .rounds .roundsText {
+  flex: 0 1 auto;
+}
+@media (max-width: 960px) {
+  .runBarPause span,
+  .runBarContinue span,
+  .runBar .roundsBar {
+    display: none;
+  }
+}
+
+.mentionName .mentionIdentity {
+  display: grid;
+  min-width: 0;
+}
+.mentions .mentionName .mentionIdentity > span,
+.mentions .mentionName .mentionIdentity > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mentions .mention > small {
+  flex-shrink: 0;
 }

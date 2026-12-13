@@ -1769,6 +1769,12 @@ const methodCases = {
     badParams: { groupId: "bad" },
     badResult: { unexpected: true },
   },
+  "groups.runs.stop": {
+    params: { groupId: id, conversationId: id },
+    result: { ok: true },
+    badParams: { groupId: id },
+    badResult: { ok: false },
+  },
   "groups.rounds.continue": {
     params: { groupId: id, roundLimitId: id, expectedLimit: 29, autoRoundLimit: 30 },
     result: { ok: true },

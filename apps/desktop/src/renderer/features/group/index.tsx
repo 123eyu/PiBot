@@ -10,7 +10,7 @@ import {
   useT,
   waitRpc,
 } from "@pibot/renderer-kit";
-import { Button, GroupAvatar, Icon, IconButton, Switch } from "@pibot/ui";
+import { Button, GroupAvatar, Icon, IconButton } from "@pibot/ui";
 import { ChangesLinkContext, ChangesPane, useChatChanges } from "@pibot/workspaces/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useDisplayConversation } from "../../app/startup-display.tsx";
@@ -184,7 +184,12 @@ export function GroupChat({
     const updated = await action.run(
       (signal) =>
         waitRpc(
-          () => peer.call("groups.update", { groupId, paused: !group.paused }),
+          () =>
+            peer.call("groups.update", {
+              groupId,
+              paused: !group.paused,
+              ...(!group.paused ? { finishRound: true as const } : {}),
+            }),
           AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
         ),
       () => "group.saveFailed",
@@ -392,6 +397,72 @@ export function GroupChat({
       )}
     </>
   );
+  const rounds = group && (
+    <div
+      className={styles.rounds}
+      data-paused={group.paused || undefined}
+      data-limited={!!roundLimitId || undefined}
+    >
+      <span className={styles.roundsText} role="status">
+        {t(
+          !data.identityReady || !data.cycle
+            ? "group.roundsUnknown"
+            : group.paused
+              ? "group.paused"
+              : roundLimitId
+                ? "group.roundsReached"
+                : data.cycle.limited
+                  ? "group.budgetLimited"
+                  : "group.rounds",
+          { rounds: data.cycle?.rounds ?? t("network.unknown"), limit: group.autoRoundLimit },
+        )}
+        {!group.paused &&
+          !!data.cycle?.handoffs &&
+          t("group.handoffs", { count: data.cycle.handoffs, limit: HANDOFF_LIMIT })}
+      </span>
+      {/* How far the automatic back-and-forth has gone toward its limit. */}
+      {!group.paused && data.cycle && group.autoRoundLimit > 0 && (
+        <span className={styles.roundsBar} aria-hidden="true">
+          <i
+            style={{
+              width: `${Math.min(100, (100 * data.cycle.rounds) / group.autoRoundLimit)}%`,
+            }}
+          />
+        </span>
+      )}
+      {roundLimitId && (
+        <div className={styles.roundActions}>
+          <Button
+            variant="pill"
+            disabled={action.busy || data.error || !data.identityReady}
+            onClick={() => void continueRounds()}
+          >
+            {t("group.roundsReset")}
+          </Button>
+          {raiseTo !== undefined && (
+            <Button
+              variant="pill"
+              disabled={action.busy || data.error || !data.identityReady}
+              onClick={() => void continueRounds(raiseTo)}
+            >
+              {t("group.roundsRaise", { limit: raiseTo })}
+            </Button>
+          )}
+        </div>
+      )}
+      {!group.paused && data.cycle?.limited && !roundLimitId && (
+        <Button
+          variant="pill"
+          onClick={() => {
+            setPanel("details");
+            revealGroupLimits();
+          }}
+        >
+          {t("group.budgetSettings")}
+        </Button>
+      )}
+    </div>
+  );
   // Reply cards read the sidebar link from context; `body` keeps the chat markup unindented.
   const body = (
     // Like a DM's Bot colour, the coordinator's colour tints the header band, strip and panel.
@@ -405,7 +476,14 @@ export function GroupChat({
         profileDisabled={!group || !data.identityReady}
         onProfile={() => (panel ? close() : setPanel("details"))}
         panelOpen={!!panel}
-        agentBadge={group && <span>{t("chat.groupMemberCount", { count: data.bots.length })}</span>}
+        agentBadge={
+          group && (
+            <span>
+              {t("chat.groupMemberCount", { count: group.members.length })}
+              {coordinator && ` · ${t("group.coordinator")} ${coordinator.name}`}
+            </span>
+          )
+        }
         status={readonly ? folderControl : undefined}
         avatar={
           <GroupAvatar size={36}>
@@ -510,81 +588,6 @@ export function GroupChat({
           >
             <Icon name="close" size={14} />
           </IconButton>
-        </div>
-      )}
-      {group && !readonly && !isDraft && (
-        <div
-          className={styles.rounds}
-          data-paused={group.paused || undefined}
-          data-limited={!!roundLimitId || undefined}
-        >
-          <span className={styles.roundsText} role="status">
-            {t(
-              !data.identityReady || !data.cycle
-                ? "group.roundsUnknown"
-                : group.paused
-                  ? "group.paused"
-                  : roundLimitId
-                    ? "group.roundsReached"
-                    : data.cycle.limited
-                      ? "group.budgetLimited"
-                      : "group.rounds",
-              { rounds: data.cycle?.rounds ?? t("network.unknown"), limit: group.autoRoundLimit },
-            )}
-            {!group.paused &&
-              !!data.cycle?.handoffs &&
-              t("group.handoffs", { count: data.cycle.handoffs, limit: HANDOFF_LIMIT })}
-          </span>
-          {/* How far the automatic back-and-forth has gone toward its limit. */}
-          {!group.paused && data.cycle && group.autoRoundLimit > 0 && (
-            <span className={styles.roundsBar} aria-hidden="true">
-              <i
-                style={{
-                  width: `${Math.min(100, (100 * data.cycle.rounds) / group.autoRoundLimit)}%`,
-                }}
-              />
-            </span>
-          )}
-          {roundLimitId && (
-            <div className={styles.roundActions}>
-              <Button
-                variant="pill"
-                disabled={action.busy || data.error || !data.identityReady}
-                onClick={() => void continueRounds()}
-              >
-                {t("group.roundsReset")}
-              </Button>
-              {raiseTo !== undefined && (
-                <Button
-                  variant="pill"
-                  disabled={action.busy || data.error || !data.identityReady}
-                  onClick={() => void continueRounds(raiseTo)}
-                >
-                  {t("group.roundsRaise", { limit: raiseTo })}
-                </Button>
-              )}
-            </div>
-          )}
-          {!group.paused && data.cycle?.limited && !roundLimitId && (
-            <Button
-              variant="pill"
-              onClick={() => {
-                setPanel("details");
-                revealGroupLimits();
-              }}
-            >
-              {t("group.budgetSettings")}
-            </Button>
-          )}
-          <div className={styles.toggle}>
-            <span>{t("group.pause")}</span>
-            <Switch
-              label={t("group.pause")}
-              checked={group.paused}
-              disabled={action.busy || data.error || !data.identityReady}
-              onCheckedChange={() => void pause()}
-            />
-          </div>
         </div>
       )}
       {action.error && (
@@ -769,6 +772,7 @@ export function GroupChat({
                       runs={data.runs}
                       busy={action.busy || data.error}
                       toggle={() => void pause()}
+                      rounds={rounds}
                     />
                   ) : undefined
                 }
@@ -784,6 +788,7 @@ export function GroupChat({
                 draftFeedbackRef={draftFeedback}
                 layoutKey={`${sidePane.open}|${sidePane.wide}|${sidePane.full}|${!!panel}`}
                 openWorkplace={openWorkplace}
+                openMembers={() => setPanel("details")}
               />
             </MessageReplyProvider>
           ) : (

@@ -958,25 +958,45 @@ export class ChatService {
    * and audited with the run's state, then the run tree is aborted.
    */
   async userStop(runId: string): Promise<void> {
+    this.recordUserStops([runId]);
+    await this.abort(runId);
+  }
+  async userStopGroup(groupId: string, conversationId: string): Promise<void> {
+    const belongs = (id: string) =>
+      id === conversationId || this.conversations.get(id)?.threadOf === conversationId;
+    const runIds = new Set(
+      this.queue
+        .resources()
+        .contexts.filter((run) => run.groupId === groupId && belongs(run.conversationId))
+        .map((run) => run.runId),
+    );
+    this.recordUserStops([...runIds]);
+    for (const id of runIds) this.local?.tasks.cancelContinuationTree(id);
+    await this.queue.cancel((run) => runIds.has(run.id), "aborted", {
+      cause: { code: "user_stopped" },
+    });
+  }
+  private recordUserStops(runIds: string[]): void {
     const local = this.local;
     if (local)
       transaction(this.db, () => {
-        const runs = new RunsRepo(this.db),
-          run = runs.get(runId);
-        if (run && runs.requestUserStop(runId))
-          local.approvals.audit.append({
-            botId: run.botId,
-            runId,
-            kind: "run.interrupted",
-            summary: "User requested stop / 用户请求停止",
-            detail: {
-              actor: "user",
-              reasonCode: "user_stop_requested",
-              conversationId: run.conversationId,
-            },
-          });
+        const runs = new RunsRepo(this.db);
+        for (const runId of runIds) {
+          const run = runs.get(runId);
+          if (run && runs.requestUserStop(runId))
+            local.approvals.audit.append({
+              botId: run.botId,
+              runId,
+              kind: "run.interrupted",
+              summary: "User requested stop / 用户请求停止",
+              detail: {
+                actor: "user",
+                reasonCode: "user_stop_requested",
+                conversationId: run.conversationId,
+              },
+            });
+        }
       });
-    await this.abort(runId);
   }
   async stop() {
     this.stopping = true;

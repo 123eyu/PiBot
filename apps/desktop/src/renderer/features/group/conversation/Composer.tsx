@@ -12,7 +12,7 @@ import {
   resolveGroupMentions,
   slashHelpRequest,
 } from "@pibot/protocol";
-import { BotAvatar, useT } from "@pibot/renderer-kit";
+import { BotAvatar, useT, useWorkspace } from "@pibot/renderer-kit";
 import { Button, Icon, IconButton } from "@pibot/ui";
 import { type MutableRefObject, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { LayoutHint } from "../../../app/layout-hints.tsx";
@@ -22,6 +22,7 @@ import {
   AttachmentDrafts,
   AttachmentDropOverlay,
   AttachmentIssues,
+  AttachmentProgress,
 } from "../../chat/composer/Attachments.tsx";
 import {
   groupDraftKey,
@@ -35,6 +36,7 @@ import {
   useNextReplySuggestion,
 } from "../../chat/composer/NextReplySuggestion.tsx";
 import { SendOptions } from "../../chat/composer/SendOptions.tsx";
+import { SendPending } from "../../chat/composer/SendPending.tsx";
 import { useSkillCommands } from "../../chat/composer/SkillCommands.tsx";
 import { useAttachmentDrop } from "../../chat/composer/useAttachmentDrop.ts";
 import { useAttachments } from "../../chat/composer/useAttachments.ts";
@@ -70,11 +72,16 @@ export function GroupComposer({
   retryRef,
   topicTools,
   statusBar,
+  stopAll,
+  stopping,
+  stopError,
   draft = false,
   runs,
   cycleId,
   coordinatorBotId,
   threadBotId,
+  dropTargetName,
+  openMembers,
 }: {
   controller: GroupConversation;
   groupMode: ReturnType<typeof useGroupExecutionMode>;
@@ -82,6 +89,8 @@ export function GroupComposer({
   cycleId?: string | null;
   coordinatorBotId?: string;
   threadBotId?: string;
+  dropTargetName?: string;
+  openMembers?: () => void;
   messages: Message[];
   notices: ChatNotice[];
   members: Bot[];
@@ -96,6 +105,9 @@ export function GroupComposer({
   topicTools?: ReactNode;
   /** Maintainers 2026-11-20: the plan's pause / continue bar, shown above the mode row. */
   statusBar?: ReactNode;
+  stopAll?: () => void;
+  stopping?: boolean;
+  stopError?: string;
   draft?: boolean;
   draftFeedbackRef?: MutableRefObject<((conversationId: string, text: string) => void) | undefined>;
   /** Quick starts fill the draft (replacing an empty one, else added below it), never send. */
@@ -104,6 +116,7 @@ export function GroupComposer({
   retryRef?: MutableRefObject<(() => void) | undefined>;
 }) {
   const t = useT();
+  const workspace = useWorkspace();
   const reply = useMessageReply();
   const [additionTargetError, setAdditionTargetError] = useState<"ambiguous" | "unavailable">();
   const pendingAddition = controller.getSnapshot().appendUncertain;
@@ -252,15 +265,38 @@ export function GroupComposer({
     textarea,
   });
   const query = !thread && !dismissed && !composing.current ? mentionQuery(text, caret) : undefined;
-  const options = query !== undefined && !disabled ? mentionOptions(query, members) : [];
+  const matchingMembers = query !== undefined && !disabled ? mentionOptions(query, members) : [];
+  const nonMembers =
+    openMembers && query?.trim() && !disabled
+      ? mentionOptions(query, workspace.bots)
+          .filter((bot) => !members.some((member) => member.id === bot.id))
+          .slice(0, 8)
+      : [];
+  const everyone = t("group.mentionEveryone");
+  const showEveryone =
+    query !== undefined &&
+    !disabled &&
+    everyone.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) &&
+    members.length > 0;
+  const everyoneBots = showEveryone ? members.filter((member) => !member.archivedAt) : [];
+  const everyoneTokens = everyoneBots.map((member) => "@" + member.name).join(" ");
+  const allPickIds = pickedMentions(everyoneTokens, everyoneBots, everyoneBots);
+  const exceedsMentionLimit = allPickIds.length !== everyoneBots.length;
+  const options = [...matchingMembers, ...(everyoneBots.length ? [null] : []), ...nonMembers];
   const activeOption = Math.min(selected, Math.max(0, options.length - 1));
-  const pick = (bot: Bot) => {
-    if (query === undefined) return;
+  const pick = (bot: Bot | null) => {
+    if (query === undefined || (!bot && exceedsMentionLimit)) return;
+    if (bot && !members.some((member) => member.id === bot.id)) {
+      setDismissed(true);
+      openMembers?.();
+      return;
+    }
     const start = caret - query.length - 1;
     // The token shows the name; the picked ID goes along with the message so the brain does not
     // have to guess between members (names are unique now, older data may still repeat one).
-    picks.current = [...picks.current, { id: bot.id, name: bot.name }];
-    const prefix = `${text.slice(0, start)}@${bot.name} `;
+    const picked = bot ? [bot] : everyoneBots;
+    picks.current = [...picks.current, ...picked.map(({ id, name }) => ({ id, name }))];
+    const prefix = text.slice(0, start) + picked.map((member) => "@" + member.name).join(" ") + " ";
     history.edit(prefix + text.slice(caret));
     setCaret(prefix.length);
     setDismissed(true);
@@ -341,7 +377,7 @@ export function GroupComposer({
       className={`${chatStyles.composerArea} ${styles.composerArea}`}
       aria-label={t("group.send")}
     >
-      <AttachmentDropOverlay active={drop.dragging} />
+      <AttachmentDropOverlay active={drop.dragging} name={dropTargetName} />
       <RunStatusNotice peer={controller.peer} messages={messages} />
       {additionTargetError && (
         <p role="alert" className={chatStyles.notice}>
@@ -367,6 +403,7 @@ export function GroupComposer({
         openModels={models}
       />
       {attachments.reading && <p role="status">{t("attachments.reading")}</p>}
+      <AttachmentProgress value={attachments.progress} />
       <AttachmentDrafts
         drafts={attachments.drafts}
         remove={attachments.remove}
@@ -380,31 +417,58 @@ export function GroupComposer({
             <div className={styles.mentionHeading} aria-hidden="true">
               {t("group.mentionHeading")}
             </div>
-            {options.map((bot, index) => (
-              <button
-                type="button"
-                role="option"
-                id={`${id}-${index}`}
-                aria-selected={activeOption === index}
-                tabIndex={-1}
-                key={bot.id}
-                className={styles.mention}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(bot)}
-              >
-                <span className={styles.mentionName}>
-                  <span aria-hidden="true">
-                    <BotAvatar bot={bot} size={22} label={bot.name} />
+            {options.map((bot, index) => {
+              if (!bot)
+                return (
+                  <button
+                    type="button"
+                    role="option"
+                    key="everyone"
+                    id={id + "-" + index}
+                    className={styles.mention}
+                    aria-selected={activeOption === index}
+                    aria-disabled={exceedsMentionLimit || undefined}
+                    title={exceedsMentionLimit ? t("group.mentionEveryoneLimit") : undefined}
+                    tabIndex={-1}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => pick(null)}
+                  >
+                    <span className={styles.mentionName}>
+                      <Icon name="users" size={22} />
+                      {everyone}
+                    </span>
+                  </button>
+                );
+              const member = matchingMembers.includes(bot);
+              return (
+                <button
+                  type="button"
+                  role="option"
+                  id={`${id}-${index}`}
+                  aria-selected={activeOption === index}
+                  tabIndex={-1}
+                  key={bot.id}
+                  className={styles.mention}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick(bot)}
+                  title={member ? undefined : t("group.mentionOpenMembers")}
+                >
+                  <span className={styles.mentionName}>
+                    <span aria-hidden="true">
+                      <BotAvatar bot={bot} size={22} label={bot.name} />
+                    </span>
+                    <span className={styles.mentionIdentity}>
+                      <span>{bot.name}</span>
+                      <small>
+                        {bot.description?.trim() ||
+                          t(bot.id === coordinatorBotId ? "group.coordinator" : "group.member")}
+                      </small>
+                    </span>
                   </span>
-                  {bot.name}
-                </span>
-                {members.filter((b) => b.name === bot.name).length > 1 ? (
-                  <small>{bot.id}</small>
-                ) : (
-                  bot.id === coordinatorBotId && <small>{t("group.coordinator")}</small>
-                )}
-              </button>
-            ))}
+                  <small>{t(member ? "group.mentionMember" : "group.mentionNotMember")}</small>
+                </button>
+              );
+            })}
           </div>
         )}
         {waiting && (!!text.trim() || attachments.drafts.length > 0) && (
@@ -413,6 +477,12 @@ export function GroupComposer({
           </p>
         )}
         {statusBar}
+        <SendPending pending={controller.getSnapshot().sending} />
+        {stopError && (
+          <p className={styles.note} role="alert">
+            {stopError}
+          </p>
+        )}
         <LayoutHint kind="composer" />
         <form
           className={chatStyles.composer}
@@ -474,8 +544,8 @@ export function GroupComposer({
                 setDismissed(false);
               }}
               onKeyDown={(e) => {
-                if (disabled || attachments.reading) return;
                 if (composing.current || e.nativeEvent.isComposing || e.keyCode === 229) return;
+                if (e.key !== "Escape" && (disabled || attachments.reading)) return;
                 if (skillCommands.onKeyDown(e, composing.current)) return;
                 if (nextReply.onKeyDown(e, composing.current)) return;
                 if (
@@ -491,7 +561,7 @@ export function GroupComposer({
                   if (e.key === "Escape") setDismissed(true);
                   else if (e.key === "Enter") {
                     const bot = options[activeOption];
-                    if (bot) pick(bot);
+                    if (bot !== undefined) pick(bot);
                   } else
                     setSelected(
                       (s) =>
@@ -499,6 +569,13 @@ export function GroupComposer({
                     );
                   return;
                 }
+                if (e.key === "Escape" && stopAll && !stopping) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  stopAll();
+                  return;
+                }
+                if (disabled || attachments.reading) return;
                 if (history.onKeyDown(e, composing.current)) return;
                 if (shouldSend(e.nativeEvent, composing.current)) {
                   e.preventDefault();
@@ -532,6 +609,18 @@ export function GroupComposer({
                   : (mode) => void send(mode)
               }
             />
+            {stopAll && (
+              <IconButton
+                variant="secondary"
+                className={chatStyles.composerButton}
+                label={t("group.stopAll")}
+                title={t("group.stopAllHint")}
+                disabled={stopping}
+                onClick={stopAll}
+              >
+                <Icon name="stop" />
+              </IconButton>
+            )}
             {pendingAddition ? (
               <IconButton
                 type="button"

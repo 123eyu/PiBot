@@ -109,6 +109,18 @@ export function registerChatRpc(ctx: StartupContext) {
       draftOptions,
     );
   });
+  ctx.handle("groups.runs.stop", async ({ groupId, conversationId }) => {
+    const group = ctx.groups.groups.get(groupId);
+    if (
+      !group ||
+      group.archivedAt ||
+      group.topicArchivedAt ||
+      group.conversationId !== conversationId
+    )
+      throw new RpcError(-32602, "Wrong group topic");
+    await ctx.chat.userStopGroup(groupId, conversationId);
+    return { ok: true };
+  });
   ctx.handle("chat.abort", async ({ runId }) => {
     await ctx.chat.userStop(runId);
     return { ok: true };

@@ -63,12 +63,15 @@ export function registerConversationRetry(
         { text: redactor.redact(messageVisibleText(draft)), attachments: draft.attachments ?? [] }
       : null;
   });
-  handle("chat.retryFromMessage", (input) => {
+  handle("chat.retryFromMessage", async (input, { signal: request }) => {
     source(input);
     const existing = repo.receipt(input.requestId, input, input.hash);
-    if (existing) return Promise.resolve(existing);
-    return chat.changeTopicWorkplace(input.botId, input.conversationId, () =>
+    if (existing) return existing;
+    let created = false;
+    const receipt = await chat.changeTopicWorkplace(input.botId, input.conversationId, () =>
       resources.retry(target(input), async (scope, signal, files) => {
+        const existing = repo.receipt(input.requestId, input, input.hash);
+        if (existing) return existing;
         await deps.waitForSessionRecovery(signal);
         const p = await plan(input, scope, signal, files);
         if (p.hash !== input.hash) throw new RpcError(-32602, "retry_preview_changed");
@@ -159,10 +162,10 @@ export function registerConversationRetry(
                 target: input.requestId,
               },
             });
-            conversations.switchTopic(input.botId, topic.id);
+            if (!input.fork) conversations.switchTopic(input.botId, topic.id);
             return topic;
           });
-          committed = true;
+          committed = created = true;
           peer.emit("sidebar.changed", { conversationKey: `dm:${input.botId}` });
           const receipt = repo.receipt(input.requestId, input);
           if (!receipt) throw new Error("retry_receipt_missing");
@@ -190,5 +193,20 @@ export function registerConversationRetry(
         }
       }),
     );
+    // Only the request that committed this fork can dispatch. Recovery reads its receipt and
+    // opens the destination to inspect the send or recover the unsent draft.
+    if (created && input.fork === "regenerate" && receipt.conversationId) {
+      request.throwIfAborted();
+      const draft = repo.draft(input.botId, receipt.conversationId);
+      if (!draft) throw new RpcError(-32602, "retry_source_unavailable");
+      await chat.send(
+        input.botId,
+        redactor.redact(messageVisibleText(draft)),
+        [],
+        (draft.attachments ?? []).map((attachment) => attachment.id),
+        receipt.conversationId,
+      );
+    }
+    return receipt;
   });
 }

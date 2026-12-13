@@ -23,6 +23,7 @@ export async function send(
   attachments: AttachmentInput[],
   mentions: string[] = [],
   replyToMessageId?: string,
+  attachmentIds: string[] = [],
 ) {
   if (
     !this.active ||
@@ -63,6 +64,7 @@ export async function send(
             text,
             ...(replyToMessageId ? { replyToMessageId } : {}),
             ...(attachments.length ? { attachments } : {}),
+            ...(attachmentIds.length ? { attachmentIds } : {}),
             ...(mentions.length && !this.target.threadId ? { mentions } : {}),
           },
           { signal },

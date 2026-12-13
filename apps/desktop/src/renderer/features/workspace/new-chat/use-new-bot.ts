@@ -70,7 +70,7 @@ function suggestBotName(description: string, bots: readonly Bot[], language: str
 }
 
 /** "New Bot": a built-in role, or a described custom (text or image) Bot. */
-export function useNewBot() {
+export function useNewBot(onCreated?: (bot: Bot) => void) {
   const { peer } = useRpc();
   const { navigate } = useNavigation();
   const { language, settings } = useSettings();
@@ -170,7 +170,8 @@ export function useNewBot() {
       )
       .then((bot) => {
         if (!bot) return;
-        navigate({ name: "chat", botId: bot.id });
+        if (onCreated) onCreated(bot);
+        else navigate({ name: "chat", botId: bot.id });
         void data.refresh();
       });
   };
