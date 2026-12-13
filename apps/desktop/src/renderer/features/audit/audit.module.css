@@ -477,3 +477,325 @@
     transition: none;
   }
 }
+
+/* Redesigned Records search bar, quick type pills, right detail drawer, empty state, and bottom bar */
+.filterStack {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 24px 12px;
+  max-width: 948px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+.searchToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.searchBox {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-row);
+  background: var(--card);
+}
+.searchBox:focus-within {
+  border-color: var(--accent);
+}
+.searchIcon {
+  flex: none;
+  color: var(--text2);
+}
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-body);
+  outline: none;
+}
+.searchInput::placeholder {
+  color: var(--text2);
+}
+
+.typeBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.typePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+  transition:
+    background var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out);
+}
+.typePill:hover {
+  background: var(--hover);
+}
+.typePill[aria-selected="true"] {
+  border-color: var(--prim);
+  background: var(--prim);
+  color: var(--onPrim);
+  font-weight: 600;
+}
+.typePillCount {
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+}
+
+.bodySplit {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+  overflow: hidden;
+}
+.dayHeading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 14px 4px 6px;
+}
+.dayHeading h2 {
+  margin: 0;
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  color: var(--text2);
+}
+
+.entry[data-drawer-open="true"] {
+  border-left: 3px solid var(--accent);
+  background: var(--accentBg);
+}
+
+/* Right-side full log drawer */
+.drawer {
+  flex: none;
+  width: min(460px, 50vw);
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--b2);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+  animation: drawerSlide var(--dur-base) var(--ease-out);
+}
+@media (max-width: 1020px) {
+  .drawer {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 20;
+    width: min(480px, 92%);
+  }
+}
+.drawerHeader {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--b1);
+}
+.drawerTitle {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--font-size-card-title);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drawerBody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.drawerFacts {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--font-size-secondary);
+}
+.drawerFacts > div {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+}
+.drawerFacts dt {
+  color: var(--text2);
+}
+.drawerFacts dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.drawerSection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.drawerSectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.drawerSectionHead h3 {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text);
+}
+.drawerSectionActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.drawerTextBtn {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+}
+.drawerTextBtn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.drawerCodeBox,
+.drawerOutputBox {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-row);
+  background: var(--tert);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 300px;
+  overflow: auto;
+}
+.drawerFooter {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--b1);
+}
+
+/* Filtered empty state, scroll sentinel, and bottom bar */
+.emptyTitle {
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
+  color: var(--text);
+}
+.emptyDesc {
+  margin: 0;
+  max-width: 440px;
+  text-align: center;
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+  line-height: 1.5;
+}
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.loadingMore {
+  margin: 12px 0;
+  text-align: center;
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+}
+.scrollSentinel {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
+}
+.scrollHint {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: var(--font-size-small);
+  color: var(--text2);
+}
+.bottomBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--b1);
+  font-size: var(--font-size-small);
+  color: var(--text2);
+}
+.internalLink {
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.internalLink:hover {
+  text-decoration: underline;
+}
+
+@keyframes drawerSlide {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer {
+    animation: none;
+  }
+}

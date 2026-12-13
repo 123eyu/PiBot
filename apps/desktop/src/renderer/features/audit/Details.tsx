@@ -20,10 +20,12 @@ export function AuditDetails({
   entry,
   loadedSource,
   botName,
+  onOpenDrawer,
 }: {
   entry: AuditEntry;
   loadedSource?: AuditEntry;
   botName?: string;
+  onOpenDrawer?(): void;
 }) {
   const { peer } = useRpc();
   const { t } = useSettings();
@@ -140,6 +142,11 @@ export function AuditDetails({
         !detail.programs?.length && <p className={styles.note}>{t("activity.noCommand")}</p>}
       {!context.loading && !facts.length && <p className={styles.note}>{t("activity.noFacts")}</p>}
       <div className={styles.links}>
+        {onOpenDrawer && (
+          <button type="button" className={styles.primaryLink} onClick={onOpenDrawer}>
+            {t("activity.openLog")} <Icon name="chevronRight" size={13} />
+          </button>
+        )}
         {!!entry.runId && (
           <button
             type="button"
@@ -147,10 +154,10 @@ export function AuditDetails({
             disabled={task.busy}
             onClick={openChat}
           >
-            {t("activity.openChat")} <Icon name="arrow" size={13} />
+            {t("activity.routineOpenChat")} <Icon name="arrow" size={13} />
           </button>
         )}
-        {hasLog && (
+        {hasLog && !onOpenDrawer && (
           <RunLogButton
             details={{
               runId: entry.runId as string,

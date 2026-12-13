@@ -19,13 +19,17 @@ export function AuditRow({
   bot,
   source,
   expanded,
+  selected,
   toggle,
+  onOpenDrawer,
 }: {
   entry: AuditEntry;
   bot?: Bot;
   source?: AuditEntry;
   expanded: boolean;
+  selected?: boolean;
   toggle(): void;
+  onOpenDrawer?(): void;
 }) {
   const { t, language } = useSettings();
   const id = useId();
@@ -46,7 +50,11 @@ export function AuditRow({
   const mark = activityMark(group);
   const kind = t(group === "identity" ? "audit.kind.oauth.changed" : `activity.kind.${group}`);
   return (
-    <article className={styles.entry} data-tone={mark.tone}>
+    <article
+      className={styles.entry}
+      data-tone={mark.tone}
+      data-drawer-open={selected || undefined}
+    >
       <button
         type="button"
         className={styles.row}
@@ -90,7 +98,14 @@ export function AuditRow({
         />
       </button>
       <div id={id} hidden={!expanded}>
-        {expanded && <AuditDetails entry={entry} loadedSource={source} botName={botName} />}
+        {expanded && (
+          <AuditDetails
+            entry={entry}
+            loadedSource={source}
+            botName={botName}
+            onOpenDrawer={onOpenDrawer}
+          />
+        )}
       </div>
     </article>
   );
