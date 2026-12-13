@@ -232,3 +232,160 @@
 .approvalCard[data-tone] > header {
   background: color-mix(in srgb, var(--action-card-marker) 9%, var(--action-card-bg));
 }
+
+.untrustedBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-row);
+  background: var(--warnBg);
+  color: var(--warn);
+  font-size: var(--font-size-secondary);
+  line-height: 1.45;
+}
+.untrustedBanner > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.plainSummary {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.plainChips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.plainTarget {
+  margin: 0;
+  font-size: var(--font-size-body);
+  font-weight: 500;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.plainNote {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+  line-height: 1.45;
+}
+
+.technicalDetails {
+  margin: 6px 0;
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+}
+.technicalDetails > summary {
+  cursor: pointer;
+  color: var(--text2);
+  user-select: none;
+}
+.technicalDetailsBody {
+  margin-top: 6px;
+  display: grid;
+  gap: 6px;
+}
+
+.preflightList {
+  list-style: none;
+  margin: 4px 0 8px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.preflightItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-row);
+  background: var(--tert);
+}
+.preflightItem input {
+  margin-top: 3px;
+  flex: none;
+}
+.preflightItemText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.preflightItemHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.preflightItemHead strong {
+  font-size: var(--font-size-secondary);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.preflightItemText small {
+  font-size: var(--font-size-small);
+  color: var(--text2);
+  line-height: 1.4;
+}
+
+.repeatBanner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-row);
+  background: var(--tert);
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+  line-height: 1.5;
+}
+.repeatBanner p {
+  margin: 0;
+}
+
+.batchList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.batchItem {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-row);
+  background: var(--tert);
+}
+.batchItem strong {
+  font-size: var(--font-size-secondary);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.batchItem small {
+  font-size: var(--font-size-small);
+  color: var(--text2);
+  overflow-wrap: anywhere;
+}
+.batchExpanded {
+  display: grid;
+  gap: 8px;
+}
+.batchExpandedHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+}

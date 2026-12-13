@@ -57,6 +57,10 @@ export const foldersZh = {
   "folders.forgotten": "已移除记录；仍有 {count} 个话题 / 任务照常使用这个文件夹。",
   "folders.usedError": "无法读取用过的文件夹。",
   "folders.changeInHeader": "在聊天顶部的文件夹选择器里添加或修改。",
+  "folders.sensitive": "标为敏感文件夹",
+  "folders.sensitiveActive": "敏感文件夹",
+  "folders.sensitiveHint": "标为敏感后，此文件夹里的任务连软件包源也会先问你",
+  "folders.sensitiveToggleNamed": "{name} · 标为敏感文件夹",
 };
 export const foldersEn = {
   "folders.open": "Open",
@@ -122,4 +126,8 @@ export const foldersEn = {
     "Record removed; {count} topics / routines keep using this folder as before.",
   "folders.usedError": "Could not load the used folders.",
   "folders.changeInHeader": "Add or change folders with the folder picker at the top of the chat.",
+  "folders.sensitive": "Mark as sensitive folder",
+  "folders.sensitiveActive": "Sensitive folder",
+  "folders.sensitiveHint": "In sensitive folders, even package registries ask before connecting",
+  "folders.sensitiveToggleNamed": "{name} · Mark as sensitive folder",
 };

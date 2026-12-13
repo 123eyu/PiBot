@@ -138,3 +138,86 @@
 .summaryLevels > div > span:last-child {
   width: 100%;
 }
+
+.sandboxModeBlock {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--b1);
+}
+.sandboxModeBlock:first-child {
+  border-top: 0;
+}
+.sandboxModeHead {
+  display: grid;
+  gap: 4px;
+}
+.sandboxModeTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sandboxModeControl {
+  overflow-x: auto;
+  max-inline-size: 100%;
+}
+.disclosure {
+  font-size: 12.5px;
+  color: var(--text2);
+}
+.disclosure > summary {
+  cursor: pointer;
+  color: var(--accent);
+  user-select: none;
+}
+.disclosure > p {
+  margin: 6px 0 0;
+  line-height: 1.55;
+}
+.disclosureList {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 4px;
+  line-height: 1.5;
+}
+
+.weeklyStats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  color: var(--text2);
+}
+.weeklyStats > span {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.siteGroup {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--b1);
+}
+.siteGroup:first-child {
+  border-top: 0;
+}
+.siteGroupTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.siteGroupNote {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text2);
+}

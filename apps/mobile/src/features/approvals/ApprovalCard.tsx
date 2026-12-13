@@ -7,6 +7,7 @@ import {
   isWindowsDirectRunApproval,
   isWindowsRunDisclosureFact,
 } from "@pibot/client-core";
+import { pickLocalized } from "@pibot/i18n";
 import type { Approval } from "@pibot/protocol";
 import { useRouter } from "expo-router";
 import { Fragment } from "react";
@@ -73,6 +74,15 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
       !(windowsDirectRun && isWindowsRunDisclosureFact(fact, shared)),
   );
   const lead = approvalLead(approval, language);
+  const plainSummary = approval.plainSummary;
+  const preflightItems = approval.preflightItems;
+  const hasPreflight = !!preflightItems?.length;
+  const plainTarget = plainSummary?.targetLabel
+    ? pickLocalized(plainSummary.targetLabel, language)
+    : undefined;
+  const plainDataExposure = plainSummary?.dataExposure
+    ? pickLocalized(plainSummary.dataExposure, language)
+    : undefined;
   const rememberText = pi ? piRememberText(approval, shared) : t("remember");
   const decide = async (decision: "allow" | "deny", allowRun = false) => {
     const outcome = await approvals.resolve(approval, decision, { allowRun });
@@ -200,14 +210,122 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
           </View>
 
           <Text numberOfLines={2} style={[type.headName, { color: colors.text }]}>
-            {text.title}
+            {hasPreflight ? shared("approval.preflight.title") : text.title}
           </Text>
           <RiskTag approval={approval} />
+
+          {!!approval.afterUntrustedSource && (
+            <Banner
+              tone="warn"
+              icon="warning"
+              text={shared("approval.afterUntrusted", { source: approval.afterUntrustedSource })}
+            />
+          )}
+
+          {hasPreflight && preflightItems && (
+            <View style={{ gap: 6 }}>
+              <Text style={[type.caption, { color: colors.text, fontWeight: "600" }]}>
+                {t(
+                  preflightItems.length === 1
+                    ? "approvalPreflightCount.one"
+                    : "approvalPreflightCount",
+                  { count: preflightItems.length },
+                )}
+              </Text>
+              {preflightItems.slice(0, 3).map((item) => (
+                <View
+                  key={`${item.kind}:${item.target}`}
+                  style={{
+                    paddingVertical: 6,
+                    paddingHorizontal: 10,
+                    borderRadius: radius.code,
+                    backgroundColor: colors.tert,
+                    gap: 2,
+                  }}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[type.caption, { color: colors.text, fontWeight: "600" }]}
+                  >
+                    {shared(`approval.preflight.kind.${item.kind}`)} · {item.target}
+                  </Text>
+                  {!!item.why && (
+                    <Text numberOfLines={2} style={muted}>
+                      {item.why}
+                    </Text>
+                  )}
+                </View>
+              ))}
+            </View>
+          )}
+
+          {plainSummary && !hasPreflight && (
+            <View style={{ gap: 6 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {plainSummary.concerns.map((concern) => (
+                  <View
+                    key={concern}
+                    style={{
+                      paddingVertical: 2,
+                      paddingHorizontal: 8,
+                      borderRadius: radius.pill,
+                      backgroundColor:
+                        approval.risk === "danger"
+                          ? colors.dangerBg
+                          : concern === "account_money" || concern === "privacy"
+                            ? colors.warnBg
+                            : colors.tert,
+                    }}
+                  >
+                    <Text
+                      style={[
+                        type.small,
+                        {
+                          color:
+                            approval.risk === "danger"
+                              ? colors.danger
+                              : concern === "account_money" || concern === "privacy"
+                                ? colors.warn
+                                : colors.text2,
+                        },
+                      ]}
+                    >
+                      {shared(`approval.concern.${concern}`)}
+                    </Text>
+                  </View>
+                ))}
+                <View
+                  style={{
+                    paddingVertical: 2,
+                    paddingHorizontal: 8,
+                    borderRadius: radius.pill,
+                    backgroundColor: plainSummary.undoable ? colors.okBg : colors.warnBg,
+                  }}
+                >
+                  <Text
+                    style={[type.small, { color: plainSummary.undoable ? colors.ok : colors.warn }]}
+                  >
+                    {shared(plainSummary.undoable ? "approval.undoable" : "approval.notUndoable")}
+                  </Text>
+                </View>
+              </View>
+              {!!plainTarget && (
+                <Text numberOfLines={2} style={[type.body, { color: colors.text }]}>
+                  {plainTarget}
+                </Text>
+              )}
+              {!!plainDataExposure && (
+                <Text numberOfLines={2} style={muted}>
+                  {plainDataExposure}
+                </Text>
+              )}
+            </View>
+          )}
 
           {approval.connectorNetworkSite && (
             <ConnectorNetworkDestination host={approval.connectorNetworkSite} />
           )}
-          {!approval.connectorNetworkSite && !!target && (
+          {!approval.connectorNetworkSite && !plainSummary && !hasPreflight && !!target && (
             <Text
               numberOfLines={2}
               style={[
@@ -328,6 +446,53 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
                 borderColor: colors.prim,
               }}
             />
+          ) : hasPreflight ? (
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled }}
+                disabled={disabled}
+                onPress={() => void decide("allow")}
+                style={({ pressed }) => ({
+                  flex: 1,
+                  minHeight: 44,
+                  paddingHorizontal: 12,
+                  borderRadius: radius.row,
+                  backgroundColor: colors.prim,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 6,
+                  opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
+                })}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[type.button, { color: colors.onPrim, fontWeight: "600" }]}
+                >
+                  {shared("approval.preflight.allowAll")}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={onOpen}
+                style={({ pressed }) => ({
+                  flex: 1,
+                  minHeight: 44,
+                  paddingHorizontal: 12,
+                  borderRadius: radius.row,
+                  backgroundColor: pressed ? colors.hover : colors.card,
+                  borderWidth: 1,
+                  borderColor: colors.b3,
+                  alignItems: "center",
+                  justifyContent: "center",
+                })}
+              >
+                <Text numberOfLines={1} style={[type.button, { color: colors.text }]}>
+                  {t("approvalPreflightOpenDesktop")}
+                </Text>
+              </Pressable>
+            </View>
           ) : (
             <View style={{ flexDirection: "row", gap: 10 }}>
               <Pressable

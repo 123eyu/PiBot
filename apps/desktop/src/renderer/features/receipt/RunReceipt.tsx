@@ -54,7 +54,7 @@ export const RunReceipt = memo(function RunReceipt({
   onReady?(ready: boolean): void;
 }) {
   const { peer } = useRpc();
-  const { openAudit } = useNavigation();
+  const { openAudit, openSettings } = useNavigation();
   const changes = useChangesLink();
   const { t, language } = useSettings();
   const id = useId();
@@ -234,6 +234,38 @@ export const RunReceipt = memo(function RunReceipt({
                   : "receipt.details",
               )}
             </Button>
+          )}
+        </div>
+      )}
+      {(data.approvals.sandboxContained ||
+        data.approvals.sandboxUpgradeNotice ||
+        data.approvals.nonCowWorkspace ||
+        data.approvals.userReferenced) && (
+        <div className={styles.calmNotes}>
+          {!!data.approvals.sandboxContained && data.approvals.sandboxContained > 0 && (
+            <p className={styles.calmNote}>
+              {t("receipt.approvals.sandboxContained", {
+                count: data.approvals.sandboxContained,
+              })}
+            </p>
+          )}
+          {data.approvals.sandboxUpgradeNotice && (
+            <p className={styles.calmNote}>
+              <span>{t("receipt.approvals.sandboxUpgradeNotice")}</span>{" "}
+              <button
+                type="button"
+                className={styles.link}
+                onClick={() => openSettings("permissions")}
+              >
+                {t("settings.permissions")}
+              </button>
+            </p>
+          )}
+          {data.approvals.nonCowWorkspace && (
+            <p className={styles.calmNote}>{t("receipt.approvals.nonCowWorkspace")}</p>
+          )}
+          {!!data.approvals.userReferenced && data.approvals.userReferenced > 0 && (
+            <p className={styles.calmNote}>{t("receipt.approvals.userReferenced")}</p>
           )}
         </div>
       )}

@@ -63,6 +63,7 @@ function EnableCard({ isolation, dismiss }: { isolation: Isolation; dismiss?: bo
       }
     >
       <p>{t("permissions.wsl.inactive")}</p>
+      <p>{t("permissions.wsl.fewerConfirmations")}</p>
       <SetupProblem isolation={isolation} />
     </ActionCard>
   );
@@ -121,6 +122,7 @@ function ConsentCard({
       }}
     >
       <p>{t("permissions.wsl.summary")}</p>
+      <p>{t("permissions.wsl.fewerConfirmations")}</p>
       <p>{t(first ? "permissions.wsl.turnOffWhere" : "permissions.wsl.verifyNote")}</p>
       <SetupProblem isolation={isolation} />
     </ActionCard>
@@ -180,6 +182,7 @@ export function WslChatNotice() {
               : undefined
           }
         >
+          <p>{t("permissions.wsl.fewerConfirmations")}</p>
           <SetupProblem isolation={isolation} />
         </ActionCard>
       )}
@@ -246,6 +249,7 @@ export function WslSettingsCard() {
         }
       >
         {status.reason && <p>{t(`permissions.wsl.reason.${status.reason}`)}</p>}
+        {!status.active && <p>{t("permissions.wsl.fewerConfirmations")}</p>}
         {status.active && <p>{t("permissions.wsl.native")}</p>}
         <dl className={styles.current}>
           <dt>{t("permissions.wsl.current")}</dt>
