@@ -4,7 +4,13 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
-const [entry, ...args] = process.argv.slice(2);
+const [requestedEntry, ...args] = process.argv.slice(2);
+// Jev uses only synthetic fixtures and is independently versioned; existing private eval modes stay unchanged.
+const entry =
+  requestedEntry === "tools/eval/index.ts" && args[0] === "jev"
+    ? "tools/jev-eval/index.ts"
+    : requestedEntry;
+if (entry !== requestedEntry) args.shift();
 if (!entry || !existsSync(entry)) {
   console.error(
     `${entry ?? "(no tool)"} belongs to the private development repository and is not in this checkout.`,
