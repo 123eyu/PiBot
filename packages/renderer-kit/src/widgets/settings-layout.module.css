@@ -269,6 +269,14 @@ button.small {
 .row:hover {
   background: color-mix(in srgb, var(--page-c, var(--text2)) 4%, transparent);
 }
+.card > .row:first-child {
+  border-start-start-radius: calc(var(--radius-card) - 1px);
+  border-start-end-radius: calc(var(--radius-card) - 1px);
+}
+.card > .row:last-child {
+  border-end-start-radius: calc(var(--radius-card) - 1px);
+  border-end-end-radius: calc(var(--radius-card) - 1px);
+}
 .rowIcon {
   align-self: center;
 }
