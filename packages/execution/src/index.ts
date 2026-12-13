@@ -189,6 +189,7 @@ export {
 export * from "./git/git-resources.ts";
 export { type GitWriteOperation, gitWriteCommand, validGitIdentity } from "./git/git-write.ts";
 export { type DirectGitWriteResult, runGitWriteDirect } from "./git/git-write-direct.ts";
+export * from "./managed/cow-copy.ts";
 export * from "./managed/file-checkpoint.ts";
 export * from "./managed/managed-boundary.ts";
 export * from "./managed/managed-errors.ts";

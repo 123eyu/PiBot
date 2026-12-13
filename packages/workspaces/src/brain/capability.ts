@@ -1,6 +1,11 @@
 import type { BrainCapability, RegisterRpc } from "@pibot/brain/kit";
 import { OFFICE_COMPARE_PORT, type OfficeComparePort } from "@pibot/office-contract";
-import { RpcError, RpcErrorCodes } from "@pibot/workspaces-contract/full";
+import {
+  RpcError,
+  RpcErrorCodes,
+  WORKSPACE_DIAGNOSTICS_PORT,
+  type WorkspaceDiagnosticsPort,
+} from "@pibot/workspaces-contract/full";
 import { registerChangesRpc } from "./changes/changes-rpc.ts";
 import { ChangesService } from "./changes/changes-service.ts";
 import { GitSetup } from "./changes/git-setup.ts";
@@ -97,6 +102,9 @@ export function workspacesCapability(): BrainCapability {
         gitSetup.install(AbortSignal.any([signal, changes.signal(15_000)])),
       );
       registerManagedResourceRpc(handle, resources);
+      ctx.ports.provide<WorkspaceDiagnosticsPort>(WORKSPACE_DIAGNOSTICS_PORT, {
+        copies: () => members.copyDiagnostics(),
+      });
       return {
         stop: async () => {
           closed = true;

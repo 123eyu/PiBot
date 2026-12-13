@@ -13,6 +13,7 @@ import {
 import { gitHardening } from "../git/git-program.ts";
 import { createGitReader } from "../git/git-read.ts";
 import { type GitWriteOperation, gitWriteSteps, joinGitWriteSteps } from "../git/git-write.ts";
+import { isIgnoredDependencyDirStatus } from "./cow-copy.ts";
 import {
   holdManagedPaths,
   type ManagedPathIdentity,
@@ -241,7 +242,8 @@ export function createManagedGit(options: ExecOptions) {
         ],
         signal,
       ),
-      read(path, ["ls-files", "--stage", "-z", "--", "."], signal),
+      // CoW-enabled workspaces admit up to 50k files; 1 MiB overflows `ls-files --stage` around ~14k files.
+      read(path, ["ls-files", "--stage", "-z", "--", "."], signal, 16 * 1024 * 1024),
     ]);
     const hash = head.stdout.toString("utf8").trim(),
       ref = branch.stdout.toString("utf8").trim();
@@ -267,7 +269,11 @@ export function createManagedGit(options: ExecOptions) {
       common,
       head: hash,
       branch: ref,
-      clean: changed.every((entry) => entry === "!! .pibot/"),
+      // Cloned dependency trees (`node_modules/`, `.venv/`, `venv/`) are Git-ignored and safely
+      // removed by `git worktree remove`; other ignored entries (such as `.env`) still stay dirty.
+      clean: changed.every(
+        (entry) => entry === "!! .pibot/" || isIgnoredDependencyDirStatus(entry),
+      ),
     };
   }
   async function ancestor(cwd: string, a: string, b: string, signal: AbortSignal) {
@@ -786,12 +792,42 @@ export function createManagedGit(options: ExecOptions) {
       )
     );
   }
+  async function ignoredPaths(cwd: string, paths: readonly string[], signal: AbortSignal) {
+    const safe = paths.filter((entry) => entry && !/[\0\r\n]/u.test(entry));
+    if (!safe.length) return new Set<string>();
+    // `git check-ignore` rejects `--literal-pathspecs` from `gitHardening`; `status --ignored=matching`
+    // accepts literal pathspecs, collapses ignored directories without descending, and emits NUL-safe paths.
+    const result = await read(
+      cwd,
+      [
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--untracked-files=normal",
+        "--ignored=matching",
+        "--ignore-submodules=none",
+        "--",
+        ...safe,
+      ],
+      signal,
+      64 * 1024,
+    );
+    if (result.exitCode !== 0 || result.overflow) return new Set<string>();
+    const ignored = new Set<string>();
+    for (const entry of result.stdout.toString("utf8").split("\0")) {
+      if (!entry.startsWith("!! ")) continue;
+      const normalized = entry.slice(3).replaceAll("\\", "/").replace(/\/+$/u, "");
+      if (normalized) ignored.add(normalized);
+    }
+    return ignored;
+  }
   return {
     inspect,
     ancestor,
     write,
     writeChanges,
     ownsLock,
+    ignoredPaths,
     dispose: () => {
       lifetime.abort();
       reader.dispose();

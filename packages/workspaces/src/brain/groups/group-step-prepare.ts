@@ -197,13 +197,14 @@ export async function prepareStepWorktree(
             }
           }
           owner.stage(context.runId, "managed_sync");
-          await owner.folders.sync({
+          const synced = await owner.folders.sync({
             folder: primary,
             repository: managed,
             exclude: [local.deps.dataDir],
             signal,
             ...(gitFolder && { gitSource: true }),
           });
+          owner.recordCopy(context, synced.copy);
         });
       });
     } catch (error) {
