@@ -1,4 +1,5 @@
 import { realpath } from "node:fs/promises";
+import { createConnection } from "node:net";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { Cdp } from "../cdp/cdp.ts";
@@ -70,11 +71,27 @@ export async function hasMacTestProcesses(copy: MacTestCopy, signal: AbortSignal
   return (await ownedProcesses(copy, signal)).length > 0;
 }
 
+function listenerReachable(port: number, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = createConnection({
+      host: "127.0.0.1",
+      port,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(1_000)]),
+    });
+    socket.once("connect", () => {
+      resolve(true);
+      socket.destroy();
+    });
+    socket.once("error", () => resolve(false));
+    socket.once("close", () => resolve(false));
+  });
+}
+
 async function listenerPid(port: number, signal: AbortSignal) {
   const result = await execCapture(
     "/usr/sbin/lsof",
     ["-nP", "-a", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fpn"],
-    { signal, timeoutMs: 3000 },
+    { signal, timeoutMs: 10_000 },
   );
   if (result.code === 1 && !result.signal && !result.stdout) return undefined;
   if (result.code !== 0 || result.signal) throw new Error("test_env_listener_scan_failed");
@@ -100,7 +117,10 @@ export async function identifyMacTestWindow(
 ): Promise<MacProcess> {
   for (;;) {
     signal.throwIfAborted();
-    const pid = await listenerPid(expected.port, signal);
+    // Avoid scanning the host's open files repeatedly while the app is still starting.
+    const pid = (await listenerReachable(expected.port, signal))
+      ? await listenerPid(expected.port, signal)
+      : undefined;
     if (pid !== undefined) {
       const [window] = await ownedProcesses(copy, signal, pid);
       if (window) {

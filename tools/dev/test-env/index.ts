@@ -410,11 +410,16 @@ async function runStart(
       artifactDigest: await sha256File(digestTarget),
     };
     if (copy) {
+      const deadline = AbortSignal.timeout(options.waitMs);
       appRecord = await identifyMacTestWindow(
         copy,
         identity,
-        AbortSignal.any([signal, AbortSignal.timeout(options.waitMs)]),
-      );
+        AbortSignal.any([signal, deadline]),
+      ).catch((error: unknown) => {
+        signal.throwIfAborted();
+        if (deadline.aborted) throw new Error(`test_env_cdp_start_timeout:${options.waitMs}ms`);
+        throw error;
+      });
       alive.app = appRecord;
       await writeJsonAtomic(plan.aliveFile, alive);
     } else if (!(await waitForCdpReady(plan.cdpPort, options.waitMs, signal))) {

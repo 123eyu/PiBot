@@ -124,10 +124,12 @@ async function startTestEnv(input: {
     "--dir",
     input.envDir,
     "--no-browser",
+    // Copying and scanning a fresh signed bundle can delay the macOS window hand-off.
+    ...(process.platform === "darwin" ? ["--wait-ms", "75000"] : []),
     "--json",
     ...(input.buildPath ? ["--build", input.buildPath] : []),
   ];
-  const result = await runNodeScript(args, { signal: input.signal, timeoutMs: 120_000 });
+  const result = await runNodeScript(args, { signal: input.signal, timeoutMs: 150_000 });
   if (result.code !== 0) {
     throw new Error(
       `test_env_start_failed(${result.code}): ${(result.stderr || result.stdout).trim().slice(0, 500)}`,
