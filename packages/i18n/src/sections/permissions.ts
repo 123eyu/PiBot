@@ -341,7 +341,7 @@ export const permissionsZh = {
     "删除藏在动态写法或子命令里（如 cmd /c、-Command、脚本块、Invoke-Expression 或别名），需要本次确认",
   "facts.value.windows_delete_unparsed": "无法解析删除命令的目标路径，需要本次确认",
   "facts.value.windows_unisolated":
-    "这条命令将在 Windows 中以你的账户直接运行，可以读写你有权访问的文件，也可以使用你的网络。",
+    "这条命令没有命令沙箱。它在 Windows 中以你的账户运行，可以读写你有权访问的文件，也可以使用你的网络。",
   "facts.value.wsl_isolated": "这条命令在 WSL 隔离里运行。",
   "facts.value.local_service":
     "这次会额外开放这一个本机服务地址；其他未授权的本机服务仍受安全隔离限制，已有网络与本机服务授权保持不变。",
@@ -1067,7 +1067,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "facts.value.windows_delete_unparsed":
     "The delete target path could not be resolved; approve this call individually",
   "facts.value.windows_unisolated":
-    "This command runs directly in Windows under your account, outside isolation. It can use the files and network your account can access.",
+    "There is no command sandbox for this run. The command runs in Windows under your account. It can read and write files you can access and use your network.",
   "facts.value.wsl_isolated": "This command runs in WSL isolation.",
   "facts.value.local_service":
     "Additionally opens this local service address; other unauthorized local services stay blocked by safety isolation, and existing network or local-service permissions remain unchanged.",
