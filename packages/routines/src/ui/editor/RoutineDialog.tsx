@@ -11,6 +11,7 @@ import { useRemote, useRoutineAction, useRoutineRefresh } from "../shell/remote.
 import styles from "../shell/routines.module.css";
 import { RunHistory } from "../timeline/RunHistory.tsx";
 import { CheckAccessAllowButton } from "./CheckAccessAllowButton.tsx";
+import { CheckNoiseStrip } from "./CheckNoiseStrip.tsx";
 import { RoutineConfirmation } from "./RoutineConfirmation.tsx";
 import { RoutineEditor, type RoutineSubmitOptions, routineDraft } from "./RoutineEditor.tsx";
 import { useRoutineBot } from "./use-routine-bot.ts";
@@ -256,6 +257,17 @@ export function RoutineDialog({
                   )}
                 </div>
               </div>
+            )}
+            {checkStatus.value.noiseSuggestion && id && (
+              <CheckNoiseStrip
+                routineId={id}
+                suggestion={checkStatus.value.noiseSuggestion}
+                disabled={disabled || !!confirm}
+                onDone={() => {
+                  changed();
+                  checkStatus.refresh();
+                }}
+              />
             )}
           </div>
         )}

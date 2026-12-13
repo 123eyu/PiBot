@@ -285,6 +285,7 @@ export class RoutineCheckScheduler {
         ...(result.fingerprint !== undefined ? { fingerprint: result.fingerprint } : {}),
         ...(result.snapshotText !== undefined ? { snapshotText: result.snapshotText } : {}),
         ...(result.seenIds !== undefined ? { seenIds: result.seenIds } : {}),
+        ...(result.noiseUpdate !== undefined ? { noiseUpdate: result.noiseUpdate } : {}),
         errorCode: result.errorCode,
         errorMessage: result.errorMessage,
       });
@@ -380,6 +381,7 @@ export class RoutineCheckScheduler {
         check,
         previous,
         combined,
+        { detectBaselineNoise: isSavedCheck },
       );
 
       this.service.deps.logger.info(
@@ -429,6 +431,7 @@ export class RoutineCheckScheduler {
       params.check,
       undefined,
       combined,
+      { detectBaselineNoise: false },
     );
     this.service.deps.logger.info(
       JSON.stringify({
@@ -456,6 +459,36 @@ export class RoutineCheckScheduler {
     const dismissed = this.repo.dismissFailureNotice(routineId);
     if (dismissed) this.service.changed(routineId);
     return dismissed;
+  }
+
+  resolveNoiseSuggestion(routineId: string, action: "ignore" | "keep"): boolean {
+    const routine = this.service.require(routineId);
+    const resolved = this.repo.resolveNoiseSuggestion(routine.id, action);
+    if (resolved.changed) {
+      // Fixed reason codes only; never put page text or line samples in audit logs.
+      this.service.audit("routine.check.changed", routine, {
+        actor: "user",
+        checkKind: routine.check?.kind ?? "web",
+        reasonCode: action === "ignore" ? "check_noise_ignored" : "check_noise_kept",
+      });
+      this.service.changed(routine.id);
+    }
+    return resolved.changed;
+  }
+
+  restoreNoiseRule(routineId: string, ruleId: string): boolean {
+    const routine = this.service.require(routineId);
+    const restored = this.repo.restoreNoiseRule(routine.id, ruleId);
+    if (restored) {
+      // Fixed reason code only; never put page text or rule patterns in audit logs.
+      this.service.audit("routine.check.changed", routine, {
+        actor: "user",
+        checkKind: routine.check?.kind ?? "web",
+        reasonCode: "check_noise_restored",
+      });
+      this.service.changed(routine.id);
+    }
+    return restored;
   }
 
   targetLabel(check: RoutineCheck): string {

@@ -664,6 +664,16 @@ export const routinesEn = {
   "routines.checkFirst.retriedFailed": "Retry still failed: {reason}",
   "routines.checkFirst.pausedDone": "Routine paused",
   "routines.checkFirst.dismissedDone": "Notice dismissed",
+  "routines.checkFirst.noiseSuggestion":
+    "This page changes every time — what changed is: “{sample}”. Ignore this line from now on?",
+  "routines.checkFirst.noiseIgnore": "Ignore this line",
+  "routines.checkFirst.noiseKeep": "Keep watching",
+  "routines.checkFirst.noiseListTitle": "Ignored noisy lines ({count})",
+  "routines.checkFirst.noiseListHint":
+    "These lines change on every visit and are skipped during checks. You can restore any of them anytime.",
+  "routines.checkFirst.noiseSource.auto": "Auto",
+  "routines.checkFirst.noiseSource.user": "Ignored",
+  "routines.checkFirst.noiseRestore": "Stop ignoring",
   "routines.checkFirst.error.dns_failed": "DNS lookup failed",
   "routines.checkFirst.error.tls_failed": "TLS certificate verification failed",
   "routines.checkFirst.error.connection_failed": "Could not connect to target host",

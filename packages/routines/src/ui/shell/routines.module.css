@@ -1268,6 +1268,99 @@
   padding: 4px 10px;
   font-size: 12px;
 }
+.checkNoiseStrip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--b1));
+  background: var(--warnBg);
+  color: var(--text);
+  font-size: 12.5px;
+  min-width: 0;
+}
+.item > .checkNoiseStrip {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.checkNoiseText {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.checkNoiseActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.checkNoiseActions button {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.checkNoiseListBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--b1);
+  background: var(--tert);
+  min-width: 0;
+}
+.checkNoiseList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.checkNoiseRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--b1);
+  background: var(--card);
+  min-width: 0;
+}
+.checkNoiseRowMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.checkNoiseSample {
+  font-size: 12.5px;
+  color: var(--text);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.checkNoiseTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  color: var(--text2);
+  font-size: 11px;
+  font-weight: 500;
+  flex: none;
+}
+.checkNoiseRow button {
+  min-height: 26px;
+  padding: 3px 9px;
+  font-size: 12px;
+  flex: none;
+}
 .checkProposalBox {
   display: flex;
   flex-direction: column;
