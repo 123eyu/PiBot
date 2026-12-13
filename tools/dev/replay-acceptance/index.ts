@@ -99,6 +99,7 @@ async function main(): Promise<void> {
       platform,
       buildSource,
       outDir,
+      keepScreenshots: options.keepScreenshots,
       only: options.only,
       selectedCount: selected.length,
       totalCatalogCount: REPLAY_CATALOG.length,
@@ -130,6 +131,7 @@ async function main(): Promise<void> {
       only: options.only,
       buildPath: options.buildPath ? resolve(options.buildPath) : undefined,
       outDir,
+      keepScreenshots: options.keepScreenshots,
       timeoutMs: options.timeoutMs,
       signal: controller.signal,
     });

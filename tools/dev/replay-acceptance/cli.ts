@@ -25,6 +25,7 @@ export function parseReplayArgs(argv: readonly string[]): ParsedReplayOptions {
       list: { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
       out: { type: "string" },
+      "keep-screenshots": { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       platform: { type: "string" },
       "timeout-ms": { type: "string" },
@@ -59,6 +60,7 @@ export function parseReplayArgs(argv: readonly string[]): ParsedReplayOptions {
     list: values.list,
     dryRun: values["dry-run"],
     outDir: values.out,
+    keepScreenshots: values["keep-screenshots"],
     json: values.json,
     platformOverride,
     timeoutMs: parsePositiveInt(values["timeout-ms"], "--timeout-ms", 15 * 60_000),
@@ -78,7 +80,8 @@ Options:
   --build <path>      App build (.app, .dmg, mac-arm64, win-unpacked, linux-unpacked, .AppImage).
   --list              Print catalog items, tags, flows, and fake-llm scenarios without running Electron.
   --dry-run           Validate catalog, flows, fake-llm scenarios, and print execution plan without launching.
-  --out <dir>         Report output directory (writes report.json, report.md, and failure-only screenshots).
+  --out <dir>         Report output directory (reports and screenshots).
+  --keep-screenshots  Keep successful step screenshots as well as failure evidence.
   --timeout-ms <ms>   Overall run timeout in milliseconds (default: 900000).
   --platform <os>     With --dry-run: simulate target platform (darwin | win32 | linux).
   --json              Emit machine-readable JSON output.
@@ -117,7 +120,7 @@ export function formatDryRunPlan(plan: ReplayDryRunPlan): string {
     `  report dir:    ${plan.outDir}`,
     `  selected:      ${plan.selectedCount} / ${plan.totalCatalogCount}${plan.only.length ? ` (--only ${plan.only.join(", ")})` : " (default auto items)"}`,
     "  isolation:     test-env isolated copy + temp PIBOT_DATA_DIR + loopback 127.0.0.1 CDP + local 127.0.0.1 fake-llm",
-    "  screenshots:   failure-only (passing items discard screenshots)",
+    `  screenshots:   ${plan.keepScreenshots ? "all steps" : "failure items only"}`,
     "  plan:",
   ];
   for (const [index, item] of plan.items.entries()) {
@@ -145,9 +148,7 @@ export function formatRunSummary(report: ReplayReport): string {
   for (const item of report.items) {
     const tag = item.status === "passed" ? "PASS" : item.status === "skipped" ? "SKIP" : "FAIL";
     const extra = item.reason ? ` — ${item.reason}` : "";
-    const shots = item.screenshots.length
-      ? ` (${item.screenshots.length} failure screenshot(s))`
-      : "";
+    const shots = item.screenshots.length ? ` (${item.screenshots.length} screenshot(s))` : "";
     lines.push(`  ${tag}  ${item.id} (${item.durationMs}ms)${extra}${shots}`);
   }
   lines.push(`report.json: ${report.outDir}/report.json`);

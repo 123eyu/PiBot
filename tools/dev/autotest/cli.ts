@@ -36,6 +36,7 @@ export function parseAutotestArgs(argv: readonly string[]): ParsedAutotestOption
       worktree: { type: "boolean", default: false },
       "no-worktree": { type: "boolean", default: false },
       only: { type: "string", multiple: true },
+      "keep-screenshots": { type: "boolean", default: false },
       "timeout-ms": { type: "string" },
       "build-timeout-ms": { type: "string" },
       notify: { type: "boolean", default: false },
@@ -119,6 +120,7 @@ export function parseAutotestArgs(argv: readonly string[]): ParsedAutotestOption
     skipBuild: values["skip-build"] || buildPath !== undefined,
     worktreeMode,
     only,
+    keepScreenshots: values["keep-screenshots"],
     timeoutMs: parsePositiveInt(values["timeout-ms"], "--timeout-ms", DEFAULT_REPLAY_TIMEOUT_MS),
     buildTimeoutMs: parsePositiveInt(
       values["build-timeout-ms"],
@@ -162,6 +164,7 @@ Build & Isolation Options:
 
 Replay & Report Options:
   --only <tag|id>         Pass through to acceptance:replay --only (repeatable or comma-separated).
+  --keep-screenshots      Keep successful replay screenshots as well as failure evidence.
   --timeout-ms <ms>       Overall replay timeout passed to acceptance:replay (default: 900000).
   --out <dir>             Consolidated report folder (single-run) or parent dir (--watch).
                           Default: <tmpdir>/pibot-autotest/reports/<timestamp>-<branch>-<sha>.

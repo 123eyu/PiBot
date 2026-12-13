@@ -46,6 +46,7 @@ export interface ParsedReplayOptions {
   list: boolean;
   dryRun: boolean;
   outDir?: string;
+  keepScreenshots: boolean;
   json: boolean;
   platformOverride?: SupportedPlatform;
   timeoutMs: number;
@@ -121,6 +122,7 @@ export interface ReplayDryRunPlan {
   platform: SupportedPlatform;
   buildSource: string;
   outDir: string;
+  keepScreenshots: boolean;
   only: string[];
   selectedCount: number;
   totalCatalogCount: number;
