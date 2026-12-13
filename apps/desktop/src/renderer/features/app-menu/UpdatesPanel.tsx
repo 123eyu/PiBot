@@ -1,3 +1,4 @@
+import { toBuiltinLanguage } from "@pibot/i18n";
 import type { DesktopUpdateState } from "@pibot/protocol";
 import { useNavigation, useRpc, useSettings, useT } from "@pibot/renderer-kit";
 import {
@@ -37,7 +38,7 @@ function UpdateStatus({
   place: "panel" | "notice";
   details?: () => void;
 }) {
-  const t = useT();
+  const { t, language } = useSettings();
   const { openSettings } = useNavigation();
   const { run, check, openDownload, askInstall, waitingToInstall, cancelWait } = useUpdates();
   const [linkFailed, setLinkFailed] = useState(false);
@@ -101,13 +102,27 @@ function UpdateStatus({
       break;
     case "error":
       message = t(`appMenu.update.error.${state.error ?? "network"}`);
-      primary =
-        state.error === "install" || state.error === "unsupported"
-          ? download
-          : {
-              label: t("common.retry"),
-              onClick: () => (state.error === "download" ? run("download") : check()),
-            };
+      if (state.error === "signature") {
+        detail = t("appMenu.update.signatureFailedDetail");
+        primary = {
+          label: t("appMenu.update.downloadInstaller"),
+          onClick: () => {
+            const url =
+              toBuiltinLanguage(language) === "zh"
+                ? "https://pibot.space/cn/download/"
+                : "https://pibot.space/en/download/";
+            window.open(url, "_blank", "noopener,noreferrer");
+          },
+        };
+      } else {
+        primary =
+          state.error === "install" || state.error === "unsupported"
+            ? download
+            : {
+                label: t("common.retry"),
+                onClick: () => (state.error === "download" ? run("download") : check()),
+              };
+      }
       if (notice) alternate = later;
       break;
   }
@@ -140,16 +155,16 @@ function UpdateStatus({
           {t("workspace.failed")}
         </p>
       )}
-      {notice && details && (
+      {notice && details && state.error !== "signature" && (
         <button className={styles.releaseDetails} type="button" onClick={details}>
           {t("appMenu.update.allNotes")}
         </button>
       )}
     </>
   );
-  if (notice) {
+  if (notice || (state.phase === "error" && state.error === "signature")) {
     return (
-      <div role="status" data-sidebar-update={state.phase}>
+      <div role="status" data-sidebar-update={notice ? state.phase : undefined}>
         <ActionCard
           variant="compact"
           title={message}
@@ -216,7 +231,11 @@ export function UpdatesPanel() {
   useEffect(() => {
     if (checked.current || (!state && !bridgeFailed)) return;
     checked.current = true;
-    if (!state || !["downloading", "downloaded", "installing"].includes(state.phase)) check();
+    if (
+      state?.error !== "signature" &&
+      (!state || !["downloading", "downloaded", "installing"].includes(state.phase))
+    )
+      check();
   }, [state, bridgeFailed, check]);
   const legacy = state?.reason === "dev" || (!state && bridgeFailed);
   const result = fallback.result;
