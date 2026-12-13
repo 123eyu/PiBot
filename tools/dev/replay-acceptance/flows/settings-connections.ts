@@ -5,9 +5,14 @@ import type { FlowScriptEnv, FlowStepFn } from "./routine-fixes.ts";
 const dom = `
   const visible = el => !!el?.getClientRects().length && getComputedStyle(el).visibility !== "hidden";
   const scrub = text => (text ?? "").replace(/\\s+/g, " ").trim().replace(/^＋ */, "");
+  const controlLabel = el => {
+    const label = el.labels?.[0]?.cloneNode(true);
+    label?.querySelectorAll("input, textarea, select").forEach(control => control.remove());
+    return label?.textContent;
+  };
   const labels = el => [el.getAttribute("aria-label"), el.getAttribute("placeholder"),
     document.getElementById(el.getAttribute("aria-labelledby"))?.textContent,
-    el.labels?.[0]?.textContent, el.innerText].map(scrub);
+    controlLabel(el), el.innerText].map(scrub);
   const matches = (el, names, prefix) => labels(el).some(text =>
     names.some(name => text === name || (prefix && text.startsWith(name + " "))));
   const find = (selector, names, prefix = false) => [...document.querySelectorAll(selector)]
@@ -36,8 +41,8 @@ export default async function settingsConnections(
   const assert = async (condition: string, error: string) => {
     if (!(await evaluate<boolean>(`return Boolean(${condition});`))) throw new Error(error);
   };
-  const wait = async (condition: string, error: string) => {
-    for (let attempt = 0; attempt < 45; attempt++) {
+  const wait = async (condition: string, error: string, attempts = 45) => {
+    for (let attempt = 0; attempt < attempts; attempt++) {
       if (await evaluate<boolean>(`return Boolean(${condition});`)) return;
       await page.settle(150);
     }
@@ -85,9 +90,11 @@ export default async function settingsConnections(
   const fieldSelector = (key: string) => `find("input, textarea", ${labels(key)})`;
   const value = (key: string) => evaluate<string>(`return ${fieldSelector(key)}.value;`);
   const fill = async (key: string, next: string, blur = false) => {
+    const field = fieldSelector(key);
+    await wait(`${field} && !${field}.disabled`, `Field unavailable: ${key}`);
     await assert(
       `(() => {
-      const el = ${fieldSelector(key)};
+      const el = ${field};
       if (!el || el.disabled) return false;
       set(el, ${json(next)});
       if (${blur}) el.blur();
@@ -374,6 +381,17 @@ export default async function settingsConnections(
   });
   await step("permissions-account-form", async () => {
     await click("credentials.title", "dialog[data-settings-screen] main button", true);
+    const add = `find(${json(`${subpage} button`)}, ${labels("credentials.add")})`;
+    const platform = await page.eval<string>("window.pibot?.platform ?? 'other'");
+    const os = ["darwin", "win32", "linux"].includes(platform) ? platform : "other";
+    const unavailable = `find(${json(`${subpage} [role="alert"] strong`)}, ${labels(`keychain.error.title.${os}`)})`;
+    await wait(
+      `(${add} && !${add}.disabled) || (${add}?.disabled && ${unavailable})`,
+      "Saved account storage did not settle",
+      180,
+    );
+    if (await evaluate<boolean>(`return Boolean(${add}?.disabled);`))
+      return "Protected storage unavailable; Add account is disabled with the system-storage explanation.";
     await click("credentials.add", `${subpage} button`);
     await page.waitFor("credentials.bots");
     await click("credentials.cancel", `${subpage} button`);
