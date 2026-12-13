@@ -38,6 +38,7 @@
     "cache:prune": "node tools/dev/prune-backups.ts",
     "fake-llm": "node tools/fake-llm/index.ts",
     "acceptance:replay": "node tools/dev/replay-acceptance/index.ts",
+    "merge-queue": "node tools/dev/merge-queue.ts",
     "acceptance:release": "node tools/dev/internal-tool.ts tools/ui-driver/release/index.ts",
     "acceptance:chat": "node tests/e2e/chat/index.ts",
     "acceptance:acp": "node tests/e2e/acp/loader.mjs",
