@@ -50,7 +50,7 @@
   animation: menuIn var(--dur-small) var(--ease-out);
 }
 .menu:lang(en) {
-  inline-size: min(368px, calc(100vw - 16px));
+  inline-size: min(408px, calc(100vw - 16px));
 }
 @keyframes menuIn {
   from {
@@ -312,7 +312,7 @@
 .prefs .pref :where(fieldset) > label > span {
   padding-inline: 5px;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
 }
 
 .noticeStack {
