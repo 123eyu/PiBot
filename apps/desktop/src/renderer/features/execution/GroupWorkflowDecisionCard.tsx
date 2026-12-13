@@ -1,6 +1,7 @@
 import {
   type GroupWorkflowDecision,
   GroupWorkflowDecisionSchema,
+  GroupWorkflowRecommendationSchema,
   type Message,
   RpcError,
 } from "@pibot/protocol";
@@ -67,11 +68,11 @@ export function GroupWorkflowDecisionCard({
   embedded?: boolean;
 }) {
   const usage = message.usage;
-  const parsed = GroupWorkflowDecisionSchema.safeParse(
-    usage && typeof usage === "object" && !Array.isArray(usage)
-      ? usage.groupWorkflowDecision
-      : undefined,
-  );
+  const payload = usage && typeof usage === "object" && !Array.isArray(usage) ? usage : undefined;
+  const parsed = GroupWorkflowDecisionSchema.safeParse(payload?.groupWorkflowDecision);
+  const suggested = GroupWorkflowRecommendationSchema.safeParse(
+    payload?.groupWorkflowRecommendedAction,
+  ).data;
   const { peer } = useRpc();
   const { openBotPanel } = useNavigation();
   const changesLink = useChangesLink();
@@ -199,7 +200,7 @@ export function GroupWorkflowDecisionCard({
   };
   const recommendation = finalReview
     ? "accept"
-    : decision.recommendedAction === "accept" && decision.confirmationRequired
+    : suggested === "accept" && decision.confirmationRequired
       ? "accept"
       : "retry";
   const selection = choice?.messageId === message.id ? choice.action : recommendation;

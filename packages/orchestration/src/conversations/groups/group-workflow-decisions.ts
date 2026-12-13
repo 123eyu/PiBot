@@ -425,7 +425,6 @@ export class GroupWorkflowDecisions {
         attempt,
         state: "pending",
         reasonCode: code,
-        recommendedAction: "retry",
         confirmationRequired: !MERGE_REASONS.has(code) && this.canConfirm(current),
         ...(note ? { note } : {}),
         ...(reading ? { reading } : {}),
@@ -475,7 +474,7 @@ export class GroupWorkflowDecisions {
           decisionText(decision, service.deps.chat.currentLanguage()),
         ),
         status: "done",
-        usage: { groupWorkflowDecision: decision },
+        usage: { groupWorkflowDecision: decision, groupWorkflowRecommendedAction: "retry" },
       });
       repo.updateStep(record.id, definition.id, { decisionMessageId: created.id });
       return true;
