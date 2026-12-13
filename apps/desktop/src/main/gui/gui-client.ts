@@ -16,6 +16,7 @@ import {
 } from "@pibot/protocol";
 import { app, dialog, ipcMain, nativeTheme } from "electron";
 import { z } from "zod";
+import { resolveStallDetectEnabled } from "../../shared/stall-detect.ts";
 import { STARTUP_PROGRESS_CHANNEL } from "../../shared/startup-progress.ts";
 import { connectBackground } from "../background/background-connection.ts";
 import {
@@ -115,6 +116,7 @@ async function runGuiClient(
       dataDir: options.dataDir,
       outputDir: options.outputDir,
       dev: options.dev,
+      stallDetect: resolveStallDetectEnabled(options.dev, options.originalEnv),
       rendererUrl: options.originalEnv.ELECTRON_RENDERER_URL,
       logger: options.logger,
     });

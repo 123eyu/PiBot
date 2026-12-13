@@ -126,6 +126,7 @@ export function createHeadless(
       dataDir: claimed.root,
       version: "cli",
       platform: process.platform,
+      ...(process.env.PIBOT_STALL_DETECT === "1" ? { stallDetect: true } : {}),
       ...prepared,
     });
   })();

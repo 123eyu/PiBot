@@ -16,6 +16,7 @@ export interface BrainOptions {
   platform: NodeJS.Platform;
   terminalPath?: readonly string[];
   dev?: boolean;
+  stallDetect?: Parameters<typeof startBrain>[0]["stallDetect"];
   interactiveAttached?: boolean;
   backgroundControlIdle?: () => boolean;
   /** Startup liveness the owner's watchdog and waiters extend on. */
