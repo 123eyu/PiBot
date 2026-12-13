@@ -150,7 +150,11 @@ export function BackgroundCommandLine({
     }
   };
   const outputBody = expanded && (
-    <section aria-label={t(expanded ? "background.hideOutput" : "background.viewOutput")}>
+    <section
+      data-background-output
+      data-command-running={running || undefined}
+      aria-label={t("background.viewOutput")}
+    >
       {outputError && <p role="alert">{t("background.outputUnavailable")}</p>}
       {!output && !outputError && <p role="status">{t("common.loading")}</p>}
       {output && (
@@ -159,7 +163,7 @@ export function BackgroundCommandLine({
             <Switch
               label={t("background.errorsOnly")}
               checked={onlyErrors}
-              onChange={setOnlyErrors}
+              onCheckedChange={setOnlyErrors}
             />
           )}
           <ToolOutput
