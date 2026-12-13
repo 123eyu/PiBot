@@ -27,7 +27,6 @@ const empty = {
 
 export class WslIsolation {
   private readonly runtime: ReturnType<typeof createWslRuntime>;
-  private offered = false;
   private offerHandled = false;
   private offerWaiter?: { settled: Promise<void>; finish(): void };
   private busy = false;
@@ -87,15 +86,13 @@ export class WslIsolation {
     if (this.offerHandled || this.local.deps.interactiveAttached?.() !== true) return;
     // Remote callers cannot answer the first-use card on this desktop.
     if (new RunsRepo(this.local.deps.db).get(runId)?.origin !== "desktop") return;
-    if (this.offerWaiter) return this.waitForDecision(this.offerWaiter.settled, signal);
-    if (this.offered) return;
+    if (this.offerWaiter) return this.waitForDecision(signal);
     if (this.bootProbe) await abortable(this.bootProbe, signal);
-    if (this.offerWaiter) return this.waitForDecision(this.offerWaiter.settled, signal);
-    if (this.offerHandled || this.offered) return;
+    if (this.offerWaiter) return this.waitForDecision(signal);
+    if (this.offerHandled) return;
     const state = await this.status(AbortSignal.any([signal, this.signal(120_000)]));
-    if (this.offerWaiter) return this.waitForDecision(this.offerWaiter.settled, signal);
+    if (this.offerWaiter) return this.waitForDecision(signal);
     if (
-      this.offered ||
       this.offerHandled ||
       state.active ||
       state.selection ||
@@ -106,17 +103,21 @@ export class WslIsolation {
         state.reason !== "wsl_kernel_missing")
     )
       return;
-    this.offered = true;
-    const { promise, resolve } = Promise.withResolvers<void>();
-    this.offerWaiter = { settled: promise, finish: resolve };
+    let finish!: () => void;
+    const settled = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    this.offerWaiter = { settled, finish };
     this.changed();
-    return this.waitForDecision(promise, signal);
+    return this.waitForDecision(signal);
   }
 
-  private async waitForDecision(promise: Promise<void>, signal: AbortSignal) {
+  private async waitForDecision(signal: AbortSignal) {
+    const pending = this.offerWaiter?.settled;
+    if (!pending) return;
     const wait = AbortSignal.timeout(180_000);
     try {
-      await abortable(promise, AbortSignal.any([signal, wait, this.local.shutdown.signal]));
+      await abortable(pending, AbortSignal.any([signal, wait, this.local.shutdown.signal]));
     } catch (error) {
       signal.throwIfAborted();
       this.local.shutdown.signal.throwIfAborted();
@@ -208,7 +209,7 @@ export class WslIsolation {
       active: test?.passed === true,
       available: result.available,
       selection: saved.selection,
-      offer: this.offered && !saved.dismissed && !saved.selection,
+      offer: !!this.offerWaiter && !saved.dismissed && !saved.selection,
       dismissed: saved.dismissed,
       busy: this.busy,
       reboot: saved.reboot,
@@ -264,7 +265,6 @@ export class WslIsolation {
         if (!this.problem) {
           this.offerWaiter?.finish();
           this.offerWaiter = undefined;
-          this.offered = false;
           if (params.action !== "enable") this.offerHandled = true;
         }
       } catch (error) {
