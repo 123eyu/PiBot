@@ -1,5 +1,4 @@
 import { mapAgentError } from "../../packages/agent/src/core/errors.ts";
-import { jev } from "../../packages/policy/src/core/jev.ts";
 import { resolveGroupMentions } from "../../packages/protocol-base/src/groups/mentions.ts";
 import type { Label, Sample } from "./types.ts";
 
@@ -21,6 +20,11 @@ export const baselineSources: Record<string, string> = {
     "Actual mapAgentError with synthetic text and status (agent/core/errors.ts).",
   "mcp-preselect/*":
     "Ordinary turn without an explicit connection command: no direct MCP aliases selected initially (brain/runtime/tools/local-run.ts); later discovery is not timed here.",
+  "phone-fallback/*":
+    "Without Jev, phone offline routing falls back to the phone's own model prompt without pre-triaging capability gaps.",
+  "screenshot-ui/*":
+    "No visual screenshot classifier exists without Jev; accessibility tree and title rules only.",
+  "screenshot-result/*": "No visual before/after screenshot confirmation exists without Jev.",
 };
 
 export function baseline(sample: Sample, question: string): Label | undefined {
@@ -40,12 +44,8 @@ export function baseline(sample: Sample, question: string): Label | undefined {
     case "group-stall":
       return Number(sample.state.rounds) >= Number(sample.state.roundLimit);
     case "approval":
-      // The hook disregards its input, so any fixed, synthetic PolicyRequest exercises it.
-      return question === "risk"
-        ? ({ allow: "run", ask: "review", deny: "refuse" } as const)[
-            jev.review({ category: "tool_discovery" })
-          ]
-        : undefined;
+      // Without Jev enabled, policy defaults to asking the user (mapped to "review").
+      return question === "risk" ? "review" : undefined;
     case "outbound-draft":
       return question === "equal" ? sample.state.approved === sample.state.outgoing : undefined;
     case "plain-error":

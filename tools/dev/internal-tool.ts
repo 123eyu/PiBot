@@ -6,11 +6,11 @@ import { existsSync } from "node:fs";
 
 const [requestedEntry, ...args] = process.argv.slice(2);
 // Jev uses only synthetic fixtures and is independently versioned; existing private eval modes stay unchanged.
-const entry =
-  requestedEntry === "tools/eval/index.ts" && args[0] === "jev"
-    ? "tools/jev-eval/index.ts"
-    : requestedEntry;
-if (entry !== requestedEntry) args.shift();
+const isJevDirect = requestedEntry === "tools/eval/index.ts" && args[0] === "jev";
+const isJevRun = requestedEntry === "tools/eval/index.ts" && args[0] === "run" && args[1] === "jev";
+const entry = isJevDirect || isJevRun ? "tools/jev-eval/index.ts" : requestedEntry;
+if (isJevDirect) args.shift();
+else if (isJevRun) args.splice(0, 2);
 if (!entry || !existsSync(entry)) {
   console.error(
     `${entry ?? "(no tool)"} belongs to the private development repository and is not in this checkout.`,
