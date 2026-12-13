@@ -134,6 +134,10 @@ async function main(): Promise<void> {
       keepScreenshots: options.keepScreenshots,
       timeoutMs: options.timeoutMs,
       signal: controller.signal,
+      onItemComplete: ({ id, status, durationMs, reason }) => {
+        const detail = reason ? ` (${reason})` : "";
+        console.error(`[replay] ${id}: ${status} in ${Math.round(durationMs / 1_000)}s${detail}`);
+      },
     });
     if (options.json) console.log(JSON.stringify(report, null, 2));
     else console.log(formatRunSummary(report));

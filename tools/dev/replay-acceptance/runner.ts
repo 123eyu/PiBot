@@ -450,6 +450,7 @@ export async function executeReplayRun(input: {
   keepScreenshots: boolean;
   timeoutMs: number;
   signal: AbortSignal;
+  onItemComplete: (result: ReplayItemResult) => void;
 }): Promise<ReplayReport> {
   const platform = currentSupportedPlatform();
   const startedAt = new Date().toISOString();
@@ -483,6 +484,7 @@ export async function executeReplayRun(input: {
       signal: runSignal,
     });
     results.push(result);
+    input.onItemComplete(result);
   }
 
   const report: ReplayReport = {
@@ -504,6 +506,6 @@ export async function executeReplayRun(input: {
     items: results,
   };
 
-  await writeReplayReport(input.outDir, report);
+  await writeReplayReport(input.outDir, report, input.keepScreenshots);
   return report;
 }
