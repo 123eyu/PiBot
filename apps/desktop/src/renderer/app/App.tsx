@@ -227,7 +227,21 @@ function Routes() {
         {settings.onboardingCompleted ? (
           <ChatScreen />
         ) : (
-          <WelcomeFlow onDone={() => void update({ onboardingCompleted: true })} />
+          <WelcomeFlow
+            onDone={(initialPrompt) => {
+              void (async () => {
+                await update({ onboardingCompleted: true });
+                if (!initialPrompt || !peer) return;
+                const bots = await peer.call("bots.list", undefined).catch(() => []);
+                const main = bots.find((bot) => bot.isMain);
+                if (!main) return;
+                navigate({ name: "chat", botId: main.id });
+                await peer.call("chat.send", { botId: main.id, text: initialPrompt }).catch(() => {
+                  // Opening chat still succeeds even if sending the starter hits an error.
+                });
+              })();
+            }}
+          />
         )}
         {settings.onboardingCompleted && <TeamOverlays />}
         {appPanel && (

@@ -1,4 +1,4 @@
-import { Overlay, useNavigation, useT } from "@pibot/renderer-kit";
+import { Overlay, useNavigation, useRpc, useT } from "@pibot/renderer-kit";
 import { RoleCreate, RolePicker, TemplateList } from "@pibot/teams/ui";
 import { Button } from "@pibot/ui";
 import { type ReactNode, useEffect, useId, useRef } from "react";
@@ -45,40 +45,21 @@ export function NewChatDialogs() {
 
 function NewBotDialog({ close, target }: { close(): void; target?: RoleImportTarget }) {
   const t = useT();
+  const { peer } = useRpc();
   const state = useNewBot();
   const id = useId();
   const description = useRef<HTMLTextAreaElement>(null);
-  const { navigate } = useNavigation();
+  const { navigate, openSettings } = useNavigation();
   useEffect(() => {
-    if (state.role === "custom") description.current?.focus({ preventScroll: true });
-  }, [state.role]);
-  const selected = state.category === "image" ? state.selectedImageModel : state.selectedModel;
-  const blocked = state.uncertain
-    ? "workspace.createUncertain"
-    : !state.description.trim()
-      ? "workspace.jobRequired"
-      : !selected
-        ? "models.selectModel"
-        : undefined;
+    if (state.role === "custom" && !state.description.trim()) {
+      description.current?.focus({ preventScroll: true });
+    }
+  }, [state.role, state.description]);
   return (
     <Overlay
-      footer={
-        state.role === "custom" && (
-          <div className={styles.botFooter}>
-            <span>{blocked && t(blocked)}</span>
-            <Button variant="secondary" disabled={state.task.busy} onClick={close}>
-              {t("common.cancel")}
-            </Button>
-            <Button type="submit" form={id} loading={state.task.busy} disabled={Boolean(blocked)}>
-              {t("workspace.createStart")}
-            </Button>
-          </div>
-        )
-      }
       icon="bot"
       tone="violet"
-      // The role list is the first page; its own heading moves into the frame (one title, as drawn).
-      title={t(state.role === undefined ? "builtin.role.title" : "workspace.newBot")}
+      title={t("workspace.newBot")}
       close={close}
       busy={state.task.busy}
     >
@@ -86,8 +67,12 @@ function NewBotDialog({ close, target }: { close(): void; target?: RoleImportTar
         <RolePicker
           hideTitle
           target={target?.kind === "role" ? { ...target, kind: "role" } : undefined}
-          onCustom={() => state.setRole("custom")}
+          onCustom={(desc, suggested) => state.enterCustom(desc, suggested)}
           onPick={state.setRole}
+          onConfigureImage={() => {
+            close();
+            openSettings("models");
+          }}
         />
       )}
       {state.role && state.role !== "custom" && (
@@ -95,14 +80,23 @@ function NewBotDialog({ close, target }: { close(): void; target?: RoleImportTar
           key={state.role.id}
           role={state.role}
           onBack={() => state.setRole(undefined)}
-          onCreated={(bot) => {
+          onEditPermissions={() => {
+            close();
+            openSettings("permissions");
+          }}
+          onCreated={(bot, starterPrompt) => {
             navigate({ name: "chat", botId: bot.id });
             void state.data.refresh();
+            if (starterPrompt && peer) {
+              void peer.call("chat.send", { botId: bot.id, text: starterPrompt }).catch(() => {
+                // Bot is already created and opened; starter failure does not block chatting.
+              });
+            }
           }}
         />
       )}
       {state.role === "custom" && (
-        <CustomBotCreate state={state} id={id} description={description} />
+        <CustomBotCreate state={state} id={id} description={description} onClose={close} />
       )}
       <BotFeedback state={state} close={close} />
     </Overlay>

@@ -7,6 +7,7 @@ export * from "./components/settings/AppListEditor.tsx";
 export * from "./components/settings/AppPicker.tsx";
 export * from "./components/settings/BlocklistSettings.tsx";
 export * from "./components/settings/ComputerUseSettings.tsx";
+export * from "./components/settings/PermissionResetAction.tsx";
 export * from "./components/settings/ProfileComputer.tsx";
 export * from "./components/settings/SystemPermissions.tsx";
 export * from "./components/settings/use-apps.ts";
