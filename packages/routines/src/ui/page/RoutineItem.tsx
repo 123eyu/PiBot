@@ -84,7 +84,8 @@ export function RoutineItem({
           ? t("routines.onChange")
           : t("routines.noPlan");
   const timezone = systemTimezone();
-  const singleTrigger = routine.triggers.length === 1 ? routine.triggers[0]?.config : undefined;
+  const singleTrigger =
+    !routine.check && routine.triggers.length === 1 ? routine.triggers[0]?.config : undefined;
   const localScheduleAt =
     (singleTrigger?.kind === "cron" || singleTrigger?.kind === "once") &&
     singleTrigger.timezone !== timezone
