@@ -125,6 +125,7 @@ export function RoutinesPage() {
   ];
 
   const bgState = summary.value?.background.state;
+  const switches = summary.value?.counts.switches;
   const serviceProblem = bgState === "failed" || bgState === "stopped";
   const hasRoutines = page.rows.length > 0;
 
@@ -158,10 +159,16 @@ export function RoutinesPage() {
               >
                 <StatusDot state={serviceProblem ? "failed" : "done"} />
                 <span className={styles.statusStripText}>
-                  {t("routines.detail.statusLine", {
-                    state: t(`computer.state.${summary.value.background.state}`),
-                    count: summary.value.counts.enabled,
-                  })}
+                  {switches
+                    ? t("routines.detail.statusSwitches", {
+                        state: t(`computer.state.${summary.value.background.state}`),
+                        on: switches.on,
+                        off: switches.off,
+                      })
+                    : t("routines.detail.statusLine", {
+                        state: t(`computer.state.${summary.value.background.state}`),
+                        count: summary.value.counts.enabled,
+                      })}
                 </span>
                 <span className={styles.statusStripTz}>{systemTimezone()}</span>
               </div>

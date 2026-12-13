@@ -100,6 +100,7 @@ export function Inbox({ close }: { close(): void }) {
   const [now, setNow] = useState(false);
   const [handledOpen, setHandledOpen] = useState(false);
   const [kind, setKind] = useState<InboxKind>();
+  const [pendingOpenTodo, setPendingOpenTodo] = useState(false);
   const [runningPreview, setRunningPreview] = useState<MethodResults["inbox.now"]["running"]>([]);
   const allTab = useRef<HTMLButtonElement>(null);
   const list = useInbox(kind);
@@ -155,7 +156,7 @@ export function Inbox({ close }: { close(): void }) {
   const lastPending = useRef<InboxKind>(undefined);
   if (kind !== "personal_todo") lastPending.current = kind;
   const pending = count(kind);
-  const personalCount = count("personal_todo");
+  const personalCount = Math.max(0, count("personal_todo") - Number(pendingOpenTodo));
   const runningCount = runningPreview.length;
 
   const openHandled = useCallback(() => {
@@ -254,7 +255,7 @@ export function Inbox({ close }: { close(): void }) {
           ) : handledOpen ? (
             <InboxHandledHistory back={() => setHandledOpen(false)} />
           ) : kind === "personal_todo" ? (
-            <PersonalTodoList close={close} />
+            <PersonalTodoList close={close} onPendingOpenTodo={setPendingOpenTodo} />
           ) : (
             <>
               {list.loading && (

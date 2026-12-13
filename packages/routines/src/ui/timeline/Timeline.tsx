@@ -147,16 +147,20 @@ export function Timeline() {
           })}
         </div>
       </div>
-      <p className={styles.note}>{t("routines.timelineNote")}</p>
-      {(!complete || segments.some((s) => s.state === "unknown")) && (
-        <p className={styles.note}>
-          {t(power.more ? "routines.powerIncomplete" : "routines.powerUncertain")}
-        </p>
-      )}
-      {planned.more && <p className={styles.note}>{t("routines.plannedMore")}</p>}
-      {!planned.loading && !planned.error && !planned.batch?.items.length && (
-        <p className={styles.note}>{t("routines.timelineNoPlan")}</p>
-      )}
+      <p className={styles.note}>
+        {[
+          t("routines.timelineNote"),
+          (!complete || segments.some((s) => s.state === "unknown")) &&
+            t(power.more ? "routines.powerIncomplete" : "routines.powerUncertain"),
+          planned.more && t("routines.plannedMore"),
+          !planned.loading &&
+            !planned.error &&
+            !planned.batch?.items.length &&
+            t("routines.timelineNoPlan"),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
       {metadata.unavailable && (
         <p className={styles.note} role="status">
           {t("routines.timelineMetadataUnavailable")}{" "}

@@ -202,6 +202,8 @@ export async function routineRows(
       const checkMs = Date.parse(checkSummary.nextCheckAt);
       if (Number.isFinite(checkMs) && (next === null || checkMs < next)) next = checkMs;
     }
+    const referenceSchedule =
+      next === null && routine.triggers.length === 1 ? await nextAt(routine, now, step) : null;
     const state = repo.state(id);
     if (state.lastResult?.summary)
       state.lastResult.summary = s.deps.redactor.redact(state.lastResult.summary).slice(0, 2000);
@@ -210,6 +212,9 @@ export async function routineRows(
     rows.push({
       routineId: id,
       nextAt: next === null ? null : new Date(next).toISOString(),
+      ...(referenceSchedule === null
+        ? {}
+        : { referenceScheduleAt: new Date(referenceSchedule).toISOString() }),
       ...state,
       ...(checkSummary ? { checkSummary } : {}),
       ...(workspaceUnavailable?.kind ? { workspaceUnavailable: workspaceUnavailable.kind } : {}),

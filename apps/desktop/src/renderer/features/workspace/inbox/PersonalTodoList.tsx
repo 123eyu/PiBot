@@ -1,7 +1,7 @@
 import type { MethodResults, PersonalTodo } from "@pibot/protocol";
 import { useAction, useRpc, useSettings } from "@pibot/renderer-kit";
 import { Button, formatShortcut, Icon, IconTile } from "@pibot/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./inbox.module.css";
 import { PersonalTodoCalendar } from "./PersonalTodoCalendar.tsx";
 import type { HandedOffInfo } from "./PersonalTodoHandOff.tsx";
@@ -19,7 +19,13 @@ interface PendingDelete {
 }
 
 /** Personal to-dos with quick-add date parsing, inline editing, hand-off, calendar drag, and undo delete. */
-export function PersonalTodoList({ close }: { close(): void }) {
+export function PersonalTodoList({
+  close,
+  onPendingOpenTodo,
+}: {
+  close(): void;
+  onPendingOpenTodo(hidden: boolean): void;
+}) {
   const { t, settings, update } = useSettings();
   const { peer } = useRpc();
   const action = useAction();
@@ -217,6 +223,12 @@ export function PersonalTodoList({ close }: { close(): void }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleUndo]);
+
+  const pendingOpenTodo = pendingDelete?.todo.status === "open";
+  useLayoutEffect(() => {
+    onPendingOpenTodo(pendingOpenTodo);
+    return () => onPendingOpenTodo(false);
+  }, [onPendingOpenTodo, pendingOpenTodo]);
 
   const hiddenId = pendingDelete?.todo.id;
   const visibleOpen = useMemo(

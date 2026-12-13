@@ -494,8 +494,9 @@
 [data-todo-color="stone"] {
   --todo-color: var(--todo-stone);
 }
-.cards[data-personal-todo]:has(.todoCalendar) {
-  max-width: 1200px;
+.cards[data-personal-todo] {
+  max-width: none;
+  padding-inline: 24px;
 }
 .todoCalendar {
   display: grid;
@@ -1112,11 +1113,16 @@
 }
 .todoTopBar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
+.todoTopBar .todoStatus {
+  flex: none;
+  box-shadow: 0 0 0 1px var(--b2);
+}
 .quickAddForm {
-  flex: 1;
+  flex: 1 1 240px;
   min-width: 0;
   display: flex;
   align-items: center;

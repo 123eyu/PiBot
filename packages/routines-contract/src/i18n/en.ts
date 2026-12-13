@@ -205,12 +205,11 @@ export const routinesEn = {
   "routines.attention.one": "{count} needs your attention",
   "routines.noPlan": "No scheduled time",
   "routines.planned": "Planned run",
-  "routines.plannedMore": "More planned runs remain to be loaded.",
-  "routines.timelineNoPlan": "No runs are planned in this period.",
+  "routines.plannedMore": "More planned runs are available",
+  "routines.timelineNoPlan": "No runs planned in this period",
   "routines.morePlanned": "Load more planned runs",
-  "routines.powerIncomplete":
-    "Power records are incomplete. Load the remaining pages to confirm sleep intervals.",
-  "routines.powerUncertain": "Sleep state is unknown in the hatched intervals.",
+  "routines.powerIncomplete": "More sleep history is available",
+  "routines.powerUncertain": "Stripes show when sleep status is unknown",
   "routines.versionConflict":
     "This routine changed elsewhere. Your input is preserved, but saving is blocked. Close and reopen to review the latest routine.",
   "routines.openTopic": "Open chat",
@@ -221,7 +220,7 @@ export const routinesEn = {
   "routines.enable": "Enable",
   "routines.discard": "Discard changes",
   "routines.globalSettings": "Routines",
-  "routines.timelineNote": "Loaded runs, planned points and confirmed sleep intervals are shown.",
+  "routines.timelineNote": "Markers show when routines ran or are scheduled",
   "routines.morePower": "Load more power records",
   "routines.liveCounts": "Running {running} · Waiting {waiting} · Queued {queued}",
   "routines.disabled": "Disabled",
@@ -694,6 +693,9 @@ export const routinesEn = {
   "routines.detail.failedBannerHint": "Not a problem with your setup; it will try again next time.",
   "routines.detail.editSettings": "Edit settings",
   "routines.detail.tryAgain": "Try again",
+  "routines.detail.statusSwitches":
+    "Background {state} · {on} on · {off} off · Pauses while asleep",
+  "routines.detail.localSchedule": "{time} local time",
   "routines.detail.statusLine": "Background {state} · {count} routines · Pauses while asleep",
   "routines.detail.statusLine.one": "Background {state} · {count} routine · Pauses while asleep",
   "routines.detail.subtitle":

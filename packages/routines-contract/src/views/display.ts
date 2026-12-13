@@ -25,6 +25,8 @@ export const RoutineOnceOutcomeSchema = RoutineResultViewSchema.extend({
 export const RoutineRowStateSchema = z.strictObject({
   routineId: IdSchema,
   nextAt: CanonicalTimeSchema.nullable(),
+  /** A clock reference for an inactive schedule. It does not indicate a queued run. */
+  referenceScheduleAt: CanonicalTimeSchema.optional(),
   active: RoutineActiveViewSchema.nullable(),
   lastResult: RoutineResultViewSchema.nullable(),
   onceOutcome: RoutineOnceOutcomeSchema.nullable().optional(),

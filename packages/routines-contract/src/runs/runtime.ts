@@ -26,6 +26,12 @@ export const BackgroundStateSchema = z.strictObject({
 });
 export const RoutineCountsSchema = z.strictObject({
   enabled: z.number().int().nonnegative().safe(),
+  switches: z
+    .strictObject({
+      on: z.number().int().nonnegative().safe(),
+      off: z.number().int().nonnegative().safe(),
+    })
+    .optional(),
   awayPaused: z.number().int().nonnegative().safe(),
   scheduled: z.number().int().nonnegative().safe(),
   running: z.number().int().nonnegative().safe(),

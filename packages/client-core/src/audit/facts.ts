@@ -435,10 +435,13 @@ export function auditFactRows(entry: AuditEntry, t: AuditT, fallbackName?: strin
   // The row shows the person or the app; the Bot the record belongs to is named here instead.
   if (auditOwnerHidden(entry)) add("audit.bot", fallbackName);
   add("remote.audit.device", detail.deviceId);
-  // Agent, editor and phone records keep a method or event name in their target; the title
-  // already says what it was, and the raw name would only read as jargon here.
+  // Some records use the target for a method name or an internal ID. The title already
+  // describes the action, and the original target is still available in the exported log.
   const plain =
-    isAgentAudit(entry) || entry.kind === "remote.request" || entry.kind === "remote.changed";
+    isAgentAudit(entry) ||
+    entry.kind === "remote.request" ||
+    entry.kind === "remote.changed" ||
+    entry.kind === "personal_todo.changed";
   if (isAgentAudit(entry)) facts.push(...agentAuditFacts(entry, t));
   // A sent file keeps the tool that produced it (an external agent's turn, an image re-share);
   // the operation is still sending a file.
