@@ -34,7 +34,7 @@ systemctl --user enable --now pibot-runner
 
 ## 一条命令部署（Docker）
 
-在 64 位 Linux Docker 主机上，使用和[常驻大脑](18-resident-host.md)相同的镜像。在 Pi Bot 里点「添加执行端」，在私密终端里将 `PIBOT_RUNNER_PAIR_CODE` 设为一次性配对码，再运行下面的命令。
+在 64 位 Linux Docker 主机上，使用和[常驻大脑](18-resident-host.md)相同的镜像。在桌面 Pi Bot、手机端「设备 › 添加执行端」，或在常驻大脑主机上运行 `pibot brain pair --runner` 获取一次性配对码，在私密终端里将 `PIBOT_RUNNER_PAIR_CODE` 设为该配对码，再运行下面的命令。
 
 ```sh
 docker run -d --name pibot-runner --init --restart unless-stopped --stop-timeout 120 \
@@ -54,7 +54,7 @@ docker run -d --name pibot-runner --init --restart unless-stopped --stop-timeout
 
 1. 打开 设置 › 远程访问。
 2. 打开「允许已配对设备连接」。开关下方说明了中继能看到什么（IP、连接时间、帧大小和在线状态，只转发端到端加密的数据，不保存聊天）。
-3. 点「添加设备」›「另一台电脑 / 服务器」。
+3. 点「添加设备」›「另一台电脑 / 服务器」。若大脑运行在常驻主机上，也可以在手机端「设备 › 添加执行端」（或「设备 › 这台主机 › 添加执行端」），或在常驻主机终端运行 `pibot brain pair --runner --data <数据目录>` 生成一次性执行端配对码。
 
 ![添加设备](../images/zh/devices-add-menu.png)
 

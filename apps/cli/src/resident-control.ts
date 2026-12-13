@@ -26,7 +26,11 @@ export const ControlRequestSchema = z.discriminatedUnion("operation", [
   }),
 
   z.strictObject({ operation: z.literal("devices") }),
-  z.strictObject({ operation: z.literal("pair"), name: z.string().min(1).max(80).optional() }),
+  z.strictObject({
+    operation: z.literal("pair"),
+    name: z.string().min(1).max(80).optional(),
+    kind: z.literal("runner").optional(),
+  }),
   z.strictObject({ operation: z.literal("revoke"), device: z.string().min(1).max(100) }),
 ]);
 export type ControlRequest = z.infer<typeof ControlRequestSchema>;
