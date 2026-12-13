@@ -5,15 +5,17 @@ const dialog = "dialog[data-settings-screen][open]";
 const target = "[data-settings-replay-target]";
 type Input = "mouse" | "keyboard";
 
-async function labelTarget(page: Page, selector: string, key: string, startsWith = false) {
+async function labelTarget(page: Page, selector: string, key: string, textSelector?: string) {
   const locate = `(() => {
     document.querySelector("${target}")?.removeAttribute("data-settings-replay-target");
     const texts = ${JSON.stringify(page.texts(key))};
     const option = [...document.querySelectorAll(${JSON.stringify(selector)})].find(el => {
       if (!el.getClientRects().length || el.matches(":disabled")) return false;
+      const child = ${JSON.stringify(textSelector ?? null)};
       const rows = [el.getAttribute("aria-label"), document.getElementById(el.getAttribute("aria-labelledby"))?.textContent,
-        el.innerText].map(text => (text ?? "").replace(/\\s+/g, " ").trim());
-      return rows.some(text => texts.some(name => text === name || (${startsWith} && text.startsWith(name + " "))));
+        child ? el.querySelector(child)?.textContent : el.innerText]
+        .map(text => (text ?? "").replace(/\\s+/g, " ").trim());
+      return rows.some(text => texts.includes(text));
     });
     if (!option) return false;
     option.setAttribute("data-settings-replay-target", "");
@@ -69,27 +71,41 @@ async function waitForScene(page: Page) {
 }
 
 async function inspect(page: Page, selector: string, kind: "picker" | "search" | "app") {
-  const positioned = await page.eval<boolean>(`(() => {
+  const measure = `(() => {
     const trigger = document.querySelector(${JSON.stringify(selector)});
     const controlled = trigger && document.getElementById(trigger.getAttribute("aria-controls"));
-    if (!controlled?.getClientRects().length || trigger.getAttribute("aria-expanded") !== "true") return false;
+    if (trigger?.getAttribute("aria-expanded") !== "true") return "closed";
+    if (!controlled?.getClientRects().length) return "hidden";
     const popup = ${JSON.stringify(kind)} === "picker" ? controlled.parentElement : controlled;
     const from = trigger.getBoundingClientRect();
     const to = popup.getBoundingClientRect();
     const style = getComputedStyle(popup);
-    const gap = from.bottom <= to.top ? to.top - from.bottom : from.top - to.bottom;
-    return to.width > 30 && to.height > 12 && style.visibility !== "hidden" &&
+    const gap = to.bottom <= from.top + 1 ? from.top - to.bottom : to.top - from.bottom;
+    const position = to.width > 30 && to.height > 12 && style.visibility !== "hidden" &&
       (parseFloat(style.borderTopWidth) > 0 || style.boxShadow !== "none") &&
       gap >= -1 && gap <= 20 && to.left < from.right && to.right > from.left &&
       to.left >= -1 && to.top >= -1 && to.right <= innerWidth + 1 && to.bottom <= innerHeight + 1;
-  })()`);
-  if (!positioned)
-    throw new Error(`Settings ${kind} control is unframed or not anchored at ${selector}`);
+    if (!position) return "outside frame or detached from trigger";
+    if (!popup.contains(document.elementFromPoint(to.left + to.width / 2, to.top + Math.min(16, to.height / 2))))
+      return "covered";
+    if (${JSON.stringify(kind)} === "picker" && document.activeElement !== popup.querySelector('input[role="combobox"]'))
+      return "search unfocused";
+    return "ready";
+  })()`;
+  const end = Date.now() + 2_000;
+  let status: string;
+  do {
+    status = await page.eval<string>(measure);
+    if (status === "ready") return;
+    await page.settle(100);
+  } while (Date.now() < end);
+  throw new Error(`Settings ${kind} at ${selector} is ${status}`);
 }
 
 async function closePopup(page: Page, selector: string) {
   const focus = await page.eval<string | null>(`(() => {
     const owner = document.querySelector(${JSON.stringify(selector)});
+    if (owner?.getAttribute("aria-expanded") !== "true") return null;
     const popup = owner && document.getElementById(owner.getAttribute("aria-controls"));
     const focused = document.activeElement;
     if (focused === owner) return "trigger";
@@ -97,6 +113,7 @@ async function closePopup(page: Page, selector: string) {
       return "popup";
     return focused?.tagName ?? null;
   })()`);
+  if (!focus) throw new Error(`Settings popup was already closed at ${selector}`);
   await page.key("Escape");
   const result = await page.eval<{
     expanded: string | null | undefined;
@@ -111,13 +128,30 @@ async function closePopup(page: Page, selector: string) {
     );
 }
 
-async function auditPicker(page: Page, step: FlowStepFn, width: number, input: Input, key: string) {
+async function auditPicker(
+  page: Page,
+  step: FlowStepFn,
+  width: number,
+  input: Input,
+  key: string,
+  scope = dialog,
+) {
   await step(`${width}-${input}-${key}`, async () => {
-    await labelTarget(page, `${dialog} button[aria-haspopup="listbox"]`, key);
+    await labelTarget(page, `${scope} button[aria-haspopup="listbox"]`, key);
     await activate(page, target, input, "ArrowDown");
     await inspect(page, target, "picker");
   });
   await step(`${width}-${input}-${key}-dismiss`, () => closePopup(page, target));
+}
+
+async function waitForView(page: Page, selector: string) {
+  const visible = `Boolean(document.querySelector(${JSON.stringify(selector)})?.getClientRects().length)`;
+  const end = Date.now() + 8_000;
+  while (Date.now() < end) {
+    if (await page.eval<boolean>(visible)) return;
+    await page.settle(150);
+  }
+  throw new Error(`Settings view did not render: ${selector}`);
 }
 
 // Run only on the owned test instance; no model, account, application or permission is changed.
@@ -125,8 +159,11 @@ export default async function settingsPopups(page: Page, step: FlowStepFn, _env:
   await page.waitForApp();
   const original = await page.windowBounds();
   const search = `${dialog} [data-settings-search]`;
-  const settingsTab = (section: string) =>
-    page.pointer(`${dialog} [data-settings-section="${section}"]`);
+  const settingsTab = async (section: string) => {
+    const item = `${dialog} [data-settings-section="${section}"]`;
+    await page.pointer(item);
+    await waitForView(page, `${item}[aria-current="page"]`);
+  };
   try {
     if (original) await page.setWindowBounds(original.windowId, { windowState: "normal" });
     for (const width of [1280, 960]) {
@@ -162,19 +199,38 @@ export default async function settingsPopups(page: Page, step: FlowStepFn, _env:
         });
         await step(`${width}-${input}-settings-search-dismiss`, () => closePopup(page, search));
         await settingsTab("models");
-        await auditPicker(page, step, width, input, "models.defaultModel");
-        await auditPicker(page, step, width, input, "models.auxiliaryModel");
+        await auditPicker(
+          page,
+          step,
+          width,
+          input,
+          "models.defaultModel",
+          `${dialog} #settings-default-model`,
+        );
+        await auditPicker(
+          page,
+          step,
+          width,
+          input,
+          "models.auxiliaryModel",
+          `${dialog} #settings-auxiliary`,
+        );
         await labelTarget(page, `${dialog} main button`, "settings.modelCatalog");
         await activate(page, target, input);
+        await waitForView(page, `${dialog} [data-settings-subpage]`);
         await page.waitFor("models.search");
         await page.fill("models.search", "Z.ai GLM Coding Plan");
         await labelTarget(
           page,
-          `${dialog} main button[aria-pressed]`,
+          `${dialog} [data-settings-subpage] button[aria-pressed]`,
           "Z.ai GLM Coding Plan",
-          true,
+          "strong",
         );
         await activate(page, target, input);
+        await waitForView(
+          page,
+          `${dialog} [data-settings-subpage][aria-label="Z.ai GLM Coding Plan"]`,
+        );
         await page.waitFor("models.region");
         await auditPicker(page, step, width, input, "models.region");
         await settingsTab("routines");
@@ -197,6 +253,11 @@ export default async function settingsPopups(page: Page, step: FlowStepFn, _env:
         await page.key("Escape");
       }
     }
+  } catch (error) {
+    // Retain earlier step diagnostics when a later navigation dependency fails.
+    await step("settings-popup-navigation", async () => {
+      throw error;
+    });
   } finally {
     for (
       let attempt = 0;
