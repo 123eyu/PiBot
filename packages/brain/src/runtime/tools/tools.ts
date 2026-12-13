@@ -1006,6 +1006,10 @@ export function blockedReason(reason: string, category?: PolicyRequest["category
   };
   if (Object.hasOwn(dockerReasons, reason)) return dockerReasons[reason] as string;
   const reasons: Record<string, string> = {
+    wsl_background_unsupported:
+      "这条 WSL 命令需要在前台运行 / This WSL command needs to run in the foreground.",
+    wsl_network_unsupported:
+      "这条命令需要联网，WSL 隔离目前只支持离线运行 / This command needs network access, and WSL isolation currently runs offline.",
     command_home_unavailable:
       "无法确认这个远端或编辑器终端实际的 HOME / USERPROFILE；请用目标设备上的绝对路径，不要用 ~ 或主目录环境变量。项目根不是终端主目录 / This runner or editor terminal has no verified HOME / USERPROFILE. Use an absolute path on the target device, not ~ or home environment variables; the project root is not the terminal home",
     message_scope_unavailable:
