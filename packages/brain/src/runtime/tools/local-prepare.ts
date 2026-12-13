@@ -722,7 +722,12 @@ async function prepareToolCurrent(
             workspace: primary.canonicalPath,
             ownedHome: workplace.home,
             cwd: win32.resolve(workplace.cwd, expandHome(input.args.cwd ?? ".", workplace.home)),
-            roots: workplace.boundary.roots.map((root) => root.canonicalPath),
+            roots: [
+              ...workplace.boundary.roots.map((root) => root.canonicalPath),
+              ...(input.args.writePaths ?? []).map((path) =>
+                /^[a-z]:[^\\/]/i.test(path) ? path : win32.resolve(workplace.cwd, path),
+              ),
+            ],
           },
           signal,
         )
@@ -1233,8 +1238,7 @@ async function prepareToolCurrent(
     if (wslBinding && result.decision !== "deny") {
       const reason = input.args.background
         ? "wsl_background_unsupported"
-        : !settings.network.allowAll &&
-            settings.network.domains.length > 0 &&
+        : (settings.network.allowAll || settings.network.domains.length > 0) &&
             result.analysis?.network
           ? "wsl_network_unsupported"
           : undefined;
