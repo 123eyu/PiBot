@@ -14,7 +14,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { contextMenuPoint, menuKeys, useMenuPopover } from "../../workspace/profile/use-menu-popover.ts";
+import {
+  contextMenuPoint,
+  menuKeys,
+  useMenuPopover,
+} from "../../workspace/profile/use-menu-popover.ts";
 import { copyableImage, copyImage } from "./copy-image.ts";
 import { MessageActionsProvider, useMessageActions } from "./MessageActionsContext.tsx";
 import { MessageRetryDialog } from "./MessageRetryDialog.tsx";
