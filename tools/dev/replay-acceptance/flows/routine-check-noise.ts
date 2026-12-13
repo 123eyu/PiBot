@@ -283,29 +283,25 @@ export async function runRoutineCheckNoise(
 
   const clickCheckNowAndWait = async () => {
     const checkNowLabels = page.texts("routines.checkFirst.checkNow");
-    const checkingLabels = page.texts("routines.checkFirst.checking");
     const before = fixture.counts();
-    await js(`(() => {
-      const dialog = __rcn.topDialog();
-      if (!dialog) throw new Error("routine_dialog_missing");
-      if (!__rcn.clickButton(dialog, ${JSON.stringify(checkNowLabels)}, { exact: true })) {
-        throw new Error("check_now_button_missing");
-      }
-      return true;
-    })()`);
+    await clickWhenReady(
+      "__rcn.topDialog()",
+      "routines.checkFirst.checkNow",
+      "check_now_button_missing",
+    );
     const deadline = Date.now() + 25_000;
     while (Date.now() < deadline) {
       await page.settle(350);
-      const state = await js<{ busy: boolean; outcome: string | null; text: string }>(`(() => {
+      const state = await js<{ ready: boolean; outcome: string | null; text: string }>(`(() => {
         const dialog = __rcn.topDialog();
         const text = __rcn.norm(dialog?.innerText || "");
-        const busy = !!__rcn.findButton(dialog || document, ${JSON.stringify(checkingLabels)}, { exact: true });
+        const button = dialog && __rcn.findButton(dialog, ${JSON.stringify(checkNowLabels)}, { exact: true });
         const outcome = dialog?.querySelector("[data-outcome]")?.getAttribute("data-outcome") ?? null;
-        return { busy, outcome, text };
+        return { ready: !!button && !button.disabled, outcome, text };
       })()`);
       const after = fixture.counts();
       const fetched = after.baseline > before.baseline || after.threeStrikes > before.threeStrikes;
-      if (!state.busy && fetched && state.outcome) return state;
+      if (state.ready && fetched && state.outcome) return state;
     }
     throw new Error("check_now_timed_out");
   };
