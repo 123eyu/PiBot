@@ -12,14 +12,34 @@ const supervise = `
 set +e
 seconds=$1
 proof=$2
-shift 2
+launcher=$3
+shift 3
+state=$(mktemp -d /tmp/pibot-wsl-XXXXXX) || exit 1
+info=$state/info
+trap 'rm -f "$info"; rmdir "$state"' EXIT
 exec 3<&0
-/usr/bin/timeout -k 2 "$seconds" "$@" </dev/null &
+/usr/bin/timeout -k 2 "$seconds" "$launcher" --info-fd 4 "$@" 4>"$info" </dev/null &
 worker=$!
-(IFS= read -r request; kill -TERM "$worker" 2>/dev/null) <&3 3<&- &
+pid_for_namespace() {
+  awk '/"child-pid":/ { sub(/^.*:/, ""); gsub(/[^0-9]/, ""); print; exit }' "$info"
+}
+stop_namespace() {
+  attempts=0
+  while kill -0 "$worker" 2>/dev/null && test "$attempts" -lt 100; do
+    namespace=$(pid_for_namespace)
+    if test -n "$namespace" && test "$namespace" -gt 1; then
+      kill -KILL "$namespace" 2>/dev/null
+      return
+    fi
+    attempts=$((attempts + 1))
+    sleep 0.05
+  done
+  kill -KILL "$worker" 2>/dev/null
+}
+(IFS= read -r request; stop_namespace) <&3 3<&- &
 watcher=$!
 interrupted=0
-trap 'interrupted=1; kill -TERM "$worker" 2>/dev/null' HUP INT TERM
+trap 'interrupted=1; stop_namespace' HUP INT TERM
 wait "$worker"
 status=$?
 while test "$interrupted" -eq 1; do
@@ -29,6 +49,17 @@ while test "$interrupted" -eq 1; do
 done
 kill "$watcher" 2>/dev/null
 wait "$watcher" 2>/dev/null
+namespace=$(pid_for_namespace)
+if test -n "$namespace" && test "$namespace" -gt 1; then
+  attempts=0
+  while test -e "/proc/$namespace/stat" &&
+        test "$(awk '{ print $3 }' "/proc/$namespace/stat" 2>/dev/null)" != Z; do
+    test "$attempts" -lt 40 || exit 1
+    kill -KILL "$namespace" 2>/dev/null
+    attempts=$((attempts + 1))
+    sleep 0.05
+  done
+fi
 printf '\\n%s\\n' "$proof" >&2
 exit "$status"
 `;
