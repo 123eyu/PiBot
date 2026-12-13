@@ -109,18 +109,34 @@ export default async function desktopPopups(page: Page, step: FlowStepFn, _env: 
         await check("avatar-menu", async () => {
           await show(menu, input);
           const result = await frame('[role="menu"]:popover-open', "popup", width);
-          const state = await page.eval<{ fits: boolean; focusVisible: boolean }>(`(() => {
+          const state = await page.eval<{
+            fits: boolean;
+            focusVisible: boolean;
+            textFits: boolean;
+            connectionsFits: boolean;
+          }>(`(() => {
             const popup = document.querySelector('[role="menu"]:popover-open');
             const rect = popup.getBoundingClientRect();
+            const labels = [...popup.querySelectorAll('fieldset > label')];
+            const size = labels.find(label => label.textContent.trim() === 'Medium');
+            const connections = document.querySelector('[data-connectors-trigger]');
+            const name = [...(connections?.querySelectorAll('span') ?? [])]
+              .find(el => el.textContent.trim() === 'Connections' && el.children.length === 0);
+            const text = document.createRange();
+            if (size) text.selectNodeContents(size);
             return {
-              fits: [...popup.querySelectorAll('fieldset > label')].every(label => {
+              fits: labels.every(label => {
                 const item = label.getBoundingClientRect();
                 return item.right <= rect.right && item.left >= rect.left;
               }),
               focusVisible: document.activeElement?.matches(':focus-visible') ?? false,
+              textFits: !size || text.getBoundingClientRect().height <= parseFloat(getComputedStyle(size).lineHeight) + 1,
+              connectionsFits: !name || name.scrollWidth <= name.clientWidth + 1,
             };
           })()`);
           if (!state.fits) throw new Error("Avatar preferences overflow their menu");
+          if (!state.textFits || !state.connectionsFits)
+            throw new Error("The compact layout splits or truncates a primary English label");
           if (state.focusVisible !== (input === "keyboard"))
             throw new Error("Avatar menu focus ring does not match how it was opened");
           return result;

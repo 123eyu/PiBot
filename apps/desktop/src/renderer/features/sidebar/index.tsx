@@ -569,6 +569,8 @@ export function Sidebar() {
             className={styles.connect}
             data-connectors-trigger
             aria-current={view.name === "connectors" ? "page" : undefined}
+            aria-description={connection?.flagged ? connection.text : undefined}
+            title={connection?.flagged ? connection.text : undefined}
             onClick={() => navigate({ name: "connectors" })}
           >
             <IconTile icon="link" tone="blue" size="lg" />
