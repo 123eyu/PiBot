@@ -23,7 +23,7 @@ export const routinesZh = {
 
   "routines.allowFuture": "以后这个任务都允许",
   "routines.allowFutureScope": "以后这个任务都允许（仅限所示范围）",
-  "routines.allowOnce": "只这一次",
+  "routines.allowOnce": "允许",
   "routines.section.when": "什么时候",
   "routines.section.permissions": "权限",
   "routines.permissions.intro":
@@ -413,7 +413,7 @@ export const routinesZh = {
   "routines.trialChanged": "任务内容已修改，这次结果不能用于新内容；请重新试运行。",
   "routines.trialOps": "本次允许过的操作",
   "routines.trialNote":
-    "审批在聊天或「等你处理」完成。这里列出可加入预授权的操作，不会因点过「本次允许」而自动长期放行；需加入预授权并保存。关闭表单不会停止试运行。",
+    "审批在聊天或「等你处理」完成。这里列出可加入预授权的操作，不会因点过「允许」而自动长期放行；需加入预授权并保存。关闭表单不会停止试运行。",
   "routines.invalid": "请检查必填字段、触发器和预授权范围。",
   "routines.confirmDelete": "删除此任务？话题和历史会保留，并标为「任务已删除」。",
   "routines.deleted": "任务已删除",
@@ -600,8 +600,9 @@ export const routinesZh = {
   "routines.checkFirst.proposalTarget.command": "沙箱命令检查（只读、断网）：{target}",
   "routines.checkFirst.failureNotice": "{name} 的检查连续 {count} 次失败：{reason}",
   "routines.checkFirst.failureNoticeInline": "检查连续 {count} 次失败：{reason}",
-  "routines.checkFirst.failureNote": "不会叫醒模型；排查地址或网络后可点重试，或先暂停这个任务。",
-  "routines.checkFirst.retry": "重试",
+  "routines.checkFirst.failureNote":
+    "不会叫醒模型；排查地址或网络后可点「再试一次」，或先暂停这个任务。",
+  "routines.checkFirst.retry": "再试一次",
   "routines.checkFirst.pause": "暂停",
   "routines.checkFirst.edit": "改设置",
   "routines.checkFirst.dismiss": "知道了",

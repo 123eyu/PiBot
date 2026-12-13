@@ -362,7 +362,7 @@ export const groupZh = {
   "group.workflow.taskIncompleteHelp":
     "这一步的执行尚未完成。请核对已有产物，再决定重试、跳过或改派。",
   "group.workflow.policyTimeoutHelp":
-    "电脑较忙，权限检查超时了，程序已自动重试但仍未完成。可以稍后再点「重试」。",
+    "电脑较忙，权限检查超时了，程序已自动重试但仍未完成。可以稍后再点「再试一次」。",
   "group.workflow.ownerUnavailableHelp": "这一步的负责人目前不可用。请选择其他成员或稍后重试。",
   "group.workflow.priceUnknownHelp": "无法确认执行模型的价格，暂时不能开始这一步。",
   "group.workflow.inputTooLargeHelp": "这一步的输入或上游资料超过了容量限制。请调整任务后重试。",
@@ -376,7 +376,7 @@ export const groupZh = {
   "group.workflow.handedOverHelp":
     "这一步已用完修复轮次，协调者也没能处置。请核对上面的固定事实，再选择重试、跳过、改派或确认通过。",
   "group.workflow.attempt": "第 {count} 次尝试",
-  "group.workflow.retry": "重试",
+  "group.workflow.retry": "再试一次",
   "group.workflow.retryMerge": "重新合并修订",
   "group.workflow.viewChanges": "查看改动",
   "group.workflow.mergeRetryRequested": "已请求重新合并「{title}」的修订",
@@ -391,7 +391,7 @@ export const groupZh = {
   "group.workflow.contextFullHelp":
     "上下文装不下：正在读 {files}。一次读入的内容太多，同样重试还会停在这里。缩小范围重试时，会提醒成员大文件先搜索、只读需要的片段。",
   "group.workflow.contextFullFiles": "大文件和工具结果",
-  "group.workflow.retryNarrower": "缩小范围重试",
+  "group.workflow.retryNarrower": "缩小范围再试",
   "group.taskState.contextFull": "上下文装不下",
   "group.taskContextFull": "上下文装不下：正在读 {files}",
   "group.workflow.accept": "我已核对，确认通过",
@@ -990,8 +990,8 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.workflow.handedOverHelp":
     "This step used up its fix rounds and the coordinator could not dispose of it. Review the fixed facts above, then retry, skip, reassign, or accept.",
   "group.workflow.attempt": "Attempt {count}",
-  "group.workflow.retry": "Retry",
-  "group.workflow.retryMerge": "Retry merge",
+  "group.workflow.retry": "Try again",
+  "group.workflow.retryMerge": "Try merging again",
   "group.workflow.viewChanges": "View changes",
   "group.workflow.mergeRetryRequested": "Requested another merge of the changes from “{title}”",
   "group.workflow.mergeConflictHelp":
@@ -1005,7 +1005,7 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.workflow.contextFullHelp":
     "Context full: it was reading {files}. It read too much at once, so the same retry would stop here again. A narrower retry tells the member to search large files first and read only the parts it needs.",
   "group.workflow.contextFullFiles": "large files and tool results",
-  "group.workflow.retryNarrower": "Retry with a narrower scope",
+  "group.workflow.retryNarrower": "Try again with a narrower scope",
   "group.taskState.contextFull": "Context full",
   "group.taskContextFull": "Context full: reading {files}",
   "group.workflow.accept": "I checked it; accept",

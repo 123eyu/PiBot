@@ -2,6 +2,7 @@
 // T11（外壳、侧栏、私聊）往这里加。
 
 export const chatZh = {
+  "chat.paneBack": "对话",
   "chat.topicModel.select": "这个话题用的模型",
   "chat.topicModel.default": "选择模型",
   "chat.topicModel.members": "各成员使用自己的模型",
@@ -101,7 +102,7 @@ export const chatZh = {
   "chat.recoverModel": "更换模型并接续",
   "chat.recoverModelHelp":
     "选择模型后接续这个话题或子任务的未完成部分，保留已有成果。所选模型会存为这个 Bot 的模型，之后的消息也用它；全局默认模型不变。",
-  "chat.retryAfterQuota": "额度恢复后重试",
+  "chat.retryAfterQuota": "额度恢复后再试一次",
   "nextReply.label": "下一步建议",
   "nextReply.hint": "Tab 采纳，Esc 隐藏；采纳后仍需手动发送。",
   "nextReply.accept": "采纳建议到草稿：{text}",
@@ -284,6 +285,7 @@ export const chatZh = {
 } as const;
 
 export const chatEn: { [K in keyof typeof chatZh]: string } = {
+  "chat.paneBack": "Chat",
   "chat.topicModel.select": "Model for this topic",
   "chat.topicModel.default": "Select model",
   "chat.topicModel.members": "Use each member’s model",
@@ -397,7 +399,7 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "chat.recoverModel": "Change model and continue",
   "chat.recoverModelHelp":
     "Continue unfinished work in this conversation or subtask, preserving existing outcomes. The selected model becomes this Bot's model for later messages too; the global default is unchanged.",
-  "chat.retryAfterQuota": "Retry after quota resets",
+  "chat.retryAfterQuota": "Try again after quota resets",
   "nextReply.label": "Suggested reply",
   "nextReply.hint": "Tab to accept, Esc to dismiss. Send manually after accepting.",
   "nextReply.accept": "Use suggestion as a draft: {text}",

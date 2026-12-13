@@ -69,7 +69,7 @@ export const messageActionsZh = {
   "messages.forwardedCollapse": "收起转发的消息",
 } as const;
 export const messageActionsEn: Record<keyof typeof messageActionsZh, string> = {
-  "messages.retry": "Retry from here",
+  "messages.retry": "Start again from here",
   "messages.retryHint":
     "Create a new topic and keep the original intact. The selected text and attachments become an unsent draft. Auto-approve mode and one-time approvals are not inherited.",
   "messages.retryFiles":

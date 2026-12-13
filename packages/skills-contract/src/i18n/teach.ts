@@ -232,7 +232,7 @@ export const teachEn = {
   "teach.checking": "Checking for an unfinished lesson…",
   "teach.discardConfirm": "Discard this recording? The recorded steps and pictures are deleted.",
   "teach.discardYes": "Discard",
-  "teach.keep": "Keep going",
+  "teach.keep": "Continue",
   "teach.error.failed": "That didn't work. Please try again.",
   "teach.error.url": "Enter an address starting with http or https.",
   "teach.error.unavailable":

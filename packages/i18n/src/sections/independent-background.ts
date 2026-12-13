@@ -13,7 +13,7 @@ export const independentBackgroundZh = {
     "Pi Bot 的数据文件夹可以被这台电脑上的其他账户修改，为了安全没有启动后台服务。请使用默认数据位置（你自己的用户文件夹），或收紧这个文件夹的权限后重试。",
   "background.startupDataFolderPathTooLong":
     "Pi Bot 的数据文件夹路径太长，后台服务放不下它的本机连接文件（套接字），所以没能启动：\n{folder}\n请把数据文件夹换到更短的路径（不超过 {max} 个英文字符，中文等其他字符占得更多），或使用默认数据位置，然后重试。",
-  "background.startupRetry": "重试",
+  "background.startupRetry": "再试一次",
   "background.startupQuit": "退出",
   "background.windowsUnavailable":
     "关闭窗口后仍在托盘运行，例行任务照常执行；完全退出会停止。这个系统暂不支持完全退出后继续调度。",
@@ -87,7 +87,7 @@ export const independentBackgroundEn = {
     "Other accounts on this computer can change Pi Bot’s data folder, so the background service was not started, for safety. Use the default data location (your own user folder), or restrict the folder’s permissions, then retry.",
   "background.startupDataFolderPathTooLong":
     "Pi Bot’s data folder path is too long for the background service’s local connection file (socket), so it could not start:\n{folder}\nMove the data folder to a shorter path (no more than {max} English letters; other characters take up more room), or use the default data location, then retry.",
-  "background.startupRetry": "Retry",
+  "background.startupRetry": "Try again",
   "background.startupQuit": "Quit",
   "background.windowsUnavailable":
     "Closing the window keeps Pi Bot and routines running in the tray. Quitting completely stops them; independent scheduling after quitting isn't supported on this system yet.",

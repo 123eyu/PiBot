@@ -26,7 +26,7 @@ export const routinesEn = {
 
   "routines.allowFuture": "Always allow for this routine",
   "routines.allowFutureScope": "Always allow for this routine (shown scope only)",
-  "routines.allowOnce": "Only this once",
+  "routines.allowOnce": "Allow",
   "routines.section.when": "When",
   "routines.section.permissions": "Permissions",
   "routines.permissions.intro":
@@ -656,7 +656,7 @@ export const routinesEn = {
   "routines.checkFirst.failureNoticeInline": "Check failed {count} times in a row: {reason}",
   "routines.checkFirst.failureNote":
     "The Bot was not woken. Retry after checking the target or network, or pause this routine.",
-  "routines.checkFirst.retry": "Retry",
+  "routines.checkFirst.retry": "Try again",
   "routines.checkFirst.pause": "Pause",
   "routines.checkFirst.edit": "Edit",
   "routines.checkFirst.dismiss": "Dismiss",

@@ -31,7 +31,7 @@ export const groupPlanZh = {
   gpPlanStoppedLimit: "已停止 · 达到运行上限",
   gpNeedsYouHint: "「{title}」需要你处理。重试会让 {name} 再做一次。",
   gpContinueHint: "计划已经确认，但启动被打断了。继续会先核对，再接着启动，不会重复执行。",
-  gpRetry: "重试",
+  gpRetry: "再试一次",
   gpContinue: "继续",
   gpRetried: "已重试这一步",
   gpContinued: "已继续启动",
@@ -123,7 +123,7 @@ export const groupPlanEn: Record<keyof typeof groupPlanZh, string> = {
   gpNeedsYouHint: "“{title}” needs you. Retry has {name} do it again.",
   gpContinueHint:
     "You confirmed this plan, but its start was cut off. Continue checks it first and then finishes the start, without running anything twice.",
-  gpRetry: "Retry",
+  gpRetry: "Try again",
   gpContinue: "Continue",
   gpRetried: "Retrying this step",
   gpContinued: "Start continued",

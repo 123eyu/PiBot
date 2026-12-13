@@ -215,7 +215,7 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
     "Discard unsaved configuration and leave? Accepted saves cannot be withdrawn this way.",
   "setup.useLocal": "Configure this local model",
   "setup.onboardingProviderNote": "Configure a provider, then choose the text model Pi will use.",
-  "setup.retryModelConfirmation": "Retry Pi model confirmation",
+  "setup.retryModelConfirmation": "Try confirming Pi’s model again",
   "setup.installHint": "Open these installation instructions in your system browser:",
   "setup.custom.editNote": "Empty key and header inputs preserve saved credentials.",
   "setup.keyUnchanged": "Saved; leave empty to keep unchanged",
@@ -313,7 +313,7 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
   "models.keyInvalid":
     "The key must not be empty, contain line breaks or surrounding whitespace, or start with !.",
   "models.secretStoreTimeout":
-    "Your system may be asking you to set a keyring password or unlock it. Once done, click Retry.",
+    "Your system may be asking you to set a keyring password or unlock it. Once done, click Try again.",
   "models.secretStoreTemporary":
     "The system key store is temporarily unavailable. Try again shortly.",
   "models.noSecretStore":

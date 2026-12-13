@@ -8,7 +8,7 @@ export const settingsZh = {
   noContacts: "还没有 Bot 或群",
   newGroup: "新建群",
   settingsCached: "电脑离线，显示的是上次读到的设置，暂时不能修改",
-  settingsRetry: "重试",
+  settingsRetry: "再试一次",
   settingsOptionsFailed: "部分选项读取失败，可重试；已读取的资料仍可查看。",
   settingsConnecting: "正在连接电脑…",
   settingsUpdating: "正在更新…",
@@ -126,7 +126,7 @@ export const settingsEn: Record<keyof typeof settingsZh, string> = {
   noContacts: "No Bots or groups yet",
   newGroup: "New group",
   settingsCached: "Computer offline. Showing the last settings read; changes are paused",
-  settingsRetry: "Retry",
+  settingsRetry: "Try again",
   settingsOptionsFailed:
     "Some options could not be read. Retry; the loaded profile remains available.",
   settingsConnecting: "Connecting to computer…",

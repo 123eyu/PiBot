@@ -288,7 +288,7 @@ export const conversationImportZh = {
   "conversationImport.cancel": "取消导入",
   "conversationImport.cancelling": "正在取消和清理，完成状态会在这里更新。",
   "conversationImport.undo": "撤销这次导入",
-  "conversationImport.retryCleanup": "重试这次清理",
+  "conversationImport.retryCleanup": "再清理一次",
   "conversationImport.openTopic": "打开导入的话题",
   "conversationImport.viewTopics": "查看导入的话题",
   "conversationImport.importedBadge": "已导入",
@@ -564,7 +564,7 @@ export const conversationImportEn: Record<keyof typeof conversationImportZh, str
     "No distillation model is available, or the selection has no chats that can be distilled. You can still import your selection.",
   "conversationImport.quoteFailed":
     "Pi Bot couldn’t calculate the cost this time. You can retry with the same selection or import it now.",
-  "conversationImport.quoteRetry": "Retry estimate",
+  "conversationImport.quoteRetry": "Estimate again",
   "conversationImport.quoteAdvancedToggle": "Advanced details",
   "conversationImport.quoteAdvanced":
     "Estimated usage: ~{count} tokens ({input} input, {output} output)",
@@ -646,7 +646,7 @@ export const conversationImportEn: Record<keyof typeof conversationImportZh, str
   "conversationImport.cancelling":
     "Cancelling and cleaning up. This status will update when cleanup finishes.",
   "conversationImport.undo": "Undo this import",
-  "conversationImport.retryCleanup": "Retry this cleanup",
+  "conversationImport.retryCleanup": "Try cleanup again",
   "conversationImport.openTopic": "Open imported topic",
   "conversationImport.viewTopics": "View imported topics",
   "conversationImport.importedBadge": "Imported",

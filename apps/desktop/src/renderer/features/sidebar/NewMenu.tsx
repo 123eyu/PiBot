@@ -1,6 +1,14 @@
 import type { TranslationKey } from "@pibot/i18n";
 import { hostPlatform, useT } from "@pibot/renderer-kit";
-import { Button, type IconName, IconTile, type Tone } from "@pibot/ui";
+import {
+  Button,
+  formatShortcut,
+  type IconName,
+  IconTile,
+  OneLineText,
+  shortcutAriaKeys,
+  type Tone,
+} from "@pibot/ui";
 import { useRef } from "react";
 import { menuKeys, useMenuPopover } from "../workspace/profile/use-menu-popover.ts";
 import styles from "./sidebar.module.css";
@@ -65,7 +73,7 @@ export function NewMenu({
   const t = useT();
   const menu = useRef<HTMLDivElement>(null);
   useMenuPopover(menu, opener, x, y, close);
-  const mod = hostPlatform() === "darwin" ? "⌘" : "Ctrl+";
+  const platform = hostPlatform();
   const pick = (action: NewMenuAction) => {
     close();
     choose(action);
@@ -91,23 +99,26 @@ export function NewMenu({
         menuKeys(event, close);
       }}
     >
-      {ROWS.map((row, index) => (
-        <Button
-          key={row.id}
-          variant="ghost"
-          role="menuitem"
-          data-new-menu={row.id}
-          aria-keyshortcuts={`${mod === "⌘" ? "Meta" : "Control"}+${index + 1}`}
-          onClick={() => pick(row.id)}
-        >
-          <IconTile icon={row.icon} tone={row.tone} size="lg" />
-          <span className={styles.newMenuText}>
-            <span className={styles.newMenuTitle}>{t(row.title)}</span>
-            <span className={styles.newMenuNote}>{t(row.note)}</span>
-          </span>
-          <kbd className={styles.newMenuKey}>{`${mod}${index + 1}`}</kbd>
-        </Button>
-      ))}
+      {ROWS.map((row, index) => {
+        const shortcut = { mod: true, key: String(index + 1) };
+        return (
+          <Button
+            key={row.id}
+            variant="ghost"
+            role="menuitem"
+            data-new-menu={row.id}
+            aria-keyshortcuts={shortcutAriaKeys(shortcut, platform)}
+            onClick={() => pick(row.id)}
+          >
+            <IconTile icon={row.icon} tone={row.tone} size="lg" />
+            <span className={styles.newMenuText}>
+              <OneLineText className={styles.newMenuTitle}>{t(row.title)}</OneLineText>
+              <OneLineText className={styles.newMenuNote}>{t(row.note)}</OneLineText>
+            </span>
+            <kbd className={styles.newMenuKey}>{formatShortcut(shortcut, platform)}</kbd>
+          </Button>
+        );
+      })}
     </div>
   );
 }

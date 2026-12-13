@@ -115,7 +115,7 @@ export const devicesZh = {
   updateVerifyFailed: "安装包校验失败",
   updateVerifyFailedHint: "下载的文件和官网记录不一致，已删除，没有安装",
   updateCancel: "取消",
-  updateRetry: "重试",
+  updateRetry: "再试一次",
   updateCheck: "检查更新",
   updateChecking: "正在检查…",
   updateUpToDate: "已是最新版本",
@@ -298,7 +298,7 @@ export const devicesEn: Record<keyof typeof devicesZh, string> = {
   updateVerifyFailedHint:
     "The downloaded file did not match the website record. It was deleted and not installed",
   updateCancel: "Cancel",
-  updateRetry: "Retry",
+  updateRetry: "Try again",
   updateCheck: "Check for updates",
   updateChecking: "Checking…",
   updateUpToDate: "You’re up to date",
