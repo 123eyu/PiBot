@@ -43,6 +43,8 @@
 .menu {
   box-sizing: border-box;
   position: absolute;
+  inset: auto;
+  margin: 0;
   z-index: 150;
   width: min(300px, calc(100vw - 40px));
   max-height: min(65vh, 500px);

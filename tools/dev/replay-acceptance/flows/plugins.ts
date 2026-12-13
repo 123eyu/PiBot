@@ -122,8 +122,8 @@ export async function plugins(page: Page): Promise<FlowStep[]> {
     await page.waitFor("Synthetic read-only tool");
     const found = await page.eval<boolean>(`(() => {
       const prefix = ${labels("connections.drawer.toolActions")}.map(text => text.split("{name}")[0].trim());
-      const menu = [...document.querySelectorAll('dialog[open] button[aria-haspopup="menu"]')]
-        .find(el => el.getClientRects().length && prefix.some(part => part && el.getAttribute("aria-label")?.startsWith(part)));
+      const menu = [...document.querySelectorAll('dialog[open] button[aria-haspopup="dialog"]')]
+        .find(el => !el.disabled && el.getClientRects().length && prefix.some(part => part && el.getAttribute("aria-label")?.startsWith(part)));
       if (!menu) return false;
       menu.setAttribute('data-replay-connection-tool','');
       return true;
@@ -132,16 +132,27 @@ export async function plugins(page: Page): Promise<FlowStep[]> {
     await page.pointer("[data-replay-connection-tool]");
     await page.waitFor("connections.drawer.markAsRead");
     await page.waitFor("connections.drawer.markAsWrite");
+    const accessible = await page.eval<boolean>(`(() => {
+      const trigger = document.querySelector('[data-replay-connection-tool]');
+      const popup = document.getElementById(trigger?.getAttribute('aria-controls'));
+      if (!popup?.matches(':popover-open') || !popup.closest('dialog[open]')) return false;
+      const rect = popup.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth
+        && popup.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+    })()`);
+    if (!accessible)
+      throw new Error("Tool actions are hidden or clipped behind the connection drawer");
     if (
       !(await page.eval(`[...document.querySelectorAll('dialog[open] [role="switch"]')]
       .some(el => el.getClientRects().length && el.getAttribute("aria-checked") === "true")`))
     ) {
       throw new Error("The seeded tool has no enabled/disabled control");
     }
-    await page.key("Escape");
-    await page.key("Escape");
-    await page.settle(400);
   });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (await page.eval(`Boolean(document.querySelector('dialog[open]'))`))
+      await page.key("Escape");
+  }
   await step("import-entry", async () => {
     await mark(page.texts("connections.add"), 'button[aria-haspopup="menu"]');
     await mark(page.texts("connections.add.plugin"), '[role="menuitem"]');
