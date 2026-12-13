@@ -325,6 +325,7 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "chat.externalAgent": "External agent",
   "chat.focusComposer": "Focus the composer",
   "chat.shortcutList": "Keyboard shortcuts",
+  "chat.focusPendingCard": "Jump to the latest card waiting for you",
   "chat.cycleThinking": "Cycle thinking levels",
   "chat.thinkingAt": "Thinking {level}",
   "chat.thinkingUnsupported": "This model does not support thinking",

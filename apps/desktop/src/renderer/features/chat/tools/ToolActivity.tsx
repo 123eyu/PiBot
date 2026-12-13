@@ -37,6 +37,8 @@ export function ToolActivity({
   focusToolCallId,
   inlineApprovals,
   slim = false,
+  receiptHistory = false,
+  receiptOwnsSteps = false,
 }: {
   messageId: string;
   conversationId?: string;
@@ -54,6 +56,8 @@ export function ToolActivity({
   inlineApprovals?: boolean;
   /** Maintainers 2026-11-13 (layout A): under a direct chat's sentence the finished steps are one quiet line. */
   slim?: boolean;
+  receiptHistory?: boolean;
+  receiptOwnsSteps?: boolean;
 }) {
   const t = useT();
   const sandboxNotices = useSandboxNotices();
@@ -115,7 +119,7 @@ export function ToolActivity({
     !!focusToolCallId &&
     (grouped.some((step) => step.tool.toolCallId === focusToolCallId) ||
       settledUnmatched.some((approval) => approval.toolCallId === focusToolCallId));
-  const showGroup = expanded || focusesStep;
+  const showGroup = !ended || expanded || focusesStep;
   useEffect(() => {
     if (focusesStep) setExpanded(true);
   }, [focusesStep]);
@@ -139,7 +143,6 @@ export function ToolActivity({
       key={step.tool.toolCallId}
       tool={step.tool}
       messageId={messageId}
-      step={step.number}
       target={stepTargetFor(step)}
       computerReason={
         [
@@ -152,6 +155,12 @@ export function ToolActivity({
       }
       paths={paths}
       forceOpen={forceOpen}
+      interceptApproval={
+        forceOpen &&
+        step.approval?.status === "pending" &&
+        "id" in step.approval &&
+        !inlineApprovals
+      }
       expanded={opened.has(step.tool.toolCallId)}
       onExpandedChange={(value) =>
         setOpened((previous) => {
@@ -160,6 +169,11 @@ export function ToolActivity({
           else next.delete(step.tool.toolCallId);
           return next;
         })
+      }
+      waitingMs={
+        step.approval && "id" in step.approval && step.approval.resolvedAt
+          ? Math.max(0, Date.parse(step.approval.resolvedAt) - Date.parse(step.approval.createdAt))
+          : undefined
       }
       focusOpen={step.tool.toolCallId === focusToolCallId}
       current={executing}
@@ -218,6 +232,14 @@ export function ToolActivity({
     </div>
   );
   if (!steps.length && !unmatched.length) return null;
+  if (receiptHistory)
+    return (
+      <div className={styles.toolGroup} data-receipt-steps>
+        {grouped.map((step) => renderStep(step))}
+        {settledUnmatched.map(renderUnmatched)}
+      </div>
+    );
+  const showHistory = !receiptOwnsSteps || showGroup || pinned.length > 0;
   return (
     <div className={styles.toolGroup}>
       {computer && (
@@ -229,30 +251,32 @@ export function ToolActivity({
         />
       )}
       {/* Steps read in order: finished ones first, then the one waiting for you or running. */}
-      {(grouped.length > 0 || settledUnmatched.length > 0) && (
+      {showHistory && (grouped.length > 0 || settledUnmatched.length > 0) && (
         <>
-          <button
-            type="button"
-            className={`${styles.groupToggle} ${lively.fold} ${slim ? lively.slim : ""}`}
-            aria-expanded={showGroup}
-            aria-controls={contentId}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            <Icon
-              name="chevron"
-              size={slim ? 13 : undefined}
-              style={{ transform: showGroup ? undefined : "rotate(-90deg)" }}
-            />
-            <span>
-              {!ended && !slim && `${t("tool.fold.completed")} · `}
-              {toolGroupSummary(
-                grouped.map((step) => ({ ...step.tool, approval: step.approval })),
-                t,
-                settledUnmatched,
-                slim,
-              )}
-            </span>
-          </button>
+          {ended && (
+            <button
+              type="button"
+              className={`${styles.groupToggle} ${lively.fold} ${slim ? lively.slim : ""}`}
+              aria-expanded={showGroup}
+              aria-controls={contentId}
+              onClick={() => setExpanded((value) => !value)}
+            >
+              <Icon
+                name="chevron"
+                size={slim ? 13 : undefined}
+                style={{ transform: showGroup ? undefined : "rotate(-90deg)" }}
+              />
+              <span>
+                {!ended && !slim && `${t("tool.fold.completed")} · `}
+                {toolGroupSummary(
+                  grouped.map((step) => ({ ...step.tool, approval: step.approval })),
+                  t,
+                  settledUnmatched,
+                  slim,
+                )}
+              </span>
+            </button>
+          )}
           {/* An opened step's detail belongs under the group's title, not above it. */}
           {!showGroup && pinned.map((step) => renderStep(step))}
           <div id={contentId} hidden={!showGroup} className={lively.foldBody}>

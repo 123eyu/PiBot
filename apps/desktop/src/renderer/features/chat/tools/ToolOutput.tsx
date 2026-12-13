@@ -5,12 +5,14 @@ export function ToolOutput({
   expanded,
   history = false,
   note,
+  compact = false,
 }: {
   output: string;
   expanded: boolean;
   history?: boolean;
   /** Replaces the retention note (an external agent's output is what it reported, capped). */
   note?: string;
+  compact?: boolean;
 }) {
   const t = useT();
   const root = useRef<HTMLPreElement>(null);
@@ -22,9 +24,11 @@ export function ToolOutput({
   }, [output, expanded]);
   return (
     <div>
-      <small className={styles.note}>
-        {note ?? t(history ? "tool.historyOutputNote" : "tool.outputNote")}
-      </small>
+      {(!compact || note) && (
+        <small className={styles.note}>
+          {note ?? t(history ? "tool.historyOutputNote" : "tool.outputNote")}
+        </small>
+      )}
       <pre
         ref={root}
         className={styles.output}
@@ -34,7 +38,7 @@ export function ToolOutput({
           follow.current = element.scrollHeight - element.clientHeight - element.scrollTop < 24;
         }}
       >
-        {output || t("tool.noOutput")}
+        {compact ? output.trimEnd().split("\n").slice(-6).join("\n") : output || t("tool.noOutput")}
       </pre>
     </div>
   );

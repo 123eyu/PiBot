@@ -62,11 +62,18 @@ function turnPositions(list: readonly HistoryMessage[]) {
   const tools = new Map<string, NonNullable<HistoryMessage["tools"]>>();
   // Maintainers 2026-11-13: a Bot reply retries from the user message that started its run.
   const origins = new Map<string, HistoryMessage>();
+  const parts = new Map<string, HistoryMessage[]>();
   for (const message of list) {
     if (message.role === "user" && message.runId && !origins.has(message.runId))
       origins.set(message.runId, message);
-    if (message.role === "assistant" && message.runId && message.tools?.length)
-      tools.set(message.runId, [...(tools.get(message.runId) ?? []), ...message.tools]);
+    if (message.role === "assistant" && message.runId && message.tools?.length) {
+      const collected = tools.get(message.runId) ?? [];
+      for (const tool of message.tools) collected.push(tool);
+      tools.set(message.runId, collected);
+      const replies = parts.get(message.runId) ?? [];
+      replies.push(message);
+      parts.set(message.runId, replies);
+    }
   }
   // Maintainers 2026-11-13 (layout A): files delivered by one unbroken stretch of replies sit in the
   // end card of that stretch (a stretch, not the run: a message in between starts a new card).
@@ -85,6 +92,7 @@ function turnPositions(list: readonly HistoryMessage[]) {
       ...(last
         ? {
             tools: tools.get(message.runId) ?? message.tools,
+            parts: parts.get(message.runId),
             ...(files.length ? { attachments: files } : {}),
           }
         : {}),
