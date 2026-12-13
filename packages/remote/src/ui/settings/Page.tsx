@@ -193,6 +193,8 @@ export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | 
           <span className={styles.deviceSummaryMeta}>
             <span>
               <i className={device.online ? styles.onlineDot : styles.offlineDot} />
+              {t(device.kind === "phone" ? "remote.phone.kind" : "remote.runner.kind")}
+              {" · "}
               {device.online
                 ? [
                     t("remote.online"),

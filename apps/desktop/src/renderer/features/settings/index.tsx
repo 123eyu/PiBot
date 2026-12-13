@@ -237,7 +237,7 @@ export function SettingsScreen({
       data-settings-screen
       onKeyDown={(event) => {
         trapFocus(event);
-        if (event.defaultPrevented || event.isComposing) return;
+        if (event.defaultPrevented || event.nativeEvent.isComposing) return;
         if (
           event.target instanceof Element &&
           event.target.closest("dialog") !== event.currentTarget

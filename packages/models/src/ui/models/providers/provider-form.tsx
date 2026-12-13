@@ -142,12 +142,7 @@ export function ProviderForm({
           ? { tone: "danger" as const, label: t("auth.state.error") }
           : { tone: "ok" as const, label: t("auth.state.connected") }
       : connection === "failed" || connection === "rejected"
-        ? {
-            tone: "danger" as const,
-            label: t(
-              connection === "rejected" ? "settings.modelKeyRejected" : "auth.state.notConnected",
-            ),
-          }
+        ? { tone: "danger" as const, label: t("auth.state.notConnected") }
         : connection === "ok"
           ? { tone: "ok" as const, label: t("auth.state.connected") }
           : { tone: "neutral" as const, label: t("setup.saved") };
@@ -261,7 +256,10 @@ export function ProviderForm({
                 const rpc = requirePeer(peer);
                 if (task.blocked) return;
                 setConnection("unknown");
-                const saved = await saveKey(rpc, provider.id, key);
+                const saved = await saveKey(rpc, provider.id, key).catch((error: unknown) => {
+                  if (!onDirtyChange) setKey("");
+                  throw error;
+                });
                 setKey("");
                 await refresh();
                 await test(saved.freeModel);
