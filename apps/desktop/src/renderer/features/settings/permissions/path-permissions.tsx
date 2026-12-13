@@ -32,7 +32,10 @@ export function PathPermissions({ data, disabled, save }: PermissionEditorProps)
   }, [pathKey]);
   const commit = () => {
     const entries = parseEntries(paths);
-    if (entries.join("\n") === pathKey) return;
+    if (entries.join("\n") === pathKey) {
+      setInvalidPaths(false);
+      return;
+    }
     if (entries.length > 200 || !entries.every(validEntry)) {
       setInvalidPaths(true);
       return;
