@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, open, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   type CheckpointBytes,
   checkpointParents,
@@ -14,6 +14,12 @@ import {
 import { managedScopeKey, writableManagedScope } from "../../managed/managed-resource-ports.ts";
 import { type ChangesScope, changesError } from "../changes-scope.ts";
 import type { ChangesService } from "../changes-service.ts";
+import {
+  readDiscardExpiry,
+  recordDiscardExpiry,
+  scanDiscardExpiries,
+  sealDiscardForRecovery,
+} from "./discard-expiry.ts";
 
 const WINDOW_MS = 8_000;
 
@@ -49,7 +55,61 @@ export class DiscardCheckpoints {
   private readonly tickets = new Map<string, Pending>();
   private readonly cleaning = new Set<Promise<void>>();
 
-  constructor(private readonly changes: ChangesService) {}
+  private readonly startup: Promise<void>;
+  private readonly leftovers = new Map<string, number>();
+  private leftoverTimer?: ReturnType<typeof setTimeout>;
+
+  constructor(private readonly changes: ChangesService) {
+    this.startup = this.findLeftovers();
+  }
+
+  private async findLeftovers() {
+    const { deps } = this.changes.local;
+    const signal = this.changes.signal(30_000);
+    try {
+      for await (const entry of scanDiscardExpiries(deps.dataDir, signal)) {
+        signal.throwIfAborted();
+        this.leftovers.set(entry.directory, entry.expiresAt);
+      }
+    } catch {
+      if (!signal.aborted) deps.logger.warn("Discard checkpoint startup scan unavailable");
+    }
+    await this.expireLeftovers();
+  }
+
+  private async expireLeftovers() {
+    const signal = this.changes.signal();
+    let next = Infinity;
+    for (const [directory, expiresAt] of this.leftovers) {
+      if (signal.aborted) return;
+      if (expiresAt > Date.now()) {
+        next = Math.min(next, expiresAt);
+        continue;
+      }
+      this.leftovers.delete(directory);
+      try {
+        // Recheck the marker after a delayed expiry and never process this instance's tickets.
+        if (
+          (await readDiscardExpiry(directory, basename(directory))) === expiresAt &&
+          !signal.aborted
+        )
+          await this.remove(directory);
+      } catch {
+        this.changes.local.deps.logger.warn("Discard checkpoint cleanup unavailable");
+      }
+    }
+    if (next < Infinity && !signal.aborted) {
+      this.leftoverTimer = setTimeout(
+        () => {
+          const operation = this.expireLeftovers();
+          this.cleaning.add(operation);
+          void operation.finally(() => this.cleaning.delete(operation));
+        },
+        Math.min(86_400_000, Math.max(0, next - Date.now())),
+      );
+      this.leftoverTimer.unref();
+    }
+  }
 
   async around<T>(
     scope: ChangesScope,
@@ -60,6 +120,9 @@ export class DiscardCheckpoints {
     succeeded: (result: T) => boolean,
     expected?: string,
   ): Promise<{ result: T; undo?: DiscardUndoTicket }> {
+    // Finish enumerating inherited windows before creating a ticket for this instance.
+    await this.startup;
+    signal.throwIfAborted();
     if (this.tickets.size >= 24) throw changesError("changes_busy");
     const root = writableManagedScope(scope);
     const path = join(root.path, ...relative.split("/"));
@@ -161,10 +224,19 @@ export class DiscardCheckpoints {
         return { result };
       }
       const expiresAt = Date.now() + WINDOW_MS;
-      const timer = setTimeout(() => {
-        this.tickets.delete(id);
-        void this.remove(directory);
-      }, WINDOW_MS);
+      try {
+        await recordDiscardExpiry(directory, id, expiresAt);
+      } catch {
+        deps.logger.warn("Discard checkpoint expiry marker unavailable");
+        return { result };
+      }
+      const timer = setTimeout(
+        () => {
+          this.tickets.delete(id);
+          void this.remove(directory);
+        },
+        Math.max(0, expiresAt - Date.now()),
+      );
       timer.unref();
       this.tickets.set(id, {
         botId: scope.botId,
@@ -208,6 +280,11 @@ export class DiscardCheckpoints {
           throw changesError("changes_discard_undo_expired");
         this.tickets.delete(id);
         clearTimeout(ticket.timer);
+        try {
+          await sealDiscardForRecovery(ticket.directory);
+        } catch {
+          throw changesError("changes_discard_undo_interrupted");
+        }
         const { dataDir } = this.changes.local.deps;
         const audit = this.changes.local.approvals.audit;
         const detail = { toolName: "changes.undoDiscard", actor: "user" as const };
@@ -257,6 +334,9 @@ export class DiscardCheckpoints {
   }
 
   async dispose() {
+    await this.startup;
+    clearTimeout(this.leftoverTimer);
+    this.leftovers.clear();
     for (const ticket of this.tickets.values()) {
       clearTimeout(ticket.timer);
       void this.remove(ticket.directory);
