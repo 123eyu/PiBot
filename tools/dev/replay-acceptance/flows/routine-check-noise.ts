@@ -412,13 +412,21 @@ export async function runRoutineCheckNoise(
       }
 
       const restoreLabels = page.texts("routines.checkFirst.noiseRestore");
-      const restored = await js<boolean>(`(() => {
-        const dialog = __rcn.topDialog();
-        return dialog ? __rcn.clickButton(dialog, ${JSON.stringify(restoreLabels)}, { exact: true }) : false;
-      })()`);
-      if (!restored) throw new Error("noise_restore_button_missing");
+      const heartbeatRow = `[...(__rcn.topDialog()?.querySelectorAll("li") ?? [])]
+        .find((row) => __rcn.visible(row) && row.innerText.includes("Mirror heartbeat batch: revision-3"))`;
+      // The quiet check also reloads the saved status. Wait for the enabled action in its row.
+      const actionDeadline = Date.now() + 15_000;
+      for (;;) {
+        const clicked = await js<boolean>(`(() => {
+          const row = ${heartbeatRow};
+          return row ? __rcn.clickButton(row, ${JSON.stringify(restoreLabels)}, { exact: true }) : false;
+        })()`);
+        if (clicked) break;
+        if (Date.now() > actionDeadline) throw new Error("noise_restore_button_missing");
+        await page.settle(150);
+      }
       const restoreDeadline = Date.now() + 15_000;
-      while (await page.has("routines.checkFirst.noiseRestore")) {
+      while (await js<boolean>(`Boolean(${heartbeatRow})`)) {
         if (Date.now() > restoreDeadline) throw new Error("noise_rule_still_present_after_restore");
         await page.settle(150);
       }
