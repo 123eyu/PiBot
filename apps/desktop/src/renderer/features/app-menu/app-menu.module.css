@@ -91,10 +91,40 @@
   background: var(--b1);
   margin: 5px 6px;
 }
+/* The shared settings stylesheet now makes a full-window scene (inset 0, no margin, no radius);
+   menu dialogs stay centred cards, so they restore the card frame and their own entrance. */
 .dialog.dialog {
+  inset: 0;
+  margin: auto;
   width: min(520px, calc(100vw - 32px));
   height: fit-content;
   max-height: calc(100dvh - 48px);
+  box-sizing: border-box;
+  border: 1px solid var(--b2);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  animation: appDialogIn var(--dur-small) var(--ease-out);
+}
+.dialog.dialog[data-closing] {
+  animation: appDialogOut var(--dur-small) var(--ease-out) forwards;
+}
+@keyframes appDialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+@keyframes appDialogOut {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dialog.dialog,
+  .dialog.dialog[data-closing] {
+    animation: none;
+  }
 }
 /* The dialog's colour washes its top; the title leads with the same tile as the menu. */
 .dialog.dialog[style] {
