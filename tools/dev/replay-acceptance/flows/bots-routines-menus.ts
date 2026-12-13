@@ -469,8 +469,12 @@ export default async function (page: Page, step: FlowStepFn, _env: FlowScriptEnv
     await js(
       `__rg.button(__rg.modal(${JSON.stringify(ROUTINE)}).querySelector('[role="alertdialog"]'), "删除任务")`,
     );
-    await page.settle(1200);
-    if (await page.has(`启用 · ${ROUTINE}`)) throw new Error("routine still listed");
+    await waitForUi(
+      `!document.querySelector('dialog[open]') &&
+        ![...document.querySelectorAll('main button strong')].some((name) =>
+          __rg.visible(name) && name.textContent.trim() === ${JSON.stringify(ROUTINE)})`,
+      "routine still listed after deleting it",
+    );
   });
 
   // ---- Also: 待办 tabs ----
