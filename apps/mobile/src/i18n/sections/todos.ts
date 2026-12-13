@@ -10,8 +10,13 @@ export const todosZh = {
   todoNeverSynced: "还没有从这台电脑同步过待办，电脑上线后会自动同步。",
   todoDroppedChanged:
     "{count} 条手机上的修改没有同步：电脑上之后又改过这些待办，已保留电脑上的版本。",
+  "todoDroppedChanged.one":
+    "{count} 条手机上的修改没有同步：电脑上之后又改过这些待办，已保留电脑上的版本。",
   todoDroppedFailed: "{count} 条手机上的修改电脑没有接受，已放弃。",
+  "todoDroppedFailed.one": "{count} 条手机上的修改电脑没有接受，已放弃。",
   todoMerged:
+    "{count} 条待办在手机和电脑上都改过，已逐项合并：同一项以后改的为准，另一边的值记在这条待办的「修改记录」里。",
+  "todoMerged.one":
     "{count} 条待办在手机和电脑上都改过，已逐项合并：同一项以后改的为准，另一边的值记在这条待办的「修改记录」里。",
   todoHistory: "修改记录",
   todoHistoryPhone: "{field}：保留了手机上的修改，电脑上的是「{other}」",
@@ -36,11 +41,16 @@ export const todosEn: Record<keyof typeof todosZh, string> = {
   todoNeverSynced:
     "To-dos have not been synced from this computer yet. They sync once it is online.",
   todoDroppedChanged:
-    "{count} change(s) made on the phone were not synced: the to-do changed on the computer afterwards, so the computer's version was kept.",
-  todoDroppedFailed:
-    "{count} change(s) made on the phone were refused by the computer and dropped.",
+    "{count} changes made on the phone were not synced: the to-do changed on the computer afterwards, so the computer's version was kept.",
+  "todoDroppedChanged.one":
+    "{count} change made on the phone was not synced: the to-do changed on the computer afterwards, so the computer's version was kept.",
+  todoDroppedFailed: "{count} changes made on the phone were refused by the computer and dropped.",
+  "todoDroppedFailed.one":
+    "{count} change made on the phone was refused by the computer and dropped.",
   todoMerged:
-    "{count} to-do(s) were changed on both the phone and the computer and were merged field by field: the later change of each field stays, and the other value is in that to-do's change record.",
+    "{count} to-dos were changed on both the phone and the computer and were merged field by field: the later change of each field stays, and the other value is in that to-do's change record.",
+  "todoMerged.one":
+    "{count} to-do was changed on both the phone and the computer and was merged field by field: the later change of each field stays, and the other value is in that to-do's change record.",
   todoHistory: "Change record",
   todoHistoryPhone: "{field}: kept the phone's change; the computer had “{other}”",
   todoHistoryComputer: "{field}: kept the computer's change; the phone had “{other}”",

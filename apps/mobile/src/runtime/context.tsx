@@ -56,8 +56,17 @@ export function useText() {
   const android = Platform.OS === "android" ? (builtin === "zh" ? androidZh : androidEn) : {};
   const table = builtin === "zh" ? zh : en;
   const pack = packs.active?.locale === language ? packs.active.mobile : undefined;
-  return (key: MobileKey, vars?: TextVars) =>
-    formatText(pack?.[key] ?? android[key] ?? table[key], vars);
+  return (key: MobileKey, vars?: TextVars) => {
+    // Match @pibot/i18n's `.one` singular lookup when count === 1 so mobile English avoids "(s)".
+    const singularKey =
+      typeof vars?.count === "number" && vars.count === 1 ? (`${key}.one` as MobileKey) : undefined;
+    const packText =
+      (singularKey && pack && Object.hasOwn(pack, singularKey) ? pack[singularKey] : undefined) ??
+      pack?.[key];
+    const builtinKey =
+      builtin === "en" && singularKey && Object.hasOwn(table, singularKey) ? singularKey : key;
+    return formatText(packText ?? android[builtinKey] ?? table[builtinKey], vars);
+  };
 }
 export function useStatusText() {
   const t = useText();

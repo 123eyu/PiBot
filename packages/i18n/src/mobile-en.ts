@@ -1150,15 +1150,20 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   todoClear: "Clear",
   todoDayCount: "{date} · {count}",
   todoDroppedChanged:
-    "{count} change(s) made on the phone were not synced: the to-do changed on the computer afterwards, so the computer's version was kept.",
-  todoDroppedFailed:
-    "{count} change(s) made on the phone were refused by the computer and dropped.",
+    "{count} changes made on the phone were not synced: the to-do changed on the computer afterwards, so the computer's version was kept.",
+  "todoDroppedChanged.one":
+    "{count} change made on the phone was not synced: the to-do changed on the computer afterwards, so the computer's version was kept.",
+  todoDroppedFailed: "{count} changes made on the phone were refused by the computer and dropped.",
+  "todoDroppedFailed.one":
+    "{count} change made on the phone was refused by the computer and dropped.",
   todoEmptyMonth: "No to-dos this month. Tap + to add one on the selected day.",
   todoHistory: "Change record",
   todoHistoryComputer: "{field}: kept the computer's change; the phone had “{other}”",
   todoHistoryPhone: "{field}: kept the phone's change; the computer had “{other}”",
   todoMerged:
-    "{count} to-do(s) were changed on both the phone and the computer and were merged field by field: the later change of each field stays, and the other value is in that to-do's change record.",
+    "{count} to-dos were changed on both the phone and the computer and were merged field by field: the later change of each field stays, and the other value is in that to-do's change record.",
+  "todoMerged.one":
+    "{count} to-do was changed on both the phone and the computer and was merged field by field: the later change of each field stays, and the other value is in that to-do's change record.",
   todoNeverSynced:
     "To-dos have not been synced from this computer yet. They sync once it is online.",
   todoNoDate: "No date",
