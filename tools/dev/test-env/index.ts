@@ -4,10 +4,18 @@ import { closeSync, openSync } from "node:fs";
 import { mkdir, realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
+import type { CdpIdentity } from "../cdp/identity.ts";
 import { fail, pnpm, projectRoot } from "../process.ts";
 import { startIsolatedBrowser } from "./browser.ts";
 import { formatPlan, HELP_TEXT, parseCliArgs } from "./cli.ts";
 import { collectEnvironmentLogs, prepareLogDirectory } from "./logs.ts";
+import {
+  canonicalMacPath,
+  drainMacTestCopy,
+  hasMacTestProcesses,
+  identifyMacTestWindow,
+  macTestCopy,
+} from "./mac-test-copy.ts";
 import { buildNativeHostPlan, extensionIdFromManifest } from "./native-host.ts";
 import {
   assertSafeTestPaths,
@@ -247,6 +255,23 @@ function resolveEnvPaths(options: ParsedCliOptions, platform: SupportedPlatform)
   };
 }
 
+async function assertSafeMacPaths(
+  envDir: string,
+  appDir: string,
+  dataDir: string,
+  browserProfileDir?: string,
+) {
+  assertSafeTestPaths({
+    platform: "darwin",
+    env: process.env,
+    homedir: homedir(),
+    envDir: await canonicalMacPath(envDir),
+    appDir: await canonicalMacPath(appDir),
+    dataDir: await canonicalMacPath(dataDir),
+    browserProfileDir: browserProfileDir ? await canonicalMacPath(browserProfileDir) : undefined,
+  });
+}
+
 async function runStart(
   options: ParsedCliOptions,
   platform: SupportedPlatform,
@@ -275,7 +300,12 @@ async function runStart(
   }
 
   const buildInfo = await resolveBuildPath(options, platform, adapter, false);
+  if (platform === "darwin")
+    await assertSafeMacPaths(plan.envDir, plan.appDir, plan.dataDir, plan.browser?.profileDir);
   await mkdir(plan.envDir, { recursive: true, mode: 0o700 });
+  const copy = platform === "darwin" ? await macTestCopy(plan.envDir, plan.appDir) : undefined;
+  if (copy && (await hasMacTestProcesses(copy, signal)))
+    throw new Error("test_env_copy_already_running");
   if (options.fresh) {
     await rm(plan.dataDir, { recursive: true, force: true });
     if (plan.browser) await rm(plan.browser.profileDir, { recursive: true, force: true });
@@ -344,63 +374,12 @@ async function runStart(
   if (!appPid) throw new Error("Staged app process exited before assigning a PID");
 
   const appObserved = await adapter.observeProcess(appPid, signal).catch(() => undefined);
-  const appRecord: ProcessRecord = {
+  let appRecord: ProcessRecord = {
     role: "app",
     pid: appPid,
     startedAt: appObserved?.startedAt,
     executable: appObserved?.executable ?? stagedApp.executable,
   };
-
-  const warnings = [...plan.warnings];
-  const cdpReady = await waitForCdpReady(plan.cdpPort, options.waitMs, signal).catch(
-    () => undefined,
-  );
-  if (!cdpReady) {
-    warnings.push(
-      `App CDP on ${plan.cdpUrl} did not respond within ${options.waitMs}ms; check ${plan.logsDir}/app.stderr.log.`,
-    );
-  }
-
-  // Write CDP identity file compatible with tools/dev/cdp/identity.ts (macOS attachOwned).
-  const asarPath = pathLib(platform).join(stagedApp.resourcesDir, "app.asar");
-  const digestTarget = (await isFile(asarPath)) ? asarPath : stagedApp.executable;
-  const artifactDigest = await sha256File(digestTarget);
-  await writeJsonAtomic(plan.cdpIdentityFile, {
-    pid: appRecord.pid,
-    port: plan.cdpPort,
-    executable: stagedApp.executable,
-    dataDir: canonicalDataDir,
-    runId: plan.envId,
-    artifactDigest,
-  });
-
-  let browserRecord: AliveState["browser"];
-  if (plan.browser) {
-    // Recompute native-host plan using the actual staged app (helper Node presence confirmed).
-    const extraExtensionId = await extensionIdFromManifest(plan.browser.extensionDir);
-    const nativeHost = buildNativeHostPlan({
-      platform,
-      envDir: plan.envDir,
-      dataDir: canonicalDataDir,
-      browserKind: plan.browser.kind,
-      browserProfileDir: plan.browser.profileDir,
-      stagedApp,
-      extraExtensionId,
-      allowWinNativeHostRegistry: options.allowWinNativeHostRegistry,
-    });
-    const startedBrowser = await startIsolatedBrowser({
-      plan: { ...plan.browser, nativeHost },
-      envDir: plan.envDir,
-      logsDir: plan.logsDir,
-      adapter,
-      signal,
-    });
-    browserRecord = startedBrowser.record;
-    for (const warning of startedBrowser.warnings) {
-      if (!warnings.includes(warning)) warnings.push(warning);
-    }
-  }
-
   const startedAt = new Date().toISOString();
   const alive: AliveState = {
     version: 1,
@@ -415,8 +394,67 @@ async function runStart(
     cdpPort: plan.cdpPort,
     cdpUrl: plan.cdpUrl,
     app: appRecord,
-    ...(browserRecord ? { browser: browserRecord } : {}),
   };
+  const warnings = [...plan.warnings];
+  let browserRecord: AliveState["browser"];
+  try {
+    // Retain ownership evidence even if startup fails before the listener is ready.
+    await writeJsonAtomic(plan.aliveFile, alive);
+    const asarPath = pathLib(platform).join(stagedApp.resourcesDir, "app.asar");
+    const digestTarget = (await isFile(asarPath)) ? asarPath : stagedApp.executable;
+    const identity: Omit<CdpIdentity, "pid"> = {
+      port: plan.cdpPort,
+      executable: copy?.executable ?? stagedApp.executable,
+      dataDir: canonicalDataDir,
+      runId: plan.envId,
+      artifactDigest: await sha256File(digestTarget),
+    };
+    if (copy) {
+      appRecord = await identifyMacTestWindow(
+        copy,
+        identity,
+        AbortSignal.any([signal, AbortSignal.timeout(options.waitMs)]),
+      );
+      alive.app = appRecord;
+      await writeJsonAtomic(plan.aliveFile, alive);
+    } else if (!(await waitForCdpReady(plan.cdpPort, options.waitMs, signal))) {
+      warnings.push(
+        `App CDP on ${plan.cdpUrl} did not respond within ${options.waitMs}ms; check ${plan.logsDir}/app.stderr.log.`,
+      );
+    }
+    await writeJsonAtomic(plan.cdpIdentityFile, { ...identity, pid: appRecord.pid });
+
+    if (plan.browser) {
+      // The staged app confirms native-host helper availability.
+      const extraExtensionId = await extensionIdFromManifest(plan.browser.extensionDir);
+      const nativeHost = buildNativeHostPlan({
+        platform,
+        envDir: plan.envDir,
+        dataDir: canonicalDataDir,
+        browserKind: plan.browser.kind,
+        browserProfileDir: plan.browser.profileDir,
+        stagedApp,
+        extraExtensionId,
+        allowWinNativeHostRegistry: options.allowWinNativeHostRegistry,
+      });
+      const startedBrowser = await startIsolatedBrowser({
+        plan: { ...plan.browser, nativeHost },
+        envDir: plan.envDir,
+        logsDir: plan.logsDir,
+        adapter,
+        signal,
+      });
+      browserRecord = startedBrowser.record;
+      alive.browser = browserRecord;
+      for (const warning of startedBrowser.warnings) {
+        if (!warnings.includes(warning)) warnings.push(warning);
+      }
+    }
+  } catch (error) {
+    if (copy) await drainMacTestCopy(copy, appRecord, AbortSignal.timeout(30_000));
+    throw error;
+  }
+
   const manifest: EnvManifest = {
     version: 1,
     status: "running",
@@ -638,6 +676,8 @@ async function runStop(
     dataDir,
     browserProfileDir: browserRecord?.profileDir,
   });
+  if (platform === "darwin")
+    await assertSafeMacPaths(paths.envDir, appDir, dataDir, browserRecord?.profileDir);
 
   // Snapshot owner PIDs before quitting GUI, since normal quit tears down the owner cleanly.
   const ownerBefore = await readOwnerPids(dataDir);
@@ -650,7 +690,11 @@ async function runStop(
     });
   }
 
-  if (appRecord) {
+  if (platform === "darwin") {
+    if (appDir !== paths.appDir) throw new Error("test_env_copy_path_mismatch");
+    const copy = await macTestCopy(paths.envDir, appDir);
+    outcomes.app = await drainMacTestCopy(copy, appRecord, signal);
+  } else if (appRecord) {
     outcomes.app = await adapter.terminateProcess(appRecord, {
       gracefulTimeoutMs: 12_000,
       signal,
@@ -660,7 +704,7 @@ async function runStop(
   // If the test copy's own background owner or utility survived GUI quit, stop it only when its
   // executable lives inside this test environment's staged app directory.
   const ownerAfter = (await readOwnerPids(dataDir)) ?? ownerBefore;
-  if (ownerAfter && appRecord) {
+  if (platform !== "darwin" && ownerAfter && appRecord) {
     const ownedPrefix = `${appDir.replace(/[\\/]+$/, "")}${platform === "win32" ? "\\" : "/"}`;
     const isOwnedExecutable = (exe: string) =>
       platform === "win32"
@@ -701,6 +745,8 @@ async function runStop(
     );
   }
 
+  if (Object.values(outcomes).some((outcome) => outcome === "failed"))
+    throw new Error("test_env_process_cleanup_unconfirmed");
   await removeAliveFile(paths.aliveFile);
 
   if (manifest) {
@@ -731,7 +777,7 @@ async function runStop(
     if (!pathLib(platform).isAbsolute(paths.envDir)) {
       throw new Error("Refusing to purge non-absolute envDir");
     }
-    await rm(paths.envDir, { recursive: true, force: true });
+    await rm(paths.envDir, { recursive: true, force: true, maxRetries: 3 });
   }
 
   const summary = {
