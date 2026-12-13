@@ -27,12 +27,8 @@ export function JumpLatest({
       aria-label={newCount ? `${title} · ${t("chat.newMessages", { count: newCount })}` : title}
       onClick={jumpLatest}
     >
-      <Icon name="send" size={18} />
-      {newCount > 0 && (
-        <span className={styles.jumpCount} aria-hidden="true">
-          {newCount}
-        </span>
-      )}
+      <Icon name="chevron" size={15} />
+      <span>{newCount > 0 ? t("chat.newMessages", { count: newCount }) : title}</span>
     </button>
   );
 }

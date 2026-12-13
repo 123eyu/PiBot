@@ -1,7 +1,7 @@
 import { Overlay, useNavigation, useT } from "@pibot/renderer-kit";
 import { RoleCreate, RolePicker, TemplateList } from "@pibot/teams/ui";
 import { Button } from "@pibot/ui";
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { CustomBotCreate } from "./CustomBotCreate.tsx";
 import { MemberPicker } from "./MemberPicker.tsx";
 import { NewChatGroupForm } from "./NewChatGroupForm.tsx";
@@ -136,6 +136,7 @@ function BotFeedback({ state, close }: { state: NewBotState; close(): void }) {
 function NewGroupDialog({ close, target }: { close(): void; target?: RoleImportTarget }) {
   const t = useT();
   const state = useNewGroup();
+  const [creatingBot, setCreatingBot] = useState(false);
   const id = useId();
   const blocked = state.uncertain
     ? "workspace.createUncertain"
@@ -150,11 +151,20 @@ function NewGroupDialog({ close, target }: { close(): void; target?: RoleImportT
         <div className={styles.groupFooter}>
           <span>{blocked && t(blocked)}</span>
           <Button variant="secondary" disabled={state.task.busy} onClick={close}>
-            {t("workspace.groupBack")}
+            {t("common.cancel")}
           </Button>
-          <Button type="submit" form={id} loading={state.task.busy} disabled={Boolean(blocked)}>
-            {t("workspace.createGroupCount", { count: state.picked.length })}
-          </Button>
+          {state.created ? (
+            <Button onClick={state.openCreated}>{t("workspace.openCreatedGroup")}</Button>
+          ) : (
+            <Button
+              type="submit"
+              form={id}
+              loading={state.task.busy}
+              disabled={Boolean(blocked) || creatingBot}
+            >
+              {t("workspace.createStart")}
+            </Button>
+          )}
         </div>
       }
       icon="users"
@@ -177,10 +187,63 @@ function NewGroupDialog({ close, target }: { close(): void; target?: RoleImportT
         </h2>
         <p className={styles.banner}>{t("workspace.groupHint")}</p>
         <MemberPicker state={state} />
+        {!creatingBot && !state.created && (
+          <Button variant="ghost" disabled={state.task.busy} onClick={() => setCreatingBot(true)}>
+            {t("workspace.newBot")}
+          </Button>
+        )}
+        {creatingBot && <NewGroupBot close={() => setCreatingBot(false)} add={state.toggle} />}
       </section>
-      <NewChatGroupForm state={state} id={id} />
+      {state.created ? (
+        <p role="status" className={styles.hint}>
+          {t(
+            state.created.unsent ? "workspace.groupFirstRejected" : "workspace.groupFirstUncertain",
+          )}
+        </p>
+      ) : (
+        <NewChatGroupForm state={state} id={id} />
+      )}
       <Feedback state={state} close={close} />
     </Overlay>
+  );
+}
+
+function NewGroupBot({
+  close,
+  add,
+}: {
+  close(): void;
+  add(bot: Parameters<NewGroupState["toggle"]>[0]): void;
+}) {
+  const t = useT();
+  const id = useId();
+  const description = useRef<HTMLTextAreaElement>(null);
+  const created = (bot: Parameters<NewGroupState["toggle"]>[0]) => {
+    add(bot);
+    close();
+  };
+  const state = useNewBot(created);
+  return (
+    <section aria-label={t("workspace.newBot")}>
+      <Button variant="ghost" disabled={state.task.busy} onClick={close}>
+        {t("common.cancel")}
+      </Button>
+      {state.role === undefined && (
+        <RolePicker hideTitle onCustom={() => state.setRole("custom")} onPick={state.setRole} />
+      )}
+      {state.role && state.role !== "custom" && (
+        <RoleCreate role={state.role} onBack={() => state.setRole(undefined)} onCreated={created} />
+      )}
+      {state.role === "custom" && (
+        <>
+          <CustomBotCreate state={state} id={id} description={description} />
+          <Button type="submit" form={id} loading={state.task.busy}>
+            {t("workspace.newBot")}
+          </Button>
+          <BotFeedback state={state} close={close} />
+        </>
+      )}
+    </section>
   );
 }
 

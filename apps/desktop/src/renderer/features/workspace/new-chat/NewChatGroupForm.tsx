@@ -24,7 +24,7 @@ export function NewChatGroupForm({ state, id }: { state: NewGroupState; id: stri
         disabled={state.task.busy}
         onChange={(event) => state.setGroupName(event.currentTarget.value)}
       />
-      <p className={styles.note}>{t("media.coordinator")}</p>
+      <p className={styles.note}>{t("workspace.groupCoordinatorHelp")}</p>
       <fieldset className={styles.coordinators} disabled={state.task.busy}>
         <legend>{t("workspace.coordinator")}</legend>
         {state.coordinators.map((bot) => (
@@ -40,6 +40,16 @@ export function NewChatGroupForm({ state, id }: { state: NewGroupState; id: stri
           </label>
         ))}
       </fieldset>
+      <label className={styles.firstTask}>
+        {t("workspace.groupFirstTask")}
+        <textarea
+          value={state.firstTask}
+          rows={2}
+          maxLength={100_000}
+          disabled={state.task.busy}
+          onChange={(event) => state.setFirstTask(event.currentTarget.value)}
+        />
+      </label>
     </form>
   );
 }

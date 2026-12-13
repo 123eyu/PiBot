@@ -1,4 +1,4 @@
-import { type Attachment, base64Bytes } from "@pibot/protocol";
+import { type Attachment, base64Bytes, FILE_LIMIT, MAX_ATTACHMENTS } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import { Button, Icon, IconTile } from "@pibot/ui";
 import { useRef } from "react";
@@ -76,11 +76,16 @@ export function AttachmentButton({
   );
 }
 
-export function AttachmentDropOverlay({ active }: { active: boolean }) {
+export function AttachmentDropOverlay({ active, name }: { active: boolean; name?: string }) {
   const t = useT();
   return active ? (
     <div className={styles.dropOverlay} role="status">
-      <div className={styles.dropPrompt}>{t("attachments.drop")}</div>
+      <div className={styles.dropPrompt} data-attachment-drop>
+        <strong>{name ? t("attachments.dropRecipient", { name }) : t("attachments.drop")}</strong>
+        <small>
+          {t("attachments.dropLimits", { count: MAX_ATTACHMENTS, mb: FILE_LIMIT / (1024 * 1024) })}
+        </small>
+      </div>
     </div>
   ) : null;
 }
@@ -120,6 +125,20 @@ export function AttachmentIssues({
     </div>
   ) : null;
 }
+export function AttachmentProgress({ value }: { value?: { name: string; percent: number } }) {
+  const t = useT();
+  if (!value) return null;
+  const label = t("attachments.readProgress", { name: value.name });
+  return (
+    <div className={styles.readProgress} data-attachment-progress>
+      <span>
+        {label} · {value.percent}%
+      </span>
+      <progress aria-label={label} max={100} value={value.percent} />
+    </div>
+  );
+}
+
 export function AttachmentDrafts({
   drafts,
   disabled,

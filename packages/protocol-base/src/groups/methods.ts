@@ -59,7 +59,10 @@ export const GroupMethods = {
     }),
     result: GroupSchema,
   },
-  "groups.update": { params: GroupPatchSchema.extend({ groupId: IdSchema }), result: GroupSchema },
+  "groups.update": {
+    params: GroupPatchSchema.extend({ groupId: IdSchema, finishRound: z.literal(true).optional() }),
+    result: GroupSchema,
+  },
   "groups.addMember": { params: groupId.extend({ botId: IdSchema }), result: GroupSchema },
   "groups.removeMember": { params: groupId.extend({ botId: IdSchema }), result: GroupSchema },
   "groups.list": {
@@ -107,6 +110,7 @@ export const GroupMethods = {
   "groups.restore": { params: groupId, result: GroupSchema },
   "groups.delete": { params: groupId.extend({ confirmed: z.literal(true) }), result: ok },
   "groups.state": { params: groupId, result: GroupCycleSchema },
+  "groups.runs.stop": { params: groupId.extend({ conversationId: IdSchema }), result: ok },
   "groups.rounds.continue": {
     params: groupId.extend({
       roundLimitId: IdSchema,

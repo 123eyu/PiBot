@@ -337,3 +337,18 @@
   max-height: 240px;
   object-fit: contain;
 }
+
+.dropPrompt,
+.readProgress {
+  display: grid;
+  gap: 5px;
+}
+.readProgress {
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.readProgress progress {
+  width: min(180px, 100%);
+  height: 6px;
+  accent-color: var(--accent);
+}

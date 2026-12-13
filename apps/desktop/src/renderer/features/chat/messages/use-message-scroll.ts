@@ -144,7 +144,7 @@ export function useMessageScroll({
         atBottom.current = bottom && !movingUp;
       lastTop.current = node.scrollTop;
       const away =
-        !bottom && node.scrollHeight - node.scrollTop - node.clientHeight > node.clientHeight;
+        !bottom && node.scrollHeight - node.scrollTop - node.clientHeight > node.clientHeight / 2;
       setState((value) => ({ away, newCount: away ? value.newCount : 0 }));
       return !holdPosition.current;
     },

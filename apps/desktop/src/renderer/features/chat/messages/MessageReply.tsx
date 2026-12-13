@@ -14,11 +14,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { useTopicReference } from "../../../app/topic-reference.tsx";
 import { menuKeys, useMenuPopover } from "../../workspace/profile/use-menu-popover.ts";
 import { copyableImage, copyImage } from "./copy-image.ts";
 import { MessageActionsProvider, useMessageActions } from "./MessageActionsContext.tsx";
 import { MessageRetryDialog } from "./MessageRetryDialog.tsx";
 import styles from "./message-reply.module.css";
+import { useMessageFork } from "./use-message-fork.ts";
 
 type Draft = { message: Message; name: string };
 type Menu = Draft & {
@@ -32,7 +34,14 @@ type Menu = Draft & {
   selected?: string;
 };
 const ReplyContext = createContext<
-  { draft?: Draft; clear(id?: string): void; open(menu: Menu): void } | undefined
+  | {
+      draft?: Draft;
+      clear(id?: string): void;
+      open(menu: Menu): void;
+      quote(draft: Draft): void;
+      fork: ReturnType<typeof useMessageFork>;
+    }
+  | undefined
 >(undefined);
 export function MessageReplyProvider({ children }: { children: ReactNode }) {
   return (
@@ -53,6 +62,7 @@ function ReplyProvider({ children }: { children: ReactNode }) {
           (bot) => (view.botId ? bot.id === view.botId : bot.isMain) && bot.category !== "image",
         )
       : undefined;
+  const fork = useMessageFork(retryBot?.id);
   // Navigation abandons a dialog tied to its original message and Bot.
   // biome-ignore lint/correctness/useExhaustiveDependencies: route changes own dialog lifetime
   useEffect(
@@ -65,8 +75,10 @@ function ReplyProvider({ children }: { children: ReactNode }) {
       clear: (id?: string) =>
         setDraft((current) => (!id || current?.message.id === id ? undefined : current)),
       open: setMenu,
+      quote: setDraft,
+      fork,
     }),
-    [draft],
+    [draft, fork],
   );
   return (
     <ReplyContext.Provider value={value}>
@@ -97,7 +109,7 @@ function ReplyProvider({ children }: { children: ReactNode }) {
   );
 }
 /** A user message retries from itself; a Bot reply from the user message that started its run. */
-function retrySource(menu: Menu) {
+function retrySource(menu: Pick<Menu, "message" | "retryFrom">) {
   if (menu.message.role === "user") return menu.message;
   return menu.message.role === "assistant" && menu.retryFrom?.role === "user"
     ? menu.retryFrom
@@ -421,10 +433,165 @@ export function ReplyDraft({
 }
 export function QuotedMessage({ message }: { message: Message }) {
   const quote = messageQuote(message);
-  if (!quote) return null;
+  return quote ? <QuoteLink conversationId={message.conversationId} quote={quote} /> : null;
+}
+function QuoteLink({ conversationId, quote }: { conversationId: string; quote: MessageQuote }) {
+  const target = useTopicReference();
+  const t = useT();
   return (
-    <div className={styles.record}>
-      <QuoteSummary quote={quote} name={quote.author} />
-    </div>
+    <>
+      <button
+        type="button"
+        className={styles.record}
+        data-message-quote
+        title={t("messages.openQuote")}
+        onClick={() => target.open(conversationId, quote.messageId)}
+      >
+        <QuoteSummary quote={quote} name={quote.author} />
+      </button>
+      {target.error && <p role="status">{t(target.error)}</p>}
+    </>
+  );
+}
+
+export function MessageToolbar({ message, name, retryFrom }: Draft & { retryFrom?: Message }) {
+  const t = useT();
+  const { peer } = useRpc();
+  const actions = useMessageActions();
+  const reply = useMessageReply();
+  const [copied, setCopied] = useState<"done" | "failed">();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const copying = useRef<AbortController>(undefined);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      copying.current?.abort();
+    },
+    [],
+  );
+  if (!reply || actions?.selecting || message.status === "streaming" || message.role === "error")
+    return null;
+  const source = retrySource({ message, retryFrom });
+  const fork = message.role === "user" ? "edit" : "regenerate";
+  const canFork =
+    reply.fork.enabled &&
+    source?.status === "done" &&
+    !source.routineTrigger &&
+    (fork === "edit" || (message.status === "done" && !messageForward(source)));
+  const working = reply.fork.state?.status === "working";
+  const state = reply.fork.state?.rowId === message.id ? reply.fork.state.status : undefined;
+  const text = messageShownText(message, t);
+  const image = copyableImage(message);
+  const time = new Date(message.createdAt);
+  const copyLabel = t(copied === "done" ? "messages.copied" : "messages.copy");
+
+  async function copy(row: HTMLElement) {
+    if (copying.current) return;
+    const controller = new AbortController();
+    copying.current = controller;
+    try {
+      const selection = selectedWithin(row);
+      if (selection) await navigator.clipboard.writeText(selection);
+      else if (image && peer) await copyImage(peer, message, image, controller.signal);
+      else await navigator.clipboard.writeText(text);
+      if (!controller.signal.aborted) setCopied("done");
+    } catch {
+      if (!controller.signal.aborted) setCopied("failed");
+    } finally {
+      copying.current = undefined;
+      clearTimeout(timer.current);
+      if (!controller.signal.aborted) timer.current = setTimeout(() => setCopied(undefined), 2_000);
+    }
+  }
+
+  return (
+    <>
+      <fieldset data-message-toolbar className={styles.toolbar} aria-label={t("messages.actions")}>
+        <time dateTime={message.createdAt}>
+          {time.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+        </time>
+        <IconButton
+          label={copyLabel}
+          title={copyLabel}
+          variant="ghost"
+          disabled={!text && !image}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            const row = event.currentTarget.closest<HTMLElement>("[data-message-id]");
+            if (row) void copy(row);
+          }}
+        >
+          <Icon name={copied === "done" ? "check" : "copy"} size={14} />
+        </IconButton>
+        <IconButton
+          label={t("chat.quote")}
+          title={t("chat.quote")}
+          variant="ghost"
+          onClick={() => reply.quote({ message, name })}
+        >
+          <Icon name="quote" size={14} />
+        </IconButton>
+        {canFork && (
+          <Button
+            variant="ghost"
+            className={styles.forkButton}
+            disabled={working || reply.fork.state?.status === "uncertain"}
+            title={t(fork === "edit" ? "messages.editForkHint" : "messages.regenerateForkHint")}
+            aria-label={t(fork === "edit" ? "messages.editFork" : "messages.regenerateFork")}
+            onClick={() => void reply.fork.start(message.id, source, fork)}
+          >
+            <Icon name={fork === "edit" ? "edit" : "refresh"} size={14} />
+            <span>{t(fork === "edit" ? "messages.editFork" : "messages.regenerateFork")}</span>
+          </Button>
+        )}
+        <IconButton
+          label={t("messages.actions")}
+          title={t("messages.actions")}
+          variant="ghost"
+          aria-haspopup="menu"
+          onClick={(event) => {
+            const button = event.currentTarget;
+            const row = button.closest<HTMLElement>("[data-message-id]");
+            if (!row) return;
+            const bounds = button.getBoundingClientRect();
+            reply.open({
+              message,
+              name,
+              opener: button,
+              x: bounds.left,
+              y: bounds.bottom,
+              retryFrom,
+              selected: selectedWithin(row),
+            });
+          }}
+        >
+          <Icon name="more" size={14} />
+        </IconButton>
+      </fieldset>
+      {copied && (
+        <span
+          role="status"
+          className={copied === "done" ? styles.copyFeedback : styles.toolbarStatus}
+        >
+          {t(copied === "done" ? "messages.copied" : "messages.copyFailed")}
+        </span>
+      )}
+      {state && (
+        <div className={styles.toolbarStatus} role="status">
+          {t(
+            state === "working"
+              ? "messages.creatingFork"
+              : state === "uncertain"
+                ? "messages.forkUncertain"
+                : "messages.forkFailed",
+          )}
+          {state === "uncertain" && (
+            <Button variant="ghost" onClick={() => void reply.fork.check()}>
+              {t("messages.checkStatus")}
+            </Button>
+          )}
+        </div>
+      )}
+    </>
   );
 }

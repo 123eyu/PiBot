@@ -14,12 +14,14 @@ import {
   AttachmentButton,
   AttachmentDrafts,
   AttachmentIssues,
+  AttachmentProgress,
   RetryAttachmentDrafts,
 } from "../composer/Attachments.tsx";
 import { shouldSend } from "../composer/input.ts";
 import { ModeSwitch } from "../composer/ModeSwitch.tsx";
 import { NextReplyField } from "../composer/NextReplySuggestion.tsx";
 import { SendOptions } from "../composer/SendOptions.tsx";
+import { SendPending } from "../composer/SendPending.tsx";
 import { ReplyDraft } from "../messages/MessageReply.tsx";
 import { CompactionActions } from "../status/CompactionActions.tsx";
 import { ContextHintNotice } from "../status/ContextHintNotice.tsx";
@@ -161,6 +163,7 @@ export function renderChatComposer(
             </Button>
           </div>
         )}
+      <SendPending pending={state.pending} />
       {requestKey &&
         (state.requestError === "secrets_unavailable" ? (
           <KeychainErrorCard
@@ -174,13 +177,43 @@ export function renderChatComposer(
             busy={busy}
           />
         ) : (
-          <Card className={styles.error} role="alert">
+          <Card
+            className={styles.error}
+            role="alert"
+            data-message-delivery={state.requestError === "uncertain" ? "uncertain" : "failed"}
+          >
+            {state.retryText !== undefined &&
+              state.requestError !== "uncertain" &&
+              !state.requestError?.startsWith("append_") && (
+                <strong>{t("messages.sendRejected")}</strong>
+              )}
             <p>
               {state.requestError === "image_unsupported" && state.bot?.kind === "agent"
                 ? t("errors.agentImageUnsupported", { agent: state.bot.name })
                 : t(requestKey, { name })}
             </p>
             <div className={styles.actions}>
+              {state.retryText !== undefined &&
+                !state.appendUncertain &&
+                !state.requestError?.startsWith("append_") && (
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => {
+                      if (state.requestError === "uncertain") {
+                        void controller.retryHistory();
+                        return;
+                      }
+                      textarea.current?.focus();
+                    }}
+                  >
+                    {t(
+                      state.requestError === "uncertain"
+                        ? "messages.checkDelivery"
+                        : "messages.editDraft",
+                    )}
+                  </Button>
+                )}
               {state.retryText !== undefined &&
                 !state.appendUncertain &&
                 !state.requestError?.startsWith("append_") && (
@@ -312,6 +345,7 @@ export function renderChatComposer(
         remove={retryDraft.remove}
         disabled={draftLocked || attachments.reading}
       />
+      <AttachmentProgress value={attachments.progress} />
       <AttachmentDrafts
         drafts={attachments.drafts}
         remove={attachments.remove}

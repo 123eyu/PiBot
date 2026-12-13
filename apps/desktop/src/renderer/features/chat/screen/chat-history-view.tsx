@@ -7,6 +7,7 @@ import { MessageMemoryNotices } from "../../workspace/memory/MemoryNotices.tsx";
 import styles from "../chat.module.css";
 import { AdditionContext } from "../composer/SendOptions.tsx";
 import { ChatMessage } from "../messages/ChatMessage.tsx";
+import { ConversationSearch } from "../messages/ConversationSearch.tsx";
 import { JumpLatest } from "../messages/JumpLatest.tsx";
 import { MessageTime } from "../messages/MessageTime.tsx";
 import { userBubbleStyle } from "../messages/user-bubble.ts";
@@ -146,6 +147,7 @@ export function renderChatHistory(screen: ChatScreenModel) {
   const history = (
     <div className={styles.scrollViewport}>
       <JumpLatest {...messageScroll} />
+      <ConversationSearch scroll={scroll} active={screen.visible} />
       <div
         data-sandbox-scope
         ref={scroll}

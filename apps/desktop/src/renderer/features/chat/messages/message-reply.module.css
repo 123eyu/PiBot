@@ -84,3 +84,71 @@
   margin-bottom: 10px;
   opacity: 0.8;
 }
+
+button.record {
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  border-block: 0;
+  border-right: 0;
+  text-align: start;
+  cursor: pointer;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+  border-radius: var(--radius-row);
+  background: var(--card);
+  color: var(--text2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-quick) var(--ease-in) 500ms;
+}
+article:hover .toolbar,
+article:focus-within .toolbar {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity var(--dur-quick) var(--ease-out) 300ms;
+}
+article:focus-within .toolbar {
+  transition-delay: 0ms;
+}
+.toolbar time {
+  padding: 0 6px;
+  white-space: nowrap;
+  font-size: var(--font-size-small);
+}
+.toolbar button {
+  width: auto;
+  height: 26px;
+  min-width: 26px;
+  min-height: 0;
+  padding: 0 5px;
+  flex: 0 0 auto;
+  color: var(--text2);
+  gap: 4px;
+  white-space: nowrap;
+}
+.toolbarStatus {
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.copyFeedback {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 960px) {
+  .forkButton span {
+    display: none;
+  }
+}

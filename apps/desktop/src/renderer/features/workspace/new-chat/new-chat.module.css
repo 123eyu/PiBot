@@ -389,3 +389,20 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+.firstTask {
+  display: grid;
+  gap: 6px;
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+}
+.firstTask textarea {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-row);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}

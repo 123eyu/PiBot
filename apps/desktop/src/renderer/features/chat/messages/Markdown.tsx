@@ -7,6 +7,7 @@ import remarkGfm from "remark-gfm";
 import { useTopicReference } from "../../../app/topic-reference.tsx";
 import styles from "../chat.module.css";
 import { ExternalImage } from "./ExternalImage.tsx";
+import { CodeBlock, MessageTable } from "./MarkdownBlocks.tsx";
 import { remarkCjkStrong } from "./markdown-cjk-strong.ts";
 import { remarkMentions } from "./markdown-mentions.tsx";
 
@@ -112,6 +113,30 @@ export function Markdown({
       skipHtml
       urlTransform={referenceUrl}
       components={{
+        pre: ({ children, node }) => {
+          const code = node?.children[0];
+          const classNames = code?.type === "element" ? code.properties.className : undefined;
+          const language = Array.isArray(classNames)
+            ? classNames
+                .find(
+                  (name): name is string =>
+                    typeof name === "string" && name.startsWith("language-"),
+                )
+                ?.slice(9, 49)
+            : undefined;
+          const text =
+            code?.type === "element"
+              ? code.children
+                  .flatMap((child) => (child.type === "text" ? [child.value] : []))
+                  .join("")
+              : "";
+          return (
+            <CodeBlock language={language} text={text}>
+              {children}
+            </CodeBlock>
+          );
+        },
+        table: ({ children }) => <MessageTable>{children}</MessageTable>,
         a: ({ href, children, node, ...props }) => {
           // Generated footnote anchors stay in this message and keep their localized ARIA labels.
           if (

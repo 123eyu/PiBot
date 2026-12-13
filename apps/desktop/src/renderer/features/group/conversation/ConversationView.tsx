@@ -6,9 +6,17 @@ import {
   GroupConversation,
   type GroupTarget,
   groupTimeline,
+  messageShownText,
   replyCards,
 } from "@pibot/client-core";
-import { BotAvatar, groupColor, KeychainErrorCard, useNavigation, useT } from "@pibot/renderer-kit";
+import {
+  BotAvatar,
+  groupColor,
+  KeychainErrorCard,
+  useAction,
+  useNavigation,
+  useT,
+} from "@pibot/renderer-kit";
 import { Button, GroupAvatar } from "@pibot/ui";
 import {
   Fragment,
@@ -23,6 +31,7 @@ import {
 } from "react";
 import { useDisplayConversation } from "../../../app/startup-display.tsx";
 import chatStyles from "../../chat/chat.module.css";
+import { ConversationSearch } from "../../chat/messages/ConversationSearch.tsx";
 import { JumpLatest } from "../../chat/messages/JumpLatest.tsx";
 import { useTimelineDay } from "../../chat/messages/MessageTime.tsx";
 import { useMessageFocus } from "../../chat/messages/use-message-focus.ts";
@@ -61,6 +70,7 @@ export function GroupConversationView({
   draftFeedbackRef,
   layoutKey,
   openWorkplace,
+  openMembers,
   readonly = false,
   linkedHistory = false,
   topicTools,
@@ -81,6 +91,7 @@ export function GroupConversationView({
   layoutKey?: string;
   /** The group's working-folder settings (offered on a `workplace_unavailable` reply). */
   openWorkplace?: () => void;
+  openMembers?: () => void;
   readonly?: boolean;
   linkedHistory?: boolean;
   topicTools?: ReactNode;
@@ -297,7 +308,43 @@ export function GroupConversationView({
     await controller.more();
   };
   const models = useCallback(() => openSettings("models"), [openSettings]);
-  const ignoreRetry = useCallback(() => {}, []);
+  const stop = useAction();
+  const groupConversationId = data.group?.conversationId;
+  const canStop =
+    !!groupConversationId &&
+    data.identityReady &&
+    !readonly &&
+    !target.draftId &&
+    data.runs.some(
+      (run) =>
+        run.groupId === target.groupId && (run.status === "running" || run.status === "queued"),
+    );
+  const stopAll = () => {
+    if (!canStop || !groupConversationId) return;
+    void stop
+      .run(
+        (signal) =>
+          peer.call(
+            "groups.runs.stop",
+            { groupId: target.groupId, conversationId: groupConversationId },
+            { signal, timeoutMs: 20_000 },
+          ),
+        () => "group.stopFailed",
+      )
+      .then(() => refresh());
+  };
+  const messagesById = useMemo(
+    () => new Map(state.messages.map((message) => [message.id, message])),
+    [state.messages],
+  );
+  const retryBot = useCallback(
+    (botId: string, text: string, attachmentIds: string[] = []) => {
+      void controller.send(text, [], [botId], undefined, attachmentIds).then((sent) => {
+        if (sent) void refresh();
+      });
+    },
+    [controller, refresh],
+  );
   // Stable per snapshot so memoized message rows only re-render when their own inputs change.
   const bots = useMemo(() => new Map(data.bots.map((bot) => [bot.id, bot])), [data.bots]);
   const agentNames = useMemo(
@@ -355,6 +402,10 @@ export function GroupConversationView({
       )}
       <div className={chatStyles.scrollViewport}>
         <JumpLatest {...messageScroll} />
+        <ConversationSearch
+          scroll={scroll}
+          active={view.groupId === target.groupId && view.threadId === target.threadId}
+        />
         <div
           ref={scroll}
           data-chat-scroll=""
@@ -432,6 +483,19 @@ export function GroupConversationView({
               const index = messageIndex++;
               const activity = activities.forMessage(message);
               const candidate = message.runId ? runs.get(message.runId) : undefined;
+              const origin = candidate?.userMessageId
+                ? messagesById.get(candidate.userMessageId)
+                : undefined;
+              const retry =
+                !readonly &&
+                !candidate?.automatic &&
+                origin?.role === "user" &&
+                origin.conversationId === target.conversationId &&
+                message.botId &&
+                candidate?.botId === message.botId &&
+                bots.has(message.botId)
+                  ? origin
+                  : undefined;
               const highlighted = messageFocus.highlighted?.messageId === message.id;
               return (
                 <Fragment key={message.id}>
@@ -474,7 +538,10 @@ export function GroupConversationView({
                     confirmed={state.confirmed}
                     // Only a streaming row shows progress; settled rows must not re-render on run reads.
                     loading={message.status === "streaming" && (data.loading || data.partialRuns)}
-                    onRetry={ignoreRetry}
+                    retryText={retry ? messageShownText(retry, t) : undefined}
+                    retryAttachments={retry?.attachments}
+                    retryBusy={composerDisabled}
+                    retryBot={retryBot}
                     onModelsSettings={models}
                     onWorkplaceSettings={openWorkplace}
                     executionFooter={
@@ -608,6 +675,9 @@ export function GroupConversationView({
           conversationId={target.draftId ? undefined : target.conversationId}
           topicTools={topicTools}
           statusBar={statusBar}
+          stopAll={canStop ? stopAll : undefined}
+          stopping={stop.busy}
+          stopError={stop.error && t(stop.error)}
           draft={!!target.draftId}
           draftFeedbackRef={draftFeedbackRef}
           fillRef={composerFill}
@@ -617,6 +687,8 @@ export function GroupConversationView({
           cycleId={data.cycle?.cycleId}
           coordinatorBotId={data.group?.coordinatorBotId}
           threadBotId={threadTask?.assigneeBotId}
+          dropTargetName={data.group?.name}
+          openMembers={openMembers}
           messages={state.messages}
           waiting={state.messages.some((message) =>
             activities
