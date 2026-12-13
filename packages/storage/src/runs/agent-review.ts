@@ -204,7 +204,7 @@ export class DeliveryEvidenceRepo {
     return this.db
       .prepare(
         `SELECT payload_json FROM delivery_evidence
-         WHERE bot_id=? AND conversation_id=? AND run_id=? AND kind IN ('command','screenshot')
+         WHERE bot_id=? AND conversation_id=? AND run_id=? AND kind IN ('command','screenshot','file_read')
          ORDER BY created_at DESC,id DESC LIMIT 50`,
       )
       .all(scope.botId, scope.conversationId, runId)

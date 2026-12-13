@@ -296,13 +296,13 @@ export const memorySettingsEn = {
   "memorySettings.dream.title": "Latest memory cleanup",
   "memorySettings.dream.nightTitle": "Last night's memory tidy-up",
   "memorySettings.dream.summary": "{merged} merged · {retired} retired · {proposed} to confirm",
-  "memorySettings.dream.inboxTidied": "Tidied {scanned} scattered notes → kept {kept}",
+  "memorySettings.dream.inboxTidied": "Scattered notes tidied: {scanned} → kept {kept}",
   "memorySettings.dream.inboxTidiedProposed":
-    "Tidied {scanned} scattered notes → kept {kept}; {proposed} need your OK",
-  "memorySettings.dream.inboxRetired": "Retired {retired} expired notes",
+    "Scattered notes tidied: {scanned} → kept {kept}; to confirm: {proposed}",
+  "memorySettings.dream.inboxRetired": "Expired notes retired: {retired}",
   "memorySettings.dream.inboxRetiredProposed":
-    "Retired {retired} expired notes; {proposed} need your OK",
-  "memorySettings.dream.inboxProposedOnly": "Tidied memories; {proposed} changes need your OK",
+    "Expired notes retired: {retired}; to confirm: {proposed}",
+  "memorySettings.dream.inboxProposedOnly": "Tidied memories; changes to confirm: {proposed}",
   "memorySettings.dream.inboxView": "View",
   "memorySettings.dream.inboxDismiss": "Dismiss",
   "memorySettings.dream.inboxUndone": "Undid this memory tidy-up.",

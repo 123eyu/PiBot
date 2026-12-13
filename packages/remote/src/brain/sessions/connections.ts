@@ -512,7 +512,8 @@ export class RemoteConnections {
                 throw new RpcError(RpcErrorCodes.unsupported, "remote_approval_requires_desktop");
             },
             resident: this.r.hostKind === "resident",
-            self: async (residentHost) => ({
+            ...(this.r.residentBrowser ? { residentBrowser: this.r.residentBrowser } : {}),
+            self: async (residentHost, residentBrowser) => ({
               ...(residentHost
                 ? {
                     hostKind: this.r.hostKind,
@@ -523,6 +524,9 @@ export class RemoteConnections {
                           isolationAvailable: (
                             await this.r.ctx.local.target.isolationStatus(signal)
                           ).available,
+                          ...(residentBrowser && this.r.residentBrowser
+                            ? { browser: this.r.residentBrowser.status() }
+                            : {}),
                         }
                       : {}),
                   }
@@ -668,7 +672,16 @@ export class RemoteConnections {
         });
         const off = session.onPresence((online) => {
           if (signal.aborted) return;
-          this.r.devices.active(id);
+          // Revoking a connected phone closes its room, and the room reports "offline" from inside
+          // an abort listener. Throwing there escapes as an uncaught error and takes the brain
+          // down, so a revoked (or removed) device is simply treated as offline here.
+          let active = true;
+          try {
+            this.r.devices.active(id);
+          } catch {
+            active = false;
+          }
+          online &&= active;
           entry.online = online;
           // A phone that left cannot see the page; the Bot gets its browser back.
           if (!online)

@@ -203,12 +203,18 @@ importers:
       '@pibot/brain-app':
         specifier: workspace:*
         version: link:../../packages/brain-app
+      '@pibot/browser':
+        specifier: workspace:0.0.0
+        version: link:../../packages/browser
       '@pibot/execution':
         specifier: workspace:*
         version: link:../../packages/execution
       '@pibot/link-node':
         specifier: workspace:*
         version: link:../../packages/link-node
+      '@pibot/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
       '@pibot/plugin-sdk':
         specifier: workspace:0.0.0
         version: link:../../sdk/plugin-sdk

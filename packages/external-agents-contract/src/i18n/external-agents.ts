@@ -122,6 +122,8 @@ export const externalAgentsZh = {
   "externalAgents.profile.sandbox": "沙箱",
   "externalAgents.profile.canWrite": "能写",
   "externalAgents.profile.canReach": "能连",
+  "externalAgents.profile.modelEndpoints": "你在这个 Agent 里设的模型地址",
+  "externalAgents.profile.modelEndpointsNote": "每次启动时从它自己的设置读出来，也让它连：{list}",
   "externalAgents.profile.allowed": "放行",
   "externalAgents.profile.reachCount": "{count} 个域名",
   "externalAgents.profile.programMissing": "没在这台电脑上找到",
@@ -230,6 +232,7 @@ export const externalAgentsZh = {
   "externalAgents.receipt.toolOutput": "步骤输出",
   "externalAgents.receipt.locations": "涉及的路径",
   "externalAgents.receipt.billing": "费用由 {name} 账号承担",
+  "externalAgents.receipt.billingCustom": "费用按 {name} 自己的设置计算，不经过 Pi Bot",
   "externalAgents.receipt.plan": "{name} 的计划",
   "errors.agent_unavailable":
     "这个外部 Agent 现在启动不了：程序、适配器或沙箱不可用。请到这个 Bot 资料的「Agent」标签查看。",
@@ -388,6 +391,9 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.profile.sandbox": "Sandbox",
   "externalAgents.profile.canWrite": "Can write",
   "externalAgents.profile.canReach": "Can reach",
+  "externalAgents.profile.modelEndpoints": "Model address set in this agent",
+  "externalAgents.profile.modelEndpointsNote":
+    "Read from its own settings at every start and opened for it too: {list}",
   "externalAgents.profile.allowed": "Allowed",
   "externalAgents.profile.reachCount": "{count} domains",
   "externalAgents.profile.programMissing": "Not found on this computer",
@@ -505,6 +511,7 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.receipt.toolOutput": "Step output",
   "externalAgents.receipt.locations": "Paths involved",
   "externalAgents.receipt.billing": "Billed to your {name} account",
+  "externalAgents.receipt.billingCustom": "Any cost follows {name}'s own setup, not Pi Bot",
   "externalAgents.receipt.plan": "{name}'s plan",
   "errors.agent_unavailable":
     "This external agent cannot start right now: its program, adapter or sandbox is unavailable. See the Agent tab of this Bot's panel.",

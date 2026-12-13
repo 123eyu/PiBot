@@ -223,7 +223,7 @@ export function createManagedFolders(
         ...args,
       ],
       cwd: repository,
-      signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
       cancelled: () => signal.aborted,
       maxBytes: 4 * 1024 * 1024,
     });

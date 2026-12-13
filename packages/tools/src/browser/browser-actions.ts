@@ -61,11 +61,15 @@ export const PICTURED_ACTIONS: ReadonlySet<BrowserToolInput["tool"]> = new Set([
   "browser_back",
 ]);
 
-/** A ref, or the role and name the model gave; page text, so kept short and on one line. */
+/**
+ * A ref (the brain names it from the latest snapshot when it records the step), or the element's
+ * accessible name the model gave. A role word ("textbox 写点什么") read as jargon; without a name
+ * the step says what kind of element it was. Page text, so kept short and on one line.
+ */
 function targetLabel(args: BrowserElement): string {
   if (args.ref) return args.ref;
   const target = args.target;
-  const label = [target?.role, target?.name ?? target?.text].filter(Boolean).join(" ");
+  const label = target?.name || target?.text || "";
   // Step subjects must be plain text (no control characters).
   return [...label]
     .map((char) => (char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? " " : char))

@@ -28,7 +28,19 @@ let previousWindow: number | undefined;
  * Runs Pi Bot said are working here (`agent` "working" until "done"): the tab that shows the
  * overlay and the steps taken. Nothing is drawn for a Bot Pi Bot did not announce.
  */
-const overlays = new Map<string, { tabId?: number; step: number }>();
+type Overlay = {
+  tabId?: number;
+  step: number;
+  /** Pi Bot's language for the pill; the browser's when Pi Bot does not say. */
+  lang?: "zh" | "en";
+  /** Since when the person has the tab (taken over from the pill); the Bot's calls wait. */
+  takenOver?: number;
+  /** Stop was pressed: the Bot does nothing more here, so the page is the person's again. */
+  stopping?: boolean;
+  /** Taken down after a failed step (a stuck page, a dialog); the next step draws it again. */
+  quiet?: boolean;
+};
+const overlays = new Map<string, Overlay>();
 /** Page actions the pill counts as a step. */
 const STEPS = new Set([
   "open",
@@ -89,6 +101,7 @@ function refOf(tabId: number): string {
     ref = `t${nextRef++}`;
     tabRefs.set(tabId, ref);
     tabIds.set(ref, tabId);
+    saveTabs();
   }
   return ref;
 }
@@ -97,7 +110,57 @@ chrome.tabs.onRemoved.addListener((tabId: number) => {
   tabRefs.delete(tabId);
   if (ref) tabIds.delete(ref);
   for (const ids of botTabs.values()) ids.delete(tabId);
+  saveTabs();
 });
+
+/**
+ * Chrome stops an idle (or stuck) service worker and this module's memory goes with it. Without
+ * the names the Bot's tabs were still open but unreachable ("no such tab"), the Bot reopened the
+ * page and lost what it had typed or sent (a login with an SMS code), and a reused number could
+ * name a different tab. Session storage keeps them for this browser session only.
+ */
+const SAVED_TABS = "pibot-tabs-v1";
+let saving: Promise<void> = Promise.resolve();
+function saveTabs() {
+  const value = {
+    refs: [...tabRefs],
+    next: nextRef,
+    bots: [...botTabs].map(([botId, ids]) => [botId, [...ids]]),
+  };
+  saving = saving
+    .then(() => chrome.storage.session.set({ [SAVED_TABS]: value }))
+    .catch(() => {
+      // Only the names of tabs are lost if this fails; actions still work on fresh names.
+    });
+}
+const tabsRestored = (async () => {
+  try {
+    const saved = (await chrome.storage.session.get(SAVED_TABS))[SAVED_TABS] as
+      | { refs?: unknown; next?: unknown; bots?: unknown }
+      | undefined;
+    if (!saved || typeof saved.next !== "number" || !Array.isArray(saved.refs)) return;
+    const open = new Set((await chrome.tabs.query({})).map((tab) => tab.id));
+    for (const entry of saved.refs) {
+      if (!Array.isArray(entry)) continue;
+      const [tabId, ref] = entry;
+      if (typeof tabId !== "number" || typeof ref !== "string" || !open.has(tabId)) continue;
+      tabRefs.set(tabId, ref);
+      tabIds.set(ref, tabId);
+    }
+    // Numbers are never reused within the browser session, even for tabs closed meanwhile.
+    nextRef = Math.max(nextRef, saved.next);
+    if (Array.isArray(saved.bots))
+      for (const entry of saved.bots) {
+        if (!Array.isArray(entry) || typeof entry[0] !== "string" || !Array.isArray(entry[1]))
+          continue;
+        const ids = new Set<number>();
+        for (const id of entry[1]) if (typeof id === "number" && open.has(id)) ids.add(id);
+        if (ids.size) botTabs.set(entry[0], ids);
+      }
+  } catch {
+    // No saved names (first start, or storage unavailable): start numbering afresh.
+  }
+})();
 /** Tab groups this extension made ("Pi Bot" or "Pi Bot · <name>", in its colour). */
 async function existingPiBotGroups(windowId?: number): Promise<BrowserGroup[]> {
   if (!chrome.tabGroups) return [];
@@ -128,6 +191,7 @@ async function ensureGroup(
     if (!tabs.some((tab) => tab.id !== undefined && tracked.has(tab.id))) {
       const tab = await chrome.tabs.create({ windowId, active: true });
       if (tab.id !== undefined) tracked.add(tab.id);
+      saveTabs();
     }
     return { windowId, groupId: -1 };
   }
@@ -184,6 +248,7 @@ async function ensureFallbackWindow(botId: string): Promise<number> {
     const tracked = botTabs.get(botId) ?? new Set<number>();
     tracked.add(first);
     botTabs.set(botId, tracked);
+    saveTabs();
   }
   return created.id;
 }
@@ -223,6 +288,11 @@ function withDeadline<T>(work: Promise<T>, ms: number, code: string, message: st
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 const NOT_ANSWERING = "browser_page_not_responding";
+/**
+ * Chrome refuses tab changes while a dialog holds a window (a file picker, say) and reports it
+ * only in words: "Tabs cannot be edited right now (user may be dragging a tab)".
+ */
+const TABS_LOCKED = /tabs cannot be edited right now|user may be dragging a tab/i;
 const NOT_ANSWERING_MESSAGE = "The page did not answer in time";
 const codeOf = (caught: unknown) => (caught as { code?: unknown } | undefined)?.code;
 /** A page that answers nothing in this long is reported, well before Pi Bot gives up waiting. */
@@ -392,10 +462,18 @@ async function snapshotOf(tabId: number, maxChars = 100_000) {
   };
 }
 async function handle(method: string, raw: unknown): Promise<unknown> {
+  await tabsRestored;
   if (method === "stop") {
     const params = ExtensionStopSchema.parse(raw);
     workingBots.delete(params.botId);
     if (!workingBots.size) await chrome.action.setBadgeText({ text: "" });
+    const shown = overlays.get(params.botId);
+    if (shown) {
+      shown.stopping = true;
+      await endTakeover(params.botId);
+      if (shown.tabId !== undefined && !shown.quiet)
+        await drawIn(shown.tabId, overlayState(params.botId, shown));
+    }
     emit({ event: "stop", payload: params });
     return null;
   }
@@ -407,13 +485,18 @@ async function handle(method: string, raw: unknown): Promise<unknown> {
   const botName = typeof params.botName === "string" ? params.botName : undefined;
   if (botName) botNames.set(botId, botName);
   if (name === "agent") {
-    await agentState(botId, params.state === "working");
+    const lang = params.lang === "zh" || params.lang === "en" ? params.lang : undefined;
+    await agentState(botId, params.state === "working", lang);
     return null;
   }
+  if (name === "reveal") return reveal(botId);
   if (name === "uploadChunk") {
     stageChunk(params);
     return null;
   }
+  // The person has this Bot's tab: nothing of the Bot's happens there until they hand it back.
+  if (overlays.get(botId)?.takenOver !== undefined)
+    error("browser_takeover", "The person took this tab over; wait until they hand it back");
   workingBots.add(botId);
   await chrome.action.setBadgeText({ text: "•" });
   await chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
@@ -421,7 +504,7 @@ async function handle(method: string, raw: unknown): Promise<unknown> {
   const tabId = selected.tab.id ?? error("browser_tab_not_found", "Bot tab was not found");
   await overlayOn(botId, tabId, STEPS.has(name));
   // Only ever the Bot's own tab from its group: the debugger never touches the user's tabs.
-  const trusted = trustedStep({ callContent, pageOf, settled }, name, tabId, params);
+  const trusted = trustedStep({ callContent, pageOf, settled, typing }, name, tabId, params);
   if (trusted) return trusted;
   if (name === "open") {
     const url = String(params.url);
@@ -431,7 +514,10 @@ async function handle(method: string, raw: unknown): Promise<unknown> {
       // Without tab groups (groupId -1) the Bot's tabs are tracked per Bot instead.
       if (selected.groupId >= 0 && chrome.tabs.group)
         await chrome.tabs.group({ tabIds: [id], groupId: selected.groupId });
-      else botTabs.get(botId)?.add(id);
+      else {
+        botTabs.get(botId)?.add(id);
+        saveTabs();
+      }
       await opened(id, undefined);
       return id;
     };
@@ -604,6 +690,10 @@ function connectNative(): BrowserPort {
         ? "host_missing"
         : "disconnected";
     nativePort = undefined;
+    // Without Pi Bot no Bot works here: no page keeps a shield (or a takeover) for one.
+    for (const shown of overlays.values())
+      if (shown.tabId !== undefined) void drawIn(shown.tabId, { on: false });
+    overlays.clear();
     // A connection that held means Pi Bot itself restarted: come back quickly.
     if (Date.now() - openedAt > 10_000) reconnectDelay = 2_000;
     scheduleReconnect();
@@ -638,18 +728,25 @@ async function receive(message: unknown) {
     connectNative().postMessage(ExtensionResponseSchema.parse({ id: parsed.data.id, result }));
   } catch (caught) {
     const failure = caught as { code?: unknown; message?: unknown };
+    const message = typeof failure.message === "string" ? failure.message : "";
+    const code =
+      typeof failure.code === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(failure.code)
+        ? failure.code
+        : TABS_LOCKED.test(message)
+          ? "browser_dialog_open"
+          : "browser_internal";
+    // A page that is stuck or held by a dialog keeps no shield: the person may need it now.
+    if (code === NOT_ANSWERING || code === "browser_dialog_open" || code === "browser_internal")
+      await quietOverlay(parsed.data.params);
     try {
       // Pi Bot drops a reply over these limits, and the step then only timed out there.
       connectNative().postMessage({
         id: parsed.data.id,
         error: {
-          code:
-            typeof failure.code === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(failure.code)
-              ? failure.code
-              : "browser_internal",
-          message: (typeof failure.message === "string"
-            ? failure.message
-            : "Browser operation failed"
+          code,
+          message: (code === "browser_dialog_open"
+            ? "A dialog in the browser (such as a file picker) holds the Bot's tabs"
+            : message || "Browser operation failed"
           ).slice(0, 1000),
         },
       });
@@ -704,6 +801,33 @@ chrome.runtime.onMessage.addListener(
       return true;
     }
     if (sender.id !== chrome.runtime.id) return false;
+    const kind =
+      typeof message === "object" && message !== null && "type" in message
+        ? String(message.type)
+        : "";
+    // Only the tab showing that Bot's overlay speaks for it, the same as for Stop.
+    const ownTab = (botId: string) => {
+      const shown = overlays.get(botId);
+      return shown !== undefined && sender.tab?.id !== undefined && shown.tabId === sender.tab.id
+        ? shown
+        : undefined;
+    };
+    if (kind === "overlay_alive") {
+      const botId = String((message as { botId?: unknown }).botId);
+      const shown = ownTab(botId);
+      sendResponse({ alive: nativePort !== undefined && shown !== undefined && !shown.quiet });
+      return false;
+    }
+    if (kind === "agent_takeover") {
+      const botId = String((message as { botId?: unknown }).botId);
+      const on = (message as { on?: unknown }).on === true;
+      if (!ownTab(botId) || ownTab(botId)?.stopping) {
+        sendResponse({ ok: false });
+        return false;
+      }
+      void takeover(botId, on).then(() => sendResponse({ ok: true }));
+      return true;
+    }
     if (
       typeof message === "object" &&
       message !== null &&
@@ -775,19 +899,30 @@ async function drawIn(tabId: number, overlay: Record<string, unknown>) {
     clearTimeout(timer);
   }
 }
-async function agentState(botId: string, working: boolean) {
+async function agentState(botId: string, working: boolean, lang?: "zh" | "en") {
   const shown = overlays.get(botId);
   if (working) {
-    if (!shown) overlays.set(botId, { step: 0 });
+    if (!shown) overlays.set(botId, { step: 0, ...(lang ? { lang } : {}) });
+    else if (lang) shown.lang = lang;
     return;
   }
+  // The run is over: a takeover ends with it, and the person keeps the page.
+  await endTakeover(botId);
   overlays.delete(botId);
   workingBots.delete(botId);
   if (!workingBots.size) await chrome.action.setBadgeText({ text: "" });
   if (shown?.tabId !== undefined) await drawIn(shown.tabId, { on: false });
 }
-function overlayState(botId: string, step: number) {
-  return { on: true, botId, botName: botNames.get(botId) ?? "", step };
+function overlayState(botId: string, shown: Overlay) {
+  return {
+    on: true,
+    botId,
+    botName: botNames.get(botId) ?? "",
+    step: shown.step,
+    ...(shown.lang ? { lang: shown.lang } : {}),
+    ...(shown.takenOver !== undefined ? { takenOver: true } : {}),
+    ...(shown.stopping ? { stopping: true } : {}),
+  };
 }
 /** Moves the overlay to the tab the Bot acts in and counts the step. */
 async function overlayOn(botId: string, tabId: number, counted: boolean) {
@@ -795,19 +930,76 @@ async function overlayOn(botId: string, tabId: number, counted: boolean) {
   if (!shown) return;
   if (shown.tabId !== undefined && shown.tabId !== tabId) await drawIn(shown.tabId, { on: false });
   shown.tabId = tabId;
+  shown.quiet = false;
   if (counted) shown.step++;
-  await drawIn(tabId, overlayState(botId, shown.step));
+  await drawIn(tabId, overlayState(botId, shown));
+}
+/** After a failed step: the overlay and its shield come down until the Bot's next step. */
+async function quietOverlay(raw: unknown) {
+  const botId =
+    typeof raw === "object" && raw !== null && "botId" in raw ? String(raw.botId) : undefined;
+  const shown = botId ? overlays.get(botId) : undefined;
+  if (!shown || shown.tabId === undefined || shown.quiet) return;
+  shown.quiet = true;
+  await drawIn(shown.tabId, { on: false });
+}
+/** The hostname of a tab, for the takeover record (never the full address). */
+async function domainOf(tabId: number | undefined): Promise<{ domain?: string }> {
+  if (tabId === undefined) return {};
+  try {
+    const host = new URL((await chrome.tabs.get(tabId)).url ?? "").hostname;
+    return host ? { domain: host.slice(0, 253) } : {};
+  } catch {
+    // The tab closed or shows no web address: the record keeps the duration alone.
+    return {};
+  }
+}
+/** The person takes the Bot's tab over from the pill (`on`) or hands it back. */
+async function takeover(botId: string, on: boolean) {
+  const shown = overlays.get(botId);
+  if (!shown) return;
+  if (on && shown.takenOver === undefined) {
+    shown.takenOver = Date.now();
+    emit({ event: "takeover", payload: { botId, on: true } });
+  } else if (!on) await endTakeover(botId);
+  if (shown.tabId !== undefined) await drawIn(shown.tabId, overlayState(botId, shown));
+}
+/** A takeover ends (hand-back, Stop, the run's end); Pi Bot records it with its site. */
+async function endTakeover(botId: string) {
+  const shown = overlays.get(botId);
+  if (shown?.takenOver === undefined) return;
+  shown.takenOver = undefined;
+  emit({ event: "takeover", payload: { botId, on: false, ...(await domainOf(shown.tabId)) } });
+}
+/** Brings the window with the Bot's tab forward, so the person sees what holds it. */
+async function reveal(botId: string) {
+  // A tab or group that is gone only means looking further: the Bot's window, then any of its.
+  let windowId: number | undefined;
+  const tabId = overlays.get(botId)?.tabId ?? [...(botTabs.get(botId) ?? [])][0];
+  if (tabId !== undefined)
+    windowId = (await chrome.tabs.get(tabId).catch(() => undefined))?.windowId;
+  const groupId = botGroups.get(botId);
+  if (windowId === undefined && groupId !== undefined && chrome.tabGroups)
+    windowId = (await chrome.tabGroups.get(groupId).catch(() => undefined))?.windowId;
+  windowId ??= fallbackWindows.get(botId) ?? piBotWindow;
+  if (windowId === undefined) error("browser_tab_not_found", "The Bot has no window open");
+  await chrome.windows.update(windowId, { focused: true, drawAttention: true });
+  return null;
 }
 /** After a navigation the new page starts without the overlay: draw it again. */
 async function overlayAfter(raw: unknown) {
   const botId =
     typeof raw === "object" && raw !== null && "botId" in raw ? String(raw.botId) : undefined;
   const shown = botId ? overlays.get(botId) : undefined;
-  if (!botId || shown?.tabId === undefined) return;
+  if (!botId || shown?.tabId === undefined || shown.quiet) return;
   // An action that opened a new tab moved the Bot there.
   const active = await chrome.tabs.get(shown.tabId).catch(() => undefined);
   if (!active) return;
-  await drawIn(shown.tabId, overlayState(botId, shown.step));
+  await drawIn(shown.tabId, overlayState(botId, shown));
+}
+/** The Bot types through the debugger now (`on`): the page's shield lets those keys through. */
+async function typing(tabId: number, on: boolean) {
+  await drawIn(tabId, { input: on });
 }
 async function withoutOverlay<T>(tabId: number, capture: () => Promise<T>): Promise<T> {
   // The page answers once the hidden overlay has been painted away.

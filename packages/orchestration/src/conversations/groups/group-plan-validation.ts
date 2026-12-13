@@ -221,9 +221,19 @@ function describeIssue(issue: z.core.$ZodIssue, input: unknown): PlanIssue {
 export const GROUP_SHARED_WORK_INSTRUCTION =
   "所有多成员群的成果工作都按专长分工，不由统筹全做；上文可直接做只指只读查询和简单对话。交付后自动推进，由非作者核对来源、数字、准确性、完整性并给结论；不通过交原作者修复和同人复验。 / For artifact work in every multi-member group, distribute work by expertise rather than doing it all as coordinator. Direct work above means read-only queries and simple conversation. Advance automatically, require a non-author verdict checking sources, numbers, accuracy and completeness, and return failures to the author and the same verifier. 重规划只需交新增或未完成步骤，程序从存档保留已完成/跳过步骤，可引用其 id。 / Replans need only new or unfinished steps; the program retains archived completed/skipped steps, whose ids remain valid dependencies.";
 
-// Keep the appended rule identical across full and compact planning profiles.
+// Keep the appended rules identical across full and compact planning profiles. New sentences go
+// after the existing ones so the cached planning prefix before them stays byte-identical.
 const GROUP_SCREENSHOT_INSTRUCTION =
-  "电脑操作截图是本轮凭证，不是文件；用 Markdown 说明作交付，exists 验收的 text 以「截图凭证：」开头。 / Computer-use screenshots are recorded evidence, not files. Deliver a Markdown description with an exists criterion whose text starts 'Screenshot evidence:'.";
+  "电脑操作截图是本轮凭证，不是文件；用 Markdown 说明作交付，exists 验收的 text 以「截图凭证：」开头。 / Computer-use screenshots are recorded evidence, not files. Deliver a Markdown description with an exists criterion whose text starts 'Screenshot evidence:'." +
+  " 计划步骤里的截图程序还会另存一份到本计划产物目录的 screenshots/<步骤id>/，依赖该步骤的成员会在依赖上下文里拿到这些图片路径并可直接读图；后续成员要看图时让它 dependsOn 截图步骤即可。 / The program also saves a copy of each plan step's screenshots under this plan's output folder at screenshots/<step id>/; members whose step depends on it receive those image paths in their dependency context and can read the images. To hand screenshots to a later member, make its step depend on the capture step.";
+
+/** The user's own "no review step" outranks the shared-work verdict rule above. */
+const GROUP_REVIEW_DECLINED_INSTRUCTION =
+  "用户明确说不需要审查、核对或测试步骤时照做：不加这些步骤，程序也不会自动追加核对计划。 / When the user explicitly says no review, check or test step, follow that: add no such step; the program does not append its automatic check plan either.";
+
+/** Appended after the existing planning instructions so the cached prefix before it stays unchanged. */
+const GROUP_VERDICT_FORMAT_INSTRUCTION =
+  "交给审查/核对角色或含 verdict 验收的步骤，程序要求交付的 Markdown 里带独立一行「结论：通过」/「结论：不通过」；不要在步骤要求里写「只能有一行/不能加任何其他内容」之类与结论行冲突的限制（有字数要求时注明结论行另计）。 / Steps owned by a reviewer/checker role or carrying a verdict criterion must include a standalone Verdict: PASS / FAIL line in their Markdown deliverable; avoid constraints like 'only one line and nothing else' that conflict with that verdict line (when limiting length, note that the verdict line is separate).";
 
 /** Built-in methods are references only; normal skill and tool permissions still apply. */
 // Detailed scenario guidance belongs in skills: the fixed profile has a small byte budget.
@@ -232,7 +242,11 @@ export const GROUP_PLAN_COMPACT_INSTRUCTION =
   "\n" +
   GROUP_SHARED_WORK_INSTRUCTION +
   "\n" +
-  GROUP_SCREENSHOT_INSTRUCTION;
+  GROUP_SCREENSHOT_INSTRUCTION +
+  "\n" +
+  GROUP_REVIEW_DECLINED_INSTRUCTION +
+  "\n" +
+  GROUP_VERDICT_FORMAT_INSTRUCTION;
 /**
  * Only groups that have an image member get this line, so other groups' planning instructions
  * stay unchanged. The rules match `imageStepIssue`.
@@ -282,6 +296,8 @@ export function groupPlanInstruction(
         ? "The interface language is English. By default, give development handoff notes and reports English filenames, headings, and prose. Produce one file per deliverable. Follow the user's filename or language requirements and preserve existing plan filenames."
         : undefined,
     GROUP_SCREENSHOT_INSTRUCTION,
+    GROUP_REVIEW_DECLINED_INSTRUCTION,
+    GROUP_VERDICT_FORMAT_INSTRUCTION,
   ]
     .filter(Boolean)
     .join("\n");

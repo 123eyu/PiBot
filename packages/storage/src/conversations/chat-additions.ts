@@ -50,6 +50,23 @@ export class ChatAdditionsRepo {
     this.messages.update(message.id, { usage: { ...usage, chatAddition: { ...addition, mode } } });
     return this.messages.get(message.id);
   }
+  /**
+   * The model finished a reply after these additions entered its context: they are handled, even
+   * though the run goes on. Until the run ended they read "delivered, not yet confirmed" under
+   * a message whose answer was already on screen.
+   */
+  settle(runId: string): Message[] {
+    return transaction(this.db, () => {
+      const rows = this.db
+        .prepare(`SELECT id FROM messages WHERE run_id=?
+        AND json_extract(usage,'$.chatAddition.state')='received' LIMIT 16`)
+        .all(runId);
+      return rows.flatMap((row) => {
+        const updated = this.state(String(row.id), "processed");
+        return updated ? [updated] : [];
+      });
+    });
+  }
   finish(runId: string, completed: boolean): Message[] {
     return transaction(this.db, () => {
       const rows = this.db

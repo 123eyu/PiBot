@@ -9,6 +9,7 @@ import { z } from "zod";
 import { dataDirRefusal } from "./data-dir-guard.ts";
 import { createHeadless, type Headless } from "./headless.ts";
 import { cliHost } from "./host.ts";
+import { createResidentBrowser } from "./resident-browser.ts";
 import {
   generatedBrainPassphrase,
   openResidentCipher,
@@ -43,6 +44,16 @@ const StatusSchema = z.strictObject({
 });
 const PairSchema = RemoteMethods["devices.pairStart"].result;
 const DevicesSchema = z.array(RemoteMethods["devices.list"].result.shape.items.element);
+/** The host's preferred languages for the Bot browser (what pages read as navigator.languages). */
+function systemLanguages() {
+  const raw = process.env.LANGUAGE || process.env.LC_ALL || process.env.LANG || "";
+  const tags = raw
+    .split(":")
+    .map((part) => part.split(".")[0]?.replace("_", "-") ?? "")
+    .filter((tag) => /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(tag));
+  const locale = Intl.DateTimeFormat().resolvedOptions().locale;
+  return [...new Set([...tags, locale, "en-US"])].slice(0, 5);
+}
 const output = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
 async function showPair(value: unknown, language?: string) {
   const pair = PairSchema.parse(value);
@@ -90,6 +101,7 @@ async function serve(dataDir: string, name?: string, container = false) {
       JSON.parse(await readFile(new URL("../../../package.json", import.meta.url), "utf8")),
     ).version;
   const stopping = new AbortController();
+  let browser: Awaited<ReturnType<typeof createResidentBrowser>> | undefined;
   const brain = createHeadless(dataDir, {
     prepare: async (claimed) => {
       root = claimed;
@@ -101,14 +113,28 @@ async function serve(dataDir: string, name?: string, container = false) {
       } finally {
         passphrase = undefined;
       }
+      browser = await createResidentBrowser({
+        dataDir: root,
+        platform: process.platform,
+        arch: process.arch,
+        env: process.env,
+        operatorPath: process.env.PIBOT_CHROMIUM_PATH || undefined,
+        noSandbox: process.env.PIBOT_CHROMIUM_NO_SANDBOX === "1",
+        root: process.getuid?.() === 0,
+        languages: systemLanguages(),
+        locale: Intl.DateTimeFormat().resolvedOptions().locale,
+      });
       return {
         version,
         resident: true,
-        host: { ...cliHost(), secrets: cipher },
+        host: { ...cliHost(), secrets: cipher, ...browser.host },
         remote: {
           hostKind: "resident",
           createRtcPeer: rtc.createPeer,
-          host: { keepAwake: async () => "unsupported" },
+          host: {
+            keepAwake: async () => "unsupported",
+            browser: { status: browser.status, install: browser.install },
+          },
         },
       };
     },
@@ -191,6 +217,7 @@ async function serve(dataDir: string, name?: string, container = false) {
         await brain.stop();
       }
     } finally {
+      await browser?.dispose().catch(() => undefined);
       cipher?.close();
       try {
         await rtc.close();

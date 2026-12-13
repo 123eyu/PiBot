@@ -16,7 +16,7 @@ export const SMS_SHORTCUT_NAME = "Pi Bot SMS Code";
  */
 export const SMS_SHORTCUT_URL = "https://pibot.space/shortcuts/Pi%20Bot%20SMS%20Code.shortcut";
 /** Same window as Android: the page may send the SMS before the Bot starts waiting. */
-export const SMS_SHORTCUT_LOOK_BACK_MS = 120_000;
+export const SMS_SHORTCUT_LOOK_BACK_MS = 300_000;
 const TEST_MS = 120_000;
 const STATUS_KEY = "phoneSmsShortcut";
 /** A code is 4–8 letters or digits with at least one digit (so a stray word never passes). */

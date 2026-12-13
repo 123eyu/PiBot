@@ -1,6 +1,11 @@
 import { join } from "node:path";
 import { browserPrivateOrigin } from "@pibot/policy";
-import { BOT_BROWSER_APP_ID, credentialSiteLabel, RpcError } from "@pibot/protocol-base";
+import {
+  BOT_BROWSER_APP_ID,
+  type ComputerStepAction,
+  credentialSiteLabel,
+  RpcError,
+} from "@pibot/protocol-base";
 import type { BrowserToolPort, ToolCallView } from "@pibot/tools/runtime";
 import type { PreparedTool } from "../../../core/local-types.ts";
 import { runYolo } from "../../../core/yolo.ts";
@@ -13,11 +18,26 @@ import { approveDerived } from "../derived-approval.ts";
 import type { LocalRun } from "../local-run.ts";
 import { readTemporaryBrowserPage } from "./browser-fetch.ts";
 import { accountChoice } from "./browser-login.ts";
+import { composerKey } from "./browser-publish.ts";
 import { browserRetryBoundary, stopBrowserRetries } from "./browser-retry-boundary.ts";
 
 export function createBrowserToolPort(run: LocalRun): BrowserToolPort {
   const { local, context } = run;
   const service = () => local.browser.forContext(context);
+  // A step on a snapshot ref read "点击 e2"; the latest snapshot names the element, as on the
+  // browser_run card. Without a name the records page says what kind of element it was.
+  const namedStep = (action: ComputerStepAction): ComputerStepAction => {
+    if (!["click", "type", "select"].includes(action.kind) || !action.subject) return action;
+    if (!/^e[1-9][0-9]{0,6}$/.test(action.subject)) return action;
+    const name = local.deps.redactor
+      .redact(
+        local.browserComposer.element(composerKey(local, context), action.subject)?.name ?? "",
+      )
+      .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ")
+      .trim()
+      .slice(0, 80);
+    return name ? { ...action, subject: name } : action;
+  };
   return {
     assertRun: () => service().assertRun(context),
     retryBoundary: (tool) => browserRetryBoundary(context, tool),
@@ -147,7 +167,7 @@ export function createBrowserToolPort(run: LocalRun): BrowserToolPort {
         method: "browser",
         stage: "background",
         target: input.target,
-        action: input.action,
+        action: namedStep(input.action),
         result: input.result,
         ...(input.image ? { image: input.image } : {}),
         ...(input.page

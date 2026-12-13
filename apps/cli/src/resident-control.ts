@@ -43,6 +43,26 @@ export async function privateDirectory(root: string) {
     throw new Error("resident_data_directory_must_be_private");
 }
 
+async function leftoverSocket(path: string) {
+  const stat = await lstat(path);
+  if (!stat.isSocket() || stat.uid !== process.getuid?.()) return false;
+  return new Promise<boolean>((resolve) => {
+    const socket = createConnection(path);
+    socket.setTimeout(1500, () => {
+      socket.destroy();
+      resolve(false);
+    });
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(false);
+    });
+    socket.once("error", (error: NodeJS.ErrnoException) => {
+      socket.destroy();
+      resolve(error.code === "ECONNREFUSED");
+    });
+  });
+}
+
 function requestLine(socket: Socket, limit: number, receive: (line: string) => void) {
   let data = "";
   socket.setEncoding("utf8");
@@ -85,12 +105,20 @@ export async function startResidentControl(
     });
   });
   server.maxConnections = 16;
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(path, () => {
-      server.off("error", reject);
-      resolve();
+  const listen = () =>
+    new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(path, () => {
+        server.off("error", reject);
+        resolve();
+      });
     });
+  await listen().catch(async (error: NodeJS.ErrnoException) => {
+    // The caller already holds the exclusive data-directory claim, so a socket left here is from
+    // a brain that crashed. It is removed only if it is our own socket and nothing answers on it.
+    if (error.code !== "EADDRINUSE" || !(await leftoverSocket(path))) throw error;
+    await unlink(path);
+    await listen();
   });
   // Node creates the socket before chmod; the verified 0700 parent protects that interval.
   const identity = await (async () => {

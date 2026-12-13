@@ -11,6 +11,7 @@ import {
   type CustomAgent,
   type ExternalAgentId,
 } from "@pibot/external-agents-contract";
+import { agentModelEndpoints, withEndpoints } from "./model-endpoints.ts";
 
 type NetworkProxy = { url: string };
 
@@ -142,8 +143,18 @@ export interface LaunchInput {
   signal: AbortSignal;
 }
 
-export function launchAgent(deps: LaunchDeps, input: LaunchInput): Promise<ConnectorServerStream> {
-  const allowances = agentAllowances(input.agent, deps.platform);
+export async function launchAgent(
+  deps: LaunchDeps,
+  input: LaunchInput,
+): Promise<ConnectorServerStream> {
+  // Detection runs offline; a custom agent declares its own domains.
+  const allowances =
+    input.offline || input.agent.id === "custom"
+      ? agentAllowances(input.agent, deps.platform)
+      : withEndpoints(
+          agentAllowances(input.agent, deps.platform),
+          await agentModelEndpoints(input.agent.id, deps.userHome, deps.platform, input.signal),
+        );
   const nodePackage =
     input.agent.id === "custom" ? undefined : agentDescriptor(input.agent.id).nodePackage;
   // Detection (offline) never talks to Pi Bot; Windows has no sandbox to open it in.
@@ -175,7 +186,7 @@ export function launchAgent(deps: LaunchDeps, input: LaunchInput): Promise<Conne
         input.target.kind === "adapter"
           ? [input.target.folder, ...(input.target.readRoots ?? [])]
           : (input.target.readRoots ?? []),
-      allowances: input.offline ? { ...allowances, network: [] } : allowances,
+      allowances: input.offline ? { ...allowances, network: [], loopbackPorts: [] } : allowances,
       ...(deps.proxy?.() ? { parentProxy: deps.proxy()?.url } : {}),
       tempDir: deps.tempDir,
       ...(deps.resourcesDir ? { resourcesDir: deps.resourcesDir } : {}),

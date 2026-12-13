@@ -65,7 +65,7 @@ export function ConversationRow({
   const failed = row.preview && (row.preview.role === "error" || row.preview.status === "error");
   // B13: the bubbles' apostrophe fix (F8) reaches the list too; B16: no raw Markdown.
   const previewText = row.preview ? latinQuotes(plainPreview(row.preview.text)) : undefined;
-  const at = row.preview?.at ?? row.updatedAt;
+  const at = row.preview?.at ?? row.activeAt ?? row.updatedAt;
   return (
     <Pressable
       accessibilityRole="button"

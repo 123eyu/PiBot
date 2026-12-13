@@ -74,6 +74,29 @@ export function createWindowsDriver(options: {
   /** The installed rows and the Start-menu names, asked for together (two separate sources). */
   const installedRows = (signal?: AbortSignal) =>
     Promise.all([appList.installed(signal), startNames()]);
+  type WindowsAppRow = { name: string; launchPath?: string | null };
+  /**
+   * Name lookups and launches under load (acceptance VM: the app-list worker hit its 20 s limit)
+   * fall back to the last list read and the Start menu's packaged apps, both OS-given identities,
+   * instead of failing the whole open. Only a lookup that still has nothing rethrows the error.
+   */
+  const installedRowsOrKnown = async (signal?: AbortSignal) => {
+    try {
+      const [apps, start] = await installedRows(signal);
+      return [apps as readonly WindowsAppRow[], start, undefined] as const;
+    } catch (error) {
+      if (signal?.aborted || (error instanceof ComputerError && error.code === "cancelled"))
+        throw error;
+      const start = await startNames().catch(() => new Map<string, string>());
+      const startRows: WindowsAppRow[] = [...start].map(([aumid, name]) => ({
+        name,
+        launchPath: `shell:AppsFolder\\${aumid}`,
+      }));
+      const rows: readonly WindowsAppRow[] = [...(appList.known() ?? []), ...startRows];
+      if (!rows.length) throw error;
+      return [rows, start, error] as const;
+    }
+  };
   const detachedOut = (detached: ReadonlySet<string>) => (window: WindowInfo) =>
     !detached.has(`${window.pid}:${window.id}`);
 
@@ -231,8 +254,11 @@ export function createWindowsDriver(options: {
       await cua.driver.release?.();
     },
     async resolveAppName(name, signal) {
-      const [apps, start] = await installedRows(signal);
-      return resolveWindowsAppName(name, apps, options.windowsProgramFiles, start);
+      const [apps, start, failure] = await installedRowsOrKnown(signal);
+      const id = resolveWindowsAppName(name, [...apps], options.windowsProgramFiles, start);
+      // A partial list proves a match but not a miss: the app may only be in the list that failed.
+      if (!id && failure) throw failure;
+      return id;
     },
     async installedApps(limit, signal) {
       const [rows, start] = await installedRows(signal);
@@ -250,7 +276,11 @@ export function createWindowsDriver(options: {
       return { apps: [...apps.values()].slice(0, limit), truncated: apps.size > limit };
     },
     async launchPath(id, signal) {
-      return windowsLaunchPath(id, await appList.installed(signal), options.windowsProgramFiles);
+      // A packaged app launches through AppsFolder by its AUMID; it needs no installed list.
+      const packaged = windowsPackagedAppId(id);
+      if (packaged && packaged === id.toLowerCase()) return `shell:AppsFolder\\${packaged}`;
+      const [apps] = await installedRowsOrKnown(signal);
+      return windowsLaunchPath(id, [...apps], options.windowsProgramFiles);
     },
     async unavailableReason(signal) {
       const reason = await cua.driver.unavailableReason(signal);

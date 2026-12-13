@@ -11,8 +11,10 @@ import { decisionOf, type WorkflowEngine, workflowOf } from "./group-workflow-sn
  * settled): a second, not five. The check is a few local reads.
  */
 const RETRY_MS = 1_000;
+const TIMEOUT_RETRY_MS = 2_000;
 const SWEEP_MS = 30_000;
 const MERGE_MS = 10 * 60_000;
+const MERGE_REASONS = new Set(["merge_conflict", "merge_timeout", "merge_failed"]);
 
 /**
  * Maintainers 2026-11-14: Pi Bot merges each passed writing step into the group folder, one at a time
@@ -24,6 +26,8 @@ export class GroupPlanMerges {
   private readonly chains = new Map<string, Promise<void>>();
   private readonly queued = new Set<string>();
   private readonly retries = new Map<string, ReturnType<typeof setTimeout>>();
+  /** One automatic retry per step task when a merge times out on a busy machine. */
+  private readonly timeoutRetried = new Set<string>();
   private sweeping?: Promise<void>;
   private timer?: ReturnType<typeof setInterval>;
   private stopped = false;
@@ -102,7 +106,27 @@ export class GroupPlanMerges {
       }),
     );
     if (result.state === "pending") return this.retry(workflowRunId, stepId);
+    const timeoutKey = `${workflowRunId}:${stepId}:${taskId}`;
+    if (
+      result.state === "failed" &&
+      result.code === "group_workspace_merge_timeout" &&
+      !this.timeoutRetried.has(timeoutKey)
+    ) {
+      // Transient load spikes (especially Windows managed-copy sync/export) often succeed on retry.
+      this.timeoutRetried.add(timeoutKey);
+      this.service.deps.logger.info(
+        JSON.stringify({
+          module: "group-workflow",
+          event: "step_merge_timeout_retry",
+          workflowRunId,
+          stepId,
+          taskId,
+        }),
+      );
+      return this.retry(workflowRunId, stepId, TIMEOUT_RETRY_MS);
+    }
     if (result.state === "merged") {
+      this.timeoutRetried.delete(timeoutKey);
       this.engine.audit(
         record,
         "group.workflow.step_merged",
@@ -127,7 +151,12 @@ export class GroupPlanMerges {
     const workflow = workflowOf(record);
     const definition = workflow.contract.steps?.find((step) => step.id === stepId);
     if (!definition) return;
-    const reason = result.state === "conflict" ? "merge_conflict" : "merge_failed";
+    const reason =
+      result.state === "conflict"
+        ? "merge_conflict"
+        : result.code === "group_workspace_merge_timeout"
+          ? "merge_timeout"
+          : "merge_failed";
     const files = result.state === "conflict" ? result.files : [];
     const blocked = transaction(this.service.deps.db, () => {
       const latest = this.engine.repo.get(record.id);
@@ -157,8 +186,14 @@ export class GroupPlanMerges {
       return { state, userRetried };
     });
     if (!blocked) return;
-    // A static workflow has no coordinator disposition: its stuck steps are the user's to decide.
-    if (workflow.source.kind !== "dynamic" || blocked.userRetried)
+    // Static workflows have no coordinator disposition, and merge timeouts/failures need immediate
+    // user actions (retry merge / view changes) rather than waiting passively for replanning.
+    if (
+      workflow.source.kind !== "dynamic" ||
+      blocked.userRetried ||
+      reason === "merge_timeout" ||
+      reason === "merge_failed"
+    )
       this.engine.createDecision(record, definition, blocked.state.attempt, reason);
     this.engine.announce(this.engine.repo.get(record.id) ?? record);
     this.service.changed(record.groupId, "updated");
@@ -170,18 +205,18 @@ export class GroupPlanMerges {
     const decision = decisionOf(new MessagesRepo(this.service.deps.db).get(messageId)?.usage);
     return (
       decision?.state === "resolved" &&
-      decision.reasonCode === "merge_conflict" &&
+      MERGE_REASONS.has(decision.reasonCode ?? "") &&
       decision.resolution === "retry"
     );
   }
 
-  private retry(workflowRunId: string, stepId: string) {
+  private retry(workflowRunId: string, stepId: string, delayMs = RETRY_MS) {
     const key = `${workflowRunId}:${stepId}`;
     if (this.retries.has(key) || this.stopped) return;
     const timer = setTimeout(() => {
       this.retries.delete(key);
       this.request(workflowRunId, stepId);
-    }, RETRY_MS);
+    }, delayMs);
     timer.unref();
     this.retries.set(key, timer);
   }
@@ -304,6 +339,7 @@ export class GroupPlanMerges {
     clearInterval(this.timer);
     for (const timer of this.retries.values()) clearTimeout(timer);
     this.retries.clear();
+    this.timeoutRetried.clear();
     await Promise.allSettled([...this.chains.values(), ...(this.sweeping ? [this.sweeping] : [])]);
   }
 }

@@ -79,8 +79,13 @@ export function launchCommand(
       if (target.kind === "file" && !target.app)
         return { argv: ["explorer.exe", target.path], ignoreExitCode: true };
       if (target.kind === "app") {
-        const packaged = windowsAppPath && windowsPackagedAppId(windowsAppPath);
-        // The OS list was refreshed after authorization; bind this namespace to that grant.
+        // A granted packaged app (Windows 11 Notepad, Calculator) is its AUMID, and the shell's
+        // AppsFolder activates it by that ID alone: there is no exe path to look up, and waiting
+        // for the installed list under load used to fail the open as "path unknown". The ID is
+        // the granted one (checkedOpenTarget), so the namespace stays bound to that grant.
+        const packaged =
+          windowsPackagedAppId(target.name) ??
+          (windowsAppPath ? windowsPackagedAppId(windowsAppPath) : undefined);
         if (packaged && packaged === target.name.toLowerCase())
           return {
             argv: ["explorer.exe", `shell:AppsFolder\\${packaged}`],

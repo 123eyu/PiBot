@@ -20,6 +20,7 @@ export function nativeLinkService(language: () => "zh" | "en"): LinkService | un
     start: (text) => android.startLinkService(text.title, text.body, text.channel),
     update: (text) => android.updateLinkService(text.title, text.body, text.channel),
     stop: () => android.stopLinkService(),
+    running: () => android.linkServiceRunning(),
     text(state, computerName) {
       const t = (key: MobileKey) => (language() === "zh" ? zh : en)[key];
       return {

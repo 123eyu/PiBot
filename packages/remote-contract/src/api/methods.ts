@@ -22,7 +22,7 @@ import {
   RemoteShareUploadSchema,
 } from "./phone-data.ts";
 import { RemotePreviewChunkSchema, RemotePreviewReadSchema } from "./preview.ts";
-import { ResidentHostInfoSchema } from "./resident.ts";
+import { ResidentBrowserStatusSchema, ResidentHostInfoSchema } from "./resident.ts";
 import { RunnerControlMethods } from "./runner-control.ts";
 
 const empty = z.union([z.undefined(), z.strictObject({})]);
@@ -132,6 +132,8 @@ export const RemoteMethods = {
         // The phone stands in for its hosts while none is reachable (fallback tools, groups and
         // routines on the phone); only then does the computer offer it the fallback data.
         phoneFallback: z.union([z.literal(1), z.literal(2)]).optional(),
+        // The phone shows the resident host's Bot browser state (ready / download / unavailable).
+        residentBrowser: z.literal(1).optional(),
       })
       .optional(),
     result: z.strictObject({
@@ -162,6 +164,14 @@ export const RemoteMethods = {
       lanAddresses: z.array(z.string().max(256)).max(8).default([]),
       interactive: InteractiveClientSchema.optional(),
     }),
+  },
+  /**
+   * Resident hosts only: the person agreed on the phone to download the pinned headless browser.
+   * Answers once the download finished or failed, with the new state.
+   */
+  "resident.browser.install": {
+    params: z.union([z.undefined(), z.strictObject({})]),
+    result: ResidentBrowserStatusSchema,
   },
   // These are authenticated phone-session metadata, never a renderer-selected device identity.
   "remote.session.update": { params: RemoteSessionUpdateSchema, result: ok },

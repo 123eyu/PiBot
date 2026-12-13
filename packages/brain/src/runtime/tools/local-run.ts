@@ -8,6 +8,7 @@ import { checkedImage, imageMime } from "../../conversations/attachments/attachm
 import { imageDimensions } from "../../conversations/attachments/image-dimensions.ts";
 import { ToolTimer } from "../../core/tool-timing.ts";
 import { observeProjectNotes } from "../notes/project-notes-observe.ts";
+import { observeDelivery } from "../review/delivery-observer.ts";
 import { commandHandleEnvironment, validateCommandHandles } from "./browser/secret-handles.ts";
 import { noteDependency } from "./dependency-notices.ts";
 import { groupPlanFailure } from "./group-plan-failure.ts";
@@ -1676,6 +1677,14 @@ export class LocalRun implements ToolRuntime {
   }
   observeProjectNotes(prepared: PreparedToolView, path: string, text: string, ownWrite = false) {
     observeProjectNotes(this.local, this.context, prepared, path, text, ownWrite);
+  }
+  observeFileRead(
+    path: string,
+    info: { contentType: "image" | "text" | "pdf" | "binary"; mimeType?: string },
+  ) {
+    observeDelivery(this.local, this.context, () =>
+      this.local.evidence.observeFileRead(this.context, path, info),
+    );
   }
   auditWritten(entries: readonly { detail: AuditDetail; summary: string }[]) {
     transaction(this.local.deps.db, () => {

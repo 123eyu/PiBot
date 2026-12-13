@@ -21,6 +21,8 @@ interface Entry {
   compressed: number;
   size: number;
   local: number;
+  /** Unix permission bits when the archive was made on Unix (0 otherwise). */
+  mode: number;
 }
 
 /**
@@ -29,7 +31,13 @@ interface Entry {
  * damaged reader could turn into a write outside `target` (absolute, `..`, drive or stream names).
  * Only stored and deflate entries without ZIP64 or encryption, which is what MinGit uses.
  */
-export async function unzipInto(archive: Buffer, target: string, signal: AbortSignal) {
+export async function unzipInto(
+  archive: Buffer,
+  target: string,
+  signal: AbortSignal,
+  /** Keep the archive's owner-execute bit (a Unix program and its libraries); never setuid. */
+  options?: { executableBits?: boolean },
+) {
   const entries = centralDirectory(archive);
   const folders = new Set<string>();
   const files: Entry[] = [];
@@ -60,7 +68,12 @@ export async function unzipInto(archive: Buffer, target: string, signal: AbortSi
       const entry = files[next++] as Entry;
       const data = await contents(archive, entry);
       // `wx`: the folder is new and private to this extraction; an existing name means a duplicate.
-      await writeFile(join(target, ...entry.name.split("/")), data, { flag: "wx", signal });
+      const mode = options?.executableBits ? (entry.mode & 0o100 ? 0o700 : 0o600) : undefined;
+      await writeFile(join(target, ...entry.name.split("/")), data, {
+        flag: "wx",
+        ...(mode ? { mode } : {}),
+        signal,
+      });
     }
   };
   await Promise.all(Array.from({ length: Math.min(PARALLEL_WRITES, files.length) }, worker));
@@ -83,12 +96,17 @@ function centralDirectory(archive: Buffer): Entry[] {
     const nameLength = archive.readUInt16LE(offset + 28);
     const extraLength = archive.readUInt16LE(offset + 30);
     const commentLength = archive.readUInt16LE(offset + 32);
+    const versionMadeBy = archive.readUInt16LE(offset + 4);
+    const external = archive.readUInt32LE(offset + 38);
     const local = archive.readUInt32LE(offset + 42);
     const name = archive.subarray(offset + 46, offset + 46 + nameLength).toString("utf8");
     offset += 46 + nameLength + extraLength + commentLength;
     if (flags & 0x1 || (method !== 0 && method !== 8) || uncompressed > MAX_ENTRY)
       throw new Error("bundled_git_archive_unsupported");
-    entries.push({ name, method, compressed, size: uncompressed, local });
+    // Only Unix-made entries carry permission bits; symlinks (0o120000) are refused, not followed.
+    const unixMode = versionMadeBy >> 8 === 3 ? external >>> 16 : 0;
+    if ((unixMode & 0o170000) === 0o120000) throw new Error("bundled_git_archive_unsupported");
+    entries.push({ name, method, compressed, size: uncompressed, local, mode: unixMode & 0o777 });
   }
   return entries;
 }

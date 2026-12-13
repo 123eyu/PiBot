@@ -52,9 +52,11 @@ export async function diagnoseTimeout(input: {
   try {
     await input.extension.call("tabs", { botId: input.botId }, bounded(PING_MS));
     answered = true;
-  } catch {
+  } catch (error) {
     input.signal?.throwIfAborted();
-    // No answer to a call that touches no page: the connection itself is stuck.
+    // A coded refusal (the person took the tab over, a dialog holds the tabs) is still an
+    // answer; only silence means the connection itself is stuck.
+    answered = error instanceof RpcError && !LOST.has(error.message);
   }
   let reconnected = false;
   if (!answered && input.reconnect) {

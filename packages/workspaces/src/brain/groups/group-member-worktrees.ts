@@ -161,8 +161,8 @@ export class GroupMemberWorktrees {
       if (!retained) locks.release(id);
     }
   }
-  signal(signal: AbortSignal) {
-    return AbortSignal.any([signal, this.stop.signal, AbortSignal.timeout(120000)]);
+  signal(signal: AbortSignal, timeoutMs = 120_000) {
+    return AbortSignal.any([signal, this.stop.signal, AbortSignal.timeout(timeoutMs)]);
   }
   /**
    * Whether an uncertain cleanup still holds any of `paths`. Its lock stays until a restart; work
@@ -407,14 +407,23 @@ export class GroupMemberWorktrees {
     this.turns.release(record.id);
     const active = this.active.get(record.id);
     this.active.delete(record.id);
-    if (
-      active &&
-      record.status === "done" &&
-      record.stopReason === "stop" &&
-      !active.context.todoRun?.paused
-    ) {
+    if (active && record.status === "done" && record.stopReason === "stop") {
       const task = record.taskId ? this.service.tasks.get(record.taskId) : undefined;
-      if (!task || task.status === "done") this.pending.set(record.id, { active, record });
+      if (!task || task.status === "done") {
+        // Once the task is already finished (or there is no task), move the worktree out of
+        // `working` even if the model called todo_pause; otherwise blocksWake deadlocks the wake.
+        this.pending.set(record.id, { active, record });
+      } else if (!active.context.todoRun?.paused?.question) {
+        // A non-question pause (e.g. todo_pause blocked) ended the run without finishing the task;
+        // release `working` so step reconciliation, retry, or discard can proceed.
+        const current = this.repo.get(active.member.taskId);
+        if (current?.runId === record.id && current.state === "working")
+          this.state(current, "interrupted");
+      }
+    } else if (active) {
+      const current = this.repo.get(active.member.taskId);
+      if (current?.runId === record.id && current.state === "working")
+        this.state(current, "interrupted");
     }
     await this.flush();
   }

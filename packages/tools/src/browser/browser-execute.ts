@@ -76,6 +76,12 @@ const errors: Record<string, string> = {
     "target 匹配到多个元素；请从下面选一个 ref，或把 name 写得更具体 / target matches several elements; pick a ref below or give a more specific name",
   browser_user_stopped:
     "用户在浏览器里停止了这个 Bot 的操作；不要重试，告诉用户目前的进展 / The user stopped this Bot in their browser; do not retry, tell the user where things stand",
+  // Clicking an upload control in the user's browser would open the system file picker, which
+  // blocks that window's tabs until someone closes it; the extension refuses instead.
+  browser_file_chooser:
+    "这一步会打开系统的「选择文件」窗口，Pi Bot 已拦下，没有弹出。要上传文件请用 browser_upload：ref 填这个上传按钮（或它的文件框）的 ref，paths 填工作位置里的文件；不要再点这个按钮 / This step would open the system file picker; Pi Bot blocked it, so nothing opened. To upload, use browser_upload with this upload control's ref (or its file input's) and the file paths from the workplace; do not click the control again",
+  browser_dialog_open:
+    "用户浏览器里有个对话框（比如选择文件、打印或权限提示）挡住了 Bot 的标签页，浏览器暂时不让改动标签页；对话里已给用户一个按钮把那个窗口调到前面。不要反复重试，也不要因此改用电脑工具：请用户关掉那个对话框，再先 browser_snapshot 看看页面后继续 / A dialog in the user's browser (a file picker, print or permission prompt) holds the Bot's tabs, and the browser refuses tab changes for now; the user was shown a button that brings that window forward. Do not retry in a loop and do not switch to computer tools because of this: ask the user to close the dialog, then take a browser_snapshot before continuing",
   browser_upload_not_found: "找不到要上传的文件 / The file to upload was not found",
   browser_upload_outside_roots:
     "只能上传工作位置里可读的文件 / Only readable files inside the workplace can be uploaded",

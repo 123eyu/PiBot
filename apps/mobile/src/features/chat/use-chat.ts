@@ -135,6 +135,16 @@ export function useChat(target: ChatTarget | undefined) {
           ];
       messagesRef.current = more ? merged.slice(0, 200) : merged.slice(-200);
       setMessages(messagesRef.current);
+      // The run's reply is stored as finished, so the run is over even when its idle status was
+      // never seen here (held back while the app was in the background, then lost): without this
+      // the reply appeared and the chat still showed it running (phone test 2026-12-12).
+      const shown = statusRef.current;
+      if (
+        shown.state !== "idle" &&
+        shown.runId &&
+        rows.some((m) => m.runId === shown.runId && m.status !== "streaming")
+      )
+        setStatus({ runId: null, state: "idle" });
       // A tail read says nothing about older messages: what was known stays.
       if (!tail) setHasMore(older);
       await runtime.storage.cacheHistory(id, key, merged);

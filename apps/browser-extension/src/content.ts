@@ -1,4 +1,6 @@
 import { isOverlayHost, overlayMessage, overlayPoint } from "./agent-overlay.ts";
+import { asBot, botTyping } from "./agent-shield.ts";
+import { fileChooserBlockedSince, guardFileChooser } from "./file-chooser-guard.ts";
 
 const REF_ROLES = new Set([
   "button",
@@ -341,9 +343,33 @@ function click(element: HTMLElement) {
     );
   element.click();
 }
+/** Methods that only read the page: they neither act for the Bot nor hold the shield open. */
+const READING = new Set([
+  "snapshot",
+  "inspect",
+  "editKind",
+  "readValue",
+  "activeSecret",
+  "wait",
+  "fileChooser",
+]);
 async function action(method: string, params: Record<string, unknown>) {
-  if (method === "overlay") return overlayMessage(params);
+  if (method === "overlay") {
+    if (typeof params.input === "boolean") {
+      botTyping(params.input);
+      return {};
+    }
+    return overlayMessage(params);
+  }
+  // Any Bot action may leave the page a few seconds of user activation; no picker opens in them.
+  guardFileChooser();
+  if (READING.has(method)) return pageAction(method, params);
+  return asBot(() => pageAction(method, params));
+}
+async function pageAction(method: string, params: Record<string, unknown>) {
   if (method === "snapshot") return snapshot();
+  if (method === "fileChooser")
+    return { blocked: fileChooserBlockedSince(Number(params.since) || 0) };
   if (method === "back") {
     history.back();
     return {};
@@ -351,7 +377,14 @@ async function action(method: string, params: Record<string, unknown>) {
   if (method === "click") {
     const element = byRef(String(params.ref));
     overlayPoint(element, "click");
+    const started = Date.now();
     click(element);
+    // A page often opens its hidden file input a moment after the button's own click.
+    await pause(150);
+    if (fileChooserBlockedSince(started))
+      throw Object.assign(new Error("This control opens the system file picker"), {
+        code: "browser_file_chooser",
+      });
     return snapshot();
   }
   if (method === "inspect") {

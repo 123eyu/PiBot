@@ -330,7 +330,7 @@ export function externalAgentsCapability(): BrainCapability {
           detected: service.knownAgent(record.agentId)
             ? await service.detectOne(record.agentId, signal)
             : null,
-          allowances: service.allowanceView(record),
+          allowances: await service.allowanceView(record, signal),
         };
       });
       handle("externalAgents.sessionOptions", async ({ botId, conversationId }) => {

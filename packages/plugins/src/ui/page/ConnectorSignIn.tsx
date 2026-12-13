@@ -81,6 +81,7 @@ export function ConnectorSignIn({
   disabled = false,
   known,
   changed,
+  attempted,
 }: {
   connectorId: string;
   name: string;
@@ -94,6 +95,8 @@ export function ConnectorSignIn({
   autoStart?: boolean;
   disabled?: boolean;
   changed(): void;
+  /** A new sign-in attempt started: earlier failure lines around the card are out of date. */
+  attempted?(): void;
 }) {
   const { t } = useSettings();
   const { peer } = useRpc();
@@ -104,11 +107,13 @@ export function ConnectorSignIn({
   const [busy, setBusy] = useState(false);
   const [requestingQr, setRequestingQr] = useState(false);
   const changedRef = useRef(changed);
+  const attemptedRef = useRef(attempted);
   // Drawer refresh callbacks are recreated on parent renders. They must not restart the sign-in
   // effect, abort an in-flight request, or leave its busy flag owned by an abandoned controller.
   useEffect(() => {
     changedRef.current = changed;
-  }, [changed]);
+    attemptedRef.current = attempted;
+  }, [changed, attempted]);
   const mounted = useRef(true);
   const actionAbort = useRef<AbortController | undefined>(undefined);
   const pollAbort = useRef<AbortController | undefined>(undefined);
@@ -173,17 +178,15 @@ export function ConnectorSignIn({
       const controller = new AbortController();
       actionAbort.current?.abort();
       actionAbort.current = controller;
+      attemptedRef.current?.();
       setBusy(true);
       setRequestingQr(true);
       setLoading(false);
+      // No percent until the download reports bytes: the bar moves instead of sitting at 0%.
       setStatus((current) =>
         runtimeInstalled
           ? (current ?? { state: "signed_out", runtimeInstalled: true })
-          : {
-              state: "installing",
-              progress: { phase: "downloading", percent: 0 },
-              runtimeInstalled: false,
-            },
+          : { state: "installing", progress: { phase: "downloading" }, runtimeInstalled: false },
       );
       // Poll live install progress while `start` downloads and verifies the pinned binary.
       let checkingProgress = false;
@@ -391,6 +394,12 @@ export function ConnectorSignIn({
       ? KNOWN_ERROR_KEYS[status.errorCode as keyof typeof KNOWN_ERROR_KEYS]
       : ("connectors.signIn.error.unknown" as const);
   const expiryClock = formatClock(status?.expiresAt);
+  // A download that has not received a byte yet (or reports 0) is shown as in progress, not 0%.
+  const percent = status?.state === "installing" ? status.progress?.percent : undefined;
+  const measured =
+    percent !== undefined && (percent > 0 || status?.progress?.phase !== "downloading")
+      ? percent
+      : undefined;
 
   return (
     <SettingsSection title={t("connectors.signIn.title")}>
@@ -413,25 +422,27 @@ export function ConnectorSignIn({
             <strong>
               {t(`connectors.signIn.installing.${status.progress?.phase ?? "downloading"}`)}
             </strong>
-            {status.progress?.percent !== undefined && (
+            {measured !== undefined && (
               <span className={styles.note}>
-                {t("connectors.signIn.installing.percent", {
-                  percent: String(status.progress.percent),
-                })}
+                {t("connectors.signIn.installing.percent", { percent: String(measured) })}
               </span>
             )}
           </div>
           <div
             className={styles.progressTrack}
             role="progressbar"
-            aria-valuenow={status.progress?.percent ?? 0}
+            {...(measured !== undefined ? { "aria-valuenow": measured } : {})}
             aria-valuemin={0}
             aria-valuemax={100}
           >
-            <div
-              className={styles.progressFill}
-              style={{ width: `${Math.max(4, Math.min(100, status.progress?.percent ?? 10))}%` }}
-            />
+            {measured !== undefined ? (
+              <div
+                className={styles.progressFill}
+                style={{ width: `${Math.max(4, Math.min(100, measured))}%` }}
+              />
+            ) : (
+              <div className={`${styles.progressFill} ${styles.progressIndeterminate}`} />
+            )}
           </div>
           <div className={styles.signInActions}>
             <Button variant="secondary" onClick={requestingQr ? cancel : retry}>

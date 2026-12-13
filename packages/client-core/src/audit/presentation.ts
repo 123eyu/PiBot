@@ -628,9 +628,17 @@ export function auditSummary(
       return auditOperation({ ...detail, toolName: "trash_file" }, t);
     case "web.fetched":
       return auditOperation({ ...detail, toolName: "web_fetch", target: detail.domain }, t);
+    // A run-scoped grant (computer card, YOLO, routine preauth) is a one-time authorization; the
+    // rest were remembered, and the title said 「本次」 for an 「一直允许」 click.
     case "grant.created":
+      return t(
+        runScopedGrants.has(detail.reasonCode ?? "")
+          ? "audit.describe.permission"
+          : "audit.describe.grantRemembered",
+        { operation },
+      );
     case "grant.revoked":
-      return t("audit.describe.permission", { operation });
+      return t("audit.describe.grantRevoked", { operation });
     case "provider.imported":
       return t("audit.providerImport.applied");
     case "oauth.changed":
@@ -713,10 +721,16 @@ export function auditSummary(
         title: safeAuditText(detail.taskTitle),
       });
     case "bot.chat_read":
-      return t("audit.bot.chat_read", {
-        target: safeAuditText(detail.target),
-        count: detail.messageCount ?? 0,
-      });
+      // A topic-list read returns topics, not messages; its messageCount is always 0.
+      return detail.reasonCode === "bot_chat_list"
+        ? t("audit.bot.chat_list", {
+            target: safeAuditText(detail.target),
+            count: detail.conversationCount ?? 0,
+          })
+        : t("audit.bot.chat_read", {
+            target: safeAuditText(detail.target),
+            count: detail.messageCount ?? 0,
+          });
     case "pi.settings_changed":
       return t("audit.pi.settings_changed");
     case "pi.health_checked":

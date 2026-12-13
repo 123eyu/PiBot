@@ -7,7 +7,6 @@ Useful when your code and data live on an always-on machine or server, or when c
 On this page:
 
 - [Install a runner](#install-a-runner)
-- [Deploy with one command (Docker)](#deploy-with-one-command-docker)
 - [Pair](#pair)
 - [Have a topic work in a runner folder](#have-a-topic-work-in-a-runner-folder)
 - [Commands and approvals on a runner](#commands-and-approvals-on-a-runner)
@@ -31,28 +30,6 @@ systemctl --user enable --now pibot-runner
 ```
 
 > Screenshot to be added: the Windows / macOS runner tray menu.
-
-## Deploy with one command (Docker)
-
-On a 64-bit Linux server with Docker (x86-64 or ARM64), use the same image as the [resident brain](18-resident-host.md). In Pi Bot on your desktop or phone, choose **Add a runner** and copy the one-time pairing code. Replace `PASTE_CODE` with that code:
-
-```sh
-docker run -d --name pibot-runner --restart unless-stopped --init --stop-timeout 120 \
-  --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
-  --security-opt no-new-privileges --cap-drop ALL \
-  -v runner-data:/data -v runner-secret:/run/secrets/pibot \
-  -e PIBOT_RUNNER_PAIR_CODE='PASTE_CODE' ghcr.io/w01fb0ss/pibot:latest runner
-```
-
-The runner pairs and keeps running. See `docker logs -f pibot-runner` for progress, or `docker exec pibot-runner pibot runner status --json` for its running and connection status (the health check uses this status, not whether the brain is currently online). On restart it uses the saved pairing, ignoring any old code. Without a saved pairing or a code it exits and tells you where to get one.
-
-The code is consumed in the runner process and never printed or passed to its child processes. Docker itself retains environment settings in the container configuration; keep that configuration and your shell history private. After pairing, omit the code when recreating the container. You can also pass `-e PIBOT_RUNNER_PAIR_CODE` without a value if you set the variable in your private terminal environment first.
-
-For Compose, download [docker-compose.runner.yml](../../../docker/resident/docker-compose.runner.yml) from the release and run `PIBOT_RUNNER_PAIR_CODE='PASTE_CODE' docker compose -f docker-compose.runner.yml up -d`. For NAS templates, use this Compose file or set the command to `runner` in the template described in [chapter 18](18-resident-host.md).
-
-- Keep both named volumes: `runner-data` holds pairing and runner state; `runner-secret` holds a private, automatically generated passphrase at `/run/secrets/pibot/runner-passphrase` for the encrypted runner identity. Keep the secret separately from data backups. If the secret and your backup of it are lost, start with new volumes and pair again. Do not share these volumes with the brain.
-- Add an explicit work-folder mount if needed (e.g. `-v /your/project:/work`; writable folders must be writable by UID/GID 10001). Grant access to that folder in Pi Bot. No host directories or Docker socket are mounted by default. The same bubblewrap isolation and permission checks apply; if the kernel cannot provide isolation, the runner reports it and isolated commands are unavailable.
-- To update, stop the runner, back up its volumes separately, run `docker pull ghcr.io/w01fb0ss/pibot:latest`, remove the stopped container with `docker rm pibot-runner` and repeat the original command **without** the pairing-code option, using the same volume names. With Compose, run `docker compose -f docker-compose.runner.yml pull` and `docker compose -f docker-compose.runner.yml up -d` without the code. Do not delete the volumes.
 
 ## Pair
 

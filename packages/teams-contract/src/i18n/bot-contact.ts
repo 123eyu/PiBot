@@ -50,6 +50,9 @@ export const botContactZh = {
   "policy.reason.bot_contact_cooldown": "两个 Bot 最近来回发得太多，稍后再试",
   "audit.bot.messaged": "给 {target} 发了消息：{title}",
   "audit.bot.chat_read": "读了 {target} 的聊天（{count} 条）",
+  "audit.bot.chat_read.one": "读了 {target} 的聊天（{count} 条）",
+  "audit.bot.chat_list": "读了 {target} 的话题列表（{count} 个话题）",
+  "audit.bot.chat_list.one": "读了 {target} 的话题列表（{count} 个话题）",
 } as const;
 
 export const botContactEn = {
@@ -106,4 +109,7 @@ export const botContactEn = {
     "These two Bots exchanged too many messages just now; try later",
   "audit.bot.messaged": "Messaged {target}: {title}",
   "audit.bot.chat_read": "Read {target}'s chats ({count} messages)",
+  "audit.bot.chat_read.one": "Read {target}'s chats ({count} message)",
+  "audit.bot.chat_list": "Listed {target}'s topics ({count} topics)",
+  "audit.bot.chat_list.one": "Listed {target}'s topics ({count} topic)",
 } as const satisfies Record<keyof typeof botContactZh, string>;

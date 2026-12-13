@@ -152,6 +152,7 @@ export function portConnection(input: {
           {
             extendedThinking: 1,
             residentHost: 1,
+            residentBrowser: 1,
             runOrigin: 2,
             groupEvidence: 1,
             memoryLayers: 1,
@@ -227,6 +228,7 @@ export function portConnection(input: {
         ...(value.isolationAvailable !== undefined
           ? { isolationAvailable: value.isolationAvailable }
           : {}),
+        ...(value.browser ? { browser: value.browser } : {}),
       };
     },
     send(message, requestSignal, attachmentIds) {

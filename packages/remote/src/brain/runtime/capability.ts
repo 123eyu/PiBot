@@ -49,10 +49,13 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
           })
         : undefined;
       if (lanLink) ctx.local.registerPibotServiceSource(() => lanLink.activeEndpoints());
-      const service = new RemoteService(remoteResources(ctx, options.hostKind ?? "desktop"), {
-        ...options,
-        link: lanLink ?? relay,
-      });
+      const service = new RemoteService(
+        remoteResources(ctx, options.hostKind ?? "desktop", options.host?.browser),
+        {
+          ...options,
+          link: lanLink ?? relay,
+        },
+      );
       ctx.ports.provide("interactive-client", service.interactivePort());
       ctx.ports.provide<RemoteDiagnosticsPort>(REMOTE_DIAGNOSTICS_PORT, {
         snapshot: () => service.diagnosticLinks(),

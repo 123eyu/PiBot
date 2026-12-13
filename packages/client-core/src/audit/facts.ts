@@ -29,6 +29,22 @@ export function gitInstallReason(detail: Pick<AuditDetail, "reasonCode">, t: Aud
   const code = gitInstallReasons.find((reason) => reason === detail.reasonCode);
   return code ? t(`changes.git.reason.${code}`) : undefined;
 }
+const BOT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+/**
+ * Approval and grant rows for message_bot / read_bot_chats keep the Bot the model named, which
+ * is often its id ("读 Bot 的聊天 f278d920-…"). The id stays in the record; the page shows the
+ * Bot's current name, and the id only when that Bot no longer exists.
+ */
+export function withBotContactName(
+  entry: AuditEntry,
+  nameOf: (botId: string) => string | undefined,
+): AuditEntry {
+  const { toolName, target } = entry.detail;
+  if ((toolName !== "message_bot" && toolName !== "read_bot_chats") || !target) return entry;
+  if (!BOT_ID.test(target)) return entry;
+  const name = safeAuditText(nameOf(target));
+  return name ? { ...entry, detail: { ...entry.detail, target: name } } : entry;
+}
 export function auditTool(detail: AuditDetail): string | undefined {
   return detail.toolName ?? detail.category;
 }

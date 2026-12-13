@@ -76,9 +76,11 @@ export function registerExtensionRpc(
       // Shown live, never stored: the model's reply explains the step anyway, and a stored
       // notice with a field the previous release does not know would break that release's
       // strict notice parsing after a downgrade.
-      // A connection that stopped answering can recover and stop again, so that line may come
-      // back in a later run of the same topic; the update lines stay once per topic.
-      const key = `${run.conversationId}:${reason}${reason === "not_responding" ? `:${runId}` : ""}`;
+      // A connection that stopped answering (or a dialog that held the tabs) can recover and
+      // happen again, so that line may come back in a later run of the same topic; the update
+      // lines stay once per topic.
+      const again = reason === "not_responding" || reason === "dialog_open";
+      const key = `${run.conversationId}:${reason}${again ? `:${runId}` : ""}`;
       if (!shownLines.has(key)) {
         if (shownLines.size >= 512) shownLines.clear();
         shownLines.add(key);
@@ -104,6 +106,35 @@ export function registerExtensionRpc(
       const value = await status(AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
       if (!signal.aborted) ctx.peer.emit("browserExtension.changed", value);
     }
+    return { ok: true as const };
+  });
+  handle("browserExtension.reveal", async ({ botId }, { signal }) => {
+    const host = ctx.host.browser;
+    if (!host) return { shown: false };
+    const result = await host.call("host.browser.extensionReveal", { botId }, signal);
+    ctx.logger.info(
+      JSON.stringify({ module: "browser-extension", event: "user_reveal", shown: result.shown }),
+    );
+    return result;
+  });
+  // Facts only, as for the Bot browser's takeover: how long and which site, never what the
+  // person typed or clicked. One row when it ends (hand-back, stop or the run's end).
+  handle("browserExtension.takeover", async ({ botId, on, browser, domain, durationMs }) => {
+    ctx.logger.info(
+      JSON.stringify({ module: "browser-extension", event: "takeover", botId, on, browser }),
+    );
+    if (on) return { ok: true as const };
+    ctx.local.approvals.audit.append({
+      botId,
+      kind: "browser.takeover",
+      summary: "User took over the Bot's tab in their own browser",
+      detail: {
+        actor: "user",
+        browser,
+        durationMs: durationMs ?? 0,
+        ...(domain ? { domain } : {}),
+      },
+    });
     return { ok: true as const };
   });
   handle("browserExtension.record", async ({ botId, runId, browser, action, domain }) => {

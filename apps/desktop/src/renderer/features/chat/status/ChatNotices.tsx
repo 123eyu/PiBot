@@ -9,6 +9,7 @@ import { AutoCheckProposal, AutoCheckResult } from "../../autocheck/AutoCheckNot
 import { RunnerMoveCard } from "../../folders/RunnerMoveCard.tsx";
 import { CommandProtectionCard } from "../../settings/permissions/CommandProtectionCard.tsx";
 import styles from "../chat.module.css";
+import { BrowserExtensionDialogLine } from "./BrowserExtensionDialogLine.tsx";
 import { BrowserExtensionInstallCard } from "./BrowserExtensionInstallCard.tsx";
 import { BrowserExtensionReconnectLine } from "./BrowserExtensionReconnectLine.tsx";
 import { BrowserExtensionUpdateLine } from "./BrowserExtensionUpdateLine.tsx";
@@ -171,6 +172,8 @@ export const ChatNoticeLine = memo(function ChatNoticeLine({
     );
   if (notice.kind === "browser_extension" && notice.reason === "not_responding")
     return <BrowserExtensionReconnectLine notice={notice} />;
+  if (notice.kind === "browser_extension" && notice.reason === "dialog_open")
+    return <BrowserExtensionDialogLine notice={notice} />;
   if (notice.kind === "browser_extension" && notice.reason)
     return <BrowserExtensionUpdateLine notice={notice} />;
   if (notice.kind === "browser_extension") return <BrowserExtensionInstallCard notice={notice} />;

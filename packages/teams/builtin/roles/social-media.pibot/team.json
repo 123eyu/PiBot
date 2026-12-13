@@ -67,8 +67,8 @@
           "en": "Turn this into an X post with an image; show me before it goes out"
         },
         {
-          "zh": "给这段视频写抖音标题和简介并上传，发之前给我看",
-          "en": "Write a Douyin title and caption for this video and upload it; show me before it goes out"
+          "zh": "看看我最近的抖音作品，读一下文案和口播，说说哪几条好、下一条怎么拍",
+          "en": "Look at my recent Douyin videos, read their captions and speech, and tell me what works and what to film next"
         }
       ],
       "autoCheck": false,

@@ -21,10 +21,16 @@
       "path": "../../packages/brain-app"
     },
     {
+      "path": "../../packages/browser"
+    },
+    {
       "path": "../../packages/execution"
     },
     {
       "path": "../../packages/link-node"
+    },
+    {
+      "path": "../../packages/observability"
     },
     {
       "path": "../../sdk/plugin-sdk"

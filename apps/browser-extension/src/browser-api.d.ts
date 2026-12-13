@@ -54,6 +54,13 @@ interface BrowserNamespace {
     contains(permissions: { origins: string[] }): Promise<boolean>;
     request(permissions: { origins: string[] }): Promise<boolean>;
   };
+  /** `session`: kept across service-worker restarts, cleared when the browser quits. */
+  storage: {
+    session: {
+      get(key: string): Promise<Record<string, unknown>>;
+      set(items: Record<string, unknown>): Promise<void>;
+    };
+  };
   alarms: {
     create(name: string, info: { periodInMinutes: number; delayInMinutes?: number }): Promise<void>;
     onAlarm: { addListener(listener: (alarm: { name: string }) => void): void };
@@ -62,7 +69,7 @@ interface BrowserNamespace {
     create(options: { focused: boolean; type?: "normal" }): Promise<BrowserWindow>;
     update(
       windowId: number,
-      options: { focused?: boolean; state?: "normal" },
+      options: { focused?: boolean; state?: "normal"; drawAttention?: boolean },
     ): Promise<BrowserWindow>;
     remove(windowId: number): Promise<void>;
     get(windowId: number): Promise<BrowserWindow>;

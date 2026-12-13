@@ -4,6 +4,7 @@ import {
   type BrowserRules,
   browserPrivateNetworkHost,
   EXTENSION_AGENT_OVERLAY_VERSION,
+  EXTENSION_TAKEOVER_VERSION,
   EXTENSION_TRUSTED_INPUT_VERSION,
   EXTENSION_UPLOAD_DATA_VERSION,
   extensionVersionAtLeast,
@@ -59,6 +60,8 @@ export interface UserBrowser {
   /** The system default browser is one the extension supports. */
   supported(): boolean;
   ensureConnected?(signal?: AbortSignal): Promise<boolean>;
+  /** Waits (briefly) while the browser Bots work in reconnects, instead of using another one. */
+  reconnected?(signal?: AbortSignal): Promise<void>;
   /** `createNavigationCheck` bound to this machine's address policy. */
   navigation(
     rules: BrowserRules,
@@ -78,8 +81,17 @@ export interface UserBrowser {
   fallback(
     botId: string,
     runId?: string,
-    reason?: "update_required" | "needs_approval" | "not_responding",
+    reason?: "update_required" | "needs_approval" | "not_responding" | "dialog_open",
   ): void;
+  /**
+   * The person took this Bot's tab over from the pill in their browser: the Bot's page actions
+   * wait (`browser_takeover`) until they hand it back, as in the Bot browser.
+   */
+  takenOver?(botId: string): boolean;
+  /** Pi Bot's own language, for the pill in the user's browser. */
+  language?(): "zh" | "en";
+  /** Brings the window with the Bot's tab to the front; false when no extension can. */
+  reveal?(botId: string, signal?: AbortSignal): Promise<boolean>;
   /**
    * Drops the extension's connection (a wedged one answers nothing) and waits for it to say hello
    * again; `start` also starts the browser when nothing reconnects. True when one is connected.
@@ -216,7 +228,9 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       } catch {
         /* The ordinary URL boundary reports malformed input. */
       }
-      if (privateOpen) {
+      // userBrowser:false picks the Bot browser for this run's pages, like a private address does:
+      // without it a Bot that gave up on a stuck page in the user's browser landed there again.
+      if (privateOpen || params.userBrowser === false) {
         if (privateLanes.size >= 256) privateLanes.delete(privateLanes.keys().next().value ?? "");
         privateLanes.set(lane, run);
         userLanes.delete(lane);
@@ -242,6 +256,7 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
     } else if (privateLanes.get(lane) === run) return undefined;
     const inLane = userLanes.get(lane) === run;
     if (!inLane && (!rules.userBrowser || !user.supported())) return undefined;
+    if (!user.extension()) await user.reconnected?.(signal);
     if (!user.extension() && !inLane && !(await user.ensureConnected?.(signal))) {
       // No extension reached us: the Bot browser takes this action, and the run's topic shows the
       // install card once (the brain keeps one notice per conversation).
@@ -262,6 +277,8 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
     }
     if (user.takeStop?.(botId))
       throw new RpcError(RpcErrorCodes.invalidParams, "browser_user_stopped");
+    // The person has the tab: the tools wait for the hand-back exactly as for the Bot browser.
+    if (user.takenOver?.(botId)) throw new RpcError(RpcErrorCodes.busy, "browser_takeover");
     // Taking over, temporary reads and logins stay in the Bot browser (their own windows).
     if ("screenshotId" in params)
       throw new RpcError(RpcErrorCodes.invalidParams, "browser_click_ref_required");
@@ -287,11 +304,16 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       // Shown before the first action so the person sees who is at work; a failure only costs
       // the overlay, never the action.
       const displayName = await nameOf(botId);
+      // An older extension rejects parameters it does not know, so only newer ones get the language.
+      const lang = extensionVersionAtLeast(user.connection?.()?.version, EXTENSION_TAKEOVER_VERSION)
+        ? user.language?.()
+        : undefined;
       await call("agent", {
         botId,
         ...(params.groupId ? { groupId: params.groupId } : {}),
         ...(displayName ? { botName: displayName } : {}),
         state: "working",
+        ...(lang ? { lang } : {}),
       }).catch(() =>
         logger.warn(
           JSON.stringify({ module: "browser-extension", event: "overlay_failed", botId }),
@@ -505,6 +527,10 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
         return await recover();
       }
     } catch (error) {
+      // A dialog in the browser (a file picker, say) holds the Bot's tabs: only the person can
+      // close it, so the chat gets a line whose button brings that window forward.
+      if (error instanceof RpcError && error.message === "browser_dialog_open")
+        user.fallback(botId, run || undefined, "dialog_open");
       if (error instanceof RpcError && error.message === "browser_extension_disconnected") {
         if (inLane) {
           userLanes.delete(lane);

@@ -492,6 +492,39 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
     "A key is saved on this host. Leave blank to keep it, or paste a new key to replace it.",
   hostApiKeySecurityNote:
     "Sent through the end-to-end encrypted connection and stored only on this host — never saved on this phone.",
+  hostBrowserDownloadAction: "Download",
+  hostBrowserDownloadError: "The download didn't finish. Try again later.",
+  hostBrowserDownloadFailed:
+    "The last download didn't finish (network or checksum). You can try again",
+  hostBrowserDownloading: "Downloading and verifying; it turns on when done…",
+  hostBrowserNeedsDownload: "No Chromium or Chrome found on the host. Download one to use it",
+  hostBrowserOpenHost: "Open This host",
+  hostBrowserReady: "Ready: Bots open web pages in a headless browser on this host",
+  hostBrowserReadyNoSandbox:
+    "Ready, but the administrator turned off the browser's own sandbox (container mode). Only let Bots open sites you trust.",
+  hostBrowserReasonExited:
+    "The browser quit right after starting. Check the host log, then restart the host service.",
+  hostBrowserReasonLibraries:
+    "The browser is missing system libraries. Install Chromium's dependencies on the host (for example apt install chromium).",
+  hostBrowserReasonOperatorPath:
+    "PIBOT_CHROMIUM_PATH doesn't point to a browser that can run. Check that path.",
+  hostBrowserReasonPlatform:
+    "There's no browser build to download for this host's system or CPU. Install Chromium on the host.",
+  hostBrowserReasonRoot:
+    "The host service runs as root, where the browser can't keep its sandbox. Run it as a regular user; in a container the administrator can set PIBOT_CHROMIUM_NO_SANDBOX=1.",
+  hostBrowserReasonSandbox:
+    "The browser's own sandbox can't start on this host (user namespaces are off). Turn them on and restart the host service; in a container the administrator can set PIBOT_CHROMIUM_NO_SANDBOX=1.",
+  hostBrowserReasonSnap:
+    "Only the Snap Chromium was found, and it can't use Pi Bot's data folder. Install a non-Snap Chromium, or remove it and let Pi Bot download one.",
+  hostBrowserSheetBody:
+    "The host downloads the pinned headless browser chrome-headless-shell {version} (about {size}) from Google's official Chrome for Testing, checks its SHA-256 and keeps it in Pi Bot's own data folder. Nothing else is downloaded and nothing is uploaded; deleting that folder removes it.",
+  hostBrowserSheetConfirm: "Download and turn on",
+  hostBrowserSheetTitle: "Download the Bot browser for this host?",
+  hostBrowserSourceDownloaded: "Uses the headless browser Pi Bot downloaded {version}",
+  hostBrowserSourceOperator: "Uses the browser the administrator chose {version}",
+  hostBrowserSourceSystem: "Uses the Chromium / Chrome installed on the host {version}",
+  hostBrowserTitle: "Bot browser",
+  hostBrowserUnavailableTitle: "The Bot browser isn't available",
   hostChooseModel: "Choose default model",
   hostChooseProvider: "Choose provider",
   hostCustomApiLabel: "API format (leave it if unsure: saving tries the others)",
@@ -893,7 +926,7 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   replierRunner: "The phone's model replies · commands run on the runner “{name}”",
   replying: "Replying…",
   replyingFor: "Replying · {time}",
-  residentBrowserUnsupportedTitle: "The Bot browser is not available on this host",
+  residentBrowserUnsupportedTitle: "This host can't run the Bot browser",
   residentDesktopOnly:
     "This host has no desktop interface and does not support computer use or desktop-only actions.",
   residentHostBadge: "Resident host",
@@ -1022,7 +1055,7 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
     "Some items from your computer are not readable by this version of the phone app and were left out. Update the phone app to see them",
   smsCodeDelivered: "Code handed to the waiting Bot",
   smsCodeHeld:
-    "No Bot is waiting for a code. If one asks within 2 minutes it gets this code; otherwise it's discarded",
+    "No Bot is waiting for a code. If one asks within 5 minutes it gets this code; otherwise it's discarded",
   smsCodeInvalid: "No valid code in this link; discarded",
   smsCodeTested: "Test passed: the Shortcut can hand codes to Pi Bot",
   smsCodeUnsupported: "This phone doesn't take codes from a Shortcut; discarded",
@@ -1033,7 +1066,7 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   smsShortcutOpenFailed: "Couldn't open it. Finish step 1, then try again",
   smsShortcutOpenShortcuts: "Open Shortcuts",
   smsShortcutPrivacy:
-    "The shortcut hands only the code and the sender to Pi Bot. Only a Bot waiting for a code (or one that starts waiting within 2 minutes) gets the code and the sender's last four digits; the code stays in memory and is never saved.",
+    "The shortcut hands only the code and the sender to Pi Bot. Only a Bot waiting for a code (or one that starts waiting within 5 minutes) gets the code and the sender's last four digits; the code stays in memory and is never saved.",
   smsShortcutSetup: "Set up the Shortcut",
   smsShortcutStatus: "Status",
   smsShortcutStatusAdded: "added, not tested",
@@ -1107,6 +1140,8 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   thisHostTitle: "This host",
   thisHostUnsupportedNote:
     "Operating the computer, the Bot browser, system notifications, clipboard and Live Island are not available on this host. For webpages, Bots can use web fetch or another connected computer.",
+  thisHostUnsupportedNoteBrowser:
+    "This host can't operate a computer, show system notifications, use the clipboard or show the Live Island. The Bot browser runs headless on the host; you can watch it and take over from your phone.",
   thisHostUnsupportedSection: "Not available on this host",
   thisHostUnsupportedTitle: "No desktop interface",
   thisHostVersionLabel: "Host version",

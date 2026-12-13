@@ -14,6 +14,13 @@ const MIN_INTERVAL_S = 2;
 const MAX_QR_BYTES = 1024 * 1024;
 const START_TIMEOUT_MS = 205_000;
 const STATUS_TIMEOUT_MS = 18_000;
+/**
+ * Polls in a row that may fail for a passing reason (the official program's own 10 s request
+ * timeout, a busy machine) before the QR code is given up. Dropping it on the first one replaced
+ * every code within seconds on a loaded Windows machine (acceptance 2026-12-12); a few in a row
+ * still end the wait instead of showing a code that can no longer sign in.
+ */
+const QR_TRANSIENT_FAILURES = 4;
 /** The official usage notes the CLI requires next to every sign-in QR code. */
 const USAGE_NOTES =
   "https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/microapp/86028a46-aa98-44d8-96eb-7b6add11cbe9.html";
@@ -80,12 +87,23 @@ interface ActiveQrSession {
   deadlineMs: number;
   pollIntervalSec: number;
   scanned: boolean;
+  /** Transient poll failures in a row. */
+  failures: number;
 }
 
 export function createDouyinSignIn(service: DouyinService): PluginSignInController {
   let activeQr: ActiveQrSession | undefined;
   let starting: Promise<PluginSignInStatus> | undefined;
   let verifiedRuntime = false;
+  // The official program also answers "re-authorize" when it cannot read this computer's device
+  // information, even for an account that never signed in (acceptance VM). "Sign in again" /
+  // "your sign-in expired" is only true once a sign-in existed: an expired token, an account the
+  // program still names, or a sign-in this process saw.
+  let signedInBefore = false;
+  const reauthOrSignedOut = (data?: unknown): PluginSignInStatus =>
+    signedInBefore || extractAccountDisplayName(data)
+      ? { state: "reauth_required", runtimeInstalled: true }
+      : { state: "signed_out", runtimeInstalled: true };
 
   function errorStatus(
     error: unknown,
@@ -144,15 +162,16 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
       const result = await service.run({ kind: "auth_status" }, signal);
       if (!result.ok) {
         if (result.code === "AUTH_REQUIRED") return { state: "signed_out", runtimeInstalled: true };
-        if (result.code === "AUTH_EXPIRED" || result.code === "AUTH_DEVICE_CHANGED")
+        if (result.code === "AUTH_EXPIRED")
           return { state: "reauth_required", runtimeInstalled: true };
+        if (result.code === "AUTH_DEVICE_CHANGED") return reauthOrSignedOut();
         return { state: "error", errorCode: result.code, runtimeInstalled: true };
       }
       const auth = result.data as AuthStatusData;
-      if (auth.reauthorization_required === true)
-        return { state: "reauth_required", runtimeInstalled: true };
+      if (auth.reauthorization_required === true) return reauthOrSignedOut(auth);
       if (auth.logged_in === true) {
         activeQr = undefined;
+        signedInBefore = true;
         const accountDisplayName = extractAccountDisplayName(auth);
         return {
           state: "signed_in",
@@ -192,6 +211,7 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
       if (data?.status === "success") {
         service.trace?.(stage, "signed_in", Math.round(performance.now() - started));
         activeQr = undefined;
+        signedInBefore = true;
         const accountDisplayName =
           extractAccountDisplayName(data) ?? (await readSignedInAccount(signal));
         return {
@@ -232,7 +252,7 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
       const { iso: expiresAt, deadlineMs } = parseExpiry(data.expires_at);
       const pollIntervalSec = pollSeconds(data.retry_after_seconds ?? data.interval_seconds);
       const qrDataUrl = `data:image/png;base64,${qr.base64}`;
-      activeQr = { qrDataUrl, expiresAt, deadlineMs, pollIntervalSec, scanned: false };
+      activeQr = { qrDataUrl, expiresAt, deadlineMs, pollIntervalSec, scanned: false, failures: 0 };
       service.trace?.(stage, "ok", Math.round(performance.now() - started));
       return {
         state: "pending_qr",
@@ -287,10 +307,22 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
     const data = auth.data as AuthStatusData;
     if (data.logged_in !== true || data.reauthorization_required === true) return fallback;
     activeQr = undefined;
+    signedInBefore = true;
     const accountDisplayName = extractAccountDisplayName(data);
     return {
       state: "signed_in",
       ...(accountDisplayName ? { accountDisplayName } : {}),
+      runtimeInstalled: true,
+    };
+  }
+
+  function waitingView(session: ActiveQrSession): PluginSignInStatus {
+    return {
+      state: session.scanned ? "scanned" : "pending_qr",
+      qrDataUrl: session.qrDataUrl,
+      ...(session.expiresAt ? { expiresAt: session.expiresAt } : {}),
+      pollIntervalSec: session.pollIntervalSec,
+      usageNotesUrl: USAGE_NOTES,
       runtimeInstalled: true,
     };
   }
@@ -319,6 +351,7 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
         }
         // A failed request must not look like another successful pending poll for ten minutes.
         if (check.retryable || check.code === "REQUEST_TIMEOUT") {
+          if (++session.failures < QR_TRANSIENT_FAILURES) return waitingView(session);
           activeQr = undefined;
           return { state: "error", errorCode: check.code, runtimeInstalled: true };
         }
@@ -331,6 +364,7 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
       const data = check.data as LoginState;
       if (data?.status === "success") {
         activeQr = undefined;
+        signedInBefore = true;
         const accountDisplayName =
           extractAccountDisplayName(data) ?? (await readSignedInAccount(signal));
         return {
@@ -343,6 +377,7 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
         activeQr = undefined;
         return { state: "error", errorCode: "INVALID_RESPONSE", runtimeInstalled: true };
       }
+      session.failures = 0;
       const scanned =
         data.scanned === true || data.status === "scanned" || data.status === "confirming";
       activeQr.scanned = scanned || activeQr.scanned;
@@ -350,17 +385,18 @@ export function createDouyinSignIn(service: DouyinService): PluginSignInControll
         data.retry_after_seconds ?? data.interval_seconds,
         activeQr.pollIntervalSec,
       );
-      return {
-        state: activeQr.scanned ? "scanned" : "pending_qr",
-        qrDataUrl: activeQr.qrDataUrl,
-        ...(activeQr.expiresAt ? { expiresAt: activeQr.expiresAt } : {}),
-        pollIntervalSec: activeQr.pollIntervalSec,
-        usageNotesUrl: USAGE_NOTES,
-        runtimeInstalled: true,
-      };
+      return waitingView(activeQr);
     } catch (error) {
+      const failed = errorStatus(error, signal, true);
+      if (
+        activeQr === session &&
+        failed.state === "error" &&
+        failed.errorCode === "REQUEST_TIMEOUT" &&
+        ++session.failures < QR_TRANSIENT_FAILURES
+      )
+        return waitingView(session);
       if (activeQr === session) activeQr = undefined;
-      return errorStatus(error, signal, true);
+      return failed;
     }
   }
 

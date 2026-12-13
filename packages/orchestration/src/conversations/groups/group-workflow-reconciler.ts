@@ -31,6 +31,11 @@ export class GroupWorkflowReconciler {
       record: GroupWorkflowRunRecord,
       step: GroupWorkflowStepRecord,
     ) => boolean,
+    private readonly retryTransient: (
+      record: GroupWorkflowRunRecord,
+      step: GroupWorkflowStepRecord,
+      reason: string,
+    ) => boolean,
     private readonly wake: (
       record: GroupWorkflowRunRecord,
       step: GroupWorkflowStepRecord,
@@ -103,6 +108,7 @@ export class GroupWorkflowReconciler {
       }
       const reason = stepFailureReason(this.service, run, "execution_interrupted");
       if (reason === "repeated_operation" && this.retryAfterLoop(record, step)) return;
+      if (reason === "policy_timeout" && this.retryTransient(record, step, reason)) return;
       const wake = run ? this.wake(record, step, run) : undefined;
       if (wake === "wait" || wake === "retried") return;
       this.block(record, step, wake ?? reason);
@@ -124,7 +130,9 @@ export class GroupWorkflowReconciler {
           this.service.deps.local.tasks.continuations.hasPending(run.conversationId))
       )
         return;
-      this.block(record, step, stepFailureReason(this.service, run, "task_not_completed"));
+      const reason = stepFailureReason(this.service, run, "task_not_completed");
+      if (reason === "policy_timeout" && this.retryTransient(record, step, reason)) return;
+      this.block(record, step, reason);
       return;
     }
     if (this.service.wakes.pendingCompletion(task.id)) {

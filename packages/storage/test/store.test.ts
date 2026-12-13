@@ -379,8 +379,8 @@ describe("database and migrations", () => {
       "worktree_allocations",
     ]);
     const versions = db.prepare("SELECT * FROM schema_migrations").all();
-    expect(versions).toHaveLength(210);
-    expect(versions.at(-1)?.version).toBe(299);
+    expect(versions).toHaveLength(211);
+    expect(versions.at(-1)?.version).toBe(311);
     expect(versions[0]?.version).toBe(1);
     expect(String(versions[0]?.applied_at)).toMatch(/Z$/);
     const bot = new BotsRepo(db).ensureMainBot();

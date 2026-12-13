@@ -12,6 +12,7 @@ import { MemoriesRepo } from "../bots/memory.ts";
 import {
   DREAM_INBOX_DISMISSED_KEY,
   MemoryDreamRepo,
+  PENDING_DREAM_PROPOSALS,
   toMemoryDreamSummary,
 } from "../bots/memory-dream.ts";
 import { ApprovalsRepo } from "../permissions/approvals.ts";
@@ -27,9 +28,11 @@ const OPEN_HANDOFF = "kind='computer_handoff' AND json_extract(detail,'$.status'
 // Only the latest finished Dream run that changed or proposed something appears in the inbox,
 // unless it was undone or dismissed. A newer run with results replaces an older card; a later
 // run that found nothing must not, or the card with its undo would vanish before it was read.
+// A card that only proposed stays while some Dream suggestion is still waiting.
 const OPEN_DREAM_INBOX = `id=(SELECT id FROM memory_dream_runs WHERE status<>'running'
     AND (merged+retired+proposed)>0 ORDER BY rowid DESC LIMIT 1)
   AND undone=0
+  AND (merged+retired>0 OR EXISTS (SELECT 1 FROM ${PENDING_DREAM_PROPOSALS}))
   AND id<>COALESCE((SELECT value FROM settings WHERE key='${DREAM_INBOX_DISMISSED_KEY}'),'')`;
 
 /** One inbox row before it becomes an item: what the UNION of all sources selects. */
@@ -87,8 +90,14 @@ const kernelSources: InboxSource[] = [
       memory_dream: `SELECT COUNT(*) FROM memory_dream_runs WHERE ${OPEN_DREAM_INBOX}`,
     },
     item: (row, _context, db) => {
-      const run = new MemoryDreamRepo(db).get(row.id);
-      return { summary: run ? toMemoryDreamSummary(run) : undefined };
+      const repo = new MemoryDreamRepo(db);
+      const run = repo.get(row.id);
+      // "待你确认" counts what is still waiting, not what this run once added.
+      return {
+        summary: run
+          ? { ...toMemoryDreamSummary(run), proposed: repo.pendingProposals() }
+          : undefined,
+      };
     },
   },
   {
