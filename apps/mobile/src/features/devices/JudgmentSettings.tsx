@@ -28,6 +28,14 @@ const consentRows = [
   ["screenshots", "confirmScreenshots", "judgment.screenshots", "judgment.screenshotDisclosure"],
 ] as const;
 
+const recoveryKeys = {
+  authentication: "judgment.outcome.recovery.authentication",
+  rate_limit: "judgment.outcome.recovery.rate_limit",
+  network: "judgment.outcome.recovery.network",
+  provider_error: "judgment.outcome.recovery.provider_error",
+  timeout: "judgment.outcome.recovery.timeout",
+} as const;
+
 export function JudgmentSettings() {
   const t = useSharedText(),
     lang = useLanguage().startsWith("zh") ? "zh" : "en",
@@ -81,6 +89,10 @@ export function JudgmentSettings() {
       </>
     );
   const settings = view.settings;
+  const recoveryKey =
+    outcome && Object.hasOwn(recoveryKeys, outcome)
+      ? recoveryKeys[outcome as keyof typeof recoveryKeys]
+      : undefined;
   return (
     <>
       <SectionTitle title={t("settings.judgment")} />
@@ -131,9 +143,10 @@ export function JudgmentSettings() {
             editable={!disabled}
             style={{
               color: colors.text,
+              backgroundColor: colors.bg,
               padding: 10,
               borderWidth: 1,
-              borderColor: colors.text2,
+              borderColor: colors.b2,
               borderRadius: 8,
             }}
           />
@@ -153,7 +166,14 @@ export function JudgmentSettings() {
         <Separator />
         <SettingRow
           title={t("judgment.test")}
-          hint={outcome ? t(`judgment.outcome.${outcome}`) : t("judgment.testNote")}
+          hint={
+            outcome
+              ? recoveryKey
+                ? `${t(`judgment.outcome.${outcome}`)}\n${t(recoveryKey)}`
+                : t(`judgment.outcome.${outcome}`)
+              : t("judgment.testNote")
+          }
+          hintTone={recoveryKey ? (outcome === "authentication" ? "danger" : "warn") : undefined}
           right={
             <Button
               title={t("judgment.test")}

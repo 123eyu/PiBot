@@ -45,6 +45,7 @@ export function quietReceipt(receipt: RunReceipt) {
       outputs.images ||
       approvals.asked ||
       approvals.automatic ||
+      approvals.jevAutoAllowed?.count ||
       actions.commands ||
       actions.sentDrafts ||
       actions.delegated ||

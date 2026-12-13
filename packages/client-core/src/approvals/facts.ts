@@ -134,6 +134,16 @@ export function isWindowsRunDisclosureFact(
 
 const warnings: Record<string, TranslationKey> = {
   jev_review_recommended: "facts.value.jev_review_recommended",
+  jev_auto_allowed: "policy.reason.jev_auto_allowed",
+  jev_risk_review: "facts.value.jev_risk_review",
+  jev_risk_refuse: "facts.value.jev_risk_refuse",
+  jev_risk_delete: "facts.value.jev_risk_delete",
+  jev_risk_overwrite: "facts.value.jev_risk_overwrite",
+  jev_risk_send: "facts.value.jev_risk_send",
+  jev_risk_credentials: "facts.value.jev_risk_credentials",
+  jev_risk_money: "facts.value.jev_risk_money",
+  jev_risk_system: "facts.value.jev_risk_system",
+  jev_risk_install: "facts.value.jev_risk_install",
   command_network_confirmation: "policy.reason.command_network_confirmation",
   command_install_confirmation: "policy.reason.command_install_confirmation",
   command_background_confirmation: "policy.reason.command_background_confirmation",

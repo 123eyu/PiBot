@@ -237,6 +237,9 @@ export const RunReceipt = memo(function RunReceipt({
           )}
         </div>
       )}
+      {data.approvals.jevAutoAllowed && data.approvals.jevAutoAllowed.count > 0 && (
+        <JevAutoAllowNotice jevAutoAllowed={data.approvals.jevAutoAllowed} />
+      )}
       <div id={id} ref={detail} hidden={!open}>
         {open && (
           <div className={styles.questions}>
@@ -365,6 +368,73 @@ export const RunReceipt = memo(function RunReceipt({
     </section>
   );
 });
+
+function JevAutoAllowNotice({
+  jevAutoAllowed,
+}: {
+  jevAutoAllowed: NonNullable<Receipt["approvals"]["jevAutoAllowed"]>;
+}) {
+  const { peer } = useRpc();
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const request = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => request.current?.abort(), []);
+  const mute = async () => {
+    if (!peer || request.current || !jevAutoAllowed.categories.length) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    setFailed(false);
+    try {
+      for (const category of jevAutoAllowed.categories) {
+        await peer.call(
+          "judgment.muteAutoAllow",
+          { category },
+          { signal: controller.signal, timeoutMs: 15_000 },
+        );
+      }
+      if (!controller.signal.aborted) setDone(true);
+    } catch {
+      if (!controller.signal.aborted) setFailed(true);
+    } finally {
+      if (request.current === controller) request.current = undefined;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  };
+  return (
+    <div className={styles.jevAutoAllow} role="status">
+      <span>
+        {t(
+          jevAutoAllowed.count === 1
+            ? "judgment.receipt.autoAllowed.one"
+            : "judgment.receipt.autoAllowed",
+          { count: jevAutoAllowed.count },
+        )}
+      </span>
+      {jevAutoAllowed.categories.length > 0 &&
+        (done ? (
+          <span className={styles.muted}>{t("judgment.receipt.askNextTimeDone")}</span>
+        ) : (
+          <Button
+            type="button"
+            variant="ghost"
+            loading={busy}
+            disabled={!peer || busy}
+            onClick={() => void mute()}
+          >
+            {t("judgment.receipt.askNextTime")}
+          </Button>
+        ))}
+      {failed && (
+        <span role="alert" className={styles.danger}>
+          {t("judgment.failed")}
+        </span>
+      )}
+    </div>
+  );
+}
 
 /**
  * 「预算用完 · 加预算继续」 under a workflow run stopped at its cost cap. One click resumes the

@@ -242,6 +242,8 @@ export class LocalService {
   readonly codeMapTools: CodeMapTools;
   readonly reviews: ReviewExecutionService;
   readonly evidence: DeliveryEvidenceService;
+  /** Conversations started with 0 tools by Jev preflight; cleared once tools are attached so tool headers only grow monotonically. */
+  readonly preflightNoTools = new Set<string>();
   /**
    * Tool executors contributed by capabilities, by tool name. The tool's
    * schema, policy request and catalog entry are still kernel tables.
@@ -670,7 +672,10 @@ export class LocalService {
   getPolicy(parent = this.shutdown.signal): Promise<Policy> {
     this.shutdown.signal.throwIfAborted();
     this.policy ??= createPolicy({
-      judgment: { ask: (...args) => this.judgment?.ask(...args) ?? Promise.resolve({}) },
+      judgment: {
+        ask: (...args) => this.judgment?.ask(...args) ?? Promise.resolve({}),
+        autoAllowCategory: (category) => this.judgment?.autoAllowCategory?.(category) ?? false,
+      },
       platform: this.deps.platform,
       userHome: this.deps.userHome,
       ...(this.deps.platform === "win32"

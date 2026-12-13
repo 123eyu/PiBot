@@ -1,7 +1,8 @@
 import type { QueueInput } from "@pibot/brain/orchestration-kit";
 import { continuationKey } from "@pibot/brain/orchestration-kit";
-import { interruptedRun, RpcError, type Run } from "@pibot/protocol-base";
+import { type Group, interruptedRun, RpcError, type Run } from "@pibot/protocol-base";
 import { BotsRepo, MessagesRepo, transaction } from "@pibot/storage";
+import { postProgramNotice } from "./group-chat-control.ts";
 import type { GroupService } from "./group-service.ts";
 
 /**
@@ -74,7 +75,72 @@ export function recordStoppedReply(service: GroupService, record: Run) {
   service.wakes.record(record.groupId, record.cycleId, "reply", record.id);
 }
 
-export function continueGroup(service: GroupService, record: Run, seq: number) {
+/** Pause automatic group turns when Jev detects participants going in circles without progress. */
+export async function pauseIfGroupStalled(
+  service: GroupService,
+  group: Group,
+  conversationId: string,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const judgment = service.deps.local.judgment;
+  const cycle = service.cycles.get(group.id);
+  if (!judgment || group.paused || cycle.limited || cycle.rounds < 2) return false;
+  const bots = new BotsRepo(service.deps.db);
+  const recentMessages = new MessagesRepo(service.deps.db)
+    .list(conversationId, { limit: 8 })
+    .flatMap((message) => {
+      const content = service.deps.redactor.redact(message.content).trim().slice(0, 600);
+      if (!content) return [];
+      const speaker =
+        message.role === "user"
+          ? "user"
+          : service.deps.redactor.redact(
+              (message.botId ? bots.get(message.botId)?.name : undefined) ?? "bot",
+            );
+      return [{ speaker, content }];
+    });
+  if (recentMessages.length < 2) return false;
+  let stalled = false;
+  try {
+    const answers = await judgment.ask(
+      "group.stall",
+      { content: { rounds: cycle.rounds, recentMessages } },
+      {
+        stall: {
+          type: "noul",
+          instructions:
+            "Are the participants repeating themselves or going in circles without making concrete new progress?",
+        },
+      },
+      { signal: AbortSignal.any([signal, service.signal, AbortSignal.timeout(10_000)]) },
+    );
+    const stall = answers.stall;
+    stalled = !!stall && stall !== "unknown" && stall.type === "noul" && stall.answer >= 0.75;
+  } catch {
+    // Optional stall detection failures never block ordinary group turns.
+    return false;
+  }
+  if (!stalled) return false;
+  const latest = service.groups.get(group.id);
+  if (!latest || latest.paused) return true;
+  service.chatPausing.add(group.id);
+  try {
+    await service.update({ groupId: group.id, paused: true, finishRound: true });
+  } catch {
+    return false;
+  } finally {
+    service.chatPausing.delete(group.id);
+  }
+  postProgramNotice(service, latest, "stall");
+  return true;
+}
+
+export async function continueGroup(
+  service: GroupService,
+  record: Run,
+  seq: number,
+  signal: AbortSignal,
+) {
   if (
     (record.status !== "done" && !failedReply(record)) ||
     !record.parentRunId ||
@@ -89,8 +155,15 @@ export function continueGroup(service: GroupService, record: Run, seq: number) {
   const waited = waitedForReplies(service, source);
   // A failed answer only continues a turn that was waiting for it (recordStoppedReply).
   if (failedReply(record) && !waited) return { reason: "not_waiting" };
-  const group = service.active(record.groupId);
-  const cycle = service.cycles.get(group.id);
+  let group = service.active(record.groupId);
+  let cycle = service.cycles.get(group.id);
+  if (cycle.cycleId !== record.cycleId) return { reason: "stale" };
+  if (cycle.limited) return { reason: "limit" };
+  if (group.paused) return { reason: "paused" };
+  if (await pauseIfGroupStalled(service, group, source.conversationId, signal))
+    return { reason: "paused" };
+  group = service.active(record.groupId);
+  cycle = service.cycles.get(group.id);
   if (cycle.cycleId !== record.cycleId) return { reason: "stale" };
   if (cycle.limited) return { reason: "limit" };
   if (group.paused) return { reason: "paused" };
