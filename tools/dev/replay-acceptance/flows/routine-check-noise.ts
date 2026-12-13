@@ -331,7 +331,7 @@ export async function runRoutineCheckNoise(
       "delete_routine_button_missing",
     );
     await clickWhenReady(
-      `__rcn.topDialog()?.querySelector('[role="alertdialog"]')`,
+      `document.querySelector('dialog[open] [role="alertdialog"]')`,
       "routines.detail.deleteTask",
       "confirm_delete_routine_button_missing",
     );
