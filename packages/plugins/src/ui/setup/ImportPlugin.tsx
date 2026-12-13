@@ -13,9 +13,10 @@ import {
   useSettings,
   useWorkspace,
 } from "@pibot/renderer-kit";
-import { Button } from "@pibot/ui";
+import { Button, Chip, IconTile } from "@pibot/ui";
 import { useEffect, useId, useRef, useState } from "react";
 import { ConnectorPanel } from "../page/ConnectorPanel.tsx";
+import { ConnectionTile } from "../page/connections/DrawerParts.tsx";
 import drawerStyles from "../page/connections/drawer.module.css";
 import { localText } from "../page/connections/local-text.ts";
 import styles from "../page/connectors.module.css";
@@ -71,6 +72,7 @@ export function ImportPlugin({
     groups: presetTarget?.kind === "group" ? [presetTarget.id] : [],
   }));
   const [text, setText] = useState(initialText);
+  const [customDirty, setCustomDirty] = useState(false);
   const [preview, setPreview] = useState<PreviewSummary>();
   const [config, setConfig] = useState<Record<string, string | number | boolean>>({});
   const [plainFields, setPlainFields] = useState<string[]>([]);
@@ -488,15 +490,41 @@ export function ImportPlugin({
       ? pickLocalized(preview.plugin.application.name, language)
       : "") ||
       localText(pickLocalized(preview.name, language), language));
+  const previewSubtitle =
+    preview &&
+    ((preview.plugin?.application
+      ? pickLocalized(preview.plugin.application.description, language)
+      : "") ||
+      localText(pickLocalized(preview.description, language), language));
+  const isDirty = Boolean(
+    (!preview && (custom ? customDirty : text.trim())) ||
+      (preview && Object.values(config).some((value) => String(value).trim())),
+  );
   return (
     <ConnectorPanel
-      title={
-        name
-          ? t("connections.drawer.connectTitle", { name })
-          : t(custom ? "connectors.preset.custom" : "connectors.import")
+      title={name ?? t(custom ? "connections.add.mcp" : "connectors.import")}
+      leading={
+        name ? (
+          <ConnectionTile name={name} size="sm" />
+        ) : (
+          <IconTile icon={custom ? "terminal" : "box"} tone="violet" size="sm" />
+        )
+      }
+      status={
+        preview ? (
+          <Chip tone="neutral">{t("connections.drawer.status.unconnected")}</Chip>
+        ) : undefined
+      }
+      subtitle={
+        preview
+          ? previewSubtitle
+          : custom
+            ? t("connections.drawer.mcpSubtitle")
+            : t("connectors.jsonNote")
       }
       close={close}
       busy={busy === "import"}
+      dirty={isDirty}
       footer={
         preview && (
           <>
@@ -553,6 +581,7 @@ export function ImportPlugin({
           <CustomMcp
             busy={!!busy || !peer}
             edited={clearKeyRepair}
+            onDirtyChange={setCustomDirty}
             preview={(input) => void read(undefined, input)}
           />
         ) : (

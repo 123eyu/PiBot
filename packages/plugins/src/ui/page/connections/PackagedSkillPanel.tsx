@@ -1,11 +1,13 @@
 import type { Bot } from "@pibot/plugins-contract/full";
 import { useSettings } from "@pibot/renderer-kit";
+import { Chip } from "@pibot/ui";
 import { type ReactNode, useState } from "react";
 import { useConnectorAction } from "../../shell/remote.ts";
 import { ConnectorFeedback } from "../ConnectorFeedback.tsx";
 import { ConnectorPanel } from "../ConnectorPanel.tsx";
 import styles from "./connections.module.css";
-import { letterTone, monogram } from "./Faces.tsx";
+import { ConnectionTile, NowCard } from "./DrawerParts.tsx";
+import drawerStyles from "./drawer.module.css";
 import type { PackagedSkillRow } from "./packaged-skills.ts";
 import { WhoCanUse } from "./WhoCanUse.tsx";
 
@@ -66,46 +68,52 @@ export function PackagedSkillPanel({
   };
   const allOn = bots.length > 0 && bots.every((bot) => isOn(bot.id));
   return (
-    <ConnectorPanel title={row.name} close={close} busy={action.busy}>
-      <div className={styles.panelHead}>
-        <span className={styles.icon} data-tone={letterTone(row.name)} aria-hidden="true">
-          {monogram(row.name)}
-        </span>
-        <div>
-          <small>
-            {t("connections.tab.skills")} ·{" "}
-            {t("connections.skill.fromPackage", { name: packageName })}
-          </small>
-        </div>
-      </div>
-      {row.description && <p className={styles.note}>{row.description}</p>}
-      <WhoCanUse
-        bots={bots}
-        groups={[]}
-        all={{
-          on: allOn,
-          disabled: action.disabled || bots.length === 0,
-          toggle: (on) =>
+    <ConnectorPanel
+      title={row.name}
+      leading={<ConnectionTile name={row.name} size="sm" />}
+      status={<Chip tone="neutral">{t("connections.drawer.skillBadge")}</Chip>}
+      subtitle={t("connections.skill.fromPackage", { name: packageName })}
+      close={close}
+      busy={action.busy}
+    >
+      <div className={drawerStyles.drawer}>
+        {row.description && (
+          <NowCard
+            tone="info"
+            icon="info"
+            title={t("connections.drawer.skillWhatItDoes")}
+            note={row.description}
+          />
+        )}
+        <WhoCanUse
+          title={t("connections.panel.who")}
+          bots={bots}
+          groups={[]}
+          all={{
+            on: allOn,
+            disabled: action.disabled || bots.length === 0,
+            toggle: (on) =>
+              void action.run(async (peer, signal) => {
+                for (const bot of bots)
+                  if (isOn(bot.id) !== on) await setOne(peer, signal, bot.id, on);
+                return { ok: true as const };
+              }, COPY_TIMEOUT_MS),
+            note: t("connections.skill.allBotsNote"),
+          }}
+          isOn={(_kind, id) => isOn(id)}
+          toggle={(_kind, botId) =>
             void action.run(async (peer, signal) => {
-              for (const bot of bots)
-                if (isOn(bot.id) !== on) await setOne(peer, signal, bot.id, on);
+              await setOne(peer, signal, botId, !isOn(botId));
               return { ok: true as const };
-            }, COPY_TIMEOUT_MS),
-          note: t("connections.skill.allBotsNote"),
-        }}
-        isOn={(_kind, id) => isOn(id)}
-        toggle={(_kind, botId) =>
-          void action.run(async (peer, signal) => {
-            await setOne(peer, signal, botId, !isOn(botId));
-            return { ok: true as const };
-          }, COPY_TIMEOUT_MS)
-        }
-        disabled={action.disabled}
-      >
-        <ConnectorFeedback loading={false} error={action.error} retry={changed} />
-      </WhoCanUse>
-      <p className={styles.note}>{t("connections.skill.note")}</p>
-      {packageActions}
+            }, COPY_TIMEOUT_MS)
+          }
+          disabled={action.disabled}
+        >
+          <ConnectorFeedback loading={false} error={action.error} retry={changed} />
+        </WhoCanUse>
+        <p className={styles.note}>{t("connections.skill.note")}</p>
+        {packageActions}
+      </div>
     </ConnectorPanel>
   );
 }

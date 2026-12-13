@@ -7,25 +7,28 @@ import {
 import {
   isKeychainErrorKey,
   KeychainErrorCard,
-  SettingsFold,
   SettingsLine,
   SettingsRow,
   SettingsSection,
   useSettings,
 } from "@pibot/renderer-kit";
-import { Button, Chip, Icon, IconTile, SegmentedControl } from "@pibot/ui";
+import { Button, Chip, Icon, IconTile, OneLineText, SegmentedControl } from "@pibot/ui";
 import { useId, useState } from "react";
 import { ConnectorPanel } from "../page/ConnectorPanel.tsx";
-import { DrawerField, DrawerHero, SecretInput } from "../page/connections/DrawerParts.tsx";
+import {
+  ConnectionTile,
+  DrawerField,
+  NowCard,
+  SecretInput,
+} from "../page/connections/DrawerParts.tsx";
 import styles from "../page/connections/drawer.module.css";
-import { guideLinkKey } from "../page/connections/local-text.ts";
 import { builtinAppDescription, builtinAppName } from "../page/presentation.ts";
 import { useConnectorAction } from "../shell/remote.ts";
 
 /**
- * The connect drawer for a built-in app (本机日历, 本机通讯录, …), in the same layout as an
- * imported one. The trusted app catalog supplies modes, platform notes and help; tokens stay in
- * this local form.
+ * Pre-connect right-hand panel for a built-in app. Leads with what happens after connecting and
+ * plain-language key facts, keeps full verbatim descriptions and technical details under an
+ * expandable disclosure, and keeps built-in outside-sandbox disclosures prominent before download.
  */
 export function AppSetup({
   app,
@@ -40,9 +43,11 @@ export function AppSetup({
 }) {
   const { t, language } = useSettings();
   const inputId = useId();
+  const fullDescId = useId();
   const [modeId, setModeId] = useState(app.modes[0]?.id);
   const [token, setToken] = useState("");
   const [email, setEmail] = useState("");
+  const [showFullDesc, setShowFullDesc] = useState(false);
   const mode = app.modes.find((row) => row.id === modeId);
   const gmailPassword = app.id === "gmail" && modeId === "app-password";
   const incomplete =
@@ -63,9 +68,6 @@ export function AppSetup({
         {
           appId: app.id,
           mode: mode.id,
-          // OAuth apps are started before the host's user-only authorize path invokes their
-          // fixed oauthStartTool; this keeps the setup button a single action.
-          // OAuth is enabled by the user-only authorize path below, after installation.
           enable: true,
           ...(submitted ? { token: submitted } : {}),
           ...(gmailPassword ? { email: email.trim() } : {}),
@@ -76,91 +78,281 @@ export function AppSetup({
     if (result?.connectors[0]) connected(result.connectors[0]);
   };
   const local = app.category === "local";
+  const alwaysOutside = app.outsideSandbox === "always";
+  const pluginQr = mode?.auth === "plugin";
   // Widened on purpose: the rows follow whatever the default becomes.
   const confirmation = newConnectionDefaults.confirmationMode as Connector["confirmationMode"];
   const name = builtinAppName(app, language, t);
+  const description = builtinAppDescription(app, language, t);
+  const outsideNoticeText = app.outsideSandboxNotice
+    ? pickLocalized(app.outsideSandboxNotice, language)
+    : t("connectors.outsideSandbox.alwaysFallback", { name });
+  const privacyNoticeText = app.privacyNotice
+    ? pickLocalized(app.privacyNotice, language)
+    : undefined;
+  const modeHelpText = mode ? pickLocalized(mode.help, language) : undefined;
+  const unsupportedKey =
+    app.unsupportedReason === "eds_driver_unavailable" ||
+    app.unsupportedReason === "douyin_linux_pending" ||
+    app.unsupportedReason === "douyin_device_sdk_unsupported" ||
+    app.unsupportedReason === "douyin_platform_unsupported"
+      ? (`connectors.unsupportedReason.${app.unsupportedReason}` as const)
+      : ("connectors.appUnsupported" as const);
+  const hasInputs = app.modes.length > 1 || mode?.auth === "bearer" || gmailPassword;
+  const dirty = Boolean(token.trim() || email.trim());
+  const sep = language === "zh" ? "、" : ", ";
+
   return (
     <ConnectorPanel
-      title={t("connections.drawer.connectTitle", { name })}
+      title={name}
+      leading={<ConnectionTile name={name} size="sm" />}
+      status={
+        <>
+          <Chip tone="neutral">{t("connections.drawer.status.unconnected")}</Chip>
+          {alwaysOutside && <Chip tone="warn">{t("connectors.outsideSandbox.badge")}</Chip>}
+        </>
+      }
+      subtitle={description}
       close={close}
       busy={action.busy}
+      dirty={dirty}
       footer={
         <>
+          {mode?.documentationUrl && (
+            <a
+              className={styles.footerLink}
+              href={mode.documentationUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <OneLineText>{t("connections.drawer.officialGuide", { name })}</OneLineText>
+              <Icon name="external" size={13} />
+            </a>
+          )}
           <Button variant="secondary" disabled={action.busy} onClick={close}>
-            {t("common.cancel")}
+            <OneLineText>{t("connections.drawer.notNow")}</OneLineText>
           </Button>
           <Button
             loading={action.busy}
             disabled={action.disabled || !app.supported || !mode || incomplete}
+            data-dialog-initial-focus={hasInputs ? undefined : ""}
             onClick={() => void connect()}
           >
-            {t("connections.drawer.connect")}
+            <OneLineText>
+              {t(
+                pluginQr
+                  ? "connectors.signIn.action.downloadAndSignIn"
+                  : "connections.drawer.connect",
+              )}
+            </OneLineText>
           </Button>
         </>
       }
     >
       <div className={styles.drawer}>
-        <DrawerHero
-          name={name}
-          note={builtinAppDescription(app, language, t)}
-          chips={
-            <>
-              <Chip>{t("connections.drawer.chip.builtin")}</Chip>
-              <Chip>
-                {t(local ? "connections.drawer.chip.local" : "connections.drawer.chip.remote")}
-              </Chip>
-              {app.outsideSandbox === "always" && (
-                <Chip tone="warn">{t("connectors.outsideSandbox.badge")}</Chip>
-              )}
-            </>
-          }
-        />
-        {app.outsideSandbox === "always" && (
-          <SettingsSection title={t("connectors.outsideSandbox.alwaysTitle")}>
-            <SettingsLine tone="warn" dot="warn" role="status">
-              {app.outsideSandboxNotice
-                ? pickLocalized(app.outsideSandboxNotice, language)
-                : t("connectors.outsideSandbox.alwaysFallback", { name })}
-            </SettingsLine>
-          </SettingsSection>
-        )}
         {!app.supported && (
-          <SettingsLine tone="danger" dot="danger" role="alert">
-            {t(
-              app.unsupportedReason === "eds_driver_unavailable" ||
-                app.unsupportedReason === "douyin_linux_pending" ||
-                app.unsupportedReason === "douyin_device_sdk_unsupported" ||
-                app.unsupportedReason === "douyin_platform_unsupported"
-                ? (`connectors.unsupportedReason.${app.unsupportedReason}` as const)
-                : ("connectors.appUnsupported" as const),
-            )}
-          </SettingsLine>
+          <NowCard
+            tone="danger"
+            icon="warning"
+            role="alert"
+            title={t("common.unsupported")}
+            note={t(unsupportedKey)}
+          />
         )}
-        {mode && (
-          <SettingsSection title={t("connections.drawer.prep")}>
-            <div className={styles.prep}>
-              <IconTile icon="file" tone="amber" size="lg" />
-              <div className={styles.prepText}>
-                <span>{pickLocalized(mode.help, language)}</span>
-                {app.privacyNotice && (
+        {action.error &&
+          (isKeychainErrorKey(action.error) ? (
+            <KeychainErrorCard
+              onRetry={action.retry ?? (() => void connect())}
+              busy={action.busy}
+            />
+          ) : (
+            <NowCard
+              tone="danger"
+              icon="warning"
+              role="alert"
+              title={t("connections.drawer.errorTitle")}
+              note={t(action.error)}
+            />
+          ))}
+        <SettingsSection title={t("connections.drawer.afterConnect")}>
+          <SettingsRow
+            icon="search"
+            tone="blue"
+            label={t("connections.drawer.read")}
+            note={t("connections.drawer.readFree")}
+          />
+          <SettingsRow
+            icon="edit"
+            tone="orange"
+            label={t("connections.drawer.write")}
+            note={t(
+              confirmation === "read_only"
+                ? "connections.drawer.writeOff"
+                : "connections.drawer.writeAsk",
+            )}
+          />
+        </SettingsSection>
+        {alwaysOutside ? (
+          <SettingsSection title={t("connections.drawer.threeThings")}>
+            <div className={styles.threeList}>
+              <div className={styles.threeItem}>
+                <IconTile icon="download" tone="teal" size="sm" />
+                <div className={styles.threeItemText}>
+                  <strong>{t("connections.drawer.thingDownloadTitle", { name })}</strong>
+                  <small>{t("connections.drawer.thingDownloadNote")}</small>
+                </div>
+              </div>
+              <div className={styles.threeItem} role="note">
+                <IconTile icon="shield" tone="amber" size="sm" />
+                <div className={styles.threeItemText}>
+                  <strong>{t("connections.drawer.thingOutsideTitle")}</strong>
+                  <small>{t("connections.drawer.thingOutsideNote")}</small>
+                </div>
+              </div>
+              <div className={styles.threeItem}>
+                <IconTile icon="phone" tone="pink" size="sm" />
+                <div className={styles.threeItemText}>
+                  <strong>{t("connections.drawer.thingPrivacyTitle")}</strong>
+                  <small>{t("connections.drawer.thingPrivacyNote")}</small>
+                </div>
+              </div>
+              <button
+                type="button"
+                className={styles.fullDescToggle}
+                aria-expanded={showFullDesc}
+                aria-controls={fullDescId}
+                onClick={() => setShowFullDesc((open) => !open)}
+              >
+                <span>
+                  {t(
+                    showFullDesc
+                      ? "connections.drawer.hideFullDescription"
+                      : "connections.drawer.seeFullDescriptionWithMeta",
+                  )}
+                </span>
+                <Icon name={showFullDesc ? "chevron" : "chevronRight"} size={14} />
+              </button>
+            </div>
+            {showFullDesc && (
+              <div id={fullDescId} className={styles.fullDescBox}>
+                <p>{outsideNoticeText}</p>
+                {privacyNoticeText && (
                   <p className={styles.privacyNotice}>
-                    <strong>{pickLocalized(app.privacyNotice, language)}</strong>
+                    <strong>{privacyNoticeText}</strong>
                   </p>
                 )}
-                <a
-                  className={styles.link}
-                  href={mode.documentationUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t(guideLinkKey(name), { name })}
-                  <Icon name="link" size={13} />
-                </a>
+                {modeHelpText && <p>{modeHelpText}</p>}
+                {!!app.networkDomains?.length && (
+                  <p className={styles.fieldNote}>
+                    {t("connectors.outsideSandbox.endpoints", {
+                      domains: app.networkDomains.join(sep),
+                    })}
+                  </p>
+                )}
+                <SettingsRow
+                  icon="terminal"
+                  tone="teal"
+                  label={t("connections.drawer.run")}
+                  note={[
+                    t(local ? "connections.drawer.run.builtin" : "connections.drawer.chip.remote"),
+                    mode ? pickLocalized(mode.capability, language) : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                />
+                <SettingsRow
+                  icon="shield"
+                  tone="green"
+                  label={t("connections.drawer.source")}
+                  note={t("connections.drawer.chip.builtin")}
+                />
               </div>
-            </div>
+            )}
           </SettingsSection>
+        ) : (
+          mode && (
+            <SettingsSection title={t("connections.drawer.prep")}>
+              <div className={styles.prep}>
+                <IconTile icon="file" tone="amber" size="lg" />
+                <div className={styles.prepText}>
+                  <span>{modeHelpText}</span>
+                  {privacyNoticeText && (
+                    <p className={styles.privacyNotice}>
+                      <strong>{privacyNoticeText}</strong>
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className={styles.fullDescToggle}
+                    aria-expanded={showFullDesc}
+                    aria-controls={fullDescId}
+                    onClick={() => setShowFullDesc((open) => !open)}
+                  >
+                    <span>
+                      {t(
+                        showFullDesc
+                          ? "connections.drawer.hideFullDescription"
+                          : "connections.drawer.seeFullDescription",
+                      )}
+                    </span>
+                    <Icon name={showFullDesc ? "chevron" : "chevronRight"} size={14} />
+                  </button>
+                </div>
+              </div>
+              {showFullDesc && (
+                <div id={fullDescId} className={styles.fullDescBox}>
+                  <SettingsRow
+                    icon="terminal"
+                    tone="teal"
+                    label={t("connections.drawer.run")}
+                    note={[
+                      t(
+                        local ? "connections.drawer.run.builtin" : "connections.drawer.chip.remote",
+                      ),
+                      pickLocalized(mode.capability, language),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
+                  {local && (
+                    <SettingsRow
+                      icon="globe"
+                      tone="blue"
+                      label={t("connections.drawer.sites")}
+                      note={
+                        app.networkDomains?.length
+                          ? app.networkDomains.join(sep)
+                          : t("connections.drawer.sitesNone")
+                      }
+                    />
+                  )}
+                  <SettingsRow
+                    icon="key"
+                    tone="pink"
+                    label={t("connections.drawer.secrets")}
+                    note={
+                      mode.auth === "bearer"
+                        ? t("connections.drawer.secretsCount", {
+                            count: 1,
+                            names: t(
+                              gmailPassword ? "connectors.gmailAppPassword" : "connectors.appToken",
+                            ),
+                          })
+                        : t("connections.drawer.secretsNone")
+                    }
+                  />
+                  <SettingsRow
+                    icon="shield"
+                    tone="green"
+                    label={t("connections.drawer.source")}
+                    note={t("connections.drawer.chip.builtin")}
+                  />
+                </div>
+              )}
+            </SettingsSection>
+          )
         )}
-        {(app.modes.length > 1 || mode?.auth === "bearer" || gmailPassword) && (
+        {hasInputs && (
           <SettingsSection title={t("connections.drawer.fill")}>
             {app.modes.length > 1 && (
               <SettingsRow label={t("connectors.connectionMode")} stacked>
@@ -188,6 +380,7 @@ export function AppSetup({
                   maxLength={320}
                   autoComplete="email"
                   disabled={action.disabled}
+                  data-dialog-initial-focus=""
                   onChange={(event) => setEmail(event.currentTarget.value)}
                 />
               </DrawerField>
@@ -211,88 +404,6 @@ export function AppSetup({
           </SettingsSection>
         )}
         {mode?.auth === "oauth" && <SettingsLine>{t("connectors.oauthNote")}</SettingsLine>}
-        <SettingsSection title={t("connections.drawer.can")}>
-          <SettingsRow
-            icon="eye"
-            tone="blue"
-            label={t("connections.drawer.read")}
-            note={t("connections.drawer.readFree")}
-          >
-            <Chip>{t("connections.drawer.chipDirect")}</Chip>
-          </SettingsRow>
-          <SettingsRow
-            icon="edit"
-            tone="orange"
-            label={t("connections.drawer.write")}
-            note={t(
-              confirmation === "read_only"
-                ? "connections.drawer.writeOff"
-                : "connections.drawer.writeAsk",
-            )}
-          >
-            <Chip tone="orange">{t("connections.drawer.chipAsk")}</Chip>
-          </SettingsRow>
-        </SettingsSection>
-        <SettingsFold
-          title={t("connections.drawer.tech")}
-          summary={t("connections.drawer.techSummary")}
-          icon="server"
-          tone="neutral"
-        >
-          <SettingsRow
-            icon="terminal"
-            tone="teal"
-            label={t("connections.drawer.run")}
-            note={[
-              t(local ? "connections.drawer.run.builtin" : "connections.drawer.chip.remote"),
-              mode ? pickLocalized(mode.capability, language) : undefined,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          />
-          {local && (
-            <SettingsRow
-              icon="globe"
-              tone="blue"
-              label={t("connections.drawer.sites")}
-              note={
-                app.networkDomains?.length
-                  ? app.networkDomains.join(", ")
-                  : t("connections.drawer.sitesNone")
-              }
-            />
-          )}
-          <SettingsRow
-            icon="key"
-            tone="pink"
-            label={t("connections.drawer.secrets")}
-            note={
-              mode?.auth === "bearer"
-                ? t("connections.drawer.secretsCount", {
-                    count: 1,
-                    names: t(gmailPassword ? "connectors.gmailAppPassword" : "connectors.appToken"),
-                  })
-                : t("connections.drawer.secretsNone")
-            }
-          />
-          <SettingsRow
-            icon="shield"
-            tone="green"
-            label={t("connections.drawer.source")}
-            note={t("connections.drawer.chip.builtin")}
-          />
-        </SettingsFold>
-        {action.error &&
-          (isKeychainErrorKey(action.error) ? (
-            <KeychainErrorCard
-              onRetry={action.retry ?? (() => void connect())}
-              busy={action.busy}
-            />
-          ) : (
-            <SettingsLine tone="danger" dot="danger" role="alert">
-              {t(action.error)}
-            </SettingsLine>
-          ))}
       </div>
     </ConnectorPanel>
   );

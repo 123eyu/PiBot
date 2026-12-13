@@ -9,13 +9,15 @@ import type {
 } from "@pibot/plugins-contract/full";
 import type { Peer } from "@pibot/renderer-kit";
 import { SettingsFold, useRpc, useSettings, useWorkspace } from "@pibot/renderer-kit";
-import { Button, Chip, IconTile, Switch } from "@pibot/ui";
+import { Button, Chip, IconTile, OneLineText, Switch } from "@pibot/ui";
 import { useCallback, useEffect, useState } from "react";
 import { useConnectorAction, useConnectorRead } from "../../shell/remote.ts";
 import { ConnectorFeedback } from "../ConnectorFeedback.tsx";
-import { ConnectorPanel } from "../ConnectorPanel.tsx";
+import { ConnectorPanel, type PanelConfirmSheetProps } from "../ConnectorPanel.tsx";
 import { flipAccess } from "../connections/access-grant.ts";
 import styles from "../connections/connections.module.css";
+import { NowCard } from "../connections/DrawerParts.tsx";
+import drawerStyles from "../connections/drawer.module.css";
 import { FacePicker } from "../connections/Faces.tsx";
 import { knowledgeError } from "./errors.ts";
 import { KIND_ICON, KIND_TONE } from "./kinds.ts";
@@ -300,11 +302,123 @@ export function KnowledgeDetails({
     return archived ? t("knowledge.repointArchivedRecipient", { name: label }) : label;
   });
 
+  const librarySubtitle = source
+    ? [
+        t(`knowledge.kind.${source.kind}`),
+        folderSummary?.status === "ok"
+          ? t("knowledge.summary.allSupported", { supported: folderSummary.supported })
+          : undefined,
+        t(source.writable ? "knowledge.repointWritable" : "knowledge.repointReadOnly"),
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : undefined;
+
+  const confirmSheet: PanelConfirmSheetProps | undefined =
+    confirming && source
+      ? {
+          title: t("connections.drawer.libraryRemoveTitle", { name: source.name }),
+          items: [
+            {
+              icon: "check",
+              title: t("connections.drawer.libraryRemoveSafe"),
+              note: t("knowledge.removeNote"),
+            },
+          ],
+          confirmLabel: t("knowledge.remove"),
+          danger: true,
+          busy: action.busy,
+          disabled: action.disabled,
+          onCancel: () => setConfirming(false),
+          onConfirm: () => void remove(),
+        }
+      : undefined;
+
+  const renderLibraryNowCard = () => {
+    if (!source) return null;
+    if (isLocal && vaultChanged) {
+      return (
+        <NowCard
+          tone="warn"
+          icon="folder"
+          role="alert"
+          title={t("knowledge.vaultChangedTitle")}
+          note={t("knowledge.vaultChangedNote")}
+          actions={
+            <Button variant="secondary" disabled={action.disabled} onClick={() => void repoint()}>
+              <OneLineText>{t("knowledge.reselectFolder")}</OneLineText>
+            </Button>
+          }
+        />
+      );
+    }
+    if (isLocal && folderSummary?.status === "ok") {
+      const notes: string[] = [];
+      if (folderSummary.scannedPdf > 0)
+        notes.push(t("knowledge.summary.scannedPdf", { count: folderSummary.scannedPdf }));
+      if (folderSummary.skippedLarge > 0)
+        notes.push(t("knowledge.summary.skippedLarge", { count: folderSummary.skippedLarge }));
+      if (folderSummary.skippedUnreadable > 0)
+        notes.push(
+          t("knowledge.summary.skippedUnreadable", { count: folderSummary.skippedUnreadable }),
+        );
+      if (folderSummary.unexamined > 0)
+        notes.push(t("knowledge.summary.unexamined", { count: folderSummary.unexamined }));
+      if (folderSummary.truncated) notes.push(t("knowledge.summary.truncated"));
+      const summaryLine =
+        folderSummary.supported === 0 && folderSummary.unsupported === 0 && notes.length === 0
+          ? t("knowledge.summary.empty")
+          : folderSummary.unsupported > 0
+            ? t("knowledge.summary.withUnsupported", {
+                supported: folderSummary.supported,
+                unsupported: folderSummary.unsupported,
+              })
+            : t("knowledge.summary.allSupported", { supported: folderSummary.supported });
+      return (
+        <NowCard
+          tone={folderSummary.supported > 0 ? "ok" : "warn"}
+          icon="check"
+          role="status"
+          title={t("connections.drawer.libraryReady")}
+          note={[summaryLine, ...notes].filter(Boolean).join(" · ")}
+          actions={
+            folderSummary.truncated ? (
+              <Button variant="secondary" loading={inspection.loading} onClick={inspection.refresh}>
+                <OneLineText>{t("common.retry")}</OneLineText>
+              </Button>
+            ) : undefined
+          }
+        />
+      );
+    }
+    if (isLocal && inspection.loading && !folderSummary && !inspection.error) {
+      return (
+        <NowCard tone="info" icon="clock" role="status" title={t("knowledge.summary.scanning")} />
+      );
+    }
+    return null;
+  };
+
   return (
     <ConnectorPanel
       title={source?.name ?? t("knowledge.category")}
+      leading={
+        source ? (
+          <IconTile icon={KIND_ICON[source.kind]} tone={KIND_TONE[source.kind]} size="sm" />
+        ) : undefined
+      }
+      status={
+        <>
+          <Chip tone="neutral">{t("connections.drawer.libraryBadge")}</Chip>
+          {status && (
+            <Chip tone={signedIn ? "ok" : "warn"}>{t(`connectors.status.${status}`)}</Chip>
+          )}
+        </>
+      }
+      subtitle={librarySubtitle}
       close={close}
       busy={action.busy}
+      confirmSheet={confirmSheet}
     >
       <ConnectorFeedback
         loading={detail.loading}
@@ -313,35 +427,16 @@ export function KnowledgeDetails({
       />
       {source && (
         <>
-          <div className={styles.panelHead}>
-            <IconTile icon={KIND_ICON[source.kind]} tone={KIND_TONE[source.kind]} size="lg" />
-            <div className={styles.tileText}>
-              <small>{t(`knowledge.kind.${source.kind}`)}</small>
-            </div>
-            {status && (
-              <Chip tone={signedIn ? "ok" : "warn"}>{t(`connectors.status.${status}`)}</Chip>
-            )}
-          </div>
+          {renderLibraryNowCard()}
           {repointConflict && (
             <p className={styles.quiet} role="alert">
               {t("knowledge.repointConflict", { name: repointConflict })}
             </p>
           )}
           {repointed && <p role="status">{t("knowledge.repointSuccess")}</p>}
-          {isLocal && vaultChanged && (
-            <div className={styles.softCard} data-tint="amber" role="alert">
-              <div className={styles.tileRow}>
-                <IconTile icon="folder" tone="amber" size="lg" />
-                <span className={styles.tileText}>
-                  <b>{t("knowledge.vaultChangedTitle")}</b>
-                  <small>{t("knowledge.vaultChangedNote")}</small>
-                </span>
-              </div>
-            </div>
-          )}
           <section className={styles.block}>
             <h3 className={styles.blockTitle}>
-              <span>{t("knowledge.origin")}</span>
+              <span>{t("connections.drawer.libraryFolder")}</span>
             </h3>
             <div className={styles.softCard}>
               <div className={styles.tileRow}>
@@ -350,19 +445,15 @@ export function KnowledgeDetails({
                   {origin?.kind === "obsidian" || origin?.kind === "folder" ? (
                     <>
                       <b>{source.name}</b>
-                      <small>{t(`knowledge.kind.${origin.kind}`)}</small>
+                      <small className={styles.mono}>{origin.path}</small>
                     </>
                   ) : (
                     <b>{t("knowledge.origin.notion")}</b>
                   )}
                 </span>
                 {isLocal && !folderChoice && (
-                  <Button
-                    variant="secondary"
-                    disabled={action.disabled}
-                    onClick={() => void repoint()}
-                  >
-                    {t("knowledge.reselectFolder")}
+                  <Button variant="ghost" disabled={action.disabled} onClick={() => void repoint()}>
+                    <OneLineText>{t("connections.drawer.libraryChangeFolder")}</OneLineText>
                   </Button>
                 )}
               </div>
@@ -707,44 +798,19 @@ export function KnowledgeDetails({
               </div>
             </div>
           </section>
-          <div className={styles.softCard}>
-            {confirming ? (
-              <div className={styles.tileRow}>
-                <IconTile icon="trash" tone="red" size="lg" />
-                <span className={styles.tileText}>
-                  <b>{t("knowledge.removeConfirm", { name: source.name })}</b>
-                  <small>{t("knowledge.removeNote")}</small>
-                </span>
-                <Button
-                  variant="secondary"
-                  disabled={action.busy}
-                  onClick={() => setConfirming(false)}
-                >
-                  {t("common.cancel")}
-                </Button>
-                <Button
-                  className={styles.dangerButton}
-                  loading={action.busy}
-                  disabled={action.disabled}
-                  onClick={() => void remove()}
-                >
-                  {t("knowledge.remove")}
-                </Button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className={`${styles.tileRow} ${styles.tileAction}`}
-                data-danger=""
-                onClick={() => setConfirming(true)}
-              >
-                <IconTile icon="trash" tone="red" size="lg" />
-                <span className={styles.tileText}>
-                  <b>{t("knowledge.remove")}</b>
-                  <small>{t("knowledge.removeNote")}</small>
-                </span>
-              </button>
-            )}
+          <div className={drawerStyles.dangerCard}>
+            <div className={drawerStyles.dangerCardText}>
+              <strong>{t("connections.drawer.libraryRemoveHeading")}</strong>
+              <small>{t("connections.drawer.libraryRemoveSafe")}</small>
+            </div>
+            <Button
+              variant="secondary"
+              className={drawerStyles.danger}
+              disabled={action.disabled}
+              onClick={() => setConfirming(true)}
+            >
+              <OneLineText>{t("connections.drawer.removeEllipsis")}</OneLineText>
+            </Button>
           </div>
         </>
       )}

@@ -5,7 +5,7 @@ import {
   LanguagePackSchema,
 } from "@pibot/protocol-base";
 import { useRpc, useSettings } from "@pibot/renderer-kit";
-import { Button, Chip, Icon } from "@pibot/ui";
+import { Button, Chip, Icon, IconTile } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import { ConnectorPanel } from "./ConnectorPanel.tsx";
 import styles from "./LanguagePacksPluginPanel.module.css";
@@ -42,6 +42,10 @@ export function LanguagePacksPluginPanel({
   const [notice, setNotice] = useState<string>();
   const [error, setError] = useState<TranslationKey>();
   const [pending, setPending] = useState<PendingImport>();
+  const [confirmRemoveLocale, setConfirmRemoveLocale] = useState<{
+    locale: string;
+    name: string;
+  }>();
 
   useEffect(
     () => () => {
@@ -215,11 +219,15 @@ export function LanguagePacksPluginPanel({
                   <Button
                     variant="ghost"
                     disabled={!peer || !!busy}
-                    onClick={() =>
-                      void run(removing, "languagePacks.error.remove", async () =>
-                        peer?.call("languagePacks.remove", { locale: entry.locale }),
-                      )
-                    }
+                    onClick={() => {
+                      if (embedded) {
+                        void run(removing, "languagePacks.error.remove", async () =>
+                          peer?.call("languagePacks.remove", { locale: entry.locale }),
+                        );
+                      } else {
+                        setConfirmRemoveLocale({ locale: entry.locale, name: entry.name });
+                      }
+                    }}
                   >
                     <Icon name="trash" size={14} />
                     {t(busy === removing ? "languagePacks.removing" : "languagePacks.remove")}
@@ -235,7 +243,32 @@ export function LanguagePacksPluginPanel({
   return embedded ? (
     panel
   ) : (
-    <ConnectorPanel title={t("languagePacks.title")} close={close} busy={!!busy}>
+    <ConnectorPanel
+      title={t("languagePacks.title")}
+      leading={<IconTile icon="globe" tone="teal" size="sm" />}
+      status={<Chip tone="ok">{t("languagePacks.builtinBadge")}</Chip>}
+      subtitle={t("builtinApps.language-packs.description")}
+      close={close}
+      busy={!!busy}
+      confirmSheet={
+        confirmRemoveLocale
+          ? {
+              title: t("connections.drawer.deleteTitle", { name: confirmRemoveLocale.name }),
+              confirmLabel: t("languagePacks.remove"),
+              danger: true,
+              busy: busy === `remove:${confirmRemoveLocale.locale}`,
+              onCancel: () => setConfirmRemoveLocale(undefined),
+              onConfirm: () => {
+                const target = confirmRemoveLocale;
+                setConfirmRemoveLocale(undefined);
+                void run(`remove:${target.locale}`, "languagePacks.error.remove", async () =>
+                  peer?.call("languagePacks.remove", { locale: target.locale }),
+                );
+              },
+            }
+          : undefined
+      }
+    >
       {panel}
     </ConnectorPanel>
   );

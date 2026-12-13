@@ -1,19 +1,19 @@
 import { useSettings } from "@pibot/renderer-kit";
-import { Icon, type IconName, Tabs } from "@pibot/ui";
+import { Icon, type IconName, IconTile, OneLineText, Tabs, type Tone } from "@pibot/ui";
 import { type ReactNode, useState } from "react";
 import styles from "./drawer.module.css";
 import { letterTone, monogram } from "./Faces.tsx";
 
-/** The connection's letter tile, the same colour it has on its card. */
-export function ConnectionTile({ name }: { name: string }) {
+/** The connection's letter tile, matching its card colour. */
+export function ConnectionTile({ name, size = "md" }: { name: string; size?: "sm" | "md" }) {
   return (
-    <span className={styles.tile} data-tone={letterTone(name)} aria-hidden="true">
+    <span className={styles.tile} data-tone={letterTone(name)} data-size={size} aria-hidden="true">
       {monogram(name)}
     </span>
   );
 }
 
-/** Tile, name with its status, one line, chips, and the actions on the right. */
+/** Tile, name with its status, one line, chips, and optional actions. */
 export function DrawerHero({
   name,
   note,
@@ -50,9 +50,58 @@ export interface DrawerTab<T extends string> {
 }
 
 /**
- * The Connections page's segmented tabs, sized for the drawer. The look is the shared @pibot/ui
- * Tabs (sliding block, muted count); a local copy lost its styles when the page moved to it.
+ * Sticky underline tab bar for connection details (Overview · Who can use · Tools · Advanced).
+ * Keeps labels single-line with ellipsis fallback so longer English labels never break layout.
  */
+export function DrawerUnderlineTabs<T extends string>({
+  label,
+  tabs,
+  value,
+  onChange,
+}: {
+  label: string;
+  tabs: readonly DrawerTab<T>[];
+  value: T;
+  onChange(value: T): void;
+}) {
+  return (
+    <div className={styles.underlineTabs} role="tablist" aria-label={label}>
+      {tabs.map((tab) => {
+        const active = tab.value === value;
+        return (
+          <button
+            key={tab.value}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            tabIndex={active ? 0 : -1}
+            className={styles.underlineTab}
+            data-active={active || undefined}
+            onClick={() => onChange(tab.value)}
+            onKeyDown={(event) => {
+              const index = tabs.findIndex((item) => item.value === tab.value);
+              if (index < 0) return;
+              if (event.key === "ArrowRight") {
+                event.preventDefault();
+                const next = tabs[(index + 1) % tabs.length];
+                if (next) onChange(next.value);
+              } else if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                const prev = tabs[(index - 1 + tabs.length) % tabs.length];
+                if (prev) onChange(prev.value);
+              }
+            }}
+          >
+            <OneLineText>{tab.label}</OneLineText>
+            {tab.count !== undefined && <span className={styles.tabCount}>{tab.count}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Legacy segmented tabs kept for compatibility if needed. */
 export function DrawerTabs<T extends string>({
   label,
   tabs,
@@ -72,6 +121,81 @@ export function DrawerTabs<T extends string>({
       value={value}
       onValueChange={onChange}
     />
+  );
+}
+
+export type NowCardTone = "ok" | "warn" | "danger" | "info" | "neutral";
+
+const NOW_ICON_TONE: Record<NowCardTone, Tone> = {
+  ok: "green",
+  warn: "amber",
+  danger: "red",
+  info: "blue",
+  neutral: "neutral",
+};
+
+/**
+ * The single prioritized "Now" card below the panel header. Shows the single most urgent thing
+ * (action needed > error > in progress > normal highlight) with one clear next action.
+ */
+export function NowCard({
+  tone,
+  icon,
+  title,
+  note,
+  actions,
+  link,
+  glow = false,
+  role,
+  children,
+}: {
+  tone: NowCardTone;
+  icon: IconName;
+  title: string;
+  note?: ReactNode;
+  actions?: ReactNode;
+  link?: ReactNode;
+  glow?: boolean;
+  role?: "status" | "alert" | "note";
+  children?: ReactNode;
+}) {
+  return (
+    <section
+      className={styles.nowCard}
+      data-tone={tone}
+      data-glow={glow || undefined}
+      role={role}
+      aria-live={role === "alert" ? "assertive" : role === "status" ? "polite" : undefined}
+    >
+      <div className={styles.nowHead}>
+        <IconTile icon={icon} tone={NOW_ICON_TONE[tone]} size="sm" />
+        <div className={styles.nowText}>
+          <strong className={styles.nowTitle}>{title}</strong>
+          {note && <div className={styles.nowNote}>{note}</div>}
+        </div>
+      </div>
+      {children && <div className={styles.nowBody}>{children}</div>}
+      {actions && <div className={styles.nowActions}>{actions}</div>}
+      {link && <div className={styles.nowLink}>{link}</div>}
+    </section>
+  );
+}
+
+/** Animated wrapper for tab panel transitions (fade-in using --dur-base). */
+export function TabStage({ stageKey, children }: { stageKey: string; children: ReactNode }) {
+  return (
+    <div key={stageKey} role="tabpanel" className={styles.tabStage}>
+      {children}
+    </div>
+  );
+}
+
+/** Animated wrapper for pushed sub-pages (slides in horizontally, fades under reduced motion). */
+export function PushStage({ stageKey, children }: { stageKey: string; children: ReactNode }) {
+  return (
+    <div key={stageKey} className={styles.pushStage}>
+      {children}
+    </div>
   );
 }
 
