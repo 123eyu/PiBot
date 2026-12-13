@@ -28,6 +28,7 @@
     "probe:policy": "node --import ./tools/dev/ts-hooks.mjs tools/dev/policy-matrix/matrix.ts",
     "app:package": "pnpm --filter @pibot/desktop package --dir && pnpm cache:prune",
     "app:run": "node tools/dev/app.ts",
+    "test-env": "node tools/dev/test-env/index.ts",
     "cache:prune": "node tools/dev/prune-backups.ts",
     "fake-llm": "node tools/fake-llm/index.ts",
     "acceptance:release": "node tools/dev/internal-tool.ts tools/ui-driver/release/index.ts",
