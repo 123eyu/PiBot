@@ -71,6 +71,7 @@ async function waitForScene(page: Page) {
 }
 
 async function inspect(page: Page, selector: string, kind: "picker" | "search" | "app") {
+  const inputSelector = kind === "app" ? 'input[type="search"]' : 'input[role="combobox"]';
   const measure = `(() => {
     const trigger = document.querySelector(${JSON.stringify(selector)});
     const controlled = trigger && document.getElementById(trigger.getAttribute("aria-controls"));
@@ -85,10 +86,11 @@ async function inspect(page: Page, selector: string, kind: "picker" | "search" |
       (parseFloat(style.borderTopWidth) > 0 || style.boxShadow !== "none") &&
       gap >= -1 && gap <= 20 && to.left < from.right && to.right > from.left &&
       to.left >= -1 && to.top >= -1 && to.right <= innerWidth + 1 && to.bottom <= innerHeight + 1;
-    if (!position) return "outside frame or detached from trigger";
+    if (!position) return "outside frame or detached from trigger (" +
+      [from.top, from.bottom, to.left, to.top, to.right, to.bottom, innerWidth, innerHeight].map(Math.round).join(", ") + ")";
     if (!popup.contains(document.elementFromPoint(to.left + to.width / 2, to.top + Math.min(16, to.height / 2))))
       return "covered";
-    if (${JSON.stringify(kind)} === "picker" && document.activeElement !== popup.querySelector('input[role="combobox"]'))
+    if (${JSON.stringify(kind)} !== "search" && document.activeElement !== popup.querySelector(${JSON.stringify(inputSelector)}))
       return "search unfocused";
     return "ready";
   })()`;
@@ -102,7 +104,7 @@ async function inspect(page: Page, selector: string, kind: "picker" | "search" |
   throw new Error(`Settings ${kind} at ${selector} is ${status}`);
 }
 
-async function closePopup(page: Page, selector: string) {
+async function closePopup(page: Page, selector: string, restoreFocus = false) {
   const focus = await page.eval<string | null>(`(() => {
     const owner = document.querySelector(${JSON.stringify(selector)});
     if (owner?.getAttribute("aria-expanded") !== "true") return null;
@@ -118,14 +120,18 @@ async function closePopup(page: Page, selector: string) {
   const result = await page.eval<{
     expanded: string | null | undefined;
     settings: boolean;
+    triggerFocused: boolean;
   }>(`(() => {
     const el = document.querySelector(${JSON.stringify(selector)});
-    return { expanded: el?.getAttribute("aria-expanded"), settings: Boolean(document.querySelector(${JSON.stringify(dialog)})) };
+    return { expanded: el?.getAttribute("aria-expanded"), settings: Boolean(document.querySelector(${JSON.stringify(dialog)})),
+      triggerFocused: document.activeElement === el };
   })()`);
   if (result.expanded !== "false" || !result.settings)
     throw new Error(
       `Escape did not dismiss only the popup (focus: ${focus}, expanded: ${result.expanded}, Settings open: ${result.settings})`,
     );
+  if (restoreFocus && !result.triggerFocused)
+    throw new Error("Escape did not restore picker focus");
 }
 
 async function auditPicker(
@@ -248,7 +254,7 @@ export default async function settingsPopups(page: Page, step: FlowStepFn, _env:
           await inspect(page, target, "app");
         });
         await step(`${width}-${input}-computer-application-picker-dismiss`, () =>
-          closePopup(page, target),
+          closePopup(page, target, true),
         );
         await page.key("Escape");
       }

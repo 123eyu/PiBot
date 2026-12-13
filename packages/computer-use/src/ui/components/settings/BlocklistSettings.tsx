@@ -12,12 +12,13 @@ import {
   useRpc,
   useT,
 } from "@pibot/renderer-kit";
-import { Button, Icon, IconTile, SegmentedControl } from "@pibot/ui";
+import { Button, Icon, IconTile, SegmentedControl, useAnchoredPopupPosition } from "@pibot/ui";
 import {
   type KeyboardEvent,
   useDeferredValue,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -84,12 +85,19 @@ function AddAppPopover({
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
   const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const position = useAnchoredPopupPosition(open, trigger, 300);
   // The installed-app scan takes seconds on macOS, so it only runs once the popover opens.
   const installed = useInstalledApps(open);
+  useLayoutEffect(() => {
+    if (!open) return;
+    popup.current?.showPopover();
+    input.current?.focus({ preventScroll: true });
+  }, [open]);
   useEffect(() => {
     if (!open) return;
-    input.current?.focus();
     const outside = (event: PointerEvent) => {
       if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
     };
@@ -116,11 +124,13 @@ function AddAppPopover({
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);
+      trigger.current?.focus({ preventScroll: true });
     }
   };
   return (
     <div ref={root} className={styles.addApp}>
       <Button
+        ref={trigger}
         variant="pill"
         disabled={disabled}
         aria-expanded={open}
@@ -132,7 +142,14 @@ function AddAppPopover({
       </Button>
       {open && (
         // biome-ignore lint/a11y/noStaticElementInteractions: Escape handling for the popover's own controls.
-        <div id={id} className={styles.addPopover} onKeyDown={keyDown}>
+        <div
+          ref={popup}
+          id={id}
+          className={styles.addPopover}
+          popover="manual"
+          style={position}
+          onKeyDown={keyDown}
+        >
           <label className={styles.search}>
             <Icon name="search" size={14} />
             <input
