@@ -181,7 +181,16 @@ export function auditToolFields(
       const paths = result?.facts.filter((fact) => fact.kind === kind).slice(0, 16) ?? [];
       if (paths.length) detail[field] = paths.map((fact) => auditText(fact.value, redactor, 4096));
     }
+    const fallback = result?.facts.find(
+      (fact) =>
+        fact.kind === "warning" &&
+        (fact.value === "wsl_native_background" || fact.value === "wsl_native_network"),
+    );
     if (input.docker === true) detail.reasonCode = "docker_access";
+    else if (fallback) {
+      detail.reasonCode = fallback.value;
+      detail.isolated = false;
+    }
     // A Windows command runs without a sandbox; recorded so the audit alone answers it.
     else if (result?.analysis?.warnings.includes("windows_unisolated")) detail.isolated = false;
     // The folder the command ran in, masked like commandHome; the log shows only its last part.

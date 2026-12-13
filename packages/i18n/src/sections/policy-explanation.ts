@@ -111,6 +111,10 @@ export const policyExplanationZh = {
   "policy.reason.domain_not_allowed": "目标网站不在允许范围内",
   "policy.reason.wsl_background_unsupported": "这条 WSL 命令需要在前台运行",
   "policy.reason.wsl_network_unsupported": "这条命令需要联网，WSL 隔离目前只支持离线运行",
+  "policy.reason.wsl_native_background":
+    "WSL 隔离暂不支持后台命令。这条命令在 Windows 中运行，没有命令沙箱。",
+  "policy.reason.wsl_native_network":
+    "WSL 隔离暂不支持联网。这条命令在 Windows 中运行，没有命令沙箱。",
   "policy.reason.local_network_denied": "不能访问未授权的本机或内网地址",
   "policy.reason.cloud_metadata_denied":
     "出于安全限制，云主机元数据与链路本地地址（如 169.254.169.254、100.100.100.200、IPv6 元数据地址等）始终禁止访问，不能放行",
@@ -477,6 +481,10 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.wsl_background_unsupported": "This WSL command needs to run in the foreground",
   "policy.reason.wsl_network_unsupported":
     "This command needs network access, and WSL isolation currently runs offline",
+  "policy.reason.wsl_native_background":
+    "WSL isolation does not yet support background jobs. This command runs in Windows without a command sandbox.",
+  "policy.reason.wsl_native_network":
+    "WSL isolation does not yet support network access. This command runs in Windows without a command sandbox.",
   "policy.reason.local_network_denied": "Unapproved local or private network access is prohibited",
   "policy.reason.cloud_metadata_denied":
     "For security, cloud metadata and link-local addresses (such as 169.254.169.254, 100.100.100.200, and IPv6 metadata endpoints) are always blocked and cannot be allowed",

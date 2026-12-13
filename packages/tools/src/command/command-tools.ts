@@ -52,6 +52,11 @@ export async function executeRunCommand(
   const isolation = prepared.wslBinding
     ? { available: true, reason: "wsl_isolated" }
     : await runtime.target.isolationStatus(signal);
+  const windowsUnisolated = isolation.reason === "windows_unisolated";
+  const wslFallback =
+    windowsUnisolated &&
+    (auditFields.reasonCode === "wsl_native_background" ||
+      auditFields.reasonCode === "wsl_native_network");
   if (!runtime.authorizationMatches(prepared)) throw new ExecError("invalid_input");
   if (!isolation.available && !prepared.docker && !runtime.allowsUnisolated(prepared.call.id))
     throw new ExecError("isolation_unavailable");
@@ -123,7 +128,7 @@ export async function executeRunCommand(
   if (args.background) {
     runtime.clearCommandChecks();
     await runtime.watchCommandRoots(prepared);
-    return runtime.startBackgroundCommand({
+    const result = await runtime.startBackgroundCommand({
       prepared,
       command: args.command,
       secretEnv,
@@ -132,6 +137,7 @@ export async function executeRunCommand(
       auditFields: commandAudit,
       signal,
     });
+    return wslFallback ? { ...result, details: { ...result.details, isolated: false } } : result;
   }
 
   runtime.auditCommand("started", "Command started / 命令开始", commandAudit);
@@ -300,7 +306,7 @@ export async function executeRunCommand(
       durationMs: result.durationMs,
       ...(result.isolationBackend === "wsl"
         ? { isolated: true, isolationBackend: "wsl" as const }
-        : isolation.reason === "windows_unisolated"
+        : windowsUnisolated
           ? { isolated: false }
           : {}),
       timedOut: result.timedOut,
@@ -451,6 +457,7 @@ export async function executeRunCommand(
       stopped: result.stopped,
       durationMs: result.durationMs,
       logPath: result.logPath,
+      ...(wslFallback ? { isolated: false } : {}),
       ...(missingSkillAction ? { settingsAction: missingSkillAction } : {}),
     },
   };

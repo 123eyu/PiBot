@@ -148,6 +148,8 @@ const warnings: Record<string, TranslationKey> = {
   incomplete_analysis: "facts.value.incomplete_analysis",
   windows_unisolated: "facts.value.windows_unisolated",
   wsl_isolated: "facts.value.wsl_isolated",
+  wsl_native_background: "policy.reason.wsl_native_background",
+  wsl_native_network: "policy.reason.wsl_native_network",
   windows_opaque_variables: "facts.value.windows_opaque_variables",
   windows_delete_variable: "facts.value.windows_delete_variable",
   windows_delete_wildcard: "facts.value.windows_delete_wildcard",

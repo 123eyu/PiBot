@@ -466,6 +466,7 @@ export interface LocalToolResult {
     stopped?: boolean;
     durationMs?: number;
     logPath?: string;
+    isolated?: boolean;
     backgroundWaiting?: boolean;
     backgroundJobId?: string;
     backgroundStatus?: "running" | "exited" | "stopped" | "failed";
