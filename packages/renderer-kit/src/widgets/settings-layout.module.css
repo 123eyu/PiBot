@@ -48,7 +48,7 @@
   box-sizing: border-box;
   padding: 11px 16px;
 }
-.card > * + * {
+.card:where(:not(.hero)) > * + * {
   border-top: 1px solid var(--b1);
 }
 .row[data-stacked] {

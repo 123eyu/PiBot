@@ -103,6 +103,9 @@
   box-shadow: var(--shadow-soft);
   font-weight: 700;
 }
+.navItem.navItem:focus-visible {
+  outline-offset: -2px;
+}
 .navItem > span:nth-child(2) {
   flex: 1;
 }

@@ -334,6 +334,7 @@ export const providersZh = {
   "models.defaultModel": "默认模型",
   "models.auxiliaryModel": "辅助模型",
   "models.auxiliaryFollow": "跟随主模型",
+  "models.auxiliarySummary": "整理上下文、翻译和草稿时用，默认跟随 Bot 的主模型。",
   "models.auxiliaryNote":
     "用于整理上下文、交接、翻译、人设、草稿和提炼网页；默认使用当前 Bot 的主模型。所选模型不可用时回退主模型；提炼网页只用所选的辅助模型，没选时网页按原文交给主模型。这些操作会把相关对话内容（提炼网页时是网页正文和 Bot 的问题）发给所选模型的厂商。",
   "models.auxiliaryUnavailable": "所选辅助模型当前不可用，辅助操作将使用各自的主模型。",
