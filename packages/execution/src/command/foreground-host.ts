@@ -12,6 +12,7 @@ export async function executeHostedCommand(input: {
   config: SandboxRuntimeConfig;
   allowAll: boolean;
   privateNetworkHosts?: string[];
+  silentDenyDomains?: readonly string[];
   command: string;
   commandId: string;
   commandText?: string;
@@ -56,6 +57,9 @@ export async function executeHostedCommand(input: {
           allowAll: input.allowAll,
           ...(input.privateNetworkHosts !== undefined
             ? { privateNetworkHosts: input.privateNetworkHosts }
+            : {}),
+          ...(input.silentDenyDomains?.length
+            ? { silentDenyDomains: [...input.silentDenyDomains] }
             : {}),
           command: input.command,
           commandId: input.commandId,

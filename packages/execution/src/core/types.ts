@@ -186,6 +186,8 @@ export interface RunCommandOptions {
   network: NetworkSettings;
   /** Trusted per-run approvals for private destinations, separate from stored website settings. */
   privateNetworkHosts?: string[];
+  /** Telemetry/update-check domains silently denied by the sandbox proxy without surfacing cards. */
+  silentDenyDomains?: readonly string[];
   pathEntries?: string[];
   /**
    * The sole result-bearing program, from brain's shell analysis (`soleInvokedProgram`).

@@ -18,6 +18,7 @@ export interface SandboxHostPayload {
   config: SandboxRuntimeConfig;
   allowAll: boolean;
   privateNetworkHosts?: string[];
+  silentDenyDomains?: string[];
   command: string;
   commandId: string;
   cwd: string;

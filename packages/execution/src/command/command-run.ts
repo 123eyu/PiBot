@@ -314,6 +314,7 @@ async function executePhase(
         allowAll: input.network.allowAll,
         // A hostname from Permissions is a public website, even on a confirmed command.
         privateNetworkHosts: input.privateNetworkHosts ?? [],
+        ...(input.silentDenyDomains?.length ? { silentDenyDomains: input.silentDenyDomains } : {}),
         command: phase ? command : tempCommand(command, r.temp),
         commandId,
         commandText: input.command,

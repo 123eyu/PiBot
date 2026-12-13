@@ -55,6 +55,8 @@ export const SandboxHostPayloadSchema = z.strictObject({
   config,
   allowAll: z.boolean(),
   privateNetworkHosts: z.array(z.string().min(1).max(512)).max(200).optional(),
+  /** Telemetry/update-check domains silently denied by the sandbox proxy without surfacing cards. */
+  silentDenyDomains: z.array(z.string().min(1).max(253)).max(200).optional(),
   command: z
     .string()
     .min(1)

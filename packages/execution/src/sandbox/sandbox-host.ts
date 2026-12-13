@@ -41,6 +41,7 @@ function report(
     | "prepared"
     | "ready"
     | "failed"
+    | "telemetry-denied"
     | `exited ${number | "null"}`
     | `violations ${string}`
     | `probe ${IsolationProbeStage}`
@@ -199,10 +200,16 @@ async function main() {
         });
       };
     }
+    let silentDeniedCount = 0;
     network = await createSandboxNetwork(
       payload.config,
       payload.privateNetworkHosts,
       connectorFilter,
+      payload.silentDenyDomains,
+      () => {
+        silentDeniedCount++;
+        if (silentDeniedCount === 1) report("telemetry-denied");
+      },
     );
     payload.config = network.config;
     probe("initialize_runtime");

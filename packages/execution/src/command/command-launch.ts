@@ -83,6 +83,9 @@ async function isolatedBackground(s: Startup) {
           config,
           allowAll: input.network.allowAll,
           privateNetworkHosts: input.privateNetworkHosts ?? [],
+          ...(input.silentDenyDomains?.length
+            ? { silentDenyDomains: [...input.silentDenyDomains] }
+            : {}),
           command: tempCommand(input.command, r.temp),
           commandId: randomUUID(),
           cwd: r.cwd,
