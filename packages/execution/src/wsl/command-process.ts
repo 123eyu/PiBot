@@ -10,6 +10,8 @@ import type { WslHost, WslRegistration } from "./host.ts";
 // The in-guest deadline also bounds the tree if the Windows client disappears.
 const supervise = `
 set +e
+PATH=/usr/bin:/bin
+export PATH
 seconds=$1
 proof=$2
 launcher=$3

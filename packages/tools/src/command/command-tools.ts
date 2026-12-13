@@ -300,7 +300,9 @@ export async function executeRunCommand(
       durationMs: result.durationMs,
       ...(result.isolationBackend === "wsl"
         ? { isolated: true, isolationBackend: "wsl" as const }
-        : {}),
+        : isolation.reason === "windows_unisolated"
+          ? { isolated: false }
+          : {}),
       timedOut: result.timedOut,
       stopped: result.stopped,
       ...(noMatches ? { noMatches: true as const } : {}),
