@@ -586,7 +586,6 @@ export function ImportPlugin({
           />
         ) : (
           <div className={styles.formCard}>
-            <p className={styles.note}>{t("connectors.jsonNote")}</p>
             <div className={styles.row}>
               {initialSelectionId && error && (
                 <Button
