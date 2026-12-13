@@ -193,12 +193,16 @@
   max-inline-size: 100%;
 }
 .approvalTimer {
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--tert);
   color: var(--text2);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .approvalTimer[data-closing] {
   color: var(--warn);
+  background: var(--warnBg);
 }
 .visuallyHidden {
   position: absolute;
@@ -211,4 +215,7 @@
 
 .approvalCard {
   --action-card-bot: var(--chat-c, var(--ink-violet));
+}
+.approvalCard[data-tone] > header {
+  background: color-mix(in srgb, var(--action-card-marker) 9%, var(--action-card-bg));
 }
