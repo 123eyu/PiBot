@@ -49,7 +49,6 @@ import {
   BotHooksEvents,
   BotHooksMethods,
   BotMethods,
-  BotPanelTabSchema,
   BotPatchSchema,
   BotSchema,
   BrowserHostMethods,
@@ -689,21 +688,6 @@ export const HostMethods = {
         supply: z.enum(["ac", "battery", "unknown"]),
       })
       .nullable(),
-  },
-  "host.notify": {
-    params: z.strictObject({
-      title: z.string().trim().min(1).max(200),
-      body: z.string().trim().min(1).max(2000),
-      botId: IdSchema,
-      tab: BotPanelTabSchema.optional(),
-      conversationId: IdSchema.optional(),
-      messageId: IdSchema.optional(),
-      routineRunId: IdSchema.optional(),
-    }),
-    result: z.strictObject({
-      shown: z.boolean(),
-      reason: z.enum(["foreground", "unsupported", "failed"]).optional(),
-    }),
   },
   "host.openPath": {
     params: z.strictObject({

@@ -307,7 +307,7 @@ export function GroupComposer({
     const files = attachments.drafts.map((d) => d.input);
     const mentions = pickedMentions(value, picks.current, members);
     const replyToMessageId = reply?.draft?.message.id;
-    const sendQueued = () => {
+    const sendQueued = async () => {
       if (!offline || (offline.online && navigator.onLine) || slashHelpRequest(value))
         return controller.send(value, files, mentions, replyToMessageId);
       if (!explicitSend) return false;

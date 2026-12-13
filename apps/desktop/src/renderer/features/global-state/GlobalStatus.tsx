@@ -278,9 +278,7 @@ export function GlobalStatus({
           {offline.items.map((item) => (
             <li key={item.id} data-offline-send={item.status}>
               <div>
-                <OneLineText>
-                  {item.label} · {t(`globalNotice.send.${item.status}`)}
-                </OneLineText>
+                <OneLineText>{`${item.label} · ${t(`globalNotice.send.${item.status}`)}`}</OneLineText>
                 <OneLineText>{item.preview}</OneLineText>
               </div>
               {item.status !== "sending" && (
