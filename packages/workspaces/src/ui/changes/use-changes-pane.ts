@@ -78,7 +78,9 @@ export function useChangesPane(options: ChangesPaneOptions) {
     expiresAt: number;
     target: ChangesTarget;
     label: TranslationKey;
+    path: string;
   }>();
+  const [restoredPath, setRestoredPath] = useState<string>();
   /** The file whose per-object revert came back stale, so the list stops offering it. */
   const [staleAt, setStaleAt] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -267,11 +269,17 @@ export function useChangesPane(options: ChangesPaneOptions) {
     const timer = setTimeout(() => setUndo(undefined), Math.max(0, undo.expiresAt - Date.now()));
     return () => clearTimeout(timer);
   }, [undo]);
+  useEffect(() => {
+    if (!restoredPath) return;
+    const timer = setTimeout(() => setRestoredPath(undefined), 1600);
+    return () => clearTimeout(timer);
+  }, [restoredPath]);
   const recordDiscard = (
     result: { undo?: { id: string; expiresAt: number } },
     label: TranslationKey,
+    path: string,
   ) => {
-    if (result.undo) setUndo({ ...result.undo, target, label });
+    if (result.undo) setUndo({ ...result.undo, target, label, path });
     else flash("changes.discard.undoUnavailable");
   };
   const undoDiscard = async () => {
@@ -282,6 +290,7 @@ export function useChangesPane(options: ChangesPaneOptions) {
     );
     if (!restored) return;
     setUndo(undefined);
+    setRestoredPath(saved.path);
     flash("changes.discard.undoDone");
     source?.refresh();
   };
@@ -305,7 +314,7 @@ export function useChangesPane(options: ChangesPaneOptions) {
           { timeoutMs: 200_000 },
         );
         setStaleAt(undefined);
-        recordDiscard(result, "changes.discard.doneOffice");
+        recordDiscard(result, "changes.discard.doneOffice", request.key);
       } catch (error) {
         const key = changesErrorKey(error);
         flash(key, true);
@@ -327,7 +336,11 @@ export function useChangesPane(options: ChangesPaneOptions) {
     );
     setConfirm(undefined);
     if (done)
-      recordDiscard(done, request.hunk ? "changes.discard.doneHunk" : "changes.discard.done");
+      recordDiscard(
+        done,
+        request.hunk ? "changes.discard.doneHunk" : "changes.discard.done",
+        request.key,
+      );
     source?.refresh();
   };
   const commitNow = async (message: string, author?: GitIdentity) => {
@@ -461,6 +474,7 @@ export function useChangesPane(options: ChangesPaneOptions) {
   const listActions = useMemo<FileListActions>(
     () => ({
       open,
+      restoredPath,
       toggleFolder: (dir, value) => setFolders((current) => new Map(current).set(dir, value)),
       showAll: (dir) => setShowAll((current) => new Set(current).add(dir)),
       toggleGenerated: () => setGeneratedOpen((value) => !value),
@@ -473,7 +487,7 @@ export function useChangesPane(options: ChangesPaneOptions) {
         }),
       discard: (entry) => setConfirm({ key: entry.key, display: entry.display, tag: entry.tag }),
     }),
-    [open],
+    [open, restoredPath],
   );
   const selectRoot = (id: string | undefined, next: ChangesScopeName) => {
     setRootId(id);

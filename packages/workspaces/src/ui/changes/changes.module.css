@@ -2012,3 +2012,12 @@ figure.imageBox {
 .fileRow:is(:hover, :focus-within) > div:has(button[aria-haspopup="dialog"]) {
   opacity: 1;
 }
+
+.fileRow[data-restored] {
+  animation: restoredFile var(--dur-success) var(--ease-out);
+}
+@keyframes restoredFile {
+  from {
+    background: var(--okBg);
+  }
+}

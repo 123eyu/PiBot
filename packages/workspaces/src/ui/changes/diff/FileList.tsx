@@ -69,6 +69,7 @@ function FindingBadge({ count }: { count: number }) {
 
 export interface FileListActions {
   revealSource?(file: ListFile): RevealFileSource;
+  restoredPath?: string;
   open(file: ListFile): void;
   toggleFolder(dir: string, open: boolean): void;
   showAll(dir: string): void;
@@ -249,6 +250,7 @@ const Row = memo(function Row({
     <div
       className={styles.fileRow}
       data-changed-file={file.display}
+      data-restored={actions.restoredPath === file.key || undefined}
       data-nested={row.nested || undefined}
       data-on={selected || undefined}
     >

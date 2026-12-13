@@ -193,6 +193,23 @@ export function BrowserPane({
   // The refusal banner offers this Bot's Google compatibility switch, behind a confirm.
   const googleCompat = useGoogleCompat(peer, botId, groupId);
   const [compatConfirm, setCompatConfirm] = useState(false);
+  const [compatMove, setCompatMove] = useState(false);
+  useEffect(() => {
+    if (!googleRefused) return;
+    try {
+      setCompatMove(localStorage.getItem("pibot.browser.compat-move") !== "seen");
+    } catch {
+      // A restricted renderer can still use the always-present Why disclosure.
+    }
+  }, [googleRefused]);
+  const dismissCompatMove = () => {
+    setCompatMove(false);
+    try {
+      localStorage.setItem("pibot.browser.compat-move", "seen");
+    } catch {
+      // Storage denial cannot block the compatibility control.
+    }
+  };
   // "+" focuses the address bar of the new blank tab.
   const [focusAddress, setFocusAddress] = useState(0);
   const [error, setError] = useState<Notice | null>(null);
@@ -629,6 +646,14 @@ export function BrowserPane({
                   {t("googleCompat.bannerButton")}
                 </button>
               )}
+            </div>
+          )}
+          {googleRefused && compatMove && (
+            <div className={styles.compatMoved} role="status">
+              <span>{t("botBrowser.compatMoved")}</span>
+              <Button variant="ghost" onClick={dismissCompatMove}>
+                {t("errors.action.dismiss")}
+              </Button>
             </div>
           )}
           {loadError && shown && (

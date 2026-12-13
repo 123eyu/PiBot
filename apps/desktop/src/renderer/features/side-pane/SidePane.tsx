@@ -8,7 +8,7 @@ import {
   PaneTakeover,
 } from "@pibot/ui";
 import { ChangesHeaderActions, ChangesIcon } from "@pibot/workspaces/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import styles from "./side-pane.module.css";
 import type { SidePaneControl, SidePaneTab } from "./use-side-pane.ts";
 
@@ -57,6 +57,22 @@ export function SidePane({ pane, slots }: { pane: SidePaneControl; slots: SidePa
   const root = useRef<HTMLElement>(null);
   const [headerActions, setHeaderActions] = useState<HTMLSpanElement | null>(null);
   const visible = pane.open;
+  const current = slots.find((slot) => slot.id === pane.tab) ?? { id: pane.tab, content: null };
+  const previous = useRef<SidePaneSlot | undefined>(undefined);
+  const [outgoing, setOutgoing] = useState<SidePaneTab>();
+  const leaving = previous.current?.id !== current.id ? previous.current?.id : outgoing;
+  // Track the previous tab, while keeping the Changes pane mounted behind preview.
+  useLayoutEffect(() => {
+    if (previous.current?.id !== current.id && previous.current?.content != null)
+      setOutgoing(previous.current.id);
+    previous.current = current;
+  }, [current]);
+  useEffect(() => {
+    if (!outgoing) return;
+    const timer = setTimeout(() => setOutgoing(undefined), 240);
+    return () => clearTimeout(timer);
+  }, [outgoing]);
+
   useEffect(() => {
     if (!visible) return;
     const node = root.current,
@@ -72,7 +88,6 @@ export function SidePane({ pane, slots }: { pane: SidePaneControl; slots: SidePa
     };
   }, [visible]);
   if (!visible) return null;
-  const current = slots.find((slot) => slot.id === pane.tab) ?? { id: pane.tab, content: null };
   const labels: Record<SidePaneTab, string> = {
     changes: t("sidePane.changes"),
     tasks: t("agentWork.tasks"),
@@ -120,39 +135,54 @@ export function SidePane({ pane, slots }: { pane: SidePaneControl; slots: SidePa
           <CloseButton label={t("sidePane.close")} onClick={pane.close} />
         </header>
       )}
-      {slots
-        .filter(({ id, content }) => content != null && (id === current.id || id === "changes"))
-        .map((slot) => (
-          <div className={styles.content} hidden={slot.id !== current.id} key={slot.id}>
-            {slot.id === "changes" ? (
-              <ChangesHeaderActions.Provider value={headerActions}>
-                {slot.content}
-              </ChangesHeaderActions.Provider>
-            ) : (
-              slot.content
-            )}
-          </div>
-        ))}
-      {current.content == null && (
-        <div className={styles.content} key={current.id}>
-          <div role="status" className={styles.empty}>
-            <IconTile
-              icon={emptyLook[current.id].icon}
-              tone={emptyLook[current.id].tone}
-              size="lg"
-              className={styles.emptyTile}
-            />
-            <b>{t(`sidePane.emptyTitle.${current.id}`)}</b>
-            <p>
-              {t(
-                current.id === "preview"
-                  ? "sidePane.empty.preview"
-                  : `sidePane.empty.${current.id}`,
+      <div className={styles.deck}>
+        {slots
+          .filter(
+            ({ id, content }) =>
+              content != null && (id === current.id || id === "changes" || id === leaving),
+          )
+          .map((slot) => (
+            <div
+              className={styles.content}
+              hidden={slot.id !== current.id && slot.id !== leaving}
+              inert={(slot.id === leaving && slot.id !== current.id) || undefined}
+              data-leaving={(slot.id === leaving && slot.id !== current.id) || undefined}
+              onAnimationEnd={(event) => {
+                if (slot.id === leaving && event.currentTarget === event.target)
+                  setOutgoing(undefined);
+              }}
+              key={slot.id}
+            >
+              {slot.id === "changes" ? (
+                <ChangesHeaderActions.Provider value={headerActions}>
+                  {slot.content}
+                </ChangesHeaderActions.Provider>
+              ) : (
+                slot.content
               )}
-            </p>
+            </div>
+          ))}
+        {current.content == null && (
+          <div className={styles.content} key={current.id}>
+            <div role="status" className={styles.empty}>
+              <IconTile
+                icon={emptyLook[current.id].icon}
+                tone={emptyLook[current.id].tone}
+                size="lg"
+                className={styles.emptyTile}
+              />
+              <b>{t(`sidePane.emptyTitle.${current.id}`)}</b>
+              <p>
+                {t(
+                  current.id === "preview"
+                    ? "sidePane.empty.preview"
+                    : `sidePane.empty.${current.id}`,
+                )}
+              </p>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </aside>
   );
 }
