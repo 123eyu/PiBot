@@ -124,7 +124,7 @@ export function guestCommand(
 }
 
 /** GetDriveType alone reports SUBST as local, so check SUBST separately before translating. */
-export async function requireLocalDrive(host: WslHost, drive: string, signal: AbortSignal) {
+export async function localWslDrives(host: WslHost, signal: AbortSignal) {
   const result = await host.run(
     windowsPowerShell(host.systemRoot),
     powerShellArgs(`
@@ -149,12 +149,17 @@ ConvertTo-Json -InputObject $rows -Compress
         .array(z.string().regex(/^[A-Z]$/))
         .max(26)
         .parse(JSON.parse(result.stdout));
-      if (drives.includes(drive.toUpperCase())) return;
+      return new Set(drives);
     } catch {
       // Malformed host output must never authorize a mount.
     }
   }
   throw new WslError("wsl_path_unsupported");
+}
+
+export async function requireLocalDrive(host: WslHost, drive: string, signal: AbortSignal) {
+  if (!(await localWslDrives(host, signal)).has(drive.toUpperCase()))
+    throw new WslError("wsl_path_unsupported");
 }
 
 export function wslHost(systemRoot: string, run: WslProcess): WslHost {

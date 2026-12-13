@@ -122,7 +122,7 @@ function judge(
       !result.outsideWrites?.length &&
       result.risk === "normal" &&
       (result.reason === "permission_always" || result.reason === "incomplete_analysis") &&
-      platform !== "win32" &&
+      (platform !== "win32" || input.wslCommand === true) &&
       (await input.commandIsolation?.(signal)) === true
     ) {
       signal.throwIfAborted();

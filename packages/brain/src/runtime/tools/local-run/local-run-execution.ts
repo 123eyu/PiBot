@@ -142,11 +142,15 @@ export async function executeStep(
   let preauthIsolation = true;
   try {
     if (isCommandCall(call.tool)) {
-      const isolation = await this.owner.target.isolationStatus(signal);
+      const isolation = checked.wslBinding
+        ? { available: true, reason: "wsl_isolated" }
+        : await this.owner.target.isolationStatus(signal);
       preauthIsolation = isolation.available;
       if (!isolation.available) applyExplicitUnisolatedTarget.call(this, checked, isolation.reason);
       if (state.preauthId)
-        preauthIsolation = (await this.owner.target.isolationStatus(signal)).available;
+        preauthIsolation = checked.wslBinding
+          ? true
+          : (await this.owner.target.isolationStatus(signal)).available;
     }
   } catch (error) {
     return checkRefused(error);

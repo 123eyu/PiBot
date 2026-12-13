@@ -485,6 +485,9 @@ export class LocalService {
               );
           },
           platform: deps.platform,
+          ...(deps.appVersion
+            ? { wsl: { dataDir: deps.dataDir, appVersion: deps.appVersion } }
+            : {}),
           proxy: deps.proxy,
           env: deps.env,
           systemHome: deps.userHome,

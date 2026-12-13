@@ -326,6 +326,8 @@ export interface EvaluationInput {
   commandReadRoots?: readonly string[];
   /** Trusted target probe for command risk and automatic execution; absent means unconfirmed. */
   commandIsolation?: (signal: AbortSignal) => Promise<boolean>;
+  /** Trusted host selected WSL for this foreground command before applying policy. */
+  wslCommand?: true;
   /**
    * Optional DNS lookup port injected by brain for Bot-browser web checks so internal domains
    * resolving to private IPs can be evaluated in policy without direct network calls here.

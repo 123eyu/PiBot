@@ -612,7 +612,16 @@ export function auditSummary(
     case "exec.started":
     case "exec.finished":
     case "exec.background.started":
-      return commandOperation(detail, t);
+      return [
+        commandOperation(detail, t),
+        detail.isolationBackend === "wsl"
+          ? t("facts.value.wsl_isolated")
+          : detail.isolated === false
+            ? t("permissions.unisolated")
+            : undefined,
+      ]
+        .filter(Boolean)
+        .join(" · ");
     case "exec.promoted_to_background":
       return t("background.promoted");
     case "exec.background.stopped":

@@ -1,0 +1,103 @@
+import { createHash } from "node:crypto";
+import { win32 } from "node:path";
+import { z } from "zod";
+import { installedWindowsRoot } from "../core/windows-environment.ts";
+import { findRegistration, localWslDrives, WslError, wslHost } from "./host.ts";
+import { managedRegistration } from "./managed.ts";
+import { wslAppDataPathAllowed, wslPath } from "./paths.ts";
+import { runWslProcess } from "./process.ts";
+import { cachedSelfTest } from "./self-test.ts";
+import { readWslState, wslPaths } from "./state.ts";
+
+export type WslCommandScope = {
+  command: string;
+  cwd: string;
+  workspace: string;
+  roots: string[];
+  ownedHome?: string;
+};
+
+export const WslChoiceSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("managed") }),
+  z.object({ kind: z.literal("existing"), name: z.string().min(1).max(256) }),
+]);
+
+export const wslSelectionName = "command-isolation.json";
+
+const aliases =
+  /(?:^|[\s;&|("'=])(?:pwsh|powershell|powershell_ise|cmd|wsl|(?:start|stop|invoke|get|set|copy|move|remove|rename|new|test|write|read|select|where|sort|out)-[a-z]+|cd\.\.)(?=$|[\s;&|)"'])/i;
+const windowsReferences =
+  /(?:\.(?:exe|com|bat|cmd|ps1)(?=$|[\s;&|)"'])|\b[a-z]:[\\/]|\\\\[^\s]|%[a-z_]+%|\$env:|(?<!:)\/\/[a-z0-9_.-]+\/)/i;
+
+/** A negative match never authorizes native execution. Linux isolation still blocks interop. */
+export function needsNativeWindowsCommand(command: string) {
+  return aliases.test(command) || windowsReferences.test(command);
+}
+
+export function wslCommandProvider(options: {
+  platform: NodeJS.Platform;
+  dataDir: string;
+  appVersion: string;
+  env: Readonly<NodeJS.ProcessEnv>;
+}) {
+  const systemRoot = installedWindowsRoot(options.env);
+  if (options.platform !== "win32" || !systemRoot) return undefined;
+  let paths: ReturnType<typeof wslPaths>;
+  try {
+    paths = wslPaths(options.dataDir);
+  } catch (error) {
+    if (error instanceof WslError && error.reason === "wsl_path_unsupported") return undefined;
+    throw error;
+  }
+  const host = wslHost(systemRoot, runWslProcess);
+  const selection = win32.join(paths.state, wslSelectionName);
+  return async (scope: WslCommandScope, signal: AbortSignal) => {
+    if (needsNativeWindowsCommand(scope.command)) return undefined;
+    try {
+      const choice = await readWslState(selection, WslChoiceSchema);
+      if (!choice) return undefined;
+      const drives = new Set([options.dataDir.charAt(0).toUpperCase()]);
+      for (const path of [scope.workspace, scope.cwd, ...scope.roots]) {
+        const mapped = wslPath(path);
+        if (
+          /^\/mnt\/[a-z]$/.test(mapped) ||
+          !wslAppDataPathAllowed(options.dataDir, path, scope.ownedHome)
+        )
+          return undefined;
+        drives.add(path.charAt(0).toUpperCase());
+      }
+      for (const match of scope.command.matchAll(
+        /(?:^|[\s("'=])\/mnt\/([a-z])(?:\/|(?=$|[\s"']))/gi,
+      )) {
+        if (match[1]) drives.add(match[1].toUpperCase());
+      }
+      const local = await localWslDrives(host, signal);
+      if ([...drives].some((drive) => !local.has(drive))) return undefined;
+      const registration =
+        choice.kind === "managed"
+          ? (await managedRegistration(host, paths, signal)).registration
+          : await findRegistration(host, choice, signal);
+      if (registration?.version !== 2) return undefined;
+      const tested = await cachedSelfTest(paths, registration, options.appVersion, scope.workspace);
+      if (!tested?.passed) return undefined;
+      const binding = createHash("sha256")
+        .update(
+          JSON.stringify([
+            registration.id,
+            choice.kind,
+            options.appVersion,
+            tested.checkedAt,
+            wslPath(scope.workspace).toLowerCase(),
+          ]),
+        )
+        .digest("hex");
+      return { binding, registration, host };
+    } catch (error) {
+      signal.throwIfAborted();
+      // Unmappable paths are a native-approval route. Other failures must never downgrade an
+      // authorized WSL dispatch: the executor requires the same nonempty binding again.
+      if (error instanceof WslError && error.reason === "wsl_path_unsupported") return undefined;
+      throw error;
+    }
+  };
+}

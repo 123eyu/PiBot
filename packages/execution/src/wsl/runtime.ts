@@ -1,4 +1,7 @@
+import { rm } from "node:fs/promises";
+import { win32 } from "node:path";
 import { auditWslAction, type WslAudit } from "./audit.ts";
+import { WslChoiceSchema, wslSelectionName } from "./command-route.ts";
 import { createWslDetector } from "./detect.ts";
 import { hasBubblewrap, installBubblewrap } from "./existing.ts";
 import {
@@ -17,7 +20,7 @@ import {
   runSelfTest,
   validateProbeWorkspace,
 } from "./self-test.ts";
-import { withWslLock, wslPaths } from "./state.ts";
+import { saveWslState, withWslLock, wslPaths } from "./state.ts";
 
 export interface WslRuntimeOptions extends WslHostOptions {
   dataDir: string;
@@ -55,6 +58,25 @@ export function createWslRuntime(options: WslRuntimeOptions) {
 
   return {
     detect,
+    async selectForCommands(
+      choice: WslDistributionChoice | undefined,
+      confirmed: true,
+      signal: AbortSignal,
+    ) {
+      if (confirmed !== true) throw new WslError("wsl_confirmation_required");
+      const ctx = context();
+      return locked(ctx, signal, async () => {
+        const path = win32.join(ctx.paths.state, wslSelectionName);
+        await auditWslAction(
+          audit,
+          choice ? "select_commands" : "clear_commands",
+          choice?.kind ?? "managed",
+          signal,
+          () =>
+            choice ? saveWslState(path, WslChoiceSchema.parse(choice)) : rm(path, { force: true }),
+        );
+      });
+    },
     prepareManaged: (confirmed: true, signal: AbortSignal) => managed(confirmed, signal, false),
     rebuildManaged: (confirmed: true, signal: AbortSignal) => managed(confirmed, signal, true),
     unregisterManaged(signal: AbortSignal) {

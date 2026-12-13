@@ -18,6 +18,7 @@ export async function preparePolicyFacts(
   trace: PolicyTrace,
 ): Promise<RequestFacts> {
   const platform = input.boundary?.location?.platform ?? options.platform;
+  const wsl = input.wslCommand === true && platform === "win32";
   const signal = input.signal;
   const remoteTarget = input.boundary?.location?.target?.startsWith("runner:") === true;
   const unresolvedRemoteFileSystem = {
@@ -59,7 +60,24 @@ export async function preparePolicyFacts(
     prepared = await prepareRequestFacts(
       input,
       context,
-      (command, inputs) => analyze(command, platform, context.home, inputs),
+      (command, inputs) => {
+        const result = analyze(
+          command,
+          wsl ? "linux" : platform,
+          wsl ? undefined : context.home,
+          inputs,
+        );
+        if (wsl) {
+          const hostPath = (path: string) =>
+            path.replace(
+              /^\/mnt\/([a-z])(?=\/|$)/i,
+              (_prefix, drive: string) => `${drive.toUpperCase()}:/`,
+            );
+          result.reads = result.reads.map(hostPath);
+          result.writes = result.writes.map(hostPath);
+        }
+        return result;
+      },
       trace,
     );
   } catch (error) {

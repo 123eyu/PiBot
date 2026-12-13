@@ -383,7 +383,7 @@ export function finishShared(
     return trace.result(result, "boundary");
   }
   if (incomplete) {
-    if (options.platform !== "win32") {
+    if (options.platform !== "win32" || input.wslCommand) {
       result.facts.push({ kind: "warning", value: "incomplete_analysis" });
       result.reason = "incomplete_analysis";
       // The ordinary "cannot fully analyse" ask on a read script; brain offers it to a

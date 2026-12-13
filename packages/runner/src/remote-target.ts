@@ -330,6 +330,20 @@ export async function createRemoteExecutionTarget(
     // Every other member here is async; a synchronous one made abortable() call .then on a
     // plain object, so the failure surfaced as "isolation_unknown" instead of this device's state.
     isolationStatus: async () => ({ ...info.isolation }),
+    async wslCommandBinding(input, signal) {
+      try {
+        return (
+          (await call("runner.command.wslBinding", input, {
+            signal: callSignal(signal),
+            timeoutMs: 30_000,
+          })) ?? undefined
+        );
+      } catch (error) {
+        if (error instanceof RpcError && error.code === RpcErrorCodes.methodNotFound)
+          return undefined;
+        throw error;
+      }
+    },
     /** Scanned on the runner; the returned handle only names the runner-held plan. */
     async inspectGitEntries(
       input: Parameters<NonNullable<ExecutionTarget["inspectGitEntries"]>>[0],

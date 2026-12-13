@@ -355,6 +355,7 @@ export interface CollaborationPort {
   ): Promise<PromptContext>;
 }
 export interface LocalDependencies {
+  appVersion?: string;
   interactiveAttached?(): boolean;
   modelRequest?(runId: string, request: ModelRequestMetrics): void;
   liveActivityChanged?(): void;
@@ -407,6 +408,7 @@ export interface LocalDependencies {
   logger: Logger;
 }
 export interface PreparedTool {
+  wslBinding?: string;
   skillSecretUses?: NonNullable<
     NonNullable<PreparedTool["commandSkill"]>["secretBindings"]
   >["uses"];

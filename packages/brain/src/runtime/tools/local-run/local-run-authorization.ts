@@ -364,9 +364,11 @@ export async function authorizeStep(
     );
   let isolation: Awaited<ReturnType<ExecutionTarget["isolationStatus"]>>;
   try {
-    isolation = isCommandCall(call.tool)
-      ? await this.owner.target.isolationStatus(signal)
-      : { available: true, reason: "command_isolation_not_applicable" };
+    isolation = prepared.wslBinding
+      ? { available: true, reason: "wsl_isolated" }
+      : isCommandCall(call.tool)
+        ? await this.owner.target.isolationStatus(signal)
+        : { available: true, reason: "command_isolation_not_applicable" };
   } catch (error) {
     const paused = executionPaused(error);
     if (!paused) throw error;
@@ -472,6 +474,7 @@ export async function authorizeStep(
   }
   if (
     readonlyRoots &&
+    !prepared.wslBinding &&
     !editorReadonly &&
     !windowsWorktree &&
     (prepared.docker ||
@@ -770,7 +773,9 @@ export async function authorizeStep(
         let currentIsolation = isolation;
         if (isCommandCall(call.tool)) {
           try {
-            currentIsolation = await this.owner.target.isolationStatus(signal);
+            currentIsolation = current.wslBinding
+              ? { available: true, reason: "wsl_isolated" }
+              : await this.owner.target.isolationStatus(signal);
           } catch (error) {
             signal.throwIfAborted();
             if (!(error instanceof ExecError)) throw error;

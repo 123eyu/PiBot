@@ -109,6 +109,8 @@ export const policyExplanationZh = {
   "policy.reason.invalid_workplace": "当前工作文件夹不可用",
   "policy.reason.path_or_url_unresolved": "无法安全确认目标位置",
   "policy.reason.domain_not_allowed": "目标网站不在允许范围内",
+  "policy.reason.wsl_background_unsupported": "这条 WSL 命令需要在前台运行",
+  "policy.reason.wsl_network_unsupported": "这条命令需要联网，WSL 隔离目前只支持离线运行",
   "policy.reason.local_network_denied": "不能访问未授权的本机或内网地址",
   "policy.reason.cloud_metadata_denied":
     "出于安全限制，云主机元数据与链路本地地址（如 169.254.169.254、100.100.100.200、IPv6 元数据地址等）始终禁止访问，不能放行",
@@ -472,6 +474,9 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.invalid_workplace": "The current working folders are unavailable",
   "policy.reason.path_or_url_unresolved": "The target could not be safely resolved",
   "policy.reason.domain_not_allowed": "The website is outside the allowed scope",
+  "policy.reason.wsl_background_unsupported": "This WSL command needs to run in the foreground",
+  "policy.reason.wsl_network_unsupported":
+    "This command needs network access, and WSL isolation currently runs offline",
   "policy.reason.local_network_denied": "Unapproved local or private network access is prohibited",
   "policy.reason.cloud_metadata_denied":
     "For security, cloud metadata and link-local addresses (such as 169.254.169.254, 100.100.100.200, and IPv6 metadata endpoints) are always blocked and cannot be allowed",

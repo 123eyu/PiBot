@@ -147,6 +147,7 @@ const warnings: Record<string, TranslationKey> = {
   topic_writable_scope: "facts.value.topic_writable_scope",
   incomplete_analysis: "facts.value.incomplete_analysis",
   windows_unisolated: "facts.value.windows_unisolated",
+  wsl_isolated: "facts.value.wsl_isolated",
   windows_opaque_variables: "facts.value.windows_opaque_variables",
   windows_delete_variable: "facts.value.windows_delete_variable",
   windows_delete_wildcard: "facts.value.windows_delete_wildcard",
