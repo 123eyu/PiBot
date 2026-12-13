@@ -15,6 +15,13 @@ import { z } from "zod";
 import { ExecError, type ExecOptions } from "../core/types.ts";
 import { findGit, type GitProcessOptions, spawnGit } from "../git/git-process.ts";
 import { gitHardening } from "../git/git-program.ts";
+import {
+  CLONABLE_DEPENDENCY_DIRS,
+  type CopyPair,
+  type CowCopyStats,
+  copyFilesCloneFirst,
+  probeCloneSupport,
+} from "./cow-copy.ts";
 
 /**
  * Group plans on a folder that is not a usable Git repository (maintainers 2026-11-14): Pi Bot keeps
@@ -28,6 +35,15 @@ const MANIFEST = "pibot-folder.json";
 const MAX_FILES = 5_000;
 const MAX_GIT_FILES = 15_000;
 const MAX_BYTES = 200 * 1024 * 1024;
+/**
+ * Measured on macOS APFS (20k source files / 377 MiB: ~1.7 s concurrent sha256 walk, ~2.6 s
+ * CoW clone, ~8.7 s Git index/commit). When cloning works, bytes are no longer a copy bottleneck;
+ * file count and hash-time caps still bound sync latency well inside the 120 s step timeout.
+ */
+const COW_MAX_FILES = 50_000;
+const COW_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+const COW_MAX_WALK_MS = 30_000;
+const HASH_CONCURRENCY = 16;
 /** Bigger files stay only in the folder: members can still read them there. */
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const GIT_CONTENT_FLAGS = ["--cached", "--others", "--exclude-standard"];
@@ -40,6 +56,7 @@ const SKIP_DIRS = new Set([
   "node_modules",
   ".venv",
   "venv",
+  ".pnpm-store",
   "__pycache__",
   ".ssh",
   ".aws",
@@ -100,25 +117,52 @@ function skipped(name: string) {
   );
 }
 
-/** Regular files only (no links, devices or hard-linked files), bounded by count and size. */
+interface WalkLimits {
+  readonly maxFiles: number;
+  readonly maxBytes: number;
+  readonly maxWalkMs?: number;
+}
+
+function walkLimits(cloneCapable: boolean, gitSource: boolean): WalkLimits {
+  if (cloneCapable) {
+    return {
+      maxFiles: COW_MAX_FILES,
+      maxBytes: COW_MAX_BYTES,
+      maxWalkMs: COW_MAX_WALK_MS,
+    };
+  }
+  return {
+    maxFiles: gitSource ? MAX_GIT_FILES : MAX_FILES,
+    maxBytes: MAX_BYTES,
+  };
+}
+
+/** Regular files only (no links, devices or hard-linked files), bounded by count, size and time. */
 async function walk(
   root: string,
   exclude: readonly string[],
   signal: AbortSignal,
+  limits: WalkLimits,
   git?: { paths: ReadonlySet<string> },
 ) {
+  const started = performance.now();
+  const checkBudget = () => {
+    if (limits.maxWalkMs !== undefined && performance.now() - started > limits.maxWalkMs)
+      throw new ManagedFolderError("managed_folder_too_large");
+  };
   const files: Tree = new Map();
+  const pending: { name: string; path: string; size: number }[] = [];
   const directories = new Set<string>();
   for (const file of git?.paths ?? []) {
     for (let i = file.indexOf("/"); i !== -1; i = file.indexOf("/", i + 1))
       directories.add(file.slice(0, i));
   }
-  const maxFiles = git ? MAX_GIT_FILES : MAX_FILES;
   let bytes = 0;
   const visit = async (directory: string) => {
     const handle = await opendir(directory);
     for await (const entry of handle) {
       signal.throwIfAborted();
+      checkBudget();
       const path = join(directory, entry.name);
       const name = relative(root, path).split(sep).join("/");
       if (entry.isDirectory()) {
@@ -135,15 +179,28 @@ async function walk(
       const info = await lstat(path);
       if (!info.isFile() || info.nlink !== 1 || info.size > MAX_FILE_BYTES) continue;
       bytes += info.size;
-      if (files.size >= maxFiles || bytes > MAX_BYTES)
+      if (pending.length >= limits.maxFiles || bytes > limits.maxBytes)
         throw new ManagedFolderError("managed_folder_too_large");
-      const hash = createHash("sha256")
-        .update(await readFile(path))
-        .digest("hex");
-      files.set(name, { hash, size: info.size });
+      pending.push({ name, path, size: info.size });
     }
   };
   await visit(root);
+  let cursor = 0;
+  const workers = Math.min(HASH_CONCURRENCY, pending.length);
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      while (cursor < pending.length) {
+        signal.throwIfAborted();
+        checkBudget();
+        const item = pending[cursor++];
+        if (!item) continue;
+        const hash = createHash("sha256")
+          .update(await readFile(item.path))
+          .digest("hex");
+        files.set(item.name, { hash, size: item.size });
+      }
+    }),
+  );
   return files;
 }
 
@@ -225,7 +282,8 @@ export function createManagedFolders(
       cwd: repository,
       signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
       cancelled: () => signal.aborted,
-      maxBytes: 4 * 1024 * 1024,
+      // CoW-enabled repos admit up to 50k files, whose `ls-files -z` listing can exceed 4 MiB.
+      maxBytes: 16 * 1024 * 1024,
     });
     if (result.exitCode !== 0 || result.overflow)
       throw new ManagedFolderError("managed_folder_git_failed");
@@ -233,6 +291,25 @@ export function createManagedFolders(
   }
   // One operation per repository at a time: steps of one plan start together and share it.
   const chains = new Map<string, Promise<unknown>>();
+  const windowsVolumeCache = new Map<string, boolean>();
+  const shadowExcludePatterns = [".pibot", ...CLONABLE_DEPENDENCY_DIRS.map((dir) => `${dir}/`)];
+  /**
+   * Keeps `.pibot` and CoW-cloned dependency trees ignored in Pi Bot's shadow repository so member
+   * worktrees can use cloned `node_modules`/`.venv` without polluting `git status` or commits.
+   */
+  async function ensureShadowExclude(repository: string) {
+    const excludeFile = join(repository, ".git", "info", "exclude");
+    const existing = await readFile(excludeFile, "utf8").catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return "";
+      throw error;
+    });
+    const lines = new Set(existing.split(/\r?\n/u).map((line) => line.trim()));
+    const missing = shadowExcludePatterns.filter((pattern) => !lines.has(pattern));
+    if (!missing.length) return;
+    await mkdir(dirname(excludeFile), { recursive: true });
+    const prefix = existing && !existing.endsWith("\n") ? "\n" : "";
+    await writeFile(excludeFile, `${existing}${prefix}${missing.join("\n")}\n`);
+  }
   function serial<T>(repository: string, operation: () => Promise<T>): Promise<T> {
     const prior = chains.get(repository) ?? Promise.resolve();
     const next = prior.then(operation, operation);
@@ -334,9 +411,8 @@ export function createManagedFolders(
       const fresh = (await fileHash(join(repository, ".git", "HEAD"))) === undefined;
       if (fresh) {
         await git(repository, ["init", "-q"], signal);
-        // Worktrees later live in `.pibot/wt` beside the checkout; they are never content.
-        await writeFile(join(repository, ".git", "info", "exclude"), ".pibot\n");
       }
+      await ensureShadowExclude(repository);
       const known = await manifest(repository);
       if (input.gitSource) known.gitSource = true;
       if (known.gitSource) {
@@ -347,32 +423,80 @@ export function createManagedFolders(
         if (!root || (await realpath(root)) !== (await realpath(folder)))
           throw new ManagedFolderError("managed_folder_unsafe");
       }
+      const cloneCapable = await probeCloneSupport({
+        platform: options.platform,
+        env: options.env,
+        sourceRoot: folder,
+        writableDir: join(repository, ".git"),
+        signal,
+        windowsVolumeCache,
+      });
+      const limits = walkLimits(cloneCapable, !!known.gitSource);
       const source = await walk(
         folder,
         [...input.exclude, join(folder, CONTAINER[0])],
         signal,
+        limits,
         known.gitSource ? { paths: await gitPaths(folder, GIT_CONTENT_FLAGS, signal) } : undefined,
       );
       const copy = await walk(
         repository,
         [],
         signal,
+        limits,
         known.gitSource
           ? { paths: await gitPaths(repository, GIT_CONTENT_FLAGS, signal) }
           : undefined,
       );
+      const toCopy: { path: string; pair: CopyPair; hash: string }[] = [];
+      const createdDirs = new Set<string>();
       for (const [path, file] of source) {
         if (known.files[path] === file.hash) continue;
         if (copy.get(path)?.hash !== file.hash) {
           const target = inside(repository, path);
-          await realParents(repository, target);
-          const content = await readFile(inside(folder, path));
-          if (known.gitSource && createHash("sha256").update(content).digest("hex") !== file.hash)
-            throw new ExecError("file_conflict");
-          await writeFile(target, content);
+          const parent = dirname(target);
+          if (!createdDirs.has(parent)) {
+            await realParents(repository, target);
+            createdDirs.add(parent);
+          }
+          toCopy.push({ path, pair: { src: inside(folder, path), dst: target }, hash: file.hash });
+        } else {
+          known.files[path] = file.hash;
         }
-        known.files[path] = file.hash;
       }
+      const copyStats: CowCopyStats = await copyFilesCloneFirst(
+        toCopy.map((item) => item.pair),
+        {
+          platform: options.platform,
+          cloneCapable,
+          signal,
+          operation: "sync",
+        },
+      );
+      if (known.gitSource && toCopy.length) {
+        // Re-verify cloned bytes against the walked digest so concurrent user edits fail loudly.
+        let cursor = 0;
+        const workers = Math.min(HASH_CONCURRENCY, toCopy.length);
+        await Promise.all(
+          Array.from({ length: workers }, async () => {
+            while (cursor < toCopy.length) {
+              signal.throwIfAborted();
+              const item = toCopy[cursor++];
+              if (!item) continue;
+              const actual = createHash("sha256")
+                .update(await readFile(item.pair.dst))
+                .digest("hex");
+              if (actual !== item.hash) {
+                await unlink(item.pair.dst).catch(() => {
+                  // Best-effort removal of a concurrently modified copy before throwing conflict.
+                });
+                throw new ExecError("file_conflict");
+              }
+            }
+          }),
+        );
+      }
+      for (const item of toCopy) known.files[item.path] = item.hash;
       for (const [path, hash] of Object.entries(known.files)) {
         if (source.has(path)) continue;
         if (copy.get(path)?.hash === hash) await unlink(inside(repository, path));
@@ -384,7 +508,7 @@ export function createManagedFolders(
       const force = [...ignored].filter((path) => source.has(path));
       const changed = await commit(repository, fresh ? "base" : "sync", signal, fresh, force);
       await save(repository, known);
-      return { changed };
+      return { changed, copy: copyStats };
     },
     /**
      * Writes the repository's merged files back into the folder. Every target is checked first
@@ -400,10 +524,20 @@ export function createManagedFolders(
       if (!isManagedFolderRepository(folder, repository))
         throw new ManagedFolderError("managed_folder_unsafe");
       const known = await manifest(repository);
+      const cloneCapable = await probeCloneSupport({
+        platform: options.platform,
+        env: options.env,
+        sourceRoot: folder,
+        writableDir: join(repository, ".git"),
+        signal,
+        windowsVolumeCache,
+      });
+      const limits = walkLimits(cloneCapable, !!known.gitSource);
       const merged = await walk(
         repository,
         [],
         signal,
+        limits,
         known.gitSource ? { paths: await gitPaths(repository, ["--cached"], signal) } : undefined,
       );
       const writes: string[] = [],
@@ -424,22 +558,46 @@ export function createManagedFolders(
         else if (current === hash) removals.push(path);
         else conflicts.push(path);
       }
-      if (conflicts.length) return { written: [], removed: [], conflicts };
+      if (conflicts.length) {
+        return {
+          written: [],
+          removed: [],
+          conflicts,
+          copy: {
+            operation: "export" as const,
+            mode: cloneCapable ? ("clone" as const) : ("copy" as const),
+            files: 0,
+            durationMs: 0,
+          },
+        };
+      }
       input.assertAuthorized();
+      const writePairs: CopyPair[] = [];
+      const createdDirs = new Set<string>();
       for (const path of writes) {
         signal.throwIfAborted();
         const target = inside(folder, path);
-        await realParents(folder, target);
-        await writeFile(target, await readFile(inside(repository, path)));
-        known.files[path] = merged.get(path)?.hash as string;
+        const parent = dirname(target);
+        if (!createdDirs.has(parent)) {
+          await realParents(folder, target);
+          createdDirs.add(parent);
+        }
+        writePairs.push({ src: inside(repository, path), dst: target });
       }
+      const copyStats = await copyFilesCloneFirst(writePairs, {
+        platform: options.platform,
+        cloneCapable,
+        signal,
+        operation: "export",
+      });
+      for (const path of writes) known.files[path] = merged.get(path)?.hash as string;
       for (const path of removals) {
         signal.throwIfAborted();
         await unlink(inside(folder, path));
         delete known.files[path];
       }
       await save(repository, known);
-      return { written: writes, removed: removals, conflicts };
+      return { written: writes, removed: removals, conflicts, copy: copyStats };
     },
     /** Undoes a merge whose write-back was refused, so the repository never runs ahead. */
     async rewind(input: { folder: string; repository: string; head: string; signal: AbortSignal }) {
