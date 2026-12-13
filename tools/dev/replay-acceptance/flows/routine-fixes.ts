@@ -105,7 +105,7 @@ export async function runRoutineFixes(
     for (let i = 0; i < 3; i++) await page.key("Escape");
     await page.click("workspace.inboxShort", { exact: false });
     await page.settle(600);
-    await clickTab("workspace.inboxPending", true);
+    await clickTab("workspace.inboxPending", false);
   });
 
   await step("sidebar-badge-excludes-personal-todos", async () => {
@@ -137,17 +137,11 @@ export async function runRoutineFixes(
       return match ? Number(match[1]) : null;
     })()`);
 
-    await page.click("personalTodos.new");
-    await page.settle(300);
     await js(`(() => {
-      const dialog = __rf.topDialog();
-      if (!dialog) throw new Error("todo_dialog_missing");
-      const input = dialog.querySelector("input:not([type=date])");
-      if (!input) throw new Error("todo_title_input_missing");
+      const input = document.querySelector('main input[placeholder]');
+      if (!input) throw new Error("todo_quick_input_missing");
       __rf.set(input, ${JSON.stringify(TODO_CREATED)});
-      if (!__rf.clickText(dialog, ${JSON.stringify(page.texts("common.save"))}, { exact: true })) {
-        throw new Error("todo_save_button_missing");
-      }
+      input.form?.requestSubmit();
       return true;
     })()`);
     await page.waitFor(TODO_CREATED, 10_000);
@@ -178,10 +172,13 @@ export async function runRoutineFixes(
   });
 
   await step("now-view-exits-loading", async () => {
-    await clickTab("nowView.tab", true);
+    await clickTab("nowView.tab", false);
     const deadline = Date.now() + 12_000;
     const loadingLabels = page.texts("common.loading");
-    const runningLabels = page.texts("nowView.running");
+    const runningLabels = [
+      ...page.texts("nowView.running"),
+      ...page.texts("nowView.empty.running"),
+    ];
     while (Date.now() < deadline) {
       const state = await js<{ loading: boolean; hasRunningSection: boolean }>(`(() => {
         const panel = document.querySelector('[role="tabpanel"]');
@@ -203,22 +200,21 @@ export async function runRoutineFixes(
     await clickTab("personalTodos.tab", false);
     await page.waitFor(TODO_CREATED, 10_000);
     await js(`(() => {
-      const card = [...document.querySelectorAll("article")].filter(__rf.visible)
+      const card = [...document.querySelectorAll("main article")].filter(__rf.visible)
         .find((el) => el.innerText.includes(${JSON.stringify(TODO_CREATED)}));
       if (!card) throw new Error("created_todo_card_missing");
-      if (!__rf.clickText(card, ${JSON.stringify(page.texts("personalTodos.edit"))}, { exact: true })) {
-        throw new Error("todo_edit_button_missing");
-      }
+      const titleBtn = [...card.querySelectorAll("button")].find((b) => b.innerText.includes(${JSON.stringify(TODO_CREATED)}));
+      if (!titleBtn) throw new Error("todo_edit_button_missing");
+      titleBtn.click();
       return true;
     })()`);
     await page.settle(300);
     await js(`(() => {
-      const dialog = __rf.topDialog();
-      if (!dialog) throw new Error("todo_edit_dialog_missing");
-      const input = dialog.querySelector("input:not([type=date])");
+      const input = [...document.querySelectorAll("main input")].filter(__rf.visible)
+        .find((el) => el.value === ${JSON.stringify(TODO_CREATED)});
       if (!input) throw new Error("todo_edit_input_missing");
       __rf.set(input, ${JSON.stringify(TODO_EDITED)});
-      if (!__rf.clickText(dialog, ${JSON.stringify(page.texts("common.save"))}, { exact: true })) {
+      if (!__rf.clickText(document.querySelector("main") || document, ${JSON.stringify(page.texts("personalTodos.doneButton"))}, { exact: false })) {
         throw new Error("todo_edit_save_missing");
       }
       return true;
@@ -234,7 +230,7 @@ export async function runRoutineFixes(
     ];
     await js(`(() => {
       const main = document.querySelector("main") || document;
-      if (!__rf.clickText(main, ${JSON.stringify(page.texts("activity.kind.todo"))}, { exact: true })) {
+      if (!__rf.clickText(main, ${JSON.stringify(page.texts("activity.kind.todo"))}, { exact: false })) {
         throw new Error("audit_todo_filter_missing");
       }
       return true;
@@ -249,7 +245,7 @@ export async function runRoutineFixes(
 
     await js(`(() => {
       const main = document.querySelector("main") || document;
-      if (!__rf.clickText(main, ${JSON.stringify(page.texts("activity.kind.run"))}, { exact: true })) {
+      if (!__rf.clickText(main, ${JSON.stringify(page.texts("activity.kind.run"))}, { exact: false })) {
         throw new Error("audit_run_filter_missing");
       }
       return true;
@@ -267,16 +263,16 @@ export async function runRoutineFixes(
     await page.settle(500);
     await clickTab("personalTodos.tab", false);
     await js(`(() => {
-      const card = [...document.querySelectorAll("article")].filter(__rf.visible)
+      const card = [...document.querySelectorAll("main article")].filter(__rf.visible)
         .find((el) => el.innerText.includes(${JSON.stringify(TODO_EDITED)}));
       if (!card) return true;
-      __rf.clickText(card, ${JSON.stringify(page.texts("personalTodos.delete"))}, { exact: true });
+      const titleBtn = [...card.querySelectorAll("button")].find((b) => b.innerText.includes(${JSON.stringify(TODO_EDITED)}));
+      titleBtn?.click();
       return true;
     })()`);
     await page.settle(300);
     await js(`(() => {
-      const dialog = __rf.topDialog();
-      if (dialog) __rf.clickText(dialog, ${JSON.stringify(page.texts("personalTodos.delete"))}, { exact: true });
+      __rf.clickText(document.querySelector("main") || document, ${JSON.stringify(page.texts("personalTodos.deleteShort"))}, { exact: true });
       return true;
     })()`);
     await page.settle(400);
@@ -303,18 +299,20 @@ export async function runRoutineFixes(
     })()`);
     await page.settle(800);
 
+    const autoSaveLabels = page.texts("routines.detail.autoSave");
     const saveLabels = page.texts("common.save");
     const firstRunLabels = page.texts("routines.saveAndRunFirst");
-    const ctaCheck = await js<{ hasSave: boolean; hasFirstRun: boolean }>(`(() => {
+    const ctaCheck = await js<{ hasSaveOrAuto: boolean; hasFirstRun: boolean }>(`(() => {
       const dialog = __rf.topDialog();
       if (!dialog) throw new Error("routine_detail_dialog_missing");
+      const text = __rf.norm(dialog.innerText);
       const labels = [...dialog.querySelectorAll("button")].filter(__rf.visible).map((b) => __rf.norm(b.innerText));
       return {
-        hasSave: ${JSON.stringify(saveLabels)}.some((l) => labels.includes(l)),
+        hasSaveOrAuto: ${JSON.stringify(autoSaveLabels)}.some((l) => text.includes(l)) || ${JSON.stringify(saveLabels)}.some((l) => labels.includes(l)),
         hasFirstRun: ${JSON.stringify(firstRunLabels)}.some((l) => labels.includes(l)),
       };
     })()`);
-    if (!ctaCheck.hasSave) throw new Error("existing_routine_missing_save_button");
+    if (!ctaCheck.hasSaveOrAuto) throw new Error("existing_routine_missing_autosave_or_save");
     if (ctaCheck.hasFirstRun) throw new Error("existing_routine_still_shows_save_and_run_first");
 
     const historyCheck = await js<{ rowCount: number; duplicates: string[] }>(`(() => {
