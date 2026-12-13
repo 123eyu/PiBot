@@ -1,6 +1,6 @@
 import type { ChatTarget } from "@pibot/client-core";
 import type { useRpc } from "@pibot/renderer-kit";
-import { useState } from "react";
+import { type Dispatch, type SetStateAction, useState } from "react";
 import { useMemoryNotices } from "../../workspace/memory/MemoryNotices.tsx";
 import { useChatMessages } from "./use-chat-messages.tsx";
 import { useChatState } from "./use-chat-state.tsx";
@@ -12,7 +12,18 @@ export type ConnectedChatProps = {
   disconnected: boolean;
   brainStarting: boolean;
 };
-export function useChatScreenModel(props: ConnectedChatProps) {
+// Explicit composition keeps tsc from re-serializing the full TranslationKey union when inferring the return type.
+export type ChatScreenModel = ConnectedChatProps &
+  ReturnType<typeof useChatState> &
+  ReturnType<typeof useChatMessages> &
+  ReturnType<typeof useChatWorkspace> & {
+    memoryNotices: ReturnType<typeof useMemoryNotices>;
+    compactRequested: string | undefined;
+    requestCompact: Dispatch<SetStateAction<string | undefined>>;
+    compactDismissed: string | undefined;
+    dismissCompaction: Dispatch<SetStateAction<string | undefined>>;
+  };
+export function useChatScreenModel(props: ConnectedChatProps): ChatScreenModel {
   const state = useChatState(props);
   const messages = useChatMessages({ ...props, ...state });
   const workspace = useChatWorkspace({ ...props, ...state, ...messages });
@@ -35,4 +46,3 @@ export function useChatScreenModel(props: ConnectedChatProps) {
     dismissCompaction,
   };
 }
-export type ChatScreenModel = ReturnType<typeof useChatScreenModel>;

@@ -320,6 +320,7 @@ export function ConnectorsPage({
   );
   const [adding, setAdding] = useState<BuiltinApp>();
   const [autoSignInId, setAutoSignInId] = useState<string>();
+  const [justConnectedId, setJustConnectedId] = useState<string>();
   const [importing, setImporting] = useState<
     | { text: string }
     | { custom?: boolean }
@@ -818,10 +819,17 @@ export function ConnectorsPage({
     foundPanelSummary ??
     (lastPanelSummary.current?.installationId === panel ? lastPanelSummary.current : undefined);
   // Removing a connection from its drawer removes the package it came from (not built-in apps).
-  const manageInstallation = connectors.find((row) => row.id === manage)?.pluginInstallationId;
+  const manageInstallationId = connectors.find((row) => row.id === manage)?.pluginInstallationId;
   const manageSummary = summaries.find(
-    (summary) => summary.installationId === manageInstallation && summary.sourceKind !== "builtin",
+    (summary) =>
+      summary.installationId === manageInstallationId && summary.sourceKind !== "builtin",
   );
+  const manageInstallation = manageSummary
+    ? installations.find((row) => row.id === manageSummary.installationId)
+    : undefined;
+  const panelInstallation = panelSummary
+    ? installations.find((row) => row.id === panelSummary.installationId)
+    : undefined;
   const uninstallTarget =
     installations.find((row) => row.id === uninstalling?.installation.id) ??
     uninstalling?.installation;
@@ -1018,6 +1026,7 @@ export function ConnectorsPage({
             const hasPluginSignIn = adding.modes.some((mode) => mode.auth === "plugin");
             setAdding(undefined);
             setAutoSignInId(hasPluginSignIn ? connector.id : undefined);
+            setJustConnectedId(hasPluginSignIn ? undefined : connector.id);
             setManage(connector.id);
             changed();
           }}
@@ -1095,12 +1104,18 @@ export function ConnectorsPage({
         <ConnectionPanel
           key={panelSummary.installationId}
           summary={panelSummary}
+          installation={panelInstallation}
           connectors={connectorsOf(panelSummary.installationId)}
+          apps={appItems}
           snapshot={snapshot}
           operations={operations}
+          secrets={secrets}
           changed={changed}
-          manage={(id) => setManage(id)}
-          remove={() => startUninstall(panelSummary)}
+          onRemoved={(name) => {
+            setRemovedName(name);
+            setPanel(undefined);
+            changed();
+          }}
           close={() => setPanel(undefined)}
         />
       )}
@@ -1111,15 +1126,32 @@ export function ConnectorsPage({
           initialSection={link?.section}
           requestedTarget={link?.target}
           autoSignIn={autoSignInId === manage}
+          justConnected={justConnectedId === manage}
           apps={appItems}
           snapshot={snapshot}
           operations={operations}
-          remove={manageSummary && (() => startUninstall(manageSummary))}
+          uninstallTarget={
+            manageSummary && manageInstallation
+              ? {
+                  installation: manageInstallation,
+                  name: localText(pickLocalized(manageSummary.name, language), language),
+                  skillCount: manageSummary.skillCount,
+                }
+              : undefined
+          }
+          secrets={secrets}
           openTokens={openTokens}
+          onRemoved={(name) => {
+            setRemovedName(name);
+            setManage(undefined);
+            setJustConnectedId(undefined);
+            changed();
+          }}
           changed={changed}
           close={() => {
             setManage(undefined);
             setAutoSignInId(undefined);
+            setJustConnectedId(undefined);
             if (link) navigation.navigate({ name: "connectors" });
           }}
         />

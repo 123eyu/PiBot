@@ -6,20 +6,15 @@ import type {
   MethodResults,
 } from "@pibot/plugins-contract/full";
 import {
-  CONNECTOR_STARTUP_MAX_SECONDS,
-  ConnectorStartupWaitSchema,
-} from "@pibot/plugins-contract/full";
-import {
-  SettingsFold,
+  hostPlatform,
   SettingsLine,
+  SettingsLinkRow,
   SettingsRow,
   SettingsSection,
   useSettings,
 } from "@pibot/renderer-kit";
-import { Button, Switch } from "@pibot/ui";
+import { Button, OneLineText, Switch } from "@pibot/ui";
 import { type ReactNode, useId, useState } from "react";
-import { ConnectorNetworkEditor } from "../ConnectorNetworkEditor.tsx";
-import { ConnectorSandboxSection } from "../ConnectorSandbox.tsx";
 import { ConnectorSourceDiff } from "../ConnectorSourceDiff.tsx";
 import { DrawerField, SecretInput } from "../connections/DrawerParts.tsx";
 import styles from "../connections/drawer.module.css";
@@ -38,62 +33,94 @@ export type SourceUpdate = {
 };
 
 /**
- * 高级: turning the connection on or off, updating from its source, restarting, its keys, the
- * sites it may reach (edited only here, with a confirmation), per-tool kinds, the sandbox switch,
- * and removal. Every control calls the same RPCs the earlier single-page panel did.
+ * 高级 tab (matching design 8):
+ * - Card 1: Use this connection (switch) · Test connection · Update
+ * - Card 2 (when applicable): Plugin settings & own keys
+ * - Card 3 (for plugin QR sign-in): Sign out / Delete program (both ask via bottom sheet)
+ * - Card 4: Push-in rows for Websites · Where it runs · Technical details
+ * - Skills (when applicable)
+ * - Always last: Delete this connection card (triggers bottom confirmation sheet)
  */
 export function AdvancedTab({
   connector,
+  detail,
+  localApp,
+  alwaysOutside,
   switchChecked,
   switchDisabled,
   toggle,
   disabled,
-  restart,
+  testConnection,
   sourceUpdate,
   updateFromSource,
   tokens,
   replaceToken,
   settings,
-  network,
   diagnostics,
-  setOutsideSandbox,
-  startup,
-  saveStartup,
-  toolKinds,
+  accountActions,
+  onOpenNetwork,
+  onOpenRuntime,
+  onOpenTech,
   skills,
-  remove,
+  onRequestDelete,
+  deleteNote,
 }: {
   connector: Connector;
+  detail: MethodResults["connectors.get"];
+  localApp: boolean;
+  alwaysOutside: boolean;
   switchChecked: boolean;
   switchDisabled: boolean;
   toggle(enabled: boolean): void;
   disabled: boolean;
-  restart(): void;
+  testConnection(): void;
   sourceUpdate?: SourceUpdate;
   updateFromSource?(confirmed: boolean): void;
   tokens: ConnectionToken[];
   replaceToken(name: string, value: string): Promise<boolean>;
-  /** The package's plain settings editor, when it has any it can change here. */
   settings?: ReactNode;
-  network?: { domains: readonly string[]; editable: boolean; save(domains: string[]): void };
   diagnostics?: ConnectorDiagnostics;
-  setOutsideSandbox(enabled: boolean): void;
-  startup?: MethodResults["connectors.get"]["startup"];
-  saveStartup(seconds: number | null): void;
-  toolKinds: ReactNode;
+  accountActions?: {
+    signedIn: boolean;
+    canRemoveRuntime: boolean;
+    onRequestSignOut(): void;
+    onRequestRemoveRuntime(): void;
+  };
+  onOpenNetwork(): void;
+  onOpenRuntime(): void;
+  onOpenTech(): void;
   skills?: ReactNode;
-  remove?(): void;
+  onRequestDelete?(): void;
+  deleteNote?: string;
 }) {
   const { t } = useSettings();
+  const windows = hostPlatform() === "win32";
+  const domains = detail.declaredNetworkDomains ?? detail.networkDomains ?? [];
+  const sitesSummary =
+    detail.networkMode === "unisolated" || alwaysOutside
+      ? t("connections.drawer.outsideDirectTitle")
+      : domains.length > 0
+        ? t(
+            domains.length === 1
+              ? "connections.drawer.sitesCount.one"
+              : "connections.drawer.sitesCount",
+            { count: domains.length },
+          )
+        : t("connections.drawer.sitesNone");
+  const runsOutside =
+    alwaysOutside || connector.outsideSandbox || (windows && connector.kind === "mcp_stdio");
+  const whereRunsSummary = runsOutside
+    ? t("connections.drawer.whereRunsOutside")
+    : localApp
+      ? t("connections.drawer.whereRunsBuiltin")
+      : connector.kind === "mcp_stdio"
+        ? t("connections.drawer.whereRunsSandbox")
+        : t("connections.drawer.whereRunsRemote");
+
   return (
     <>
-      <SettingsSection title={t("connections.drawer.tab.advanced")}>
-        <SettingsRow
-          icon="power"
-          tone="green"
-          label={t("connections.drawer.use")}
-          note={t("connections.drawer.useNote")}
-        >
+      <SettingsSection>
+        <SettingsRow label={t("connections.drawer.use")} note={t("connections.drawer.useNote")}>
           <Switch
             checked={switchChecked}
             label={t(connector.enabled ? "connectors.disable" : "connectors.enable")}
@@ -101,12 +128,19 @@ export function AdvancedTab({
             onCheckedChange={toggle}
           />
         </SettingsRow>
-        {updateFromSource && (
+        <SettingsRow label={t("connections.drawer.test")} note={t("connections.drawer.testNote")}>
+          <Button
+            variant="secondary"
+            disabled={disabled || connector.status === "starting"}
+            onClick={testConnection}
+          >
+            <OneLineText>{t("connections.drawer.testShort")}</OneLineText>
+          </Button>
+        </SettingsRow>
+        {updateFromSource ? (
           <>
             <SettingsRow
-              icon="download"
-              tone="blue"
-              label={t("connectors.updateSource")}
+              label={t("connections.drawer.updateSection")}
               note={
                 !sourceUpdate || sourceUpdate.state === "preview"
                   ? t("connectors.updateSourceConfirm")
@@ -116,11 +150,17 @@ export function AdvancedTab({
               }
             >
               <Button
-                variant="secondary"
+                variant="ghost"
                 disabled={disabled || (sourceUpdate?.state !== "preview" && !!sourceUpdate)}
                 onClick={() => updateFromSource(!!sourceUpdate)}
               >
-                {t("connectors.updateSource")}
+                <OneLineText>
+                  {t(
+                    sourceUpdate?.state === "preview"
+                      ? "connectors.updateSource"
+                      : "connections.drawer.checkUpdate",
+                  )}
+                </OneLineText>
               </Button>
             </SettingsRow>
             {sourceUpdate?.state === "preview" && (
@@ -132,30 +172,14 @@ export function AdvancedTab({
               </div>
             )}
           </>
+        ) : (
+          <SettingsRow
+            label={t("connections.drawer.updateSection")}
+            note={t("connections.drawer.updateBuiltinNote")}
+          />
         )}
-        <SettingsRow
-          icon="refresh"
-          tone="teal"
-          label={t("connectors.restart")}
-          note={t("connections.drawer.restartNote")}
-        >
-          <Button
-            variant="secondary"
-            disabled={disabled || connector.status === "starting"}
-            onClick={restart}
-          >
-            {t("connectors.restart")}
-          </Button>
-        </SettingsRow>
       </SettingsSection>
-      {startup && (
-        <StartupWait
-          key={`${connector.id}:${startup.override}`}
-          startup={startup}
-          disabled={disabled}
-          save={saveStartup}
-        />
-      )}
+
       {(settings || tokens.length > 0) && (
         <SettingsSection title={t("connections.drawer.settings")}>
           {settings}
@@ -167,45 +191,79 @@ export function AdvancedTab({
           )}
         </SettingsSection>
       )}
-      {network && (
-        <ConnectorNetworkEditor
-          key={`${connector.id}:${connector.revision}`}
-          domains={network.domains}
-          editable={network.editable}
-          disabled={disabled}
-          save={network.save}
-        />
-      )}
-      {diagnostics && (
-        <ConnectorSandboxSection
-          connector={connector}
-          diagnostics={diagnostics}
-          disabled={disabled}
-          toggle={setOutsideSandbox}
-        />
-      )}
-      <SettingsFold
-        title={t("connections.drawer.toolKinds")}
-        summary={t("connections.drawer.toolKindsNote")}
-        icon="puzzle"
-        tone="violet"
-      >
-        {toolKinds}
-      </SettingsFold>
-      {skills}
-      {remove && (
-        <SettingsSection title={t("connections.drawer.remove")}>
-          <SettingsRow
-            icon="trash"
-            tone="red"
-            label={t("connections.panel.delete")}
-            note={t("connections.drawer.removeNote")}
-          >
-            <Button variant="secondary" className={styles.danger} onClick={remove}>
-              {t("connections.panel.delete")}
-            </Button>
-          </SettingsRow>
+
+      {accountActions && (accountActions.signedIn || accountActions.canRemoveRuntime) && (
+        <SettingsSection title={t("connections.drawer.accountSection")}>
+          {accountActions.signedIn && (
+            <SettingsRow label={t("connectors.signIn.action.signOut")}>
+              <Button
+                variant="secondary"
+                disabled={disabled}
+                onClick={accountActions.onRequestSignOut}
+              >
+                <OneLineText>{t("connectors.signIn.action.signOut")}</OneLineText>
+              </Button>
+            </SettingsRow>
+          )}
+          {accountActions.canRemoveRuntime && (
+            <SettingsRow label={t("connectors.signIn.action.removeRuntime")}>
+              <Button
+                variant="secondary"
+                className={styles.danger}
+                disabled={disabled}
+                onClick={accountActions.onRequestRemoveRuntime}
+              >
+                <OneLineText>{t("connectors.signIn.action.removeRuntime")}</OneLineText>
+              </Button>
+            </SettingsRow>
+          )}
         </SettingsSection>
+      )}
+
+      <SettingsSection>
+        <SettingsLinkRow
+          label={t("connections.drawer.sitesRow")}
+          note={sitesSummary}
+          trailing={
+            detail.canEditNetworkDomains ? (
+              <span className={styles.fieldNote}>{t("connections.drawer.sitesEditShort")}</span>
+            ) : undefined
+          }
+          onClick={onOpenNetwork}
+        />
+        <SettingsLinkRow
+          label={t("connections.drawer.whereRuns")}
+          note={whereRunsSummary}
+          onClick={onOpenRuntime}
+        />
+        <SettingsLinkRow
+          label={t("connections.drawer.techDetailsRow")}
+          note={
+            diagnostics?.lastFailure
+              ? `${t("connections.drawer.techDetailsNote")}`
+              : t("connections.drawer.techDetailsNote")
+          }
+          onClick={onOpenTech}
+        />
+      </SettingsSection>
+
+      {skills}
+
+      {onRequestDelete && (
+        <div className={styles.dangerCard}>
+          <div className={styles.dangerCardText}>
+            <strong>{t("connections.drawer.remove")}</strong>
+            <small>{deleteNote ?? t("connections.drawer.removeNote")}</small>
+          </div>
+          <Button
+            variant="secondary"
+            className={styles.danger}
+            disabled={disabled}
+            onClick={onRequestDelete}
+          >
+            <OneLineText>{t("connections.drawer.deleteEllipsis")}</OneLineText>
+          </Button>
+        </div>
       )}
     </>
   );
@@ -235,7 +293,9 @@ function TokenRow({
         note={t(token.hasValue ? "connections.drawer.keySaved" : "connections.drawer.keyMissing")}
       >
         <Button variant="secondary" disabled={disabled} onClick={() => setEditing(true)}>
-          {t(token.hasValue ? "connections.drawer.replace" : "connections.drawer.fillKey")}
+          <OneLineText>
+            {t(token.hasValue ? "connections.drawer.replace" : "connections.drawer.fillKey")}
+          </OneLineText>
         </Button>
       </SettingsRow>
     );
@@ -254,7 +314,7 @@ function TokenRow({
               setEditing(false);
             }}
           >
-            {t("common.cancel")}
+            <OneLineText>{t("common.cancel")}</OneLineText>
           </Button>
           <Button
             loading={busy}
@@ -269,52 +329,10 @@ function TokenRow({
               }
             }}
           >
-            {t("connections.drawer.save")}
+            <OneLineText>{t("connections.drawer.save")}</OneLineText>
           </Button>
         </div>
       </div>
     </div>
-  );
-}
-
-function StartupWait({
-  startup,
-  disabled,
-  save,
-}: {
-  startup: NonNullable<MethodResults["connectors.get"]["startup"]>;
-  disabled: boolean;
-  save(seconds: number | null): void;
-}) {
-  const { t } = useSettings();
-  const [seconds, setSeconds] = useState(startup.override?.toString() ?? "");
-  const parsed = ConnectorStartupWaitSchema.safeParse(Number(seconds));
-  const value = seconds === "" ? null : parsed.success ? parsed.data : undefined;
-  return (
-    <SettingsSection title={t("connectors.paste.timeout")}>
-      <label className={styles.field}>
-        {t("connectors.recovery.startupCurrent", { seconds: String(startup.seconds) })}
-        <span className={styles.inputBox}>
-          <input
-            type="number"
-            min={1}
-            max={CONNECTOR_STARTUP_MAX_SECONDS}
-            value={seconds}
-            placeholder={t("connectors.recovery.automatic")}
-            disabled={disabled}
-            onChange={(event) => setSeconds(event.currentTarget.value)}
-          />
-        </span>
-      </label>
-      <Button
-        variant="secondary"
-        disabled={disabled || value === undefined || value === (startup.override ?? null)}
-        onClick={() => {
-          if (value !== undefined) save(value);
-        }}
-      >
-        {t("connections.drawer.save")}
-      </Button>
-    </SettingsSection>
   );
 }

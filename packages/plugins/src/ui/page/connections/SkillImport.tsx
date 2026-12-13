@@ -3,7 +3,6 @@ import type { Bot } from "@pibot/plugins-contract/full";
 import {
   BotAvatar,
   hostPlatform,
-  Overlay,
   type Peer,
   useComboboxText,
   useNavigation,
@@ -16,11 +15,12 @@ import type {
   SkillLinkListing,
   SkillLinkResolution,
 } from "@pibot/skills-contract";
-import { Button, Combobox, TextField } from "@pibot/ui";
+import { Button, Combobox, IconTile, TextField } from "@pibot/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ImportPlugin } from "../../setup/ImportPlugin.tsx";
 import { useConnectorsPorts } from "../../shell/ports.tsx";
 import { useConnectorRead } from "../../shell/remote.ts";
+import { ConnectorPanel } from "../ConnectorPanel.tsx";
 import styles from "./connections.module.css";
 
 type Compat = NonNullable<SkillImportDetails["compatibility"]>;
@@ -287,15 +287,13 @@ export function PreviewBody({
           <strong>{t("skills.preview.source")}</strong> · {source}
         </p>
         {summary && (
-          <>
-            <p className={styles.note}>
-              <strong>{t("skills.preview.size")}</strong> ·{" "}
-              {t("skills.preview.sizeValue", {
-                size: size(summary.totalBytes),
-                count: summary.fileCount,
-              })}
-            </p>
-          </>
+          <p className={styles.note}>
+            <strong>{t("skills.preview.size")}</strong> ·{" "}
+            {t("skills.preview.sizeValue", {
+              size: size(summary.totalBytes),
+              count: summary.fileCount,
+            })}
+          </p>
         )}
         {details.installationTemplate ? (
           <p role="alert" className={styles.error}>
@@ -900,14 +898,15 @@ export function SkillImportDialog({
       />
     );
   return (
-    <Overlay
-      icon="link"
-      tone="violet"
+    <ConnectorPanel
       title={t("skills.link.title")}
+      leading={<IconTile icon="link" tone="violet" size="sm" />}
+      subtitle={t("skills.link.subtitle")}
       close={requestClose}
       // Esc and the close button stay usable while busy: they mean "stop". The lock only comes on
-      // once a stop was asked for, when the dialog is already on its way out.
+      // once a stop was asked for, when the panel is already on its way out.
       busy={cancelling}
+      dirty={phase.at === "input" && Boolean(url.trim())}
     >
       {stopUnconfirmed && (
         <p role="alert" className={styles.error}>
@@ -1226,6 +1225,6 @@ export function SkillImportDialog({
           </div>
         </>
       )}
-    </Overlay>
+    </ConnectorPanel>
   );
 }

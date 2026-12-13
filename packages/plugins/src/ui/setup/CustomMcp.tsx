@@ -6,9 +6,17 @@ import {
   ConnectorNetworkSiteSchema,
   connectorEndpointSite,
 } from "@pibot/plugins-contract/full";
-import { SettingsFold, useRpc, useSettings } from "@pibot/renderer-kit";
-import { Button, SegmentedControl } from "@pibot/ui";
+import {
+  hostPlatform,
+  SettingsFold,
+  SettingsRow,
+  SettingsSection,
+  useRpc,
+  useSettings,
+} from "@pibot/renderer-kit";
+import { Button, IconTile, OneLineText, SegmentedControl } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
+import drawerStyles from "../page/connections/drawer.module.css";
 import styles from "../page/connectors.module.css";
 
 type Row = { id: string; key: string; value: string };
@@ -157,19 +165,29 @@ function ValueRows({
 
 type InputError = "command" | "url" | "variables" | "timeout" | "sites" | "key" | "folder";
 
+/**
+ * Smart Add-MCP form (matching design 8):
+ * - Single paste box auto-detects URL, launch command, or MCP JSON config
+ * - Live green "Detected" card with inline Rename
+ * - "Before connecting" summary (what it touches)
+ * - All manual/technical fields collapsed under "Advanced: fill in manually"
+ */
 export function CustomMcp({
   busy,
   edited,
+  onDirtyChange,
   preview,
 }: {
   busy: boolean;
   edited(): void;
+  onDirtyChange?(dirty: boolean): void;
   preview(json: string): void;
 }) {
   const { t } = useSettings();
   const { peer } = useRpc();
   const [input, setInput] = useState("");
   const [name, setName] = useState("");
+  const [renaming, setRenaming] = useState(false);
   const [manualMode, setManualMode] = useState<"stdio" | "http">("stdio");
   const [manualTarget, setManualTarget] = useState("");
   const [auth, setAuth] = useState<"none" | "bearer" | "oauth">("none");
@@ -186,7 +204,6 @@ export function CustomMcp({
           setSavedKeys(page.items.filter(({ hasValue }) => hasValue).map(({ name }) => name));
       })
       .catch(() => {
-        // The inline key still works if the saved-name list is unavailable.
         if (!owner.signal.aborted) setSavedKeys([]);
       });
     return () => owner.abort();
@@ -207,7 +224,24 @@ export function CustomMcp({
   const parsed = !json && !online ? parseCommand(target) : undefined;
   const argumentsToUse =
     args ?? (parsed?.args ?? []).map((value, index) => ({ id: String(index), key: "", value }));
-  const endpoint = online ? remoteUrl(target)?.href : undefined;
+  const parsedUrl = online ? remoteUrl(target) : undefined;
+  const endpoint = parsedUrl?.href;
+
+  useEffect(() => {
+    onDirtyChange?.(Boolean(input.trim() || manualTarget.trim() || name.trim()));
+  }, [input, manualTarget, name, onDirtyChange]);
+
+  const detectedKind = target
+    ? json
+      ? ("json" as const)
+      : parsedUrl
+        ? ("remote" as const)
+        : parsed
+          ? ("local" as const)
+          : undefined
+    : undefined;
+  const detectedName = name.trim() || parsedUrl?.host || parsed?.name || "";
+  const windows = hostPlatform() === "win32";
 
   function resetLocalSettings() {
     picker.current?.abort();
@@ -335,176 +369,253 @@ export function CustomMcp({
   }
 
   return (
-    <div className={styles.formCard} onChange={edited}>
-      <label className={styles.field}>
-        {t("connectors.paste.label")}
-        <textarea
-          value={input}
-          maxLength={CONNECTOR_IMPORT_MAX_BYTES}
-          autoComplete="off"
-          spellCheck={false}
-          rows={4}
-          placeholder={t("connectors.paste.placeholder")}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
-            resetCredential(remoteUrl(pasteTarget(value))?.href);
-            setManualTarget("");
-            setInput(value);
-            resetLocalSettings();
-            setError(undefined);
-          }}
-        />
-      </label>
-      <SettingsFold title={t("connectors.paste.manual")} icon="settings" tone="blue">
-        <SegmentedControl
-          label={t("connectors.paste.mode")}
-          value={target && !json ? (online ? "http" : "stdio") : manualMode}
-          options={(["stdio", "http"] as const).map((mode) => ({
-            value: mode,
-            label: t(`connectors.transport.${mode}`),
-          }))}
-          onValueChange={(mode) => {
-            if (mode !== (online ? "http" : "stdio")) {
-              resetCredential(undefined);
-              resetLocalSettings();
-              setInput("");
-              setManualTarget("");
-            }
-            setManualMode(mode);
-          }}
-        />
-        <label className={styles.field}>
-          {t(
-            (target && !json ? online : manualMode === "http")
-              ? "connectors.paste.manualUrl"
-              : "connectors.paste.manualCommand",
+    <div className={drawerStyles.drawer} onChange={edited}>
+      <textarea
+        className={drawerStyles.pasteBox}
+        aria-label={t("connectors.paste.label")}
+        value={input}
+        maxLength={CONNECTOR_IMPORT_MAX_BYTES}
+        autoComplete="off"
+        spellCheck={false}
+        rows={4}
+        placeholder={t("connectors.paste.placeholder")}
+        data-dialog-initial-focus=""
+        onChange={(event) => {
+          const value = event.currentTarget.value;
+          resetCredential(remoteUrl(pasteTarget(value))?.href);
+          setManualTarget("");
+          setInput(value);
+          resetLocalSettings();
+          setError(undefined);
+        }}
+      />
+
+      {detectedKind && (
+        <div className={drawerStyles.pasteDetected} role="status">
+          <IconTile icon="check" tone="green" size="sm" />
+          <div className={drawerStyles.pasteDetectedText}>
+            <strong>
+              {t(
+                detectedKind === "remote"
+                  ? "connections.drawer.mcpDetectedRemote"
+                  : detectedKind === "json"
+                    ? "connections.drawer.mcpDetectedJson"
+                    : "connections.drawer.mcpDetectedLocal",
+              )}
+            </strong>
+            <small>
+              {detectedKind === "json"
+                ? t("connections.drawer.mcpTouchesJson")
+                : t("connections.drawer.mcpDetectedMeta", {
+                    name: detectedName,
+                    where:
+                      detectedKind === "remote"
+                        ? (parsedUrl?.host ?? "")
+                        : t(
+                            windows
+                              ? "connections.drawer.whereRunsOutside"
+                              : "connections.drawer.whereRunsSandbox",
+                          ),
+                  })}
+            </small>
+            {renaming && detectedKind !== "json" && (
+              <div className={drawerStyles.inputBox} style={{ marginTop: 6, height: 34 }}>
+                <input
+                  aria-label={t("connectors.customName")}
+                  value={name}
+                  placeholder={detectedName}
+                  maxLength={200}
+                  onChange={(event) => setName(event.currentTarget.value)}
+                />
+              </div>
+            )}
+          </div>
+          {detectedKind !== "json" && (
+            <button
+              type="button"
+              className={drawerStyles.inlineLinkButton}
+              onClick={() => setRenaming((open) => !open)}
+            >
+              {t("connections.drawer.mcpRename")}
+            </button>
           )}
-          <input
-            value={manualTarget}
-            placeholder={!json ? pasted : undefined}
-            maxLength={4096}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              const mode = target && !json ? (online ? "http" : "stdio") : manualMode;
-              resetCredential(mode === "http" ? remoteUrl(value.trim())?.href : undefined);
+        </div>
+      )}
+
+      {detectedKind && (
+        <SettingsSection title={t("connections.drawer.mcpBeforeConnect")}>
+          <SettingsRow
+            icon="shield"
+            tone="amber"
+            label={t("connections.drawer.mcpTouches")}
+            note={
+              detectedKind === "remote"
+                ? t("connections.drawer.mcpTouchesRemote", { host: parsedUrl?.host ?? "" })
+                : detectedKind === "json"
+                  ? t("connections.drawer.mcpTouchesJson")
+                  : t("connections.drawer.mcpTouchesLocal")
+            }
+          />
+        </SettingsSection>
+      )}
+
+      <SettingsFold
+        title={t("connections.drawer.mcpManualTitle")}
+        summary={t("connections.drawer.mcpManualSummary")}
+      >
+        <div className={styles.formCard}>
+          <SegmentedControl
+            label={t("connectors.paste.mode")}
+            value={target && !json ? (online ? "http" : "stdio") : manualMode}
+            options={(["stdio", "http"] as const).map((mode) => ({
+              value: mode,
+              label: t(`connectors.transport.${mode}`),
+            }))}
+            onValueChange={(mode) => {
+              if (mode !== (online ? "http" : "stdio")) {
+                resetCredential(undefined);
+                resetLocalSettings();
+                setInput("");
+                setManualTarget("");
+              }
               setManualMode(mode);
-              setManualTarget(value);
-              resetLocalSettings();
-              setError(undefined);
             }}
           />
-        </label>
-        {!json && (
-          <>
-            <label className={styles.field}>
-              {t("connectors.customName")}
-              <input
-                value={name}
-                maxLength={200}
-                onChange={(event) => setName(event.currentTarget.value)}
-              />
-            </label>
-            {online && (
-              <>
-                <SegmentedControl
-                  label={t("connectors.customAuth")}
-                  value={auth}
-                  options={(["none", "bearer", "oauth"] as const).map((kind) => ({
-                    value: kind,
-                    label: t(`connectors.auth.${kind}`),
-                  }))}
-                  onValueChange={(kind) => {
-                    if (kind !== "bearer") {
-                      setSavedKeyName("");
-                      key.current = "";
-                    }
-                    setAuth(kind);
-                  }}
-                />
-                {auth === "bearer" && (
-                  <label className={styles.field}>
-                    {t("connectors.paste.key")}
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      maxLength={4088}
-                      defaultValue={key.current}
-                      onChange={(event) => {
-                        key.current = event.currentTarget.value;
-                      }}
-                    />
-                    <span className={styles.note}>{t("connectors.paste.keyNote")}</span>
-                  </label>
-                )}
-              </>
+          <label className={styles.field}>
+            {t(
+              (target && !json ? online : manualMode === "http")
+                ? "connectors.paste.manualUrl"
+                : "connectors.paste.manualCommand",
             )}
-            {online && auth === "bearer" && (
+            <input
+              value={manualTarget}
+              placeholder={!json ? pasted : undefined}
+              maxLength={4096}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                const mode = target && !json ? (online ? "http" : "stdio") : manualMode;
+                resetCredential(mode === "http" ? remoteUrl(value.trim())?.href : undefined);
+                setManualMode(mode);
+                setManualTarget(value);
+                resetLocalSettings();
+                setError(undefined);
+              }}
+            />
+          </label>
+          {!json && (
+            <>
               <label className={styles.field}>
-                {t("connectors.paste.savedKey")}
+                {t("connectors.customName")}
                 <input
-                  list="pibot-mcp-saved-keys"
-                  value={savedKeyName}
-                  maxLength={64}
-                  onChange={(event) => setSavedKeyName(event.currentTarget.value)}
+                  value={name}
+                  maxLength={200}
+                  onChange={(event) => setName(event.currentTarget.value)}
                 />
-                <datalist id="pibot-mcp-saved-keys">
-                  {savedKeys.map((name) => (
-                    <option key={name} value={name} />
-                  ))}
-                </datalist>
               </label>
-            )}
-            {!online && (
-              <>
-                <ValueRows rows={argumentsToUse} change={setArgs} />
-                <ValueRows rows={env} change={setEnv} environment />
+              {online && (
+                <>
+                  <SegmentedControl
+                    label={t("connectors.customAuth")}
+                    value={auth}
+                    options={(["none", "bearer", "oauth"] as const).map((kind) => ({
+                      value: kind,
+                      label: t(`connectors.auth.${kind}`),
+                    }))}
+                    onValueChange={(kind) => {
+                      if (kind !== "bearer") {
+                        setSavedKeyName("");
+                        key.current = "";
+                      }
+                      setAuth(kind);
+                    }}
+                  />
+                  {auth === "bearer" && (
+                    <label className={styles.field}>
+                      {t("connectors.paste.key")}
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        maxLength={4088}
+                        defaultValue={key.current}
+                        onChange={(event) => {
+                          key.current = event.currentTarget.value;
+                        }}
+                      />
+                      <span className={styles.note}>{t("connectors.paste.keyNote")}</span>
+                    </label>
+                  )}
+                </>
+              )}
+              {online && auth === "bearer" && (
                 <label className={styles.field}>
-                  {t("connectors.paste.cwd")}
+                  {t("connectors.paste.savedKey")}
                   <input
-                    value={cwd}
-                    maxLength={4096}
-                    onChange={(event) => setCwd(event.currentTarget.value)}
+                    list="pibot-mcp-saved-keys"
+                    value={savedKeyName}
+                    maxLength={64}
+                    onChange={(event) => setSavedKeyName(event.currentTarget.value)}
                   />
+                  <datalist id="pibot-mcp-saved-keys">
+                    {savedKeys.map((savedName) => (
+                      <option key={savedName} value={savedName} />
+                    ))}
+                  </datalist>
                 </label>
-                <Button
-                  variant="secondary"
-                  disabled={!peer || busy || picking}
-                  onClick={() => void pickFolder()}
-                >
-                  {t("connectors.paste.pickFolder")}
-                </Button>
-                <label className={styles.field}>
-                  {t("connectors.network")}
-                  <textarea
-                    value={sites}
-                    rows={2}
-                    maxLength={16384}
-                    onChange={(event) => setSites(event.currentTarget.value)}
-                  />
-                </label>
-              </>
-            )}
-            <label className={styles.field}>
-              {t("connectors.paste.timeout")}
-              <input
-                type="number"
-                min={1}
-                max={CONNECTOR_STARTUP_MAX_SECONDS}
-                value={timeout}
-                onChange={(event) => setTimeoutSec(event.currentTarget.value)}
-              />
-            </label>
-          </>
-        )}
+              )}
+              {!online && (
+                <>
+                  <ValueRows rows={argumentsToUse} change={setArgs} />
+                  <ValueRows rows={env} change={setEnv} environment />
+                  <label className={styles.field}>
+                    {t("connectors.paste.cwd")}
+                    <input
+                      value={cwd}
+                      maxLength={4096}
+                      onChange={(event) => setCwd(event.currentTarget.value)}
+                    />
+                  </label>
+                  <Button
+                    variant="secondary"
+                    disabled={!peer || busy || picking}
+                    onClick={() => void pickFolder()}
+                  >
+                    {t("connectors.paste.pickFolder")}
+                  </Button>
+                  <label className={styles.field}>
+                    {t("connectors.network")}
+                    <textarea
+                      value={sites}
+                      rows={2}
+                      maxLength={16384}
+                      onChange={(event) => setSites(event.currentTarget.value)}
+                    />
+                  </label>
+                </>
+              )}
+              <label className={styles.field}>
+                {t("connectors.paste.timeout")}
+                <input
+                  type="number"
+                  min={1}
+                  max={CONNECTOR_STARTUP_MAX_SECONDS}
+                  value={timeout}
+                  onChange={(event) => setTimeoutSec(event.currentTarget.value)}
+                />
+              </label>
+            </>
+          )}
+        </div>
       </SettingsFold>
       {error && (
         <p role="alert" className={styles.error}>
           {t(`connectors.paste.error.${error}`)}
         </p>
       )}
-      <Button disabled={busy || !target || picking} onClick={submit}>
-        {t("connectors.preview")}
-      </Button>
+      <div className={drawerStyles.inlineActions}>
+        <Button disabled={busy || !target || picking} onClick={submit}>
+          <OneLineText>{t("connections.drawer.mcpNext")}</OneLineText>
+        </Button>
+      </div>
     </div>
   );
 }

@@ -1,15 +1,17 @@
-// Generic in-drawer sign-in card for trusted built-in plugins declaring `auth: "plugin"`
-// and `signIn: { kind: "qr" }`. QR data URLs stay strictly in desktop memory: polling runs
-// with an AbortSignal + hard deadline and stops immediately when the drawer closes.
+// Generic in-drawer sign-in state and Now-card view for trusted built-in plugins declaring
+// `auth: "plugin"` and `signIn: { kind: "qr" }`. QR data URLs stay strictly in desktop memory:
+// polling runs with an AbortSignal + hard deadline and stops immediately when the panel closes.
 import {
   type PluginSignInDeclaration,
   type PluginSignInStatus,
   RpcError,
   RpcErrorCodes,
 } from "@pibot/plugins-contract/full";
-import { SettingsLine, SettingsSection, useRpc, useSettings } from "@pibot/renderer-kit";
-import { Button, Chip, Icon } from "@pibot/ui";
+import { useRpc, useSettings } from "@pibot/renderer-kit";
+import { Button, Chip, Icon, OneLineText } from "@pibot/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { NowCard } from "./connections/DrawerParts.tsx";
+import drawerStyles from "./connections/drawer.module.css";
 import styles from "./connectors.module.css";
 
 const MAX_POLL_WINDOW_MS = 10 * 60_000;
@@ -72,44 +74,43 @@ function formatClock(iso: string | undefined): string | undefined {
   });
 }
 
-export function ConnectorSignIn({
+export interface PluginSignInController {
+  status: PluginSignInStatus | undefined;
+  loading: boolean;
+  busy: boolean;
+  requestingQr: boolean;
+  justSignedIn: boolean;
+  retry(): void;
+  cancel(): void;
+  signOut(removeRuntime: boolean): Promise<void>;
+  markQrUnavailable(): void;
+}
+
+export function usePluginSignIn({
   connectorId,
-  name,
-  signIn,
-  documentationUrl,
+  enabled,
   autoStart = false,
-  disabled = false,
   known,
   changed,
   attempted,
 }: {
   connectorId: string;
-  name: string;
-  signIn: PluginSignInDeclaration;
-  documentationUrl?: string;
-  /**
-   * The state Pi Bot last recorded. Shown at once, because the live check may first have to start
-   * the plugin and its program (seconds); the live answer replaces it.
-   */
+  enabled: boolean;
   known?: "signed_in" | "signed_out" | "reauth_required";
   autoStart?: boolean;
-  disabled?: boolean;
   changed(): void;
-  /** A new sign-in attempt started: earlier failure lines around the card are out of date. */
   attempted?(): void;
-}) {
-  const { t } = useSettings();
+}): PluginSignInController {
   const { peer } = useRpc();
   const [status, setStatus] = useState<PluginSignInStatus | undefined>(() =>
     known ? { state: known, runtimeInstalled: true } : undefined,
   );
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [busy, setBusy] = useState(false);
   const [requestingQr, setRequestingQr] = useState(false);
+  const [justSignedIn, setJustSignedIn] = useState(false);
   const changedRef = useRef(changed);
   const attemptedRef = useRef(attempted);
-  // Drawer refresh callbacks are recreated on parent renders. They must not restart the sign-in
-  // effect, abort an in-flight request, or leave its busy flag owned by an abandoned controller.
   useEffect(() => {
     changedRef.current = changed;
     attemptedRef.current = attempted;
@@ -119,6 +120,7 @@ export function ConnectorSignIn({
   const pollAbort = useRef<AbortController | undefined>(undefined);
   const autoStarted = useRef(false);
   const initiallyInstalled = useRef(!!known);
+  const wasWaitingQr = useRef(false);
 
   const stopPolling = useCallback(() => {
     pollAbort.current?.abort();
@@ -127,12 +129,20 @@ export function ConnectorSignIn({
 
   const applyStatus = useCallback((next: PluginSignInStatus) => {
     if (!mounted.current) return;
-    setStatus(checkedStatus(next));
+    const checked = checkedStatus(next);
+    if (checked.state === "signed_in" && wasWaitingQr.current) {
+      setJustSignedIn(true);
+      wasWaitingQr.current = false;
+    } else if (checked.state === "pending_qr" || checked.state === "scanned") {
+      wasWaitingQr.current = true;
+    }
+    setStatus(checked);
     if (next.state === "signed_in" || next.state === "signed_out" || next.state === "not_installed")
       changedRef.current();
   }, []);
 
   const loadStatus = useCallback(async () => {
+    if (!enabled) return;
     if (!peer) {
       setLoading(false);
       setBusy(false);
@@ -166,10 +176,11 @@ export function ConnectorSignIn({
         setLoading(false);
       }
     }
-  }, [connectorId, peer]);
+  }, [connectorId, enabled, peer]);
 
   const startSignIn = useCallback(
     async (force = false, runtimeInstalled = false) => {
+      if (!enabled) return;
       if (!peer) {
         setStatus({ state: "error", errorCode: "SIGN_IN_UNAVAILABLE", runtimeInstalled });
         return;
@@ -179,16 +190,15 @@ export function ConnectorSignIn({
       actionAbort.current?.abort();
       actionAbort.current = controller;
       attemptedRef.current?.();
+      setJustSignedIn(false);
       setBusy(true);
       setRequestingQr(true);
       setLoading(false);
-      // No percent until the download reports bytes: the bar moves instead of sitting at 0%.
       setStatus((current) =>
         runtimeInstalled
           ? (current ?? { state: "signed_out", runtimeInstalled: true })
           : { state: "installing", progress: { phase: "downloading" }, runtimeInstalled: false },
       );
-      // Poll live install progress while `start` downloads and verifies the pinned binary.
       let checkingProgress = false;
       const progressTimer = runtimeInstalled
         ? undefined
@@ -209,7 +219,7 @@ export function ConnectorSignIn({
                 )
                   setStatus(progressState);
               })
-              // Progress is optional; the bounded start request owns the final success or failure.
+              // Progress polling is optional; the bounded start call owns final success or error.
               .catch(() => undefined)
               .finally(() => {
                 checkingProgress = false;
@@ -239,15 +249,15 @@ export function ConnectorSignIn({
           setBusy(false);
           setRequestingQr(false);
         }
-        // Cancel any outstanding progress check so it cannot overwrite the final state.
         controller.abort();
       }
     },
-    [applyStatus, connectorId, peer, stopPolling],
+    [applyStatus, connectorId, enabled, peer, stopPolling],
   );
 
-  const runSignOut = useCallback(
+  const signOut = useCallback(
     async (removeRuntime: boolean) => {
+      if (!enabled) return;
       if (!peer) {
         setStatus((current) => ({
           state: "error",
@@ -260,6 +270,7 @@ export function ConnectorSignIn({
       const controller = new AbortController();
       actionAbort.current?.abort();
       actionAbort.current = controller;
+      setJustSignedIn(false);
       setBusy(true);
       try {
         const result = await peer.call(
@@ -282,11 +293,17 @@ export function ConnectorSignIn({
         }
       }
     },
-    [applyStatus, connectorId, peer, stopPolling],
+    [applyStatus, connectorId, enabled, peer, stopPolling],
   );
 
   useEffect(() => {
     mounted.current = true;
+    if (!enabled) {
+      setLoading(false);
+      return () => {
+        mounted.current = false;
+      };
+    }
     if (autoStart && !autoStarted.current) {
       autoStarted.current = true;
       void startSignIn(false, initiallyInstalled.current);
@@ -298,10 +315,10 @@ export function ConnectorSignIn({
       actionAbort.current?.abort();
       stopPolling();
     };
-  }, [autoStart, loadStatus, startSignIn, stopPolling]);
+  }, [autoStart, enabled, loadStatus, startSignIn, stopPolling]);
 
-  // Serial QR polling with bounded deadline; aborts immediately on drawer close or state change.
-  const waitingQr = !busy && (status?.state === "pending_qr" || status?.state === "scanned");
+  const waitingQr =
+    enabled && !busy && (status?.state === "pending_qr" || status?.state === "scanned");
   const pollIntervalSec = Math.max(status?.pollIntervalSec ?? 2, 2);
   const qrExpiresAt = status?.expiresAt;
   useEffect(() => {
@@ -367,17 +384,19 @@ export function ConnectorSignIn({
     };
   }, [applyStatus, connectorId, peer, pollIntervalSec, qrExpiresAt, waitingQr]);
 
-  const usageNotesUrl = signIn.usageNotesUrl ?? status?.usageNotesUrl;
-  const helpUrl = documentationUrl ?? signIn.usageNotesUrl;
-  const retry = () =>
-    void startSignIn(
-      status?.errorCode === "AUTH_PENDING_CONFLICT" ||
-        status?.errorCode === "QR_UNAVAILABLE" ||
-        status?.state === "pending_qr" ||
-        status?.state === "scanned",
-      status?.runtimeInstalled === true,
-    );
-  const cancel = () => {
+  const retry = useCallback(
+    () =>
+      void startSignIn(
+        status?.errorCode === "AUTH_PENDING_CONFLICT" ||
+          status?.errorCode === "QR_UNAVAILABLE" ||
+          status?.state === "pending_qr" ||
+          status?.state === "scanned",
+        status?.runtimeInstalled === true,
+      ),
+    [startSignIn, status?.errorCode, status?.runtimeInstalled, status?.state],
+  );
+
+  const cancel = useCallback(() => {
     actionAbort.current?.abort();
     actionAbort.current = undefined;
     setBusy(false);
@@ -388,104 +407,167 @@ export function ConnectorSignIn({
       errorCode: "REQUEST_CANCELED",
       runtimeInstalled: current?.runtimeInstalled,
     }));
+  }, []);
+
+  const markQrUnavailable = useCallback(() => {
+    stopPolling();
+    setStatus({ state: "error", errorCode: "QR_UNAVAILABLE", runtimeInstalled: true });
+  }, [stopPolling]);
+
+  return {
+    status,
+    loading,
+    busy,
+    requestingQr,
+    justSignedIn,
+    retry,
+    cancel,
+    signOut,
+    markQrUnavailable,
   };
+}
+
+/**
+ * Renders the active sign-in action inside the panel's single "Now" card (download progress,
+ * live QR code, reauth prompt, or plain-language error). When signed in, returns null unless
+ * sign-in just completed (brief green confirmation), because account details live in Overview
+ * and Sign Out / Delete Program live in Advanced behind bottom confirmation sheets.
+ */
+export function ConnectorSignInNowCard({
+  controller,
+  name,
+  signIn,
+  documentationUrl,
+  disabled = false,
+  onRequestRemoveRuntime,
+  onViewTechDetails,
+}: {
+  controller: PluginSignInController;
+  name: string;
+  signIn: PluginSignInDeclaration;
+  documentationUrl?: string;
+  disabled?: boolean;
+  onRequestRemoveRuntime?(): void;
+  onViewTechDetails?(): void;
+}) {
+  const { t } = useSettings();
+  const { status, loading, busy, requestingQr, justSignedIn, retry, cancel, markQrUnavailable } =
+    controller;
+  const usageNotesUrl = signIn.usageNotesUrl ?? status?.usageNotesUrl;
+  const helpUrl = documentationUrl ?? signIn.usageNotesUrl;
   const errorKey =
     status?.errorCode && Object.hasOwn(KNOWN_ERROR_KEYS, status.errorCode)
       ? KNOWN_ERROR_KEYS[status.errorCode as keyof typeof KNOWN_ERROR_KEYS]
       : ("connectors.signIn.error.unknown" as const);
   const expiryClock = formatClock(status?.expiresAt);
-  // A download that has not received a byte yet (or reports 0) is shown as in progress, not 0%.
   const percent = status?.state === "installing" ? status.progress?.percent : undefined;
   const measured =
     percent !== undefined && (percent > 0 || status?.progress?.phase !== "downloading")
       ? percent
       : undefined;
 
-  return (
-    <SettingsSection title={t("connectors.signIn.title")}>
-      {loading && !status && <SettingsLine>{t("common.loading")}</SettingsLine>}
+  if (loading && !status) {
+    return <NowCard tone="info" icon="clock" role="status" title={t("common.loading")} />;
+  }
 
-      {requestingQr && status?.state !== "installing" && (
-        <div className={styles.signInBox} role="status" aria-live="polite">
-          <strong>{t("connectors.signIn.requestingQr")}</strong>
-          <div className={styles.signInActions}>
-            <Button variant="secondary" onClick={cancel}>
-              {t("common.cancel")}
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {status?.state === "installing" && (
-        <div className={styles.signInBox} role="status" aria-live="polite">
-          <div className={styles.signInHead}>
-            <strong>
-              {t(`connectors.signIn.installing.${status.progress?.phase ?? "downloading"}`)}
-            </strong>
-            {measured !== undefined && (
-              <span className={styles.note}>
-                {t("connectors.signIn.installing.percent", { percent: String(measured) })}
-              </span>
-            )}
-          </div>
-          <div
-            className={styles.progressTrack}
-            role="progressbar"
-            {...(measured !== undefined ? { "aria-valuenow": measured } : {})}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            {measured !== undefined ? (
-              <div
-                className={styles.progressFill}
-                style={{ width: `${Math.max(4, Math.min(100, measured))}%` }}
-              />
-            ) : (
-              <div className={`${styles.progressFill} ${styles.progressIndeterminate}`} />
-            )}
-          </div>
-          <div className={styles.signInActions}>
-            <Button variant="secondary" onClick={requestingQr ? cancel : retry}>
+  if (status?.state === "installing") {
+    return (
+      <NowCard
+        tone="info"
+        icon="download"
+        role="status"
+        title={t(`connectors.signIn.installing.${status.progress?.phase ?? "downloading"}`)}
+        note={
+          measured !== undefined
+            ? t("connectors.signIn.installing.percent", { percent: String(measured) })
+            : undefined
+        }
+        actions={
+          <Button variant="secondary" onClick={requestingQr ? cancel : retry}>
+            <OneLineText>
               {t(requestingQr ? "common.cancel" : "connectors.signIn.action.retry")}
-            </Button>
-          </div>
+            </OneLineText>
+          </Button>
+        }
+      >
+        <div
+          className={styles.progressTrack}
+          role="progressbar"
+          {...(measured !== undefined ? { "aria-valuenow": measured } : {})}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          {measured !== undefined ? (
+            <div
+              className={styles.progressFill}
+              style={{ width: `${Math.max(4, Math.min(100, measured))}%` }}
+            />
+          ) : (
+            <div className={`${styles.progressFill} ${styles.progressIndeterminate}`} />
+          )}
         </div>
-      )}
+      </NowCard>
+    );
+  }
 
-      {!requestingQr &&
-        (status?.state === "pending_qr" || status?.state === "scanned") &&
-        status.qrDataUrl && (
-          <div className={styles.signInBox} role="status" aria-live="polite">
-            <div className={styles.signInHead}>
-              <strong>{t("connectors.signIn.scanWithApp", { name })}</strong>
-              <Chip tone={status.state === "scanned" ? "blue" : "warn"}>
-                {t(
-                  status.state === "scanned"
-                    ? "connectors.signIn.scanned"
-                    : "connectors.signIn.waitingScan",
-                )}
+  if (requestingQr) {
+    return (
+      <NowCard
+        tone="info"
+        icon="clock"
+        role="status"
+        title={t("connectors.signIn.requestingQr")}
+        actions={
+          <Button variant="secondary" onClick={cancel}>
+            <OneLineText>{t("common.cancel")}</OneLineText>
+          </Button>
+        }
+      />
+    );
+  }
+
+  if ((status?.state === "pending_qr" || status?.state === "scanned") && status.qrDataUrl) {
+    const scanned = status.state === "scanned";
+    return (
+      <NowCard
+        tone={scanned ? "ok" : "warn"}
+        icon={scanned ? "check" : "lock"}
+        role="status"
+        title={t("connectors.signIn.title")}
+        note={t("connections.drawer.reloginNote")}
+      >
+        <div className={drawerStyles.qrCard}>
+          <div className={styles.signInQrFrame}>
+            <img
+              className={styles.signInQrImg}
+              src={status.qrDataUrl}
+              alt={t("connectors.signIn.scanWithApp", { name })}
+              onError={markQrUnavailable}
+            />
+          </div>
+          <div className={drawerStyles.qrMeta}>
+            <strong className={drawerStyles.qrMetaTitle}>
+              {t("connectors.signIn.scanWithApp", { name })}
+            </strong>
+            <div className={drawerStyles.qrStatusRow}>
+              <Chip
+                tone={scanned ? "ok" : "neutral"}
+                className={scanned ? drawerStyles.qrScannedPop : undefined}
+              >
+                {t(scanned ? "connectors.signIn.scanned" : "connectors.signIn.waitingScan")}
               </Chip>
+              {expiryClock && (
+                <span>{t("connectors.signIn.expiresAt", { time: expiryClock })}</span>
+              )}
             </div>
-            <div className={styles.signInQrFrame}>
-              <img
-                className={styles.signInQrImg}
-                src={status.qrDataUrl}
-                alt={t("connectors.signIn.scanWithApp", { name })}
-                onError={() => {
-                  stopPolling();
-                  setStatus({
-                    state: "error",
-                    errorCode: "QR_UNAVAILABLE",
-                    runtimeInstalled: true,
-                  });
-                }}
-              />
-            </div>
-            {expiryClock && (
-              <p className={styles.note}>
-                {t("connectors.signIn.expiresAt", { time: expiryClock })}
-              </p>
-            )}
+            <button
+              type="button"
+              className={drawerStyles.inlineLinkButton}
+              disabled={disabled || busy}
+              onClick={retry}
+            >
+              {t("connectors.signIn.action.refreshQr")}
+            </button>
             {usageNotesUrl && (
               <a
                 className={styles.signInLink}
@@ -494,126 +576,171 @@ export function ConnectorSignIn({
                 rel="noreferrer"
               >
                 {t("connectors.signIn.usageNotes")}
-                <Icon name="link" size={13} />
+                <Icon name="external" size={13} />
               </a>
             )}
-            <div className={styles.signInActions}>
-              <Button variant="secondary" disabled={disabled || busy} onClick={retry}>
-                {t("connectors.signIn.action.refreshQr")}
-              </Button>
-            </div>
-          </div>
-        )}
-
-      {!requestingQr && status?.state === "expired" && (
-        <div className={styles.signInBox} role="status">
-          <div className={styles.signInHead}>
-            <Chip tone="warn">{t("connectors.signIn.expired")}</Chip>
-          </div>
-          <div className={styles.signInActions}>
-            <Button variant="primary" loading={busy} disabled={disabled || busy} onClick={retry}>
-              {t("connectors.signIn.action.refreshQr")}
-            </Button>
           </div>
         </div>
-      )}
+      </NowCard>
+    );
+  }
 
-      {!requestingQr && status?.state === "signed_in" && (
-        <div className={styles.signInBox} role="status">
-          <div className={styles.signInHead}>
-            <Chip tone="ok">
-              <Icon name="check" size={11} strokeWidth={3} />
-              {status.accountDisplayName
-                ? t("connectors.signIn.signedInAs", { account: status.accountDisplayName })
-                : t("connectors.signIn.signedIn")}
-            </Chip>
-          </div>
-          <div className={styles.signInActions}>
-            <Button
-              variant="secondary"
-              disabled={disabled || busy}
-              onClick={() => void runSignOut(false)}
-            >
-              {t("connectors.signIn.action.signOut")}
+  if (status?.state === "expired") {
+    return (
+      <NowCard
+        tone="warn"
+        icon="lock"
+        role="status"
+        title={t("connectors.signIn.expired")}
+        actions={
+          <Button variant="primary" loading={busy} disabled={disabled || busy} onClick={retry}>
+            <OneLineText>{t("connectors.signIn.action.refreshQr")}</OneLineText>
+          </Button>
+        }
+      />
+    );
+  }
+
+  if (
+    status?.state === "not_installed" ||
+    status?.state === "signed_out" ||
+    status?.state === "reauth_required"
+  ) {
+    const reauth = status.state === "reauth_required";
+    return (
+      <NowCard
+        tone="warn"
+        icon="lock"
+        role="status"
+        title={t(reauth ? "connections.drawer.reloginTitle" : "connectors.signIn.title")}
+        note={t(
+          status.state === "not_installed"
+            ? "connectors.signIn.notInstalled"
+            : reauth
+              ? "connections.drawer.reloginNote"
+              : "connectors.signIn.signedOut",
+        )}
+        actions={
+          <Button variant="primary" loading={busy} disabled={disabled || busy} onClick={retry}>
+            <OneLineText>
+              {t(
+                status.state === "not_installed"
+                  ? "connectors.signIn.action.downloadAndSignIn"
+                  : "connectors.signIn.action.start",
+              )}
+            </OneLineText>
+          </Button>
+        }
+      />
+    );
+  }
+
+  if (status?.state === "error") {
+    const canDeleteRuntime =
+      signIn.supportsRemoveRuntime &&
+      onRequestRemoveRuntime &&
+      (status.runtimeInstalled || status.errorCode === "douyin_install_changed");
+    return (
+      <NowCard
+        tone="danger"
+        icon="warning"
+        role="alert"
+        title={t("connections.drawer.errorTitle")}
+        note={t(errorKey)}
+        actions={
+          <>
+            <Button variant="primary" loading={busy} disabled={disabled || busy} onClick={retry}>
+              <OneLineText>{t("connectors.signIn.action.retry")}</OneLineText>
             </Button>
-            {signIn.supportsRemoveRuntime && (
+            {canDeleteRuntime && (
               <Button
                 variant="secondary"
                 className={styles.dangerButton}
                 disabled={disabled || busy}
-                onClick={() => void runSignOut(true)}
+                onClick={onRequestRemoveRuntime}
               >
-                {t("connectors.signIn.action.removeRuntime")}
+                <OneLineText>{t("connectors.signIn.action.removeRuntime")}</OneLineText>
               </Button>
             )}
-          </div>
-        </div>
-      )}
-
-      {!requestingQr &&
-        (status?.state === "not_installed" ||
-          status?.state === "signed_out" ||
-          status?.state === "reauth_required") && (
-          <div className={styles.signInBox}>
-            <p className={styles.note}>
-              {t(
-                status.state === "not_installed"
-                  ? "connectors.signIn.notInstalled"
-                  : status.state === "reauth_required"
-                    ? "connectors.signIn.reauthRequired"
-                    : "connectors.signIn.signedOut",
-              )}
-            </p>
-            <div className={styles.signInActions}>
-              <Button variant="primary" loading={busy} disabled={disabled || busy} onClick={retry}>
-                {t(
-                  status.state === "not_installed"
-                    ? "connectors.signIn.action.downloadAndSignIn"
-                    : "connectors.signIn.action.start",
-                )}
-              </Button>
-              {signIn.supportsRemoveRuntime &&
-                (status.runtimeInstalled || status.errorCode === "douyin_install_changed") && (
-                  <Button
-                    variant="secondary"
-                    className={styles.dangerButton}
-                    disabled={disabled || busy}
-                    onClick={() => void runSignOut(true)}
-                  >
-                    {t("connectors.signIn.action.removeRuntime")}
-                  </Button>
-                )}
-            </div>
-          </div>
-        )}
-
-      {!requestingQr && status?.state === "error" && (
-        <div className={`${styles.warn} ${styles.stack}`} role="alert">
-          <p>{t(errorKey)}</p>
-          <div className={styles.signInActions}>
-            <Button variant="primary" loading={busy} disabled={disabled || busy} onClick={retry}>
-              {t("connectors.signIn.action.retry")}
-            </Button>
             {helpUrl && (
               <a className={styles.signInLink} href={helpUrl} target="_blank" rel="noreferrer">
                 {t("connectors.signIn.action.openHelp")}
-                <Icon name="link" size={13} />
+                <Icon name="external" size={13} />
               </a>
             )}
-            {signIn.supportsRemoveRuntime &&
-              (status.runtimeInstalled || status.errorCode === "douyin_install_changed") && (
-                <Button
-                  variant="secondary"
-                  className={styles.dangerButton}
-                  disabled={disabled || busy}
-                  onClick={() => void runSignOut(true)}
-                >
-                  {t("connectors.signIn.action.removeRuntime")}
-                </Button>
-              )}
-          </div>
-        </div>
-      )}
-    </SettingsSection>
+          </>
+        }
+        link={
+          onViewTechDetails && (
+            <button
+              type="button"
+              className={drawerStyles.inlineLinkButton}
+              onClick={onViewTechDetails}
+            >
+              {t("connections.drawer.viewTechDetails")} ›
+            </button>
+          )
+        }
+      />
+    );
+  }
+
+  if (status?.state === "signed_in" && justSignedIn) {
+    return (
+      <NowCard
+        tone="ok"
+        icon="check"
+        glow
+        role="status"
+        title={
+          status.accountDisplayName
+            ? t("connectors.signIn.signedInAs", { account: status.accountDisplayName })
+            : t("connectors.signIn.signedIn")
+        }
+      />
+    );
+  }
+
+  return null;
+}
+
+/** Kept as a thin wrapper in case any external caller mounts ConnectorSignIn directly. */
+export function ConnectorSignIn({
+  connectorId,
+  name,
+  signIn,
+  documentationUrl,
+  autoStart = false,
+  disabled = false,
+  known,
+  changed,
+  attempted,
+}: {
+  connectorId: string;
+  name: string;
+  signIn: PluginSignInDeclaration;
+  documentationUrl?: string;
+  known?: "signed_in" | "signed_out" | "reauth_required";
+  autoStart?: boolean;
+  disabled?: boolean;
+  changed(): void;
+  attempted?(): void;
+}) {
+  const controller = usePluginSignIn({
+    connectorId,
+    enabled: true,
+    autoStart,
+    known,
+    changed,
+    attempted,
+  });
+  return (
+    <ConnectorSignInNowCard
+      controller={controller}
+      name={name}
+      signIn={signIn}
+      documentationUrl={documentationUrl}
+      disabled={disabled}
+    />
   );
 }

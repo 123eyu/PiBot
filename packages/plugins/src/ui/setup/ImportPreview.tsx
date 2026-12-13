@@ -18,7 +18,6 @@ import {
 import { Chip, Icon, IconTile } from "@pibot/ui";
 import { useId } from "react";
 import { ConnectorAccessEditor } from "../page/ConnectorAccessEditor.tsx";
-import { DrawerHero } from "../page/connections/DrawerParts.tsx";
 import styles from "../page/connections/drawer.module.css";
 import { guideLinkKey, localText } from "../page/connections/local-text.ts";
 import { fieldVisible, PluginSettingField } from "../page/connections/PluginSettingField.tsx";
@@ -219,29 +218,6 @@ export function ImportPreview({
   );
   return (
     <div className={styles.drawer}>
-      <DrawerHero
-        name={name}
-        note={
-          (card ? pickLocalized(card.description, language) : "") ||
-          localText(pickLocalized(preview.description, language), language)
-        }
-        chips={
-          <>
-            <Chip>
-              {preview.plugin
-                ? preview.declaredVersion
-                  ? t("connections.drawer.chip.plugin", { version: preview.declaredVersion })
-                  : t("connections.drawer.chip.pluginNoVersion")
-                : t("connections.drawer.chip.mcp")}
-            </Chip>
-            {preview.servers.length > 0 && (
-              <Chip>
-                {t(local ? "connections.drawer.chip.local" : "connections.drawer.chip.remote")}
-              </Chip>
-            )}
-          </>
-        }
-      />
       {preview.ignoredMcpMetadata && (
         <SettingsLine>{t("connectors.paste.ignoredMetadata")}</SettingsLine>
       )}
