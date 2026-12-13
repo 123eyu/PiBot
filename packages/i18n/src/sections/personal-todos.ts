@@ -51,6 +51,10 @@ export const personalTodosZh = {
   "personalTodos.deleteConfirm": "删除这条个人待办？此操作无法撤销。",
 
   "personalTodos.audit": "个人待办已更新",
+  "personalTodos.audit.create": "个人待办已创建",
+  "personalTodos.audit.done": "个人待办已完成",
+  "personalTodos.audit.open": "个人待办已重新打开",
+  "personalTodos.audit.delete": "个人待办已删除",
   "personalTodos.tab": "个人待办",
   "personalTodos.complete": "标为完成",
   "personalTodos.reopen": "重新打开",
@@ -111,6 +115,10 @@ export const personalTodosEn: Record<keyof typeof personalTodosZh, string> = {
   "personalTodos.deleteConfirm": "Delete this personal to-do? This cannot be undone.",
 
   "personalTodos.audit": "Personal to-do updated",
+  "personalTodos.audit.create": "Personal to-do created",
+  "personalTodos.audit.done": "Personal to-do completed",
+  "personalTodos.audit.open": "Personal to-do reopened",
+  "personalTodos.audit.delete": "Personal to-do deleted",
   "personalTodos.tab": "Personal to-dos",
   "personalTodos.complete": "Mark complete",
   "personalTodos.reopen": "Reopen",

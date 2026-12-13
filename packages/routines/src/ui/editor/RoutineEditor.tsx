@@ -269,7 +269,8 @@ export function RoutineEditor({
     return parts.join(" · ");
   }, [folders.model, draft, t]);
 
-  const hasRanOnce = !!saved?.trialCompletedAt;
+  // Only a brand-new routine offers "Save and run first"; an existing one already has Run now.
+  const isExisting = !!saved;
   const submitDisabled = bot.blocked || noBots || bots.loading || !!bots.error;
 
   return (
@@ -277,7 +278,7 @@ export function RoutineEditor({
       className={styles.stack}
       onSubmit={(e) => {
         e.preventDefault();
-        submitDraft(!submitLabel && !hasRanOnce);
+        submitDraft(!submitLabel && !isExisting);
       }}
     >
       <fieldset className={styles.stack} disabled={disabled || action.disabled}>
@@ -465,9 +466,11 @@ export function RoutineEditor({
                 {submitLabel}
               </Button>
             </div>
-          ) : hasRanOnce ? (
+          ) : isExisting ? (
             <>
-              <p className={styles.footerNote}>{t("routines.footer.ranOnceNote")}</p>
+              {saved.trialCompletedAt && (
+                <p className={styles.footerNote}>{t("routines.footer.ranOnceNote")}</p>
+              )}
               <div className={styles.formActionButtons}>
                 <Button type="submit" className={styles.toneButton} disabled={submitDisabled}>
                   {t("common.save")}
