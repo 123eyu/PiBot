@@ -40,27 +40,29 @@ export function NowView({ close }: { close(): void }) {
 
   useEffect(() => {
     if (!peer) return;
-    const sync = () => {
-      poll.current?.stop();
-      poll.current = document.hidden
-        ? undefined
-        : pollNowView(
-            (signal) => peer.call("inbox.now", {}, { signal, timeoutMs: 8000 }),
-            (value) => setSnapshot({ peer, value }),
-            () =>
-              setSnapshot((old) => ({
-                peer,
-                value: old?.peer === peer ? old.value : undefined,
-                failed: true,
-              })),
-          );
+    // Always load the initial snapshot even when the desktop window is occluded
+    // (`document.hidden`), pausing only the recurring background poll while hidden.
+    const poller = pollNowView(
+      (signal) => peer.call("inbox.now", {}, { signal, timeoutMs: 8000 }),
+      (value) => setSnapshot({ peer, value }),
+      () =>
+        setSnapshot((old) => ({
+          peer,
+          value: old?.peer === peer ? old.value : undefined,
+          failed: true,
+        })),
+      { shouldPoll: () => !document.hidden },
+    );
+    poll.current = poller;
+    const onVisibility = () => {
+      if (document.hidden) poller.pause();
+      else void poller.refresh();
     };
-    sync();
-    document.addEventListener("visibilitychange", sync);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      poll.current?.stop();
+      poller.stop();
       poll.current = undefined;
-      document.removeEventListener("visibilitychange", sync);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [peer]);
 

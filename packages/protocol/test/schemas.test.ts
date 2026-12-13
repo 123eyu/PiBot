@@ -1209,6 +1209,18 @@ const methodCases = {
     badParams: {},
     badResult: { ok: false },
   },
+  "routines.checkNoise.resolve": {
+    params: { id, action: "ignore" },
+    result: { ok: true },
+    badParams: { id, action: "delete" },
+    badResult: { ok: false },
+  },
+  "routines.checkNoise.restore": {
+    params: { id, ruleId: "a1b2c3d4e5f60708" },
+    result: { ok: true },
+    badParams: { id, ruleId: "" },
+    badResult: { ok: false },
+  },
   "routines.trialRun": {
     params: { ...routineDraft, triggers: [...routineDraft.triggers] },
     result: { runId: id },

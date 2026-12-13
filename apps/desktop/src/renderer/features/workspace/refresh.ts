@@ -118,7 +118,9 @@ export async function readWorkspaceDetails(
       if (ports.current())
         ports.publish({
           inbox: inbox ?? [],
-          inboxCount: counts ? inboxTotal(counts) : (inbox?.length ?? 0),
+          inboxCount: counts
+            ? inboxTotal(counts)
+            : (inbox?.filter((item) => item.kind !== "personal_todo").length ?? 0),
           unavailable: header.unavailable || !inbox,
         });
     } catch {

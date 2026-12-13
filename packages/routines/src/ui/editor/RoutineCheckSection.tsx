@@ -11,7 +11,7 @@ import { useRpc, useSettings, waitRpc } from "@pibot/renderer-kit";
 import { Button, Icon, Switch } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import { routineTime } from "../format-time.ts";
-import { routineError } from "../shell/remote.ts";
+import { routineError, useRoutineAction } from "../shell/remote.ts";
 import styles from "../shell/routines.module.css";
 import { type CheckAccessCard, CheckAccessConfirmModal } from "./CheckAccessConfirmModal.tsx";
 import { withCheckAccess } from "./check-access.ts";
@@ -88,6 +88,7 @@ export function RoutineCheckSection({
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<RoutineCheckNowResult>();
   const [testError, setTestError] = useState<ReturnType<typeof routineError>>();
+  const noiseAction = useRoutineAction();
   const [accessCard, setAccessCard] = useState<CheckAccessCard>();
   const [accessRefusal, setAccessRefusal] = useState<string>();
   const controllerRef = useRef<AbortController | null>(null);
@@ -200,6 +201,16 @@ export function RoutineCheckSection({
 
   const intervalValue = value && Number.isFinite(value.intervalMin) ? value.intervalMin : "";
   const parseInterval = (raw: string) => (raw === "" ? Number.NaN : Math.trunc(Number(raw)));
+  const noiseRules = value?.kind === "web" && savedId ? (checkSummary?.noiseRules ?? []) : [];
+
+  const restoreNoiseRule = (ruleId: string) => {
+    if (!peer || !savedId || disabled || noiseAction.disabled) return;
+    void noiseAction
+      .run(() => peer.call("routines.checkNoise.restore", { id: savedId, ruleId }))
+      .then((result) => {
+        if (result) onCheckRan?.();
+      });
+  };
 
   return (
     <section className={styles.formCard} data-mark="teal">
@@ -339,6 +350,40 @@ export function RoutineCheckSection({
                       </label>
                     </div>
                   </details>
+                  {noiseRules.length > 0 && (
+                    <div className={styles.checkNoiseListBox}>
+                      <div className={styles.optText}>
+                        <strong>
+                          {t("routines.checkFirst.noiseListTitle", { count: noiseRules.length })}
+                        </strong>
+                        <small>{t("routines.checkFirst.noiseListHint")}</small>
+                      </div>
+                      <ul className={styles.checkNoiseList}>
+                        {noiseRules.map((rule) => (
+                          <li key={rule.id} className={styles.checkNoiseRow}>
+                            <div className={styles.checkNoiseRowMeta}>
+                              <span className={styles.checkNoiseSample}>{rule.sample}</span>
+                              <span className={styles.checkNoiseTag}>
+                                {t(`routines.checkFirst.noiseSource.${rule.source}`)}
+                              </span>
+                            </div>
+                            <Button
+                              variant="secondary"
+                              disabled={disabled || noiseAction.disabled}
+                              onClick={() => restoreNoiseRule(rule.id)}
+                            >
+                              {t("routines.checkFirst.noiseRestore")}
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                      {noiseAction.error && (
+                        <p role="alert" className={styles.error}>
+                          {t(noiseAction.error)}
+                        </p>
+                      )}
+                    </div>
+                  )}
                   <p className={styles.note}>{t("routines.checkFirst.webNote")}</p>
                 </>
               )}

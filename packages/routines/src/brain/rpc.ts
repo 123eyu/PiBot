@@ -114,6 +114,18 @@ export function registerRoutineRpc(handle: RegisterRpc, s: RoutineService) {
       return { ok: true as const };
     }),
   );
+  handle("routines.checkNoise.resolve", ({ id, action }) =>
+    mutate(async () => {
+      s.checks.resolveNoiseSuggestion(id, action);
+      return { ok: true as const };
+    }),
+  );
+  handle("routines.checkNoise.restore", ({ id, ruleId }) =>
+    mutate(async () => {
+      s.checks.restoreNoiseRule(id, ruleId);
+      return { ok: true as const };
+    }),
+  );
   handle("routines.trialRun", (draft) => mutate(() => s.trial(draft)));
   handle("routines.resumeRun", ({ id }) => mutate(() => s.resumeRun(id)));
   handle("routines.runLedger", async ({ id }) => {

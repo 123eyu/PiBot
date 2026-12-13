@@ -34,6 +34,15 @@ function runDot(status: RunView["status"]): DotState {
   if (status === "scheduled") return "queued";
   return "stopped";
 }
+/** Local calendar date (`YYYY-MM-DD`) matching `periodKey`'s daily format, to omit duplicate dates. */
+function localIsoDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 export function RunRow({ run, onChanged }: { run: RunView; onChanged?(): void }) {
   const { t, language } = useSettings();
   const { peer } = useRpc();
@@ -42,15 +51,21 @@ export function RunRow({ run, onChanged }: { run: RunView; onChanged?(): void })
   const { RunReceipt } = useRoutinesPorts();
   const conversationId = run.conversationId;
   const executionId = run.runId;
+  const formattedTime = routineTime(run.scheduledFor, language);
+  // Daily period keys (`YYYY-MM-DD`) duplicate the date already shown in `formattedTime`;
+  // keep periodKey only when it adds information (weekly/monthly periods or another zone's date).
+  const showPeriod = !!run.periodKey && run.periodKey !== localIsoDate(run.scheduledFor);
   return (
     <div className={styles.runCard}>
       <div className={styles.row}>
         <StatusDot state={runDot(run.status)} />
-        <strong>{routineTime(run.scheduledFor, language)}</strong>
+        <time dateTime={run.scheduledFor} title={formattedTime}>
+          <strong>{formattedTime}</strong>
+        </time>
         <span className={styles.tag}>
           {t(`routines.reason.${run.reason}`)} · {t(`routines.status.${run.status}`)}
           {run.resumeOf ? ` · ${t("routines.resumeRun.tag")}` : ""}
-          {run.periodKey ? ` · ${run.periodKey}` : ""}
+          {showPeriod ? ` · ${run.periodKey}` : ""}
         </span>
       </div>
       {run.summary && <p className={styles.note}>{routineSummary(run.summary)}</p>}

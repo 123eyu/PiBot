@@ -299,6 +299,22 @@ export const RoutineMethods = {
   "routines.checkAccess.grant": { params: id, result: RoutineSchema },
   /** Dismiss the active consecutive-failure notice for a routine's check without pausing it. */
   "routines.dismissCheckFailure": { params: id, result: ok },
+  /** Resolve the active noise-line suggestion for a routine's web check (ignore or keep watching). */
+  "routines.checkNoise.resolve": {
+    params: z.strictObject({
+      id: IdSchema,
+      action: z.enum(["ignore", "keep"]),
+    }),
+    result: ok,
+  },
+  /** Stop ignoring one noise rule on a routine's web check so future changes to it wake again. */
+  "routines.checkNoise.restore": {
+    params: z.strictObject({
+      id: IdSchema,
+      ruleId: z.string().min(1).max(64),
+    }),
+    result: ok,
+  },
   "routines.trialRun": { params: RoutineDraftSchema, result: runId },
   "routines.trialResult": { params: runId, result: RoutineRunViewSchema },
   // Id is the routine_runs ID; the result holds facts only (paths, sizes, hashes, states).

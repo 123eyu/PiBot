@@ -8,6 +8,7 @@ import { isIndefinitePause, type Routine } from "@pibot/protocol";
 import { BotAvatar, useRpc, useSettings } from "@pibot/renderer-kit";
 import { Button, Chip, StatusDot, Switch, type Tone } from "@pibot/ui";
 import { CheckAccessAllowButton } from "../editor/CheckAccessAllowButton.tsx";
+import { CheckNoiseStrip } from "../editor/CheckNoiseStrip.tsx";
 import type { RoutineBot } from "../editor/use-routine-bot.ts";
 import { routineTime } from "../format-time.ts";
 import { useRoutineAction } from "../shell/remote.ts";
@@ -254,6 +255,13 @@ export function RoutineItem({
             </Button>
           </div>
         </div>
+      )}
+      {checkSummary?.noiseSuggestion && (
+        <CheckNoiseStrip
+          routineId={routine.id}
+          suggestion={checkSummary.noiseSuggestion}
+          disabled={action.disabled || !!routine.deletedAt}
+        />
       )}
       {action.error && (
         <p role="alert" className={styles.error}>

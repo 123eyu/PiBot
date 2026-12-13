@@ -4,6 +4,7 @@ import {
   CanonicalTimeSchema,
   IdSchema,
   ROUTINE_CHECK_FAILURE_NOTICE_THRESHOLD,
+  ROUTINE_CHECK_NOISE_RULES_MAX,
   ROUTINE_CHECK_SEEN_IDS_MAX,
   ROUTINE_CHECK_SNAPSHOT_MAX_BYTES,
   type RoutineCheck,
@@ -15,6 +16,15 @@ import {
   RoutineCheckSummarySchema,
 } from "@pibot/protocol";
 import { transaction } from "@pibot/storage";
+import {
+  applyNoiseOutcomeUpdate,
+  applyNoiseRules,
+  capKeptIds,
+  emptyNoiseState,
+  type NoiseOutcomeUpdate,
+  parseNoiseState,
+  type RoutineCheckNoiseState,
+} from "./check-noise.ts";
 
 export interface RoutineCheckStateRecord {
   routineId: string;
@@ -32,6 +42,7 @@ export interface RoutineCheckStateRecord {
   failureDismissedAt: string | null;
   backoffUntil: string | null;
   nextCheckAt: string | null;
+  noise: RoutineCheckNoiseState;
   updatedAt: string;
 }
 
@@ -47,12 +58,27 @@ export interface RecordCheckOutcomeInput {
   fingerprint?: string | null;
   snapshotText?: string | null;
   seenIds?: readonly string[];
+  noiseUpdate?: NoiseOutcomeUpdate;
   errorCode?: string | null;
   errorMessage?: string | null;
   dayKey?: string;
 }
 
-const stateColumns = `routine_id AS routineId,check_hash AS checkHash,fingerprint,snapshot_text AS snapshotText,seen_ids_json AS seenIdsJson,last_checked_at AS lastCheckedAt,last_changed_at AS lastChangedAt,last_outcome AS lastOutcome,last_error_code AS lastErrorCode,last_error_message AS lastErrorMessage,consecutive_failures AS consecutiveFailures,failure_notified_at AS failureNotifiedAt,failure_dismissed_at AS failureDismissedAt,backoff_until AS backoffUntil,next_check_at AS nextCheckAt,updated_at AS updatedAt`;
+const stateColumns = `routine_id AS routineId,check_hash AS checkHash,fingerprint,snapshot_text AS snapshotText,seen_ids_json AS seenIdsJson,last_checked_at AS lastCheckedAt,last_changed_at AS lastChangedAt,last_outcome AS lastOutcome,last_error_code AS lastErrorCode,last_error_message AS lastErrorMessage,consecutive_failures AS consecutiveFailures,failure_notified_at AS failureNotifiedAt,failure_dismissed_at AS failureDismissedAt,backoff_until AS backoffUntil,next_check_at AS nextCheckAt,noise_json AS noiseJson,updated_at AS updatedAt`;
+
+function serializeNoiseState(noise: RoutineCheckNoiseState): string | null {
+  if (
+    !noise.baselineDone &&
+    noise.rules.length === 0 &&
+    noise.keptIds.length === 0 &&
+    noise.consecutiveSmallChanges === 0 &&
+    noise.recentChangeRuleIds.length === 0 &&
+    noise.suggestion === null
+  ) {
+    return null;
+  }
+  return JSON.stringify(noise);
+}
 
 /** Local calendar date key (YYYY-MM-DD) used for per-day check counters. */
 export function localDayKey(nowMs = Date.now()): string {
@@ -133,6 +159,7 @@ function parseState(row: Record<string, unknown>): RoutineCheckStateRecord {
       row.failureDismissedAt == null ? null : CanonicalTimeSchema.parse(row.failureDismissedAt),
     backoffUntil: row.backoffUntil == null ? null : CanonicalTimeSchema.parse(row.backoffUntil),
     nextCheckAt: row.nextCheckAt == null ? null : CanonicalTimeSchema.parse(row.nextCheckAt),
+    noise: parseNoiseState(row.noiseJson),
     updatedAt: CanonicalTimeSchema.parse(row.updatedAt),
   };
 }
@@ -169,6 +196,8 @@ function buildSummary(
     consecutiveFailures: state?.consecutiveFailures ?? 0,
     failureNoticeActive: Boolean(state?.failureNotifiedAt && !state.failureDismissedAt),
     nextCheckAt: state?.nextCheckAt ?? null,
+    ...(state?.noise.suggestion ? { noiseSuggestion: state.noise.suggestion } : {}),
+    ...(state?.noise.rules.length ? { noiseRules: state.noise.rules } : {}),
   });
 }
 
@@ -325,6 +354,120 @@ export class RoutineCheckStateRepo {
     );
   }
 
+  /**
+   * Resolves the active 3-in-a-row noise suggestion: either adds its line rule(s) as user-ignored
+   * and re-fingerprints the stored snapshot so the next check stays quiet, or marks them kept so
+   * Pi Bot continues watching them without suggesting again.
+   */
+  resolveNoiseSuggestion(
+    routineId: string,
+    action: "ignore" | "keep",
+    nowIso = new Date().toISOString(),
+  ): { changed: boolean; ruleCount: number } {
+    const id = IdSchema.parse(routineId);
+    CanonicalTimeSchema.parse(nowIso);
+    return transaction(this.db, () => {
+      const state = this.get(id);
+      const suggestion = state?.noise.suggestion;
+      if (!state || !suggestion) return { changed: false, ruleCount: 0 };
+
+      if (action === "ignore") {
+        const addedIds = new Set(suggestion.rules.map((rule) => rule.id));
+        const nextRules = state.noise.rules.filter((rule) => !addedIds.has(rule.id));
+        for (const candidate of suggestion.rules) {
+          if (nextRules.length >= ROUTINE_CHECK_NOISE_RULES_MAX) {
+            const autoIndex = nextRules.findIndex((rule) => rule.source === "auto");
+            nextRules.splice(autoIndex >= 0 ? autoIndex : 0, 1);
+          }
+          nextRules.push({
+            ...candidate,
+            source: "user",
+            createdAt: nowIso,
+          });
+        }
+        const nextNoise: RoutineCheckNoiseState = {
+          ...state.noise,
+          rules: nextRules,
+          keptIds: state.noise.keptIds.filter((keptId) => !addedIds.has(keptId)),
+          consecutiveSmallChanges: 0,
+          recentChangeRuleIds: [],
+          suggestion: null,
+        };
+        const nextSnapshot =
+          state.snapshotText !== null
+            ? capSnapshotText(applyNoiseRules(state.snapshotText, nextRules))
+            : null;
+        const nextFingerprint =
+          nextSnapshot !== null
+            ? createHash("sha256").update(nextSnapshot).digest("hex")
+            : state.fingerprint;
+
+        this.db
+          .prepare(
+            `UPDATE routine_check_state
+             SET fingerprint=?, snapshot_text=?, noise_json=?, updated_at=?
+             WHERE routine_id=?`,
+          )
+          .run(nextFingerprint, nextSnapshot, serializeNoiseState(nextNoise), nowIso, id);
+        return { changed: true, ruleCount: suggestion.rules.length };
+      }
+
+      const nextNoise: RoutineCheckNoiseState = {
+        ...state.noise,
+        keptIds: capKeptIds([...state.noise.keptIds, ...suggestion.rules.map((rule) => rule.id)]),
+        consecutiveSmallChanges: 0,
+        recentChangeRuleIds: [],
+        suggestion: null,
+      };
+      this.db
+        .prepare(
+          `UPDATE routine_check_state
+           SET noise_json=?, updated_at=?
+           WHERE routine_id=?`,
+        )
+        .run(serializeNoiseState(nextNoise), nowIso, id);
+      return { changed: true, ruleCount: suggestion.rules.length };
+    });
+  }
+
+  /**
+   * Stops ignoring one noise rule and clears the stored snapshot/fingerprint (while preserving
+   * `baselineDone`) so the next check takes a clean single-fetch baseline including that line
+   * without firing a spurious wake.
+   */
+  restoreNoiseRule(routineId: string, ruleId: string, nowIso = new Date().toISOString()): boolean {
+    const id = IdSchema.parse(routineId);
+    CanonicalTimeSchema.parse(nowIso);
+    const trimmedRuleId = ruleId.trim().slice(0, 64);
+    if (!trimmedRuleId) return false;
+    return transaction(this.db, () => {
+      const state = this.get(id);
+      if (!state) return false;
+      const nextRules = state.noise.rules.filter((rule) => rule.id !== trimmedRuleId);
+      if (nextRules.length === state.noise.rules.length) return false;
+
+      const suggestionMatches = state.noise.suggestion?.rules.some(
+        (rule) => rule.id === trimmedRuleId,
+      );
+      const nextNoise: RoutineCheckNoiseState = {
+        ...state.noise,
+        rules: nextRules,
+        keptIds: capKeptIds([...state.noise.keptIds, trimmedRuleId]),
+        consecutiveSmallChanges: 0,
+        recentChangeRuleIds: [],
+        suggestion: suggestionMatches ? null : state.noise.suggestion,
+      };
+      this.db
+        .prepare(
+          `UPDATE routine_check_state
+           SET fingerprint=NULL, snapshot_text=NULL, noise_json=?, updated_at=?
+           WHERE routine_id=?`,
+        )
+        .run(serializeNoiseState(nextNoise), nowIso, id);
+      return true;
+    });
+  }
+
   recordOutcome(input: RecordCheckOutcomeInput): {
     state: RoutineCheckStateRecord;
     newlyNotifiedFailure: boolean;
@@ -367,6 +510,11 @@ export class RoutineCheckStateRepo {
       const lastErrorCode = failed ? (input.errorCode?.slice(0, 100) ?? "check_failed") : null;
       const lastErrorMessage = failed ? (input.errorMessage?.slice(0, 300) ?? null) : null;
       const backoffUntil = failed ? (input.backoffUntil ?? null) : null;
+      const baseNoise = base?.noise ?? emptyNoiseState();
+      const nextNoise = input.noiseUpdate
+        ? applyNoiseOutcomeUpdate(baseNoise, input.noiseUpdate)
+        : baseNoise;
+      const noiseJson = serializeNoiseState(nextNoise);
 
       this.db
         .prepare(
@@ -374,8 +522,8 @@ export class RoutineCheckStateRepo {
              routine_id, check_hash, fingerprint, snapshot_text, seen_ids_json,
              last_checked_at, last_changed_at, last_outcome, last_error_code, last_error_message,
              consecutive_failures, failure_notified_at, failure_dismissed_at,
-             backoff_until, next_check_at, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             backoff_until, next_check_at, noise_json, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(routine_id) DO UPDATE SET
              check_hash=excluded.check_hash,
              fingerprint=excluded.fingerprint,
@@ -391,6 +539,7 @@ export class RoutineCheckStateRepo {
              failure_dismissed_at=excluded.failure_dismissed_at,
              backoff_until=excluded.backoff_until,
              next_check_at=excluded.next_check_at,
+             noise_json=excluded.noise_json,
              updated_at=excluded.updated_at`,
         )
         .run(
@@ -409,6 +558,7 @@ export class RoutineCheckStateRepo {
           failureDismissedAt,
           backoffUntil,
           input.nextCheckAt,
+          noiseJson,
           input.checkedAt,
         );
 

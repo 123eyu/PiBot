@@ -61,6 +61,8 @@ export const phoneMethods = [
   "routines.checkNow",
   "routines.checkStatus",
   "routines.dismissCheckFailure",
+  "routines.checkNoise.resolve",
+  "routines.checkNoise.restore",
   // A failing check's "Allow reading…" card (local-network page or an ask-every-time site), the
   // same answer the desktop notice records; narrowed below to the routine's saved check.
   "routines.checkAccess",

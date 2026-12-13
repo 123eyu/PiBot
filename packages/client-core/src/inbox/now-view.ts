@@ -26,14 +26,17 @@ export function pollNowView(
   read: (signal: AbortSignal) => Promise<NowView>,
   receive: (value: NowView) => void,
   failed: (error: unknown) => void,
+  options?: { shouldPoll?: () => boolean },
 ) {
   const owner = new AbortController();
+  const shouldPoll = options?.shouldPoll ?? (() => true);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: Promise<void> | undefined;
   function refresh() {
     if (owner.signal.aborted) return Promise.resolve();
     if (pending) return pending;
     clearTimeout(timer);
+    timer = undefined;
     pending = (async () => {
       try {
         const value = await read(owner.signal);
@@ -42,7 +45,7 @@ export function pollNowView(
         if (!owner.signal.aborted) failed(error);
       } finally {
         pending = undefined;
-        if (!owner.signal.aborted) timer = setTimeout(refresh, 5000);
+        if (!owner.signal.aborted && shouldPoll()) timer = setTimeout(refresh, 5000);
       }
     })();
     return pending;
@@ -50,9 +53,15 @@ export function pollNowView(
   void refresh();
   return {
     refresh,
+    /** Pause the background polling timer without cancelling an in-flight read. */
+    pause() {
+      clearTimeout(timer);
+      timer = undefined;
+    },
     stop() {
       owner.abort();
       clearTimeout(timer);
+      timer = undefined;
     },
   };
 }

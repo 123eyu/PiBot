@@ -47,6 +47,7 @@ export const auditFilters = [
   "collaboration",
   "conversation",
   "memory",
+  "todo",
   "identity",
 ] as const;
 export type AuditFilter = (typeof auditFilters)[number];
@@ -86,7 +87,8 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "phone.data_read": ["phone"],
   "phone.control": ["phone"],
   "phone.wake": ["phone"],
-  "personal_todo.changed": ["run"],
+  // Personal to-do changes are to-do records, not command executions.
+  "personal_todo.changed": ["todo"],
   "routine.run.cancelled": ["scheduling"],
   "routine.created": ["scheduling"],
   "routine.updated": ["scheduling"],
@@ -552,6 +554,12 @@ export function auditSummary(
     case "execution.changed":
       return t("execution.auditMode");
     case "personal_todo.changed":
+      if (detail.reasonCode === "create") return t("personalTodos.audit.create");
+      if (detail.reasonCode === "done" || detail.reasonCode === "complete")
+        return t("personalTodos.audit.done");
+      if (detail.reasonCode === "open" || detail.reasonCode === "reopen")
+        return t("personalTodos.audit.open");
+      if (detail.reasonCode === "delete") return t("personalTodos.audit.delete");
       return t("personalTodos.audit");
     case "execution.todo.changed":
       if (detail.reasonCode === "group_plan_limit_reached")
