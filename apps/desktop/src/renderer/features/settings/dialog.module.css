@@ -149,6 +149,9 @@
 .page [data-settings-subpage] {
   animation: push-in var(--dur-move) var(--ease-out);
 }
+.page [data-settings-subpage]:focus {
+  outline: none;
+}
 .search {
   position: relative;
 }

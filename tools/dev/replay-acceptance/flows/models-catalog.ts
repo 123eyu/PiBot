@@ -10,6 +10,17 @@ export default async function modelsCatalog(page: Page, step: FlowStepFn, env: F
   await page.click("settings.title");
   await page.click("settings.models");
 
+  const checkSubpage = async () => {
+    const result = await page.eval<boolean>(`(async () => {
+      const detail = [...document.querySelectorAll('[data-settings-subpage]')]
+        .find(element => element.getClientRects().length);
+      if (!detail) return false;
+      await Promise.allSettled(detail.getAnimations().map(animation => animation.finished));
+      return document.activeElement === detail && getComputedStyle(detail).outlineStyle === 'none';
+    })()`);
+    if (!result) throw new Error("Settings subpage needs focus without a page-wide outline");
+  };
+
   if (phase === "after") {
     await step("models-after-overview", async () => {
       await page.waitFor("models.defaultModel");
@@ -43,6 +54,7 @@ export default async function modelsCatalog(page: Page, step: FlowStepFn, env: F
 
   await page.waitFor("models.search");
   await step(`models-${phase}-catalog`, async () => {
+    if (phase === "after") await checkSubpage();
     await page.click("models.groupShort.all");
     if (phase === "after") {
       const expected = ["all", "common", "fast", "subscription", "local", "other"].map((id) =>
@@ -72,6 +84,7 @@ export default async function modelsCatalog(page: Page, step: FlowStepFn, env: F
       if (!chosen) throw new Error(`provider_tile_missing:${name}`);
       await page.waitFor("models.providerSettings");
       if (phase === "after" && name === "Z.ai GLM Coding Plan") await page.waitFor("models.region");
+      if (phase === "after") await checkSubpage();
     });
     await page.click(phase === "after" ? "settings.modelCatalog" : "models.backToProviders");
     await page.waitFor("models.search");

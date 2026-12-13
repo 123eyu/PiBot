@@ -337,7 +337,13 @@ export function ModelsSettings({
         </div>
       </div>
       {activeSubPage === "catalog" && (
-        <section data-settings-subpage ref={detail} tabIndex={-1} className={layoutStyles.page}>
+        <section
+          data-settings-subpage
+          ref={detail}
+          tabIndex={-1}
+          aria-label={t("settings.modelCatalog")}
+          className={layoutStyles.page}
+        >
           <SettingsBack label={t("settings.models")} disabled={task.busy} onClick={closeDetail} />
           <h2 className={layoutStyles.subTitle}>{t("settings.modelCatalog")}</h2>
           <ProviderCatalog
