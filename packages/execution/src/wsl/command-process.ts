@@ -22,21 +22,28 @@ trap 'rm -f "$info"; rmdir "$state"' EXIT
 exec 3<&0
 /usr/bin/timeout -k 2 "$seconds" "$launcher" --info-fd 4 "$@" 4>"$info" </dev/null &
 worker=$!
-pid_for_namespace() {
-  awk '/"child-pid":/ { sub(/^.*:/, ""); gsub(/[^0-9]/, ""); print; exit }' "$info"
+namespace_metadata() {
+  awk -v field="$1" 'BEGIN { q = sprintf("%c", 34) } index($0, q field q) { sub(/^.*:/, ""); gsub(/[^0-9]/, ""); print; exit }' "$info"
+}
+namespace_identity() {
+  # 0 is the exact namespace init, 1 is gone/replaced, and 2 cannot be certified.
+  test -n "$namespace" && test -n "$identity" && test "$namespace" -gt 1 || return 2
+  if ! test -e "/proc/$namespace"; then return 1; fi
+  current=$(readlink "/proc/$namespace/ns/pid" 2>/dev/null) || return 2
+  test "$current" = "pid:[$identity]"
 }
 stop_namespace() {
   attempts=0
   while kill -0 "$worker" 2>/dev/null && test "$attempts" -lt 100; do
-    namespace=$(pid_for_namespace)
-    if test -n "$namespace" && test "$namespace" -gt 1; then
+    namespace=$(namespace_metadata child-pid)
+    identity=$(namespace_metadata pid-namespace)
+    if namespace_identity; then
       kill -KILL "$namespace" 2>/dev/null
       return
     fi
     attempts=$((attempts + 1))
     sleep 0.05
   done
-  kill -KILL "$worker" 2>/dev/null
 }
 (IFS= read -r request; stop_namespace) <&3 3<&- &
 watcher=$!
@@ -51,17 +58,20 @@ while test "$interrupted" -eq 1; do
 done
 kill "$watcher" 2>/dev/null
 wait "$watcher" 2>/dev/null
-namespace=$(pid_for_namespace)
-if test -n "$namespace" && test "$namespace" -gt 1; then
-  attempts=0
-  while test -e "/proc/$namespace/stat" &&
-        test "$(awk '{ print $3 }' "/proc/$namespace/stat" 2>/dev/null)" != Z; do
-    test "$attempts" -lt 40 || exit 1
-    kill -KILL "$namespace" 2>/dev/null
-    attempts=$((attempts + 1))
-    sleep 0.05
-  done
-fi
+namespace=$(namespace_metadata child-pid)
+identity=$(namespace_metadata pid-namespace)
+attempts=0
+while :; do
+  namespace_identity
+  proof_status=$?
+  if test "$proof_status" -eq 1; then break; fi
+  if test "$proof_status" -eq 2; then exit 1; fi
+  if test "$(awk '{ print $3 }' "/proc/$namespace/stat" 2>/dev/null)" = Z; then break; fi
+  test "$attempts" -lt 40 || exit 1
+  namespace_identity && kill -KILL "$namespace" 2>/dev/null
+  attempts=$((attempts + 1))
+  sleep 0.05
+done
 printf '\\n%s\\n' "$proof" >&2
 exit "$status"
 `;
