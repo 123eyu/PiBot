@@ -588,6 +588,11 @@ button.taskSource:focus-visible,
   text-align: left;
   cursor: pointer;
 }
+.mention[aria-disabled="true"] {
+  color: var(--text2);
+  opacity: 0.7;
+  cursor: default;
+}
 .mention:hover,
 .mention[aria-selected="true"] {
   background: var(--hover);
@@ -2198,7 +2203,7 @@ button.briefRowButton:focus-visible {
   background: transparent;
   box-shadow: none;
 }
-.runBar .roundsText {
+.runBar .rounds .roundsText {
   flex: 0 1 auto;
 }
 @media (max-width: 960px) {
@@ -2213,12 +2218,12 @@ button.briefRowButton:focus-visible {
   display: grid;
   min-width: 0;
 }
-.mentionIdentity > span,
-.mentionIdentity > small {
+.mentions .mentionName .mentionIdentity > span,
+.mentions .mentionName .mentionIdentity > small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mention > small {
+.mentions .mention > small {
   flex-shrink: 0;
 }

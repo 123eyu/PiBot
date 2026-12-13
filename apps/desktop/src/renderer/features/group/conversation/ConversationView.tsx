@@ -338,8 +338,10 @@ export function GroupConversationView({
     [state.messages],
   );
   const retryBot = useCallback(
-    (botId: string, text: string, attachmentIds: string[] = []) => {
-      void controller.send(text, [], [botId], undefined, attachmentIds).then((sent) => {
+    (failedMessageId: string, text: string, attachmentIds: string[] = []) => {
+      // The group sender resolves the stored quote in this topic and routes to its author.
+      // Any @mentions in the original prompt therefore cannot wake a different Bot on retry.
+      void controller.send(text, [], [], failedMessageId, attachmentIds).then((sent) => {
         if (sent) void refresh();
       });
     },
@@ -487,6 +489,7 @@ export function GroupConversationView({
                 ? messagesById.get(candidate.userMessageId)
                 : undefined;
               const retry =
+                message.status === "error" &&
                 !readonly &&
                 !candidate?.automatic &&
                 origin?.role === "user" &&

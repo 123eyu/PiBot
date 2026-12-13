@@ -108,14 +108,20 @@ button.record {
   background: var(--card);
   color: var(--text2);
   opacity: 0;
+  translate: 0 -4px;
   pointer-events: none;
-  transition: opacity var(--dur-quick) var(--ease-in) 500ms;
+  transition:
+    opacity var(--dur-quick) var(--ease-in) 500ms,
+    translate var(--dur-quick) var(--ease-in) 500ms;
 }
 article:hover .toolbar,
 article:focus-within .toolbar {
   opacity: 1;
+  translate: 0;
   pointer-events: auto;
-  transition: opacity var(--dur-quick) var(--ease-out) 300ms;
+  transition:
+    opacity var(--dur-quick) var(--ease-out) 300ms,
+    translate var(--dur-quick) var(--ease-out) 300ms;
 }
 article:focus-within .toolbar {
   transition-delay: 0ms;
@@ -150,5 +156,13 @@ article:focus-within .toolbar {
 @media (max-width: 960px) {
   .forkButton span {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toolbar,
+  article:hover .toolbar,
+  article:focus-within .toolbar {
+    translate: none;
   }
 }

@@ -5,6 +5,7 @@ export const messageActionsZh = {
   "messages.editFork": "改了再发",
   "messages.editForkHint": "将这条消息放进新话题的输入框，原话题保留。",
   "messages.creatingFork": "正在新建话题…",
+  "messages.checkForkLater": "稍后查看",
   "messages.forkUncertain": "结果待确认，请查询状态后打开新话题。",
   "messages.forkFailed": "无法新建话题。请等 Bot 做完后再试。",
   "messages.copied": "已复制",
@@ -98,6 +99,7 @@ export const messageActionsEn: Record<keyof typeof messageActionsZh, string> = {
   "messages.editForkHint":
     "Open this message as a draft in a new topic and keep the original topic.",
   "messages.creatingFork": "Creating topic…",
+  "messages.checkForkLater": "Check later",
   "messages.forkUncertain": "Check the request and open the new topic to confirm the result.",
   "messages.forkFailed": "Could not create a topic. Try again after the Bot finishes.",
   "messages.copied": "Copied",

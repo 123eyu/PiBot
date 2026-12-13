@@ -97,7 +97,7 @@ export const GroupMessageRow = memo(function GroupMessageRow({
   retryText?: string;
   retryAttachments?: Attachment[];
   retryBusy: boolean;
-  retryBot(botId: string, text: string, attachmentIds?: string[]): void;
+  retryBot(failedMessageId: string, text: string, attachmentIds?: string[]): void;
   onModelsSettings: () => void;
   onWorkplaceSettings?: () => void;
 }) {
@@ -185,7 +185,7 @@ export const GroupMessageRow = memo(function GroupMessageRow({
         retryAttachments={retryAttachments?.map((attachment) => attachment.id)}
         retryLabel="group.retryOneBot"
         onRetry={(text, ids) => {
-          if (message.botId) retryBot(message.botId, text, ids);
+          if (message.botId) retryBot(message.id, text, ids);
         }}
         onModelsSettings={onModelsSettings}
         onWorkplaceSettings={onWorkplaceSettings}

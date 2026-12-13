@@ -14,7 +14,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useTopicReference } from "../../../app/topic-reference.tsx";
 import { menuKeys, useMenuPopover } from "../../workspace/profile/use-menu-popover.ts";
 import { copyableImage, copyImage } from "./copy-image.ts";
 import { MessageActionsProvider, useMessageActions } from "./MessageActionsContext.tsx";
@@ -436,21 +435,27 @@ export function QuotedMessage({ message }: { message: Message }) {
   return quote ? <QuoteLink conversationId={message.conversationId} quote={quote} /> : null;
 }
 function QuoteLink({ conversationId, quote }: { conversationId: string; quote: MessageQuote }) {
-  const target = useTopicReference();
+  const { view, navigate } = useNavigation();
   const t = useT();
   return (
-    <>
-      <button
-        type="button"
-        className={styles.record}
-        data-message-quote
-        title={t("messages.openQuote")}
-        onClick={() => target.open(conversationId, quote.messageId)}
-      >
-        <QuoteSummary quote={quote} name={quote.author} />
-      </button>
-      {target.error && <p role="status">{t(target.error)}</p>}
-    </>
+    <button
+      type="button"
+      className={styles.record}
+      data-message-quote
+      title={t("messages.openQuote")}
+      onClick={() => {
+        if (view.name !== "chat") return;
+        // The quote already belongs to this conversation. Keep a historical group topic
+        // read-only and focus the row without activating that topic on the brain.
+        navigate({
+          ...view,
+          ...(view.threadId ? {} : { topicId: conversationId }),
+          focus: { messageId: quote.messageId },
+        });
+      }}
+    >
+      <QuoteSummary quote={quote} name={quote.author} />
+    </button>
   );
 }
 
@@ -586,9 +591,14 @@ export function MessageToolbar({ message, name, retryFrom }: Draft & { retryFrom
                 : "messages.forkFailed",
           )}
           {state === "uncertain" && (
-            <Button variant="ghost" onClick={() => void reply.fork.check()}>
-              {t("messages.checkStatus")}
-            </Button>
+            <>
+              <Button variant="ghost" onClick={() => void reply.fork.check()}>
+                {t("messages.checkStatus")}
+              </Button>
+              <Button variant="ghost" onClick={reply.fork.dismiss}>
+                {t("messages.checkForkLater")}
+              </Button>
+            </>
           )}
         </div>
       )}

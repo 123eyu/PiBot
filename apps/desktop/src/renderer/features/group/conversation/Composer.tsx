@@ -271,11 +271,21 @@ export function GroupComposer({
           .filter((bot) => !members.some((member) => member.id === bot.id))
           .slice(0, 8)
       : [];
-  const options = [...matchingMembers, ...nonMembers];
+  const everyone = t("group.mentionEveryone");
+  const showEveryone =
+    query !== undefined &&
+    !disabled &&
+    everyone.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) &&
+    members.length > 0;
+  const everyoneBots = showEveryone ? members.filter((member) => !member.archivedAt) : [];
+  const everyoneTokens = everyoneBots.map((member) => "@" + member.name).join(" ");
+  const allPickIds = pickedMentions(everyoneTokens, everyoneBots, everyoneBots);
+  const exceedsMentionLimit = allPickIds.length !== everyoneBots.length;
+  const options = [...matchingMembers, ...(everyoneBots.length ? [null] : []), ...nonMembers];
   const activeOption = Math.min(selected, Math.max(0, options.length - 1));
-  const pick = (bot: Bot) => {
-    if (query === undefined) return;
-    if (!members.some((member) => member.id === bot.id)) {
+  const pick = (bot: Bot | null) => {
+    if (query === undefined || (!bot && exceedsMentionLimit)) return;
+    if (bot && !members.some((member) => member.id === bot.id)) {
       setDismissed(true);
       openMembers?.();
       return;
@@ -283,8 +293,9 @@ export function GroupComposer({
     const start = caret - query.length - 1;
     // The token shows the name; the picked ID goes along with the message so the brain does not
     // have to guess between members (names are unique now, older data may still repeat one).
-    picks.current = [...picks.current, { id: bot.id, name: bot.name }];
-    const prefix = `${text.slice(0, start)}@${bot.name} `;
+    const picked = bot ? [bot] : everyoneBots;
+    picks.current = [...picks.current, ...picked.map(({ id, name }) => ({ id, name }))];
+    const prefix = text.slice(0, start) + picked.map((member) => "@" + member.name).join(" ") + " ";
     history.edit(prefix + text.slice(caret));
     setCaret(prefix.length);
     setDismissed(true);
@@ -406,7 +417,28 @@ export function GroupComposer({
               {t("group.mentionHeading")}
             </div>
             {options.map((bot, index) => {
-              const member = index < matchingMembers.length;
+              if (!bot)
+                return (
+                  <button
+                    type="button"
+                    role="option"
+                    key="everyone"
+                    id={id + "-" + index}
+                    className={styles.mention}
+                    aria-selected={activeOption === index}
+                    aria-disabled={exceedsMentionLimit || undefined}
+                    title={exceedsMentionLimit ? t("group.mentionEveryoneLimit") : undefined}
+                    tabIndex={-1}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => pick(null)}
+                  >
+                    <span className={styles.mentionName}>
+                      <Icon name="users" size={22} />
+                      {everyone}
+                    </span>
+                  </button>
+                );
+              const member = matchingMembers.includes(bot);
               return (
                 <button
                   type="button"
@@ -528,7 +560,7 @@ export function GroupComposer({
                   if (e.key === "Escape") setDismissed(true);
                   else if (e.key === "Enter") {
                     const bot = options[activeOption];
-                    if (bot) pick(bot);
+                    if (bot !== undefined) pick(bot);
                   } else
                     setSelected(
                       (s) =>

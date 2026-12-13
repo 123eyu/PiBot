@@ -74,5 +74,11 @@ export function useMessageFork(botId: string | undefined) {
     }
   }
 
-  return { start, check, state, enabled: !!botId && !!peer };
+  const dismiss = () => {
+    if (state?.status !== "uncertain") return;
+    pending.current?.abort();
+    pending.current = undefined;
+    setState(undefined);
+  };
+  return { start, check, dismiss, state, enabled: !!botId && !!peer };
 }
