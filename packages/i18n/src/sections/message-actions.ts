@@ -52,7 +52,9 @@ export const messageActionsZh = {
   "messages.forwardedTitle": "转发聊天",
   "messages.createGroup": "基于消息拉群",
   "messages.preview": "将转发 {count} 条消息",
+  "messages.preview.one": "将转发 {count} 条消息",
   "messages.attachments": "包含 {count} 个附件",
+  "messages.attachments.one": "包含 {count} 个附件",
   "messages.search": "搜索 Bot 或群聊",
   "messages.loadMore": "加载更多会话",
   "messages.groupMembers": "选择至少 2 个 Bot，原会话的 Bot 已默认加入。",
@@ -66,7 +68,10 @@ export const messageActionsZh = {
     "可使用当前模型整理本话题最近 100 条文字及所选消息，需调用模型。摘要只作交接参考，原消息一并保留，不修改原话题。",
   "messages.summarizing": "正在整理交接摘要…",
   "messages.handoffCount": "摘要参考了 {count} 条消息，请核对后发送。",
+  "messages.handoffCount.one": "摘要参考了 {count} 条消息，请核对后发送。",
   "messages.handoffLimited":
+    "摘要参考了 {count} 条消息；内容已按范围或长度限制截取，请核对缺失背景。",
+  "messages.handoffLimited.one":
     "摘要参考了 {count} 条消息；内容已按范围或长度限制截取，请核对缺失背景。",
   "messages.selectionFailed": "无法读取所选消息，请返回重新选择。",
   "messages.selectionTooLarge": "所选消息太长，请少选几条后再转发。",
@@ -83,6 +88,7 @@ export const messageActionsZh = {
   "messages.send": "发送",
   "messages.createAndSend": "创建群并转发",
   "messages.forwardedCount": "转发了 {count} 条消息",
+  "messages.forwardedCount.one": "转发了 {count} 条消息",
   "messages.forwardedFrom": "来自 {chat}",
   "messages.forwardedFromTopic": "来自 {chat}（{topic}）",
   "messages.forwardedAttachments": "附件：{names}",
@@ -149,7 +155,9 @@ export const messageActionsEn: Record<keyof typeof messageActionsZh, string> = {
   "messages.forwardedTitle": "Forwarded chat",
   "messages.createGroup": "Create group from messages",
   "messages.preview": "Forwarding {count} messages",
+  "messages.preview.one": "Forwarding {count} message",
   "messages.attachments": "Includes {count} attachments",
+  "messages.attachments.one": "Includes {count} attachment",
   "messages.search": "Search Bots or groups",
   "messages.loadMore": "Load more conversations",
   "messages.groupMembers":
@@ -164,8 +172,11 @@ export const messageActionsEn: Record<keyof typeof messageActionsZh, string> = {
     "Use the current model to summarize up to 100 recent text messages in this topic and the selected messages. This calls your model. Originals are included; the source topic stays intact.",
   "messages.summarizing": "Preparing handoff summary…",
   "messages.handoffCount": "Summary based on {count} messages. Review before sending.",
+  "messages.handoffCount.one": "Summary based on {count} message. Review before sending.",
   "messages.handoffLimited":
     "Summary based on {count} messages, bounded by range or length. Check for missing context.",
+  "messages.handoffLimited.one":
+    "Summary based on {count} message, bounded by range or length. Check for missing context.",
   "messages.selectionFailed": "Could not read the selected messages. Go back and select again.",
   "messages.selectionTooLarge":
     "The selected messages are too long. Select fewer and forward again.",
@@ -185,6 +196,7 @@ export const messageActionsEn: Record<keyof typeof messageActionsZh, string> = {
   "messages.send": "Send",
   "messages.createAndSend": "Create group and forward",
   "messages.forwardedCount": "Forwarded {count} messages",
+  "messages.forwardedCount.one": "Forwarded {count} message",
   "messages.forwardedFrom": "from {chat}",
   "messages.forwardedFromTopic": "from {chat} ({topic})",
   "messages.forwardedAttachments": "Attachments: {names}",
