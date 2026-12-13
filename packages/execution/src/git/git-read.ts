@@ -31,6 +31,7 @@ export type GitReadOperation =
   | { op: "refs"; kind: "branch" | "tag"; after?: string }
   | { op: "objectType"; oid: string }
   | { op: "probe" }
+  | { op: "isIgnored"; path: string }
   | { op: "worktrees" }
   | { op: "head" }
   | { op: "status"; includeSubmodules?: boolean }
@@ -140,6 +141,14 @@ export function gitReadArguments(platform: NodeJS.Platform, operation: GitReadOp
         `--start-after=${operation.after ?? prefix}`,
       ];
     }
+    case "isIgnored":
+      return [
+        "check-ignore",
+        "--quiet",
+        "--no-index",
+        "--",
+        relativePath(platform, operation.path),
+      ];
     case "probe":
       return [
         "rev-parse",

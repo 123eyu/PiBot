@@ -40,6 +40,7 @@ interface Step {
   recordId: string;
   toolCallId: string;
   tool: string;
+  kind: ToolKind;
   messageId: string;
   summary: string;
   started: number;
@@ -539,6 +540,7 @@ export class TurnTranslator {
       recordId: record.id,
       toolCallId,
       tool,
+      kind,
       messageId: this.context.messageId,
       summary,
       started: Date.now(),
@@ -589,7 +591,29 @@ export class TurnTranslator {
    * paths only; never output or file contents.
    */
   private auditStep(step: Step, status: FinishedStatus, durationMs: number) {
-    if (step.tool !== "run_command" && step.tool !== "write_file") return;
+    if (step.tool !== "run_command" && step.tool !== "write_file") {
+      // Agent-reported evidence, not a claim that Pi Bot executed the operation.
+      if (!this.agentId) return;
+      try {
+        this.local.approvals.audit.append({
+          botId: this.context.botId,
+          runId: this.context.runId,
+          kind: "external_agent.step",
+          summary: "External agent reported a step / 外部 Agent 报告了一步",
+          detail: {
+            toolName: step.tool,
+            source: "external_agent",
+            externalAgent: { agentId: this.agentId, actionKind: step.kind },
+            reasonCode: status,
+            durationMs,
+          },
+        });
+      } catch {
+        // No content is logged if the evidence write fails.
+        this.local.deps.logger.warn("External agent step audit unavailable");
+      }
+      return;
+    }
     const detail = this.details.find((item) => item.toolCallId === step.toolCallId);
     const command = step.tool === "run_command" ? (detail?.input ?? step.summary) : undefined;
     const path = step.tool === "write_file" ? (detail?.locations?.[0] ?? detail?.input) : undefined;

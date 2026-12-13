@@ -334,7 +334,7 @@ export function useSkillCommands(options: {
   ) : null;
   return {
     popup,
-    // An agent Bot's own "/" menu lists these Pi Bot entries above the agent's commands.
+    // An agent Bot's own "/" menu lists these Pi Bot entries below the agent's commands.
     sections: grouped,
     loading,
     commandText,

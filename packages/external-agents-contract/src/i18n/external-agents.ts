@@ -2,7 +2,12 @@
 export const externalAgentsZh = {
   "externalAgents.memory.share": "把关于你的记忆发给这个 Agent",
   "externalAgents.memory.note":
-    "发送「关于你」范围的记忆条目，不含 Bot、群或项目的私有记忆。接收方是这个 Agent 程序，它会再把条目发给它的模型服务商。默认关闭。",
+    "发送「关于你」范围的记忆条目，不含 Bot、群或项目的私有记忆。接收方是这个 Agent 程序，它会再把条目发给它的模型服务商。默认关闭；关闭后不再发送，已经发送的内容无法收回。",
+  "externalAgents.memory.scopedShare": "共享这个 Bot 和当前话题的相关记忆",
+  "externalAgents.memory.scopedNote":
+    "将这个 Bot 自己的、当前群和当前项目的相关记忆发送给 Agent 及它的模型服务商。不会共享其他 Bot 或群的记忆；默认关闭，关闭后不再发送但无法收回之前发送的内容。",
+  "externalAgents.memory.extractionNote":
+    "使用 Pi Bot 配置的记忆模型，从 Pi Bot 中保存的聊天整理新的记忆候选，须确认后才保存。不读取外部 Agent 的历史对话。默认关闭。",
   "externalAgents.category": "外部 Agent",
   "externalAgents.categoryHint":
     "外部 Agent 是你电脑上已经装好的编程助手，在 Pi Bot 里作为 Bot 使用。",
@@ -117,6 +122,8 @@ export const externalAgentsZh = {
   "externalAgents.profile.sandbox": "沙箱",
   "externalAgents.profile.canWrite": "能写",
   "externalAgents.profile.canReach": "能连",
+  "externalAgents.profile.modelEndpoints": "你在这个 Agent 里设的模型地址",
+  "externalAgents.profile.modelEndpointsNote": "每次启动时从它自己的设置读出来，也让它连：{list}",
   "externalAgents.profile.allowed": "放行",
   "externalAgents.profile.reachCount": "{count} 个域名",
   "externalAgents.profile.programMissing": "没在这台电脑上找到",
@@ -156,9 +163,15 @@ export const externalAgentsZh = {
   "externalAgents.session.commandsHint": "在消息开头输入 /名字，{name} 会自己执行。",
   "externalAgents.profile.settings": "Agent 设置",
   "externalAgents.status.login": "{name} 需要重新登录：在终端运行 {command}，登录后点“重新检查”。",
+  "externalAgents.status.loginManual":
+    "{name} 需要重新登录：没有已知的登录命令，请按它自己的方式登录后点“重新检查”。",
   "externalAgents.status.quota":
     "{name} 的账号额度或套餐已用尽：升级套餐、充值或换个账号后点“重新检查”；也可以在资料页给它换模型。",
   "externalAgents.status.loginBadge": "需要登录",
+  "externalAgents.status.versionBadge": "需要更新",
+  "externalAgents.status.version": "{name} 的连接协议版本不兼容，请按官方说明更新后重试。",
+  "externalAgents.status.updateGuide": "打开更新说明",
+  "errors.agent_version_incompatible": "外部 Agent 的连接协议版本不兼容，请更新 Agent 后重试。",
   "externalAgents.status.quotaBadge": "套餐受限",
   "externalAgents.status.copy": "复制命令",
   "externalAgents.status.profile": "打开资料页",
@@ -219,6 +232,7 @@ export const externalAgentsZh = {
   "externalAgents.receipt.toolOutput": "步骤输出",
   "externalAgents.receipt.locations": "涉及的路径",
   "externalAgents.receipt.billing": "费用由 {name} 账号承担",
+  "externalAgents.receipt.billingCustom": "费用按 {name} 自己的设置计算，不经过 Pi Bot",
   "externalAgents.receipt.plan": "{name} 的计划",
   "errors.agent_unavailable":
     "这个外部 Agent 现在启动不了：程序、适配器或沙箱不可用。请到这个 Bot 资料的「Agent」标签查看。",
@@ -226,7 +240,8 @@ export const externalAgentsZh = {
     "这个外部 Agent 无法为受授权联系人的请求逐步审批。请选普通 Bot，或请主人在 Pi Bot 中发起。",
   "errors.agent_group_task_required":
     "这轮群聊没有分配任务。请在群聊中 @ 这个外部 Agent，或让统筹在计划里给它分配一个步骤。",
-  "errors.agent_folder_required": "先给这个话题选一个工作文件夹，外部 Agent 只在你的文件夹里工作。",
+  "errors.agent_folder_required":
+    "先给这个话题选一个工作文件夹；如果只读参考与可写文件夹重叠，请将它们分开后重试。",
   "errors.agent_login_required":
     "这个外部 Agent 还没登录。请在终端运行它自己的登录命令（用你自己的账号或 API Key），登录好后再发一次。",
   "errors.agent_unconfirmed":
@@ -252,7 +267,12 @@ export const externalAgentsZh = {
 export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } = {
   "externalAgents.memory.share": "Send memories about you to this agent",
   "externalAgents.memory.note":
-    "Sends memory notes about you, excluding private Bot, group and project memories, to this agent program and then its model provider. Off by default.",
+    "Sends memory notes about you, excluding private Bot, group and project memories, to this agent program and then its model provider. Off by default. Turning it off stops future sharing but cannot recall notes already sent.",
+  "externalAgents.memory.scopedShare": "Share relevant memories of this Bot and topic",
+  "externalAgents.memory.scopedNote":
+    "Sends relevant notes of this Bot, the current group and the current project to the agent and its model provider. Never shares other Bots' or groups' notes. Off by default; turning it off cannot recall notes already sent.",
+  "externalAgents.memory.extractionNote":
+    "Uses Pi Bot's configured memory model to propose notes from chats saved in Pi Bot. Notes require confirmation. Does not read the external agent's conversation history. Off by default.",
   "externalAgents.category": "External agents",
   "externalAgents.categoryHint":
     "External agents are coding assistants already installed on your computer, used as Bots in Pi Bot.",
@@ -371,6 +391,9 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.profile.sandbox": "Sandbox",
   "externalAgents.profile.canWrite": "Can write",
   "externalAgents.profile.canReach": "Can reach",
+  "externalAgents.profile.modelEndpoints": "Model address set in this agent",
+  "externalAgents.profile.modelEndpointsNote":
+    "Read from its own settings at every start and opened for it too: {list}",
   "externalAgents.profile.allowed": "Allowed",
   "externalAgents.profile.reachCount": "{count} domains",
   "externalAgents.profile.programMissing": "Not found on this computer",
@@ -414,9 +437,17 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.profile.settings": "Agent settings",
   "externalAgents.status.login":
     "{name} needs you to sign in again: run {command} in a terminal, then check again.",
+  "externalAgents.status.loginManual":
+    "{name} needs you to sign in again: no login command is known for it; sign in using its own login flow, then check again.",
   "externalAgents.status.quota":
     "{name}'s account quota or plan is exhausted: upgrade, top up or change accounts, then check again. You can also change its model in the profile.",
   "externalAgents.status.loginBadge": "Sign in needed",
+  "externalAgents.status.versionBadge": "Update needed",
+  "externalAgents.status.version":
+    "{name}'s connection protocol is incompatible. Follow the official update guide, then try again.",
+  "externalAgents.status.updateGuide": "Open update guide",
+  "errors.agent_version_incompatible":
+    "The external agent's connection protocol is incompatible. Update it, then try again.",
   "externalAgents.status.quotaBadge": "Plan limited",
   "externalAgents.status.copy": "Copy command",
   "externalAgents.status.profile": "Open profile",
@@ -480,6 +511,7 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.receipt.toolOutput": "Step output",
   "externalAgents.receipt.locations": "Paths involved",
   "externalAgents.receipt.billing": "Billed to your {name} account",
+  "externalAgents.receipt.billingCustom": "Any cost follows {name}'s own setup, not Pi Bot",
   "externalAgents.receipt.plan": "{name}'s plan",
   "errors.agent_unavailable":
     "This external agent cannot start right now: its program, adapter or sandbox is unavailable. See the Agent tab of this Bot's panel.",
@@ -488,7 +520,7 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "errors.agent_group_task_required":
     "This group turn had no assigned task. Mention the external agent in the group or have the coordinator assign it a plan step.",
   "errors.agent_folder_required":
-    "Choose a working folder for this topic first; external agents only work in your own folders.",
+    "Choose a working folder for this topic first. If a read-only reference overlaps a writable folder, separate them and try again.",
   "errors.agent_login_required":
     "This external agent is not signed in. Run its own sign-in command in a terminal (with your own account or API key), then send again.",
   "errors.agent_unconfirmed":

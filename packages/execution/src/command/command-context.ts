@@ -13,6 +13,10 @@ import { dockerArguments, verifyDockerConnection } from "../docker/docker.ts";
 import { dockerProgram } from "../docker/docker-program.ts";
 import { findGit } from "../git/git-process.ts";
 import { childNodeRuntime } from "../runtime/child-node.ts";
+import {
+  readonlyWorkspaceCommands,
+  unisolatedWorktreeCommands,
+} from "../sandbox/readonly-workspace.ts";
 import type { createSandboxProfiles } from "../sandbox/sandbox-profiles.ts";
 import type { NetworkProxy } from "../web/network-proxy.ts";
 import type { BackgroundProcessRecord, createBackgroundJobs } from "./background.ts";
@@ -241,9 +245,31 @@ export async function commandIsolation(
   )
     throw new ExecError("invalid_input");
 
+  const readonlyRoots =
+    !!input.denyWriteRoots?.length || !!input.rootIdentities?.some((r) => r.role === "readonly");
+  // A native Windows group plan step in its own managed worktree: admitted below only on the
+  // approved unisolated path. Its readonly references and denies are policy information there and
+  // are not enforced, since Windows has no sandbox to enforce them.
+  const unisolatedWorktree =
+    readonlyRoots &&
+    !input.docker &&
+    unisolatedWorktreeCommands(
+      options.platform,
+      input.rootIdentities,
+      input.denyWriteRoots,
+      input.writeRoots,
+      input.cwd,
+    );
   if (
-    (input.denyWriteRoots?.length || input.rootIdentities?.some((r) => r.role === "readonly")) &&
-    (options.platform !== "darwin" || input.docker)
+    readonlyRoots &&
+    !unisolatedWorktree &&
+    (input.docker ||
+      !readonlyWorkspaceCommands(
+        options.platform,
+        input.rootIdentities,
+        input.denyWriteRoots,
+        input.writeRoots,
+      ))
   )
     throw new ExecError("isolation_unavailable");
   state.stage = "isolation";
@@ -255,8 +281,7 @@ export async function commandIsolation(
     (isolation.reason !== "windows_unisolated" ||
       !input.allowUnisolated ||
       !input.network.allowAll ||
-      input.denyWriteRoots?.length ||
-      input.rootIdentities?.some((r) => r.role === "readonly"))
+      (readonlyRoots && !unisolatedWorktree))
   )
     throw new ExecError("isolation_unavailable");
   // An unisolated command sees Pi Bot's proxy only through environment variables, and a proxy's

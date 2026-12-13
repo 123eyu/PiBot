@@ -204,7 +204,7 @@ export class DeliveryEvidenceRepo {
     return this.db
       .prepare(
         `SELECT payload_json FROM delivery_evidence
-         WHERE bot_id=? AND conversation_id=? AND run_id=? AND kind IN ('command','screenshot')
+         WHERE bot_id=? AND conversation_id=? AND run_id=? AND kind IN ('command','screenshot','file_read')
          ORDER BY created_at DESC,id DESC LIMIT 50`,
       )
       .all(scope.botId, scope.conversationId, runId)
@@ -254,9 +254,13 @@ export class DeliveryEvidenceRepo {
       e.kind === "screenshot" &&
       existing.kind === "screenshot" &&
       e.available &&
-      !existing.available
+      (!existing.available || (e.sharedPath && e.sharedPath !== existing.sharedPath))
     ) {
-      const updated = { ...existing, available: true };
+      const updated = {
+        ...existing,
+        available: true,
+        ...(e.sharedPath ? { sharedPath: e.sharedPath } : {}),
+      };
       this.db
         .prepare("UPDATE delivery_evidence SET payload_json=? WHERE id=?")
         .run(JSON.stringify(updated), existing.id);

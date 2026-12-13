@@ -1,3 +1,4 @@
+import { memoryDreamTitleKey, memoryDreamTriggerKey } from "@pibot/i18n";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { useRuntime, useSharedText, useText } from "../../../runtime/context.tsx";
@@ -54,14 +55,23 @@ export function MemoryPage({ state }: Props) {
     <SettingsPage title={t("memory")} state={state}>
       {bot && (
         <>
-          {dream && !!(dream.merged || dream.retired || dream.proposed) && (
-            <Group title={shared("memorySettings.dream.title")}>
+          {dream && dream.status !== "running" && (
+            <Group title={shared(memoryDreamTitleKey(dream.startedAt, undefined, dream.trigger))}>
               <Note
-                text={shared("memorySettings.dream.summary", {
-                  merged: dream.merged,
-                  retired: dream.retired,
-                  proposed: dream.proposed,
-                })}
+                text={
+                  dream.trigger
+                    ? shared("memorySettings.dream.summaryWithTrigger", {
+                        trigger: shared(memoryDreamTriggerKey(dream.trigger)),
+                        merged: dream.merged,
+                        retired: dream.retired,
+                        proposed: dream.proposed,
+                      })
+                    : shared("memorySettings.dream.summary", {
+                        merged: dream.merged,
+                        retired: dream.retired,
+                        proposed: dream.proposed,
+                      })
+                }
               />
             </Group>
           )}

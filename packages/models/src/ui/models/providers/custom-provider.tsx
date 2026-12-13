@@ -1,8 +1,12 @@
 import {
   ApiSchema,
+  ARK_AGENT_PLAN_AUTO_MODEL,
+  ARK_AGENT_PLAN_ID,
+  ARK_AGENT_PLAN_URL,
   CustomVideoApiSchema,
   ImageApiSchema,
   imageApiRequiresKey,
+  isArkPaygUrl,
   type Provider,
 } from "@pibot/models-contract/full";
 import { AppSelect, setupStyles as styles, useRpc, useT } from "@pibot/renderer-kit";
@@ -49,6 +53,7 @@ export function CustomProviderForm({
   const comfy = form.imageApi === "comfyui-images";
   const keylessWorkflow = comfy && !editor.hasChatModels && form.videoApi === "none";
   const requiresKey =
+    editor.arkPlan ||
     (!!preset && provider.id.endsWith("-api")) ||
     (form.imageApi !== "none" && imageApiRequiresKey(form.imageApi));
   const [customAddress, setCustomAddress] = useState(false);
@@ -91,6 +96,123 @@ export function CustomProviderForm({
     event.preventDefault();
     event.currentTarget.blur();
   };
+  const fixedArk = provider.id === ARK_AGENT_PLAN_ID;
+  const arkPayg =
+    isArkPaygUrl(form.baseUrl) && form.imageApi === "none" && form.videoApi === "none";
+  const arkFix = (arkPayg ||
+    editor.arkInvalidModel ||
+    (fixedArk && form.baseUrl !== ARK_AGENT_PLAN_URL)) && (
+    <div className={styles.stack}>
+      {arkPayg && (
+        <p role="alert" className={styles.note}>
+          {t("models.arkPlan.payg")}
+        </p>
+      )}
+      {editor.arkInvalidModel && (
+        <p role="alert" className={styles.note}>
+          {t("models.arkPlan.endpointModel")}
+        </p>
+      )}
+      <Button
+        variant="secondary"
+        onClick={() => {
+          editor.switchToArkPlan();
+          commit();
+        }}
+      >
+        {t("models.arkPlan.fix")}
+      </Button>
+    </div>
+  );
+  if (fixedArk)
+    return (
+      <form
+        className={styles.stack}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void task.run(editor.save);
+        }}
+      >
+        {editor.loading && <p role="status">{t("setup.loading")}</p>}
+        {editor.loadError && (
+          <div role="alert" className={styles.error}>
+            {t("setup.failed")}
+            <Button variant="secondary" onClick={editor.retry}>
+              {t("setup.retry")}
+            </Button>
+          </div>
+        )}
+        <fieldset
+          disabled={task.busy || !peer || editor.loading || editor.loadError}
+          className={`${styles.stack} ${detailStyles.plain}`}
+        >
+          <p className={styles.note}>{t("models.arkPlan.note")}</p>
+          <TextField
+            label={t("models.apiKey")}
+            type="password"
+            autoComplete="new-password"
+            value={form.key}
+            required={!saved?.hasApiKey || editor.arkRouteChanged}
+            disabled={task.blocked}
+            placeholder={t("models.pasteKey")}
+            description={saved?.hasApiKey ? t("setup.keyUnchanged") : undefined}
+            onChange={(event) => setField("key", event.target.value)}
+          />
+          {form.models.some(
+            (model) => model.selected && model.id === ARK_AGENT_PLAN_AUTO_MODEL,
+          ) && (
+            <p className={styles.note}>
+              {t("models.arkPlan.autoModel")} · {ARK_AGENT_PLAN_AUTO_MODEL}
+            </p>
+          )}
+          {arkFix}
+          <details>
+            <summary>{t("models.custom.selectModels")}</summary>
+            <p className={styles.note}>{t("models.arkPlan.manualModels")}</p>
+            <fieldset className={detailStyles.plain} onBlur={commitOnLeave}>
+              <CustomModels
+                models={form.models}
+                onChange={(models) => {
+                  setField("models", models);
+                  commit();
+                }}
+                onPatch={(rowId, patch) => {
+                  editor.changeModel(rowId, patch);
+                  if (
+                    typeof patch.selected === "boolean" ||
+                    typeof patch.images === "boolean" ||
+                    typeof patch.reasoning === "boolean"
+                  )
+                    commit();
+                }}
+              />
+            </fieldset>
+            <p className={styles.note}>{t("models.endpoint", { url: ARK_AGENT_PLAN_URL })}</p>
+          </details>
+          {autosaved && (
+            <p role="status" className={styles.note}>
+              {autosaved === "saved" ? (
+                <Chip tone="ok">{t("setup.saved")}</Chip>
+              ) : (
+                t("setup.failed")
+              )}
+            </p>
+          )}
+          <Button
+            type="submit"
+            disabled={
+              editor.credentialBlocked ||
+              editor.arkInvalidModel ||
+              form.baseUrl !== ARK_AGENT_PLAN_URL ||
+              !editor.hasChatModels ||
+              ((!saved?.hasApiKey || editor.arkRouteChanged) && !form.key)
+            }
+          >
+            {t("models.saveAndTest")}
+          </Button>
+        </fieldset>
+      </form>
+    );
   return (
     <form
       className={styles.stack}
@@ -193,10 +315,13 @@ export function CustomProviderForm({
           onBlur={commit}
           onKeyDown={blurOnEnter}
         />
+        {arkFix}
+        {editor.arkPlan && <p className={styles.note}>{t("models.arkPlan.note")}</p>}
+        {editor.arkRouteChanged && <p className={styles.note}>{t("models.arkPlan.reselect")}</p>}
         {!keylessWorkflow && (
           <TextField
             label={t(requiresKey ? "models.apiKey" : "models.custom.key")}
-            required={requiresKey && !saved?.hasApiKey}
+            required={requiresKey && (!saved?.hasApiKey || editor.arkRouteChanged)}
             type="password"
             autoComplete="new-password"
             disabled={task.blocked}
@@ -332,7 +457,7 @@ export function CustomProviderForm({
         )}
         <div className={modelStyles.sectionHeading}>
           <strong>{t("models.custom.selectModels")}</strong>
-          {form.videoApi !== "agnes" && (
+          {!editor.arkPlan && form.videoApi !== "agnes" && (
             <Button
               variant="secondary"
               disabled={
@@ -408,6 +533,7 @@ export function CustomProviderForm({
           type="submit"
           disabled={
             editor.credentialBlocked ||
+            editor.arkInvalidModel ||
             (!editor.hasChatModels &&
               (form.imageApi === "none" || !form.imageModels.length) &&
               (form.videoApi === "none" || !form.videoModels.length))

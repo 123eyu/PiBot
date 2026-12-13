@@ -209,6 +209,9 @@ export function ConnectorDetails({
       operationPending(row),
   );
   const pending = pendingRows.length > 0;
+  // A failed connect stays the latest operation until another one runs; once a new sign-in attempt
+  // starts, its old 「操作失败 · 连接超时」 line no longer describes what is on screen.
+  const [supersededOperation, setSupersededOperation] = useState<string>();
   const blocked = action.disabled || detail.loading || !!detail.error || !connector;
   const disabled = blocked || pending;
   // Capabilities are not a user-facing concept (maintainers 2026-10-24): GitHub / Notion / Figma are
@@ -428,6 +431,10 @@ export function ConnectorDetails({
       : undefined) ??
     (app?.outsideSandboxNotice ? pickLocalized(app.outsideSandboxNotice, language) : undefined) ??
     t("connectors.outsideSandbox.alwaysFallback", { name });
+  const privacyNoticeText =
+    (detail.value?.privacyNotice
+      ? pickLocalized(detail.value.privacyNotice, language)
+      : undefined) ?? (app?.privacyNotice ? pickLocalized(app.privacyNotice, language) : undefined);
   const statusChip = connector && (
     <Chip
       className={drawerStyles.statusChip}
@@ -453,13 +460,15 @@ export function ConnectorDetails({
       {t(
         connector.signInStatus
           ? `connectors.signIn.status.${connector.signInStatus}`
-          : healthy
-            ? "connections.drawer.status.ok"
-            : connectionFailed
-              ? "connections.drawer.status.attention"
-              : connector.status === "disabled"
-                ? "connections.drawer.status.off"
-                : `connectors.status.${connector.status}`,
+          : connector.status === "idle"
+            ? "connectors.status.idle"
+            : healthy
+              ? "connections.drawer.status.ok"
+              : connectionFailed
+                ? "connections.drawer.status.attention"
+                : connector.status === "disabled"
+                  ? "connections.drawer.status.off"
+                  : `connectors.status.${connector.status}`,
       )}
     </Chip>
   );
@@ -532,6 +541,11 @@ export function ConnectorDetails({
             {alwaysOutside && (
               <div className={`${styles.warn} ${styles.stack}`} role="note">
                 <p>{outsideNoticeText}</p>
+                {privacyNoticeText && (
+                  <p className={drawerStyles.privacyNotice}>
+                    <strong>{privacyNoticeText}</strong>
+                  </p>
+                )}
                 {!!app?.networkDomains?.length && (
                   <p className={styles.note}>
                     {t("connectors.outsideSandbox.endpoints", {
@@ -546,6 +560,9 @@ export function ConnectorDetails({
                 connectorId={connector.id}
                 name={name}
                 signIn={pluginSignIn}
+                documentationUrl={
+                  app?.modes.find((mode) => mode.auth === "plugin")?.documentationUrl
+                }
                 autoStart={autoSignIn}
                 disabled={blocked}
                 // "signed_out" is also the fallback for a connection still starting or failing;
@@ -555,6 +572,7 @@ export function ConnectorDetails({
                   ? { known: connector.signInStatus }
                   : {})}
                 changed={refresh}
+                attempted={() => setSupersededOperation(latest?.id)}
               />
             )}
             {confirmDisconnect && (
@@ -744,7 +762,12 @@ export function ConnectorDetails({
             <OperationStatus
               // A finished operation is already told by the hero's status chip; a bare
               // 「操作成功」 under it read as a stray line.
-              row={latest?.operation?.state === "done" && !latest.unknown ? undefined : latest}
+              row={
+                (latest?.operation?.state === "done" && !latest.unknown) ||
+                (latest?.id === supersededOperation && latest?.operation?.state === "error")
+                  ? undefined
+                  : latest
+              }
               check={operations.check}
               systemAuth={detail.value?.auth === "system"}
             />

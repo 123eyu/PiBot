@@ -225,6 +225,11 @@ export {
 } from "./sandbox/connector-network.ts";
 export { type IsolationRemedy, linuxIsolationRemedy } from "./sandbox/isolation-remedy.ts";
 export { PROCESS_LIST_RULE } from "./sandbox/process-inspection.ts";
+export {
+  readonlyWorkspaceCommands,
+  supportsReadonlyWorkspaceCommands,
+  unisolatedWorktreeCommands,
+} from "./sandbox/readonly-workspace.ts";
 export { isSharedTempItem } from "./sandbox/sandbox-block.ts";
 export { sensitiveReadBoundary } from "./sandbox/sensitive-paths.ts";
 export { rememberableSystemService } from "./sandbox/system-services.ts";
@@ -257,4 +262,10 @@ export { SearchStatusError, searchJson } from "./web/search-http.ts";
 export type { BlockedPageReason } from "./web/web.ts";
 export { blockedPage, fetchPage } from "./web/web.ts";
 export { assertPublicWebTarget } from "./web/web-address.ts";
+export {
+  CheckHttpStatusError,
+  fetchCheckTarget,
+  type WebCheckFetchOptions,
+  type WebCheckFetchResult,
+} from "./web/web-check.ts";
 export { fetchImage } from "./web/web-image.ts";

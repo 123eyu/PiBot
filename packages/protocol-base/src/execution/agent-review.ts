@@ -230,6 +230,16 @@ const evidenceBase = {
   createdAt: z.iso.datetime(),
   codeHash: hash.nullable(),
 };
+const planOutputPath = z
+  .string()
+  .max(4096)
+  .refine(
+    (path) =>
+      path.startsWith(".pibot/out/") &&
+      !/[\\\p{Cc}\p{Cf}]/u.test(path) &&
+      path.split("/").every((part) => part && part !== "." && part !== ".."),
+  );
+
 export const DeliveryEvidenceSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     ...evidenceBase,
@@ -250,6 +260,19 @@ export const DeliveryEvidenceSchema = z.discriminatedUnion("kind", [
     computerStepId: IdSchema,
     available: z.boolean(),
     capturedAt: z.iso.datetime(),
+    sharedPath: planOutputPath
+      .refine((path) =>
+        /\/screenshots\/[A-Za-z0-9_-]{1,40}\/[0-9a-f-]{36}\.(?:jpg|png|webp)$/.test(path),
+      )
+      .optional(),
+  }),
+  z.strictObject({
+    ...evidenceBase,
+    kind: z.literal("file_read"),
+    path: planOutputPath,
+    contentType: z.enum(["image", "text", "pdf", "binary"]),
+    mimeType: z.string().min(1).max(100).optional(),
+    readAt: z.iso.datetime(),
   }),
   z.strictObject({ ...evidenceBase, kind: z.literal("review"), review: ReviewSummarySchema }),
   z.strictObject({

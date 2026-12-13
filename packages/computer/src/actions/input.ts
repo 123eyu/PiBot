@@ -2,6 +2,7 @@ import type { HostComputerParams, HostComputerResults } from "@pibot/protocol-ba
 import {
   type Call,
   forgetWindows,
+  noteActed,
   resolveApp,
   resolveWindow,
   type ServiceContext,
@@ -211,6 +212,11 @@ export async function uiAction(
     }
   const step = planUiAction(known, token, facts, p.action, p.value);
   if (p.action === "setValue") await confirmUnscannedInput(ctx, call, window, token, facts);
+  noteActed(ctx, call, {
+    window: window.bounds,
+    ...(facts.frame ? { at: frameCenter(facts.frame) } : {}),
+    kind: p.action === "setValue" ? "type" : "click",
+  });
   // A platform that can select without the pointer answers here. Cua's Windows "pick"
   // click moved the real cursor onto the row and back, which the user sees, so when the element
   // is not selectable that way the step is refused and pointed at press / keys instead of
@@ -249,6 +255,8 @@ export async function uiAction(
     throw explainUiFailure(visibleRefusal(error, window), facts, step.ax);
   }
 }
+
+const frameCenter = (r: Rect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 
 /** Screenshot pixels → global points, checked against where the window is now. */
 async function pointerTarget(ctx: ServiceContext, call: Call, p: P<"host.computer.pointer">) {
@@ -292,6 +300,11 @@ export async function pointer(ctx: ServiceContext, call: Call, p: P<"host.comput
   const { window, at, to } = await pointerTarget(ctx, call, p);
   if (p.delivery === "foreground" && (await ctx.driver.session(call.signal)).locked)
     throw new ComputerError("screen_locked");
+  noteActed(ctx, call, {
+    window: window.bounds,
+    at,
+    kind: p.kind === "scroll" ? "scroll" : "click",
+  });
   const delivery = await ctx.driver
     .pointer(
       window,
@@ -350,6 +363,11 @@ export async function keys(ctx: ServiceContext, call: Call, p: P<"host.computer.
   if (p.delivery === "foreground" && (await ctx.driver.session(call.signal)).locked)
     throw new ComputerError("screen_locked");
   if (!shortcut) await confirmUnscannedInput(ctx, call, window, target?.token, facts);
+  noteActed(ctx, call, {
+    window: window.bounds,
+    ...(facts?.frame ? { at: frameCenter(facts.frame) } : {}),
+    kind: "type",
+  });
   let delivery: Awaited<ReturnType<typeof ctx.driver.keys>>;
   try {
     delivery = await ctx.driver.keys(

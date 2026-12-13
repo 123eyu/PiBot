@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { memoryWritePolicy } from "@pibot/policy";
 import {
   IdSchema,
   type Memory,
@@ -65,10 +66,15 @@ export function proposeDreamReflection(
   botId: string,
   reflection: NonNullable<ReturnType<typeof buildDreamReflection>>,
 ) {
+  const allowed = (text: string) =>
+    memoryWritePolicy({ text, scope: "bot", origin: "dream", operation: "add" }).decision !==
+    "deny";
+  if (!allowed(reflection.text)) return 0;
   let count = 0;
   if (deps.memory.dreamProcedure(botId, reflection.text, reflection.evidence)) count++;
   if (
     reflection.skill &&
+    allowed(JSON.stringify(reflection.skill)) &&
     deps.proposeDreamSkill?.(botId, reflection.anchor.messageId, reflection.skill)
   )
     count++;

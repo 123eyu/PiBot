@@ -26,8 +26,43 @@ export const BrowserExtensionMethods = {
        * Absent: the extension went away and the Bot browser took over. Otherwise the extension
        * is there but cannot do this step: it is too old, or the browser disabled it until the
        * user accepts its new permission; the model finishes the step with computer use.
+       * "not_responding": the extension stopped answering and reconnecting did not help; the
+       * line offers the user a one-click reconnect. "dialog_open": a dialog in the user's browser
+       * (a file picker, say) holds the Bot's tabs; the line brings that window forward.
        */
-      reason: z.enum(["update_required", "needs_approval"]).optional(),
+      reason: z
+        .enum(["update_required", "needs_approval", "not_responding", "dialog_open"])
+        .optional(),
+    }),
+    result: z.strictObject({ ok: z.literal(true) }),
+  },
+  /** The line's "Reconnect" button: drop the wedged connection and wait for a fresh one. */
+  "browserExtension.reconnect": {
+    params: empty,
+    result: z.strictObject({ connected: z.boolean() }),
+  },
+  /** The "dialog_open" line's button: bring the window with the Bot's tab to the front. */
+  "browserExtension.reveal": {
+    params: z.strictObject({ botId: z.uuid() }),
+    result: z.strictObject({ shown: z.boolean() }),
+  },
+  /**
+   * The desktop's report that the person took a Bot's tab in their own browser over from the
+   * pill (`on`) or that it went back to the Bot. The hand-back is audited like the Bot
+   * browser's takeover: how long and which site, never what was typed or clicked.
+   */
+  "browserExtension.takeover": {
+    params: z.strictObject({
+      botId: z.uuid(),
+      on: z.boolean(),
+      browser: z.enum(["chrome", "edge", "brave", "chromium", "firefox", "unknown"]),
+      domain: z.string().max(253).optional(),
+      durationMs: z
+        .number()
+        .int()
+        .min(0)
+        .max(7 * 24 * 3_600_000)
+        .optional(),
     }),
     result: z.strictObject({ ok: z.literal(true) }),
   },

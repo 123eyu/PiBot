@@ -1,6 +1,7 @@
 export * from "./connection-activity.ts";
 export * from "./connector-catalog.ts";
 export * from "./connector-operations.ts";
+export * from "./connector-tool-cache.ts";
 export * from "./connectors.ts";
 export * from "./discovery.ts";
 export * from "./knowledge.ts";

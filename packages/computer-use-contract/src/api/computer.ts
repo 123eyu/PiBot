@@ -9,6 +9,7 @@ import {
   ComputerInstalledAppsSchema,
   ComputerPermissionKindSchema,
   ComputerPermissionsSchema,
+  ComputerResetPermissionsResultSchema,
   ComputerSettingsSchema,
   ComputerStateSchema,
   ComputerStepIdParamsSchema,
@@ -56,6 +57,10 @@ export const ComputerMethods = {
   "computer.openSystemSettings": {
     params: z.strictObject({ pane: ComputerPermissionKindSchema }),
     result: ok,
+  },
+  "computer.resetPermissions": {
+    params: z.strictObject({ pane: z.enum(["accessibility", "screen"]).optional() }),
+    result: ComputerResetPermissionsResultSchema,
   },
   "computer.always.get": {
     params: ComputerAlwaysScopeSchema,

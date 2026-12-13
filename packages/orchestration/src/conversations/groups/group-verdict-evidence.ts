@@ -1,11 +1,15 @@
+import { posix, win32 } from "node:path";
 import type { DeliveryEvidence, Run } from "@pibot/protocol-base";
 import {
   DeliveryEvidenceRepo,
   GroupAcceptanceEvidenceRepo,
   type GroupWorkflowStepRecord,
   type HandoffRecord,
+  RunFileChangesRepo,
 } from "@pibot/storage";
+import { stepTaskId } from "./group-plan-step-workspaces.ts";
 import type { GroupService } from "./group-service.ts";
+import { workflowOf } from "./group-workflow-snapshot.ts";
 
 /** A screenshot-specific criterion uses the existing wire contract, so older clients can render it. */
 export function screenshotEvidenceCriterion(item: { check: string; text?: string | null }) {
@@ -16,8 +20,97 @@ export function screenshotEvidenceText(text?: string | null) {
   return /^(?:Screenshot evidence:|截图凭证[:：])/iu.test(text ?? "");
 }
 
-function usable(item: DeliveryEvidence, verdict: "pass" | "fail") {
+function isPlanOutputRelative(path: string) {
+  const normalized = path.replaceAll("\\", "/").replace(/^\.\//, "");
+  const parts = normalized.split("/");
+  return (
+    parts.length >= 3 &&
+    parts[0] === ".pibot" &&
+    parts[1] === "out" &&
+    parts.every((part) => part && part !== "." && part !== "..")
+  );
+}
+
+type FileReadVerdictMode = "none" | "image" | "any";
+
+/**
+ * Read-only `file_read` evidence can support inspecting upstream plan outputs (such as reading a
+ * captured screenshot and describing it), but must never be treated as proof that code or other
+ * workspace changes outside `.pibot/out/` were verified.
+ */
+function fileReadVerdictMode(service: GroupService, record: HandoffRecord): FileReadVerdictMode {
+  const ref = record.spec.workflowStep;
+  if (!ref) return "none";
+  const plan = service.workflows.repo.get(ref.workflowRunId);
+  if (!plan) return "none";
+  const steps = new Map(workflowOf(plan).contract.steps?.map((step) => [step.id, step]));
+  const definition = steps.get(ref.stepId);
+  if (!definition) return "none";
+
+  const ancestors = new Set<string>();
+  const queue = [
+    ...definition.dependsOn,
+    ...(definition.inputs?.map((input) => input.stepId) ?? []),
+  ];
+  while (queue.length) {
+    const id = queue.pop();
+    if (!id || ancestors.has(id)) continue;
+    ancestors.add(id);
+    const parent = steps.get(id);
+    if (!parent) continue;
+    for (const dep of parent.dependsOn) queue.push(dep);
+    for (const input of parent.inputs ?? []) queue.push(input.stepId);
+  }
+  if (!ancestors.size) return "none";
+
+  const states = new Map(service.workflows.repo.steps(plan.id).map((step) => [step.stepId, step]));
+  const fileChanges = new RunFileChangesRepo(service.deps.db);
+  const evidenceRepo = new DeliveryEvidenceRepo(service.deps.db);
+  let sawUpstreamCommand = false;
+  let sawUpstreamScreenshot = false;
+  for (const ancestorId of ancestors) {
+    const state = states.get(ancestorId);
+    if (!state || state.status === "skipped") continue;
+    if (state.executionRunId) {
+      for (const { root, path } of fileChanges.summarize(state.executionRunId)) {
+        const paths = win32.isAbsolute(root) && !posix.isAbsolute(root) ? win32 : posix;
+        const relative = paths.relative(
+          root,
+          paths.isAbsolute(path) ? path : paths.resolve(root, path),
+        );
+        if (!relative || paths.isAbsolute(relative) || !isPlanOutputRelative(relative))
+          return "none";
+      }
+      const upRun = service.runs.get(state.executionRunId);
+      if (upRun) {
+        for (const item of evidenceRepo.observed(upRun.id, upRun)) {
+          if (item.kind === "command") sawUpstreamCommand = true;
+          if (item.kind === "screenshot" && item.sharedPath) sawUpstreamScreenshot = true;
+        }
+      }
+    }
+    const upTaskId = stepTaskId(service, state);
+    const upHandoff = upTaskId ? service.handoffs.repo.get(upTaskId) : undefined;
+    for (const artifact of upHandoff?.result?.artifacts ?? []) {
+      if (!isPlanOutputRelative(artifact)) return "none";
+    }
+  }
+  if (!sawUpstreamCommand) return "any";
+  // An upstream shell command may have mutated files in a non-git folder without write_file records;
+  // allow read-only evidence only for reading an upstream captured screenshot image, not text reports.
+  return sawUpstreamScreenshot ? "image" : "none";
+}
+
+function usable(
+  item: DeliveryEvidence,
+  verdict: "pass" | "fail",
+  fileReadMode: FileReadVerdictMode,
+) {
   if (item.kind === "screenshot") return item.available;
+  if (item.kind === "file_read") {
+    if (fileReadMode === "any") return true;
+    return fileReadMode === "image" && item.contentType === "image";
+  }
   if (item.kind !== "command" || item.exitCode === null || !item.finishedAt) return false;
   return verdict === "pass"
     ? item.toolStatus === "done" && item.exitCode === 0
@@ -39,6 +132,8 @@ export async function groupVerdictEvidence(
   if (!count && !screenshotChecks.size)
     return { links, verifyScreenshot: undefined, verifyVerdict: undefined };
   const observations = new DeliveryEvidenceRepo(service.deps.db).observed(run.id, run);
+  const fileReadMode: FileReadVerdictMode =
+    count > 0 ? fileReadVerdictMode(service, record) : "none";
   const captureCount = record.spec.acceptance.filter(
     (item) => item.check === "exists" && screenshotChecks.has(item.id),
   ).length;
@@ -78,8 +173,12 @@ export async function groupVerdictEvidence(
       const proven = observations
         .filter(
           (item) =>
-            usable(item, verdict) &&
-            (!screenshotChecks.has(criterionId) || availableShots.has(item.id)) &&
+            usable(item, verdict, fileReadMode) &&
+            (!screenshotChecks.has(criterionId) ||
+              availableShots.has(item.id) ||
+              (fileReadMode !== "none" &&
+                item.kind === "file_read" &&
+                item.contentType === "image")) &&
             (cited.has(item.id) || (count === 1 && !cited.size)),
         )
         .slice(0, 5)

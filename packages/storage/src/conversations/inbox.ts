@@ -9,6 +9,12 @@ import {
 } from "@pibot/protocol-base";
 import type { z } from "zod";
 import { MemoriesRepo } from "../bots/memory.ts";
+import {
+  DREAM_INBOX_DISMISSED_KEY,
+  MemoryDreamRepo,
+  PENDING_DREAM_PROPOSALS,
+  toMemoryDreamSummary,
+} from "../bots/memory-dream.ts";
 import { ApprovalsRepo } from "../permissions/approvals.ts";
 import { BackgroundTaskHealthRepo, backgroundHealthRowId } from "../runs/background-health.ts";
 import { ChatNoticesRepo } from "./chat-notices.ts";
@@ -19,6 +25,15 @@ import { questionInboxSource } from "./question-inbox.ts";
 
 // Open "come help for a moment" cards (closed ones stay in the chat as a result line).
 const OPEN_HANDOFF = "kind='computer_handoff' AND json_extract(detail,'$.status')='pending'";
+// Only the latest finished Dream run that changed or proposed something appears in the inbox,
+// unless it was undone or dismissed. A newer run with results replaces an older card; a later
+// run that found nothing must not, or the card with its undo would vanish before it was read.
+// A card that only proposed stays while some Dream suggestion is still waiting.
+const OPEN_DREAM_INBOX = `id=(SELECT id FROM memory_dream_runs WHERE status<>'running'
+    AND (merged+retired+proposed)>0 ORDER BY rowid DESC LIMIT 1)
+  AND undone=0
+  AND (merged+retired>0 OR EXISTS (SELECT 1 FROM ${PENDING_DREAM_PROPOSALS}))
+  AND id<>COALESCE((SELECT value FROM settings WHERE key='${DREAM_INBOX_DISMISSED_KEY}'),'')`;
 
 /** One inbox row before it becomes an item: what the UNION of all sources selects. */
 export interface InboxRow {
@@ -70,6 +85,22 @@ const kernelSources: InboxSource[] = [
     }),
   },
   {
+    select: `SELECT 'memory_dream',id,COALESCE(finished_at,started_at),NULL FROM memory_dream_runs WHERE ${OPEN_DREAM_INBOX}`,
+    counts: {
+      memory_dream: `SELECT COUNT(*) FROM memory_dream_runs WHERE ${OPEN_DREAM_INBOX}`,
+    },
+    item: (row, _context, db) => {
+      const repo = new MemoryDreamRepo(db);
+      const run = repo.get(row.id);
+      // "待你确认" counts what is still waiting, not what this run once added.
+      return {
+        summary: run
+          ? { ...toMemoryDreamSummary(run), proposed: repo.pendingProposals() }
+          : undefined,
+      };
+    },
+  },
+  {
     select:
       "SELECT 'provider',id,updated_at,NULL FROM providers WHERE json_extract(config,'$.authState')='reauthRequired'",
     counts: {
@@ -115,7 +146,7 @@ export class InboxRepo {
   private all() {
     return [...kernelSources, ...this.sources];
   }
-  list(page: InboxPage = {}): InboxItemEnvelope[] {
+  list(page: InboxPage = {}, actionOnly = false): InboxItemEnvelope[] {
     const {
       before,
       limit = 50,
@@ -137,12 +168,13 @@ export class InboxRepo {
     ].join("\n      UNION ALL ");
     const rows = this.db
       .prepare(
-        `SELECT * FROM (${union}) WHERE (? = 0 OR kind IN ('approval','routine_approval')) AND (? = 0 OR kind IN ('user_question','routine_proposal')) AND (? IS NULL OR kind=?) AND (? IS NULL OR at<? OR (at=? AND (kind<? OR (kind=? AND id<?)))) ORDER BY at DESC,kind DESC,id DESC LIMIT ?`,
+        `SELECT * FROM (${union}) WHERE (? = 0 OR kind IN ('approval','routine_approval')) AND (? = 0 OR kind IN ('user_question','routine_proposal')) AND (? = 0 OR kind NOT IN ('personal_todo','memory_dream')) AND (? IS NULL OR kind=?) AND (? IS NULL OR at<? OR (at=? AND (kind<? OR (kind=? AND id<?)))) ORDER BY at DESC,kind DESC,id DESC LIMIT ?`,
       )
       .all(
         Number(draftsOnly ?? false),
         Number(draftsOnly ?? false),
         Number(questionsOnly ?? false),
+        Number(actionOnly),
         filter ?? null,
         filter ?? null,
         before ?? null,

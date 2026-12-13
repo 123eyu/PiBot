@@ -54,6 +54,17 @@ const errors: Record<string, string> = {
   browser_user_browser_unavailable: `没连上用户浏览器里的 Pi Bot 插件（没装、没开或浏览器不支持），没有改用 Bot 浏览器打开。${COMPUTER_INSTEAD} / The Pi Bot extension in the user's browser is not connected (not installed, not running or unsupported); nothing was opened in the Bot browser.`,
   browser_extension_needs_approval: `浏览器更新了 Pi Bot 插件，正等用户在浏览器扩展页点「重新启用」同意新权限；对话里已提示用户。${COMPUTER_INSTEAD} / The browser updated the Pi Bot extension and is waiting for the user to re-enable it and accept its new permission; the user has been told in the chat.`,
   browser_extension_update_required: `用户浏览器里的 Pi Bot 插件太旧，做不了这一步（按键、上传或等待请求）；对话里已提示用户更新。其他网页步骤仍可用 browser_* 在那里做。${COMPUTER_INSTEAD} / The Pi Bot extension in the user's browser is too old for this step (keys, upload or request wait); the user has been told to update it. Other page steps still work there with browser_* tools.`,
+  // A timeout is a moment, not a verdict on the extension: without saying so the model avoided
+  // the user's browser for the rest of the conversation, or went straight to computer use.
+  browser_page_not_responding:
+    "用户浏览器里的 Pi Bot 插件还连着，但这个网页没有及时响应（可能还在加载、很忙，或弹出了「离开此网站？」之类的对话框）。打开网页时已自动换新标签页重试过一次。这只是这一页的问题：后面的步骤照常用用户的浏览器。先 browser_screenshot 或 browser_snapshot 看看页面现在的样子再继续；不要因此改用电脑工具 / The Pi Bot extension in the user's browser is still connected, but this page did not answer in time (still loading, busy, or showing a dialog such as \"Leave site?\"). An open was already retried once in a new tab. This concerns this page only: keep using the user's browser for later steps. Take a browser_screenshot or browser_snapshot to see where the page is, then continue; do not switch to computer tools because of this.",
+  browser_extension_reconnected:
+    "用户浏览器里的 Pi Bot 插件刚才没有响应，Pi Bot 已经让它重新连上。这一步可能没做成，也可能做了一半：先 browser_snapshot 看当前页面，再决定是否重做；后面的步骤照常用用户的浏览器 / The Pi Bot extension in the user's browser stopped answering and Pi Bot reconnected it. This step may not have happened, or only partly: take a browser_snapshot to check before repeating it, and keep using the user's browser for later steps.",
+  browser_extension_not_responding:
+    "用户浏览器里的 Pi Bot 插件没有响应，自动重连也没成功；对话里已给用户一个「重新连接」按钮。不需要登录的网页可以去掉 userBrowser 在 Bot 浏览器打开；需要用户登录的，请用户点「重新连接」后再用 userBrowser:true 重试一次。不要因为这一次就改用电脑工具，也不要在本次对话里从此避开用户的浏览器 / The Pi Bot extension in the user's browser stopped answering and reconnecting automatically did not work; the user was shown a Reconnect button in the chat. A page that needs no login can be opened in the Bot browser (without userBrowser); for one that needs the user's login, ask the user to press Reconnect, then retry once with userBrowser:true. Do not switch to computer tools because of this one failure, and do not avoid the user's browser for the rest of the conversation.",
+  // From a desktop that predates the diagnosis above; same advice, without knowing which side.
+  browser_extension_timeout:
+    "用户浏览器里的 Pi Bot 插件这一步没有及时响应。这是一次性的：先 browser_snapshot 看看页面，再重试一次；后面的步骤照常用用户的浏览器，不要因此改用电脑工具 / The Pi Bot extension in the user's browser did not answer this step in time. This is a one-off: take a browser_snapshot to see the page, then retry once; keep using the user's browser for later steps and do not switch to computer tools because of this.",
   browser_user_browser_step_unsupported: `这个浏览器（Firefox）的插件做不了这一步（按键、上传或等待请求）。${COMPUTER_INSTEAD} / The extension in this browser (Firefox) cannot do this step (keys, upload or request wait).`,
   browser_keys_ref_required:
     "在用户浏览器里按回车或空格前，请给出 ref 或 target（要先确认它会提交什么） / In the user's browser, give ref or target before pressing enter or space (what it submits is checked first)",
@@ -65,6 +76,12 @@ const errors: Record<string, string> = {
     "target 匹配到多个元素；请从下面选一个 ref，或把 name 写得更具体 / target matches several elements; pick a ref below or give a more specific name",
   browser_user_stopped:
     "用户在浏览器里停止了这个 Bot 的操作；不要重试，告诉用户目前的进展 / The user stopped this Bot in their browser; do not retry, tell the user where things stand",
+  // Clicking an upload control in the user's browser would open the system file picker, which
+  // blocks that window's tabs until someone closes it; the extension refuses instead.
+  browser_file_chooser:
+    "这一步会打开系统的「选择文件」窗口，Pi Bot 已拦下，没有弹出。要上传文件请用 browser_upload：ref 填这个上传按钮（或它的文件框）的 ref，paths 填工作位置里的文件；不要再点这个按钮 / This step would open the system file picker; Pi Bot blocked it, so nothing opened. To upload, use browser_upload with this upload control's ref (or its file input's) and the file paths from the workplace; do not click the control again",
+  browser_dialog_open:
+    "用户浏览器里有个对话框（比如选择文件、打印或权限提示）挡住了 Bot 的标签页，浏览器暂时不让改动标签页；对话里已给用户一个按钮把那个窗口调到前面。不要反复重试，也不要因此改用电脑工具：请用户关掉那个对话框，再先 browser_snapshot 看看页面后继续 / A dialog in the user's browser (a file picker, print or permission prompt) holds the Bot's tabs, and the browser refuses tab changes for now; the user was shown a button that brings that window forward. Do not retry in a loop and do not switch to computer tools because of this: ask the user to close the dialog, then take a browser_snapshot before continuing",
   browser_upload_not_found: "找不到要上传的文件 / The file to upload was not found",
   browser_upload_outside_roots:
     "只能上传工作位置里可读的文件 / Only readable files inside the workplace can be uploaded",
@@ -273,9 +290,16 @@ export async function executeBrowser(
         endPost?.();
       }
     }
+    const browserCheck =
+      result.matched === false
+        ? ("wait_not_matched" as const)
+        : result.verified === false
+          ? ("type_not_verified" as const)
+          : undefined;
     return {
       text: [result.text, ...notes].join("\n"),
       ...(result.image ? { images: [result.image] } : {}),
+      ...(browserCheck ? { details: { browserCheck } } : {}),
     };
   } catch (error) {
     let text = hostError(error);

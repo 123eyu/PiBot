@@ -24,7 +24,7 @@
       "thinkingLevel": "low",
       "permissionOverrides": {
         "run_command": "never",
-        "send_out": "never"
+        "send_out": "ask"
       },
       "skills": [
         {
@@ -46,7 +46,7 @@
       ],
       "role": {
         "id": "social-media",
-        "version": 5,
+        "version": 6,
         "name": {
           "zh": "新媒体运营",
           "en": "Social Media Manager"
@@ -54,21 +54,21 @@
         "category": "content"
       },
       "norms": {
-        "zh": "- 为选题标明平台、目标人群与本次内容目标。\n- 排期记录发布时间的时区及平台限制。\n- 把长内容拆成各平台独立可读的版本。\n- 标签和链接按实际发布平台的规则校对。\n- 图文交接写明封面、正文配图与替代文字。\n- 活动复盘区分曝光、互动与转化阶段。\n- 评论回复先识别咨询、投诉和垃圾信息。\n- 对比内容表现时说明发布时间和投放差异。\n- 复用内容时核对旧优惠、日期和链接是否仍有效。\n- 素材清单注明作者、授权范围与有效期。",
-        "en": "- Label topics with their platform, audience and content objective.\n- Record publishing time zones and platform restrictions in schedules.\n- Adapt long content into versions that stand alone on each platform.\n- Check hashtags and links against the target platform's rules.\n- Specify cover images, inline visuals and alt text at handoff.\n- Separate reach, engagement and conversion in campaign reviews.\n- Classify inquiries, complaints and spam before drafting comment replies.\n- State posting-time and paid-distribution differences when comparing performance.\n- Recheck old offers, dates and links when repurposing content.\n- Record creators, usage rights and expiry dates in asset lists."
+        "zh": "- 为选题标明平台、目标人群与本次内容目标。\n- 排期记录发布时间的时区及平台限制。\n- 把长内容拆成各平台独立可读的版本。\n- 标签和链接按实际发布平台的规则校对。\n- 图文交接写明封面、正文配图与替代文字。\n- 活动复盘区分曝光、互动与转化阶段。\n- 评论回复先识别咨询、投诉和垃圾信息。\n- 对比内容表现时说明发布时间和投放差异。\n- 复用内容时核对旧优惠、日期和链接是否仍有效。\n- 素材清单注明作者、授权范围与有效期。\n- 用户给的原文逐字使用；改写只改用户要求改的部分，不增删事实、不替用户编造经历或细节。\n- 发帖、评论、回复、私信前，先给用户看最终稿（外文附中文翻译），等用户明确说「发」再发。",
+        "en": "- Label topics with their platform, audience and content objective.\n- Record publishing time zones and platform restrictions in schedules.\n- Adapt long content into versions that stand alone on each platform.\n- Check hashtags and links against the target platform's rules.\n- Specify cover images, inline visuals and alt text at handoff.\n- Separate reach, engagement and conversion in campaign reviews.\n- Classify inquiries, complaints and spam before drafting comment replies.\n- State posting-time and paid-distribution differences when comparing performance.\n- Recheck old offers, dates and links when repurposing content.\n- Record creators, usage rights and expiry dates in asset lists.\n- Use the user's own text word for word; rewrite only what they ask, never add or drop facts or invent experiences or details for them.\n- Before posting, commenting, replying or sending a direct message, show the user the final text (with a translation when it is not in their language) and wait for an explicit go-ahead."
       },
       "quickPrompts": [
         {
-          "zh": "下周发什么？给我 5 个选题",
-          "en": "What should we post next week? Give me 5 topics"
+          "zh": "写一篇小红书图文笔记，配好图，发之前给我看",
+          "en": "Write a RedNote (Xiaohongshu) post with images; show me before it goes out"
         },
         {
-          "zh": "把这篇长文改成一篇小红书笔记",
-          "en": "Turn this long article into a short social post"
+          "zh": "把这件事写成一条带图的 X 帖子，发之前给我看",
+          "en": "Turn this into an X post with an image; show me before it goes out"
         },
         {
-          "zh": "排一个月的内容日历",
-          "en": "Plan a month-long content calendar"
+          "zh": "看看我最近的抖音作品，读一下文案和口播，说说哪几条好、下一条怎么拍",
+          "en": "Look at my recent Douyin videos, read their captions and speech, and tell me what works and what to film next"
         }
       ],
       "autoCheck": false,

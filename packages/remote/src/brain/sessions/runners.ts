@@ -4,6 +4,7 @@ import {
   DirectConnectionError,
   type DirectFailure,
   isRunnerPunchMessage,
+  type LinkSummaryLog,
   type PathLatency,
   pathLatencyDisplayChanged,
   ROOM_PERIOD_MS,
@@ -74,6 +75,8 @@ interface Entry {
   latency?: PathLatency;
   /** Failed tries since the last session; bounds how often a failure is logged. */
   failures: number;
+  /** When an unplanned session end happened; the next connect logs the time to usable. */
+  droppedAt?: number;
 }
 function cleanLatency(value: PathLatency | undefined): DeviceLatency | undefined {
   if (!value) return undefined;
@@ -108,6 +111,8 @@ export class RunnerConnections {
   constructor(
     private readonly r: RemoteResources,
     private readonly changed: () => void,
+    /** Last-24-hour counts for exported diagnostics (shared with the phone sessions). */
+    private readonly summary?: LinkSummaryLog,
   ) {}
   online(id: string) {
     return this.entries.get(id)?.online ?? false;
@@ -390,6 +395,7 @@ export class RunnerConnections {
               )
                 throw error;
               entry.failures++;
+              this.summary?.record("runner", "failed", relayFailure.reason);
               if (entry.failures <= 3 || entry.failures % 20 === 0)
                 this.log("warn", "runner_connection_failed", {
                   ...relayFailure,
@@ -578,10 +584,14 @@ export class RunnerConnections {
         });
         stage = "session";
         onlineAt = Date.now();
+        const reconnectMs = entry.droppedAt === undefined ? undefined : onlineAt - entry.droppedAt;
+        entry.droppedAt = undefined;
+        this.summary?.connected(reconnectMs);
         this.log("info", "connected", {
           path: entry.path,
           elapsedMs: onlineAt - started,
           failures: entry.failures,
+          ...(reconnectMs === undefined ? {} : { reconnectMs }),
         });
         entry.failures = 0;
         // runner.info already carries the probe; keep it while the session lasts so the
@@ -768,6 +778,8 @@ export class RunnerConnections {
           entry.failures++;
           // The relay leg's own failure says more than firstConnection's summary code.
           const where = relayFailure && !session ? relayFailure : runnerLinkFailure(error, stage);
+          // A relay-leg failure was counted where it happened.
+          if (where !== relayFailure) this.summary?.record("runner", "failed", where.reason);
           if (entry.failures <= 3 || entry.failures % 20 === 0)
             this.log("warn", "runner_connection_failed", {
               ...where,
@@ -784,18 +796,24 @@ export class RunnerConnections {
         offLatency?.();
         offLatency = undefined;
         const endedLatency = cleanLatency(entry.latency);
+        const endReason = signal.aborted
+          ? "cancelled"
+          : pending
+            ? "direct_upgrade"
+            : entry.interrupt?.signal.aborted
+              ? "interrupted"
+              : failed
+                ? runnerLinkFailure(failed, stage).reason
+                : (session?.ended?.()?.reason ?? "closed");
+        if (onlineAt !== undefined) {
+          this.summary?.record("runner", "ended", endReason);
+          // A planned end (stop, moving to a direct path) starts no reconnect clock.
+          if (!signal.aborted && !pending) entry.droppedAt ??= Date.now();
+        }
         if (onlineAt !== undefined)
           this.log("info", "session_ended", {
             path: entry.path ?? "relay",
-            reason: signal.aborted
-              ? "cancelled"
-              : pending
-                ? "direct_upgrade"
-                : entry.interrupt?.signal.aborted
-                  ? "interrupted"
-                  : failed
-                    ? runnerLinkFailure(failed, stage).reason
-                    : (session?.ended?.()?.reason ?? "closed"),
+            reason: endReason,
             onlineMs: Date.now() - onlineAt,
             ...(endedLatency?.active
               ? { rttMs: endedLatency.active.ms, rttSamples: endedLatency.active.samples }

@@ -24,6 +24,7 @@ export function createKernelStorage(ctx: StartupContext) {
     dir: join(ctx.dataDir, "logs"),
     redactor,
     dev: ctx.opts.dev ?? false,
+    stdout: ctx.opts.resident === true,
   });
   const secrets = new SecretStore(ctx.db, ctx.opts.host.secrets, redactor);
   return { settings, bots, language, redactor, logger, secrets };

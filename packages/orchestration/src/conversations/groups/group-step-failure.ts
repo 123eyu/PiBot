@@ -19,6 +19,25 @@ export function contextFullReading(service: GroupService, run: Run | undefined) 
     : "";
 }
 
+function hasTransientAuthCheckFailure(service: GroupService, run: Run): boolean {
+  const rows = service.deps.db
+    .prepare(
+      "SELECT detail FROM audit_log WHERE run_id=? AND kind='policy.denied' ORDER BY id DESC LIMIT 10",
+    )
+    .all(run.id) as { detail?: unknown }[];
+  return rows.some((row) => {
+    const text = String(row.detail ?? "");
+    return (
+      text.includes("policyTimeout") ||
+      text.includes("policy_timeout") ||
+      text.includes("permission check took too long") ||
+      text.includes("权限检查超时") ||
+      text.includes("execution check required for authorization did not complete") ||
+      text.includes("授权所需的执行端检查未完成")
+    );
+  });
+}
+
 /** A policy denial is a step blocker, not evidence that the shared cost ledger is exhausted. */
 export function stepFailureReason(service: GroupService, run: Run | undefined, fallback: string) {
   if (!run) return fallback;
@@ -31,14 +50,28 @@ export function stepFailureReason(service: GroupService, run: Run | undefined, f
   if (run.status === "error" && run.errorCode === "context_too_large") return "context_full";
   if (
     run.status === "error" &&
-    ["agent_auth_failed", "agent_quota", "agent_rate_limited", "agent_model_unavailable"].includes(
-      run.errorCode ?? "",
-    )
+    [
+      "agent_auth_failed",
+      "agent_login_required",
+      "agent_unavailable",
+      "agent_unconfirmed",
+      "agent_folder_required",
+      "agent_version_incompatible",
+      "agent_quota",
+      "agent_rate_limited",
+      "agent_model_unavailable",
+      "agent_failed",
+    ].includes(run.errorCode ?? "")
   )
     return run.errorCode ?? fallback;
   if (run.status !== "done") return fallback;
   // Retrying the same brief only repeats the same overflow; the card offers a narrower retry.
   if (contextFullReading(service, run) !== undefined) return "context_full";
-  const rows = new ToolCallsRepo(service.deps.db).list(run.messageId, { limit: 1 });
+  const rows = new ToolCallsRepo(service.deps.db).list(run.messageId, { limit: 10 });
+  if (
+    rows.some((row) => row.status === "error" || row.status === "blocked") &&
+    hasTransientAuthCheckFailure(service, run)
+  )
+    return "policy_timeout";
   return rows[0]?.status === "blocked" ? "permission_denied" : fallback;
 }

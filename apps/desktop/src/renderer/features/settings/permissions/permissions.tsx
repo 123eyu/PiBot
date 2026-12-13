@@ -210,6 +210,7 @@ export function PermissionsSettings({ target }: { target?: "passwords" | "direct
                   "read_ai_config",
                   "read_messages",
                   "agent_delegation",
+                  "bot_contact",
                 ] as const
               ).map((category) => (
                 <LevelRow

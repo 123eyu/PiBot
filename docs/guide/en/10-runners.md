@@ -142,4 +142,4 @@ pibot runner install-service / uninstall-service    install / remove the Linux s
 pibot --version                                     version
 ```
 
-Environment variables: `PIBOT_DATA_DIR` sets the runner's data folder; `PIBOT_RUNNER_RELAY` sets the relay (official `wss://relay.pibot.space` by default); `PIBOT_RUNNER_PASSPHRASE` decrypts the local credential file when starting without a graphical session.
+Environment variables: `PIBOT_RUNNER_PAIR_CODE` supplies a one-time pairing code for foreground `runner start` when not already paired; `PIBOT_DATA_DIR` sets the runner's data folder; `PIBOT_RUNNER_RELAY` sets the relay (official `wss://relay.pibot.space` by default); `PIBOT_RUNNER_PASSPHRASE` decrypts the local credential file when starting without a graphical session.

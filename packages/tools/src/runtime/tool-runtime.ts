@@ -111,6 +111,8 @@ export interface ToolResult {
     resultCount?: number | null;
     fallback?: "browser";
     fallbackReason?: "http_status" | "anti_bot_page" | "js_required";
+    /** A browser step that ran but did not reach its goal (a script stops there). */
+    browserCheck?: "wait_not_matched" | "type_not_verified";
   };
   isError?: boolean;
 }
@@ -171,6 +173,10 @@ export interface BrowserActionResultView {
   page?: BrowserPage;
   text: string;
   image?: ImageContent;
+  /** browser_wait: the awaited text, ref or response appeared. */
+  matched?: boolean;
+  /** browser_type: the field reads back the typed text (absent when it could not be read). */
+  verified?: boolean;
 }
 
 export interface BrowserLoginSelection {
@@ -248,6 +254,7 @@ export interface ToolRuntime {
     language: "zh" | "en";
     routineSource?: "routine" | "trial";
     routineRunId?: string;
+    modelAcceptsImages?: boolean;
     pdfBatch?: { admitted: Set<string>; read: Set<string>; total: number };
   };
   readonly target: ExecutionTarget;
@@ -415,6 +422,11 @@ export interface ToolRuntime {
     text: string,
     ownWrite?: boolean,
   ): void;
+  /** Records a read of a plan output file in this run as verifiable read-only evidence. */
+  observeFileRead?(
+    path: string,
+    info: { contentType: "image" | "text" | "pdf" | "binary"; mimeType?: string },
+  ): void;
   beforeWrite(path: string): Promise<unknown>;
   afterWrite(before: unknown, path: string, root: string): Promise<void>;
   auditInput(
@@ -435,6 +447,7 @@ export interface ToolRuntime {
   /** Pi Bot's note for an enabled skill's SKILL.md read (sibling folders, programs); never throws. */
   skillReadNote?(path: string, signal: AbortSignal): Promise<string | undefined>;
   redactAiConfig(path: string, text: string): { ok: true; text: string } | { ok: false };
+  readImage?(bytes: Uint8Array, signal: AbortSignal): Promise<ImageContent>;
   extractPdf(
     bytes: Uint8Array,
     signal: AbortSignal,

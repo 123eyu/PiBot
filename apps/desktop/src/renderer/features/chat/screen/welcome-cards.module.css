@@ -1,0 +1,126 @@
+/*
+ * The empty chat's four cards reuse the starter cards' look (starter-cards.module.css); these
+ * rules add the second line and the plain-words step that opens under the grid.
+ */
+.text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.title {
+  font-weight: 600;
+}
+.detail {
+  color: var(--text2);
+  font-size: 12.5px;
+}
+.wrap {
+  display: flex;
+  width: 100%;
+  max-width: 640px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+  color: var(--text);
+  text-align: left;
+  animation: rise 300ms var(--ease-out) both;
+}
+.step header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.step .body {
+  margin: 0;
+  color: var(--text2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.step .failure {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* The extension install card brings its own frame. */
+.flush {
+  text-align: left;
+}
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+button.row,
+label.row {
+  cursor: pointer;
+}
+/* An installed agent left out of the group stays listed, quieter, so it can be ticked back in. */
+.row[data-off] {
+  opacity: 0.6;
+}
+.row input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+button.row:hover:not(:disabled) {
+  background: var(--hover);
+}
+button.row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.rowText {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+.rowText small {
+  color: var(--text2);
+  font-size: 12px;
+}
+.chip {
+  margin-left: auto;
+  flex: none;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .step {
+    animation: none;
+  }
+}

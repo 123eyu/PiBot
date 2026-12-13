@@ -1,0 +1,27 @@
+services:
+  brain:
+    image: ghcr.io/w01fb0ss/pibot:latest
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 2m
+    command: brain
+    volumes:
+      - brain-data:/data
+      - brain-secret:/run/secrets/pibot
+      # Add only a specific work folder that Bots need, owned by UID/GID 10001 if writable.
+      # - ./work:/work
+    # Bubblewrap creates nested user, mount and network namespaces. Docker's default seccomp
+    # filters namespace syscalls and the default AppArmor profile can deny namespace mounts.
+    # No host capabilities, privileged mode, Docker socket or host filesystem mount is needed.
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+      - no-new-privileges=true
+    cap_drop:
+      - ALL
+    # Optional on Linux for LAN discovery; otherwise outbound relay/direct connection works.
+    # network_mode: host
+
+volumes:
+  brain-data:
+  brain-secret:

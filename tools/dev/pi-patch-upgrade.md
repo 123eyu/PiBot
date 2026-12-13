@@ -20,6 +20,9 @@ Pi Bot applies three upgrade-related patches. The `pi-coding-agent` patch is **a
    `dist/index.js` for each name; the root entry lists where they live). Same for `truncate.js` and
    `version.js` (`VERSION` from `./config.js`).
 4. `pnpm patch-commit <tmp>`; delete the old `patches/*@<old>.patch` if pnpm did not.
+   pnpm 12 writes `deleted file mode` hunks for `examples/**/package-lock.json` (absent from its
+   edit copy) and blob `index` lines; drop both so the patch stays add-only and comparable with
+   the previous one, then re-run `pnpm install` to refresh the lockfile's `patch_hash`.
 5. `pnpm install --frozen-lockfile` must pass (a patch that no longer applies fails here), then
    `pnpm check:changed main`. Run `pnpm verify` in the integration phase. Re-run the existing
    `google-stream-error.test.ts` against the same patched GenAI version that pi-ai resolves.
@@ -46,7 +49,7 @@ JSON record and SDK migration/indexing can still run synchronously.
 
 ## 无状态 context-helpers 的生成出处
 
-`packages/agent/scripts/pi-context-helpers.ts` 从锁定 pi-coding-agent 1.8.0 的三个原 dist 文件逐字抽取 12 个纯函数（241 行）和一个不可变数值常量，只改变辅助函数的 export 可见性，不改函数体。生成代码零 import / I/O / 环境读取 / 可变模块状态；类型重导出原 API。原 SDK 文件与完整入口不改。不要把它或 ./sdk 入口称为完全 headless，动态 SDK 的 core 仍可能引入 theme/TUI。
+`packages/agent/scripts/pi-context-helpers.ts` 从锁定 pi-coding-agent 1.10.0 的三个原 dist 文件（与 1.8.0 逐字相同）逐字抽取 12 个纯函数（241 行）和一个不可变数值常量，只改变辅助函数的 export 可见性，不改函数体。生成代码零 import / I/O / 环境读取 / 可变模块状态；类型重导出原 API。原 SDK 文件与完整入口不改。不要把它或 ./sdk 入口称为完全 headless，动态 SDK 的 core 仍可能引入 theme/TUI。
 
 生成命令（先用当前工作区精确安装包路径）：
 

@@ -4,7 +4,7 @@ import { useRpc, useRpcEvent, useT } from "@pibot/renderer-kit";
 import { Chip } from "@pibot/ui";
 import { useEffect, useState } from "react";
 
-export function AgentAccountBadge({ botId }: { botId: string }) {
+export function AgentAccountBadge({ botId, className }: { botId: string; className?: string }) {
   const { peer } = useRpc();
   const t = useT();
   const [kind, setKind] = useState("unknown");
@@ -27,9 +27,13 @@ export function AgentAccountBadge({ botId }: { botId: string }) {
   }, [peer, botId]);
   if (kind === "unknown") return null;
   return (
-    <Chip tone="warn" style={{ marginLeft: "auto", flexShrink: 0 }}>
+    <Chip tone="warn" className={className}>
       {t(
-        kind === "quota" ? "externalAgents.status.quotaBadge" : "externalAgents.status.loginBadge",
+        kind === "quota"
+          ? "externalAgents.status.quotaBadge"
+          : kind === "version_incompatible"
+            ? "externalAgents.status.versionBadge"
+            : "externalAgents.status.loginBadge",
       )}
     </Chip>
   );

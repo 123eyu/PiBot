@@ -1,5 +1,6 @@
 // Inject trusted desktop host facts into computer-use drivers.
 import {
+  type ComputerActedTarget,
   type ComputerDriver,
   type ComputerService,
   createComputerService,
@@ -25,6 +26,7 @@ import { electronDisplays, nativeImageCodec } from "./computer-host-media.ts";
 import { createMacAutomation } from "./mac-automation.ts";
 import { createMacCuaRuntime } from "./mac-cua-runtime.ts";
 import { createMacPermissionProbe } from "./mac-permission-probe.ts";
+import { resetMacComputerPermissions } from "./mac-tcc-reset.ts";
 import { createWindowsAppListHost } from "./win-app-list-host.ts";
 
 type Method = keyof HostComputerParams;
@@ -67,6 +69,8 @@ export function createComputerHost(options: {
   officeBlocked?(app: { id: string; name: string }): boolean;
   /** Temporarily hides the live-island computer-use bar while capturing a screenshot. */
   withHiddenOverlay?<T>(fn: () => Promise<T>): Promise<T>;
+  /** Where a run is about to act, for the overlay on the operated window. */
+  acted?(runId: string, target: ComputerActedTarget): void;
   /** Releases the Esc stop shortcut while the Bot's own keys are sent (see computer guard). */
   withEscapeReleased?<T>(fn: () => Promise<T>): Promise<T>;
 }) {
@@ -193,6 +197,7 @@ export function createComputerHost(options: {
       displays: electronDisplays,
       screenAccess,
       blocked: options.blocked ?? (() => true),
+      ...(options.acted ? { acted: options.acted } : {}),
       onCleanupError: () =>
         options.logger.warn(JSON.stringify({ module: "computer", event: "driver_release_failed" })),
       // detail / diagnostic say which driver error a failure was (the owner's opaque
@@ -270,6 +275,41 @@ export function createComputerHost(options: {
     };
   }
 
+  const openSettingsPane = async (kind: keyof typeof SETTINGS_PANES) => {
+    if (platform !== "darwin")
+      throw new RpcError(RpcErrorCodes.unsupported, "no_system_permissions");
+    // macOS lists an app under Accessibility / Screen Recording only after it has asked once,
+    // so the user would otherwise have to find and add Pi Bot.app by hand. Asking happens only
+    // on this explicit click; the background poll never prompts.
+    // Automation is granted in the consent dialog; the pane only helps after a denial.
+    if (kind === "automation" && automation && (await automation.request()) === "granted") return;
+    try {
+      if (kind === "accessibility" && !systemPreferences.isTrustedAccessibilityClient(false))
+        systemPreferences.isTrustedAccessibilityClient(true);
+      if (
+        kind === "screenRecording" &&
+        systemPreferences.getMediaAccessStatus("screen") !== "granted"
+      )
+        await desktopCapturer.getSources({
+          types: ["screen"],
+          thumbnailSize: { width: 0, height: 0 },
+        });
+    } catch (error) {
+      // Registration is a convenience; the settings pane still opens.
+      options.logger.warn(
+        JSON.stringify({
+          module: "computer",
+          event: "permission_register_failed",
+          kind,
+          error: error instanceof Error ? error.name : "unknown",
+        }),
+      );
+    }
+    await shell.openExternal(
+      `x-apple.systempreferences:com.apple.preference.security?${SETTINGS_PANES[kind]}`,
+    );
+  };
+
   async function dispatch<K extends Method>(
     method: K,
     params: HostComputerParams[K],
@@ -280,41 +320,40 @@ export function createComputerHost(options: {
     const table: { [M in Method]: () => Promise<HostComputerResults[M]> } = {
       "host.computer.status": status,
       "host.computer.openSystemSettings": async () => {
-        if (platform !== "darwin")
-          throw new RpcError(RpcErrorCodes.unsupported, "no_system_permissions");
         const kind = (params as HostComputerParams["host.computer.openSystemSettings"]).pane;
-        // macOS lists an app under Accessibility / Screen Recording only after it has asked once,
-        // so the user would otherwise have to find and add Pi Bot.app by hand. Asking happens only
-        // on this explicit click; the background poll never prompts.
-        // Automation is granted in the consent dialog; the pane only helps after a denial.
-        if (kind === "automation" && automation && (await automation.request()) === "granted")
-          return null;
-        try {
-          if (kind === "accessibility" && !systemPreferences.isTrustedAccessibilityClient(false))
-            systemPreferences.isTrustedAccessibilityClient(true);
-          if (
-            kind === "screenRecording" &&
-            systemPreferences.getMediaAccessStatus("screen") !== "granted"
-          )
-            await desktopCapturer.getSources({
-              types: ["screen"],
-              thumbnailSize: { width: 0, height: 0 },
-            });
-        } catch (error) {
-          // Registration is a convenience; the settings pane still opens.
-          options.logger.warn(
-            JSON.stringify({
-              module: "computer",
-              event: "permission_register_failed",
-              kind,
-              error: error instanceof Error ? error.name : "unknown",
-            }),
+        await openSettingsPane(kind);
+        return null;
+      },
+      "host.computer.resetPermissions": async () => {
+        if (platform !== "darwin")
+          return {
+            ok: false,
+            reset: [],
+            settingsOpened: false,
+            needsRestart: false,
+            errorCode: "unsupported_platform" as const,
+          };
+        const { pane } = params as HostComputerParams["host.computer.resetPermissions"];
+        const result = await resetMacComputerPermissions({
+          pane,
+          openPane: (target) => openSettingsPane(target),
+          logger: options.logger,
+          signal,
+        });
+        if (result.reset.length > 0 && macOwner) {
+          // Refresh cached TCC state immediately so the settings UI reflects the reset.
+          void macOwner.refresh().catch((error: unknown) =>
+            // The status poll catches up on its own; this only makes the settings view current sooner.
+            options.logger.warn(
+              JSON.stringify({
+                module: "computer",
+                event: "permissions_reset_refresh_failed",
+                error: error instanceof Error ? error.name : "unknown",
+              }),
+            ),
           );
         }
-        await shell.openExternal(
-          `x-apple.systempreferences:com.apple.preference.security?${SETTINGS_PANES[kind]}`,
-        );
-        return null;
+        return result;
       },
       "host.computer.installedApps": () => s.installedApps(p, signal),
       "host.computer.resolveAppName": () => s.resolveAppName(p, signal),
@@ -357,6 +396,7 @@ export function createComputerHost(options: {
     const metadata =
       method === "host.computer.status" ||
       method === "host.computer.openSystemSettings" ||
+      method === "host.computer.resetPermissions" ||
       method === "host.computer.grants.set" ||
       method === "host.computer.grants.revoke";
     try {
@@ -380,7 +420,11 @@ export function createComputerHost(options: {
     } catch (error) {
       if (!(error instanceof Error) || !error.message.startsWith("cua_owner_")) throw error;
       if (method === "host.computer.status") return (await status(true)) as HostComputerResults[K];
-      if (method === "host.computer.openSystemSettings") return dispatch(method, params, signal);
+      if (
+        method === "host.computer.openSystemSettings" ||
+        method === "host.computer.resetPermissions"
+      )
+        return dispatch(method, params, signal);
       throw new RpcError(RpcErrorCodes.internal, "cua_owner_unavailable");
     }
   }

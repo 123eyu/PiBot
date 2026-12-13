@@ -1,7 +1,7 @@
 import {
   type DirectFailure,
   type LinkPath,
-  NoiseHandshakeError,
+  LinkSummaryLog,
   type PathEvent,
   type PathLatency,
   pathLatencyDisplayChanged,
@@ -30,7 +30,25 @@ import type { RemoteKernelEvent, RemoteKernelPort } from "../rpc/port.ts";
 import { settingsWriteFacts } from "../rpc/settings-allowlist.ts";
 import { phoneSettingsGuard } from "../rpc/settings-gate.ts";
 import type { RemoteResources } from "../runtime/context.ts";
+import {
+  attemptReason,
+  FIXED_CODE,
+  plannedEnd,
+  summaryKey,
+  transportReason,
+  type WakeCause,
+  withWake,
+} from "./link-reasons.ts";
 import { RunnerConnections } from "./runners.ts";
+
+/**
+ * Reconnect backoff ceiling for the waiting room. A desktop that is not in the room cannot be
+ * reached when the phone opens; 60 s kept it out for up to a minute after a relay hiccup. A real
+ * outage still ends sooner through the host's wake and network-change recovery.
+ */
+const MAX_BACKOFF_MS = 30_000;
+/** A gap this long between watchdog ticks means the computer slept (timers do not run asleep). */
+const SLEEP_GAP_MS = 30_000;
 
 interface Entry {
   controller: AbortController;
@@ -56,6 +74,14 @@ interface Entry {
   connectingSince?: number;
   connectAttempt?: AbortController;
   connectPhase?: "socket_open" | "waiting_presence" | "handshake" | "closed";
+  /** Last step reached other than `closed`, so a failed attempt says how far it got. */
+  attemptPhase?: "socket_open" | "waiting_presence" | "handshake";
+  /** Failed attempts since the last session was up. */
+  attempts: number;
+  /** When an unplanned drop happened; the next connect logs the time to usable again. */
+  droppedAt?: number;
+  /** The watchdog cut the current attempt (logged once, named as the cause). */
+  watchdogFired?: boolean;
   /** Liveness probe for an open waiting-presence relay socket before connect() resolves. */
   relayProbe?: (timeoutMs?: number) => Promise<boolean>;
   probingRelay?: Promise<void>;
@@ -95,7 +121,6 @@ function readPushSettings(saved: string) {
     return undefined;
   }
 }
-const FIXED_CODE = /^[a-z][a-z0-9_]{2,60}$/;
 function cleanLatency(value: PathLatency | undefined): DeviceLatency | undefined {
   if (!value) return undefined;
   const out: DeviceLatency = {
@@ -126,13 +151,18 @@ export class RemoteConnections {
   private entries = new Map<string, Entry>();
   private buffers = new Map<string, PhoneEventBuffer>();
   private watchdog?: ReturnType<typeof setInterval>;
+  /** Last-24-hour counts for exported diagnostics; phones and runners share it. */
+  readonly summary = new LinkSummaryLog();
+  /** The last host wake or network change, to name it as the cause of drops right after. */
+  private lastWake?: WakeCause;
+  private lastTick = Date.now();
   constructor(
     private readonly r: RemoteResources,
     private readonly changed: () => void,
     private readonly offline?: RemoteOfflineService,
     private readonly interactive: () => "available" | "quit" = () => "available",
   ) {
-    this.runners = new RunnerConnections(r, changed);
+    this.runners = new RunnerConnections(r, changed, this.summary);
   }
   /** Phone session lifecycle, like the runner-link log: fixed codes and durations only. */
   private log(level: "info" | "warn", event: string, fields: Record<string, string | number> = {}) {
@@ -255,16 +285,26 @@ export class RemoteConnections {
     signal: AbortSignal,
   ) {
     clearInterval(this.watchdog);
+    this.lastTick = Date.now();
     this.watchdog = setInterval(() => {
       const now = Date.now();
+      // Seen in the owner's logs: drops logged a few seconds before the host's wake event.
+      if (now - this.lastTick > SLEEP_GAP_MS) this.lastWake = { reason: "wake", at: now };
+      this.lastTick = now;
       for (const entry of this.entries.values()) {
         if (
           !entry.online &&
+          !entry.watchdogFired &&
           entry.connectingSince &&
           (entry.connectPhase === undefined || entry.connectPhase === "closed") &&
           now - entry.connectingSince > 120_000
         ) {
-          this.r.ctx.logger.warn("remote.session_watchdog_timeout");
+          // Once per attempt: the abort can take a while to drain a socket the network dropped.
+          entry.watchdogFired = true;
+          this.log("warn", "watchdog_timeout", {
+            phase: entry.attemptPhase ?? "relay_open",
+            waitedMs: now - entry.connectingSince,
+          });
           entry.connectAttempt?.abort(new Error("remote_connect_watchdog_timeout"));
         }
       }
@@ -281,6 +321,7 @@ export class RemoteConnections {
         foreground: true,
         failed: false,
         path: "relay",
+        attempts: 0,
       };
       this.entries.set(record.id, entry);
       this.buffers.set(record.id, this.buffers.get(record.id) ?? new PhoneEventBuffer());
@@ -307,6 +348,8 @@ export class RemoteConnections {
   ) {
     let backoff = 1000;
     while (!signal.aborted) {
+      // An idle room that rolled over at UTC midnight rejoins the new day's room at once.
+      let immediate = false;
       try {
         const record = this.r.devices.active(id);
         const roomSecret = await this.r.secrets.get(roomScope(id), "room");
@@ -318,6 +361,8 @@ export class RemoteConnections {
         entry.connectAttempt = connectAttempt;
         const connectSignal = AbortSignal.any([signal, connectAttempt.signal]);
         entry.connectPhase = undefined;
+        entry.attemptPhase = undefined;
+        entry.watchdogFired = false;
         entry.pathKind = undefined;
         entry.pathIpv6 = undefined;
         entry.latency = undefined;
@@ -331,7 +376,10 @@ export class RemoteConnections {
           signal: connectSignal,
           onPhase: (phase) => {
             entry.connectPhase = phase;
-            this.r.ctx.logger.info(`remote.session_${phase}`);
+            // `closed` is the room socket going away; the attempt's own result says why.
+            if (phase === "closed") return;
+            entry.attemptPhase = phase;
+            if (phase !== "socket_open") this.log("info", "phase", { phase });
           },
           onRelayProbe: (probe) => {
             if (entry.connectAttempt === connectAttempt) entry.relayProbe = probe;
@@ -342,6 +390,16 @@ export class RemoteConnections {
             if (event.event === "path_selected") {
               entry.pathKind = event.kind === "unknown" ? undefined : event.kind;
               entry.pathIpv6 = event.ipv6 === 1 ? true : undefined;
+            } else if (event.event === "path_switch") {
+              entry.path = event.to === "relay" ? "relay" : "direct";
+              entry.pathKind =
+                event.to === "lan" ? "lan" : event.kind === "unknown" ? undefined : event.kind;
+              this.summary.pathSwitch("phone", event.reason);
+              this.r.changed();
+            } else if (event.event === "resumed") {
+              this.summary.resumed("phone", event.reason, event.ms);
+              this.r.devices.seen(id);
+              this.r.changed();
             }
           },
         });
@@ -349,7 +407,6 @@ export class RemoteConnections {
         const connectMs = Date.now() - (entry.connectingSince ?? Date.now());
         entry.connectingSince = undefined;
         entry.session = session;
-        this.r.ctx.logger.info("remote.session_connected");
         this.r.devices.active(id);
         signal.throwIfAborted();
         const parentSignal = signal;
@@ -429,7 +486,26 @@ export class RemoteConnections {
               if (approval?.computer || approval?.login || approval?.draft)
                 throw new RpcError(RpcErrorCodes.unsupported, "remote_approval_requires_desktop");
             },
-            self: () => ({
+            resident: this.r.hostKind === "resident",
+            ...(this.r.residentBrowser ? { residentBrowser: this.r.residentBrowser } : {}),
+            self: async (residentHost, residentBrowser) => ({
+              ...(residentHost
+                ? {
+                    hostKind: this.r.hostKind,
+                    setupNeeded: !(await this.r.ctx.agent.listModels({ availableOnly: true }))
+                      .length,
+                    ...(this.r.hostKind === "resident"
+                      ? {
+                          isolationAvailable: (
+                            await this.r.ctx.local.target.isolationStatus(signal)
+                          ).available,
+                          ...(residentBrowser && this.r.residentBrowser
+                            ? { browser: this.r.residentBrowser.status() }
+                            : {}),
+                        }
+                      : {}),
+                  }
+                : {}),
               ...(registry ? { endpointCapabilities: 1 as const } : {}),
               desktopId: this.r.settings.desktopId(),
               desktopName: this.r.ctx.redactor.redact(this.r.settings.get().desktopName),
@@ -455,14 +531,17 @@ export class RemoteConnections {
                     method: Parameters<RemoteOfflineService["handle"]>[1],
                     input: unknown,
                     requestSignal: AbortSignal,
-                    extendedThinking: boolean,
+                    flags: { extendedThinking: boolean; phoneFallback: boolean },
                   ) =>
                     (this.offline as RemoteOfflineService).handle(
                       id,
                       method,
                       input,
                       requestSignal,
-                      extendedThinking,
+                      flags,
+                      // The fallback data reads routines through the brain's own methods.
+                      (name, params, callSignal) =>
+                        kernel.dispatch(name, params, { deviceId: id, signal: callSignal }),
                     ),
                 }
               : {}),
@@ -495,7 +574,7 @@ export class RemoteConnections {
                 accepted = revision;
                 entry.wakeReady = true;
               }
-              if (state.acceptedRevision === undefined) entry.wakeReady = true;
+              if (!modern && state.acceptedRevision === undefined) entry.wakeReady = true;
               if (state.acceptedRevision === undefined)
                 entry.phoneData = {
                   platform: state.platform,
@@ -544,7 +623,16 @@ export class RemoteConnections {
         });
         const off = session.onPresence((online) => {
           if (signal.aborted) return;
-          this.r.devices.active(id);
+          // Revoking a connected phone closes its room, and the room reports "offline" from inside
+          // an abort listener. Throwing there escapes as an uncaught error and takes the brain
+          // down, so a revoked (or removed) device is simply treated as offline here.
+          let active = true;
+          try {
+            this.r.devices.active(id);
+          } catch {
+            active = false;
+          }
+          online &&= active;
           entry.online = online;
           // A phone that left cannot see the page; the Bot gets its browser back.
           if (!online)
@@ -559,9 +647,17 @@ export class RemoteConnections {
         backoff = 1000;
         this.changed();
         const openedAt = Date.now();
-        this.log("info", "connected", { path: entry.path, connectMs });
+        const reconnectMs = entry.droppedAt === undefined ? undefined : openedAt - entry.droppedAt;
+        this.summary.connected(reconnectMs);
+        this.log("info", "connected", {
+          path: entry.path,
+          connectMs,
+          attempts: entry.attempts,
+          ...(reconnectMs === undefined ? {} : { reconnectMs }),
+        });
+        entry.attempts = 0;
+        entry.droppedAt = undefined;
         try {
-          this.r.ctx.logger.info("remote.session_waiting");
           await delay(
             2_147_483_647,
             session.signal ? AbortSignal.any([signal, session.signal]) : signal,
@@ -573,44 +669,61 @@ export class RemoteConnections {
           offLatency?.();
           const closedLatency = cleanLatency(entry.latency);
           const transport = session.endReason?.();
-          const reason = entry.draining
-            ? "desktop_drain"
+          const now = Date.now();
+          const cause = entry.draining
+            ? { reason: "desktop_drain" }
             : signal.aborted
-              ? "desktop_stop"
-              : (transport ?? "closed");
-          this.log(reason.startsWith("desktop_") ? "info" : "warn", "closed", {
-            reason,
-            ...(transport && transport !== reason ? { transport } : {}),
-            path: entry.path,
-            onlineMs: Date.now() - openedAt,
+              ? { reason: "desktop_stop" }
+              : withWake(transportReason(transport), this.lastWake, now);
+          const planned = plannedEnd(cause.reason);
+          if (!planned) entry.droppedAt = now;
+          this.summary.record("phone", "ended", summaryKey(cause));
+          this.log(planned ? "info" : "warn", "closed", {
+            reason: cause.reason,
+            ...(cause.detail ? { detail: cause.detail } : {}),
+            ...(transport && transport !== cause.reason ? { transport } : {}),
+            phase: "session",
+            path: entry.path === "relay" ? "relay" : entry.pathKind === "lan" ? "lan" : "direct",
+            onlineMs: now - openedAt,
             ...latencyLogFields(closedLatency),
           });
         }
       } catch (error) {
+        const now = Date.now();
+        const waitedMs = now - (entry.connectingSince ?? now);
+        const cause = withWake(
+          attemptReason(error, entry.watchdogFired === true),
+          this.lastWake,
+          now,
+        );
         // Maintainers 2026-11-12 "手机连接还是有点慢": the relay retires an idle socket while the desktop
         // only waits for the phone (seen after ~17 min). That is not a failure; doubling the
         // backoff to 60 s kept the desktop out of the room when the app was opened (24 s measured).
         // Rejoin at once so an opened phone finds the desktop waiting.
         // A relay that drops sockets right away still backs off (no 1 s loop).
-        const idleWait =
-          entry.connectPhase === "waiting_presence" &&
-          Date.now() - (entry.connectingSince ?? Date.now()) >= 30_000;
+        // attemptPhase, not connectPhase: the room's own `closed` phase arrives before this catch
+        // and hid the waiting phase, so this reset never applied.
+        const idleWait = entry.attemptPhase === "waiting_presence" && waitedMs >= 30_000;
         if (idleWait) backoff = 1000;
-        if (!signal.aborted && !idleWait && !entry.wakeReset) {
-          entry.failed = true;
-          // Own error codes only (snake_case); anything else may carry addresses or keys.
-          const message = error instanceof Error ? error.message : "";
-          const reason = /^[a-z][a-z0-9_]{2,60}$/.test(message) ? message : "unexpected";
-          this.r.ctx.logger.warn(`Remote connection unavailable: ${reason}`);
-          this.r.ctx.logger.info("remote.session_error");
-          if (error instanceof NoiseHandshakeError)
-            this.r.ctx.logger.warn(
-              JSON.stringify({
-                module: "remote-link",
-                event: "handshake_failed",
-                phase: error.phase,
-              }),
-            );
+        if (!signal.aborted && cause.reason === "room_rotation") {
+          // The waiting room for the old UTC day closed on schedule with nobody in it.
+          immediate = true;
+          this.log("info", "room_rotation", { phase: "waiting_presence", waitedMs });
+        } else if (!signal.aborted) {
+          const expected = idleWait || entry.wakeReset === true;
+          if (!expected) entry.failed = true;
+          entry.attempts++;
+          this.summary.record("phone", "failed", summaryKey(cause));
+          this.log(expected ? "info" : "warn", "connect_failed", {
+            reason: cause.reason,
+            ...(cause.detail ? { detail: cause.detail } : {}),
+            ...(cause.transport ? { transport: cause.transport } : {}),
+            phase: entry.attemptPhase ?? "relay_open",
+            path: "relay",
+            waitedMs,
+            attempt: entry.attempts,
+            retryMs: entry.wakeReset ? 0 : backoff,
+          });
         }
       }
       entry.connectingSince = undefined;
@@ -621,7 +734,6 @@ export class RemoteConnections {
       entry.retireEndpoint?.();
       entry.retireEndpoint = undefined;
       entry.online = false;
-      if (!signal.aborted) this.r.ctx.logger.info("remote.session_disconnected");
       const closed = await Promise.allSettled([
         entry.gateway?.close(),
         entry.drainingGateway?.close(),
@@ -645,7 +757,7 @@ export class RemoteConnections {
       if (hadLatency) this.r.ctx.peer.emit("remote.latency", { deviceId: id, latency: null });
       this.changed();
       if (!signal.aborted) {
-        if (entry.wakeReset) {
+        if (entry.wakeReset || immediate) {
           entry.wakeReset = false;
           backoff = 1000;
         } else {
@@ -657,7 +769,7 @@ export class RemoteConnections {
             entry.wakeReset = false;
             backoff = 1000;
           } else {
-            backoff = Math.min(60_000, backoff * 2);
+            backoff = Math.min(MAX_BACKOFF_MS, backoff * 2);
           }
         }
       }
@@ -781,10 +893,48 @@ export class RemoteConnections {
     this.r.changed();
   }
   /**
+   * The brain is stopping (app quit, background stopped): tell every connected phone the computer
+   * is leaving so it shows offline at once. Without it the phone kept "reconnecting" because its
+   * resume attempts cannot tell a quit computer from a slow network (phone test 2026-12-11).
+   * Bounded: the bye is one frame; the drain that follows belongs to close().
+   */
+  async leave(waitMs: number) {
+    const leaving = [...this.entries.values()].filter(
+      (entry) => !entry.draining && !entry.controller.signal.aborted,
+    );
+    for (const entry of leaving) {
+      // Also ends the reconnect loop, so the room does not show this computer present again.
+      entry.draining = true;
+      void entry.session?.close("user").catch(() => {
+        /* close() below owns the drain result. */
+      });
+      entry.controller.abort();
+    }
+    if (!leaving.length) return;
+    const wait = new AbortController();
+    await Promise.race([
+      Promise.allSettled(leaving.map((entry) => entry.settled)),
+      delay(waitMs, wait.signal),
+    ]);
+    wait.abort();
+  }
+  /** Breaks reconnect backoff for one phone so the host is in the relay room when a wake push lands. */
+  nudgePhone(id: string) {
+    const entry = this.entries.get(id);
+    if (!entry || entry.draining || entry.controller.signal.aborted) return;
+    if (entry.retryWake) {
+      entry.wakeReset = true;
+      const wake = entry.retryWake;
+      entry.retryWake = undefined;
+      wake.abort();
+    }
+  }
+  /**
    * Host wake or network change: recovers both paired phones and paired runners by probing live
    * paths, nudging direct upgrades, probing waiting relay rooms, and clearing reconnect backoffs.
    */
   recover(reason: RemoteWakeReason) {
+    this.lastWake = { reason, at: Date.now() };
     this.runners.recover(reason);
     for (const entry of this.entries.values()) {
       if (entry.draining || entry.controller.signal.aborted) continue;

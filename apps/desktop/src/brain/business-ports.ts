@@ -27,10 +27,26 @@ const acpMethodNames = Object.freeze([
   "bots.update",
   "chat.send",
   "chat.abort",
+  "execution.question.pendingForRun",
+  "execution.question.answer",
   "approvals.resolve",
   "plugins.previewImport",
   "plugins.import",
   "plugins.cancelPreview",
+  // Group sessions: the editor's modes list includes groups. Without these the attach runtime got
+  // -32601 from groups.acp.list and advertised `pibot/groups: false`, so an editor could only reach
+  // Pi's direct chat, where ACP turns cannot dispatch. The brain still refuses every groups.acp.*
+  // call whose source is not ACP; the group folder pick uses the staged ACP path like workplaces.pick.
+  "groups.acp.list",
+  "groups.acp.get",
+  "groups.topics.pickFolder",
+  "groups.acp.topics.create",
+  "groups.acp.topics.attach",
+  "groups.acp.topics.rebind",
+  "groups.acp.topics.archive",
+  "groups.acp.send",
+  "groups.acp.snapshot",
+  "groups.acp.cancel",
 ]);
 const acpEventNames = Object.freeze([
   "chat.delta",
@@ -55,11 +71,14 @@ export function businessPorts(
   const destination = (owner: string) =>
     owner === "main" ? main : owner === "acp" ? acp : renderer;
   // The extension fallback notice is raised only by the main process, which sees the
-  // extension connection; a page must not be able to post one into a chat.
+  // extension connection; a page must not be able to post one into a chat. The same holds for
+  // the audit rows of what Bots and the person did in the user's own browser.
   const hostOnly = new Set([
     "providerImport.stage",
     "providerImport.resolve",
     "browserExtension.fallback",
+    "browserExtension.record",
+    "browserExtension.takeover",
   ]);
   const methods = new Set([
     ...hostOnly,

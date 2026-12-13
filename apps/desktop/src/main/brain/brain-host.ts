@@ -53,7 +53,7 @@ import { createBackgroundControl } from "./background-control.ts";
 import { forkBrainProcess } from "./brain-process.ts";
 import { createBrainWakeBridge } from "./brain-wake-bridge.ts";
 import type { BrainHostOptions } from "./host-options.ts";
-import { createHostServices, type MainPeer, toolbarEvents } from "./host-services.ts";
+import { botNameOf, createHostServices, type MainPeer, toolbarEvents } from "./host-services.ts";
 import { createLinkWakeMonitor } from "./link-wake-monitor.ts";
 import { createLoginItemRuntime } from "./login-item-runtime.ts";
 import {
@@ -188,6 +188,25 @@ export function startBrainHost(options: BrainHostOptions) {
           ),
         );
     },
+    takeover: (input) => {
+      // The audit row is written by brain; without one connected it is lost, so say so.
+      if (!mainPeer) {
+        options.logger.warn(
+          JSON.stringify({ module: "browser-extension", event: "takeover_unsent", on: input.on }),
+        );
+        return;
+      }
+      mainPeer.call("browserExtension.takeover", input).catch((error: unknown) =>
+        options.logger.warn(
+          JSON.stringify({
+            module: "browser-extension",
+            event: "takeover_record_failed",
+            on: input.on,
+            code: error instanceof RpcError ? error.code : null,
+          }),
+        ),
+      );
+    },
     changed: () => undefined,
   }).then(
     (value) => {
@@ -207,11 +226,18 @@ export function startBrainHost(options: BrainHostOptions) {
     record: (input) =>
       mainPeer?.call("browserExtension.record", input).then(() => undefined) ?? Promise.resolve(),
     ensureConnected: (signal) => userBrowser?.ensureConnected?.(signal) ?? Promise.resolve(false),
+    reconnect: async (signal, options) =>
+      (await (await userBrowserReady)?.reconnect?.(signal, options)) ?? false,
     supported: () => userBrowser?.supported() ?? false,
     navigation: async (rules, href, request) =>
       (await userBrowserReady)?.navigation(rules, href, request) ?? { kind: "site", url: href },
     fallback: (botId, runId, reason) => userBrowser?.fallback(botId, runId, reason),
     takeStop: (botId) => userBrowser?.takeStop?.(botId) ?? false,
+    takenOver: (botId) => userBrowser?.takenOver?.(botId) ?? false,
+    language: () => language,
+    reveal: async (botId, signal) =>
+      (await (await userBrowserReady)?.reveal?.(botId, signal)) ?? false,
+    botName: (botId, signal) => botNameOf(requirePeer(), botId, signal),
     status: async () =>
       (await userBrowserReady)?.status() ?? {
         defaultBrowser: null,

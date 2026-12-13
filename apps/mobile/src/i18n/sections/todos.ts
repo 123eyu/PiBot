@@ -11,6 +11,11 @@ export const todosZh = {
   todoDroppedChanged:
     "{count} 条手机上的修改没有同步：电脑上之后又改过这些待办，已保留电脑上的版本。",
   todoDroppedFailed: "{count} 条手机上的修改电脑没有接受，已放弃。",
+  todoMerged:
+    "{count} 条待办在手机和电脑上都改过，已逐项合并：同一项以后改的为准，另一边的值记在这条待办的「修改记录」里。",
+  todoHistory: "修改记录",
+  todoHistoryPhone: "{field}：保留了手机上的修改，电脑上的是「{other}」",
+  todoHistoryComputer: "{field}：保留了电脑上的修改，手机上的是「{other}」",
   todoQueueFull: "等待同步的修改太多了，请等电脑上线同步后再改。",
   todoNoDate: "不定日期",
   todoTimeHint: "如 09:30",
@@ -34,6 +39,11 @@ export const todosEn: Record<keyof typeof todosZh, string> = {
     "{count} change(s) made on the phone were not synced: the to-do changed on the computer afterwards, so the computer's version was kept.",
   todoDroppedFailed:
     "{count} change(s) made on the phone were refused by the computer and dropped.",
+  todoMerged:
+    "{count} to-do(s) were changed on both the phone and the computer and were merged field by field: the later change of each field stays, and the other value is in that to-do's change record.",
+  todoHistory: "Change record",
+  todoHistoryPhone: "{field}: kept the phone's change; the computer had “{other}”",
+  todoHistoryComputer: "{field}: kept the computer's change; the phone had “{other}”",
   todoQueueFull: "Too many changes are waiting to sync. Wait until the computer is online.",
   todoNoDate: "No date",
   todoTimeHint: "e.g. 09:30",

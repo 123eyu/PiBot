@@ -36,6 +36,8 @@ export function inboxMark(item: Pick<InboxItem, "kind">): { icon: IconName; tone
       return { icon: "users", tone: "teal" };
     case "memory":
       return { icon: "user", tone: "pink" };
+    case "memory_dream":
+      return { icon: "moon", tone: "violet" };
     case "connector_auth":
       return { icon: "link", tone: "blue" };
     case "provider":
@@ -47,6 +49,7 @@ export function inboxMark(item: Pick<InboxItem, "kind">): { icon: IconName; tone
     case "personal_todo":
       return { icon: "check", tone: "amber" };
     case "routine_trigger_error":
+    case "routine_check_error":
       return { icon: "warning", tone: "red" };
     default:
       return { icon: "clock", tone: "orange" };

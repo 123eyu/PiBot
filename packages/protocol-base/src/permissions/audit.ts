@@ -49,6 +49,10 @@ export const AuditKindSchema = z.enum([
   "routine.step.blocked",
   "routine.step.rerun",
   "routine.first_run.promoted",
+  "routine.check.changed",
+  "routine.check.woke",
+  "routine.check.command",
+  "routine.check.blocked",
   "group.topic.renamed",
   "group.topic.restored",
   "group.topic.switched",
@@ -214,11 +218,16 @@ export const AuditKindSchema = z.enum([
   "external_agent.prewarmed",
   "external_agent.permission",
   "external_agent.finished",
+  "external_agent.step",
   // The default Pi created, changed, archived or restored a Bot or group (action code, names,
   // changed field names), or handed work to one (target name, the task's short title and the
   // receipt's status). Never personas, task text or replies.
   "pi.managed",
   "pi.dispatched",
+  // One Bot messaged another Bot (target name, short title, status code) or read a page of its
+  // direct chats (target name, topic id, message count). Never the message, reply or chat text.
+  "bot.messaged",
+  "bot.chat_read",
   "pi.dispatch_model",
   // The default Pi checked for stuck state (scope and counts per kind only) or repaired one item
   // (action, target ids, the state before and after, who asked). Never message text or files.
@@ -431,6 +440,8 @@ export const AuditDetailSchema = z.strictObject({
     .optional(),
   routineId: IdSchema.optional(),
   routineRunId: IdSchema.optional(),
+  checkKind: z.enum(["web", "feed", "status", "command"]).optional(),
+  checkOutcome: z.enum(["unchanged", "changed", "baseline", "failed", "blocked"]).optional(),
   preauthId: IdSchema.optional(),
   blockedStepId: IdSchema.optional(),
   autoApprove: z.boolean().optional(),
@@ -515,6 +526,11 @@ export const AuditDetailSchema = z.strictObject({
   noMatches: z.literal(true).optional(),
   /** command started: this run was confirmed to leave the sandbox once. */
   outsideSandbox: z.literal(true).optional(),
+  /**
+   * false: the command, or the workspace it ran in, had no system isolation (native Windows has
+   * no command sandbox). Absent when isolation applied or was not evaluated.
+   */
+  isolated: z.boolean().optional(),
   /**
    * command finished: a listed outside run executed its stdin filter stages by their
    * verified system path instead of a PATH lookup; the approved text is unchanged.

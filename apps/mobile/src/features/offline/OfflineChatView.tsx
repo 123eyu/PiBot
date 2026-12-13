@@ -14,6 +14,7 @@ import { LeaveGuard } from "../../ui/leave-guard.tsx";
 import { useToast } from "../../ui/toast.tsx";
 import { Composer } from "../chat/Composer.tsx";
 import { MessageItem } from "../chat/messages/MessageItem.tsx";
+import { FallbackCard } from "./FallbackCard.tsx";
 import { OfflineDetailsSheet } from "./OfflineDetailsSheet.tsx";
 import { OfflineDivider, OfflineHistory, useCachedHistory } from "./OfflineHistory.tsx";
 import { RunnerExecutionView } from "./RunnerExecutionView.tsx";
@@ -23,7 +24,7 @@ function shown(message: LocalMessage, topicId: string, botId: string): Message {
   return {
     id: message.clientId,
     conversationId: topicId,
-    botId: message.role === "assistant" ? botId : null,
+    botId: message.role === "assistant" ? (message.botId ?? botId) : null,
     role: message.role,
     content: message.content,
     status: message.status,
@@ -76,14 +77,17 @@ function useSnapshotRunner(botId: string) {
 /**
  * A private chat while the computer is unreachable and this Bot is ready on the
  * phone. It shows the phone's own offline topic, streams the local reply, and says plainly which
- * capabilities wait for the computer. Groups never come here (they keep the outbox, 待决定 1).
+ * capabilities wait for the computer. A group whose coordinator is ready here comes too: the
+ * coordinator runs the round on the phone (`groupId`, `botId` is then the coordinator).
  */
 export function OfflineChatView({
   botId,
+  groupId,
   topic: opened,
   draft,
 }: {
   botId: string;
+  groupId?: string;
   topic?: string;
   /** Shared with the computer's chat view, so a switch between them keeps the typed text. */
   draft?: RefObject<string>;
@@ -102,16 +106,32 @@ export function OfflineChatView({
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   // Maintainers 2026-11-14: a Bot with a long chat opened empty offline. What the phone already has
   // stays above the offline topic, so the thread is hidden until it sits at its end, as online.
-  const history = useCachedHistory(offline.computerId, botId, opened);
+  const group = groupId
+    ? offline.fallback?.groups.find((entry) => entry.id === groupId)
+    : undefined;
+  const key = groupId ? `group:${groupId}` : botId;
+  const history = useCachedHistory(
+    offline.computerId,
+    groupId ?? botId,
+    opened ?? group?.topicId,
+    groupId ? "group" : "bot",
+  );
   const [positioned, setPositioned] = useState(false);
   const hidden = !history.ready || (history.messages.length > 0 && !positioned);
   const runner = useSnapshotRunner(botId);
   const [details, setDetails] = useState(false);
   const bot = offline.manifest?.bots.find((entry) => entry.id === botId);
-  const topic = offline.topics[botId];
-  const live = offline.live?.botId === botId ? offline.live : undefined;
-  const look = bot
-    ? { name: bot.name, shape: bot.avatarShape, color: bot.avatarColor, eyes: bot.avatarEyes }
+  const topic = offline.topics[key];
+  const live = offline.live?.key === key ? offline.live : undefined;
+  const lookOf = (id: string | null | undefined) => {
+    const row = offline.manifest?.bots.find((entry) => entry.id === id);
+    return row
+      ? { name: row.name, shape: row.avatarShape, color: row.avatarColor, eyes: row.avatarEyes }
+      : undefined;
+  };
+  const look = lookOf(botId);
+  const working = live?.member
+    ? group?.members.find((member) => member.botId === live.member)?.name
     : undefined;
   const send = async (value: string) => {
     const message = value.trim();
@@ -119,7 +139,7 @@ export function OfflineChatView({
     setFailed(false);
     setText("");
     try {
-      await engine.send(botId, message);
+      await (groupId ? engine.sendGroup(groupId, message) : engine.send(botId, message));
     } catch {
       setText(message);
       setFailed(true);
@@ -132,8 +152,10 @@ export function OfflineChatView({
     <PageTint name={look?.color}>
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior="padding">
         <NavBar
-          title={bot?.name ?? ""}
-          subtitle={t("offlineSubtitle")}
+          title={group?.name ?? bot?.name ?? ""}
+          subtitle={
+            runner && !groupId ? t("replierRunner", { name: runner.name }) : t("replierPhone")
+          }
           lead={look && <BotAvatar bot={look} size={32} state={live ? "working" : "idle"} />}
           onBack={() => router.back()}
         />
@@ -142,7 +164,7 @@ export function OfflineChatView({
             tone="warn"
             icon="warning"
             singleLine
-            text={t("offlineLinePhoneOnly")}
+            text={t(groupId ? "fallbackGroupLine" : "offlineLinePhoneOnly")}
             action={{ title: t("offlineHintOpen"), onPress: () => setDetails(true) }}
           />
         </View>
@@ -185,14 +207,18 @@ export function OfflineChatView({
             <View key={message.clientId} style={{ gap: 6 }}>
               <MessageItem
                 message={shown(message, topic?.id ?? "", botId)}
-                look={look}
+                look={
+                  message.role === "assistant" ? (lookOf(message.botId ?? botId) ?? look) : look
+                }
                 userColor={bot?.avatarColor ?? "violet"}
                 onPress={() => undefined}
               />
               {message.errorCode === "network" && <FootNote text={t("offlineFailNetwork")} />}
             </View>
           ))}
-          <RunnerExecutionView botId={botId} />
+          {!groupId && <RunnerExecutionView botId={botId} />}
+          {working && <FootNote text={t("fallbackGroupWorking", { name: working })} />}
+          <FallbackCard runKey={key} />
           {/* Replies already finished in this run read as their own messages. */}
           {live?.parts?.map((part, index) => (
             <MessageItem

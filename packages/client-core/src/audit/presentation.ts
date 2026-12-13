@@ -100,6 +100,10 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "routine.step.blocked": ["scheduling"],
   "routine.step.rerun": ["scheduling"],
   "routine.first_run.promoted": ["scheduling"],
+  "routine.check.changed": ["scheduling"],
+  "routine.check.woke": ["scheduling"],
+  "routine.check.command": ["scheduling", "run"],
+  "routine.check.blocked": ["scheduling", "approval"],
   "group.topic.renamed": ["collaboration"],
   "group.topic.restored": ["collaboration"],
   "group.topic.switched": ["collaboration"],
@@ -133,6 +137,7 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "external_agent.started": ["run"],
   "external_agent.prewarmed": ["run"],
   "external_agent.finished": ["run"],
+  "external_agent.step": ["run"],
   "external_agent.permission": ["approval"],
   "image.finished": ["web"],
   "video.started": ["web"],
@@ -203,6 +208,8 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "team.created": ["collaboration"],
   "pi.managed": ["collaboration"],
   "pi.dispatched": ["collaboration"],
+  "bot.messaged": ["collaboration"],
+  "bot.chat_read": ["collaboration"],
   "pi.dispatch_model": ["collaboration"],
   "pi.health_checked": ["collaboration"],
   "pi.repaired": ["collaboration"],
@@ -619,14 +626,26 @@ export function auditSummary(
       return auditOperation({ ...detail, toolName: "trash_file" }, t);
     case "web.fetched":
       return auditOperation({ ...detail, toolName: "web_fetch", target: detail.domain }, t);
+    // A run-scoped grant (computer card, YOLO, routine preauth) is a one-time authorization; the
+    // rest were remembered, and the title said 「本次」 for an 「一直允许」 click.
     case "grant.created":
+      return t(
+        runScopedGrants.has(detail.reasonCode ?? "")
+          ? "audit.describe.permission"
+          : "audit.describe.grantRemembered",
+        { operation },
+      );
     case "grant.revoked":
-      return t("audit.describe.permission", { operation });
+      return t("audit.describe.grantRevoked", { operation });
     case "provider.imported":
       return t("audit.providerImport.applied");
     case "oauth.changed":
       return auditAuth(detail, t);
     case "permissions.changed":
+      if (detail.reasonCode === "computer_permissions_reset")
+        return t("audit.computerPermissions.reset");
+      if (detail.reasonCode === "computer_permissions_reset_failed")
+        return t("audit.computerPermissions.resetFailed");
       if (
         detail.reasonCode === "sandbox_outside_remembered" ||
         detail.reasonCode === "sandbox_outside_remember_not_saved"
@@ -692,6 +711,22 @@ export function auditSummary(
         target: safeAuditText(detail.target),
         title: safeAuditText(detail.taskTitle),
       });
+    case "bot.messaged":
+      return t("audit.bot.messaged", {
+        target: safeAuditText(detail.target),
+        title: safeAuditText(detail.taskTitle),
+      });
+    case "bot.chat_read":
+      // A topic-list read returns topics, not messages; its messageCount is always 0.
+      return detail.reasonCode === "bot_chat_list"
+        ? t("audit.bot.chat_list", {
+            target: safeAuditText(detail.target),
+            count: detail.conversationCount ?? 0,
+          })
+        : t("audit.bot.chat_read", {
+            target: safeAuditText(detail.target),
+            count: detail.messageCount ?? 0,
+          });
     case "pi.settings_changed":
       return t("audit.pi.settings_changed");
     case "pi.health_checked":
@@ -1088,6 +1123,8 @@ function recordOutcome(entry: AuditEntry, t: T): AuditOutcome {
     entry.kind === "pi.managed" ||
     entry.kind === "pi.dispatched" ||
     entry.kind === "pi.dispatch_model" ||
+    entry.kind === "bot.messaged" ||
+    entry.kind === "bot.chat_read" ||
     entry.kind === "pi.health_checked" ||
     entry.kind === "team.created" ||
     entry.kind === "team.exported"

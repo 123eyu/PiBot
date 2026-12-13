@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { plainText } from "../computer/apps.ts";
-import { AcceptanceSchema, DeliverableSchema } from "../skills/contract.ts";
+import {
+  AcceptanceSchema,
+  DeliverableSchema,
+  withoutUnusedAcceptanceFields,
+} from "../skills/contract.ts";
 import {
   GROUP_PLAN_MAX_STEPS,
   GroupPlanDispositionSchema,
@@ -14,7 +18,10 @@ const toolDeliverables = z
   .array(DeliverableSchema.extend({ path: z.string().trim().min(1).max(4096).refine(plainText) }))
   .min(1)
   .max(10);
-const toolAcceptance = z.array(PlanAcceptanceSchema).min(1).max(20);
+const toolAcceptance = z
+  .array(z.preprocess(withoutUnusedAcceptanceFields, PlanAcceptanceSchema))
+  .min(1)
+  .max(20);
 /**
  * Any short id string gets through to the plan check, which maps a slip that still names one
  * member (a segment dropped while copying) and otherwise lists the members to copy from. Refused

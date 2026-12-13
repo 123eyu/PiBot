@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { BrainHost, RoutineHostAdapter } from "@pibot/brain-app";
+import { browserViewClient } from "@pibot/browser/view-client";
 import type { Logger } from "@pibot/observability";
 import {
   type HostMethods,
@@ -134,91 +135,8 @@ export function createBrainHost(
       signal.removeEventListener("abort", cancel);
     }
   }
-  const browserView = (groupId?: string): NonNullable<BrainHost["browserView"]> => ({
-    ...{
-      clearGroupData: async (id: string) => {
-        await peer.call("host.browser.clearGroupData", { groupId: id }, { timeoutMs: 60000 });
-      },
-      debug: (params) =>
-        peer.call(
-          "host.browser.view.debug",
-          { ...params, ...(groupId ? { groupId } : {}) },
-          { timeoutMs: 15000 },
-        ),
-      inspectPoint: (params) =>
-        peer.call(
-          "host.browser.view.inspectPoint",
-          { ...params, ...(groupId ? { groupId } : {}) },
-          { timeoutMs: 15000 },
-        ),
-      state: (botId) =>
-        peer.call("host.browser.view.state", { botId, ...(groupId ? { groupId } : {}) }),
-      visible: (botId, visible, display) =>
-        peer.call("host.browser.view.visible", {
-          botId,
-          ...(groupId ? { groupId } : {}),
-          visible,
-          ...(display ? { display } : {}),
-        }),
-      takeover: (botId, on, options) =>
-        peer.call("host.browser.view.takeover", {
-          botId,
-          ...(groupId ? { groupId } : {}),
-          on,
-          ...(options?.window === false ? { window: false } : {}),
-        }),
-      // A long poll (waitMs) plus the frame transfer; well under the host call timeout.
-      remoteFrame: (botId, after, waitMs, signal) =>
-        peer.call(
-          "host.browser.view.remoteFrame",
-          { botId, ...(groupId ? { groupId } : {}), after, waitMs },
-          { signal, timeoutMs: waitMs + 10_000 },
-        ),
-      remoteStop: async (botId) => {
-        await peer.call("host.browser.view.remoteStop", {
-          botId,
-          ...(groupId ? { groupId } : {}),
-        });
-      },
-      input: async (botId, tab, event) => {
-        await peer.call("host.browser.view.input", {
-          botId,
-          ...(groupId ? { groupId } : {}),
-          tab,
-          event,
-        });
-      },
-      switchTab: (botId, tab) =>
-        peer.call("host.browser.view.switchTab", { botId, ...(groupId ? { groupId } : {}), tab }),
-      closeTab: (botId, tab) =>
-        peer.call("host.browser.view.closeTab", { botId, ...(groupId ? { groupId } : {}), tab }),
-      // Reopening up to 8 pages waits for their windows, not their loads (see BotBrowser.restore).
-      wake: (botId) =>
-        peer.call(
-          "host.browser.view.wake",
-          { botId, ...(groupId ? { groupId } : {}) },
-          { timeoutMs: 60_000 },
-        ),
-      newTab: (botId) =>
-        peer.call("host.browser.view.newTab", { botId, ...(groupId ? { groupId } : {}) }),
-      clearData: async (botId) => {
-        await peer.call(
-          "host.browser.clearData",
-          { botId, ...(groupId ? { groupId } : {}) },
-          { timeoutMs: 60_000 },
-        );
-      },
-      navigate: (botId, tab, action, url) =>
-        peer.call("host.browser.view.navigate", {
-          botId,
-          ...(groupId ? { groupId } : {}),
-          tab,
-          action,
-          ...(url !== undefined ? { url } : {}),
-        }),
-    },
-    scoped: (id: string) => browserView(id),
-  });
+  const browserView = (): NonNullable<BrainHost["browserView"]> =>
+    browserViewClient((method, params, options) => peer.call(method, params, options));
   return {
     connectorImports: {
       pick: (params) => peer.call("host.pickConnectorImport", params, { timeoutMs: 135 * 60_000 }),

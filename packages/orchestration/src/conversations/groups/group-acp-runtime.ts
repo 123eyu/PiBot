@@ -5,7 +5,12 @@ import {
   type KernelMethodParams,
   RpcError,
 } from "@pibot/protocol-base";
-import { type GroupAcpRepo, transaction } from "@pibot/storage";
+import {
+  type GroupAcpRepo,
+  MessagesRepo,
+  pendingQuestionsForRuns,
+  transaction,
+} from "@pibot/storage";
 import { GroupAcpTopics } from "./group-acp-topics.ts";
 import type { GroupService } from "./group-service.ts";
 import { deliveryReviewComplete } from "./group-workflow-delivery-review.ts";
@@ -48,11 +53,27 @@ export class GroupAcpRuntime {
       source.groupId !== input.groupId ||
       source.conversationId !== input.topicId ||
       source.cycleId !== input.cycleId ||
-      source.messageId !== input.assistantMessageId ||
+      !this.sameReply(source, input.assistantMessageId) ||
       this.service.deps.local.tasks.budgetRoot(source) !== input.budgetRootRunId
     )
       throw new RpcError(-32602, "group_acp_source_changed");
     return source;
+  }
+  /**
+   * A coordinator reply that splits into bubbles moves the run's message_id to each new bubble, so
+   * the receipt's first message stays valid while it is an assistant message of this same run.
+   */
+  private sameReply(
+    source: { id: string; conversationId: string; messageId: string | null },
+    assistantMessageId: string,
+  ) {
+    if (source.messageId === assistantMessageId) return true;
+    const first = new MessagesRepo(this.service.deps.db).get(assistantMessageId);
+    return (
+      first?.runId === source.id &&
+      first.role === "assistant" &&
+      first.conversationId === source.conversationId
+    );
   }
   snapshot(input: AcpGroupRunReceipt): AcpGroupSnapshot {
     const source = this.source(input),
@@ -81,6 +102,11 @@ export class GroupAcpRuntime {
     for (const workflow of workflows) latest.set(workflow.budgetRootRunId ?? workflow.id, workflow);
     const current = [...latest.values()];
     const pending = this.service.plans.repo.forCycle(input.topicId, input.cycleId)?.card;
+    const stopped = this.repo.stopped(input.runId);
+    const cycle = this.service.cycles.get(input.groupId);
+    const stale = cycle.cycleId !== input.cycleId || source.botId !== group.coordinatorBotId;
+    const pendingQuestions =
+      stopped || stale ? [] : pendingQuestionsForRuns(this.service.deps.db, ids);
     const approval = ids.some((id) => this.repo.approvalPending(id));
     const busyWorkflow = current.some((w) => w.status === "running" || w.status === "waiting");
     const queued = this.service.deps.chat.queue.resources().contexts.some((r) => own.has(r.runId));
@@ -96,7 +122,8 @@ export class GroupAcpRuntime {
       !busyWorkflow &&
       !openTasks &&
       !busyExecution &&
-      !approval;
+      !approval &&
+      !pendingQuestions.length;
     const conclusions = current.map((workflow) => {
       const published = this.repo.planConclusion(input.topicId, workflow.id, input.cycleId);
       if (published) return published;
@@ -119,9 +146,6 @@ export class GroupAcpRuntime {
       !current.length &&
       !openTasks &&
       runs.some((r) => r.botId === group.coordinatorBotId && this.repo.completion(r.id));
-    const stopped = this.repo.stopped(input.runId);
-    const cycle = this.service.cycles.get(input.groupId);
-    const stale = cycle.cycleId !== input.cycleId || source.botId !== group.coordinatorBotId;
     const limited =
       cycle.limited ||
       !!this.service.deps.local.budgets.repo.get(input.budgetRootRunId)?.exhaustedReason;
@@ -134,6 +158,7 @@ export class GroupAcpRuntime {
       !approval &&
       !(pending && ["pending", "ready", "starting", "modify"].includes(pending.status)) &&
       (planComplete || soloComplete);
+    const failedWork = source.status === "error" || current.some((w) => w.status === "failed");
     let state: AcpGroupSnapshot["state"] = "waiting_input";
     if (stopped || stale) state = "cancelled";
     else if (planIncomplete && drained) state = "failed";
@@ -144,13 +169,13 @@ export class GroupAcpRuntime {
       state = "waiting_plan";
     else if (
       approval ||
+      pendingQuestions.length ||
       runs.some((r) => r.status === "waiting") ||
       current.some((w) => w.status === "waiting")
     )
       state = "waiting_input";
     else if (activeRunIds.length || queued || busyWorkflow || busyExecution) state = "running";
-    else if (source.status === "error" || current.some((w) => w.status === "failed"))
-      state = "failed";
+    else if (failedWork) state = "failed";
     else if (source.status === "aborted") state = "cancelled";
     return {
       ...input,
@@ -158,13 +183,19 @@ export class GroupAcpRuntime {
       state,
       activeRunIds,
       conversationIds: [...new Set(runs.map((r) => r.conversationId))],
+      pendingQuestions,
       taskIds: [...tasks.map((t) => t.id), ...executions.map((t) => t.id)],
       workflowRunIds: workflowIds,
       complete,
       terminal: drained && ["completed", "failed", "cancelled"].includes(state),
       drained,
       ...(state === "failed"
-        ? { failureCode: "group_acp_failed" as const }
+        ? {
+            failureCode:
+              planIncomplete && drained && !failedWork
+                ? ("group_acp_incomplete" as const)
+                : ("group_acp_failed" as const),
+          }
         : state === "cancelled"
           ? { failureCode: stale ? ("group_acp_stale" as const) : ("group_acp_cancelled" as const) }
           : {}),

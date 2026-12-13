@@ -128,6 +128,16 @@ export const BrowserFrameMessageSchema = z.discriminatedUnion("type", [
     tabs: z.array(BrowserTabSchema).max(50),
     takeover: z.boolean(),
   }),
+  // Where the Bot just acted (page CSS pixels, like input). The overlay draws its cursor there, in
+  // the app's own window above the picture; nothing is drawn into the page. Not acknowledged.
+  z.strictObject({
+    type: z.literal("pointer"),
+    botId: IdSchema,
+    groupId: IdSchema.optional(),
+    tabId: BrowserTabIdSchema,
+    ...point,
+    kind: z.enum(["click", "type", "scroll"]),
+  }),
 ]);
 /** Window to host: acknowledges a rendered frame so the producer may send the next one. */
 export const BrowserFrameAckSchema = z.strictObject({

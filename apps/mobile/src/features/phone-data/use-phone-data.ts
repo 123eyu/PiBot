@@ -4,7 +4,7 @@ import { Platform } from "react-native";
 import { pibotAndroid } from "../../../modules/pibot-android/index.ts";
 import type { MobileKey } from "../../i18n/messages.ts";
 import { useMobileSelector, useRuntime } from "../../runtime/context.tsx";
-import { nativeMedia, requestMediaRead } from "./media-native.ts";
+import { nativeMedia, pickMoreMedia, requestMediaRead } from "./media-native.ts";
 import {
   DEFAULT_PHONE_DATA,
   type PhoneDataLogEntry,
@@ -15,6 +15,7 @@ import {
 } from "./prefs.ts";
 import { nativeReadPages } from "./read-pages-native.ts";
 import { nativeSms, requestSmsRead } from "./sms-native.ts";
+import type { SmsShortcutStatus } from "./sms-shortcut.ts";
 
 type SmsCaps = Awaited<ReturnType<NonNullable<typeof nativeSms>["capabilities"]>>;
 type ReadPageAccess = Record<"calls" | "notifications", "granted" | "denied" | "unsupported">;
@@ -39,25 +40,29 @@ export function usePhoneData() {
   const [media, setMedia] = useState<"granted" | "limited" | "denied">();
   const [sms, setSms] = useState<SmsCaps>();
   const [readPages, setReadPages] = useState<ReadPageAccess>(NO_READ_PAGES);
+  const [shortcut, setShortcut] = useState<SmsShortcutStatus>();
   const [error, setError] = useState<MobileKey>();
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => {
     if (!computerId) return;
     let live = true;
     void (async () => {
-      const [nextPrefs, nextLog, nextMedia, nextSms, nextReadPages] = await Promise.all([
-        readPhoneDataPrefs(runtime.storage.data, computerId),
-        readPhoneDataLog(runtime.storage.data, computerId),
-        nativeMedia.permission().catch(() => "denied" as const),
-        nativeSms?.capabilities().catch(() => undefined),
-        readPageAccess(),
-      ]);
+      const [nextPrefs, nextLog, nextMedia, nextSms, nextReadPages, nextShortcut] =
+        await Promise.all([
+          readPhoneDataPrefs(runtime.storage.data, computerId),
+          readPhoneDataLog(runtime.storage.data, computerId),
+          nativeMedia.permission().catch(() => "denied" as const),
+          nativeSms?.capabilities().catch(() => undefined),
+          readPageAccess(),
+          runtime.phone.smsShortcut?.status().catch(() => undefined),
+        ]);
       if (!live) return;
       setPrefs(nextPrefs);
       setLog(nextLog);
       setMedia(nextMedia);
       setSms(nextSms);
       setReadPages(nextReadPages);
+      setShortcut(nextShortcut);
     })().catch(() => live && setError("phoneDataSaveFailed"));
     return () => {
       live = false;
@@ -96,6 +101,8 @@ export function usePhoneData() {
     error,
     busy,
     readPages,
+    /** iPhone only: whether the Shortcuts automation for codes is set up. */
+    shortcut,
     setReadPage: (kind: "calls" | "notifications", on: boolean) =>
       change(
         { [kind]: on },
@@ -111,6 +118,11 @@ export function usePhoneData() {
           : undefined,
       ),
     setMedia: (on: boolean) => change({ media: on }, on ? requestMediaRead : undefined),
+    /** iPhone "selected photos only": the system picker, then the page shows the new state. */
+    pickMoreMedia: () =>
+      void pickMoreMedia()
+        .catch(() => setError("phoneDataMediaMoreFailed"))
+        .finally(load),
     setSmsCode: (on: boolean) => change({ smsCode: on }),
     setFallback: (on: boolean) => change({ smsFallback: on }, on ? requestSmsRead : undefined),
   };

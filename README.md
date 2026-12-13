@@ -135,6 +135,7 @@ Island and the Pi Bot Browser extension; images, video and the Media Desk.
   subscription sign-ins.
 - **More devices, optional.** An Android app, runners on other computers or servers, a relay you
   can host yourself, and use from editors over ACP.
+- **Community client:** [HarmonyOS NEXT](../../tree/community/harmony) (unofficial, maintained by its author).
 
 Pi Bot runs on macOS 13 Ventura or later, Windows 10 / 11 and 64-bit Linux. It has no telemetry,
 and Pi Bot's own servers never receive your chats or files. Besides the model provider you choose,

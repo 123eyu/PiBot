@@ -30,15 +30,52 @@ async function pages<T extends { id: string }>(read: (before: string | undefined
 }
 const target = (row: Pick<Conversation, "kind" | "id">) =>
   row.kind === "bot" ? { botId: row.id } : { groupId: row.id };
-/** Last message of one conversation; a preview is decoration, so a failure keeps the old one. */
-async function previewOf(runtime: MobileRuntime, row: Conversation, signal: AbortSignal) {
+/**
+ * Last message of the conversation's current topic; a preview is decoration, so a failure keeps
+ * the old one. An empty answer is a fresh topic (made on this phone or the computer): its row
+ * shows no line, not the last message of the topic before it. The row still sorts and dates by
+ * the Bot's newest message in any topic, as the computer's sidebar does (sidebar.list orders by
+ * it): without that, a new topic dropped the row to the Bot's own edit date (phone test
+ * 2026-12-12: a Bot moved far down the list, dated "Tuesday", after More → New topic).
+ */
+async function previewOf(
+  runtime: MobileRuntime,
+  row: Conversation,
+  signal: AbortSignal,
+): Promise<Pick<Conversation, "preview" | "activeAt">> {
+  const kept = { preview: row.preview, activeAt: row.activeAt };
   const page = await runtime
     .call("chat.history", { ...target(row), limit: 1 }, signal)
     .catch((error: unknown) => {
       if (signal.aborted) throw error;
-      return [];
+      return undefined;
     });
-  return page[0] ? preview(page[0]) : row.preview;
+  if (!page) return kept;
+  if (page[0]) return { preview: preview(page[0]), activeAt: undefined };
+  return { preview: undefined, activeAt: await newestActivity(runtime, row, signal) };
+}
+/** When the newest message in any of a Bot's topics was written (the computer's list order). */
+async function newestActivity(runtime: MobileRuntime, row: Conversation, signal: AbortSignal) {
+  const known = row.preview?.at ?? row.activeAt;
+  if (row.kind !== "bot") return known;
+  try {
+    const [topic] = await runtime.call(
+      "topics.list",
+      { botId: row.id, withMessages: true, limit: 1 },
+      signal,
+    );
+    if (!topic?.messageCount) return known;
+    const [latest] = await runtime.call(
+      "chat.history",
+      { botId: row.id, topicId: topic.id, limit: 1 },
+      signal,
+    );
+    return latest?.updatedAt ?? known;
+  } catch (error) {
+    if (signal.aborted) throw error;
+    // Decoration again: the order it had before the read is still the best one known.
+    return known;
+  }
 }
 /** Last message of each conversation, a few requests at a time (the gateway caps concurrency). */
 async function withPreviews(runtime: MobileRuntime, rows: Conversation[], signal: AbortSignal) {
@@ -48,7 +85,7 @@ async function withPreviews(runtime: MobileRuntime, rows: Conversation[], signal
     while (next < Math.min(result.length, PREVIEWS)) {
       const index = next++;
       const row = result[index] as Conversation;
-      result[index] = { ...row, preview: await previewOf(runtime, row, signal) };
+      result[index] = { ...row, ...(await previewOf(runtime, row, signal)) };
     }
   };
   await Promise.all(Array.from({ length: PARALLEL }, worker));
@@ -118,10 +155,14 @@ export function useConversationsState() {
       ]);
       const byId = new Map(botList.map((bot) => [bot.id, bot]));
       const base = [...botList.map(botRow), ...groups.map((group) => groupRow(group, byId))];
-      const known = new Map(rowsRef.current.map((row) => [row.key, row.preview]));
+      const known = new Map(rowsRef.current.map((row) => [row.key, row]));
       const merged = await withPreviews(
         runtime,
-        base.map((row) => ({ ...row, preview: known.get(row.key) })),
+        base.map((row) => ({
+          ...row,
+          preview: known.get(row.key)?.preview,
+          activeAt: known.get(row.key)?.activeAt,
+        })),
         signal,
       );
       signal.throwIfAborted();
@@ -139,14 +180,14 @@ export function useConversationsState() {
       const id = mobile.selectedId;
       if (!id || mobile.status !== "online") return;
       const changed = rowsRef.current.filter((row) => keys.has(row.key));
-      const previews = new Map<string, Conversation["preview"]>();
+      const previews = new Map<string, Pick<Conversation, "preview" | "activeAt">>();
       for (const row of changed) previews.set(row.key, await previewOf(runtime, row, signal));
       const sidebar = await runtime.call("sidebar.list", { limit: 200 }, signal);
       signal.throwIfAborted();
       if (shownFor.current !== id) return;
       const { rows: next, unread: marks } = markRows(
         rowsRef.current.map((row) =>
-          previews.has(row.key) ? { ...row, preview: previews.get(row.key) } : row,
+          previews.has(row.key) ? { ...row, ...previews.get(row.key) } : row,
         ),
         sidebar.entries,
       );
@@ -160,8 +201,8 @@ export function useConversationsState() {
       shownFor.current = mobile.selectedId;
       show(copy(mobile.selectedId));
       setBots(new Map());
+      setRunning({});
     }
-    setRunning({});
     void load();
     const peer = mobile.peer;
     if (!peer) return;

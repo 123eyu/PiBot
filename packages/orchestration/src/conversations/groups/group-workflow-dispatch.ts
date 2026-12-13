@@ -18,6 +18,7 @@ import {
 import {
   BackgroundCommandsRepo,
   BotsRepo,
+  DeliveryEvidenceRepo,
   DispatchModelRoutesRepo,
   type GroupWorkflowRunRecord,
   type GroupWorkflowStepRecord,
@@ -25,12 +26,14 @@ import {
   PowerEventsRepo,
   transaction,
 } from "@pibot/storage";
+import { collectTaskAnswers, formatAnsweredQuestionsNote } from "./group-answered-questions.ts";
 import { imageStepGeneration } from "./group-image-step.ts";
 import { checkMethodInputs } from "./group-method-inputs.ts";
 import { stepMerged, workspaceFolder, workspaceSteps } from "./group-plan-step-workspaces.ts";
 import { assertPlanWorkplace } from "./group-plan-workplace.ts";
 import type { GroupService } from "./group-service.ts";
 import { resumeSummary, resumeSummaryCounts } from "./group-step-resume-summary.ts";
+import { commandSources, recordedUpstreamCommands } from "./group-upstream-commands.ts";
 import { changedCodeFiles } from "./group-verification-facts.ts";
 import { stepHandoff, stepInstructions } from "./group-workflow-brief.ts";
 import { reviewPrompt, reviewRequirements, summaryStep } from "./group-workflow-delivery-review.ts";
@@ -124,19 +127,49 @@ export class GroupWorkflowDispatcher {
   ) {
     const { service, repo } = this.engine;
     const all = new Map(repo.steps(record.id).map((item) => [item.stepId, item]));
+    const isVerdict = definition.acceptance.some((item) => item.check === "verdict");
     const dependencies = definition.dependsOn.map((dependency) => {
       const previous = all.get(dependency);
       if (previous?.status === "skipped")
         return { id: dependency, status: "skipped", artifacts: [], summary: "" };
       const deliverables = previous?.deliverables ?? [];
+      const run = previous?.executionRunId ? service.runs.get(previous.executionRunId) : undefined;
+      const previousTask =
+        isVerdict && previous?.taskId ? service.tasks.get(previous.taskId) : undefined;
+      // Only a verdict step receives the upstream task's thread conversation ID so it can verify
+      // process evidence from that specific task without exposing unrelated threads.
+      const threadConversationId =
+        previousTask && previousTask.groupId === record.groupId
+          ? previousTask.threadConversationId
+          : undefined;
+      const screenshots = run
+        ? new DeliveryEvidenceRepo(service.deps.db)
+            .observed(run.id, run)
+            .flatMap((item) =>
+              item.kind === "screenshot" && item.sharedPath ? [item.sharedPath] : [],
+            )
+        : [];
+      // Do not let repeated computer observations overwhelm the plan's dependency context.
+      // The complete set remains in the producing step's shared screenshot directory.
+      const screenshotRefs =
+        screenshots.length > 4
+          ? [
+              ...screenshots.slice(0, 4),
+              ...new Set(screenshots.map((path) => path.slice(0, path.lastIndexOf("/")))),
+            ]
+          : screenshots;
       return {
         id: dependency,
         status: previous?.status ?? "missing",
-        artifacts: deliverables.flatMap((item) =>
-          item && typeof item === "object" && "path" in item && typeof item.path === "string"
-            ? [item.path]
-            : [],
-        ),
+        ...(threadConversationId ? { threadConversationId } : {}),
+        artifacts: [
+          ...screenshotRefs,
+          ...deliverables.flatMap((item) =>
+            item && typeof item === "object" && "path" in item && typeof item.path === "string"
+              ? [item.path]
+              : [],
+          ),
+        ],
         summary: cleanSummary(
           service.deps.redactor.redact(
             deliverables
@@ -359,6 +392,14 @@ export class GroupWorkflowDispatcher {
     const upstreamFiles = definition.acceptance.some((item) => item.check === "verdict")
       ? this.recordedFiles(record, definition.dependsOn, steps, place.cwd, access.paths)
       : [];
+    const upstreamCommands = definition.acceptance.some((item) => item.check === "verdict")
+      ? await recordedUpstreamCommands(
+          service,
+          record.groupId,
+          commandSources(definition.dependsOn, steps, progressOf(record).implementation),
+          signal,
+        )
+      : [];
     let memberWorkflow: WorkflowRun | undefined;
     if (typeof definition.task !== "string") {
       const skills = service.deps.local.skills;
@@ -406,7 +447,7 @@ export class GroupWorkflowDispatcher {
         version: memberWorkflow.version,
       };
     const ownFolder = workspaceSteps(record, workflow, states).has(definition.id)
-      ? workspaceFolder(workflow, definition)
+      ? workspaceFolder(workflow, definition, access.paths)
       : undefined;
     const stepFolder = ownFolder ?? workflow.folder;
     const displayFolder =
@@ -511,6 +552,17 @@ export class GroupWorkflowDispatcher {
       : isSummary
         ? reviewRequirements(service, workflow, record, definition.id)
         : undefined;
+    const priorAnswers =
+      sameOwner && previousTask
+        ? formatAnsweredQuestionsNote(
+            collectTaskAnswers(
+              service.deps.db,
+              record.groupId,
+              [previousTask.threadConversationId],
+              (value) => service.deps.redactor.redact(value),
+            ),
+          )
+        : "";
     const brief = (text?: string) =>
       stepInstructions(
         { ...workflow, folder: displayFolder },
@@ -528,6 +580,8 @@ export class GroupWorkflowDispatcher {
         narrower,
         upstreamChecks.length ? JSON.stringify(upstreamChecks) : undefined,
         upstreamFiles.length ? JSON.stringify(upstreamFiles) : undefined,
+        priorAnswers || undefined,
+        upstreamCommands.length ? JSON.stringify(upstreamCommands) : undefined,
       );
     const reviewText =
       review && reviewPrompt(service, review, workflow.contract.steps ?? [], states);

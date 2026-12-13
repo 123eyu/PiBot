@@ -1,6 +1,12 @@
 import {
+  ARK_AGENT_PLAN_ID,
+  ARK_AGENT_PLAN_MODELS,
+  ARK_AGENT_PLAN_NAME,
+  ARK_AGENT_PLAN_URL,
   type CustomProvider,
   imageApiRequiresKey,
+  isArkEndpointModel,
+  isArkPlanUrl,
   type MethodResults,
   type Provider,
 } from "@pibot/models-contract/full";
@@ -92,13 +98,18 @@ export function useCustomProvider(
   const [id] = useState(() => (provider.id === "new-custom" ? crypto.randomUUID() : provider.id));
   const [form, setForm] = useState<FormState>(
     (): FormState => ({
-      name: provider.id === "new-custom" ? "" : provider.name,
+      name:
+        provider.id === ARK_AGENT_PLAN_ID
+          ? ARK_AGENT_PLAN_NAME
+          : provider.id === "new-custom"
+            ? ""
+            : provider.name,
       baseUrl: presets[provider.id] ?? "",
       api: "openai-completions",
       key: "",
       headers: [],
       clearHeaders: false,
-      models: [],
+      models: provider.id === ARK_AGENT_PLAN_ID ? ARK_AGENT_PLAN_MODELS.map(modelRow) : [],
       imageApi: customPresets[provider.id]?.imageApi ?? "none",
       imageModels: presetImageModels(provider.id, presets[provider.id] ?? "").map((entry) => ({
         ...entry,
@@ -228,6 +239,34 @@ export function useCustomProvider(
           : {}),
     };
   }
+  const arkPlan = provider.id === ARK_AGENT_PLAN_ID || isArkPlanUrl(form.baseUrl);
+  const arkRouteChanged =
+    !!saved && saved.baseUrl !== form.baseUrl && (isArkPlanUrl(saved.baseUrl) || arkPlan);
+  const arkInvalidModel =
+    arkPlan && form.models.some((model) => model.selected && isArkEndpointModel(model.id));
+
+  function switchToArkPlan() {
+    // Changing quota routes requires the plan key, never silently reuse metered credentials.
+    setForm((current) => ({
+      ...current,
+      name: current.name || ARK_AGENT_PLAN_NAME,
+      baseUrl: ARK_AGENT_PLAN_URL,
+      api: "openai-completions",
+      key: current.baseUrl === ARK_AGENT_PLAN_URL ? current.key : "",
+      headers: current.baseUrl === ARK_AGENT_PLAN_URL ? current.headers : [],
+      clearHeaders:
+        current.baseUrl === ARK_AGENT_PLAN_URL
+          ? current.clearHeaders
+          : !!saved?.hasHeaders || !!saved?.headerNames.length,
+      models: [
+        modelRow(ARK_AGENT_PLAN_MODELS[0]),
+        ...current.models.filter(
+          (model) => !isArkEndpointModel(model.id) && model.id !== ARK_AGENT_PLAN_MODELS[0].id,
+        ),
+      ],
+      compat: current.baseUrl === ARK_AGENT_PLAN_URL ? current.compat : {},
+    }));
+  }
   const credentialPending = !!form.key || !!form.headers.length || form.clearHeaders;
   const credentialBlocked = task.blocked && credentialPending;
   // Autosaves run one after another so an older write can never land after a newer one.
@@ -242,7 +281,14 @@ export function useCustomProvider(
   function autosave(): Promise<boolean> {
     const current = form;
     const run = async () => {
-      if (!saved || credentialPending || snapshot(current) === baseline) return false;
+      if (
+        !saved ||
+        credentialPending ||
+        arkRouteChanged ||
+        arkInvalidModel ||
+        snapshot(current) === baseline
+      )
+        return false;
       if (
         ((customPresets[provider.id] && provider.id.endsWith("-api")) ||
           imageApiRequiresKey(saved.imageApi) ||
@@ -283,8 +329,18 @@ export function useCustomProvider(
   }
   async function save() {
     if (credentialBlocked) return;
+    if (arkInvalidModel) throw new SetupError("models.arkPlan.endpointModel");
+    if (arkRouteChanged && !form.key) throw new SetupError("models.arkPlan.keyRequired");
     if (
-      ((customPresets[provider.id] && provider.id.endsWith("-api")) ||
+      arkRouteChanged &&
+      (saved?.hasHeaders || saved?.headerNames.length) &&
+      !form.clearHeaders &&
+      !form.headers.length
+    )
+      throw new SetupError("models.arkPlan.keyRequired");
+    if (
+      (arkPlan ||
+        (customPresets[provider.id] && provider.id.endsWith("-api")) ||
         (form.imageApi !== "none" && imageApiRequiresKey(form.imageApi))) &&
       !form.key &&
       !saved?.hasApiKey
@@ -338,7 +394,13 @@ export function useCustomProvider(
       return;
     }
     try {
-      const tested = await testProvider(rpc, result.id, testModelId);
+      const tested = await testProvider(
+        rpc,
+        result.id,
+        arkPlan && !payload.models.some((model) => model.id === testModelId)
+          ? undefined
+          : testModelId,
+      );
       onConnectionChange?.(tested.verification === "credentials" ? "unknown" : "ok");
       task.setSuccess(
         t(
@@ -380,6 +442,7 @@ export function useCustomProvider(
     if (form.videoApi === "none" && form.imageApi !== "none" && !form.models.length)
       throw new SetupError("media.noChatDiscovery");
     const rpc = requirePeer(peer);
+    if (arkPlan) return;
     const unchangedCredentials = !form.key && !form.headers.length && !form.clearHeaders;
     const catalogApi =
       form.videoApi === "agnes"
@@ -438,6 +501,10 @@ export function useCustomProvider(
   }
   return {
     form,
+    arkPlan,
+    arkRouteChanged,
+    arkInvalidModel,
+    switchToArkPlan,
     videoCatalog,
     hasChatModels: chatModels(form).length > 0,
     saved,

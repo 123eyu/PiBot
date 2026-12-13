@@ -3,7 +3,7 @@ import { boundFileDiff, ExecError, pingLocalHost, readLocalNetworkState } from "
 import { privateNetworkHost } from "@pibot/policy";
 import { connectionNeedsUser, RpcError, RpcErrorCodes } from "@pibot/protocol-base";
 import { ChatNoticesRepo } from "@pibot/storage";
-import { executeBrowser, executeBrowserLogin } from "@pibot/tools/browser";
+import { executeBrowserLogin } from "@pibot/tools/browser";
 import {
   executeBackgroundCommand,
   executeRunCommand,
@@ -25,7 +25,8 @@ import { executeSearch, SearchRunError } from "../../integrations/search/search-
 import type { LocalService } from "../../local-service.ts";
 import { isOfficeInput } from "../media/office-tools.ts";
 import { projectNotesEdit } from "../notes/project-notes-edit.ts";
-import { consumeBrowserSecrets } from "./browser/secret-handles.ts";
+import { dispatchBrowser } from "./browser/browser-dispatch.ts";
+import { executeBrowserRun } from "./browser/browser-run.ts";
 import { businessConfirmation } from "./business-confirmation.ts";
 import { executeCapabilityConnector } from "./connectors/capability-execute.ts";
 import { unavailableConnectionSummary } from "./connectors/connection-summary.ts";
@@ -369,38 +370,8 @@ export async function executeTool(
         : { text: "Operating the computer is unavailable / 无法操作电脑", isError: true };
     }
     if (input.tool === "browser_login") return await executeBrowserLogin(run, prepared, signal);
-    if (isBrowserInput(input)) {
-      if (prepared.browserSecretUses?.length) {
-        run.assertDispatch(prepared);
-        if (!prepared.confirmedNow)
-          throw new RpcError(RpcErrorCodes.invalidParams, "secret_handle_refused");
-        await consumeBrowserSecrets(local, context, prepared, signal);
-        run.assertDispatch(prepared);
-        for (const use of prepared.browserSecretUses)
-          local.approvals.audit.append({
-            botId: context.botId,
-            runId: context.runId,
-            kind: "exec.started",
-            summary: "Secret handle used / 使用秘密句柄",
-            detail: {
-              actor: "automatic",
-              toolName: input.tool,
-              target: use.destination,
-              domain: use.site,
-              reason: `${use.kind}: ${use.name}`,
-            },
-          });
-      }
-      // Uploads take the paths policy resolved and judged, never the model's raw strings.
-      const browserInput =
-        input.tool === "browser_upload"
-          ? { ...input, args: { ...input.args, paths: prepared.sendPaths ?? [] } }
-          : input;
-      const result = await executeBrowser(run, prepared, browserInput, signal);
-      if (input.tool === "browser_screenshot" && !result.isError && context.browserFailures)
-        context.browserFailures.screenshotTaken = true;
-      return result;
-    }
+    if (input.tool === "browser_run") return await executeBrowserRun(run, prepared, signal);
+    if (isBrowserInput(input)) return await dispatchBrowser(run, prepared, input, signal);
     if (
       input.tool === "run_command" &&
       [prepared.gitConfiguration, prepared.gitHook, prepared.hostSsh, prepared.gitEntries].filter(

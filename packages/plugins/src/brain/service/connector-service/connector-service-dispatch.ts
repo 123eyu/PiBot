@@ -17,9 +17,11 @@ import {
   accessAllows,
   ConnectorAuthenticationError,
   ConnectorCallError,
+  ConnectorNativeError,
   ConnectorNetworkBlockedError,
   connectorNativeDiagnostics,
   connectorResultCount,
+  connectorStartupSeconds,
   RpcError,
   RpcErrorCodes,
 } from "@pibot/plugins-contract/full";
@@ -27,8 +29,10 @@ import { connectionConfirmation } from "@pibot/policy";
 import type { z } from "zod";
 import { isManagedNotionRead } from "../../../store/notion-tools.ts";
 import { connectionAvailability } from "../connection-availability.ts";
+import { ConnectorOpenError } from "../connector-runtime.ts";
 import { connectorSecretUses } from "../connector-secrets.ts";
 import type { ConnectorServiceOperations } from "../connector-service.ts";
+import { stdioToolCatalogCacheKey } from "./connector-service-cache.ts";
 import { discoveryCursor } from "./connector-service-shared.ts";
 
 /** Metadata only: never opens a transport or imports plugin code. */
@@ -164,19 +168,21 @@ export function resolveToolStep(
     connector,
     knowledgeWrite ? input.tool : undefined,
   );
-  const tool =
+  const builtinPolicy =
     plugin.sourceKind === "builtin"
+      ? this.registry.toolPolicy(
+          plugin.pluginId,
+          persistedTool.tool,
+          persistedTool.schema,
+          input.args,
+        )
+      : undefined;
+  const tool =
+    builtinPolicy !== undefined
       ? {
           ...persistedTool,
-          readOnly:
-            persistedTool.readOnly &&
-            this.registry.toolPolicy(plugin.pluginId, persistedTool.tool).readOnly,
-          draftBinding: this.registry.toolPolicy(
-            plugin.pluginId,
-            persistedTool.tool,
-            persistedTool.schema,
-            input.args,
-          ).draftBinding,
+          readOnly: persistedTool.readOnly && builtinPolicy.readOnly,
+          draftBinding: builtinPolicy.draftBinding,
         }
       : writable !== undefined && !isManagedNotionRead(persistedTool.tool)
         ? { ...persistedTool, readOnly: false }
@@ -194,15 +200,27 @@ export function resolveToolStep(
         validation === "invalid" ? "connector_args_invalid" : "connector_schema_unsupported",
       );
   } else validateConnectorArgs(tool.schema, input.args);
-  const builtinCallTimeout =
-    plugin.sourceKind === "builtin"
-      ? this.registry.fromInstallation(plugin)?.mcp?.callTimeoutMs
+  const mcp =
+    plugin.sourceKind === "builtin" ? this.registry.fromInstallation(plugin)?.mcp : undefined;
+  const effective = this.registry.effectiveServer(plugin, server);
+  const builtinCallTimeout = mcp?.callTimeoutMs;
+  const openTimeoutMs =
+    effective.transport === "stdio"
+      ? server.startupTimeoutSec !== undefined
+        ? server.startupTimeoutSec * 1000
+        : (mcp?.openTimeoutMs ?? connectorStartupSeconds(effective) * 1000)
       : undefined;
   const effectiveOutsideSandbox =
     connector.outsideSandbox ||
-    (plugin.sourceKind === "builtin" &&
-      this.registry.fromInstallation(plugin)?.mcp?.outsideSandboxAlways === true) ||
+    (plugin.sourceKind === "builtin" && mcp?.outsideSandboxAlways === true) ||
     (connector.kind === "mcp_stdio" && (this.deps.platform ?? process.platform) === "win32");
+  // Normalize idle -> ready in the authorization snapshot so background idle drain / lazy wakeup
+  // never invalidates an in-flight approval, query translation or send draft.
+  const snapshotConnector = {
+    ...connector,
+    ...(connector.status === "idle" ? { status: "ready" as const } : {}),
+    ...(effectiveOutsideSandbox ? { outsideSandbox: true } : {}),
+  };
   return {
     ...(groupId ? { groupId } : {}),
     secretUses,
@@ -212,9 +230,11 @@ export function resolveToolStep(
       tool.tool === "inspiration_search" &&
       tool.readOnly && { translateImageInspirationQuery: true as const }),
     ...(builtinCallTimeout ? { callTimeoutMs: builtinCallTimeout } : {}),
+    ...(openTimeoutMs ? { openTimeoutMs } : {}),
+    ...(builtinPolicy?.outwardPublish ? { outwardPublish: true as const } : {}),
     pluginRevision: plugin.revision,
     pluginDigest: plugin.digest,
-    connector: effectiveOutsideSandbox ? { ...connector, outsideSandbox: true } : connector,
+    connector: snapshotConnector,
     access,
     tool,
     argsDigest: connectorDigest(input.args),
@@ -349,11 +369,13 @@ export async function dispatchCheckedStep(
         if (
           !this.deps.catalog.matches(input.connectorId, approved.connector.catalogVersion, live)
         ) {
+          const cacheKey = stdioToolCatalogCacheKey(this, input.connectorId);
           const published = this.deps.catalog.publish({
             connectorId: input.connectorId,
             expectedRevision: approved.connector.revision,
             tools: live,
             actorBotId: this.deps.actorBotId,
+            ...(cacheKey ? { cacheKey } : {}),
           });
           this.applyBuiltinDefaults(input.connectorId, live);
           this.emitConnectorChanged(input.connectorId);
@@ -398,6 +420,7 @@ export async function dispatchCheckedStep(
         return result;
       },
       signal,
+      approved.callTimeoutMs ?? (draft ? 60_000 : 30_000),
     );
     report(true, null, connectorResultCount(value), value);
     return value;
@@ -416,24 +439,46 @@ export async function dispatchCheckedStep(
         return false;
       }
     })();
+    if (error instanceof ConnectorNativeError && error.nativeDiagnostics)
+      this.deps.logNativeState?.({
+        connectorId: input.connectorId,
+        errorCode: error.failureCode,
+        ...error.nativeDiagnostics,
+      });
     report(
       false,
       authNotConfigured
         ? "connector_auth_not_configured"
-        : error instanceof ConnectorCallError
-          ? (error.reason ??
-            (error.outcome === "unknown" ? "outcome_unknown" : "connector_tool_failed"))
-          : error instanceof ConnectorToolError
-            ? error.code
-            : signal.aborted
-              ? "cancelled"
-              : "connector_call_failed",
+        : error instanceof ConnectorNativeError
+          ? error.failureCode
+          : error instanceof ConnectorOpenError
+            ? error.failureCode
+            : error instanceof ConnectorCallError
+              ? (error.reason ??
+                (error.outcome === "unknown" ? "outcome_unknown" : "connector_tool_failed"))
+              : error instanceof ConnectorToolError
+                ? error.code
+                : error instanceof DOMException && error.name === "TimeoutError"
+                  ? "timeout"
+                  : signal.aborted
+                    ? "cancelled"
+                    : "connector_call_failed",
       null,
       error,
     );
     if (error instanceof ConnectorNetworkBlockedError) throw error;
     if (dispatched && dispatchSignal?.aborted) throw new ConnectorCallError("unknown");
     if (error instanceof ConnectorCallError) throw error;
+    if (error instanceof ConnectorNativeError) {
+      if (!dispatched && error.failureCode === "permission_required") {
+        try {
+          await this.markNeedsAuth(input.connectorId);
+        } catch {
+          // A superseding stop or removal already owns the status row; preserve the native reason.
+        }
+      }
+      throw new ConnectorCallError(dispatched ? "unknown" : "failed", error.failureCode);
+    }
     if (error instanceof ConnectorAuthenticationError) {
       if (authNotConfigured) {
         throw new ConnectorToolError("connector_auth_not_configured");
@@ -450,6 +495,16 @@ export async function dispatchCheckedStep(
     // Cancellation or loss of a response cannot prove that the remote write had no effect.
     if (dispatched) throw new ConnectorCallError("unknown");
     signal.throwIfAborted();
+    if (
+      error instanceof ConnectorOpenError &&
+      [
+        "secret_required",
+        "isolation_unavailable",
+        "unsupported_platform",
+        "website_approval_required",
+      ].includes(error.failureCode)
+    )
+      throw new ConnectorToolError("connector_unavailable");
     if (
       error instanceof ConnectorToolError ||
       (error instanceof RpcError &&

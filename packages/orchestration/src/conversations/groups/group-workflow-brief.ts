@@ -45,6 +45,9 @@ export function stepInstructions(
   narrower = false,
   upstreamChecks?: string,
   upstreamFiles?: string,
+  priorAnswers?: string,
+  /** Git and check commands the upstream members ran, with exit codes and output tails. */
+  upstreamCommands?: string,
 ): string | undefined {
   const failed = previous?.result?.items.filter((item) => item.status === "fail") ?? [];
   const text = redact(
@@ -66,7 +69,7 @@ export function stepInstructions(
         ? groupWorkflowBriefPrompts.verification
         : "",
       step.acceptance.some((item) => item.check === "verdict")
-        ? "结论须有本轮执行命令的真实退出码或程序记录的截图。调用 delivery_evidence({}) 可查这些凭证；多个结论项时，在报告给每项单独写一行 Evidence <验收项ID>: <凭证ID>。 / Support the verdict with a real check command exit code or an observed screenshot from this run. Read these with delivery_evidence({}). If the step has multiple verdict criteria, add a separate Evidence <criterion ID>: <evidence ID> line for each."
+        ? "结论须有本轮执行命令的真实退出码、程序记录的截图，或在核对纯计划产物（如读取上游截图）时本轮通过 read_file 读取该产物的记录（代码或工作区改动仍须实际运行检查命令）。调用 delivery_evidence({}) 可查这些凭证；多个结论项时，在报告给每项单独写一行 Evidence <验收项ID>: <凭证ID>。结论行和凭证行不计入正文句数或字数限制。 / Support the verdict with a real check command exit code, an observed screenshot, or—when inspecting plan outputs such as an upstream screenshot without workspace code changes—this run's `read_file` record of that plan output (code or workspace changes still require running real checks). Read these with delivery_evidence({}). If the step has multiple verdict criteria, add a separate Evidence <criterion ID>: <evidence ID> line for each. Verdict and Evidence lines do not count toward body length or sentence limits."
         : "",
       review ?? "",
       continued?.interruption === "wake"
@@ -82,13 +85,16 @@ export function stepInstructions(
         ? "上游产物路径已列在依赖上下文中；按这些路径直接读取（独立工作区内相对于当前工作目录），不要仅列出群文件夹根目录，.pibot 是隐藏目录。 / Upstream output paths are listed in the dependency context; read those paths directly (relative to the current working directory in an isolated workspace). Do not look only at the group folder root: .pibot is hidden."
         : "",
       plan.source.kind === "dynamic"
-        ? "电脑操作截图由 Pi Bot 自动保存为本轮凭证，不在产物目录。通过 delivery_evidence({}) 查看截图凭证，不要搜索 Pi Bot 数据目录或自行复制其截图。 / Pi Bot stores computer-use screenshots as this run's evidence, not in the artifact folder. Use delivery_evidence({}) to find screenshot evidence; never search Pi Bot's data directory or copy its stored screenshots."
+        ? // The program copies each step's screenshots into the plan output folder (group-screenshot.ts)
+          // and lists them in dependents' context; saying they were "not in the artifact folder"
+          // made coordinators refuse to hand screenshots on.
+          "电脑操作截图由 Pi Bot 自动记录为本轮凭证，并另存一份到本计划产物目录的 screenshots/<步骤id>/；依赖本步骤的成员会在依赖上下文里拿到这些图片路径。通过 delivery_evidence({}) 查看截图凭证，不要搜索 Pi Bot 数据目录或自行复制截图。 / Pi Bot records computer-use screenshots as this run's evidence and saves a copy under this plan's output folder at screenshots/<step id>/; members whose step depends on this one receive those image paths in their dependency context. Use delivery_evidence({}) to find screenshot evidence; never search Pi Bot's data directory or copy screenshots yourself."
         : "",
       step.acceptance.some((item) => item.check === "exists" && screenshotEvidenceCriterion(item))
         ? "只把用户要求的说明写入 Markdown 交付路径；程序会独立检查本轮确有截图凭证。 / Write the requested description at the Markdown delivery path; the program independently checks that this run recorded an available screenshot."
         : "",
       step.acceptance.some((item) => item.check === "verdict" && screenshotEvidenceCriterion(item))
-        ? "在 Markdown 说明文件中写结论：通过（或不通过），以及 Evidence <验收项ID>: <截图凭证ID>。 / In the Markdown description write Verdict: PASS (or FAIL) and Evidence <criterion ID>: <screenshot evidence ID>."
+        ? "在 Markdown 说明文件中写结论：通过（或不通过），以及 Evidence <验收项ID>: <凭证ID>（本轮截图或 read_file 读图凭证，不计入正文句数限制）。 / In the Markdown description write Verdict: PASS (or FAIL) and Evidence <criterion ID>: <evidence ID> (from this run's screenshot or `read_file` image observation; excluded from body length limits)."
         : "",
     ]
       .filter(Boolean)
@@ -118,10 +124,24 @@ export function stepInstructions(
     files && withEvidence.length + 2 + files.length <= BRIEF_CHARS
       ? `${withEvidence}\n\n${files}`
       : withEvidence;
+  const commands = upstreamCommands
+    ? redact(
+        `上游成员运行的命令（Pi Bot 记录的命令、退出码和输出末尾） / Commands the upstream members ran (Pi Bot's records: command, exit code, end of output):\n${upstreamCommands}`,
+      )
+    : "";
+  const withCommands =
+    commands && withFiles.length + 2 + commands.length <= BRIEF_CHARS
+      ? `${withFiles}\n\n${commands}`
+      : withFiles;
+  const answers = priorAnswers ? redact(priorAnswers) : "";
+  const withAnswers =
+    answers && withCommands.length + 2 + answers.length <= BRIEF_CHARS
+      ? `${withCommands}\n\n${answers}`
+      : withCommands;
   const children = groupWorkflowBriefPrompts.executionChildren;
-  return plan.source.kind === "dynamic" && withFiles.length + 2 + children.length <= BRIEF_CHARS
-    ? `${withFiles}\n\n${children}`
-    : withFiles;
+  return plan.source.kind === "dynamic" && withAnswers.length + 2 + children.length <= BRIEF_CHARS
+    ? `${withAnswers}\n\n${children}`
+    : withAnswers;
 }
 
 /** Defer only declared human checks; missing evidence and unreadable program checks still stop. */

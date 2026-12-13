@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { allowResidentModelSettings } from "@pibot/policy";
 import {
   type BufferedEvent,
   createPeer,
@@ -11,6 +12,7 @@ import {
   RpcError,
   RpcErrorCodes,
 } from "@pibot/protocol";
+import { residentModelMethods } from "@pibot/remote-contract";
 import { z } from "zod";
 import type { RemoteReceiptsRepo } from "../../store/index.ts";
 import { isPhoneBrowserMethod, type PhoneBrowser } from "../browser/phone-browser.ts";
@@ -27,7 +29,7 @@ import { groupEvidence } from "./group-evidence.ts";
 import { projectLegacyMemoryResult } from "./memory-compat.ts";
 import { projectLegacyOriginResult } from "./origin-compat.ts";
 import { phoneCaller } from "./phone-caller.ts";
-import type { RemoteKernelPort } from "./port.ts";
+import type { RemoteKernelPort, ResidentBrowserPort } from "./port.ts";
 import { previewChunks } from "./preview-chunks.ts";
 import { clampRecordParams, clampRecordResult, isRecordMethod } from "./records-limits.ts";
 import { PHONE_UNLOCK_KEY } from "./settings-allowlist.ts";
@@ -72,7 +74,10 @@ interface GatewayOptions {
   receipts: RemoteReceiptsRepo;
   signal: AbortSignal;
   active(): void;
-  self(): object;
+  self(residentHost: boolean, residentBrowser: boolean): object | Promise<object>;
+  resident?: boolean;
+  /** A resident host whose Bot browser runs headless: its pages are reachable from the phone. */
+  residentBrowser?: Pick<ResidentBrowserPort, "install">;
   update(params: unknown): Promise<unknown>;
   browser: PhoneBrowser;
   /** The phone reported which data switches it has on (display only; it enforces them). */
@@ -83,7 +88,7 @@ interface GatewayOptions {
     method: OfflinePhoneMethod,
     params: unknown,
     signal: AbortSignal,
-    extendedThinking: boolean,
+    flags: { extendedThinking: boolean; phoneFallback: boolean },
   ): Promise<unknown>;
   phoneCapabilitySignal?(): AbortSignal;
   authorize?(method: string, params: unknown): void;
@@ -98,7 +103,9 @@ interface GatewayOptions {
 }
 const messageKey = (id: unknown) => JSON.stringify([typeof id, id]);
 export function phoneGateway(options: GatewayOptions) {
+  const residentSetupMethods = new Set<string>(residentModelMethods);
   let extendedThinking = false;
+  let phoneFallback = false;
   let memoryLayers = false;
   let compactionParts = false;
   let inheritedModels = false;
@@ -159,7 +166,9 @@ export function phoneGateway(options: GatewayOptions) {
         sent(event.params.seq);
       }
     } catch {
-      // Evicted meanwhile: the phone's next events.resume gets resumeUnavailable and reloads.
+      // Evicted meanwhile (the buffer keeps 200 events / 2 MB). Safe to drop here because the
+      // phone also reads from its own cursor when it returns to the foreground (events.resume,
+      // live events held until that answer): it gets resumeUnavailable and reloads its screens.
     }
   };
   const peer = createPeer(
@@ -194,7 +203,10 @@ export function phoneGateway(options: GatewayOptions) {
           if (caller.receive(raw)) return;
           const request = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
           const method =
-            typeof request.method === "string" && isPhoneMethod(request.method)
+            typeof request.method === "string" &&
+            (isPhoneMethod(request.method) ||
+              (options.resident && residentSetupMethods.has(request.method)) ||
+              (options.residentBrowser && request.method === "resident.browser.install"))
               ? request.method
               : "unavailable_method";
           try {
@@ -209,10 +221,31 @@ export function phoneGateway(options: GatewayOptions) {
               throw new RpcError(RpcErrorCodes.invalidRequest, "remote_request_invalid");
             if (method === "unavailable_method")
               throw new RpcError(RpcErrorCodes.methodNotFound, "remote_method_unavailable");
+            if (
+              options.resident &&
+              (method.startsWith("computer.") ||
+                (!options.residentBrowser &&
+                  (method.startsWith("browser.") || method.startsWith("remote.browser."))))
+            )
+              throw new RpcError(RpcErrorCodes.unsupported, "resident_desktop_feature_unsupported");
             const key = messageKey(request.id);
             if (pending.size >= 16 || pending.has(key))
               throw new RpcError(RpcErrorCodes.busy, "remote_request_capacity");
-            restrictPhoneParams(method, request.params);
+            if (
+              residentSetupMethods.has(method) ||
+              (method === "models.list" && options.resident)
+            ) {
+              if (
+                !allowResidentModelSettings({
+                  resident: options.resident === true,
+                  paired: true,
+                  method,
+                  params: request.params,
+                })
+              )
+                throw new RpcError(RpcErrorCodes.unsupported, "remote_model_setup_unavailable");
+            } else if (method !== "resident.browser.install")
+              restrictPhoneParams(method, request.params);
             if (!quiet(method)) options.audit(method, "started");
             pending.set(key, method);
             if (method === "events.resume") {
@@ -250,13 +283,22 @@ export function phoneGateway(options: GatewayOptions) {
     if (method === "devices.self") {
       const selfParams = input as MethodParams["devices.self"];
       extendedThinking = selfParams?.extendedThinking === 1;
+      phoneFallback = selfParams?.phoneFallback === 1;
       memoryLayers = selfParams?.memoryLayers === 1;
       compactionParts = selfParams?.compactionParts === 1;
       inheritedModels = selfParams?.inheritedModels === 1;
       runOrigin = selfParams?.runOrigin ?? 0;
       evidenceEnabled = selfParams?.groupEvidence === 1;
       if (!evidenceEnabled) evidence.clear();
-      return { ...options.self(), ...(evidenceEnabled ? { groupEvidence: 1 as const } : {}) };
+      return {
+        ...(await options.self(selfParams?.residentHost === 1, selfParams?.residentBrowser === 1)),
+        ...(evidenceEnabled ? { groupEvidence: 1 as const } : {}),
+      };
+    }
+    if (method === "resident.browser.install") {
+      if (!options.residentBrowser)
+        throw new RpcError(RpcErrorCodes.unsupported, "resident_desktop_feature_unsupported");
+      return options.residentBrowser.install(requestSignal);
     }
     if (evidenceMethods.has(method) && !evidenceEnabled)
       throw new RpcError(RpcErrorCodes.unsupported, "group_evidence_not_negotiated");
@@ -289,7 +331,7 @@ export function phoneGateway(options: GatewayOptions) {
     }
     if (isOfflinePhoneMethod(method)) {
       if (!options.offline) throw new RpcError(RpcErrorCodes.unsupported, "offline_unavailable");
-      return options.offline(method, input, requestSignal, extendedThinking);
+      return options.offline(method, input, requestSignal, { extendedThinking, phoneFallback });
     }
     if (method === "remote.phoneData.state") {
       return (
@@ -371,7 +413,11 @@ export function phoneGateway(options: GatewayOptions) {
       uploads.release(ids);
     }
   }
-  for (const method of phoneMethods) {
+  for (const method of [
+    ...phoneMethods,
+    ...(options.resident ? residentModelMethods : []),
+    ...(options.residentBrowser ? (["resident.browser.install"] as const) : []),
+  ]) {
     if (method === "events.resume") continue;
     peer.handle(method, async (params, { signal }) => {
       const work = execute(method, params, signal);

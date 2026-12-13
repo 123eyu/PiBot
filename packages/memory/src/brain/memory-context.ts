@@ -67,8 +67,26 @@ export function memoryPromptParts(
   semantic?: readonly RankedMemory[],
 ): MemoryPromptParts {
   if (request?.authorizedPerson) return { base: "", recalled: "" };
-  const owners = memoryOwners(db, botId, groupId, request?.project, request?.groupOnly);
-  const { resident, recalled } = selectMemory(db, redactor, botId, owners, request, semantic);
+  const owners = memoryOwners(db, botId, groupId, request?.project, request?.groupOnly).filter(
+    (owner) => !request?.scopes || request.scopes.includes(owner.scope),
+  );
+  const selected = selectMemory(db, redactor, botId, owners, request, semantic);
+  // Keep whole notes and count only what reaches the agent. Related notes reserve their space
+  // first, rather than being crowded out by a large resident set.
+  let remainingNotes = request?.maxNotes ?? Infinity;
+  let remainingChars = request?.maxChars ?? Infinity;
+  const capped = (notes: Memory[]) =>
+    request?.maxNotes === undefined && request?.maxChars === undefined
+      ? notes
+      : notes.filter((note) => {
+          const size = redactor.redact(recalledMemoryText([note])).length + 128;
+          if (remainingNotes <= 0 || size > remainingChars) return false;
+          remainingNotes--;
+          remainingChars -= size;
+          return true;
+        });
+  const recalled = capped(selected.recalled);
+  const resident = capped(selected.resident);
   const ids = [...resident, ...recalled].map((note) => note.id);
   const base = resident.length
     ? MEMORY_HEADER +

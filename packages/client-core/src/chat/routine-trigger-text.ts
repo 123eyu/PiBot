@@ -22,6 +22,9 @@ const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ??
  * the trigger's structured fields; the content itself only ever goes to the model.
  */
 export function routineTriggerText(trigger: RoutineTrigger, t: Translate) {
+  if (trigger.check) {
+    return t("routines.triggerMessage.check", { target: trigger.check.target });
+  }
   if (trigger.connection) {
     const { connectorName, check, changed } = trigger.connection;
     return t("routines.triggerMessage.connection", {

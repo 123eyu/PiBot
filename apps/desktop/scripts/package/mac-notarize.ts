@@ -155,10 +155,10 @@ async function sha512(file: string) {
 }
 
 /**
- * Signing and stapling rewrite the disk image (and the bridge rewrites the update zip) after
- * builder recorded its checksum and blockmap. The update manifests must name the final bytes
- * (publish.mjs compares them), and the stale blockmap goes: without one, electron-updater
- * downloads the whole file instead of a differential update.
+ * Signing and stapling rewrite the disk image after builder recorded its checksum and blockmap.
+ * The update manifests must name the final bytes (publish.mjs compares them), and the stale
+ * blockmap goes: without one, electron-updater downloads the whole file instead of a differential
+ * update.
  */
 export async function refreshArtifactRecords(directory: string, version: string, file: string) {
   const name = basename(file);

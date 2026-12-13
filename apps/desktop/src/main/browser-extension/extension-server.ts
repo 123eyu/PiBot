@@ -3,7 +3,7 @@ import { chmod, mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { z } from "zod";
-import { ExtensionHost } from "./extension-host.ts";
+import { type ExtensionEvents, ExtensionHost } from "./extension-host.ts";
 
 const MAX_LINE = 2 * 1024 * 1024;
 const ENDPOINT_FILE = "browser-extension.json";
@@ -18,13 +18,20 @@ export const ExtensionEndpointSchema = z.strictObject({
  * connects here (a Unix socket inside the data folder's 0700 runtime directory; loopback TCP on
  * Windows) and must present the token from the endpoint file first. Every connected browser stays
  * connected: with ego lite and Chrome both open, Bots use the one `preferred` names (the default
- * browser), and otherwise the newest.
+ * browser), and otherwise the newest. Once Bots work in a browser they stay there: a reconnect of
+ * another browser, or this one's own service-worker restart, must not move the next step to a
+ * different browser whose tabs, logins and tab names are not the ones the Bot is using.
  */
+const PIN_GRACE_MS = 20_000;
+const PIN_IDLE_MS = 10 * 60_000;
+
 export async function startExtensionServer(options: {
   dataDir: string;
   logger: { info(message: string): void; warn(message: string): void };
   onChange(): void;
-  onStop(params: { botId: string; tab?: string }): void;
+  events: ExtensionEvents;
+  /** A connection closed: whatever it held (a takeover) ends with it. */
+  onClosed?(host: ExtensionHost): void;
   /** The browser to use when several are connected, by the id `ExtensionHost.id` reports. */
   preferred?(): string | undefined;
 }) {
@@ -36,6 +43,16 @@ export async function startExtensionServer(options: {
   if (!windows) await rm(socketPath, { force: true });
   // Insertion order is connection order: the last live one is the newest.
   const connections = new Map<Socket, ExtensionHost>();
+  // The browser Bots work in, and since when it has been away (0 = connected). An extension comes
+  // back about two seconds after a drop; past the grace the browser is treated as gone.
+  // Pinned by Bot actions only (`used`), so a status read never picks the browser; ten idle
+  // minutes release it and the default browser is chosen again.
+  let pinned: string | undefined;
+  let pinnedAwaySince = 0;
+  let usedAt = 0;
+  const liveHosts = () => [...connections.values()].filter((host) => host.connected);
+  const pinnedAway = () =>
+    !!pinned && !!pinnedAwaySince && Date.now() - pinnedAwaySince < PIN_GRACE_MS;
   const log = (event: string, extra: Record<string, unknown> = {}) =>
     options.logger.info(JSON.stringify({ module: "browser-extension", event, ...extra }));
 
@@ -81,7 +98,7 @@ export async function startExtensionServer(options: {
           authed = true;
           clearTimeout(authTimer);
           const app = typeof message.app === "string" ? message.app.slice(0, 200) : undefined;
-          host = new ExtensionHost(send, options.onStop, app);
+          host = new ExtensionHost(send, options.events, app);
           connections.set(socket, host);
           continue;
         }
@@ -91,6 +108,7 @@ export async function startExtensionServer(options: {
             log("connected", { browser: host?.id ?? "unknown", open: connections.size });
             options.onChange();
           } else if (message.event === "stop") host?.stop(message.payload);
+          else if (message.event === "takeover") host?.takeover(message.payload);
           else if (typeof message.id === "string") host?.response(message);
         } catch {
           // A malformed frame from the extension fails only itself; the bridge stays up.
@@ -100,8 +118,12 @@ export async function startExtensionServer(options: {
     });
     const closed = () => {
       clearTimeout(authTimer);
+      const id = host?.id;
       host?.close();
+      if (host) options.onClosed?.(host);
       if (connections.delete(socket)) {
+        if (id && id === pinned && !liveHosts().some((other) => other.id === id))
+          pinnedAwaySince = Date.now();
         log("disconnected", { open: connections.size });
         options.onChange();
       }
@@ -125,9 +147,51 @@ export async function startExtensionServer(options: {
   return {
     /** The live extension, if one said hello. */
     get host() {
-      const live = [...connections.values()].filter((host) => host.connected);
+      const live = liveHosts();
+      if (pinned && Date.now() - usedAt > PIN_IDLE_MS) {
+        pinned = undefined;
+        pinnedAwaySince = 0;
+      }
+      if (pinned) {
+        const same = live.findLast((host) => host.id === pinned);
+        if (same) {
+          pinnedAwaySince = 0;
+          return same;
+        }
+        // Reconnecting: no browser for now (callers wait) rather than another browser.
+        if (pinnedAway()) return undefined;
+        pinned = undefined;
+        pinnedAwaySince = 0;
+      }
       const preferred = live.length > 1 ? options.preferred?.() : undefined;
       return (preferred && live.findLast((host) => host.id === preferred)) || live.at(-1);
+    },
+    /** A Bot acted through this browser: keep its next steps there. */
+    used(host: ExtensionHost) {
+      if (!host.id) return;
+      if (pinned !== host.id) pinnedAwaySince = 0;
+      pinned = host.id;
+      usedAt = Date.now();
+    },
+    /** Resolves when the browser Bots work in is back, or its grace has run out. */
+    async reconnected(signal?: AbortSignal) {
+      while (pinnedAway() && !liveHosts().some((host) => host.id === pinned)) {
+        signal?.throwIfAborted();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+    },
+    /**
+     * Ends the connection Bots use now. Its native host exits with it, the extension sees the
+     * disconnect and connects again by itself: the way out of a connection that answers nothing.
+     */
+    drop() {
+      const current = this.host;
+      for (const [socket, host] of connections)
+        if (host === current) {
+          log("dropped", { browser: host.id ?? "unknown" });
+          host.close();
+          socket.destroy();
+        }
     },
     async close() {
       for (const [socket, host] of connections) {

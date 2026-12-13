@@ -1,4 +1,4 @@
-import type { DirectFailure, PathByeReason, PathLatency } from "@pibot/link";
+import type { DirectFailure, PathByeReason, PathEvent, PathLatency } from "@pibot/link";
 import type { MethodParams, MethodResults } from "@pibot/protocol";
 import type { Port } from "@pibot/protocol-base";
 import type { DesktopCallHandler } from "./desktop-calls.ts";
@@ -71,6 +71,22 @@ export interface LinkConnection {
   epoch?: string;
   onClose(listener: () => void): () => void;
   onInteractive?(listener: (state: "available" | "quit") => void): () => void;
+  /** Suspends physical transports (e.g. app background) while retaining session resume state. */
+  suspend?(reason?: PathByeReason): Promise<void>;
+  /** Resumes physical transports in 1 RTT after a background suspend. */
+  resumeFromSuspend?(): void;
+  /** True while the session holds an unexpired, non-overflowed resume credential. */
+  isResumable?(): boolean;
+  /** Seamless path/suspension state updates on a resumable session (keeps the same Port/Peer). */
+  onPathState?(
+    listener: (state: {
+      path: "direct" | "relay" | "lan";
+      pathKind?: "lan" | "punched";
+      suspended: boolean;
+    }) => void,
+  ): () => void;
+  /** Structured transport lifecycle events (`resumed`, `path_switch`, …) for summary logging. */
+  onLinkEvent?(listener: (event: PathEvent) => void): () => void;
   /** `reason` is announced to a computer that understands it (keepalive negotiated). */
   close(reason?: PathByeReason): Promise<void>;
   /** Fixed code for why this connection ended (relay_close_1006, heartbeat_timeout, ...). */
@@ -89,6 +105,11 @@ export interface LinkConnection {
     lanAddresses?: string[];
     directMode?: "lan" | "stun";
     interactive?: "available" | "quit";
+    hostKind?: "desktop" | "resident";
+    setupNeeded?: boolean;
+    isolationAvailable?: boolean;
+    /** A resident host's headless Bot browser (newer hosts only). */
+    browser?: import("@pibot/protocol").ResidentBrowserStatus;
     /**
      * The desktop's event stream for this phone (newer desktops): it outlives this connection,
      * so a reconnect resumes it; `seq` is where it stood when the desktop answered.

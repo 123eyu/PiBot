@@ -3,8 +3,12 @@ import { type PibotAndroidModule, pibotAndroid } from "../../../modules/pibot-an
 import type { PhoneSmsSource } from "./serve.ts";
 
 const POLL_MS = 3_000;
-/** Messages from just before the request still count (the page may have sent the SMS first). */
-const LEAD_MS = 120_000;
+/**
+ * Messages from just before the request still count: the page may have sent the SMS first, or the
+ * user solved a slider while no run was waiting (phone test 2026-12-12: two minutes missed a code
+ * sent during a human check). Codes usually stay valid about five minutes.
+ */
+const LEAD_MS = 300_000;
 const failure = (error: unknown) => {
   const code = (error as { code?: unknown } | null)?.code;
   return new RpcError(
@@ -14,6 +18,7 @@ const failure = (error: unknown) => {
 };
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted();
     const timer = setTimeout(done, ms);
     function done() {
       signal.removeEventListener("abort", stop);
@@ -55,16 +60,26 @@ function smsSource(android: PibotAndroidModule): PhoneSmsSource {
       }
     },
     async scanRecent(senderHint, waitMs, signal) {
-      const start = Date.now();
-      while (Date.now() - start < waitMs) {
+      const since = Date.now() - LEAD_MS;
+      const deadline = performance.now() + waitMs;
+      for (;;) {
+        signal.throwIfAborted();
+        // Include a final query at the cutoff. A loop conditioned on time before the query
+        // skips the last poll after the final shortened sleep, missing the end of the window.
+        const last = performance.now() >= deadline;
         let found: Awaited<ReturnType<typeof android.readRecentCode>>;
         try {
-          found = await android.readRecentCode(senderHint ?? null, start - LEAD_MS);
+          found = await android.readRecentCode(senderHint ?? null, since);
         } catch {
           throw new RpcError(RpcErrorCodes.unsupported, "phone_permission_denied");
         }
+        signal.throwIfAborted();
         if (found) return found;
-        await sleep(Math.min(POLL_MS, waitMs - (Date.now() - start)), signal);
+        if (last) break;
+        await sleep(
+          Math.min(POLL_MS, Math.max(0, Math.ceil(deadline - performance.now()))),
+          signal,
+        );
       }
       throw new RpcError(RpcErrorCodes.unsupported, "phone_sms_timeout");
     },

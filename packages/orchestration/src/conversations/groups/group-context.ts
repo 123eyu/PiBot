@@ -70,6 +70,7 @@ function taskSnapshots(
       for (const t of page) {
         const line = JSON.stringify({
           id: t.id,
+          threadConversationId: t.threadConversationId,
           bot: t.assigneeBotId,
           title: t.title,
           status: t.status,

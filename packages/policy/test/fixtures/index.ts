@@ -90,6 +90,7 @@ const settings: PermissionsSettings = {
   levels: {
     connector: "ask",
     agent_delegation: "ask",
+    bot_contact: "ask",
     bot_management: "ask",
     work_dispatch: "ask",
     pi_repair: "ask",

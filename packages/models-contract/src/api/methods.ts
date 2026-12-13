@@ -163,6 +163,9 @@ export const ModelProviderMethods = {
       ok: z.boolean(),
       verification: z.enum(["credentials", "generation"]).optional(),
       keyPlanMismatch: z.boolean().optional(),
+      arkPlanFailure: z
+        .union([z.literal(401), z.literal(403), z.literal(404), z.literal(429)])
+        .optional(),
       modelCount: count.optional(),
       error: AgentErrorCodeSchema.optional(),
     }),

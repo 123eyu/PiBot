@@ -715,3 +715,21 @@
   background: var(--prim);
   transition: width 180ms var(--ease-out);
 }
+/* No byte count reported yet: a moving bar instead of a 0% that looks stuck. */
+.progressIndeterminate {
+  width: 35%;
+  animation: progressIndeterminate 1.2s ease-in-out infinite;
+}
+@keyframes progressIndeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(285%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progressIndeterminate {
+    animation: none;
+  }
+}

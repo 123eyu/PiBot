@@ -24,11 +24,13 @@ const sections: {
   { title: "permissionsNetwork", categories: ["web"] },
   {
     title: "permissionsSending",
-    categories: ["connector", "send_out", "read_ai_config", "read_messages"],
+    categories: ["connector", "send_out", "read_ai_config", "read_messages", "bot_contact"],
   },
 ];
 const choices = (category: Category): Level[] =>
-  category === "send_out" || category === "read_ai_config" ? ["never", "ask"] : levels;
+  category === "send_out" || category === "read_ai_config" || category === "bot_contact"
+    ? ["never", "ask"]
+    : levels;
 
 function scopeText(
   grant: GrantListItem,
@@ -41,6 +43,13 @@ function scopeText(
   switch (scope.kind) {
     case "web_read":
       return shared("permissions.webReadScope");
+    case "bot_pair":
+      return shared(
+        scope.access === "read"
+          ? "permissions.botPairScope.read"
+          : "permissions.botPairScope.message",
+        { bot: grant.targetBotName || scope.botId },
+      );
     case "paid_image":
       return shared("permissions.paidImageScope", {
         model: `${grant.providerName || scope.provider} / ${scope.model}`,

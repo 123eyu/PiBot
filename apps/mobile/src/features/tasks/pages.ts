@@ -1,4 +1,12 @@
-import { ContinuationPendingSchema, type MethodResults, Methods } from "@pibot/protocol";
+import { routineCheckAccessFixable } from "@pibot/client-core";
+import {
+  ContinuationPendingSchema,
+  type MethodResults,
+  Methods,
+  RoutineCheckAccessNeedsSchema,
+  RoutineCheckSchema,
+  RoutineCheckSummarySchema,
+} from "@pibot/protocol";
 import { z } from "zod";
 import type { MobileRuntime } from "../../runtime/runtime.ts";
 import type { Conversation } from "../conversations/model.ts";
@@ -7,16 +15,91 @@ import { RECORD_WINDOW_MS } from "../records/model.ts";
 export type Run = MethodResults["chat.runs"][number];
 export type RoutineRun = MethodResults["routines.history"][number];
 const RUN_SOURCES = 20,
+  CHECK_SOURCES = 20,
   PARALLEL = 4;
+
+export const RoutineCheckEntrySchema = z.object({
+  routineId: z.string(),
+  botId: z.string(),
+  name: z.string(),
+  enabled: z.boolean(),
+  check: RoutineCheckSchema,
+  summary: RoutineCheckSummarySchema,
+  // The card a failing check can be fixed with ("Allow reading…"); never from an older computer.
+  access: RoutineCheckAccessNeedsSchema.optional(),
+});
+export type RoutineCheckEntry = z.infer<typeof RoutineCheckEntrySchema>;
+
 export const TaskCenterSchema = z.object({
   runs: Methods["chat.runs"].result,
   routines: Methods["routines.history"].result,
   chains: z.array(ContinuationPendingSchema).max(50),
   pausedUntil: z.string().max(40).nullable(),
-  // Optional so snapshots cached before this field still parse.
+  // Optional so snapshots cached before these fields (or older hosts) still parse cleanly.
   next: Methods["routines.summary"].result.shape.next.optional(),
+  /** When this copy was read: the phone says how current routine results are while offline. */
+  syncedAt: z.iso.datetime().optional(),
+  checkSummaries: z.record(z.string(), RoutineCheckSummarySchema).optional(),
+  checkRoutines: z.array(RoutineCheckEntrySchema).max(50).optional(),
 });
 export type TaskCenter = z.infer<typeof TaskCenterSchema>;
+
+async function optional<T>(read: Promise<T>, signal: AbortSignal): Promise<T | undefined> {
+  try {
+    return await read;
+  } catch (error) {
+    if (signal.aborted) throw error;
+    // Older hosts may not support newer check-first RPCs; degrade quietly.
+    return undefined;
+  }
+}
+
+async function readCheckSummaries(runtime: MobileRuntime, signal: AbortSignal) {
+  const listed = await optional(runtime.call("routines.list", { limit: 50 }, signal), signal);
+  const withCheck = (listed ?? [])
+    .filter((routine) => routine.check != null && !routine.deletedAt)
+    .slice(0, CHECK_SOURCES);
+  if (!withCheck.length) return undefined;
+  const checkSummaries: Record<string, z.infer<typeof RoutineCheckSummarySchema>> = {};
+  const checkRoutines: RoutineCheckEntry[] = [];
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < withCheck.length) {
+      const routine = withCheck[cursor++];
+      if (!routine?.check) continue;
+      const summary = await optional(
+        runtime.call("routines.checkStatus", { id: routine.id }, signal),
+        signal,
+      );
+      if (!summary) continue;
+      checkSummaries[routine.id] = summary;
+      // Asked only for a notice it can fix; an older computer answers "method not found" and
+      // the phone then offers no button.
+      const access =
+        summary.failureNoticeActive && routineCheckAccessFixable(summary.lastErrorCode)
+          ? await optional(
+              runtime.call(
+                "routines.checkAccess",
+                { botId: routine.botId, routineId: routine.id },
+                signal,
+              ),
+              signal,
+            )
+          : undefined;
+      checkRoutines.push({
+        routineId: routine.id,
+        botId: routine.botId,
+        name: routine.name,
+        enabled: routine.enabled,
+        check: routine.check,
+        summary,
+        ...(access?.status === "confirm" ? { access } : {}),
+      });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, withCheck.length) }, worker));
+  return checkRoutines.length ? { checkSummaries, checkRoutines } : undefined;
+}
 
 /**
  * chat.runs is scoped to one Bot or group, so the center reads the most recent conversations a
@@ -53,11 +136,12 @@ export async function readTaskCenter(
   signal: AbortSignal,
 ): Promise<TaskCenter> {
   const from = new Date(Date.now() - RECORD_WINDOW_MS).toISOString();
-  const [runs, routines, chains, summary] = await Promise.all([
+  const [runs, routines, chains, summary, checks] = await Promise.all([
     readRuns(runtime, rows, signal),
     runtime.call("routines.history", { from, limit: 100 }, signal),
     runtime.call("continuations.list", { limit: 50 }, signal),
     runtime.call("routines.summary", undefined, signal),
+    readCheckSummaries(runtime, signal),
   ]);
   return {
     runs,
@@ -65,6 +149,8 @@ export async function readTaskCenter(
     chains: chains.items,
     pausedUntil: summary.pausedUntil,
     next: summary.next,
+    syncedAt: new Date().toISOString(),
+    ...(checks ?? {}),
   };
 }
 export const isActive = (run: Run) => ["queued", "running", "waiting"].includes(run.status);

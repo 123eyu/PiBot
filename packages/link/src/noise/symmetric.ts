@@ -1,4 +1,5 @@
 import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
+import { hkdf } from "@noble/hashes/hkdf.js";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { concat, EMPTY, LinkError, sequence, utf8 } from "../core/bytes.ts";
@@ -32,6 +33,21 @@ export class Cipher {
       const cipher = chacha20poly1305(this.key, nonce, ad);
       const result = encrypt ? cipher.encrypt(data) : cipher.decrypt(data);
       this.n++;
+      return result;
+    } catch {
+      throw new LinkError("authentication_failed");
+    }
+  }
+  /** Decrypts at a strictly non-decreasing wire nonce (>= current cursor); never lowers the cursor. */
+  decryptAt(data: Uint8Array, nonceValue: bigint, ad: Uint8Array = EMPTY) {
+    if (!this.key) return data.slice();
+    if (nonceValue < this.n || nonceValue >= 0xffffffffffffffffn)
+      throw new LinkError("sequence_mismatch");
+    const nonce = concat(new Uint8Array(4), sequence(nonceValue));
+    try {
+      const cipher = chacha20poly1305(this.key, nonce, ad);
+      const result = cipher.decrypt(data);
+      this.n = nonceValue + 1n;
       return result;
     } catch {
       throw new LinkError("authentication_failed");
@@ -75,6 +91,18 @@ export class Symmetric {
   }
   split() {
     return noiseKdf(this.ck, EMPTY, 2) as [Uint8Array, Uint8Array];
+  }
+  /** Domain-separated session ID and resume secret bound to both the chaining key and transcript. */
+  deriveResume() {
+    const okm = hkdf(sha256, this.ck, this.h, utf8("pibot-session-resume-v1"), 48);
+    try {
+      return {
+        sessionId: okm.slice(0, 16),
+        resumeKey: okm.slice(16, 48),
+      };
+    } finally {
+      okm.fill(0);
+    }
   }
   dispose() {
     this.ck.fill(0);

@@ -59,12 +59,14 @@ import {
 import { projectNotesInput } from "../notes/project-notes-edit.ts";
 import { agentReviewDescriptions, agentReviewSchemas } from "../review/agent-review-tools.ts";
 import { browserLoginDescription, browserLoginSchema } from "./browser/browser-login.ts";
+import { browserRunDescription, browserRunSchema } from "./browser/browser-run-tools.ts";
 import {
   type BrowserToolName,
   browserDescriptions,
   browserSchemas,
   isBrowserTool,
 } from "./browser/browser-tools.ts";
+import { uploadLabel } from "./browser/upload-attachments.ts";
 import { COMMAND_INPUT_GUIDANCE, RunCommandInputSchema } from "./command-input.ts";
 import { connectorDescriptions, connectorSchemas } from "./connectors/connector-tools.ts";
 import { KERNEL_GROUP_IDS, toolLoadGroup } from "./tool-catalog.ts";
@@ -319,6 +321,8 @@ const schemas = {
   ...computerSchemas,
   ...browserSchemas,
   browser_login: browserLoginSchema,
+  // Last of the kernel tools so every earlier definition, and the cached prefix, stays as it was.
+  browser_run: browserRunSchema,
 };
 
 export type KernelToolName = keyof typeof schemas;
@@ -362,7 +366,7 @@ const descriptions = {
   todo_update:
     "Only for work with three or more distinct steps or that must continue across runs; a one- or two-step request (write one file, answer, run one command) needs no plan, just do it. Pass expectedVersion from the runtime state’s plan data (or todo_list); reread on conflict, never overwrite. Keep existing step IDs; new IDs are distinct short strings or UUIDs. Complete only from observed results. No cross-topic writes or mode/permission changes.",
   ask_user:
-    "Ask the user for a genuinely blocking new decision with a visible choice card. Provide prompt, 2–4 distinct options (stable id, label, effects description), recommendedId. Free-text answers supported. No TODO plan required; ask one blocking decision at a time. After success wait for the answer, never guess or execute dependent work. Do not re-ask authorized choices; this grants no operation permission. In a group set groupDecision to scope, security, permission, or irreversible. Keep sequencing, retries, and format choices within the group. Actual approvals always use the requested tool's own policy card. Not available to internal children or routines; report blockers to the parent instead.",
+    "Ask the user for a genuinely blocking new decision with a visible choice card. Provide prompt, 2–4 distinct options (stable id, label, effects description), recommendedId. Free-text answers supported. No TODO plan required; ask one blocking decision at a time. After success wait for the answer, never guess or execute dependent work. Do not re-ask authorized choices; this grants no operation permission. In a group set groupDecision to scope, security, permission, or irreversible. Keep sequencing, retries, and format choices within the group. Actual approvals always use the requested tool's own policy card. Not available to internal children or routines; report blockers to the parent instead. Write or update your assigned deliverable files inside the task folder without asking; the program will request any needed permission.",
   todo_pause:
     'Pause follow-through with only reason and a short summary. reason must be blocked/review/checkpoint/waiting_tasks/awaiting_reply (you asked the user an open question and wait for the reply); do not include question or use needs_user. Call once, then end the reply. Example: {reason:"checkpoint",summary:"Requested work delivered; remaining work retained."}. Use ask_user for a genuinely new user decision; never invent a question to pause, re-ask authorized choices or use questions for permission approval. Children/routines report blockers to parents. waiting_tasks requires active independent children, a queued ask_bot reply or active assigned member work: yield until they finish; never compete for their folder lock. Do not use blocked when a member already owns a choice card; yield with waiting_tasks instead. blocked/review/checkpoint stop; ordinary waiting or multi-package work is not review. Cancels neither tools nor children. Plan updates enable bounded follow-through for this run; reading an old plan does not.',
   image_result:
@@ -425,7 +429,7 @@ const descriptions = {
   list_dir:
     "List a directory (up to 500 entries, depth 1–3). Relative paths use the current workplace.",
   read_file:
-    "Read a text file, up to 2000 lines. Local PDF reads extract at most 50 pages and 24000 returned characters, at most 20 distinct PDFs per run/plan step; list the folder first and split larger collections with group_plan. Report read/total and mark truncated cards as partial. Other binary files return metadata. Outside-workplace reads require approval.",
+    "Read a text file, up to 2000 lines. Local PDF reads extract at most 50 pages and 24000 returned characters, at most 20 distinct PDFs per run/plan step; list the folder first and split larger collections with group_plan. Report read/total and mark truncated cards as partial. PNG, JPEG, WebP and GIF return a bounded image if the model supports vision. Other binary files return metadata. Outside-workplace reads require approval.",
   write_file:
     "Write a UTF-8 file. Creates parents. Outside the workplaces the user confirms each write once (never remembered); system, credential and Pi Bot data folders are refused.",
   apply_patch:
@@ -439,6 +443,7 @@ const descriptions = {
   ...computerDescriptions,
   ...browserDescriptions,
   browser_login: browserLoginDescription,
+  browser_run: browserRunDescription,
 };
 /**
  * GitHub #2: Unicode property classes (\p{Cc}) are ECMA-262 but not in the regex dialects some
@@ -684,6 +689,8 @@ export function policyRequest(
   localPorts: number[] = [],
   /** Platform and environment for installations that change the policy answer (LibreOffice). */
   environment?: { platform: NodeJS.Platform; env: Readonly<NodeJS.ProcessEnv> },
+  /** A page step that publishes (browser-publish.ts): the button or field, "" when unnamed. */
+  publishLabel?: string,
 ): PolicyRequest {
   const localFileRequest = (url: string): PolicyRequest | undefined => {
     if (!/^file:/i.test(url)) return undefined;
@@ -786,21 +793,25 @@ export function policyRequest(
       ...(sensitive ? { browserSensitive: sensitive } : {}),
     };
   }
+  // Each step of a script is prepared as its own single tool (browser-run-prepare).
+  if (input.tool === "browser_run") throw new Error("Browser script steps are judged one by one");
   if (isBrowserInput(input)) {
     if (!browserUrl) throw new Error("Browser page required");
+    if (publishLabel !== undefined)
+      // Asked every time, YOLO and routines included, with the final text on the card.
+      return {
+        category: "web",
+        url: browserUrl,
+        localPorts,
+        browserSensitive: { kind: "publish", name: publishLabel.slice(0, 256) || "?" },
+      };
     if (input.tool === "browser_upload")
       // Asked every time with the file names shown; each file's read is judged in prepare.
       return {
         category: "web",
         url: browserUrl,
         localPorts,
-        browserSensitive: {
-          kind: "upload",
-          name: input.args.paths
-            .map((path) => path.split(/[\\/]/).pop() ?? path)
-            .join(", ")
-            .slice(0, 256),
-        },
+        browserSensitive: { kind: "upload", name: uploadLabel(input.args.paths) },
       };
     const localFile = localFileRequest(browserUrl);
     if (localFile) return localFile;
@@ -1001,6 +1012,8 @@ export function blockedReason(reason: string, category?: PolicyRequest["category
       "聊天归属或群参与关系不可用，只能查询自己的话题和当前参与的群 / Chat ownership or membership unavailable; only your own topics and current groups can be queried",
     outside_workplace_send_denied:
       "只能发送本轮工作位置内可安全读取的现有文件 / Only existing, safely readable files within current workplaces can be attached",
+    outside_workplace_upload_denied:
+      "这个文件不在工作文件夹里，也不是用户在这个对话里发来的附件，所以不能上传。请告诉用户：把文件放进工作文件夹，或者直接在聊天里把文件发给你，然后再上传 / This file is outside the working folders and is not a file the person attached in this conversation, so it cannot be uploaded. Tell the person to move it into the working folder or attach it to a message in this chat, then upload it again",
     outside_workplace_reveal_denied:
       "只能显示本轮可读文件夹里已存在的文件或文件夹 / Only existing files or folders inside this run's readable folders can be shown",
     reveal_not_requested:

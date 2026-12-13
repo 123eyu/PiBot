@@ -172,6 +172,8 @@ import {
   WorkflowMethods,
 } from "@pibot/skills-contract";
 import {
+  BotContactEvents,
+  BotContactMethods,
   BuiltinMethods,
   PiDispatchEvents,
   PiDispatchMethods,
@@ -244,6 +246,7 @@ export const Events = {
   ...AutoCheckEvents,
   ...BotHooksEvents,
   ...PiDispatchEvents,
+  ...BotContactEvents,
   ...PiHealthEvents,
   "ui.navigate": UiNavigationSchema,
   "chat.delta": z.strictObject({
@@ -251,6 +254,7 @@ export const Events = {
     runId: IdSchema,
     messageId: IdSchema,
     text: z.string(),
+    offset: z.number().int().nonnegative().optional(),
     newReply: z.boolean().optional(),
   }),
   "chat.done": z.strictObject({
@@ -286,6 +290,8 @@ export const EventEnvelopeSchema = z.discriminatedUnion("method", [
   eventSchema("capabilities.changed"),
   eventSchema("botHooks.changed"),
   eventSchema("teams.dispatch.changed"),
+  eventSchema("teams.botMessage.changed"),
+  eventSchema("teams.botChatRead.changed"),
   eventSchema("teams.health.changed"),
   eventSchema("devices.changed"),
   eventSchema("channels.changed"),
@@ -480,7 +486,7 @@ const AppMethods = {
 // annotation names each table instead of expanding every method signature.
 // Kernel-owned tables below already inherit their method types from KernelMethods;
 // intersecting a second copy makes TypeScript recursively expand identical Zod schemas.
-export const Methods: // Spread order lets InboxMethods replace the kernel's narrower inbox.list; the
+export const Methods: // Spread order lets InboxMethods replace the kernel's narrower inbox results; the
 // intersection must drop it the same way or the two result types conflict.
 Omit<typeof KernelMethods, keyof typeof InboxMethods | keyof typeof AppMethods> &
   typeof EndpointMethods &
@@ -505,6 +511,7 @@ Omit<typeof KernelMethods, keyof typeof InboxMethods | keyof typeof AppMethods> 
   typeof ModelProviderMethods &
   typeof TeamMethods &
   typeof PiDispatchMethods &
+  typeof BotContactMethods &
   typeof PiHealthMethods &
   typeof ComputerMethods &
   typeof BrowserMethods &
@@ -585,6 +592,7 @@ Omit<typeof KernelMethods, keyof typeof InboxMethods | keyof typeof AppMethods> 
   ...ModelProviderMethods,
   ...TeamMethods,
   ...PiDispatchMethods,
+  ...BotContactMethods,
   ...PiHealthMethods,
   ...ComputerMethods,
   ...BrowserMethods,

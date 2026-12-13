@@ -76,6 +76,7 @@ export const AgentErrorCodeSchema = z.enum([
   // The topic's folder cannot be used by the agent (the Bot's default folder can).
   "agent_folder_required",
   "agent_login_required",
+  "agent_version_incompatible",
   "agent_unconfirmed",
   "agent_auth_failed",
   "agent_quota",
@@ -96,6 +97,7 @@ export const AGENT_SETUP_ERROR_CODES: ReadonlySet<string> = new Set<AgentErrorCo
   "agent_group_task_required",
   "agent_folder_required",
   "agent_login_required",
+  "agent_version_incompatible",
   "agent_unconfirmed",
   "image_unsupported",
 ]);

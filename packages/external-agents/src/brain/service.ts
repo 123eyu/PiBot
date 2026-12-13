@@ -39,6 +39,7 @@ import {
 import { CLAUDE_SESSION_OPTIONS } from "./acp/claude-options.ts";
 import { dshDefaultModel, dshTarget } from "./acp/dsh-patch.ts";
 import type { LaunchDeps } from "./acp/launch.ts";
+import { agentModelEndpoints } from "./acp/model-endpoints.ts";
 import { withMode, withPreferences, withSetting } from "./acp/session-options.ts";
 import { type AdapterAgent, AdapterStore, isAdapterAgent } from "./adapters/adapter-install.ts";
 import { CODEX_MANAGED_APPROVALS } from "./adapters/codex-adapter-patch.ts";
@@ -179,7 +180,7 @@ export class ExternalAgentsService {
 
   rememberAccountStatus(
     botId: string,
-    kind: "unknown" | "login_required" | "quota",
+    kind: "unknown" | "login_required" | "quota" | "version_incompatible",
     command: string | null = null,
   ) {
     const record = this.bots.get(botId);
@@ -215,8 +216,16 @@ export class ExternalAgentsService {
       if (!program) return prior;
       const kind = await probeAccount(this.deps, record.agentId, program, deadline, isolation);
       // A concurrent completed run is newer evidence than this probe.
-      if (this.accountStatus(botId).checkedAt === prior.checkedAt)
-        this.rememberAccountStatus(botId, kind);
+      if (this.accountStatus(botId).checkedAt === prior.checkedAt) {
+        // Unsupported status queries provide no new evidence. A positive sign-in only proves
+        // login, not quota or protocol compatibility; a completed ACP turn clears those.
+        if (kind === "login_required") this.rememberAccountStatus(botId, kind);
+        else if (
+          kind === "signed_in" &&
+          (prior.kind === "login_required" || prior.kind === "unknown")
+        )
+          this.rememberAccountStatus(botId, "unknown");
+      }
     } catch {
       // Unsupported CLI versions, cancellation and inaccessible credentials prove no account state.
     } finally {
@@ -351,6 +360,7 @@ export class ExternalAgentsService {
     return {
       botId: record.botId,
       shareUserMemory: this.bots.defaults(record.botId).preferences.shareUserMemory === true,
+      shareScopedMemory: this.bots.defaults(record.botId).preferences.shareScopedMemory === true,
       name: bot.name,
       agentId: record.agentId,
       custom: record.custom,
@@ -359,16 +369,25 @@ export class ExternalAgentsService {
     };
   }
 
-  allowanceView(record: AgentBotRecord) {
+  /** What the profile shows, including the model address read from the agent's own config. */
+  async allowanceView(record: AgentBotRecord, signal?: AbortSignal) {
     const allowances = agentAllowances(
       { id: record.agentId, custom: record.custom },
       this.deps.platform,
     );
+    const endpoints =
+      record.agentId === "custom"
+        ? { domains: [], loopbackPorts: [] }
+        : await agentModelEndpoints(record.agentId, this.deps.userHome, this.deps.platform, signal);
     return {
       readWrite: [...allowances.readWrite].map((path) => `~/${path}`),
       readOnly: [...allowances.readOnly].map((path) => `~/${path}`),
       network: [...allowances.network],
       unixSockets: [...allowances.unixSockets],
+      modelEndpoints: [
+        ...endpoints.domains,
+        ...endpoints.loopbackPorts.map((port) => `localhost:${port}`),
+      ],
     };
   }
 
@@ -401,7 +420,7 @@ export class ExternalAgentsService {
         modelId: null,
         thinkingLevel: "off",
         permissionOverrides: {},
-        // The agent keeps its own memory; Pi Bot must not send these chats to its own model.
+        // Optional extraction uses Pi Bot chat records, so requires separate user consent.
         memoryMode: "ask",
         memoryExtraction: false,
       });

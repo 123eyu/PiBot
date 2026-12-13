@@ -16,6 +16,12 @@ import {
 import { opaqueWindowColors } from "../window/theme-tokens.ts";
 import { type AppUpdater, createAppUpdater, type UpdateChannel } from "./app-updater.ts";
 import { dailyCheck } from "./daily-check.ts";
+import {
+  createMacSigningTracker,
+  type MacSigningKind,
+  macBundlePath,
+  readMacSigningKind,
+} from "./mac-signing.ts";
 import { createUpdateProxy } from "./update-proxy.ts";
 import { hasAppUpdateConfig, updateBlocker } from "./update-support.ts";
 import { clearUpdatingWindow, showUpdatingWindow } from "./windows-updating-window.ts";
@@ -29,6 +35,8 @@ export function startAppUpdates(options: {
   logger: Logger;
   /** Keeps the last day the first-today update check was counted. */
   dataDir: string;
+  /** macOS packaged GUI only: true when `dataDir` held pre-0.2.2 data before this launch. */
+  priorPreNotarizedData?: boolean;
   /** The AppImage runtime's APPIMAGE variable, read by the entry point. */
   appImage: string | undefined;
   /** Optional update channel override (PIBOT_UPDATE_CHANNEL=rc for release-candidate tests). */
@@ -47,19 +55,40 @@ export function startAppUpdates(options: {
       logger.warn("Update window marker could not be removed");
     });
   const proxy = createUpdateProxy();
+  const lifetime = new AbortController();
   let proxyReady = false;
   let updater: AppUpdater | undefined;
   let disposed = false;
+  let signatureNotice = false;
+  const macSigningTracker =
+    process.platform === "darwin" && app.isPackaged
+      ? createMacSigningTracker({
+          dataDir: options.dataDir,
+          priorPreNotarizedData: options.priorPreNotarizedData === true,
+          logger,
+        })
+      : undefined;
+  const withSignatureNotice = (state: DesktopUpdateState): DesktopUpdateState =>
+    signatureNotice ? { ...state, signatureNotice: true } : state;
   const push = (state: DesktopUpdateState) => {
-    if (!window.isDestroyed()) window.webContents.send(DESKTOP_UPDATES_STATE_CHANNEL, state);
+    if (!window.isDestroyed())
+      window.webContents.send(DESKTOP_UPDATES_STATE_CHANNEL, withSignatureNotice(state));
   };
-  const ready = updateBlocker({
-    packaged: app.isPackaged,
-    platform: process.platform,
-    execPath: process.execPath,
-    appImage: options.appImage,
-    resourcesPath: process.resourcesPath,
-  }).then((blocker) => {
+  const ready = (async () => {
+    let macSigningKind: MacSigningKind | undefined;
+    if (macSigningTracker) {
+      const bundle = macBundlePath(process.execPath);
+      macSigningKind = bundle ? await readMacSigningKind(bundle, lifetime.signal) : "unsigned";
+      if (!disposed) signatureNotice = await macSigningTracker.record(macSigningKind);
+    }
+    const blocker = await updateBlocker({
+      packaged: app.isPackaged,
+      platform: process.platform,
+      execPath: process.execPath,
+      appImage: options.appImage,
+      resourcesPath: process.resourcesPath,
+      macSigningKind,
+    });
     if (blocker) logger.info(`In-app update unavailable (${blocker}); download page offered`);
     const created = createAppUpdater({
       logger,
@@ -109,20 +138,31 @@ export function startAppUpdates(options: {
     updater = created;
     created.subscribe(push);
     if (disposed) created.dispose();
-    else created.start();
+    else {
+      created.start();
+      if (signatureNotice) push(created.state());
+    }
     return created;
-  });
+  })();
   ipcMain.handle(DESKTOP_UPDATES_CHANNEL, async (event, value: unknown) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame)
       throw new Error("updates_unavailable");
     const { action } = DesktopUpdateActionSchema.parse(value);
     const active = await ready;
     if (disposed) throw new Error("updates_unavailable");
-    return active.run(action);
+    if (action === "dismissSignatureNotice") {
+      signatureNotice = false;
+      await macSigningTracker?.dismiss();
+      const next = active.state();
+      push(next);
+      return withSignatureNotice(next);
+    }
+    return withSignatureNotice(await active.run(action));
   });
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    lifetime.abort();
     app.off("will-quit", dispose);
     ipcMain.removeHandler(DESKTOP_UPDATES_CHANNEL);
     updater?.dispose();

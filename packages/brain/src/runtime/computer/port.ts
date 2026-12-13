@@ -115,7 +115,12 @@ export interface ComputerRuntime {
   source(context: ComputerRunContext): { conversationId?: string };
   onYoloEnabled(conversationId: string, listener: () => void): () => void;
   permissionsChanged(groupId: string): Promise<void>;
-  observeStep(context: ComputerRunContext, step: ComputerStep): void;
+  shareScreenshot?(
+    context: ComputerRunContext,
+    name: string,
+    image: import("@pibot/protocol-base").ImageContent,
+  ): Promise<string | undefined>;
+  observeStep(context: ComputerRunContext, step: ComputerStep, sharedPath?: string): void;
   abortRun(runId: string): Promise<void>;
   providerName(botId: string): string | null;
 }

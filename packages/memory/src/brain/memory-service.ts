@@ -11,6 +11,7 @@ import type {
 import { requireGroupMember } from "@pibot/brain/kit";
 import {
   isSensitiveMemoryText,
+  MEMORY_CAPABILITY_AVOIDANCE_REASON,
   type MemoryWriteFacts,
   type MemoryWriteOrigin,
   memoryWritePolicy,
@@ -35,6 +36,7 @@ import {
   isScopeMove,
   MEMORY_SEARCH_LIMIT,
   MemoriesRepo,
+  MemoryDreamRepo,
   type MemoryFeedbackDelta,
   type MemoryListState,
   MemoryProjectsRepo,
@@ -93,6 +95,12 @@ import {
 import { MemoryUsage } from "./memory-usage.ts";
 import { storageErrorCode } from "./memory-write-errors.ts";
 import type { SemanticMemory } from "./semantic/semantic-service.ts";
+
+/**
+ * Below this, a note that is not the person's words waits for confirmation. An inferred note
+ * starts at 0.45 and reaches 0.85 only after repeated evidence, so every one of them asks today.
+ */
+const AUTO_APPLY_CONFIDENCE = 0.9;
 
 export class MemoryService {
   private readonly repo: MemoriesRepo;
@@ -309,7 +317,9 @@ export class MemoryService {
       request?.authorizedPerson || !request
         ? undefined
         : await this.semantic?.rank(
-            this.visibleOwners(botId, undefined, request.project),
+            this.visibleOwners(botId, undefined, request.project).filter(
+              (owner) => !request.scopes || request.scopes.includes(owner.scope),
+            ),
             request.query,
             request.signal,
           );
@@ -680,16 +690,22 @@ export class MemoryService {
     if (policyDecision.decision === "deny") {
       throw new RpcError(-32602, policyDecision.reason);
     }
+    const source: MemorySource = origin ?? "explicit";
+    const confirmed = source === "explicit" || source === "dream";
+    const evidenceCount = (evidence?.length ?? 0) + (messageId ? 1 : 0);
+    const confidence = computeConfidence(source, Math.max(1, evidenceCount), confirmed);
     // Project file writes, cross-scope moves, permanent deletions and policy asks never auto-apply
     // unless the caller already carries an explicit human confirmation (`automatic` with approval).
+    // A note that is not the person's words and not certain enough, or one that would reach every
+    // Bot (user scope), is a proposal whatever the caller says: an unconfirmed guess once told
+    // every Bot to stop using the browser extension.
     const ask =
       alwaysPropose ||
+      (!confirmed && (confidence < AUTO_APPLY_CONFIDENCE || scope === "user")) ||
       // A note that also edits AGENTS.md waits for the owner's confirmation in every mode.
       !!projectMeta ||
       (policyDecision.decision === "ask" && !automatic) ||
       (((!!groupId && scope !== "project") || bot.memoryMode === "ask") && !automatic);
-    const source: MemorySource = origin ?? "explicit";
-    const confirmed = source === "explicit" || source === "dream";
     const result = this.write(() =>
       transaction(this.db, () => {
         beforeApply?.();
@@ -723,8 +739,6 @@ export class MemoryService {
           input.tool === "memory_remove"
             ? null
             : detectPermissionRuleSuggestion(effectiveText, memoryType);
-        const evidenceCount = (evidence?.length ?? 0) + (messageId ? 1 : 0);
-        const confidence = computeConfidence(source, Math.max(1, evidenceCount), confirmed);
         const proposal = repo.propose(
           botId,
           effectiveText,
@@ -1125,7 +1139,19 @@ export class MemoryService {
       .get(proposal.id);
     if (!comparison) return;
     const target = repo.get(proposal.botId, String(comparison.memoryId));
-    const other = repo.get(proposal.botId, String(comparison.comparisonId));
+    let other = repo.get(proposal.botId, String(comparison.comparisonId));
+    if (!other && proposal.scope === "bot" && proposal.source === "dream") {
+      // A confirmed project copy may be the survivor of a cross-scope retirement. The
+      // comparison row pins its id and revision; a missing or edited copy cannot authorize it.
+      const project = this.db
+        .prepare("SELECT owner_id AS ownerId FROM scoped_memories WHERE id=? AND scope='project'")
+        .get(String(comparison.comparisonId));
+      if (typeof project?.ownerId === "string")
+        other = this.repoFor({ scope: "project", ownerId: project.ownerId }).get(
+          proposal.botId,
+          String(comparison.comparisonId),
+        );
+    }
     if (
       !target ||
       !other ||
@@ -1150,8 +1176,19 @@ export class MemoryService {
       proposal.status === "pending" && proposal.action !== "add" && proposal.memoryId
         ? (repo.get(proposal.botId, proposal.memoryId) ?? null)
         : null;
-    const accepted = repo.resolve(proposal.id, true, comparison ? "archive" : undefined);
-    if (comparison && !proposal.comparison?.conflict && accepted.memory) {
+    // Retirement from Dream is an archive, not a permanent delete: history and undo remain.
+    const retire =
+      proposal.source === "dream" &&
+      proposal.action === "remove" &&
+      (proposal.scope === "bot" || proposal.scope === "user");
+    const accepted = repo.resolve(proposal.id, true, comparison || retire ? "archive" : undefined);
+    if (
+      comparison &&
+      !proposal.comparison?.conflict &&
+      accepted.memory &&
+      comparison.target.scope === comparison.other.scope &&
+      comparison.target.ownerId === comparison.other.ownerId
+    ) {
       this.db
         .prepare(`UPDATE scoped_memories SET superseded_by_id=?
         WHERE id=? AND scope=? AND owner_id=?`)
@@ -1163,8 +1200,10 @@ export class MemoryService {
         );
       accepted.memory = repo.get(proposal.botId, comparison.target.id) ?? accepted.memory;
     }
-    if (proposal.status === "pending")
+    if (proposal.status === "pending") {
       this.undo.set(proposal.botId, proposal.id, before, accepted.memory);
+      new MemoryDreamRepo(this.db).confirmFact(proposal.id);
+    }
     return accepted;
   }
   private undoOne(proposal: MemoryProposal, repo: MemoriesRepo) {
@@ -1176,9 +1215,22 @@ export class MemoryService {
     const current = repo.get(proposal.botId, targetId) ?? null;
     if (!sameMemoryRevision(current, snapshot.after))
       throw new RpcError(-32011, "Memory changed since this operation");
+    if (
+      !snapshot.before &&
+      current?.scope === "project" &&
+      this.db
+        .prepare(`SELECT 1 FROM memory_dream_comparisons d
+          JOIN scoped_memory_proposals p ON p.id=d.proposal_id AND p.status='accepted'
+          JOIN scoped_memories m ON m.id=d.memory_id AND m.archived_at IS NOT NULL
+          WHERE d.comparison_id=? LIMIT 1`)
+        .get(current.id)
+    )
+      throw new RpcError(-32011, "memory_conflict");
     if (snapshot.before) {
       if (current && current.archivedAt !== snapshot.before.archivedAt)
         repo.archive(proposal.botId, targetId, !!snapshot.before.archivedAt, false);
+      else if (current && proposal.source === "dream" && proposal.action === "update")
+        repo.restoreDreamContent(proposal.botId, snapshot.before);
       else if (current)
         repo.update(proposal.botId, targetId, {
           text: snapshot.before.text,
@@ -1292,7 +1344,9 @@ export class MemoryService {
       request?.authorizedPerson || !request || !botId
         ? undefined
         : await this.semantic?.rank(
-            this.visibleOwners(botId, groupId, request.project),
+            this.visibleOwners(botId, groupId, request.project).filter(
+              (owner) => !request.scopes || request.scopes.includes(owner.scope),
+            ),
             request.query,
             request.signal,
           );
@@ -1354,9 +1408,15 @@ export class MemoryService {
       operation: candidate.action,
       projectFile: candidate.scope === "project",
     });
-    if (policy.decision === "deny") throw new TypeError("candidate_sensitive_dropped");
+    if (policy.decision === "deny")
+      throw new TypeError(
+        policy.reason === MEMORY_CAPABILITY_AVOIDANCE_REASON
+          ? "candidate_capability_dropped"
+          : "candidate_sensitive_dropped",
+      );
     const automatic =
       policy.decision === "allow" &&
+      bot.kind !== "agent" &&
       bot.memoryMode === "auto" &&
       (!groupId || candidate.scope !== "user") &&
       // Project facts become the AGENTS.md card; the background never applies them itself.
@@ -1386,7 +1446,7 @@ export class MemoryService {
           groupId ?? undefined,
           undefined,
           projectId,
-          policy.decision === "ask",
+          policy.decision === "ask" || bot.kind === "agent",
           projectMeta
             ? { path: projectMeta.path, diff: projectMeta.diff, hash: projectMeta.hash }
             : undefined,
@@ -1417,6 +1477,7 @@ export class MemoryService {
           null,
           { action: "update", memoryId: note.id },
           note.category,
+          { source: "dream" },
         );
         const result = repo.resolve(proposal.id, true, "archive");
         if (!result.memory) throw new Error("dream_archive_missing");
@@ -1465,6 +1526,7 @@ export class MemoryService {
       note.scope !== "bot" ||
       note.ownerId !== botId ||
       (note.sources?.length ?? 0) > 20 ||
+      note.sources?.some((source) => source.botId !== botId) ||
       !this.dreamCurrent(botId, "bot", botId, [note])
     )
       return false;
@@ -1484,7 +1546,8 @@ export class MemoryService {
     for (const id of ids) {
       if (!id) continue;
       const row = lookup.get(id, botId);
-      if (typeof row?.path === "string") folders.set(row.path, id);
+      if (typeof row?.path !== "string") return false;
+      folders.set(row.path, id);
     }
     // The owner confirms a copy into the source project's database-backed memory.
     if (folders.size !== 1) return false;
@@ -1492,12 +1555,53 @@ export class MemoryService {
     if (!entry) return false;
     const [path, sourceId] = entry;
     if (!isDurableProjectFact(this.redactor.redact(note.text), path).eligible) return false;
-    const ownerId = new MemoryProjectsRepo(this.db).ensure(path).id;
     if (
-      this.repoFor({ scope: "project", ownerId }).similar(botId, note.text) ||
+      memoryWritePolicy({
+        text: [note.text, note.why, note.how, note.conditionNote].filter(Boolean).join("\n"),
+        scope: "project",
+        origin: "dream",
+        operation: "add",
+        crossScopeMove: true,
+      }).decision === "deny"
+    )
+      return false;
+    const ownerId = new MemoryProjectsRepo(this.db).ensure(path).id;
+    const projectOwner = { scope: "project", ownerId } as const;
+    const existing = this.repoFor(projectOwner).similar(botId, note.text);
+    if (existing) {
+      // Moving the original needs a second, explicit retirement confirmation. Only a live,
+      // faithful project copy is evidence for this, not a similar-looking or pending note.
+      if (
+        existing.archivedAt ||
+        !existing.confirmedAt ||
+        existing.category !== "work" ||
+        (note.memoryType != null && existing.memoryType !== note.memoryType) ||
+        (existing.expiresAt != null && Date.parse(existing.expiresAt) <= Date.now()) ||
+        existing.text !== note.text ||
+        (existing.why ?? null) !== (note.why ?? null) ||
+        (existing.how ?? null) !== (note.how ?? null) ||
+        (existing.conditionNote ?? null) !== (note.conditionNote ?? null) ||
+        (existing.expiresAt ?? null) !== (note.expiresAt ?? null)
+      )
+        return false;
+      return (
+        this.recordDreamComparison(
+          botId,
+          { scope: "bot", ownerId: botId },
+          {
+            action: "remove",
+            ids: [note.id],
+            comparisonId: existing.id,
+          },
+          projectOwner,
+        ) > 0
+      );
+    }
+    if (
       this.db
         .prepare(`SELECT 1 FROM scoped_memory_proposals
-          WHERE scope='project' AND owner_id=? AND action='add' AND status='pending' AND text=? LIMIT 1`)
+          WHERE scope='project' AND owner_id=? AND action='add'
+            AND (status='pending' OR (status='rejected' AND source='dream')) AND text=? LIMIT 1`)
         .get(ownerId, this.redactor.redact(note.text))
     )
       return false;
@@ -1510,6 +1614,9 @@ export class MemoryService {
           scope: "project",
           text: note.text,
           category: "work",
+          memoryType: note.memoryType ?? undefined,
+          expiresAt: note.expiresAt ?? undefined,
+          conditionNote: note.conditionNote ?? undefined,
           why: note.why ?? undefined,
           how: note.how ?? undefined,
         },
@@ -1520,6 +1627,9 @@ export class MemoryService {
       undefined,
       ownerId,
       true,
+      undefined,
+      "dream",
+      note.evidence,
     );
     return true;
   }
@@ -1586,20 +1696,33 @@ export class MemoryService {
     }
   }
 
-  private recordDreamComparison(botId: string, owner: MemoryOwner, proposal: OrganizationProposal) {
+  private recordDreamComparison(
+    botId: string,
+    owner: MemoryOwner,
+    proposal: OrganizationProposal,
+    comparisonOwner: MemoryOwner = owner,
+  ) {
     if (proposal.action !== "remove" || !proposal.comparisonId) return 0;
     const [memoryId] = proposal.ids;
     if (!memoryId || memoryId === proposal.comparisonId) return 0;
     const repo = this.repoFor(owner);
     return transaction(this.db, () => {
       const target = repo.get(botId, memoryId);
-      const other = repo.get(botId, proposal.comparisonId ?? "");
+      const other = this.repoFor(comparisonOwner).get(botId, proposal.comparisonId ?? "");
       if (!target || !other || target.archivedAt || other.archivedAt) return 0;
       const existing = this.db
         .prepare(`SELECT 1 FROM memory_dream_comparisons
           WHERE memory_id=? AND memory_updated_at=? AND comparison_id=? AND comparison_updated_at=?`)
         .get(target.id, target.updatedAt, other.id, other.updatedAt);
       if (existing) return 0;
+      if (
+        this.db
+          .prepare(`SELECT 1 FROM memory_dream_comparisons d
+        JOIN scoped_memory_proposals p ON p.id=d.proposal_id
+        WHERE d.memory_id=? AND d.comparison_id=? AND p.status='rejected' AND p.text=? LIMIT 1`)
+          .get(target.id, other.id, target.text)
+      )
+        return 0;
       const pending = this.db
         .prepare(`SELECT 1 FROM scoped_memory_proposals
           WHERE scope=? AND owner_id=? AND memory_id=? AND status='pending' LIMIT 1`)
@@ -1665,8 +1788,12 @@ export class MemoryService {
         input.tool !== "memory_add" &&
         this.db
           .prepare(`SELECT 1 FROM scoped_memory_proposals
-            WHERE scope=? AND owner_id=? AND memory_id=? AND status='pending' LIMIT 1`)
-          .get(scope, ownerId, input.args.id)
+            WHERE scope=? AND owner_id=? AND memory_id=? AND (
+              status='pending' OR (status='rejected' AND source='dream' AND action=? AND
+                CASE WHEN action='remove' THEN text=(SELECT m.text FROM scoped_memories m WHERE m.id=memory_id)
+                ELSE created_at>=(SELECT m.updated_at FROM scoped_memories m WHERE m.id=memory_id) END)
+            ) LIMIT 1`)
+          .get(scope, ownerId, input.args.id, input.tool === "memory_remove" ? "remove" : "update")
       )
         continue;
       try {

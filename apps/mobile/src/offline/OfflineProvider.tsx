@@ -1,13 +1,16 @@
 import { streamPortable } from "@pibot/agent/portable";
+import { toBuiltinLanguage } from "@pibot/i18n";
 import {
   createContext,
   type ReactNode,
   useContext,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import { useRuntime } from "../runtime/context.tsx";
+import { cancelLocal, scheduleLocal } from "../push/local.ts";
+import { useLanguage, useRuntime, useText } from "../runtime/context.tsx";
 import type { MobileRuntime } from "../runtime/runtime.ts";
 import { OfflineEngine } from "./engine.ts";
 import { runnerConnection } from "./runner-connection.ts";
@@ -23,6 +26,11 @@ const call =
 /** One offline engine per app runtime; it syncs while online and replies while offline. */
 export function OfflineProvider({ children }: { children: ReactNode }) {
   const runtime = useRuntime();
+  // Notices and fixed replies follow the app's language at the moment they are made.
+  const t = useText();
+  const language = toBuiltinLanguage(useLanguage());
+  const words = useRef({ t, language });
+  words.current = { t, language };
   // One engine per runtime, created before the first render so the app never blinks without it.
   const [engine] = useState(
     () =>
@@ -40,7 +48,15 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
           },
           getBot: async (botId, signal) =>
             (await runtime.call("bots.profile", { botId }, signal)).bot,
+          runRoutine: async (id, signal) => {
+            await runtime.call("routines.runNow", { id }, signal);
+          },
+          send: (target, text, clientId) =>
+            runtime.send(target, text, undefined, undefined, clientId),
         },
+        notifier: { schedule: scheduleLocal, cancel: cancelLocal },
+        text: (key, vars) => words.current.t(key, vars),
+        language: () => words.current.language,
         data: runtime.storage.data,
         vault: nativeVault,
         runnerConnection: runnerConnection(runtime.storage, nativeVault),

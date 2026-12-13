@@ -9,7 +9,7 @@ import { TaskDetails } from "../../execution/TaskDetails.tsx";
 import type { GroupSnapshot } from "../data.ts";
 import styles from "../group.module.css";
 import { type GroupTaskNode, groupTaskNodeActive, groupTaskTree } from "./group-task-tree.ts";
-import { HandoffState } from "./TaskHandoff.tsx";
+import { HandoffState, handoffDisplay } from "./TaskHandoff.tsx";
 import { TaskRecovery } from "./TaskRecovery.tsx";
 import { TaskStatus } from "./TaskStatus.tsx";
 import type { useGroupExecutionTasks } from "./use-group-execution-tasks.ts";
@@ -94,8 +94,13 @@ export function UnifiedGroupTasks({
             {task ? (
               <>
                 {task.handoff &&
-                  task.handoff.state !== "pending" &&
-                  task.handoff.state !== "unmet" && <HandoffState task={task} />}
+                  (() => {
+                    const display = handoffDisplay(task.handoff);
+                    return (
+                      display.state !== "pending" &&
+                      display.state !== "unmet" && <HandoffState task={task} />
+                    );
+                  })()}
                 <TaskStatus task={task} data={data} />
               </>
             ) : (

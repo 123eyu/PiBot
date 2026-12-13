@@ -1,6 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import {
   type MemoryDreamSummary,
+  type MemoryDreamTrigger,
   type MemoryFailureReason,
   memoryFailureReason,
   RpcError,
@@ -13,22 +14,21 @@ import {
   MemoryDreamRepo,
   memoryMaintenanceUsage,
   SettingsRepo,
+  toMemoryDreamSummary,
   transaction,
 } from "@pibot/storage";
 import { DreamDailyBudgetError, draftDreamOwner, dreamConflict } from "./memory-dream-plan.ts";
 import { programDreamOwner } from "./memory-dream-program.ts";
 import { proposeDreamReflection } from "./memory-dream-reflection.ts";
 import { dayStart } from "./memory-extraction-attempt.ts";
-import { applyLayerMoves, referenceNotes, staleReferenceNotes } from "./memory-layer-moves.ts";
+import { referenceNotes, staleReferenceNotes } from "./memory-layer-moves.ts";
 import { ORGANIZATION_PROPOSALS } from "./memory-organization.ts";
 import { organizationErrorDetails } from "./memory-organization-errors.ts";
 import type { OrganizationDeps } from "./memory-organization-queue.ts";
 
 const scanMs = 60_000;
-const lightIdleSeconds = 600;
+const nightIdleSeconds = 600;
 const fullIdleSeconds = 3600;
-const moreNotesIdleSeconds = 1800;
-const moreNotes = 8;
 const checkEnabledMs = 500;
 const runMs = 300_000;
 const userCursor = "!";
@@ -53,6 +53,7 @@ interface DreamDeps extends OrganizationDeps {
     signal: AbortSignal,
   ): Promise<{ idleSeconds: number; supply: "ac" | "battery" | "unknown" } | null>;
   interrupt(): boolean;
+  prepareDailyReview?(signal: AbortSignal): Promise<boolean>;
   finished(id: string): void;
 }
 
@@ -125,29 +126,14 @@ export class MemoryDream {
     }
   }
 
+  /** The latest run, with "待你确认" counting Dream suggestions still open from any run. */
   last() {
     const run = this.repo.last();
-    return run ? this.summary(run) : null;
+    return run ? { ...this.summary(run), proposed: this.repo.pendingProposals() } : null;
   }
 
   private summary(run: DreamRun): MemoryDreamSummary {
-    const {
-      day: _day,
-      cursor: _cursor,
-      mode: _mode,
-      changedSince: _since,
-      batchLimited: _batchLimited,
-      stage: _stage,
-      receipts,
-      undone,
-      budgetUpdate,
-      ...summary
-    } = run;
-    return {
-      ...summary,
-      ...(budgetUpdate && { budgetUpdated: true as const }),
-      undoable: run.status !== "running" && !undone && receipts.length > 0,
-    };
+    return toMemoryDreamSummary(run);
   }
 
   private canResume(run: DreamRun, manual: boolean) {
@@ -171,13 +157,18 @@ export class MemoryDream {
     if (!this.idle() || this.stopped || !this.deps.isIdle())
       throw new RpcError(RpcErrorCodes.busy, "memory_dream_busy");
     const day = localDay();
+    // A resumed checkpoint on another date gets its own ledger row. Prevent a model request
+    // started today from spending against yesterday's row after the local budget rolls over.
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    const timeout = Math.max(1, Math.min(runMs, midnight.getTime() - Date.now()));
     const previous = this.repo.last();
     const controller = new AbortController();
     const signal = AbortSignal.any([
       requestSignal,
       this.closing.signal,
       controller.signal,
-      AbortSignal.timeout(runMs),
+      AbortSignal.timeout(timeout),
     ]);
     // Stop an in-flight model request when the owner turns off automation or restricts it to
     // local models. Completed program transactions remain valid and resume skips them.
@@ -196,6 +187,25 @@ export class MemoryDream {
       }
     }, checkEnabledMs);
     watch.unref?.();
+    let checkingActivity = false;
+    const watchActivity = manual
+      ? undefined
+      : setInterval(() => {
+          if (checkingActivity || signal.aborted) return;
+          checkingActivity = true;
+          void this.automaticReady(signal)
+            .then((ready) => {
+              if (!ready) controller.abort();
+            })
+            .catch((error: unknown) => {
+              if (!signal.aborted) this.warn("memory_dream_activity_unavailable", error);
+              controller.abort();
+            })
+            .finally(() => {
+              checkingActivity = false;
+            });
+        }, 10_000);
+    watchActivity?.unref?.();
     const holder = this.startRun(manual, day, previous, signal);
     // Store the in-progress admission check too, so another model worker cannot overtake it.
     this.operation = holder;
@@ -212,6 +222,8 @@ export class MemoryDream {
       throw error;
     } finally {
       clearInterval(watch);
+      if (watchActivity) clearInterval(watchActivity);
+      controller.abort();
       this.operation = undefined;
       this.owner = undefined;
     }
@@ -222,25 +234,21 @@ export class MemoryDream {
     return this.deps.isIdle() && (manual || this.enabled());
   }
 
-  private async mode(manual: boolean, mode: DreamRun["mode"] | undefined, signal: AbortSignal) {
-    if (!this.canContinue(manual, signal)) return undefined;
-    if (manual) return mode ?? "full";
+  private async automaticTrigger(signal: AbortSignal): Promise<"schedule" | "idle" | null> {
+    if (!this.canContinue(false, signal)) return null;
     const activity = await this.deps.activity?.(signal);
-    if (!this.canContinue(manual, signal)) return undefined;
-    const idle = Math.min(
-      (Date.now() - this.lastBotWork) / 1000,
-      activity?.idleSeconds ?? Infinity,
-    );
-    if (idle < lightIdleSeconds) return undefined;
-    if (mode) return mode;
-    const fullAt = this.repo.lastFullAt();
-    const needsFull = !fullAt || localDay(new Date(fullAt)) !== localDay();
-    if (needsFull && activity?.supply !== "battery" && idle >= moreNotesIdleSeconds) {
-      const ready =
-        idle >= fullIdleSeconds || this.repo.recentChanges(fullAt, moreNotes) >= moreNotes;
-      if (ready && this.repo.workSince(fullAt ?? null, new Date().toISOString())) return "full";
-    }
-    return "light";
+    if (!this.canContinue(false, signal)) return null;
+    // Missing power or idle information cannot imply a plugged-in, idle computer.
+    if (activity?.supply !== "ac") return null;
+    const now = new Date();
+    const idle = Math.min((now.getTime() - this.lastBotWork) / 1000, activity.idleSeconds);
+    const night = now.getHours() >= 23 || now.getHours() < 6;
+    if (idle < (night ? nightIdleSeconds : fullIdleSeconds)) return null;
+    return night ? "schedule" : "idle";
+  }
+
+  private async automaticReady(signal: AbortSignal) {
+    return (await this.automaticTrigger(signal)) !== null;
   }
 
   private async startRun(
@@ -249,41 +257,64 @@ export class MemoryDream {
     previous: DreamRun | undefined,
     signal: AbortSignal,
   ) {
+    // An interrupted attempt keeps its checkpoint rather than starting a second pass.
+    // A capped/failed/completed pass is not automatically retried on the same local day.
+    const sameDay =
+      previous &&
+      (previous.day.startsWith(day) ||
+        (previous.finishedAt && localDay(new Date(previous.finishedAt)) === day));
+    const rowToday = previous?.day.startsWith(day);
     const continuation =
       previous?.undone === 0 &&
-      (previous.batchLimited || (previous.status === "limited" && !previous.day.startsWith(day)))
+      (previous.batchLimited ||
+        (!rowToday &&
+          (previous.status === "limited" ||
+            previous.status === "interrupted" ||
+            (manual && previous.status === "failed"))))
         ? previous
         : undefined;
     const resume = previous && this.canResume(previous, manual) ? previous : undefined;
-    const mode = await this.mode(manual, (resume ?? continuation)?.mode, signal);
-    if (!mode) {
+    const resumable =
+      rowToday && resume && (manual || resume.status === "interrupted") ? resume : undefined;
+    if (!manual && sameDay && !resumable) return null;
+    let trigger: MemoryDreamTrigger = "manual";
+    if (!manual) {
+      const automatic = await this.automaticTrigger(signal);
+      if (!automatic) return null;
+      trigger = automatic;
+    }
+    // Let the extraction queue work first; it shares the same daily budget. A queued
+    // topic already covered or capped by that worker must not indefinitely block cleanup.
+    if (!manual && !resumable && !continuation && (await this.deps.prepareDailyReview?.(signal)))
+      return null;
+    if (!this.canContinue(manual, signal)) {
       if (manual) throw new RpcError(RpcErrorCodes.busy, "memory_dream_busy");
       return null;
     }
+    // A legacy light pass may complete from its cursor as originally recorded. New daily passes
+    // always include the model reflection stage as well as deterministic cleanup.
+    const mode = (resumable ?? continuation)?.mode ?? "full";
     const now = new Date().toISOString();
-    const changedSince = mode === "light" ? (previous?.startedAt ?? null) : null;
-    if (!manual && !resume && !continuation) {
-      if (previous?.status === "failed" && previous.day.startsWith(day)) return null;
-      if (previous?.status === "limited" && previous.day.startsWith(day)) return null;
-      if (mode === "light" && !this.repo.workSince(changedSince, now)) return null;
-    }
+    const changedSince = continuation?.changedSince ?? null;
     if (!this.deps.interrupt()) {
       if (manual) throw new RpcError(RpcErrorCodes.busy, "memory_dream_busy");
       return null;
     }
     const settings = new SettingsRepo(this.deps.db).get();
-    const cursor = (resume ?? continuation)?.cursor ?? null;
+    const cursor = (resumable ?? continuation)?.cursor ?? null;
     const id =
-      resume?.id ??
-      this.repo.start(
-        day,
-        now,
-        cursor,
-        mode,
-        continuation?.changedSince ?? changedSince,
-        continuation?.stage,
-      );
-    if (resume) this.repo.resume(id);
+      resumable?.id ??
+      this.repo.start(day, now, cursor, mode, changedSince, continuation?.stage, trigger);
+    if (resumable) this.repo.resume(id, trigger);
+    this.deps.logger.info?.(
+      JSON.stringify({
+        module: "memory",
+        reasonCode: "memory_dream_started",
+        runId: id,
+        trigger,
+        resumed: Boolean(resumable),
+      }),
+    );
     let failureReason: MemoryFailureReason | undefined;
     let batchLimit = false;
     let status: Exclude<DreamRun["status"], "running"> = "done";
@@ -330,6 +361,19 @@ export class MemoryDream {
       }
     }
     const result = this.summary(this.read(id));
+    this.deps.logger.info?.(
+      JSON.stringify({
+        module: "memory",
+        reasonCode: "memory_dream_finished",
+        runId: id,
+        trigger,
+        status: result.status,
+        merged: result.merged,
+        retired: result.retired,
+        proposed: result.proposed,
+        ...(result.failureReason ? { failureReason: result.failureReason } : {}),
+      }),
+    );
     this.repo.prune(new Date(Date.now() - 35 * 86_400_000).toISOString());
     this.repo.pruneFacts();
     this.deps.finished(id);
@@ -372,26 +416,17 @@ export class MemoryDream {
   ) {
     // Yield at scope boundaries so a queued chat can pre-empt program-only passes as well.
     await setImmediate();
-    if (!this.canContinue(manual, signal)) return false;
+    if (!this.canContinue(manual, signal) || (!manual && !(await this.automaticReady(signal))))
+      return false;
     const memory = this.deps.memory;
     const owner = scope === "user" ? "user" : botId;
     // Resident notes are bounded by their cap; the model only ever sees these.
-    let notes = memory.list(botId, scope, owner, { limit: 100 }, "resident");
+    const notes = memory.list(botId, scope, owner, { limit: 100 }, "resident");
     const factOwner = { scope, ownerId: owner };
     if (run.stage === "program") {
       const now = Date.now();
-      const observations = new Map(
-        (memory.recallSnapshot(botId, { ids: notes.map((note) => note.id), signal }) ?? []).map(
-          (entry) => [entry.memoryId, entry],
-        ),
-      );
-      const moves = applyLayerMoves(this.deps, botId, factOwner, notes, observations, now, signal);
-      if (moves.promoted || moves.demoted) {
-        notes = memory.list(botId, scope, owner, { limit: 100 }, "resident");
-        memory.layerChanged(botId, factOwner);
-      }
-      // Reference notes join only the program comparison (duplicates and conflicts across layers);
-      // stale ones are offered for deletion (again only after another 180 days), never removed.
+      // Keep reference placement unchanged: a nightly run must have an undo receipt for
+      // every mutation. Recall-driven retirement uses the ordinary confirmation pathway.
       const all = [
         ...notes,
         ...referenceNotes(this.deps.db, this.deps.redactor, botId, factOwner, signal),
@@ -416,6 +451,23 @@ export class MemoryDream {
       return true;
     }
     const plan = await draftDreamOwner(this.deps, this.repo, run, botId, factOwner, notes, signal);
+    // Counts only: why a run found nothing (no model call, nothing reported, everything filtered)
+    // must be visible without putting memory text or ids in the log. Empty scopes stay quiet.
+    if (plan.counts.candidates > 0)
+      this.deps.logger.info?.(
+        JSON.stringify({
+          module: "memory",
+          reasonCode: "memory_dream_reflection",
+          runId: run.id,
+          botId,
+          scope,
+          ...plan.counts,
+          dropped: plan.dropped,
+          merges: plan.merges.length,
+          suggested: plan.suggested.length,
+          ...(plan.programOnly ? { programOnly: plan.programOnly } : {}),
+        }),
+      );
     if (plan.dropped)
       this.deps.logger.warn(
         JSON.stringify({
@@ -424,14 +476,35 @@ export class MemoryDream {
           count: Math.min(plan.dropped, 100),
         }),
       );
-    if (!this.canContinue(manual, signal)) return false;
+    if (!this.canContinue(manual, signal) || (!manual && !(await this.automaticReady(signal))))
+      return false;
     const noteById = new Map(notes.map((note) => [note.id, note]));
-    return transaction(this.deps.db, () => {
+    const outcome = transaction(this.deps.db, () => {
       signal.throwIfAborted();
-      if (!manual && !this.enabled()) return false;
+      if (!manual && !this.enabled())
+        return { continued: false, changed: false, incomplete: false };
+      const receipts: DreamRun["receipts"] = [];
+      let remaining = 100 - run.receipts.length;
+      let incomplete = false;
+      let merged = 0;
       let proposed = 0;
+      for (const group of plan.merges) {
+        const [survivor, ...copies] = group;
+        if (!survivor || !copies.length) continue;
+        if (copies.length > remaining) {
+          incomplete = true;
+          continue;
+        }
+        if (!memory.dreamCurrent(botId, scope, owner, [survivor, ...copies])) continue;
+        receipts.push(...memory.dreamArchive(botId, copies, "merged", survivor));
+        remaining -= copies.length;
+        merged++;
+      }
       for (const proposal of plan.suggested) {
-        const expected = proposal.ids.map((id) => noteById.get(id));
+        const expected = [
+          ...proposal.ids,
+          ...(proposal.comparisonId ? [proposal.comparisonId] : []),
+        ].map((id) => noteById.get(id));
         if (!memory.dreamCurrent(botId, scope, owner, expected)) continue;
         proposed += memory.applyOrganization(botId, scope, owner, proposal, true);
       }
@@ -452,18 +525,21 @@ export class MemoryDream {
         )
       )
         proposed += proposeDreamReflection(this.deps, botId, plan.reflection);
-      const result = { receipts: [], merged: 0, retired: 0, proposed, fallback: plan.fallback };
+      const result = { receipts, merged, retired: 0, proposed, fallback: plan.fallback };
       this.repo.checkpoint(
         run.id,
-        cursor,
+        incomplete ? run.cursor : cursor,
         result,
         plan.processedFactSequence === undefined
           ? undefined
           : { ...factOwner, through: plan.processedFactSequence },
         plan.programOnly,
       );
-      return true;
+      return { continued: true, changed: receipts.length > 0, incomplete };
     });
+    if (outcome.changed) memory.dreamChanged(botId);
+    if (outcome.incomplete) throw new DreamBatchBoundary();
+    return outcome.continued;
   }
 
   private applyProgram(
@@ -501,7 +577,10 @@ export class MemoryDream {
         merged++;
       }
       for (const proposal of program.proposals) {
-        const expected = proposal.ids.map((id) => currentNotes.get(id));
+        const expected = [
+          ...proposal.ids,
+          ...(proposal.comparisonId ? [proposal.comparisonId] : []),
+        ].map((id) => currentNotes.get(id));
         if (!memory.dreamCurrent(botId, owner.scope, owner.ownerId, expected)) continue;
         proposed += memory.applyOrganization(botId, owner.scope, owner.ownerId, proposal, true);
       }

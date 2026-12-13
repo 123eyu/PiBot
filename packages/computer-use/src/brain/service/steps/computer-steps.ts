@@ -56,7 +56,8 @@ export interface StepInput {
 
 /**
  * Operation steps: one row per action with an optional screenshot file under the
- * Bot directory. The renderer only receives references and fetches a thumbnail on demand.
+ * Bot directory for the receipt. A group-plan step also publishes a workspace-owned copy;
+ * the private receipt remains inaccessible to other Bots. The renderer fetches thumbnails on demand.
  * Owner: ComputerContext. `dispose` stops the retention sweep.
  */
 export class ComputerSteps {
@@ -86,6 +87,17 @@ export class ComputerSteps {
       flag: "wx",
     });
     return `computer/screenshots/${name}`;
+  }
+
+  private async shareImage(context: ComputerRunContext, path: string | null, image?: ImageContent) {
+    if (!path || !image || !context.groupId) return undefined;
+    try {
+      return await this.local.shareScreenshot?.(context, path.split("/").pop() as string, image);
+    } catch {
+      // The private receipt stays available; do not advertise a shared file that did not publish.
+      this.local.deps.logger.warn("Plan screenshot could not be published");
+      return undefined;
+    }
   }
 
   private action(action: ComputerStepAction | undefined) {
@@ -127,7 +139,11 @@ export class ComputerSteps {
         ...(input.reason ? { reason: input.reason } : {}),
       });
       this.local.deps.peer.emit("computer.step", { step });
-      this.local.observeStep(context, step);
+      this.local.observeStep(
+        context,
+        step,
+        await this.shareImage(context, screenshotPath, input.image),
+      );
       return step;
     } catch {
       this.local.deps.logger.warn(`Computer step not recorded bot=${context.botId}`);
@@ -148,18 +164,23 @@ export class ComputerSteps {
   ): Promise<ComputerStep | undefined> {
     try {
       const action = this.action(input.action);
+      const screenshotPath = await this.saveImage(context.botId, input.image);
       const step = this.repo.finishHandoff(stepId, {
         handoff: input.handoff,
         result: input.result,
         stage: input.stage,
         target: plain(this.local.deps.redactor.redact(input.target), 500),
-        screenshotPath: await this.saveImage(context.botId, input.image),
+        screenshotPath,
         ...(input.reason ? { reason: input.reason } : {}),
         ...(action ? { action } : {}),
       });
       if (step) {
         this.local.deps.peer.emit("computer.step", { step });
-        this.local.observeStep(context, step);
+        this.local.observeStep(
+          context,
+          step,
+          await this.shareImage(context, screenshotPath, input.image),
+        );
       }
       return step;
     } catch {

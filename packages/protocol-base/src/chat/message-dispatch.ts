@@ -21,3 +21,22 @@ export function messageDispatch(message: { usage: unknown }): MessageDispatch | 
   const result = MessageDispatchSchema.safeParse((usage as Record<string, unknown>).dispatch);
   return result.success ? result.data : undefined;
 }
+
+/**
+ * A message another Bot sent with `message_bot`: the receiving topic labels it "from Bot <name>"
+ * instead of showing it as something the person typed. Display only; never authorization.
+ */
+export const MessageBotContactSchema = z.strictObject({
+  /** The sending Bot's display name at the time (already redacted). */
+  from: z.string().min(1).max(200),
+  fromBotId: IdSchema,
+  contactId: IdSchema,
+});
+export type MessageBotContact = z.infer<typeof MessageBotContactSchema>;
+
+export function messageBotContact(message: { usage: unknown }): MessageBotContact | undefined {
+  const usage = message.usage;
+  if (!usage || typeof usage !== "object" || Array.isArray(usage)) return;
+  const result = MessageBotContactSchema.safeParse((usage as Record<string, unknown>).botContact);
+  return result.success ? result.data : undefined;
+}

@@ -22,6 +22,7 @@ import { remoteEn } from "@pibot/remote-contract/i18n";
 import { routineProposalsEn, routinesEn } from "@pibot/routines-contract/i18n";
 import { skillsEn, teachEn, workflowsEn } from "@pibot/skills-contract/i18n";
 import {
+  botContactEn,
   builtinEn,
   piHealthEn,
   piManagerEn,
@@ -59,6 +60,7 @@ import { memoryLocalEn } from "./sections/memory-local-model.ts";
 import { memorySettingsEn } from "./sections/memory-settings.ts";
 import { messageActionsEn } from "./sections/message-actions.ts";
 import { networkEn } from "./sections/network.ts";
+import { nowViewEn } from "./sections/now-view.ts";
 import { panelsEn } from "./sections/panels.ts";
 import { permissionsEn } from "./sections/permissions.ts";
 import { personalTodosEn } from "./sections/personal-todos.ts";
@@ -200,6 +202,55 @@ const common = {
   "suggestion.write": "Help me draft an email",
   "suggestion.learn": "Explain a concept in plain language",
   "suggestion.brainstorm": "Brainstorm some ideas with me",
+  "welcomeCards.tidy.title": "Tidy up Downloads or Desktop",
+  "welcomeCards.tidy.detail": "You see the plan first; nothing moves until you agree",
+  "welcomeCards.tidy.stepTitle": "First, pick the folder to tidy",
+  "welcomeCards.tidy.stepBody":
+    "{name} uses the folder you pick only in this chat. It lists a plan first, moves files only after you agree, and never deletes anything.",
+  "welcomeCards.tidy.downloads": "Choose Downloads",
+  "welcomeCards.tidy.desktop": "Choose Desktop",
+  "welcomeCards.tidy.prompt":
+    'Help me tidy the folder "{folder}": look at what is in it and propose a plan by type and purpose (which subfolders to make, where each kind of file goes, which files look duplicated or outdated). Show me the plan first and move nothing until I agree. Don\'t delete any file; just list what looks safe to clean up and let me decide.',
+  "welcomeCards.browser.title": "Do something in my browser",
+  "welcomeCards.browser.detail": "Uses the sites you're signed in to, like the page you have open",
+  "welcomeCards.browser.detailSetup":
+    "Connect the Pi Bot browser extension first; it takes a minute",
+  "welcomeCards.browser.prompt":
+    "Use my own browser to look at the page I have open, sum up the key points, then tell me what you could do next with it.",
+  "welcomeCards.browser.optedOutTitle": "You chose the Bot's own browser",
+  "welcomeCards.browser.optedOutBody":
+    "To let the Bot use your browser and the sites you're signed in to, switch in Settings › Browser.",
+  "welcomeCards.browser.unsupportedTitle":
+    "Your default browser can't take the Pi Bot extension yet",
+  "welcomeCards.browser.unsupportedBody":
+    "The extension works in Chrome, Edge, Brave and Firefox; Settings › Browser shows how to connect. Until then the Bot uses its own browser.",
+  "welcomeCards.browser.failed": "Couldn't read the browser extension's status right now.",
+  "welcomeCards.browser.settings": "Open browser settings",
+  "welcomeCards.team.title": "Set up a team in one tap",
+  "welcomeCards.team.detail": "Two or three Bots in one group, each with a job",
+  "welcomeCards.team.agentTitle": "Put your {agent} in a group with Pi Bot's reviewer and tester",
+  "welcomeCards.team.agentDetail": "{agent} writes the code; review and testing keep it in check",
+  "welcomeCards.team.pickTitle": "Pick a team",
+  "welcomeCards.team.pickBody":
+    "Tap one to see its members and roles; nothing is created until you confirm.",
+  "welcomeCards.team.agentStepTitle": "This group will have",
+  "welcomeCards.team.agentStepBody":
+    "Bots you already have join as they are and missing ones are created. Each outside agent uses its own account and model; the reviewer coordinates the work. You can choose more than one agent.",
+  "welcomeCards.team.agentSeparator": ", ",
+  "welcomeCards.team.agentMore": "{agents} and other agents",
+  "welcomeCards.team.existing": "Already yours",
+  "welcomeCards.team.new": "New",
+  "welcomeCards.team.agentConfirm": "Confirm before it joins",
+  "welcomeCards.team.create": "Create the group",
+  "welcomeCards.team.groupName": "{agent} dev team",
+  "welcomeCards.team.otherTeams": "Pick another team instead",
+  "welcomeCards.team.empty":
+    "No team templates are available right now; pick members yourself in New › Group chat.",
+  "welcomeCards.routine.title": "Start a frequent routine",
+  "welcomeCards.routine.detail": "Like watching a page and telling you when it changes",
+  "welcomeCards.routine.name": "Watch a page for changes",
+  "welcomeCards.routine.instructions":
+    "When this page changes in a meaningful way, tell me in a few lines what changed and why it matters to me.",
   "suggestion.image.poster": "Make a clean poster for a weekend market",
   "suggestion.image.illustration": "Paint a watercolor ginger cat on a windowsill",
   "suggestion.image.product": "Shoot a clean product photo of a white ceramic mug",
@@ -467,6 +518,7 @@ export const enSections = {
   groupEn,
   teamsEn,
   piManagerEn,
+  botContactEn,
   piSettingsEn,
   piHealthEn,
   builtinEn,
@@ -495,6 +547,7 @@ export const enSections = {
   secretEn,
   settingsPagesEn,
   liveIslandEn,
+  nowViewEn,
   languagePacksEn,
 } as const;
 

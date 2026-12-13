@@ -72,6 +72,8 @@ export function renderConnectedChat(screen: ChatScreenModel) {
     changes,
     browserActive,
     sendFromPane,
+    activity,
+    runId,
   } = screen;
 
   // Reply cards read the sidebar link from context; `body` keeps the chat markup unindented.
@@ -293,6 +295,17 @@ export function renderConnectedChat(screen: ChatScreenModel) {
                     pane={sidePane}
                     running={busy}
                     conversationId={state.conversationId}
+                    run={{
+                      bot: state.bot,
+                      runId: runId ?? undefined,
+                      activity: activity.state,
+                      waiting,
+                      conversationId: state.conversationId,
+                      decide: activity.decide,
+                      refresh: activity.refresh,
+                      stopping: !!state.stopping,
+                      onStop: () => void controller.abort(),
+                    }}
                     onFeedback={(conversationId, feedback) => {
                       if (feedbackTopic.current === conversationId)
                         setText((current) => (current ? `${current}\n\n${feedback}` : feedback));

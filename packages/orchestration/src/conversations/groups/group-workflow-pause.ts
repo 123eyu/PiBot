@@ -117,6 +117,70 @@ export class GroupWorkflowPause {
   }
 
   /**
+   * Retries a step once at the same attempt when its run failed to finish due to a transient
+   * computer-busy authorization timeout; a second failure returns false so the step gets a
+   * decision card for the user.
+   */
+  retryTransient(
+    record: GroupWorkflowRunRecord,
+    step: GroupWorkflowStepRecord,
+    reason: string,
+  ): boolean {
+    const { service, repo, progress } = this.engine;
+    if (this.engine.closed || service.deps.local.shutdown.signal.aborted) return false;
+    if (service.pausedFor(record.groupId)) return false;
+    const changed = transaction(service.deps.db, () => {
+      const latestRun = repo.get(record.id);
+      const current = repo.steps(record.id).find((item) => item.stepId === step.stepId);
+      if (
+        !latestRun ||
+        !["running", "waiting"].includes(latestRun.status) ||
+        current?.status !== "running" ||
+        current.executionRunId !== step.executionRunId
+      )
+        return false;
+      const ledger = progressOf(latestRun);
+      if (ledger.transientRetried?.[step.stepId]) return false;
+      repo.updateStep(record.id, step.stepId, { status: "ready", taskId: null });
+      progress.save(latestRun, {
+        ...ledger,
+        transientRetried: { ...ledger.transientRetried, [step.stepId]: true },
+      });
+      if (current.taskId) service.cycles.claimWake(current.taskId);
+      this.engine.audit(
+        latestRun,
+        "group.workflow.disposition",
+        "Group plan step retried once after a transient authorization timeout / 电脑繁忙导致权限检查超时，程序自动重试一次",
+        {
+          actor: "automatic",
+          stepId: step.stepId,
+          workflowAction: "retry",
+          reasonCode: reason,
+        },
+      );
+      return true;
+    });
+    if (!changed) return false;
+    if (step.taskId) {
+      service.handoffs.settled(step.taskId);
+      const task = service.tasks.get(step.taskId);
+      if (task) service.taskChanged(task);
+    }
+    service.deps.logger.info(
+      JSON.stringify({
+        module: "group-workflow",
+        event: "transient_retry",
+        workflowRunId: record.id,
+        stepId: step.stepId,
+        reason,
+      }),
+    );
+    this.engine.schedule(record.id);
+    service.changed(record.groupId, "updated");
+    return true;
+  }
+
+  /**
    * The group continued: every step its pause stopped runs again (the retry path: `ready` and a
    * schedule), and plans whose ready steps waited for the pause are scheduled too.
    */

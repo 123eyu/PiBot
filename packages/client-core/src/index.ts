@@ -45,7 +45,7 @@ export { nextReply } from "./chat/next-reply.ts";
 export { providerFailureText } from "./chat/provider-failure.ts";
 export { ChatReadCache, chatReadCache, disposeChatReads } from "./chat/read-cache.ts";
 export { replyCitationText } from "./chat/reply-citations.ts";
-export { appendReplyDelta, preserveLiveReply } from "./chat/reply-delta.ts";
+export { appendReplyDelta, hasReplyDeltaGap, preserveLiveReply } from "./chat/reply-delta.ts";
 export { type ReplyReceiptPosition, replyReceiptPositions } from "./chat/reply-receipts.ts";
 export { messageShownText, routineTriggerText } from "./chat/routine-trigger-text.ts";
 export {
@@ -79,12 +79,23 @@ export {
   inboxGroupPage,
   inboxGroups,
 } from "./inbox/groups.ts";
+export { nowDateTime, nowRunDetail, pollNowView } from "./inbox/now-view.ts";
 export { inboxTotal } from "./inbox/total.ts";
 export { readLanguagePack } from "./language/language-pack.ts";
 export * from "./memory/memory-graph.ts";
 export { runOriginFacts, runOriginLine, storedRunOrigin } from "./receipt/origin.ts";
 export * from "./receipt/presentation.ts";
 export { relaxationText, visibleRelaxations } from "./receipt/relaxations.ts";
+export {
+  routineCheckAccessFixable,
+  routineCheckErrorText,
+  routineCheckProposalLine,
+  routineCheckProposalTarget,
+  routineCheckStatsLine,
+  routineCheckSummaryText,
+  routineCheckTarget,
+  routineCheckTotalsLine,
+} from "./routines/check-text.ts";
 export {
   cronText,
   onceText,

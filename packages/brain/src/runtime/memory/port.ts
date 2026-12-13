@@ -6,6 +6,11 @@ export interface MemoryPromptRequest {
   /** External contacts see the permitted group's notes, without personal, Bot or project notes. */
   groupOnly?: boolean;
   query: string;
+  /** Restrict recall to explicitly shared scopes when sending context to a separate agent. */
+  scopes?: readonly Memory["scope"][];
+  /** Optional tighter limits for external prompt transports, counted before recording use. */
+  maxNotes?: number;
+  maxChars?: number;
   /** Trusted ingress for an authorized contact, confined to the contact's own conversation. */
   authorizedPerson?: boolean;
   /** Trusted active run identity; refreshes count once per run/note pair. */

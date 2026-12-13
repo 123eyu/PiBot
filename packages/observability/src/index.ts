@@ -13,6 +13,7 @@ export interface LoggerOptions {
   redactor: Pick<Redactor, "redact">;
   /** Entrypoints explicitly opt into console output; libraries never inspect the environment. */
   dev?: boolean;
+  stdout?: boolean;
 }
 
 const dayMs = 24 * 60 * 60 * 1000;
@@ -37,7 +38,7 @@ function prune(dir: string, date: string): void {
   }
 }
 
-export function createLogger({ dir, redactor, dev }: LoggerOptions): Logger {
+export function createLogger({ dir, redactor, dev, stdout }: LoggerOptions): Logger {
   const consoleEnabled = dev ?? false;
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   let retainedDate = new Date().toISOString().slice(0, 10);
@@ -60,7 +61,8 @@ export function createLogger({ dir, redactor, dev }: LoggerOptions): Logger {
       // failure code, never the line, and keep running.
       reportFailure(error);
     }
-    if (consoleEnabled) console[level](line);
+    if (stdout) process.stdout.write(`${line}\n`);
+    else if (consoleEnabled) console[level](line);
   }
 
   function append(date: string, line: string): void {

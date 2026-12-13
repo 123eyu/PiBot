@@ -112,6 +112,7 @@ export function routinesCapability(
           routines.execution.approvalLifecycle(context, call, prepared, isolation),
       });
       ctx.inbox.source(routineInboxSource);
+      ctx.inbox.upcoming((limit, signal) => routines.upcoming(limit, signal));
       ctx.rpc.background("routines.");
       ctx.rpc.allowOffline("routines.pauseAll");
       ctx.rpc.allowOffline("routines.resumeAll");

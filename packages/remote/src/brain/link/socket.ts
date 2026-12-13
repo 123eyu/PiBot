@@ -22,6 +22,19 @@ export interface LinkNetwork {
   fetch?: typeof globalThis.fetch;
   proxy?: () => NetworkProxy | undefined;
 }
+/**
+ * A room socket that ended before a session started. The message stays the old code; `code` says
+ * why as a fixed code (`relay_close_<n>`, `relay_silent`, `relay_unreachable`, …) and `detail`
+ * which step a failed open stopped at. Never an address.
+ */
+export class RoomClosedError extends Error {
+  constructor(
+    readonly code: string,
+    readonly detail?: string,
+  ) {
+    super("remote_socket_closed");
+  }
+}
 export const roomUrl = (base: string, ticket: RoomTicket, role: "desktop" | "phone") =>
   `${base}/room/${ticket.roomId}?credential=${ticket.credential}&period=${ticket.period}&role=${role}`;
 
@@ -93,8 +106,11 @@ export async function openRoom(
   let online = false;
   // Diagnostics only: why the opened room ended, as a fixed code (first cause wins).
   let ended: string | undefined;
+  // Why an open that never completed failed (step and error class), for the same diagnostics.
+  let openFailure: string | undefined;
   const changes = new Set<() => void>();
   const rttListeners = new Set<(sampleMs: number) => void>();
+  const mailboxListeners = new Set<() => void>();
   const changed = () => {
     for (const fn of changes) fn();
   };
@@ -148,9 +164,13 @@ export async function openRoom(
   };
   let client: ReturnType<typeof connectRelay> | undefined;
   let rejectOpen: (error: Error) => void = () => {};
+  const closedError = () =>
+    opened
+      ? new RoomClosedError(ended ?? (combined.aborted ? "local_close" : "relay_closed"))
+      : new RoomClosedError(combined.aborted ? "local_close" : "relay_unreachable", openFailure);
   const stop = () => {
     connection.abort();
-    rejectOpen(new Error("remote_socket_closed"));
+    rejectOpen(closedError());
     changed();
     // link's callback may run during construction; finish stop after client assignment.
     queueMicrotask(() => client?.stop());
@@ -164,6 +184,7 @@ export async function openRoom(
     combined.removeEventListener("abort", abort);
     changes.clear();
     rttListeners.clear();
+    mailboxListeners.clear();
     await Promise.all(releases);
   };
   try {
@@ -186,8 +207,18 @@ export async function openRoom(
           online = value;
           changed();
         },
-        onClosed({ reason, opened }) {
+        onMailboxDropped() {
+          for (const listener of mailboxListeners) {
+            try {
+              listener();
+            } catch {
+              /* Diagnostics never interrupt transport. */
+            }
+          }
+        },
+        onClosed({ reason, opened, stage }) {
           if (opened) ended ??= `relay_${reason}`;
+          else openFailure = /^[a-z][a-z0-9_]{0,40}$/.test(reason) ? `${stage}_${reason}` : stage;
         },
         onState(state) {
           if (state === "offline" && (opened || !options.retryUntilOpen)) stop();
@@ -214,7 +245,7 @@ export async function openRoom(
         const done = () => {
           if (!online && !connection.signal.aborted) return;
           changes.delete(done);
-          if (connection.signal.aborted) reject(new Error("remote_socket_closed"));
+          if (connection.signal.aborted) reject(closedError());
           else resolve();
         };
         changes.add(done);
@@ -237,6 +268,10 @@ export async function openRoom(
       onRtt(listener: (sampleMs: number) => void) {
         rttListeners.add(listener);
         return () => rttListeners.delete(listener);
+      },
+      onMailboxDropped(listener: () => void) {
+        mailboxListeners.add(listener);
+        return () => mailboxListeners.delete(listener);
       },
       close,
       reason: () => (connection.signal.aborted ? (ended ?? "relay_closed") : undefined),

@@ -231,11 +231,34 @@ export const ComputerScreenshotSchema = z.strictObject({
   masked: count,
 });
 
+export const ComputerResetPermissionErrorSchema = z.enum([
+  "unsupported_platform",
+  "bundle_id_unavailable",
+  "dev_bundle_unsupported",
+  "tccutil_failed",
+  "timed_out",
+]);
+
+export const ComputerResetPermissionsResultSchema = z.strictObject({
+  ok: z.boolean(),
+  reset: z.array(z.enum(["accessibility", "screen"])).max(2),
+  settingsOpened: z.boolean(),
+  needsRestart: z.boolean(),
+  errorCode: ComputerResetPermissionErrorSchema.optional(),
+});
+
 export const HostComputerMethods = {
   "host.computer.status": { params: noParams, result: ComputerStatusSchema },
   "host.computer.openSystemSettings": {
     params: z.strictObject({ pane: z.enum(["accessibility", "screenRecording", "automation"]) }),
     result: z.null(),
+  },
+  // macOS only: clears Pi Bot's own TCC Accessibility & Screen Recording entries and opens Settings.
+  "host.computer.resetPermissions": {
+    params: z.strictObject({
+      pane: z.enum(["accessibility", "screenRecording"]).optional(),
+    }),
+    result: ComputerResetPermissionsResultSchema,
   },
   "host.computer.grants.set": { params: HostComputerGrantSchema, result: z.null() },
   "host.computer.grants.revoke": {
@@ -414,6 +437,8 @@ export type ComputerInstalledApp = z.infer<typeof ComputerInstalledAppSchema>;
 export type ComputerElement = z.infer<typeof ComputerElementSchema>;
 export type ComputerRect = z.infer<typeof ComputerRectSchema>;
 export type ComputerStatus = z.infer<typeof ComputerStatusSchema>;
+export type ComputerResetPermissionError = z.infer<typeof ComputerResetPermissionErrorSchema>;
+export type ComputerResetPermissionsResult = z.infer<typeof ComputerResetPermissionsResultSchema>;
 export type ComputerOpenTarget = z.infer<typeof ComputerOpenTargetSchema>;
 export type ComputerUiAction = z.infer<typeof ComputerUiActionSchema>;
 export type ComputerMenuPath = z.infer<typeof ComputerMenuPathSchema>;

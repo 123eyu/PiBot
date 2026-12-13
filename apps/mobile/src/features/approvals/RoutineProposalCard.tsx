@@ -1,4 +1,9 @@
-import { routinePreauthScopeText, routineScheduleText } from "@pibot/client-core";
+import {
+  routineCheckProposalLine,
+  routineCheckProposalTarget,
+  routinePreauthScopeText,
+  routineScheduleText,
+} from "@pibot/client-core";
 import type { RoutineProposal } from "@pibot/protocol";
 import { useState } from "react";
 import { Text, View } from "react-native";
@@ -26,6 +31,7 @@ const DRAFT_FIELDS = new Set([
   "name",
   "instructions",
   "triggers",
+  "check",
   "workplace",
   "preauth",
   "notify",
@@ -74,6 +80,12 @@ export function RoutineProposalCard({
   const instructions = draft?.instructions ?? view.payload.draft.instructions ?? base?.instructions;
   const triggers =
     draft?.triggers ?? view.payload.draft.triggers ?? base?.triggers.map((item) => item.config);
+  const check =
+    draft?.check !== undefined
+      ? draft.check
+      : view.payload.draft.check !== undefined
+        ? view.payload.draft.check
+        : base?.check;
   const grants = draft?.preauth ?? view.payload.draft.preauth ?? [];
   const bot = conversations.bots.get(draft?.botId ?? view.payload.draft.botId ?? view.botId);
   const open = view.status === "open";
@@ -114,6 +126,39 @@ export function RoutineProposalCard({
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <BotAvatar bot={botLook(bot)} size={22} state={open ? "waiting" : "idle"} />
             <Text style={label}>{t("rpBot", { name: bot.name })}</Text>
+          </View>
+        )}
+        {!!check && (
+          <View style={{ gap: 2 }}>
+            <Text style={label}>{shared("routines.checkFirst.title")}</Text>
+            <Text style={body}>{routineCheckProposalLine(check, bot?.name ?? "Bot", shared)}</Text>
+            <Text
+              style={[
+                type.preview,
+                { color: check.kind === "command" ? colors.warn : colors.text2 },
+              ]}
+            >
+              {routineCheckProposalTarget(check, shared)}
+            </Text>
+            {view.status === "open" && view.payload.checkAccess?.status === "confirm" && (
+              <>
+                {view.payload.checkAccess.local && (
+                  <Text style={[type.preview, { color: colors.warn }]}>
+                    {shared("routines.checkAccess.proposalLocal", {
+                      host: view.payload.checkAccess.host,
+                    })}
+                  </Text>
+                )}
+                {view.payload.checkAccess.background && (
+                  <Text style={[type.preview, { color: colors.warn }]}>
+                    {shared("routines.checkAccess.proposalBackground", {
+                      host: view.payload.checkAccess.host,
+                    })}
+                  </Text>
+                )}
+                <Text style={label}>{shared("routines.checkAccess.proposalUndo")}</Text>
+              </>
+            )}
           </View>
         )}
         {!!triggers?.length && (

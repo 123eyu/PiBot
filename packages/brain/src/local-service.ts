@@ -60,6 +60,7 @@ import { CodeNavigationService } from "./runtime/review/code-navigation.ts";
 import { DeliveryEvidenceService } from "./runtime/review/delivery-evidence-service.ts";
 import { ReviewExecutionService } from "./runtime/review/review-execution-service.ts";
 import { createStartupTiming } from "./runtime/startup/startup-timing.ts";
+import { BrowserComposer } from "./runtime/tools/browser/browser-publish.ts";
 import {
   connectionCommandChoices,
   connectionCommandTools,
@@ -112,7 +113,14 @@ export class LocalService {
       // are per category (code_navigate and code_map share read_file with search_text), so these
       // two names can only be removed where the tool list is built. A name here can only take a
       // tool away: everything left still goes through the ordinary policy decision.
-      (tool) => !this.deps.hiddenTools?.includes(tool.name),
+      (tool) =>
+        !this.deps.hiddenTools?.includes(tool.name) &&
+        !(
+          this.deps.resident &&
+          (tool.loadGroup?.id === "computer" ||
+            tool.loadGroup?.id === "browser" ||
+            tool.name.startsWith("browser_"))
+        ),
     );
     return this.definitions;
   }
@@ -393,6 +401,8 @@ export class LocalService {
   readonly yolo: YoloService;
   /** Private/intranet targets a person allowed for one run. */
   readonly privateNetwork = new PrivateNetworkApprovals();
+  /** What each Bot browser typed on a site and has not sent yet (publish cards). */
+  readonly browserComposer = new BrowserComposer();
   private readonly pibotServiceSources = new Set<() => readonly { host: string; port: number }[]>();
   /** Registers a provider of Pi Bot's own active local/LAN service endpoints (hard-denied in browser). */
   registerPibotServiceSource(source: () => readonly { host: string; port: number }[]) {

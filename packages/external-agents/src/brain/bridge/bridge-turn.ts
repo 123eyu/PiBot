@@ -11,6 +11,7 @@ import {
 } from "@pibot/brain/kit";
 import type { SandboxBlock } from "@pibot/execution";
 import type { StreamToolResult } from "@pibot/plugin-sdk";
+import type { AgentPreferences } from "../../store/index.ts";
 import { bridgeToolOffered } from "./bridge-tools.ts";
 
 type BridgeCallResult = StreamToolResult;
@@ -69,6 +70,7 @@ export class BridgeTurn {
     readonly context: ToolRunContext,
     private readonly cwd: string,
     private readonly note: (entry: Record<string, unknown>) => void,
+    private readonly memorySharing: () => AgentPreferences,
   ) {}
 
   get live() {
@@ -80,6 +82,8 @@ export class BridgeTurn {
    * the browser and the reply's attachments are one shared state per run.
    */
   call(tool: string, input: Record<string, unknown>, signal: AbortSignal) {
+    if (!this.live) return Promise.resolve(refused(OUTSIDE_TURN));
+    if (!this.allowsMemoryRead(tool, input)) return Promise.resolve(this.memoryNotShared(tool));
     // Agents give an MCP call 60 s (Codex tool_timeout_sec, OpenCode) and then cancel it, while a
     // Pi Bot card waits up to 10 minutes; the Windows acceptance saw cards cancelled and counted
     // as "denied", and the agent's retry stacking a second card. So the call runs on the turn's
@@ -129,9 +133,26 @@ export class BridgeTurn {
     });
   }
 
+  private allowsMemoryRead(tool: string, input: Record<string, unknown>) {
+    if (tool !== "memory_search" && tool !== "memory_get") return true;
+    const consent = this.memorySharing();
+    if (input.scope === "user") return consent.shareUserMemory === true;
+    if (input.scope === "bot" || input.scope === "group" || input.scope === "project")
+      return consent.shareScopedMemory === true;
+    return consent.shareUserMemory === true && consent.shareScopedMemory === true;
+  }
+
+  private memoryNotShared(tool: string) {
+    this.note({ event: "bridge_call", tool, outcome: "refused", reason: "memory_not_shared" });
+    return refused(
+      "这类记忆还未共享给 Agent；请使用已共享的明确范围，或请用户在 Agent 设置里确认共享。 / This memory scope is not shared with the agent. Specify an already shared scope, or ask the user to enable sharing in Agent settings.",
+    );
+  }
+
   private async dispatch(tool: string, input: Record<string, unknown>): Promise<BridgeCallResult> {
     if (!this.live) return refused(OUTSIDE_TURN);
     if (!bridgeToolOffered(this.local, tool)) return refused(`Unknown tool / 未知工具`);
+    if (!this.allowsMemoryRead(tool, input)) return this.memoryNotShared(tool);
     const started = performance.now();
     // Created on the first call: a turn whose agent never calls Pi Bot costs nothing.
     this.run ??= this.toolRun();
@@ -161,6 +182,8 @@ export class BridgeTurn {
       ms: Math.round(performance.now() - started),
     });
     if (!outcome.allowed) return refused(outcome.reason);
+    if (!this.allowsMemoryRead(tool, input))
+      return refused("记忆共享已关闭 / Memory sharing is disabled");
     const result = outcome.result;
     if (tool === "send_file" && !result.isError && Array.isArray(input.paths))
       for (const path of input.paths)

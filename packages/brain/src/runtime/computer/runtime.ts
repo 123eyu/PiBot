@@ -13,6 +13,7 @@ import { runYolo } from "../../core/yolo.ts";
 import type { LocalService } from "../../local-service.ts";
 import { observeDelivery } from "../review/delivery-observer.ts";
 import { connectedLocalAppRestriction } from "./connection-preference.ts";
+import { sharePlanScreenshot } from "./group-screenshot.ts";
 import type { ComputerRunContext, ComputerRuntime } from "./port.ts";
 
 /** The capability sees computer data; trusted runtime identity is re-read for every engine action. */
@@ -198,9 +199,12 @@ export function computerRuntime(
     async permissionsChanged(groupId) {
       local.deps.peer.emit("permissions.changed", await local.permissions.get(undefined, groupId));
     },
-    observeStep(value, step) {
+    shareScreenshot(value, name, image) {
+      return sharePlanScreenshot(local, context(value), name, image);
+    },
+    observeStep(value, step, sharedPath) {
       const current = context(value);
-      observeDelivery(local, current, () => local.evidence.observeStep(current, step));
+      observeDelivery(local, current, () => local.evidence.observeStep(current, step, sharedPath));
     },
     abortRun,
     providerName(botId) {

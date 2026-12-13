@@ -1,3 +1,4 @@
+import type { KernelMethodParams, KernelMethodResults } from "@pibot/protocol-base";
 import type {
   AcpBot,
   AcpDefaultModel,
@@ -98,6 +99,14 @@ export interface AcpRpcMethods {
     result: unknown;
   };
   "chat.send": { params: Topic & { text: string }; result: AcpRunReceipt };
+  "execution.question.pendingForRun": {
+    params: KernelMethodParams["execution.question.pendingForRun"];
+    result: KernelMethodResults["execution.question.pendingForRun"];
+  };
+  "execution.question.answer": {
+    params: KernelMethodParams["execution.question.answer"];
+    result: KernelMethodResults["execution.question.answer"];
+  };
   "chat.abort": { params: { runId: string }; result: unknown };
   "approvals.resolve": {
     params: { id: string; decision: "allow" | "deny"; remember: false; allowSession?: true };

@@ -154,7 +154,9 @@ describe("database and migrations", () => {
       "background_completion_runs",
       "background_task_health",
       "bot_auto_check",
+      "bot_chat_reads",
       "bot_computer_always",
+      "bot_messages",
       "bot_sessions",
       "bot_workplace",
       "bots",
@@ -329,6 +331,8 @@ describe("database and migrations", () => {
       "review_executions",
       "review_findings",
       "review_runs",
+      "routine_check_daily",
+      "routine_check_state",
       "routine_preauth",
       "routine_proposals",
       "routine_run_ledger",
@@ -375,8 +379,8 @@ describe("database and migrations", () => {
       "worktree_allocations",
     ]);
     const versions = db.prepare("SELECT * FROM schema_migrations").all();
-    expect(versions).toHaveLength(210);
-    expect(versions.at(-1)?.version).toBe(299);
+    expect(versions).toHaveLength(211);
+    expect(versions.at(-1)?.version).toBe(311);
     expect(versions[0]?.version).toBe(1);
     expect(String(versions[0]?.applied_at)).toMatch(/Z$/);
     const bot = new BotsRepo(db).ensureMainBot();

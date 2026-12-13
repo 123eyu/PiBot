@@ -1,3 +1,4 @@
+export * from "./api/bot-contact.ts";
 export * from "./api/builtin.ts";
 export * from "./api/dispatch.ts";
 export * from "./api/health.ts";
@@ -5,6 +6,7 @@ export * from "./api/role-catalog.ts";
 export * from "./api/teams.ts";
 export * from "./roles/verdict-roles.ts";
 export * from "./roles/verification.ts";
+export * from "./tools/bot-contact.ts";
 export * from "./tools/pi-health.ts";
 export * from "./tools/pi-language-packs.ts";
 export * from "./tools/pi-manager.ts";

@@ -158,6 +158,8 @@ export interface ChatRun {
   controller: AbortController;
   signal: AbortSignal;
   stopCause?: import("@pibot/protocol-base").RunStopCause;
+  /** In-memory redacted stream snapshot ahead of the periodic SQLite checkpoint. */
+  liveReply?: () => { messageId: string; content: string; progressTextStart?: number } | undefined;
   session?: BotSession;
   selectedModel?: { provider: string; id: string };
   finished: Promise<void>;
@@ -1018,6 +1020,7 @@ export async function generateRun(
           providerName,
           {
             definitions: tools?.ports.definitions ?? [],
+            resident: local?.deps.resident,
             levels: local ? runPermissions(local, toolContext).levels : undefined,
             search: search ? { provider: search.provider } : null,
             memoryMode: resourceGroupId ? "ask" : (bot.memoryMode ?? "auto"),

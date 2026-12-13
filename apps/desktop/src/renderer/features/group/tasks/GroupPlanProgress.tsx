@@ -341,6 +341,7 @@ export function GroupPlanProgressView({
               {step.workspace && (
                 <span className={styles.workspace} data-state={step.workspace}>
                   {t(`group.plan.workspace.${step.workspace}`)}
+                  {step.unisolated && ` · ${t("group.plan.workspace.noIsolation")}`}
                   {!!step.conflictFiles?.length &&
                     ` · ${t("group.plan.workspace.files", { files: step.conflictFiles.slice(0, 5).join(", ") })}`}
                   {changes && step.executionRunId && step.workspace !== "shared" && (

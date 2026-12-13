@@ -1,4 +1,9 @@
-import { appendReplyDelta, type LiveRunActivity, preserveLiveReply } from "@pibot/client-core";
+import {
+  appendReplyDelta,
+  hasReplyDeltaGap,
+  type LiveRunActivity,
+  preserveLiveReply,
+} from "@pibot/client-core";
 import type { ChatDependencyNotice, EventPayloads, Message } from "@pibot/protocol";
 import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
@@ -37,10 +42,14 @@ export function useChat(target: ChatTarget | undefined) {
   const stopAction = useAction(`${mobile.selectedId}:${key}`, mobile.peer);
   const historyVersion = useRef(0),
     messagesRef = useRef(messages),
+    statusRef = useRef(status),
+    gappedRef = useRef(new Map<string, EventPayloads["chat.delta"][]>()),
+    prevOnlineRef = useRef(mobile.status === "online"),
     shownFor = useRef<string | undefined>(
       messages.length ? `${mobile.selectedId}:${key}` : undefined,
     );
   messagesRef.current = messages;
+  statusRef.current = status;
   const load = (more = false, replace = false, checkImported = false) =>
     action.read(async (signal) => {
       const id = mobile.selectedId;
@@ -95,11 +104,27 @@ export function useChat(target: ChatTarget | undefined) {
       const live = new Map(messagesRef.current.map((m) => [m.id, m]));
       const rows = page.map((m) => {
         const existing = live.get(m.id);
-        return m.status === "streaming" &&
+        let mergedRow =
+          m.status === "streaming" &&
           existing?.status === "streaming" &&
           existing.content.length > m.content.length
-          ? preserveLiveReply(m, existing)
-          : m;
+            ? preserveLiveReply(m, existing)
+            : m;
+        const buffered = gappedRef.current.get(m.id);
+        if (buffered) {
+          if (mergedRow.status !== "streaming") {
+            gappedRef.current.delete(m.id);
+          } else {
+            const remaining: EventPayloads["chat.delta"][] = [];
+            for (const item of buffered) {
+              if (hasReplyDeltaGap(mergedRow, item)) remaining.push(item);
+              else mergedRow = appendReplyDelta(mergedRow, item);
+            }
+            if (remaining.length) gappedRef.current.set(m.id, remaining);
+            else gappedRef.current.delete(m.id);
+          }
+        }
+        return mergedRow;
       });
       const ids = new Set(rows.map((m) => m.id));
       const merged = more
@@ -110,6 +135,16 @@ export function useChat(target: ChatTarget | undefined) {
           ];
       messagesRef.current = more ? merged.slice(0, 200) : merged.slice(-200);
       setMessages(messagesRef.current);
+      // The run's reply is stored as finished, so the run is over even when its idle status was
+      // never seen here (held back while the app was in the background, then lost): without this
+      // the reply appeared and the chat still showed it running (phone test 2026-12-12).
+      const shown = statusRef.current;
+      if (
+        shown.state !== "idle" &&
+        shown.runId &&
+        rows.some((m) => m.runId === shown.runId && m.status !== "streaming")
+      )
+        setStatus({ runId: null, state: "idle" });
       // A tail read says nothing about older messages: what was known stays.
       if (!tail) setHasMore(older);
       await runtime.storage.cacheHistory(id, key, merged);
@@ -126,11 +161,12 @@ export function useChat(target: ChatTarget | undefined) {
         ? runtime.storage.store.peekHistory(mobile.selectedId, key)
         : undefined;
       messagesRef.current = copy ?? [];
+      gappedRef.current.clear();
       setMessages(messagesRef.current);
       setHasMore(messagesRef.current.length >= HISTORY_PAGE);
+      setStatus({ runId: null, state: "idle" });
+      setActivities({});
     }
-    setStatus({ runId: null, state: "idle" });
-    setActivities({});
     void load(false, false, true);
     const peer = mobile.peer;
     if (!peer || !target) return;
@@ -181,10 +217,30 @@ export function useChat(target: ChatTarget | undefined) {
       // first words were dropped and later deltas started it again. The ref is the one source.
       const list = [...messagesRef.current];
       const byId = new Map(list.map((message, index) => [message.id, index]));
+      let changed = false;
+      let needsCatchUp = false;
       for (const event of batch) {
         const existingIndex = byId.get(event.messageId);
+        const existing = existingIndex !== undefined ? list[existingIndex] : undefined;
+        // A delta starting past what we hold means intermediate chunks were missed while offline.
+        // Buffer it until chat.history brings the live stream snapshot up to its offset.
+        if (hasReplyDeltaGap(existing, event)) {
+          const queue = gappedRef.current.get(event.messageId) ?? [];
+          if (queue.length < 256) {
+            queue.push(event);
+            gappedRef.current.set(event.messageId, queue);
+          } else {
+            gappedRef.current.delete(event.messageId);
+          }
+          needsCatchUp = true;
+          continue;
+        }
         if (existingIndex !== undefined) {
-          list[existingIndex] = appendReplyDelta(list[existingIndex] as Message, event);
+          const updated = appendReplyDelta(existing as Message, event);
+          if (updated !== existing) {
+            list[existingIndex] = updated;
+            changed = true;
+          }
           continue;
         }
         const now = new Date().toISOString();
@@ -208,11 +264,15 @@ export function useChat(target: ChatTarget | undefined) {
         const insertAt =
           lastSameRun >= 0 && lastSameRun < list.length - 1 ? lastSameRun + 1 : list.length;
         list.splice(insertAt, 0, created);
+        changed = true;
         byId.clear();
         for (let i = 0; i < list.length; i++) byId.set((list[i] as Message).id, i);
       }
-      messagesRef.current = list.slice(-200);
-      setMessages(messagesRef.current);
+      if (changed) {
+        messagesRef.current = list.slice(-200);
+        setMessages(messagesRef.current);
+      }
+      if (needsCatchUp) refresh();
     };
     const delta = (event: EventPayloads["chat.delta"]) => {
       if (!matches(event)) return;
@@ -316,6 +376,21 @@ export function useChat(target: ChatTarget | undefined) {
       for (const fn of off) fn();
     };
   }, [mobile.selectedId, mobile.peer, key, mobile.refreshVersion]);
+  // Resumed reconnects keep the same Peer (so the effect above does not re-run), while chat.delta
+  // events emitted during the drop are not buffered by the gateway. Catch up any active stream as
+  // soon as the session returns online.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only online recovery triggers stream catch-up.
+  useEffect(() => {
+    const online = mobile.status === "online";
+    const cameBack = online && !prevOnlineRef.current;
+    prevOnlineRef.current = online;
+    if (!cameBack || !target) return;
+    const hasStreaming =
+      statusRef.current.state !== "idle" ||
+      gappedRef.current.size > 0 ||
+      messagesRef.current.some((m) => m.status === "streaming");
+    if (hasStreaming) void load();
+  }, [mobile.status, key]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a resumed link may have missed notices.
   useEffect(() => {
     const peer = mobile.peer;

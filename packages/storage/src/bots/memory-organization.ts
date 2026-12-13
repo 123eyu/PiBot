@@ -86,6 +86,14 @@ export class MemoryOrganizationsRepo {
       .run();
   }
 
+  /** Preserve historical receipts and booked usage, but never schedule the old weekly jobs. */
+  retireAutomaticQueue() {
+    this.db
+      .prepare(`UPDATE memory_organizations SET status='skipped',error='replaced_by_dream',
+      finished_at=? WHERE owner_initiated=0 AND status IN ('queued','running')`)
+      .run(new Date().toISOString());
+  }
+
   /** Only the explicit management RPC may create these; no queued/restart path can run them. */
   beginOwner(botId: string, id: string = randomUUID()): string {
     return transaction(this.db, () => {

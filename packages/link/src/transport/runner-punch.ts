@@ -3,6 +3,7 @@ import { z } from "zod";
 import { type RandomBytes, unbase64 } from "../core/bytes.ts";
 import type { EndpointKeys } from "../keys/endpoint.ts";
 import { dhPublic } from "../keys/endpoint.ts";
+import { RUNNER_LINK_CAPABILITIES } from "./capabilities.ts";
 import { PathSignaling } from "./path-signaling.ts";
 import { encryptedPort } from "./port.ts";
 import type { DirectDiagnosticSink } from "./rtc-diagnostics.ts";
@@ -113,6 +114,7 @@ export async function connectRunnerPunch(options: {
       staticSecret: options.keys.dhSecret,
       remoteStatic: dhPublic(unbase64(options.publicKey, 32)),
       random: options.random,
+      capabilities: RUNNER_LINK_CAPABILITIES,
       signal,
     });
     const port = encryptedPort(channel, transport, { signal });

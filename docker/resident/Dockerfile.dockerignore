@@ -1,0 +1,15 @@
+**
+!dist/
+dist/**
+!dist/resident/
+dist/resident/**
+!dist/resident/PiBot-Resident-*-linux-*.tar.gz
+!dist/docker-runner/
+dist/docker-runner/**
+!dist/docker-runner/PiBot-Docker-Runner-linux-*.tar.gz
+!docker/
+docker/**
+!docker/resident/
+docker/resident/**
+!docker/resident/entrypoint.sh
+!docker/resident/healthcheck.sh

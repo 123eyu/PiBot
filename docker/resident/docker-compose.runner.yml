@@ -1,0 +1,25 @@
+services:
+  runner:
+    image: ghcr.io/w01fb0ss/pibot:latest
+    command: runner
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 2m
+    environment:
+      # Supply once when creating the container. Remove from the environment when recreating.
+      PIBOT_RUNNER_PAIR_CODE: ${PIBOT_RUNNER_PAIR_CODE:-}
+    volumes:
+      - runner-data:/data
+      - runner-secret:/run/secrets/pibot
+      # Add only a specific work folder that Bots need, owned by UID/GID 10001 if writable.
+      # - ./work:/work
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+      - no-new-privileges=true
+    cap_drop:
+      - ALL
+
+volumes:
+  runner-data:
+  runner-secret:

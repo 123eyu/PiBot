@@ -251,6 +251,7 @@ const permissions: MethodResults["permissions.get"] = {
   levels: {
     connector: "ask",
     agent_delegation: "ask",
+    bot_contact: "ask",
     bot_management: "ask",
     work_dispatch: "ask",
     pi_repair: "ask",
@@ -1112,6 +1113,69 @@ const methodCases = {
     badResult: {},
   },
   "routines.runNow": { params: { id }, result: { runId: id }, badParams: {}, badResult: {} },
+  "routines.checkNow": {
+    params: { id },
+    result: {
+      outcome: "unchanged",
+      durationMs: 120,
+      summary: null,
+      errorCode: null,
+      errorMessage: null,
+      checkedAt: date,
+    },
+    badParams: {},
+    badResult: {},
+  },
+  "routines.checkStatus": {
+    params: { id },
+    result: {
+      today: {
+        dayKey: "2026-10-09",
+        checks: 12,
+        changes: 1,
+        wakes: 1,
+        failures: 0,
+        totalDurationMs: 1400,
+      },
+      lastCheckedAt: date,
+      lastChangedAt: date,
+      lastOutcome: "changed",
+      lastErrorCode: null,
+      lastErrorMessage: null,
+      consecutiveFailures: 0,
+      failureNoticeActive: false,
+      nextCheckAt: date,
+    },
+    badParams: {},
+    badResult: { today: {} },
+  },
+  "routines.checkAccess": {
+    params: {
+      botId: id,
+      check: { kind: "web", url: "http://192.168.1.20:8080/", intervalMin: 15 },
+    },
+    result: {
+      status: "confirm",
+      origin: "http://192.168.1.20:8080",
+      host: "192.168.1.20",
+      local: true,
+      background: false,
+    },
+    badParams: { routineId: id },
+    badResult: { status: "refused", reason: "other" },
+  },
+  "routines.checkAccess.grant": {
+    params: { id },
+    result: { ...routine, triggers: [...routine.triggers], preauth: [] },
+    badParams: {},
+    badResult: {},
+  },
+  "routines.dismissCheckFailure": {
+    params: { id },
+    result: { ok: true },
+    badParams: {},
+    badResult: { ok: false },
+  },
   "routines.trialRun": {
     params: { ...routineDraft, triggers: [...routineDraft.triggers] },
     result: { runId: id },
@@ -2211,6 +2275,29 @@ const methodCases = {
     badParams: { id, title: "" },
     badResult: {},
   },
+  "personalTodos.merge": {
+    params: {
+      id,
+      before: { title: "Item", dueAt: null },
+      fields: { title: "Item 2", dueAt: null },
+      editedAt: date,
+    },
+    result: {
+      todo: {
+        id,
+        title: "Item 2",
+        dueAt: null,
+        status: "open",
+        sourceBotId: null,
+        sourceConversationId: null,
+        createdAt: date,
+        updatedAt: date,
+      },
+      conflicts: [{ field: "title", kept: "phone", other: "Item 3" }],
+    },
+    badParams: { id, fields: { title: "" } },
+    badResult: { conflicts: [] },
+  },
   "personalTodos.delete": {
     params: { id, confirmed: true },
     result: null,
@@ -2259,6 +2346,18 @@ const methodCases = {
     badParams: { unexpected: true },
     badResult: { unexpected: true },
   },
+  "inbox.now": {
+    params: { limit: 20 },
+    result: {
+      host: "computer",
+      running: [],
+      waiting: [],
+      upcoming: [],
+      more: { running: false, waiting: false, upcoming: false },
+    },
+    badParams: { limit: 51 },
+    badResult: { host: "unknown" },
+  },
   "inbox.counts": {
     params: undefined,
     result: { approval: 2, memory: 1, provider: 0 },
@@ -2269,6 +2368,12 @@ const methodCases = {
     params: { task: "memory_extraction", subject: "bot-1", reasonCode: "no_model" },
     result: { ok: true },
     badParams: { task: "nope", subject: "bot-1", reasonCode: "no_model" },
+    badResult: { ok: false },
+  },
+  "inbox.dismissMemoryDream": {
+    params: { id },
+    result: { ok: true },
+    badParams: { id: "not-a-uuid" },
     badResult: { ok: false },
   },
   "sidebar.list": {
@@ -2385,6 +2490,18 @@ const methodCases = {
   },
   "teams.dispatches": {
     params: { messageId: id },
+    result: [],
+    badParams: { unexpected: true },
+    badResult: { unexpected: true },
+  },
+  "teams.botMessages": {
+    params: { messageId: id },
+    result: [],
+    badParams: { unexpected: true },
+    badResult: { unexpected: true },
+  },
+  "teams.botChatReads": {
+    params: { conversationId: id },
     result: [],
     badParams: { unexpected: true },
     badResult: { unexpected: true },
@@ -3647,6 +3764,12 @@ const methodCases = {
     badParams: { messageId: "invalid" },
     badResult: { ok: false },
   },
+  "execution.question.pendingForRun": {
+    params: { botId: id, conversationId: id, runId: id },
+    result: [],
+    badParams: { botId: id, conversationId: id },
+    badResult: [{}],
+  },
   "execution.question.answer": {
     params: { messageId: id, reply: { optionId: "continue" } },
     result: { ok: true },
@@ -4344,6 +4467,17 @@ const hostCases = {
     badParams: { pane: "general" },
     badResult: {},
   },
+  "host.computer.resetPermissions": {
+    params: { pane: "screenRecording" },
+    result: {
+      ok: true,
+      reset: ["accessibility", "screen"],
+      settingsOpened: true,
+      needsRestart: true,
+    },
+    badParams: { pane: "automation" },
+    badResult: { ok: true, reset: ["accessibility"], settingsOpened: "yes", needsRestart: true },
+  },
   "host.computer.grants.set": {
     params: {
       token: computerToken,
@@ -4696,6 +4830,8 @@ const eventCases = {
   },
   "bots.changed": { payload: { botId: id, reason: "created" }, bad: { unexpected: true } },
   "teams.dispatch.changed": { payload: { messageId: id }, bad: { unexpected: true } },
+  "teams.botMessage.changed": { payload: { messageId: id }, bad: { unexpected: true } },
+  "teams.botChatRead.changed": { payload: { conversationId: id }, bad: { unexpected: true } },
   "teams.health.changed": { payload: { messageId: id }, bad: { unexpected: true } },
   "groups.changed": { payload: { groupId: id, reason: "created" }, bad: { unexpected: true } },
   "group.task": { payload: { task }, bad: { unexpected: true } },

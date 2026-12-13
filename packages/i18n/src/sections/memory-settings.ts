@@ -50,7 +50,24 @@ export const memorySettingsZh = {
   "memorySettings.maintenance.raiseLimit": "调高上限",
   "memorySettings.dream.heading": "记忆整理",
   "memorySettings.dream.title": "最近一次记忆整理",
-  "memorySettings.dream.summary": "合并 {merged} 组 · 退休 {retired} 条 · {proposed} 条提议",
+  "memorySettings.dream.nightTitle": "昨晚整理记忆",
+  "memorySettings.dream.summary": "合并 {merged} 组 · 退休 {retired} 条 · 待你确认 {proposed} 条",
+  "memorySettings.dream.inboxTidied": "整理了 {scanned} 条零散记录 → 提炼出 {kept} 条",
+  "memorySettings.dream.inboxTidiedProposed":
+    "整理了 {scanned} 条零散记录 → 提炼出 {kept} 条，待你确认 {proposed} 条",
+  "memorySettings.dream.inboxRetired": "退休了 {retired} 条过期记忆",
+  "memorySettings.dream.inboxRetiredProposed":
+    "退休了 {retired} 条过期记忆，待你确认 {proposed} 条",
+  "memorySettings.dream.inboxProposedOnly": "整理了记忆，有 {proposed} 条改动待你确认",
+  "memorySettings.dream.inboxView": "查看",
+  "memorySettings.dream.inboxDismiss": "知道了",
+  "memorySettings.dream.inboxUndone": "已撤销这次记忆整理。",
+  "memorySettings.dream.inboxEmptyChanges": "这次整理没有可展开的自动改动。",
+  "memorySettings.dream.summaryWithTrigger":
+    "{trigger} · 合并 {merged} 组 · 退休 {retired} 条 · 待你确认 {proposed} 条",
+  "memorySettings.dream.trigger.schedule": "定时整理",
+  "memorySettings.dream.trigger.idle": "空闲时自动整理",
+  "memorySettings.dream.trigger.manual": "手动触发",
   "memorySettings.dream.lead": "整理重复或过时的记忆",
   "memorySettings.dream.sharedNote": "共享记忆的改动由你确认。",
   "memorySettings.dream.run": "现在整理",
@@ -59,7 +76,8 @@ export const memorySettingsZh = {
   "memorySettings.dream.waiting": "提议在「等你处理」里查看。",
   "memorySettings.dream.options": "高级",
   "memorySettings.dream.automatic": "自动整理",
-  "memorySettings.dream.automaticNote": "聊天结束、电脑空闲时自动整理。整理多少由 Pi Bot 决定。",
+  "memorySettings.dream.automaticNote":
+    "接通电源且电脑空闲时每天至多整理一次（深夜空闲 10 分钟，白天空闲 1 小时）。",
   "memorySettings.dream.localOnly": "只用本机模型",
   "memorySettings.dream.localOnlyNote":
     "记忆整理只用本机模型。没有本机模型时，只做不需要模型的整理。",
@@ -276,7 +294,24 @@ export const memorySettingsEn = {
   "memorySettings.maintenance.raiseLimit": "Raise limit",
   "memorySettings.dream.heading": "Memory cleanup",
   "memorySettings.dream.title": "Latest memory cleanup",
-  "memorySettings.dream.summary": "{merged} merged · {retired} retired · {proposed} proposals",
+  "memorySettings.dream.nightTitle": "Last night's memory tidy-up",
+  "memorySettings.dream.summary": "{merged} merged · {retired} retired · {proposed} to confirm",
+  "memorySettings.dream.inboxTidied": "Scattered notes tidied: {scanned} → kept {kept}",
+  "memorySettings.dream.inboxTidiedProposed":
+    "Scattered notes tidied: {scanned} → kept {kept}; to confirm: {proposed}",
+  "memorySettings.dream.inboxRetired": "Expired notes retired: {retired}",
+  "memorySettings.dream.inboxRetiredProposed":
+    "Expired notes retired: {retired}; to confirm: {proposed}",
+  "memorySettings.dream.inboxProposedOnly": "Tidied memories; changes to confirm: {proposed}",
+  "memorySettings.dream.inboxView": "View",
+  "memorySettings.dream.inboxDismiss": "Dismiss",
+  "memorySettings.dream.inboxUndone": "Undid this memory tidy-up.",
+  "memorySettings.dream.inboxEmptyChanges": "No automatic changes to inspect.",
+  "memorySettings.dream.summaryWithTrigger":
+    "{trigger} · {merged} merged · {retired} retired · {proposed} to confirm",
+  "memorySettings.dream.trigger.schedule": "Scheduled tidy-up",
+  "memorySettings.dream.trigger.idle": "Automatic while idle",
+  "memorySettings.dream.trigger.manual": "Manual run",
   "memorySettings.dream.lead": "Tidy saved memories",
   "memorySettings.dream.sharedNote": "Approve changes to shared memories.",
   "memorySettings.dream.run": "Clean up now",
@@ -286,7 +321,7 @@ export const memorySettingsEn = {
   "memorySettings.dream.options": "Advanced",
   "memorySettings.dream.automatic": "Organize automatically",
   "memorySettings.dream.automaticNote":
-    "Pi Bot decides how much to organize when chats end and the computer is idle.",
+    "At most once a day, while plugged in and idle (10 minutes late at night, or one hour during the day).",
   "memorySettings.dream.localOnly": "Use only a local model",
   "memorySettings.dream.localOnlyNote":
     "Memory organization uses local models only. If none are available, Pi Bot does the organizing that needs no model.",

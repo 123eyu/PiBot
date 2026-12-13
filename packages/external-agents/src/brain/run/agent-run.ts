@@ -34,6 +34,7 @@ import { AcpClosedError, AcpRemoteError } from "../acp/acp-connection.ts";
 import { AgentStartError } from "../acp/agent-sessions.ts";
 import { maskAccount } from "../privacy/account-mask.ts";
 import type { ExternalAgentsService } from "../service.ts";
+import { agentContext, agentWorkplaceSupported } from "./agent-context.ts";
 import { agentFileChanges } from "./agent-file-changes.ts";
 import { attachCreatedFiles } from "./agent-outputs.ts";
 import { runAgentReview } from "./agent-review.ts";
@@ -75,9 +76,16 @@ function sumTokens(parts: PromptUsage[]): PromptUsage {
 function sumCost(parts: ReturnType<typeof agentCost>[]) {
   const known = parts.filter((part) => part !== undefined);
   const first = known[0];
-  // Different currencies cannot be added; the first prompt's own report stays.
-  if (!first || known.some((part) => part.currency !== first.currency)) return first;
-  return { amount: known.reduce((sum, part) => sum + part.amount, 0), currency: first.currency };
+  // Budget accounting cannot claim a complete total if a prompt did not report a cost,
+  // or reports a different currency. Session totals are separate vendor snapshots.
+  if (
+    !first ||
+    known.length !== parts.length ||
+    known.some((part) => part.currency !== first.currency)
+  )
+    return undefined;
+  const amount = known.reduce((sum, part) => sum + part.amount, 0);
+  return amount <= 1_000_000 ? { amount, currency: first.currency } : undefined;
 }
 /** A cost the agent itself reports (ACP `usage.cost` or `_meta.cost`), never computed by Pi Bot. */
 const CostSchema = z.object({
@@ -551,7 +559,8 @@ export async function runExternalAgent(
     if (place.boundary.location && place.boundary.location.target !== "local")
       throw new AgentRunError("agent_unavailable");
     const writeRoots = place.boundary.writeRoots;
-    if (!writeRoots.length) throw new AgentRunError("agent_folder_required");
+    if (!writeRoots.length || !agentWorkplaceSupported(local, place.boundary))
+      throw new AgentRunError("agent_folder_required");
     const isolation = service.isolation(record);
     if (isolation === "unconfirmed") throw new AgentRunError("agent_unconfirmed");
     if (isolation === "unavailable") throw new AgentRunError("agent_unavailable");
@@ -587,6 +596,7 @@ export async function runExternalAgent(
       context,
       cwd: place.cwd,
       cardContext: service.delegations.from(run.runId),
+      memorySharing: () => service.bots.defaults(bot.id).preferences,
     });
     audit("external_agent.started", "External agent started / 外部 Agent 开始", {
       isolation,
@@ -883,14 +893,29 @@ export async function runExternalAgent(
             })
         : "";
     // Consent is read at dispatch, not from the process's cached session preferences.
-    const memoryText =
-      service.bots.defaults(bot.id).preferences.shareUserMemory === true
-        ? (local.memory.sharedUser?.(bot.id, signal) ?? "")
-        : "";
+    const usedMemoryIds = new Set<string>();
+    const memoryText = await agentContext(
+      local,
+      context,
+      bot,
+      () => service.bots.defaults(bot.id).preferences,
+      text,
+      (ids) => {
+        for (const id of ids) usedMemoryIds.add(id);
+      },
+    );
     const connectionText = selectedSkill
       ? ""
       : selectedConnectionText(local, bot.id, run.groupId, text, deps.language(), signal);
-    const promptText = [memoryText, skillText, connectionText, body, note]
+    const nativeSlash =
+      !groupStep &&
+      !run.routine &&
+      /^\/[a-zA-Z0-9_-]+(?:\s|$)/.test(text) &&
+      !skillText &&
+      !connectionText;
+    const promptText = (
+      nativeSlash ? [body, memoryText, note] : [memoryText, skillText, connectionText, body, note]
+    )
       .filter(Boolean)
       .join("\n\n");
     const prompt = process.connection.request(
@@ -985,7 +1010,8 @@ export async function runExternalAgent(
         throw new AgentRunError("aborted");
       promptUsages.push(result?.usage);
       promptCosts.push(agentCost(outcome));
-      return result ?? { stopReason: "end_turn" as const };
+      if (!result) throw new AgentRunError("agent_failed");
+      return result;
     };
     let result = await settle(prompt);
     // ACP has no "add to the running turn": additions wait and go as the next prompts, in order.
@@ -1034,6 +1060,8 @@ export async function runExternalAgent(
         ),
       )
       .catch(() => undefined);
+    if (result.stopReason === "max_tokens") throw new AgentRunError("output_limit");
+    if (result.stopReason !== "end_turn") throw new AgentRunError("agent_failed");
     turn.finishOpen("done");
     replies.flush();
     // While the turn is still watched: its new deliverables become file cards on the reply.
@@ -1067,8 +1095,18 @@ export async function runExternalAgent(
     const tokens = sumTokens(promptUsages);
     const cost = sumCost(promptCosts);
     const thoughts = turn.thoughtText();
+    const taskReply = groupStep
+      ? deps.redactor
+          .redact(replies.runContent)
+          .slice(0, 100_000)
+          .replace(/[\uD800-\uDBFF]$/u, "")
+      : undefined;
+    const groupExecution = groupStep ? local.collaboration?.groupExecution?.(context) : undefined;
     const usage = MessageSchema.shape.usage.parse({
+      ...(taskReply ? { taskReply } : {}),
+      ...(groupExecution ? { groupExecution } : {}),
       stopReason: result.stopReason === "end_turn" ? "stop" : result.stopReason,
+      ...(usedMemoryIds.size ? { memoryIds: [...usedMemoryIds].slice(0, 50) } : {}),
       // The routine records this as the run's result and delivers it like a Pi Bot run's reply.
       ...(run.routine ? { finalReply: deps.redactor.redact(replies.content) } : {}),
       externalAgent: {
@@ -1103,13 +1141,15 @@ export async function runExternalAgent(
     const updates = transaction(deps.db, () => {
       const updates = replies.finish("done", usage);
       new RunsRepo(deps.db).finish(run.runId, "done", "stop");
+      if (!run.routine && !run.threadId)
+        local.memoryExtraction?.recordRunReceipt(bot.id, run.messageId);
       // A group step's result goes back to the coordinator like any member's: the same
       // completion (task state, delivery, the step's program checks, the coordinator's wake).
       if (groupStep)
         completed =
           local.collaboration?.completeRun?.(
             context,
-            deps.redactor.redact(replies.content),
+            taskReply ?? deps.redactor.redact(replies.content),
             "stop",
             turn.toolNames(),
           ) ?? undefined;
@@ -1139,6 +1179,8 @@ export async function runExternalAgent(
     // A provider key missing in the agent says nothing about its own sign-in.
     if (!providerKeyMissing && (code === "agent_auth_failed" || code === "agent_login_required"))
       service.rememberAccountStatus(run.botId, "login_required");
+    else if (code === "agent_version_incompatible")
+      service.rememberAccountStatus(run.botId, "version_incompatible");
     else if (code === "agent_quota") service.rememberAccountStatus(run.botId, "quota");
     translator?.finishOpen(code === "aborted" ? "aborted" : "error");
     if (watching && local)

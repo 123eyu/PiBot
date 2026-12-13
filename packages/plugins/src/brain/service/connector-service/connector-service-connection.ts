@@ -17,6 +17,7 @@ import { connectorSecretUses } from "../connector-secrets.ts";
 import type { ConnectorServiceOperations } from "../connector-service.ts";
 import { classifyStartFailure, startFailureLog } from "../connector-start-failure.ts";
 import { createPluginAuditHandler } from "../plugin-chat-notice.ts";
+import { stdioToolCatalogCacheKey } from "./connector-service-cache.ts";
 import {
   outsideSandboxAvailability,
   outsideSandboxConfirmed,
@@ -154,6 +155,7 @@ export function buildTargetStep(
       effective.transport === "stdio" &&
       !outside &&
       ["darwin", "linux"].includes(this.deps.platform ?? process.platform),
+    reapWhenIdle: effective.transport === "stdio",
     // A native extension owns its prompt budget; the pool must outlive that first OS grant.
     get openTimeoutMs() {
       return startupMs(service.deps.connectors.configuration(connector.id), mcp?.openTimeoutMs);
@@ -355,6 +357,8 @@ export function buildTargetStep(
           throw new ConnectorOpenError("secret_required", "Secret changed while opening");
         this.secretBindings.set(row.id, bindings);
         this.startFailures.delete(row.id);
+        if (this.deps.connectors.setRuntimeLiveness(row.id, "ready"))
+          this.emitConnectorChanged(row.id);
         return connection;
       } catch (error) {
         // Ownership has not transferred to the pool yet, including if revalidation throws.
@@ -406,11 +410,13 @@ export function subscribeToolChangesStep(
           (open, signal) => this.discoverTools(connectorId, open, signal),
           new AbortController().signal,
         );
+        const cacheKey = stdioToolCatalogCacheKey(this, connectorId);
         const published = this.deps.catalog.publish({
           connectorId,
           expectedRevision: connector.revision,
           tools,
           actorBotId: this.deps.actorBotId,
+          ...(cacheKey ? { cacheKey } : {}),
         });
         this.applyBuiltinDefaults(connectorId, tools);
         this.emitConnectorChanged(connectorId);

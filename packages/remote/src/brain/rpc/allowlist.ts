@@ -58,6 +58,13 @@ export const phoneMethods = [
   "routines.pauseAll",
   "routines.resumeAll",
   "routines.runNow",
+  "routines.checkNow",
+  "routines.checkStatus",
+  "routines.dismissCheckFailure",
+  // A failing check's "Allow reading…" card (local-network page or an ask-every-time site), the
+  // same answer the desktop notice records; narrowed below to the routine's saved check.
+  "routines.checkAccess",
+  "routines.checkAccess.grant",
   "routines.preauth.list",
   "routines.preauth.revoke",
   "routines.permissions.get",
@@ -74,6 +81,9 @@ export const phoneMethods = [
   "runs.receipt",
   // The default Pi's hand-off receipts under its reply (names, status, a short excerpt).
   "teams.dispatches",
+  // A Bot's messages to other Bots under its reply, and who read a topic (names, counts, excerpt).
+  "teams.botMessages",
+  "teams.botChatReads",
   // The default Pi's health-check list card under its reply (ids, names, states, reason codes).
   "teams.healthReports",
   // A fix tapped on that card (Pi then repairs it with the usual approval card).
@@ -89,7 +99,9 @@ export const phoneMethods = [
   "credentials.login.resolve",
   "drafts.resolve",
   "inbox.list",
+  "inbox.now",
   "inbox.counts",
+  "inbox.dismissMemoryDream",
   "devices.self",
   "languagePacks.list",
   "languagePacks.read",
@@ -154,6 +166,9 @@ export const phoneMethods = [
   "remote.runnerControl.pull",
   "remote.offline.snapshot",
   "remote.offline.upload",
+  // The fallback data (routines, coordinators, search) and drafts written on the phone.
+  "remote.offline.fallback",
+  "remote.offline.fallbackUpload",
   // Bot and group settings; limits live in settings-allowlist.ts.
   ...settingsPhoneMethods,
   // Maintainers 2026-11-20: the phone's To-dos tab; see todos-allowlist.ts.
@@ -193,6 +208,8 @@ const phoneReads = new Set<string>([
   "routines.runs",
   "routines.history",
   "routines.summary",
+  "routines.checkStatus",
+  "routines.checkAccess",
   "routines.preauth.list",
   "routines.permissions.get",
   "routines.autoApprove.get",
@@ -200,6 +217,8 @@ const phoneReads = new Set<string>([
   "routines.proposals",
   "runs.receipt",
   "teams.dispatches",
+  "teams.botMessages",
+  "teams.botChatReads",
   // The default Pi's health-check list card under its reply (ids, names, states, reason codes).
   "teams.healthReports",
   "approvals.pending",
@@ -208,6 +227,7 @@ const phoneReads = new Set<string>([
   "approvals.phoneReview",
   "computer.status",
   "inbox.list",
+  "inbox.now",
   "inbox.counts",
   "devices.self",
   "languagePacks.list",
@@ -235,6 +255,7 @@ const phoneReads = new Set<string>([
   "memory.list",
   "memory.graph.list",
   "memory.graph.detail",
+  "memory.dream.changes",
   "skills.list",
   "skills.get",
   "routines.list",
@@ -271,6 +292,8 @@ const phoneEvents = Object.freeze([
   "approval.requested",
   "approval.resolved",
   "teams.dispatch.changed",
+  "teams.botMessage.changed",
+  "teams.botChatRead.changed",
   "teams.health.changed",
   "execution.task.changed",
   "execution.todo.changed",
@@ -338,6 +361,14 @@ export function restrictPhoneParams(method: string, params: unknown) {
   // The phone shows a read-only summary: changing any detail or filling a missing one needs
   // the computer's editor, so a phone answer is always the card exactly as the Bot proposed it.
   if (method === "routines.proposal.resolve") denied(["edits", "answers"]);
+  // Phones can retry an already-saved routine check by ID, never run arbitrary unsaved checks.
+  if (method === "routines.checkNow") denied(["check", "botId", "workplace"]);
+  // The phone asks about a saved routine only, never an arbitrary address it typed.
+  if (method === "routines.checkAccess") {
+    denied(["check", "workplace"]);
+    if (typeof input.routineId !== "string")
+      throw new RpcError(RpcErrorCodes.invalidParams, "remote_parameter_unavailable");
+  }
   // The phone retries a step that waits for the user, as the desktop decision card does; skip,
   // reassign and the final acceptance change what the plan delivers and stay on the computer.
   if (method === "groups.workflow.resolve" && (input.action !== "retry" || input.ownerBotId))

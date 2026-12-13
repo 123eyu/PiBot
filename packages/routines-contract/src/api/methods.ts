@@ -14,6 +14,14 @@ import {
 } from "@pibot/protocol-base";
 import { z } from "zod";
 import {
+  RoutineCheckAccessNeedsSchema,
+  RoutineCheckNowParamsSchema,
+  RoutineCheckNowResultSchema,
+  RoutineCheckSchema,
+  RoutineCheckSummarySchema,
+  RoutineCheckWorkplaceSchema,
+} from "../definitions/checks.ts";
+import {
   CanonicalTimeSchema,
   PowerEventSchema,
   PowerStateSchema,
@@ -269,6 +277,28 @@ export const RoutineMethods = {
   "routines.setEnabled": { params: id.extend({ enabled: z.boolean() }), result: RoutineSchema },
   // runId is the real routine_runs ID; the subsequent event also exposes the linked execution runId.
   "routines.runNow": { params: id, result: runId },
+  /** Run a routine's check-first detector once immediately (supports unsaved editor drafts too). */
+  "routines.checkNow": {
+    params: RoutineCheckNowParamsSchema,
+    result: RoutineCheckNowResultSchema,
+  },
+  /** Fetch today's check-first counters and latest check status for one routine. */
+  "routines.checkStatus": { params: id, result: RoutineCheckSummarySchema.nullable() },
+  /** What saving this check needs before it can run unattended (card, refusal or nothing). */
+  "routines.checkAccess": {
+    params: z.strictObject({
+      botId: IdSchema,
+      routineId: IdSchema.optional(),
+      // Omitted: judge the routine's saved check (the phone's failure notice sends only its ID).
+      check: RoutineCheckSchema.optional(),
+      workplace: RoutineCheckWorkplaceSchema.optional(),
+    }),
+    result: RoutineCheckAccessNeedsSchema,
+  },
+  /** The person answered the access card from a failure notice: save it with the routine. */
+  "routines.checkAccess.grant": { params: id, result: RoutineSchema },
+  /** Dismiss the active consecutive-failure notice for a routine's check without pausing it. */
+  "routines.dismissCheckFailure": { params: id, result: ok },
   "routines.trialRun": { params: RoutineDraftSchema, result: runId },
   "routines.trialResult": { params: runId, result: RoutineRunViewSchema },
   // Id is the routine_runs ID; the result holds facts only (paths, sizes, hashes, states).
@@ -304,6 +334,8 @@ export const RoutineMethods = {
     params: z.strictObject({
       proposalId: IdSchema,
       accept: z.boolean(),
+      /** The person saw the card's local-network / background-reading lines and accepted them. */
+      confirmCheckAccess: z.boolean().optional(),
       edits: RoutinePartialDraftSchema.optional(),
       answers: z
         .record(z.string().min(1).max(200), z.string().trim().min(1).max(1000))

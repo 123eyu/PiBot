@@ -14,12 +14,14 @@ import {
 } from "./entities.ts";
 import { RemoteGroupEvidenceMethods } from "./group-evidence.ts";
 import { OfflineEvents, OfflineMethods } from "./offline.ts";
+import { OfflineFallbackMethods } from "./offline-fallback.ts";
 import {
   PhoneDataStateSchema,
   RemoteShareReceiptSchema,
   RemoteShareUploadSchema,
 } from "./phone-data.ts";
 import { RemotePreviewChunkSchema, RemotePreviewReadSchema } from "./preview.ts";
+import { ResidentBrowserStatusSchema, ResidentHostInfoSchema } from "./resident.ts";
 import { RunnerControlMethods } from "./runner-control.ts";
 
 const empty = z.union([z.undefined(), z.strictObject({})]);
@@ -116,6 +118,7 @@ export const RemoteMethods = {
     params: z
       .strictObject({
         extendedThinking: z.literal(1).optional(),
+        residentHost: z.literal(1).optional(),
         runOrigin: z.union([z.literal(1), z.literal(2)]).optional(),
         groupEvidence: z.literal(1).optional(),
         // The phone reads memory layers (`layer`, `referenceCount`, graph `reference`).
@@ -125,9 +128,15 @@ export const RemoteMethods = {
         // The phone reads a task's `inheritedModelOverride` and an audit entry's `thinkingLevel`;
         // an older phone's strict schemas would reject a task list or audit page carrying them.
         inheritedModels: z.literal(1).optional(),
+        // The phone stands in for its hosts while none is reachable (fallback tools, groups and
+        // routines on the phone); only then does the computer offer it the fallback data.
+        phoneFallback: z.literal(1).optional(),
+        // The phone shows the resident host's Bot browser state (ready / download / unavailable).
+        residentBrowser: z.literal(1).optional(),
       })
       .optional(),
     result: z.strictObject({
+      ...ResidentHostInfoSchema.partial().shape,
       desktopId: IdSchema,
       desktopName: DeviceNameSchema,
       deviceId: IdSchema,
@@ -155,6 +164,14 @@ export const RemoteMethods = {
       interactive: InteractiveClientSchema.optional(),
     }),
   },
+  /**
+   * Resident hosts only: the person agreed on the phone to download the pinned headless browser.
+   * Answers once the download finished or failed, with the new state.
+   */
+  "resident.browser.install": {
+    params: z.union([z.undefined(), z.strictObject({})]),
+    result: ResidentBrowserStatusSchema,
+  },
   // These are authenticated phone-session metadata, never a renderer-selected device identity.
   "remote.session.update": { params: RemoteSessionUpdateSchema, result: ok },
   // Phone sessions only: preview.read in frame-sized slices (the desktop gateway answers it).
@@ -177,6 +194,7 @@ export const RemoteMethods = {
   },
   // Offline sync source and import (phone sessions) and its settings (desktop renderer).
   ...OfflineMethods,
+  ...OfflineFallbackMethods,
   ...RunnerControlMethods,
 } as const;
 export const RemoteEvents = {

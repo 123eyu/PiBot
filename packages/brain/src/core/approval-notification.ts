@@ -16,6 +16,7 @@ const operations: Record<string, [string, string]> = {
   list_dir: ["列出目录", "list a directory"],
   find_files: ["在文件夹里找文件", "find files in a folder"],
   search_text: ["在文件或文件夹里搜索内容", "search a file or folder's contents"],
+  browser_run: ["在浏览器里一次做完几步", "do several browser steps in one go"],
   // Every operating-the-computer tool asks through the same grant card.
   ...Object.fromEntries(
     ["screenshot", "ui_tree", "ui_action", "pointer", "keys", "open_app", "open_file"].map(

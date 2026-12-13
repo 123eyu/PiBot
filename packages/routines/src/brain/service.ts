@@ -27,6 +27,15 @@ import {
   RoutinesRepo,
   RoutineTriggersRepo,
 } from "../store/index.ts";
+import {
+  accessCovers,
+  assertCheckAccess,
+  checkAccessNeeds,
+  checkChangeAudit,
+  checkOwner,
+  withAccess,
+} from "./checks/access.ts";
+import { RoutineCheckScheduler } from "./checks/scheduler.ts";
 import { RoutineExecution } from "./execution/execution.ts";
 import type { RoutineHostAdapter } from "./host-adapter.ts";
 import { RoutineHostService } from "./host-bridge.ts";
@@ -55,6 +64,8 @@ export class RoutineService {
   readonly host: RoutineHostService;
   /** Connection and calendar triggers. */
   readonly appTriggers: RoutineAppTriggers;
+  /** Check-first watchers (web, feed, status, sandboxed command). */
+  readonly checks: RoutineCheckScheduler;
   timing: RoutineTiming = { ...RoutineTimingDefaults };
   readonly lifetime = new AbortController();
   readonly queue = new TriggerQueue();
@@ -178,6 +189,7 @@ export class RoutineService {
     this.host = new RoutineHostService(this);
     this.authorization = new RoutineAuthorization(deps.local);
     this.appTriggers = new RoutineAppTriggers(this);
+    this.checks = new RoutineCheckScheduler(this);
     this.schedule = new RoutineSchedule(this);
     if (deps.dev) this.timing.cronMinIntervalMs = 60000;
   }
@@ -275,6 +287,13 @@ export class RoutineService {
       new Set(),
       this.deps.agent,
     );
+    await assertCheckAccess(
+      this.deps.local,
+      checkOwner(draft, undefined),
+      draft.check,
+      undefined,
+      this.signal(),
+    );
     // Adding a monitor changes every tool's ceiling; stop old snapshots before association.
     const associated = this.deps.local.workplaces.repo.list(draft.botId);
     const changesBoundary = draft.triggers.some(
@@ -292,6 +311,12 @@ export class RoutineService {
         validateNewOnce(draft);
         const created = this.repo.create(draft, boundary, this.trialTopic(trialRunId, draft.botId));
         this.audit("routine.created", created);
+        if (created.check)
+          this.audit(
+            "routine.check.changed",
+            created,
+            checkChangeAudit(undefined, created.check, "created"),
+          );
         return this.repo.require(created.id);
       });
     } finally {
@@ -300,6 +325,24 @@ export class RoutineService {
     this.changed(routine.id);
     await this.syncWatchers();
     return this.repo.require(routine.id);
+  }
+  /**
+   * The person answered the access card from a check's failure notice: judge the saved check
+   * afresh and save the answer it needs now (a refusal stays a refusal; a deny still wins).
+   */
+  async grantCheckAccess(id: string) {
+    const routine = this.require(id);
+    const check = routine.check;
+    if (!check || check.kind === "command") throw new RpcError(-32602, "routine_check_missing");
+    const needs = await checkAccessNeeds(
+      this.deps.local,
+      { botId: routine.botId, routineId: routine.id, routine },
+      check,
+      this.signal(),
+    );
+    if (needs.status === "refused") throw new RpcError(-32602, `routine_check_${needs.reason}`);
+    if (accessCovers(check, needs)) return routine;
+    return this.update(id, { check: withAccess(check, needs) }, routine.version);
   }
   async update(id: string, patch: RoutinePatch, version: number) {
     return this.withMutation(id, () => this.updateInside(id, patch, version));
@@ -341,6 +384,13 @@ export class RoutineService {
       retained,
       this.deps.agent,
     );
+    await assertCheckAccess(
+      this.deps.local,
+      checkOwner(draft, old),
+      draft.check,
+      old,
+      this.signal(),
+    );
     await this.execution.cancelRoutine(
       id,
       patch.botId && patch.botId !== old.botId ? old.topicConversationId : undefined,
@@ -376,6 +426,12 @@ export class RoutineService {
           boundary,
         );
         this.audit("routine.updated", updated);
+        if (JSON.stringify(old.check ?? null) !== JSON.stringify(updated.check ?? null))
+          this.audit(
+            "routine.check.changed",
+            updated,
+            checkChangeAudit(old.check, updated.check, old.check ? "updated" : "enabled"),
+          );
         return updated;
       });
     } finally {
@@ -568,7 +624,11 @@ export class RoutineService {
   }
   automationIdle() {
     return (
-      !this.ticking && this.mutations.size === 0 && this.queue.isIdle() && this.appTriggers.isIdle()
+      !this.ticking &&
+      this.mutations.size === 0 &&
+      this.queue.isIdle() &&
+      this.appTriggers.isIdle() &&
+      this.checks.isIdle()
     );
   }
   async pauseAutomation() {
@@ -576,6 +636,7 @@ export class RoutineService {
     clearInterval(this.timer);
     await this.queue.drain();
     await this.appTriggers.cancel();
+    await this.checks.cancel();
     await this.schedule.stop();
   }
   async resumeAutomation() {
@@ -594,7 +655,7 @@ export class RoutineService {
   private async setEnabledInside(id: string, enabled: boolean) {
     const r = this.require(id);
     if (enabled) {
-      if (!r.triggers.length) throw new RpcError(-32602, "routine_trigger_missing");
+      if (!r.triggers.length && !r.check) throw new RpcError(-32602, "routine_trigger_missing");
       // The same gate as saving, so a retired GitHub trigger or a connection, check or
       // calendar that is no longer usable fails here, not as a trigger error a scan later.
       for (const t of r.triggers) appTriggerIssue(this.deps.local, r.botId, t.config);
@@ -655,6 +716,8 @@ export class RoutineService {
     this.recovery = true;
     this.graceUntil = Date.now() + this.timing.resumeGraceMs;
     this.execution.power(false);
+    // Do not catch up missed checks during sleep; run one check promptly after waking.
+    this.checks.onWakeFromSleep();
   }
   private async assertImageSchedule(botId: string) {
     const bot = new BotsRepo(this.deps.db).get(botId);
@@ -734,6 +797,9 @@ export class RoutineService {
         if (this.mutations.has(r.id)) continue;
         if (r.authorizationError && !(await this.authorizationReady(r))) continue;
         this.appTriggers.schedule(r, now);
+        // A check runs beside the routine's own triggers: the editor and cards show every
+        // schedule the user kept, so each one fires as shown (removing them is the user's call).
+        if (r.check) this.checks.schedule(r, now);
         if (r.triggers.some((t) => t.config.kind === "once"))
           await scheduleOnce(this, r, now, missed || this.onceRecovery.has(r.id));
         else await this.schedule.cron(r, now, missed, missed || polling.has(r.id));
@@ -772,8 +838,20 @@ export class RoutineService {
     }
     await this.host.refresh();
   }
-  next() {
+  /** Next trigger-scheduled run only; checks are cheap and must not hold the computer awake. */
+  nextScheduled() {
     return this.schedule.next();
+  }
+  next() {
+    const scheduled = this.schedule.next();
+    if (this.settings.pausedUntil()) return scheduled;
+    const nextCheck = this.checks.repo.earliestNextCheck();
+    if (!nextCheck) return scheduled;
+    if (!scheduled || nextCheck.at < scheduled.at) return nextCheck;
+    return scheduled;
+  }
+  upcoming(limit: number, signal: AbortSignal) {
+    return this.schedule.upcoming(limit, signal);
   }
   pollingAt() {
     return this.schedule.pollingAt();
@@ -784,6 +862,7 @@ export class RoutineService {
     this.host.unsubscribe();
     this.lifetime.abort();
     await this.appTriggers.cancel();
+    await this.checks.cancel();
     // Retain ownership on timeout; never close SQLite while a watcher/consumer still uses it.
     await abortable(this.schedule.stop(), AbortSignal.timeout(10000));
     await abortable(this.queue.stop(), AbortSignal.timeout(10000));

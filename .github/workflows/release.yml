@@ -207,11 +207,6 @@ jobs:
           MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
           MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
           MAC_SIGN_IDENTITY: ${{ vars.MAC_SIGN_IDENTITY }}
-          # One-release hand-over from the old Apple Development signature (mac-bridge.ts); delete
-          # MAC_BRIDGE_SIGN_IDENTITY after the release that ships it.
-          MAC_BRIDGE_CERT_P12: ${{ secrets.MAC_BRIDGE_CERT_P12 }}
-          MAC_BRIDGE_CERT_PASSWORD: ${{ secrets.MAC_BRIDGE_CERT_PASSWORD }}
-          MAC_BRIDGE_SIGN_IDENTITY: ${{ vars.MAC_BRIDGE_SIGN_IDENTITY }}
           IS_RC: ${{ needs.prepare.outputs.is_rc }}
         run: |
           if [ -z "$MAC_CERT_P12" ] || [ -z "$MAC_CERT_PASSWORD" ] || [ -z "$MAC_SIGN_IDENTITY" ]; then
@@ -237,16 +232,6 @@ jobs:
           security import "$RUNNER_TEMP/wwdr-g3.cer" -k "$keychain" -T /usr/bin/codesign || true
           security import "$RUNNER_TEMP/developer-id-g2.cer" -k "$keychain" -T /usr/bin/codesign || true
           rm -f "$RUNNER_TEMP/pibot-signing.p12"
-          if [ -n "$MAC_BRIDGE_SIGN_IDENTITY" ]; then
-            if [ -z "$MAC_BRIDGE_CERT_P12" ] || [ -z "$MAC_BRIDGE_CERT_PASSWORD" ]; then
-              echo "::error::MAC_BRIDGE_SIGN_IDENTITY is set, but MAC_BRIDGE_CERT_P12 / MAC_BRIDGE_CERT_PASSWORD are missing."
-              exit 1
-            fi
-            printf '%s' "$MAC_BRIDGE_CERT_P12" | base64 --decode > "$RUNNER_TEMP/pibot-bridge.p12"
-            security import "$RUNNER_TEMP/pibot-bridge.p12" -k "$keychain" -P "$MAC_BRIDGE_CERT_PASSWORD" -T /usr/bin/codesign
-            rm -f "$RUNNER_TEMP/pibot-bridge.p12"
-            echo "PIBOT_BRIDGE_SIGN_IDENTITY=$MAC_BRIDGE_SIGN_IDENTITY" >> "$GITHUB_ENV"
-          fi
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           echo "PIBOT_SIGN_IDENTITY=$MAC_SIGN_IDENTITY" >> "$GITHUB_ENV"
@@ -337,11 +322,6 @@ jobs:
           MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
           MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
           MAC_SIGN_IDENTITY: ${{ vars.MAC_SIGN_IDENTITY }}
-          # One-release hand-over from the old Apple Development signature (mac-bridge.ts); delete
-          # MAC_BRIDGE_SIGN_IDENTITY after the release that ships it.
-          MAC_BRIDGE_CERT_P12: ${{ secrets.MAC_BRIDGE_CERT_P12 }}
-          MAC_BRIDGE_CERT_PASSWORD: ${{ secrets.MAC_BRIDGE_CERT_PASSWORD }}
-          MAC_BRIDGE_SIGN_IDENTITY: ${{ vars.MAC_BRIDGE_SIGN_IDENTITY }}
           IS_RC: ${{ needs.prepare.outputs.is_rc }}
         run: |
           if [ -z "$MAC_CERT_P12" ] || [ -z "$MAC_CERT_PASSWORD" ] || [ -z "$MAC_SIGN_IDENTITY" ]; then
@@ -367,16 +347,6 @@ jobs:
           security import "$RUNNER_TEMP/wwdr-g3.cer" -k "$keychain" -T /usr/bin/codesign || true
           security import "$RUNNER_TEMP/developer-id-g2.cer" -k "$keychain" -T /usr/bin/codesign || true
           rm -f "$RUNNER_TEMP/pibot-signing.p12"
-          if [ -n "$MAC_BRIDGE_SIGN_IDENTITY" ]; then
-            if [ -z "$MAC_BRIDGE_CERT_P12" ] || [ -z "$MAC_BRIDGE_CERT_PASSWORD" ]; then
-              echo "::error::MAC_BRIDGE_SIGN_IDENTITY is set, but MAC_BRIDGE_CERT_P12 / MAC_BRIDGE_CERT_PASSWORD are missing."
-              exit 1
-            fi
-            printf '%s' "$MAC_BRIDGE_CERT_P12" | base64 --decode > "$RUNNER_TEMP/pibot-bridge.p12"
-            security import "$RUNNER_TEMP/pibot-bridge.p12" -k "$keychain" -P "$MAC_BRIDGE_CERT_PASSWORD" -T /usr/bin/codesign
-            rm -f "$RUNNER_TEMP/pibot-bridge.p12"
-            echo "PIBOT_BRIDGE_SIGN_IDENTITY=$MAC_BRIDGE_SIGN_IDENTITY" >> "$GITHUB_ENV"
-          fi
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           echo "PIBOT_SIGN_IDENTITY=$MAC_SIGN_IDENTITY" >> "$GITHUB_ENV"
@@ -530,6 +500,27 @@ jobs:
           path: dist/runner/installer/pibot-runner_*_amd64.deb
           if-no-files-found: error
 
+  build-resident-linux:
+    name: Build resident Linux packages (x64 and arm64)
+    needs: [prepare, check]
+    if: needs.prepare.outputs.npm_only != 'true' && needs.prepare.outputs.desktop_only != 'true' && needs.prepare.outputs.update_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm resident:package --all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resident-linux
+          path: dist/resident/PiBot-Resident-*-linux-*.tar.gz
+          if-no-files-found: error
+
   build-android:
     name: Build Android APK
     needs: [prepare, check]
@@ -603,8 +594,8 @@ jobs:
 
   stage-release:
     name: Assemble SHA256SUMS & GitHub Draft Release
-    needs: [prepare, build-mac-arm64, build-mac-x64, build-win-x64, build-linux-x64, build-android]
-    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.npm_only != 'true' && needs.build-mac-arm64.result == 'success' && needs.build-mac-x64.result == 'success' && needs.build-win-x64.result == 'success' && needs.build-linux-x64.result == 'success' && (needs.build-android.result == 'success' || needs.build-android.result == 'skipped')
+    needs: [prepare, build-mac-arm64, build-mac-x64, build-win-x64, build-linux-x64, build-android, build-resident-linux]
+    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.npm_only != 'true' && needs.build-mac-arm64.result == 'success' && needs.build-mac-x64.result == 'success' && needs.build-win-x64.result == 'success' && needs.build-linux-x64.result == 'success' && (needs.build-android.result == 'success' || needs.build-android.result == 'skipped') && (needs.build-resident-linux.result == 'success' || needs.build-resident-linux.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -656,6 +647,11 @@ jobs:
         with:
           name: android-apk
           path: apps/mobile/android/app/build/outputs/apk/release
+      - uses: actions/download-artifact@v4
+        if: needs.build-resident-linux.result == 'success'
+        with:
+          name: resident-linux
+          path: dist/resident
       - name: Dry-run publish validation & generate feeds preview
         env:
           CHANNEL: ${{ needs.prepare.outputs.channel }}
@@ -689,6 +685,7 @@ jobs:
           [ -f "dist/runner/installer/Pi Bot Runner Setup ${VERSION}.exe" ] && cp "dist/runner/installer/Pi Bot Runner Setup ${VERSION}.exe" "release-assets/PiBot-Runner-${VERSION}-win-x64.exe"
           [ -f "dist/runner/installer/pibot-runner_${VERSION}_amd64.deb" ] && cp "dist/runner/installer/pibot-runner_${VERSION}_amd64.deb" "release-assets/PiBot-Runner-${VERSION}-linux-x64.deb"
           [ -f "apps/mobile/android/app/build/outputs/apk/release/app-release.apk" ] && cp "apps/mobile/android/app/build/outputs/apk/release/app-release.apk" "release-assets/PiBot-${VERSION}-android.apk"
+          if [ -d dist/resident ]; then cp dist/resident/PiBot-Resident-*-linux-*.tar.gz release-assets/; fi
           (cd release-assets && sha256sum * > SHA256SUMS)
           node - <<'EOF'
           import { readFileSync, writeFileSync } from "node:fs";
@@ -908,3 +905,54 @@ jobs:
             exit 0
           fi
           npm publish --access public --registry https://registry.npmjs.org/
+
+
+  publish-resident-image:
+    name: Publish multi-architecture resident image
+    needs: [prepare, build-resident-linux, stage-release, publish-production]
+    # RCs get only their versioned tag. A stable image follows the existing production approval.
+    # Disabled: the image does not work as shipped yet (missing system packages, data directory,
+    # stale lock after a kill, sandbox options). Remove `false &&` once those fixes land; it also
+    # needs the docker-runner-linux artifact that build-resident-linux no longer uploads.
+    if: false && always() && !github.event.repository.fork && needs.build-resident-linux.result == 'success' && needs.stage-release.result == 'success' && (needs.prepare.outputs.is_rc == 'true' || needs.publish-production.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: resident-linux
+          path: dist/resident
+      - uses: actions/download-artifact@v4
+        with:
+          name: docker-runner-linux
+          path: dist/docker-runner
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Determine image tags
+        id: tags
+        env:
+          OWNER: ${{ github.repository_owner }}
+          VERSION: ${{ needs.prepare.outputs.download_folder }}
+          IS_RC: ${{ needs.prepare.outputs.is_rc }}
+        run: |
+          image="ghcr.io/${OWNER,,}/pibot"
+          tags="$image:$VERSION"
+          if [ "$IS_RC" != "true" ]; then tags="$tags,$image:latest"; fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/resident/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

@@ -1,6 +1,10 @@
 import { posix, win32 } from "node:path";
 import type { LocalToolCall } from "@pibot/agent";
-import { type ApprovalFact, ImageUnitPriceSchema } from "@pibot/protocol-base";
+import {
+  type ApprovalFact,
+  browserPrivateNetworkHost,
+  ImageUnitPriceSchema,
+} from "@pibot/protocol-base";
 import { z } from "zod";
 
 const imageEstimate = ImageUnitPriceSchema.extend({ references: z.number().int().nonnegative() });
@@ -172,6 +176,18 @@ function imageFacts(call: LocalToolCall, zh: boolean, providerName?: string): Ap
     { kind: "warning", value: cost },
   ];
 }
+/**
+ * Whether text is written in the card's language: Chinese needs Han characters; English needs
+ * mostly Latin letters. Text without letters (emoji, numbers) counts as readable.
+ */
+function inLanguage(text: string, language: "zh" | "en") {
+  const han = (text.match(/\p{Script=Han}/gu) ?? []).length;
+  const letters = (text.match(/\p{L}/gu) ?? []).length;
+  if (!letters) return true;
+  if (language === "zh") return han > 0;
+  const latin = (text.match(/\p{Script=Latin}/gu) ?? []).length;
+  return latin / letters >= 0.6;
+}
 // The verbs windows-command-scan.ts reports (delete, elevation); its other pieces are places.
 const windowsRiskyAction =
   /^(?:(?:remove-item|ri|rm|rmdir|rd|del|erase|sudo|runas|foreach-object)(?:\.exe)?\b|%\s)|^[-\u2013-\u2015]verb\b|(?:\.|::)\s*delete\w*\s*\($/i;
@@ -266,8 +282,9 @@ export function approvalDisplay(
     ],
     // Site visits, and form submissions confirmed per site and run. userBrowser opens the page in
     // the person's own browser through the extension, so "its own browser" would mislead there.
+    // A local-network address always opens in the Bot browser, userBrowser or not.
     browser_open:
-      call.input.userBrowser === true
+      call.input.userBrowser === true && !privateNetworkUrl(call.input.url)
         ? [`${bot} 想在你的浏览器里打开网站`, `${bot} wants to open a website in your browser`]
         : [`${bot} 想用自己的浏览器访问网站`, `${bot} wants to visit a website in its own browser`],
     browser_upload: [
@@ -277,6 +294,10 @@ export function approvalDisplay(
     browser_submit: [
       `${bot} 想在这个网站上提交表单`,
       `${bot} wants to submit a form on this website`,
+    ],
+    browser_run: [
+      `${bot} 想在浏览器里一次做完下面几步`,
+      `${bot} wants to do these browser steps in one go`,
     ],
   };
   if (call.tool === "image_result") {
@@ -304,6 +325,16 @@ export function approvalDisplay(
       fact.kind === "warning" &&
       (fact.value === "local_service" || fact.value === "system_service"),
   )?.value;
+  // A page step that publishes: the card says so first, then shows the final text.
+  if (facts.some((fact) => fact.kind === "warning" && fact.value.startsWith("publish: "))) {
+    const publish: [string, string] = [
+      `${bot} 想在这个网站上发布内容`,
+      `${bot} wants to publish on this website`,
+    ];
+    titles.browser_click = publish;
+    titles.browser_type = publish;
+    titles.browser_keys = publish;
+  }
   if (service)
     titles.run_command =
       service === "local_service"
@@ -315,6 +346,19 @@ export function approvalDisplay(
   const windowsScan = facts.some(
     (fact) => fact.kind === "warning" && fact.value === "windows_unisolated",
   );
+  // Text the person may not read is said to be untranslated, never silently shown as is.
+  const untranslated = facts.some(
+    (fact) => fact.labelKey === "publishText" && !inLanguage(fact.value, language),
+  );
+  if (untranslated)
+    extra.push({
+      kind: "warning",
+      labelKey: "translation",
+      value:
+        language === "zh"
+          ? "未翻译：这段内容不是中文。看不懂的话先拒绝，让 Bot 在聊天里翻译给你看"
+          : "Not translated: this text is not in English. If unsure, deny and ask the Bot to translate it in the chat",
+    });
   return {
     title:
       titles[about.fileRead ?? call.tool]?.[index] ??
@@ -377,4 +421,13 @@ export function approvalDisplay(
       }),
     ],
   };
+}
+
+function privateNetworkUrl(url: unknown) {
+  try {
+    return typeof url === "string" && !!browserPrivateNetworkHost(new URL(url).hostname);
+  } catch {
+    // A malformed address is refused before it opens anywhere; the title is only wording.
+    return false;
+  }
 }

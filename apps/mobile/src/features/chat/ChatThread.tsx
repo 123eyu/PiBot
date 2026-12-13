@@ -35,6 +35,7 @@ import { PendingSend } from "../compose/PendingSend.tsx";
 import { OfflineDivider } from "../offline/OfflineHistory.tsx";
 import { changesTarget } from "./controls/scope.ts";
 import { messageQuestion } from "./controls/use-question.ts";
+import { BotMessageCards, messagedBot } from "./messages/BotMessageCard.tsx";
 import { ApprovalInlineCard, QuestionCard, ResultLine } from "./messages/cards.tsx";
 import { DispatchReceiptCards, handedOut } from "./messages/DispatchReceiptCard.tsx";
 import { GroupPlanMessageCard } from "./messages/GroupPlanMessageCard.tsx";
@@ -179,6 +180,10 @@ const ThreadRow = memo(
           message,
           activity && activity.phase !== "waiting_model" ? activity.tool : undefined,
         ) && <DispatchReceiptCards messageId={message.id} />}
+        {messagedBot(
+          message,
+          activity && activity.phase !== "waiting_model" ? activity.tool : undefined,
+        ) && <BotMessageCards messageId={message.id} />}
         {checkedHealth(message) && <HealthReportCards messageId={message.id} />}
         {proposedRoutine(message) && <RoutineProposalCards message={message} />}
         {changes && settled && turnWrote ? (
@@ -315,6 +320,7 @@ export function ChatThread({
     outbox = useMobileSelector((s) => ({
       uploads: s.uploads,
       failed: s.failed,
+      failedReason: s.failedReason,
       status: s.status,
       reconnecting: !!s.reconnecting,
     }));
@@ -600,6 +606,7 @@ export function ChatThread({
             reconnecting={outbox.status === "connecting" && outbox.reconnecting}
             progress={outbox.uploads[pending.clientId]}
             failed={outbox.failed === pending.clientId}
+            failedReason={outbox.failed === pending.clientId ? outbox.failedReason : undefined}
             onRetry={() => void runtime.retry()}
             onDiscard={() =>
               void runtime.discard(pending.clientId).then(
@@ -637,10 +644,11 @@ export function ChatThread({
         {page.pending.map((approval) => renderApproval(approval, page.kind === "group"))}
       </View>
     ) : undefined;
+  const showConnectingBanner = page.connecting && !chat.messages.length;
   const top =
-    page.connecting || chat.hasMore || first ? (
+    showConnectingBanner || chat.hasMore || first ? (
       <View style={{ gap: 16 }}>
-        {page.connecting && <OfflineBanner text={t("chatOffline")} />}
+        {showConnectingBanner && <OfflineBanner text={t("chatOffline")} />}
         {chat.hasMore && (
           <Button
             title={t("loadEarlier")}

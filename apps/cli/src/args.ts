@@ -36,9 +36,12 @@ export type ParsedCommand =
   | { kind: "acp-attach" }
   | { kind: "invalid"; message: string };
 
-export const USAGE = `pibot — headless Pi Bot, developer entry point
+export const USAGE = `pibot — headless Pi Bot
 
 用法 / Usage:
+  pibot brain serve --data <dir> [--name <host>]
+  pibot brain setup [--data <dir>] [--lang zh|en]
+  pibot brain pair|status|devices|revoke <device> [--data <dir>]
   pibot run --data <dir> --message <text> [--bot <id|name>] [--new-topic] [--json] [--timeout <seconds>]
   pibot mcp --data <dir> [--timeout <seconds>] [--base-url <url> --model <id> --api <kind> --context-window <tokens>]
   pibot acp [--data <dir>] [--timeout <seconds>] [--base-url <url> --model <id> --api <kind> --context-window <tokens>]
@@ -69,7 +72,7 @@ export const USAGE = `pibot — headless Pi Bot, developer entry point
                       the model's context window, default ${CONTEXT_WINDOW.default}, ${CONTEXT_WINDOW.min}–${CONTEXT_WINDOW.max}; too small compacts early
   -h, --help          显示本说明 / show this help
 
-凭据以明文保存在数据目录，仅用于开发和测试 / credentials are stored unencrypted; development and testing only`;
+run/mcp/acp 的凭据以明文保存在数据目录，仅用于开发和测试 / run/mcp/acp credentials are stored unencrypted; development and testing only`;
 
 /** Parsing is total: every rejection comes back as text the caller prints, never a stack trace. */
 export function parseCommand(argv: string[]): ParsedCommand {

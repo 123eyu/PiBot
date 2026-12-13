@@ -177,6 +177,12 @@ export const remoteMethodCases = {
     badParams: { extra: true },
     badResult: {},
   },
+  "resident.browser.install": {
+    params: undefined,
+    result: { state: "ready", source: "downloaded", version: "1.0.0.0", sandbox: true },
+    badParams: { extra: true },
+    badResult: { state: "unknown" },
+  },
   "remote.session.update": {
     params: { foreground: true, language: "en" },
     result: { ok: true },
@@ -295,6 +301,28 @@ export const remoteMethodCases = {
     result: { topicId: id, imported: 0, duplicates: 0 },
     badParams: { localTopicId: id },
     badResult: { topicId: id },
+  },
+  "remote.offline.fallback": {
+    params: {},
+    result: { version: "0123456789abcdef" },
+    badParams: { ifVersion: "x" },
+    badResult: { version: "x" },
+  },
+  "remote.offline.fallbackUpload": {
+    params: {
+      drafts: [
+        {
+          clientId: id,
+          botId: id,
+          title: "Note",
+          text: "Draft",
+          createdAt: "2026-12-10T00:00:00.000Z",
+        },
+      ] as never[],
+    },
+    result: { accepted: [id] as never[] },
+    badParams: { drafts: [] },
+    badResult: { accepted: ["x"] },
   },
   "remote.offline.get": {
     params: { deviceId: id },

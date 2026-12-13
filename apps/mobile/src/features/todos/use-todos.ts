@@ -7,6 +7,7 @@ import {
   addEdit,
   emptyEdits,
   emptyTodos,
+  fieldsOf,
   type StoredEdits,
   StoredEditsSchema,
   type StoredTodos,
@@ -15,6 +16,7 @@ import {
   storedRows,
   type TodoEdit,
   type TodoFields,
+  TodoHistorySchema,
   type TodoRow,
   todoKeys,
   withAnswer,
@@ -33,6 +35,8 @@ function report(event: string, fields: Record<string, string>) {
 export interface DroppedEdits {
   changed: number;
   failed: number;
+  /** Edits merged with a change made on the computer meanwhile (some field kept the other side). */
+  merged?: number;
 }
 /**
  * State behind TodosProvider. The tab renders the phone's copy with the waiting edits applied;
@@ -51,7 +55,7 @@ export function useTodosState() {
     (id && store.peek(todoKeys.edits(id), StoredEditsSchema)) || emptyEdits;
   const [copy, setCopy] = useState<StoredTodos>(() => peekCopy(computerId));
   const [edits, setEdits] = useState<StoredEdits>(() => peekEdits(computerId));
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(() => !!peekCopy(computerId).syncedAt);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<MobileKey>();
   const [dropped, setDropped] = useState<DroppedEdits>({ changed: 0, failed: 0 });
@@ -95,7 +99,7 @@ export function useTodosState() {
     editsRef.current = peekEdits(computerId);
     setCopy(copyRef.current);
     setEdits(editsRef.current);
-    setReady(false);
+    setReady(!!copyRef.current.syncedAt);
     setError(undefined);
     setDropped({ changed: 0, failed: 0 });
     if (!computerId) return;
@@ -198,7 +202,23 @@ export function useTodosState() {
                   ? { ...now, changed: now.changed + 1 }
                   : { ...now, failed: now.failed + 1 },
               );
-            } else putCopy(withAnswer(copyRef.current, { id: first.id, ...outcome }));
+            } else {
+              putCopy(withAnswer(copyRef.current, { id: first.id, ...outcome }));
+              if (outcome.conflicts?.length && scope.current) {
+                const id = outcome.row?.id ?? first.id;
+                const at = new Date().toISOString();
+                const key = todoKeys.history(scope.current);
+                const before = (await store.read(key, TodoHistorySchema)) ?? [];
+                await store.write(
+                  key,
+                  [
+                    ...before,
+                    ...outcome.conflicts.map((conflict) => ({ todoId: id, at, ...conflict })),
+                  ].slice(-200),
+                );
+                setDropped((now) => ({ ...now, merged: (now.merged ?? 0) + 1 }));
+              }
+            }
             await putEdits(
               settleFirst(editsRef.current, outcome.kind === "applied" ? outcome : undefined),
             );
@@ -282,16 +302,33 @@ export function useTodosState() {
       visible.current = next;
       if (next && dirty.current) actions.current?.refresh();
     },
-    create: (fields: TodoFields) =>
+    /** `ids`: a caller's own (a reminder becoming a to-do keeps its id as the request id). */
+    create: (fields: TodoFields, ids?: { id: string; requestId: string }) =>
       enqueue({
         kind: "create",
-        id: crypto.randomUUID(),
-        requestId: crypto.randomUUID(),
+        id: ids?.id ?? crypto.randomUUID(),
+        requestId: ids?.requestId ?? crypto.randomUUID(),
         at: now(),
         fields,
       }),
-    update: (row: TodoRow, fields: TodoFields) =>
-      enqueue({ kind: "update", id: row.id, at: now(), base: known(row.id), fields }),
+    update: (row: TodoRow, fields: TodoFields) => {
+      const stored = storedRows(copyRef.current).find((item) => item.id === row.id);
+      return enqueue({
+        kind: "update",
+        id: row.id,
+        at: now(),
+        base: known(row.id),
+        fields,
+        ...(stored ? { before: fieldsOf(stored) } : {}),
+      });
+    },
+    /** What field merges set aside for this to-do, newest first. */
+    history: async (id: string) =>
+      scope.current
+        ? ((await store.read(todoKeys.history(scope.current), TodoHistorySchema)) ?? [])
+            .filter((entry) => entry.todoId === id)
+            .reverse()
+        : [],
     setStatus: (row: TodoRow, status: TodoRow["status"]) =>
       enqueue({ kind: "status", id: row.id, at: now(), base: known(row.id), status }),
     remove: (row: TodoRow) =>

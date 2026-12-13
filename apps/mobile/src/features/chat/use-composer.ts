@@ -29,14 +29,13 @@ export function useComposer(
       selectedId: s.selectedId,
       peer: s.peer,
       status: s.status,
-      pending: s.pending,
+      outbox: s.outbox,
       delivered: s.delivered,
     }));
   const key = scopeKey(scope);
   const [text, setText] = useState("");
   const [caret, setCaret] = useState(0);
   const [picks, setPicks] = useState<{ id: string; name: string }[]>([]);
-  const [queued, setQueued] = useState<PendingMessage[]>([]);
   const action = useAction(`${mobile.selectedId}:compose:${key}`, mobile.peer);
   const attachments = useAttachments(`${mobile.selectedId}:${key}`);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a draft belongs to the device and topic, not its socket.
@@ -44,22 +43,7 @@ export function useComposer(
     setText("");
     setPicks([]);
   }, [mobile.selectedId, key]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the pending count changes whenever this outbox does.
-  useEffect(() => {
-    let live = true;
-    const id = mobile.selectedId;
-    if (!id || !scope) {
-      setQueued([]);
-      return;
-    }
-    void runtime.storage.outbox(id).then(
-      (rows) => live && setQueued(rows.filter((row) => sameTarget(row, scope))),
-      () => live && setQueued([]),
-    );
-    return () => {
-      live = false;
-    };
-  }, [mobile.selectedId, mobile.pending, key]);
+  const queued = scope ? mobile.outbox.filter((row) => sameTarget(row, scope)) : [];
   // Accepted sends stay listed until the thread's history has their stored message.
   const outbox: (PendingMessage & { userMessageId?: string; runIds?: string[] })[] = [
     ...mobile.delivered.filter(
@@ -102,18 +86,22 @@ export function useComposer(
         const into = topic ?? scope;
         if ((!submitted && !files.length) || attachments.preparing || !into) return;
         let outcome: "sent" | ChatAdditionMode = "sent";
+        let queuedLocally = false;
         if (steering && runId && !topic && !files.length) {
           try {
             await appendToRun(runtime, into, runId, busyMode, submitted, signal);
             outcome = busyMode;
           } catch (error) {
-            // When the live run cannot accept an append in this phase (waiting on approval,
-            // between tool calls, or just finished), queue as the next turn of the same topic.
-            if (
-              error instanceof RpcError &&
-              error.code === RpcErrorCodes.busy &&
-              error.message === "append_unavailable"
-            ) {
+            // When the live run cannot accept an append in this phase (or the link dropped
+            // mid-call), queue into the durable outbox so the message delivers in order without
+            // losing what was typed.
+            const fallbackToOutbox =
+              (error instanceof RpcError &&
+                ((error.code === RpcErrorCodes.busy && error.message === "append_unavailable") ||
+                  error.code === RpcErrorCodes.closed)) ||
+              (error instanceof Error &&
+                (error.message === "offline" || error.name === "AbortError"));
+            if (fallbackToOutbox) {
               await runtime.send(
                 scopeTarget(into),
                 submitted,
@@ -121,6 +109,7 @@ export function useComposer(
                 [],
               );
               outcome = "sent";
+              queuedLocally = true;
             } else {
               throw error;
             }
@@ -134,12 +123,15 @@ export function useComposer(
               pickedMentions(submitted, picks, members),
               taken.files,
             );
+            queuedLocally = true;
           } catch (error) {
             attachments.restore(taken);
             throw error;
           }
         }
-        signal.throwIfAborted();
+        // Once durably queued in the outbox, always clear the input even if the link dropped
+        // concurrently; otherwise the same text would stay in the composer beside the bubble.
+        if (!queuedLocally) signal.throwIfAborted();
         setText((value) => (value.trim() === submitted ? "" : value));
         setPicks([]);
         return outcome;

@@ -72,10 +72,15 @@ export function agentAuditSummary(entry: AuditEntry, t: AuditT): string {
     }
     default: {
       const kind = detail.externalAgent?.actionKind ?? "";
-      return t("audit.externalAgent.permission", {
-        agent,
-        action: t(actionKeys[kind] ?? "audit.externalAgent.action.other"),
-      });
+      return t(
+        entry.kind === "external_agent.step"
+          ? "audit.externalAgent.step"
+          : "audit.externalAgent.permission",
+        {
+          agent,
+          action: t(actionKeys[kind] ?? "audit.externalAgent.action.other"),
+        },
+      );
     }
   }
 }
@@ -92,6 +97,13 @@ export function agentAuditResult(entry: AuditEntry, t: AuditT): { text: string; 
     return stoppedCodes.has(code)
       ? { text: t("audit.result.stopped"), tone: "warn" }
       : { text: t("audit.result.failed"), tone: "danger" };
+  }
+  if (entry.kind === "external_agent.step") {
+    return detail.reasonCode === "done"
+      ? { text: t("activity.done"), tone: "muted" }
+      : detail.reasonCode === "aborted"
+        ? { text: t("audit.result.stopped"), tone: "warn" }
+        : { text: t("audit.result.failed"), tone: "danger" };
   }
   if (entry.kind === "external_agent.permission") {
     if (detail.decision === "deny") return { text: t("activity.deniedUnknown"), tone: "danger" };

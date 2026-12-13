@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type { ModelProviderEvents, ModelProviderMethods } from "./api/methods.ts";
 
 export * from "./api/methods.ts";
+export * from "./providers/ark-agent-plan.ts";
 export type ModelMethodParams = {
   [K in keyof typeof ModelProviderMethods]: Params<typeof ModelProviderMethods, K>;
 };

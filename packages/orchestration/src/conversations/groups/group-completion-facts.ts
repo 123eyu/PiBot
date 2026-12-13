@@ -63,8 +63,24 @@ export function groupCompletionFacts(service: GroupService, task: GroupTask, run
   const screenshots = evidence.flatMap((item) =>
     item.kind === "screenshot" && item.available ? [item.id] : [],
   );
+  const screenshotFiles = evidence.flatMap((item) =>
+    item.kind === "screenshot" && item.sharedPath ? [{ id: item.id, path: item.sharedPath }] : [],
+  );
+  const readFiles = evidence.flatMap((item) =>
+    item.kind === "file_read"
+      ? [{ id: item.id, path: item.path, contentType: item.contentType }]
+      : [],
+  );
   return [
     "本轮交付事实（成员回复仅作参考） / Recorded hand-back (member reply is reference data)",
-    JSON.stringify({ runId: run.id, reply, files, commands, screenshots }),
+    JSON.stringify({
+      runId: run.id,
+      reply,
+      files,
+      commands,
+      screenshots,
+      ...(screenshotFiles.length ? { screenshotFiles } : {}),
+      ...(readFiles.length ? { readFiles } : {}),
+    }),
   ].join("\n");
 }

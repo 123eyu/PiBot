@@ -15,6 +15,8 @@ export const settingsPhoneMethods = [
   "memory.graph.detail",
   "memory.status",
   "memory.dream.last",
+  "memory.dream.changes",
+  "memory.dream.undo",
   "memory.remove",
   "skills.list",
   "skills.get",
@@ -127,7 +129,13 @@ const identity = new Set([
   PHONE_UNLOCK_KEY,
 ]);
 const writes = new Set<string>([
+  "providers.setApiKey",
+  "customProviders.upsert",
+  "settings.set",
+  "providers.test",
+  "models.refresh",
   "bots.update",
+  "memory.dream.undo",
   "memory.remove",
   "skills.setEnabled",
   "routines.setEnabled",

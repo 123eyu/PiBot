@@ -8,6 +8,7 @@ import type {
 import {
   type BrowserPage,
   type BrowserRules,
+  browserPrivateNetworkHost,
   RpcError,
   RpcErrorCodes,
 } from "@pibot/browser-contract/full";
@@ -30,6 +31,8 @@ interface RunState {
 }
 
 const STATUS_POLL_MS = 60_000;
+const BOT_BROWSER_NOTE =
+  "这个局域网地址是在 Bot 浏览器（Pi Bot 自带的独立浏览器）里打开的，不是用户自己的浏览器；这个页面后面的步骤也在 Bot 浏览器里。回复用户时说「Bot 浏览器」，不要说成用户的 Chrome 或其他浏览器 / This local-network address opened in the Bot browser (Pi Bot's own separate browser), not the user's own browser, and later steps on this page run there too. Say \"Bot browser\" when you tell the user; do not call it their Chrome or other browser.";
 
 /**
  * Brain-side bookkeeping for the per-Bot browsers in the background process.
@@ -39,10 +42,21 @@ const STATUS_POLL_MS = 60_000;
  * runs drain; `dispose` then stops and drains the status poll.
  */
 export class BrowserService {
-  action(botId: string, input: BrowserActionInput, signal: AbortSignal, runId?: string) {
+  async action(botId: string, input: BrowserActionInput, signal: AbortSignal, runId?: string) {
     const host = this.host;
     if (!host) throw new RpcError(RpcErrorCodes.unsupported, "browser_unavailable");
-    return browserAction(host, botId, input, signal, runId);
+    const result = await browserAction(host, botId, input, signal, runId);
+    // A local-network address opens in the Bot browser even when the user's browser was asked
+    // for or preferred; without saying so the Bot told the person it worked in "your Chrome".
+    if (
+      input.tool === "browser_open" &&
+      input.args.userBrowser !== false &&
+      (input.args.userBrowser === true || this.local.userBrowser.preferred()) &&
+      !result.localFile &&
+      isPrivateHostUrl(input.args.url)
+    )
+      return { ...result, text: `${result.text}\n${BOT_BROWSER_NOTE}` };
+    return result;
   }
   private readonly groupSessions = new Map<string, BrowserService>();
   forGroup(groupId: string): BrowserService {
@@ -153,6 +167,54 @@ export class BrowserService {
     return this.pageUrl(botId);
   }
 
+  async checkLiveTab(
+    botId: string,
+    tabId: string | undefined,
+    signal: AbortSignal,
+    runId?: string,
+    url?: string,
+  ): Promise<
+    | { status: "live"; url: string }
+    | { status: "missing"; reason: "sleeping" | "closed_by_user" | "tab_not_found" | "no_tabs" }
+    | { status: "unknown" }
+  > {
+    const host = this.host;
+    if (!host) return { status: "unknown" };
+    let result: {
+      tabs: { tab: string; url: string; title: string; active: boolean }[];
+      sleeping?: boolean;
+      closedByUser?: boolean;
+    };
+    try {
+      result = await host.call(
+        "host.browser.tabs",
+        { botId, runId, liveOnly: true },
+        AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+      );
+    } catch {
+      signal.throwIfAborted();
+      // Without an answer from the host, fall back to the normal policy and execution path.
+      return { status: "unknown" };
+    }
+    if (result.closedByUser && (!tabId || !result.tabs.some((tab) => tab.tab === tabId)))
+      return { status: "missing", reason: "closed_by_user" };
+    if (result.sleeping) return { status: "missing", reason: "sleeping" };
+    if (!result.tabs.length) {
+      // Before configure() pushes rules in a new run, extension routing is inactive; a public
+      // page may still be open in the user's own browser, whereas private targets stay in the Bot
+      // browser.
+      const maybeExtension = this.local.userBrowser.preferred() && (!url || !isPrivateHostUrl(url));
+      if (maybeExtension && this.lastRules.get(botId)?.runId !== runId)
+        return { status: "unknown" };
+      return { status: "missing", reason: "no_tabs" };
+    }
+    const target = tabId
+      ? result.tabs.find((tab) => tab.tab === tabId)
+      : (result.tabs.find((tab) => tab.active) ?? result.tabs.at(-1));
+    if (!target) return { status: "missing", reason: "tab_not_found" };
+    return { status: "live", url: target.url };
+  }
+
   observe(botId: string, page: Pick<BrowserPage, "url">) {
     this.pages.set(botId, page.url);
     this.active.add(botId);
@@ -169,6 +231,7 @@ export class BrowserService {
     this.lastRules.clear();
     this.handedBack.clear();
     this.opened.clear();
+    this.leases.clearScopes();
     for (const state of this.runs.values()) state.pushed = undefined;
     this.stopWatch();
   }
@@ -267,7 +330,11 @@ export class BrowserService {
           : [...new Set([...remembered, ...state.sites])].slice(0, 1000),
       submitSites: [...new Set([...submitGrants, ...state.submitSites])].slice(0, 1000),
       proxy: proxy ? { url: proxy.url } : null,
-      readRoots: (prepared.boundary?.readRoots ?? prepared.roots).slice(0, 202),
+      // An approved upload's chat attachments come first, so the cap never drops them.
+      readRoots: [
+        ...(prepared.uploadFiles ?? []),
+        ...(prepared.boundary?.readRoots ?? prepared.roots),
+      ].slice(0, 202),
       blockedReadRoots: prepared.sensitiveReadRoots?.slice(0, 202),
       downloadsDir:
         writeRoot && (downloadsAllowed || state.downloads) ? join(writeRoot, "downloads") : null,
@@ -662,5 +729,13 @@ export class BrowserService {
     this.lastRules.clear();
     this.handedBack.clear();
     this.opened.clear();
+  }
+}
+
+function isPrivateHostUrl(href: string) {
+  try {
+    return !!browserPrivateNetworkHost(new URL(href).hostname);
+  } catch {
+    return false;
   }
 }

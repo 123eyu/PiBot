@@ -54,6 +54,7 @@ export {
 } from "./commands/scripts.ts";
 export { windowsReadShape } from "./commands/windows-approval-shape.ts";
 export { agentLaunchPolicy } from "./core/agent-launch.ts";
+export * from "./core/browser-publish.ts";
 export { commandLiteralPaths } from "./core/command-path-risk.ts";
 export {
   BOT_SEND_CONFIRMATION_REASON,
@@ -104,7 +105,10 @@ export { GIT_HOOK_CONFIRMATION_REASON } from "./core/git-hook-policy.ts";
 export { GIT_HOOKS_PATH_CONFIRMATION_REASON } from "./core/git-hooks-path-policy.ts";
 export { jev } from "./core/jev.ts";
 export {
+  avoidsPiBotCapability,
   isSensitiveMemoryText,
+  MEMORY_CAPABILITY_AVOIDANCE_REASON,
+  MEMORY_INFERRED_REASON,
   type MemoryWriteFacts,
   type MemoryWriteOperation,
   type MemoryWriteOrigin,
@@ -128,6 +132,7 @@ export {
   PROTECTED_PATH_REASON,
 } from "./core/outside-write.ts";
 export { ACP_CREATE_CONFIRM, DISPATCH_AUTO_APPROVE_OFFER } from "./core/pi-manager.ts";
+export { allowResidentModelSettings } from "./core/resident-model-settings.ts";
 export {
   applyRoutineAutoApprove,
   ROUTINE_AUTO_APPROVE_NOT_COVERED,

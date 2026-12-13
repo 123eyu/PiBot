@@ -3,13 +3,14 @@ import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { z } from "zod";
-import { useText } from "../../runtime/context.tsx";
+import { useResidentHost, useText } from "../../runtime/context.tsx";
 import { useColors } from "../../theme/use-theme.ts";
 import { Banner, Button, EmptyState, ErrorLine } from "../../ui/controls.tsx";
 import { IconButton, NavBar } from "../../ui/headers.tsx";
 import { Icon } from "../../ui/icons.tsx";
 import { useToast } from "../../ui/toast.tsx";
 import { useConversations } from "../conversations/conversations-context.tsx";
+import { hostBrowserHint } from "../host/HostBrowserSection.tsx";
 import { BrowserFrame } from "./BrowserFrame.tsx";
 import { BrowserInputBar } from "./BrowserInputBar.tsx";
 import { type BotBrowserView, useBotBrowser } from "./use-bot-browser.ts";
@@ -19,10 +20,33 @@ const ParamsSchema = z.object({ botId: z.uuid(), topic: z.uuid().optional() });
 export function BrowserScreen() {
   const params = ParamsSchema.safeParse(useLocalSearchParams());
   const router = useRouter(),
+    colors = useColors(),
+    { isResident, browser } = useResidentHost(),
     t = useText();
+  // A resident host shows its headless browser once it runs; until then, why not and where to fix it.
+  if (isResident && browser?.state !== "ready")
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <NavBar title={t("browserTitle")} onBack={() => router.back()} />
+        <EmptyState
+          icon="globe"
+          title={browser ? t("hostBrowserUnavailableTitle") : t("residentBrowserUnsupportedTitle")}
+          hint={browser ? hostBrowserHint(t, browser) : t("thisHostUnsupportedNote")}
+        />
+        {browser && (
+          <View style={{ paddingHorizontal: 32 }}>
+            <Button
+              variant="prim"
+              title={t("hostBrowserOpenHost")}
+              onPress={() => router.push("/host")}
+            />
+          </View>
+        )}
+      </View>
+    );
   if (!params.success)
     return (
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <NavBar title={t("browserTitle")} onBack={() => router.back()} />
         <EmptyState icon="globe" title={t("stale")} />
       </View>

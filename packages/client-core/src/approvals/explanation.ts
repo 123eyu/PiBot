@@ -64,6 +64,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   trash_workplace_root_denied: "policy.reason.trash_workplace_root_denied",
   trash_unsupported: "policy.reason.trash_unsupported",
   outside_workplace_send_denied: "policy.reason.outside_workplace_send_denied",
+  outside_workplace_upload_denied: "policy.reason.outside_workplace_upload_denied",
   readonly_workplace: "policy.reason.readonly_workplace",
   workspace_readonly: "policy.reason.workspace_readonly",
   workspace_snapshot: "policy.reason.workspace_snapshot",
@@ -182,6 +183,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   batch_file_consent: "policy.reason.batch_file_consent",
   search_read_list_consent: "policy.reason.search_read_list_consent",
   patch_batch_consent: "policy.reason.patch_batch_consent",
+  browser_run_batch_consent: "policy.reason.browser_run_batch_consent",
   managed_image_consent: "policy.reason.managed_image_consent",
   image_single_file_consent: "policy.reason.image_single_file_consent",
   draft_automatic_authorized: "policy.reason.draft_automatic_authorized",
@@ -210,6 +212,8 @@ const reasonKeys: Record<string, TranslationKey> = {
   memory_after_untrusted: "policy.reason.memory_after_untrusted",
   memory_sensitive: "policy.reason.memory_sensitive",
   memory_inferred_sensitive: "policy.reason.memory_inferred_sensitive",
+  memory_inferred_unconfirmed: "policy.reason.memory_inferred_unconfirmed",
+  memory_capability_avoidance: "policy.reason.memory_capability_avoidance",
   memory_cross_scope_move: "policy.reason.memory_cross_scope_move",
   memory_project_file: "policy.reason.memory_project_file",
   memory_permanent_delete: "policy.reason.memory_permanent_delete",
@@ -359,18 +363,20 @@ export function yoloNotCoveredText(
       ? "approval.yoloSkip.danger"
       : codes.has("user_send_confirmation") || codes.has("bot_send_confirmation")
         ? "approval.yoloSkip.send"
-        : codes.has("paid_generation_confirmation") || codes.has("video_generation_confirmation")
-          ? "approval.yoloSkip.paid"
-          : codes.has("pi_repair_confirm")
-            ? "approval.yoloSkip.stop"
-            : codes.has("external_agent_request")
-              ? "approval.yoloSkip.unknownAgentAction"
-              : codes.has("windows_file_read_confirmation")
-                ? "approval.yoloSkip.windowsRead"
-                : codes.has("windows_requires_approval")
-                  ? "approval.yoloSkip.windowsCommand"
-                  : codes.has("windows_unisolated") || codes.has("windows_ordinary_command")
-                    ? "approval.yoloSkip.windows"
-                    : "approval.yoloSkip.other");
+        : codes.has("browser_publish_confirmation")
+          ? "approval.yoloSkip.publish"
+          : codes.has("paid_generation_confirmation") || codes.has("video_generation_confirmation")
+            ? "approval.yoloSkip.paid"
+            : codes.has("pi_repair_confirm")
+              ? "approval.yoloSkip.stop"
+              : codes.has("external_agent_request")
+                ? "approval.yoloSkip.unknownAgentAction"
+                : codes.has("windows_file_read_confirmation")
+                  ? "approval.yoloSkip.windowsRead"
+                  : codes.has("windows_requires_approval")
+                    ? "approval.yoloSkip.windowsCommand"
+                    : codes.has("windows_unisolated") || codes.has("windows_ordinary_command")
+                      ? "approval.yoloSkip.windows"
+                      : "approval.yoloSkip.other");
   return t("approval.yoloSkip", { reason: t(kind) });
 }

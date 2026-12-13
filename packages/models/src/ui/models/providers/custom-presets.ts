@@ -1,6 +1,15 @@
-import type { CustomImageModel, CustomProvider, ImageApi } from "@pibot/models-contract/full";
+import {
+  ARK_AGENT_PLAN_ID,
+  ARK_AGENT_PLAN_NAME,
+  ARK_AGENT_PLAN_URL,
+  type CustomImageModel,
+  type CustomProvider,
+  type ImageApi,
+} from "@pibot/models-contract/full";
 
-export type ImageProviderLabel = `media.provider.${"seedream" | "dashscope" | "xai" | "comfyui"}`;
+export type PresetProviderLabel =
+  | "models.arkPlan.name"
+  | `media.provider.${"seedream" | "dashscope" | "xai" | "comfyui"}`;
 
 export const customPresets: Record<
   string,
@@ -11,7 +20,7 @@ export const customPresets: Record<
     imageApi?: ImageApi;
     imageModels?: CustomImageModel[];
     regionalImageModels?: Record<string, CustomImageModel[]>;
-    label?: ImageProviderLabel;
+    label?: PresetProviderLabel;
   }
 > = {
   ollama: { name: "Ollama", urls: { local: "http://127.0.0.1:11434/v1" } },
@@ -32,6 +41,11 @@ export const customPresets: Record<
     name: "Agnes",
     urls: { global: "https://apihub.agnes-ai.com" },
     videoApi: "agnes",
+  },
+  [ARK_AGENT_PLAN_ID]: {
+    name: ARK_AGENT_PLAN_NAME,
+    label: "models.arkPlan.name",
+    urls: { china: ARK_AGENT_PLAN_URL },
   },
   "ark-seedream-api": {
     name: "Volcengine Ark Seedream",

@@ -33,6 +33,8 @@ export interface SocketOptions {
   onConnect: (transport: BinaryTransport, signal: AbortSignal) => void;
   onState?: (state: "connecting" | "online" | "offline" | "stopped") => void;
   onPresence?: (online: boolean) => void;
+  /** Relay dropped buffered mailbox ciphertext frames on TTL expiry or byte-cap overflow. */
+  onMailboxDropped?: () => void;
   onError?: (code: string) => void;
   /**
    * Diagnostics only, called before `offline`: which step a generation ended at and why, as
@@ -219,6 +221,10 @@ export function connectRelay(options: SocketOptions) {
                 /* Diagnostics never interrupt transport. */
               }
             }
+            return;
+          }
+          if (event.data === "pibot:mailbox_dropped") {
+            options.onMailboxDropped?.();
             return;
           }
           if (event.data !== "pibot:online" && event.data !== "pibot:offline")

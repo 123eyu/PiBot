@@ -3,7 +3,13 @@ import { useRouter } from "expo-router";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { FlatList, RefreshControl, Text, View } from "react-native";
 import { useOffline } from "../../offline/OfflineProvider.tsx";
-import { useLanguage, useMobileSelector, useRuntime, useText } from "../../runtime/context.tsx";
+import {
+  useLanguage,
+  useMobileSelector,
+  useResidentHost,
+  useRuntime,
+  useText,
+} from "../../runtime/context.tsx";
 import { space, type } from "../../theme/scale.ts";
 import { useColors } from "../../theme/use-theme.ts";
 import { Banner, EmptyState, ErrorLine, SearchField } from "../../ui/controls.tsx";
@@ -112,7 +118,8 @@ export function ChatListScreen() {
     })),
     list = useConversations(),
     approvals = useApprovals(),
-    offline = useOffline();
+    offline = useOffline(),
+    resident = useResidentHost();
   const [query, setQuery] = useState("");
   const [offlineDetails, setOfflineDetails] = useState(false);
   const opening = useRef(0);
@@ -202,7 +209,23 @@ export function ChatListScreen() {
   const header = (
     <View style={{ paddingBottom: 2 }}>
       <SearchField value={query} onChangeText={setQuery} placeholder={t("search")} />
-      {!online && (
+      {online && resident.setupNeeded && (
+        <View style={{ marginHorizontal: space.page, marginBottom: 10 }}>
+          <Banner
+            tone="warn"
+            icon="key"
+            text={t("hostSetupBanner")}
+            action={{
+              title: t("hostSetupBannerAction"),
+              onPress: () => router.push("/host-setup"),
+            }}
+          />
+        </View>
+      )}
+      {/* While cached chats are already painted, TabHeader's ComputerStatus shows connecting/reconnecting
+          calmly without shifting the conversation list up and down when online arrives. When the phone's
+          own fallback is active, TabHeader's OfflineHelpBar already covers this state. */}
+      {!online && !canReplyOffline && (!connecting || !list.rows.length) && (
         <View style={{ marginHorizontal: space.page, marginBottom: 10 }}>
           {connecting ? (
             <Banner
@@ -213,9 +236,8 @@ export function ChatListScreen() {
               }
             />
           ) : (
-            // "sends when the computer is back" only when the phone cannot answer itself.
             <OfflineBanner
-              text={t(canReplyOffline ? "listOfflinePhone" : "listOffline")}
+              text={t("listOffline")}
               onDetails={() => setOfflineDetails(true)}
               singleLine
             />

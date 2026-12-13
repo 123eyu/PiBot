@@ -1,5 +1,6 @@
 // Combines localized provider display names with the setup catalog.
 import {
+  ARK_AGENT_PLAN_ID,
   CHATGPT_CODEX_PROVIDER,
   CHATGPT_PLAN_PROVIDER,
   isChatGPTPlanProvider,
@@ -9,9 +10,9 @@ import {
   providerFamily,
 } from "@pibot/models-contract/full";
 import { providerIdentity } from "../../setup/operations.ts";
-import { customPresets, type ImageProviderLabel } from "./custom-presets.ts";
+import { customPresets, type PresetProviderLabel } from "./custom-presets.ts";
 
-type PresetTranslator = (key: ImageProviderLabel) => string;
+type PresetTranslator = (key: PresetProviderLabel) => string;
 
 export const providerGroups = [
   "common",
@@ -43,7 +44,7 @@ function localCatalog(customName: string, paygLabel: string, t?: PresetTranslato
     { id: "new-custom", name: customName },
   ].map((entry) => ({
     ...entry,
-    group: "local",
+    group: entry.id === ARK_AGENT_PLAN_ID ? "subscription" : "local",
     auth: "custom",
     modelCount: 0,
     configured: false,

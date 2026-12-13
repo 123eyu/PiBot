@@ -64,6 +64,7 @@ export function GroupComposer({
   conversationId,
   draftFeedbackRef,
   fillRef,
+  retryRef,
   draftFolders,
   statusBar,
   draft = false,
@@ -95,6 +96,8 @@ export function GroupComposer({
   draftFeedbackRef?: MutableRefObject<((conversationId: string, text: string) => void) | undefined>;
   /** Quick starts fill the draft (replacing an empty one, else added below it), never send. */
   fillRef?: MutableRefObject<((text: string) => void) | undefined>;
+  /** Resends the current unsent draft after a recoverable error (e.g. Keychain denial). */
+  retryRef?: MutableRefObject<(() => void) | undefined>;
 }) {
   const t = useT();
   const reply = useMessageReply();
@@ -312,6 +315,16 @@ export function GroupComposer({
       accepted();
     }
   };
+  useEffect(() => {
+    if (!retryRef) return;
+    const retry = () => {
+      void send();
+    };
+    retryRef.current = retry;
+    return () => {
+      if (retryRef.current === retry) retryRef.current = undefined;
+    };
+  });
   let busy = false;
   try {
     busy = !!recipient().run;

@@ -98,6 +98,8 @@ export const PiBotPluginManifestSchema = z.strictObject({
         .optional(),
       disabledTools: z.array(plain).max(10_000).default([]),
       disabledToolPatterns: z.array(z.string().min(1).max(512)).max(32).default([]),
+      /** Regex patterns for tools that publish, comment or send outward messages as the user. */
+      outwardPublishToolPatterns: z.array(z.string().min(1).max(512)).max(32).default([]),
       capability: z
         .strictObject({
           id: CapabilityIdSchema,
@@ -219,6 +221,8 @@ export interface Plugin {
     trustedReads: ReadonlySet<string>;
     toolDescriptions?: Readonly<Record<string, { zh: string; en: string }>>;
     defaultEnabled(tool: string): boolean;
+    /** Matches tools that publish, comment or message externally and must always confirm the final draft. */
+    outwardPublish?(tool: string): boolean;
     draftBinding(
       tool: string,
       schema: unknown,

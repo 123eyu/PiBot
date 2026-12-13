@@ -1,7 +1,7 @@
 {
   "name": "@pibot/desktop",
   "desktopName": "pi-bot.desktop",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "homepage": "https://pibot.space",
   "license": "Apache-2.0",
@@ -29,8 +29,8 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "2.0.2",
     "@anthropic-ai/sandbox-runtime": "0.0.81",
-    "@earendil-works/pi-ai": "1.8.0",
-    "@earendil-works/pi-coding-agent": "1.8.0",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
     "@google/genai": "3.6.1",
     "@huggingface/tokenizers": "0.2.0",
     "@modelcontextprotocol/client": "2.3.1",

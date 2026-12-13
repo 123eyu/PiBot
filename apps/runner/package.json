@@ -1,6 +1,6 @@
 {
   "name": "@pibot/runner-app",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "pibot": {
@@ -30,6 +30,7 @@
     "ws": "8.22.0",
     "@napi-rs/image": "1.16.0",
     "@pibot/computer": "workspace:*",
-    "quickjs-wasi": "3.6.2"
+    "quickjs-wasi": "3.6.2",
+    "@pibot/link-node": "workspace:*"
   }
 }

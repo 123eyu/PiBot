@@ -14,6 +14,7 @@ const appIdPattern = /^[a-z][a-z0-9.-]{1,63}$/;
 export interface McpToolPolicy {
   readOnly: boolean;
   enabled: boolean;
+  outwardPublish: boolean;
   draftBinding: ReturnType<NonNullable<NonNullable<Plugin["mcp"]>["draftBinding"]>>;
 }
 
@@ -111,9 +112,11 @@ export class PluginRegistry {
     args?: Record<string, unknown>,
   ): McpToolPolicy {
     const mcp = this.fromPluginId(pluginId)?.mcp;
+    const outwardPublish = mcp?.outwardPublish?.(tool) === true;
     return {
-      readOnly: mcp?.trustedReads.has(tool) === true,
+      readOnly: !outwardPublish && mcp?.trustedReads.has(tool) === true,
       enabled: mcp?.defaultEnabled(tool) ?? true,
+      outwardPublish,
       draftBinding: mcp?.draftBinding?.(tool, schema, args),
     };
   }

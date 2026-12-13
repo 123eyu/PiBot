@@ -132,6 +132,8 @@ const TOOL_EFFECTS: Readonly<Record<string, ToolEffectClass>> = {
   send_file: "external",
   browser_upload: "external",
   browser_login: "external",
+  // A script may upload or submit a form, so it is never replayed after an interruption.
+  browser_run: "external",
   image_generation: "external",
   connector_call: "external",
 };

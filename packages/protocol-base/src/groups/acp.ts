@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AcpQuestionCardsSchema } from "../chat/user-question.ts";
 import { IdSchema } from "../core/ids.ts";
 
 /** Program-published delivery conclusion; independent of save-as-template eligibility. */
@@ -34,10 +35,18 @@ export const AcpGroupSnapshotSchema = AcpGroupRunReceiptSchema.extend({
   conversationIds: z.array(IdSchema).max(512),
   taskIds: z.array(IdSchema).max(512),
   workflowRunIds: z.array(IdSchema).max(128),
+  pendingQuestions: AcpQuestionCardsSchema.optional(),
   complete: z.boolean(),
   terminal: z.boolean(),
   drained: z.boolean(),
-  failureCode: z.enum(["group_acp_failed", "group_acp_stale", "group_acp_cancelled"]).optional(),
+  /**
+   * `group_acp_incomplete`: every step finished but the delivery review could not confirm each
+   * requirement was covered. The work happened, so the editor gets a normal turn end with this
+   * code rather than an error.
+   */
+  failureCode: z
+    .enum(["group_acp_failed", "group_acp_incomplete", "group_acp_stale", "group_acp_cancelled"])
+    .optional(),
   runs: z
     .array(
       z.strictObject({

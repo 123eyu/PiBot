@@ -191,6 +191,70 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
             )}`}
           />
         )}
+        {defaults.accountStatus.kind === "login_required" &&
+          (() => {
+            const loginCommand = (
+              defaults.accountStatus.command ??
+              descriptor?.loginCommand ??
+              ""
+            ).trim();
+            return (
+              <SettingsRow
+                icon="warning"
+                tone="amber"
+                label={t("externalAgents.status.loginBadge")}
+                note={
+                  loginCommand
+                    ? t("externalAgents.status.login", { name, command: loginCommand })
+                    : t("externalAgents.status.loginManual", { name })
+                }
+              >
+                {loginCommand && (
+                  <Button
+                    variant="pill"
+                    onClick={() => void navigator.clipboard.writeText(loginCommand)}
+                  >
+                    {t("externalAgents.status.copy")}
+                  </Button>
+                )}
+                <Button
+                  variant="pill"
+                  loading={busy === "status"}
+                  disabled={!!busy}
+                  onClick={() =>
+                    void act(
+                      "status",
+                      () =>
+                        peer?.call(
+                          "externalAgents.checkStatus",
+                          { botId, force: true },
+                          { timeoutMs: 20_000 },
+                        ) ?? Promise.resolve(),
+                    )
+                  }
+                >
+                  {t("externalAgents.status.check")}
+                </Button>
+              </SettingsRow>
+            );
+          })()}
+        {descriptor && defaults.accountStatus.kind === "version_incompatible" && (
+          <SettingsRow
+            icon="warning"
+            tone="amber"
+            label={t("externalAgents.status.versionBadge")}
+            note={t("externalAgents.status.version", { name })}
+          >
+            <a
+              className={styles.link}
+              href={descriptor.installUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t("externalAgents.status.updateGuide")} ↗
+            </a>
+          </SettingsRow>
+        )}
         {adapter && (
           <SettingsRow
             icon="download"
@@ -231,13 +295,24 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
       <AgentIsolation
         info={info}
         busy={busy}
-        shareMemory={(enabled) =>
+        shareMemory={(enabled, scope) =>
           void act("memory", async () => {
-            const result = await peer?.call("externalAgents.setMemorySharing", { botId, enabled });
+            const result = await peer?.call("externalAgents.setMemorySharing", {
+              botId,
+              enabled,
+              scope,
+            });
             if (result)
               setInfo((current) =>
                 current
-                  ? { ...current, bot: { ...current.bot, shareUserMemory: result.enabled } }
+                  ? {
+                      ...current,
+                      bot: {
+                        ...current.bot,
+                        [scope === "scoped" ? "shareScopedMemory" : "shareUserMemory"]:
+                          result.enabled,
+                      },
+                    }
                   : current,
               );
           })

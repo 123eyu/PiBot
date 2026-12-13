@@ -156,6 +156,7 @@ export const groupZh = {
   "group.plan.workspace.shared": "在群文件夹里和其他成员轮流写",
   "group.plan.workspace.files": "冲突文件：{files}",
   "group.plan.workspace.changes": "查看改动",
+  "group.plan.workspace.noIsolation": "在自己的文件夹里，没有系统隔离",
   "group.plan.stop": "停止计划",
   "group.plan.stopConfirm": "停止后正在跑的步骤会中止，已完成的交付物保留。",
   "group.plan.stopAction": "停止",
@@ -341,6 +342,7 @@ export const groupZh = {
   "group.handoff.state.pending": "待检查",
   "group.handoff.state.met": "已满足 · 交统筹签收",
   "group.handoff.state.returned": "未满足 · 已退回一次",
+  "group.handoff.state.notMet": "未满足检查",
   "group.handoff.state.unmet": "退回后仍未满足",
   "group.handoff.confirmed": "已确认",
   "group.workflow.decisionTitle": "计划步骤需要决定",
@@ -359,6 +361,8 @@ export const groupZh = {
   "group.workflow.cycleReplacedHelp": "本轮已被新的请求替代。请核对任务后选择下一步。",
   "group.workflow.taskIncompleteHelp":
     "这一步的执行尚未完成。请核对已有产物，再决定重试、跳过或改派。",
+  "group.workflow.policyTimeoutHelp":
+    "电脑较忙，权限检查超时了，程序已自动重试但仍未完成。可以稍后再点「重试」。",
   "group.workflow.ownerUnavailableHelp": "这一步的负责人目前不可用。请选择其他成员或稍后重试。",
   "group.workflow.priceUnknownHelp": "无法确认执行模型的价格，暂时不能开始这一步。",
   "group.workflow.inputTooLargeHelp": "这一步的输入或上游资料超过了容量限制。请调整任务后重试。",
@@ -374,9 +378,14 @@ export const groupZh = {
   "group.workflow.attempt": "第 {count} 次尝试",
   "group.workflow.retry": "重试",
   "group.workflow.retryMerge": "重新合并修订",
+  "group.workflow.viewChanges": "查看改动",
   "group.workflow.mergeRetryRequested": "已请求重新合并「{title}」的修订",
   "group.workflow.mergeConflictHelp":
     "修订已保留。解决冲突后可重新合并这份修订，下游步骤会继续等待。",
+  "group.workflow.mergeTimeoutHelp":
+    "这一步已完成，但合入群文件夹时超时（电脑较忙）。修订已保留，可以直接重试合入或先查看改动。",
+  "group.workflow.mergeFailedHelp":
+    "这一步已完成，但合入群文件夹没有成功。修订已保留，可以重试合入或先查看改动。",
   "group.workflow.coordinatorInterruptedHelp":
     "协调回合中断，这一步等待你处置。请核对已有交付后选择下一步。",
   "group.workflow.contextFullHelp":
@@ -551,7 +560,11 @@ export const groupZh = {
   "group.brief.state.fail": "没通过",
   "group.brief.state.waiting": "等人确认",
   "group.brief.where": "在哪里做",
+  "group.brief.screenshotProvider":
+    "操作电脑时，截图会发送给执行成员使用的模型服务商；共享截图保存到计划的产出文件夹，后续读取它的成员也会将图片发送给自己的模型服务商。",
   "group.brief.own": "在自己的工作区里写，检查通过后合并回群文件夹",
+  "group.brief.ownUnisolated":
+    "在自己的文件夹里写，检查通过后合并回群文件夹。这台 Windows 电脑没有系统隔离，每条命令仍按你的命令确认设置处理",
   "group.brief.shared": "和其他成员在群文件夹里轮流写",
   "group.brief.then": "做完后交给",
   "group.brief.last": "这是最后一步，做完整个计划就完成了",
@@ -730,6 +743,7 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.plan.workspace.shared": "Taking turns in the group folder",
   "group.plan.workspace.files": "Conflicting files: {files}",
   "group.plan.workspace.changes": "View changes",
+  "group.plan.workspace.noIsolation": "in its own folder, without system isolation",
   "group.plan.stop": "Stop plan",
   "group.plan.stopConfirm":
     "Stopping aborts the steps that are running; completed deliverables are kept.",
@@ -932,6 +946,7 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.handoff.state.pending": "Not checked yet",
   "group.handoff.state.met": "Met · with the coordinator for sign-off",
   "group.handoff.state.returned": "Unmet · sent back once",
+  "group.handoff.state.notMet": "Checks unmet",
   "group.handoff.state.unmet": "Still unmet after send-back",
   "group.handoff.confirmed": "Confirmed",
   "group.workflow.decisionTitle": "Plan step needs a decision",
@@ -953,6 +968,8 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
     "A newer request replaced this round. Review the task before choosing the next action.",
   "group.workflow.taskIncompleteHelp":
     "This step did not finish. Check the existing outputs before retrying, skipping, or reassigning.",
+  "group.workflow.policyTimeoutHelp":
+    "Permission checks timed out while the computer was busy, and an automatic retry did not finish. Retry when the computer is less busy.",
   "group.workflow.ownerUnavailableHelp":
     "The owner of this step is unavailable. Choose another member or retry later.",
   "group.workflow.priceUnknownHelp":
@@ -975,9 +992,14 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.workflow.attempt": "Attempt {count}",
   "group.workflow.retry": "Retry",
   "group.workflow.retryMerge": "Retry merge",
+  "group.workflow.viewChanges": "View changes",
   "group.workflow.mergeRetryRequested": "Requested another merge of the changes from “{title}”",
   "group.workflow.mergeConflictHelp":
     "The changes are preserved. Resolve the conflict, then retry merging those changes. Downstream steps will wait.",
+  "group.workflow.mergeTimeoutHelp":
+    "This step finished, but merging into the group folder timed out while the computer was busy. Your changes are preserved — retry the merge or view changes.",
+  "group.workflow.mergeFailedHelp":
+    "This step finished, but merging into the group folder did not complete. Your changes are preserved — retry the merge or view changes.",
   "group.workflow.coordinatorInterruptedHelp":
     "The coordinator was interrupted. Review the existing work and choose how this step should proceed.",
   "group.workflow.contextFullHelp":
@@ -1170,8 +1192,12 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.brief.state.fail": "Failed",
   "group.brief.state.waiting": "Waiting for a person",
   "group.brief.where": "Where",
+  "group.brief.screenshotProvider":
+    "Computer screenshots are sent to the working member’s model provider. Shared screenshots are saved in the plan output folder; members who read them also send the images to their own model providers.",
   "group.brief.own":
     "Writes in its own workspace; merged into the group folder after the checks pass",
+  "group.brief.ownUnisolated":
+    "Writes in its own folder; merged into the group folder after the checks pass. This Windows computer has no system isolation, so every command still follows your command approval settings",
   "group.brief.shared": "Takes turns with the other members in the group folder",
   "group.brief.then": "Then goes to",
   "group.brief.last": "This is the last step; the plan is done after it",

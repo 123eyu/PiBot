@@ -18,6 +18,7 @@ import {
   imageGenerationResults,
   isBackgroundRestart,
   type Message,
+  messageBotContact,
   messageDispatch,
   messageFailureCode,
   PI_DISPATCH_TOOLS,
@@ -29,6 +30,7 @@ import {
   botAvatarLook,
   keychainShortKey,
   useNavigation,
+  useRpc,
   useSettings,
   useT,
 } from "@pibot/renderer-kit";
@@ -46,6 +48,7 @@ import { ModelRecovery } from "../status/ModelRecovery.tsx";
 import { RunActivityLine } from "../status/RunActivityLine.tsx";
 import { useBackgroundRun } from "../status/use-background-run.ts";
 import type { ApprovalDecision } from "../tools/ApprovalCard.tsx";
+import { BotMessageRecords } from "../tools/BotMessageRecords.tsx";
 import { DispatchReceipts } from "../tools/DispatchReceipts.tsx";
 import { HealthReports } from "../tools/HealthReports.tsx";
 import type { ActivityState } from "../tools/local-activity.ts";
@@ -146,10 +149,12 @@ export const ChatMessage = memo(function ChatMessage({
   turn,
 }: ChatMessageProps) {
   const t = useT();
+  const { peer } = useRpc();
   const navigation = useNavigation();
   const replyMenu = useMessageReplyMenu(message, name, preview, turn?.origin);
   const messageActions = useMessageActions();
   const [stoppedReceiptMessage, setStoppedReceiptMessage] = useState<string | null>(null);
+  const [retryingKeychain, setRetryingKeychain] = useState(false);
   const onReceiptStoppedChange = useCallback(
     (stopped: boolean) => setStoppedReceiptMessage(stopped ? message.id : null),
     [message.id],
@@ -234,6 +239,7 @@ export const ChatMessage = memo(function ChatMessage({
     // FORWARD-DISPLAY: a forward shows the user's note; its material lives in the card below.
     const text = messageBubbleText(message, t);
     const dispatch = messageDispatch(message);
+    const botContact = dispatch ? undefined : messageBotContact(message);
     const channelSource = messageChannelSource(message.usage);
     const channelPlatformName = channelSource
       ? t(`channels.platform.${channelSource.platform}`)
@@ -246,7 +252,13 @@ export const ChatMessage = memo(function ChatMessage({
             {t("chat.fromPi", { name: dispatch.from })}
           </div>
         )}
-        {!dispatch && channelSource && channelPlatformName && (
+        {botContact && (
+          <div className={styles.fromPi}>
+            <Icon name="bot" size={12} />
+            {t("chat.fromBot", { name: botContact.from })}
+          </div>
+        )}
+        {!dispatch && !botContact && channelSource && channelPlatformName && (
           <div className={styles.fromPi}>
             <Icon name="message" size={12} />
             {channelSource.role === "authorized" && channelSource.senderName
@@ -452,6 +464,11 @@ export const ChatMessage = memo(function ChatMessage({
                 (PI_DISPATCH_TOOLS as readonly string[]).includes(tool.tool),
             )) && <DispatchReceipts messageId={message.id} />}
         {!preview &&
+          (message.tools?.some((tool) => tool.tool === "message_bot") ||
+            activity?.tools.some(
+              (tool) => tool.messageId === message.id && tool.tool === "message_bot",
+            )) && <BotMessageRecords messageId={message.id} />}
+        {!preview &&
           (message.tools?.some((tool) => tool.tool === PI_HEALTH_CHECK_TOOL) ||
             activity?.tools.some(
               (tool) => tool.messageId === message.id && tool.tool === PI_HEALTH_CHECK_TOOL,
@@ -569,6 +586,14 @@ export const ChatMessage = memo(function ChatMessage({
                   {t("media.multi.actionLogs")}
                 </Button>
               )}
+              {!preview && bot?.kind === "agent" && failureCode?.startsWith("agent_") && (
+                <Button
+                  variant="secondary"
+                  onClick={() => navigation.openBotPanel(bot.id, "agent", true)}
+                >
+                  {t("externalAgents.profile.settings")}
+                </Button>
+              )}
               {!preview && (
                 <ModelRecovery message={{ ...message, errorCode: failureCode ?? null }} bot={bot} />
               )}
@@ -581,8 +606,26 @@ export const ChatMessage = memo(function ChatMessage({
               {!paidImage && failureCode !== "output_limit" && (
                 <Button
                   variant="secondary"
-                  disabled={busy || (retry === undefined && !retryAttachments?.length)}
-                  onClick={() => onRetry(retry ?? "", retryAttachments)}
+                  loading={retryingKeychain}
+                  disabled={
+                    busy || retryingKeychain || (retry === undefined && !retryAttachments?.length)
+                  }
+                  onClick={() => {
+                    if (failureCode !== "secrets_unavailable") {
+                      onRetry(retry ?? "", retryAttachments);
+                      return;
+                    }
+                    // Clear the brain's thirty-second keychain back-off so an explicit retry asks
+                    // macOS Keychain again immediately instead of failing from the cached refusal.
+                    setRetryingKeychain(true);
+                    void (peer?.call("app.retryKeychain", undefined) ?? Promise.resolve(null))
+                      // An older brain without the method still runs the retry, as before.
+                      .catch(() => null)
+                      .then(() => {
+                        setRetryingKeychain(false);
+                        onRetry(retry ?? "", retryAttachments);
+                      });
+                  }}
                 >
                   {t(
                     message.errorCode === "quota_exhausted"

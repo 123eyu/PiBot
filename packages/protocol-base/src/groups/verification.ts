@@ -26,6 +26,7 @@ export type GroupVerificationRules = z.infer<typeof GroupVerificationRulesSchema
 export const GroupVerificationSchema = z.strictObject({
   sourceRunId: IdSchema,
   authorBotId: IdSchema,
+  threadConversationId: IdSchema.optional(),
   workflowRunId: IdSchema.optional(),
   sources: z
     .array(
@@ -33,6 +34,7 @@ export const GroupVerificationSchema = z.strictObject({
         stepId: z.string().min(1).max(100),
         runId: IdSchema,
         authorBotId: IdSchema,
+        threadConversationId: IdSchema.optional(),
       }),
     )
     .min(1)

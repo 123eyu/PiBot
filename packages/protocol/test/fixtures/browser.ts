@@ -301,6 +301,30 @@ export const browserExtensionMethodCases = {
     badParams: { botId: id },
     badResult: { ok: false },
   },
+  "browserExtension.reconnect": {
+    params: undefined,
+    result: { connected: true },
+    badParams: { force: true },
+    badResult: { connected: "yes" },
+  },
+  "browserExtension.reveal": {
+    params: { botId: id },
+    result: { shown: true },
+    badParams: { botId: "" },
+    badResult: { shown: "yes" },
+  },
+  "browserExtension.takeover": {
+    params: {
+      botId: id,
+      on: false,
+      browser: "chrome" as const,
+      domain: "example.com",
+      durationMs: 1,
+    },
+    result: { ok: true as const },
+    badParams: { botId: id, on: "no", browser: "chrome" },
+    badResult: { ok: false },
+  },
   "browserExtension.record": {
     params: {
       botId: id,
@@ -337,6 +361,18 @@ export const browserExtensionHostCases = {
     result: { browser: "chrome" as const, exact: false },
     badParams: { all: true },
     badResult: { browser: "safari", exact: false },
+  },
+  "host.browser.extensionReconnect": {
+    params: undefined,
+    result: { connected: true },
+    badParams: { force: true },
+    badResult: { connected: "yes" },
+  },
+  "host.browser.extensionReveal": {
+    params: { botId: id },
+    result: { shown: false },
+    badParams: {},
+    badResult: { shown: 1 },
   },
   "host.browser.extensionRegister": {
     params: { enabled: true },

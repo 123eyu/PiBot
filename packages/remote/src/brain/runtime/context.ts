@@ -1,10 +1,15 @@
 import type { BrainCapability } from "@pibot/brain/kit";
-import { AuditRepo, BotsRepo } from "@pibot/storage";
+import { AuditRepo, BotsRepo, SettingsRepo } from "@pibot/storage";
 import { RemoteDevicesRepo, RemoteReceiptsRepo, RemoteSettingsRepo } from "../../store/index.ts";
 import { createStunChoice } from "../link/stun-choice.ts";
+import type { ResidentBrowserPort } from "../rpc/port.ts";
 import type { PhoneWriteFacts } from "../rpc/settings-allowlist.ts";
 export type RemoteContext = Parameters<BrainCapability["register"]>[0];
-export function remoteResources(ctx: RemoteContext) {
+export function remoteResources(
+  ctx: RemoteContext,
+  hostKind: "desktop" | "resident" = "desktop",
+  residentBrowser?: ResidentBrowserPort,
+) {
   const audit = new AuditRepo(ctx.db, ctx.redactor);
   const bots = new BotsRepo(ctx.db);
   const devices = new RemoteDevicesRepo(ctx.db);
@@ -12,10 +17,27 @@ export function remoteResources(ctx: RemoteContext) {
   const stun = createStunChoice(ctx.logger);
   return {
     ctx,
+    hostKind,
+    /** Only on a resident host whose Bot browser runs headless. */
+    residentBrowser: hostKind === "resident" ? residentBrowser : undefined,
+    async setupNeeded() {
+      const selected = new SettingsRepo(ctx.db).get().defaultModel;
+      return (
+        !selected ||
+        !(await ctx.agent.listModels({ availableOnly: true })).some(
+          (model) => model.provider === selected.provider && model.id === selected.id,
+        )
+      );
+    },
     devices,
     settings,
     /** The STUN address to use now, or undefined when hole punching is off. */
     stunUrl: () => stun.url(settings.get().direct, settings.stunAuto() === true),
+    /** The last automatic STUN comparison on this network got no answer (settings note). */
+    stunStatus: () => stun.status(),
+    /** Host wake or network change: retry a comparison nobody answered. */
+    resetStun: () => stun.reset(),
+    onStunResult: (listener: () => void) => stun.onResult(listener),
     disposeStun: () => stun.dispose(),
     receipts: new RemoteReceiptsRepo(ctx.db),
     secrets: ctx.secrets,

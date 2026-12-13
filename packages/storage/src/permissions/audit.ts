@@ -424,6 +424,25 @@ export class AuditRepo {
     );
   }
 
+  /**
+   * What a remembered grant covered, as the record of remembering it says, so its revocation can
+   * name the same action and target instead of a bare category.
+   */
+  grantCreatedDetail(botId: string, grantId: string): AuditEntry["detail"] | undefined {
+    const row = this.db
+      .prepare(
+        "SELECT detail FROM audit_log WHERE bot_id=? AND kind='grant.created' AND json_extract(detail,'$.grantId')=? ORDER BY at DESC LIMIT 1",
+      )
+      .get(botId, grantId) as { detail?: unknown } | undefined;
+    if (typeof row?.detail !== "string") return undefined;
+    try {
+      return AuditEntrySchema.shape.detail.safeParse(JSON.parse(row.detail)).data;
+    } catch {
+      // A malformed old record only costs the revocation its detail; it still says what was revoked.
+      return undefined;
+    }
+  }
+
   hasRunReason(runId: string, kind: AuditEntry["kind"], reasonCode: string): boolean {
     return !!this.db
       .prepare(

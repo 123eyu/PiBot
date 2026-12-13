@@ -82,6 +82,8 @@ function facts(
   const steps = states.map((step) => {
     const workspace = workspaceOf(service, step, own);
     const files = workspace === "conflict" ? merges[step.stepId]?.files : undefined;
+    const taskId = workspace && workspace !== "shared" ? stepTaskId(service, step) : undefined;
+    const unisolated = !!taskId && service.memberWorktrees.unisolated?.(taskId) === true;
     const queued = stepQueued(service, record, step);
     const background = !queued && stepWaitingForBackground(service, record, step);
     return {
@@ -98,6 +100,7 @@ function facts(
         ? { verdict: progressOf(record).verdicts[step.stepId] }
         : {}),
       ...(workspace ? { workspace } : {}),
+      ...(unisolated ? { unisolated: true as const } : {}),
       ...(files?.length ? { conflictFiles: files } : {}),
       ...(step.status === "ready" && held.has(step.stepId) ? { paused: true as const } : {}),
       ...(background && includeBackgroundStatus ? { waitingForBackground: true as const } : {}),

@@ -20,14 +20,15 @@ import {
   clickPoint,
   clickRef,
   pageHasText,
+  refPoint,
   refVisible,
   scrollPage,
   selectRef,
-  typeRef,
   uploadRef,
 } from "./page/actions.ts";
 import { captureClickViewport } from "./page/click-capture.ts";
-import { pressKeys, typedMatches, waitForResponse } from "./page/input-actions.ts";
+import { typeRef } from "./page/editor-input.ts";
+import { pressKeys, waitForResponse } from "./page/input-actions.ts";
 import { actionPhases } from "./page/phases.ts";
 import { snapshotPage } from "./page/snapshot.ts";
 import { uploadPaths } from "./page/upload-paths.ts";
@@ -52,6 +53,18 @@ export const rulesGuard: BrowserGuard = {
   // brain's policy gate asked for this upload; the host only enforces the read roots.
   upload: () => true,
 };
+
+/** The Bot cursor for an element action; measured after the action and never awaited by it. */
+function notePointerAt(
+  browser: BotBrowser,
+  target: ReturnType<BotBrowser["tab"]>,
+  ref: string,
+  kind: "click" | "type",
+) {
+  void refPoint(target.control, target.refs, ref).then((point) => {
+    if (point) browser.notePointer(target.id, point, kind);
+  });
+}
 
 async function poll(deadline: number, check: () => Promise<boolean>) {
   while (Date.now() < deadline) {
@@ -126,6 +139,13 @@ export function registerBrowserHost(
       ? { browser: connection.browser, exact: connection.exact }
       : { browser: null, exact: false };
   });
+  handle("host.browser.extensionReconnect", async (_params, signal) => ({
+    // The person's own click: a browser that does not come back is started for them.
+    connected: (await host?.userBrowser?.reconnect?.(signal, { start: true })) ?? false,
+  }));
+  handle("host.browser.extensionReveal", async ({ botId }, signal) => ({
+    shown: (await host?.userBrowser?.reveal?.(botId, signal)) ?? false,
+  }));
   handle("host.browser.extensionRegister", async ({ enabled, explicit, takeOver }) => {
     await host?.userBrowser?.register(enabled, { explicit, takeOver });
     return null;
@@ -194,7 +214,11 @@ export function registerBrowserHost(
       signal?.throwIfAborted();
       if ("ref" in input) {
         target.clickCapture.clear();
-        await clickRef(target.control, target.refs, input.ref);
+        browser.notePointer(
+          target.id,
+          await clickRef(target.control, target.refs, input.ref),
+          "click",
+        );
       } else {
         if (target.loading || target.viewportBusy)
           throw new RpcError(RpcErrorCodes.invalidParams, "browser_screenshot_stale");
@@ -207,6 +231,7 @@ export function registerBrowserHost(
         );
         signal?.throwIfAborted();
         await clickPoint(target.control, point);
+        browser.notePointer(target.id, point, "click");
       }
       await target.settle();
       return browser.page(target);
@@ -217,14 +242,20 @@ export function registerBrowserHost(
       const target = browser.tab(tab);
       target.clickCapture.clear();
       await browser.armSubmit(target);
-      await typeRef(target.control, target.refs, ref, text, false);
       // Read back before Enter, which may submit and clear the field; unreadable says nothing.
-      const verified = await typedMatches(target.control, target.refs, ref, text);
+      const typed = await typeRef(
+        target.control,
+        target.refs,
+        ref,
+        text,
+        process.platform === "darwin",
+      );
+      notePointerAt(browser, target, ref, "type");
       if (submit) {
         await pressKeys(target.control, target.refs, undefined, ["enter"], false);
         await target.settle();
       }
-      return { ...browser.page(target), ...(verified !== undefined ? { verified } : {}) };
+      return { ...browser.page(target), ...typed };
     }),
   );
   handle("host.browser.select", ({ botId, runId, tab, ref, value }) =>
@@ -233,6 +264,7 @@ export function registerBrowserHost(
       target.clickCapture.clear();
       await browser.armSubmit(target);
       await selectRef(target.control, target.refs, ref, value);
+      notePointerAt(browser, target, ref, "click");
       await target.settle(200);
       return browser.page(target);
     }),
@@ -254,7 +286,7 @@ export function registerBrowserHost(
     act(botId, runId, async (browser) => {
       const target = browser.tab(tab);
       target.clickCapture.clear();
-      await scrollPage(target.control, direction, amount);
+      browser.notePointer(target.id, await scrollPage(target.control, direction, amount), "scroll");
       return browser.page(target);
     }),
   );
@@ -270,11 +302,19 @@ export function registerBrowserHost(
       return browser.page(target);
     }),
   );
-  handle("host.browser.tabs", async ({ botId, runId }) => {
+  handle("host.browser.tabs", async ({ botId, runId, liveOnly }) => {
     const browser = need().peek(botId);
     browser?.assertRun(runId);
-    // Listing tabs is a use too; sleeping ones come back (as a Bot action, after rules).
-    if (browser?.sleeping) return act(botId, runId, async (open) => ({ tabs: open.tabList() }));
+    // Listing tabs is a use too; sleeping ones come back (as a Bot action, after rules),
+    // except for a read-only liveness check before raising an approval card.
+    if (!liveOnly && browser?.sleeping)
+      return act(botId, runId, async (open) => ({ tabs: open.tabList() }));
+    if (liveOnly)
+      return {
+        tabs: browser?.tabList() ?? [],
+        ...(browser?.sleeping ? { sleeping: true } : {}),
+        ...(browser?.closedByUserState ? { closedByUser: true } : {}),
+      };
     return { tabs: browser?.tabList() ?? [] };
   });
   handle("host.browser.close", ({ botId, runId, tab }) =>
@@ -366,6 +406,7 @@ export function registerBrowserHost(
       // Enter in a form submits it: the same submit approval as typing with submit.
       await browser.armSubmit(target);
       await pressKeys(target.control, target.refs, ref, keys, process.platform === "darwin");
+      if (ref) notePointerAt(browser, target, ref, "type");
       await target.settle(200);
       return browser.page(target);
     }),
@@ -402,8 +443,10 @@ export function registerBrowserHost(
     await need().find(botId)?.release();
     return null;
   });
-  handle("host.browser.handoff", async ({ botId, runId, temporary }) => {
-    await need().get(botId).handoff(runId, temporary);
+  handle("host.browser.handoff", async ({ botId, runId, temporary, keepPages }) => {
+    await need()
+      .get(botId)
+      .handoff(runId, temporary, keepPages === true);
     return null;
   });
   handle("host.browser.quiesce", async ({ botId, runId }) => {

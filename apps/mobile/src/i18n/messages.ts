@@ -8,10 +8,13 @@ import { composeEn, composeZh } from "./sections/compose.ts";
 import { controlsEn, controlsZh } from "./sections/controls.ts";
 import { devicesEn, devicesZh } from "./sections/devices.ts";
 import { endpointsEn, endpointsZh } from "./sections/endpoints.ts";
+import { fallbackEn, fallbackZh } from "./sections/fallback.ts";
 import { filesEn, filesZh } from "./sections/files.ts";
 import { groupPlanEn, groupPlanZh } from "./sections/group-plan.ts";
+import { hostEn, hostZh } from "./sections/host.ts";
 import { offlineEn, offlineZh } from "./sections/offline.ts";
 import { phoneDataEn, phoneDataZh } from "./sections/phone-data.ts";
+import { phoneSmsShortcutEn, phoneSmsShortcutZh } from "./sections/phone-sms-shortcut.ts";
 import { recordsEn, recordsZh } from "./sections/records.ts";
 import { redesignEn, redesignZh } from "./sections/redesign.ts";
 import { routineProposalsEn, routineProposalsZh } from "./sections/routine-proposals.ts";
@@ -69,6 +72,7 @@ export const zh = {
   ...chatZh,
   ...controlsZh,
   ...groupPlanZh,
+  ...hostZh,
   ...tasksZh,
   ...approvalsZh,
   ...routineProposalsZh,
@@ -78,9 +82,11 @@ export const zh = {
   ...browserZh,
   ...settingsZh,
   ...phoneDataZh,
+  ...phoneSmsShortcutZh,
   ...recordsZh,
   ...composeZh,
   ...offlineZh,
+  ...fallbackZh,
   ...redesignZh,
   ...todosZh,
 };
@@ -90,6 +96,7 @@ export const en: Record<MobileKey, string> = {
   ...chatEn,
   ...controlsEn,
   ...groupPlanEn,
+  ...hostEn,
   ...tasksEn,
   ...approvalsEn,
   ...routineProposalsEn,
@@ -99,9 +106,11 @@ export const en: Record<MobileKey, string> = {
   ...browserEn,
   ...settingsEn,
   ...phoneDataEn,
+  ...phoneSmsShortcutEn,
   ...recordsEn,
   ...composeEn,
   ...offlineEn,
+  ...fallbackEn,
   ...redesignEn,
   ...todosEn,
 };

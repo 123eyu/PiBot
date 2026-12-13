@@ -262,12 +262,19 @@
   font-size: 12.5px;
 }
 
-/* In-app update prompt: a corner card that never blocks the window. */
-.notice {
+/* In-app corner prompts: non-blocking stack anchored bottom-right. */
+.noticeStack {
   position: fixed;
   right: 16px;
   bottom: 16px;
   z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+.notice {
+  pointer-events: auto;
   box-sizing: border-box;
   width: min(360px, calc(100vw - 32px));
   padding: 16px 18px;
@@ -279,6 +286,13 @@
   box-shadow: var(--shadow-soft);
   font-size: 14px;
   animation: menuIn 300ms var(--ease-out);
+}
+.signatureNotice {
+  border-left-color: var(--avatar-blue);
+}
+.signatureNotice .status svg {
+  flex: none;
+  color: var(--avatar-blue);
 }
 .notice p {
   margin: 0 0 6px;

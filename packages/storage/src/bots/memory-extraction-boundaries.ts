@@ -8,7 +8,7 @@ const topicOwner = `
   LEFT JOIN groups g ON g.id=c.group_id AND g.archived_at IS NULL
   JOIN bots b ON b.id=COALESCE(c.bot_id,g.coordinator_bot_id)
   WHERE ${visibleImportedRows("c.import_id")} AND c.kind IN ('dm','group') AND c.internal_task_id IS NULL
-    AND b.archived_at IS NULL AND b.memory_extraction=1 AND b.kind IS NOT 'agent'
+    AND b.archived_at IS NULL AND b.memory_extraction=1
     AND (c.kind='dm' OR EXISTS (
       SELECT 1 FROM group_members gm WHERE gm.group_id=g.id AND gm.bot_id=b.id AND gm.left_at IS NULL
     ))`;
@@ -48,7 +48,14 @@ export const memoryExtractionCadence = (botColumn: string) => `(
 
 export function boundaryTopics(
   db: DatabaseSync,
-  options: { at: string; before: string; conversationId?: string; after?: string; exit?: boolean },
+  options: {
+    at: string;
+    before: string;
+    since?: string;
+    conversationId?: string;
+    after?: string;
+    exit?: boolean;
+  },
 ) {
   const now = Date.parse(options.at);
   const day = new Date(now);
@@ -70,7 +77,7 @@ export function boundaryTopics(
       )
     )
     SELECT t.* FROM topics t JOIN messages last ON last.id=t.sourceMessageId
-    WHERE last.created_at<=? AND NOT EXISTS (
+    WHERE last.created_at<=? ${options.since ? "AND last.created_at>=?" : ""} AND NOT EXISTS (
       SELECT 1 FROM memory_extractions e WHERE e.conversation_id=t.conversationId AND (
         (e.status='queued' AND e.priority>=1)
         OR (e.status='running' AND e.source_message_id=t.sourceMessageId)
@@ -89,6 +96,7 @@ export function boundaryTopics(
       options.conversationId ?? options.after ?? "",
       ...(quiet ? [quietFloor, options.before] : []),
       options.before,
+      ...(options.since ? [options.since] : []),
       new Date(now - 10 * 60_000).toISOString(),
       new Date(now - 60 * 60_000).toISOString(),
       day.toISOString(),

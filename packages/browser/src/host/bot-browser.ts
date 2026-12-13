@@ -89,7 +89,7 @@ import type { BrowserWindow, Rectangle, Session } from "./platform.ts";
 import { PrivateNetworkTransport } from "./private-network/transport.ts";
 import { readSleep, type Sleep } from "./sleep.ts";
 import type { BotTab, TabEvents } from "./tab.ts";
-import type { BotBrowserOptions, BrowserFrame, BrowserIdentity } from "./types.ts";
+import type { BotBrowserOptions, BotPointer, BrowserFrame, BrowserIdentity } from "./types.ts";
 
 /**
  * One Bot's browser: persistent session `<data>/bots/<id>/browser` opened only in this process,
@@ -128,6 +128,8 @@ export class BotBrowser {
   private cast: { onFrame: (frame: BrowserFrame) => void; stopTab?: () => void } | undefined;
   /** Tab the user picked in the overlay; undefined follows the Bot's active tab. */
   private viewed: string | undefined;
+  /** Where the Bot just acted, for the cursor drawn over the overlay (never into the page). */
+  private readonly pointerListeners = new Set<(pointer: BotPointer) => void>();
   /** Viewport height and screencast size fitted to the overlay box; undefined = default. */
   private display: ReturnType<typeof fitDisplay> | undefined;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -157,6 +159,11 @@ export class BotBrowser {
   private acting: Set<string> | undefined;
   /** The tabs to reopen after the pages were closed to save memory. */
   private sleep: Sleep | undefined;
+  /**
+   * Remembered tab id → the tab reopened in its place. A new run closes and reopens the pages
+   * (see handoffStep); the Bot still names the tab it saw, which must not read as "no such tab".
+   */
+  private readonly reopened = new Map<string, string>();
   private readonly dir: string;
   /** Last Bot action, input or overlay change (performance.now()), for least-recently-used. */
   lastUsed = performance.now();
@@ -215,7 +222,12 @@ export class BotBrowser {
   }
   /** Pages can be closed for another Bot without breaking anything the user or Bot is doing. */
   get evictable() {
-    return this.tabs.size > 0 && this.running === 0 && !this.busy;
+    // An active run may be paused waiting on a publish or site approval card; keep its tab alive.
+    return this.tabs.size > 0 && this.running === 0 && !this.busy && !this.activeRunId;
+  }
+  /** Whether the user recently closed the Bot's active or last tab. */
+  get closedByUserState() {
+    return this.allClosedByUser || this.activeClosedByUser;
   }
 
   /** Firefox on Google's hosts while the user's switch is on, else the ordinary Chromium identity. */
@@ -500,6 +512,21 @@ export class BotBrowser {
     return startScreencastStep.call(this.operationContext(), onFrame);
   }
 
+  /** Bot action points on any tab; returns the unsubscribe. */
+  onPointer(listener: (pointer: BotPointer) => void) {
+    this.pointerListeners.add(listener);
+    return () => {
+      this.pointerListeners.delete(listener);
+    };
+  }
+
+  /** A Bot action landed at `point` (viewport CSS pixels) of `tabId`. */
+  notePointer(tabId: string, point: { x: number; y: number }, kind: BotPointer["kind"]) {
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+    for (const listener of [...this.pointerListeners])
+      listener({ tab: tabId, x: point.x, y: point.y, kind });
+  }
+
   /**
    * Fits the page to the overlay box: the viewport keeps its desktop width and takes the
    * box's aspect ratio as height (bounded), so the frame fills the box instead of leaving bands;
@@ -552,9 +579,9 @@ export class BotBrowser {
   }
 
   /** A different run cannot inherit requests/downloads started with the old run's rules. */
-  handoff(runId: string, temporary = false): Promise<void> {
+  handoff(runId: string, temporary = false, keepPages = false): Promise<void> {
     for (const read of this.temporaryReads.values()) read.controller.abort();
-    return handoffStep.call(this.operationContext(), runId, temporary);
+    return handoffStep.call(this.operationContext(), runId, temporary, keepPages);
   }
   quiesce(runId: string): Promise<void> {
     for (const read of this.temporaryReads.values())
@@ -758,6 +785,9 @@ export class BotBrowser {
       showNewTab: owner.showNewTab.bind(owner),
       get shownTab() {
         return owner.shownTab;
+      },
+      get reopened() {
+        return owner.reopened;
       },
       get sleep() {
         return owner.sleep;

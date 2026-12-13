@@ -10,6 +10,8 @@ import {
 import {
   ADDED_MODELS_LIMIT,
   AddedModelIdSchema,
+  ARK_AGENT_PLAN_ID,
+  ARK_AGENT_PLAN_URL,
   type BuiltinVideoCatalogModel,
   type BuiltinVideoModel,
   BuiltinVideoModelsSchema,
@@ -21,6 +23,8 @@ import {
   CustomProviderSchema,
   configuredVideoProviders,
   imageApiRequiresKey,
+  isArkEndpointModel,
+  isArkPlanUrl,
   MAGPIE_PROVIDER,
   magpiePort,
   RpcError,
@@ -484,6 +488,16 @@ export class ProviderStore {
       throw new RpcError(-32602, "Cannot replace a builtin provider");
     if (id === MAGPIE_PROVIDER.id && (!validMagpieConfig(input) || input.apiKey !== undefined))
       throw new RpcError(-32602, "magpie_requires_local_setup");
+    if (
+      id === ARK_AGENT_PLAN_ID &&
+      (input.baseUrl !== ARK_AGENT_PLAN_URL ||
+        input.api !== "openai-completions" ||
+        input.imageApi ||
+        input.videoApi)
+    )
+      throw new RpcError(-32602, "invalid_ark_plan_endpoint");
+    if (isArkPlanUrl(input.baseUrl) && input.models.some((model) => isArkEndpointModel(model.id)))
+      throw new RpcError(-32602, "invalid_ark_plan_model");
     const { apiKey, headers, ...publicConfig } = input;
     assertSupportedCredential(apiKey);
     assertSupportedHeaders(headers);
@@ -508,6 +522,15 @@ export class ProviderStore {
     )
       throw new RpcError(-32602, "Put credentials in API Key or headers");
     const previous = this.custom.get(id);
+    if (isArkPlanUrl(config.baseUrl) && !apiKey && !this.secrets.has(providerScope(id), "apiKey"))
+      throw new RpcError(-32602, "ark_plan_key_required");
+    if (
+      previous &&
+      previous.baseUrl !== config.baseUrl &&
+      (isArkPlanUrl(previous.baseUrl) || isArkPlanUrl(config.baseUrl)) &&
+      (!apiKey || (headers === undefined && this.secrets.has(providerScope(id), "headers")))
+    )
+      throw new RpcError(-32602, "ark_plan_key_required");
     if (
       previous &&
       (imageApiRequiresKey(previous.imageApi) || imageApiRequiresKey(config.imageApi)) &&

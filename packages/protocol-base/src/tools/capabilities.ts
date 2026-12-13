@@ -94,6 +94,7 @@ export const CAPABILITIES = [
       "browser_wait",
       "browser_download_list",
       "browser_login",
+      "browser_run",
     ],
     hasBuiltin: true,
     permissionCategory: "web",
@@ -196,6 +197,9 @@ export const GENERAL_TOOLS = [
   "execution_targets",
   "workplace_use_runner",
   "delegate_to_agent",
+  // One Bot messages another Bot or reads its direct chats (per-pair allowance).
+  "message_bot",
+  "read_bot_chats",
   // The default Pi's management and hand-off tools (offered only in its own direct chat).
   "team_list",
   "team_directory",

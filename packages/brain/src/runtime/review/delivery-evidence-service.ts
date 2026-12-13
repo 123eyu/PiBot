@@ -13,6 +13,7 @@ import {
 import { ComputerStepsRepo, DeliveryEvidenceRepo, RunsRepo } from "@pibot/storage";
 import type { ToolRunContext } from "../../core/local-types.ts";
 import type { LocalService } from "../../local-service.ts";
+import { planOutputFileReadPath } from "./plan-file-read.ts";
 import type { ReviewExecutionService } from "./review-execution-service.ts";
 
 type Scope = { botId: string; conversationId: string };
@@ -78,7 +79,7 @@ export class DeliveryEvidenceService {
       recordId,
     );
   }
-  observeStep(context: ToolRunContext, receipt: ComputerStep): void {
+  observeStep(context: ToolRunContext, receipt: ComputerStep, sharedPath?: string): void {
     const step = new ComputerStepsRepo(this.local.deps.db).get(receipt.id);
     if (!step?.hasScreenshot) return;
     const base = this.observationBase(context);
@@ -99,8 +100,34 @@ export class DeliveryEvidenceService {
         computerStepId: step.id,
         available: true,
         capturedAt: step.createdAt,
+        ...(sharedPath ? { sharedPath } : {}),
       },
       step.id,
+    );
+  }
+  observeFileRead(
+    context: ToolRunContext,
+    rawPath: string,
+    info: { contentType: "image" | "text" | "pdf" | "binary"; mimeType?: string },
+  ): void {
+    const relativePath = planOutputFileReadPath(this.local, context, rawPath);
+    if (!relativePath) return;
+    const base = this.observationBase(context);
+    if (!base) return;
+    this.run(context, context.runId);
+    // Include runId in sourceId so retry runs under the same root_run_id record fresh evidence.
+    this.observe(
+      context,
+      {
+        ...base,
+        runId: context.runId,
+        kind: "file_read",
+        path: relativePath,
+        contentType: info.contentType,
+        ...(info.mimeType ? { mimeType: info.mimeType } : {}),
+        readAt: new Date().toISOString(),
+      },
+      `${context.runId}:${info.contentType}:${relativePath}`,
     );
   }
   private scope(scope: Scope) {

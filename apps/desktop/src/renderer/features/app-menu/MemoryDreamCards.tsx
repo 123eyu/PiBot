@@ -1,3 +1,4 @@
+import { memoryDreamTitleKey, memoryDreamTriggerKey } from "@pibot/i18n";
 import {
   type MemoryDreamSummary,
   type MemoryMaintenanceStatus,
@@ -45,6 +46,10 @@ export function MemoryDreamCards({
   const [revision, setRevision] = useState(0);
   const live = useRef<AbortController | null>(null);
   useRpcEvent("memory.dream.finished", () => setRevision((value) => value + 1));
+  // "待你确认" counts open suggestions; answering one changes it without a new run.
+  useRpcEvent("memory.changed", (event) => {
+    if (event.reason === "resolved") setRevision((value) => value + 1);
+  });
   useEffect(() => {
     setChanges(undefined);
     if (!peer) return;
@@ -121,7 +126,7 @@ export function MemoryDreamCards({
     }
   };
   const actionFailed = status === "failed" || status === "diskFull";
-  const changed = summary && (summary.merged || summary.retired || summary.proposed);
+  const finished = summary && summary.status !== "running";
   return (
     <div className={menu.dreamSettings}>
       <SettingsSection title={t("memorySettings.dream.heading")} bare>
@@ -210,16 +215,25 @@ export function MemoryDreamCards({
               settingsLine
             />
           )}
-          {!!changed && summary && (
+          {finished && summary && (
             <SettingsRow
               icon="moon"
               tone="violet"
-              label={t("memorySettings.dream.title")}
-              note={t("memorySettings.dream.summary", {
-                merged: summary.merged,
-                retired: summary.retired,
-                proposed: summary.proposed,
-              })}
+              label={t(memoryDreamTitleKey(summary.startedAt, undefined, summary.trigger))}
+              note={
+                summary.trigger
+                  ? t("memorySettings.dream.summaryWithTrigger", {
+                      trigger: t(memoryDreamTriggerKey(summary.trigger)),
+                      merged: summary.merged,
+                      retired: summary.retired,
+                      proposed: summary.proposed,
+                    })
+                  : t("memorySettings.dream.summary", {
+                      merged: summary.merged,
+                      retired: summary.retired,
+                      proposed: summary.proposed,
+                    })
+              }
             >
               <div className={menu.dreamActions}>
                 {summary.undoable && (

@@ -3,8 +3,12 @@ import {
   OUTSIDE_SANDBOX_REASON,
   OUTSIDE_WRITE_REASON,
 } from "@pibot/policy";
+import { ImageContentSchema } from "@pibot/protocol-base";
+import { checkedImage, imageMime } from "../../conversations/attachments/attachment-files.ts";
+import { imageDimensions } from "../../conversations/attachments/image-dimensions.ts";
 import { ToolTimer } from "../../core/tool-timing.ts";
 import { observeProjectNotes } from "../notes/project-notes-observe.ts";
+import { observeDelivery } from "../review/delivery-observer.ts";
 import { commandHandleEnvironment, validateCommandHandles } from "./browser/secret-handles.ts";
 import { noteDependency } from "./dependency-notices.ts";
 import { groupPlanFailure } from "./group-plan-failure.ts";
@@ -104,6 +108,7 @@ import { memoryProjectPath } from "../memory/project.ts";
 import { canAskUser } from "../questions/user-question-tools.ts";
 import { createBrowserToolPort } from "./browser/browser-adapter.ts";
 import { isBrowserTool, visualBrowserTools } from "./browser/browser-tools.ts";
+import { removeStagedUploads, stageUploads } from "./browser/upload-staging.ts";
 import {
   commandBrowserOpenGuidance,
   commandFailureGuidance,
@@ -121,7 +126,12 @@ import { ConnectorSchemaError } from "./connectors/connector-schema.ts";
 import { ConnectorToolError, connectorError } from "./connectors/connector-tools.ts";
 import { auditInput } from "./input-audit.ts";
 import { ToolJournalError } from "./journal/journal.ts";
-import { authorizationSnapshot, groupAuthorization, prepareTool } from "./local-prepare.ts";
+import {
+  authorizationSnapshot,
+  groupAuthorization,
+  type PrepareOptions,
+  prepareTool,
+} from "./local-prepare.ts";
 import { outsideSandboxPermit, SandboxBlockRegistry } from "./outside-sandbox.ts";
 import { searchPathAuthorizer } from "./search-path-authorizer.ts";
 import { runnerHidesTool, runnerLinkLost, targetSupportsTool } from "./target-tools.ts";
@@ -219,6 +229,10 @@ export class LocalRun implements ToolRuntime {
   private discovery?: ToolSetSnapshot["discovery"];
   private readonly lockOwner: WriteLockOwner;
   private browserTools?: BrowserToolPort;
+  /** This run handed a page chat attachments under their own names (removed when it finishes). */
+  private uploadsStaged = false;
+  /** Per tool call: a clock of its own that stops while one of its cards waits (browser_run). */
+  private readonly approvalClocks = new Map<string, <T>(work: () => Promise<T>) => Promise<T>>();
   constructor(
     readonly local: LocalService,
     readonly context: ToolRunContext,
@@ -601,9 +615,15 @@ export class LocalRun implements ToolRuntime {
           (tool.capabilityImplementation
             ? images || !visualBrowserTools.includes(tool.name)
             : !!host.browser && (images || !visualBrowserTools.includes(tool.name)))) &&
-        (tool.name !== "browser_login" || (!!host.browser && !!host.credentials))
+        (tool.name !== "browser_login" || (!!host.browser && !!host.credentials)) &&
+        // A script drives the same browser as the single tools, so it needs that browser too.
+        (tool.name !== "browser_run" || !!host.browser)
       );
     });
+  }
+  /** The run's model reads images; a script's final screenshot is a snapshot otherwise. */
+  acceptsImages() {
+    return this.modelInput?.includes("image") === true;
   }
   connectionInstruction(): string | undefined {
     const command = this.connectionCommand;
@@ -714,7 +734,7 @@ export class LocalRun implements ToolRuntime {
     call: LocalToolCall,
     signal: AbortSignal,
     recipient?: SearchRecipient,
-    options?: { submit?: boolean; deferBrowserLease?: boolean },
+    options?: PrepareOptions,
   ): Promise<PreparedTool> {
     const prepared = await prepareTool(this.local, this.context, call, signal, recipient, options);
     if (this.remote) void this.target;
@@ -883,6 +903,36 @@ export class LocalRun implements ToolRuntime {
     state.started = true;
     this.local.tools.update(state.recordId, { status: "running" });
     this.emit(state, "start", { status: "running" });
+  }
+  /**
+   * `paused` runs while a card of this call waits for the person (see approveDerived). Returns
+   * the release; a call id has one clock at a time.
+   */
+  pauseDuringApprovals(callId: string, paused: <T>(work: () => Promise<T>) => Promise<T>) {
+    this.approvalClocks.set(callId, paused);
+    return () => {
+      if (this.approvalClocks.get(callId) === paused) this.approvalClocks.delete(callId);
+    };
+  }
+  /** Waits for a card of this call; a clock the call registered does not run meanwhile. */
+  whileApproving<T>(callId: string, work: () => Promise<T>): Promise<T> {
+    const paused = this.approvalClocks.get(callId);
+    return paused ? paused(work) : work();
+  }
+  /** See upload-staging.ts; the files go when this run finishes. */
+  async stageUploads(
+    files: readonly { path: string; name: string | null }[],
+    signal: AbortSignal,
+  ): Promise<{ paths: string[]; staged: string[] }> {
+    if (this.closed) throw new ToolAuthorizationError("Tool run finished");
+    this.uploadsStaged = true;
+    return stageUploads(
+      this.local.deps.dataDir,
+      this.context.runId,
+      files,
+      this.local.deps.platform,
+      signal,
+    );
   }
   /** Async preparation is not authority: recheck at the final side-effect dispatch. */
   assertDispatch(prepared: PreparedToolView): void {
@@ -1628,6 +1678,14 @@ export class LocalRun implements ToolRuntime {
   observeProjectNotes(prepared: PreparedToolView, path: string, text: string, ownWrite = false) {
     observeProjectNotes(this.local, this.context, prepared, path, text, ownWrite);
   }
+  observeFileRead(
+    path: string,
+    info: { contentType: "image" | "text" | "pdf" | "binary"; mimeType?: string },
+  ) {
+    observeDelivery(this.local, this.context, () =>
+      this.local.evidence.observeFileRead(this.context, path, info),
+    );
+  }
   auditWritten(entries: readonly { detail: AuditDetail; summary: string }[]) {
     transaction(this.local.deps.db, () => {
       for (const entry of entries)
@@ -1690,6 +1748,26 @@ export class LocalRun implements ToolRuntime {
   }
   redactAiConfig(path: string, text: string) {
     return redactAiConfig(path, text);
+  }
+  async readImage(bytes: Uint8Array, signal: AbortSignal) {
+    const buffer = Buffer.from(bytes);
+    const mimeType = imageMime(buffer);
+    const image = ImageContentSchema.parse({
+      type: "image",
+      mimeType,
+      data: buffer.toString("base64"),
+    });
+    checkedImage(image.data, image.mimeType);
+    const host = this.local.deps.host.attachments;
+    if (host) return ImageContentSchema.parse((await host.image(image, signal)).image);
+    const dimensions = imageDimensions(buffer, mimeType);
+    if (
+      !dimensions ||
+      Math.max(dimensions.width, dimensions.height) > 1600 ||
+      buffer.length > 2 * 1024 * 1024
+    )
+      throw new RpcError(-32602, "attachment_host_unavailable");
+    return image;
   }
   async extractPdf(bytes: Uint8Array, signal: AbortSignal) {
     const parsed = await extractAttachment(Buffer.from(bytes), true, signal, { maxPages: 50 });
@@ -1812,7 +1890,9 @@ export class LocalRun implements ToolRuntime {
     // Parking also ends this process's view of the run: its command watch stops here. The folder
     // lock is released only after the watch stopped, so the next writer's changes never land in
     // this run's "this turn".
-    const browser = this.local.browserProvider?.finishRun(this.context) ?? Promise.resolve();
+    const browser = (this.local.browserProvider?.finishRun(this.context) ?? Promise.resolve()).then(
+      () => this.removeStagedUploads(),
+    );
     // A command deadline may return before its underlying process drains. Keep its folder
     // lease through exec retirement while letting unrelated Windows sessions continue.
     const commandTarget = this.selectedTarget ?? (this.remote ? undefined : this.target);
@@ -1855,6 +1935,27 @@ export class LocalRun implements ToolRuntime {
     this.closed = true;
     this.states.clear();
   };
+
+  /** After the pages stopped acting for this run, so no upload still reads a staged file. */
+  private async removeStagedUploads() {
+    if (!this.uploadsStaged) return;
+    this.uploadsStaged = false;
+    try {
+      await removeStagedUploads(this.local.deps.dataDir, this.context.runId);
+    } catch (error) {
+      // The folder holds only links to the person's own attachments, in Pi Bot's data folder;
+      // a later upload's sweep removes it. The run's cleanup must not fail on it.
+      this.local.deps.logger.warn(
+        JSON.stringify({
+          module: "browser-upload",
+          event: "staged_cleanup_failed",
+          botId: this.context.botId,
+          runId: this.context.runId,
+          errorCode: (error as NodeJS.ErrnoException | undefined)?.code ?? "unknown",
+        }),
+      );
+    }
+  }
 
   // Keep live access to private state: an awaited step must observe later cancellation and scope changes.
   private operationContext() {

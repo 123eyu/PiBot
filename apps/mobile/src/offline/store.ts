@@ -34,11 +34,16 @@ export const LocalMessageSchema = z.strictObject({
   usage: OfflineUsageSchema.optional(),
   tools: z.array(OfflineToolRecordSchema).max(20).optional(),
   question: UserQuestionSchema.optional(),
+  /** A group round: the member who wrote this reply. */
+  botId: IdSchema.optional(),
 });
 export type LocalMessage = z.infer<typeof LocalMessageSchema>;
 export const LocalTopicSchema = z.strictObject({
   id: IdSchema,
+  /** The Bot (a group round: its coordinator, whose model the topic names). */
   botId: IdSchema,
+  /** A group round run on the phone. */
+  groupId: IdSchema.optional(),
   grantId: IdSchema,
   providerId: z.string().min(1).max(200),
   modelId: z.string().min(1).max(256),

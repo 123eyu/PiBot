@@ -1,5 +1,6 @@
 import {
   chatPermissionFailureText,
+  formatUsd,
   interruptedMessage,
   type LiveRunActivity,
   messageBubbleText,
@@ -10,11 +11,13 @@ import {
   silentWake,
 } from "@pibot/client-core";
 import {
+  type AgentTurnFacts,
   agentProviderKeyText,
   agentTurnFacts,
   chatAddition,
   imageGenerationResults,
   type Message,
+  messageBotContact,
   messageDispatch,
   messageForward,
 } from "@pibot/protocol";
@@ -33,6 +36,37 @@ import { BubbleGradient, RunActivityPill, TypingPill } from "./live.tsx";
 import { MessageImageResults } from "./MessageImageResults.tsx";
 import { RunRecordsLink } from "./RunReceiptCard.tsx";
 import { ToolSteps } from "./ToolSteps.tsx";
+
+/** ACP vendor counts are not Pi Bot's model budget; never substitute zero for missing facts. */
+function agentUsageText(facts: AgentTurnFacts, shared: ReturnType<typeof useSharedText>) {
+  const money = (value: NonNullable<AgentTurnFacts["cost"]>) =>
+    value.currency === "USD"
+      ? formatUsd(value.amount)
+      : `${value.amount.toFixed(2)} ${value.currency}`;
+  const tokens = facts.tokens;
+  const parts = [
+    [tokens?.inputTokens, "externalAgents.receipt.tokenInput"],
+    [tokens?.outputTokens, "externalAgents.receipt.tokenOutput"],
+    [tokens?.cachedReadTokens, "externalAgents.receipt.tokenCachedRead"],
+    [tokens?.cachedWriteTokens, "externalAgents.receipt.tokenCachedWrite"],
+    [tokens?.thoughtTokens, "externalAgents.receipt.tokenThought"],
+  ] as const;
+  const counts = parts.flatMap(([value, key]) =>
+    value === undefined ? [] : [`${shared(key)} ${value.toLocaleString()}`],
+  );
+  const tokenText =
+    tokens?.totalTokens !== undefined
+      ? shared("externalAgents.receipt.tokens", { count: tokens.totalTokens.toLocaleString() })
+      : counts.length
+        ? `${shared("externalAgents.receipt.tokensLabel")}: ${counts.join(" · ")}`
+        : shared("externalAgents.receipt.tokensMissing", { name: facts.name });
+  const costText = facts.cost
+    ? `${shared("externalAgents.receipt.turnCost")}: ${money(facts.cost)}`
+    : facts.sessionCost
+      ? shared("externalAgents.receipt.sessionCost", { cost: money(facts.sessionCost) })
+      : shared("externalAgents.receipt.costMissing", { name: facts.name });
+  return `${tokenText} · ${costText}`;
+}
 
 const failureKeys = {
   provider_overloaded: "failProviderOverloaded",
@@ -229,9 +263,13 @@ function MessageBody({
     );
     // A message the default Pi sent here on the person's request: a quiet label above it.
     const dispatch = messageDispatch(message);
-    const from = dispatch && (
+    // Another Bot's message (message_bot) is labelled the same quiet way.
+    const botContact = dispatch ? undefined : messageBotContact(message);
+    const from = (dispatch || botContact) && (
       <Text style={[type.small, { color: colors.text2, alignSelf: "flex-end" }]}>
-        {shared("chat.fromPi", { name: dispatch.from })}
+        {dispatch
+          ? shared("chat.fromPi", { name: dispatch.from })
+          : shared("chat.fromBot", { name: botContact?.from ?? "" })}
       </Text>
     );
     if (!message.attachments?.length && !forward && !from) return bubble;
@@ -248,7 +286,9 @@ function MessageBody({
   }
   const failed = message.role === "error" || message.status === "error";
   const streaming = message.status === "streaming";
-  const agentFacts = failed ? agentTurnFacts(message.usage) : undefined;
+  const agentFacts = agentTurnFacts(message.usage);
+  const usageStats =
+    agentFacts && message.status === "done" ? agentUsageText(agentFacts, shared) : stats;
   const providerFailure = failed ? providerFailureText(message, shared) : undefined;
   const agentFailure =
     agentFacts?.errorDetail &&
@@ -327,9 +367,9 @@ function MessageBody({
       )}
       {extra}
       {streaming && activity && <RunActivityPill activity={activity} />}
-      {!!stats && (
+      {!!usageStats && (
         <Text style={[type.small, { color: colors.text2, fontVariant: ["tabular-nums"] }]}>
-          {stats}
+          {usageStats}
         </Text>
       )}
     </BotRow>

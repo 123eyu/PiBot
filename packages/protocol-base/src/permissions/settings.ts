@@ -15,6 +15,8 @@ export const CategorySchema = z.enum([
   "web",
   // Handing work to an external agent Bot (delegate_to_agent).
   "agent_delegation",
+  // One Bot messages another Bot or reads another Bot's direct chats; remembered per Bot pair.
+  "bot_contact",
   // The default Pi only: create, edit, archive and restore Bots and groups.
   "bot_management",
   // The default Pi only: send a message or task to another Bot or a group.
@@ -54,6 +56,7 @@ export const PermissionLevelsSchema = z.strictObject({
   web: LevelSchema,
   // Settings saved before it have no entry; absence asks, like `connector` above.
   agent_delegation: LevelSchema.default("ask"),
+  bot_contact: LevelSchema.default("ask"),
   bot_management: LevelSchema.default("ask"),
   work_dispatch: LevelSchema.default("ask"),
   pi_repair: LevelSchema.default("ask"),
@@ -62,6 +65,7 @@ export const PermissionLevelsSchema = z.strictObject({
 export const PermissionOverridesSchema = PermissionLevelsSchema.omit({
   connector: true,
   agent_delegation: true,
+  bot_contact: true,
   bot_management: true,
   work_dispatch: true,
   pi_repair: true,
@@ -71,6 +75,7 @@ export const PermissionOverridesSchema = PermissionLevelsSchema.omit({
   .extend({
     connector: LevelSchema.optional(),
     agent_delegation: LevelSchema.optional(),
+    bot_contact: LevelSchema.optional(),
     bot_management: LevelSchema.optional(),
     work_dispatch: LevelSchema.optional(),
     pi_repair: LevelSchema.optional(),

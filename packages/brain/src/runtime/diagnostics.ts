@@ -41,14 +41,18 @@ export function registerDiagnosticsRpc(
       }
     }
     let remoteLinks: ReturnType<RemoteDiagnosticsPort["snapshot"]> | undefined;
+    let remoteSummary: ReturnType<NonNullable<RemoteDiagnosticsPort["summary"]>> | undefined;
     try {
-      remoteLinks = getPorts?.()?.get<RemoteDiagnosticsPort>(REMOTE_DIAGNOSTICS_PORT)?.snapshot();
+      const remote = getPorts?.()?.get<RemoteDiagnosticsPort>(REMOTE_DIAGNOSTICS_PORT);
+      remoteLinks = remote?.snapshot();
+      remoteSummary = remote?.summary?.();
     } catch {
       // Remote diagnostics are optional; never block log export.
     }
     return DiagnosticsSnapshotSchema.parse({
       ...snapshot,
       ...(remoteLinks?.length ? { remoteLinks } : {}),
+      ...(remoteSummary ? { remoteSummary } : {}),
     });
   });
 }

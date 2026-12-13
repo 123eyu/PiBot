@@ -1,4 +1,5 @@
 import {
+  EXTENSION_EDITOR_INPUT_VERSION,
   EXTENSION_TRUSTED_INPUT_VERSION,
   extensionVersionAtLeast,
   RpcError,
@@ -30,7 +31,16 @@ export function extensionStep(
   params: Record<string, unknown>,
   connection: ExtensionConnection | undefined,
 ):
-  | { method: string; input: Record<string, unknown>; debuggerStep?: DebuggerStep }
+  | {
+      method: string;
+      input: Record<string, unknown>;
+      debuggerStep?: DebuggerStep;
+      /**
+       * An extension from before 0.0.4.3 types at the caret, so a retry appended the text
+       * again; select the field's content with a trusted Cmd/Ctrl+A first.
+       */
+      clearFirst?: true;
+    }
   | { refuse: "update_required" | "unsupported"; step: DebuggerStep } {
   const modern = extensionVersionAtLeast(connection?.version, EXTENSION_TRUSTED_INPUT_VERSION);
   const debuggerStep: DebuggerStep | undefined =
@@ -49,7 +59,18 @@ export function extensionStep(
     const { userBrowser: _chosen, ...input } = params;
     return { method: "open", input };
   }
-  if (name === "type" && modern) return { method: "fill", input: params };
+  if (name === "tabs") {
+    const { liveOnly: _liveOnly, ...input } = params;
+    return { method: "tabs", input };
+  }
+  if (name === "type" && modern)
+    return extensionVersionAtLeast(connection?.version, EXTENSION_EDITOR_INPUT_VERSION)
+      ? { method: "fill", input: { ...params, detail: true } }
+      : {
+          method: "fill",
+          input: params,
+          ...(connection?.browser === "firefox" ? {} : { clearFirst: true as const }),
+        };
   if (debuggerStep === "wait_request") {
     const { for: _for, value, ...rest } = params;
     if (typeof value !== "string")

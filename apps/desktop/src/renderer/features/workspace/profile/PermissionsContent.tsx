@@ -156,6 +156,7 @@ export function PermissionsContent({
                     "read_ai_config",
                     "read_messages",
                     "agent_delegation",
+                    "bot_contact",
                   ] as const
                 ).map((category) => (
                   <PermissionCategoryRow
@@ -163,7 +164,9 @@ export function PermissionsContent({
                     state={state}
                     category={category}
                     options={
-                      category === "send_out" || category === "read_ai_config"
+                      category === "send_out" ||
+                      category === "read_ai_config" ||
+                      category === "bot_contact"
                         ? ["never", "ask"]
                         : levels
                     }

@@ -234,6 +234,21 @@ export class GroupSender {
           this.service.deps.redactor,
           quote,
         );
+        // A card answer is a supplement to the cycle that asked, even before a plan exists.
+        const questionMessage = display?.questionMessageId
+          ? new MessagesRepo(this.service.deps.db).get(display.questionMessageId)
+          : undefined;
+        const questionRun =
+          confirmation && questionMessage?.runId
+            ? this.service.runs.get(questionMessage.runId)
+            : undefined;
+        const questionCycle =
+          questionRun?.groupId === groupId &&
+          questionRun.cycleId === this.service.cycles.get(groupId).cycleId
+            ? questionRun.cycleId
+            : undefined;
+        if (questionRun && display?.inputOrigin === "acp" && !questionCycle)
+          throw new RpcError(-32602, "question_changed");
         confirmation?.commit();
         // A task-thread supplement continues this collaboration. Resetting the whole group's
         // cycle here silently discards completion wakes from every other assigned member.
@@ -241,9 +256,11 @@ export class GroupSender {
         const supplement = task ? undefined : planSupplement(this.service, group);
         // A saved plan starts new plan work; it never silently replaces one in progress.
         if (template && supplement) throw new RpcError(-32011, "group_plan_in_progress");
-        const cycleId = task
-          ? (this.service.cycles.get(groupId).cycleId ?? this.service.cycles.reset(groupId))
-          : (supplement?.cycleId ?? this.service.cycles.reset(groupId));
+        const cycleId =
+          questionCycle ??
+          (task
+            ? (this.service.cycles.get(groupId).cycleId ?? this.service.cycles.reset(groupId))
+            : (supplement?.cycleId ?? this.service.cycles.reset(groupId)));
         if (task) this.service.cycles.continueTask(task.id, cycleId);
         const usage = userMessageUsage(quote, display).usage;
         const user = new MessagesRepo(this.service.deps.db).create({
@@ -287,9 +304,15 @@ export class GroupSender {
             cycleId,
             triggerKey: `user:${cycleId}:${user.id}:${bot.id}`,
             afterRunId,
-            ...(supplement?.budgetRootRunId
-              ? { budgetRootRunId: supplement.budgetRootRunId, enforceBudgetCost: true }
-              : {}),
+            ...(questionCycle && questionRun
+              ? {
+                  parentRunId: questionRun.id,
+                  budgetRootRunId: this.service.deps.local.tasks.budgetRoot(questionRun),
+                  enforceBudgetCost: true,
+                }
+              : supplement?.budgetRootRunId
+                ? { budgetRootRunId: supplement.budgetRootRunId, enforceBudgetCost: true }
+                : {}),
             text: this.service.deps.redactor.redact(
               [
                 bot.id === group.coordinatorBotId && !workflow ? supplement?.note : undefined,
@@ -324,7 +347,7 @@ export class GroupSender {
           afterRunId = record.id;
           return { input, record, task: direct };
         });
-        return { user, entries, supplementing: !!supplement };
+        return { user, entries, supplementing: !!supplement || !!questionCycle };
       });
       committed = true;
       // Only a new group instruction supersedes queued automatic replies; task and plan

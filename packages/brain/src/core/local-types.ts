@@ -379,6 +379,7 @@ export interface LocalDependencies {
    * tool list; it never grants anything, and every remaining tool is still decided by policy.
    */
   hiddenTools?: readonly string[];
+  resident?: boolean;
   /** Code extensions, proposal wait and per-command timeout of the automatic check. */
   autoCheck?: import("../runtime/checks/auto-check.ts").AutoCheckOptions;
   /** Replaces the 10 min / routine wait of "come help" cards (probes only). */
@@ -456,8 +457,22 @@ export interface PreparedTool {
   displayFolders?: ResolvedWorkplace["displayFolders"];
   searchRecipient?: SearchRecipient;
   sendPaths?: string[];
+  /** browser_upload: the chat attachments among sendPaths, opened to the page for this call. */
+  uploadFiles?: string[];
+  /**
+   * browser_upload: per sendPath, the name the page receives for a chat attachment (the person's
+   * own file name), null for a file that goes under its own name. Shown on the card.
+   */
+  uploadNames?: (string | null)[];
   patchPaths?: string[];
   patchFingerprints?: string[];
+  /**
+   * browser_run: per step, the approval key of a step that asked when the script was prepared
+   * (its card is the script's one card); undefined where the step was allowed or not judged.
+   */
+  browserRunApprovals?: (string | null)[];
+  /** A page step that publishes: what goes out, bound into its approval (browser-publish.ts). */
+  browserPublish?: import("../runtime/tools/browser/browser-publish.ts").BrowserPublish;
   call: LocalToolCall;
   /** Browser_login: the saved site and the accounts offered on the card (no secrets). */
   login?: import("@pibot/protocol-base").LoginApprovalRequest;

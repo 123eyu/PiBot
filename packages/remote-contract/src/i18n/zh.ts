@@ -1,4 +1,32 @@
 export const remoteZh = {
+  "remote.resident.usePhone": "未检测到交互式终端。请用手机配对并在手机上设置主机。",
+  "remote.resident.chooseProvider": "输入编号选择模型服务商（回车跳过）：",
+  "remote.resident.enterKey": "API Key（输入不显示）",
+  "remote.resident.testFailed": "连接测试失败。请检查密钥和服务商，然后重新运行设置或使用手机。",
+  "remote.resident.testPassed": "连接测试成功。",
+  "remote.resident.chooseModel": "输入编号选择默认文本模型（回车跳过）：",
+  "remote.resident.modelSaved": "默认模型已保存。",
+  "remote.resident.agents": "本主机上的外部 Agent",
+  "remote.resident.installed": "已安装",
+  "remote.resident.notInstalled": "未安装",
+  "remote.resident.account.unknown": "登录状态未知",
+  "remote.resident.account.login_required": "需要登录",
+  "remote.resident.account.quota": "额度受限",
+  "remote.resident.account.version_incompatible": "Agent 版本不兼容",
+  "remote.resident.account.signed_in": "已登录",
+  "remote.resident.botAdded": "已添加为 Bot",
+  "remote.resident.login": "如需登录，请运行该 Agent 自己的登录命令",
+  "remote.resident.addBot": "输入编号将已安装的外部 Agent 添加为 Bot（回车跳过）：",
+  "remote.resident.installAdapter": "此 Agent 需要适配器。现在下载固定版本适配器？（y/N）：",
+  "remote.resident.pair": "在手机扫描二维码或输入配对码（有效期至 {expires}）：",
+  "remote.resident.generatedPassphrase":
+    "请立即将加密口令保存到密码管理器。口令只显示一次；丢失后只能重新配对并重新填写密钥。请妥善保管这份日志。",
+  "remote.resident.pairPrivate": "请勿分享配对码或含配对码的日志。",
+  "remote.resident.setupFailed": "设置未完成。请检查主机是否运行并重试，或使用手机设置。",
+  "remote.resident.agentDetectionUnavailable":
+    "Agent 探测尚未完成或不可用。可运行设置向导重新探测。",
+  "remote.resident.desktopUnsupported":
+    "这台主机没有桌面界面，不支持操作电脑、Bot 浏览器、系统通知、剪贴板或灵动岛。网页可使用抓取，或通过连接的电脑处理。",
   "remote.runnerControl.title": "电脑离线时可由这台手机指挥",
   "remote.runnerControl.note":
     "授权24小时有效，电脑在线时提前续。撤销在执行端收到时生效，未收到最迟到期失效。",
@@ -175,6 +203,10 @@ export const remoteZh = {
   "remote.stun.measuring": "正在测速…",
   "remote.stun.ms": "{ms} 毫秒",
   "remote.stun.noAnswer": "没有响应",
+  "remote.stun.unansweredProxy":
+    "刚才两家查询服务都没有回应。这台电脑开着代理或 VPN（TUN 模式），它多半没有转发这类网络包，跨网络直连暂时用不了。手机和电脑仍经中继连接，功能都能用，只是可能慢一点。想直连的话，在代理里放行 UDP 或让 Pi Bot 直连，或者让两台设备连同一个网络。",
+  "remote.stun.unansweredNetwork":
+    "刚才两家查询服务都没有回应，常见原因是电脑刚唤醒、网络还没就绪，或当前网络拦了这类网络包。Pi Bot 稍后会自动再试；在这之前手机和电脑经中继连接，功能都能用。",
   "remote.stun.invalid": "请输入 stun:主机[:端口]，不含用户名、密码、路径或查询参数。",
   "remote.stun.privacy": "隐私账本 · 外连清单",
   "remote.stun.inventory":
@@ -279,6 +311,12 @@ export const remoteZh = {
   "remote.offline.bots": "可离线回复的 Bot",
   "remote.offline.models": "自动同步的模型",
   "remote.offline.providers": "同步到手机的提供方",
+  "remote.offline.search": "联网搜索",
+  "remote.offline.searchShare": "{provider} 的搜索 Key 也给手机用",
+  "remote.offline.searchShareNote":
+    "电脑和常驻主机都连不上时，手机用它搜索（模型服务自带搜索时先用自带的）。和模型 Key 一样只经加密配对会话下发，不显示、不进日志；关掉或撤销这台手机即清除。",
+  "remote.offline.searchNone":
+    "电脑上用的是不需要 Key 的搜索服务，手机兜底时只能用模型服务自带的搜索。",
   "remote.offline.modelsCount": "个模型",
   "remote.offline.synced": "已同步",
   "remote.offline.noModels": "还没有 Bot 在用模型。",

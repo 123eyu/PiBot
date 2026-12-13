@@ -1,7 +1,8 @@
 ---
 name: platform-formats
-description: "Use when preparing content for a social or publishing platform: adapt titles, length, layout, hashtags, visuals and timing to its habits."
+description: "Use when preparing content for a social or publishing platform: adapt titles, length, layout, hashtags, visuals and timing to its habits; when posting, commenting, replying or messaging on Reddit, X, Xiaohongshu and similar for the user, get the final text confirmed, then post and verify."
 metadata:
+  pibot-version: "1"
   pibot-name: "Platform formats"
   pibot-params: "[{\"name\":\"platform\",\"description\":\"X, LinkedIn, Instagram, TikTok, YouTube, Xiaohongshu, WeChat, Weibo, Bilibili…\"},{\"name\":\"content\",\"description\":\"The topic or draft to publish\"}]"
 ---
@@ -30,7 +31,28 @@ Platform: {platform}  Content: {content}
 ## Common rules
 - Nothing exaggerated or misleading; label ads and partnerships as the platform requires.
 - No reposting others' content; check licences for images and music.
-- Drafts only; the user publishes.
+- Drafts by default; when publishing for the user, follow the Social posting skill and post only after they confirm the final text.
+
+## Publishing for the user
+
+### Before posting
+1. Say exactly where it goes: a new post of the user's own, or a reply to **whose** post or comment (give the link or title). Be able to answer "whose post is this?" directly.
+2. When the user gives the text, use it word for word; change only what they ask. Never add facts, experiences, numbers or details such as "I just tried this" that the user did not say.
+3. Write like a person: short sentences of uneven length, concrete details; no "firstly / secondly / in conclusion", no three parallel reasons, no "hope this helps".
+4. When the text is not in the user's language, add a translation, sentence by sentence or as a whole.
+5. Show the user the **final text** exactly as it will go out (body, images, links, hashtags) and wait for an explicit go-ahead. No confirmation, no post; after any change, confirm again.
+
+### Posting in the browser
+- Prefer the user's own browser (the extension) with their sign-ins. If the extension fails, say why and ask whether to use the Bot browser instead; never decide on your own that "the extension doesn't work" or remember that.
+- Clear the editor before typing; after typing, read the editor's text back and compare it with the final text character by character (line breaks, links, emoji). If it differs, clear and retype instead of typing on top.
+- **Reddit**: the new comment box is a rich-text editor and multi-paragraph text may keep only the first paragraph; if the read-back differs, post on the same thread at old.reddit.com, which has a plain text box.
+- **X**: after typing, check the link was not pasted more than once; wait until images finish uploading (thumbnails show) before posting.
+- **Xiaohongshu**: notes are posted from the creator platform on the web; upload images in order and fill the title and body separately.
+- For images the user sent: use the attachments from this chat; if an upload is refused, explain why and what to do, never substitute other images.
+
+### After posting
+- Open the post or the profile and verify it went out (author, time, text); give the user the link and the posted text (with the translation).
+- If posting fails, say which step stopped and what the page showed, then suggest the next step; do not retry blindly.
 
 ## Scope
 

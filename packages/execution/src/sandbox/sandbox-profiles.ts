@@ -224,7 +224,13 @@ export function createSandboxProfiles(
         // Best effort: a failed record only means a killed sandbox's placeholders stay.
         await recordSandboxPlaceholders(ledger, roots, recorded).catch(() => undefined);
       }
-      if (settings.denyWriteRoots?.length && options.platform !== "darwin")
+      // Linux's command admission has already verified the nested workspace boundary.
+      // Its profile builder performs literal read-only binds and scans writable aliases.
+      if (
+        settings.denyWriteRoots?.length &&
+        options.platform !== "darwin" &&
+        !(options.platform === "linux" && settings.readonlyReferences)
+      )
         throw new ExecError("isolation_unavailable");
       let snapshot: string | undefined;
       if (settings.hookSnapshot) {

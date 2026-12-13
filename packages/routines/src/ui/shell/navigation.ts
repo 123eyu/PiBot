@@ -1,3 +1,4 @@
+import type { RoutinePatch } from "@pibot/protocol";
 import { type ShellDialog, useNavigation } from "@pibot/renderer-kit";
 import { useCallback } from "react";
 
@@ -11,6 +12,11 @@ export interface RoutineOverlay {
 export interface RoutinePrefill {
   name?: string;
   instructions?: string;
+  /** Omitted: the editor's default schedule (every day at 08:30). */
+  triggers?: RoutinePatch["triggers"];
+  notify?: RoutinePatch["notify"];
+  /** A check-first check; a web check may come with an empty URL for the person to fill. */
+  check?: RoutinePatch["check"];
 }
 
 const owner = "routines";

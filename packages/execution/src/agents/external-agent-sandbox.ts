@@ -83,6 +83,11 @@ export interface AgentAllowanceInput {
   localBinding?: boolean;
   /** macOS: open pseudo-terminals (`/dev/ptmx`, `/dev/ttys*`; SRT switch). */
   pty?: boolean;
+  /**
+   * macOS: loopback ports of a model gateway the person configured in the agent itself (magpie,
+   * Ollama). Only those ports; Linux has no per-port rule inside its network namespace.
+   */
+  loopbackPorts?: readonly number[];
 }
 
 export interface ExternalAgentSandboxInput {
@@ -326,6 +331,12 @@ export async function externalAgentSandboxConfig(
   for (const service of input.allowances.machLookup)
     if (input.platform !== "darwin" || !MACH_SERVICES.has(service))
       throw new ExecError("invalid_input");
+  const loopbackPorts = input.allowances.loopbackPorts ?? [];
+  if (
+    loopbackPorts.some((port) => !Number.isInteger(port) || port < 1 || port > 65535) ||
+    (loopbackPorts.length > 0 && input.platform !== "darwin")
+  )
+    throw new ExecError("invalid_input");
   const domains = input.allowances.network.map((domain) => domain.toLowerCase());
   if (domains.some((domain) => !DOMAIN.test(domain))) throw new ExecError("invalid_input");
   const bridge = bridgeAllowance(input.platform, input.bridge, [...roots, ...writable]);
@@ -423,6 +434,7 @@ export async function externalAgentSandboxConfig(
     if (input.allowances.localBinding) value.network.allowLocalBinding = true;
     // Linux needs nothing either: bubblewrap mounts a private /dev/pts for the sandbox.
     if (input.allowances.pty) value.allowPty = true;
+    if (loopbackPorts.length) value.network.allowLoopbackPorts = [...new Set(loopbackPorts)];
     value.network.allowMachLookup = [
       ...new Set([...SAFE_SYSTEM_SERVICES, ...input.allowances.machLookup]),
     ];

@@ -1,5 +1,6 @@
 import { CanonicalTimeSchema, IdSchema } from "@pibot/protocol-base";
 import { z } from "zod";
+import { RoutineCheckSummarySchema } from "../definitions/checks.ts";
 import { PowerEventSchema, RoutineRunRecordSchema } from "../definitions/entities.ts";
 
 export const RoutineActiveViewSchema = RoutineRunRecordSchema.pick({
@@ -43,6 +44,8 @@ export const RoutineRowStateSchema = z.strictObject({
    * `workspaceMissing`: the task still runs, so the row only suggests removing them.
    */
   workspaceReferenceMissing: z.array(z.string().min(1).max(200)).max(8).optional(),
+  /** Check-first daily counters and last check status (present when routine has `check`). */
+  checkSummary: RoutineCheckSummarySchema.nullable().optional(),
 });
 export const RoutineRowsSchema = z.strictObject({
   at: CanonicalTimeSchema,

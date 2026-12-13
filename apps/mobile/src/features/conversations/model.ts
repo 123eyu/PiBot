@@ -40,6 +40,11 @@ export const ConversationSchema = z.object({
   agent: z.boolean().optional(),
   updatedAt: z.string().max(40),
   preview: PreviewSchema.optional(),
+  /**
+   * The newest message in another topic, when the current topic has none yet: the row keeps the
+   * place and date that message gives it, as in the computer's sidebar.
+   */
+  activeAt: z.string().max(40).optional(),
 });
 export type Conversation = z.infer<typeof ConversationSchema>;
 export type Preview = z.infer<typeof PreviewSchema>;
@@ -143,5 +148,9 @@ export function preview(message: Message): Preview {
   };
 }
 export function lastActivity(row: Conversation) {
-  return Math.max(Date.parse(row.updatedAt) || 0, Date.parse(row.preview?.at ?? "") || 0);
+  return Math.max(
+    Date.parse(row.updatedAt) || 0,
+    Date.parse(row.preview?.at ?? "") || 0,
+    Date.parse(row.activeAt ?? "") || 0,
+  );
 }

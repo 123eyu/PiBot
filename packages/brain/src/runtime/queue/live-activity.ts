@@ -103,15 +103,16 @@ export function createLiveActivity(
   let lastAt = 0;
   // The owner starts from an empty island, so an empty first snapshot needs no event.
   let previous = "[]";
+  const stepForRun = (runId: string): Progress | undefined => {
+    const activity = runs.get(runId);
+    if (!activity) return undefined;
+    const tool = [...activity.tools.values()].at(-1);
+    return tool ? { step: tool } : activity.progress;
+  };
   const refresh = () => {
     if (disposed) return;
     lastAt = Date.now();
-    const items = repo.list((runId) => {
-      const activity = runs.get(runId);
-      if (!activity) return undefined;
-      const tool = [...activity.tools.values()].at(-1);
-      return tool ? { step: tool } : activity.progress;
-    });
+    const items = repo.list(stepForRun);
     const snapshot = JSON.stringify(items);
     if (snapshot === previous) return;
     previous = snapshot;
@@ -145,6 +146,7 @@ export function createLiveActivity(
   return {
     refresh,
     schedule,
+    stepForRun,
     replying(runId: string, replying: boolean) {
       if (disposed) return;
       const activity = runs.get(runId);

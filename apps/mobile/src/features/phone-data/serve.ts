@@ -43,15 +43,22 @@ export interface PhoneSmsSource {
     senderHint: string | undefined,
     sources: { inbox: boolean; notifications: boolean },
   ): Promise<PhoneSmsCode | null>;
-  /** READ_SMS fallback: newest code of the last 10 minutes, polling until `waitMs` passes. */
+  /** READ_SMS fallback: newest code since the five-minute look-back, polling through `waitMs`. */
   scanRecent(
     senderHint: string | undefined,
     waitMs: number,
     signal: AbortSignal,
   ): Promise<PhoneSmsCode>;
 }
+/** iPhone: codes handed over by the owner's Shortcuts automation (sms-shortcut.ts). */
+export interface PhoneSmsShortcut {
+  status(): Promise<"none" | "added" | "tested">;
+  /** Throws phone_busy / phone_sms_timeout as RpcErrors. */
+  wait(senderHint: string | undefined, waitMs: number, signal: AbortSignal): Promise<PhoneSmsCode>;
+}
 export interface PhoneDataDeps {
   platform: "ios" | "android";
+  smsShortcut?: PhoneSmsShortcut;
   prefs(): Promise<PhoneDataPrefs>;
   media?: PhoneMediaSource;
   sms?: PhoneSmsSource;
@@ -69,6 +76,51 @@ export interface PhoneDataDeps {
 }
 // The slices of one prepared image are fetched back to back; the slot keeps memory to one image.
 const SLICE_TTL_MS = 60_000;
+// The final phone-side check leaves a little room for the native/transport reply. The desktop
+// separately budgets the RPC round trip; do not compare wall clocks across the paired devices.
+const SMS_REPLY_MARGIN_MS = 250;
+/**
+ * With READ_SMS on, poll the inbox alongside Google's consent sheet: Android lets a backgrounded
+ * app show that sheet only once the user brings it forward, so a wait that relied on the sheet
+ * alone timed out while the code sat in the inbox (phone test 2026-12-12: the sheet appeared 80 s
+ * after the text). The first code wins and the other wait stops; a tap on the sheet's 「拒绝」
+ * still ends the request, because that is the user's answer.
+ */
+async function consentOrInbox(
+  sms: PhoneSmsSource,
+  senderHint: string | undefined,
+  waitMs: number,
+  signal: AbortSignal,
+): Promise<PhoneSmsCode> {
+  const done = new AbortController();
+  const both = AbortSignal.any([signal, done.signal]);
+  try {
+    return await new Promise<PhoneSmsCode>((resolve, reject) => {
+      let pending = 2;
+      let consentError: unknown;
+      let scanError: unknown;
+      const settle = () => {
+        if (--pending === 0) reject(consentError ?? scanError);
+      };
+      sms.scanRecent(senderHint, waitMs, both).then(resolve, (error: unknown) => {
+        scanError = error;
+        settle();
+      });
+      sms.waitConsent(senderHint, waitMs, both).then(resolve, (error: unknown) => {
+        if (error instanceof RpcError && error.message === "phone_consent_denied") reject(error);
+        consentError = error;
+        settle();
+      });
+    });
+  } finally {
+    done.abort();
+  }
+}
+function smsWaitRemaining(deadline: number): number {
+  const remaining = Math.ceil(deadline - performance.now());
+  if (remaining <= 0) phoneDataError("phone_sms_timeout");
+  return remaining;
+}
 const FIXED_CODE = /^capability_off$|^phone_[a-z_]{2,40}$|^unsupported_platform$/;
 
 /**
@@ -150,17 +202,23 @@ export function phoneDataHandler(deps: PhoneDataDeps): DesktopCallHandler {
     input: z.output<typeof PhoneSmsQuerySchema>,
     signal: AbortSignal,
   ): Promise<PhoneSmsCode> {
-    if (deps.platform !== "android" || !deps.sms) return refuse("sms_code", "unsupported_platform");
+    const deadline = performance.now() + input.waitMs - SMS_REPLY_MARGIN_MS;
+    if (deps.platform === "ios") return shortcutCode(input, deadline, signal);
+    if (!deps.sms) return refuse("sms_code", "unsupported_platform");
+    const local = deps.localRevoked?.() ?? new AbortController().signal;
     const prefs = await deps.prefs();
-    if (!prefs.smsCode) return refuse("sms_code", "phone_category_off");
+    if (local.aborted || !prefs.smsCode) return refuse("sms_code", "phone_category_off");
     if (waiting) return refuse("sms_code", "phone_busy");
-    const caps = await deps.sms.capabilities();
-    const fallback = prefs.smsFallback && caps.readSms !== "undeclared";
-    if (!caps.consent && !fallback) return refuse("sms_code", "unsupported_platform");
-    if (!caps.consent && caps.readSms !== "granted")
-      return refuse("sms_code", "phone_permission_denied");
     waiting = true;
+    const guarded = AbortSignal.any([signal, local]);
     try {
+      guarded.throwIfAborted();
+      const caps = await deps.sms.capabilities();
+      guarded.throwIfAborted();
+      const fallback = prefs.smsFallback && caps.readSms !== "undeclared";
+      if (!caps.consent && !fallback) phoneDataError("unsupported_platform");
+      if (!caps.consent && caps.readSms !== "granted") phoneDataError("phone_permission_denied");
+      smsWaitRemaining(deadline);
       // Google's consent sheet only sees messages that arrive after it starts listening.
       const earlier = caps.consent
         ? await deps.sms.lookBack?.(input.senderHint, {
@@ -168,19 +226,52 @@ export function phoneDataHandler(deps: PhoneDataDeps): DesktopCallHandler {
             notifications: prefs.notifications,
           })
         : undefined;
-      signal.throwIfAborted();
+      guarded.throwIfAborted();
+      const inbox = fallback && caps.readSms === "granted";
       const code =
         earlier ??
         (caps.consent
-          ? await deps.sms.waitConsent(input.senderHint, input.waitMs, signal)
-          : await deps.sms.scanRecent(input.senderHint, input.waitMs, signal));
+          ? inbox
+            ? await consentOrInbox(deps.sms, input.senderHint, smsWaitRemaining(deadline), guarded)
+            : await deps.sms.waitConsent(input.senderHint, smsWaitRemaining(deadline), guarded)
+          : await deps.sms.scanRecent(input.senderHint, smsWaitRemaining(deadline), guarded));
+      guarded.throwIfAborted();
       await note("sms_code", 1, "allowed");
+      guarded.throwIfAborted();
       return code;
     } catch (error) {
+      if (local.aborted && !signal.aborted) return refuse("sms_code", "phone_category_off");
       if (error instanceof RpcError) await note("sms_code", 0, error.message.slice(0, 40));
       throw error;
     } finally {
       waiting = false;
+    }
+  }
+  async function shortcutCode(
+    input: z.output<typeof PhoneSmsQuerySchema>,
+    deadline: number,
+    signal: AbortSignal,
+  ): Promise<PhoneSmsCode> {
+    const shortcut = deps.smsShortcut;
+    if (!shortcut) return refuse("sms_code", "unsupported_platform");
+    // Turning the switch off while a Bot waits ends the wait at once.
+    const local = deps.localRevoked?.() ?? new AbortController().signal;
+    if (local.aborted || !(await deps.prefs()).smsCode)
+      return refuse("sms_code", "phone_category_off");
+    if ((await shortcut.status()) === "none")
+      return refuse("sms_code", "phone_sms_shortcut_missing");
+    const guarded = AbortSignal.any([signal, local]);
+    try {
+      guarded.throwIfAborted();
+      const code = await shortcut.wait(input.senderHint, smsWaitRemaining(deadline), guarded);
+      guarded.throwIfAborted();
+      await note("sms_code", 1, "allowed");
+      guarded.throwIfAborted();
+      return code;
+    } catch (error) {
+      if (local.aborted && !signal.aborted) return refuse("sms_code", "phone_category_off");
+      if (error instanceof RpcError) await note("sms_code", 0, error.message.slice(0, 40));
+      throw error;
     }
   }
   // A local switch change aborts `localRevoked()` at once, which cancels the native read

@@ -20,21 +20,30 @@ export function AgentAccountStatusBand({
   const t = useT();
   if (status.kind === "unknown") return null;
   const login = status.kind === "login_required";
+  const loginCommand = command.trim();
   return (
     <div className={`${styles.notice} ${styles.band}`} data-tone="warn" role="status">
       <span>
         {login
-          ? t("externalAgents.status.login", { name, command })
-          : t("externalAgents.status.quota", { name })}
+          ? loginCommand
+            ? t("externalAgents.status.login", { name, command: loginCommand })
+            : t("externalAgents.status.loginManual", { name })
+          : status.kind === "version_incompatible"
+            ? t("externalAgents.status.version", { name })
+            : t("externalAgents.status.quota", { name })}
       </span>
       {login ? (
-        <Button onClick={() => void navigator.clipboard.writeText(command)}>
-          {t("externalAgents.status.copy")}
-        </Button>
+        loginCommand && (
+          <Button onClick={() => void navigator.clipboard.writeText(loginCommand)}>
+            {t("externalAgents.status.copy")}
+          </Button>
+        )
       ) : (
         <Button onClick={onProfile}>{t("externalAgents.status.profile")}</Button>
       )}
-      <Button onClick={onCheck}>{t("externalAgents.status.check")}</Button>
+      {status.kind !== "version_incompatible" && (
+        <Button onClick={onCheck}>{t("externalAgents.status.check")}</Button>
+      )}
     </div>
   );
 }

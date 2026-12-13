@@ -68,6 +68,8 @@ const icons: Record<string, IconName> = {
   execution_targets: "folder",
   workplace_use_runner: "folder",
   delegate_to_agent: "bot",
+  message_bot: "bot",
+  read_bot_chats: "message",
   team_list: "users",
   team_directory: "users",
   bot_manage: "users",

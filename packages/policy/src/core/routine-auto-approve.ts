@@ -1,4 +1,5 @@
 import { SECRET_ROUTINE_GRANT_MATCHED } from "../secrets/secret-use.ts";
+import { BROWSER_PUBLISH_REASON } from "./browser-publish.ts";
 import {
   BOT_SEND_CONFIRMATION_REASON,
   GIT_CONFIGURATION_CONFIRMATION_REASON,
@@ -50,6 +51,7 @@ const HARD_LIMIT_ASK_REASONS = new Set<string>([
   PI_REPAIR_CONFIRM,
   ACP_CREATE_CONFIRM,
   "browser_sensitive_confirmation",
+  BROWSER_PUBLISH_REASON,
   "browser_secret_confirmation",
   "read_ai_config_once",
   CONNECTION_CONFIRMATION_REASON,

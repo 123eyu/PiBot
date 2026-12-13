@@ -142,4 +142,4 @@ pibot runner install-service / uninstall-service    安装 / 卸载 Linux system
 pibot --version                                     版本号
 ```
 
-环境变量：`PIBOT_DATA_DIR` 指定执行端数据目录；`PIBOT_RUNNER_RELAY` 指定中继（默认官方 `wss://relay.pibot.space`）；`PIBOT_RUNNER_PASSPHRASE` 用于无图形界面启动时解密本机凭据文件。
+环境变量：`PIBOT_RUNNER_PAIR_CODE` 在未配对时为前台 `runner start` 提供一次性配对码；`PIBOT_DATA_DIR` 指定执行端数据目录；`PIBOT_RUNNER_RELAY` 指定中继（默认官方 `wss://relay.pibot.space`）；`PIBOT_RUNNER_PASSPHRASE` 用于无图形界面启动时解密本机凭据文件。

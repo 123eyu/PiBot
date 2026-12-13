@@ -1,4 +1,36 @@
 export const remoteEn = {
+  "remote.resident.usePhone":
+    "No interactive terminal detected. Pair from the phone and set up this host there.",
+  "remote.resident.chooseProvider": "Choose a model provider by number (Enter to skip):",
+  "remote.resident.enterKey": "API key (hidden)",
+  "remote.resident.testFailed":
+    "Connection test failed. Check the key and provider, then try setup again or use your phone.",
+  "remote.resident.testPassed": "Connection test passed.",
+  "remote.resident.chooseModel": "Choose the default text model by number (Enter to skip):",
+  "remote.resident.modelSaved": "Default model saved.",
+  "remote.resident.agents": "External agents on this host",
+  "remote.resident.installed": "installed",
+  "remote.resident.notInstalled": "not installed",
+  "remote.resident.account.unknown": "sign-in status unknown",
+  "remote.resident.account.login_required": "sign-in required",
+  "remote.resident.account.quota": "quota limited",
+  "remote.resident.account.version_incompatible": "incompatible agent version",
+  "remote.resident.account.signed_in": "signed in",
+  "remote.resident.botAdded": "Bot added",
+  "remote.resident.login": "If sign-in is needed, run the agent’s own login command",
+  "remote.resident.addBot": "Add an installed external agent as a Bot by number (Enter to skip):",
+  "remote.resident.installAdapter":
+    "This agent uses an adapter. Download its pinned adapter now? (y/N):",
+  "remote.resident.pair": "Scan or enter this pairing code on your phone (expires {expires}):",
+  "remote.resident.generatedPassphrase":
+    "Save this encryption passphrase now in a password manager. It is shown only once. If lost, you must pair again and re-enter keys. Keep these logs private.",
+  "remote.resident.pairPrivate": "Do not share the code or logs containing it.",
+  "remote.resident.setupFailed":
+    "Setup did not finish. Check that the brain is running and try again, or set up from the phone.",
+  "remote.resident.agentDetectionUnavailable":
+    "Agent detection is pending or unavailable. Run setup to refresh.",
+  "remote.resident.desktopUnsupported":
+    "This host has no desktop interface. Computer use, the Bot browser, system notifications, clipboard and Live Island are unsupported. Use web fetch or a connected computer for webpages.",
   "remote.runnerControl.title": "Allow this phone to control runners while the computer is offline",
   "remote.runnerControl.note":
     "Authorizations last 24 hours and renew while connected. Revocations take effect when the runner receives them, or on expiry.",
@@ -189,6 +221,10 @@ export const remoteEn = {
   "remote.stun.measuring": "Testing…",
   "remote.stun.ms": "{ms} ms",
   "remote.stun.noAnswer": "No answer",
+  "remote.stun.unansweredProxy":
+    "Neither lookup service answered just now. A proxy or VPN in TUN mode is on, and it most likely does not pass these packets, so direct connections across networks are unavailable for now. Your phone still connects through the relay and everything works, perhaps a little slower. To connect directly, let the proxy pass UDP or send Pi Bot around it, or put both devices on the same network.",
+  "remote.stun.unansweredNetwork":
+    "Neither lookup service answered just now. Usually the computer has just woken and its network is not ready yet, or this network blocks these packets. Pi Bot will try again shortly; until then your phone connects through the relay and everything works.",
   "remote.stun.invalid": "Enter stun:host[:port] without credentials, paths or query parameters.",
   "remote.stun.privacy": "Privacy ledger · Outbound connections",
   "remote.stun.inventory":
@@ -300,6 +336,12 @@ export const remoteEn = {
   "remote.offline.bots": "Bots that can reply offline",
   "remote.offline.models": "Models synced automatically",
   "remote.offline.providers": "Providers synced to phone",
+  "remote.offline.search": "Web search",
+  "remote.offline.searchShare": "Also give the {provider} search key to the phone",
+  "remote.offline.searchShareNote":
+    "When neither the computer nor a resident host is reachable, the phone searches with it (a model service's own search comes first). Like model keys it travels only over the encrypted pairing session and is never shown or logged; turning this off or revoking the phone clears it.",
+  "remote.offline.searchNone":
+    "This computer uses a search service without a key, so the phone can only use a model service's own search when it stands in.",
   "remote.offline.modelsCount": "models",
   "remote.offline.synced": "Synced",
   "remote.offline.noModels": "No Bot uses a model yet.",

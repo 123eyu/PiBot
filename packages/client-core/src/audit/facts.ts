@@ -29,6 +29,22 @@ export function gitInstallReason(detail: Pick<AuditDetail, "reasonCode">, t: Aud
   const code = gitInstallReasons.find((reason) => reason === detail.reasonCode);
   return code ? t(`changes.git.reason.${code}`) : undefined;
 }
+const BOT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+/**
+ * Approval and grant rows for message_bot / read_bot_chats keep the Bot the model named, which
+ * is often its id ("读 Bot 的聊天 f278d920-…"). The id stays in the record; the page shows the
+ * Bot's current name, and the id only when that Bot no longer exists.
+ */
+export function withBotContactName(
+  entry: AuditEntry,
+  nameOf: (botId: string) => string | undefined,
+): AuditEntry {
+  const { toolName, target } = entry.detail;
+  if ((toolName !== "message_bot" && toolName !== "read_bot_chats") || !target) return entry;
+  if (!BOT_ID.test(target)) return entry;
+  const name = safeAuditText(nameOf(target));
+  return name ? { ...entry, detail: { ...entry.detail, target: name } } : entry;
+}
 export function auditTool(detail: AuditDetail): string | undefined {
   return detail.toolName ?? detail.category;
 }
@@ -121,6 +137,8 @@ const operationKeys: Record<string, TranslationKey> = {
   memory_remove: "audit.operation.memory",
   assign_task: "audit.operation.assign",
   ask_bot: "audit.operation.ask",
+  message_bot: "tool.message_bot",
+  read_bot_chats: "tool.read_bot_chats",
   finish_task: "audit.operation.complete",
 };
 /**
@@ -178,6 +196,7 @@ export const auditReasonKeys: Record<string, TranslationKey> = {
   git_entry_dynamic: "policy.reason.git_entry_dynamic",
   git_entry_unsupported_target: "policy.reason.git_entry_unsupported_target",
   outside_workplace_send_denied: "audit.reason.sendOutside",
+  outside_workplace_upload_denied: "policy.reason.outside_workplace_upload_denied",
   outside_workplace_reveal_denied: "audit.reason.revealOutside",
   reveal_not_requested: "audit.reason.revealNotRequested",
   reveal_confirmation_required: "audit.reason.revealConfirmation",

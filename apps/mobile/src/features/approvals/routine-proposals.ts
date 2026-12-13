@@ -9,7 +9,11 @@ type Caller = Pick<MobileRuntime, "call">;
 
 /** Whether accepting gives the routine standing permissions (the phone's unlock gates those). */
 export const grantsPermissions = (proposal: RoutineProposal) =>
-  (proposal.payload.draft.preauth?.length ?? 0) > 0;
+  (proposal.payload.draft.preauth?.length ?? 0) > 0 || grantsCheckAccess(proposal);
+
+/** Accepting also answers the check's access card (local-network or background reading). */
+export const grantsCheckAccess = (proposal: RoutineProposal) =>
+  proposal.payload.checkAccess?.status === "confirm";
 
 /**
  * Missing details can only be filled in the computer's editor; the brain refuses an accept
@@ -61,7 +65,13 @@ export async function resolveProposal(
     // Creating waits for the Bot's chat to take the confirmation notice, like the desktop card.
     const result = await c.call(
       "routines.proposal.resolve",
-      { proposalId: latest.id, accept },
+      {
+        proposalId: latest.id,
+        accept,
+        // The card showed the access lines; an older phone never sends this and the computer
+        // then refuses the accept instead of granting what it did not show.
+        ...(accept && grantsCheckAccess(latest) ? { confirmCheckAccess: true } : {}),
+      },
       signal,
       60_000,
     );
