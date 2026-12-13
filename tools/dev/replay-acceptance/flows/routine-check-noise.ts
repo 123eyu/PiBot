@@ -13,6 +13,7 @@ interface FixtureServer {
   baselineUrl: string;
   threeStrikesUrl: string;
   counts(): { baseline: number; threeStrikes: number };
+  changePrice(): void;
   close(): Promise<void>;
 }
 
@@ -83,6 +84,7 @@ async function startNoiseFixtureServer(explicitBind?: string): Promise<FixtureSe
   const host = pickFixtureHost(explicitBind);
   const token = randomBytes(8).toString("hex");
   let baselineHits = 0;
+  let baselinePrice = "49.00";
   let threeStrikesHits = 0;
 
   const renderHtml = (title: string, lines: readonly string[]) =>
@@ -101,7 +103,7 @@ async function startNoiseFixtureServer(explicitBind?: string): Promise<FixtureSe
       baselineHits += 1;
       const secondsAgo = baselineHits * 7;
       const html = renderHtml("Catalog Monitor", [
-        "Product status: Widget Pro — Price $49.00 (in stock)",
+        `Product status: Widget Pro — Price $${baselinePrice} (in stock)`,
         `Updated ${secondsAgo} seconds ago · Live visit counter: ${1000 + baselineHits}`,
       ]);
       res.writeHead(200, {
@@ -151,6 +153,9 @@ async function startNoiseFixtureServer(explicitBind?: string): Promise<FixtureSe
     baselineUrl: `${base}/baseline`,
     threeStrikesUrl: `${base}/three-strikes`,
     counts: () => ({ baseline: baselineHits, threeStrikes: threeStrikesHits }),
+    changePrice: () => {
+      baselinePrice = "59.00";
+    },
     async close() {
       const closed = new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
@@ -342,17 +347,19 @@ export async function runRoutineCheckNoise(
       await createWebCheckRoutine(ROUTINE_BASELINE, fixture.baselineUrl);
       await openRoutineDialog(ROUTINE_BASELINE);
 
-      const baselineText = await clickCheckNowAndWait();
+      await clickCheckNowAndWait();
       const hitsAfterBaseline = fixture.counts().baseline;
       if (hitsAfterBaseline < 2) {
         throw new Error(`expected_baseline_double_fetch: hits=${hitsAfterBaseline}`);
       }
-      const autoTagVisible = page
-        .texts("routines.checkFirst.noiseSource.auto")
-        .some((label) => baselineText.includes(label));
-      if (!autoTagVisible) {
-        throw new Error("auto_ignored_noise_rule_not_rendered");
-      }
+      await page.waitFor("routines.checkFirst.noiseSource.auto");
+      const autoRule = await js<boolean>(`(() => {
+        const dialog = __rcn.topDialog();
+        return [...(dialog?.querySelectorAll("li") ?? [])].some((row) =>
+          __rcn.visible(row) && row.innerText.includes("Live visit counter") &&
+          !row.innerText.includes("Product status"));
+      })()`);
+      if (!autoRule) throw new Error("auto_noise_rule_did_not_stay_on_the_counter_line");
 
       const secondText = await clickCheckNowAndWait();
       const unchangedVisible = page
@@ -362,8 +369,17 @@ export async function runRoutineCheckNoise(
         throw new Error("subsequent_check_not_quiet_after_baseline_noise_ignore");
       }
 
+      fixture.changePrice();
+      const priceChangedText = await clickCheckNowAndWait();
+      if (
+        !page
+          .texts("routines.checkFirst.outcome.changed")
+          .some((label) => priceChangedText.includes(label))
+      )
+        throw new Error("product_change_was_ignored_with_counter");
+
       await deleteOpenRoutine();
-      return `baseline double-fetch hits=${hitsAfterBaseline}, subsequent check stayed quiet`;
+      return `baseline double-fetch hits=${hitsAfterBaseline}, counter stayed quiet, actual price change detected`;
     });
 
     await step("three-strikes-noise-card-ignore-and-restore", async () => {

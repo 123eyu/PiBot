@@ -53,6 +53,8 @@ export interface WebCheckFetchResult {
   mimeType: string;
   title: string;
   text: string;
+  /** Previous HTML extraction, so a watcher can rebase without a formatting-only wake. */
+  legacyText?: string;
   bytesRead: number;
   /** True when a status check stopped at a cross-origin redirect without following it. */
   redirectedCrossOrigin?: boolean;
@@ -372,7 +374,7 @@ export async function fetchCheckTarget(
         const extracted = isHtml
           ? options.selector
             ? await extractSelectedHtmlText(content, options.selector)
-            : await htmlText(content)
+            : await htmlText(content, { preserveBlockLines: options.mode === "web" })
           : { title: "", text: content };
         signal.throwIfAborted();
         const text = extracted.text.trim();
@@ -391,6 +393,9 @@ export async function fetchCheckTarget(
           mimeType,
           title: extracted.title,
           text,
+          ...("legacyText" in extracted && typeof extracted.legacyText === "string"
+            ? { legacyText: extracted.legacyText.trim() }
+            : {}),
           bytesRead: bytes.length,
           ...(blocked ? { blocked } : {}),
         };
