@@ -1,0 +1,180 @@
+import { win32 } from "node:path";
+import { z } from "zod";
+import {
+  powerShellArgs,
+  type WslProcess,
+  type WslProcessResult,
+  windowsPowerShell,
+} from "./process.ts";
+
+export const MANAGED_WSL_DISTRIBUTION = "pibot-sandbox";
+
+export type WslFailure =
+  | "wsl_platform_unsupported"
+  | "wsl_unavailable"
+  | "wsl_arch_unsupported"
+  | "wsl_busy"
+  | "wsl_confirmation_required"
+  | "wsl_state_invalid"
+  | "wsl_distribution_not_found"
+  | "wsl_distribution_v1"
+  | "wsl_distribution_conflict"
+  | "wsl_distribution_not_initialized"
+  | "wsl_distribution_unsupported"
+  | "wsl_download_failed"
+  | "wsl_checksum_mismatch"
+  | "wsl_import_failed"
+  | "wsl_initialize_failed"
+  | "wsl_unregister_failed"
+  | "wsl_path_unsupported";
+
+export class WslError extends Error {
+  constructor(readonly reason: WslFailure) {
+    super(reason);
+  }
+}
+
+export type WslDistributionChoice = { kind: "managed" } | { kind: "existing"; name: string };
+
+const Registration = z.object({
+  id: z.string().regex(/^\{[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\}$/i),
+  name: z
+    .string()
+    .min(1)
+    .max(256)
+    .refine((name) => !/[\p{Cc}\p{Cf}]/u.test(name)),
+  basePath: z
+    .string()
+    .min(1)
+    .max(32767)
+    .refine((path) => !/[\p{Cc}\p{Cf}]/u.test(path)),
+  version: z.union([z.literal(1), z.literal(2)]),
+  default: z.boolean(),
+});
+
+export type WslRegistration = z.infer<typeof Registration>;
+
+export interface WslHost {
+  program: string;
+  systemRoot: string;
+  run: WslProcess;
+}
+
+export async function findRegistration(
+  host: WslHost,
+  choice: WslDistributionChoice,
+  signal: AbortSignal,
+) {
+  const name = choice.kind === "managed" ? MANAGED_WSL_DISTRIBUTION : choice.name;
+  if (choice.kind === "existing" && name.toLowerCase() === MANAGED_WSL_DISTRIBUTION)
+    throw new WslError("wsl_distribution_conflict");
+  const rows = await listRegistrations(host, signal);
+  return rows.find((row) => row.name.toLowerCase() === name.toLowerCase());
+}
+
+export async function listRegistrations(host: WslHost, signal: AbortSignal) {
+  // Reading registration IDs and BasePath is essential before mutating a name that may collide.
+  // This is read-only, including for distros in an incomplete import or uninstall.
+  const result = await host.run(
+    windowsPowerShell(host.systemRoot),
+    powerShellArgs(`
+$key = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss'
+$rows = @(if (Test-Path -LiteralPath $key) {
+  $defaultDistro = (Get-ItemProperty -LiteralPath $key).DefaultDistribution
+  Get-ChildItem -LiteralPath $key | ForEach-Object {
+    if ($_.PSChildName -match '^\\{[a-fA-F0-9-]+\\}$') {
+      $distro = Get-ItemProperty -LiteralPath $_.PSPath
+      if ($distro.DistributionName) {
+        @{id=$_.PSChildName;name=$distro.DistributionName;basePath=$distro.BasePath;version=$distro.Version;default=($_.PSChildName -eq $defaultDistro)}
+      }
+    }
+  }
+})
+ConvertTo-Json -InputObject $rows -Compress
+`),
+    signal,
+  );
+  if (result.code !== 0) throw new WslError("wsl_unavailable");
+  try {
+    const rows = z.array(Registration).max(64).parse(JSON.parse(result.stdout));
+    if (new Set(rows.map((row) => row.name.toLowerCase())).size !== rows.length)
+      throw new WslError("wsl_state_invalid");
+    return rows;
+  } catch {
+    throw new WslError("wsl_state_invalid");
+  }
+}
+
+export function requireWsl2(registration: WslRegistration | undefined): WslRegistration {
+  if (!registration) throw new WslError("wsl_distribution_not_found");
+  if (registration.version !== 2) throw new WslError("wsl_distribution_v1");
+  return registration;
+}
+
+export function guestCommand(
+  host: WslHost,
+  registration: WslRegistration,
+  command: string[],
+  signal: AbortSignal,
+  options?: { root?: true; timeout?: number },
+): Promise<WslProcessResult> {
+  const args = ["--distribution", registration.name, "--cd", "/"];
+  if (options?.root) args.push("--user", "root");
+  return host.run(host.program, [...args, "--exec", ...command], signal, options?.timeout);
+}
+
+/** GetDriveType alone reports SUBST as local, so check SUBST separately before translating. */
+export async function requireLocalDrive(host: WslHost, drive: string, signal: AbortSignal) {
+  const result = await host.run(
+    windowsPowerShell(host.systemRoot),
+    powerShellArgs(`
+$substitutes = @(& (Join-Path $PSHOME '..\\..\\subst.exe'))
+if ($LASTEXITCODE -ne 0) { exit 1 }
+if ($substitutes | Where-Object { $_ -notmatch '^[a-zA-Z]:\\\\: => ' }) { exit 1 }
+$rows = @([IO.DriveInfo]::GetDrives() | Where-Object {
+  $_.DriveType -eq 'Fixed' -or $_.DriveType -eq 'Removable'
+} | ForEach-Object {
+  $letter = $_.Name.Substring(0, 1).ToUpperInvariant()
+  if (!($substitutes | Where-Object { $_.StartsWith($letter + ':', [StringComparison]::OrdinalIgnoreCase) })) {
+    $letter
+  }
+})
+ConvertTo-Json -InputObject $rows -Compress
+`),
+    signal,
+  );
+  if (result.code === 0) {
+    try {
+      const drives = z
+        .array(z.string().regex(/^[A-Z]$/))
+        .max(26)
+        .parse(JSON.parse(result.stdout));
+      if (drives.includes(drive.toUpperCase())) return;
+    } catch {
+      // Malformed host output must never authorize a mount.
+    }
+  }
+  throw new WslError("wsl_path_unsupported");
+}
+
+export function wslHost(systemRoot: string, run: WslProcess): WslHost {
+  return { program: win32.join(systemRoot, "System32", "wsl.exe"), systemRoot, run };
+}
+
+/** The WSL VM uses the host CPU, which can be Arm64 even when Pi Bot runs as an x64 process. */
+export async function wslNativeArchitecture(host: WslHost, signal: AbortSignal) {
+  const result = await host.run(
+    windowsPowerShell(host.systemRoot),
+    powerShellArgs(`
+$architectures = @(Get-CimInstance Win32_Processor | Select-Object -ExpandProperty Architecture -Unique)
+if ($architectures.Count -ne 1) { exit 1 }
+$architectures[0]
+`),
+    signal,
+  );
+  if (result.code === 0) {
+    if (result.stdout.trim() === "9") return "x64";
+    if (result.stdout.trim() === "12") return "arm64";
+  }
+  throw new WslError("wsl_arch_unsupported");
+}
