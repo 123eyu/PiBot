@@ -17,7 +17,10 @@ import { type JudgmentProvider, typeSafeProvider } from "./provider.ts";
 import { JudgmentService } from "./service.ts";
 
 const scope = "judgment:typesafe";
-export function judgmentCapability(providerOverride?: JudgmentProvider): BrainCapability {
+export function judgmentCapability(
+  providerOverride?: JudgmentProvider,
+  endpointUrl?: string,
+): BrainCapability {
   return {
     id: "judgment",
     register(ctx) {
@@ -25,7 +28,8 @@ export function judgmentCapability(providerOverride?: JudgmentProvider): BrainCa
       const audit = new AuditRepo(ctx.db, ctx.redactor);
       const bots = new BotsRepo(ctx.db);
       const provider =
-        providerOverride ?? typeSafeProvider(() => ctx.secrets.get(scope, "apiKey"), ctx.fetch);
+        providerOverride ??
+        typeSafeProvider(() => ctx.secrets.get(scope, "apiKey"), ctx.fetch, endpointUrl);
       const service = new JudgmentService(
         store,
         provider,
@@ -109,6 +113,16 @@ export function judgmentCapability(providerOverride?: JudgmentProvider): BrainCa
       ctx.rpc.handle("judgment.test", async (_params, { signal }) => ({
         outcome: await service.test(signal),
       }));
+      ctx.rpc.handle("judgment.muteAutoAllow", ({ category }: { category: string }) => {
+        const current = store.settings();
+        const muted = current.autoAllowMuted ?? [];
+        if (!muted.includes(category)) {
+          store.set({ ...current, autoAllowMuted: [...muted, category].slice(-16) });
+          service.invalidate();
+          changed();
+        }
+        return view();
+      });
       return {
         stop: async () => {
           listeners.clear();

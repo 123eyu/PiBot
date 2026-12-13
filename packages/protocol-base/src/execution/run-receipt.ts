@@ -217,6 +217,13 @@ export const RunReceiptSchema = z.strictObject({
     unanswered: count,
     /** Steps the conversation's YOLO switch allowed without a card. */
     automatic: count,
+    /** Steps Jev judged low-risk and allowed automatically, with categories for one-click mute. */
+    jevAutoAllowed: z
+      .strictObject({
+        count,
+        categories: z.array(z.string().min(1).max(64)).max(8),
+      })
+      .optional(),
   }),
   actions: z.strictObject({
     commands: count,

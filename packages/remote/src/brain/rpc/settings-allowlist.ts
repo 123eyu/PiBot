@@ -12,6 +12,7 @@ export const settingsPhoneMethods = [
   "judgment.set",
   "judgment.setKey",
   "judgment.test",
+  "judgment.muteAutoAllow",
   "bots.profile",
   "bots.update",
   "models.list",
@@ -63,6 +64,7 @@ export const PHONE_UNLOCK_KEY = "phoneUnlock";
 const writableKeys: Partial<Record<(typeof settingsPhoneMethods)[number], readonly string[]>> = {
   "judgment.set": ["settings", "confirmEnabled", "confirmAutoAllow", "confirmScreenshots"],
   "judgment.setKey": ["apiKey"],
+  "judgment.muteAutoAllow": ["category"],
   "bots.update": [
     "botId",
     "name",
@@ -139,6 +141,7 @@ const writes = new Set<string>([
   "judgment.set",
   "judgment.setKey",
   "judgment.test",
+  "judgment.muteAutoAllow",
   "providers.setApiKey",
   "customProviders.upsert",
   "settings.set",

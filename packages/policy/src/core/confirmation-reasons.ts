@@ -29,3 +29,5 @@ export const LANGUAGE_PACK_CONFIRM = "language_pack_confirm";
 
 /** A raised Jev review is never answered by a broader remembered consent or YOLO. */
 export const JEV_REVIEW_REASON = "jev_review_recommended";
+/** Optional Jev auto-allow for explicitly whitelisted, low-risk operations. */
+export const JEV_AUTO_ALLOW_REASON = "jev_auto_allowed";

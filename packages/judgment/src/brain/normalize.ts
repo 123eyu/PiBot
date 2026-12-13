@@ -20,6 +20,9 @@ export function normalize(
   const parsed = AnswerSchema.safeParse(raw);
   if (!parsed.success || parsed.data.type !== question.type) return "unknown";
   const result = parsed.data;
+  // TypeSafe's confidence is normalized entropy (often 0.65-0.85 even when p >= 0.90),
+  // so keep p >= threshold as the primary gate with a bounded confidence floor.
+  const minConfidence = Math.min(0.65, threshold);
   if (result.type === "choice" && question.type === "choice") {
     const p = result.probabilities[result.choice];
     if (
@@ -28,7 +31,7 @@ export function normalize(
       p === undefined ||
       p < threshold ||
       p < Math.max(...Object.values(result.probabilities)) ||
-      result.confidence < threshold
+      result.confidence < minConfidence
     )
       return "unknown";
     return {
@@ -52,7 +55,7 @@ export function normalize(
         result.score - keys.reduce((sum, k) => sum + Number(k) * (result.probabilities[k] ?? 0), 0),
       ) > 0.15 ||
       !distribution(keys, result.probabilities) ||
-      result.confidence < threshold
+      result.confidence < minConfidence
     )
       return "unknown";
     return {

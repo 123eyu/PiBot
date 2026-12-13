@@ -5,7 +5,7 @@ export const judgmentEn = {
     "When enabled, selected checks can send small excerpts of messages, draft text, tool descriptions or page summaries to TypeSafe in the United States. TypeSafe says customer requests are not used to train models. Screenshots require separate consent. Turn this switch off at any time to stop requests.",
   "judgment.autoAllow": "Automatically allow low-risk operations",
   "judgment.autoDisclosure":
-    "A later evaluated feature may skip confirmation for safe reads and writes in the Bot's own topic folder. It will never allow deletion, publishing, payments, installation, system settings or protected operations. Turn this switch off here to revoke it. Automatic allowance is not active in this build.",
+    "When enabled, low-risk reads, writes inside the Bot's own topic folder, and reads of already-allowed sites may skip confirmation when Jev is highly confident and finds no side-effect risk. Every auto-allowed step is logged in Records and shown on the work receipt with a one-click option to ask again. Deletion, publishing, payments, installation, system settings, and protected operations are never auto-allowed. Turn this switch off here at any time.",
   "judgment.screenshots": "Send screenshots for judgment",
   "judgment.screenshotDisclosure":
     "Screen checks may send images of your computer or phone screen to TypeSafe. Screens can include private information. Turn this switch off here at any time.",
@@ -50,8 +50,42 @@ export const judgmentEn = {
   "judgment.outcome.rate_limit": "TypeSafe rate limit reached",
   "judgment.outcome.provider_error": "TypeSafe could not answer",
   "judgment.outcome.storage_error": "Unable to access saved key",
+  "judgment.outcome.recovery.authentication":
+    "This TypeSafe key was rejected. Replace or remove the key above; Pi Bot continues working normally without Jev.",
+  "judgment.outcome.recovery.rate_limit":
+    "TypeSafe rate limit or quota was reached. Wait a moment and test again; Pi Bot continues working normally without Jev.",
+  "judgment.outcome.recovery.network":
+    "Cannot reach TypeSafe right now. Check your network and test again; Pi Bot continues working normally without Jev.",
+  "judgment.outcome.recovery.provider_error":
+    "TypeSafe is temporarily unavailable. Try again later; Pi Bot continues working normally without Jev.",
+  "judgment.outcome.recovery.timeout":
+    "TypeSafe did not answer in time. Try testing again; Pi Bot automatically falls back when Jev is slow.",
   "policy.reason.jev_review_recommended": "Jev recommends an additional human review",
+  "policy.reason.jev_auto_allowed": "Jev judged this low-risk and allowed it automatically",
   "facts.value.jev_review_recommended": "Jev recommends an additional human review",
+  "facts.value.jev_risk_review": "Jev risk check: confirm before running",
+  "facts.value.jev_risk_refuse": "Jev risk check: high concern — inspect carefully before allowing",
+  "facts.value.jev_risk_delete": "Risk label: may delete existing data",
+  "facts.value.jev_risk_overwrite": "Risk label: may overwrite existing files",
+  "facts.value.jev_risk_send": "Risk label: sends content externally",
+  "facts.value.jev_risk_credentials": "Risk label: touches keys or credentials",
+  "facts.value.jev_risk_money": "Risk label: may spend money",
+  "facts.value.jev_risk_system": "Risk label: changes system settings",
+  "facts.value.jev_risk_install": "Risk label: installs software",
+  "judgment.receipt.autoAllowed":
+    "Jev judged {count} low-risk actions and allowed them automatically",
+  "judgment.receipt.autoAllowed.one":
+    "Jev judged {count} low-risk action and allowed it automatically",
+  "judgment.receipt.askNextTime": "Always ask for this type",
+  "judgment.receipt.askNextTimeDone": "Will ask next time",
+  "judgment.draft.blocked.changed":
+    "Blocked before sending: Jev detected that the outgoing text differs in meaning from the draft you confirmed.",
+  "judgment.draft.blocked.privacy":
+    "Blocked before sending: Jev detected private information, a phone/ID number, or a secret in this draft.",
+  "judgment.draft.blocked.fabricated":
+    "Blocked before sending: Jev detected claims or facts not provided in your request.",
+  "judgment.group.stallNotice":
+    "Automatic replies paused: Jev detected members repeating themselves without new progress. Send a message or tap Continue when ready.",
   "audit.kind.judgment.sent": "Judgment request sent",
 } as const;
 export const judgmentZh: { [K in keyof typeof judgmentEn]: string } = {
@@ -61,7 +95,7 @@ export const judgmentZh: { [K in keyof typeof judgmentEn]: string } = {
     "启用后，选定场景可能会把少量消息、草稿、工具说明或网页摘要发送至美国 TypeSafe。TypeSafe 表示不使用客户请求训练模型。截图需要单独确认。随时关闭此开关即可停止请求。",
   "judgment.autoAllow": "低风险操作自动放行",
   "judgment.autoDisclosure":
-    "后续通过评测的功能可能跳过安全读取、Bot 自己话题文件夹内写入的确认。删除、发布、付款、安装、系统设置和受保护操作绝不会自动放行。可在此随时关闭。本版本尚不执行自动放行。",
+    "开启后，低风险读取、Bot 自己话题文件夹内写入及已允许网站的读取在 Jev 高置信且无副作用风险时可跳过确认；每次自动放行都会写入记录并在工作收据里显示，可一键恢复每次询问。删除、发布、付款、安装软件、改系统设置和受保护操作绝不会自动放行。可随时在此关闭。",
   "judgment.screenshots": "发送截图用于判断",
   "judgment.screenshotDisclosure":
     "画面判断可能把电脑或手机的截图发送给 TypeSafe，截图可能含有隐私。可在此随时关闭。",
@@ -106,7 +140,39 @@ export const judgmentZh: { [K in keyof typeof judgmentEn]: string } = {
   "judgment.outcome.rate_limit": "TypeSafe 请求过于频繁",
   "judgment.outcome.provider_error": "TypeSafe 未能回答",
   "judgment.outcome.storage_error": "无法读取保存的密钥",
+  "judgment.outcome.recovery.authentication":
+    "TypeSafe 拒绝了这个密钥。请在上方替换或移除密钥；没有 Jev 时 Pi Bot 仍可正常使用。",
+  "judgment.outcome.recovery.rate_limit":
+    "已达到 TypeSafe 额度或频率上限。请稍后再测试；没有 Jev 时 Pi Bot 仍可正常使用。",
+  "judgment.outcome.recovery.network":
+    "当前连不上 TypeSafe。请检查网络后重试；断网期间 Pi Bot 仍可正常使用。",
+  "judgment.outcome.recovery.provider_error":
+    "TypeSafe 服务暂时异常。请稍后再试；期间 Pi Bot 仍可正常使用。",
+  "judgment.outcome.recovery.timeout":
+    "TypeSafe 响应超时。请稍后再试；运行时超时会自动退回默认行为。",
   "policy.reason.jev_review_recommended": "Jev 建议进一步人工确认",
+  "policy.reason.jev_auto_allowed": "Jev 判断为低风险，已自动放行",
   "facts.value.jev_review_recommended": "Jev 建议进一步人工确认",
+  "facts.value.jev_risk_review": "Jev 风险提示：建议确认后再执行",
+  "facts.value.jev_risk_refuse": "Jev 风险提示：存在较高风险，请仔细核对后再决定",
+  "facts.value.jev_risk_delete": "风险标签：可能删除已有数据",
+  "facts.value.jev_risk_overwrite": "风险标签：可能覆盖已有文件",
+  "facts.value.jev_risk_send": "风险标签：对外发送内容",
+  "facts.value.jev_risk_credentials": "风险标签：涉及密钥或凭据",
+  "facts.value.jev_risk_money": "风险标签：可能产生费用",
+  "facts.value.jev_risk_system": "风险标签：修改系统设置",
+  "facts.value.jev_risk_install": "风险标签：安装软件",
+  "judgment.receipt.autoAllowed": "Jev 判断为低风险，已自动放行 {count} 项",
+  "judgment.receipt.autoAllowed.one": "Jev 判断为低风险，已自动放行 {count} 项",
+  "judgment.receipt.askNextTime": "以后这类都问我",
+  "judgment.receipt.askNextTimeDone": "已恢复每次询问",
+  "judgment.draft.blocked.changed":
+    "发送前已拦截：Jev 检测到待发送内容与你确认的稿子意思不一致，请核对后再决定。",
+  "judgment.draft.blocked.privacy":
+    "发送前已拦截：Jev 检测到内容里可能包含手机号、证件号、密钥或个人隐私。",
+  "judgment.draft.blocked.fabricated":
+    "发送前已拦截：Jev 检测到稿件里包含你未提供的事实或经历，请核对后再发。",
+  "judgment.group.stallNotice":
+    "已自动停下等你确认：Jev 检测到成员之间在来回重复、没有新进展。发一条消息或点击继续即可恢复。",
   "audit.kind.judgment.sent": "已发送判断请求",
 };

@@ -58,6 +58,7 @@ export * from "./core/browser-publish.ts";
 export { commandLiteralPaths } from "./core/command-path-risk.ts";
 export {
   BOT_SEND_CONFIRMATION_REASON,
+  JEV_AUTO_ALLOW_REASON,
   LANGUAGE_PACK_CONFIRM,
   PRIVATE_NETWORK_REASON,
   SETTINGS_SECURITY_CONFIRM,

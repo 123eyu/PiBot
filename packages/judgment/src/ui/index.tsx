@@ -7,6 +7,7 @@ import {
   scenarios,
 } from "@pibot/judgment-contract";
 import {
+  SettingsLine,
   SettingsPage,
   SettingsRow,
   SettingsSection,
@@ -33,6 +34,19 @@ const confirmField = {
   enabled: "confirmEnabled",
   autoAllow: "confirmAutoAllow",
   screenshots: "confirmScreenshots",
+} as const;
+const recoveryKey = {
+  authentication: "judgment.outcome.recovery.authentication",
+  rate_limit: "judgment.outcome.recovery.rate_limit",
+  network: "judgment.outcome.recovery.network",
+  provider_error: "judgment.outcome.recovery.provider_error",
+  timeout: "judgment.outcome.recovery.timeout",
+} as const;
+const autoAllowCategoryKey = {
+  read_file: "permissions.category.read_file",
+  list_dir: "permissions.category.list_dir",
+  write_file: "permissions.category.write_file",
+  web: "permissions.category.web",
 } as const;
 export function JudgmentSettingsPage() {
   const { peer } = useRpc();
@@ -100,6 +114,11 @@ export function JudgmentSettingsPage() {
       </SettingsPage>
     );
   const settings = view.settings;
+  const recovery =
+    outcome && outcome in recoveryKey
+      ? recoveryKey[outcome as keyof typeof recoveryKey]
+      : undefined;
+  const mutedCategories = settings.autoAllowMuted ?? [];
   return (
     <SettingsPage>
       {failed && <p role="alert">{t("judgment.failed")}</p>}
@@ -133,6 +152,27 @@ export function JudgmentSettingsPage() {
               {t("judgment.confirm")}
             </Button>
           </SettingsRow>
+        )}
+        {mutedCategories.length > 0 && (
+          <SettingsLine
+            action={
+              <Button
+                variant="secondary"
+                disabled={busy || !peer}
+                onClick={() => update({ ...settings, autoAllowMuted: [] })}
+              >
+                {t("panel.restore")}
+              </Button>
+            }
+          >
+            {`${t("judgment.receipt.askNextTimeDone")}: ${mutedCategories
+              .map((cat) =>
+                cat in autoAllowCategoryKey
+                  ? t(autoAllowCategoryKey[cat as keyof typeof autoAllowCategoryKey])
+                  : cat,
+              )
+              .join(" · ")}`}
+          </SettingsLine>
         )}
         <SettingsRow
           label={t("judgment.key")}
@@ -177,6 +217,11 @@ export function JudgmentSettingsPage() {
             {t("judgment.test")}
           </Button>
         </SettingsRow>
+        {recovery && (
+          <SettingsLine role="alert" tone="warn">
+            {t(recovery)}
+          </SettingsLine>
+        )}
       </SettingsSection>
       {Object.entries(modules).map(([module, title]) => {
         const rows = scenarios.filter((row) => row.module === module && listedScenario(row));

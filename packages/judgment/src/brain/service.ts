@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  JEV_AUTO_ALLOW_CATEGORIES,
   type JudgmentAnswer,
   type JudgmentPort,
   type JudgmentState,
@@ -55,6 +56,7 @@ export class JudgmentService implements JudgmentPort {
     this.stopped = true;
     const pending = [...this.inFlight.values(), ...this.transports];
     this.invalidate();
+    this.provider.dispose?.();
     await Promise.allSettled(pending);
   }
 
@@ -140,6 +142,42 @@ export class JudgmentService implements JudgmentPort {
     }
   }
 
+  isScenarioEnabled(scenario: ScenarioId): boolean {
+    let settings: ReturnType<JudgmentStore["settings"]>;
+    try {
+      settings = this.store.settings();
+    } catch {
+      this.onFailure("storage_error");
+      return false;
+    }
+    const row = scenarioById.get(scenario);
+    return Boolean(
+      row?.product &&
+        settings.enabled &&
+        settings.scenarios[scenario] === true &&
+        row.evalStatus !== "blocked" &&
+        (row.evalStatus === "passed" || this.provider.id === "fake"),
+    );
+  }
+
+  autoAllowCategory(category: string): boolean {
+    let settings: ReturnType<JudgmentStore["settings"]>;
+    try {
+      settings = this.store.settings();
+    } catch {
+      this.onFailure("storage_error");
+      return false;
+    }
+    return (
+      settings.enabled &&
+      settings.autoAllow &&
+      settings.scenarios["approval.risk"] === true &&
+      settings.scenarios["approval.labels"] === true &&
+      (JEV_AUTO_ALLOW_CATEGORIES as readonly string[]).includes(category) &&
+      !(settings.autoAllowMuted ?? []).includes(category)
+    );
+  }
+
   async test(signal: AbortSignal): Promise<Outcome> {
     try {
       if (!this.store.settings().enabled) return "disabled";
@@ -147,6 +185,7 @@ export class JudgmentService implements JudgmentPort {
       this.onFailure("storage_error");
       return "storage_error";
     }
+    // User-initiated connection tests allow extra time for cold TLS handshakes.
     const result = await this.request(
       "connection_test",
       { content: "A red circle." },
@@ -159,6 +198,7 @@ export class JudgmentService implements JudgmentPort {
       },
       0.5,
       signal,
+      4000,
     );
     return result.outcome;
   }
@@ -169,6 +209,7 @@ export class JudgmentService implements JudgmentPort {
     questions: Questions,
     threshold: number,
     signal: AbortSignal,
+    timeoutMs = 800,
   ): Promise<Resolved> {
     const fallback = unknowns(questions);
     const invalid = (outcome: Outcome): Resolved => ({ outcome, answers: fallback });
@@ -183,11 +224,15 @@ export class JudgmentService implements JudgmentPort {
       this.onFailure("storage_error");
       return invalid("storage_error");
     }
-    const characters = Array.from(serialized).length;
-    // State must be a bounded excerpt, not whole histories or files.
-    if (characters > 128_000) return invalid("invalid");
+    const hasAssets = Object.keys(state.assets ?? {}).length > 0;
+    const maxCharacters = hasAssets ? 2_000_000 : 128_000;
+    // Fast upper-bound check before counting code points; base64 assets are ASCII anyway.
+    if (serialized.length > maxCharacters * 2) return invalid("invalid");
+    const characters = hasAssets ? serialized.length : Array.from(serialized).length;
+    // State must be a bounded excerpt, not whole histories or files; image payloads allow base64.
+    if (characters > maxCharacters) return invalid("invalid");
     const started = performance.now();
-    const deadline = AbortSignal.timeout(800);
+    const deadline = AbortSignal.timeout(timeoutMs);
     const generation = this.generation.signal;
     const combined = AbortSignal.any([signal, deadline, generation]);
     let outbound = false;

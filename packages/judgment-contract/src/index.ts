@@ -27,6 +27,10 @@ export interface JudgmentPort {
     questions: Questions,
     options: { signal: AbortSignal },
   ): Promise<Record<string, JudgmentAnswer>>;
+  /** True only when master switch, optional auto-allow, required scenarios are on and category is not muted. */
+  autoAllowCategory?(category: string): boolean;
+  /** True when master switch and the given scenario are active for this runtime. */
+  isScenarioEnabled?(scenario: ScenarioId): boolean;
 }
 export const ScenarioIdSchema = z.enum(scenarios.map((row) => row.id));
 export const JudgmentSettingsSchema = z.strictObject({
@@ -35,6 +39,7 @@ export const JudgmentSettingsSchema = z.strictObject({
   screenshots: z.boolean(),
   scenarios: z.partialRecord(ScenarioIdSchema, z.boolean()),
   thresholds: z.partialRecord(ScenarioIdSchema, z.number().min(0.5).max(1)),
+  autoAllowMuted: z.array(z.string().min(1).max(64)).max(16).optional(),
 });
 export type JudgmentSettings = z.infer<typeof JudgmentSettingsSchema>;
 export const DEFAULT_JUDGMENT_SETTINGS: JudgmentSettings = {
@@ -89,4 +94,8 @@ export const JudgmentMethods = {
     result: JudgmentViewSchema,
   },
   "judgment.test": { params: noParams, result: z.strictObject({ outcome: OutcomeSchema }) },
+  "judgment.muteAutoAllow": {
+    params: z.strictObject({ category: z.string().min(1).max(64) }),
+    result: JudgmentViewSchema,
+  },
 } as const;

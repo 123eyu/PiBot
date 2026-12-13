@@ -497,6 +497,8 @@ export interface PolicyResult {
    * ACP session only (`applyEditorTerminal`). Absent when the command must ask every time.
    */
   editorSessionShape?: string;
+  /** Confidence probability from Jev when optional low-risk auto-allow permitted this call. */
+  jevAutoAllowProbability?: number;
 }
 export interface PolicyOptions {
   judgment?: import("@pibot/judgment-contract").JudgmentPort;

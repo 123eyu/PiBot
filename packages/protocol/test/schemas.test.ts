@@ -503,6 +503,12 @@ const methodCases = {
     badParams: { unexpected: true },
     badResult: { outcome: "unexpected" },
   },
+  "judgment.muteAutoAllow": {
+    params: { category: "read_file" },
+    result: judgmentView,
+    badParams: { category: "" },
+    badResult: {},
+  },
   "videos.models": {
     params: { offset: 0, limit: 200 },
     result: [{ provider: id, providerName: "Test", id: "video" }],
