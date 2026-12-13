@@ -74,6 +74,13 @@ export default async function (page: Page, step: FlowStepFn, _env: FlowScriptEnv
     if (missing.length) throw new Error(`missing: ${missing.join(", ")}`);
     return `found ${texts.join(" / ")}`;
   };
+  const waitForUi = async (condition: string, detail: string) => {
+    const deadline = Date.now() + 15_000;
+    while (!(await js<boolean>(condition))) {
+      if (Date.now() >= deadline) throw new Error(detail);
+      await page.settle(100);
+    }
+  };
   const menu = async (item: string) => {
     await page.click("个人与应用菜单");
     await page.click(item, { exact: false });
@@ -496,7 +503,9 @@ export default async function (page: Page, step: FlowStepFn, _env: FlowScriptEnv
     };
     await editTodo(original);
     await page.fill("personalTodos.title", edited);
-    await page.click("personalTodos.doneButton");
+    await js(
+      `__rg.button(document.querySelector("main form[data-todo-color]"), ${JSON.stringify(`${page.texts("personalTodos.doneButton")[0]} ↵`)})`,
+    );
     await page.waitFor(edited);
     await js(`(() => {
       const row = [...document.querySelectorAll("main article")].find((el) =>
@@ -525,12 +534,24 @@ export default async function (page: Page, step: FlowStepFn, _env: FlowScriptEnv
   });
 
   // ---- archive, restore from the sidebar, then permanently delete the test Bot after a second archive ----
-  // Wait for the panel element itself: 话题 is already on screen elsewhere, so a text wait passed
-  // before the panel mounted and the 更多 lookup found no #bot-panel.
+  // The profile mounts a loading frame before its More menu and archive action are ready.
   const waitBotPanel = () =>
-    js(
-      `(async () => { for (let i = 0; i < 50 && !document.getElementById("bot-panel"); i++) await new Promise((r) => setTimeout(r, 100)); if (!document.getElementById("bot-panel")) throw new Error("Bot panel did not open"); return true; })()`,
+    waitForUi(
+      `(() => { const menu = document.querySelector('#bot-panel button[aria-haspopup="menu"]:enabled'); return !!menu && __rg.visible(menu); })()`,
+      "Bot profile More menu did not become available",
     );
+  const activeBot = `[...document.querySelectorAll('nav button[data-sidebar-key^="dm:"]')].some(
+    (button) => __rg.visible(button) && button.querySelector("strong")?.textContent.trim() === ${JSON.stringify(BOT)})`;
+  const archivedBot = `[...document.querySelectorAll("[data-archived-bot]")].find(
+    (row) => __rg.visible(row) && row.innerText.includes(${JSON.stringify(BOT)}))`;
+  const openArchive = async () => {
+    await waitForUi(
+      `!!document.querySelector("[data-sidebar-archive]:enabled")`,
+      "sidebar archive is unavailable",
+    );
+    await page.pointer("[data-sidebar-archive]");
+    await waitForUi(`!!(${archivedBot})`, "archived Bot row did not appear");
+  };
   await step("bot-archive", async () => {
     await js(`__rg.sidebar(${JSON.stringify(BOT)})`);
     await page.settle(800);
@@ -555,33 +576,36 @@ export default async function (page: Page, step: FlowStepFn, _env: FlowScriptEnv
       throw new Error("Bot still in sidebar");
   });
   await step("bot-archive-restore", async () => {
-    await js(`document.querySelector("[data-sidebar-archive]").click()`);
+    await openArchive();
     await page.waitFor("已归档的 Bot");
-    await page.waitFor(BOT, 15000);
-    await js(
-      `(() => { const button = [...document.querySelectorAll("button")].find((b) => __rg.visible(b) && b.innerText.trim() === "恢复 Bot" && b.parentElement.innerText.includes(${JSON.stringify(BOT)})); if (!button) throw new Error("archived Bot row missing"); button.click(); return true; })()`,
+    await js(`__rg.button(${archivedBot}, "恢复 Bot")`);
+    await waitForUi(
+      `(${activeBot}) && !(${archivedBot})`,
+      "restored Bot did not return to the sidebar",
     );
-    await page.waitFor(BOT, 15000);
-    await page.settle(800);
-    await js(`__rg.sidebar(${JSON.stringify(BOT)})`);
-    await page.eval(
-      `document.querySelector("[data-chat-header] [data-bot-panel-trigger]").click()`,
+    const profileTrigger = "[data-chat-header] [data-bot-panel-trigger]";
+    await waitForUi(
+      `(() => { const trigger = document.querySelector(${JSON.stringify(profileTrigger)}); return trigger?.matches(":enabled") && trigger.innerText.trim() === ${JSON.stringify(BOT)}; })()`,
+      "restored Bot chat did not become ready",
     );
+    if (!(await js<boolean>(`!!document.getElementById("bot-panel")`)))
+      await page.pointer(profileTrigger);
     await waitBotPanel();
     await js(`__rg.more("bot-panel")`);
-    await js(`__rg.button(document, "归档")`);
+    await waitForUi(
+      `[...document.querySelectorAll('[role=menu] [role=menuitem]')].some((button) =>
+        __rg.visible(button) && !button.disabled && button.innerText.trim() === "归档")`,
+      "archive action did not become available",
+    );
+    await js(`__rg.button(document.querySelector("[role=menu]:popover-open"), "归档")`);
     await page.waitFor("可以在侧栏底部「已归档」里恢复", 15000);
     await js(`__rg.button([...document.querySelectorAll('dialog[open]')].at(-1), "归档")`);
+    await waitForUi(`!(${activeBot})`, "Bot still in sidebar after archiving it again");
   });
   await step("bot-permanent-delete", async () => {
-    await page.settle(1000);
-    await js(`document.querySelector("[data-sidebar-archive]").click()`);
-    await page.waitFor(BOT, 15000);
+    await openArchive();
     await expectText("天后自动删除");
-    const openDelete = () =>
-      js(
-        `__rg.button([...document.querySelectorAll('[data-archived-bot]')].find(row => row.innerText.includes(${JSON.stringify(BOT)})), "彻底删除")`,
-      );
+    const openDelete = () => js(`__rg.button(${archivedBot}, "彻底删除")`);
     await openDelete();
     await page.waitFor("聊天、任务和文件会被删除，不能恢复", 15000);
     await js(`__rg.button([...document.querySelectorAll('dialog[open]')].at(-1), "取消")`);
