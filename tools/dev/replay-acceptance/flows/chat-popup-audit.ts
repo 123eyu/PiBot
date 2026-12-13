@@ -41,6 +41,20 @@ export default async function chatPopupAudit(page: Page, step: FlowStepFn, env: 
 
   const activate = async (probe: PopupProbe, mode: "mouse" | "keyboard") => {
     const trigger = find(probe.trigger);
+    const triggerReadyBy = Date.now() + 8000;
+    const ready = `(() => {
+      const target = ${trigger};
+      if (!target) return false;
+      if (${mode === "keyboard"}) return true;
+      target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      const r = target.getBoundingClientRect();
+      return target.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    })()`;
+    while (!(await page.eval<boolean>(ready))) {
+      if (Date.now() >= triggerReadyBy)
+        throw new Error(`Trigger did not become ready: ${probe.name}`);
+      await page.settle(100);
+    }
     if (mode === "mouse") await page.pointer(probe.trigger, probe.context ? "right" : "left");
     else {
       const focused = await page.eval<boolean>(`(() => {
@@ -133,7 +147,10 @@ export default async function chatPopupAudit(page: Page, step: FlowStepFn, env: 
           context: true,
         },
         { name: "attachment", trigger: label("main button", "attachments.menu") },
-        { name: "message-mode", trigger: label("main button", "agentWork.messageMode") },
+        {
+          name: "message-mode",
+          trigger: `main form button[aria-haspopup="menu"][aria-label=${JSON.stringify(bot)}]`,
+        },
         {
           name: "send-options",
           trigger: label("[data-composer-actions] button", "chat.sendOptions"),
