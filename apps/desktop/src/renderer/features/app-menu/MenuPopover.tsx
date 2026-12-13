@@ -10,6 +10,7 @@ export function MenuPopover({
   close,
   label,
   children,
+  placement,
 }: {
   opener: HTMLElement;
   x: number;
@@ -17,9 +18,10 @@ export function MenuPopover({
   close(): void;
   label?: string;
   children: ReactNode;
+  placement?: "above";
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  useMenuPopover(ref, opener, x, y, close);
+  useMenuPopover(ref, opener, x, y, close, placement);
   return (
     <div
       ref={ref}

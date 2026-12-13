@@ -15,6 +15,7 @@ import {
 import { BotAvatar, useT } from "@pibot/renderer-kit";
 import { Button, Icon, IconButton } from "@pibot/ui";
 import { type MutableRefObject, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { LayoutHint } from "../../../app/layout-hints.tsx";
 import chatStyles from "../../chat/chat.module.css";
 import {
   AttachmentButton,
@@ -41,6 +42,7 @@ import { useInputHistory } from "../../chat/composer/useInputHistory.ts";
 import { useTextareaHeight } from "../../chat/composer/useTextareaHeight.ts";
 import { ReplyDraft, useMessageReply } from "../../chat/messages/MessageReply.tsx";
 import { RunStatusNotice } from "../../chat/status/RunStatusNotice.tsx";
+import { YoloBadgeHost } from "../../chat/status/YoloBadgeHost.tsx";
 import { ExecutionPanel } from "../../execution/ExecutionPanel.tsx";
 import { useExecution } from "../../execution/workspace.tsx";
 import type { PublicRun } from "../data.ts";
@@ -65,7 +67,7 @@ export function GroupComposer({
   draftFeedbackRef,
   fillRef,
   retryRef,
-  draftFolders,
+  topicTools,
   statusBar,
   draft = false,
   runs,
@@ -89,7 +91,7 @@ export function GroupComposer({
   beforeSend(): void;
   models(): void;
   conversationId?: string;
-  draftFolders?: ReactNode;
+  topicTools?: ReactNode;
   /** Maintainers 2026-11-20: the plan's pause / continue bar, shown above the mode row. */
   statusBar?: ReactNode;
   draft?: boolean;
@@ -410,17 +412,7 @@ export function GroupComposer({
           </p>
         )}
         {statusBar}
-        {/* Same row as a direct chat: mode switch and a draft's folder line side by side. */}
-        <div className={chatStyles.composerControls}>
-          <ModeSwitch
-            modeControl={{
-              mode: groupMode.mode,
-              ready: groupMode.ready,
-              change: (mode) => void groupMode.change(mode),
-            }}
-          />
-          {draftFolders}
-        </div>
+        <LayoutHint kind="composer" />
         <form
           className={chatStyles.composer}
           onSubmit={(e) => {
@@ -428,9 +420,9 @@ export function GroupComposer({
             void send();
           }}
         >
-          <AttachmentButton disabled={disabled || attachments.reading} add={attachments.add} />
           <NextReplyField suggestion={nextReply}>
             <textarea
+              data-chat-composer-input
               ref={textarea}
               className={chatStyles.input}
               rows={1}
@@ -514,53 +506,65 @@ export function GroupComposer({
               }}
             />
           </NextReplyField>
-          <SendOptions
-            disabled={disabled || attachments.reading}
-            busy={busy}
-            modeControl={{
-              mode: groupMode.mode,
-              ready: groupMode.ready,
-              change: (mode) => void groupMode.change(mode),
-            }}
-            send={
-              (!text.trim() && !attachments.drafts.length) || disabled
-                ? undefined
-                : (mode) => void send(mode)
-            }
-          />
-          {pendingAddition ? (
-            <IconButton
-              type="button"
-              variant="primary"
-              className={chatStyles.composerButton}
-              label={t("chat.appendConfirm")}
-              disabled={controller.getSnapshot().sending}
-              onClick={() => {
-                textarea.current?.focus({ preventScroll: true });
-                void controller.confirmAppend().then((confirmedText) => {
-                  if (typeof confirmedText === "string") {
-                    history.reset();
-                    attachments.clear();
-                    setText((current) => (current === confirmedText ? "" : current));
-                  }
-                });
+          <div className={chatStyles.composerControls}>
+            <AttachmentButton disabled={disabled || attachments.reading} add={attachments.add} />
+            <ModeSwitch
+              modeControl={{
+                mode: groupMode.mode,
+                ready: groupMode.ready,
+                change: (mode) => void groupMode.change(mode),
               }}
-            >
-              <Icon name="check" />
-            </IconButton>
-          ) : (
-            <IconButton
-              type="submit"
-              variant="primary"
-              className={chatStyles.composerButton}
-              label={t("group.send")}
-              disabled={
-                disabled || attachments.reading || (!text.trim() && !attachments.drafts.length)
+            />
+            {topicTools}
+            <YoloBadgeHost className={chatStyles.composerYolo} />
+            <SendOptions
+              disabled={disabled || attachments.reading}
+              busy={busy}
+              modeControl={{
+                mode: groupMode.mode,
+                ready: groupMode.ready,
+                change: (mode) => void groupMode.change(mode),
+              }}
+              send={
+                (!text.trim() && !attachments.drafts.length) || disabled
+                  ? undefined
+                  : (mode) => void send(mode)
               }
-            >
-              <Icon name="arrow" />
-            </IconButton>
-          )}
+            />
+            {pendingAddition ? (
+              <IconButton
+                type="button"
+                variant="primary"
+                className={chatStyles.composerButton}
+                label={t("chat.appendConfirm")}
+                disabled={controller.getSnapshot().sending}
+                onClick={() => {
+                  textarea.current?.focus({ preventScroll: true });
+                  void controller.confirmAppend().then((confirmedText) => {
+                    if (typeof confirmedText === "string") {
+                      history.reset();
+                      attachments.clear();
+                      setText((current) => (current === confirmedText ? "" : current));
+                    }
+                  });
+                }}
+              >
+                <Icon name="check" />
+              </IconButton>
+            ) : (
+              <IconButton
+                type="submit"
+                variant="primary"
+                className={chatStyles.composerButton}
+                label={t("group.send")}
+                disabled={
+                  disabled || attachments.reading || (!text.trim() && !attachments.drafts.length)
+                }
+              >
+                <Icon name="arrow" />
+              </IconButton>
+            )}
+          </div>
         </form>
       </div>
       <span className={chatStyles.hint}>{t("chat.inputHint")}</span>

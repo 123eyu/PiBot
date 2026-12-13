@@ -2,11 +2,12 @@
 import { type ChatPeer, isolationReasonText } from "@pibot/client-core";
 import type { ConversationYolo, FolderSelection } from "@pibot/protocol";
 import { useAction, useSettings, useT } from "@pibot/renderer-kit";
-import { Button, Icon, IconButton, IconTile } from "@pibot/ui";
+import { Button, Icon, IconButton, IconTile, OneLineText } from "@pibot/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { menuKeys, useMenuPopover } from "../../workspace/profile/use-menu-popover.ts";
 import { useGroupTopicArchive, useTopicArchive } from "../topics/use-topic-archive.ts";
 import { useConversationYolo } from "./use-conversation-yolo.ts";
+import { YoloBadgePlacement } from "./YoloBadgeHost.tsx";
 import { YoloConfirmation } from "./YoloConfirmation.tsx";
 import styles from "./yolo.module.css";
 
@@ -33,6 +34,7 @@ export function YoloControl({
   topicBotId,
   topicGroupId,
   draft,
+  openProfile,
 }: {
   peer: ChatPeer | null | undefined;
   /** The DM topic or group conversation; a new-topic draft uses `draft` until first send. */
@@ -42,6 +44,7 @@ export function YoloControl({
   topicBotId?: string;
   topicGroupId?: string;
   draft?: DraftYoloProps;
+  openProfile?: () => void;
 }) {
   const { t, settings } = useSettings();
   const { state, set } = useConversationYolo(peer, conversationId);
@@ -154,7 +157,7 @@ export function YoloControl({
   const [confirmingId, setConfirmingId] = useState<string>();
   const activeTargetId = conversationId ?? activeDraft?.draftId;
   const confirming = confirmingId !== undefined && confirmingId === activeTargetId;
-  if (!state && !activeDraft && !archive.available && !confirming) return null;
+  if (!state && !activeDraft && !archive.available && !confirming && !openProfile) return null;
   const enabled = state ? state.enabled : activeDraft ? activeDraft.enabled : undefined;
   const busy = action.busy || archive.busy || !!activeDraft?.disabled;
   const change = (next: boolean) => {
@@ -170,20 +173,22 @@ export function YoloControl({
   return (
     <span className={styles.control}>
       {enabled && (
-        <span className={styles.badge} role="status" title={notice} data-yolo-badge>
-          <span className={styles.badgeLabel}>{t("yolo.badge")}</span>
-          <button
-            type="button"
-            className={styles.badgeOff}
-            aria-label={t("yolo.turnOff")}
-            title={`${t("yolo.badgeHint")} · ${t("yolo.turnOff")}`}
-            disabled={busy}
-            onClick={() => void change(false)}
-          >
-            <Icon name="close" size={12} className={styles.badgeClose} />
-            <Icon name="warning" size={15} className={styles.badgeCompactIcon} />
-          </button>
-        </span>
+        <YoloBadgePlacement>
+          <span className={styles.badge} role="status" title={notice} data-yolo-badge>
+            <span className={styles.badgeLabel}>{t("yolo.badge")}</span>
+            <button
+              type="button"
+              className={styles.badgeOff}
+              aria-label={t("yolo.turnOff")}
+              title={`${t("yolo.badgeHint")} · ${t("yolo.turnOff")}`}
+              disabled={busy}
+              onClick={() => void change(false)}
+            >
+              <Icon name="close" size={12} className={styles.badgeClose} />
+              <Icon name="warning" size={15} className={styles.badgeCompactIcon} />
+            </button>
+          </span>
+        </YoloBadgePlacement>
       )}
       <IconButton
         variant="circle"
@@ -219,6 +224,15 @@ export function YoloControl({
               : undefined
           }
           busy={busy}
+          profile={
+            openProfile
+              ? () => {
+                  setMenu(undefined);
+                  openProfile();
+                }
+              : undefined
+          }
+          group={group}
         />
       )}
       {(action.error || archive.error) && !confirming && (
@@ -269,6 +283,8 @@ function YoloMenu({
   toggle,
   archive,
   busy,
+  profile,
+  group,
 }: {
   opener: HTMLElement;
   x: number;
@@ -279,6 +295,8 @@ function YoloMenu({
   toggle(): void;
   archive?: () => void;
   busy: boolean;
+  profile?: () => void;
+  group: boolean;
 }) {
   const t = useT();
   const menu = useRef<HTMLDivElement>(null);
@@ -314,6 +332,12 @@ function YoloMenu({
         menuKeys(event, close);
       }}
     >
+      {profile && (
+        <Button variant="ghost" role="menuitem" onClick={profile}>
+          <IconTile icon="settings" tone="blue" size="sm" />
+          <OneLineText>{t(group ? "chat.openGroupSettings" : "chat.openBotSettings")}</OneLineText>
+        </Button>
+      )}
       {enabled !== undefined && (
         <Button
           variant="ghost"

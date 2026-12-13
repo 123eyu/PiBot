@@ -4,6 +4,7 @@ export function useComboboxPosition(
   open: boolean,
   trigger: RefObject<HTMLElement | null>,
   minWidth = 0,
+  placement: "auto" | "above" = "auto",
 ) {
   const [position, setPosition] = useState<CSSProperties>();
   useLayoutEffect(() => {
@@ -14,8 +15,8 @@ export function useComboboxPosition(
       const margin = 8;
       const gap = 6;
       const below = Math.max(0, window.innerHeight - rect.bottom - margin - gap);
-      const above = Math.max(0, rect.top - margin - gap);
-      const upward = below < 280 && above > below;
+      const above = Math.max(0, rect.top - (placement === "above" ? 24 : margin) - gap);
+      const upward = placement === "above" || (below < 280 && above > below);
       // Pill/badge triggers are narrower than their options; matching their width wrapped every label.
       const width = Math.min(
         Math.max(rect.width, minWidth),
@@ -44,6 +45,6 @@ export function useComboboxPosition(
       window.removeEventListener("resize", update);
       observer.disconnect();
     };
-  }, [open, trigger, minWidth]);
+  }, [open, trigger, minWidth, placement]);
   return position;
 }

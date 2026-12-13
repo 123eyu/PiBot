@@ -32,6 +32,7 @@ export function FolderPicker({
   model,
   variant = "subtitle",
   inherit,
+  fullDraft = false,
   disabled,
   placement = "below",
   openRequest,
@@ -42,6 +43,7 @@ export function FolderPicker({
   /** `draft`: the new-topic line's four choices; `subtitle` / `field`: the full menu. */
   variant?: "subtitle" | "draft" | "field";
   inherit?: { name: string; active: boolean; select(): void };
+  fullDraft?: boolean;
   disabled?: boolean;
   placement?: "below" | "above";
   /** Changing this number opens the popover (a "folder unavailable" reply points here). */
@@ -76,18 +78,29 @@ export function FolderPicker({
       const left = Math.max(16, Math.min(box.left - 8, window.innerWidth - width - 16));
       setPosition(
         placement === "above"
-          ? { left, width, bottom: window.innerHeight - box.top + 8 }
+          ? {
+              left,
+              width,
+              bottom: window.innerHeight - box.top + 8,
+              maxHeight: Math.max(0, box.top - 32),
+            }
           : { left, width, top: box.bottom + 8 },
       );
     };
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
   }, [open, placement]);
+  // Repositioning while the list scrolls must preserve the user's focus.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: focus on first placement only.
   useLayoutEffect(() => {
     if (open && position)
       panel.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-  }, [open, position]);
+  }, [open, !!position]);
   useEffect(() => {
     if (disabled) setOpen(false);
   }, [disabled]);
@@ -191,6 +204,30 @@ export function FolderPicker({
           },
         )
       : null;
+  const draftChoices = (
+    <div className={styles.group}>
+      {inherit &&
+        item("inherit", t("folders.inherit", { name: inherit.name }), inherit.select, {
+          icon: ["folder", "amber"],
+          checked: inherit.active,
+        })}
+      {item("pick", t("folders.pickOther"), () => model.pick("only"), {
+        icon: ["search", "blue"],
+      })}
+      {runnerItem("only")}
+      {item("create", t("folders.create"), () => model.pick("only", true), {
+        icon: ["plus", "green"],
+      })}
+      {item("home", t("folders.useHome"), () => model.setOnly("home"), {
+        icon: ["home", "amber"],
+        checked:
+          !inherit?.active &&
+          model.primary.id === "home" &&
+          !model.readonly.length &&
+          !model.writable?.length,
+      })}
+    </div>
+  );
   return (
     <div ref={root} className={`${styles.anchor} ${styles[variant]}`}>
       <button
@@ -250,34 +287,12 @@ export function FolderPicker({
                   act(() => model.pickRunner?.(location, path, browsing.target))()
                 }
               />
-            ) : variant === "draft" ? (
-              <>
-                <div className={styles.group}>
-                  {inherit &&
-                    item("inherit", t("folders.inherit", { name: inherit.name }), inherit.select, {
-                      icon: ["folder", "amber"],
-                      checked: inherit.active,
-                    })}
-                  {item("pick", t("folders.pickOther"), () => model.pick("only"), {
-                    icon: ["search", "blue"],
-                  })}
-                  {runnerItem("only")}
-                  {item("create", t("folders.create"), () => model.pick("only", true), {
-                    icon: ["plus", "green"],
-                  })}
-                  {item("home", t("folders.useHome"), () => model.setOnly("home"), {
-                    icon: ["home", "amber"],
-                    checked:
-                      !inherit?.active &&
-                      model.primary.id === "home" &&
-                      !model.readonly.length &&
-                      !model.writable?.length,
-                  })}
-                </div>
-              </>
+            ) : variant === "draft" && !fullDraft ? (
+              draftChoices
             ) : (
               <>
                 <p className={styles.heading}>{heading ?? t("folders.title")}</p>
+                {fullDraft && draftChoices}
                 {/* Sub-headings only tell two lists apart; one list needs none. */}
                 {model.writable && model.readonly.length > 0 && (
                   <p className={styles.heading}>{t("folders.writableFolders")}</p>

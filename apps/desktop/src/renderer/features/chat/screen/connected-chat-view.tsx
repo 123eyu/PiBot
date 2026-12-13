@@ -18,6 +18,7 @@ import styles from "../chat.module.css";
 import { AttachmentDropOverlay } from "../composer/Attachments.tsx";
 import { userBubbleStyle } from "../messages/user-bubble.ts";
 import { AgentAccountStatusBand } from "../status/AgentAccountStatusBand.tsx";
+import { YoloBadgeProvider } from "../status/YoloBadgeHost.tsx";
 import { YoloControl } from "../status/YoloControl.tsx";
 import { ModelOverrideControl } from "../topics/ModelOverrideControl.tsx";
 import { TopicMenu } from "../topics/TopicMenu.tsx";
@@ -76,6 +77,63 @@ export function renderConnectedChat(screen: ChatScreenModel) {
     runId,
   } = screen;
 
+  const modelControl = state.bot &&
+    state.bot.kind !== "agent" &&
+    ((isDraft && draftId) || (actualTopicId && !isDraft && !topic.locked && !topic.readOnly)) && (
+      <ModelOverrideControl
+        key={actualTopicId ?? draftId}
+        peer={peer}
+        kind="topic"
+        composer
+        openThinkingDefaults={screen.credentialsSettings}
+        bot={state.bot}
+        catalog={state.bot.category === "image" ? undefined : state.models}
+        override={isDraft ? draftOptions?.modelOverride : topic.modelOverride}
+        disabled={disconnected || (isDraft && state.pending)}
+        save={async (override) => {
+          if (isDraft) {
+            setDraftOptions((current) => ({
+              ...current,
+              modelOverride: override ?? undefined,
+            }));
+            return;
+          }
+          if (!actualTopicId) return;
+          await peer.call("chat.topicModel.set", { conversationId: actualTopicId, override });
+          topic.retry();
+          void controller.checkContextHint();
+        }}
+      />
+    );
+  const folderControl = topic.locked ? (
+    <span className={styles.subtitleText}>
+      {t(topic.error ? "chat.topicUnavailable" : "common.loading")}
+    </span>
+  ) : folderModel ? (
+    <FolderPicker
+      model={folderModel}
+      placement="above"
+      variant={isDraft ? "draft" : undefined}
+      fullDraft={isDraft}
+      inherit={isDraft ? screen.folders.inherit : undefined}
+      disabled={!state.bot || !workplaces.confirmed || (!isDraft && !topicPlace.confirmed)}
+      openRequest={folderRequest}
+      footer={
+        state.bot && !isDraft ? (
+          <>
+            <ProjectMemoryFolderMenu model={folderModel} />
+            <AutoCheckFolderMenu
+              botIds={[state.bot.id]}
+              conversationId={actualTopicId}
+              nameOf={() => name}
+            />
+          </>
+        ) : undefined
+      }
+    />
+  ) : (
+    <span className={styles.subtitleText}>{workplaceName}</span>
+  );
   // Reply cards read the sidebar link from context; `body` keeps the chat markup unindented.
   const body = (
     <main
@@ -85,6 +143,7 @@ export function renderConnectedChat(screen: ChatScreenModel) {
       {...attachmentDrop.handlers}
     >
       <ChatHeader
+        active={visible}
         name={name}
         bot={state.bot}
         onProfile={() => {
@@ -94,6 +153,7 @@ export function renderConnectedChat(screen: ChatScreenModel) {
           }
         }}
         state={waiting || notices.waitingRuns.size ? "waiting" : busy ? "working" : "idle"}
+        status={topic.locked ? folderControl : undefined}
         topics={
           state.bot && (
             <TopicMenu
@@ -105,74 +165,22 @@ export function renderConnectedChat(screen: ChatScreenModel) {
             />
           )
         }
-        modelOverride={
-          state.bot &&
-          state.bot.kind !== "agent" &&
-          ((isDraft && draftId) ||
-            (actualTopicId && !isDraft && !topic.locked && !topic.readOnly)) && (
-            <ModelOverrideControl
-              key={actualTopicId ?? draftId}
-              peer={peer}
-              kind="topic"
-              bot={state.bot}
-              catalog={state.bot.category === "image" ? undefined : state.models}
-              override={isDraft ? draftOptions?.modelOverride : topic.modelOverride}
-              disabled={disconnected || (isDraft && state.pending)}
-              save={async (override) => {
-                if (isDraft) {
-                  setDraftOptions((current) => ({
-                    ...current,
-                    modelOverride: override ?? undefined,
-                  }));
-                  return;
-                }
-                if (!actualTopicId) return;
-                await peer.call("chat.topicModel.set", { conversationId: actualTopicId, override });
-                topic.retry();
-                void controller.checkContextHint();
-              }}
-            />
-          )
-        }
         agentBadge={
-          // Only where it applies: an empty slot would leave a stray separator (X2).
-          topic.importSource ? (
+          topic.importSource || state.bot?.kind === "agent" ? (
             <>
-              <span className={styles.subtitleText}>
-                {importedTopicLabel(t, topic.importSource)}
-              </span>
-              {state.bot?.kind === "agent" && hostPlatform() === "win32" && <UnisolatedBadge />}
+              {topic.importSource && (
+                <span className={styles.subtitleText}>
+                  {importedTopicLabel(t, topic.importSource)}
+                </span>
+              )}
+              {state.bot?.kind === "agent" && (
+                <>
+                  <span className={styles.subtitleText}>{t("chat.externalAgent")}</span>
+                  {hostPlatform() === "win32" && <UnisolatedBadge />}
+                </>
+              )}
             </>
-          ) : state.bot?.kind === "agent" && hostPlatform() === "win32" ? (
-            <UnisolatedBadge />
           ) : undefined
-        }
-        folders={
-          topic.locked ? (
-            <span className={styles.subtitleText}>
-              {t(topic.error ? "chat.topicUnavailable" : "common.loading")}
-            </span>
-          ) : folderModel ? (
-            <FolderPicker
-              model={folderModel}
-              disabled={!state.bot || !workplaces.confirmed || (!isDraft && !topicPlace.confirmed)}
-              openRequest={folderRequest}
-              footer={
-                state.bot && !isDraft ? (
-                  <>
-                    <ProjectMemoryFolderMenu model={folderModel} />
-                    <AutoCheckFolderMenu
-                      botIds={[state.bot.id]}
-                      conversationId={actualTopicId}
-                      nameOf={() => name}
-                    />
-                  </>
-                ) : undefined
-              }
-            />
-          ) : (
-            <span className={styles.subtitleText}>{workplaceName}</span>
-          )
         }
         panelOpen={panelOpen}
         newTopicDisabled={sendingBlocked}
@@ -195,6 +203,11 @@ export function renderConnectedChat(screen: ChatScreenModel) {
         yolo={
           !topic.locked && (
             <YoloControl
+              openProfile={
+                state.bot
+                  ? () => state.bot && openBotPanel(state.bot.id, "details", true)
+                  : undefined
+              }
               key={`${state.bot?.id}:${state.conversationId ?? draftId ?? "draft"}`}
               peer={peer}
               conversationId={state.conversationId}
@@ -250,7 +263,7 @@ export function renderConnectedChat(screen: ChatScreenModel) {
             />
           )}
           {renderChatHistory(screen)}
-          {!topic.locked && renderChatComposer(screen)}
+          {!topic.locked && renderChatComposer(screen, folderControl, modelControl)}
         </div>
         {state.bot && (
           <SidePane
@@ -333,7 +346,9 @@ export function renderConnectedChat(screen: ChatScreenModel) {
   return (
     <OfficePreviewContext.Provider value={officePreview.open}>
       <ExecutionContext.Provider value={execution}>
-        <ChangesLinkContext.Provider value={changes.link}>{body}</ChangesLinkContext.Provider>
+        <ChangesLinkContext.Provider value={changes.link}>
+          <YoloBadgeProvider>{body}</YoloBadgeProvider>
+        </ChangesLinkContext.Provider>
       </ExecutionContext.Provider>
     </OfficePreviewContext.Provider>
   );

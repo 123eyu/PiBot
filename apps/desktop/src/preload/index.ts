@@ -17,7 +17,7 @@ import {
   SKILL_DROP_MAX_FILES,
 } from "@pibot/protocol-base/desktop-bridge";
 import { DesktopBackgroundMethods } from "@pibot/routines-contract/desktop-bridge";
-import { contextBridge, ipcRenderer, webUtils } from "electron";
+import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 import { liveIslandSupport } from "../shared/live-island.ts";
 import {
   RENDERER_RECOVERY_CHANNEL,
@@ -32,6 +32,11 @@ import { assertStartupCacheCleared } from "../shared/startup-receipt.ts";
 import { STARTUP_SNAPSHOT_CHANNEL, StartupSnapshotSchema } from "../shared/startup-snapshot.ts";
 import { SYSTEM_PROXY_CHANNEL, SYSTEM_PROXY_URL } from "../shared/system-proxy.ts";
 import { TITLE_OVERLAY_ARG } from "../shared/title-overlay.ts";
+
+contextBridge.exposeInMainWorld("pibotDisplay", (factor: unknown) => {
+  if (factor === 0.9 || factor === 1 || factor === 1.12 || factor === 1.25)
+    webFrame.setZoomFactor(factor);
+});
 
 contextBridge.exposeInMainWorld("pibotSkillDrop", async (files: File[]) => {
   if (!Array.isArray(files) || files.length < 1 || files.length > SKILL_DROP_MAX_FILES) return null;

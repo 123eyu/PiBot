@@ -3,6 +3,7 @@ import { Button, Icon } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import styles from "./app-menu.module.css";
 import { normalizeAvatar } from "./avatar-image.ts";
+import { UserAvatar } from "./UserAvatar.tsx";
 
 export function AvatarUpload({
   image,
@@ -18,13 +19,14 @@ export function AvatarUpload({
     locked = useRef(false),
     lifetime = useRef<AbortController | undefined>(undefined);
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState(false);
+    [error, setError] = useState(false),
+    [preview, setPreview] = useState<string>();
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
     return () => controller.abort();
   }, []);
-  const apply = async (file?: File) => {
+  const apply = async (file?: File, confirmPreview = false) => {
     if (locked.current || disabled) return;
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted) return;
@@ -32,9 +34,16 @@ export function AvatarUpload({
     setBusy(true);
     setError(false);
     try {
-      const image = file ? await normalizeAvatar(file, signal) : null;
+      if (file) {
+        const cropped = await normalizeAvatar(file, signal);
+        signal.throwIfAborted();
+        setPreview(cropped);
+        return;
+      }
       signal.throwIfAborted();
-      if ((await change(image)) === false) throw new Error("avatar_save_failed");
+      if ((await change(confirmPreview ? (preview ?? null) : null)) === false)
+        throw new Error("avatar_save_failed");
+      setPreview(undefined);
     } catch {
       if (!signal.aborted) setError(true);
     } finally {
@@ -56,6 +65,19 @@ export function AvatarUpload({
           if (file) void apply(file);
         }}
       />
+      {preview && (
+        <section className={styles.brand} aria-label={t("appMenu.avatarPreview")}>
+          <UserAvatar size={80} image={preview} />
+          <div className={styles.actions}>
+            <Button variant="ghost" disabled={busy} onClick={() => setPreview(undefined)}>
+              {t("common.cancel")}
+            </Button>
+            <Button disabled={disabled || busy} onClick={() => void apply(undefined, true)}>
+              {t("appMenu.avatarSave")}
+            </Button>
+          </div>
+        </section>
+      )}
       <div className={styles.actions}>
         <Button
           variant="secondary"

@@ -16,6 +16,8 @@ import styles from "./sidebar.module.css";
 
 type Results = MethodResults["search.query"];
 type Owner = NonNullable<Results["conversations"]>[number];
+export const searchScopes = ["all", "bots", "groups", "messages"] as const;
+export type SearchScope = (typeof searchScopes)[number];
 
 function OwnerAvatar({ bot, group, bots }: { bot?: Bot; group?: Group; bots: Map<string, Bot> }) {
   return group ? (
@@ -81,7 +83,7 @@ function SearchRow({
 
 export function SearchResults({
   query,
-  results,
+  results: source,
   searching,
   error,
   searchingMore,
@@ -89,6 +91,8 @@ export function SearchResults({
   busy,
   open,
   openMessage,
+  scope,
+  remember,
 }: {
   query: string;
   results?: Results;
@@ -99,12 +103,27 @@ export function SearchResults({
   busy: boolean;
   open(key: string): void;
   openMessage(message: Message): void;
+  scope: SearchScope;
+  remember(): void;
 }) {
   const t = useT(),
     { peer } = useRpc(),
     { navigate } = useNavigation(),
     data = useWorkspace(),
     action = useAction();
+  const results = useMemo(() => {
+    if (!source || scope === "all") return source;
+    return {
+      ...source,
+      bots: scope === "bots" ? source.bots : [],
+      groups: scope === "groups" ? source.groups : [],
+      topics: source.topics?.filter((topic) =>
+        scope === "groups" ? !!topic.groupId : scope === "bots" && !!topic.botId && !topic.groupId,
+      ),
+      messages: scope === "messages" ? source.messages : [],
+      nextCursor: scope === "messages" ? source.nextCursor : null,
+    };
+  }, [scope, source]);
   const bots = useMemo(() => new Map(data.bots.map((bot) => [bot.id, bot])), [data.bots]);
   const groups = useMemo(
     () => new Map(data.groups.map((group) => [group.id, group])),
@@ -186,7 +205,10 @@ export function SearchResults({
             avatar={<OwnerAvatar bot={bot} group={group} bots={bots} />}
             title={heading(bot, group, topic.title || t("workspace.openChat"))}
             disabled={busy || action.busy}
-            open={() => openTopic(topic.id)}
+            open={() => {
+              remember();
+              void openTopic(topic.id);
+            }}
           />
         );
       })}

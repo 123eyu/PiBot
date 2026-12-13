@@ -11,7 +11,7 @@ import { AboutYouDialog } from "../features/app-menu/AboutYouDialog.tsx";
 import { AppDialog } from "../features/app-menu/AppDialog.tsx";
 import { AboutPanel } from "../features/app-menu/AppPanels.tsx";
 import { ProviderImportDialog } from "../features/app-menu/ProviderImportDialog.tsx";
-import { UpdateNotice, UpdatesPanel } from "../features/app-menu/UpdatesPanel.tsx";
+import { UpdatesPanel } from "../features/app-menu/UpdatesPanel.tsx";
 import { UpdatesProvider } from "../features/app-menu/updates.tsx";
 import { ComposerDraftProvider } from "../features/chat/composer/composer-drafts.tsx";
 import { ChatScreen } from "../features/chat/index.tsx";
@@ -24,6 +24,8 @@ import { newChatDialog } from "../features/workspace/new-chat/new-chat-dialog.ts
 import styles from "../page.module.css";
 import { BrowserPorts } from "./browser-ports.tsx";
 import { ConnectorsPorts } from "./connectors-ports.tsx";
+import { DisplaySizeProvider } from "./display-size.tsx";
+import { LayoutHintsProvider } from "./layout-hints.tsx";
 import { NavigationProvider } from "./navigation.tsx";
 import { RoutinesPorts } from "./routines-ports.tsx";
 import { RpcProvider } from "./rpc.tsx";
@@ -220,7 +222,11 @@ function Routes() {
         {settings.onboardingCompleted && <TeamOverlays />}
         {appPanel && (
           <AppDialog title={t(`appMenu.${appPanel}`)} close={() => setAppPanel(undefined)}>
-            {appPanel === "about" ? <AboutPanel /> : <UpdatesPanel />}
+            {appPanel === "about" ? (
+              <AboutPanel openUpdates={() => setAppPanel("updates")} />
+            ) : (
+              <UpdatesPanel />
+            )}
           </AppDialog>
         )}
         {navigationFailed && <p role="alert">{t("routines.navigationFailed")}</p>}
@@ -238,7 +244,6 @@ function Routes() {
         {settings.onboardingCompleted && <ProjectMemoryDialog />}
         {settings.onboardingCompleted && <NewChatDialogs />}
         <ProviderImportDialog />
-        {settings.onboardingCompleted && <UpdateNotice />}
       </div>
     </>
   );
@@ -256,7 +261,9 @@ function Themed() {
                 <ConnectorsPorts>
                   <TeamsPorts>
                     <UpdatesProvider>
-                      <Routes />
+                      <DisplaySizeProvider>
+                        <Routes />
+                      </DisplaySizeProvider>
                     </UpdatesProvider>
                   </TeamsPorts>
                 </ConnectorsPorts>
@@ -284,7 +291,9 @@ export function App({
             <RestoreRequestProvider>
               <TaskInputProvider>
                 <ComposerDraftProvider>
-                  <Themed />
+                  <LayoutHintsProvider existing={!!snapshot}>
+                    <Themed />
+                  </LayoutHintsProvider>
                 </ComposerDraftProvider>
               </TaskInputProvider>
             </RestoreRequestProvider>

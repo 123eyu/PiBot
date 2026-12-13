@@ -37,12 +37,18 @@ export function AboutYouDialog() {
         <MemoryGraph />
       ) : (
         <>
-          <MemorySemanticProvider>
-            <MemorySemanticInvitation />
-            <MemoryDreamCards dailyUsage={maintenance?.dailyUsage} budgetFocus={focus} />
-          </MemorySemanticProvider>
-          <MemorySortIntoPlace />
           <MemoryScopeView owner={{ scope: "user", ownerId: "user" }} maintenance={maintenance} />
+          <details>
+            <summary>{t("appMenu.memoryOrganization")}</summary>
+            <MemorySortIntoPlace />
+          </details>
+          <details open={focus !== undefined}>
+            <summary>{t("appMenu.memoryAdvanced")}</summary>
+            <MemorySemanticProvider>
+              <MemorySemanticInvitation />
+              <MemoryDreamCards dailyUsage={maintenance?.dailyUsage} budgetFocus={focus} />
+            </MemorySemanticProvider>
+          </details>
         </>
       )}
     </AppDialog>
