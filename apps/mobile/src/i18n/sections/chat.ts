@@ -102,7 +102,7 @@ export const chatZh = {
   retryFiles: "还会把 {count} 个文件恢复到这条消息之前，恢复前需验证指纹、面容或锁屏密码。",
   retryConfirm: "重新开始",
   retryStarted: "已从这条重新开始",
-  unlockRetry: "验证后恢复文件并重来",
+  unlockRetry: "验证后恢复文件并再试一次",
   // Desktop-style phone UI.
   listConnecting: "正在连接{name}… 先显示上次同步的内容。",
   unread: "未读",
@@ -227,7 +227,7 @@ export const chatEn: Record<keyof typeof chatZh, string> = {
     "{count} files are also restored to before this message. Verify with your fingerprint, face or screen lock before restoring.",
   retryConfirm: "Start again",
   retryStarted: "Started again from this message",
-  unlockRetry: "Unlock to restore files and start again",
+  unlockRetry: "Unlock to restore files and try again",
   listConnecting: "Connecting to {name}… Showing what was synced last.",
   unread: "Unread",
   mainBot: "Main Bot",
