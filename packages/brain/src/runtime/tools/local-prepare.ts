@@ -724,7 +724,7 @@ async function prepareToolCurrent(
             cwd: win32.resolve(workplace.cwd, expandHome(input.args.cwd ?? ".", workplace.home)),
             roots: [
               ...workplace.boundary.roots.map((root) => root.canonicalPath),
-              ...(input.args.writePaths ?? []).map((path) =>
+              ...(input.args.writePaths ?? []).map((path: string) =>
                 /^[a-z]:[^\\/]/i.test(path) ? path : win32.resolve(workplace.cwd, path),
               ),
             ],
