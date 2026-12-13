@@ -9,7 +9,7 @@ import {
   wslAlpineRelease,
 } from "@pibot/execution";
 import { RpcError, RpcErrorCodes, type WslStatus } from "@pibot/protocol-base";
-import { BotsRepo } from "@pibot/storage";
+import { BotsRepo, RunsRepo } from "@pibot/storage";
 import { abortable } from "../../core/abort.ts";
 import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
 import type { LocalService } from "../../local-service.ts";
@@ -83,8 +83,10 @@ export class WslIsolation {
       });
   }
 
-  async offerForCommand(signal: AbortSignal) {
+  async offerForCommand(runId: string, signal: AbortSignal) {
     if (this.offerHandled || this.local.deps.interactiveAttached?.() !== true) return;
+    // Remote callers cannot answer the first-use card on this desktop.
+    if (new RunsRepo(this.local.deps.db).get(runId)?.origin !== "desktop") return;
     if (this.offerWaiter) return this.waitForDecision(this.offerWaiter.settled, signal);
     if (this.offered) return;
     if (this.bootProbe) await abortable(this.bootProbe, signal);
