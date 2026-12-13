@@ -232,6 +232,7 @@ export const KernelEventEnvelopeSchema = z.discriminatedUnion("method", [
   eventSchema("chat.tool"),
   eventSchema("chat.activity"),
   eventSchema("permissions.changed"),
+  eventSchema("permissions.wslIsolation.changed"),
   eventSchema("chat.delta"),
   eventSchema("chat.compaction"),
   eventSchema("chat.status"),
