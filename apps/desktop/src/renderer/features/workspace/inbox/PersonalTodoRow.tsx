@@ -15,7 +15,7 @@ import {
   useWorkspace,
 } from "@pibot/renderer-kit";
 import { Button, Icon, OneLineText, StatusDot } from "@pibot/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import styles from "./inbox.module.css";
 import { type HandedOffInfo, PersonalTodoHandOff } from "./PersonalTodoHandOff.tsx";
 import { dayKey, dueIsPast, dueText, shiftDay } from "./personal-todo-calendar-date.ts";
@@ -65,8 +65,7 @@ export function PersonalTodoRow({
   const titleInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!editing) return;
+  const beginDraft = useEffectEvent(() => {
     setTitle(todo.title);
     setDate(todo.dueAt?.slice(0, 10) ?? "");
     setTime(todo.dueAt?.slice(11, 16) ?? "");
@@ -74,16 +73,23 @@ export function PersonalTodoRow({
     setColor(todo.color ?? "apricot");
     setSticker(todo.sticker ?? null);
     setShowDatePicker(false);
+  });
+  const stopDraft = useEffectEvent(() => onStopEdit());
+
+  // A list refresh can replace the same row's props while the draft is open.
+  useEffect(() => {
+    if (!editing) return;
+    beginDraft();
     queueMicrotask(() => titleInputRef.current?.focus());
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onStopEdit();
+        stopDraft();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editing, todo, onStopEdit]);
+  }, [editing]);
 
   useEffect(() => {
     if (!menuOpen) return;
