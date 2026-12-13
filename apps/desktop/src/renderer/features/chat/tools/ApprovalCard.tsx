@@ -24,7 +24,6 @@ import {
   useNavigation,
   useRpc,
   useSettings,
-  useT,
 } from "@pibot/renderer-kit";
 import { ActionCard, Button, Combobox, Icon } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
@@ -41,16 +40,31 @@ const isServiceApproval = (approval: Pick<Approval, "explanation">) =>
   ) ?? false;
 
 type Result = NonNullable<ToolCallRecord["approval"]>;
-export function ApprovalResult({ result, botId }: { result: Result; botId?: string }) {
-  const t = useT();
+export function ApprovalResult({ result, botId }: { result: Result | Approval; botId?: string }) {
+  const { t, language } = useSettings();
   const { openBotPermissions, openSettings } = useNavigation();
   const service = isServiceApproval(result);
   const directRun = result.explanation?.some((step) => step.code === "outside_sandbox_once");
   return (
-    <div className={result.status === "allowed" ? styles.success : styles.result} role="status">
+    <div
+      className={result.status === "allowed" ? styles.success : styles.result}
+      role="status"
+      data-approval-result={result.status}
+    >
       {/* Out of date is not a failure: the conversation went on and this step no longer applies. */}
       {result.superseded ? t("approval.superseded") : t(`approval.${result.status}`)}
-      <ApprovalExplanation {...approvalExplanation(result, t)} />
+      {"resolvedAt" in result && result.resolvedAt && (
+        <time dateTime={result.resolvedAt}>
+          {" · "}
+          {new Intl.DateTimeFormat(language, { timeStyle: "short" }).format(
+            new Date(result.resolvedAt),
+          )}
+        </time>
+      )}
+      <ApprovalExplanation
+        {...approvalExplanation(result, t)}
+        collapsedTitle={t("approval.reviewDetails")}
+      />
       {result.remembered &&
         (directRun ? (
           <Button variant="ghost" onClick={() => openSettings("permissions", "direct-runs")}>
@@ -89,6 +103,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
   if (props.approval.draft)
     return (
       <DraftCard
+        key={props.approval.id}
         conversationId={props.approval.conversationId ?? props.conversationId}
         approval={props.approval}
         refresh={props.refresh}
@@ -113,6 +128,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
   if (login && props.approval.status === "pending")
     return (
       <LoginApprovalCard
+        key={props.approval.id}
         approval={props.approval}
         request={login}
         refresh={props.refresh}
@@ -123,6 +139,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
   if (props.approval.status === "pending" && isPiManagerCategory(props.approval.category))
     return (
       <ManagerApprovalCard
+        key={props.approval.id}
         approval={props.approval}
         refresh={props.refresh}
         decide={props.decide}
@@ -433,7 +450,10 @@ function StandardApprovalCard({
         (fact.value === "outside_sandbox" || fact.value === t("facts.value.outside_sandbox"))
       ) &&
       !(windowsDirectRun && isWindowsRunDisclosureFact(fact, t)) &&
-      !(fact.kind === "program" && fact.value.startsWith("script-file:")),
+      !(
+        fact.kind === "program" &&
+        (fact.value.startsWith("script-file:") || fact.value === approval.command)
+      ),
   );
   const sandboxService = isServiceApproval(approval);
   const serviceTarget = approval.facts.findLast((fact) => fact.kind === "network")?.value;
@@ -557,8 +577,25 @@ function StandardApprovalCard({
       id={`approval-${approval.id}`}
       aria-label={t("approval.label")}
       data-chat-awaiting
+      onKeyDown={(event) => {
+        if (
+          event.target !== event.currentTarget ||
+          event.key !== "Enter" ||
+          disabled ||
+          secretChanged ||
+          quoteChanged ||
+          event.repeat
+        )
+          return;
+        event.preventDefault();
+        void (retain && scope ? scope.run() : resolve("allow"));
+      }}
     >
+      <span role="status" className={lively.visuallyHidden}>
+        {displayTitle}
+      </span>
       <ActionCard
+        className={lively.approvalCard}
         title={displayTitle}
         tone={approval.risk === "danger" ? "danger" : "confirmation"}
         variant={inbox ? "compact" : "chat"}

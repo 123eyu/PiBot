@@ -74,9 +74,11 @@ export function ToolCallRow({
   const contentId = useId();
   const running = current && tool.status === "running";
   const [clock, setClock] = useState(Date.now);
+  const liveStartedAt = useRef(clock);
   useEffect(() => {
     if (!running) return;
-    setClock(Date.now());
+    liveStartedAt.current = Date.now();
+    setClock(liveStartedAt.current);
     const timer = setInterval(() => setClock(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [running]);
@@ -149,7 +151,9 @@ export function ToolCallRow({
   const label = current
     ? (skillUse ?? activeToolLabel(tool.tool, stepTarget, t))
     : [action, stepTarget].filter(Boolean).join(" ");
-  const elapsed = Math.max(0, Math.floor((clock - Date.parse(tool.createdAt) - waitingMs) / 1000));
+  const started =
+    "createdAt" in tool ? Date.parse(tool.createdAt) + waitingMs : liveStartedAt.current;
+  const elapsed = Math.max(0, Math.floor((clock - started) / 1000));
   const statusLabel = planBlocked
     ? t("agentWork.planBlocked")
     : waitingFor === undefined
@@ -236,6 +240,7 @@ export function ToolCallRow({
       className={`${styles.tool} ${lively.step} ${current ? styles.currentTool : ""}`}
       data-tool-call-id={tool.toolCallId}
       aria-current={current ? "step" : undefined}
+      data-step-status={tool.status}
     >
       {forceOpen ? (
         <div className={styles.stepHeading}>{heading}</div>

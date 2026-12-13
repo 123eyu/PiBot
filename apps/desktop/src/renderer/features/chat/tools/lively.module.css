@@ -208,3 +208,7 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.approvalCard {
+  --action-card-bot: var(--chat-c, var(--ink-violet));
+}
