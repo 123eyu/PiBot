@@ -3,6 +3,7 @@ import {
   routineCheckErrorText,
   routineCheckStatsLine,
   routineCheckTotalsLine,
+  routineCheckWeeklySavingsLine,
 } from "@pibot/client-core";
 import { isIndefinitePause, type Routine } from "@pibot/protocol";
 import { BotAvatar, useRpc, useSettings } from "@pibot/renderer-kit";
@@ -40,6 +41,7 @@ export function RoutineItem({
   const enablingBlocked = !bot || referencesUnsupported || !!routine.authorizationError;
   const recent = state?.lastResult ?? state?.onceOutcome;
   const checkSummary = state?.checkSummary;
+  const checkSavings = checkSummary ? routineCheckWeeklySavingsLine(checkSummary, t) : null;
   const checkTotals = checkSummary ? routineCheckTotalsLine(checkSummary, t) : null;
   const status = state?.active?.status;
   const paused = pausedUntil && new Date(pausedUntil) > new Date(asOf ?? Date.now());
@@ -128,9 +130,11 @@ export function RoutineItem({
         </Chip>
         <span className={styles.note}>{routineScheduleSummary(routine, language, t)}</span>
         {checkSummary && (
-          <span className={styles.checkStats}>{routineCheckStatsLine(checkSummary, t)}</span>
+          <span className={styles.checkStats}>
+            {checkSavings ?? routineCheckStatsLine(checkSummary, t)}
+          </span>
         )}
-        {checkTotals && <span className={styles.checkStats}>{checkTotals}</span>}
+        {!checkSavings && checkTotals && <span className={styles.checkStats}>{checkTotals}</span>}
         {routine.authorizationError && (
           <span className={styles.warn}>
             {t("routines.reauthorizationRequired")} · {t("routines.reauthorizationHint")}

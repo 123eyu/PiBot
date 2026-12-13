@@ -1390,3 +1390,567 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+
+/* Redesigned Routines page status strip, missed runs banner, empty templates, and detail-first dialog */
+.statusStrip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-row);
+  background: var(--okBg);
+  color: var(--ok);
+  font-size: var(--font-size-secondary);
+}
+.statusStrip[data-problem="true"] {
+  background: var(--dangerBg);
+  color: var(--danger);
+}
+.statusStripText {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+.statusStripTz {
+  flex: none;
+  font-size: var(--font-size-small);
+  color: var(--text2);
+}
+
+.missedBanner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-row);
+  background: var(--warnBg);
+  color: var(--text);
+}
+.missedMenuWrap {
+  position: relative;
+  flex: none;
+}
+.missedActionBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+.missedActionBtn:hover {
+  background: var(--hover);
+}
+.missedPopover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  width: min(320px, calc(100vw - 48px));
+  padding: 12px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.missedPopoverTitle {
+  padding: 2px 6px 4px;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+.missedOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.missedOption:hover {
+  background: var(--hover);
+}
+.missedOption[aria-checked="true"] {
+  background: var(--accentBg);
+}
+.missedOptionCheck {
+  width: 16px;
+  padding-top: 2px;
+  color: var(--accent);
+  flex: none;
+}
+.missedOptionText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.missedOptionText strong {
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+.missedOptionText small {
+  font-size: var(--font-size-small);
+  color: var(--text2);
+}
+.missedPopoverNote {
+  margin: 4px 0 0;
+  padding: 8px 6px 2px;
+  border-top: 1px solid var(--b1);
+  font-size: var(--font-size-small);
+  line-height: 1.45;
+  color: var(--text2);
+}
+
+.templateGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  margin: 12px 0;
+}
+@media (max-width: 720px) {
+  .templateGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.templateCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) var(--ease-out);
+}
+.templateCard:hover {
+  border-color: var(--b3);
+  box-shadow: var(--shadow-soft);
+}
+.templateCard strong {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+.templateCard span {
+  font-size: var(--font-size-small);
+  color: var(--text2);
+  line-height: 1.45;
+}
+.footerCentered {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: var(--font-size-small);
+  color: var(--text2);
+}
+
+/* Detail-first existing routine dialog */
+.headerSwitchWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.headerSwitchLabel {
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+}
+.detailRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.detailFailureCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--b2));
+  border-radius: var(--radius-row);
+  background: var(--dangerBg);
+}
+.detailFailureCard strong {
+  font-size: var(--font-size-body);
+  color: var(--danger);
+}
+.detailFailureText {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  color: var(--text);
+}
+.detailFailureActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sentenceRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sentenceWord {
+  font-size: var(--font-size-body);
+  color: var(--text);
+}
+.sentenceChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--b2);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  cursor: pointer;
+}
+.sentenceChip:hover {
+  background: var(--hover);
+}
+.sentenceBotSelect {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--b2);
+  border-radius: 10px;
+  background: var(--card);
+}
+.sentenceBotSelect select {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  outline: none;
+}
+.detailInstructions {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-row);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-body);
+  line-height: 1.5;
+  resize: vertical;
+}
+.detailInstructions:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.detailActionBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.detailStatusMeta {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.shortcutHint {
+  margin-left: 4px;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-small);
+  color: var(--text2);
+}
+.inlineLink {
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.inlineLink:hover {
+  text-decoration: underline;
+}
+
+/* Compact Run History */
+.runHistorySection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.runHistoryHead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.runHistoryHead h3 {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text2);
+}
+.runListCard {
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-row);
+  background: var(--card);
+  overflow: hidden;
+}
+.runRowItem {
+  border-bottom: 1px solid var(--b1);
+}
+.runRowItem:last-child {
+  border-bottom: 0;
+}
+.runRowHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.runRowHeader:hover {
+  background: var(--hover);
+}
+.runRowMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.runRowTitleLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--font-size-secondary);
+}
+.runRowStatus {
+  color: var(--text2);
+}
+.runRowSnippet {
+  margin: 0;
+  font-size: var(--font-size-small);
+  color: var(--text2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.runRowMeta {
+  flex: none;
+  font-size: var(--font-size-small);
+  color: var(--text2);
+  font-variant-numeric: tabular-nums;
+}
+.runRowChevron {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text2);
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+.runRowDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 14px 14px 32px;
+}
+.runRowSummaryBox {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--tert);
+  font-size: var(--font-size-secondary);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.runRowActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.viewAllRunsBtn {
+  align-self: center;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+  cursor: pointer;
+}
+.viewAllRunsBtn:hover {
+  background: var(--accentBg);
+}
+.weeklySavingsLine {
+  margin: 4px 0 0;
+  text-align: center;
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+}
+
+/* Compact Settings Rows */
+.detailSettingsSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.detailSettingsSection h3 {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text2);
+}
+.detailSettingsCard {
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-row);
+  background: var(--card);
+  overflow: hidden;
+}
+.detailSettingItem {
+  border-bottom: 1px solid var(--b1);
+}
+.detailSettingItem:last-child {
+  border-bottom: 0;
+}
+.detailSettingRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.detailSettingRow:hover {
+  background: var(--hover);
+}
+.detailSettingText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.detailSettingText strong {
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+.detailSettingText small {
+  font-size: var(--font-size-small);
+  color: var(--text2);
+}
+.detailSettingBody {
+  padding: 4px 14px 14px;
+  border-top: 1px solid var(--b1);
+  background: var(--tert);
+}
+
+/* Detail Footer & Delete Confirmation */
+.detailFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 20px;
+  border-top: 1px solid var(--b1);
+  background: var(--card);
+  font-size: var(--font-size-small);
+}
+.detailAutoSave {
+  color: var(--text2);
+  transition: color var(--dur-quick) var(--ease-out);
+}
+.detailAutoSave[data-state="saved"] {
+  color: var(--ok);
+  font-weight: 600;
+}
+.detailAutoSave[data-state="error"] {
+  color: var(--danger);
+}
+.detailDeleteBtn {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  cursor: pointer;
+}
+.detailDeleteBtn:hover {
+  color: var(--danger);
+  background: var(--dangerBg);
+}
+.deleteConfirmCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+}
+.deleteConfirmHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--font-size-card-title);
+}
+.deleteConfirmBody,
+.deleteConfirmHint {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+  line-height: 1.5;
+}
+.deleteConfirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.dangerPrimaryBtn {
+  background: var(--danger);
+  color: var(--on-tone);
+}
