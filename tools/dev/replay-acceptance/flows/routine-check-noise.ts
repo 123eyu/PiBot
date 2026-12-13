@@ -403,27 +403,17 @@ export async function runRoutineCheckNoise(
           throw new Error(`expected_heartbeat_change:${revision}:${check.outcome}`);
       }
 
-      const ignoreLabels = page.texts("routines.checkFirst.noiseIgnore");
       const keepLabels = page.texts("routines.checkFirst.noiseKeep");
       // The last-check result updates before the separate saved check status loads the card.
-      await page.waitFor("routines.checkFirst.noiseIgnore", 15_000);
-      const cardPresent = await js<boolean>(`(() => {
-        const dialog = __rcn.topDialog();
-        if (!dialog) return false;
-        return !!__rcn.findButton(dialog, ${JSON.stringify(ignoreLabels)}, { exact: true })
-          && !!__rcn.findButton(dialog, ${JSON.stringify(keepLabels)}, { exact: true });
-      })()`);
-      if (!cardPresent) {
-        throw new Error("noise_suggestion_card_missing_after_3_checks");
-      }
-
-      await js(`(() => {
-        const dialog = __rcn.topDialog();
-        if (!__rcn.clickButton(dialog, ${JSON.stringify(ignoreLabels)}, { exact: true })) {
-          throw new Error("noise_ignore_button_click_failed");
-        }
-        return true;
-      })()`);
+      await clickWhenReady(
+        `(() => {
+          const dialog = __rcn.topDialog();
+          const keep = dialog && __rcn.findButton(dialog, ${JSON.stringify(keepLabels)}, { exact: true });
+          return keep && !keep.disabled ? dialog : null;
+        })()`,
+        "routines.checkFirst.noiseIgnore",
+        "noise_suggestion_card_missing_after_3_checks",
+      );
       await page.waitFor("routines.checkFirst.noiseRestore", 15_000);
 
       const postIgnore = await clickCheckNowAndWait();
