@@ -18,10 +18,15 @@ import {
   namedProviders,
   providerCatalog,
 } from "./provider-catalog.ts";
+import type { ConnectionState } from "./provider-form.tsx";
 import { providerMonogram } from "./provider-monogram.ts";
+
+const browseGroups = ["all", "common", "fast", "subscription", "local", "other"] as const;
 
 export function ProviderCatalog({
   providers,
+  mode = "all",
+  connections,
   selection,
   disabled,
   onSelect,
@@ -31,6 +36,8 @@ export function ProviderCatalog({
   onAddModels,
 }: {
   providers: Provider[];
+  mode?: "all" | "configured" | "browse";
+  connections?: Readonly<Record<string, ConnectionState>>;
   selection?: string;
   disabled: boolean;
   onSelect(provider: Provider, button: HTMLElement): void;
@@ -66,8 +73,23 @@ export function ProviderCatalog({
             .includes(query)
         : group === "sponsor"
           ? isSponsorProvider(provider.id)
-          : group === "all" || provider.group === group),
+          : group === "all" ||
+            provider.group === group ||
+            (mode === "browse" &&
+              group === "common" &&
+              (provider.group === "gateway" || provider.group === "cloud"))),
   );
+  const status = (provider: Provider) => {
+    const result = connections?.[providerIdentity(provider)];
+    if (provider.chatgpt?.state === "reauthRequired")
+      return <Chip tone="warn">{t("auth.state.reauthRequired")}</Chip>;
+    if (result === "rejected") return <Chip tone="danger">{t("settings.modelKeyRejected")}</Chip>;
+    if (provider.chatgpt?.state === "error" || result === "failed")
+      return <Chip tone="danger">{t("auth.state.notConnected")}</Chip>;
+    if (provider.auth === "oauth" || result === "ok")
+      return <Chip tone="ok">{t("settings.modelUsable")}</Chip>;
+    return <Chip tone="neutral">{t("settings.modelUntested")}</Chip>;
+  };
   const renderProvider = (provider: Provider, saved = false) => (
     <ProviderTile
       key={providerIdentity(provider)}
@@ -85,11 +107,12 @@ export function ProviderCatalog({
           {saved && provider.auth !== "custom" && providerFamily(provider.id)
             ? ` · ${t(`models.region.${providerFamily(provider.id)?.variants.find(([id]) => id === provider.id)?.[1] ?? "global"}`)}`
             : ""}
-          {isSponsorProvider(provider.id) && (
-            <span className={modelStyles.sponsorBadge}>
-              <Chip tone="violet">{t("models.sponsor.label")}</Chip>
-            </span>
-          )}
+          {isSponsorProvider(provider.id) &&
+            (mode === "all" || (mode === "browse" && group === "all")) && (
+              <span className={modelStyles.sponsorBadge}>
+                <Chip tone="violet">{t("models.sponsor.label")}</Chip>
+              </span>
+            )}
         </>
       }
       note={
@@ -108,6 +131,7 @@ export function ProviderCatalog({
             : `${t(`models.auth.${provider.auth}`)} · ${provider.available ? modelCountText(provider, t) : t("common.comingSoon")}`
       }
     >
+      {saved && mode === "configured" && status(provider)}
       {!saved && provider.configured && (
         <span role="img" className={modelStyles.configuredDot} aria-label={t("setup.saved")} />
       )}
@@ -115,90 +139,96 @@ export function ProviderCatalog({
   );
   return (
     <div className={modelStyles.modelsList}>
-      <p className={modelStyles.subtitle}>
-        {t("setup.catalogNote", {
-          count: providers.filter((provider) => provider.auth !== "custom").length,
-        })}
-      </p>
-      <section className={modelStyles.providerSection}>
-        <h2>
-          {t("models.configured")} · {configured.length}
-        </h2>
-        {configured.length ? (
-          <div className={modelStyles.configuredProviders}>
-            {configured.map((provider) => {
-              const fresh = newModels?.get(provider.id);
-              if (!fresh?.length || !onAddModels) return renderProvider(provider, true);
-              return (
-                <div key={providerIdentity(provider)} className={modelStyles.tileWithHint}>
-                  {renderProvider(provider, true)}
-                  <p className={modelStyles.newModels}>
-                    <span>
-                      {t(fresh.length === 1 ? "models.newModels.one" : "models.newModels", {
-                        count: fresh.length,
-                      })}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      disabled={disabled}
-                      aria-label={`${t("models.newModels.add")} · ${provider.name}`}
-                      onClick={(event) => onAddModels(provider, fresh, event.currentTarget)}
-                    >
-                      {t("models.newModels.add")}
-                    </Button>
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <p className={styles.note}>{t("models.noConfigured")}</p>
-        )}
-      </section>
-      <section className={modelStyles.providerSection}>
-        <div className={modelStyles.sectionHeading}>
-          <h2>{t("models.catalog")}</h2>
-          <input
-            className={modelStyles.providerSearch}
-            aria-label={t("models.search")}
-            placeholder={t("models.search")}
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
-        <fieldset className={modelStyles.groups} aria-label={t("models.groups")}>
-          {groups.map((item) => (
-            <button
-              key={item}
-              type="button"
-              title={t(`models.group.${item}`)}
-              aria-label={
-                t(`models.groupShort.${item}`) === t(`models.group.${item}`)
-                  ? t(`models.group.${item}`)
-                  : `${t(`models.groupShort.${item}`)}: ${t(`models.group.${item}`)}`
-              }
-              aria-pressed={group === item}
-              onClick={() => setGroup(item)}
-            >
-              {t(`models.groupShort.${item}`)}
-            </button>
-          ))}
-          {hasSponsors && (
-            <button
-              type="button"
-              aria-pressed={group === "sponsor"}
-              onClick={() => setGroup("sponsor")}
-            >
-              {t("models.sponsor.section")}
-            </button>
+      {mode === "all" && (
+        <p className={modelStyles.subtitle}>
+          {t("setup.catalogNote", {
+            count: providers.filter((provider) => provider.auth !== "custom").length,
+          })}
+        </p>
+      )}
+      {mode !== "browse" && (
+        <section className={modelStyles.providerSection}>
+          <h2>
+            {t("models.configured")} · {configured.length}
+          </h2>
+          {configured.length ? (
+            <div className={modelStyles.configuredProviders}>
+              {configured.map((provider) => {
+                const fresh = newModels?.get(provider.id);
+                if (!fresh?.length || !onAddModels) return renderProvider(provider, true);
+                return (
+                  <div key={providerIdentity(provider)} className={modelStyles.tileWithHint}>
+                    {renderProvider(provider, true)}
+                    <p className={modelStyles.newModels}>
+                      <span>
+                        {t(fresh.length === 1 ? "models.newModels.one" : "models.newModels", {
+                          count: fresh.length,
+                        })}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        disabled={disabled}
+                        aria-label={`${t("models.newModels.add")} · ${provider.name}`}
+                        onClick={(event) => onAddModels(provider, fresh, event.currentTarget)}
+                      >
+                        {t("models.newModels.add")}
+                      </Button>
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className={styles.note}>{t("models.noConfigured")}</p>
           )}
-        </fieldset>
-        <div className={modelStyles.providers}>
-          {visible.map((provider) => renderProvider(provider))}
-        </div>
-        {!visible.length && <p className={styles.note}>{t("models.noResults")}</p>}
-      </section>
+        </section>
+      )}
+      {mode !== "configured" && (
+        <section className={modelStyles.providerSection}>
+          <div className={modelStyles.sectionHeading}>
+            <h2>{t("models.catalog")}</h2>
+            <input
+              className={modelStyles.providerSearch}
+              aria-label={t("models.search")}
+              placeholder={t("models.search")}
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
+          <fieldset className={modelStyles.groups} aria-label={t("models.groups")}>
+            {(mode === "browse" ? browseGroups : groups).map((item) => (
+              <button
+                key={item}
+                type="button"
+                title={t(`models.group.${item}`)}
+                aria-label={
+                  t(`models.groupShort.${item}`) === t(`models.group.${item}`)
+                    ? t(`models.group.${item}`)
+                    : `${t(`models.groupShort.${item}`)}: ${t(`models.group.${item}`)}`
+                }
+                aria-pressed={group === item}
+                onClick={() => setGroup(item)}
+              >
+                {t(`models.groupShort.${item}`)}
+              </button>
+            ))}
+            {hasSponsors && mode === "all" && (
+              <button
+                type="button"
+                aria-pressed={group === "sponsor"}
+                onClick={() => setGroup("sponsor")}
+              >
+                {t("models.sponsor.section")}
+              </button>
+            )}
+          </fieldset>
+          <div className={modelStyles.providers}>
+            {visible.map((provider) => renderProvider(provider))}
+          </div>
+          {!visible.length && <p className={styles.note}>{t("models.noResults")}</p>}
+        </section>
+      )}
     </div>
   );
 }

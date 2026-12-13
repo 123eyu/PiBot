@@ -14,6 +14,7 @@ import {
   ComputerStateSchema,
   ComputerStepIdParamsSchema,
   ComputerStepSchema,
+  ComputerStopKeySchema,
   IdSchema,
   ImageContentSchema,
   PageSchema,
@@ -91,7 +92,14 @@ export const ComputerMethods = {
     result: ok,
   },
   "computer.settings.get": { params: noParams, result: ComputerSettingsSchema },
-  "computer.settings.set": { params: ComputerSettingsSchema, result: ComputerSettingsSchema },
+  "computer.settings.set": {
+    params: ComputerSettingsSchema.pick({ screenshotRetentionDays: true }),
+    result: ComputerSettingsSchema,
+  },
+  "computer.settings.stopKey": {
+    params: z.strictObject({ key: ComputerStopKeySchema }),
+    result: z.strictObject({ saved: z.boolean() }),
+  },
   "computer.steps": {
     params: PageSchema.extend({
       from: z.iso.datetime().optional(),

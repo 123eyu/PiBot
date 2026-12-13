@@ -155,7 +155,12 @@ export function MagpieProviderForm({
         >
           {t("models.magpie.detect")}
         </Button>
-        <Button type="submit" disabled={!peer || !valid} loading={task.busy}>
+        <Button
+          data-settings-save-draft
+          type="submit"
+          disabled={!peer || !valid}
+          loading={task.busy}
+        >
           {t(provider.configured ? "models.magpie.refresh" : "models.magpie.add")}
         </Button>
       </div>

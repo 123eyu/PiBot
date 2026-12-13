@@ -41,10 +41,10 @@ const ESCAPE_SHORTCUT = "Escape";
 const AUTOMATION_SCRIPT =
   "function run(argv){var app=Application(argv[0]);if(!app.running())return 'not_running';app.name();return 'ok';}";
 
-function shortcutFor(platform: NodeJS.Platform) {
+function shortcutFor(platform: NodeJS.Platform, key = ".") {
   return platform === "darwin"
-    ? { accelerator: "Control+Alt+Command+.", label: "⌃⌥⌘." }
-    : { accelerator: "Control+Alt+Shift+.", label: "Ctrl+Alt+Shift+." };
+    ? { accelerator: `Control+Alt+Command+${key}`, label: `⌃⌥⌘${key}` }
+    : { accelerator: `Control+Alt+Shift+${key}`, label: `Ctrl+Alt+Shift+${key}` };
 }
 
 /**
@@ -76,7 +76,8 @@ export function createComputerGuard(options: {
   visibilityChanged?(visible: boolean): void;
 }) {
   const platform = options.platform ?? process.platform;
-  const shortcut = shortcutFor(platform);
+  let shortcut = shortcutFor(platform);
+  let stopKey: string | undefined;
   let entries: ComputerGuardEntry[] = [];
   let language: Language = "zh";
   let shortcutRegistered = false;
@@ -143,24 +144,49 @@ export function createComputerGuard(options: {
       escapeRegistered = false;
     }
   };
+  const registerStop = (accelerator: string, callback: () => void) => {
+    try {
+      return options.globalShortcut.register(accelerator, callback);
+    } catch {
+      return false;
+    }
+  };
+  const releaseStop = (accelerator: string) => {
+    try {
+      options.globalShortcut.unregister(accelerator);
+    } catch {
+      // The OS can release the accelerator while its session is shutting down.
+    }
+  };
+  const testStopKey = (key: string) => {
+    const { accelerator } = shortcutFor(platform, key);
+    if (shortcutRegistered && shortcut.accelerator === accelerator) return true;
+    if (!registerStop(accelerator, () => {})) return false;
+    releaseStop(accelerator);
+    return true;
+  };
+  const stopAll = () => push({ kind: "stopAll" });
   const registerShortcut = (hasEntries: boolean, hasRunning: boolean) => {
-    if (hasEntries !== shortcutRegistered) {
-      if (hasEntries) {
-        try {
-          shortcutRegistered = options.globalShortcut.register(shortcut.accelerator, () =>
-            push({ kind: "stopAll" }),
-          );
-        } catch {
-          shortcutRegistered = false;
-        }
-        if (!shortcutRegistered) options.logger.warn("computer stop shortcut unavailable");
+    if (!hasEntries && shortcutRegistered) {
+      releaseStop(shortcut.accelerator);
+      shortcutRegistered = false;
+    }
+    const wanted = shortcutFor(platform, stopKey);
+    if (hasEntries && (!shortcutRegistered || shortcut.accelerator !== wanted.accelerator)) {
+      const fallback = shortcutFor(platform);
+      const next = registerStop(wanted.accelerator, stopAll)
+        ? wanted
+        : !shortcutRegistered &&
+            wanted.accelerator !== fallback.accelerator &&
+            registerStop(fallback.accelerator, stopAll)
+          ? fallback
+          : undefined;
+      if (next) {
+        if (shortcutRegistered) releaseStop(shortcut.accelerator);
+        shortcut = next;
+        shortcutRegistered = true;
       } else {
-        try {
-          options.globalShortcut.unregister(shortcut.accelerator);
-        } catch {
-          // Best-effort cleanup during teardown or when the OS already released the accelerator.
-        }
-        shortcutRegistered = false;
+        options.logger.warn("computer stop shortcut unavailable");
       }
     }
     escapeWanted = hasRunning;
@@ -248,6 +274,7 @@ export function createComputerGuard(options: {
 
   function update(params: HostComputerGuardParams["host.computerGuard.update"]) {
     language = params.language;
+    stopKey = params.stopKey;
     entries = params.entries;
     registerShortcut(
       entries.length > 0,
@@ -351,6 +378,8 @@ export function createComputerGuard(options: {
     const p = params as never;
     const table: { [M in Method]: () => Promise<HostComputerGuardResults[M]> } = {
       "host.computerGuard.update": async () => update(p),
+      "host.computerGuard.testStopKey": async () =>
+        testStopKey((params as HostComputerGuardParams["host.computerGuard.testStopKey"]).key),
       "host.computerGuard.actions": () =>
         nextActions((params as HostComputerGuardParams["host.computerGuard.actions"]).waitMs),
       "host.computerGuard.prepareAutomation": async () => prepareAutomation(p),

@@ -66,6 +66,39 @@ export const PermissionLevelsSchema = z.strictObject({
   pi_repair: LevelSchema.default("ask"),
   settings_change: LevelSchema.default("ask"),
 });
+export const DEFAULT_PERMISSION_LEVELS = Object.freeze({
+  connector: "ask",
+  run_command: "ask",
+  // Opens the category; "ask" is the global default ("always allow" needs an explicit list).
+  computer: "ask",
+  // Operating a phone starts like operating the computer.
+  phone_control: "ask",
+  read_file: "always",
+  list_dir: "always",
+  // Owner decision 2026-10-23: writes inside the workplace are checkpointed and can be undone,
+  // so they no longer ask by default; outside writes stay refused (OUTSIDE_WORKPLACE_LEVELS).
+  // Stored settings are full snapshots and cannot tell an explicit "ask" from the old default,
+  // so only installs that never saved permissions pick this up (no migration).
+  write_file: "always",
+  read_ai_config: "ask",
+  // Migrates the old global "never" once; Bot/group overrides stay independent.
+  read_messages: "always",
+  send_out: "ask",
+  // Maintainers 2026-11-19: visiting and reading websites no longer asks. The first automatic login
+  // and the first form submission per site, paid image generation and a search service's
+  // first use still ask at this level; like write_file above, only installs that never saved
+  // permissions pick it up.
+  web: "always",
+  // Each hand-off to an external agent asks until the user allows it for good.
+  agent_delegation: "ask",
+  bot_contact: "ask",
+  // Only the default Pi's own override is ever changed; the default asks every time.
+  bot_management: "ask",
+  work_dispatch: "ask",
+  pi_repair: "ask",
+  settings_change: "ask",
+} satisfies PermissionLevels);
+
 export const PermissionOverridesSchema = PermissionLevelsSchema.omit({
   connector: true,
   phone_control: true,

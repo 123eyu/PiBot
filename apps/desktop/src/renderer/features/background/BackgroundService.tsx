@@ -4,6 +4,7 @@ import {
   SettingsRow,
   SettingsSection,
   type Tone,
+  useRpc,
   useSettings,
   waitRpc,
 } from "@pibot/renderer-kit";
@@ -31,8 +32,14 @@ const TONE: Record<ServiceState, Tone> = {
  * The brain host on this computer: one sentence of state with a coloured dot and a restart
  * button; uptime and restart counters are left to the exported logs.
  */
-export function BackgroundService() {
-  const { t } = useSettings();
+export function BackgroundService({
+  onIssuesChange,
+}: {
+  onIssuesChange?(count: number): void;
+} = {}) {
+  const { t, language } = useSettings();
+  const { peer } = useRpc();
+  const [next, setNext] = useState<{ name: string; at: string } | null>();
   const [state, setState] = useState<DesktopBackgroundResults["background.state"]>();
   const [error, setError] = useState<ReturnType<typeof routineError>>();
   const [confirm, setConfirm] = useState(false);
@@ -73,6 +80,48 @@ export function BackgroundService() {
       clearTimeout(timer);
     };
   }, [revision]);
+  useEffect(() => {
+    if (!peer) return;
+    const owner = new AbortController();
+    const read = () => {
+      void peer
+        .call("routines.summary", undefined, {
+          signal: AbortSignal.any([owner.signal, AbortSignal.timeout(5000)]),
+        })
+        .then(
+          (summary) => {
+            if (!owner.signal.aborted) setNext(summary.next);
+          },
+          () => {
+            /* The local service status remains useful while a schedule read is unavailable. */
+          },
+        );
+    };
+    read();
+    const timer = setInterval(read, 30_000);
+    return () => {
+      owner.abort();
+      clearInterval(timer);
+    };
+  }, [peer]);
+  const hasIssue = Boolean(
+    error || action.error || state?.state === "failed" || state?.state === "stopped",
+  );
+  useEffect(() => {
+    onIssuesChange?.(Number(hasIssue));
+  }, [hasIssue, onIssuesChange]);
+  const nextLabel =
+    next === undefined
+      ? undefined
+      : next
+        ? t("settings.routines.next", {
+            name: next.name,
+            time: new Intl.DateTimeFormat(language === "zh" ? "zh-CN" : "en", {
+              dateStyle: "short",
+              timeStyle: "short",
+            }).format(new Date(next.at)),
+          })
+        : t("settings.routines.none");
   const restart = () => {
     const bridge = backgroundBridge();
     if (!bridge) return;
@@ -92,8 +141,10 @@ export function BackgroundService() {
     <SettingsSection title={t("computer.title")}>
       {state && !confirm && (
         <SettingsRow
+          id="settings-routine-service"
           icon="settings"
           tone="teal"
+          note={nextLabel}
           dot={TONE[state.state]}
           label={t(`computer.state.${state.state}`)}
         >

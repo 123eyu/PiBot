@@ -207,6 +207,12 @@ export const computerMethodCases = {
     badParams: { screenshotRetentionDays: 31 },
     badResult: {},
   },
+  "computer.settings.stopKey": {
+    params: { key: "F8" },
+    result: { saved: true },
+    badParams: { key: "Escape" },
+    badResult: { saved: "yes" },
+  },
   "computer.steps": {
     params: { runId: id, limit: 50 },
     result: [step],
@@ -248,6 +254,12 @@ export const computerHostGuardCases = {
     result: null,
     badParams: { language: "zh", entries: [{ ...guardEntry, mode: "busy" }] },
     badResult: {},
+  },
+  "host.computerGuard.testStopKey": {
+    params: { key: "." },
+    result: true,
+    badParams: { key: "Control+X" },
+    badResult: 1,
   },
   "host.computerGuard.actions": {
     params: { waitMs: 20_000 },

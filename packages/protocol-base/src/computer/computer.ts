@@ -61,8 +61,10 @@ export const ComputerBlocklistEntrySchema = z.strictObject({
   // A removable suggestion the user unticked; listed so the UI can show it unchecked.
   removed: z.boolean().optional(),
 });
+export const ComputerStopKeySchema = z.string().regex(/^(?:[A-Z0-9.]|F(?:[1-9]|1[0-2]))$/);
 export const ComputerSettingsSchema = z.strictObject({
   screenshotRetentionDays: z.number().int().min(1).max(30),
+  stopKey: ComputerStopKeySchema.optional(),
 });
 
 // ---- Steps, live state and system permissions ---------------------------------------------

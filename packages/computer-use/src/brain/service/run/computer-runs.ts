@@ -11,7 +11,7 @@ import {
   RpcError,
   sameAppId,
 } from "@pibot/computer-use-contract/full";
-import { AppBlocklistRepo, BotsRepo, SettingsRepo } from "@pibot/storage";
+import { AppBlocklistRepo, BotsRepo, ComputerSettingsRepo, SettingsRepo } from "@pibot/storage";
 
 import type { ComputerContext } from "../../context.ts";
 import { delay, ForegroundLock } from "../grants/computer-foreground.ts";
@@ -88,7 +88,11 @@ export class ComputerRuns {
       host: () => local.deps.host.computerGuard,
       // The indicator is app chrome: it follows the interface language setting, not the
       // language the user happened to write this run's message in.
-      snapshot: () => ({ language: this.language(), entries: this.entries() }),
+      snapshot: () => ({
+        language: this.language(),
+        entries: this.entries(),
+        stopKey: new ComputerSettingsRepo(local.deps.db).get().stopKey,
+      }),
       onAction: (action) => this.onAction(action),
       logger: local.deps.logger,
       shutdown: local.shutdown.signal,

@@ -74,6 +74,7 @@ export function AuxiliaryModelSettings({
       <SettingsRow
         icon="star"
         tone="amber"
+        id="settings-auxiliary"
         label={t("models.auxiliaryModel")}
         note={t("models.auxiliaryNote")}
       >

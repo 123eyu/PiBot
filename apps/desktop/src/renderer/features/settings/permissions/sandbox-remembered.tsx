@@ -59,7 +59,7 @@ export function SandboxRemembered({
       <SettingsLinkRow
         icon="shield"
         tone="orange"
-        label={t("permissions.sandboxRemembered")}
+        label={t("settings.permissions.sandboxRemembered")}
         note={note}
         onClick={open}
       />

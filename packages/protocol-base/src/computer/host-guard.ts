@@ -8,6 +8,7 @@ import { ComputerAppIdSchema, MAX_COMPUTER_APPS, plainText } from "./apps.ts";
 // consent warm-up and the user-editable blocklist mirror. The host never decides anything
 // here: it shows what brain says and reports the user's clicks back through `actions`.
 
+import { ComputerStopKeySchema } from "./computer.ts";
 import { ComputerWindowVisibilitySchema } from "./host.ts";
 
 const label = (max: number) => z.string().trim().min(1).max(max).refine(plainText);
@@ -60,8 +61,13 @@ export const HostComputerGuardMethods = {
     params: z.strictObject({
       language: z.enum(["zh", "en"]),
       entries: z.array(ComputerGuardEntrySchema).max(20),
+      stopKey: ComputerStopKeySchema.optional(),
     }),
     result: z.null(),
+  },
+  "host.computerGuard.testStopKey": {
+    params: z.strictObject({ key: ComputerStopKeySchema }),
+    result: z.boolean(),
   },
   /** Long poll for indicator clicks and the stop shortcut; returns early when anything arrives. */
   "host.computerGuard.actions": {

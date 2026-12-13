@@ -66,6 +66,7 @@ function LockIcon() {
 }
 
 const MATCH_LIMIT = 50;
+const VISIBLE_APPS = 6;
 
 /** Search this computer's apps and pick one, instead of a checklist of every app. */
 function AddAppPopover({
@@ -206,6 +207,8 @@ export function BlocklistSettings() {
   const { peer } = useRpc();
   const list = useBlocklist();
   const [busy, setBusy] = useState(false);
+  const [fixedExpanded, setFixedExpanded] = useState(false);
+  const [mineExpanded, setMineExpanded] = useState(false);
   const [error, setError] = useState<ReturnType<typeof computerErrorKey>>();
   const locked = useRef(false);
   const platform = hostPlatform();
@@ -272,6 +275,7 @@ export function BlocklistSettings() {
   return (
     <SettingsSection title={t("computerUse.blocklist.title")}>
       <SettingsRow
+        id="settings-blocklist"
         icon="hide"
         tone="red"
         stacked
@@ -279,11 +283,22 @@ export function BlocklistSettings() {
         note={t("computerUse.blocklist.alwaysNote")}
       >
         <div className={styles.chips} data-flush>
-          {fixed.map((item) => (
+          {(fixedExpanded ? fixed : fixed.slice(0, VISIBLE_APPS)).map((item) => (
             <span key={item.name} className={styles.chip} data-locked>
               <LockIcon /> {item.name}
             </span>
           ))}
+          {fixed.length > VISIBLE_APPS && (
+            <Button
+              variant="pill"
+              aria-expanded={fixedExpanded}
+              onClick={() => setFixedExpanded(!fixedExpanded)}
+            >
+              {fixedExpanded
+                ? t("settings.apps.less")
+                : t("settings.apps.more", { count: fixed.length - VISIBLE_APPS })}
+            </Button>
+          )}
           {list.loading && !list.data && <span role="status">{t("common.loading")}</span>}
         </div>
       </SettingsRow>
@@ -296,7 +311,7 @@ export function BlocklistSettings() {
       >
         {mine.length > 0 && (
           <div className={styles.chips} data-flush>
-            {mine.map((item) => (
+            {(mineExpanded ? mine : mine.slice(0, VISIBLE_APPS)).map((item) => (
               <span key={item.name} className={styles.chip}>
                 {item.name}
                 <button
@@ -309,6 +324,17 @@ export function BlocklistSettings() {
                 </button>
               </span>
             ))}
+            {mine.length > VISIBLE_APPS && (
+              <Button
+                variant="pill"
+                aria-expanded={mineExpanded}
+                onClick={() => setMineExpanded(!mineExpanded)}
+              >
+                {mineExpanded
+                  ? t("settings.apps.less")
+                  : t("settings.apps.more", { count: mine.length - VISIBLE_APPS })}
+              </Button>
+            )}
           </div>
         )}
         {list.data && <AddAppPopover blocked={blocked} disabled={busy || !peer} add={add} />}
@@ -378,6 +404,7 @@ export function ScreenshotRetention() {
   return (
     <SettingsSection title={t("computerUse.retention.title")}>
       <SettingsRow
+        id="settings-screenshot-retention"
         icon="camera"
         tone="violet"
         label={t("computerUse.retention.label")}

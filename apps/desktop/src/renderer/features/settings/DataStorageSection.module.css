@@ -66,3 +66,47 @@
 .inlineError {
   color: var(--danger);
 }
+
+.usage {
+  padding: 10px 16px 14px;
+}
+.meter {
+  display: flex;
+  height: 8px;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--b2);
+  overflow: hidden;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+[data-storage-slice="chats"] {
+  background: var(--avatar-violet);
+}
+[data-storage-slice="logs"] {
+  background: var(--avatar-amber);
+}
+[data-storage-slice="runtimes"] {
+  background: var(--avatar-teal);
+}
+[data-storage-slice="other"] {
+  background: var(--b3);
+}

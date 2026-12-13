@@ -123,7 +123,7 @@ export function NetworkProxySettings({ focus = false }: { focus?: boolean } = {}
       if (!current.signal.aborted && version === revision.current) setTestResult(result);
     });
   return (
-    <SettingsSection id="network-proxy-settings" title={t("network.title")}>
+    <SettingsSection id="network-proxy-settings" title={t("settings.networkGroup")}>
       <SettingsRow
         icon="network"
         tone="orange"
@@ -141,37 +141,40 @@ export function NetworkProxySettings({ focus = false }: { focus?: boolean } = {}
           />
         </span>
       </SettingsRow>
-      <form
-        className={layoutStyles.row}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (address.trim() !== saved) save({ enabled: network?.enabled ?? false });
-        }}
-      >
-        <input
-          className={layoutStyles.input}
-          aria-label={t("network.address")}
-          value={address}
-          type="text"
-          placeholder={t("network.placeholder")}
-          disabled={disabled}
-          autoComplete="off"
-          maxLength={2048}
-          onChange={(event) => setAddress(event.target.value)}
-          onBlur={() => {
+      <details open={focus || undefined}>
+        <summary className={layoutStyles.line}>{t("settings.proxy.expand")}</summary>
+        <form
+          className={layoutStyles.row}
+          onSubmit={(event) => {
+            event.preventDefault();
             if (address.trim() !== saved) save({ enabled: network?.enabled ?? false });
           }}
-        />
-        <Button
-          type="button"
-          variant="secondary"
-          loading={testTask.busy}
-          disabled={disabled || !network?.enabled}
-          onClick={test}
         >
-          {t("network.test")}
-        </Button>
-      </form>
+          <input
+            className={layoutStyles.input}
+            aria-label={t("network.address")}
+            value={address}
+            type="text"
+            placeholder={t("network.placeholder")}
+            disabled={disabled}
+            autoComplete="off"
+            maxLength={2048}
+            onChange={(event) => setAddress(event.target.value)}
+            onBlur={() => {
+              if (address.trim() !== saved) save({ enabled: network?.enabled ?? false });
+            }}
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            loading={testTask.busy}
+            disabled={disabled || !network?.enabled}
+            onClick={test}
+          >
+            {t("network.test")}
+          </Button>
+        </form>
+      </details>
       {offering && (
         <SettingsLine role="status" dot="ok">
           {t("network.systemSuggested")}

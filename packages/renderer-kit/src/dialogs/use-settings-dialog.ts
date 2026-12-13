@@ -1,11 +1,26 @@
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
-export function useSettingsDialog(onClose: () => void) {
+export function useSettingsDialog(onClose: () => void, scene = false, anchor?: string) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [closing, setClosing] = useState(false);
+  const close = useCallback(() => setClosing(true), []);
   useLayoutEffect(() => {
     const element = dialog.current;
-    const opener = document.activeElement;
+    const trigger = anchor ? document.querySelector<HTMLElement>(anchor) : undefined;
+    const opener = document.activeElement === document.body ? trigger : document.activeElement;
+    const origin = trigger ?? opener;
+    if (scene && origin instanceof HTMLElement) {
+      const bounds = origin.getBoundingClientRect();
+      element?.style.setProperty("--settings-origin-x", `${bounds.left + bounds.width / 2}px`);
+      element?.style.setProperty("--settings-origin-y", `${bounds.top + bounds.height / 2}px`);
+    }
     element?.showModal();
     const initial =
       element?.querySelector<HTMLElement>("[data-dialog-initial-focus]") ??
@@ -16,13 +31,14 @@ export function useSettingsDialog(onClose: () => void) {
       if (opener instanceof HTMLElement && opener.isConnected)
         opener.focus({ preventScroll: true });
     };
-  }, []);
+  }, [anchor, scene]);
   useEffect(() => {
     if (!closing) return;
-    const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 150;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const duration = scene ? (reduced ? 160 : 300) : reduced ? 0 : 150;
     const timer = window.setTimeout(onClose, duration);
     return () => window.clearTimeout(timer);
-  }, [closing, onClose]);
+  }, [closing, onClose, scene]);
   const trapFocus = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.target instanceof Element && event.target.closest("dialog") !== event.currentTarget)
       return;
@@ -33,7 +49,9 @@ export function useSettingsDialog(onClose: () => void) {
       ),
     ].filter(
       (element) =>
-        element.getClientRects().length && !element.closest("[hidden], fieldset:disabled"),
+        element.tabIndex >= 0 &&
+        element.getClientRects().length &&
+        !element.closest("[hidden], fieldset:disabled"),
     );
     const first = elements[0];
     const last = elements.at(-1);
@@ -51,5 +69,5 @@ export function useSettingsDialog(onClose: () => void) {
       first.focus();
     }
   };
-  return { dialog, closing, close: () => setClosing(true), trapFocus };
+  return { dialog, closing, close, trapFocus };
 }

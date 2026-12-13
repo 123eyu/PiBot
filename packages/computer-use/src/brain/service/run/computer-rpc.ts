@@ -304,4 +304,17 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
   });
   handle("computer.settings.get", async () => new ComputerSettingsRepo(db).get());
   handle("computer.settings.set", async (params) => new ComputerSettingsRepo(db).set(params));
+  handle("computer.settings.stopKey", async ({ key }) => {
+    const host = local.deps.host.computerGuard;
+    if (!host) return { saved: false };
+    const available = await host.call(
+      "host.computerGuard.testStopKey",
+      { key },
+      AbortSignal.timeout(5000),
+    );
+    if (!available) return { saved: false };
+    new ComputerSettingsRepo(db).set({ stopKey: key });
+    gate.runs.guard.changed();
+    return { saved: true };
+  });
 }

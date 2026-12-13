@@ -115,9 +115,17 @@ function Routes() {
     if ("view" in navigation) {
       // Tray / menu-bar entries. "New chat" starts a fresh topic with the main Bot, the same as
       // the chat header's new-topic button; without a main Bot it opens "New Bot".
+      if (navigation.view === "settings") {
+        if (document.querySelector("[data-settings-screen]")) {
+          window.dispatchEvent(new Event("pibot:close-settings"));
+        } else {
+          openSettings("general");
+        }
+        consumeNavigation(navigation);
+        return () => owner.abort();
+      }
       closeSettings();
       if (navigation.view === "inbox") openWorkspace({ name: "inbox" });
-      else if (navigation.view === "settings") openSettings("general");
       else if (navigation.view === "about" || navigation.view === "updates")
         setAppPanel(navigation.view);
       else if (navigation.view === "provider-import") {

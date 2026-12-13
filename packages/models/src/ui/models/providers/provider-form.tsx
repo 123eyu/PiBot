@@ -9,6 +9,7 @@ import {
 import type { useTask } from "@pibot/renderer-kit";
 import {
   modelDisplayName,
+  SetupError,
   setupStyles as styles,
   TaskStatus,
   useRpc,
@@ -16,7 +17,13 @@ import {
 } from "@pibot/renderer-kit";
 import { Button, Chip, TextField } from "@pibot/ui";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { requirePeer, saveKey, testProvider, writeCredential } from "../../setup/operations.ts";
+import {
+  providerIdentity,
+  requirePeer,
+  saveKey,
+  testProvider,
+  writeCredential,
+} from "../../setup/operations.ts";
 import modelStyles from "../models.module.css";
 import { ChatGPTSignIn } from "./ChatGPTSignIn.tsx";
 import { ClaudePlanNote } from "./ClaudePlanNote.tsx";
@@ -29,13 +36,14 @@ import detailStyles from "./provider-detail.module.css";
 import { providerMonogram } from "./provider-monogram.ts";
 
 export type Task = ReturnType<typeof useTask>;
-export type ConnectionState = "unknown" | "ok" | "failed";
+export type ConnectionState = "unknown" | "ok" | "failed" | "rejected";
 export function ProviderForm({
   provider,
   testModelId,
   task,
   refresh,
   onDirtyChange,
+  onConnectionChange,
   compact = false,
   saved,
   addModelIds,
@@ -47,6 +55,7 @@ export function ProviderForm({
   task: Task;
   refresh(): Promise<void>;
   onDirtyChange?(dirty: boolean): void;
+  onConnectionChange?(identity: string, state: ConnectionState): void;
   /**
    * Onboarding already names the provider (its route or provider picker) and shows the
    * task status, and a first run has nothing to manage yet; it keeps only the key path.
@@ -70,8 +79,11 @@ export function ProviderForm({
   const connection: ConnectionState =
     provider.configured && connectionState.key === providerKey ? connectionState.state : "unknown";
   const setConnection = useCallback(
-    (state: ConnectionState) => setConnectionState({ key: providerKey, state }),
-    [providerKey],
+    (state: ConnectionState) => {
+      setConnectionState({ key: providerKey, state });
+      onConnectionChange?.(providerIdentity(provider), state);
+    },
+    [onConnectionChange, provider, providerKey],
   );
   useEffect(() => {
     if (provider.auth === "apiKey") onDirtyChange?.(!!key);
@@ -110,7 +122,11 @@ export function ProviderForm({
         ),
       );
     } catch (error) {
-      setConnection("failed");
+      setConnection(
+        error instanceof SetupError && error.key === "errors.provider_rejected"
+          ? "rejected"
+          : "failed",
+      );
       throw error;
     }
   };
@@ -125,7 +141,7 @@ export function ProviderForm({
         : provider.chatgpt?.state === "error"
           ? { tone: "danger" as const, label: t("auth.state.error") }
           : { tone: "ok" as const, label: t("auth.state.connected") }
-      : connection === "failed"
+      : connection === "failed" || connection === "rejected"
         ? { tone: "danger" as const, label: t("auth.state.notConnected") }
         : connection === "ok"
           ? { tone: "ok" as const, label: t("auth.state.connected") }
@@ -135,6 +151,7 @@ export function ProviderForm({
       aria-label={t("models.providerSettings")}
       className={compact ? styles.stack : `${styles.panel} ${styles.stack}`}
     >
+      {!compact && task.error && <TaskStatus task={task} />}
       {!compact && (
         <div className={detailStyles.providerHeading}>
           <span
@@ -190,7 +207,7 @@ export function ProviderForm({
           </a>
         </div>
       )}
-      {provider.baseUrl && (
+      {!onConnectionChange && provider.baseUrl && (
         <p className={styles.note}>{t("models.endpoint", { url: provider.baseUrl })}</p>
       )}
       {provider.id === "anthropic" && !compact && <ClaudePlanNote />}
@@ -203,7 +220,7 @@ export function ProviderForm({
               : t("models.keySaved", { hint: provider.keyHint })}
           </p>
         )}
-      {!compact && <TaskStatus task={task} />}
+      {!compact && !task.error && <TaskStatus task={task} />}
       {provider.auth === "apiKey" ? (
         <>
           {provider.id === "openrouter" && (
@@ -239,12 +256,11 @@ export function ProviderForm({
                 const rpc = requirePeer(peer);
                 if (task.blocked) return;
                 setConnection("unknown");
-                let saved: Awaited<ReturnType<typeof saveKey>>;
-                try {
-                  saved = await saveKey(rpc, provider.id, key);
-                } finally {
-                  setKey("");
-                }
+                const saved = await saveKey(rpc, provider.id, key).catch((error: unknown) => {
+                  if (!onDirtyChange) setKey("");
+                  throw error;
+                });
+                setKey("");
                 await refresh();
                 await test(saved.freeModel);
               });
@@ -289,7 +305,12 @@ export function ProviderForm({
               </div>
             )}
             {!showSaved && (
-              <Button type="submit" loading={task.busy} disabled={!key || task.blocked || !peer}>
+              <Button
+                data-settings-save-draft
+                type="submit"
+                loading={task.busy}
+                disabled={!key || task.blocked || !peer}
+              >
                 {t("models.saveAndTest")}
               </Button>
             )}

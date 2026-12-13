@@ -8,6 +8,7 @@ import {
 import {
   layoutStyles,
   normalizedThinking,
+  SettingsHero,
   SettingsLine,
   SettingsRow,
   SettingsSection,
@@ -119,12 +120,12 @@ export function DefaultModelSettings({
   const locked = disabled || task.busy || !peer || !settings;
   return (
     <div ref={section} tabIndex={-1} className={layoutStyles.section}>
-      <SettingsSection title={t("models.defaultModel")}>
-        <SettingsRow
+      <div id="settings-default-model" tabIndex={-1}>
+        <SettingsHero
           icon="key"
-          tone="violet"
-          label={t("models.defaultModel")}
-          note={t("models.defaultNote")}
+          caption={t("models.defaultModel")}
+          title={selected?.name ?? defaults?.id ?? t("setup.chooseModel")}
+          note={facts.join(" · ") || t("models.defaultNote")}
         >
           <div className={layoutStyles.select}>
             <Combobox
@@ -149,18 +150,15 @@ export function DefaultModelSettings({
               }}
             />
           </div>
-        </SettingsRow>
+        </SettingsHero>
+      </div>
+      <SettingsSection>
         {health && (
           <SettingsLine tone="danger">
             <ModelHealthNotice reason={health} pickerId={pickerId} />
           </SettingsLine>
         )}
-        <SettingsRow
-          icon="star"
-          tone="amber"
-          label={t("models.thinking")}
-          note={facts.join(" · ") || undefined}
-        >
+        <SettingsRow icon="star" tone="amber" id="settings-thinking" label={t("models.thinking")}>
           <div className={layoutStyles.selectSmall}>
             <Combobox
               {...comboboxText}
