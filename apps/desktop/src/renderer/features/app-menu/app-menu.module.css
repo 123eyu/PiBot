@@ -291,7 +291,7 @@
   font-size: 13px;
   color: var(--text2);
 }
-.pref > span {
+.prefs .pref > span {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -309,7 +309,7 @@
 .pref fieldset > label {
   min-width: 0;
 }
-.pref fieldset > label > span {
+.prefs .pref :where(fieldset) > label > span {
   padding-inline: 5px;
   white-space: normal;
   overflow-wrap: anywhere;
