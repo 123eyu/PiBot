@@ -238,11 +238,12 @@ export interface PhoneControlDriver {
  * shown as Pi Bot's own words). Thrown by `list`/`screen`; `act` reports through its result.
  */
 export class PhoneControlError extends Error {
-  constructor(
-    readonly status: Exclude<PhoneActStatus, "done">,
-    readonly detail: string,
-  ) {
+  readonly status: Exclude<PhoneActStatus, "done">;
+  readonly detail: string;
+  constructor(status: Exclude<PhoneActStatus, "done">, detail: string) {
     super(`phone_control_${status}`);
+    this.status = status;
+    this.detail = detail;
     this.name = "PhoneControlError";
   }
 }

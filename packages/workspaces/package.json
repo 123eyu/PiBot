@@ -29,6 +29,7 @@
     "@pibot/workspaces-contract": "workspace:0.0.0",
     "@pibot/office-contract": "workspace:0.0.0",
     "react": "19.3.0",
+    "react-dom": "19.3.0",
     "zod": "4.6.5"
   },
   "devDependencies": {
