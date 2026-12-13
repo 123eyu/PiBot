@@ -344,6 +344,7 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     modelsSettings,
     credentialsSettings,
     workplaceSettings,
+    openSettings,
     draftLine,
   };
 }

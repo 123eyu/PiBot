@@ -1,4 +1,4 @@
-import { replyCards } from "@pibot/client-core";
+import { errorTextKey, replyCards } from "@pibot/client-core";
 import type { TranslationKey } from "@pibot/i18n";
 import { useChatChanges } from "@pibot/workspaces/ui";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
@@ -174,7 +174,7 @@ export function useChatWorkspace({
                 : state.requestError === "quote_unavailable"
                   ? "chat.quoteUnavailable"
                   : state.requestError
-                    ? `errors.${state.requestError}`
+                    ? errorTextKey(state.requestError)
                     : undefined;
   return {
     sidePane,

@@ -216,6 +216,7 @@ const rules: Step[] = [
   { label: "boundaries", command: "node", args: ["tools/dev/domain-boundaries.ts"] },
   { label: "agents-sync", command: "node", args: ["scripts/sync-agent-docs.mjs", "--check"] },
   { label: "i18n-keys", command: "node", args: ["tools/dev/check-i18n-keys.ts"] },
+  { label: "error-actions", command: "node", args: ["tools/dev/check-error-actions.ts"] },
   {
     label: "tsconfig-references",
     command: "node",
