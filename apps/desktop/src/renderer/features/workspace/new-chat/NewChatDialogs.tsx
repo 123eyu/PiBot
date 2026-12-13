@@ -230,7 +230,7 @@ function NewGroupBot({
       )}
       {state.role === "custom" && (
         <>
-          <CustomBotCreate state={state} id={id} description={description} />
+          <CustomBotCreate state={state} id={id} description={description} onClose={close} />
           <Button type="submit" form={id} loading={state.task.busy}>
             {t("workspace.newBot")}
           </Button>
