@@ -361,41 +361,44 @@ export function Sidebar() {
   const regular = data.entries.filter((e) => !e.pinnedAt);
   return (
     <nav className={styles.sidebar} aria-label={t("sidebar.chats")}>
-      <div className={styles.titlebar}>
-        <div className={styles.topActions}>
-          <Button
-            ref={newButton}
-            variant="ghost"
-            aria-label={t("workspace.new")}
-            title={`${t("workspace.newWhat")} · ${formatShortcut(newShortcut, platform)}`}
-            aria-keyshortcuts={shortcutAriaKeys(newShortcut, platform)}
-            aria-haspopup="menu"
-            aria-expanded={!!newMenu}
-            aria-controls={newMenu ? "sidebar-new-menu" : undefined}
-            data-new-menu-trigger
-            onClick={(event) => openNewMenu(event.currentTarget)}
-          >
-            <Icon name="plus" />
-          </Button>
-        </div>
+      {/* macOS needs a slim drag strip to clear the inline traffic lights; Windows and Linux start with Search + "+". */}
+      {platform === "darwin" && <div className={styles.dragRow} />}
+      <div className={styles.topBar}>
+        <Button
+          ref={searchTrigger}
+          variant="ghost"
+          className={styles.searchTrigger}
+          aria-keyshortcuts={shortcutAriaKeys(searchShortcut, platform)}
+          aria-haspopup="dialog"
+          data-global-search-trigger
+          onClick={(event) => {
+            event.currentTarget.focus({ preventScroll: true });
+            setSearchOpen(true);
+          }}
+        >
+          <Icon name="search" size={14} className={styles.searchTriggerIcon} />
+          <OneLineText className={styles.searchTriggerLabel}>
+            {t("workspace.searchChatsAndMessages")}
+          </OneLineText>
+          <kbd className={styles.searchKey}>{formatShortcut(searchShortcut, platform)}</kbd>
+        </Button>
+        <Button
+          ref={newButton}
+          variant="ghost"
+          className={styles.newButton}
+          aria-label={t("workspace.new")}
+          title={`${t("workspace.newWhat")} · ${formatShortcut(newShortcut, platform)}`}
+          aria-keyshortcuts={shortcutAriaKeys(newShortcut, platform)}
+          aria-haspopup="menu"
+          aria-expanded={!!newMenu}
+          aria-controls={newMenu ? "sidebar-new-menu" : undefined}
+          data-new-menu-trigger
+          onClick={(event) => openNewMenu(event.currentTarget)}
+        >
+          <Icon name="plus" size={16} />
+        </Button>
       </div>
       <CommandPauseBanner className={styles.health} />
-      <Button
-        ref={searchTrigger}
-        variant="ghost"
-        className={styles.searchTrigger}
-        aria-keyshortcuts={shortcutAriaKeys(searchShortcut, platform)}
-        aria-haspopup="dialog"
-        data-global-search-trigger
-        onClick={(event) => {
-          event.currentTarget.focus({ preventScroll: true });
-          setSearchOpen(true);
-        }}
-      >
-        <Icon name="search" size={15} />
-        <OneLineText>{t("workspace.search")}</OneLineText>
-        <kbd className={styles.searchKey}>{formatShortcut(searchShortcut, platform)}</kbd>
-      </Button>
       <div className={styles.shortcuts}>
         <Button
           variant="ghost"

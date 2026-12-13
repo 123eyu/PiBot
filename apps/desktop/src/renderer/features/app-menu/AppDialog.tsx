@@ -8,6 +8,8 @@ export function AppDialog({
   title,
   kind,
   mark,
+  leading,
+  frameless,
   busy,
   headingAction,
   wide,
@@ -16,9 +18,20 @@ export function AppDialog({
   children,
 }: {
   title: string;
-  kind?: "about-you" | "provider-import" | "conversation-import";
+  kind?:
+    | "about"
+    | "updates"
+    | "release-notes"
+    | "avatar"
+    | "about-you"
+    | "provider-import"
+    | "conversation-import";
   /** The dialog's coloured mark; its tone also washes the top of the dialog. */
   mark?: { icon: IconName; tone: Exclude<Tone, "neutral" | "red"> };
+  /** Optional custom leading visual in the header (e.g., the user's avatar in About You). */
+  leading?: ReactNode;
+  /** Hide the title bar and keep only a floating top-right close button (e.g., About Pi Bot). */
+  frameless?: boolean;
   busy?: boolean;
   headingAction?: ReactNode;
   wide?: boolean;
@@ -39,12 +52,18 @@ export function AppDialog({
       role="dialog"
       aria-modal="true"
       aria-busy={busy || undefined}
-      aria-labelledby={id}
+      aria-label={frameless ? title : undefined}
+      aria-labelledby={frameless ? undefined : id}
       className={`${dialogStyles.dialog} ${styles.dialog}`}
       data-closing={closing || undefined}
       data-app-dialog={kind}
+      data-frameless={frameless || undefined}
       data-wide={wide || undefined}
-      style={mark ? ({ "--dialog-c": `var(--avatar-${mark.tone})` } as CSSProperties) : undefined}
+      style={
+        mark && !frameless
+          ? ({ "--dialog-c": `var(--avatar-${mark.tone})` } as CSSProperties)
+          : undefined
+      }
       tabIndex={-1}
       onKeyDown={trapFocus}
       onCancel={(event) => {
@@ -61,16 +80,22 @@ export function AppDialog({
         requestClose();
       }}
     >
-      <header className={styles.header}>
-        <h1 id={id}>
-          {mark && <IconTile icon={mark.icon} tone={mark.tone} size="lg" />}
-          {title}
-        </h1>
-        <div className={styles.headerActions}>
-          {headingAction}
+      {frameless ? (
+        <div className={styles.framelessClose}>
           <CloseButton label={t("appMenu.close")} onClick={requestClose} disabled={busy} />
         </div>
-      </header>
+      ) : (
+        <header className={styles.header}>
+          <h1 id={id}>
+            {leading ?? (mark && <IconTile icon={mark.icon} tone={mark.tone} size="md" />)}
+            {title}
+          </h1>
+          <div className={styles.headerActions}>
+            {headingAction}
+            <CloseButton label={t("appMenu.close")} onClick={requestClose} disabled={busy} />
+          </div>
+        </header>
+      )}
       <div className={styles.content}>{children}</div>
     </dialog>
   );

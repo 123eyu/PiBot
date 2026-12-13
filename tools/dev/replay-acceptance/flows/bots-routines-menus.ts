@@ -138,12 +138,16 @@ export default async function (page: Page, step: FlowStepFn, _env: FlowScriptEnv
   await step("about-version-and-licences", async () => {
     await menu("关于 Pi Bot");
     const version = await js<string>(
-      `(document.body.innerText.match(/v\\d+\\.\\d+\\.\\d+(?: · [0-9a-f]{7,12})? · pi [\\d.]+/) || [""])[0]`,
+      `(document.body.innerText.match(/版本 \\d+\\.\\d+\\.\\d+/) || [""])[0]`,
     );
-    if (!version) throw new Error("no version line");
+    const kernel = await js<string>(
+      `(document.body.innerText.match(/内核 pi [\\d.]+/) || [""])[0]`,
+    );
+    if (!version || !kernel) throw new Error("no version or kernel line");
     await js(
-      `[...document.querySelectorAll("summary")].find((s) => s.innerText.startsWith("第三方依赖与许可")).click()`,
+      `document.querySelector('button[data-about-dependencies]')?.click() ?? [...document.querySelectorAll("button")].find((b) => b.innerText.startsWith("第三方依赖与许可"))?.click()`,
     );
+    await page.settle();
     await js(
       `__rg.set([...document.querySelectorAll("input")].find((i) => i.placeholder === "搜索依赖、版本或许可"), "electron")`,
     );
@@ -151,7 +155,7 @@ export default async function (page: Page, step: FlowStepFn, _env: FlowScriptEnv
     const hit = await page.has("electron-updater");
     await closeDialog();
     if (!hit) throw new Error("licence search found no electron-updater");
-    return version;
+    return `${version} · ${kernel}`;
   });
   await step("check-update", async () => {
     await menu("检查更新");

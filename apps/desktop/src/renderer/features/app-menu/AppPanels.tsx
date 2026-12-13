@@ -1,8 +1,10 @@
 import type { MethodResults } from "@pibot/protocol";
 import { hostPlatform, useRpc, useT } from "@pibot/renderer-kit";
-import { Button, Chip, Icon, Logo, TextField } from "@pibot/ui";
+import { Button, Chip, Icon, IconTile, Logo, TextField } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import styles from "./app-menu.module.css";
+import { ReleaseNotesPanel, useReleaseNotesCatalog } from "./ReleaseNotesPanel.tsx";
+import { useOptionalUpdates } from "./updates.tsx";
 
 export async function openWebsite(
   peer: ReturnType<typeof useRpc>["peer"],
@@ -11,18 +13,34 @@ export async function openWebsite(
   if (!peer) throw new Error("app_offline");
   await peer.call("app.openLink", { url });
 }
-export function AboutPanel({ openUpdates }: { openUpdates?: () => void }) {
+
+export function AboutPanel({
+  openUpdates,
+  openReleaseNotes,
+}: {
+  openUpdates?: () => void;
+  openReleaseNotes?: (version?: string) => void;
+}) {
   const t = useT(),
     { peer } = useRpc();
+  const updates = useOptionalUpdates();
+  const release = updates?.state;
   const [data, setData] = useState<{
     info: MethodResults["app.getInfo"];
     dependencies: MethodResults["app.dependencies"];
   }>();
   const [error, setError] = useState(false),
     [attempt, setAttempt] = useState(0),
+    [subview, setSubview] = useState<"main" | "dependencies" | "notes">("main"),
     [search, setSearch] = useState(""),
     [limit, setLimit] = useState(60);
-  const [feedback, setFeedback] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  const [linkError, setLinkError] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const notesCatalog = useReleaseNotesCatalog(data?.info.version.split(":")[0]);
+
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: Retry explicitly starts a fresh request.
   useEffect(() => {
     let alive = true;
@@ -44,84 +62,67 @@ export function AboutPanel({ openUpdates }: { openUpdates?: () => void }) {
       alive = false;
     };
   }, [peer, attempt]);
+
   const filtered =
     data?.dependencies.filter((d) =>
       `${d.name} ${d.version} ${d.license}`.toLowerCase().includes(search.toLowerCase()),
     ) ?? [];
-  const version = data?.info.version.split(":")[0];
+  const version = data?.info.version.split(":")[0] ?? release?.currentVersion.split(":")[0];
+  const piVersion = data?.info.piVersion;
   const commit = typeof __PIBOT_COMMIT__ === "string" ? __PIBOT_COMMIT__ : undefined;
+
   const copyDetails = async () => {
-    if (!data) return;
+    if (!version) return;
+    setLinkError(false);
     try {
       await navigator.clipboard.writeText(
-        [`Pi Bot ${version}`, commit, `pi ${data.info.piVersion}`, hostPlatform()]
+        [`Pi Bot ${version}`, commit, piVersion ? `pi ${piVersion}` : undefined, hostPlatform()]
           .filter(Boolean)
           .join(" · "),
       );
-      setFeedback(t("appMenu.versionCopied"));
+      setCopied(true);
+      clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied(false), 2000);
     } catch {
-      setFeedback(t("workspace.failed"));
+      setLinkError(true);
     }
   };
-  const openAboutLink = (url: string) =>
-    void openWebsite(peer, url).catch(() => setFeedback(t("workspace.failed")));
-  return (
-    <>
-      <div className={styles.brand}>
-        <Logo size={76} />
-        <h2>{t("appMenu.productName")}</h2>
-        {data ? (
+
+  const openAboutLink = (url: string) => {
+    setLinkError(false);
+    void openWebsite(peer, url).catch(() => setLinkError(true));
+  };
+
+  if (subview === "notes") {
+    return (
+      <div data-about-panel>
+        <ReleaseNotesPanel catalog={notesCatalog} onBack={() => setSubview("main")} />
+      </div>
+    );
+  }
+
+  if (subview === "dependencies") {
+    return (
+      <div className={styles.dependenciesView} data-about-panel>
+        <div className={styles.subviewHeader}>
           <Button
             variant="ghost"
-            title={t("appMenu.copyVersion")}
-            onClick={() => void copyDetails()}
+            className={styles.subviewBack}
+            onClick={() => {
+              setSubview("main");
+              setSearch("");
+              setLimit(60);
+            }}
           >
-            {[`v${version}`, commit?.slice(0, 8), `pi ${data.info.piVersion}`]
-              .filter(Boolean)
-              .join(" · ")}
-            <Icon name="copy" size={14} />
+            <Icon name="back" size={15} />
+            {t("appMenu.back")}
           </Button>
-        ) : (
-          <p className={styles.note}>{t("common.loading")}</p>
-        )}
-      </div>
-      {error && (
-        <p role="alert" className={styles.error}>
-          {t("workspace.failed")}{" "}
-          <Button variant="ghost" onClick={() => setAttempt((n) => n + 1)}>
-            {t("common.retry")}
-          </Button>
-        </p>
-      )}
-      <div className={styles.actions}>
-        {openUpdates && (
-          <Button variant="ghost" onClick={openUpdates}>
-            {t("appMenu.update.allNotes")}
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          disabled={!peer}
-          onClick={() => openAboutLink("https://github.com/w01fb0ss/PiBot/tree/main/docs/privacy")}
-        >
-          {t("appMenu.privacy")}
-        </Button>
-        <Button
-          variant="ghost"
-          disabled={!peer}
-          onClick={() => openAboutLink("https://github.com/w01fb0ss/PiBot")}
-        >
-          {t("appMenu.sourceCode")}
-        </Button>
-      </div>
-      {feedback && (
-        <p role="status" className={styles.note}>
-          {feedback}
-        </p>
-      )}
-      {data && (
-        <details className={styles.dependencies}>
-          <summary>{t("appMenu.dependencies", { count: data.dependencies.length })}</summary>
+          <span className={styles.subviewTitle}>
+            {t("appMenu.dependencies", { count: data?.dependencies.length ?? 0 })}
+          </span>
+        </div>
+        <div className={styles.dependenciesSearch}>
+          <Icon name="search" size={14} className={styles.dependenciesSearchIcon} />
           <input
             type="search"
             aria-label={t("appMenu.searchDependencies")}
@@ -132,19 +133,21 @@ export function AboutPanel({ openUpdates }: { openUpdates?: () => void }) {
               setLimit(60);
             }}
           />
-          {!data.dependencies.length && (
-            <p className={styles.note}>{t("appMenu.dependenciesUnavailable")}</p>
-          )}
-          {!!data.dependencies.length && !filtered.length && (
-            <p role="status" className={styles.note}>
-              {t("combobox.noResults")}
-            </p>
-          )}
+        </div>
+        {data && !data.dependencies.length && (
+          <p className={styles.note}>{t("appMenu.dependenciesUnavailable")}</p>
+        )}
+        {!!data?.dependencies.length && !filtered.length && (
+          <p role="status" className={styles.note}>
+            {t("combobox.noResults")}
+          </p>
+        )}
+        <div className={styles.dependenciesList}>
           <ul>
             {filtered.slice(0, limit).map((d) => (
               <li key={`${d.name}@${d.version}`}>
                 <strong>{d.name}</strong>
-                <span>{d.version}</span>
+                <span className={styles.dependenciesVersion}>{d.version}</span>
                 <Chip>{d.license}</Chip>
               </li>
             ))}
@@ -154,9 +157,172 @@ export function AboutPanel({ openUpdates }: { openUpdates?: () => void }) {
               {t("workspace.more")}
             </Button>
           )}
-        </details>
+        </div>
+      </div>
+    );
+  }
+
+  const updateStatus = (() => {
+    if (!release) return null;
+    if (release.phase === "downloaded" && release.version) {
+      return (
+        <button
+          type="button"
+          className={styles.aboutUpdateLink}
+          onClick={() => (updates?.waitingToInstall ? openUpdates?.() : updates?.askInstall())}
+        >
+          {t("appMenu.aboutUpdateReady", { version: release.version })}
+        </button>
+      );
+    }
+    if (release.phase === "available" && release.version) {
+      return (
+        <button type="button" className={styles.aboutUpdateLink} onClick={openUpdates}>
+          {t("appMenu.aboutUpdateAvailable", { version: release.version })}
+        </button>
+      );
+    }
+    if (release.phase === "downloading" && release.version) {
+      return (
+        <button type="button" className={styles.aboutUpdateLink} onClick={openUpdates}>
+          {t("appMenu.aboutUpdateDownloading", {
+            version: release.version,
+            percent: release.percent ?? 0,
+          })}
+        </button>
+      );
+    }
+    if (release.phase === "checking") {
+      return (
+        <p role="status" className={styles.aboutUpdateMuted}>
+          {t("appMenu.checking")}
+        </p>
+      );
+    }
+    if (release.phase === "current" && updates?.checkedManually) {
+      return (
+        <p role="status" className={styles.aboutUpdateMuted}>
+          {t("appMenu.update.current")}
+        </p>
+      );
+    }
+    return null;
+  })();
+
+  return (
+    <div className={styles.aboutRoot} data-about-panel>
+      <div className={styles.aboutHero}>
+        <Logo size={68} />
+        <h2>{t("appMenu.productName")}</h2>
+        {version ? (
+          <button
+            type="button"
+            className={styles.versionChip}
+            title={t("appMenu.copyVersion")}
+            data-copied={copied || undefined}
+            onClick={() => void copyDetails()}
+          >
+            <span>
+              {copied ? t("appMenu.versionCopied") : t("appMenu.aboutVersion", { version })}
+            </span>
+            <Icon name={copied ? "check" : "copy"} size={13} />
+          </button>
+        ) : (
+          <p className={styles.aboutUpdateMuted}>{t("common.loading")}</p>
+        )}
+        {updateStatus}
+      </div>
+
+      {error && (
+        <p role="alert" className={styles.error}>
+          {t("workspace.failed")}{" "}
+          <Button variant="ghost" onClick={() => setAttempt((n) => n + 1)}>
+            {t("common.retry")}
+          </Button>
+        </p>
       )}
-    </>
+
+      <div className={styles.aboutCard}>
+        <button
+          type="button"
+          className={styles.aboutRow}
+          onClick={() => {
+            if (openReleaseNotes) openReleaseNotes(version);
+            else setSubview("notes");
+          }}
+        >
+          <IconTile icon="star" tone="violet" size="md" />
+          <span className={styles.aboutRowText}>
+            <span className={styles.aboutRowTitle}>{t("appMenu.aboutWhatsNew")}</span>
+          </span>
+          <Icon name="chevronRight" size={14} className={styles.aboutRowTrail} />
+        </button>
+
+        <button
+          type="button"
+          className={styles.aboutRow}
+          disabled={!peer}
+          onClick={() => openAboutLink("https://github.com/w01fb0ss/PiBot/tree/main/docs/privacy")}
+        >
+          <IconTile icon="shield" tone="teal" size="md" />
+          <span className={styles.aboutRowText}>
+            <span className={styles.aboutRowTitle}>{t("appMenu.privacy")}</span>
+            <span className={styles.aboutRowSub}>{t("appMenu.privacySummary")}</span>
+          </span>
+          <Icon name="external" size={14} className={styles.aboutRowTrail} />
+        </button>
+
+        <button
+          type="button"
+          className={styles.aboutRow}
+          disabled={!peer}
+          onClick={() => openAboutLink("https://github.com/w01fb0ss/PiBot")}
+        >
+          <IconTile icon="terminal" tone="neutral" size="md" />
+          <span className={styles.aboutRowText}>
+            <span className={styles.aboutRowTitle}>{t("appMenu.sourceCode")}</span>
+            <span className={styles.aboutRowSub}>{t("appMenu.sourceCodeSummary")}</span>
+          </span>
+          <Icon name="external" size={14} className={styles.aboutRowTrail} />
+        </button>
+
+        {data && (
+          <button
+            type="button"
+            className={styles.aboutRow}
+            data-about-dependencies
+            onClick={() => setSubview("dependencies")}
+          >
+            <IconTile icon="box" tone="amber" size="md" />
+            <span className={styles.aboutRowText}>
+              <span className={styles.aboutRowTitle}>
+                {t("appMenu.dependencies", { count: data.dependencies.length })}
+              </span>
+            </span>
+            <Icon name="chevronRight" size={14} className={styles.aboutRowTrail} />
+          </button>
+        )}
+      </div>
+
+      {linkError && (
+        <p role="alert" className={styles.error}>
+          {t("workspace.failed")}
+        </p>
+      )}
+
+      <p className={styles.aboutFooter}>
+        <button
+          type="button"
+          className={styles.aboutFooterLink}
+          disabled={!peer}
+          onClick={() => openAboutLink("https://pibot.space")}
+        >
+          {piVersion
+            ? t("appMenu.aboutFooter", { site: "pibot.space", piVersion })
+            : t("appMenu.aboutFooterSiteOnly", { site: "pibot.space" })}
+        </button>
+      </p>
+    </div>
   );
 }
 export function FeedbackPanel() {

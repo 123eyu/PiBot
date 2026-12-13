@@ -51,8 +51,10 @@ export function AvatarUpload({
       if (!signal.aborted) setBusy(false);
     }
   };
+  const displayed = preview ?? image;
+  const usingDefault = !displayed;
   return (
-    <div className={styles.upload}>
+    <div className={styles.avatarPicker}>
       <input
         ref={input}
         type="file"
@@ -65,36 +67,77 @@ export function AvatarUpload({
           if (file) void apply(file);
         }}
       />
-      {preview && (
-        <section className={styles.brand} aria-label={t("appMenu.avatarPreview")}>
-          <UserAvatar size={80} image={preview} />
-          <div className={styles.actions}>
-            <Button variant="ghost" disabled={busy} onClick={() => setPreview(undefined)}>
-              {t("common.cancel")}
-            </Button>
-            <Button disabled={disabled || busy} onClick={() => void apply(undefined, true)}>
-              {t("appMenu.avatarSave")}
-            </Button>
-          </div>
-        </section>
-      )}
-      <div className={styles.actions}>
-        <Button
-          variant="secondary"
+      <section
+        className={styles.avatarPreviewStage}
+        aria-label={preview ? t("appMenu.avatarPreview") : t("appMenu.profile")}
+      >
+        <UserAvatar size={88} image={displayed} />
+      </section>
+      <div className={styles.avatarChoices}>
+        <button
+          type="button"
+          className={styles.avatarChoice}
+          aria-label={t("appMenu.avatarUseDefault")}
+          aria-pressed={usingDefault}
           disabled={disabled || busy}
-          loading={busy}
+          onClick={() => {
+            if (preview) setPreview(undefined);
+            else if (image) void apply();
+          }}
+        >
+          <UserAvatar size={36} />
+        </button>
+        <button
+          type="button"
+          className={styles.avatarChoice}
+          aria-label={t("appMenu.avatarUsePhoto")}
+          aria-pressed={!usingDefault}
+          disabled={disabled || busy}
           onClick={() => input.current?.click()}
         >
-          <Icon name="image" />
-          {t("appMenu.uploadAvatar")}
-        </Button>
-        {image && (
-          <Button variant="ghost" disabled={disabled || busy} onClick={() => void apply()}>
-            {t("appMenu.restoreAvatar")}
-          </Button>
-        )}
+          {displayed ? (
+            <UserAvatar size={36} image={displayed} />
+          ) : (
+            <span className={styles.avatarPhotoIcon}>
+              <Icon name="image" size={18} />
+            </span>
+          )}
+        </button>
       </div>
-      <p className={styles.note}>{t("appMenu.avatarHint")}</p>
+      <p className={styles.avatarCaption}>{t("appMenu.avatarChoiceHint")}</p>
+      {preview ? (
+        <div className={styles.avatarActions}>
+          <Button variant="ghost" disabled={busy} onClick={() => setPreview(undefined)}>
+            {t("common.cancel")}
+          </Button>
+          <Button
+            variant="primary"
+            disabled={disabled || busy}
+            onClick={() => void apply(undefined, true)}
+          >
+            {t("appMenu.avatarSave")}
+          </Button>
+        </div>
+      ) : (
+        <div className={styles.avatarActions}>
+          <Button
+            variant="primary"
+            className={styles.avatarPrimaryAction}
+            disabled={disabled || busy}
+            loading={busy}
+            onClick={() => input.current?.click()}
+          >
+            <Icon name="image" size={16} />
+            {t("appMenu.uploadAvatar")}
+          </Button>
+          {image && (
+            <Button variant="ghost" disabled={disabled || busy} onClick={() => void apply()}>
+              {t("appMenu.restoreAvatar")}
+            </Button>
+          )}
+        </div>
+      )}
+      <p className={styles.avatarHint}>{t("appMenu.avatarHint")}</p>
       {error && (
         <p role="alert" className={styles.error}>
           {t("appMenu.avatarError")}
