@@ -176,6 +176,11 @@
   --ink-gray: var(--userBubble-gray);
   --agent-glow: #1084fe;
   --agent-glow-paused: #e08a00;
+  /* Welcome stage: soft brand wash with subtle dot grid and soft elevation shadow. */
+  --welcome-stage-bg: #f4f1ff;
+  --welcome-stage-glow: #9159fe24;
+  --welcome-stage-dot: #9159fe1c;
+  --welcome-stage-shadow: #1414141c;
 }
 
 [data-theme="dark"] {
@@ -253,4 +258,8 @@
   --ink-gray: var(--avatar-gray);
   --agent-glow: #5aa9ff;
   --agent-glow-paused: #ffb54d;
+  --welcome-stage-bg: #181623;
+  --welcome-stage-glow: #9159fe2e;
+  --welcome-stage-dot: #ffffff12;
+  --welcome-stage-shadow: #00000066;
 }

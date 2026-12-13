@@ -89,6 +89,11 @@ export const iconPaths = {
   eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
   // The sidebar ＋ menu's 新建 Bot row.
   bot: "M9 7h6a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4v-4a4 4 0 0 1 4-4ZM10 11v2M14 11v2M12 3v4",
+  // Privacy reassurance and non-overridable role limits.
+  lock: "M6 11h12v9H6ZM8 11V8a4 4 0 0 1 8 0v3",
+  // Pointer mark for the permissions stage preview and light-theme toggle.
+  cursor: "M5 3l14 7-6 2-2 6Z",
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
 } as const;
 
 export type IconName = keyof typeof iconPaths;

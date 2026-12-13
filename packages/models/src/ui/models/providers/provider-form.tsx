@@ -37,6 +37,7 @@ export function ProviderForm({
   refresh,
   onDirtyChange,
   compact = false,
+  hideTechnical = false,
   saved,
   addModelIds,
 }: {
@@ -52,6 +53,8 @@ export function ProviderForm({
    * task status, and a first run has nothing to manage yet; it keeps only the key path.
    */
   compact?: boolean;
+  /** Hides endpoint URLs and environment variable names on built-in key forms (kept in Settings). */
+  hideTechnical?: boolean;
   /**
    * Onboarding's next step once a key is stored (its model picker). It takes the save row's
    * place while no replacement key is typed, so the step stays one screen tall.
@@ -190,7 +193,7 @@ export function ProviderForm({
           </a>
         </div>
       )}
-      {provider.baseUrl && (
+      {provider.baseUrl && !hideTechnical && (
         <p className={styles.note}>{t("models.endpoint", { url: provider.baseUrl })}</p>
       )}
       {provider.id === "anthropic" && !compact && <ClaudePlanNote />}
@@ -252,7 +255,7 @@ export function ProviderForm({
           >
             <TextField
               label={t("models.apiKey")}
-              description={provider.envVarName}
+              description={hideTechnical ? undefined : provider.envVarName}
               type="password"
               autoComplete="new-password"
               value={key}
@@ -264,7 +267,7 @@ export function ProviderForm({
             {!(compact && provider.configured) && (
               <p className={styles.note}>{t(compact ? "models.keyNoteShort" : "models.keyNote")}</p>
             )}
-            {provider.envDetected && !(compact && provider.configured) && (
+            {provider.envDetected && !hideTechnical && !(compact && provider.configured) && (
               <div className={detailStyles.envRow}>
                 <p>{t("models.envDetected", { name: provider.envVarName ?? "" })}</p>
                 <Button

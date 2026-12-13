@@ -154,7 +154,11 @@ export const tokens = {
     "userBubble-violet": "#6939c6",
     "warn": "#824e00",
     "warnBg": "#ff980017",
-    "wash-pill": "#fcfcfcb3"
+    "wash-pill": "#fcfcfcb3",
+    "welcome-stage-bg": "#f4f1ff",
+    "welcome-stage-dot": "#9159fe1c",
+    "welcome-stage-glow": "#9159fe24",
+    "welcome-stage-shadow": "#1414141c"
   },
   "dark": {
     "accent": "#5aa9ff",
@@ -309,7 +313,11 @@ export const tokens = {
     "userBubble-violet": "#7542d4",
     "warn": "#ffb54d",
     "warnBg": "#ff980029",
-    "wash-pill": "#1b1b1bb3"
+    "wash-pill": "#1b1b1bb3",
+    "welcome-stage-bg": "#181623",
+    "welcome-stage-dot": "#ffffff12",
+    "welcome-stage-glow": "#9159fe2e",
+    "welcome-stage-shadow": "#00000066"
   }
 } as const;
 
