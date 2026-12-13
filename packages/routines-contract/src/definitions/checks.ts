@@ -178,6 +178,18 @@ export const RoutineCheckSummarySchema = z.strictObject({
       wakes: z.number().int().nonnegative().safe(),
     })
     .optional(),
+  /** Rolling 7-day check and wake counts from routine_check_daily. */
+  week: z
+    .strictObject({
+      checks: z.number().int().nonnegative().safe(),
+      wakes: z.number().int().nonnegative().safe(),
+    })
+    .optional(),
+  /**
+   * Estimated USD saved this week by skipped checks, derived strictly from observed routine run
+   * budgets or known catalog prices of the Bot's model. Null/omitted when pricing is unknown.
+   */
+  estimatedSavedUsd: z.number().nonnegative().nullable().optional(),
   /** Active suggestion when a web check changed 1–2 lines 3 times in a row. */
   noiseSuggestion: RoutineCheckNoiseSuggestionSchema.nullable().optional(),
   /** Active ignored noise rules (auto-detected and user-ignored) for reversible management. */

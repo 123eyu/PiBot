@@ -1,5 +1,6 @@
 import type { createTranslator, TranslationKey } from "@pibot/i18n";
 import type { RoutineCheck, RoutineCheckSummary } from "@pibot/protocol";
+import { formatUsd } from "../receipt/presentation.ts";
 
 type Translator = ReturnType<typeof createTranslator>;
 
@@ -164,4 +165,27 @@ export function routineCheckTotalsLine(summary: RoutineCheckSummary, t: Translat
       count: Math.max(0, total.checks - total.wakes),
     }),
   });
+}
+
+/**
+ * Rolling 7-day check-first savings line. Shows the estimated USD amount only when the backend
+ * derived it from known model pricing; omits the amount cleanly when pricing is unknown.
+ */
+export function routineCheckWeeklySavingsLine(
+  summary: RoutineCheckSummary,
+  t: Translator,
+): string | null {
+  const week = summary.week;
+  if (!week || week.checks < 1) return null;
+  const checks = t("routines.checkFirst.week.checks", { count: week.checks });
+  const wakes = t("routines.checkFirst.week.wakes", { count: week.wakes });
+  const saved = summary.estimatedSavedUsd;
+  if (typeof saved === "number" && Number.isFinite(saved) && saved > 0) {
+    return t("routines.checkFirst.weekStatsWithSavings", {
+      checks,
+      wakes,
+      amount: formatUsd(saved),
+    });
+  }
+  return t("routines.checkFirst.weekStats", { checks, wakes });
 }
