@@ -5,8 +5,10 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { ProvidersRepo } from "../../../packages/models/src/store/index.ts";
+import { PluginsRepo } from "../../../packages/plugins/src/store/index.ts";
 import { RoutineRunsRepo, RoutinesRepo } from "../../../packages/routines/src/store/index.ts";
 import {
+  AuditRepo,
   BotsRepo,
   ConversationsRepo,
   GroupsRepo,
@@ -24,6 +26,41 @@ const BOT_RESEARCHER = "巡检研究员";
 const BOT_WRITER = "巡检写手";
 const GROUP_NAME = "巡检小组";
 const ROUTINE_NAME = "巡检调度（不运行）";
+
+function seedConnection(db, botId) {
+  // Leave the installation disabled. Its saved inventory exercises the detail view without
+  // contacting a server, starting a tool, granting access, or reading a real connection.
+  const { connectors } = new PluginsRepo(
+    db,
+    new AuditRepo(db, { redact: (value) => value }),
+  ).install({
+    id: randomUUID(),
+    digest: "0".repeat(64),
+    sourceKind: "json",
+    actorBotId: botId,
+    manifest: {
+      schemaVersion: 1,
+      id: "replay.connection",
+      version: "1",
+      name: { zh: "回放测试连接", en: "Replay fixture connection" },
+      description: { zh: "本地合成测试数据", en: "Synthetic test data" },
+      servers: [
+        { id: "fixture", transport: "http", url: "http://127.0.0.1:9/mcp", auth: { kind: "none" } },
+      ],
+    },
+  });
+  const connector = connectors[0];
+  if (!connector) throw new Error("seed_fixture_connector_missing");
+  db.prepare("UPDATE connectors SET catalog_version=1 WHERE id=?").run(connector.id);
+  db.prepare(`INSERT INTO connector_tools
+    (connector_id, catalog_version, tool_name, description, schema_json, enabled, read_only, suggested_read_only)
+    VALUES (?,1,?,?,?,1,1,1)`).run(
+    connector.id,
+    "fixture_read",
+    "Synthetic read-only tool",
+    JSON.stringify({ type: "object" }),
+  );
+}
 
 function localIsoDate(date) {
   const year = date.getFullYear();
@@ -259,6 +296,9 @@ async function main() {
       }
       if (values.fixture === "seed-questions") {
         seedPendingQuestions(db, main, member);
+      }
+      if (values.fixture === "seed-connections") {
+        seedConnection(db, main.id);
       }
     });
   } finally {

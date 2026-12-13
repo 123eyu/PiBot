@@ -263,11 +263,23 @@ export async function runRoutineCheckNoise(
     })()`);
     if (!opened) throw new Error(`routine_not_found:${name}`);
     await page.settle(700);
+    const openedCheckSettings = await js<boolean>(`(() => {
+      const dialog = __rcn.topDialog();
+      if (!dialog) return false;
+      const row = [...dialog.querySelectorAll("button[aria-expanded]")].find((button) =>
+        ${JSON.stringify(page.texts("routines.checkFirst.title"))}.some((label) =>
+          __rcn.norm(button.innerText).startsWith(label)));
+      if (!row) return false;
+      if (row.getAttribute("aria-expanded") !== "true") row.click();
+      return true;
+    })()`);
+    if (!openedCheckSettings) throw new Error("check_settings_missing");
   };
 
   const clickCheckNowAndWait = async (): Promise<string> => {
     const checkNowLabels = page.texts("routines.checkFirst.checkNow");
     const checkingLabels = page.texts("routines.checkFirst.checking");
+    const before = fixture.counts();
     const outcomes = [
       ...page.texts("routines.checkFirst.outcome.baseline"),
       ...page.texts("routines.checkFirst.outcome.unchanged"),
@@ -291,7 +303,9 @@ export async function runRoutineCheckNoise(
         const busy = !!__rcn.findButton(dialog || document, ${JSON.stringify(checkingLabels)}, { exact: true });
         return { busy, text };
       })()`);
-      if (!state.busy && outcomes.some((label) => state.text.includes(label))) {
+      const after = fixture.counts();
+      const fetched = after.baseline > before.baseline || after.threeStrikes > before.threeStrikes;
+      if (!state.busy && fetched && outcomes.some((label) => state.text.includes(label))) {
         return state.text;
       }
     }
@@ -299,16 +313,19 @@ export async function runRoutineCheckNoise(
   };
 
   const deleteOpenRoutine = async () => {
-    const deleteLabels = page.texts("common.delete");
+    const deleteLabels = page.texts("routines.detail.deleteTask");
     await js(`(() => {
       const dialog = __rcn.topDialog();
-      if (dialog) __rcn.clickButton(dialog, ${JSON.stringify(deleteLabels)}, { exact: true });
+      if (!dialog || !__rcn.clickButton(dialog, ${JSON.stringify(deleteLabels)}, { exact: true }))
+        throw new Error("delete_routine_button_missing");
       return true;
     })()`);
     await page.settle(400);
     await js(`(() => {
       const dialog = __rcn.topDialog();
-      if (dialog) __rcn.clickButton(dialog, ${JSON.stringify(deleteLabels)}, { exact: true });
+      const confirm = dialog?.querySelector('[role="alertdialog"]');
+      if (!__rcn.clickButton(confirm ?? dialog, ${JSON.stringify(deleteLabels)}, { exact: true }))
+        throw new Error("confirm_delete_routine_button_missing");
       return true;
     })()`);
     await page.settle(800);

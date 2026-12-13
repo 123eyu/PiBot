@@ -1,6 +1,11 @@
 import type { SupportedPlatform } from "../test-env/types.ts";
 
-export type ReplayFixtureKind = "none" | "seed-default" | "seed-present" | "seed-questions";
+export type ReplayFixtureKind =
+  | "none"
+  | "seed-default"
+  | "seed-present"
+  | "seed-questions"
+  | "seed-connections";
 
 export type ReplayFlowSpec =
   | {

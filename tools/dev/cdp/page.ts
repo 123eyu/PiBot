@@ -179,13 +179,31 @@ export class Page {
     return picked as string;
   }
 
-  async key(key: "Escape" | "Enter" | "Tab") {
-    const codes = { Escape: 27, Enter: 13, Tab: 9 };
+  async pointer(selector: string, button: "left" | "right" = "left") {
+    const point = await this.eval<{ x: number; y: number } | null>(`(() => {
+      const el = [...document.querySelectorAll(${JSON.stringify(selector)})]
+        .find(e => e.getClientRects().length && !e.matches(":disabled"));
+      if (!el) return null;
+      el.scrollIntoView({block:"nearest", inline:"nearest"});
+      const rect = el.getBoundingClientRect();
+      const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+      return el.contains(document.elementFromPoint(x, y)) ? {x, y} : null;
+    })()`);
+    if (!point) throw new Error(`pointer target unavailable: ${selector}`);
+    await this.cdp.send("Input.dispatchMouseEvent", { ...point, type: "mouseMoved" });
+    for (const type of ["mousePressed", "mouseReleased"] as const)
+      await this.cdp.send("Input.dispatchMouseEvent", { ...point, type, button, clickCount: 1 });
+    await this.settle();
+  }
+
+  async key(key: "Escape" | "Enter" | "Tab" | "F10" | "ArrowDown" | "Space", shift = false) {
+    const codes = { Escape: 27, Enter: 13, Tab: 9, F10: 121, ArrowDown: 40, Space: 32 };
     for (const type of ["keyDown", "keyUp"] as const)
       await this.cdp.send("Input.dispatchKeyEvent", {
         type,
-        key,
+        key: key === "Space" ? " " : key,
         code: key,
+        modifiers: shift ? 8 : 0,
         windowsVirtualKeyCode: codes[key],
       });
     await this.settle();

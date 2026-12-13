@@ -112,6 +112,54 @@ export async function runPagesRedesign(
     await page.settle(450);
   };
 
+  const personalBadge = () =>
+    js<number>(`(() => {
+      const labels = ${JSON.stringify(page.texts("personalTodos.tab"))};
+      const tab = [...document.querySelectorAll("main [role=tab]")].find((el) =>
+        el.getAttribute("aria-selected") === "true" && labels.some((label) =>
+          __pr.norm(el.innerText).startsWith(label)));
+      if (!tab) throw new Error("personal_todo_tab_missing");
+      return Number(__pr.norm(tab.innerText).match(/[0-9]+$/)?.[0] ?? 0);
+    })()`);
+
+  const expectPersonalBadge = async (expected: number) => {
+    const deadline = Date.now() + 3000;
+    do {
+      if ((await personalBadge()) === expected) return;
+      await page.settle(100);
+    } while (Date.now() < deadline);
+    throw new Error(`personal_todo_badge_did_not_match_list:${expected}`);
+  };
+
+  const openRecordsDrawer = async () => {
+    const rowOpened = await js<boolean>(`(() => {
+      const row = [...document.querySelectorAll("main article button[aria-expanded]")]
+        .find(__pr.visible);
+      if (!row) return false;
+      if (row.getAttribute("aria-expanded") !== "true") row.click();
+      return true;
+    })()`);
+    if (!rowOpened) throw new Error("records_row_missing");
+    await page.settle(350);
+    const clicked = await js<boolean>(`(() => {
+      const labels = ${JSON.stringify(page.texts("activity.openLog"))};
+      const button = [...document.querySelectorAll("main article button")].find((candidate) =>
+        __pr.visible(candidate) && labels.includes(__pr.norm(candidate.innerText)));
+      if (!button || button.disabled) return false;
+      button.focus();
+      button.click();
+      return true;
+    })()`);
+    if (!clicked) throw new Error("records_open_log_button_missing");
+    const labels = page.texts("activity.drawerTitle");
+    const drawer = `Array.from(document.querySelectorAll("main aside[aria-label]")).find((el) =>
+      ${JSON.stringify(labels)}.includes(el.getAttribute("aria-label")) && __pr.visible(el))`;
+    await page.settle(350);
+    if (!(await js<boolean>(`Boolean(${drawer})`)))
+      throw new Error("records_detail_drawer_missing");
+    return drawer;
+  };
+
   const captureKeyViews = async (prefix: string) => {
     await step(`${prefix}-inbox-doing`, async () => {
       await page.click("workspace.inboxShort", { exact: false });
@@ -169,20 +217,8 @@ export async function runPagesRedesign(
       await page.settle(300);
       await page.eval(`document.querySelector("[data-audit-trigger]")?.click()`);
       await page.settle(700);
-      const opened = await js<boolean>(`(() => {
-        const row = document.querySelector("main article button[aria-expanded]");
-        if (!row) return false;
-        row.click();
-        return true;
-      })()`);
-      if (opened) {
-        await page.settle(400);
-        await js(
-          `__pr.clickText(document, ${JSON.stringify(page.texts("activity.openLog"))}, { exact: false })`,
-        );
-        await page.settle(400);
-      }
-      return opened ? "captured records drawer" : "captured records page";
+      await openRecordsDrawer();
+      return "captured records drawer";
     });
   };
 
@@ -197,6 +233,7 @@ export async function runPagesRedesign(
     );
     await page.settle(400);
 
+    const originalBadge = await personalBadge();
     // Quick-add with natural date ("明天 10 点")
     await js(`(() => {
       const input = document.querySelector('main input[placeholder]');
@@ -206,7 +243,7 @@ export async function runPagesRedesign(
       return true;
     })()`);
     await page.waitFor(QUICK_TODO_CLEAN, 10_000);
-    await page.settle(400);
+    await expectPersonalBadge(originalBadge + 1);
 
     // Open inline editor by clicking the to-do row, verify one-time calendar note, then close
     const hasInlineEdit = await js<boolean>(`(() => {
@@ -233,12 +270,14 @@ export async function runPagesRedesign(
       return status.some((el) => undoLabels.some((l) => el.innerText.includes(l)));
     })()`);
     if (!toastVisible) throw new Error("undo_delete_toast_missing");
+    await expectPersonalBadge(originalBadge);
 
     // Click Undo and verify the item returns cleanly
     await js(
       `__pr.clickText(document, ${JSON.stringify(page.texts("personalTodos.undo"))}, { exact: true })`,
     );
     await page.waitFor(QUICK_TODO_CLEAN, 5_000);
+    await expectPersonalBadge(originalBadge + 1);
 
     // Clean up by deleting again so the profile stays tidy
     await js(`(() => {
@@ -326,25 +365,17 @@ export async function runPagesRedesign(
       return Boolean(footer && labels.some((l) => footer.innerText.includes(l)));
     })()`);
     if (!hasBottomToggle) throw new Error("records_bottom_internal_toggle_missing");
-    const rowOpened = await js<boolean>(`(() => {
-      const row = document.querySelector("main article button[aria-expanded]");
-      if (!row) return false;
-      row.click();
-      return true;
+    const drawer = await openRecordsDrawer();
+    await page.key("Escape");
+    await page.settle(250);
+    if (await js<boolean>(`Boolean(${drawer})`))
+      throw new Error("records_detail_drawer_not_closed");
+    const restored = await js<boolean>(`(() => {
+      const opener = document.activeElement;
+      return opener instanceof HTMLButtonElement &&
+        ${JSON.stringify(page.texts("activity.openLog"))}.includes(__pr.norm(opener.innerText));
     })()`);
-    if (rowOpened) {
-      await page.settle(350);
-      await js(
-        `__pr.clickText(document, ${JSON.stringify(page.texts("activity.openLog"))}, { exact: false })`,
-      );
-      await page.settle(350);
-      const hasDrawer = await js<boolean>(
-        `Boolean(document.querySelector("main aside[role='complementary']"))`,
-      );
-      if (!hasDrawer) throw new Error("records_detail_drawer_missing");
-      await page.key("Escape");
-      await page.settle(250);
-    }
+    if (!restored) throw new Error("records_detail_focus_not_restored");
     return "records search, bottom internal toggle, and detail drawer verified";
   });
 
