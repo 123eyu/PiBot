@@ -347,7 +347,10 @@ async function runSingleItem(input: {
           )
         : await Cdp.attach(manifest.cdpPort, 60_000);
     page = new Page(cdp, stagingShots, { signal: itemSignal });
-    await page.start({ waitForApp: item.waitForApp ?? true });
+    await page.start({
+      waitForApp: item.waitForApp ?? true,
+      focus: item.tags.includes("popup-audit"),
+    });
 
     rawSteps = await executeFlow(page, item, projectRoot);
     consoleErrors = [...page.errors];

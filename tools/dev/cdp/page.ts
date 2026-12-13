@@ -106,9 +106,17 @@ export class Page {
    * `waitForApp: false` is for pages that are not the mounted main window: a fresh profile's
    * welcome screen (tools/e2e initializes through it) or a Bot browser tab.
    */
-  async start({ waitForApp = true }: { waitForApp?: boolean } = {}) {
+  async start({
+    waitForApp = true,
+    focus = false,
+  }: {
+    waitForApp?: boolean;
+    focus?: boolean;
+  } = {}) {
     await this.cdp.send("Runtime.enable");
     await this.cdp.send("Page.enable");
+    // Keep the disposable audit target focused when another window becomes active on the host.
+    if (focus) await this.cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await mkdir(this.outDir, { recursive: true });
     await this.eval(helper);
     if (waitForApp) await this.waitForApp();
