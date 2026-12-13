@@ -204,11 +204,6 @@
   border-radius: var(--radius-row);
 }
 .results [role="option"] {
-  text-align: start;
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 0;
   cursor: pointer;
 }
 .results [role="option"]:hover,

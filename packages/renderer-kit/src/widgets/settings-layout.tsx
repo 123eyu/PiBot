@@ -30,7 +30,12 @@ export function SettingsSection({
 }) {
   const id = useId();
   return (
-    <section id={sectionId} className={styles.section} aria-labelledby={title ? id : undefined}>
+    <section
+      id={sectionId}
+      tabIndex={sectionId ? -1 : undefined}
+      className={styles.section}
+      aria-labelledby={title ? id : undefined}
+    >
       {(title || action) && (
         <div className={styles.title}>
           {title && <h2 id={id}>{title}</h2>}

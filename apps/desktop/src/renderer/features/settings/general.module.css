@@ -2,7 +2,7 @@
   flex: none;
   color: var(--ok);
   font-size: var(--font-size-small);
-  animation: saved var(--dur-quick) var(--ease-out);
+  animation: saved 2s var(--ease-out) both;
 }
 .relocation.relocation {
   animation: relocation var(--dur-upgrade) var(--ease-out);
@@ -40,6 +40,16 @@
   font-size: var(--font-size-secondary);
 }
 @keyframes saved {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  8%,
+  88% {
+    opacity: 1;
+  }
+}
+@keyframes fade-in {
   from {
     opacity: 0;
   }
@@ -54,6 +64,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .relocation.relocation {
-    animation: saved var(--dur-reduced-motion) ease;
+    animation: fade-in var(--dur-reduced-motion) ease;
   }
 }

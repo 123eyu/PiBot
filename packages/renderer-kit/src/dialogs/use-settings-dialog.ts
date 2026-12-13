@@ -7,15 +7,17 @@ import {
   useState,
 } from "react";
 
-export function useSettingsDialog(onClose: () => void, scene = false) {
+export function useSettingsDialog(onClose: () => void, scene = false, anchor?: string) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [closing, setClosing] = useState(false);
   const close = useCallback(() => setClosing(true), []);
   useLayoutEffect(() => {
     const element = dialog.current;
-    const opener = document.activeElement;
-    if (scene && opener instanceof HTMLElement && opener !== document.body) {
-      const bounds = opener.getBoundingClientRect();
+    const trigger = anchor ? document.querySelector<HTMLElement>(anchor) : undefined;
+    const opener = document.activeElement === document.body ? trigger : document.activeElement;
+    const origin = trigger ?? opener;
+    if (scene && origin instanceof HTMLElement) {
+      const bounds = origin.getBoundingClientRect();
       element?.style.setProperty("--settings-origin-x", `${bounds.left + bounds.width / 2}px`);
       element?.style.setProperty("--settings-origin-y", `${bounds.top + bounds.height / 2}px`);
     }
@@ -29,7 +31,7 @@ export function useSettingsDialog(onClose: () => void, scene = false) {
       if (opener instanceof HTMLElement && opener.isConnected)
         opener.focus({ preventScroll: true });
     };
-  }, [scene]);
+  }, [anchor, scene]);
   useEffect(() => {
     if (!closing) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

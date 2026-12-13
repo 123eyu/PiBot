@@ -71,13 +71,15 @@ const GROUPS: readonly (readonly [TranslationKey | undefined, readonly SettingsS
   ["settings.group.device", ["dataNetwork"]],
 ];
 
-const pageStyle = (id: SettingsSectionId) =>
-  ({
-    "--page-c": `var(--avatar-${LOOK[id][1]})`,
+const pageStyle = (id: SettingsSectionId) => {
+  const tone = LOOK[id][1];
+  return {
+    "--page-c": tone === "neutral" ? "var(--text2)" : `var(--avatar-${tone})`,
     "--accent-fill": "var(--ok)",
     "--accent-knob": "var(--on-tone)",
-    "--accent-ink": `var(--ink-${LOOK[id][1]})`,
-  }) as CSSProperties;
+    "--accent-ink": tone === "neutral" ? "var(--text)" : `var(--ink-${tone})`,
+  } as CSSProperties;
+};
 
 const CONTENT_FOCUS =
   'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
@@ -95,12 +97,16 @@ export function SettingsScreen({
   const { peer } = useRpc();
   const titleId = useId();
   const { openSettings } = useNavigation();
-  const { dialog, closing, close, trapFocus } = useSettingsDialog(onClose, true);
+  const [source] = useState(() => Boolean(target));
+  const { dialog, closing, close, trapFocus } = useSettingsDialog(
+    onClose,
+    true,
+    source ? undefined : "[data-settings-trigger]",
+  );
   const navigation = useRef<HTMLFieldSetElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const pageScroll = useRef<HTMLDivElement>(null);
   const [version, setVersion] = useState<string>();
-  const [source] = useState(() => Boolean(target));
   const [dirty, setDirty] = useState(false);
   const [activation, setActivation] = useState(0);
   const [leaving, setLeaving] = useState(false);

@@ -624,6 +624,7 @@ export function Sidebar() {
             label={t("settings.title")}
             title={`${t("settings.title")} · ${formatShortcut(settingsShortcut, platform)}`}
             aria-keyshortcuts={shortcutAriaKeys(settingsShortcut, platform)}
+            data-settings-trigger
             onClick={() => openSettings("general")}
           >
             <Icon name="settings" size={19} />

@@ -849,11 +849,15 @@
 .footerActions .settings:hover svg {
   transform: rotate(40deg);
 }
+:global(body:has([data-settings-screen][open]:not([data-closing]))) .footerActions .settings svg {
+  transform: rotate(90deg);
+}
 .connectHint[data-attention] {
   color: var(--warn);
 }
 @media (prefers-reduced-motion: reduce) {
-  .footerActions .settings:hover svg {
+  .footerActions .settings:hover svg,
+  :global(body:has([data-settings-screen][open])) .footerActions .settings svg {
     transform: none;
   }
 }
