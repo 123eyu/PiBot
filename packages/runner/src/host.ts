@@ -768,6 +768,11 @@ async function attachRunnerSession(options: SessionOptions, detached: () => void
       return cleanup ? execute() : once(idempotencyKey, issuedAt, execute);
     },
   );
+  handle(
+    "runner.command.wslBinding",
+    async (input, context) =>
+      (await options.target.wslCommandBinding?.(input, context.signal)) ?? null,
+  );
   handle("runner.command.run", async ({ idempotencyKey, issuedAt, dispatchOpId, input }, context) =>
     once(idempotencyKey, issuedAt, async () => {
       const phoneReadOnly = options.control

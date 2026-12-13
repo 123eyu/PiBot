@@ -873,6 +873,7 @@ export async function startBrain(opts: {
       orchestration: opts.orchestration,
       db,
       dataDir,
+      appVersion: opts.version,
       resourcesDir: opts.resourcesDir,
       platform: opts.platform as "darwin" | "linux" | "win32",
       hiddenTools: opts.hiddenTools,

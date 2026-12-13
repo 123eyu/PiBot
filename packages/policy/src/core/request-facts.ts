@@ -185,7 +185,7 @@ export async function prepareRequestFacts(
   if (request.category === "web") {
     return webRequestFacts(request, input, context, result, trace);
   }
-  if (request.category === "run_command" && context.platform === "win32") {
+  if (request.category === "run_command" && context.platform === "win32" && !input.wslCommand) {
     context.signal.throwIfAborted();
     const local = (input.boundary?.location?.target ?? "local") === "local";
     const runner = input.boundary?.location?.target.startsWith("runner:") === true;
@@ -869,6 +869,7 @@ async function commandFacts(
   }
   result.analysis = analysis;
   const facts = result.facts;
+  if (input.wslCommand) facts.push({ kind: "warning", value: "wsl_isolated" });
   facts.push(
     { kind: "cwd", value: context.cwd },
     ...analysis.programs.map((value): ApprovalFact => ({ kind: "program", value })),
@@ -914,7 +915,7 @@ async function commandFacts(
       ({ program, args }) => program === "curl" && curlFollowsRedirects(args),
     ) &&
     !(
-      context.platform !== "win32" &&
+      (context.platform !== "win32" || input.wslCommand === true) &&
       request.outsideSandbox !== true &&
       (await input.commandIsolation?.(context.signal)) === true
     )
@@ -955,7 +956,7 @@ async function commandFacts(
     // Only a current target probe can justify relying on the sandbox. No concrete path means
     // this remains incomplete/nonrememberable even when YOLO may release the ordinary ask.
     const isolated =
-      context.platform !== "win32" &&
+      (context.platform !== "win32" || input.wslCommand === true) &&
       request.outsideSandbox !== true &&
       (await input.commandIsolation?.(context.signal)) === true;
     if (isolated) facts.push({ kind: "warning", value: "unknown_command_directory_sandboxed" });

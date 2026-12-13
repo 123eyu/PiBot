@@ -53,6 +53,7 @@ export interface ExecutionTarget {
   windowsCommandCleanupPending?: LocalExec["windowsCommandCleanupPending"];
   recheckCommandPause?: LocalExec["recheckCommandPause"];
   readonly supportsCommandPromotion?: boolean;
+  wslCommandBinding?: LocalExec["wslCommandBinding"];
   /**
    * Operations that always fail on this target whatever the input, so callers can avoid offering
    * them. Capability that may change at runtime stays out of this set and fails per call instead.
@@ -158,6 +159,7 @@ export function createLocalExecutionTarget(options: LocalExecutionTargetOptions)
     windowsCommandCleanupPending: exec.windowsCommandCleanupPending,
     recheckCommandPause: exec.recheckCommandPause,
     isolationStatus: exec.isolationStatus,
+    wslCommandBinding: exec.wslCommandBinding,
     runCommand: exec.runCommand,
     convertOfficeDocument: exec.convertOfficeDocument,
     releaseRun: exec.releaseRun,

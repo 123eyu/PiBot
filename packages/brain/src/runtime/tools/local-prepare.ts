@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, join, resolve, win32 } from "node:path";
 import type { LocalToolCall } from "@pibot/agent";
 import {
   boundFileDiff,
@@ -153,6 +153,7 @@ export function toolFingerprint(prepared: PreparedTool, authorization = prepared
   const { result, roots, cwd } = prepared;
   return JSON.stringify([
     authorization,
+    prepared.wslBinding,
     prepared.searchRecipient,
     prepared.docker,
     prepared.messageScope,
@@ -702,7 +703,32 @@ async function prepareToolCurrent(
         }
       }
     : undefined;
+  const routePlatform = workplace.boundary.location?.platform ?? local.deps.platform;
+  const wslBinding =
+    input.tool === "run_command" &&
+    routePlatform === "win32" &&
+    primary &&
+    !context.delegatedHome &&
+    !input.args.docker &&
+    !input.args.outsideSandbox &&
+    !input.args.env &&
+    !gitConfiguration &&
+    !gitHook &&
+    !hostSsh &&
+    !commandSkill
+      ? await local.targetFor(workplace.boundary.location).wslCommandBinding?.(
+          {
+            command: input.args.command,
+            workspace: primary.canonicalPath,
+            ownedHome: workplace.home,
+            cwd: win32.resolve(workplace.cwd, expandHome(input.args.cwd ?? ".", workplace.home)),
+            roots: workplace.boundary.roots.map((root) => root.canonicalPath),
+          },
+          signal,
+        )
+      : undefined;
   const policyInput = {
+    ...(wslBinding ? { wslCommand: true as const } : {}),
     ...(resolveHostForBrowser ? { resolveHost: resolveHostForBrowser } : {}),
     ...(pibotServiceEndpoints.length ? { pibotServiceEndpoints } : {}),
     ...(skillBinding && skillRuntimeApplies
@@ -721,6 +747,7 @@ async function prepareToolCurrent(
       ? {
           commandIsolation: async (current: AbortSignal) => {
             try {
+              if (wslBinding) return true;
               return (await local.targetFor(workplace.boundary.location).isolationStatus(current))
                 .available;
             } catch {
@@ -1203,6 +1230,22 @@ async function prepareToolCurrent(
   let cwd = backgroundInput?.cwd ?? result.cwd ?? workplace.cwd;
   const commandPlatform = workplace.boundary.location?.platform ?? local.deps.platform;
   if (input.tool === "run_command" && commandPlatform === "win32") {
+    if (wslBinding && result.decision !== "deny") {
+      const reason = input.args.background
+        ? "wsl_background_unsupported"
+        : !settings.network.allowAll &&
+            settings.network.domains.length > 0 &&
+            result.analysis?.network
+          ? "wsl_network_unsupported"
+          : undefined;
+      if (reason) {
+        result.decision = "deny";
+        result.reason = reason;
+        result.canRemember = false;
+        delete result.grantScope;
+        recordPolicyStep(result, "boundary", reason);
+      }
+    }
     if (input.args.cwd) {
       const requested = expandHome(input.args.cwd, workplace.home);
       const cwdSignal = AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
@@ -1380,6 +1423,7 @@ async function prepareToolCurrent(
     ...(capabilityBinding === undefined ? {} : { capabilityPolicyBinding: capabilityBinding }),
     ...(capability.modelOptions ? { capabilityModelOptions: capability.modelOptions } : {}),
     ...(memoryFacts ? { memorySafety: memorySafetySnapshot(memoryFacts) } : {}),
+    ...(wslBinding ? { wslBinding } : {}),
     ...(secretUses.length ? { secretUses } : {}),
     ...(connector?.prepared ? { connector: connector.prepared, connectorPolicy: result } : {}),
     ...(capabilityConnector

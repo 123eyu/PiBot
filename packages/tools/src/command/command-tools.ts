@@ -49,7 +49,9 @@ export async function executeRunCommand(
   signal: AbortSignal,
   output: (text: string) => void,
 ): Promise<ToolResult> {
-  const isolation = await runtime.target.isolationStatus(signal);
+  const isolation = prepared.wslBinding
+    ? { available: true, reason: "wsl_isolated" }
+    : await runtime.target.isolationStatus(signal);
   if (!runtime.authorizationMatches(prepared)) throw new ExecError("invalid_input");
   if (!isolation.available && !prepared.docker && !runtime.allowsUnisolated(prepared.call.id))
     throw new ExecError("isolation_unavailable");
@@ -148,6 +150,7 @@ export async function executeRunCommand(
   } = args;
   const managedGit =
     isolation.available &&
+    !prepared.wslBinding &&
     !outsideSandbox &&
     !prepared.docker &&
     primary &&
@@ -156,6 +159,7 @@ export async function executeRunCommand(
     git.args.includes("init");
   // Automatic isolated consent covers a foreground lifetime, never automatic background promotion.
   const foreground =
+    !prepared.wslBinding &&
     !handles &&
     !skillSecrets &&
     !prepared.docker &&
@@ -180,6 +184,7 @@ export async function executeRunCommand(
     .runCommand({
       ...(foreground ? { promotion: foreground.promotion } : {}),
       ...commandArgs,
+      ...(prepared.wslBinding ? { wslBinding: prepared.wslBinding } : {}),
       ...(prepared.result.windowsReadProven && !prepared.docker && prepared.result.command
         ? { command: prepared.result.command }
         : {}),
@@ -293,6 +298,9 @@ export async function executeRunCommand(
       toolCallId: prepared.call.id,
       exitCode: result.exitCode,
       durationMs: result.durationMs,
+      ...(result.isolationBackend === "wsl"
+        ? { isolated: true, isolationBackend: "wsl" as const }
+        : {}),
       timedOut: result.timedOut,
       stopped: result.stopped,
       ...(noMatches ? { noMatches: true as const } : {}),

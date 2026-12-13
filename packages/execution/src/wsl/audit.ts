@@ -2,7 +2,14 @@ import type { WslFailure } from "./host.ts";
 import { WslError } from "./host.ts";
 
 export interface WslAuditEvent {
-  action: "download" | "import" | "initialize" | "unregister" | "self_test";
+  action:
+    | "download"
+    | "import"
+    | "initialize"
+    | "unregister"
+    | "self_test"
+    | "select_commands"
+    | "clear_commands";
   source: "managed" | "existing";
   outcome: "started" | "passed" | "failed" | "cancelled";
   reason?: WslFailure;

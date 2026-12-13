@@ -176,6 +176,11 @@ export async function runRunner(options: {
     const command: ExecOptions = {
       ...runnerResources(),
       platform: process.platform,
+      wsl: {
+        dataDir: options.dataDir,
+        appVersion:
+          typeof __PIBOT_RUNNER_VERSION__ === "string" ? __PIBOT_RUNNER_VERSION__ : "0.0.0",
+      },
       env: { ...process.env },
       systemHome: homedir(),
       tempDir: commandTemp.path,

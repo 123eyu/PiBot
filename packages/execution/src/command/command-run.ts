@@ -10,6 +10,7 @@ import {
   type IsolationStatus,
   type RunCommandOptions,
 } from "../core/types.ts";
+import { windowsSystemTrees } from "../core/windows-environment.ts";
 import { verifyDockerConnection } from "../docker/docker.ts";
 import { BinaryPublicationError } from "../files/binary-files.ts";
 import { prepareGitHookExecution } from "../git/git-hook-execution.ts";
@@ -26,9 +27,12 @@ import {
 } from "../sandbox/loopback-probe.ts";
 import { processInspectionItems } from "../sandbox/process-inspection.ts";
 import { classifySandboxBlock } from "../sandbox/sandbox-block.ts";
+import { SENSITIVE_PATHS } from "../sandbox/sensitive-paths.ts";
 import { verifyCommandAliases, verifyWorkspace } from "../sandbox/workspace.ts";
 import { verifyPreparedHostSsh } from "../ssh/ssh-config.ts";
 import { HostSshError } from "../ssh/ssh-types.ts";
+import { wslBubblewrapArgs, wslCommandManifest } from "../wsl/command-manifest.ts";
+import { runWslCommand } from "../wsl/command-process.ts";
 import {
   type CommandDependencies,
   type CommandResources,
@@ -192,7 +196,12 @@ async function executePhase(
   phase?: Phase,
   roots = e.input.writeRoots,
   cwd = e.resources.cwd,
-): Promise<Pick<CommandResult, "exitCode" | "truncatedOutput" | "sandboxBlock" | "pinnedFilters">> {
+): Promise<
+  Pick<
+    CommandResult,
+    "exitCode" | "truncatedOutput" | "sandboxBlock" | "pinnedFilters" | "isolationBackend"
+  >
+> {
   const { input, resources: r, signal, deps } = e;
   let file: FileHandle | undefined;
   let log: Writable | undefined;
@@ -242,6 +251,53 @@ async function executePhase(
       // The approved text stays the user's; only the line handed to the shell is pinned.
       executed = await pinSystemFilters(command, outside.filters, r.env.PATH);
       pinnedFilters = outside.filters.length;
+    }
+    if (input.wslBinding) {
+      if (phase || e.git || e.output || e.hook) throw new ExecError("isolation_unavailable");
+      const workspace = input.rootIdentities?.find(
+        (root) => root.role === "primary",
+      )?.canonicalPath;
+      if (!workspace || !deps.wsl) throw new ExecError("isolation_unavailable");
+      e.state.stage = "profile";
+      const binding = await deps.wsl(
+        {
+          command: input.command,
+          cwd,
+          workspace,
+          ownedHome: input.botHome,
+          roots: [...roots, ...(input.rootIdentities ?? []).map((root) => root.canonicalPath)],
+        },
+        signal,
+      );
+      if (binding?.binding !== input.wslBinding) throw new ExecError("authorization_changed");
+      const manifest = await wslCommandManifest(
+        { ...input, writeRoots: roots },
+        cwd,
+        {
+          dataDir: input.dataDir,
+          botHome: input.botHome,
+          privateRoots: windowsSystemTrees(deps.options.env),
+          privateReads: [deps.options.systemHome, input.botHome].flatMap((home) =>
+            SENSITIVE_PATHS.win32.map((path) => win32.join(home, path)),
+          ),
+        },
+        signal,
+      );
+      const args = wslBubblewrapArgs(manifest, cwd);
+      e.state.stage = "dispatch";
+      await dispatchReady(e);
+      return await runWslCommand({
+        ...binding,
+        args,
+        command,
+        cwd,
+        signal,
+        log,
+        timeoutSec: input.timeoutSec ?? 120,
+        redactor: deps.options.redactor,
+        onOutput: input.onOutput,
+        onExit: input.onExit,
+      });
     }
     if (e.isolation.available && !directDocker && !outside) {
       const config = await phaseConfig(e, roots, phase);

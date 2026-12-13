@@ -80,8 +80,8 @@ const warnings: Record<string, [string, string]> = {
     "The delete target path could not be resolved; approve this call individually",
   ],
   windows_unisolated: [
-    "Windows 没有命令沙箱。此命令将以你的账户运行，可以读写你有权访问的文件，也可以使用你的网络。",
-    "Windows has no command sandbox. This command runs under your account. It can read and write files you can access and use your network.",
+    "这条命令将在 Windows 中以你的账户直接运行，可以读写你有权访问的文件，也可以使用你的网络。",
+    "This command runs directly in Windows under your account, outside isolation. It can use the files and network your account can access.",
   ],
   outside_sandbox_login: [
     "这个程序需要读取你本机的登录凭据或配置（如 aws、gh、kubectl、ssh），在安全隔离里无法运行，因此请你批准直接运行（不受安全隔离限制）",
@@ -390,11 +390,13 @@ export function approvalDisplay(
                 : "~ / $HOME in the command refers to the Bot’s own folder",
           };
         const warning = warnings[fact.value];
+        if (fact.value === "wsl_isolated")
+          return { ...fact, label: language === "zh" ? "运行方式" : "How it runs" };
         if (warning)
           return {
             ...fact,
             value: warning[index] ?? fact.value,
-            ...(fact.value === "windows_unisolated"
+            ...(fact.value === "windows_unisolated" || fact.value === "wsl_isolated"
               ? { label: language === "zh" ? "运行方式" : "How it runs" }
               : {}),
           };

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { win32 } from "node:path";
 import { z } from "zod";
+import { wslBubblewrap } from "./command-manifest.ts";
 import {
   guestCommand,
   requireLocalDrive,
@@ -87,39 +88,6 @@ readlink /proc/self/ns/net
 
 // This launcher mounts only the temporary fixtures and the distro's minimum executable tree.
 // No host /init, interop sockets, broad DrvFs mounts, or network namespace is inherited.
-const BWRAP = [
-  "/usr/bin/bwrap",
-  "--unshare-all",
-  "--unshare-user",
-  "--disable-userns",
-  "--die-with-parent",
-  "--new-session",
-  "--cap-drop",
-  "ALL",
-  "--clearenv",
-  "--setenv",
-  "PATH",
-  "/usr/bin:/bin",
-  "--ro-bind",
-  "/usr",
-  "/usr",
-  "--ro-bind",
-  "/bin",
-  "/bin",
-  "--ro-bind",
-  "/lib",
-  "/lib",
-  "--ro-bind-try",
-  "/lib64",
-  "/lib64",
-  "--dev",
-  "/dev",
-  "--proc",
-  "/proc",
-  "--tmpfs",
-  "/tmp",
-];
-
 const CHECK_SCRIPT = `
 token=$1
 outside=$2
@@ -217,7 +185,7 @@ async function probeFixtures(
     host,
     registration,
     [
-      ...BWRAP,
+      ...wslBubblewrap,
       "--bind",
       guestWork,
       guestWork,

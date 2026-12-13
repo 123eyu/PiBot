@@ -27,6 +27,7 @@ export interface ToolCallView {
 
 export interface PreparedToolView {
   call: ToolCallView;
+  wslBinding?: string;
   result: {
     windowsReadProven?: true;
     windowsReadOnly?: true;

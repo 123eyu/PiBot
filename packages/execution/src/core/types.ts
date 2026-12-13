@@ -54,6 +54,8 @@ export interface CommandTiming {
   afterExitMs?: number;
 }
 export interface ExecOptions {
+  /** Per-device WSL configuration, read from this data directory after explicit consent. */
+  wsl?: { dataDir: string; appVersion: string };
   onDiagnostic?(event: CommandDiagnostic): void;
   onTiming?(event: CommandTiming): void;
   /** A foreground command entered a stage (or exited); a loop-stall report then names it. */
@@ -98,6 +100,8 @@ export interface ScriptPin {
 }
 
 export interface RunCommandOptions {
+  /** Binding for the WSL route chosen before policy evaluation, never model input. */
+  wslBinding?: string;
   /** Private in-process exact-output plan; structural or serialized objects are rejected. */
   gitOutput?: import("../git/git-output.ts").GitOutputPlan;
   /** Local single-call hook recipe, supplied only by brain; never a model or remote wire field. */
@@ -271,6 +275,7 @@ export interface SandboxBlock {
 }
 
 export interface CommandResult {
+  isolationBackend?: "wsl";
   /**
    * A sandboxed command hit a known deny rule: from output hints when it exited non-zero, or from
    * the sandbox's own reports, which also count when it exited 0.

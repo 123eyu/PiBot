@@ -234,6 +234,10 @@ export function runnerExecution(
     realpath: async (path, signal) => (await canonicalize(path, path, signal)).path,
     async runCommand(input) {
       await guard(input);
+      if (input.wslBinding) {
+        for (const root of input.rootIdentities ?? [])
+          await accessible(root.canonicalPath, root.canonicalPath, input.signal);
+      }
       return local.runCommand({
         ...input,
         dataDir,
