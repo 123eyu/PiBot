@@ -222,7 +222,7 @@ export function RoutinesSection({
 
   const statusMeta = (row: UnifiedRoutineRow) => {
     const checkFailed = row.checkSummary?.failureNoticeActive;
-    const runFailed = row.lastRun?.status === "error";
+    const runFailed = row.lastRun?.status === "failed" || row.lastRun?.status === "timeout";
     if (checkFailed && row.checkSummary) {
       const reason = routineCheckErrorText(
         row.checkSummary.lastErrorCode,
