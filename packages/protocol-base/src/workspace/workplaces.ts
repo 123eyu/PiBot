@@ -15,6 +15,8 @@ export const WorkingFolderSchema = z.strictObject({
   role: z.enum(["primary", "readonly", "writable"]).optional(),
   association: z.enum(["user", "monitor"]).optional(),
   commandReadBlocked: z.boolean().optional(),
+  /** Marks a folder as sensitive so automatic package/code-host network allowlists stay off. */
+  sensitive: z.boolean().optional(),
   /** Last time a topic / routine picked this folder (the Bot's "used folders" list). */
   lastUsedAt: time.optional(),
 });
@@ -122,6 +124,10 @@ export const WorkplaceMethods = {
   "workplaces.forget": {
     params: botId.extend({ folderId: IdSchema }),
     result: z.strictObject({ ok: z.literal(true), inUse: count }),
+  },
+  "workplaces.setSensitive": {
+    params: botId.extend({ folderId: IdSchema, sensitive: z.boolean() }),
+    result: WorkplacesSchema,
   },
 } as const;
 export type Workplaces = z.infer<typeof WorkplacesSchema>;

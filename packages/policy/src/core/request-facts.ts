@@ -13,11 +13,13 @@ import {
 } from "@pibot/protocol-base";
 import { dangerousReasons } from "../commands/dangerous.ts";
 import { curlFollowsRedirects } from "../commands/options/curl-options.ts";
+import { detectPublishCommand } from "../commands/publish-commands.ts";
 import { type ScriptInputs, type ScriptSource, skillTokenScript } from "../commands/scripts.ts";
 import { windowsUserReadCommand } from "../commands/windows-approval-shape.ts";
 import { isAiConfigPath } from "../paths/ai-config-paths.ts";
 import { canonicalPath, containsPath, expandHome, pathApi, resolvePath } from "../paths/paths.ts";
 import { protectedPaths } from "../paths/protected-paths.ts";
+import { isSandboxDefaultAllowedHost } from "../targets/network-lists.ts";
 import {
   browserPrivateOrigin,
   isApprovablePrivateIp,
@@ -31,6 +33,7 @@ import {
   privateNetworkOrigin,
 } from "../targets/private-network.ts";
 import { website } from "../targets/web.ts";
+import { isSensitiveWorkplace } from "./command-consent.ts";
 import { commandPathScope, isWritableCommandPath } from "./command-path-risk.ts";
 import {
   WINDOWS_FILE_READ_CONFIRMATION,
@@ -50,6 +53,7 @@ import { prepareGitHooksPathFacts } from "./git-hooks-path-policy.ts";
 import { gitInlineExecutableUse } from "./git-inline-execution.ts";
 import { prepareGitKnownFileFacts } from "./git-known-file-policy.ts";
 import { prepareHostSshPolicy } from "./host-ssh-policy.ts";
+import { effectiveLevel } from "./levels.ts";
 import { judgeOutsideWrites } from "./outside-write.ts";
 import { scriptPreauthScope } from "./script-consent.ts";
 import type { CommandAnalysis, EvaluationInput, PathContext, PolicyResult } from "./types.ts";
@@ -78,6 +82,10 @@ export interface RequestFacts {
   scriptScope?: GrantScope;
   /** Routine accessed a public domain outside the global/routine allowlist; ask & offer routine domain preauth. */
   routineDomainAsk?: boolean;
+  /** Outward publish/push/upload command detected; always asks at level 3 (never YOLO). */
+  publishCommand?: string;
+  /** Target was explicitly shared by the person in this task (read or backed-up edit). */
+  userReferenced?: boolean;
 }
 export async function prepareRequestFacts(
   input: EvaluationInput,
@@ -256,6 +264,8 @@ export async function prepareRequestFacts(
         result: deny(result, "runner_command_protection_unavailable", trace),
         incomplete: true,
       };
+    const publishKind = detectPublishCommand(undefined, request.command, "win32");
+    if (publishKind) return { result, incomplete: true, publishCommand: publishKind };
     const readOnly =
       scan.fragments.length || scan.mappedDrive
         ? undefined
@@ -608,6 +618,16 @@ export async function prepareRequestFacts(
   )
     deny(result, "readonly_workplace", trace);
   // An outside write is allowed once and never becomes a reusable folder grant.
+  const referenced =
+    result.decision !== "deny" &&
+    !(request.category === "write_file" && request.trash) &&
+    !!input.userReferencedPaths?.some((ref) => containsPath(ref, path.path, context.platform)) &&
+    (request.category !== "write_file" || input.userReferencedBackedUp === true);
+  if (referenced) {
+    delete result.outsideWrites;
+    delete result.outsideWriteRoots;
+    return { result, incomplete: false, userReferenced: true };
+  }
   if (request.category === "write_file" && !path.root && !knowledgeRoot)
     return { result, incomplete: false, outside: true };
   const scope: GrantScope = knowledgeRoot
@@ -932,9 +952,22 @@ async function commandFacts(
         (value): ApprovalFact => ({ kind: "network", value }),
       ),
     );
+    const verifiedSandbox =
+      (input.isolation === "srt" || input.isolation === "wsl2") && request.outsideSandbox !== true;
+    const sensitive = isSensitiveWorkplace(input);
+    const webAllowed = effectiveLevel(settings.levels.web, input.botOverrides?.web) !== "never";
     const commandDomainAllowed = (domain: string) =>
       settings.network.domains.includes(domain) ||
-      (settings.levels.web !== "never" && !!input.routineAllowedDomains?.includes(domain));
+      (verifiedSandbox && !sensitive && webAllowed && isSandboxDefaultAllowedHost(domain)) ||
+      (webAllowed &&
+        !!input.grants?.some(
+          (grant) =>
+            grant.revokedAt === null &&
+            grant.botId === input.botId &&
+            grant.scope.kind === "domain" &&
+            grant.scope.domain === domain,
+        )) ||
+      (webAllowed && !!input.routineAllowedDomains?.includes(domain));
     const allPublicDomains =
       analysis.domains.length > 0 &&
       analysis.domains.every((domain) => {
@@ -951,7 +984,16 @@ async function commandFacts(
     )
       deny(result, "domain_not_allowed", trace);
   }
-  const dangers = dangerousReasons(analysis, context.roots, context.platform);
+  const rawDangers = dangerousReasons(analysis, context.roots, context.platform);
+  // Inside a verified sandbox (mode "allow"), piped download-and-execute stays level 1 unless
+  // run outside the sandbox; outside the sandbox it keeps its level-3 danger warning.
+  const sandboxContainedDownloadExec =
+    (input.isolation === "srt" || input.isolation === "wsl2") &&
+    request.outsideSandbox !== true &&
+    (input.settings.sandboxCommandMode ?? "allow") === "allow";
+  const dangers = sandboxContainedDownloadExec
+    ? rawDangers.filter((code) => code !== "download_and_execute")
+    : rawDangers;
   if (analysis.warnings.includes("unknown_directory_write")) {
     // Only a current target probe can justify relying on the sandbox. No concrete path means
     // this remains incomplete/nonrememberable even when YOLO may release the ordinary ask.
@@ -1020,7 +1062,14 @@ async function commandFacts(
     incomplete && root && reads.every((path) => path.root)
       ? scriptPreauthScope(analysis, context.cwd)
       : undefined;
-  return { result, scope, incomplete, ...(scriptScope ? { scriptScope } : {}) };
+  const publishCommand = detectPublishCommand(analysis, command, context.platform);
+  return {
+    result,
+    scope,
+    incomplete,
+    ...(scriptScope ? { scriptScope } : {}),
+    ...(publishCommand ? { publishCommand } : {}),
+  };
 }
 
 async function pinBoundSkillScript(

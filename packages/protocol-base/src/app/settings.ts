@@ -98,6 +98,8 @@ export const SettingsSchema = z.strictObject({
    * user only sees why it was blocked. macOS / Linux only.
    */
   strictSandbox: z.boolean().optional(),
+  /** One-time receipt notice shown the first time sandboxed commands run without asking after upgrade. */
+  sandboxCommandUpgradeNoticed: z.boolean().optional(),
   /** Commands the user runs outside the sandbox, still confirmed every time. */
   sandboxOutsideCommands: OutsideCommandPatternsSchema.optional(),
   sandboxAutoOutsideCommands: z
