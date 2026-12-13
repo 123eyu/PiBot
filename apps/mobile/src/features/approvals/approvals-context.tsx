@@ -15,7 +15,7 @@ function useInboxState() {
     ...approvals,
     held,
     proposals,
-    waiting: approvals.total + held.plans.length + proposals.items.length,
+    waiting: approvals.total + approvals.extraWaiting + held.plans.length + proposals.items.length,
   };
 }
 

@@ -5,13 +5,13 @@ import {
   isWindowsDirectRunApproval,
 } from "@pibot/client-core";
 import type { Approval, UserQuestionPauseSchema } from "@pibot/protocol";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { z } from "zod";
 import { useLanguage, useSharedText, useText } from "../../../runtime/context.tsx";
 import { mono, radius, type } from "../../../theme/scale.ts";
 import { useColors } from "../../../theme/use-theme.ts";
-import { Button, ListCard } from "../../../ui/controls.tsx";
+import { Button, ListCard, Switch } from "../../../ui/controls.tsx";
 import { Icon, type IconName } from "../../../ui/icons.tsx";
 import { Radio } from "../../../ui/sheet.tsx";
 import {
@@ -189,6 +189,7 @@ export function ApprovalInlineCard({
     shared = useSharedText(),
     language = useLanguage(),
     colors = useColors();
+  const [remember, setRemember] = useState(false);
   const target = approvalTarget(approval, language, shared);
   const danger = approval.risk === "danger";
   const deadline = useApprovalDeadline(approval);
@@ -266,6 +267,25 @@ export function ApprovalInlineCard({
             .join("\n")}
         </Text>
       )}
+      {!review && !deadline.paused && !danger && canRemember(approval) && (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+            paddingHorizontal: 12,
+            paddingBottom: 8,
+          }}
+        >
+          <Text style={[type.caption, { flex: 1, color: colors.text2 }]}>{t("remember")}</Text>
+          <Switch
+            label={t("remember")}
+            value={remember}
+            disabled={!canDecide}
+            onValueChange={setRemember}
+          />
+        </View>
+      )}
       <View
         style={{
           flexDirection: "row",
@@ -286,19 +306,12 @@ export function ApprovalInlineCard({
         {!review && (
           <>
             <Button title={t("deny")} disabled={!canDecide} onPress={onDeny} />
-            {!deadline.paused && !danger && canRemember(approval) && (
-              <Button
-                title={shared("approval.allowAlways")}
-                disabled={!canDecide}
-                onPress={onAlways}
-              />
-            )}
             <Button
               variant="prim"
               icon={danger ? "face" : undefined}
               title={t(deadline.paused ? "allow" : "allowOnce")}
               disabled={!canDecide}
-              onPress={onAllow}
+              onPress={remember ? onAlways : onAllow}
             />
           </>
         )}

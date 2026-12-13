@@ -7,6 +7,7 @@ import {
   FolderSheet,
   PlanSheet,
   RestoreSheet,
+  TaskPanelSheet,
   YoloSheet,
 } from "./control-sheets.tsx";
 import { GroupPlanSheet } from "./GroupPlanSheet.tsx";
@@ -21,7 +22,7 @@ import {
 import { MessageSheet, RetrySheet } from "./message-sheets.tsx";
 
 export type SheetState =
-  | { kind: StripSheet | MenuSheet | "retry" }
+  | { kind: StripSheet | MenuSheet | "panel" | "retry" }
   | { kind: "restore"; path: string; name: string }
   | { kind: "message"; message: Message };
 /** The chat page's single bottom sheet; one is open at a time, and a sheet may hand over to another. */
@@ -48,6 +49,18 @@ export function ChatSheets({
   };
   const body = () => {
     switch (sheet?.kind) {
+      case "panel":
+        return (
+          <TaskPanelSheet
+            page={page}
+            open={open}
+            onBrowser={() => {
+              close();
+              onBrowser();
+            }}
+            onClose={close}
+          />
+        );
       case "folder":
         return <FolderSheet page={page} onClose={close} />;
       case "plan":

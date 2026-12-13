@@ -215,8 +215,8 @@ export function UnreadDot({ label }: { label?: string }) {
   );
 }
 /**
- * Tab-bar marks, ringed in the page colour: a count is the brand-violet pill of the desktop's
- * "waiting for you" dot; without a count it is the blue unread dot.
+ * Tab-bar marks, ringed in the page colour: a numeric waiting count is a red pill; without a count
+ * it is the blue unread dot.
  */
 export function Badge({ count, style }: { count?: number; style?: StyleProp<ViewStyle> }) {
   const colors = useColors();
@@ -230,7 +230,7 @@ export function Badge({ count, style }: { count?: number; style?: StyleProp<View
           height: dot ? 11 : 22,
           paddingHorizontal: dot ? 0 : 5,
           borderRadius: 11,
-          backgroundColor: dot ? colors.accent : colors.brand,
+          backgroundColor: dot ? colors.accent : colors.danger,
           borderWidth: 2,
           borderColor: colors.bg,
           alignItems: "center",
@@ -243,7 +243,7 @@ export function Badge({ count, style }: { count?: number; style?: StyleProp<View
         <Text
           style={{
             color: colors["avatar-eye"],
-            fontSize: 11,
+            fontSize: 12,
             lineHeight: 14,
             fontWeight: "600",
             fontVariant: ["tabular-nums"],

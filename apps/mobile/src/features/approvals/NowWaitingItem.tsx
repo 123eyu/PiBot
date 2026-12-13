@@ -7,6 +7,7 @@ import { space } from "../../theme/scale.ts";
 import { Button, ErrorLine } from "../../ui/controls.tsx";
 import { useQuestion } from "../chat/controls/use-question.ts";
 import { QuestionCard } from "../chat/messages/cards.tsx";
+import { GroupWorkflowDecisionCard } from "../chat/messages/GroupWorkflowDecisionCard.tsx";
 import { NowRow } from "./NowSections.tsx";
 
 export function NowWaitingItem({ item, refresh }: { item: InboxItem; refresh: () => void }) {
@@ -53,6 +54,16 @@ export function NowWaitingItem({ item, refresh }: { item: InboxItem; refresh: ()
           ...(focus ? { focus } : {}),
         },
       });
+  }
+  if (item.kind === "group_plan_action") {
+    return (
+      <GroupWorkflowDecisionCard
+        message={item.message}
+        groupId={item.groupId}
+        onResolved={refresh}
+        onOpenChat={open}
+      />
+    );
   }
   return (
     <>
