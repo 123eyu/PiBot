@@ -382,12 +382,11 @@ async function runSingleItem(input: {
   } finally {
     if (input.approvalMetrics) {
       try {
-        if (!page) throw new Error("replay_not_started");
-        approvalMetrics = readApprovalMetrics(dataDir);
+        if (page) approvalMetrics = readApprovalMetrics(dataDir);
       } catch {
-        // A run without a readable audit cannot establish that there were zero cards.
-        approvalMetricsError = "unavailable";
+        // Preserve the replay outcome if the audit is unavailable.
       }
+      if (!approvalMetrics) approvalMetricsError = "unavailable";
     }
     page?.dispose();
     cdp?.close();
