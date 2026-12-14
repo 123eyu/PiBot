@@ -1,6 +1,6 @@
 import { isIndefinitePause } from "@pibot/protocol";
 import { type Peer, useRpc, useRpcEvent, useSettings } from "@pibot/renderer-kit";
-import { Button, Icon, IconTile, PageHeading, pageTone, StatusDot } from "@pibot/ui";
+import { Button, Icon, IconTile, pageTone, StatusDot } from "@pibot/ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRoutineBots } from "../editor/use-routine-bot.ts";
 import { routineTime } from "../format-time.ts";
@@ -132,21 +132,28 @@ export function RoutinesPage() {
   return (
     <main className={styles.page} style={pageTone("orange")}>
       <header className={styles.pageHeader}>
-        <div className={styles.pageTitle}>
-          <PageHeading icon="clock" tone="orange" ref={heading} tabIndex={-1}>
-            {t("routines.title")}
-          </PageHeading>
-          <p className={styles.note}>{t("routines.detail.subtitle")}</p>
+        <div className={styles.pageHeaderInner}>
+          <div className={styles.pageHeadingRow}>
+            <IconTile icon="clock" tone="orange" size="lg" />
+            <div className={styles.pageTitle}>
+              <h1 ref={heading} tabIndex={-1}>
+                {t("routines.title")}
+              </h1>
+              <p className={styles.note}>{t("routines.detail.subtitle")}</p>
+            </div>
+          </div>
+          <div className={styles.pageHeaderActions}>
+            <Button variant="primary" disabled={!peer} onClick={() => openRoutines("new")}>
+              <Icon name="plus" size={14} />
+              {t("routines.new")}
+            </Button>
+            {summary.error && (
+              <Button variant="secondary" onClick={summary.refresh}>
+                {t("common.retry")}
+              </Button>
+            )}
+          </div>
         </div>
-        <Button variant="primary" disabled={!peer} onClick={() => openRoutines("new")}>
-          <Icon name="plus" size={14} />
-          {t("routines.new")}
-        </Button>
-        {summary.error && (
-          <Button variant="secondary" onClick={summary.refresh}>
-            {t("common.retry")}
-          </Button>
-        )}
       </header>
       <div className={styles.pageScroll}>
         <div className={`${styles.pageContent} ${styles.stack}`}>
@@ -251,6 +258,18 @@ export function RoutinesPage() {
                   pausedUntil={states.value?.pausedUntil}
                   asOf={states.value?.at}
                   open={() => openRoutines(routine.id)}
+                  duplicate={() =>
+                    openRoutines("new", routine.botId, {
+                      name: t("routines.copyName", { name: routine.name }).slice(0, 40),
+                      instructions: routine.instructions,
+                      triggers: routine.triggers.map((trigger) => trigger.config),
+                      notify: routine.notify,
+                      check: routine.check ?? undefined,
+                    })
+                  }
+                  remove={() =>
+                    openRoutines(routine.id, undefined, undefined, { confirmDelete: true })
+                  }
                 />
               ))}
             </div>

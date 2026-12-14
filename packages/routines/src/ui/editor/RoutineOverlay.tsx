@@ -11,6 +11,7 @@ export function RoutineOverlay() {
       id={routineOverlay.id}
       botId={routineOverlay.botId}
       initial={routineOverlay.initial}
+      initialConfirmDelete={routineOverlay.confirmDelete}
       close={() => closeRoutineDialog(routineOverlay.key)}
       changed={routinesChanged}
     />

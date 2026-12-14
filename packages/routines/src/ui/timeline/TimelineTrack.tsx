@@ -57,7 +57,7 @@ export function TimelineTrack({
             style={
               {
                 left: `${point.position}%`,
-                top: 8 + point.lane * 26,
+                top: 3 + point.lane * 18,
                 "--bot-color": `var(--avatar-${color})`,
                 "--tooltip-width": `${tooltipWidth}px`,
                 "--tooltip-left": `${tooltipLeft}px`,

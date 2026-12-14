@@ -19,12 +19,14 @@ export function RoutineDialog({
   id,
   botId,
   initial,
+  initialConfirmDelete,
   close,
   changed,
 }: {
   id?: string;
   botId?: string;
   initial?: import("../shell/navigation.ts").RoutinePrefill;
+  initialConfirmDelete?: boolean;
   close(): void;
   changed(): void;
 }) {
@@ -34,7 +36,9 @@ export function RoutineDialog({
   const title = useId();
   const modal = useSettingsDialog(close);
   const [dirty, setDirty] = useState(false);
-  const [confirm, setConfirm] = useState<"leave" | "delete">();
+  const [confirm, setConfirm] = useState<"leave" | "delete" | undefined>(
+    initialConfirmDelete && id ? "delete" : undefined,
+  );
   const [saveStatus, setSaveStatus] = useState<SaveIndicator>("idle");
   const deleteButton = useRef<HTMLButtonElement>(null);
   const deleteCard = useRef<HTMLDivElement>(null);

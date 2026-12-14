@@ -64,12 +64,12 @@ export function stackTimelinePoints(points: readonly TimelinePoint[], width: num
     .map((point) => {
       const x = (point.position / 100) * width;
       const available = occupied[head];
-      const lane = available && x - available.x >= 26 ? occupied[head++]?.lane : lanes++;
+      const lane = available && x - available.x >= 20 ? occupied[head++]?.lane : lanes++;
       const row = lane ?? 0;
       occupied.push({ x, lane: row });
       return { ...point, lane: row };
     });
-  return { points: placed, height: Math.max(40, lanes * 26 + 14) };
+  return { points: placed, height: Math.max(24, lanes * 18 + 6) };
 }
 
 export function timelinePointLabel(
