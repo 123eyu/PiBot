@@ -109,7 +109,13 @@ async function rejectLinkedParent(path: string): Promise<never> {
   }
   return rejectSymlink();
 }
-async function readSafe(root: string, path: string, max: number, signal?: AbortSignal) {
+async function readSafe(
+  root: string,
+  path: string,
+  max: number,
+  signal?: AbortSignal,
+  singleLink = false,
+) {
   signal?.throwIfAborted();
   if (!inside(root, path)) failure("path_outside_plugin");
   let ancestor = path;
@@ -122,7 +128,7 @@ async function readSafe(root: string, path: string, max: number, signal?: AbortS
   // cannot import execution, so the comparison stays inline).
   const stat = await lstat(path, { bigint: true });
   if (Number(stat.size) > max) failure("file_too_large");
-  if (!stat.isFile() || stat.isSymbolicLink()) failure();
+  if (!stat.isFile() || stat.isSymbolicLink() || (singleLink && stat.nlink !== 1n)) failure();
   if (!inside(root, await realpath(path))) failure("path_outside_plugin");
   const file = await open(
     path,
@@ -134,7 +140,8 @@ async function readSafe(root: string, path: string, max: number, signal?: AbortS
       !current.isFile() ||
       Number(current.size) > max ||
       current.dev !== stat.dev ||
-      current.ino !== stat.ino
+      current.ino !== stat.ino ||
+      (singleLink && current.nlink !== 1n)
     )
       failure();
     const bytes = await file.readFile({ signal });
@@ -496,7 +503,7 @@ export function createConnectorImportHost(options: {
     const packagePath = join(root, "package.json");
     let asset: ReturnType<typeof assetPackage>;
     if (entry.kind === "directory" && (await exists(packagePath))) {
-      const bytes = await readSafe(root, packagePath, PLUGIN_CONFIG_MAX_BYTES, requestSignal);
+      const bytes = await readSafe(root, packagePath, PLUGIN_CONFIG_MAX_BYTES, requestSignal, true);
       try {
         asset = assetPackage(JSON.parse(bytes.toString("utf8").replace(/^\uFEFF/u, "")));
       } catch (error) {
@@ -603,7 +610,7 @@ export function createConnectorImportHost(options: {
       fallback: string,
       flat = false,
     ) {
-      const content = await readSafe(root, path, PLUGIN_CONFIG_MAX_BYTES, requestSignal);
+      const content = await readSafe(root, path, PLUGIN_CONFIG_MAX_BYTES, requestSignal, !!asset);
       const rel = relative(root, path).split(sep).join("/");
       // A suspected credential refuses only this skill. Failing the whole plugin
       // threw away every other skill because one file mentioned something key-shaped.
@@ -729,9 +736,9 @@ export function createConnectorImportHost(options: {
             : mcpPath
           : dshPatchFile(root, asset.manifest);
       if (file && (await exists(file))) {
-        const text = (await readSafe(root, file, PLUGIN_CONFIG_MAX_BYTES, requestSignal)).toString(
-          "utf8",
-        );
+        const text = (
+          await readSafe(root, file, PLUGIN_CONFIG_MAX_BYTES, requestSignal, true)
+        ).toString("utf8");
         if (asset.kind === "pi") {
           try {
             for (const item of parsePiMcpConfig(JSON.parse(text.replace(/^\uFEFF/u, ""))))
