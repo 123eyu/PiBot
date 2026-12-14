@@ -19,18 +19,62 @@ export function wslPath(path: string): string {
   return posix.join("/mnt", normalized[0]?.toLowerCase() ?? "", ...normalized.slice(3).split("\\"));
 }
 
-export function wslAppDataPathAllowed(dataDir: string, path: string, ownedHome?: string) {
+/**
+ * Reverse-maps a WSL DrvFs path (`/mnt/<drive>/...`) to a canonical Windows path with an uppercase
+ * drive letter (`D:\...`). Returns undefined for Linux-only paths (`/home/...`, `/tmp/...`) or
+ * malformed / traversal spellings so callers fail closed instead of guessing.
+ */
+export function windowsPathFromWsl(guestPath: string): string | undefined {
+  if (
+    !guestPath ||
+    guestPath.length > 4096 ||
+    guestPath.includes("\\") ||
+    /[\p{Cc}\p{Cf}\0]/u.test(guestPath)
+  )
+    return undefined;
+  const rawParts = guestPath.split("/");
+  if (rawParts.includes("..")) return undefined;
+  const normalized = posix.normalize(guestPath);
+  const match = /^\/mnt\/([a-zA-Z])(?:\/(.*))?$/.exec(normalized);
+  if (!match?.[1]) return undefined;
+  const drive = match[1].toUpperCase();
+  const rest = match[2] ?? "";
+  if (!rest) return `${drive}:\\`;
+  const segments = rest.split("/").filter(Boolean);
+  if (
+    segments.some(
+      (part) => part === "." || part === ".." || /[:*?"<>|]/.test(part) || /[. ]$/.test(part),
+    )
+  )
+    return undefined;
+  return win32.normalize(`${drive}:\\${segments.join("\\")}`);
+}
+
+const OWNED_HOME_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+export function wslAppDataPathAllowed(
+  dataDir: string,
+  path: string,
+  ownedHome?: string | readonly string[],
+) {
   const name = windowsPathName(path, []);
   const data = windowsPathName(dataDir, []);
   if (windowsWithin(name, data)) return false;
   if (!windowsWithin(data, name)) return true;
-  if (!ownedHome) return false;
-  const owner = windowsPathName(ownedHome, []);
+  const homes =
+    typeof ownedHome === "string" ? [ownedHome] : Array.isArray(ownedHome) ? ownedHome : [];
+  if (!homes.length) return false;
   const bots = windowsPathName(win32.join(dataDir, "bots"), []);
-  return (
-    win32.basename(owner.key) === "home" &&
-    win32.dirname(win32.dirname(owner.key)) === bots.key &&
-    /^[a-f0-9-]{36}$/i.test(win32.basename(win32.dirname(owner.key))) &&
-    windowsWithin(owner, name)
-  );
+  const groups = windowsPathName(win32.join(dataDir, "groups"), []);
+  return homes.some((candidate) => {
+    const owner = windowsPathName(candidate, []);
+    const parent = win32.dirname(owner.key);
+    const grand = win32.dirname(parent);
+    return (
+      win32.basename(owner.key) === "home" &&
+      (grand === bots.key || grand === groups.key) &&
+      OWNED_HOME_ID.test(win32.basename(parent)) &&
+      windowsWithin(owner, name)
+    );
+  });
 }
