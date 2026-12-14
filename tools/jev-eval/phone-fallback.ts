@@ -2,17 +2,20 @@ import { choice, local, noul, type Pair, type Recipe, required, subjects } from 
 
 // Mirrors apps/mobile/src/offline/fallback/judgment.ts so the evaluation directly gates phone.fallback.
 const needs = {
-  web: "searching or reading the web",
-  files: "access to files on a host",
-  commands: "running commands",
-  computer: "controlling the host computer",
-  browser: "interacting with a browser rather than just reading a public page",
-  office: "working with Office documents",
-  apps: "using connected applications",
-  skills: "running skill scripts",
-  external_agent: "using an external agent",
-  send_out: "sending or publishing content outward",
-  other: "another capability not listed here",
+  web: "searching the web or fetching live web pages",
+  files: "reading, editing, or saving local files or folders on the computer",
+  commands: "running shell commands, scripts, builds, or tests in a terminal",
+  computer: "operating desktop applications, windows, mouse, or keyboard on the computer",
+  browser:
+    "logging into or interacting with websites in a browser (clicking, filling forms, or navigating)",
+  office:
+    "opening, creating, or editing Office documents (Word, Excel, PowerPoint, or spreadsheets)",
+  apps: "calling a connected third-party app or workspace integration (such as calendar, mail, chat, or issue tracker)",
+  skills: "running a custom installed skill script or local workflow automation",
+  external_agent: "delegating coding or repository work to an external coding agent CLI",
+  send_out:
+    "sending a message, email, or publishing content externally (drafting alone does not count)",
+  other: "another specialized computer-side capability not covered by the categories above",
 } as const;
 type Need = keyof typeof needs;
 
@@ -55,7 +58,7 @@ const rows: FallbackRow[] = [
     ],
     ["web_search", "web_fetch"],
     "can",
-    [],
+    ["web"],
   ],
   [
     [
@@ -148,7 +151,7 @@ export const phoneFallback: Recipe = {
       Object.entries(needs).map(([id, description]) => [
         id,
         noul(
-          `Does the request require ${description} that cannot be fulfilled with the phone's listed tools? Judge the unavailable capability, not simply whether the topic mentions it.`,
+          `Does completing the user's request require ${description}? Judge only what the request itself asks to do, regardless of which tools are listed; merely mentioning the topic does not count.`,
         ),
       ]),
     ),
