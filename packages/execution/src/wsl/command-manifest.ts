@@ -22,6 +22,12 @@ const staticGuestBinds = [
   "--ro-bind-try",
   "/lib64",
   "/lib64",
+  "--ro-bind-try",
+  "/etc/ssl",
+  "/etc/ssl",
+  "--ro-bind-try",
+  "/etc/ca-certificates",
+  "/etc/ca-certificates",
   "--dev",
   "/dev",
   "--proc",
@@ -168,9 +174,7 @@ async function gitMetadata(roots: string[], signal: AbortSignal) {
   return [...protectedPaths];
 }
 
-export function wslBubblewrapArgs(manifest: WslManifest, cwd: string) {
-  // The host proxy enforces private-address and DNS rules even when every public domain is
-  // allowed. Until it has an isolated guest transport, keep all direct WSL egress closed.
+export function wslBubblewrapArgs(manifest: WslManifest, cwd: string, proxy?: { url: string }) {
   const args = [...wslBubblewrap];
   for (const { path, access } of literalMounts(manifest)) {
     if (access === "hide" && manifest.hiddenDirectories.has(path.toLowerCase()))
@@ -185,8 +189,62 @@ export function wslBubblewrapArgs(manifest: WslManifest, cwd: string) {
     "--setenv",
     "TMPDIR",
     "/tmp",
-    "--chdir",
-    wslPath(cwd),
+    "--setenv",
+    "DO_NOT_TRACK",
+    "1",
+    "--setenv",
+    "NEXT_TELEMETRY_DISABLED",
+    "1",
+    "--setenv",
+    "NPM_CONFIG_UPDATE_NOTIFIER",
+    "false",
+    "--setenv",
+    "PIP_DISABLE_PIP_VERSION_CHECK",
+    "1",
+    "--setenv",
+    "DOTNET_CLI_TELEMETRY_OPTOUT",
+    "1",
   );
+  if (proxy) {
+    args.push(
+      "--setenv",
+      "HTTP_PROXY",
+      proxy.url,
+      "--setenv",
+      "HTTPS_PROXY",
+      proxy.url,
+      "--setenv",
+      "http_proxy",
+      proxy.url,
+      "--setenv",
+      "https_proxy",
+      proxy.url,
+      "--setenv",
+      "ALL_PROXY",
+      proxy.url,
+      "--setenv",
+      "all_proxy",
+      proxy.url,
+      "--setenv",
+      "NO_PROXY",
+      "localhost,127.0.0.1",
+      "--setenv",
+      "no_proxy",
+      "localhost,127.0.0.1",
+      "--setenv",
+      "NODE_USE_ENV_PROXY",
+      "1",
+      "--setenv",
+      "npm_config_proxy",
+      proxy.url,
+      "--setenv",
+      "npm_config_https_proxy",
+      proxy.url,
+      "--setenv",
+      "PIP_PROXY",
+      proxy.url,
+    );
+  }
+  args.push("--chdir", wslPath(cwd));
   return args;
 }

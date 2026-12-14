@@ -14,7 +14,11 @@ import {
 import { createSandboxProfiles } from "../sandbox/sandbox-profiles.ts";
 import { createViolationMonitor } from "../sandbox/violation-monitor.ts";
 import { verifyWorkspace } from "../sandbox/workspace.ts";
-import { type WslCommandScope, wslCommandProvider } from "../wsl/command-route.ts";
+import {
+  type WslCommandScope,
+  wslCommandProvider,
+  wslProxyAvailabilityProbe,
+} from "../wsl/command-route.ts";
 import { type BackgroundProcessRecord, createBackgroundJobs } from "./background.ts";
 import type { CommandDependencies } from "./command-context.ts";
 import { commandFailure, snapshotReporter } from "./command-diagnostics.ts";
@@ -37,6 +41,9 @@ export function createExec(options: ExecOptions) {
   const windows = options.platform === "win32";
   const wsl = options.wsl
     ? wslCommandProvider({ ...options.wsl, platform: options.platform, env: options.env })
+    : undefined;
+  const wslProxyProbe = options.wsl
+    ? wslProxyAvailabilityProbe({ ...options.wsl, platform: options.platform, env: options.env })
     : undefined;
   // The SDK uses these settings from its actual host environment; removing them only from a
   // snapshot would leave debug output or the TMPDIR override active.
@@ -200,6 +207,10 @@ export function createExec(options: ExecOptions) {
     async wslCommandBinding(scope: WslCommandScope, signal: AbortSignal) {
       available();
       return (await wsl?.(scope, signal, true))?.binding;
+    },
+    async wslProxyAvailable(signal: AbortSignal) {
+      available();
+      return (await wslProxyProbe?.(signal)) ?? false;
     },
     runCommand(input: RunCommandOptions & { gitInitialization?: GitInitialization }) {
       available(input.runId);

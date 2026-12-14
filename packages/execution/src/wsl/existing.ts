@@ -3,11 +3,11 @@ import { guestCommand, WslError, type WslHost, type WslRegistration } from "./ho
 const BWRAP = "/usr/bin/bwrap";
 
 const INSTALLERS = [
-  ["/sbin/apk", "add", "--no-cache", "bubblewrap"],
+  ["/sbin/apk", "add", "--no-cache", "bubblewrap", "socat"],
   ["/usr/bin/apt-get", "update"],
-  ["/usr/bin/dnf", "install", "-y", "bubblewrap"],
-  ["/usr/bin/zypper", "--non-interactive", "install", "bubblewrap"],
-  ["/usr/bin/pacman", "-S", "--needed", "--noconfirm", "bubblewrap"],
+  ["/usr/bin/dnf", "install", "-y", "bubblewrap", "socat"],
+  ["/usr/bin/zypper", "--non-interactive", "install", "bubblewrap", "socat"],
+  ["/usr/bin/pacman", "-S", "--needed", "--noconfirm", "bubblewrap", "socat"],
 ];
 
 export async function hasBubblewrap(
@@ -60,7 +60,7 @@ export async function installBubblewrap(
     if (exists.code !== 0) continue;
     await install(host, registration, command, signal);
     if (program === "/usr/bin/apt-get")
-      await install(host, registration, [program, "install", "-y", "bubblewrap"], signal);
+      await install(host, registration, [program, "install", "-y", "bubblewrap", "socat"], signal);
     if (!(await hasBubblewrap(host, registration, signal)))
       throw new WslError("wsl_initialize_failed");
     return;

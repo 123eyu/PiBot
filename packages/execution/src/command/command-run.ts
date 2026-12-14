@@ -34,6 +34,7 @@ import { HostSshError } from "../ssh/ssh-types.ts";
 import { isWindowsTlsHandshakeFailure } from "../win-native/tls-tools.ts";
 import { wslBubblewrapArgs, wslCommandManifest } from "../wsl/command-manifest.ts";
 import { runWslCommand } from "../wsl/command-process.ts";
+import { createWslNetworkProxy, probeWslProxyTransport } from "../wsl/network-proxy.ts";
 import {
   type CommandDependencies,
   type CommandResources,
@@ -284,21 +285,86 @@ async function executePhase(
         },
         signal,
       );
-      const args = wslBubblewrapArgs(manifest, cwd);
-      e.state.stage = "dispatch";
-      await dispatchReady(e);
-      return await runWslCommand({
-        ...binding,
-        args,
-        command,
-        cwd,
-        signal,
-        log,
-        timeoutSec: input.timeoutSec ?? 120,
-        redactor: deps.options.redactor,
-        onOutput: input.onOutput,
-        onExit: input.onExit,
-      });
+      const needsProxy = input.network.allowAll || input.network.domains.length > 0;
+      let wslProxy: Awaited<ReturnType<typeof createWslNetworkProxy>> | undefined;
+      let bridge:
+        | { mode: "direct" | "hvsocket"; host: string; port: number; guestPort: number }
+        | undefined;
+      let guestProxyUrl: string | undefined;
+      if (needsProxy) {
+        const transport = await probeWslProxyTransport(binding.host, binding.registration, signal);
+        if (!transport.available) throw new ExecError("isolation_unavailable");
+        const guestPort = 18080;
+        wslProxy = await createWslNetworkProxy({
+          listenHost: transport.host,
+          allowAll: input.network.allowAll,
+          allowedDomains: input.network.domains,
+          privateNetworkHosts: input.privateNetworkHosts,
+          silentDenyDomains: input.silentDenyDomains,
+          parentProxy: deps.options.proxy?.(),
+        });
+        bridge = {
+          mode: transport.mode,
+          host: transport.host,
+          port: wslProxy.port,
+          guestPort,
+        };
+        guestProxyUrl = `http://${wslProxy.user}:${wslProxy.password}@127.0.0.1:${guestPort}`;
+      }
+      try {
+        const args = wslBubblewrapArgs(
+          manifest,
+          cwd,
+          guestProxyUrl ? { url: guestProxyUrl } : undefined,
+        );
+        e.state.stage = "dispatch";
+        await dispatchReady(e);
+        const wslResult = await runWslCommand({
+          ...binding,
+          args,
+          command,
+          cwd,
+          signal,
+          log,
+          timeoutSec: input.timeoutSec ?? 120,
+          redactor: deps.options.redactor,
+          ...(bridge ? { proxy: bridge } : {}),
+          onOutput: input.onOutput,
+          onExit: input.onExit,
+        });
+        const violations = wslProxy?.violations() ?? [];
+        if (violations.length && !signal.aborted) {
+          const sandboxBlock = classifySandboxBlock({
+            candidates: [],
+            signals: [],
+            violations,
+            credentials: [],
+            processes: [],
+            homes: [deps.options.systemHome, r.commandHome ?? r.home],
+            succeeded: wslResult.exitCode === 0,
+            exitCode: wslResult.exitCode,
+            command: input.command,
+            cwd,
+            profileCwd: cwd,
+            config: {
+              network: {
+                allowedDomains: input.network.domains,
+                deniedDomains: [],
+              },
+              filesystem: {
+                denyRead: [],
+                allowWrite: [],
+                denyWrite: [],
+              },
+            },
+            platform: "linux",
+          });
+          if (sandboxBlock) return { ...wslResult, sandboxBlock };
+        }
+        return wslResult;
+      } finally {
+        await wslProxy?.close();
+      }
     }
     if (e.isolation.available && !directDocker && !outside) {
       const config = await phaseConfig(e, roots, phase);
