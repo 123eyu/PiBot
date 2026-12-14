@@ -120,6 +120,109 @@ const warnings: Record<string, [string, string]> = {
     "这条命令将在 Windows 中以你的账户直接运行，可以读写你有权访问的文件，也可以使用你的网络。",
     "This command runs directly in Windows under your account, outside isolation. It can use the files and network your account can access.",
   ],
+  wsl_isolated: ["这条命令将在 WSL 安全隔离中运行。", "This command runs inside WSL isolation."],
+  wsl_native_network: [
+    "WSL 隔离里的网络代理暂时无法连通（可能是发行版缺少 socat 或连接被拦）。这条命令将改在 Windows 中直接运行，没有命令沙箱。",
+    "The WSL sandbox network proxy could not be reached (the distribution may lack socat or the bridge was blocked). This command will run directly in Windows without a sandbox.",
+  ],
+  wsl_native_background: [
+    "WSL 隔离暂不支持后台命令。这条命令将改在 Windows 中直接运行，没有命令沙箱。",
+    "WSL isolation does not support background commands yet. This command will run directly in Windows without a sandbox.",
+  ],
+  command_network_confirmation: [
+    "命令将访问常用软件源以外的网络或未知目标，需要本次确认",
+    "This command accesses the network outside standard package registries or to an unknown host; approve this call",
+  ],
+  command_install_confirmation: [
+    "命令将安装或更新软件依赖，需要本次确认",
+    "This command installs or updates software dependencies; approve this call",
+  ],
+  command_background_confirmation: [
+    "命令将在后台持续运行，需要本次确认",
+    "This command runs continuously in the background; approve this call",
+  ],
+  background_command: [
+    "将在后台持续运行，直到被手动停止或任务结束",
+    "Runs in the background until stopped or the task finishes",
+  ],
+  outside_delete: [
+    "将删除当前工作文件夹之外的文件，需要本次确认",
+    "Deletes files outside the current working folder; approve this call",
+  ],
+  protected_command_path: [
+    "涉及受保护的系统或应用目录，需要本次确认",
+    "Touches a protected system or application folder; approve this call",
+  ],
+  outside_workplace_write: [
+    "将写入当前工作文件夹之外的位置，需要本次确认",
+    "Writes outside the current working folder; approve this call",
+  ],
+  outside_permissions: [
+    "超出了当前已允许的权限范围，需要本次确认",
+    "Exceeds currently allowed permissions; approve this call",
+  ],
+  topic_writable_scope: [
+    "写入范围限定在当前话题的工作文件夹内",
+    "Writes are limited to this topic’s working folder",
+  ],
+  host_ssh_static_identity: [
+    "使用你本机配置好的 SSH 密钥连接这台主机",
+    "Connects to this host using your configured SSH identity",
+  ],
+  git_configuration_project_setter: [
+    "仅修改当前项目仓库的 Git 配置",
+    "Changes Git configuration only for this project repository",
+  ],
+  git_configuration_global_setter: [
+    "将修改全局 Git 配置，可能影响这台电脑上的其他仓库",
+    "Changes global Git configuration and may affect other repositories on this computer",
+  ],
+  git_configuration_sensitive_project_setter: [
+    "将修改敏感的 Git 配置项（如钩子、代理或凭据助手），需要本次确认",
+    "Changes sensitive Git settings (such as hooks, proxies, or credential helpers); approve this call",
+  ],
+  git_entry_once: [
+    "本次将执行项目仓库中配置的 Git 钩子或脚本，仅允许这一次",
+    "Runs a Git hook or script configured in this repository for this call only",
+  ],
+  sandbox_outside_auto: [
+    "此前已允许这条命令在沙箱外运行",
+    "Previously allowed to run outside the sandbox",
+  ],
+  sandbox_contained: [
+    "命令在安全隔离沙箱内运行，改动可撤回",
+    "Runs inside the safety sandbox with reversible changes",
+  ],
+  user_referenced: [
+    "你点名的文件或文件夹，仅本次任务有效",
+    "File or folder you named, for this task only",
+  ],
+  task_preflight_granted: [
+    "已由本次任务开始前的一次确认覆盖",
+    "Covered by the upfront confirmation for this task",
+  ],
+  project_folder_trusted: ["已信任此项目文件夹的常规操作", "Covered by project folder trust"],
+  workplace_artifact_open: [
+    "打开当前工作文件夹内的产物文件",
+    "Opens an output file in the current working folder",
+  ],
+  jev_review_recommended: ["辅助判断建议你先看一眼再决定", "Review is recommended before allowing"],
+  jev_auto_allowed: ["辅助判断确认风险较低，已自动放行", "Allowed automatically as low risk"],
+  jev_risk_review: ["辅助判断提示这项操作需要你确认", "Needs your review before running"],
+  jev_risk_refuse: [
+    "辅助判断提示这项操作风险较高，建议谨慎",
+    "High risk — review carefully before allowing",
+  ],
+  jev_risk_delete: ["可能删除文件或数据", "May delete files or data"],
+  jev_risk_overwrite: ["可能覆盖已有内容", "May overwrite existing content"],
+  jev_risk_send: ["可能对外发送信息或内容", "May send information outward"],
+  jev_risk_credentials: [
+    "可能涉及账号、密码或访问密钥",
+    "May involve accounts, passwords, or keys",
+  ],
+  jev_risk_money: ["可能产生费用或涉及交易", "May incur cost or affect billing"],
+  jev_risk_system: ["可能修改系统设置或安装软件", "May change system settings or install software"],
+  jev_risk_install: ["可能安装软件或依赖包", "May install software or packages"],
   outside_sandbox_login: [
     "这个程序需要读取你本机的登录凭据或配置（如 aws、gh、kubectl、ssh），在安全隔离里无法运行，因此请你批准直接运行（不受安全隔离限制）",
     "This program needs your own login or configuration (aws, gh, kubectl, ssh credentials and the like) and cannot work inside safety isolation, so it asks to run directly outside isolation",
@@ -435,8 +538,6 @@ export function approvalDisplay(
                 : "~ / $HOME in the command refers to the Bot’s own folder",
           };
         const warning = warnings[fact.value];
-        if (fact.value === "wsl_isolated")
-          return { ...fact, label: language === "zh" ? "运行方式" : "How it runs" };
         if (warning)
           return {
             ...fact,
@@ -445,15 +546,18 @@ export function approvalDisplay(
               ? { label: language === "zh" ? "运行方式" : "How it runs" }
               : {}),
           };
+        // Never leak raw internal snake_case warning codes into approval cards.
+        if (/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(fact.value))
+          return {
+            ...fact,
+            value:
+              language === "zh"
+                ? "这项操作有额外风险提醒，请确认后再允许"
+                : "This action carries an additional safety note; review before allowing",
+          };
         // The Windows command scan lists the risky pieces of the command text itself; every row
         // was labelled "Note", so a delete verb and the path it deletes read the same.
-        if (
-          call.tool === "run_command" &&
-          fact.risk === "danger" &&
-          windowsScan &&
-          // Policy reason codes (protected_command_path, …) are not pieces of the command text.
-          !/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(fact.value)
-        )
+        if (call.tool === "run_command" && fact.risk === "danger" && windowsScan)
           return {
             ...fact,
             label: windowsRiskyAction.test(fact.value.trim())
@@ -612,6 +716,20 @@ export function buildApprovalPlainSummary(
     dataExposure = {
       zh: `将连接你本机全局配置中的私有软件源 ${host} 下载依赖。`,
       en: `Connects to your globally configured private registry ${host} to download packages.`,
+    };
+  } else if (
+    result.facts.some((fact) => fact.kind === "warning" && fact.value === "wsl_native_network")
+  ) {
+    dataExposure = {
+      zh: "WSL 隔离里的网络代理暂时无法连通，这条命令将改在 Windows 中直接运行，没有命令沙箱。",
+      en: "The WSL sandbox network proxy could not be reached, so this command will run directly in Windows without a sandbox.",
+    };
+  } else if (
+    result.facts.some((fact) => fact.kind === "warning" && fact.value === "wsl_native_background")
+  ) {
+    dataExposure = {
+      zh: "WSL 隔离暂不支持后台命令，这条命令将改在 Windows 中直接运行，没有命令沙箱。",
+      en: "WSL isolation does not support background commands yet, so this command will run directly in Windows without a sandbox.",
     };
   } else if (result.reason === "outside_sandbox_tls") {
     dataExposure = {

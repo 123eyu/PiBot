@@ -501,6 +501,7 @@ export class LocalService {
                 winNative: {
                   isEnabledForProbe: (signal) =>
                     this.wslIsolation?.isNativeEnabledForProbe(signal) ?? Promise.resolve(false),
+                  onStageEvent: (event) => this.wslIsolation?.recordNativeStageEvent(event),
                 },
               }
             : {}),
@@ -526,16 +527,23 @@ export class LocalService {
     this.logs = new RunLogs(deps, this.tools, this.shutdown.signal);
     this.permissions = new PermissionService(
       deps.db,
-      () =>
-        abortable(
-          this.target.isolationStatus(
-            AbortSignal.any([
-              this.shutdown.signal,
-              AbortSignal.timeout(deps.platform === "win32" ? 45_000 : 20_000),
-            ]),
-          ),
+      async () => {
+        const signal = AbortSignal.any([
           this.shutdown.signal,
-        ).then(isolationView),
+          AbortSignal.timeout(deps.platform === "win32" ? 45_000 : 20_000),
+        ]);
+        const viewed = isolationView(
+          await abortable(this.target.isolationStatus(signal), this.shutdown.signal),
+        );
+        if (
+          !viewed.available &&
+          deps.platform === "win32" &&
+          (await this.wslIsolation?.isActiveForIsolation(signal))
+        ) {
+          return { available: true, reason: "wsl_isolated" };
+        }
+        return viewed;
+      },
       (value) => deps.peer.emit("permissions.changed", value),
       (fields, scope) =>
         this.approvals.audit.append({
