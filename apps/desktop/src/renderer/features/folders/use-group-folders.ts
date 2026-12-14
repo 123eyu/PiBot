@@ -49,6 +49,7 @@ export function useGroupFolders({
         : folder.name,
       path: folder.displayPath,
       location: folder.location,
+      sensitive: folder.sensitive,
     });
     const primary = folders.find((folder) => folder.id === group.primaryFolderId);
     const run = async (call: (signal?: AbortSignal) => Promise<Group>) => {
@@ -113,6 +114,18 @@ export function useGroupFolders({
       pending,
       error: error?.groupId === group.id ? error.key : undefined,
       homeLabel: "folders.groupHome",
+      setSensitive: peer
+        ? (folderId, sensitive) =>
+            void run(async (signal) => {
+              const groupId = group.id;
+              await peer.call(
+                "workplaces.setSensitive",
+                { groupId, folderId, sensitive, ...(sensitive ? {} : { confirmed: true }) },
+                { signal },
+              );
+              return peer.call("groups.get", { groupId }, { signal });
+            })
+        : undefined,
       setPrimary: (id) => void setPrimary(id === "home" ? null : id),
       // Group folders are shared by the group; "only" never drops the others here.
       setOnly: (id) => void setPrimary(id === "home" ? null : id),

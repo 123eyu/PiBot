@@ -8,6 +8,7 @@ export interface FolderEntry {
   name: string;
   path?: string;
   location?: string;
+  sensitive?: boolean;
 }
 
 /**
@@ -41,6 +42,7 @@ export interface FolderModel {
   error?: TranslationKey;
   /** Group folders have no "recent" list and no Bot home choice of their own. */
   homeLabel?: TranslationKey;
+  setSensitive?(id: string, sensitive: boolean): void;
   setPrimary(id: string): void;
   setReadonly(id: string): void;
   remove(id: string): void;

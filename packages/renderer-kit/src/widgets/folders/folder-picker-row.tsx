@@ -1,4 +1,4 @@
-import { Icon, IconTile } from "@pibot/ui";
+import { Chip, Icon, IconTile } from "@pibot/ui";
 import { useT } from "../../settings/context.ts";
 import styles from "./folders.module.css";
 import { type FolderEntry, type FolderModel, MAX_REFERENCES } from "./selection.ts";
@@ -9,12 +9,14 @@ export function FolderPickerRow({
   model,
   locked,
   act,
+  toggleSensitive,
 }: {
   folder: FolderEntry;
   role: "primary" | "readonly" | "writable";
   model: FolderModel;
   locked: boolean;
   act(action: () => void): () => void;
+  toggleSensitive?(): void;
 }) {
   const t = useT();
   const home = folder.id === "home";
@@ -31,7 +33,10 @@ export function FolderPickerRow({
         tone={role === "readonly" ? "teal" : role === "writable" ? "orange" : "amber"}
       />
       <span className={styles.rowName} title={folder.path}>
-        <span className={styles.name}>{folder.name}</span>
+        <span className={styles.nameLine}>
+          <span className={styles.name}>{folder.name}</span>
+          {folder.sensitive && <Chip tone="warn">{t("folders.sensitiveMarker")}</Chip>}
+        </span>
         {folder.path && <span className={styles.path}>{folder.path}</span>}
       </span>
       <span className={role === "readonly" ? styles.tag : styles.tagPrimary}>{t(label)}</span>
@@ -60,6 +65,19 @@ export function FolderPickerRow({
             <Icon name="close" size={13} />
           </button>
         </span>
+      )}
+      {toggleSensitive && (
+        <div className={styles.sensitivityRow}>
+          <button
+            type="button"
+            className={styles.sensitivityAction}
+            aria-pressed={folder.sensitive === true}
+            disabled={locked}
+            onClick={toggleSensitive}
+          >
+            {t(folder.sensitive ? "folders.clearSensitiveButton" : "folders.sensitive")}
+          </button>
+        </div>
       )}
     </li>
   );

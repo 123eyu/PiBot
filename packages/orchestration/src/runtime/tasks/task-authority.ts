@@ -181,10 +181,13 @@ export class TaskAuthorityService {
     }
   }
   async guard(context: ToolRunContext, signal: AbortSignal) {
-    if (!this.hasAuthority(context)) return;
+    if (this.hasAuthority(context)) await this.liveWorkplace(context, signal);
+  }
+  private async liveWorkplace(context: ToolRunContext, signal: AbortSignal) {
     this.guardSync(context);
-    await resolveRunWorkplace(this.local, this.source(context), signal);
+    const workplace = await resolveRunWorkplace(this.local, this.source(context), signal);
     this.guardSync(context);
+    return workplace;
   }
   settings(context: ToolRunContext, current: PermissionsSettings) {
     if (!this.hasAuthority(context)) return current;
@@ -211,8 +214,11 @@ export class TaskAuthorityService {
     );
   }
   async workplace(context: ToolRunContext, signal: AbortSignal) {
-    await this.guard(context, signal);
-    return this.record(context).authority.workplace;
+    const live = await this.liveWorkplace(context, signal);
+    const frozen = this.record(context).authority.workplace;
+    return live.sensitiveFolder || live.value.folders.some((folder) => folder.sensitive === true)
+      ? { ...frozen, sensitiveFolder: true as const }
+      : frozen;
   }
   async freeze(
     context: ToolRunContext,

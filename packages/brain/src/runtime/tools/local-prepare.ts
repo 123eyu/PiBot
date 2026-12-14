@@ -810,7 +810,9 @@ async function prepareToolCurrent(
       }
     }
   }
-  const sensitiveFolder = workplace.value.folders.some((folder) => folder.sensitive === true);
+  const sensitiveFolder =
+    workplace.sensitiveFolder ||
+    workplace.value.folders.some((folder) => folder.sensitive === true);
   if (!remote && input.tool === "run_command" && context.userGlobalRegistries === undefined) {
     context.userGlobalRegistries = await readUserGlobalRegistries(
       local.deps.userHome,

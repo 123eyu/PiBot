@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { useT } from "../../settings/context.ts";
 import { FolderPickerRow } from "./folder-picker-row.tsx";
+import { FolderSensitivityConfirmation } from "./folder-sensitivity-confirmation.tsx";
 import styles from "./folders.module.css";
 import { RunnerFolderBrowser } from "./runner-browser.tsx";
 import type { RunnerPickTarget } from "./runner-folders.ts";
@@ -59,6 +60,7 @@ export function FolderPicker({
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const [clearing, setClearing] = useState<FolderEntry>();
   // Browsing a runner replaces the menu until a folder is picked or the user goes back.
   const [browsing, setBrowsing] = useState<{ runner: string; target: RunnerPickTarget }>();
   // The header line clips its overflow, so the popover lives on <body> at the trigger's position.
@@ -171,6 +173,14 @@ export function FolderPicker({
       model={model}
       locked={locked}
       act={act}
+      toggleSensitive={
+        model.setSensitive && !model.failed && folder.id !== "home"
+          ? () => {
+              if (folder.sensitive) act(() => setClearing(folder))();
+              else model.setSensitive?.(folder.id, true);
+            }
+          : undefined
+      }
     />
   );
   const homeName = t(model.homeLabel ?? "folders.home");
@@ -397,6 +407,11 @@ export function FolderPicker({
                 {model.writable && model.writable.length >= MAX_WRITABLE_FOLDERS && (
                   <p className={styles.notice}>{t("folders.writableFull")}</p>
                 )}
+                {model.error && (
+                  <p role="alert" className={styles.notice}>
+                    {t(model.error)}
+                  </p>
+                )}
                 {footer}
                 <p className={styles.foot}>
                   {t(model.writable ? "folders.writableBoundary" : "folders.boundary")}
@@ -407,6 +422,16 @@ export function FolderPicker({
           // A modal <dialog> (the routine editor) is in the top layer; the popover must join it.
           trigger.current?.closest("dialog") ?? document.body,
         )}
+      {clearing && (
+        <FolderSensitivityConfirmation
+          name={clearing.name}
+          close={() => setClearing(undefined)}
+          confirm={() => {
+            if (!disabled && !locked) model.setSensitive?.(clearing.id, false);
+            setClearing(undefined);
+          }}
+        />
+      )}
       {model.error && !open && (
         <span className={styles.error} role="alert">
           {t(model.error)}

@@ -59,6 +59,11 @@ export const foldersZh = {
   "folders.changeInHeader": "在聊天顶部的文件夹选择器里添加或修改。",
   "folders.sensitive": "标为敏感文件夹",
   "folders.sensitiveActive": "敏感文件夹",
+  "folders.sensitiveMarker": "敏感",
+  "folders.clearSensitiveButton": "取消敏感标记",
+  "folders.clearSensitive": "取消标记「{name}」为敏感？",
+  "folders.clearSensitiveHint":
+    "取消后，此文件夹里的任务可以按默认规则连接软件包源和代码托管网站。",
   "folders.sensitiveHint": "标为敏感后，此文件夹里的任务连软件包源也会先问你",
   "folders.sensitiveToggleNamed": "{name} · 标为敏感文件夹",
 };
@@ -128,6 +133,11 @@ export const foldersEn = {
   "folders.changeInHeader": "Add or change folders with the folder picker at the top of the chat.",
   "folders.sensitive": "Mark as sensitive folder",
   "folders.sensitiveActive": "Sensitive folder",
+  "folders.sensitiveMarker": "Sensitive",
+  "folders.clearSensitiveButton": "Clear sensitive mark",
+  "folders.clearSensitive": "Clear the sensitive mark for {name}?",
+  "folders.clearSensitiveHint":
+    "Tasks in this folder can then use default access to package registries and code hosting sites.",
   "folders.sensitiveHint": "In sensitive folders, even package registries ask before connecting",
   "folders.sensitiveToggleNamed": "{name} · Mark as sensitive folder",
 };

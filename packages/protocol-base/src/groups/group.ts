@@ -49,6 +49,7 @@ export const GroupFolderSchema = z.strictObject({
     .optional(),
   displayPath: z.string().min(1).max(32768),
   role: z.enum(["primary", "readonly"]).optional(),
+  sensitive: z.literal(true).optional(),
 });
 export const GroupMemberWorkspaceSchema = z.strictObject({
   taskId: IdSchema,
