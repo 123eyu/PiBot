@@ -17,7 +17,10 @@ import { type JudgmentProvider, typeSafeProvider } from "./provider.ts";
 import { JudgmentService } from "./service.ts";
 
 const scope = "judgment:typesafe";
-export function judgmentCapability(providerOverride?: JudgmentProvider): BrainCapability {
+export function judgmentCapability(
+  providerOverride?: JudgmentProvider,
+  endpointUrl?: string,
+): BrainCapability {
   return {
     id: "judgment",
     register(ctx) {
@@ -25,7 +28,8 @@ export function judgmentCapability(providerOverride?: JudgmentProvider): BrainCa
       const audit = new AuditRepo(ctx.db, ctx.redactor);
       const bots = new BotsRepo(ctx.db);
       const provider =
-        providerOverride ?? typeSafeProvider(() => ctx.secrets.get(scope, "apiKey"), ctx.fetch);
+        providerOverride ??
+        typeSafeProvider(() => ctx.secrets.get(scope, "apiKey"), ctx.fetch, endpointUrl);
       const service = new JudgmentService(
         store,
         provider,
@@ -42,6 +46,7 @@ export function judgmentCapability(providerOverride?: JudgmentProvider): BrainCa
         (serialized) => !!bots.getMain() && ctx.redactor.redact(serialized) === serialized,
         (outcome) =>
           ctx.logger.warn(JSON.stringify({ module: "judgment", event: "failed", outcome })),
+        () => ctx.secrets.has(scope, "apiKey"),
       );
       ctx.local.judgment = service;
       ctx.ports.provide<JudgmentPort>(JUDGMENT_PORT, service);
@@ -94,6 +99,7 @@ export function judgmentCapability(providerOverride?: JudgmentProvider): BrainCa
             throw new RpcError(RpcErrorCodes.invalidParams, "confirmation_required");
           store.set(input.settings);
           service.invalidate();
+          if (input.settings.enabled) service.warm();
           changed();
           return view();
         },
@@ -103,12 +109,27 @@ export function judgmentCapability(providerOverride?: JudgmentProvider): BrainCa
         if (apiKey.trim()) await ctx.secrets.set(scope, "apiKey", apiKey.trim());
         else ctx.secrets.remove(scope, "apiKey");
         service.invalidate();
+        if (apiKey.trim() && store.settings().enabled) service.warm();
         changed();
         return view();
       });
       ctx.rpc.handle("judgment.test", async (_params, { signal }) => ({
         outcome: await service.test(signal),
       }));
+      ctx.rpc.handle("judgment.muteAutoAllow", ({ category }: { category: string }) => {
+        const current = store.settings();
+        const muted = current.autoAllowMuted ?? [];
+        if (!muted.includes(category)) {
+          store.set({ ...current, autoAllowMuted: [...muted, category].slice(-16) });
+          service.invalidate();
+          changed();
+        }
+        return view();
+      });
+      ctx.rpc.handle("judgment.warm", () => {
+        service.warm({ minIdleMs: 30_000 });
+        return { ok: true as const };
+      });
       return {
         stop: async () => {
           listeners.clear();

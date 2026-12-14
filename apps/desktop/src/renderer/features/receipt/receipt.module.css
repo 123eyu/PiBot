@@ -101,6 +101,15 @@
 .receiptMeta p {
   margin: 0;
 }
+.jevAutoAllow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: var(--font-size-small);
+  color: var(--text2);
+  line-height: 1.45;
+}
 .calmNotes {
   display: grid;
   gap: 2px;

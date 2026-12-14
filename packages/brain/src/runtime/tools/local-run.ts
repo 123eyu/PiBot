@@ -333,6 +333,7 @@ export class LocalRun implements ToolRuntime {
       activeToolGroups: (groups) => groupHistory.setActive(groups),
       // Read when the session registers tools, after useModel() saw the model.
       get definitions() {
+        if (context.preflightNoTools) return [];
         const offered = run.offered(definitions);
         const catalog = scopedToolCatalog(offered, local.deps.capabilityTools);
         const raw = offered.some((tool) => tool.name === "connector_call")

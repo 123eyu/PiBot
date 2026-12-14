@@ -215,7 +215,7 @@ export class GroupWakes {
       event.kind === "completion"
         ? this.enqueueCompletion(event.factId, event.seq)
         : reply
-          ? continueGroup(service, reply, event.seq)
+          ? await continueGroup(service, reply, event.seq, this.shutdown.signal)
           : { reason: "not_completed" };
     const current = this.events.get(event.kind, event.factId);
     if (current?.runId) {

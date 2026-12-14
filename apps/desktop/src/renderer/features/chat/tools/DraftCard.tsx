@@ -110,7 +110,15 @@ export function DraftCard({
     return () => abort.abort();
   }, [peer, conversationId, approval.id, approval.status, statusCheck]);
   const [error, setError] = useState<
-    "load" | "changed" | "invalid" | "denied" | "failed" | "uncertain"
+    | "load"
+    | "changed"
+    | "invalid"
+    | "denied"
+    | "failed"
+    | "uncertain"
+    | "jev_changed"
+    | "jev_privacy"
+    | "jev_fabricated"
   >();
   const [now, setNow] = useState(Date.now);
   const owner = useRef(new AbortController());
@@ -213,6 +221,18 @@ export function DraftCard({
     } catch (failure) {
       if (lifetime.signal.aborted) return;
       if (failure instanceof RpcError) {
+        if (failure.message === "draft_jev_changed") {
+          setError("jev_changed");
+          return;
+        }
+        if (failure.message === "draft_jev_privacy") {
+          setError("jev_privacy");
+          return;
+        }
+        if (failure.message === "draft_jev_fabricated") {
+          setError("jev_fabricated");
+          return;
+        }
         if (failure.code === RpcErrorCodes.draftExpired) setStatus("expired");
         else if (failure.code === RpcErrorCodes.draftContentInvalid) setError("invalid");
         else if (failure.code === RpcErrorCodes.draftDenied) setError("denied");
@@ -379,11 +399,19 @@ export function DraftCard({
           )}
           {(error || invalid) && (
             <p role="alert" className={styles.risk}>
-              {t(
-                calendar
-                  ? `draft.calendar.error.${invalid ? "invalid" : (error ?? "load")}`
-                  : `draft.error.${invalid ? "invalid" : (error ?? "load")}`,
-              )}
+              {invalid
+                ? t(calendar ? "draft.calendar.error.invalid" : "draft.error.invalid")
+                : error === "jev_changed"
+                  ? t("judgment.draft.blocked.changed")
+                  : error === "jev_privacy"
+                    ? t("judgment.draft.blocked.privacy")
+                    : error === "jev_fabricated"
+                      ? t("judgment.draft.blocked.fabricated")
+                      : t(
+                          calendar
+                            ? `draft.calendar.error.${error ?? "load"}`
+                            : `draft.error.${error ?? "load"}`,
+                        )}
             </p>
           )}
           {active && (

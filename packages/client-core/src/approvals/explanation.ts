@@ -242,6 +242,17 @@ const reasonKeys: Record<string, TranslationKey> = {
   invalid_tool_input: "policy.reason.invalid_tool_input",
   tool_authorization_refused: "policy.reason.tool_authorization_refused",
   pi_dispatch_model_unavailable: "policy.reason.pi_dispatch_model_unavailable",
+  jev_review_recommended: "policy.reason.jev_review_recommended",
+  jev_auto_allowed: "policy.reason.jev_auto_allowed",
+  jev_risk_review: "facts.value.jev_risk_review",
+  jev_risk_refuse: "facts.value.jev_risk_refuse",
+  jev_risk_delete: "facts.value.jev_risk_delete",
+  jev_risk_overwrite: "facts.value.jev_risk_overwrite",
+  jev_risk_send: "facts.value.jev_risk_send",
+  jev_risk_credentials: "facts.value.jev_risk_credentials",
+  jev_risk_money: "facts.value.jev_risk_money",
+  jev_risk_system: "facts.value.jev_risk_system",
+  jev_risk_install: "facts.value.jev_risk_install",
   stopped: "policy.reason.stopped",
 };
 

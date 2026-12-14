@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  JEV_AUTO_ALLOW_CATEGORIES,
   type JudgmentAnswer,
   type JudgmentPort,
   type JudgmentState,
@@ -35,6 +36,7 @@ export class JudgmentService implements JudgmentPort {
   private readonly transports = new Set<Promise<ProviderResult>>();
   private active = 0;
   private stopped = false;
+  private lastActivityAt = 0;
   private generation = new AbortController();
   constructor(
     private readonly store: JudgmentStore,
@@ -42,6 +44,7 @@ export class JudgmentService implements JudgmentPort {
     private readonly audit: (event: JudgmentAudit) => void,
     private readonly canSend: (serialized: string) => boolean = () => true,
     private readonly onFailure: (outcome: Outcome) => void = () => {},
+    private readonly hasKey: () => boolean = () => true,
   ) {}
 
   invalidate() {
@@ -55,6 +58,7 @@ export class JudgmentService implements JudgmentPort {
     this.stopped = true;
     const pending = [...this.inFlight.values(), ...this.transports];
     this.invalidate();
+    this.provider.dispose?.();
     await Promise.allSettled(pending);
   }
 
@@ -140,6 +144,62 @@ export class JudgmentService implements JudgmentPort {
     }
   }
 
+  isScenarioEnabled(scenario: ScenarioId): boolean {
+    let settings: ReturnType<JudgmentStore["settings"]>;
+    try {
+      settings = this.store.settings();
+    } catch {
+      this.onFailure("storage_error");
+      return false;
+    }
+    const row = scenarioById.get(scenario);
+    return Boolean(
+      row?.product &&
+        settings.enabled &&
+        settings.scenarios[scenario] === true &&
+        row.evalStatus !== "blocked" &&
+        (row.evalStatus === "passed" || this.provider.id === "fake"),
+    );
+  }
+
+  warm(options?: { minIdleMs?: number }): void {
+    if (this.stopped || !this.provider.warm) return;
+    let enabled = false;
+    try {
+      enabled = this.store.settings().enabled;
+    } catch {
+      return;
+    }
+    if (!enabled || !this.hasKey()) return;
+    const now = Date.now();
+    const minIdleMs = options?.minIdleMs ?? 0;
+    if (minIdleMs > 0 && this.lastActivityAt > 0 && now - this.lastActivityAt < minIdleMs) return;
+    this.lastActivityAt = now;
+    try {
+      this.provider.warm();
+    } catch {
+      // Warm-up is strictly non-blocking and best-effort.
+    }
+  }
+
+  autoAllowCategory(category: string): boolean {
+    let settings: ReturnType<JudgmentStore["settings"]>;
+    try {
+      settings = this.store.settings();
+    } catch {
+      this.onFailure("storage_error");
+      return false;
+    }
+    return (
+      settings.enabled &&
+      settings.autoAllow &&
+      settings.scenarios["approval.risk"] === true &&
+      settings.scenarios["approval.labels"] === true &&
+      (JEV_AUTO_ALLOW_CATEGORIES as readonly string[]).includes(category) &&
+      !(settings.autoAllowMuted ?? []).includes(category)
+    );
+  }
+
   async test(signal: AbortSignal): Promise<Outcome> {
     try {
       if (!this.store.settings().enabled) return "disabled";
@@ -147,6 +207,7 @@ export class JudgmentService implements JudgmentPort {
       this.onFailure("storage_error");
       return "storage_error";
     }
+    // User-initiated connection tests allow extra time for cold TLS handshakes.
     const result = await this.request(
       "connection_test",
       { content: "A red circle." },
@@ -159,6 +220,7 @@ export class JudgmentService implements JudgmentPort {
       },
       0.5,
       signal,
+      4000,
     );
     return result.outcome;
   }
@@ -169,6 +231,7 @@ export class JudgmentService implements JudgmentPort {
     questions: Questions,
     threshold: number,
     signal: AbortSignal,
+    timeoutMs = 800,
   ): Promise<Resolved> {
     const fallback = unknowns(questions);
     const invalid = (outcome: Outcome): Resolved => ({ outcome, answers: fallback });
@@ -183,11 +246,15 @@ export class JudgmentService implements JudgmentPort {
       this.onFailure("storage_error");
       return invalid("storage_error");
     }
-    const characters = Array.from(serialized).length;
-    // State must be a bounded excerpt, not whole histories or files.
-    if (characters > 128_000) return invalid("invalid");
+    const hasAssets = Object.keys(state.assets ?? {}).length > 0;
+    const maxCharacters = hasAssets ? 2_000_000 : 128_000;
+    // Fast upper-bound check before counting code points; base64 assets are ASCII anyway.
+    if (serialized.length > maxCharacters * 2) return invalid("invalid");
+    const characters = hasAssets ? serialized.length : Array.from(serialized).length;
+    // State must be a bounded excerpt, not whole histories or files; image payloads allow base64.
+    if (characters > maxCharacters) return invalid("invalid");
     const started = performance.now();
-    const deadline = AbortSignal.timeout(800);
+    const deadline = AbortSignal.timeout(timeoutMs);
     const generation = this.generation.signal;
     const combined = AbortSignal.any([signal, deadline, generation]);
     let outbound = false;
@@ -208,6 +275,7 @@ export class JudgmentService implements JudgmentPort {
             // Count before dispatch; if persistence fails, the provider does not send.
             if (combined.aborted) throw new Error("cancelled");
             this.store.count(characters);
+            this.lastActivityAt = Date.now();
             outbound = true;
           },
         }),

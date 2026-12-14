@@ -520,6 +520,8 @@ export interface PolicyResult {
    * ACP session only (`applyEditorTerminal`). Absent when the command must ask every time.
    */
   editorSessionShape?: string;
+  /** Confidence probability from Jev when optional low-risk auto-allow permitted this call. */
+  jevAutoAllowProbability?: number;
   /** Redacted source label attached to cards raised after reading untrusted content. */
   afterUntrustedSource?: string;
   /** Populated when asking once about a company/private registry from the user's global config. */

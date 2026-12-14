@@ -10,6 +10,7 @@ import {
 import { type Group, HANDOFF_LIMIT, RpcError } from "@pibot/protocol-base";
 import { AttachmentsRepo, BotsRepo, MessagesRepo } from "@pibot/storage";
 import { pauseGroupNow, resumeGroupNow } from "./group-chat-control.ts";
+import { pauseIfGroupStalled } from "./group-continuation.ts";
 import type { GroupService } from "./group-service.ts";
 import { reminderTarget, taskTarget } from "./group-task-targets.ts";
 
@@ -212,6 +213,11 @@ export class GroupTools {
       this.service.auto(group.id, run.cycleId as string, () => undefined, kind);
       return blocked("limit");
     }
+    if (
+      kind === "free" &&
+      (await pauseIfGroupStalled(this.service, group, run.conversationId, signal))
+    )
+      return blocked("paused");
     let reminder =
       input.tool === "ask_bot"
         ? reminderTarget(this.service, group, target.id, input.args.taskId)

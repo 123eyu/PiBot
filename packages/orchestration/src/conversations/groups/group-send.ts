@@ -15,7 +15,7 @@ import {
 } from "@pibot/brain/orchestration-kit";
 import type { GroupPlanTemplateRun, GroupTask, KernelMethodParams } from "@pibot/protocol-base";
 import { RpcError } from "@pibot/protocol-base";
-import { MessagesRepo, transaction } from "@pibot/storage";
+import { BotsRepo, MessagesRepo, transaction } from "@pibot/storage";
 import { chatControl } from "./group-chat-control.ts";
 import { confirmGroupNotice } from "./group-confirmation.ts";
 import { mentions } from "./group-context.ts";
@@ -99,6 +99,8 @@ export class GroupSender {
     coordinatorOnly = false,
   ) {
     const { groupId, threadId, text } = params;
+    // Non-blocking TLS warm-up before group fast dispatch or turn checks.
+    this.service.deps.local.judgment?.warm?.();
     // A workflow runs on exactly the member that owns the skill, never in a task thread.
     // A saved plan is always a fresh main-chat request to the coordinator.
     if ((workflow || template) && (threadId || params.replyToMessageId))
@@ -148,7 +150,7 @@ export class GroupSender {
               : quote?.botId
                 ? [quote.botId]
                 : mentions(this.service.deps.db, group, text, params.mentions ?? []);
-    const ids = task
+    let ids = task
       ? [task.assigneeBotId]
       : quote?.botId
         ? [quote.botId]
@@ -167,6 +169,98 @@ export class GroupSender {
     const prepared: PreparedAttachments[] = [];
     let committed = false;
     try {
+      const judgment = this.service.deps.local.judgment;
+      if (
+        judgment &&
+        !task &&
+        !threadId &&
+        !quote &&
+        !params.replyToMessageId &&
+        !workflow &&
+        !template &&
+        !coordinatorOnly &&
+        !display?.dispatch &&
+        !explicit.length &&
+        text.trim() &&
+        !planSupplement(this.service, group)
+      ) {
+        const bots = new BotsRepo(this.service.deps.db);
+        const specialists = group.members.flatMap(({ botId }) => {
+          if (botId === group.coordinatorBotId) return [];
+          const bot = bots.get(botId);
+          if (!bot || bot.archivedAt) return [];
+          const summary = (bot.description || bot.systemPrompt || "").trim();
+          return [
+            {
+              id: bot.id,
+              name: this.service.deps.redactor.redact(bot.name),
+              ...(bot.role?.id ? { role: bot.role.id } : {}),
+              work: this.service.deps.redactor.redact(summary).slice(0, 300),
+            },
+          ];
+        });
+        if (specialists.length >= 1) {
+          // Use short stable choice keys rather than opaque UUIDs so probability mass does not split.
+          const keyToId = new Map<string, string>();
+          const criteria: Record<string, string> = {
+            none: "No single specialist clearly owns this message; route to the coordinator.",
+          };
+          const memberList = specialists.map((member, index) => {
+            const key = `m${index + 1}`;
+            keyToId.set(key, member.id);
+            criteria[key] = member.work ? `${member.name}: ${member.work}` : member.name;
+            return {
+              key,
+              name: member.name,
+              ...(member.role ? { role: member.role } : {}),
+              work: member.work,
+            };
+          });
+          try {
+            const answers = await judgment.ask(
+              "group.dispatch",
+              {
+                content: {
+                  message: this.service.deps.redactor.redact(text).slice(0, 2000),
+                  members: memberList,
+                },
+              },
+              {
+                member: {
+                  type: "choice",
+                  instructions:
+                    "Which single specialist member is clearly the best direct owner for this message, or 'none' if the coordinator should triage or multiple members are needed?",
+                  criteria,
+                },
+                someone: {
+                  type: "noul",
+                  instructions:
+                    "Does this message clearly belong to one specific listed specialist rather than requiring coordinator triage or multi-member collaboration?",
+                },
+              },
+              { signal },
+            );
+            const someone = answers.someone;
+            const picked = answers.member;
+            const pickedId =
+              picked && picked !== "unknown" && picked.type === "choice"
+                ? keyToId.get(picked.answer)
+                : undefined;
+            if (
+              someone &&
+              someone !== "unknown" &&
+              someone.type === "noul" &&
+              someone.answer >= 0.75 &&
+              pickedId
+            ) {
+              ids = [pickedId];
+            }
+          } catch {
+            // Optional dispatch judgment failures fall back to the group coordinator.
+          }
+          signal.throwIfAborted();
+        }
+      }
       this.service.deps.chat.queue.capacity(ids);
       const targets: {
         bot: Awaited<ReturnType<GroupService["model"]>>["bot"];

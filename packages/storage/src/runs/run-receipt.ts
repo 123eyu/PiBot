@@ -151,6 +151,33 @@ export class RunReceiptRepo {
       .map((row) => ({ status: String(row.status), count: count(row) }));
   }
 
+  /** Low-risk steps Jev allowed automatically in this run, with deduplicated categories for muting. */
+  jevAutoAllowedSummary(runId: string): { count: number; categories: string[] } {
+    const rows = this.db
+      .prepare(
+        `SELECT json_extract(detail,'$.category') AS category
+        FROM audit_log
+        WHERE run_id=? AND kind='approval.resolved'
+          AND json_extract(detail,'$.reasonCode')='jev_auto_allowed'
+        ORDER BY rowid LIMIT ?`,
+      )
+      .all(IdSchema.parse(runId), AUDIT_ROWS);
+    const categories: string[] = [];
+    const seen = new Set<string>();
+    for (const row of rows) {
+      if (
+        typeof row.category === "string" &&
+        row.category.length > 0 &&
+        row.category.length <= 64 &&
+        !seen.has(row.category)
+      ) {
+        seen.add(row.category);
+        if (categories.length < 8) categories.push(row.category);
+      }
+    }
+    return { count: rows.length, categories };
+  }
+
   /** Automatic level-1 allow counts recorded in audit for this run (counts only, never content). */
   automaticApprovalReasons(runId: string): { sandboxContained: number; userReferenced: number } {
     const rows = this.db

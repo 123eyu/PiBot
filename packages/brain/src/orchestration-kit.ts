@@ -12,6 +12,7 @@ export {
   matchesFileIdentity,
   sameFile,
 } from "@pibot/execution/file-identity";
+export { judgmentEn, judgmentZh } from "@pibot/judgment-contract/i18n";
 export { invalidAttachment } from "./conversations/attachments/attachment-files.ts";
 export type { PreparedAttachments } from "./conversations/attachments/attachments.ts";
 export { readManagedImage } from "./conversations/attachments/managed-image.ts";

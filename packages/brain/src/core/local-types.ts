@@ -35,6 +35,8 @@ export type ToolApprovalModelOption = ApprovalModelOption & {
 };
 
 export interface ToolRunContext {
+  /** Fresh direct chat turn judged chat-only by Jev: expose zero tool definitions for this turn. */
+  preflightNoTools?: boolean;
   /** Committed requester boundary, inherited by children and restored runs. */
   externalRequest?: boolean;
   /** Kernel-issued, single-call project change; never parsed from tool or RPC arguments. */

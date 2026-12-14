@@ -112,6 +112,7 @@ export class RunReceiptService {
     );
     const codeAnalysis = tools.find((tool) => tool.codeAnalysis)?.codeAnalysis;
     const approvals = repo.approvals(run.id);
+    const jevAutoAllowed = repo.jevAutoAllowedSummary(run.id);
     const approvalCount = (...statuses: string[]) =>
       approvals.filter((row) => statuses.includes(row.status)).reduce((s, r) => s + r.count, 0);
     const autoApprovalReasons = repo.automaticApprovalReasons(run.id);
@@ -209,6 +210,7 @@ export class RunReceiptService {
         denied: approvalCount("denied"),
         unanswered: approvalCount("auto_denied", "cancelled", "expired"),
         automatic: tools.reduce((sum, tool) => sum + tool.yolo, 0),
+        ...(jevAutoAllowed.count > 0 ? { jevAutoAllowed } : {}),
         ...(autoApprovalReasons.sandboxContained
           ? { sandboxContained: autoApprovalReasons.sandboxContained }
           : {}),

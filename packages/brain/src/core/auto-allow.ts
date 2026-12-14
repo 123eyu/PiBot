@@ -46,6 +46,7 @@ const AUTO_ALLOW_REASONS = new Set([
   "paid_grant_matched",
   "routine_paid_preapproved",
   "project_notes_reviewed",
+  "jev_auto_allowed",
 ]);
 
 export function isAutoAllowed(result: PolicyResult): boolean {
@@ -69,13 +70,19 @@ export function auditAutoAllow(
 ) {
   const { redactor } = local.deps;
   const reviewedImport = result.reason === "project_notes_reviewed";
+  const jevAutoAllowed = result.reason === "jev_auto_allowed";
+  const jevProbability = jevAutoAllowed
+    ? (result as { jevAutoAllowProbability?: number }).jevAutoAllowProbability
+    : undefined;
   local.approvals.audit.append({
     botId: context.botId,
     runId: context.runId,
     kind: "approval.resolved",
     summary: reviewedImport
       ? "Allowed in import preview / 已在导入预览中允许"
-      : "Allowed automatically / 自动允许",
+      : jevAutoAllowed
+        ? "Allowed automatically by Jev / Jev 自动允许"
+        : "Allowed automatically / 自动允许",
     detail: {
       ...auditToolFields(call, redactor, result, local.deps.capabilityTools),
       botName: auditText(new BotsRepo(local.deps.db).get(context.botId)?.name ?? "Bot", redactor),
@@ -86,6 +93,12 @@ export function auditAutoAllow(
       remember: false,
       actor: reviewedImport ? "user" : "automatic",
       reasonCode: result.reason,
+      ...(typeof jevProbability === "number" &&
+      Number.isFinite(jevProbability) &&
+      jevProbability >= 0 &&
+      jevProbability <= 1
+        ? { jevProbability }
+        : {}),
       risk: result.risk,
       ...(context.groupId ? { groupId: context.groupId } : {}),
     },

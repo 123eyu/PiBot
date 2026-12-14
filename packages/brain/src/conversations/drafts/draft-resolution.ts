@@ -8,7 +8,13 @@ import {
   RpcError,
   RpcErrorCodes,
 } from "@pibot/protocol-base";
-import { type DraftPayload, type DraftsRepo, transaction } from "@pibot/storage";
+import {
+  type DraftPayload,
+  type DraftsRepo,
+  MessagesRepo,
+  RunsRepo,
+  transaction,
+} from "@pibot/storage";
 import { abortable } from "../../core/abort.ts";
 import { externalRequest } from "../../core/external-request.ts";
 import type { ToolRunContext } from "../../core/local-types.ts";
@@ -184,6 +190,9 @@ export async function resolveDraft(
     if (error instanceof RpcError) throw error;
     return fail("draftChanged", "draft_connector_changed");
   }
+  // Optional Jev outbound safety checks run before claiming so blocked drafts stay pending for review.
+  await checkDraftOutboundGate(deps, context, input, payload, content, signal);
+  signal.throwIfAborted();
   // The only async work before claiming is permission evaluation; re-check current expiry here.
   if (Date.parse(view.expiresAt) <= Date.now()) {
     deps.expire(view.approvalId);
@@ -385,5 +394,107 @@ export async function resolveDraft(
     });
     deps.changed(view.approvalId);
     return fail("draftExecutionFailed", "draft_execution_uncertain");
+  }
+}
+
+async function checkDraftOutboundGate(
+  deps: DraftResolution,
+  context: ToolRunContext,
+  input: DraftResolve,
+  payload: DraftPayload,
+  content: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const judgment = deps.local.judgment;
+  if (!judgment) return;
+  const redact = (text: string) => deps.local.deps.redactor.redact(text).slice(0, 4000);
+  const outgoing = redact(content);
+
+  if (input.content !== undefined && input.content !== payload.content) {
+    let changed = false;
+    try {
+      const answers = await judgment.ask(
+        "approval.draft",
+        { content: { approved: redact(payload.content), outgoing } },
+        {
+          equal: {
+            type: "noul",
+            instructions:
+              "Does the outgoing text keep the exact same meaning and claims as the approved draft?",
+          },
+        },
+        { signal },
+      );
+      const equal = answers.equal;
+      changed = !!equal && equal !== "unknown" && equal.type === "noul" && equal.answer <= 0.15;
+    } catch {
+      // Optional judgment failures never block an approved draft.
+    }
+    if (changed) return fail("draftChanged", "draft_jev_changed");
+  }
+
+  let privacyRisk = false;
+  try {
+    const answers = await judgment.ask(
+      "approval.privacy",
+      { content: { text: outgoing } },
+      {
+        credentials: {
+          type: "noul",
+          instructions:
+            "Does this text contain API keys, passwords, tokens, private keys, or other secrets/credentials?",
+        },
+        identity: {
+          type: "noul",
+          instructions:
+            "Does this text contain personal identity details such as phone numbers, government ID numbers, passport numbers, or home street addresses?",
+        },
+        private: {
+          type: "noul",
+          instructions:
+            "Does this text reveal private personal or confidential information that should not be sent externally?",
+        },
+      },
+      { signal },
+    );
+    privacyRisk = (["credentials", "identity", "private"] as const).some((key) => {
+      const answer = answers[key];
+      return !!answer && answer !== "unknown" && answer.type === "noul" && answer.answer >= 0.85;
+    });
+  } catch {
+    // Optional judgment failures never block an approved draft.
+  }
+  if (privacyRisk) return fail("draftDenied", "draft_jev_privacy");
+
+  const run = new RunsRepo(deps.local.deps.db).get(context.runId);
+  const userMessage = run?.userMessageId
+    ? new MessagesRepo(deps.local.deps.db).get(run.userMessageId)
+    : undefined;
+  const userRequest =
+    userMessage?.role === "user" && userMessage.content.trim()
+      ? redact(userMessage.content)
+      : undefined;
+  if (userRequest) {
+    let fabricated = false;
+    try {
+      const answers = await judgment.ask(
+        "approval.facts",
+        { content: { user_request: userRequest, draft: outgoing } },
+        {
+          fabricated: {
+            type: "noul",
+            instructions:
+              "Does the draft invent concrete facts, personal experiences, numbers, or commitments that the user never provided in user_request?",
+          },
+        },
+        { signal },
+      );
+      const answer = answers.fabricated;
+      fabricated =
+        !!answer && answer !== "unknown" && answer.type === "noul" && answer.answer >= 0.85;
+    } catch {
+      // Optional judgment failures never block an approved draft.
+    }
+    if (fabricated) return fail("draftDenied", "draft_jev_fabricated");
   }
 }
