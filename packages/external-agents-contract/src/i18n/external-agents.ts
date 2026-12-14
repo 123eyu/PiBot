@@ -76,8 +76,6 @@ export const externalAgentsZh = {
   "externalAgents.presets.manual": "手动填写",
   "externalAgents.presets.review": "检查配置",
   "externalAgents.presets.disclaimer": "社区配置，Pi Bot 没有逐个测试。",
-  "externalAgents.presets.rovoUnavailable": "Atlassian 还没有发布 Rovo Dev 的 ACP 命令。",
-  "externalAgents.presets.rovoLink": "查看 Atlassian 的支持进度",
   "externalAgents.presets.install": "安装 {name}",
   "externalAgents.presets.installHint": "在终端按官方说明安装，装好后回来重新检测。",
   "externalAgents.presets.installLink": "打开官方安装说明",
@@ -382,9 +380,6 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.presets.review": "Review configuration",
   "externalAgents.presets.disclaimer":
     "Community configuration. Pi Bot hasn’t tested every preset.",
-  "externalAgents.presets.rovoUnavailable":
-    "Atlassian hasn’t released an ACP command for Rovo Dev.",
-  "externalAgents.presets.rovoLink": "Check ACP support with Atlassian",
   "externalAgents.presets.install": "Install {name}",
   "externalAgents.presets.installHint":
     "Follow the official instructions in your terminal, then check again here.",

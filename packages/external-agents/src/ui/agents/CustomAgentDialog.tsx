@@ -36,7 +36,7 @@ export function CustomAgentDialog({
   const id = useId();
   const comboboxText = useComboboxText();
   const platform = hostPlatform();
-  const [selection, setSelection] = useState<AgentPresetId | "manual" | "rovo-dev">("manual");
+  const [selection, setSelection] = useState<AgentPresetId | "manual">("manual");
   const [name, setName] = useState("");
   const [command, setCommand] = useState("");
   const [args, setArgs] = useState("acp");
@@ -57,7 +57,7 @@ export function CustomAgentDialog({
   const select = (value: typeof selection) => {
     setSelection(value);
     setInvalid(false);
-    const preset = value === "manual" || value === "rovo-dev" ? undefined : AGENT_PRESETS[value];
+    const preset = value === "manual" ? undefined : AGENT_PRESETS[value];
     setName(preset?.name ?? "");
     setCommand(preset ? presetCommand(value as AgentPresetId, platform) : "");
     setArgs(preset?.args.join("\n") ?? "acp");
@@ -69,7 +69,6 @@ export function CustomAgentDialog({
     const argsList = lines(args);
     const presetId =
       selection !== "manual" &&
-      selection !== "rovo-dev" &&
       program === presetCommand(selection, platform) &&
       matchesPresetCommand(selection, program, argsList)
         ? selection
@@ -111,18 +110,11 @@ export function CustomAgentDialog({
       close={onClose}
       footer={
         <div className={styles.footer}>
-          <span>
-            {selection !== "rovo-dev" &&
-              (!name.trim() || !command.trim()) &&
-              t("externalAgents.custom.required")}
-          </span>
+          <span>{(!name.trim() || !command.trim()) && t("externalAgents.custom.required")}</span>
           <Button variant="secondary" onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button
-            disabled={selection === "rovo-dev" || !name.trim() || !command.trim()}
-            onClick={next}
-          >
+          <Button disabled={!name.trim() || !command.trim()} onClick={next}>
             {t("externalAgents.presets.review")}
           </Button>
         </div>
@@ -137,70 +129,53 @@ export function CustomAgentDialog({
           options={[
             { value: "manual", label: t("externalAgents.presets.manual") },
             ...AGENT_PRESET_IDS.map((id) => ({ value: id, label: AGENT_PRESETS[id].name })),
-            { value: "rovo-dev", label: "Rovo Dev", muted: true },
           ]}
           onValueChange={(value) => select(value as typeof selection)}
         />
         {selection !== "manual" && (
           <p className={styles.note}>{t("externalAgents.presets.disclaimer")}</p>
         )}
-        {selection === "rovo-dev" ? (
+        <section className={styles.createCard}>
+          <h2 className={styles.cardTitle}>{t("externalAgents.custom.program")}</h2>
+          <TextField
+            label={t("externalAgents.custom.name")}
+            value={name}
+            maxLength={60}
+            onChange={(event) => setName(event.currentTarget.value)}
+          />
+          <TextField
+            label={t("externalAgents.custom.command")}
+            description={t("externalAgents.custom.commandHint")}
+            value={command}
+            maxLength={1024}
+            spellCheck={false}
+            onChange={(event) => setCommand(event.currentTarget.value)}
+          />
+          {area(
+            "args",
+            t("externalAgents.custom.args"),
+            t("externalAgents.custom.argsHint"),
+            args,
+            setArgs,
+          )}
+        </section>
+        {/* W3: the folders and domains it may open are sandbox allowances; Windows has none. */}
+        {platform !== "win32" && (
           <section className={styles.createCard}>
-            <p className={styles.note}>{t("externalAgents.presets.rovoUnavailable")}</p>
-            <a
-              className={styles.link}
-              href="https://jira.atlassian.com/browse/ROVODEV-27"
-              target="_blank"
-              rel="noreferrer"
-            >
-              {t("externalAgents.presets.rovoLink")} ↗
-            </a>
+            <h2 className={styles.cardTitle}>{t("externalAgents.custom.access")}</h2>
+            <AgentTagInput
+              label={t("externalAgents.custom.folders")}
+              hint={t("externalAgents.custom.foldersHint")}
+              value={folders}
+              change={setFolders}
+            />
+            <AgentTagInput
+              label={t("externalAgents.custom.domains")}
+              hint={t("externalAgents.custom.domainsHint")}
+              value={domains}
+              change={setDomains}
+            />
           </section>
-        ) : (
-          <>
-            <section className={styles.createCard}>
-              <h2 className={styles.cardTitle}>{t("externalAgents.custom.program")}</h2>
-              <TextField
-                label={t("externalAgents.custom.name")}
-                value={name}
-                maxLength={60}
-                onChange={(event) => setName(event.currentTarget.value)}
-              />
-              <TextField
-                label={t("externalAgents.custom.command")}
-                description={t("externalAgents.custom.commandHint")}
-                value={command}
-                maxLength={1024}
-                spellCheck={false}
-                onChange={(event) => setCommand(event.currentTarget.value)}
-              />
-              {area(
-                "args",
-                t("externalAgents.custom.args"),
-                t("externalAgents.custom.argsHint"),
-                args,
-                setArgs,
-              )}
-            </section>
-            {/* W3: the folders and domains it may open are sandbox allowances; Windows has none. */}
-            {platform !== "win32" && (
-              <section className={styles.createCard}>
-                <h2 className={styles.cardTitle}>{t("externalAgents.custom.access")}</h2>
-                <AgentTagInput
-                  label={t("externalAgents.custom.folders")}
-                  hint={t("externalAgents.custom.foldersHint")}
-                  value={folders}
-                  change={setFolders}
-                />
-                <AgentTagInput
-                  label={t("externalAgents.custom.domains")}
-                  hint={t("externalAgents.custom.domainsHint")}
-                  value={domains}
-                  change={setDomains}
-                />
-              </section>
-            )}
-          </>
         )}
         {invalid && (
           <p role="alert" className={styles.error}>
