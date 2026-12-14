@@ -493,6 +493,7 @@ export const AGENTS: readonly AgentDescriptor[] = [
     launch: { kind: "native", args: ["--acp", "--auto-approve", "false"] },
     installUrl: "https://github.com/cline/cline/tree/cli-v3.0.76/apps/cli#install",
     loginCommand: "cline auth",
+    deviceLoginCommand: "cline auth cline",
     environment: { CLINE_SESSION_BACKEND_MODE: "local", CLINE_NO_AUTO_UPDATE: "1" },
     allowances: vendorState(".cline", ["api.cline.bot", "app.cline.bot", "api.workos.com"]),
   },
