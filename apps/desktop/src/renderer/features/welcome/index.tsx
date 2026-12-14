@@ -27,22 +27,34 @@ const LAST = 4;
  * earlier setup steps.
  */
 const RESUME_KEY = "pibot.welcome.resume";
+// An external agent Bot picked on the model step; the rest of welcome still runs and its last
+// step opens that Bot's chat (owner 2026-12-14), so a restart must not create a second one.
+const RESUME_AGENT_KEY = "pibot.welcome.agent";
 const RESUMABLE = new Set([3, LAST]);
-function resumedStep(): number | string {
+function resumedStep(): number {
   try {
     const saved = localStorage.getItem(RESUME_KEY);
     const value = Number(saved);
     if (RESUMABLE.has(value)) return value;
-    const botId = IdSchema.safeParse(saved);
-    return botId.success ? botId.data : 0;
+    // Older builds stored the agent Bot id here and had already finished every other step.
+    return IdSchema.safeParse(saved).success ? LAST : 0;
   } catch {
     return 0; // Storage blocked: start from step 1 safely.
   }
 }
-function rememberStep(step: number | string) {
+function resumedAgent(): string | undefined {
   try {
-    if (typeof step === "string" || RESUMABLE.has(step))
-      localStorage.setItem(RESUME_KEY, String(step));
+    const legacy = IdSchema.safeParse(localStorage.getItem(RESUME_KEY));
+    if (legacy.success) return legacy.data;
+    const saved = IdSchema.safeParse(localStorage.getItem(RESUME_AGENT_KEY));
+    return saved.success ? saved.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+function rememberStep(step: number) {
+  try {
+    if (RESUMABLE.has(step)) localStorage.setItem(RESUME_KEY, String(step));
   } catch {
     // Not remembering only means a restart begins from step 1 again.
   }
@@ -50,6 +62,7 @@ function rememberStep(step: number | string) {
 function forgetStep() {
   try {
     localStorage.removeItem(RESUME_KEY);
+    localStorage.removeItem(RESUME_AGENT_KEY);
   } catch {
     // Nothing to clean up when storage is blocked.
   }
@@ -89,18 +102,11 @@ export function WelcomeFlow({
   const { t, language, settings, availableLanguagePacks = [], update } = useSettings();
   const task = useTask();
   const reasonId = useId();
-  const [progress, setProgress] = useState<number | string>(resumedStep);
-  const agentBotId = typeof progress === "string" ? progress : undefined;
-  const step = typeof progress === "number" ? progress : LAST;
-  const setStep = useCallback((next: number | ((current: number) => number)) => {
-    setProgress((current) => {
-      const base = typeof current === "number" ? current : LAST;
-      return typeof next === "function" ? next(base) : next;
-    });
-  }, []);
+  const [step, setStep] = useState<number>(resumedStep);
+  const [agentBotId, setAgentBotId] = useState<string | undefined>(resumedAgent);
   useEffect(() => {
-    if (!agentBotId) rememberStep(step);
-  }, [agentBotId, step]);
+    rememberStep(step);
+  }, [step]);
 
   // Warm external-agent detection on Step 0 so Step 1 can show detected agents immediately.
   useEffect(() => {
@@ -125,15 +131,16 @@ export function WelcomeFlow({
     [finishWelcome, peer, task],
   );
 
-  const startWithAgent = useCallback(
-    (botId: string) => {
-      // If saving completion fails, resuming opens the created Bot without creating a second one.
-      rememberStep(botId);
-      setProgress(botId);
-      onDone({ botId });
-    },
-    [onDone],
-  );
+  const startWithAgent = useCallback((botId: string) => {
+    // The agent stands in for a model; the helper, permission and chat steps still follow.
+    try {
+      localStorage.setItem(RESUME_AGENT_KEY, botId);
+    } catch {
+      // Not remembering only means a restart offers to create the agent Bot again.
+    }
+    setAgentBotId(botId);
+    setStep(2);
+  }, []);
 
   const [omitPermissions, setOmitPermissions] = useState(hostPlatform() === "win32");
   const steps = welcomeSteps(omitPermissions);
@@ -164,7 +171,7 @@ export function WelcomeFlow({
         setStep(skip ? LAST : 3);
       });
     },
-    [peer, task, setStep],
+    [peer, task],
   );
 
   const modelStep = useRef<ModelStepHandle>(null);
@@ -204,22 +211,23 @@ export function WelcomeFlow({
   const stepBusy = (step === 1 && modelStatus.busy) || (step === 2 && botStatus.busy);
   const primaryDisabled =
     !peer ||
-    (step === 1 && !modelStatus.ready) ||
+    (step === 1 && !modelStatus.ready && !agentBotId) ||
     (step === 2 && !botStatus.ready) ||
     (step === 3 && !permissionsReady);
 
   const next = useCallback(() => {
-    if (step === 1) modelStep.current?.next();
+    if (step === 1 && agentBotId && !modelStatus.ready) setStep(2);
+    else if (step === 1) modelStep.current?.next();
     else if (step === 2) botStep.current?.next();
     else if (step === LAST) onDone(agentBotId ? { botId: agentBotId } : undefined);
     else setStep((current) => current + 1);
-  }, [step, agentBotId, onDone, setStep]);
+  }, [step, agentBotId, modelStatus.ready, onDone]);
 
   const back = useCallback(() => {
     if (step === 1) modelStep.current?.back();
     else if (step !== 2 || !botStep.current?.back())
       setStep(steps[Math.max(0, steps.indexOf(step) - 1)] ?? 0);
-  }, [step, steps, setStep]);
+  }, [step, steps]);
 
   // Enter continues when the primary action is enabled and focus is not inside a form control.
   useEffect(() => {
@@ -271,7 +279,7 @@ export function WelcomeFlow({
           : t("common.continue");
 
   const disabledReason =
-    step === 1 && !modelStatus.ready && modelStatus.reasonKey
+    step === 1 && !modelStatus.ready && !agentBotId && modelStatus.reasonKey
       ? t(modelStatus.reasonKey)
       : step === 3 && !permissionsReady
         ? t("welcome.computer.laterNote")
@@ -506,13 +514,13 @@ export function WelcomeFlow({
               </span>
             )}
             <div className={styles.footerActions}>
-              {step > 0 && !agentBotId && (
+              {step > 0 && (
                 <Button variant="ghost" disabled={task.busy || stepBusy} onClick={back}>
                   <Icon name="back" size={14} />
                   <OneLineText>{t("common.back")}</OneLineText>
                 </Button>
               )}
-              {step === 1 && !modelStatus.ready && (
+              {step === 1 && !modelStatus.ready && !agentBotId && (
                 <Button
                   variant="secondary"
                   disabled={!peer || task.busy || stepBusy}

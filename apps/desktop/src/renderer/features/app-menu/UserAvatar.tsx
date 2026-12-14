@@ -6,7 +6,7 @@ import styles from "./app-menu.module.css";
 export function UserAvatar({
   size,
   image,
-  color = "gray",
+  color = "blue",
 }: {
   size: number;
   image?: string | null;
