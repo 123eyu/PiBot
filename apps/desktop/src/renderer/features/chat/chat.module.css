@@ -1340,6 +1340,12 @@
 .turnEnd:empty {
   display: none;
 }
+/* A quiet receipt keeps its hover and keyboard trigger without drawing an empty card. */
+.turnEnd:has(> [data-work-receipt="quiet"]:only-child > button[aria-expanded="false"]) {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .turnEnd {
     animation: none;
