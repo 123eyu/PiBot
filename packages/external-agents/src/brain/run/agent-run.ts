@@ -32,7 +32,7 @@ import { ChatNoticesRepo, RunsRepo, SettingsRepo, transaction } from "@pibot/sto
 import { z } from "zod";
 import { AcpClosedError, AcpRemoteError } from "../acp/acp-connection.ts";
 import { AgentStartError } from "../acp/agent-sessions.ts";
-import { codexModelFailure } from "../acp/codex-model-failure.ts";
+import { codexFailureText, codexModelFailure } from "../acp/codex-model-failure.ts";
 import { maskAccount } from "../privacy/account-mask.ts";
 import type { ExternalAgentsService } from "../service.ts";
 import { agentContext, agentWorkplaceSupported } from "./agent-context.ts";
@@ -1184,17 +1184,7 @@ export async function runExternalAgent(
     const codexFailure =
       !aborted && promptingCodex && processKey
         ? codexModelFailure(
-            error instanceof AcpRemoteError
-              ? [
-                  error.message,
-                  typeof error.data === "object" &&
-                  error.data !== null &&
-                  "details" in error.data &&
-                  typeof error.data.details === "string"
-                    ? error.data.details.slice(0, 1000)
-                    : "",
-                ].join("\n")
-              : "",
+            error instanceof AcpRemoteError ? codexFailureText(error.message, error.data) : "",
             service.stderrTail(processKey) ?? "",
             service.options(processKey.botId, processKey.conversationId).model?.current,
           )

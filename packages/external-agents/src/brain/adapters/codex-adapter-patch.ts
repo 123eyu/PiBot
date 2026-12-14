@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 export const CODEX_ADAPTER_SOURCE_SHA256 =
   "733b7521c2a437a34ed016d45a6f46bebff2bac123a172467574ee827db98b99";
 export const CODEX_ADAPTER_PATCHED_SHA256 =
-  "bf4115cca4c968fc11a04fecc1c6970a4097371d824a394b279d1f9ffb277968";
+  "a2c61c918decd5f7874828e3da05175c22e5034f31f673a7337e7dd47ad941e7";
 
 export const CODEX_MANAGED_APPROVALS = "PIBOT_CODEX_MANAGED_APPROVALS";
 
@@ -12,6 +12,19 @@ const runtime = `process.env.${CODEX_MANAGED_APPROVALS}`;
 const enabled = `(${runtime} === "outer" || ${runtime} === "native")`;
 
 const replacements = [
+  [
+    '  proc.stderr.on("data", (data) => {',
+    String.raw`  let pibotCodexStderr = "";
+  proc.stderr.on("data", (data) => {
+    // The adapter drains Codex stderr without forwarding it. Expose only the model warning
+    // needed for recovery. Never turn on its raw traffic logger to see this warning.
+    const lines = (pibotCodexStderr + data.toString()).split("\n");
+    pibotCodexStderr = (lines.pop() ?? "").slice(-512);
+    for (const line of lines) {
+      const model = /\bModel metadata for ['"\x60]([a-z\d][a-z\d._/-]{0,119})['"\x60] not found\b/i.exec(line)?.[1];
+      if (model) process.stderr.write("Model metadata for '" + model + "' not found\n");
+    }`,
+  ],
   ['        trust_level: "trusted"', `        trust_level: ${enabled} ? "untrusted" : "trusted"`],
   [
     '    return await this.sendRequest({ method: "turn/start", params });',

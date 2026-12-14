@@ -19,3 +19,13 @@ export function codexModelFailure(
   const rejected = refused ?? missing;
   return rejected ? { rejected, missing } : undefined;
 }
+
+/** The adapter may return a generic JSON-RPC label with the agent's reason in data. */
+export function codexFailureText(message: string, data: unknown) {
+  if (!data || typeof data !== "object") return message;
+  const detail = data as Record<string, unknown>;
+  return [message, detail.message, detail.additionalDetails, detail.details]
+    .filter((part): part is string => typeof part === "string")
+    .map((part) => part.slice(0, 1000))
+    .join("\n");
+}
