@@ -2,8 +2,11 @@ import {
   AGENT_PRESET_IDS,
   AGENT_PRESETS,
   type AgentPresetId,
+  agentCommandMatch,
   type CustomAgent,
   CustomAgentSchema,
+  customAgentCommandIssue,
+  type KnownAgentId,
   matchesPresetCommand,
   presetCommand,
 } from "@pibot/external-agents-contract";
@@ -39,11 +42,23 @@ export function CustomAgentDialog({
   const [selection, setSelection] = useState<AgentPresetId | "manual">("manual");
   const [name, setName] = useState("");
   const [command, setCommand] = useState("");
-  const [args, setArgs] = useState("acp");
+  const [args, setArgs] = useState("");
   const [folders, setFolders] = useState("");
   const [domains, setDomains] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [custom, setCustom] = useState<CustomAgent>();
+  const [builtin, setBuiltin] = useState<KnownAgentId>();
+  const match = agentCommandMatch(command, platform);
+  const issue = customAgentCommandIssue(command.trim(), lines(args), platform);
+  if (builtin)
+    return (
+      <CreateAgentDialog
+        agentId={builtin}
+        onClose={onClose}
+        onBack={() => setBuiltin(undefined)}
+        onCreated={onCreated}
+      />
+    );
   if (custom)
     return (
       <CreateAgentDialog
@@ -60,7 +75,7 @@ export function CustomAgentDialog({
     const preset = value === "manual" ? undefined : AGENT_PRESETS[value];
     setName(preset?.name ?? "");
     setCommand(preset ? presetCommand(value as AgentPresetId, platform) : "");
-    setArgs(preset?.args.join("\n") ?? "acp");
+    setArgs(preset?.args.join("\n") ?? "");
     setFolders(preset?.folders.join("\n") ?? "");
     setDomains(preset?.domains.join("\n") ?? "");
   };
@@ -114,7 +129,7 @@ export function CustomAgentDialog({
           <Button variant="secondary" onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button disabled={!name.trim() || !command.trim()} onClick={next}>
+          <Button disabled={!name.trim() || !command.trim() || !!issue} onClick={next}>
             {t("externalAgents.presets.review")}
           </Button>
         </div>
@@ -151,6 +166,29 @@ export function CustomAgentDialog({
             spellCheck={false}
             onChange={(event) => setCommand(event.currentTarget.value)}
           />
+          {issue && (
+            <p role="status" className={styles.note}>
+              {t(`externalAgents.custom.${issue}`)}
+            </p>
+          )}
+          {match.builtin && (
+            <div className={styles.presetActions}>
+              <p className={styles.note}>
+                {t("externalAgents.custom.useBuiltinHint", { name: match.builtin.name })}
+              </p>
+              <Button variant="secondary" onClick={() => setBuiltin(match.builtin?.id)}>
+                {t("externalAgents.custom.useBuiltin", { name: match.builtin.name })}
+              </Button>
+            </div>
+          )}
+          {(match.preset || issue === "systemShell") &&
+            selection !== (match.preset ?? "command-code") && (
+              <Button variant="secondary" onClick={() => select(match.preset ?? "command-code")}>
+                {t("externalAgents.custom.useBuiltin", {
+                  name: AGENT_PRESETS[match.preset ?? "command-code"].name,
+                })}
+              </Button>
+            )}
           {area(
             "args",
             t("externalAgents.custom.args"),

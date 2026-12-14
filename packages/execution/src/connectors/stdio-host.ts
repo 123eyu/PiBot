@@ -33,13 +33,13 @@ import {
   DIAGNOSIS_STDERR_CHARS,
   settleWithin,
 } from "./connector-diagnosis.ts";
+import { stderrCapture } from "./stderr-capture.ts";
 
 /** Startup budget: SRT initialization (macOS ≈0.3 s, Linux more) plus the server's own boot. */
 const HOST_READY_MS = 30_000;
 /** SIGTERM to SIGKILL for the process group on close. */
 const STOP_GRACE_MS = 3000;
 /** Server stderr kept for diagnostics; brain decides what reaches logs or the UI. */
-const STDERR_TAIL_CHARS = 8 * 1024;
 /** One JSON-RPC frame above this size is a broken or hostile server, not a big result. */
 const MAX_FRAME_BYTES = 4 * 1024 * 1024;
 /** A server that is already exiting reports its own code; longer means it is still running. */
@@ -61,6 +61,7 @@ export interface ConnectorServerStream {
   close(): Promise<void>;
   /** Redacted recent server stderr, at most 8 KB. */
   stderrTail(): string;
+  stderrFirstLine?(): string;
   /**
    * What is known about this server's start so far. The first call also ends the
    * startup watch (the macOS kernel-report stream), so callers make it once startup is over,
@@ -273,7 +274,7 @@ export async function openSandboxedStdio(
   const messageListeners = new Set<(message: string) => void>();
   /** Frames that arrived before the first listener subscribed (bounded). */
   const pendingMessages: string[] = [];
-  let stderrTail = "";
+  const stderr = stderrCapture();
   /** Serialized writes: backpressure must not reorder JSON-RPC frames. */
   let writeChain: Promise<void> = Promise.resolve();
 
@@ -286,7 +287,7 @@ export async function openSandboxedStdio(
   };
 
   const note = (text: string) => {
-    stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS);
+    stderr.add(text);
   };
 
   /** Set once shutdown starts: a later exit is ours, not the server's own. */
@@ -345,7 +346,8 @@ export async function openSandboxedStdio(
       hostFailed,
       spawnFailed: false,
       outsideSandbox: false,
-      stderrTail: stderrTail.slice(-DIAGNOSIS_STDERR_CHARS),
+      stderrTail: stderr.tail().slice(-DIAGNOSIS_STDERR_CHARS),
+      stderrFirstLine: stderr.firstLine(),
       denials: block?.items ?? [],
     };
   };
@@ -468,12 +470,18 @@ export async function openSandboxedStdio(
     }
   };
 
+  const stderrClosed = new Promise<void>((resolve) => {
+    if (!child.stderr || child.stderr.closed) resolve();
+    else child.stderr.once("close", resolve);
+  });
   const close = (): Promise<void> => {
     // A failed close clears the cache so a retry re-runs the pending cleanup.
-    closePromise ??= shutdown().catch((error) => {
-      closePromise = undefined;
-      throw error;
-    });
+    closePromise ??= shutdown()
+      .then(() => settleWithin(stderrClosed, EXIT_SETTLE_MS))
+      .catch((error) => {
+        closePromise = undefined;
+        throw error;
+      });
     return closePromise;
   };
 
@@ -491,11 +499,11 @@ export async function openSandboxedStdio(
       const text = redacted
         ? redacted.push(stderrDecoder.write(chunk))
         : stderrDecoder.write(chunk);
-      stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS);
+      stderr.add(text);
     });
     child.stderr.once("end", () => {
       const text = redacted ? redacted.finish() : stderrDecoder.end();
-      stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS);
+      stderr.add(text);
     });
     child.stderr.once("error", () => {});
   }
@@ -709,7 +717,8 @@ export async function openSandboxedStdio(
       return () => closeListeners.delete(listener);
     },
     close,
-    stderrTail: () => stderrTail,
+    stderrTail: stderr.tail,
+    stderrFirstLine: stderr.firstLine,
     diagnose,
     commandBlock,
   };

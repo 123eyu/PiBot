@@ -1,5 +1,5 @@
 // The only way an external ACP agent process starts. The brain authorizes the launch boundary.
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute, resolve, win32 } from "node:path";
 import { startUnisolatedConnectorServer } from "../connectors/connector-unisolated.ts";
 import { type ConnectorServerStream, openSandboxedStdio } from "../connectors/stdio-host.ts";
 import { checkedRoot, within } from "../core/paths.ts";
@@ -11,6 +11,8 @@ import {
   type ExternalAgentSandboxInput,
   externalAgentSandboxConfig,
 } from "./external-agent-sandbox.ts";
+
+import { resolveWindowsAgentShim } from "./windows-agent-shim.ts";
 
 export interface ExternalAgentLaunch {
   platform: NodeJS.Platform;
@@ -43,17 +45,22 @@ export async function startExternalAgent(
   const { program } = options;
   const command = program.kind === "node" ? childNodeRuntime().executable : program.path;
   const args = program.kind === "node" ? [program.script, ...program.args] : [...program.args];
-  if (!isAbsolute(command) || (program.kind === "node" && !isAbsolute(program.script)))
+  const absolute = options.platform === "win32" ? win32.isAbsolute : isAbsolute;
+  if (!absolute(command) || (program.kind === "node" && !absolute(program.script)))
     throw new ExecError("invalid_input");
   const env: NodeJS.ProcessEnv = { ...options.env };
   const roots = options.sandbox.writeRoots;
   if (options.isolation === "unisolated") {
     if (!["win32", "darwin", "linux"].includes(options.platform))
       throw new ExecError("isolation_unavailable");
+    const launch =
+      options.platform === "win32" && program.kind === "program"
+        ? await resolveWindowsAgentShim(command, env, options.signal)
+        : { command, prefix: [] };
     return startUnisolatedConnectorServer({
       platform: options.platform,
-      command,
-      args,
+      command: launch.command,
+      args: [...launch.prefix, ...args],
       cwd: options.cwd,
       env,
       readWriteRoots: roots,
@@ -62,6 +69,7 @@ export async function startExternalAgent(
         : { outsideSandbox: { userHome: options.sandbox.systemHome, userEnv: env } }),
       ...(options.beforeUnisolatedSpawn ? { beforeSpawn: options.beforeUnisolatedSpawn } : {}),
       signal: options.signal,
+      ...(options.redactor ? { redactor: options.redactor } : {}),
     });
   }
   const cwd = await checkedRoot(resolve(options.cwd));

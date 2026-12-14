@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { stat } from "node:fs/promises";
+import { join, win32 } from "node:path";
 import type { BrainRedactor } from "@pibot/brain/kit";
 import {
   type AgentBridgeEndpoint,
@@ -171,6 +172,17 @@ export async function launchAgent(
     (await agentNodeVersion(input.target.path, nodePackage, deps.platform)) !== undefined;
   // Detection (offline) never talks to Pi Bot; Windows has no sandbox to open it in.
   const bridge = input.offline ? undefined : deps.bridge?.();
+  const kimiShell =
+    deps.platform === "win32" && input.agent.id === "kimi"
+      ? Object.entries(deps.env).find(([name]) => name.toUpperCase() === "KIMI_SHELL_PATH")?.[1]
+      : undefined;
+  const kimiEnvironment =
+    kimiShell &&
+    win32.isAbsolute(kimiShell) &&
+    win32.basename(kimiShell).toLowerCase() === "bash.exe" &&
+    (await stat(kimiShell).catch(() => undefined))?.isFile()
+      ? { KIMI_SHELL_PATH: kimiShell }
+      : {};
   const stream = await startExternalAgent({
     platform: deps.platform,
     isolation: input.isolation,
@@ -187,7 +199,11 @@ export async function launchAgent(
     cwd: input.cwd,
     env: agentEnvironment(
       deps,
-      input.agent.id === "dsh" ? { ...dshEnvironment(input.isolation), ...input.env } : input.env,
+      {
+        ...(input.agent.id === "dsh" ? dshEnvironment(input.isolation) : {}),
+        ...input.env,
+        ...kimiEnvironment,
+      },
       input.agent.id,
       input.isolation,
     ),

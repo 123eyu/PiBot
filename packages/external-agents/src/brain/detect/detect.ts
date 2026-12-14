@@ -15,11 +15,12 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, delimiter as posixDelimiter, win32 } from "node:path";
-import { windowsInstalledPath } from "@pibot/execution";
+import { isWindowsCommandInterpreter, windowsInstalledPath } from "@pibot/execution";
 import {
   AGENTS,
   agentDescriptor,
   type CustomAgent,
+  customAgentCommandIssue,
   type KnownAgentId,
   presetCommand,
 } from "@pibot/external-agents-contract";
@@ -141,14 +142,23 @@ async function nativeProgram(path: string, platform: string) {
 
 /** Resolves a custom agent's command: an absolute program, or a bare name on PATH. */
 export async function resolveCustomProgram(
-  custom: Pick<CustomAgent, "command" | "presetId">,
+  custom: Pick<CustomAgent, "command" | "presetId"> & Partial<Pick<CustomAgent, "args">>,
   deps: Pick<LaunchDeps, "env" | "platform" | "dataDir" | "userHome">,
 ) {
   if (custom.presetId && custom.command !== presetCommand(custom.presetId, deps.platform))
     return undefined;
-  if (isAbsolute(custom.command)) return executable(custom.command, deps.platform);
-  if (/[\\/]/.test(custom.command)) return undefined;
-  return findOnPath([custom.command], deps);
+  if (customAgentCommandIssue(custom.command, custom.args ?? [], deps.platform)) return undefined;
+  const absolute = deps.platform === "win32" ? win32.isAbsolute : isAbsolute;
+  if (!absolute(custom.command) && /[\\/]/.test(custom.command)) return undefined;
+  const program = absolute(custom.command)
+    ? await executable(custom.command, deps.platform)
+    : await findOnPath(
+        [deps.platform === "win32" ? custom.command.replace(/\.(exe|cmd)$/i, "") : custom.command],
+        deps,
+      );
+  if (program && deps.platform === "win32" && isWindowsCommandInterpreter(program, deps.env))
+    return undefined;
+  return program;
 }
 
 /** `--version` of the agent program inside its sandbox; null when it cannot be read. */

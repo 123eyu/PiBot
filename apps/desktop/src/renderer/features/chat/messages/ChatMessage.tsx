@@ -645,6 +645,11 @@ export const ChatMessage = memo(function ChatMessage({
                         ? t("media.modelFailure", { reason: t(errorTextKey(failureCode)) })
                         : t(errorTextKey(failureCode))}
             </p>
+            {agentFacts?.startReason && (
+              <p>{t(`externalAgents.errors.start.${agentFacts.startReason}`)}</p>
+            )}
+            {agentFacts?.notAcp && <p>{t("externalAgents.errors.notAcp")}</p>}
+            {agentFacts?.startStderr && <p className={styles.notice}>{agentFacts.startStderr}</p>}
             {(providerFailure || agentFacts?.errorDetail) && (
               <details className={styles.errorDetails}>
                 <summary>{t("chat.technicalDetails")}</summary>

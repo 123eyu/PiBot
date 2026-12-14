@@ -90,9 +90,9 @@ export const AGENT_PRESETS: Readonly<Record<AgentPresetId, AgentPreset>> = {
     args: ["agent", "stdio"],
     folders: [".grok"],
     domains: ["api.x.ai"],
-    install: ["curl -fsSL https://x.ai/cli/install.sh | bash"],
-    installWindows: ["irm https://x.ai/cli/install.ps1 | iex"],
-    installUrl: "https://github.com/xai-org/grok-build#installing-the-released-binary",
+    install: ["curl -fsSL https://x.ai/cli/unified/install.sh | bash"],
+    installWindows: ["irm https://x.ai/cli/unified/install.ps1 | iex"],
+    installUrl: "https://docs.grok.com/build/agents-window/help/getting-started/install",
   },
   kiro: {
     name: "Kiro",
@@ -120,7 +120,7 @@ export const AGENT_PRESETS: Readonly<Record<AgentPresetId, AgentPreset>> = {
     folders: [".factory"],
     domains: ["api.factory.ai", "api.eu.factory.ai"],
     install: ["curl -fsSL https://app.factory.ai/cli | sh"],
-    installWindows: ["npm install -g droid"],
+    installWindows: ["irm https://app.factory.ai/cli/windows | iex"],
     installUrl: "https://docs.factory.com/droid-cli/quickstart",
     environment: {
       DROID_DISABLE_AUTO_UPDATE: "true",
@@ -156,7 +156,8 @@ export const AGENT_PRESETS: Readonly<Record<AgentPresetId, AgentPreset>> = {
     domains: ["api.meta.ai"],
     install: ["curl -fsSL https://dev.meta.ai/install.sh | bash"],
     installWindows: ["irm https://dev.meta.ai/install.ps1 | iex"],
-    installUrl: "https://dev.meta.ai/docs/muse-code",
+    installUrl: "https://meta-models.github.io/muse-code-sdk/next/guides/editors-acp/",
+    environment: { MUSE_EXPERIMENTAL_ACP: "on" },
   },
   zcode: {
     name: "ZCode",
@@ -182,9 +183,8 @@ export const AGENT_PRESETS: Readonly<Record<AgentPresetId, AgentPreset>> = {
     args: [],
     folders: [".config/amp", ".local/share/amp"],
     domains: ["ampcode.com"],
-    install: ["curl -fsSL https://ampcode.com/install.sh | bash", "npm install -g amp-acp"],
-    installWindows: ["npm install -g amp-acp"],
-    installUrl: "https://github.com/tao12345666333/amp-acp#installation",
+    install: [],
+    installUrl: "https://ampcode.com/docs/cli",
   },
   autohand: {
     name: "Autohand Code",
