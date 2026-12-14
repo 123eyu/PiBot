@@ -176,7 +176,7 @@ export async function launchAgent(
     deps.platform === "win32" && input.agent.id === "kimi"
       ? Object.entries(deps.env).find(([name]) => name.toUpperCase() === "KIMI_SHELL_PATH")?.[1]
       : undefined;
-  const kimiEnvironment =
+  const kimiEnvironment: Record<string, string> =
     kimiShell &&
     win32.isAbsolute(kimiShell) &&
     win32.basename(kimiShell).toLowerCase() === "bash.exe" &&
