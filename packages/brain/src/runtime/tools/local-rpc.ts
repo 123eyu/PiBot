@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import { automaticCommandPaths, discoverCommandPaths, listHostSshAliases } from "@pibot/execution";
 import { isSimpleIslandApproval, PI_MANAGER_CATEGORIES, RpcError } from "@pibot/protocol-base";
-import { BotsRepo, transaction } from "@pibot/storage";
+import { BotsRepo, GroupFoldersRepo, GroupsRepo, transaction } from "@pibot/storage";
 import { registerDraftRpc } from "../../conversations/drafts/drafts.ts";
 import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
 import { draftYoloScope } from "../../core/draft-yolo.ts";
@@ -90,21 +90,41 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
     await dropCodeMap(path);
     return result;
   });
-  handle("workplaces.setSensitive", async ({ botId, folderId, sensitive }) => {
-    const result = usedChanged(botId, await workplaces.setSensitive(botId, folderId, sensitive));
-    approvals.audit.append({
-      botId,
-      kind: "permissions.changed",
-      summary: sensitive
-        ? "Working folder marked as sensitive / 工作文件夹已标为敏感"
-        : "Working folder sensitivity cleared / 已取消工作文件夹敏感标记",
-      detail: {
-        actor: "user",
-        reasonCode: sensitive ? "workplace_sensitive_enabled" : "workplace_sensitive_disabled",
-        target: folderId,
-      },
-    });
-    return result;
+  handle("workplaces.setSensitive", async (params, { source, phone, desktopMain }) => {
+    if (source === "acp" || phone || desktopMain)
+      throw new RpcError(-32602, "Folder sensitivity is a desktop setting");
+    const { folderId, sensitive } = params;
+    const audit = (botId: string, groupId?: string) =>
+      approvals.audit.append({
+        botId,
+        kind: "permissions.changed",
+        summary: sensitive
+          ? "Working folder marked as sensitive / 工作文件夹已标为敏感"
+          : "Working folder sensitivity cleared / 已取消工作文件夹敏感标记",
+        detail: {
+          actor: "user",
+          reasonCode: sensitive ? "workplace_sensitive_enabled" : "workplace_sensitive_disabled",
+          target: folderId,
+          ...(groupId ? { groupId } : {}),
+        },
+      });
+    if ("groupId" in params) {
+      const { groupId } = params;
+      const groups = new GroupsRepo(local.deps.db);
+      const group = groups.get(groupId);
+      if (!group?.folders?.some((folder) => folder.id === folderId))
+        throw new RpcError(-32602, "Unknown group folder");
+      const updated = transaction(local.deps.db, () => {
+        if (new GroupFoldersRepo(local.deps.db).setSensitive(groupId, folderId, sensitive))
+          audit(group.coordinatorBotId, groupId);
+        return groups.get(groupId) ?? group;
+      });
+      local.deps.peer.emit("groups.changed", { groupId, reason: "updated" });
+      return updated;
+    }
+    const { botId } = params;
+    const result = await workplaces.setSensitive(botId, folderId, sensitive, () => audit(botId));
+    return usedChanged(botId, result);
   });
   handle("workplaces.setCurrent", async ({ botId, folderId }) =>
     folderChanged(botId, await workplaces.setCurrent(botId, folderId)),

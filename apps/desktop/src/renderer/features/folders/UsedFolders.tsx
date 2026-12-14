@@ -1,6 +1,13 @@
 import { RpcError, RpcErrorCodes } from "@pibot/protocol";
-import { Overlay, botPanelStyles as styles, useRpc, useRpcEvent, useT } from "@pibot/renderer-kit";
-import { Button, IconTile, OneLineText, Switch } from "@pibot/ui";
+import {
+  FolderSensitivityConfirmation,
+  Overlay,
+  botPanelStyles as styles,
+  useRpc,
+  useRpcEvent,
+  useT,
+} from "@pibot/renderer-kit";
+import { Button, Chip, IconTile, OneLineText, Switch } from "@pibot/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import folderStyles from "./used-folders.module.css";
 
@@ -29,6 +36,7 @@ export function UsedFolders(owner: Owner) {
     key: string;
     folder: Folder;
   }>();
+  const [clearing, setClearing] = useState<Folder>();
   const [forgotten, setForgotten] = useState<{ peer: typeof peer; key: string; count: number }>();
   const reading = useRef<AbortController | undefined>(undefined);
   const action = useRef<AbortController | undefined>(undefined);
@@ -66,6 +74,7 @@ export function UsedFolders(owner: Owner) {
     setBusy(undefined);
     setFailed(undefined);
     setConfirmation(undefined);
+    setClearing(undefined);
     setForgotten(undefined);
     load();
     return () => {
@@ -142,25 +151,25 @@ export function UsedFolders(owner: Owner) {
     });
   };
   const toggleSensitive = (folder: Folder, sensitive: boolean) => {
-    if (!peer || !botId) return;
+    if (!peer || (!botId && !groupId)) return;
     void runAction(folder.id, async (signal) => {
+      const scope = groupId ? { groupId } : { botId: botId as string };
       const updated = await peer.call(
         "workplaces.setSensitive",
-        { botId, folderId: folder.id, sensitive },
+        { ...scope, folderId: folder.id, sensitive, ...(sensitive ? {} : { confirmed: true }) },
         { signal, timeoutMs: 20_000 },
       );
       if (signal.aborted) return;
-      const sensitiveById = new Map(
-        updated.folders.map((entry) => [entry.id, entry.sensitive === true]),
+      const value = updated.folders?.some(
+        (entry) => entry.id === folder.id && entry.sensitive === true,
       );
       setRows((current) =>
         current && current.peer === peer && current.key === key
           ? {
               ...current,
-              folders: current.folders.map((item) => ({
-                ...item,
-                sensitive: sensitiveById.get(item.id) ?? item.sensitive,
-              })),
+              folders: current.folders.map((item) =>
+                item.id === folder.id ? { ...item, sensitive: value } : item,
+              ),
             }
           : current,
       );
@@ -189,12 +198,13 @@ export function UsedFolders(owner: Owner) {
             { id: "home", name: t(groupId ? "folders.groupHome" : "folders.home") },
             ...(folders ?? []),
           ].map((folder) => {
-            const removable = !!botId && folder.id !== "home";
+            const registered = folder.id !== "home";
+            const removable = !!botId && registered;
             const open = (
               <button
                 key={folder.id}
                 type="button"
-                className={`${styles.rowButton} ${removable ? folderStyles.open : styles.cardRow}`}
+                className={`${styles.rowButton} ${registered ? folderStyles.open : styles.cardRow}`}
                 title={t("folders.open")}
                 aria-label={`${folder.name} · ${t("folders.open")}`}
                 disabled={!peer || !!busy}
@@ -209,9 +219,12 @@ export function UsedFolders(owner: Owner) {
                     </OneLineText>
                   )}
                 </span>
+                {registered && folder.sensitive && (
+                  <Chip tone="warn">{t("folders.sensitiveActive")}</Chip>
+                )}
               </button>
             );
-            return removable ? (
+            return registered ? (
               <div key={folder.id} className={`${styles.cardRow} ${folderStyles.row}`}>
                 {open}
                 <div className={folderStyles.rowActions}>
@@ -221,22 +234,26 @@ export function UsedFolders(owner: Owner) {
                       checked={folder.sensitive === true}
                       disabled={!peer || !!busy}
                       label={t("folders.sensitiveToggleNamed", { name: folder.name })}
-                      onCheckedChange={(checked) => toggleSensitive(folder, checked)}
+                      onCheckedChange={(checked) =>
+                        checked ? toggleSensitive(folder, true) : setClearing(folder)
+                      }
                     />
                   </span>
-                  <Button
-                    variant="ghost"
-                    className={folderStyles.forget}
-                    disabled={!peer || !!busy}
-                    aria-label={t("folders.forgetNamed", { name: folder.name })}
-                    onClick={() => {
-                      setFailed(undefined);
-                      setForgotten(undefined);
-                      setConfirmation({ peer, key, folder });
-                    }}
-                  >
-                    {t("folders.forget")}
-                  </Button>
+                  {removable && (
+                    <Button
+                      variant="ghost"
+                      className={folderStyles.forget}
+                      disabled={!peer || !!busy}
+                      aria-label={t("folders.forgetNamed", { name: folder.name })}
+                      onClick={() => {
+                        setFailed(undefined);
+                        setForgotten(undefined);
+                        setConfirmation({ peer, key, folder });
+                      }}
+                    >
+                      {t("folders.forget")}
+                    </Button>
+                  )}
                 </div>
               </div>
             ) : (
@@ -282,6 +299,16 @@ export function UsedFolders(owner: Owner) {
             </p>
           )}
         </Overlay>
+      )}
+      {clearing && (
+        <FolderSensitivityConfirmation
+          name={clearing.name}
+          close={() => setClearing(undefined)}
+          confirm={() => {
+            toggleSensitive(clearing, false);
+            setClearing(undefined);
+          }}
+        />
       )}
       {failed && !pending && (
         <p role="alert" className={styles.error}>

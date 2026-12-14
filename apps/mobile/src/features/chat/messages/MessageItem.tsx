@@ -326,6 +326,14 @@ function MessageBody({
                     ? shared("errors.agentImageUnsupported", { agent: agentFacts.name })
                     : failureText(message.errorCode, t, shared)}
             </Text>
+            {agentFacts?.notAcp && (
+              <Text style={[type.body, { color: colors.text }]}>
+                {shared("externalAgents.errors.notAcp")}
+              </Text>
+            )}
+            {agentFacts?.startStderr && (
+              <Text style={[type.caption, { color: colors.text2 }]}>{agentFacts.startStderr}</Text>
+            )}
             {technicalDetails && <ProviderFailureDetails text={technicalDetails} />}
           </View>
           {permissionFailure && !agentFacts && !imageResults && (

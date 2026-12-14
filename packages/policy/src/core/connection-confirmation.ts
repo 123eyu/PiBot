@@ -75,6 +75,7 @@ export function mustAskNow(
       result.reason === WINDOWS_ORDINARY_COMMAND ||
       result.reason === "windows_unisolated" ||
       result.reason === "command_network_confirmation" ||
+      result.reason === "sandbox_command_confirmation" ||
       result.reason === CONNECTOR_NETWORK_CONFIRMATION ||
       result.reason === "command_install_confirmation" ||
       result.reason === "command_background_confirmation" ||

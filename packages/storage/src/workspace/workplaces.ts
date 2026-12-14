@@ -406,7 +406,12 @@ export class WorkplacesRepo {
       .run(botId);
   }
   /** Marks or unmarks a registered working folder as sensitive. */
-  setSensitive(botId: string, folderId: string, sensitive: boolean): Workplaces {
+  setSensitive(
+    botId: string,
+    folderId: string,
+    sensitive: boolean,
+    audit?: () => void,
+  ): Workplaces {
     return transaction(this.db, () => {
       if (
         !this.db
@@ -421,8 +426,10 @@ export class WorkplacesRepo {
             "UPDATE working_folders SET sensitive = ? WHERE bot_id = ? AND id = ? AND sensitive <> ?",
           )
           .run(flag, botId, folderId, flag).changes
-      )
+      ) {
         this.bump(botId);
+        audit?.();
+      }
       return this.list(botId);
     });
   }

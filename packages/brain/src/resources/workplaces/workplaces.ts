@@ -256,10 +256,15 @@ export class WorkplaceService {
     }
   }
   /** Marks or clears a working folder's sensitivity flag, returning the updated registry. */
-  async setSensitive(botId: string, folderId: string, sensitive: boolean): Promise<Workplaces> {
+  async setSensitive(
+    botId: string,
+    folderId: string,
+    sensitive: boolean,
+    audit: () => void,
+  ): Promise<Workplaces> {
     await this.list(botId);
     try {
-      this.repo.setSensitive(botId, folderId, sensitive);
+      this.repo.setSensitive(botId, folderId, sensitive, audit);
     } catch (error) {
       if (error instanceof TypeError) throw new RpcError(-32602, error.message);
       throw error;

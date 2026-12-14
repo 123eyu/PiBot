@@ -47,6 +47,8 @@ export const AgentTurnFactsSchema = z.object({
     thoughts: z.string().max(8000).optional(),
     /** The agent's own refusal text on a failed turn (redacted, account-masked, capped). */
     errorDetail: z.string().max(1000).optional(),
+    startStderr: z.string().max(200).optional(),
+    notAcp: z.literal(true).optional(),
     /**
      * The model provider the agent has no key for (its own words "Provider is not configured"):
      * only the provider's name, never its message. The reply is sent as `agent_login_required`

@@ -1,4 +1,8 @@
-import type { ExecutionMode, PermissionsSettings } from "@pibot/protocol-base";
+import {
+  type ExecutionMode,
+  type PermissionsSettings,
+  SandboxCommandModeSchema,
+} from "@pibot/protocol-base";
 
 const rank = { never: 0, ask: 1, always: 2 };
 
@@ -23,7 +27,16 @@ export function intersectTaskPermissions(
             current.network.domains.includes(domain),
           ),
         };
+  const modes = SandboxCommandModeSchema.options;
+  const sandboxCommandMode =
+    modes[
+      Math.max(
+        modes.indexOf(frozen.sandboxCommandMode ?? "allow"),
+        modes.indexOf(current.sandboxCommandMode ?? "allow"),
+      )
+    ];
   return {
+    ...(sandboxCommandMode === "allow" ? {} : { sandboxCommandMode }),
     levels,
     network,
     pathEntries: (frozen.pathEntries ?? []).filter((path) => current.pathEntries?.includes(path)),
@@ -39,6 +52,7 @@ export function taskPermissionsNarrowed(frozen: PermissionsSettings, current: Pe
       value.network,
       value.pathEntries ?? [],
       value.dockerRuntime ?? "disabled",
+      value.sandboxCommandMode ?? "allow",
     ]);
   return fingerprint(intersectTaskPermissions(frozen, current)) !== fingerprint(frozen);
 }

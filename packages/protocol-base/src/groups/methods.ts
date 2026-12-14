@@ -87,7 +87,15 @@ export const GroupMethods = {
   "groups.folders.used": {
     params: groupId,
     result: z.strictObject({
-      folders: z.array(z.strictObject({ id: IdSchema, name: z.string().min(1) })).max(32),
+      folders: z
+        .array(
+          z.strictObject({
+            id: IdSchema,
+            name: z.string().min(1),
+            sensitive: z.literal(true).optional(),
+          }),
+        )
+        .max(32),
     }),
   },
   "groups.folders.setPrimary": {

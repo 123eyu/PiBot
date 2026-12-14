@@ -43,12 +43,13 @@ import {
   canPreauthorize,
   canRemember,
   needsSpecialReview,
+  usePreflightSelection,
 } from "./use-approvals.ts";
 import { useApprovalSource } from "./where.ts";
 
 const mono = new Set(["program", "read", "write", "cwd"]);
 export function ApprovalDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, select } = useLocalSearchParams<{ id: string; select?: string }>();
   const approvals = useApprovals(),
     router = useRouter(),
     t = useText();
@@ -60,7 +61,7 @@ export function ApprovalDetailScreen() {
         <EmptyState icon="inbox" title={t("approvalGone")} />
       </View>
     );
-  return <Detail approval={approval} />;
+  return <Detail key={approval.id} approval={approval} chooseItems={select === "1"} />;
 }
 /** The card's facts as a two-column list, keys muted (desktop `dl`). */
 function Facts({ approval }: { approval: Approval }) {
@@ -178,7 +179,7 @@ function Why({ approval }: { approval: Approval }) {
     </View>
   );
 }
-function Detail({ approval }: { approval: Approval }) {
+function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: boolean }) {
   const colors = useColors(),
     t = useText(),
     language = useLanguage(),
@@ -202,6 +203,12 @@ function Detail({ approval }: { approval: Approval }) {
   const plainSummary = approval.plainSummary;
   const preflightItems = approval.preflightItems;
   const hasPreflight = !!preflightItems?.length;
+  const preflightSelection = usePreflightSelection();
+  const canSelectPreflight = hasPreflight && preflightSelection;
+  const [selectedItems, setSelectedItems] = useState<number[] | undefined>(() =>
+    chooseItems ? [] : undefined,
+  );
+  const selecting = canSelectPreflight && selectedItems !== undefined;
   const plainTarget = plainSummary?.targetLabel
     ? pickLocalized(plainSummary.targetLabel, language)
     : undefined;
@@ -238,6 +245,7 @@ function Detail({ approval }: { approval: Approval }) {
       preauthorize,
       allowRun,
       grantWindowsConsent,
+      ...(decision === "allow" && selecting ? { preflightApproved: selectedItems } : {}),
     });
     if (outcome === undefined) return;
     toast(
@@ -311,26 +319,54 @@ function Detail({ approval }: { approval: Approval }) {
                         { count: preflightItems.length },
                       )}
                     </Text>
-                    {preflightItems.map((item) => (
-                      <View
-                        key={`${item.kind}:${item.target}`}
-                        style={{
-                          paddingVertical: 8,
-                          paddingHorizontal: 10,
-                          borderRadius: radius.code,
-                          backgroundColor: colors.tert,
-                          gap: 3,
-                        }}
-                      >
-                        <Text style={[type.caption, { color: colors.text, fontWeight: "600" }]}>
-                          {shared(`approval.preflight.kind.${item.kind}`)} · {item.target}
-                        </Text>
-                        {!!item.why && (
-                          <Text style={[type.caption, { color: colors.text2 }]}>{item.why}</Text>
-                        )}
-                      </View>
-                    ))}
-                    <Banner tone="plain" icon="laptop" text={t("approvalPreflightDesktopHint")} />
+                    {preflightItems.map((item, index) => {
+                      const label = `${shared(`approval.preflight.kind.${item.kind}`)} · ${item.target}`;
+                      const checked = selectedItems?.includes(index) ?? false;
+                      const content = (
+                        <View key="permission" style={{ flex: 1, gap: 3 }}>
+                          <Text style={[type.caption, { color: colors.text, fontWeight: "600" }]}>
+                            {label}
+                          </Text>
+                          {!!item.why && (
+                            <Text style={[type.caption, { color: colors.text2 }]}>{item.why}</Text>
+                          )}
+                        </View>
+                      );
+                      const style = {
+                        paddingVertical: 8,
+                        paddingHorizontal: 10,
+                        borderRadius: radius.code,
+                        backgroundColor: colors.tert,
+                      };
+                      return selecting ? (
+                        <Pressable
+                          key={`${item.kind}:${item.target}`}
+                          accessibilityRole="checkbox"
+                          accessibilityLabel={label}
+                          accessibilityHint={item.why || undefined}
+                          accessibilityState={{ checked, disabled }}
+                          disabled={disabled}
+                          onPress={() =>
+                            setSelectedItems((current) =>
+                              checked
+                                ? current?.filter((value) => value !== index)
+                                : [...(current ?? []), index],
+                            )
+                          }
+                          style={[
+                            style,
+                            { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10 },
+                          ]}
+                        >
+                          <CheckMark on={checked} />
+                          {content}
+                        </Pressable>
+                      ) : (
+                        <View key={`${item.kind}:${item.target}`} style={style}>
+                          {content}
+                        </View>
+                      );
+                    })}
                   </View>
                 )}
                 {plainSummary && !hasPreflight && (
@@ -728,6 +764,15 @@ function Detail({ approval }: { approval: Approval }) {
                   {shared("facts.value.windows_unisolated")}
                 </Text>
               )}
+              {canSelectPreflight && (
+                <Button
+                  size="lg"
+                  variant="ghost"
+                  title={selecting ? t("cancel") : t("approvalPreflightChoose")}
+                  disabled={disabled}
+                  onPress={() => setSelectedItems(selecting ? undefined : [])}
+                />
+              )}
               <View style={{ flexDirection: "row", gap: 10 }}>
                 <Button
                   size="lg"
@@ -742,7 +787,11 @@ function Detail({ approval }: { approval: Approval }) {
                   icon={approval.risk === "danger" ? "face" : undefined}
                   title={
                     hasPreflight
-                      ? shared("approval.preflight.allowAll")
+                      ? shared(
+                          selecting
+                            ? "approval.preflight.allowSelected"
+                            : "approval.preflight.allowAll",
+                        )
                       : approval.connectorNetworkSite
                         ? shared("connectors.network.allowRemember")
                         : t(
@@ -751,7 +800,7 @@ function Detail({ approval }: { approval: Approval }) {
                               : "allowOnce",
                           )
                   }
-                  disabled={disabled}
+                  disabled={disabled || (selecting && !selectedItems?.length)}
                   style={{ flex: 1.4 }}
                   onPress={() =>
                     approval.risk === "danger" ? setFace("once") : void decide("allow")

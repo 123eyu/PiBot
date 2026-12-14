@@ -1,9 +1,11 @@
 import {
   AGENT_PRESET_IDS,
   AGENT_PRESETS,
+  AGENTS,
   type AgentPresetId,
   type CustomAgent,
   CustomAgentSchema,
+  type KnownAgentId,
   matchesPresetCommand,
   presetCommand,
 } from "@pibot/external-agents-contract";
@@ -44,6 +46,17 @@ export function CustomAgentDialog({
   const [domains, setDomains] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [custom, setCustom] = useState<CustomAgent>();
+  const [builtIn, setBuiltIn] = useState<{ id: KnownAgentId; program: string }>();
+  if (builtIn)
+    return (
+      <CreateAgentDialog
+        agentId={builtIn.id}
+        program={builtIn.program}
+        onClose={onClose}
+        onBack={() => setBuiltIn(undefined)}
+        onCreated={onCreated}
+      />
+    );
   if (custom)
     return (
       <CreateAgentDialog
@@ -54,6 +67,23 @@ export function CustomAgentDialog({
         onCreated={onCreated}
       />
     );
+  const programName = command
+    .trim()
+    .split(/[\\/]/)
+    .at(-1)
+    ?.replace(/\.(?:exe|cmd)$/i, "")
+    .toLowerCase();
+  const known = AGENTS.find((agent) => programName && agent.commands.includes(programName));
+  const argsList = lines(args);
+  const acpFlag =
+    known?.launch.kind === "native"
+      ? known.launch.args.find((value) => value === "acp" || value === "--acp")
+      : undefined;
+  const plain = known && (!acpFlag || !argsList.includes(acpFlag)) ? known : undefined;
+  const plainGemini =
+    programName === "gemini" &&
+    !argsList.includes("--acp") &&
+    !argsList.includes("--experimental-acp");
   const select = (value: typeof selection) => {
     setSelection(value);
     setInvalid(false);
@@ -66,7 +96,6 @@ export function CustomAgentDialog({
   };
   const next = () => {
     const program = command.trim();
-    const argsList = lines(args);
     const presetId =
       selection !== "manual" &&
       program === presetCommand(selection, platform) &&
@@ -151,6 +180,29 @@ export function CustomAgentDialog({
             spellCheck={false}
             onChange={(event) => setCommand(event.currentTarget.value)}
           />
+          {(plain || plainGemini) && (
+            <div className={styles.stack}>
+              <p className={styles.band} data-tone="warn">
+                {plain
+                  ? t("externalAgents.custom.plainCli", { name: plain.name })
+                  : t("externalAgents.custom.geminiCli")}
+              </p>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  if (plain) setBuiltIn({ id: plain.id, program: command.trim() });
+                  else {
+                    setName(name.trim() || "Gemini CLI");
+                    setArgs("--acp");
+                  }
+                }}
+              >
+                {plain
+                  ? t("externalAgents.custom.useBuiltIn", { name: plain.name })
+                  : t("externalAgents.custom.useGeminiAcp")}
+              </Button>
+            </div>
+          )}
           {area(
             "args",
             t("externalAgents.custom.args"),

@@ -36,6 +36,7 @@ import {
   canPreauthorize,
   canRemember,
   needsSpecialReview,
+  usePreflightSelection,
 } from "./use-approvals.ts";
 import { useApprovalSource } from "./where.ts";
 
@@ -44,7 +45,13 @@ import { useApprovalSource } from "./where.ts";
  * plain-language reason, then large Allow / Deny buttons and secondary links underneath.
  * Dangerous and special approvals keep their full native unlock and detail-review safeguards.
  */
-export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen: () => void }) {
+export function ApprovalCard({
+  approval,
+  onOpen,
+}: {
+  approval: Approval;
+  onOpen: (chooseItems?: boolean) => void;
+}) {
   const colors = useColors(),
     t = useText(),
     language = useLanguage(),
@@ -56,6 +63,7 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
     approvals = useApprovals(),
     source = useApprovalSource()(approval);
   const deadline = useApprovalDeadline(approval);
+  const preflightSelection = usePreflightSelection();
   const text = approvalText(approval, language);
   const target = approvalTarget(approval, language, shared);
   const why = approvalExplanation(approval, shared).summary;
@@ -155,7 +163,7 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={text.title}
-          onPress={onOpen}
+          onPress={() => onOpen()}
           style={({ pressed }) => ({
             paddingTop: 12,
             paddingHorizontal: 14,
@@ -439,7 +447,7 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
               size="lg"
               variant="prim"
               title={t("approvalOpen")}
-              onPress={onOpen}
+              onPress={() => onOpen()}
               style={{
                 borderRadius: radius.row,
                 backgroundColor: colors.prim,
@@ -475,7 +483,7 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                onPress={onOpen}
+                onPress={() => onOpen(preflightSelection)}
                 style={({ pressed }) => ({
                   flex: 1,
                   minHeight: 44,
@@ -489,7 +497,7 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
                 })}
               >
                 <Text numberOfLines={1} style={[type.button, { color: colors.text }]}>
-                  {t("approvalPreflightOpenDesktop")}
+                  {t(preflightSelection ? "approvalPreflightChoose" : "approvalPreflightDetails")}
                 </Text>
               </Pressable>
             </View>
@@ -499,7 +507,7 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
                 accessibilityRole="button"
                 accessibilityState={{ disabled }}
                 disabled={disabled}
-                onPress={directRun || securitySettings ? onOpen : () => void decide("allow")}
+                onPress={() => (directRun || securitySettings ? onOpen() : void decide("allow"))}
                 style={({ pressed }) => ({
                   flex: 1,
                   minHeight: 44,

@@ -1207,6 +1207,7 @@ export async function runExternalAgent(
         !providerKeyMissing && error instanceof AcpRemoteError && error.message
           ? auditText(maskAccount(error.message), deps.redactor, 300)
           : undefined;
+      const startFailure = !aborted && error instanceof AgentStartError ? error.failure : undefined;
       const updates = replies.finish(
         code === "aborted" ? "aborted" : "error",
         MessageSchema.shape.usage.parse({
@@ -1217,6 +1218,8 @@ export async function runExternalAgent(
                   agentId: record.agentId,
                   name: agentName,
                   ...(detail ? { errorDetail: detail } : {}),
+                  ...(startFailure?.stderr ? { startStderr: startFailure.stderr } : {}),
+                  ...(startFailure?.notAcp ? { notAcp: true } : {}),
                   ...(providerKeyMissing ? { providerKeyMissing } : {}),
                   ...(translator?.details.length ? { stepDetails: translator.details } : {}),
                 },

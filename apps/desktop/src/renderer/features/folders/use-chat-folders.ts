@@ -86,7 +86,10 @@ export function useChatFolders({
     const map = new Map<string, FolderEntry>();
     const runnerNames = new Map(runners.map((entry) => [entry.id, entry.name]));
     const add = (
-      folder: Pick<WorkingFolder, "id" | "name" | "path" | "location" | "displayPath">,
+      folder: Pick<
+        WorkingFolder,
+        "id" | "name" | "path" | "location" | "displayPath" | "sensitive"
+      >,
     ) =>
       map.set(folder.id, {
         id: folder.id,
@@ -95,11 +98,12 @@ export function useChatFolders({
           : folder.name,
         path: folder.displayPath ?? folder.path,
         location: folder.location,
+        sensitive: folder.sensitive,
       });
-    for (const folder of registry?.folders ?? []) add(folder);
     for (const folder of inherited?.workplace.folders ?? []) add(folder);
     for (const folder of topic?.workplace.folders ?? []) add(folder);
     for (const folder of picked.values()) add(folder);
+    for (const folder of registry?.folders ?? []) add(folder);
     return map;
   }, [registry, inherited, topic, picked, runners, t]);
   const apply = useCallback(
@@ -232,6 +236,26 @@ export function useChatFolders({
           : topic?.runnerOffline
             ? "workplaces.runnerOffline"
             : undefined,
+      setSensitive:
+        peer && botId
+          ? (folderId, sensitive) => {
+              const signal = lifetime.current?.signal;
+              setPending(true);
+              setError(undefined);
+              void peer
+                .call(
+                  "workplaces.setSensitive",
+                  { botId, folderId, sensitive, ...(sensitive ? {} : { confirmed: true }) },
+                  { signal },
+                )
+                .catch((failure: unknown) => {
+                  if (!signal?.aborted) setError({ owner, key: folderError(failure) });
+                })
+                .finally(() => {
+                  if (!signal?.aborted) setPending(false);
+                });
+            }
+          : undefined,
       setPrimary: (id) =>
         void apply(
           (names.get(id)?.location ?? "local") !==

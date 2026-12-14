@@ -22,12 +22,16 @@ export class GroupFoldersRepo {
     const identity = this.identity(groupId);
     return this.db
       .prepare(
-        "SELECT id,path,location,display_path AS displayPath FROM group_folders WHERE group_id=? ORDER BY position,id LIMIT 32",
+        `SELECT f.id,f.path,f.location,f.display_path AS displayPath,
+          EXISTS(SELECT 1 FROM group_sensitive_folders s
+            WHERE s.group_id=f.group_id AND s.path=f.path AND s.location=f.location) AS sensitive
+          FROM group_folders f WHERE f.group_id=? ORDER BY f.position,f.id LIMIT 32`,
       )
       .all(groupId)
-      .map((row) =>
+      .map(({ sensitive, ...row }) =>
         GroupFolderSchema.parse({
           ...row,
+          ...(sensitive === 1 ? { sensitive: true } : {}),
           location: row.location === "local" ? undefined : row.location,
           role: row.id === identity.primaryFolderId ? "primary" : "readonly",
           name:
@@ -40,6 +44,26 @@ export class GroupFoldersRepo {
           displayPath: row.displayPath ?? row.path,
         }),
       );
+  }
+  isSensitive(groupId: string, path: string, location = "local") {
+    return !!this.db
+      .prepare("SELECT 1 FROM group_sensitive_folders WHERE group_id=? AND location=? AND path=?")
+      .get(groupId, location, path);
+  }
+  setSensitive(groupId: string, folderId: string, sensitive: boolean) {
+    const folder = this.db
+      .prepare("SELECT path,location FROM group_folders WHERE group_id=? AND id=?")
+      .get(groupId, folderId);
+    if (!folder) throw new TypeError("Unknown group folder");
+    return Boolean(
+      this.db
+        .prepare(
+          sensitive
+            ? "INSERT OR IGNORE INTO group_sensitive_folders(group_id,location,path) VALUES (?,?,?)"
+            : "DELETE FROM group_sensitive_folders WHERE group_id=? AND location=? AND path=?",
+        )
+        .run(groupId, String(folder.location), String(folder.path)).changes,
+    );
   }
   add(
     groupId: string,

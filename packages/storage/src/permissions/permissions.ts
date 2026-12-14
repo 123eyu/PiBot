@@ -7,6 +7,8 @@ import {
   PermissionsPatchSchema,
   type PermissionsSettings,
   PermissionsSettingsSchema,
+  type SandboxCommandMode,
+  SandboxCommandModeSchema,
 } from "@pibot/protocol-base";
 import { transaction } from "../database/database.ts";
 import { defined } from "../database/paging.ts";
@@ -79,6 +81,19 @@ export class PermissionsRepo {
     return row
       ? BotPermissionOverridesSchema.parse(JSON.parse(String(row.permission_overrides)))
       : undefined;
+  }
+
+  getBotCommandMode(botId: string): SandboxCommandMode | undefined {
+    const row = this.db
+      .prepare("SELECT sandbox_command_mode AS mode FROM bots WHERE id = ?")
+      .get(botId);
+    return row?.mode == null ? undefined : SandboxCommandModeSchema.parse(row.mode);
+  }
+
+  setBotCommandMode(botId: string, mode: SandboxCommandMode | null) {
+    this.db
+      .prepare("UPDATE bots SET sandbox_command_mode = ?, updated_at = ? WHERE id = ?")
+      .run(mode, new Date().toISOString(), botId);
   }
 
   getGroupOverrides(groupId: string): BotPermissionOverrides | undefined {

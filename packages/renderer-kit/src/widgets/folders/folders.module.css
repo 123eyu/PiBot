@@ -120,6 +120,37 @@
   border-radius: 12px;
   transition: background-color 140ms ease;
 }
+.row:has(.sensitivityRow) {
+  flex-wrap: wrap;
+}
+.nameLine {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.sensitivityRow {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 4px;
+  padding-inline-start: 34px;
+}
+.sensitivityAction {
+  margin-inline-end: auto;
+  padding: 3px 7px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--tert);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sensitivityAction:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
 .row:hover {
   background: var(--hover);
 }

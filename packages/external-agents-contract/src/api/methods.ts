@@ -183,6 +183,7 @@ export const ExternalAgentMethods = {
       agentId: ExternalAgentIdSchema,
       name: z.string().trim().min(1).max(60).optional(),
       custom: CustomAgentSchema.optional(),
+      program: path.min(1).max(1024).optional(),
       confirmUnisolated: z.literal(true).optional(),
       dangerConfirmed: z.literal(true).optional(),
     }),

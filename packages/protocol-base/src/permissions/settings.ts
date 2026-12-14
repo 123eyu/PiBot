@@ -224,7 +224,9 @@ export const PermissionsSchema = PermissionsSettingsSchema.extend({
   isolation: IsolationSchema,
   botId: IdSchema.optional(),
   groupId: IdSchema.optional(),
-  overrides: BotPermissionOverridesSchema.optional(),
+  overrides: BotPermissionOverridesSchema.extend({
+    sandboxCommandMode: SandboxCommandModeSchema.optional(),
+  }).optional(),
   effective: PermissionsSettingsSchema.optional(),
 });
 // Defaults migrate full settings, never partial updates to unrelated categories.
@@ -254,7 +256,7 @@ export const PermissionsSetSchema = z
     pathEntries: z.array(text).max(200).optional(),
     dockerRuntime: DockerRuntimeSchema.optional(),
     sshHosts: SshHostsSettingsSchema.optional(),
-    sandboxCommandMode: SandboxCommandModeSchema.optional(),
+    sandboxCommandMode: SandboxCommandModeSchema.nullable().optional(),
   })
   .refine((value) => !(value.botId && value.groupId), "Choose one permission scope");
 export const PermissionEvents = {

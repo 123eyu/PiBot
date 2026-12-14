@@ -101,7 +101,10 @@ export function PermissionsContent({
         ...connections,
         ...(piManager ? PI_MANAGER_CATEGORIES : []),
       ];
-  const overrideCount = categories.filter(changed).length + Number(!!overrides?.network);
+  const overrideCount =
+    categories.filter(changed).length +
+    Number(!!overrides?.network) +
+    Number(!!overrides?.sandboxCommandMode);
   const groupSummary = (items: readonly Category[]) =>
     levels
       .flatMap((level) => {
@@ -238,7 +241,7 @@ export function PermissionsContent({
                   {rows(operations)}
                   {local}
                 </>,
-                false,
+                !!overrides?.sandboxCommandMode,
                 { icon: "terminal", tone: "amber" },
               )}
               {category(

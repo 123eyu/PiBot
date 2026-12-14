@@ -1,5 +1,6 @@
 import type { ToolRunContext } from "@pibot/brain/orchestration-kit";
-import { GroupSchema, RpcError } from "@pibot/protocol-base";
+import { GroupFolderSchema, GroupSchema, RpcError } from "@pibot/protocol-base";
+import { z } from "zod";
 import type { GroupService } from "./group-service.ts";
 
 export const PlanWorkplaceSchema = GroupSchema.pick({
@@ -8,7 +9,11 @@ export const PlanWorkplaceSchema = GroupSchema.pick({
   workspaceRevision: true,
 })
   .extend({
-    folders: GroupSchema.shape.folders.default([]),
+    // Sensitivity is checked live, including for a plan that keeps its starting folders.
+    folders: z
+      .array(GroupFolderSchema.omit({ sensitive: true }).strip())
+      .max(32)
+      .default([]),
     primaryFolderId: GroupSchema.shape.primaryFolderId.default(null),
     workspaceRevision: GroupSchema.shape.workspaceRevision.default(0),
   })

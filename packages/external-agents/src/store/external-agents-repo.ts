@@ -15,6 +15,8 @@ export interface AgentBotRecord {
   agentId: ExternalAgentId;
   custom: CustomAgent | null;
   adapterVersion: string | null;
+  /** An installation the person explicitly selected when switching to a built-in agent. */
+  program?: string;
 }
 
 export interface AgentSessionRecord {
@@ -71,8 +73,8 @@ export class ExternalAgentBotsRepo {
   create(record: AgentBotRecord) {
     this.db
       .prepare(
-        `INSERT INTO external_agent_bots(bot_id, agent_id, custom_json, adapter_version, created_at)
-         VALUES (?, ?, ?, ?, ?)`,
+        `INSERT INTO external_agent_bots(bot_id, agent_id, custom_json, adapter_version, created_at, program)
+         VALUES (?, ?, ?, ?, ?, ?)`,
       )
       .run(
         record.botId,
@@ -80,13 +82,14 @@ export class ExternalAgentBotsRepo {
         record.custom ? JSON.stringify(CustomAgentSchema.parse(record.custom)) : null,
         record.adapterVersion,
         new Date().toISOString(),
+        record.program ?? null,
       );
   }
 
   get(botId: string): AgentBotRecord | undefined {
     const row = this.db
       .prepare(
-        "SELECT bot_id, agent_id, custom_json, adapter_version FROM external_agent_bots WHERE bot_id=?",
+        "SELECT bot_id, agent_id, custom_json, adapter_version, program FROM external_agent_bots WHERE bot_id=?",
       )
       .get(botId);
     return row ? this.parse(row) : undefined;
@@ -96,7 +99,7 @@ export class ExternalAgentBotsRepo {
   list(): AgentBotRecord[] {
     return this.db
       .prepare(
-        `SELECT e.bot_id, e.agent_id, e.custom_json, e.adapter_version FROM external_agent_bots e
+        `SELECT e.bot_id, e.agent_id, e.custom_json, e.adapter_version, e.program FROM external_agent_bots e
          JOIN bots b ON b.id = e.bot_id WHERE b.archived_at IS NULL
          ORDER BY e.created_at DESC LIMIT 200`,
       )
@@ -148,6 +151,7 @@ export class ExternalAgentBotsRepo {
       agentId: agentId.data,
       custom,
       adapterVersion: typeof row.adapter_version === "string" ? row.adapter_version : null,
+      ...(typeof row.program === "string" ? { program: row.program } : {}),
     };
   }
 }

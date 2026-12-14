@@ -116,6 +116,10 @@ export class AcpConnection {
     await this.stream.close();
   }
 
+  stderrFirstLine() {
+    return this.stream.stderrFirstLine?.() ?? "";
+  }
+
   stderrTail() {
     return this.stream.stderrTail();
   }

@@ -7,7 +7,7 @@ import {
   RpcErrorCodes,
 } from "@pibot/protocol";
 import { useEffect, useRef, useState } from "react";
-import { useLinkState, useRuntime, useText } from "../../runtime/context.tsx";
+import { useLinkState, useMobileSelector, useRuntime, useText } from "../../runtime/context.tsx";
 import { confirmLocally } from "../../runtime/local-auth.ts";
 import { useAction } from "../../runtime/use-action.ts";
 import { STORED_APPROVALS, StoredApprovalsSchema, storeKeys } from "../../storage/phone-store.ts";
@@ -53,6 +53,13 @@ export function canPreauthorize(approval: Approval) {
     approval.risk !== "danger"
   );
 }
+export function usePreflightSelection() {
+  return useMobileSelector(
+    (state) =>
+      state.desktop?.computerId === state.selectedId && state.desktop?.preflightSelection === true,
+  );
+}
+
 export interface ApprovalDecisionOptions {
   allowRun?: boolean;
   /** With `allowRun`: also record the computer's Windows direct-run consent (after the unlock). */
@@ -61,6 +68,7 @@ export interface ApprovalDecisionOptions {
   remember?: boolean;
   rememberDirectRun?: boolean;
   preauthorize?: boolean;
+  preflightApproved?: number[];
 }
 
 /** State behind ApprovalsProvider: one pending list shared by the tab badge, list, detail and chat. */
@@ -68,6 +76,7 @@ export function useApprovalsState() {
   const runtime = useRuntime(),
     mobile = useLinkState(),
     t = useText();
+  const preflightSelection = usePreflightSelection();
   const store = runtime.storage.store;
   const copy = (id: string | undefined) =>
     id ? (store.peek(storeKeys.approvals(id), StoredApprovalsSchema) ?? []) : [];
@@ -210,11 +219,20 @@ export function useApprovalsState() {
       const grantWindowsConsent = allowRun && options?.grantWindowsConsent === true;
       const allowConversation = options?.allowConversation;
       const rememberDirectRun = options?.rememberDirectRun;
+      const preflightApproved = options?.preflightApproved;
       const rememberChoice = options?.remember ?? !!remember[approval.id];
       // The re-read guards an allow against a card that changed on the computer. A deny is safe
       // on any version of it, and right after a reconnect that read queued behind every screen's
       // reload (v0.0.2: 14 s from the tap to the computer).
       if (needsSpecialReview(approval)) throw new Error("approval_changed");
+      if (
+        preflightApproved &&
+        (decision !== "allow" ||
+          !preflightSelection ||
+          !approval.preflightItems?.length ||
+          preflightApproved.length === 0)
+      )
+        throw new Error("approval_changed");
       if (decision === "allow") await currentApproval(approval, signal);
       if (grantWindowsConsent && !approval.windowsConsentOffer) throw new Error("approval_changed");
       // The device consent outlives this card, so it takes the same native unlock as a dangerous
@@ -270,6 +288,7 @@ export function useApprovalsState() {
                 ? { allowTaskWeb: true }
                 : { allowConversation: true }
               : {}),
+            ...(preflightApproved ? { preflightApproved } : {}),
             ...(approval.conversationId ? { conversationId: approval.conversationId } : {}),
           },
           signal,

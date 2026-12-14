@@ -25,9 +25,9 @@ import {
   withoutConnectorProxyEnvironment,
 } from "./connector-proxy-env.ts";
 import type { ConnectorServerStream } from "./connector-server.ts";
+import { stderrCapture } from "./stderr-capture.ts";
 
 /** Same bounds as the sandboxed path. */
-const STDERR_TAIL_CHARS = 8 * 1024;
 const MAX_FRAME_BYTES = 4 * 1024 * 1024;
 const STOP_GRACE_MS = 3000;
 const EXIT_SETTLE_MS = 1000;
@@ -239,7 +239,7 @@ export async function startUnisolatedConnectorServer(
   let spawnFailed = false;
   let stopRequested = false;
   let exit: { code: number | null; signal: string | null; own: boolean } | undefined;
-  let stderrTail = "";
+  const stderr = stderrCapture();
   let shutdown: Promise<void> | undefined;
   let writes = Promise.resolve();
   const decoder = new StringDecoder("utf8");
@@ -270,11 +270,11 @@ export async function startUnisolatedConnectorServer(
   const redacted = options.redactor?.stream();
   child.stderr.on("data", (chunk: Buffer) => {
     const text = redacted ? redacted.push(stderrDecoder.write(chunk)) : stderrDecoder.write(chunk);
-    stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS);
+    stderr.add(text);
   });
   child.stderr.once("end", () => {
     const text = redacted ? redacted.finish() : stderrDecoder.end();
-    stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS);
+    stderr.add(text);
   });
   child.stderr.once("error", () => {});
 
@@ -376,7 +376,8 @@ export async function startUnisolatedConnectorServer(
       hostFailed: false,
       spawnFailed,
       outsideSandbox: !windows,
-      stderrTail: stderrTail.slice(-DIAGNOSIS_STDERR_CHARS),
+      stderrTail: stderr.tail().slice(-DIAGNOSIS_STDERR_CHARS),
+      stderrFirstLine: stderr.firstLine(),
       denials: [],
     };
   };
@@ -425,7 +426,8 @@ export async function startUnisolatedConnectorServer(
       return () => closes.delete(listener);
     },
     close,
-    stderrTail: () => stderrTail,
+    stderrTail: stderr.tail,
+    stderrFirstLine: stderr.firstLine,
     diagnose,
   };
 }

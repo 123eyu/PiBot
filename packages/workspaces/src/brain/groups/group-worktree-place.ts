@@ -81,7 +81,7 @@ export async function resolveMemberWorkplace(
       parent,
     );
     if (place?.boundary.conflict !== "none") fail("group_workspace_readonly");
-    return { ...place, worktree };
+    return { ...place, worktree, sensitiveFolder: baseline.sensitiveFolder };
   }
   // A plan step on a non-Git folder branches from Pi Bot's repository inside that folder: the
   // repository is the one read-only source around the tree, so the folder itself (which also

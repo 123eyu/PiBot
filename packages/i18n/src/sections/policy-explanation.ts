@@ -136,6 +136,7 @@ export const policyExplanationZh = {
     "命令将访问常用软件源以外的网络或未知目标，需要本次确认",
   "policy.reason.command_install_confirmation": "命令将安装或更新软件依赖，需要本次确认",
   "policy.reason.command_background_confirmation": "命令将在后台持续运行，需要本次确认",
+  "policy.reason.sandbox_command_confirmation": "你设置了在沙箱里运行这类命令前先问你",
   "policy.reason.sandboxed_command": "命令在安全隔离环境内运行，仅开放常用软件源网络和已有写入范围",
   "policy.reason.sandbox_contained": "命令在安全隔离沙箱内运行，改动可撤回，无需逐条确认",
   "policy.reason.publish_command_confirmation":
@@ -535,6 +536,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "Installing or updating software dependencies needs approval for this call",
   "policy.reason.command_background_confirmation":
     "Starting a command that keeps running in the background needs approval for this call",
+  "policy.reason.sandbox_command_confirmation":
+    "Your sandbox command settings require confirmation for this command",
   "policy.reason.sandboxed_command":
     "The command runs in isolation with package-repository access and existing write boundaries",
   "policy.reason.sandbox_contained":

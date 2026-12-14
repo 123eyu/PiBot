@@ -92,7 +92,11 @@ export function registerGroupRpc(handle: KernelRegisterRpc, groups: GroupService
   handle("groups.get", async ({ groupId }) => get(groupId));
   handle("groups.starters.ensure", async ({ groupId }) => groups.starters.ensure(groupId));
   handle("groups.folders.used", async ({ groupId }) => ({
-    folders: (get(groupId).folders ?? []).map(({ id, name }) => ({ id, name })),
+    folders: (get(groupId).folders ?? []).map(({ id, name, sensitive }) => ({
+      id,
+      name,
+      sensitive,
+    })),
   }));
   handle("groups.folders.reveal", ({ groupId, folderId, path }, { signal }) =>
     groups.files.reveal(groupId, signal, folderId, path),

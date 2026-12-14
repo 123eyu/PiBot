@@ -72,6 +72,11 @@ export const externalAgentsZh = {
   "externalAgents.create.confirmWindows": "我了解，继续",
   "externalAgents.create.failed": "没能创建：{reason}",
   "externalAgents.custom.title": "自定义 ACP",
+  "externalAgents.custom.plainCli": "这是 {name} 的命令行，不是 ACP Agent。用内置的 {name} 就行。",
+  "externalAgents.custom.useBuiltIn": "使用内置的 {name}",
+  "externalAgents.custom.geminiCli":
+    "Gemini CLI 当前以交互模式启动。切换到 ACP 模式后，Pi Bot 才能连上它。",
+  "externalAgents.custom.useGeminiAcp": "使用 Gemini ACP",
   "externalAgents.presets.label": "社区预设",
   "externalAgents.presets.manual": "手动填写",
   "externalAgents.presets.review": "检查配置",
@@ -192,6 +197,7 @@ export const externalAgentsZh = {
   "externalAgents.errors.launchDenied":
     "这个 Bot 的权限不允许启动外部 Agent：它的「运行命令」或「改文件」设成了「从不」。在 Bot 的权限里调整后再试。",
   "externalAgents.errors.agentSaid": "{name} 的原话：{detail}",
+  "externalAgents.errors.notAcp": "这个程序不是 ACP Agent。外部 Agent 需要支持 ACP 协议。",
   "externalAgents.errors.dshProviderKeyMissing":
     "DeepSeek Harness 里的 {provider} 没有保存 API 密钥。如果它在终端里能用，那是因为密钥放在终端的环境变量里，而 Pi Bot 启动的 DeepSeek Harness 读不到这些环境变量。请在终端运行 dsh web，打开「设置 → 模型」，点 {provider} 旁的「编辑」，在「API 密钥」里填好密钥并点「保存」（这样密钥存在 DeepSeek Harness 自己那里，不靠环境变量），然后回来再发一次。",
   "externalAgents.errors.providerKeyMissing":
@@ -376,6 +382,12 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.create.confirmWindows": "I understand, continue",
   "externalAgents.create.failed": "Could not create it: {reason}",
   "externalAgents.custom.title": "Custom ACP",
+  "externalAgents.custom.plainCli":
+    "This is the {name} command line. Use the built-in {name} setup to connect it over ACP.",
+  "externalAgents.custom.useBuiltIn": "Use built-in {name}",
+  "externalAgents.custom.geminiCli":
+    "Gemini CLI is set to start in interactive mode. Switch to ACP mode to connect it to Pi Bot.",
+  "externalAgents.custom.useGeminiAcp": "Use Gemini ACP",
   "externalAgents.presets.label": "Community preset",
   "externalAgents.presets.manual": "Enter a command",
   "externalAgents.presets.review": "Review configuration",
@@ -509,6 +521,8 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.errors.launchDenied":
     'This Bot\'s permissions do not allow starting an external agent: its "run commands" or "edit files" is set to Never. Change it in the Bot\'s permissions and try again.',
   "externalAgents.errors.agentSaid": "{name} said: {detail}",
+  "externalAgents.errors.notAcp":
+    "This program did not start as an ACP agent. External agents need to speak ACP.",
   "externalAgents.errors.dshProviderKeyMissing":
     "{provider} has no API key saved in DeepSeek Harness. If it works in your terminal, that is because the key is in the terminal's environment variables, which the DeepSeek Harness that Pi Bot starts cannot see. In a terminal, run dsh web, open Settings → Models, click Edit next to {provider}, enter the key under API key and click Apply (this saves it inside DeepSeek Harness instead of relying on environment variables), then come back and send again.",
   "externalAgents.errors.providerKeyMissing":

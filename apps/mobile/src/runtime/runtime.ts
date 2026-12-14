@@ -415,6 +415,7 @@ export class MobileRuntime {
         computerId,
         version: answer.version,
         level: answer.phoneCompat,
+        preflightSelection: answer.phonePreflightSelection,
         platform: answer.platform,
       };
     } catch {
