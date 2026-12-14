@@ -328,7 +328,13 @@ export function PermissionsSettings({
                           data.levels[category] !== DEFAULT_PERMISSION_LEVELS[category]),
                     );
                     const names = current
-                      .map((category) => t(`permissions.category.${category}`))
+                      .map((category) =>
+                        t(
+                          wslActive && category === "run_command"
+                            ? "permissions.wsl.nativeCommandSummary"
+                            : `permissions.category.${category}`,
+                        ),
+                      )
                       .join(" · ");
                     return (
                       <div key={level}>

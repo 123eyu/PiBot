@@ -1,7 +1,7 @@
 import { layoutStyles, SettingsRow, useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import { useEffect, useId, useState } from "react";
-import { PathImport } from "./path-import.tsx";
+import { LaunchPaths, PathImport } from "./path-import.tsx";
 import type { PermissionEditorProps } from "./permission-editor.ts";
 
 function parseEntries(text: string) {
@@ -45,6 +45,7 @@ export function PathPermissions({ data, disabled, save }: PermissionEditorProps)
   };
   const [open, setOpen] = useState(false);
   const editorId = useId();
+  const extraId = useId();
   const count = data.pathEntries?.length ?? 0;
   return (
     <>
@@ -72,16 +73,21 @@ export function PathPermissions({ data, disabled, save }: PermissionEditorProps)
       </SettingsRow>
       {open && (
         <div id={editorId} className={layoutStyles.editor}>
-          <PathImport data={data} disabled={disabled} save={save} />
+          <LaunchPaths />
+          <label htmlFor={extraId}>{t("paths.extra")}</label>
           <textarea
             className={layoutStyles.textarea}
-            aria-label={t("permissions.paths")}
+            id={extraId}
+            placeholder={t("paths.extraHint")}
             value={paths}
             disabled={disabled}
             rows={3}
             onChange={(event) => setPaths(event.currentTarget.value)}
             onBlur={commit}
           />
+          {window.pibot.platform !== "win32" && (
+            <PathImport data={data} disabled={disabled} save={save} />
+          )}
           {invalidPaths && (
             <p role="alert" className={layoutStyles.alert}>
               {t("permissions.pathsInvalid")}
