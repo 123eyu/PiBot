@@ -21,6 +21,8 @@ export const permissionsZh = {
   "permissions.sandboxCommands.allow": "不问（默认）",
   "permissions.sandboxCommands.readonly_and_build": "只读和构建测试不问",
   "permissions.sandboxCommands.ask": "都问我",
+  "permissions.sandboxCommands.botNote": "此 Bot 可以比全局设置问得更勤。未单独设置时跟随全局。",
+  "permissions.sandboxCommands.overrideInactive": "全局设置现在更严格，此 Bot 暂时跟随全局。",
   "permissions.sandboxCommands.note": "在安全沙箱内运行、改动可撤回的普通命令是否需要逐条确认。",
   "permissions.sandboxCommands.learnMore": "了解更多",
   "permissions.sandboxCommands.riskDetails":
@@ -799,6 +801,10 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "permissions.sandboxCommands.allow": "Don’t ask (default)",
   "permissions.sandboxCommands.readonly_and_build": "Only read, build & test",
   "permissions.sandboxCommands.ask": "Ask every time",
+  "permissions.sandboxCommands.botNote":
+    "This Bot can ask more often. It follows the global setting by default.",
+  "permissions.sandboxCommands.overrideInactive":
+    "The global setting is stricter now. This Bot follows it for now.",
   "permissions.sandboxCommands.note":
     "Choose whether ordinary undoable commands inside the safety sandbox ask first.",
   "permissions.sandboxCommands.learnMore": "Learn more",

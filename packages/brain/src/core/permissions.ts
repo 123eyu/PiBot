@@ -13,8 +13,15 @@ import {
   PI_MANAGER_CATEGORIES,
   type PolicyStep,
   RpcError,
+  type SandboxCommandMode,
+  SandboxCommandModeSchema,
 } from "@pibot/protocol-base";
 import { BotsRepo, PermissionsRepo, transaction } from "@pibot/storage";
+
+function stricterMode(global: SandboxCommandMode, override: SandboxCommandMode) {
+  const modes = SandboxCommandModeSchema.options;
+  return modes.indexOf(override) > modes.indexOf(global);
+}
 
 export class PermissionService {
   readonly repo: PermissionsRepo;
@@ -44,7 +51,7 @@ export class PermissionService {
     ) as Record<Category, PolicyStep["source"]>;
   }
   effective(botId: string): PermissionsSettings {
-    return this.merge(this.overrides(botId));
+    return this.merge(this.overrides(botId), true);
   }
   groupOverrides(groupId: string): BotPermissionOverrides {
     const value = this.repo.getGroupOverrides(groupId);
@@ -54,10 +61,23 @@ export class PermissionService {
   effectiveGroup(groupId: string): PermissionsSettings {
     return this.merge(this.groupOverrides(groupId));
   }
-  private merge(overrides: BotPermissionOverrides): PermissionsSettings {
+  /** The active Bot's command floor also applies when the rest of the settings belong to a group. */
+  commandMode(botId: string, global = this.repo.get().sandboxCommandMode) {
+    const override = this.overrides(botId).sandboxCommandMode;
+    return this.effectiveCommandMode(global, override);
+  }
+  private effectiveCommandMode(global?: SandboxCommandMode, override?: SandboxCommandMode) {
+    return override && stricterMode(global ?? "allow", override) ? override : global;
+  }
+  private merge(overrides: BotPermissionOverrides, bot = false): PermissionsSettings {
     const global = this.repo.get();
+    const sandboxCommandMode = this.effectiveCommandMode(
+      global.sandboxCommandMode,
+      bot ? overrides.sandboxCommandMode : undefined,
+    );
     return {
       ...global,
+      ...(sandboxCommandMode ? { sandboxCommandMode } : {}),
       levels: Object.fromEntries(
         CategorySchema.options.map((category) => [
           category,
@@ -113,7 +133,11 @@ export class PermissionService {
     )
       throw new RpcError(-32602, "pi_manager_main_only");
     if (!botId && !groupId) {
-      if (network === null || Object.values(levels ?? {}).some((value) => value === null))
+      if (
+        network === null ||
+        sandboxCommandMode === null ||
+        Object.values(levels ?? {}).some((value) => value === null)
+      )
         throw new RpcError(-32602, "Only Bot overrides can follow global");
       if (pathEntries?.some((path) => !isAbsolute(path) || /[\p{Cc}\p{Cf}]/u.test(path)))
         throw new RpcError(-32602, "PATH entries must be absolute directories");
@@ -142,9 +166,14 @@ export class PermissionService {
       if (dockerRuntime !== undefined) throw new RpcError(-32602, "Docker is a global setting");
       if (pathEntries !== undefined) throw new RpcError(-32602, "PATH is a global setting");
       if (sshHosts !== undefined) throw new RpcError(-32602, "SSH hosts are a global setting");
-      if (sandboxCommandMode !== undefined)
-        throw new RpcError(-32602, "Sandbox command mode is a global setting");
+      if (groupId && sandboxCommandMode !== undefined)
+        throw new RpcError(-32602, "Only a Bot can override sandbox command mode");
       const global = this.repo.get();
+      if (
+        sandboxCommandMode &&
+        !stricterMode(global.sandboxCommandMode ?? "allow", sandboxCommandMode)
+      )
+        throw new RpcError(-32602, "Bot sandbox command mode must be stricter than global");
       const next = {
         ...(groupId ? this.groupOverrides(groupId) : this.overrides(botId as string)),
       };
@@ -155,6 +184,8 @@ export class PermissionService {
           next[category] = value;
         }
       }
+      if (sandboxCommandMode === null) delete next.sandboxCommandMode;
+      else if (sandboxCommandMode !== undefined) next.sandboxCommandMode = sandboxCommandMode;
       if (network === null) delete next.network;
       else if (network !== undefined) {
         const value = { ...(next.network ?? global.network), ...network };

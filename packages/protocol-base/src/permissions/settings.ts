@@ -135,6 +135,7 @@ export const NetworkSettingsSchema = z.strictObject({
 });
 export const BotPermissionOverridesSchema = PermissionOverridesSchema.extend({
   network: NetworkSettingsSchema.optional(),
+  sandboxCommandMode: SandboxCommandModeSchema.optional(),
   /**
    * Owner decision 2026-11-24: every outward send of this Bot asks the person, whatever grants,
    * connection consent, routine pre-approval or YOLO say, and its card never offers "remember".
@@ -254,7 +255,7 @@ export const PermissionsSetSchema = z
     pathEntries: z.array(text).max(200).optional(),
     dockerRuntime: DockerRuntimeSchema.optional(),
     sshHosts: SshHostsSettingsSchema.optional(),
-    sandboxCommandMode: SandboxCommandModeSchema.optional(),
+    sandboxCommandMode: SandboxCommandModeSchema.nullable().optional(),
   })
   .refine((value) => !(value.botId && value.groupId), "Choose one permission scope");
 export const PermissionEvents = {

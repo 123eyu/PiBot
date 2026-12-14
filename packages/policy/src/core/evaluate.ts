@@ -165,11 +165,27 @@ function judge(
         sandboxMode === "allow"
           ? level1ReasonAllowed && !networkBlockedBySensitive
           : sandboxMode === "readonly_and_build"
-            ? level1ReasonAllowed &&
+            ? (level1ReasonAllowed || result.reason === "readonly_command") &&
               !networkBlockedBySensitive &&
               !input.request.background &&
               isReadonlyOrBuildCommand(result.analysis, platform)
             : false;
+      // The selected command tier is also a floor for the legacy read-only shortcut and
+      // ordinary command grants. Apply it before YOLO, task consent, or any auto-release.
+      if (
+        verifiedSandbox &&
+        containedBase &&
+        sandboxMode !== "allow" &&
+        !modePermits &&
+        (level1ReasonAllowed || result.decision === "allow")
+      ) {
+        result.decision = "ask";
+        result.reason = "sandbox_command_confirmation";
+        result.canRemember = false;
+        delete result.grantScope;
+        delete result.scriptScope;
+        return trace.result(result, "boundary");
+      }
       if (verifiedSandbox && cmdLevel !== "never" && containedBase && modePermits) {
         signal.throwIfAborted();
         result.commandNetwork = commandNetwork(input);
