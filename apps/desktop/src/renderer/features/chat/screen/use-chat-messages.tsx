@@ -213,6 +213,7 @@ export function useChatMessages({
         (!offline.online || !navigator.onLine) &&
         bot &&
         bot.kind !== "agent" &&
+        !!model &&
         provider?.group !== "local" &&
         !slashHelpRequest(value);
       if (queues && !explicitSend) return false;

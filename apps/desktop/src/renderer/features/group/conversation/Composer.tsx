@@ -345,7 +345,15 @@ export function GroupComposer({
     const mentions = pickedMentions(value, picks.current, members);
     const replyToMessageId = reply?.draft?.message.id;
     const sendQueued = async () => {
-      if (!offline || (offline.online && navigator.onLine) || slashHelpRequest(value))
+      const recipients = target.explicit.length
+        ? target.explicit
+        : [fixedConnectionOwnerId ?? coordinatorBotId];
+      const canQueue = members.some(
+        (bot) =>
+          recipients.includes(bot.id) &&
+          (bot.kind === "agent" || (!!bot.modelProvider && !!bot.modelId)),
+      );
+      if (!canQueue || !offline || (offline.online && navigator.onLine) || slashHelpRequest(value))
         return controller.send(value, files, mentions, replyToMessageId);
       if (!explicitSend) return false;
       const {
