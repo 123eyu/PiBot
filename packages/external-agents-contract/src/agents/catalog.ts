@@ -463,11 +463,11 @@ export const AGENTS: readonly AgentDescriptor[] = [
     minimumVersion: "0.30.0",
     launch: {
       kind: "native",
-      args: ["--acp", "--approval-mode", "default", "--extensions", "none"],
+      args: ["--acp", "--safe-mode", "--approval-mode", "default"],
     },
     installUrl: "https://qwenlm.github.io/qwen-code-docs/en/users/quickstart/",
     loginCommand: "qwen",
-    environment: { OTEL_SDK_DISABLED: "true" },
+    environment: { QWEN_USAGE_STATISTICS_ENABLED: "0", QWEN_TELEMETRY_ENABLED: "0" },
     allowances: vendorState(".qwen", [
       "chat.qwen.ai",
       "api.qwen.ai",
@@ -490,10 +490,10 @@ export const AGENTS: readonly AgentDescriptor[] = [
     nodePackage: { name: "cline", bin: "bin/cline", standalone: true },
     minimumVersion: "3.0.76",
     launch: { kind: "native", args: ["--acp", "--auto-approve", "false"] },
-    installUrl: "https://github.com/cline/cline/blob/main/docs/getting-started/install.mdx",
+    installUrl: "https://github.com/cline/cline/tree/cli-v3.0.76/apps/cli#install",
     loginCommand: "cline auth",
     environment: { CLINE_SESSION_BACKEND_MODE: "local", CLINE_NO_AUTO_UPDATE: "1" },
-    allowances: vendorState(".cline", ["api.cline.bot", "app.cline.bot"]),
+    allowances: vendorState(".cline", ["api.cline.bot", "app.cline.bot", "api.workos.com"]),
   },
 ];
 
