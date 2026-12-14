@@ -10,6 +10,7 @@ import {
   type SessionUpdate,
   sessionNotification,
 } from "@pibot/acp-schemas";
+import { auditText } from "@pibot/brain/kit";
 import { ConnectorStartError } from "@pibot/execution";
 import {
   type AgentSessionOptions,
@@ -65,6 +66,7 @@ export class AgentStartError extends Error {
       | "agent_login_required"
       | "agent_version_incompatible"
       | "agent_failed",
+    readonly failure?: { stderr?: string; notAcp?: true },
   ) {
     super(code);
     this.name = "AgentStartError";
@@ -384,6 +386,14 @@ export class AgentSessions {
         ...(typeof facts.reason === "string" ? { step: facts.reason.slice(0, 80) } : {}),
         ...(tail ? { stderr: maskAccount(this.deps.redactor.redact(tail)).slice(-600) } : {}),
       });
+      if (
+        error instanceof ConnectorStartError &&
+        error.diagnosis.exited &&
+        !error.diagnosis.hostFailed
+      ) {
+        const failure = this.initializeFailure(error.diagnosis.stderrFirstLine ?? "");
+        if (failure.stderr) throw new AgentStartError("agent_failed", failure);
+      }
       throw error;
     }
     const connection = new AcpConnection(stream, (entry) =>
@@ -492,6 +502,26 @@ export class AgentSessions {
     this.onOptions?.(session.key, options);
   }
 
+  private initializeFailure(line: string) {
+    // Terminal escapes and common credential arguments must be removed before any display or cap.
+    const text = line
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: remove terminal escape sequences from agent output.
+      .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
+      .replace(
+        /(\b(?:api[-_ ]?key|access[-_ ]?token|token|password|secret|authorization)[=: ]+).+$/i,
+        "$1[REDACTED]",
+      );
+    const stderr = auditText(maskAccount(text), this.deps.redactor);
+    const notAcp =
+      /stdin is not a terminal|not a tty|(?:unknown|unrecognized|unexpected|invalid) (?:argument|option|flag|subcommand)/i.test(
+        text,
+      );
+    return {
+      ...(stderr ? { stderr } : {}),
+      ...(notAcp ? { notAcp: true as const } : {}),
+    };
+  }
+
   /** The error a failed start surfaces, with the facts logged (never agent output or values). */
   private startError(
     error: unknown,
@@ -510,7 +540,9 @@ export class AgentSessions {
         ? (error.issues[0] as { path?: unknown[] } | undefined)?.path?.map(String).join(".")
         : undefined;
     const descriptor = input.agentId === "custom" ? undefined : agentDescriptor(input.agentId);
-    const tail = descriptor?.minimumVersion ? "" : connection.stderrTail();
+    const failure =
+      step === "initialize" ? this.initializeFailure(connection.stderrFirstLine()) : undefined;
+    const tail = step === "session" && !descriptor?.minimumVersion ? connection.stderrTail() : "";
     this.note({
       event: "agent_start_failed",
       agentId: input.agentId,
@@ -520,6 +552,6 @@ export class AgentSessions {
       ...(issue ? { issuePath: issue.slice(0, 200) } : {}),
       ...(tail ? { stderr: maskAccount(this.deps.redactor.redact(tail)).slice(-600) } : {}),
     });
-    return new AgentStartError("agent_failed");
+    return new AgentStartError("agent_failed", failure);
   }
 }

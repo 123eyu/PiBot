@@ -20,6 +20,7 @@ export interface ConnectorServerDiagnosis {
   outsideSandbox: boolean;
   /** Redacted when exec has a redactor; brain redacts again before display. */
   stderrTail: string;
+  stderrFirstLine?: string;
   /** The sandbox's own refusals for this server (kernel reports, proxy refusals). */
   denials: SandboxBlockItem[];
 }
