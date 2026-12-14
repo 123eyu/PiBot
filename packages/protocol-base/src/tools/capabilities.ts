@@ -198,6 +198,7 @@ export const GENERAL_TOOLS = [
   "phone_screen",
   "phone_act",
   "phone_run",
+  "phone_shortcut",
   "execution_targets",
   "workplace_use_runner",
   "delegate_to_agent",
