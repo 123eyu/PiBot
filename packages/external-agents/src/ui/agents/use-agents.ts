@@ -43,7 +43,7 @@ function keepDetection(value: Detection) {
 export function useAgents() {
   const { peer } = useRpc();
   const { revisions } = useNavigation();
-  const revision = revisions[AGENTS_REVISION] ?? 0;
+  const revision = revisions?.[AGENTS_REVISION] ?? 0;
   const [detected, setDetected] = useState<Detection | undefined>(cachedDetection);
   const [state, setState] = useState<"loading" | "ready" | "failed">(() =>
     detected ? "ready" : "loading",

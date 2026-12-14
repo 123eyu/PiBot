@@ -218,7 +218,7 @@ export class ExternalAgentsService {
       const isolation = this.isolation(record);
       if (isolation !== "sandbox" && isolation !== "unisolated") return prior;
       if (record.agentId === "custom") return prior;
-      const program = await findAgentProgram(record.agentId, this.deps);
+      const program = await findAgentProgram(record.agentId, this.deps, undefined, deadline);
       if (!program) return prior;
       if (agentDescriptor(record.agentId).minimumVersion) {
         if (force) await this.probeDefaultOptions(record, deadline);
@@ -363,7 +363,9 @@ export class ExternalAgentsService {
 
   async detect(signal: AbortSignal): Promise<DetectedAgent[]> {
     const registeredPath =
-      this.deps.platform === "win32" ? await windowsInstalledPath(this.deps.env) : undefined;
+      this.deps.platform === "win32"
+        ? await windowsInstalledPath(this.deps.env, signal)
+        : undefined;
     return Promise.all(AGENTS.map((agent) => this.detectOne(agent.id, signal, registeredPath)));
   }
 
@@ -373,7 +375,7 @@ export class ExternalAgentsService {
     registeredPath?: readonly string[],
   ): Promise<DetectedAgent> {
     const agent = agentDescriptor(id);
-    const program = await findAgentProgram(id, this.deps, registeredPath);
+    const program = await findAgentProgram(id, this.deps, registeredPath, signal);
     const adapter = isAdapterAgent(id)
       ? {
           version: this.adapters.manifest(id).version,

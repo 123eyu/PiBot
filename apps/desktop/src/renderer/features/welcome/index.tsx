@@ -1,5 +1,6 @@
 import type { ComputerPermissions } from "@pibot/computer-use-contract/full";
 import { credentialStoreKey } from "@pibot/i18n";
+import { IdSchema } from "@pibot/protocol";
 import { hostPlatform, TaskStatus, useRpc, useSettings, useTask } from "@pibot/renderer-kit";
 import {
   type FirstBotHandle,
@@ -27,17 +28,21 @@ const LAST = 4;
  */
 const RESUME_KEY = "pibot.welcome.resume";
 const RESUMABLE = new Set([3, LAST]);
-function resumedStep() {
+function resumedStep(): number | string {
   try {
-    const value = Number(localStorage.getItem(RESUME_KEY));
-    return RESUMABLE.has(value) ? value : 0;
+    const saved = localStorage.getItem(RESUME_KEY);
+    const value = Number(saved);
+    if (RESUMABLE.has(value)) return value;
+    const botId = IdSchema.safeParse(saved);
+    return botId.success ? botId.data : 0;
   } catch {
     return 0; // Storage blocked: start from step 1 safely.
   }
 }
-function rememberStep(step: number) {
+function rememberStep(step: number | string) {
   try {
-    if (RESUMABLE.has(step)) localStorage.setItem(RESUME_KEY, String(step));
+    if (typeof step === "string" || RESUMABLE.has(step))
+      localStorage.setItem(RESUME_KEY, String(step));
   } catch {
     // Not remembering only means a restart begins from step 1 again.
   }
@@ -73,20 +78,61 @@ const STARTER_KEYS = [
   "welcome.pi.starter.learn",
 ] as const;
 
-export function WelcomeFlow({ onDone: finishWelcome }: { onDone(initialPrompt?: string): void }) {
+export type WelcomeFinish = { initialPrompt?: string; botId?: string };
+
+export function WelcomeFlow({
+  onDone: finishWelcome,
+}: {
+  onDone(result?: WelcomeFinish): void | Promise<void>;
+}) {
   const { peer } = useRpc();
   const { t, language, settings, availableLanguagePacks = [], update } = useSettings();
   const task = useTask();
   const reasonId = useId();
-  const [step, setStep] = useState(resumedStep);
-  useEffect(() => rememberStep(step), [step]);
+  const [progress, setProgress] = useState<number | string>(resumedStep);
+  const agentBotId = typeof progress === "string" ? progress : undefined;
+  const step = typeof progress === "number" ? progress : LAST;
+  const setStep = useCallback((next: number | ((current: number) => number)) => {
+    setProgress((current) => {
+      const base = typeof current === "number" ? current : LAST;
+      return typeof next === "function" ? next(base) : next;
+    });
+  }, []);
+  useEffect(() => {
+    if (!agentBotId) rememberStep(step);
+  }, [agentBotId, step]);
+
+  // Warm external-agent detection on Step 0 so Step 1 can show detected agents immediately.
+  useEffect(() => {
+    if (step !== 0 || !peer) return;
+    const controller = new AbortController();
+    void peer
+      .call("externalAgents.detect", {}, { signal: controller.signal, timeoutMs: 90_000 })
+      .catch(() => {
+        // ModelStep runs its own detection call; warming is best-effort only.
+      });
+    return () => controller.abort();
+  }, [step, peer]);
 
   const onDone = useCallback(
-    (initialPrompt?: string) => {
-      forgetStep();
-      finishWelcome(initialPrompt);
+    (result?: WelcomeFinish) => {
+      void task.run(async () => {
+        requirePeer(peer);
+        await finishWelcome(result);
+        forgetStep();
+      });
     },
-    [finishWelcome],
+    [finishWelcome, peer, task],
+  );
+
+  const startWithAgent = useCallback(
+    (botId: string) => {
+      // If saving completion fails, resuming opens the created Bot without creating a second one.
+      rememberStep(botId);
+      setProgress(botId);
+      onDone({ botId });
+    },
+    [onDone],
   );
 
   const [omitPermissions, setOmitPermissions] = useState(hostPlatform() === "win32");
@@ -118,7 +164,7 @@ export function WelcomeFlow({ onDone: finishWelcome }: { onDone(initialPrompt?: 
         setStep(skip ? LAST : 3);
       });
     },
-    [peer, task],
+    [peer, task, setStep],
   );
 
   const modelStep = useRef<ModelStepHandle>(null);
@@ -165,15 +211,15 @@ export function WelcomeFlow({ onDone: finishWelcome }: { onDone(initialPrompt?: 
   const next = useCallback(() => {
     if (step === 1) modelStep.current?.next();
     else if (step === 2) botStep.current?.next();
-    else if (step === LAST) onDone();
+    else if (step === LAST) onDone(agentBotId ? { botId: agentBotId } : undefined);
     else setStep((current) => current + 1);
-  }, [step, onDone]);
+  }, [step, agentBotId, onDone, setStep]);
 
   const back = useCallback(() => {
     if (step === 1) modelStep.current?.back();
     else if (step !== 2 || !botStep.current?.back())
       setStep(steps[Math.max(0, steps.indexOf(step) - 1)] ?? 0);
-  }, [step, steps]);
+  }, [step, steps, setStep]);
 
   // Enter continues when the primary action is enabled and focus is not inside a form control.
   useEffect(() => {
@@ -221,7 +267,7 @@ export function WelcomeFlow({ onDone: finishWelcome }: { onDone(initialPrompt?: 
       : step === 2 && botStatus.helper && !botStatus.skipped
         ? t("builtin.firstBot.invite", { name: botStatus.helper.name })
         : step === LAST
-          ? t("welcome.pi.chat")
+          ? t(agentBotId ? "welcome.external.chat" : "welcome.pi.chat")
           : t("common.continue");
 
   const disabledReason =
@@ -251,9 +297,11 @@ export function WelcomeFlow({ onDone: finishWelcome }: { onDone(initialPrompt?: 
           ? t("builtin.firstBot.title")
           : step === 3
             ? t("welcome.computer.title")
-            : createdHelper
-              ? t("welcome.pi.titleWithHelper", { name: createdHelper.name })
-              : t("welcome.pi.title");
+            : agentBotId
+              ? t("welcome.external.ready")
+              : createdHelper
+                ? t("welcome.pi.titleWithHelper", { name: createdHelper.name })
+                : t("welcome.pi.title");
 
   const subtitle =
     step === 0
@@ -270,9 +318,11 @@ export function WelcomeFlow({ onDone: finishWelcome }: { onDone(initialPrompt?: 
                   ? "welcome.computer.body"
                   : "welcome.computer.bodyOther",
               )
-            : createdHelper
-              ? t("welcome.pi.subtitleWithHelper", { name: createdHelper.name })
-              : t("welcome.pi.subtitle");
+            : agentBotId
+              ? t("welcome.external.readyNote")
+              : createdHelper
+                ? t("welcome.pi.subtitleWithHelper", { name: createdHelper.name })
+                : t("welcome.pi.subtitle");
 
   const privacyKey = PRIVACY_KEYS[step] ?? "welcome.privacy.intro";
 
@@ -369,6 +419,7 @@ export function WelcomeFlow({ onDone: finishWelcome }: { onDone(initialPrompt?: 
                 onStageChange={setStageModel}
                 onBack={() => setStep(0)}
                 onContinue={() => setStep(2)}
+                onAgentCreated={startWithAgent}
               />
             )}
 
@@ -393,7 +444,7 @@ export function WelcomeFlow({ onDone: finishWelcome }: { onDone(initialPrompt?: 
               />
             )}
 
-            {step === LAST && (
+            {step === LAST && !agentBotId && (
               <div className={styles.readyBody}>
                 <div className={styles.starterGrid}>
                   {STARTER_KEYS.map((key) => {
@@ -403,7 +454,7 @@ export function WelcomeFlow({ onDone: finishWelcome }: { onDone(initialPrompt?: 
                         key={key}
                         type="button"
                         className={styles.starterCard}
-                        onClick={() => onDone(text)}
+                        onClick={() => onDone({ initialPrompt: text })}
                       >
                         <Icon name="send" size={14} className={styles.starterIcon} />
                         <span>{text}</span>
@@ -455,7 +506,7 @@ export function WelcomeFlow({ onDone: finishWelcome }: { onDone(initialPrompt?: 
               </span>
             )}
             <div className={styles.footerActions}>
-              {step > 0 && (
+              {step > 0 && !agentBotId && (
                 <Button variant="ghost" disabled={task.busy || stepBusy} onClick={back}>
                   <Icon name="back" size={14} />
                   <OneLineText>{t("common.back")}</OneLineText>

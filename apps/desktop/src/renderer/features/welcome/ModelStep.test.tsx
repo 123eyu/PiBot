@@ -45,6 +45,8 @@ const fixture = {
       if (method === "providers.list") return [gateway, plan];
       if (method === "models.list") return [model];
       if (method === "local.detectOllama") return { running: false, models: [] };
+      if (method === "externalAgents.detect") return { isolation: "sandbox", agents: [] };
+      if (method === "externalAgents.list") return { bots: [] };
       if (method === "providers.authState")
         return {
           providerId: params?.providerId ?? "",
@@ -67,6 +69,10 @@ vi.mock("../../../../../../packages/renderer-kit/src/settings/context.ts", async
   ...(await original<object>()),
   useSettings: () => ({ language: "en", t }),
   useT: () => t,
+}));
+vi.mock("../../../../../../packages/renderer-kit/src/navigation/context.ts", async (original) => ({
+  ...(await original<object>()),
+  useNavigation: () => ({ revisions: {} }),
 }));
 vi.mock("@pibot/models/ui", async (original) => ({
   ...(await original<object>()),

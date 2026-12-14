@@ -1,15 +1,12 @@
-// Detection happens only when the user opens the "external agents" category or
-// the settings page. It looks up exact command names on PATH (never `codex*` wrappers), then in a
-// fixed list of common install folders (an app started from the Dock gets a minimal PATH; no
-// login shell is started and no shell profile is read), and runs `--version` inside the agent's
-// sandbox with no network. It reads no account or chat data.
-import { constants } from "node:fs";
+// Detection happens when the user opens the "external agents" category, the settings page, or
+// the welcome model step. It looks up exact command names on PATH (never `codex*` wrappers), then
+// in common install folders and desktop-app bundles (an app started from the Dock gets a minimal
+// PATH; no login shell is started and no shell profile is read), and runs `--version` inside the
+// agent's sandbox with no network. It reads no account or chat data.
 import {
-  access,
   mkdir,
   mkdtemp,
   open,
-  readdir,
   readFile,
   realpath,
   rename,
@@ -17,7 +14,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, delimiter as posixDelimiter, relative, win32 } from "node:path";
+import { dirname, isAbsolute, join, delimiter as posixDelimiter, win32 } from "node:path";
 import { windowsInstalledPath } from "@pibot/execution";
 import {
   AGENTS,
@@ -27,88 +24,25 @@ import {
   presetCommand,
 } from "@pibot/external-agents-contract";
 import { type LaunchDeps, launchAgent } from "../acp/launch.ts";
+import {
+  commonDirs,
+  findBundledAgentProgram,
+  insidePath,
+  probeExecutable,
+  resolveStandaloneNodeWrapper,
+  resolveWindowsNodeCmd,
+} from "./install-dirs.ts";
 import { agentNodeVersion, type NodePackage } from "./npm-package.ts";
 
 /** Cursor took 3.3 s alone on an idle Mac (2026-11-14) and timed out at 10 s while the app ran. */
 const VERSION_TIMEOUT_MS = 25_000;
 
-/** `path` is `root` or below it, compared by path segments (never a string prefix). */
-function inside(root: string, path: string, platform: string) {
-  const rel = platform === "win32" ? win32.relative(root, path) : relative(root, path);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
-}
-
 async function executable(path: string, platform: string) {
-  try {
-    const resolved = await realpath(path);
-    if (!(await stat(resolved)).isFile()) return undefined;
-    if (platform !== "win32") await access(resolved, constants.X_OK);
-    return resolved;
-  } catch {
-    // Not there, not a file or not executable: the next PATH entry may have it.
-    return undefined;
-  }
-}
-
-/** Newest `~/.nvm/versions/node/v*` first (numeric compare), as their `bin` folders. */
-async function nvmBins(home: string) {
-  const root = join(home, ".nvm", "versions", "node");
-  const versions = await readdir(root).catch(() => [] as string[]);
-  const parts = (name: string) => name.replace(/^v/, "").split(".").map(Number);
-  return versions
-    .filter((name) => /^v\d+\.\d+\.\d+$/.test(name))
-    .sort((a, b) => {
-      const [x, y] = [parts(a), parts(b)];
-      for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (y[i] ?? 0) - (x[i] ?? 0);
-      return 0;
-    })
-    .map((name) => join(root, name, "bin"));
-}
-
-/** Where the official installers and common Node managers put commands, after PATH. */
-async function commonDirs(
-  platform: string,
-  home: string,
-  env: Readonly<Record<string, string | undefined>>,
-) {
-  if (platform === "win32") {
-    const profile = env.USERPROFILE ?? home;
-    return [
-      win32.join(profile, ".local", "bin"),
-      ...(env.APPDATA ? [win32.join(env.APPDATA, "npm")] : []),
-      ...(env.LOCALAPPDATA ? [win32.join(env.LOCALAPPDATA, "pnpm")] : []),
-      ...(env.LOCALAPPDATA ? [win32.join(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links")] : []),
-      ...(env.PROGRAMFILES ? [win32.join(env.PROGRAMFILES, "WinGet", "Links")] : []),
-      // Where Antigravity's official installer puts agy.exe (LOCALAPPDATA, agy, bin).
-      ...(env.LOCALAPPDATA ? [win32.join(env.LOCALAPPDATA, "agy", "bin")] : []),
-      win32.join(profile, "scoop", "shims"),
-      ...(env.SCOOP ? [win32.join(env.SCOOP, "shims")] : []),
-      ...(env.SCOOP_GLOBAL ? [win32.join(env.SCOOP_GLOBAL, "shims")] : []),
-      ...(env.PROGRAMDATA ? [win32.join(env.PROGRAMDATA, "scoop", "shims")] : []),
-      win32.join(profile, ".bun", "bin"),
-      win32.join(profile, ".opencode", "bin"),
-    ];
-  }
-  return [
-    join(home, ".local", "bin"),
-    join(home, ".opencode", "bin"),
-    join(home, ".claude", "local"),
-    join(home, ".bun", "bin"),
-    join(home, ".volta", "bin"),
-    join(home, ".npm-global", "bin"),
-    ...(platform === "darwin" ? [join(home, "Library", "pnpm")] : []),
-    join(home, ".local", "share", "pnpm"),
-    join(home, ".local", "share", "mise", "shims"),
-    join(home, ".asdf", "shims"),
-    ...(await nvmBins(home)),
-    ...(platform === "darwin" ? ["/opt/homebrew/bin"] : []),
-    "/usr/local/bin",
-    ...(platform === "linux" ? ["/home/linuxbrew/.linuxbrew/bin", "/snap/bin"] : []),
-  ];
+  return (await probeExecutable(path, platform))?.path;
 }
 
 /**
- * First match of `names` on PATH, then in the common folders, as the resolved program path.
+ * First match of `names` on PATH, then in the common folders, as the launchable program path.
  * `accept` maps a match to the path to use, or refuses it (the next match is tried).
  */
 export async function findOnPath(
@@ -116,6 +50,7 @@ export async function findOnPath(
   deps: Pick<LaunchDeps, "env" | "platform" | "dataDir" | "userHome">,
   accept: (path: string) => Promise<string | undefined> = async (path) => path,
   registeredPath?: readonly string[],
+  signal?: AbortSignal,
 ): Promise<string | undefined> {
   const env = Object.fromEntries(
     Object.entries(deps.env).map(([key, value]) => [key.toUpperCase(), value]),
@@ -125,7 +60,9 @@ export async function findOnPath(
   const dirs = [
     ...new Set([
       ...(env.PATH ?? "").split(delimiter),
-      ...(deps.platform === "win32" ? (registeredPath ?? (await windowsInstalledPath(env))) : []),
+      ...(deps.platform === "win32"
+        ? (registeredPath ?? (await windowsInstalledPath(env, signal)))
+        : []),
       ...(await commonDirs(deps.platform, deps.userHome, env)),
     ]),
   ].filter((dir) => dir && absolute(dir));
@@ -142,19 +79,23 @@ export async function findOnPath(
   for (const name of names) {
     // Only stats: every candidate at once, then the first one in search order wins.
     const candidates = dirs.flatMap((dir) => extensions.map((ext) => join_(dir, `${name}${ext}`)));
-    const found = await Promise.all(candidates.map((path) => executable(path, deps.platform)));
-    for (const path of found) {
+    const found = await Promise.all(candidates.map((path) => probeExecutable(path, deps.platform)));
+    for (const hit of found) {
       // Never treat something inside Pi Bot's own data as the user's agent.
       if (
-        !path ||
-        inside(dataDir, path, deps.platform) ||
-        inside(deps.dataDir, path, deps.platform)
+        !hit ||
+        insidePath(dataDir, hit.resolved, deps.platform) ||
+        insidePath(deps.dataDir, hit.resolved, deps.platform) ||
+        insidePath(dataDir, hit.path, deps.platform) ||
+        insidePath(deps.dataDir, hit.path, deps.platform)
       )
         continue;
-      const accepted = await accept(path);
+      const accepted = await accept(hit.path);
       if (!accepted) continue;
+      // Preserve a Volta shim path when accept() kept it unchanged; otherwise use its realpath.
       const resolved = await realpath(accepted).catch(() => undefined);
-      if (resolved && !inside(dataDir, resolved, deps.platform)) return resolved;
+      if (!resolved || insidePath(dataDir, resolved, deps.platform)) continue;
+      return accepted === hit.path ? hit.path : resolved;
     }
   }
   return undefined;
@@ -163,20 +104,16 @@ export async function findOnPath(
 /**
  * The entry script of an npm-published agent, or undefined when the command found is some other
  * program of the same name. macOS / Linux: the resolved command is the entry itself (npm, pnpm
- * and the Node managers link it). Windows: an npm `.cmd` shim with the package beside it.
+ * and the Node managers link it) or a verified standalone wrapper. Windows: an npm/pnpm/standalone
+ * `.cmd` shim resolving to the package's entry script.
  */
-async function nodePackageEntry(command: string, pkg: NodePackage, platform: string) {
+async function nodePackageEntry(command: string, pkg: NodePackage, platform: string, home: string) {
   const entry =
     platform === "win32"
-      ? /\.cmd$/i.test(command)
-        ? win32.join(
-            win32.dirname(command),
-            "node_modules",
-            ...pkg.name.split("/"),
-            ...pkg.bin.split("/"),
-          )
-        : undefined
-      : command;
+      ? await resolveWindowsNodeCmd(command, pkg)
+      : (await agentNodeVersion(command, pkg, platform)) !== undefined
+        ? command
+        : await resolveStandaloneNodeWrapper(command, pkg, platform, home);
   if (!entry || (await agentNodeVersion(entry, pkg, platform)) === undefined) return undefined;
   return (await stat(entry).then(
     (info) => info.isFile(),
@@ -334,10 +271,10 @@ export class VersionCache {
 }
 
 /** npm packages the agents' Windows installs come from (`<prefix>\\<name>.cmd` shims). */
-const NPM_PACKAGES: Partial<Record<KnownAgentId, string>> = {
-  codex: "@openai/codex",
-  claude: "@anthropic-ai/claude-code",
-  opencode: "opencode-ai",
+const NPM_PACKAGES: Partial<Record<KnownAgentId, readonly string[]>> = {
+  codex: ["@openai/codex"],
+  claude: ["@anthropic-ai/claude-code"],
+  opencode: ["@opencode/cli", "opencode-ai"],
 };
 
 /**
@@ -345,23 +282,24 @@ const NPM_PACKAGES: Partial<Record<KnownAgentId, string>> = {
  * card had no version on Windows because the sandboxed probe does not exist there).
  */
 async function npmShimVersion(agentId: KnownAgentId, program: string) {
-  const name = NPM_PACKAGES[agentId];
-  if (!name || !/\.cmd$/i.test(program)) return undefined;
-  const file = win32.join(
-    win32.dirname(program),
-    "node_modules",
-    ...name.split("/"),
-    "package.json",
-  );
-  try {
-    const parsed = JSON.parse(await readFile(file, "utf8")) as { version?: unknown };
-    return typeof parsed.version === "string" && /^[0-9][0-9A-Za-z.+-]{0,60}$/.test(parsed.version)
-      ? parsed.version
-      : undefined;
-  } catch {
-    // No package.json there (another kind of install): the version stays unknown.
-    return undefined;
+  const names = NPM_PACKAGES[agentId];
+  if (!names?.length || !/\.cmd$/i.test(program)) return undefined;
+  for (const name of names) {
+    const file = win32.join(
+      win32.dirname(program),
+      "node_modules",
+      ...name.split("/"),
+      "package.json",
+    );
+    try {
+      const parsed = JSON.parse(await readFile(file, "utf8")) as { version?: unknown };
+      if (typeof parsed.version === "string" && /^[0-9][0-9A-Za-z.+-]{0,60}$/.test(parsed.version))
+        return parsed.version;
+    } catch {
+      // No package.json there (another kind of install): try the next package name.
+    }
   }
+  return undefined;
 }
 
 /** An npm-published agent's version, from its package.json beside the entry; nothing is started. */
@@ -397,18 +335,22 @@ export async function findAgentProgram(
   id: KnownAgentId,
   deps: LaunchDeps,
   registeredPath?: readonly string[],
+  signal?: AbortSignal,
 ) {
   const descriptor = AGENTS.find((agent) => agent.id === id);
   if (!descriptor) return undefined;
   const pkg = descriptor.nodePackage;
-  return findOnPath(
+  const program = await findOnPath(
     descriptor.commands,
     deps,
     pkg
       ? async (path) =>
-          (await nodePackageEntry(path, pkg, deps.platform)) ??
+          (await nodePackageEntry(path, pkg, deps.platform, deps.userHome)) ??
           (pkg.standalone ? nativeProgram(path, deps.platform) : undefined)
       : undefined,
     registeredPath,
+    signal,
   );
+  if (program) return program;
+  return findBundledAgentProgram(id, deps, signal);
 }
