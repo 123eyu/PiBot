@@ -226,7 +226,12 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
                 label={t("externalAgents.status.loginBadge")}
                 note={
                   loginCommand
-                    ? t("externalAgents.status.login", { name, command: loginCommand })
+                    ? t(
+                        descriptor?.id === "qwen"
+                          ? "externalAgents.status.loginQwen"
+                          : "externalAgents.status.login",
+                        { name, command: loginCommand },
+                      )
                     : t("externalAgents.status.loginManual", { name })
                 }
               >

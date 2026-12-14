@@ -26,7 +26,12 @@ export function AgentAccountStatusBand({
       <span>
         {login
           ? loginCommand
-            ? t("externalAgents.status.login", { name, command: loginCommand })
+            ? t(
+                loginCommand === "qwen"
+                  ? "externalAgents.status.loginQwen"
+                  : "externalAgents.status.login",
+                { name, command: loginCommand },
+              )
             : t("externalAgents.status.loginManual", { name })
           : status.kind === "version_incompatible"
             ? t("externalAgents.status.version", { name })
