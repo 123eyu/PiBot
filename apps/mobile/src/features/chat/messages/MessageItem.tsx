@@ -326,6 +326,13 @@ function MessageBody({
                     ? shared("errors.agentImageUnsupported", { agent: agentFacts.name })
                     : failureText(message.errorCode, t, shared)}
             </Text>
+            {agentFacts?.codexModelRejected && (
+              <Text style={[type.caption, { color: colors.text2 }]}>
+                {shared("externalAgents.errors.codexModelRejected", {
+                  model: agentFacts.codexModelRejected,
+                })}
+              </Text>
+            )}
             {agentFacts?.startReason && (
               <Text style={[type.caption, { color: colors.text2 }]}>
                 {shared(`externalAgents.errors.start.${agentFacts.startReason}`)}

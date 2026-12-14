@@ -47,6 +47,7 @@ export const AgentTurnFactsSchema = z.object({
     thoughts: z.string().max(8000).optional(),
     /** The agent's own refusal text on a failed turn (redacted, account-masked, capped). */
     errorDetail: z.string().max(1000).optional(),
+    codexModelRejected: z.string().max(120).optional(),
     startStderr: z.string().max(200).optional(),
     notAcp: z.literal(true).optional(),
     startReason: z.enum(["program", "arguments"]).optional(),

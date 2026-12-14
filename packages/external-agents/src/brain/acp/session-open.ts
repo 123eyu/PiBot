@@ -75,12 +75,15 @@ export async function openSession(
         state = undefined;
       }
   }
-  if (!session.sessionId) {
+  const fresh = !session.sessionId;
+  if (fresh) {
     const created = newSessionResult.parse(await connection.request("session/new", base, signal));
     session.sessionId = created.sessionId;
     state = created;
   }
   const opened = sessionOptions(state);
+  if (input.agentId === "codex" && fresh && opened.model?.current)
+    opened.reportedDefaultModel = opened.model.current;
   // Replay notifications may already have delivered a list while load/new was in flight.
   session.options = {
     ...opened,

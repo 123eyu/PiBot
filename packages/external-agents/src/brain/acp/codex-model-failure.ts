@@ -1,0 +1,21 @@
+/** Consume only the stable refusal wording and a model identifier, never the surrounding text. */
+export function codexModelFailure(
+  remoteMessage: string,
+  stderr: string,
+  current: string | undefined,
+) {
+  const refused =
+    /\b(?:the\s+)?['"`]([a-z\d][a-z\d._/-]{0,119})['"`] model is not supported when using Codex/i.exec(
+      remoteMessage,
+    )?.[1] ??
+    /\b(?:the\s+)?['"`]([a-z\d][a-z\d._/-]{0,119})['"`] model is not supported when using Codex/i.exec(
+      stderr,
+    )?.[1];
+  const missing = [
+    ...stderr.matchAll(/\bModel metadata for ['"`]([a-z\d][a-z\d._/-]{0,119})['"`] not found\b/gi),
+  ]
+    .map((match) => match[1])
+    .findLast((id) => id && (!current || id === current));
+  const rejected = refused ?? missing;
+  return rejected ? { rejected, missing } : undefined;
+}

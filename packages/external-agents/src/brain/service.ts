@@ -693,7 +693,19 @@ export class ExternalAgentsService {
       model: options.model?.options.length ? options.model : (known?.model ?? options.model),
       settings: options.settings.length ? options.settings : (known?.settings ?? []),
       commands: options.commands.length ? options.commands : (known?.commands ?? []),
+      ...(known?.reportedDefaultModel && !options.reportedDefaultModel
+        ? { reportedDefaultModel: known.reportedDefaultModel }
+        : {}),
+      ...(known?.modelMetadataMissing ? { modelMetadataMissing: known.modelMetadataMissing } : {}),
     });
+  }
+
+  rememberCodexModelWarning(botId: string, model: string) {
+    const options = this.bots.defaults(botId).options;
+    if (options && options.modelMetadataMissing !== model) {
+      this.bots.saveOptions(botId, { ...options, modelMetadataMissing: model });
+      this.deps.optionsChanged?.({ botId });
+    }
   }
 
   private readonly optionRefreshAttempted = new Set<string>();

@@ -57,6 +57,7 @@ import { DispatchReceipts } from "../tools/DispatchReceipts.tsx";
 import { HealthReports } from "../tools/HealthReports.tsx";
 import type { ActivityState } from "../tools/local-activity.ts";
 import { ToolActivity } from "../tools/ToolActivity.tsx";
+import { CodexModelRecovery } from "./CodexModelRecovery.tsx";
 import { MessageSelectionToggle, MessageTranslation } from "./MessageActionParts.tsx";
 import { useMessageActions } from "./MessageActionsContext.tsx";
 import { MessageAttachmentOverflow } from "./MessageAttachmentOverflow.tsx";
@@ -183,6 +184,8 @@ export const ChatMessage = memo(function ChatMessage({
   const background = useBackgroundRun(message.botId ?? botId, runId);
   // An agent turn's own figures; parsed once so the memoised receipt keeps its props stable.
   const agentFacts = useMemo(() => agentTurnFacts(receiptMessage.usage), [receiptMessage.usage]);
+  const codexModelRejected = agentFacts?.codexModelRejected;
+  const recoveryBot = message.botId ?? botId;
   const receipt = useCallback(
     (embedded: boolean) => {
       if (!runId || !receiptMessageId) return null;
@@ -631,19 +634,21 @@ export const ChatMessage = memo(function ChatMessage({
         {failed && !background.pending && (
           <Card className={styles.error} role="alert">
             <p>
-              {permissionFailure
-                ? chatPermissionFailureText(message.usage, !!agentFacts, t)
-                : agentProviderKey
-                  ? t(agentProviderKey.key, agentProviderKey.values)
-                  : failureCode === "secrets_unavailable"
-                    ? t(keychainShortKey())
-                    : failureCode === "image_unsupported" && (agentFacts || bot?.kind === "agent")
-                      ? t("errors.agentImageUnsupported", {
-                          agent: agentFacts?.name ?? bot?.name ?? "",
-                        })
-                      : imageFailure
-                        ? t("media.modelFailure", { reason: t(errorTextKey(failureCode)) })
-                        : t(errorTextKey(failureCode))}
+              {codexModelRejected
+                ? t("externalAgents.errors.codexModelRejected", { model: codexModelRejected })
+                : permissionFailure
+                  ? chatPermissionFailureText(message.usage, !!agentFacts, t)
+                  : agentProviderKey
+                    ? t(agentProviderKey.key, agentProviderKey.values)
+                    : failureCode === "secrets_unavailable"
+                      ? t(keychainShortKey())
+                      : failureCode === "image_unsupported" && (agentFacts || bot?.kind === "agent")
+                        ? t("errors.agentImageUnsupported", {
+                            agent: agentFacts?.name ?? bot?.name ?? "",
+                          })
+                        : imageFailure
+                          ? t("media.modelFailure", { reason: t(errorTextKey(failureCode)) })
+                          : t(errorTextKey(failureCode))}
             </p>
             {agentFacts?.startReason && (
               <p>{t(`externalAgents.errors.start.${agentFacts.startReason}`)}</p>
@@ -678,15 +683,18 @@ export const ChatMessage = memo(function ChatMessage({
                   {t("media.multi.actionLogs")}
                 </Button>
               )}
-              {!preview && bot?.kind === "agent" && failureCode?.startsWith("agent_") && (
-                <Button
-                  variant="secondary"
-                  onClick={() => navigation.openBotPanel(bot.id, "agent", true)}
-                >
-                  {t("externalAgents.profile.settings")}
-                </Button>
-              )}
-              {!preview && !imageFailure && (
+              {!preview &&
+                !codexModelRejected &&
+                bot?.kind === "agent" &&
+                failureCode?.startsWith("agent_") && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => navigation.openBotPanel(bot.id, "agent", true)}
+                  >
+                    {t("externalAgents.profile.settings")}
+                  </Button>
+                )}
+              {!preview && !codexModelRejected && !imageFailure && (
                 <ModelRecovery message={{ ...message, errorCode: failureCode ?? null }} bot={bot} />
               )}
               {imageFailure && !openRouterKeyFailure && bot?.category === "image" && (
@@ -697,7 +705,17 @@ export const ChatMessage = memo(function ChatMessage({
                   {t("media.chooseImageModel")}
                 </Button>
               )}
-              {!paidImage && failureCode !== "output_limit" && (
+              {!preview && codexModelRejected && recoveryBot && (
+                <CodexModelRecovery
+                  botId={recoveryBot}
+                  conversationId={imageActor?.conversationId ?? message.conversationId}
+                  rejected={codexModelRejected}
+                  disabled={busy || (retry === undefined && !retryAttachments?.length)}
+                  retry={() => onRetry(retry ?? "", retryAttachments)}
+                  openProfile={() => navigation.openBotPanel(recoveryBot, "agent", true)}
+                />
+              )}
+              {!codexModelRejected && !paidImage && failureCode !== "output_limit" && (
                 <Button
                   variant="secondary"
                   loading={retryingKeychain}

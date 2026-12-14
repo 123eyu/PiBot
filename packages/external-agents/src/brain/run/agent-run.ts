@@ -32,6 +32,7 @@ import { ChatNoticesRepo, RunsRepo, SettingsRepo, transaction } from "@pibot/sto
 import { z } from "zod";
 import { AcpClosedError, AcpRemoteError } from "../acp/acp-connection.ts";
 import { AgentStartError } from "../acp/agent-sessions.ts";
+import { codexModelFailure } from "../acp/codex-model-failure.ts";
 import { maskAccount } from "../privacy/account-mask.ts";
 import type { ExternalAgentsService } from "../service.ts";
 import { agentContext, agentWorkplaceSupported } from "./agent-context.ts";
@@ -475,6 +476,7 @@ export async function runExternalAgent(
   let handback: import("../delegation/delegations.ts").DelegationOutcome | undefined;
   let watching = false;
   let budgeted = false;
+  let promptingCodex = false;
   let processKey: { botId: string; conversationId: string } | undefined;
   let bridgeTurn: ReturnType<ExternalAgentsService["bridge"]["begin"]> | undefined;
   type AgentAudit = {
@@ -1015,6 +1017,7 @@ export async function runExternalAgent(
       if (!result) throw new AgentRunError("agent_failed");
       return result;
     };
+    promptingCodex = record.agentId === "codex";
     let result = await settle(prompt);
     // ACP has no "add to the running turn": additions wait and go as the next prompts, in order.
     // What Pi Bot ran for the agent goes first: the agent saw only its own request refused and
@@ -1064,6 +1067,7 @@ export async function runExternalAgent(
       .catch(() => undefined);
     if (result.stopReason === "max_tokens") throw new AgentRunError("output_limit");
     if (result.stopReason !== "end_turn") throw new AgentRunError("agent_failed");
+    promptingCodex = false;
     turn.finishOpen("done");
     replies.flush();
     // While the turn is still watched: its new deliverables become file cards on the reply.
@@ -1177,7 +1181,26 @@ export async function runExternalAgent(
     });
   } catch (error) {
     const aborted = run.aborted || signal.aborted;
-    const code = errorCode(error, aborted);
+    const codexFailure =
+      !aborted && promptingCodex && processKey
+        ? codexModelFailure(
+            error instanceof AcpRemoteError
+              ? [
+                  error.message,
+                  typeof error.data === "object" &&
+                  error.data !== null &&
+                  "details" in error.data &&
+                  typeof error.data.details === "string"
+                    ? error.data.details.slice(0, 1000)
+                    : "",
+                ].join("\n")
+              : "",
+            service.stderrTail(processKey) ?? "",
+            service.options(processKey.botId, processKey.conversationId).model?.current,
+          )
+        : undefined;
+    const code = codexFailure ? "agent_model_unavailable" : errorCode(error, aborted);
+    if (codexFailure?.missing) service.rememberCodexModelWarning(run.botId, codexFailure.missing);
     const providerKeyMissing = aborted ? undefined : missingProviderKey(error);
     // A provider key missing in the agent says nothing about its own sign-in.
     if (!providerKeyMissing && (code === "agent_auth_failed" || code === "agent_login_required"))
@@ -1204,7 +1227,7 @@ export async function runExternalAgent(
       // its terms": shown under the failure, redacted, account-masked and capped.
       // A missing provider key is explained in full by the provider's name alone.
       const detail =
-        !providerKeyMissing && error instanceof AcpRemoteError && error.message
+        !codexFailure && !providerKeyMissing && error instanceof AcpRemoteError && error.message
           ? auditText(maskAccount(error.message), deps.redactor, 300)
           : undefined;
       const startFailure = !aborted && error instanceof AgentStartError ? error.failure : undefined;
@@ -1218,6 +1241,7 @@ export async function runExternalAgent(
                   agentId: record.agentId,
                   name: agentName,
                   ...(detail ? { errorDetail: detail } : {}),
+                  ...(codexFailure ? { codexModelRejected: codexFailure.rejected } : {}),
                   ...(startFailure?.stderr ? { startStderr: startFailure.stderr } : {}),
                   ...(startFailure?.notAcp ? { notAcp: true } : {}),
                   ...(startFailure?.startReason ? { startReason: startFailure.startReason } : {}),
