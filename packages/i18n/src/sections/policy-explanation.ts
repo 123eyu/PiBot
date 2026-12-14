@@ -324,6 +324,7 @@ export const policyExplanationZh = {
   "policy.axis.boundary": "核验安全边界",
   "policy.reason.external_agent_request": "这是外部 Agent 请求的操作，需要你确认后才能继续。",
   "policy.reason.agent_protected_data": "外部 Agent 无权访问 Pi Bot 的内部数据或密钥。",
+  "policy.reason.external_agent_unisolated": "这个 Agent 在 Pi Bot 沙箱外运行，命令需要单独确认。",
   "policy.reason.agent_isolation_required": "这项操作无法在安全隔离中完成。",
   "policy.reason.agent_isolated_retry":
     "外部 Agent 遇到了限制。允许后，Pi Bot 会在隔离环境中完成这一步。",
@@ -775,6 +776,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.axis.boundary": "Check safety boundaries",
   "policy.reason.agent_protected_data":
     "External agents cannot access Pi Bot’s internal data or keys.",
+  "policy.reason.external_agent_unisolated":
+    "This agent runs outside the Pi Bot sandbox. Confirm its command separately.",
   "policy.reason.agent_isolation_required": "This action cannot run with isolation.",
   "policy.reason.agent_isolated_retry":
     "The external agent hit a restriction. Pi Bot can complete this step in isolation if you allow it.",

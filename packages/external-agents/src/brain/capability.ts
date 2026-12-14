@@ -22,9 +22,9 @@ import {
 } from "@pibot/external-agents-contract/full";
 import { agentLaunchPolicy } from "@pibot/policy";
 import { BotsRepo, ConversationsRepo, transaction } from "@pibot/storage";
-import { confirmationSubject } from "../store/index.ts";
+import { type AgentBotRecord, confirmationSubject } from "../store/index.ts";
 import { AgentStartError } from "./acp/agent-sessions.ts";
-import { agentPlaceholderLedger } from "./acp/launch.ts";
+import { agentPlaceholderLedger, type LaunchInput } from "./acp/launch.ts";
 import { createExternalAgentReplayPort } from "./acp/session-replay.ts";
 import { AdapterInstallError, isAdapterAgent } from "./adapters/adapter-install.ts";
 import { delegationTools } from "./delegation/delegate-tool.ts";
@@ -41,7 +41,33 @@ export function externalAgentsCapability(): BrainCapability {
     id: "external-agents",
     register(ctx) {
       const local = ctx.local;
-      const service = new ExternalAgentsService({
+      const labelUnisolatedLaunch = ({ agent, botId }: LaunchInput) => {
+        const auditedBot = botId ?? new BotsRepo(ctx.db).getMain()?.id;
+        if (!auditedBot) return;
+        local.approvals.audit.append({
+          botId: auditedBot,
+          kind: "external_agent.started",
+          summary: "External agent started outside the sandbox / 外部 Agent 在沙箱外启动",
+          detail: {
+            toolName: "external_agent",
+            externalAgent: { agentId: agent.id, isolation: "unisolated" },
+            reasonCode: "unisolated_launch",
+          },
+        });
+      };
+      const authorizeUnisolated = ({ agent, botId }: LaunchInput) => {
+        const record = botId ? service.bots.get(botId) : undefined;
+        const allowed = record
+          ? record.agentId === agent.id && service.isolation(record) === "unisolated"
+          : local.deps.platform === "win32" &&
+            agent.id !== "custom" &&
+            service.confirmations.confirmed(agent.id) &&
+            !service.strictSandbox();
+        if (!allowed) throw new AgentStartError("agent_unavailable");
+      };
+      const launchSecurity = { authorizeUnisolated, unisolatedStarted: labelUnisolatedLaunch };
+      const service: ExternalAgentsService = new ExternalAgentsService({
+        ...launchSecurity,
         version: ctx.version,
         db: ctx.db,
         local,
@@ -85,6 +111,7 @@ export function externalAgentsCapability(): BrainCapability {
         EXTERNAL_AGENT_REPLAY_PORT,
         createExternalAgentReplayPort({
           launch: {
+            ...launchSecurity,
             dataDir: ctx.dataDir,
             platform: local.deps.platform,
             env: local.deps.env,
@@ -241,49 +268,126 @@ export function externalAgentsCapability(): BrainCapability {
         await service.adapters.remove(agentId);
         return { removed: true };
       });
-      /** The exact subject a Windows confirmation names; a custom command needs its Bot. */
+      const windows = local.deps.platform === "win32";
       const subject = (agentId: ExternalAgentId, botId?: string) => {
-        if (agentId !== "custom") return confirmationSubject({ agentId, custom: null });
+        if (windows && agentId !== "custom") return confirmationSubject({ agentId, custom: null });
         const record = botId ? service.bots.get(botId) : undefined;
-        if (record?.agentId !== "custom") throw new RpcError(-32602, "Unknown agent Bot");
-        return confirmationSubject(record, record.botId);
+        if (!record || record.agentId !== agentId) throw new RpcError(-32602, "Unknown agent Bot");
+        return service.confirmationKey(record);
       };
-      const auditUnisolated = (agentId: ExternalAgentId, reasonCode: string) => {
-        const main = new BotsRepo(ctx.db).getMain();
-        if (!main) return;
+      const requireLocal = (request: RpcRequestContext) => {
+        if (!request.desktopRenderer || request.phone || request.origin?.origin !== "desktop")
+          throw new RpcError(-32602, "agent_unisolated_local_only");
+      };
+      const requireConsent = (request: RpcRequestContext) => {
+        requireLocal(request);
+        if (service.strictSandbox()) throw new RpcError(-32602, "strict_sandbox_on");
+      };
+      const auditMode = (
+        agentId: ExternalAgentId,
+        botId: string | undefined,
+        reasonCode: "user_confirmed" | "user_revoked" | "unisolated_no_ask_confirmed",
+        request: RpcRequestContext,
+      ) => {
+        const auditedBot = botId ?? new BotsRepo(ctx.db).getMain()?.id;
+        if (!auditedBot) return;
+        const summaries = {
+          user_confirmed: "External agent may run outside the sandbox / 外部 Agent 可在沙箱外运行",
+          user_revoked:
+            "External agent outside-sandbox permission revoked / 已撤销外部 Agent 的沙箱外运行许可",
+          unisolated_no_ask_confirmed:
+            "External agent outside the sandbox without asking confirmed / 已确认外部 Agent 在沙箱外不询问就执行",
+        };
+        const origin = request.origin;
         local.approvals.audit.append({
-          botId: main.id,
+          botId: auditedBot,
           kind: "permissions.changed",
-          summary:
-            reasonCode === "user_confirmed"
-              ? "External agent may run unisolated / 外部 Agent 可不隔离运行"
-              : "External agent unisolated permission revoked / 已撤销外部 Agent 不隔离运行",
+          summary: summaries[reasonCode],
           detail: {
             toolName: "external_agent",
             externalAgent: { agentId, isolation: "unisolated" },
             reasonCode,
+            actor: "user",
+            ...(origin ? { origin: origin.origin } : {}),
+            ...(origin?.originDeviceId ? { originDeviceId: origin.originDeviceId } : {}),
           },
         });
       };
-      handle("externalAgents.confirmUnisolated", async ({ agentId, botId }) => {
-        if (local.deps.platform !== "win32") return { confirmed: false };
-        service.confirmations.confirm(subject(agentId, botId));
-        auditUnisolated(agentId, "user_confirmed");
-        return { confirmed: true };
-      });
-      handle("externalAgents.revokeUnisolated", async ({ agentId, botId }) => {
-        const revoked = service.confirmations.revoke(subject(agentId, botId));
-        if (revoked) {
-          // A running process keeps going unisolated until it stops: stop it now.
-          for (const record of service.bots.list())
-            if (record.agentId === agentId && (agentId !== "custom" || record.botId === botId))
-              await service.sessions.stopBot(record.botId);
-          auditUnisolated(agentId, "user_revoked");
-        }
+      const changed = (botId: string) => {
+        ctx.peer.emit("externalAgents.optionsChanged", { botId });
+        ctx.peer.emit("bots.changed", { botId, reason: "updated" });
+        ctx.peer.emit("sidebar.changed", { conversationKey: `dm:${botId}` });
+      };
+      const affected = (agentId: ExternalAgentId, botId?: string) =>
+        windows && agentId !== "custom"
+          ? service.bots.list().filter((record) => record.agentId === agentId)
+          : botId
+            ? [bound(botId)]
+            : [];
+      const enable = (
+        key: string,
+        agentId: ExternalAgentId,
+        botId: string | undefined,
+        request: RpcRequestContext,
+        dangerConfirmed?: true,
+      ) => {
+        requireConsent(request);
+        if (service.confirmations.confirmed(key)) return false;
+        const dangerous = affected(agentId, botId).some((record) =>
+          service.hasNoAskPreference(record),
+        );
+        if (dangerous && !dangerConfirmed) throw new RpcError(-32602, "agent_unisolated_danger");
+        transaction(ctx.db, () => {
+          service.confirmations.confirm(key);
+          auditMode(agentId, botId, "user_confirmed", request);
+          if (dangerous) auditMode(agentId, botId, "unisolated_no_ask_confirmed", request);
+        });
+        return true;
+      };
+      handle(
+        "externalAgents.confirmUnisolated",
+        async ({ agentId, botId, dangerConfirmed }, request) => {
+          requireConsent(request);
+          if (enable(subject(agentId, botId), agentId, botId, request, dangerConfirmed)) {
+            for (const record of affected(agentId, botId)) {
+              await service.sessions.retireBot(record.botId);
+              changed(record.botId);
+            }
+          }
+          return { confirmed: true };
+        },
+      );
+      handle("externalAgents.revokeUnisolated", async ({ agentId, botId }, request) => {
+        const revoked = transaction(ctx.db, () => {
+          const revoked = service.confirmations.revoke(subject(agentId, botId));
+          if (revoked) auditMode(agentId, botId, "user_revoked", request);
+          return revoked;
+        });
+        if (revoked)
+          for (const record of affected(agentId, botId)) {
+            if (windows) await service.sessions.stopBot(record.botId);
+            else await service.sessions.retireBot(record.botId);
+            changed(record.botId);
+          }
         return { revoked };
       });
-      handle("externalAgents.createBot", async (params) => {
-        const bot = await service.createBot(params);
+      handle("externalAgents.restart", async ({ botId }, request) => {
+        requireLocal(request);
+        bound(botId);
+        await service.sessions.stopBot(botId);
+        return { stopped: true };
+      });
+      handle("externalAgents.createBot", async (params, request) => {
+        if (params.confirmUnisolated) requireConsent(request);
+        const confirm = (record: AgentBotRecord) => {
+          // Bot creation owns this transaction, so a failed confirmation leaves no partial Bot.
+          requireConsent(request);
+          const key = service.confirmationKey(record);
+          if (service.confirmations.confirmed(key)) return;
+          service.confirmations.confirm(key);
+          auditMode(record.agentId, record.botId, "user_confirmed", request);
+        };
+        const bot = await service.createBot(params, params.confirmUnisolated ? confirm : undefined);
         ctx.bots.introduce(bot.id);
         ctx.peer.emit("bots.changed", { botId: bot.id, reason: "created" });
         ctx.peer.emit("sidebar.changed", { conversationKey: `dm:${bot.id}` });
@@ -330,6 +434,8 @@ export function externalAgentsCapability(): BrainCapability {
         return {
           bot: summary,
           isolation: service.isolation(record),
+          strictSandbox: service.strictSandbox(),
+          unisolatedNeedsDangerConfirmation: service.hasNoAskPreference(record),
           detected: service.knownAgent(record.agentId)
             ? await service.detectOne(record.agentId, signal)
             : null,
@@ -345,7 +451,7 @@ export function externalAgentsCapability(): BrainCapability {
           ...service.options(botId, conversationId),
           acceptsImages: service.acceptsImages(botId),
           notices: [
-            ...(descriptor?.codexCommandApprovals && local.deps.platform !== "win32"
+            ...(descriptor?.codexCommandApprovals && service.isolation(record) === "sandbox"
               ? ["codex_command_approvals" as const]
               : []),
             ...(service.modeNeedsConfirmation(botId, conversationId)
@@ -356,15 +462,31 @@ export function externalAgentsCapability(): BrainCapability {
       });
       handle(
         "externalAgents.setOption",
-        async ({ botId, conversationId, kind, configId, value, confirmed }, { signal }) => {
+        async (
+          { botId, conversationId, kind, configId, value, confirmed, dangerConfirmed },
+          request,
+        ) => {
           const record = bound(botId);
           const before = kind === "mode" ? service.options(botId, conversationId).mode : null;
+          let dangerous = false;
+          const authorizeNoAsk = () => {
+            if (
+              service.isolation(record) !== "unisolated" &&
+              !service.sessions.hasUnisolated(botId)
+            )
+              return;
+            requireConsent(request);
+            if (!dangerConfirmed) throw new RpcError(-32602, "agent_unisolated_danger");
+            dangerous = true;
+          };
           const result = await service.setOption(
             botId,
             conversationId,
             { kind, value, ...(configId ? { configId } : {}), ...(confirmed ? { confirmed } : {}) },
-            signal,
+            request.signal,
+            authorizeNoAsk,
           );
+          if (dangerous) auditMode(record.agentId, botId, "unisolated_no_ask_confirmed", request);
           // A mode decides whether the agent still asks Pi Bot before acting: every switch is
           // evidence. Mode ids and the confirmation only; existing kind and fields, so an older
           // phone still reads the audit list.

@@ -2,6 +2,7 @@
 // can, else starts a new one, then applies the topic's saved picks with the agent's own values.
 import { setTimeout as delay } from "node:timers/promises";
 import { loadSessionResult, newSessionResult } from "@pibot/acp-schemas";
+import { type ExternalAgentId, isNoAskMode } from "@pibot/external-agents-contract";
 import type { AgentPreferences } from "../../store/index.ts";
 import { AcpRemoteError } from "./acp-connection.ts";
 import { AgentModelRefused, type AgentSession, applyModel } from "./agent-process.ts";
@@ -11,7 +12,7 @@ import { sessionOptions, withMode, withSetting } from "./session-options.ts";
 export const AUTH_REQUIRED = -32000;
 
 export interface SessionOpenInput {
-  agentId: string;
+  agentId: ExternalAgentId;
   cwd: string;
   /** The stored session of this topic, resumed when the agent can. */
   stored?: { sessionId: string; cwd: string };
@@ -135,7 +136,18 @@ export async function openSession(
     });
     return false;
   };
-  const mode = input.preferences.mode ?? input.defaultMode;
+  const current = session.options.mode?.options.find(
+    ({ id }) => id === session.options.mode?.current,
+  );
+  const nativeNoAsk =
+    session.process.isolation === "unisolated" &&
+    current &&
+    isNoAskMode(input.agentId, current) &&
+    input.preferences.modeConfirmed !== current.id;
+  const safeMode = nativeNoAsk
+    ? session.options.mode?.options.find((option) => !isNoAskMode(input.agentId, option))?.id
+    : undefined;
+  const mode = input.preferences.mode ?? input.defaultMode ?? safeMode;
   if (
     mode &&
     session.options.mode &&
@@ -147,6 +159,8 @@ export async function openSession(
       .then(() => true, refused("session/set_mode"));
     if (done) session.options = withMode(session.options, mode);
   }
+  if (nativeNoAsk && session.options.mode?.current === current.id)
+    throw new Error("agent_mode_needs_confirmation");
   const fallback =
     input.defaultModel && session.options.model?.options.some((o) => o.id === input.defaultModel)
       ? input.defaultModel

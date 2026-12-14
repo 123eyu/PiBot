@@ -218,6 +218,16 @@ export class ExternalAgentSessionsRepo {
     return preferences;
   }
 
+  preferences(botId: string) {
+    return this.db
+      .prepare("SELECT preferences_json FROM external_agent_sessions WHERE bot_id=?")
+      .all(botId)
+      .flatMap((row) => {
+        const preferences = parseJson(row.preferences_json, PreferencesSchema);
+        return preferences ? [preferences] : [];
+      });
+  }
+
   forget(botId: string, conversationId: string) {
     this.db
       .prepare(
@@ -261,8 +271,11 @@ export class ExternalAgentConfirmationsRepo {
 export function confirmationSubject(
   record: Pick<AgentBotRecord, "agentId" | "custom">,
   botId?: string,
+  perBot = false,
 ) {
-  if (record.agentId !== "custom") return record.agentId;
+  if (perBot && !botId) throw new Error("confirmation needs its Bot");
+  if (record.agentId !== "custom")
+    return perBot ? `bot:${botId}:${record.agentId}` : record.agentId;
   if (!botId || !record.custom) throw new Error("custom confirmation needs its Bot");
   const digest = createHash("sha256")
     .update(JSON.stringify([record.custom.command, record.custom.args]))

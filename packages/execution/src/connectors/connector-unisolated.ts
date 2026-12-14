@@ -1,6 +1,4 @@
-// Unisolated stdio MCP servers. Two callers only, both explicitly confirmed by the person:
-// Windows, which has no command sandbox, and a macOS / Linux MCP the person
-// moved outside the sandbox with its own switch. Never a fallback for a sandboxed
+// Unisolated stdio servers and ACP agents, explicitly confirmed by the person. Never a fallback for a sandboxed
 // start that failed: without `outsideSandbox` a POSIX caller is refused.
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
@@ -59,6 +57,7 @@ export interface UnisolatedServerOptions {
   proxy?: NetworkProxy;
   proxyEnv?: Readonly<NodeJS.ProcessEnv>;
   signal: AbortSignal;
+  beforeSpawn?(): void;
   redactor?: ExecRedactor;
   registerProxySecret?(value: string): void;
 }
@@ -205,6 +204,7 @@ export async function startUnisolatedConnectorServer(
   let child: ChildProcessWithoutNullStreams;
   try {
     options.signal.throwIfAborted();
+    options.beforeSpawn?.();
     child = spawn(launch.command, [...launch.args], {
       cwd: options.cwd,
       env,

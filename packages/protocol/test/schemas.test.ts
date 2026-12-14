@@ -960,6 +960,12 @@ const methodCases = {
     badParams: { agentId: "custom", botId: "bad" },
     badResult: {},
   },
+  "externalAgents.restart": {
+    params: { botId: id },
+    result: { stopped: true },
+    badParams: { botId: "bad" },
+    badResult: {},
+  },
   "externalAgents.createBot": {
     params: { agentId: "opencode" },
     result: { botId: id },

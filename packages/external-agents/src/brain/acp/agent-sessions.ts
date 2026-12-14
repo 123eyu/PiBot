@@ -155,10 +155,13 @@ export class AgentSessions {
     const signature = launchSignature(input);
     const pending = this.starting.get(key);
     if (pending) await pending.catch(() => undefined);
+    if (input.launch.isolation === "unisolated")
+      this.deps.authorizeUnisolated?.({ ...input.launch, signal: input.signal });
     const current = this.topics.get(key);
     if (
       current &&
       !current.connection.isClosed &&
+      !current.process.retiring &&
       current.process.signature === signature &&
       !current.process.busy
     ) {
@@ -201,7 +204,10 @@ export class AgentSessions {
     session.turn = undefined;
     session.active = false;
     const process = session.process;
-    if (!process.busy) process.touch(() => void this.stopProcess(process));
+    if (!process.busy) {
+      if (process.retiring) void this.stopProcess(process);
+      else process.touch(() => void this.stopProcess(process));
+    }
   }
 
   get(key: TopicKey) {
@@ -213,6 +219,20 @@ export class AgentSessions {
     const session = this.topics.get(name);
     this.topics.delete(name);
     if (session) await this.stopProcess(session.process);
+  }
+
+  hasUnisolated(botId: string) {
+    return [...this.processes].some(
+      (process) => process.botId === botId && process.isolation === "unisolated",
+    );
+  }
+
+  async retireBot(botId: string) {
+    const processes = [...this.processes].filter((process) => process.botId === botId);
+    for (const process of processes) process.retiring = true;
+    await Promise.all(
+      processes.filter((process) => !process.busy).map((process) => this.stopProcess(process)),
+    );
   }
 
   async stopBot(botId: string) {
@@ -253,6 +273,7 @@ export class AgentSessions {
         process.botId === input.key.botId &&
         process.signature === signature &&
         !process.connection.isClosed &&
+        !process.retiring &&
         !process.busy &&
         process.known.size < MAX_SESSIONS &&
         // A topic that left this process may still be loaded in the agent; never load it twice.
@@ -393,7 +414,15 @@ export class AgentSessions {
         input.key.botId,
         info.agentCapabilities?.promptCapabilities?.image === true,
       );
-      const process = new AgentProcess(connection, info, signature, input.key.botId);
+      if (input.launch.isolation === "unisolated")
+        this.deps.authorizeUnisolated?.({ ...input.launch, signal: input.signal });
+      const process = new AgentProcess(
+        connection,
+        info,
+        signature,
+        input.key.botId,
+        input.launch.isolation,
+      );
       // Frames are routed by the session they name; one naming no session of this process (or a
       // session still opening) reaches no topic.
       connection.onNotification("session/update", (params) => {
