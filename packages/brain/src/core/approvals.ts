@@ -25,6 +25,7 @@ import {
   type ComputerApprovalRequest,
   credentialSiteLabel,
   isPiManagerCategory,
+  isSimpleIslandApproval,
   type LoginApprovalRequest,
   type RoutineNonRememberableReason,
   type RoutinePreauthInput,
@@ -1403,6 +1404,7 @@ export class ApprovalService {
     notification = false,
     trustProjectFolder = false,
     preflightApproved?: number[],
+    island = false,
   ): Promise<{ ok: true; superseded?: true }> {
     const waiter = this.waiting.get(id);
     if (
@@ -1411,6 +1413,8 @@ export class ApprovalService {
     )
       throw new RpcError(-32602, "approval_changed");
     const request = waiter?.approval ?? this.repo.get(id);
+    if (island && decision === "allow" && (!request || !isSimpleIslandApproval(request)))
+      throw new RpcError(-32602, "approval_requires_card");
     if (
       request &&
       (waiter
@@ -1708,6 +1712,8 @@ export class ApprovalService {
     }
     if (notification && !canShowNotificationActions(waiter.approval, result))
       throw new RpcError(-32602, "approval_changed");
+    if (island && (result.risk === "danger" || result.reason === OUTSIDE_SANDBOX_REASON))
+      throw new RpcError(-32602, "approval_requires_card");
     if (result.decision === "deny") {
       if (modelOption) throw new RpcError(-32602, "video_approval_changed");
       waiter.finish("denied", false, result);

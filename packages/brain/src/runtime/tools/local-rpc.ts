@@ -275,11 +275,14 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         conversationId,
         trustProjectFolder,
         preflightApproved,
+        surface,
       },
       { source, phone, desktopMain },
     ) => {
+      if (surface && !desktopMain) throw new RpcError(-32602, "approval_changed");
       const approval = approvals.repo.get(id);
-      const notification = desktopMain === true;
+      const island = desktopMain === true && surface === "island";
+      const notification = desktopMain === true && !island;
       if (
         notification &&
         (remember ||
@@ -324,7 +327,7 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         throw new RpcError(-32602, "approval_changed");
       // Direct Live Island answers come over the desktop-main port and are strictly limited to
       // one-time simple confirmations (never persistent, dangerous, outside-sandbox, or complex).
-      if (desktopMain) {
+      if (island) {
         if (
           remember ||
           rememberDirectRun ||
@@ -364,6 +367,7 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         notification,
         trustProjectFolder === true,
         preflightApproved,
+        island,
       );
       // Recorded only once the round answer was accepted for a live card; a superseded card ran
       // nothing, so the person agreed to nothing that happened.

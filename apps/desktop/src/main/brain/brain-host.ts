@@ -482,7 +482,7 @@ export function startBrainHost(options: BrainHostOptions) {
           throw new RpcError(RpcErrorCodes.closed, "brain_disconnected");
         await requirePeer().call(
           "approvals.resolve",
-          { id, decision, remember: false },
+          { id, decision, remember: false, surface: "notification" },
           {
             timeoutMs: 5000,
           },
@@ -905,7 +905,12 @@ export function startBrainHost(options: BrainHostOptions) {
     async resolveApproval(id: string, decision: "allow" | "deny") {
       if (state !== "ready" || stopped || replacing || !mainPeer)
         throw new Error("brain_unavailable");
-      await mainPeer.call("approvals.resolve", { id, decision, remember: false });
+      await mainPeer.call("approvals.resolve", {
+        id,
+        decision,
+        remember: false,
+        surface: "island",
+      });
     },
     async resolveDraft(approvalId: string, action: "send" | "discard", reviewedDigest?: string) {
       if (state !== "ready" || stopped || replacing || !mainPeer)

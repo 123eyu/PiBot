@@ -377,6 +377,8 @@ export const ApprovalMethods = {
       trustProjectFolder: z.literal(true).optional(),
       /** Selected zero-based item indexes approved on a preflight needs card (omitted means all). */
       preflightApproved: z.array(z.number().int().nonnegative()).max(32).optional(),
+      /** Desktop-main caller surface (`island` vs OS `notification`); ignored/rejected elsewhere. */
+      surface: z.enum(["island", "notification"]).optional(),
     }),
     /** `superseded`: the paused card was out of date and is now closed; nothing was run. */
     result: ok.extend({ superseded: z.literal(true).optional() }),

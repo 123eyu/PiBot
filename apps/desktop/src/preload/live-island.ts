@@ -413,6 +413,13 @@ function fullRow(current: IslandState) {
     peek.setAttribute("aria-hidden", "true");
     nodes.push(peek);
   }
+  if (current.feedback) {
+    const bar = document.createElement("div");
+    bar.className = "pill feedback";
+    bar.dataset.tone = current.feedback.tone;
+    bar.textContent = current.feedback.text;
+    nodes.push(bar);
+  }
   return nodes;
 }
 

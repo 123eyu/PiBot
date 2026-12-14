@@ -53,6 +53,7 @@ body[data-dragging="true"] .pill{cursor:grabbing}
 .pill.guard.paused{background:var(--warn);color:var(--on-tone)}
 .pill.guard.done{background:var(--ok);color:var(--on-tone)}
 .pill.feedback{width:auto;min-width:220px;padding:0 16px;gap:8px}
+.pill + .pill.feedback,.island-card + .pill.feedback,.peek + .pill.feedback{margin-top:6px}
 .pill.feedback[data-tone="ok"]{background:var(--ok);color:var(--on-tone)}
 .pill.feedback[data-tone="error"]{background:var(--danger);color:var(--on-tone)}
 .face{width:26px;height:26px;flex:none;display:inline-flex;border-radius:50%;background:var(--bg);overflow:hidden}
