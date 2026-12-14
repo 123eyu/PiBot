@@ -24,6 +24,7 @@ import {
   type AgentDescriptor,
   type CustomAgent,
   type KnownAgentId,
+  presetCommand,
 } from "@pibot/external-agents-contract";
 import { type LaunchDeps, launchAgent } from "../acp/launch.ts";
 
@@ -235,9 +236,11 @@ async function nativeProgram(path: string, platform: string) {
 
 /** Resolves a custom agent's command: an absolute program, or a bare name on PATH. */
 export async function resolveCustomProgram(
-  custom: CustomAgent,
+  custom: Pick<CustomAgent, "command" | "presetId">,
   deps: Pick<LaunchDeps, "env" | "platform" | "dataDir" | "userHome">,
 ) {
+  if (custom.presetId && custom.command !== presetCommand(custom.presetId, deps.platform))
+    return undefined;
   if (isAbsolute(custom.command)) return executable(custom.command, deps.platform);
   if (/[\\/]/.test(custom.command)) return undefined;
   return findOnPath([custom.command], deps);

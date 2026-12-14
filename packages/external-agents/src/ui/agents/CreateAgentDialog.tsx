@@ -11,6 +11,7 @@ import { Button, Icon, SegmentedControl } from "@pibot/ui";
 import type { CSSProperties } from "react";
 import { useState } from "react";
 import styles from "./agents.module.css";
+import { PresetInstallCard, usePresetDetection } from "./PresetInstallCard.tsx";
 import { AgentLogo, agentNoteKey, errorKey, megabytes, readOnlyLabel } from "./shared.tsx";
 
 /**
@@ -23,18 +24,23 @@ export function CreateAgentDialog({
   detected,
   custom,
   onClose,
+  onBack,
   onCreated,
 }: {
   agentId: ExternalAgentId;
   detected?: DetectedAgent;
   custom?: CustomAgent;
   onClose(): void;
+  onBack?(): void;
   onCreated(botId: string): void;
 }) {
   const t = useT();
   const { peer } = useRpc();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
+  const presetId = custom?.presetId;
+  const presetDetection = usePresetDetection(presetId);
+  const programMissing = !!presetId && presetDetection.status !== "installed";
   const platform = hostPlatform() ?? "darwin";
   const windows = platform === "win32";
   const accent = agentId === "custom" ? "var(--prim)" : `var(--avatar-${AGENT_COLORS[agentId]})`;
@@ -64,7 +70,7 @@ export function CreateAgentDialog({
   ];
 
   const create = async () => {
-    if (!peer) return;
+    if (!peer || programMissing) return;
     setBusy(true);
     setFailure(undefined);
     try {
@@ -118,10 +124,10 @@ export function CreateAgentDialog({
               ? t("externalAgents.create.footnote", { name })
               : t("externalAgents.create.footnoteCustom")}
           </span>
-          <Button variant="secondary" disabled={busy} onClick={onClose}>
-            {t("common.cancel")}
+          <Button variant="secondary" disabled={busy} onClick={onBack ?? onClose}>
+            {t(onBack ? "externalAgents.presets.back" : "common.cancel")}
           </Button>
-          <Button loading={busy} onClick={() => void create()}>
+          <Button loading={busy} disabled={programMissing} onClick={() => void create()}>
             {confirm
               ? t("externalAgents.create.confirmWindows")
               : download
@@ -142,10 +148,19 @@ export function CreateAgentDialog({
         <div className={styles.lead}>
           <span>
             {t("externalAgents.create.subtitle", {
-              program: detected?.version ?? descriptor?.commands[0] ?? custom?.command ?? "",
+              program:
+                detected?.version ??
+                descriptor?.commands[0] ??
+                (custom ? [custom.command, ...custom.args].join(" ") : ""),
             })}
           </span>
         </div>
+        {presetId && (
+          <>
+            <p className={styles.note}>{t("externalAgents.presets.disclaimer")}</p>
+            <PresetInstallCard presetId={presetId} name={name} detection={presetDetection} />
+          </>
+        )}
         {confirm && (
           <>
             <p className={styles.note}>{t("externalAgents.windows.body", { name })}</p>

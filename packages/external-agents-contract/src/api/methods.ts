@@ -1,6 +1,7 @@
 import { IdSchema } from "@pibot/protocol-base";
 import { z } from "zod";
 import { CustomAgentSchema, ExternalAgentIdSchema } from "../agents/catalog.ts";
+import { AGENT_PRESET_IDS } from "../agents/presets.ts";
 
 /**
  * How this platform runs agents: the outer sandbox, or (Windows) unisolated once the user
@@ -126,6 +127,11 @@ export const ExternalAgentMethods = {
   "externalAgents.detect": {
     params: z.strictObject({ refresh: z.literal(true).optional() }),
     result: AgentDetectionSchema,
+  },
+  /** User-triggered filesystem lookup for a community preset. No process is started. */
+  "externalAgents.detectPreset": {
+    params: z.strictObject({ presetId: z.enum(AGENT_PRESET_IDS) }),
+    result: z.strictObject({ installed: z.boolean() }),
   },
   "externalAgents.list": {
     params: z.strictObject({}),

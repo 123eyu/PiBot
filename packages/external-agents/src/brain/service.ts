@@ -4,10 +4,12 @@ import type { DatabaseSync } from "node:sqlite";
 import { type BrainRedactor, type LocalService, unusedAvatar } from "@pibot/brain/kit";
 import { windowsInstalledPath } from "@pibot/execution";
 import {
+  AGENT_PRESETS,
   AGENTS,
   type AgentBotSummary,
   type AgentDetection,
   AgentDetectionSchema,
+  type AgentPresetId,
   type AgentSessionOptions,
   agentAllowances,
   agentDescriptor,
@@ -17,6 +19,7 @@ import {
   isAgentVersionOld,
   isNoAskMode,
   type KnownAgentId,
+  presetCommand,
 } from "@pibot/external-agents-contract";
 import { type Bot, RpcError } from "@pibot/external-agents-contract/full";
 import { AGENT_COLORS, AGENT_LOGOS } from "@pibot/external-agents-contract/logos";
@@ -267,6 +270,13 @@ export class ExternalAgentsService {
     return findAgentProgram(record.agentId, this.deps);
   }
 
+  async detectPreset(presetId: AgentPresetId) {
+    return !!(await resolveCustomProgram(
+      { presetId, command: presetCommand(presetId, this.deps.platform) },
+      this.deps,
+    ));
+  }
+
   private readonly versions: VersionCache;
   private lastDetection?: AgentDetection;
   private detecting?: Promise<AgentDetection>;
@@ -454,11 +464,13 @@ export class ExternalAgentsService {
   private async launchTarget(record: AgentBotRecord, signal: AbortSignal) {
     const program = await this.program(record);
     if (!program) throw new AgentRunError("agent_unavailable");
-    if (record.agentId === "custom")
+    if (record.agentId === "custom") {
+      const presetId = record.custom?.presetId;
       return {
         target: { kind: "program" as const, path: program, args: record.custom?.args ?? [] },
-        env: {},
+        env: { ...(presetId ? AGENT_PRESETS[presetId].environment : undefined) },
       };
+    }
     const descriptor = agentDescriptor(record.agentId);
     if (descriptor.minimumVersion) {
       const version = await agentVersion(

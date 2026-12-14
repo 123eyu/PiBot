@@ -3,6 +3,7 @@ import type { ExternalAgentMethods } from "./api/methods.ts";
 
 export * from "./agents/catalog.ts";
 export * from "./agents/no-ask-modes.ts";
+export * from "./agents/presets.ts";
 export * from "./api/methods.ts";
 export * from "./api/turn-facts.ts";
 export * from "./tools/delegation.ts";

@@ -5,6 +5,7 @@
  * the boundary for an agent but never open a path execution does not already allow it to open.
  */
 import { z } from "zod";
+import { AGENT_PRESET_IDS, matchesPresetCommand } from "./presets.ts";
 
 export const ExternalAgentIdSchema = z.enum([
   "codex",
@@ -537,19 +538,25 @@ const argument = z
   .refine((value) => !/[\0\r\n]/.test(value));
 
 /** "Custom launch command": any ACP agent, with the same sandbox as the known ones. */
-export const CustomAgentSchema = z.strictObject({
-  name: z.string().trim().min(1).max(60),
-  /** Absolute program path or a bare command name looked up on PATH; never a shell line. */
-  command: z
-    .string()
-    .trim()
-    .min(1)
-    .max(1024)
-    .refine((value) => !/[\0\r\n]/.test(value)),
-  args: z.array(argument).max(32),
-  readWrite: z.array(homePath).max(8),
-  network: z.array(domain).max(32),
-});
+export const CustomAgentSchema = z
+  .strictObject({
+    name: z.string().trim().min(1).max(60),
+    /** Absolute program path or a bare command name looked up on PATH; never a shell line. */
+    command: z
+      .string()
+      .trim()
+      .min(1)
+      .max(1024)
+      .refine((value) => !/[\0\r\n]/.test(value)),
+    args: z.array(argument).max(32),
+    readWrite: z.array(homePath).max(8),
+    network: z.array(domain).max(32),
+    presetId: z.enum(AGENT_PRESET_IDS).optional(),
+  })
+  .refine(
+    (agent) => !agent.presetId || matchesPresetCommand(agent.presetId, agent.command, agent.args),
+    { path: ["presetId"], message: "Preset must use its published command and arguments" },
+  );
 export type CustomAgent = z.infer<typeof CustomAgentSchema>;
 
 /** Effective allowances for this platform; a custom agent's own are used as given. */

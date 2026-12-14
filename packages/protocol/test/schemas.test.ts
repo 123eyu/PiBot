@@ -883,6 +883,12 @@ const methodCases = {
     badParams: { scan: true },
     badResult: { isolation: "maybe", agents: [] },
   },
+  "externalAgents.detectPreset": {
+    params: { presetId: "goose" },
+    result: { installed: false },
+    badParams: { presetId: "arbitrary-program" },
+    badResult: { installed: "yes" },
+  },
   "externalAgents.prewarm": {
     params: { botId: id, conversationId: id },
     result: { started: true },
