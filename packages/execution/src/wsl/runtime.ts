@@ -1,6 +1,7 @@
 import { rm } from "node:fs/promises";
 import { win32 } from "node:path";
 import { z } from "zod";
+import type { NetworkProxy } from "../web/network-proxy.ts";
 import { auditWslAction, type WslAudit } from "./audit.ts";
 import { WslChoiceSchema, wslSelectionName } from "./command-route.ts";
 import { createWslDetector } from "./detect.ts";
@@ -15,7 +16,12 @@ import {
   wslHost,
   wslNativeArchitecture,
 } from "./host.ts";
-import { managedRegistration, prepareManaged, unregisterManaged } from "./managed.ts";
+import {
+  managedRegistration,
+  prepareManaged,
+  unregisterManaged,
+  type WslSetupProgress,
+} from "./managed.ts";
 import { runWslProcess, type WslHostOptions, type WslProcess, wslSystemRoot } from "./process.ts";
 import {
   cachedSelfTest,
@@ -35,19 +41,20 @@ export interface WslRuntimeOptions extends WslHostOptions {
   dataDir: string;
   appVersion: string;
   audit: WslAudit;
+  proxy?: () => NetworkProxy | undefined;
   run?: WslProcess;
 }
 
 /** A host-only preparation service. Callers own consent, the audit sink, settings, and policy. */
 export function createWslRuntime(options: WslRuntimeOptions) {
-  const { appVersion, audit, dataDir, run = runWslProcess } = options;
+  const { appVersion, audit, dataDir, proxy, run = runWslProcess } = options;
   const detect = createWslDetector(options);
 
   function context() {
     if (options.platform !== "win32") throw new WslError("wsl_platform_unsupported");
     const systemRoot = wslSystemRoot(options);
     if (!systemRoot) throw new WslError("wsl_unavailable");
-    return { host: wslHost(systemRoot, run), paths: wslPaths(dataDir), audit };
+    return { host: wslHost(systemRoot, run), paths: wslPaths(dataDir), audit, proxy };
   }
 
   async function locked<T>(
@@ -59,10 +66,15 @@ export function createWslRuntime(options: WslRuntimeOptions) {
     return withWslLock(ctx.paths, signal, use);
   }
 
-  function managed(confirmed: true, signal: AbortSignal, rebuild: boolean) {
+  function managed(
+    confirmed: true,
+    signal: AbortSignal,
+    rebuild: boolean,
+    onProgress?: (progress: WslSetupProgress) => void,
+  ) {
     if (confirmed !== true) throw new WslError("wsl_confirmation_required");
     const ctx = context();
-    return locked(ctx, signal, () => prepareManaged(ctx, signal, rebuild));
+    return locked(ctx, signal, () => prepareManaged(ctx, signal, rebuild, onProgress));
   }
 
   return {
@@ -147,8 +159,16 @@ export function createWslRuntime(options: WslRuntimeOptions) {
         );
       });
     },
-    prepareManaged: (confirmed: true, signal: AbortSignal) => managed(confirmed, signal, false),
-    rebuildManaged: (confirmed: true, signal: AbortSignal) => managed(confirmed, signal, true),
+    prepareManaged: (
+      confirmed: true,
+      signal: AbortSignal,
+      onProgress?: (progress: WslSetupProgress) => void,
+    ) => managed(confirmed, signal, false, onProgress),
+    rebuildManaged: (
+      confirmed: true,
+      signal: AbortSignal,
+      onProgress?: (progress: WslSetupProgress) => void,
+    ) => managed(confirmed, signal, true, onProgress),
     unregisterManaged(signal: AbortSignal) {
       const ctx = context();
       return locked(ctx, signal, () => unregisterManaged(ctx, signal));

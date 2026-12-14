@@ -15,6 +15,7 @@ export type WslFailure =
   | "wsl_unavailable"
   | "wsl_arch_unsupported"
   | "wsl_busy"
+  | "wsl_cancelled"
   | "wsl_install_denied"
   | "wsl_install_failed"
   | "wsl_restart_required"

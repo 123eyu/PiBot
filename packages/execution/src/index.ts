@@ -279,9 +279,10 @@ export {
 } from "./web/web-check.ts";
 export { fetchImage } from "./web/web-image.ts";
 export * from "./win-native/index.ts";
-export { wslAlpineRelease } from "./wsl/alpine.ts";
+export { ALPINE_MIRRORS, type WslDownloadProgress, wslAlpineRelease } from "./wsl/alpine.ts";
 export type { WslAudit, WslAuditEvent } from "./wsl/audit.ts";
 export type { WslDetection, WslDistribution, WslUnavailableReason } from "./wsl/detect.ts";
 export { MANAGED_WSL_DISTRIBUTION, type WslDistributionChoice, WslError } from "./wsl/host.ts";
+export type { WslSetupProgress } from "./wsl/managed.ts";
 export { createWslRuntime, type WslRuntimeOptions } from "./wsl/runtime.ts";
 export type { WslSelfTestResult } from "./wsl/self-test.ts";

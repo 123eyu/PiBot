@@ -17,6 +17,7 @@ const reason = z.enum([
   "wsl_unavailable",
   "wsl_arch_unsupported",
   "wsl_busy",
+  "wsl_cancelled",
   "wsl_confirmation_required",
   "wsl_state_invalid",
   "wsl_distribution_not_found",
@@ -58,6 +59,7 @@ const winNativeReason = z.enum([
   "win_sandbox_uninstall_failed",
   "win_sandbox_in_use",
   "win_sandbox_probe_failed",
+  "win_sandbox_stage_failed",
   "win_sandbox_busy",
   "win_sandbox_confirmation_required",
 ]);
@@ -79,11 +81,29 @@ export const WinNativeSandboxStatusSchema = z.strictObject({
 });
 export type WinNativeSandboxStatus = z.infer<typeof WinNativeSandboxStatusSchema>;
 
+export const WslProgressSchema = z.strictObject({
+  phase: z.enum([
+    "enabling",
+    "downloading",
+    "importing",
+    "configuring",
+    "verifying",
+    "installing_native",
+    "uninstalling_native",
+  ]),
+  percent: z.number().int().min(0).max(100).optional(),
+  downloadedBytes: z.number().int().nonnegative().optional(),
+  totalBytes: z.number().int().positive().optional(),
+  mirror: z.string().max(128).optional(),
+});
+export type WslProgress = z.infer<typeof WslProgressSchema>;
+
 export const WslStatusSchema = z.strictObject({
   active: z.boolean(),
   offer: z.boolean(),
   dismissed: z.boolean(),
   busy: z.boolean(),
+  progress: WslProgressSchema.optional(),
   reboot: z.boolean(),
   available: z.boolean(),
   selection: choice.optional(),
@@ -121,8 +141,10 @@ export const WslIsolationMethods = {
       z.strictObject({ action: z.literal("installNative"), confirm }),
       z.strictObject({ action: z.literal("uninstallNative"), confirm }),
       z.strictObject({ action: z.literal("dismissNative"), confirm }),
+      z.strictObject({ action: z.literal("cancel") }),
     ]),
     result: WslStatusSchema,
+    timeoutMs: 130_000,
   },
 } as const;
 
