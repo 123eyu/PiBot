@@ -14,6 +14,7 @@ import {
 import { z } from "zod";
 import { scopeTarget } from "../features/chat/controls/scope.ts";
 import { CachedConversationsSchema } from "../features/conversations/model.ts";
+import type { IosShortcutsBridge } from "../features/phone-control/ios-shortcuts.ts";
 import type { PhoneControlNative, PhoneControlStatus } from "../features/phone-control/native.ts";
 import { phoneControlHandler } from "../features/phone-control/serve.ts";
 import { appendPhoneDataLog, readPhoneDataPrefs } from "../features/phone-data/prefs.ts";
@@ -197,6 +198,8 @@ export interface PhoneDataNative {
   sms?: PhoneSmsSource;
   /** iPhone: SMS codes handed over by the owner's Shortcuts automation. */
   smsShortcut?: SmsShortcutInbox;
+  /** iPhone: fixed-action bridge over Apple Shortcuts x-callback-url. */
+  iosShortcuts?: IosShortcutsBridge;
 }
 /** The link went away under the call; nothing about the message itself. */
 function linkLost(error: unknown) {
@@ -440,6 +443,7 @@ export class MobileRuntime {
     const control = phoneControlHandler({
       platform: this.phone.platform,
       native: this.phone.phoneControl,
+      iosShortcuts: this.phone.iosShortcuts,
       prefs: () => readPhoneDataPrefs(this.storage.data, computer.id),
       localRevoked: () => this.localSwitches(computer.id),
       onOperatingChange: (active) => {
@@ -1520,6 +1524,7 @@ export class MobileRuntime {
     this.disposed = true;
     await this.phone.phoneControl?.stop("done").catch(() => undefined);
     this.phone.smsShortcut?.dispose();
+    this.phone.iosShortcuts?.dispose();
     this.offServiceTick?.();
     this.offServiceTick = undefined;
     this.offServiceConnected?.();

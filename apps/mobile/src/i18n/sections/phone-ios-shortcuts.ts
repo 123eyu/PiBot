@@ -1,0 +1,106 @@
+/** iPhone fixed-action Shortcuts setup and callback text. */
+export const phoneIosShortcutsZh = {
+  phoneDataIosShortcuts: "用快捷指令执行固定动作",
+  phoneDataIosShortcutsHint:
+    "允许 Bot 运行你在 iPhone 上添加的固定快捷指令（提醒、日历、音乐、发信息等）；不读屏，不任意点击",
+  phoneDataIosShortcutsManage: "查看和添加快捷指令",
+  phoneShortcutLog: "运行了 iPhone 快捷指令",
+  iosShortcutsTitle: "iPhone 快捷指令",
+  iosShortcutsUnsupported: "只有 iPhone 支持通过 Apple 快捷指令运行固定动作",
+  iosShortcutsCardTitle: "只做你添加的固定动作",
+  iosShortcutsCardBody:
+    "iPhone 不允许 App 读取其他 App 的屏幕或任意点击。你可以把下面这组签好的快捷指令添加到 Apple「快捷指令」App：每个快捷指令只做一件事，Bot 只能按固定动作调用。",
+  iosShortcutsCardRevoke:
+    "发信息每次都会先弹卡问你，且在 iPhone 上再确认才会发出。你可以随时在这里关掉开关，或在 Apple「快捷指令」App 里删掉任意一条。",
+  iosShortcutsListTitle: "可添加的快捷指令",
+  iosShortcutAdd: "添加到快捷指令",
+  iosShortcutTest: "测试",
+  iosShortcutFileName: "快捷指令名：{name}",
+  iosShortcutStatusNone: "未添加",
+  iosShortcutStatusAdded: "已添加",
+  iosShortcutStatusTested: "已测试通过",
+  iosShortcutOpenFailed: "没能打开快捷指令，请确认 iPhone 上已安装「快捷指令」App",
+  iosShortcutMissingBannerTitle: "缺少快捷指令：{action}",
+  iosShortcutMissingBannerBody:
+    "iPhone 上没有找到「{name}」（可能还没添加或已被删除）。点下面一键添加后再试。",
+  iosShortcutDoneToast: "快捷指令已完成",
+  iosShortcutCancelledToast: "已取消快捷指令",
+  iosShortcutMissingToast: "iPhone 上还没添加这个快捷指令",
+  iosShortcutFailedToast: "快捷指令没有完成",
+  iosShortcutCallbackRejected: "这个快捷指令回调已过期或无效，已忽略",
+  iosShortcutsPrivacy:
+    "每个快捷指令只接收完成该动作所需的纯文本参数，不会读取屏幕内容；操作记录只记动作名，不记信息正文。",
+  iosShortcutActionSendMessage: "发信息",
+  iosShortcutDescSendMessage: "给通讯录里的人发信息；每次先弹审批卡，发前在 iPhone 上再确认一次",
+  iosShortcutActionOpenApp: "打开 App",
+  iosShortcutDescOpenApp: "打开指定 App（银行、钱包、密码类 App 不可打开）",
+  iosShortcutActionCreateReminder: "新建提醒",
+  iosShortcutDescCreateReminder: "在 iPhone「提醒事项」里加一条待办，可带提醒时间和备注",
+  iosShortcutActionCreateCalendarEvent: "新建日历事件",
+  iosShortcutDescCreateCalendarEvent: "在 iPhone「日历」里加一个日程，可带起止时间、地点和备注",
+  iosShortcutActionMediaPlayback: "播放 / 暂停音乐",
+  iosShortcutDescMediaPlayback: "控制 iPhone 音乐播放、暂停、切歌",
+  iosShortcutActionOpenUrl: "打开网址",
+  iosShortcutDescOpenUrl: "在浏览器里打开 http / https 网址",
+  iosShortcutActionSetAlarm: "设闹钟",
+  iosShortcutDescSetAlarm: "按指定时间在「时钟」里创建一个闹钟",
+  iosShortcutActionSetTimer: "设计时器",
+  iosShortcutDescSetTimer: "启动一个倒计时计时器",
+  iosShortcutActionSetDnd: "开关勿扰模式",
+  iosShortcutDescSetDnd: "开启或关闭 iPhone 的「勿扰模式」",
+};
+
+export const phoneIosShortcutsEn: Record<keyof typeof phoneIosShortcutsZh, string> = {
+  phoneDataIosShortcuts: "Fixed actions through Shortcuts",
+  phoneDataIosShortcutsHint:
+    "Let Bots run the fixed Apple Shortcuts you add on this iPhone (reminders, calendar, music, messages); no screen reading or arbitrary taps",
+  phoneDataIosShortcutsManage: "View and add shortcuts",
+  phoneShortcutLog: "Ran an iPhone shortcut",
+  iosShortcutsTitle: "iPhone Shortcuts",
+  iosShortcutsUnsupported: "Fixed actions through Apple Shortcuts are available on iPhone only",
+  iosShortcutsCardTitle: "Only the fixed actions you add",
+  iosShortcutsCardBody:
+    "iPhone does not let one app read another app’s screen or tap arbitrarily. Add any of these signed shortcuts to Apple Shortcuts: each one does a single fixed job.",
+  iosShortcutsCardRevoke:
+    "Sending a message asks for approval every time and confirms once more on your iPhone before sending. You can turn this switch off or delete any shortcut in the Shortcuts app anytime.",
+  iosShortcutsListTitle: "Available shortcuts",
+  iosShortcutAdd: "Add to Shortcuts",
+  iosShortcutTest: "Test",
+  iosShortcutFileName: "Shortcut name: {name}",
+  iosShortcutStatusNone: "Not added",
+  iosShortcutStatusAdded: "Added",
+  iosShortcutStatusTested: "Tested",
+  iosShortcutOpenFailed:
+    "Couldn’t open Shortcuts. Check that the Apple Shortcuts app is installed.",
+  iosShortcutMissingBannerTitle: "Shortcut not found: {action}",
+  iosShortcutMissingBannerBody:
+    "“{name}” was not found on this iPhone (not added yet or removed). Tap below to add it.",
+  iosShortcutDoneToast: "Shortcut finished",
+  iosShortcutCancelledToast: "Shortcut cancelled",
+  iosShortcutMissingToast: "That shortcut is not added on this iPhone",
+  iosShortcutFailedToast: "Shortcut did not finish",
+  iosShortcutCallbackRejected: "Ignored an expired or invalid shortcut callback",
+  iosShortcutsPrivacy:
+    "Each shortcut receives only the plain-text parameters for its one action and never reads your screen. Records keep only the action name, never message text.",
+  iosShortcutActionSendMessage: "Send a message",
+  iosShortcutDescSendMessage:
+    "Send a message to a contact; asks for approval every time and confirms on iPhone before sending",
+  iosShortcutActionOpenApp: "Open an app",
+  iosShortcutDescOpenApp: "Open a named app (banking, wallet and password apps are blocked)",
+  iosShortcutActionCreateReminder: "Create a reminder",
+  iosShortcutDescCreateReminder:
+    "Add a reminder in Apple Reminders with optional due time and notes",
+  iosShortcutActionCreateCalendarEvent: "Create a calendar event",
+  iosShortcutDescCreateCalendarEvent:
+    "Add an event to Apple Calendar with start/end time, location and notes",
+  iosShortcutActionMediaPlayback: "Play / pause music",
+  iosShortcutDescMediaPlayback: "Play, pause, toggle, or skip tracks on your iPhone",
+  iosShortcutActionOpenUrl: "Open a URL",
+  iosShortcutDescOpenUrl: "Open an http or https webpage in your browser",
+  iosShortcutActionSetAlarm: "Set an alarm",
+  iosShortcutDescSetAlarm: "Create an alarm in the Clock app for a given time",
+  iosShortcutActionSetTimer: "Set a timer",
+  iosShortcutDescSetTimer: "Start a countdown timer in the Clock app",
+  iosShortcutActionSetDnd: "Toggle Do Not Disturb",
+  iosShortcutDescSetDnd: "Turn Do Not Disturb on or off on your iPhone",
+};

@@ -1,9 +1,11 @@
+import { useRouter } from "expo-router";
 import { Fragment } from "react";
 import { Text, View } from "react-native";
 import type { MobileKey } from "../../i18n/messages.ts";
 import { useText } from "../../runtime/context.tsx";
 import { useColors } from "../../theme/use-theme.ts";
 import { Button, Separator, Switch } from "../../ui/controls.tsx";
+import { SettingRow } from "../../ui/rows.tsx";
 import type { usePhoneData } from "./use-phone-data.ts";
 
 // Each source says what it reads, not one shared sentence for both.
@@ -27,7 +29,8 @@ const READ_ROWS = [
 /** Rows; a saved preference or an OS grant alone never enables a capability. */
 export function AndroidCapabilityRows({ data }: { data: ReturnType<typeof usePhoneData> }) {
   const t = useText(),
-    colors = useColors();
+    colors = useColors(),
+    router = useRouter();
   const row = (
     title: MobileKey,
     hint: MobileKey,
@@ -77,11 +80,28 @@ export function AndroidCapabilityRows({ data }: { data: ReturnType<typeof usePho
               (on) => void data.setReadPage(kind, on),
             );
       })}
-      {row(
-        "phoneDataAccessibility",
-        pcHint,
-        pcSupported && data.prefs.ui,
-        pcSupported ? (on) => void data.setPhoneControl(on) : undefined,
+      {data.platform === "ios" ? (
+        <>
+          {row(
+            "phoneDataIosShortcuts",
+            "phoneDataIosShortcutsHint",
+            data.prefs.shortcuts,
+            (on) => void data.setIosShortcuts(on),
+          )}
+          <Separator />
+          <SettingRow
+            title={t("phoneDataIosShortcutsManage")}
+            titleTone="accent"
+            onPress={() => router.push("/ios-shortcuts")}
+          />
+        </>
+      ) : (
+        row(
+          "phoneDataAccessibility",
+          pcHint,
+          pcSupported && data.prefs.ui,
+          pcSupported ? (on) => void data.setPhoneControl(on) : undefined,
+        )
       )}
       {pcSupported && data.prefs.ui && (
         <View
