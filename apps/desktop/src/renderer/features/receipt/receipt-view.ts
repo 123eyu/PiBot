@@ -45,6 +45,10 @@ export function quietReceipt(receipt: RunReceipt) {
       outputs.images ||
       approvals.asked ||
       approvals.automatic ||
+      approvals.sandboxContained ||
+      approvals.sandboxUpgradeNotice ||
+      approvals.nonCowWorkspace ||
+      approvals.userReferenced ||
       actions.commands ||
       actions.sentDrafts ||
       actions.delegated ||

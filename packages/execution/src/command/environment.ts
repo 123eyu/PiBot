@@ -100,6 +100,17 @@ export function commandEnvironment(
     TMPDIR: temp,
     TMP: temp,
     TEMP: temp,
+    // Disable background framework/CLI telemetry and update checks inside agent commands so they
+    // neither phone home nor create noisy blocked-domain notices.
+    DO_NOT_TRACK: "1",
+    NEXT_TELEMETRY_DISABLED: "1",
+    NPM_CONFIG_UPDATE_NOTIFIER: "false",
+    PIP_DISABLE_PIP_VERSION_CHECK: "1",
+    DOTNET_CLI_TELEMETRY_OPTOUT: "1",
+    HOMEBREW_NO_ANALYTICS: "1",
+    ASTRO_TELEMETRY_DISABLED: "1",
+    EXPO_NO_TELEMETRY: "1",
+    TURBO_TELEMETRY_DISABLED: "1",
     // Git's other global file is $XDG_CONFIG_HOME/git/config, and commands get a per-run
     // XDG folder they can write. Pinning the global file to HOME/.gitconfig (what Git reads anyway)
     // keeps a command from planting hooks/helpers there for a later Git command in the same run.

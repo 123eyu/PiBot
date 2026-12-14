@@ -24,6 +24,7 @@ import {
   RunReceiptRepo,
   RunRecoveryRepo,
   RunsRepo,
+  SettingsRepo,
 } from "@pibot/storage";
 import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
 import type { LocalService } from "../../local-service.ts";
@@ -113,6 +114,15 @@ export class RunReceiptService {
     const approvals = repo.approvals(run.id);
     const approvalCount = (...statuses: string[]) =>
       approvals.filter((row) => statuses.includes(row.status)).reduce((s, r) => s + r.count, 0);
+    const autoApprovalReasons = repo.automaticApprovalReasons(run.id);
+    let sandboxUpgradeNotice: true | undefined;
+    if (autoApprovalReasons.sandboxContained > 0) {
+      const settingsRepo = new SettingsRepo(db);
+      if (settingsRepo.get().sandboxCommandUpgradeNoticed !== true) {
+        settingsRepo.set({ sandboxCommandUpgradeNoticed: true });
+        sandboxUpgradeNotice = true;
+      }
+    }
     const children = repo.childTasks(root, run.id);
     const childCount = (...statuses: string[]) =>
       children.filter((row) => statuses.includes(row.status)).reduce((s, r) => s + r.count, 0);
@@ -199,6 +209,13 @@ export class RunReceiptService {
         denied: approvalCount("denied"),
         unanswered: approvalCount("auto_denied", "cancelled", "expired"),
         automatic: tools.reduce((sum, tool) => sum + tool.yolo, 0),
+        ...(autoApprovalReasons.sandboxContained
+          ? { sandboxContained: autoApprovalReasons.sandboxContained }
+          : {}),
+        ...(sandboxUpgradeNotice ? { sandboxUpgradeNotice } : {}),
+        ...(autoApprovalReasons.userReferenced
+          ? { userReferenced: autoApprovalReasons.userReferenced }
+          : {}),
       },
       actions: {
         commands: totals.commands,

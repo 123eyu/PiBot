@@ -4,6 +4,7 @@ export const wslIsolationZh = {
   "permissions.wsl.unsupported": "不支持",
   "permissions.wsl.restartChip": "等待重启",
   "permissions.wsl.inactive": "这台电脑上的命令没有隔离",
+  "permissions.wsl.fewerConfirmations": "开启后，沙箱里的命令不再逐条弹窗，少很多确认",
   "permissions.wsl.summary":
     "支持的命令在 WSL 里运行，只能访问工作文件夹和明确允许的位置，默认断网。",
   "permissions.wsl.native": "Windows 专属命令（如 PowerShell 和 .exe）仍走原生审批。",
@@ -85,6 +86,8 @@ export const wslIsolationEn: Record<keyof typeof wslIsolationZh, string> = {
   "permissions.wsl.unsupported": "Unsupported",
   "permissions.wsl.restartChip": "Restart needed",
   "permissions.wsl.inactive": "Commands on this computer run without isolation",
+  "permissions.wsl.fewerConfirmations":
+    "Turning this on lets sandboxed commands run with far fewer confirmations",
   "permissions.wsl.summary":
     "Supported commands run in WSL with access to the working folder and explicitly allowed locations. Network access is off by default.",
   "permissions.wsl.native":

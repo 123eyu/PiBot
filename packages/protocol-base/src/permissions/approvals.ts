@@ -72,6 +72,22 @@ export const ApprovalModelOptionSchema = z.strictObject({
   localized: z.strictObject({ zh: ApprovalTextSchema, en: ApprovalTextSchema }),
 });
 export type ApprovalModelOption = z.infer<typeof ApprovalModelOptionSchema>;
+export const ApprovalPreflightItemSchema = z.strictObject({
+  kind: z.enum(["domain", "folder", "outside_program"]),
+  target: text.max(512),
+  why: z.string().max(400),
+});
+export type ApprovalPreflightItem = z.infer<typeof ApprovalPreflightItemSchema>;
+export const ApprovalPlainSummarySchema = z.strictObject({
+  /** Which user-facing areas this action touches: files, accounts/money, computer, or privacy. */
+  concerns: z.array(z.enum(["files", "account_money", "computer", "privacy"])).max(4),
+  undoable: z.boolean(),
+  recommended: z.enum(["allow", "allow_once", "deny"]),
+  targetLabel: z.strictObject({ zh: z.string().max(300), en: z.string().max(300) }).optional(),
+  dataExposure: z.strictObject({ zh: z.string().max(400), en: z.string().max(400) }).optional(),
+  denyImpact: z.strictObject({ zh: z.string().max(400), en: z.string().max(400) }).optional(),
+});
+export type ApprovalPlainSummary = z.infer<typeof ApprovalPlainSummarySchema>;
 export const ApprovalSchema = z
   .strictObject({
     id: IdSchema,
@@ -190,6 +206,23 @@ export const ApprovalSchema = z
      * directly" records the consent and allows this round, answered with `grantWindowsConsent`.
      */
     windowsConsentOffer: z.literal(true).optional(),
+    /** Plain-language summary rendered above collapsible technical details. */
+    plainSummary: ApprovalPlainSummarySchema.optional(),
+    /** Redacted source label when requested after reading untrusted web or email content. */
+    afterUntrustedSource: z.string().min(1).max(200).optional(),
+    /** Prompt shown on the 3rd+ approval card of one task to offer broader folder trust or remembering. */
+    repeatSuggestion: z
+      .strictObject({
+        count: z.number().int().min(3),
+        kind: z.string().min(1).max(64),
+        projectFolder: z.boolean(),
+        folderPath: z.string().min(1).max(4096).optional(),
+      })
+      .optional(),
+    /** Declared level-2 needs for a single preflight approval card before a task begins. */
+    preflightItems: z.array(ApprovalPreflightItemSchema).min(1).max(32).optional(),
+    /** Shared identifier grouping concurrent level-2 cards emitted in the same assistant turn. */
+    batchGroupId: IdSchema.optional(),
     expiresAt: time,
     isolation: IsolationSchema,
     status: ApprovalStatusSchema,
@@ -335,6 +368,10 @@ export const ApprovalMethods = {
       conversationId: IdSchema.optional(),
       connectorConsent: z.enum(["once", "bot", "all"]).optional(),
       modelOptionId: ApprovalModelOptionSchema.shape.id.optional(),
+      /** Record a revocable project-folder trust grant for this Bot and exact folder. */
+      trustProjectFolder: z.literal(true).optional(),
+      /** Selected zero-based item indexes approved on a preflight needs card (omitted means all). */
+      preflightApproved: z.array(z.number().int().nonnegative()).max(32).optional(),
     }),
     /** `superseded`: the paused card was out of date and is now closed; nothing was run. */
     result: ok.extend({ superseded: z.literal(true).optional() }),

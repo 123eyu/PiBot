@@ -31,6 +31,7 @@ import { businessConfirmation } from "./business-confirmation.ts";
 import { executeCapabilityConnector } from "./connectors/capability-execute.ts";
 import { unavailableConnectionSummary } from "./connectors/connection-summary.ts";
 import { executeConnector } from "./connectors/connector-tools.ts";
+import { executeDeclareNeeds } from "./declare-needs.ts";
 import { noteDependency } from "./dependency-notices.ts";
 import { approveDerived } from "./derived-approval.ts";
 import { executeGitConfiguration } from "./git-configuration-dispatch.ts";
@@ -273,6 +274,8 @@ export async function executeTool(
       input.tool === "ask_user"
     )
       return local.execution.execute(context, prepared.call);
+    if (input.tool === "declare_needs")
+      return await executeDeclareNeeds(run, prepared, input.args, signal);
     if (input.tool === "personal_todo") return executePersonalTodo(local, context, prepared.call);
     if (input.tool === "image_result")
       return local.images.execute({ ...context, signal }, input.args);

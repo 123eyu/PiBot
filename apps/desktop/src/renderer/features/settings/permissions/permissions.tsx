@@ -1,7 +1,13 @@
 // Arrange the global permissions and command environment settings.
 import { isolationReasonText } from "@pibot/client-core";
 import { PasswordSettings, useCredentialList } from "@pibot/credentials/ui";
-import { type Category, DEFAULT_PERMISSION_LEVELS, type Level } from "@pibot/protocol";
+import {
+  type Category,
+  DEFAULT_PERMISSION_LEVELS,
+  type Level,
+  type MethodResults,
+  type SandboxCommandMode,
+} from "@pibot/protocol";
 import {
   hostPlatform,
   layoutStyles,
@@ -11,10 +17,11 @@ import {
   SettingsPage,
   SettingsSection,
   type SettingsTarget,
+  useRpc,
   useSettings,
   useT,
 } from "@pibot/renderer-kit";
-import { ActionCard, Button, Chip, Icon, OneLineText, Switch } from "@pibot/ui";
+import { ActionCard, Button, Chip, Icon, OneLineText, SegmentedControl, Switch } from "@pibot/ui";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useWslIsolation } from "../../wsl-isolation/use-wsl-isolation.tsx";
 import { WslSettingsCard } from "../../wsl-isolation/WslCards.tsx";
@@ -206,6 +213,13 @@ export function PermissionsSettings({
                 change={change}
               />
             ))}
+            {id === "permissions-local" && (!windowsNative || wslActive) && (
+              <SandboxCommandModeBlock
+                value={data.sandboxCommandMode ?? "allow"}
+                disabled={disabled}
+                onChange={(value) => void settings.save({ sandboxCommandMode: value })}
+              />
+            )}
             {id === "permissions-network" && (
               <CommandNetworkRows
                 data={{ ...data, network: data.overrides?.network ?? data.network }}
@@ -293,6 +307,16 @@ export function PermissionsSettings({
                 }}
               />
             )}
+            {(!windowsNative || wslActive) && (
+              <SettingsSection>
+                <SandboxCommandModeBlock
+                  value={data.sandboxCommandMode ?? "allow"}
+                  disabled={disabled}
+                  onChange={(value) => void settings.save({ sandboxCommandMode: value })}
+                />
+              </SettingsSection>
+            )}
+            <WeeklyApprovalStats onSelectGroup={(groupId) => setSub(groupId)} />
             <SettingsSection>
               <div className={permissionStyles.globalSummaries}>
                 <div className={permissionStyles.summaryLevels}>
@@ -381,5 +405,103 @@ function SavedAccountsRow({ open }: { open(): void }) {
       />
       {list.error && <SettingsLine tone="danger">{t("credentials.loadError")}</SettingsLine>}
     </>
+  );
+}
+
+const sandboxCommandModes: readonly SandboxCommandMode[] = ["allow", "readonly_and_build", "ask"];
+
+function SandboxCommandModeBlock({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: SandboxCommandMode;
+  disabled: boolean;
+  onChange(value: SandboxCommandMode): void;
+}) {
+  const t = useT();
+  return (
+    <div className={permissionStyles.sandboxModeBlock}>
+      <div className={permissionStyles.sandboxModeHead}>
+        <span className={permissionStyles.sandboxModeTitle}>
+          <Icon name="terminal" size={15} />
+          <span>{t("permissions.sandboxCommands")}</span>
+        </span>
+        <p className={permissionStyles.note}>{t("permissions.sandboxCommands.note")}</p>
+      </div>
+      <div className={permissionStyles.sandboxModeControl}>
+        <SegmentedControl<SandboxCommandMode>
+          label={t("permissions.sandboxCommands")}
+          value={value}
+          disabled={disabled}
+          options={sandboxCommandModes.map((mode) => ({
+            value: mode,
+            label: t(`permissions.sandboxCommands.${mode}`),
+          }))}
+          onValueChange={onChange}
+        />
+      </div>
+      <details className={permissionStyles.disclosure}>
+        <summary>{t("permissions.sandboxCommands.learnMore")}</summary>
+        <p>{t("permissions.sandboxCommands.riskDetails")}</p>
+      </details>
+    </div>
+  );
+}
+
+type PermissionStats = MethodResults["permissions.stats"];
+
+function groupForCategory(category: Category | null): SettingsTarget | undefined {
+  if (!category) return undefined;
+  return groups.find(([, , , , categories]) =>
+    (categories as readonly Category[]).includes(category),
+  )?.[0];
+}
+
+function WeeklyApprovalStats({ onSelectGroup }: { onSelectGroup(target: SettingsTarget): void }) {
+  const { peer } = useRpc();
+  const t = useT();
+  const [stats, setStats] = useState<PermissionStats>();
+  useEffect(() => {
+    if (!peer) return;
+    const controller = new AbortController();
+    void peer.call("permissions.stats", { days: 7 }, { signal: controller.signal }).then(
+      (result) => {
+        if (!controller.signal.aborted) setStats(result);
+      },
+      () => {
+        // Weekly stats are an optional local summary; older peers or transient errors simply omit it.
+      },
+    );
+    return () => controller.abort();
+  }, [peer]);
+  if (!stats || stats.totalAsked <= 0) return null;
+  const targetGroup = groupForCategory(stats.topCategory);
+  return (
+    <SettingsSection>
+      <div className={permissionStyles.weeklyStats}>
+        <span>
+          {stats.topCategory
+            ? t(
+                stats.totalAsked === 1 ? "permissions.weeklyStats.one" : "permissions.weeklyStats",
+                {
+                  count: stats.totalAsked,
+                  category: t(`permissions.category.${stats.topCategory}`),
+                },
+              )
+            : t(
+                stats.totalAsked === 1
+                  ? "permissions.weeklyStatsSimple.one"
+                  : "permissions.weeklyStatsSimple",
+                { count: stats.totalAsked },
+              )}
+        </span>
+        {targetGroup && (
+          <Button variant="ghost" onClick={() => onSelectGroup(targetGroup)}>
+            {t("permissions.weeklyStatsGo")}
+          </Button>
+        )}
+      </div>
+    </SettingsSection>
   );
 }

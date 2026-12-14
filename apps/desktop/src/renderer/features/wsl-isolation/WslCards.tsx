@@ -84,6 +84,7 @@ function EnableCard({ isolation, dismiss }: { isolation: Isolation; dismiss?: bo
     >
       <div className={styles.cardBody}>
         <p>{t("permissions.wsl.inactive")}</p>
+        <p>{t("permissions.wsl.fewerConfirmations")}</p>
         <SetupProblem isolation={isolation} />
       </div>
     </ActionCard>
@@ -144,6 +145,7 @@ function ConsentCard({
     >
       <div className={styles.cardBody}>
         <p>{t("permissions.wsl.summary")}</p>
+        <p>{t("permissions.wsl.fewerConfirmations")}</p>
         <p>{t(first ? "permissions.wsl.turnOffWhere" : "permissions.wsl.verifyNote")}</p>
         <SetupProblem isolation={isolation} />
       </div>

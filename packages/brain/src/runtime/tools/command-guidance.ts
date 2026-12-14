@@ -255,6 +255,71 @@ const LONG_PATH_TOKEN = /[A-Za-z]:\\[^\s'"`]{256,}/;
 const WINDOWS_LONG_PATH_GUIDANCE =
   "长路径提示：Windows 默认不支持超过 260 个字符的路径（系统未开启 LongPathsEnabled），失败多半是路径太长，不是文件不存在或没有权限。Git 可以加 -c core.longpaths=true 重跑；也可以换一个更短的工作目录。不要为此修改系统设置，需要时请用户自己决定是否开启长路径支持。 / Long path note: Windows does not support paths over 260 characters by default (LongPathsEnabled is off), so this failure is most likely the path length, not a missing file or permission. For Git, rerun with -c core.longpaths=true, or use a shorter working folder. Do not change system settings for this; the user decides whether to enable long path support.";
 
+const NETWORK_UNREACHABLE =
+  /\b(?:ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH)\b|timed?\s*out|connection\s+(?:refused|reset|timed?\s*out)|network\s+is\s+unreachable|could\s+not\s+resolve\s+host|failed\s+to\s+establish\s+a\s+new\s+connection|i\/o\s+timeout|fetch\s+failed|dial\s+tcp/i;
+
+const OFFICIAL_REGISTRY_MIRRORS: readonly {
+  match: RegExp;
+  program?: RegExp;
+  official: string;
+  mirror: string;
+  hintZh: string;
+  hintEn: string;
+}[] = [
+  {
+    match: /\bregistry\.npmjs\.org\b|\bregistry\.yarnpkg\.com\b/i,
+    program: /^(?:npm|pnpm|yarn|bun|npx)$/,
+    official: "registry.npmjs.org",
+    mirror: "registry.npmmirror.com",
+    hintZh:
+      "npm/pnpm/yarn 可改用国内镜像 https://registry.npmmirror.com（例如加 --registry=https://registry.npmmirror.com）",
+    hintEn:
+      "npm/pnpm/yarn can use the mirror https://registry.npmmirror.com (e.g. --registry=https://registry.npmmirror.com)",
+  },
+  {
+    match: /\bpypi\.org\b|\bfiles\.pythonhosted\.org\b/i,
+    program: /^(?:pip\d*(?:\.\d+)?|uv|uvx|pipx|poetry|pdm)$/,
+    official: "pypi.org",
+    mirror: "pypi.tuna.tsinghua.edu.cn",
+    hintZh:
+      "pip/uv 可改用清华镜像 https://pypi.tuna.tsinghua.edu.cn/simple（例如加 -i https://pypi.tuna.tsinghua.edu.cn/simple）",
+    hintEn:
+      "pip/uv can use the mirror https://pypi.tuna.tsinghua.edu.cn/simple (e.g. -i https://pypi.tuna.tsinghua.edu.cn/simple)",
+  },
+  {
+    match: /\bproxy\.golang\.org\b|\bsum\.golang\.org\b/i,
+    program: /^go$/,
+    official: "proxy.golang.org",
+    mirror: "goproxy.cn",
+    hintZh: "Go 可设置 GOPROXY=https://goproxy.cn,direct",
+    hintEn: "Go can use GOPROXY=https://goproxy.cn,direct",
+  },
+  {
+    match: /\bcrates\.io\b|\bstatic\.crates\.io\b|\bindex\.crates\.io\b/i,
+    program: /^cargo$/,
+    official: "crates.io",
+    mirror: "rsproxy.cn",
+    hintZh: "Cargo 可改用国内镜像 rsproxy.cn（https://rsproxy.cn/crates.io-index）",
+    hintEn: "Cargo can use the mirror rsproxy.cn (https://rsproxy.cn/crates.io-index)",
+  },
+];
+
+function registryMirrorGuidance(
+  literal: CommandInvocation | undefined,
+  output: string,
+  timedOut: boolean,
+): string | undefined {
+  if (!timedOut && !NETWORK_UNREACHABLE.test(output)) return undefined;
+  const program = literal ? shellProgram(literal) : undefined;
+  const matched = OFFICIAL_REGISTRY_MIRRORS.filter(
+    (entry) => entry.match.test(output) || (program && entry.program?.test(program)),
+  );
+  if (!matched.length) return undefined;
+  const zhHints = matched.map((entry) => entry.hintZh).join("；");
+  const enHints = matched.map((entry) => entry.hintEn).join("; ");
+  return `软件源连接超时或不可达提示：官方源可能受网络环境影响，Pi Bot 沙箱已内置允许常用国内镜像，可以直接切换重试：${zhHints}。 / Registry connection timed out or unreachable: the official registry may be slow or blocked on this network. Pi Bot's sandbox already allows common China mirrors, so you can retry with: ${enHints}.`;
+}
+
 export function commandFailureGuidance(
   platform: Platform,
   literal: CommandInvocation | undefined,
@@ -267,7 +332,13 @@ export function commandFailureGuidance(
   /** The actual execution path, not merely whether this target is local. */
   sandboxedExecution?: boolean,
   network?: { allowAll: boolean; domains: readonly string[] },
+  timedOut = false,
 ): string | undefined {
+  const mirrorHint =
+    sandboxedExecution && !sandboxBlock
+      ? registryMirrorGuidance(literal, output, timedOut)
+      : undefined;
+  if (timedOut) return mirrorHint;
   if (sandboxedExecution) {
     const signature = sandboxSignatureGuidance(
       output,
@@ -297,7 +368,7 @@ export function commandFailureGuidance(
       : sandboxed && SANDBOX_WRITE_DENIED.test(output)
         ? OUTSIDE_WRITE_GUIDANCE
         : undefined;
-  if (!literal) return writeHint;
+  if (!literal) return writeHint ?? mirrorHint;
   const program = basename(literal.program.replaceAll("\\", "/"))
     .toLowerCase()
     .replace(/\.exe$/, "");
@@ -321,5 +392,5 @@ export function commandFailureGuidance(
     )
   )
     return "pip 证书诊断：错误不能证明原因。先核版本/help支持--use-deprecated=legacy-certs，才可按原policy/审批单命令重试并保持certifi验证。禁止全局PIP_USE_DEPRECATED、trusted-host/不安全参数、安装CA或添加trustd/Mach例外；certifi拒绝则报告，不自动重装，也不声称修复其他原生证书客户端。 / pip TLS diagnosis: the error does not prove cause. Check version/help supports --use-deprecated=legacy-certs before a per-command certifi-verified retry under normal policy/approval. Keep TLS verification; no global PIP_USE_DEPRECATED, trusted-host/insecure flags, CA installation or trustd/Mach exceptions. Report certifi rejection; no automatic reinstall or claim to repair other native trust clients.";
-  return writeHint;
+  return writeHint && mirrorHint ? `${writeHint}\n${mirrorHint}` : (writeHint ?? mirrorHint);
 }

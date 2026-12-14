@@ -1,17 +1,50 @@
 import type { JudgmentPort } from "@pibot/judgment-contract";
+import { ACCOUNT_CLI_WRITE_REASON } from "../commands/cli-account-ops.ts";
+import { PUBLISH_COMMAND_REASON } from "../commands/publish-commands.ts";
 import { JEV_REVIEW_REASON } from "./confirmation-reasons.ts";
 import { explainPolicyResult } from "./explain.ts";
+import {
+  SANDBOX_CONTAINED_REASON,
+  USER_REFERENCED_REASON,
+  WORKPLACE_ARTIFACT_OPEN_REASON,
+} from "./sandbox-level1.ts";
 import type { PolicyRequest, PolicyResult } from "./types.ts";
 
-// Only the final rule-based verdict is eligible for review. Keep hard denials and asks intact.
+/** Level-1 automatic allows stay deterministic and never route through Jev. */
+const LEVEL_1_REASONS = new Set([
+  SANDBOX_CONTAINED_REASON,
+  "sandboxed_command",
+  "readonly_command",
+  "permission_always",
+  "bot_skill",
+  "bot_attachment",
+  "group_output_write",
+  USER_REFERENCED_REASON,
+  WORKPLACE_ARTIFACT_OPEN_REASON,
+]);
+
+// Jev only reviews level-2 decisions; hard denies (level 0), sandbox-contained level 1,
+// and mandatory level-3 confirmations are unchanged.
 export const jev = Object.freeze({
   async review(
     port: JudgmentPort | undefined,
     request: PolicyRequest,
     result: PolicyResult,
     signal: AbortSignal,
+    options?: { afterUntrusted?: boolean },
   ): Promise<PolicyResult> {
-    if (!port || result.decision === "deny" || signal.aborted) return result;
+    if (
+      !port ||
+      result.decision === "deny" ||
+      result.risk === "danger" ||
+      result.reason === PUBLISH_COMMAND_REASON ||
+      result.reason === ACCOUNT_CLI_WRITE_REASON ||
+      LEVEL_1_REASONS.has(result.reason) ||
+      signal.aborted
+    )
+      return result;
+    // Never let an optional risk judge relax decisions after reading untrusted content.
+    void options?.afterUntrusted;
     try {
       // This foundation sends only fixed metadata. Richer, minimized risk summaries need their
       // own evaluated integration; never transmit raw arguments, paths, or command text here.

@@ -137,6 +137,23 @@ export const policyExplanationZh = {
   "policy.reason.command_install_confirmation": "命令将安装或更新软件依赖，需要本次确认",
   "policy.reason.command_background_confirmation": "命令将在后台持续运行，需要本次确认",
   "policy.reason.sandboxed_command": "命令在安全隔离环境内运行，仅开放常用软件源网络和已有写入范围",
+  "policy.reason.sandbox_contained": "命令在安全隔离沙箱内运行，改动可撤回，无需逐条确认",
+  "policy.reason.publish_command_confirmation":
+    "这是一条对外发布、推送或上传命令，无法撤回，每次都需要你确认",
+  "policy.reason.account_cli_read_confirmation":
+    "用你本机登录的命令行账号只读查看信息，可按此文件夹记住",
+  "policy.reason.account_cli_write_confirmation":
+    "用你本机登录的命令行账号执行修改或对外操作，每次都需要你确认",
+  "policy.reason.docker_project_confirmation":
+    "只在当前项目文件夹内运行容器，不挂载宿主系统目录，可按此项目记住",
+  "policy.reason.user_global_registry_confirmation":
+    "检测到你的全局配置使用了私有软件源，首次使用需要你确认",
+  "policy.reason.user_referenced": "这是你在本次对话里直接提供的文件（修改前已自动备份）",
+  "policy.reason.task_preflight_granted": "已在本任务开始前的汇总卡片中批准（仅本次任务有效）",
+  "policy.reason.project_folder_trusted":
+    "你已允许这个 Bot 在该项目文件夹内自由工作（对外、付费和系统操作仍会问）",
+  "policy.reason.workplace_artifact_open": "打开本次任务在工作文件夹里生成的产物文件",
+  "policy.reason.after_untrusted_content": "本次运行刚读取了外部网页或邮件内容，已暂停批量自动放行",
   "policy.reason.privilege_escalation_denied": "不能提升系统权限",
   "policy.reason.incomplete_analysis": "命令无法完整分析，需要逐次确认",
   "policy.reason.windows_requires_approval": "无法确认这条 Windows 命令的影响范围，需要逐次确认",
@@ -517,6 +534,28 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "Starting a command that keeps running in the background needs approval for this call",
   "policy.reason.sandboxed_command":
     "The command runs in isolation with package-repository access and existing write boundaries",
+  "policy.reason.sandbox_contained":
+    "Command runs inside the safety sandbox with undoable changes; no confirmation needed",
+  "policy.reason.publish_command_confirmation":
+    "This command publishes, pushes, or uploads externally and cannot be undone; always asks",
+  "policy.reason.account_cli_read_confirmation":
+    "Reads information using your signed-in CLI account; can be remembered for this folder",
+  "policy.reason.account_cli_write_confirmation":
+    "Acts or makes changes using your signed-in CLI account; always asks",
+  "policy.reason.docker_project_confirmation":
+    "Runs a container limited to this project folder without host mounts; can be remembered",
+  "policy.reason.user_global_registry_confirmation":
+    "Uses a private package registry from your global config; asks once before remembering",
+  "policy.reason.user_referenced":
+    "File you directly shared in this task (automatically backed up before edits)",
+  "policy.reason.task_preflight_granted":
+    "Approved on this task’s upfront summary card (valid for this task only)",
+  "policy.reason.project_folder_trusted":
+    "You trusted this Bot to work freely in this project folder (outward, paid, and system actions still ask)",
+  "policy.reason.workplace_artifact_open":
+    "Opens an output file generated inside the working folder",
+  "policy.reason.after_untrusted_content":
+    "Requested after reading external web or email content; batch auto-allow is paused",
   "policy.reason.privilege_escalation_denied": "System privilege escalation is prohibited",
   "policy.reason.incomplete_analysis": "The command cannot be fully analyzed and needs approval",
   "policy.reason.windows_requires_approval":

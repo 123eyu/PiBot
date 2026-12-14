@@ -2727,6 +2727,12 @@ const methodCases = {
     badParams: { botId: id, folderId: "bad" },
     badResult: { ...workplace, currentId: 1 },
   },
+  "workplaces.setSensitive": {
+    params: { botId: id, folderId: id, sensitive: true },
+    result: workplace,
+    badParams: { botId: id, folderId: "home", sensitive: "yes" },
+    badResult: { ...workplace, currentId: 1 },
+  },
   "workplaces.pick": {
     params: { botId: id, create: true },
     result: { folder: { id, path: "/work/site", name: "site", lastUsedAt: date } },
@@ -2908,6 +2914,12 @@ const methodCases = {
     result: permissions,
     badParams: { isolation: { available: true } },
     badResult: { ...permissions, network: { allowAll: "yes", domains: [] } },
+  },
+  "permissions.stats": {
+    params: { days: 7 },
+    result: { days: 7, totalAsked: 3, topCategory: "run_command", byCategory: { run_command: 3 } },
+    badParams: { days: 0 },
+    badResult: { days: "7", totalAsked: -1, byCategory: [] },
   },
   "permissions.allowBlockedWebsite": {
     params: { noticeId: id, scope: "bot" },

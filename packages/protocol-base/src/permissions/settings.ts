@@ -43,6 +43,9 @@ export function isPiManagerCategory(value: string): value is PiManagerCategory {
   return (PI_MANAGER_CATEGORIES as readonly string[]).includes(value);
 }
 export const LevelSchema = z.enum(["never", "ask", "always"]);
+/** Controls how commands inside a verified sandbox behave when run_command is at "ask". */
+export const SandboxCommandModeSchema = z.enum(["allow", "readonly_and_build", "ask"]);
+export type SandboxCommandMode = z.infer<typeof SandboxCommandModeSchema>;
 // A strict shape keeps unsupported categories out of persisted settings and RPC patches.
 export const PermissionLevelsSchema = z.strictObject({
   run_command: LevelSchema,
@@ -206,6 +209,8 @@ export const PermissionsSettingsSchema = z.strictObject({
   pathEntries: z.array(text).max(200).optional(),
   dockerRuntime: DockerRuntimeSchema.optional(),
   sshHosts: SshHostsSettingsSchema.optional(),
+  /** Absent on older persisted settings; defaults to "allow" inside a verified sandbox. */
+  sandboxCommandMode: SandboxCommandModeSchema.optional(),
 });
 export const PermissionsPatchSchema = z.strictObject({
   levels: PermissionOverridesSchema.optional(),
@@ -213,6 +218,7 @@ export const PermissionsPatchSchema = z.strictObject({
   pathEntries: z.array(text).max(200).optional(),
   dockerRuntime: DockerRuntimeSchema.optional(),
   sshHosts: SshHostsSettingsSchema.optional(),
+  sandboxCommandMode: SandboxCommandModeSchema.optional(),
 });
 export const PermissionsSchema = PermissionsSettingsSchema.extend({
   isolation: IsolationSchema,
@@ -248,6 +254,7 @@ export const PermissionsSetSchema = z
     pathEntries: z.array(text).max(200).optional(),
     dockerRuntime: DockerRuntimeSchema.optional(),
     sshHosts: SshHostsSettingsSchema.optional(),
+    sandboxCommandMode: SandboxCommandModeSchema.optional(),
   })
   .refine((value) => !(value.botId && value.groupId), "Choose one permission scope");
 export const PermissionEvents = {
@@ -298,6 +305,19 @@ export const PermissionMethods = {
       paths: z.array(text).max(200),
       source: z.enum(["process", "terminal", "windows"]),
       shell: text.optional(),
+    }),
+  },
+  /** Local-only approval summary over the recent window (counts and categories only, never content). */
+  "permissions.stats": {
+    params: z.union([
+      z.undefined(),
+      z.strictObject({ days: z.number().int().min(1).max(90).optional() }),
+    ]),
+    result: z.strictObject({
+      days: z.number().int().positive(),
+      totalAsked: z.number().int().nonnegative(),
+      topCategory: CategorySchema.nullable(),
+      byCategory: z.record(z.string(), z.number().int().nonnegative()),
     }),
   },
 } as const;

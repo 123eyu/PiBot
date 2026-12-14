@@ -326,6 +326,29 @@ export interface EvaluationInput {
   commandReadRoots?: readonly string[];
   /** Trusted target probe for command risk and automatic execution; absent means unconfirmed. */
   commandIsolation?: (signal: AbortSignal) => Promise<boolean>;
+  /**
+   * Explicit isolation kind supplied by execution ("srt", verified "wsl2", or "none").
+   * Policy never guesses isolation; absence counts as "none" for sandbox-contained auto-allow.
+   */
+  isolation?: import("./sandbox-level1.ts").CommandIsolationKind;
+  /** Marks the active working folder as sensitive (disables automatic package/code-host allowlists). */
+  sensitiveFolder?: boolean;
+  /** Hostnames parsed read-only from the user's global package-manager config (credentials stripped). */
+  userGlobalRegistries?: readonly { tool: string; host: string }[];
+  /**
+   * Canonical paths explicitly provided by the person in this run (attachments, drag-and-drop,
+   * file picker, or user message). Never populated from tool outputs, web pages, or emails.
+   */
+  userReferencedPaths?: readonly string[];
+  /** True only after brain captures a restorable backup checkpoint for this user-referenced write. */
+  userReferencedBackedUp?: boolean;
+  /** Set once this run has read untrusted web, email, or external content (redacted source label only). */
+  afterUntrustedContent?: { source?: string };
+  /** In-memory level-2 needs approved on this task's preflight card; expires when the task ends. */
+  taskPreflightGrants?: readonly {
+    kind: "domain" | "folder" | "outside_program";
+    target: string;
+  }[];
   /** Trusted host selected WSL for this foreground command before applying policy. */
   wslCommand?: true;
   /**
@@ -497,6 +520,10 @@ export interface PolicyResult {
    * ACP session only (`applyEditorTerminal`). Absent when the command must ask every time.
    */
   editorSessionShape?: string;
+  /** Redacted source label attached to cards raised after reading untrusted content. */
+  afterUntrustedSource?: string;
+  /** Populated when asking once about a company/private registry from the user's global config. */
+  userGlobalRegistry?: { tool: string; host: string };
 }
 export interface PolicyOptions {
   judgment?: import("@pibot/judgment-contract").JudgmentPort;

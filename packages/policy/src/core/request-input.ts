@@ -4,6 +4,7 @@ import {
   ComputerAppIdSchema,
   ConnectorConfirmationModeSchema,
   CredentialSiteSchema,
+  DomainSchema,
   GitConfigurationFactsSchema,
   GitEntryFactsSchema,
   GitHookFactsSchema,
@@ -302,8 +303,56 @@ export function parseInput(input: EvaluationInput, platform: Platform): Evaluati
       .parse(input.boundSkillScript);
   const groupOutputRoots = outputRoots(input.groupOutputRoots, isAbsolute);
   const commandReadRoots = outputRoots(input.commandReadRoots, isAbsolute);
+  const isolation =
+    input.isolation === undefined
+      ? undefined
+      : z.enum(["srt", "wsl2", "none"]).parse(input.isolation);
+  const sensitiveFolder =
+    input.sensitiveFolder === undefined ? undefined : z.boolean().parse(input.sensitiveFolder);
+  const userReferencedPaths = outputRoots(input.userReferencedPaths, isAbsolute);
+  const userReferencedBackedUp =
+    input.userReferencedBackedUp === undefined
+      ? undefined
+      : z.boolean().parse(input.userReferencedBackedUp);
+  const userGlobalRegistries =
+    input.userGlobalRegistries === undefined
+      ? undefined
+      : z
+          .array(
+            z.strictObject({
+              tool: z.string().min(1).max(32),
+              host: DomainSchema,
+            }),
+          )
+          .max(32)
+          .parse(input.userGlobalRegistries);
+  const afterUntrustedContent =
+    input.afterUntrustedContent === undefined
+      ? undefined
+      : z
+          .strictObject({ source: z.string().min(1).max(200).optional() })
+          .parse(input.afterUntrustedContent);
+  const taskPreflightGrants =
+    input.taskPreflightGrants === undefined
+      ? undefined
+      : z
+          .array(
+            z.strictObject({
+              kind: z.enum(["domain", "folder", "outside_program"]),
+              target: z.string().min(1).max(512),
+            }),
+          )
+          .max(32)
+          .parse(input.taskPreflightGrants);
   return {
     ...input,
+    isolation,
+    sensitiveFolder,
+    userReferencedPaths,
+    userReferencedBackedUp,
+    userGlobalRegistries,
+    afterUntrustedContent,
+    taskPreflightGrants,
     gitConfiguration,
     gitHook,
     hostSsh,

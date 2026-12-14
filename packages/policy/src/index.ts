@@ -5,7 +5,7 @@ import { preparePolicyFacts } from "./core/prepare-facts.ts";
 import { parseInput } from "./core/request-input.ts";
 import type { EvaluationInput, Policy, PolicyOptions } from "./core/types.ts";
 
-export { commandNetwork } from "./core/command-consent.ts";
+export { commandNetwork, isSensitiveWorkplace } from "./core/command-consent.ts";
 export {
   DISPATCH_FOLDER_CONFIRM,
   DISPATCH_MODEL_CONFIRM,
@@ -42,9 +42,20 @@ export async function createPolicy(options: PolicyOptions): Promise<
     },
   };
 }
+export {
+  ACCOUNT_CLI_READ_REASON,
+  ACCOUNT_CLI_WRITE_REASON,
+  type AccountCliClassification,
+  classifyAccountCli,
+} from "./commands/cli-account-ops.ts";
 export { createCommandAnalyzer } from "./commands/commands.ts";
 export { DANGEROUS_RULES, dangerousReasons } from "./commands/dangerous.ts";
+export {
+  DOCKER_PROJECT_SAFE_REASON,
+  isProjectScopedDocker,
+} from "./commands/docker-safety.ts";
 export { powershellCommandNames } from "./commands/powershell-segments.ts";
+export { detectPublishCommand, PUBLISH_COMMAND_REASON } from "./commands/publish-commands.ts";
 export { isReadonlyCommand, READONLY_PROGRAMS } from "./commands/readonly-programs.ts";
 export {
   scriptLanguage,
@@ -145,6 +156,17 @@ export {
   ROUTINE_DOMAIN_APPROVAL_REASON,
   type RoutineAutoApproveOptions,
 } from "./core/routine-auto-approve.ts";
+export {
+  AFTER_UNTRUSTED_STEP,
+  type CommandIsolationKind,
+  isReadonlyOrBuildCommand,
+  PROJECT_TRUST_REASON,
+  SANDBOX_CONTAINED_REASON,
+  TASK_PREFLIGHT_REASON,
+  USER_GLOBAL_REGISTRY_REASON,
+  USER_REFERENCED_REASON,
+  WORKPLACE_ARTIFACT_OPEN_REASON,
+} from "./core/sandbox-level1.ts";
 export { pinnedScriptFile, scriptPinnedScope } from "./core/script-consent.ts";
 export type * from "./core/types.ts";
 export {
@@ -153,6 +175,7 @@ export {
   YOLO_NOT_COVERED,
   YOLO_REASON,
 } from "./core/yolo.ts";
+export { describeProgram, type ProgramLabel } from "./display/plain-labels.ts";
 export { createGrantScope, matchesGrant, siteCovers } from "./grants/grants.ts";
 export {
   isPublicRoutineDomain,
@@ -178,6 +201,20 @@ export {
   secretUsePolicy,
 } from "./secrets/secret-use.ts";
 export { secretWriteOutDenied } from "./secrets/secret-write-out.ts";
+export {
+  CHINA_MIRROR_HOSTS,
+  CODE_HOSTING_HOSTS,
+  describeWebsite,
+  isModelDataHost,
+  isSandboxDefaultAllowedHost,
+  isTelemetryHost,
+  MODEL_DATA_HOSTS,
+  PACKAGE_REGISTRY_HOSTS,
+  SANDBOX_DEFAULT_ALLOWED_HOSTS,
+  TELEMETRY_DENY_HOSTS,
+  TOOLCHAIN_DOWNLOAD_HOSTS,
+  type WebsiteLabel,
+} from "./targets/network-lists.ts";
 export {
   browserPrivateNetworkHost,
   browserPrivateOrigin,

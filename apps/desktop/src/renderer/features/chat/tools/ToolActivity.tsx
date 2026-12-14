@@ -16,6 +16,7 @@ import { useEffect, useId, useState } from "react";
 import { BackgroundLine } from "../status/BackgroundLine.tsx";
 import { SandboxBlockLine, useSandboxNotices } from "../status/SandboxNotices.tsx";
 import yoloStyles from "../status/yolo.module.css";
+import { ApprovalBatchCard, isBatchableApproval } from "./ApprovalBatchCard.tsx";
 import { ApprovalCard, type ApprovalDecision, ApprovalResult } from "./ApprovalCard.tsx";
 import lively from "./lively.module.css";
 import type { ActivityTool } from "./local-activity.ts";
@@ -115,6 +116,32 @@ export function ToolActivity({
   );
   const visibleUnmatched = unmatched.filter((approval) => approval.status === "pending");
   const settledUnmatched = unmatched.filter((approval) => approval.status !== "pending");
+  // Allowed by YOLO (no card, or a card YOLO let through) reads that way, not "You allowed".
+  const yoloOf = (step: (typeof steps)[number]) =>
+    !step.approval || step.approval.status === "allowed" ? step.tool.yolo : undefined;
+  // Group concurrent normal-risk approvals sharing a batchGroupId into one batch card.
+  // Level-3 (danger) and special cards never batch and always render individually.
+  const batchesByGroup = new Map<string, Approval[]>();
+  if (!inlineApprovals && !receiptHistory) {
+    const candidates: Approval[] = [];
+    for (const step of attention) {
+      if (step.approval && "id" in step.approval && !yoloOf(step)) candidates.push(step.approval);
+    }
+    for (const approval of visibleUnmatched) candidates.push(approval);
+    for (const approval of candidates) {
+      if (!isBatchableApproval(approval) || !approval.batchGroupId) continue;
+      const list = batchesByGroup.get(approval.batchGroupId) ?? [];
+      list.push(approval);
+      batchesByGroup.set(approval.batchGroupId, list);
+    }
+    for (const [groupId, list] of batchesByGroup) {
+      if (list.length < 2) batchesByGroup.delete(groupId);
+    }
+  }
+  const batchedIds = new Set(
+    [...batchesByGroup.values()].flatMap((list) => list.map((item) => item.id)),
+  );
+  const renderedBatches = new Set<string>();
   const focusesStep =
     !!focusToolCallId &&
     (grouped.some((step) => step.tool.toolCallId === focusToolCallId) ||
@@ -135,9 +162,6 @@ export function ToolActivity({
     !!sandboxNotices(runId, step.tool.toolCallId)?.length;
   const pinned = grouped.filter(isPinned);
   const folded = grouped.filter((step) => !isPinned(step));
-  // Allowed by YOLO (no card, or a card YOLO let through) reads that way, not "You allowed".
-  const yoloOf = (step: (typeof steps)[number]) =>
-    !step.approval || step.approval.status === "allowed" ? step.tool.yolo : undefined;
   const renderStep = (step: (typeof steps)[number], forceOpen = false, executing = false) => (
     <ToolCallRow
       key={step.tool.toolCallId}
@@ -284,8 +308,43 @@ export function ToolActivity({
           </div>
         </>
       )}
-      {attention.map((step) => renderStep(step, true))}
-      {visibleUnmatched.map(renderUnmatched)}
+      {attention.map((step) => {
+        const approval = step.approval && "id" in step.approval ? step.approval : undefined;
+        if (approval?.batchGroupId && batchedIds.has(approval.id)) {
+          if (renderedBatches.has(approval.batchGroupId)) return null;
+          renderedBatches.add(approval.batchGroupId);
+          const batch = batchesByGroup.get(approval.batchGroupId) ?? [];
+          return (
+            <ApprovalBatchCard
+              key={`batch-${approval.batchGroupId}`}
+              approvals={batch}
+              conversationId={conversationId}
+              context={approvalContext}
+              refresh={refresh}
+              decide={decide}
+            />
+          );
+        }
+        return renderStep(step, true);
+      })}
+      {visibleUnmatched.map((approval) => {
+        if (approval.batchGroupId && batchedIds.has(approval.id)) {
+          if (renderedBatches.has(approval.batchGroupId)) return null;
+          renderedBatches.add(approval.batchGroupId);
+          const batch = batchesByGroup.get(approval.batchGroupId) ?? [];
+          return (
+            <ApprovalBatchCard
+              key={`batch-${approval.batchGroupId}`}
+              approvals={batch}
+              conversationId={conversationId}
+              context={approvalContext}
+              refresh={refresh}
+              decide={decide}
+            />
+          );
+        }
+        return renderUnmatched(approval);
+      })}
       {current.map((step) => renderStep(step, false, true))}
       {/* A server still running stays visible (and stoppable) with its step folded away. */}
       {!showGroup &&

@@ -96,7 +96,16 @@ export class PermissionService {
     }
   }
   async set(params: KernelMethodParams["permissions.set"]): Promise<Permissions> {
-    const { botId, groupId, levels, network, pathEntries, dockerRuntime, sshHosts } = params;
+    const {
+      botId,
+      groupId,
+      levels,
+      network,
+      pathEntries,
+      dockerRuntime,
+      sshHosts,
+      sandboxCommandMode,
+    } = params;
     // Owner decision 2026-11-24: these levels exist only on the default Pi's own page.
     if (
       PI_MANAGER_CATEGORIES.some((category) => levels?.[category] !== undefined) &&
@@ -111,9 +120,16 @@ export class PermissionService {
       transaction(this.db, () => {
         const before = this.repo.get();
         const next = this.repo.set(
-          PermissionsPatchSchema.parse({ levels, network, pathEntries, dockerRuntime, sshHosts }),
+          PermissionsPatchSchema.parse({
+            levels,
+            network,
+            pathEntries,
+            dockerRuntime,
+            sshHosts,
+            sandboxCommandMode,
+          }),
         );
-        const fields = Object.keys(next).filter(
+        const fields = [...new Set([...Object.keys(before), ...Object.keys(next)])].filter(
           (key) =>
             !isDeepStrictEqual(
               before[key as keyof PermissionsSettings],
@@ -126,6 +142,8 @@ export class PermissionService {
       if (dockerRuntime !== undefined) throw new RpcError(-32602, "Docker is a global setting");
       if (pathEntries !== undefined) throw new RpcError(-32602, "PATH is a global setting");
       if (sshHosts !== undefined) throw new RpcError(-32602, "SSH hosts are a global setting");
+      if (sandboxCommandMode !== undefined)
+        throw new RpcError(-32602, "Sandbox command mode is a global setting");
       const global = this.repo.get();
       const next = {
         ...(groupId ? this.groupOverrides(groupId) : this.overrides(botId as string)),

@@ -25,7 +25,7 @@ import {
   useRpc,
   useSettings,
 } from "@pibot/renderer-kit";
-import { ActionCard, Button, Combobox, Icon } from "@pibot/ui";
+import { ActionCard, Button, Chip, Combobox, Icon } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import { ConnectorApprovalScope } from "./ConnectorApprovalScope.tsx";
 import { DraftCard } from "./DraftCard.tsx";
@@ -173,11 +173,15 @@ function StandardApprovalCard({
   const [retain, setRetain] = useState(false);
   const [networkRemember, setNetworkRemember] = useState(false);
   const [selectedScope, setSelectedScope] = useState("");
+  const [selectedPreflight, setSelectedPreflight] = useState<number[]>(() =>
+    (approval.preflightItems ?? []).map((_, index) => index),
+  );
   const choiceApproval = useRef(approval.id);
   if (choiceApproval.current !== approval.id) {
     choiceApproval.current = approval.id;
     setConnectorChoice("once");
     setConsenting(false);
+    setSelectedPreflight((approval.preflightItems ?? []).map((_, index) => index));
   }
   const secretVersion = JSON.stringify(approval.secretUses ?? []);
   const secretKey = `${approval.id}:${secretVersion}`;
@@ -354,6 +358,60 @@ function StandardApprovalCard({
           setSecretChanged(true);
       }
       // A failed refresh cannot turn an unconfirmed decision into a successful one.
+      try {
+        await refresh();
+      } catch {
+        if (active.current) setError(true);
+      }
+    } finally {
+      locked.current = false;
+      if (active.current) setBusy(false);
+    }
+  };
+  const resolvePreflight = async (approved?: number[]) => {
+    if (!peer || locked.current || expired) return;
+    locked.current = true;
+    setBusy(true);
+    setError(false);
+    const convId = approval.conversationId ?? conversationId;
+    try {
+      await peer.call("approvals.resolve", {
+        id: approval.id,
+        decision: "allow",
+        remember: false,
+        ...(approved !== undefined ? { preflightApproved: approved } : {}),
+        ...(convId ? { conversationId: convId } : {}),
+      });
+      await refresh();
+    } catch {
+      if (active.current) setError(true);
+      try {
+        await refresh();
+      } catch {
+        if (active.current) setError(true);
+      }
+    } finally {
+      locked.current = false;
+      if (active.current) setBusy(false);
+    }
+  };
+  const resolveTrustProjectFolder = async () => {
+    if (!peer || locked.current || expired) return;
+    locked.current = true;
+    setBusy(true);
+    setError(false);
+    const convId = approval.conversationId ?? conversationId;
+    try {
+      await peer.call("approvals.resolve", {
+        id: approval.id,
+        decision: "allow",
+        remember: false,
+        trustProjectFolder: true,
+        ...(convId ? { conversationId: convId } : {}),
+      });
+      await refresh();
+    } catch {
+      if (active.current) setError(true);
       try {
         await refresh();
       } catch {
@@ -563,15 +621,32 @@ function StandardApprovalCard({
   ];
   const scope = scopes.find((option) => option.id === selectedScope) ?? scopes[0];
   const disabled = !peer || busy || expired;
-  const displayTitle = approval.searchDisclosure
-    ? t(
-        approval.searchDisclosure.provider === "keyless"
-          ? "search.keylessDisclosure"
-          : approval.searchDisclosure.provider === "bing"
-            ? "search.bingDisclosure"
-            : "search.chatDisclosure",
-      )
-    : title;
+  const preflightItems = approval.preflightItems;
+  const hasPreflight = !!preflightItems?.length;
+  const plainSummary = approval.plainSummary;
+  const recommendDeny = !hasPreflight && plainSummary?.recommended === "deny";
+  const collapseTechnical = !!plainSummary && !tokenCard && !modelOptions && !hasPreflight;
+  const allowLabel = t(
+    (retain && scope) || connectorChoice !== "once"
+      ? "approval.allowRemember"
+      : approval.searchDisclosure
+        ? "search.allow"
+        : isRoutineCard
+          ? "routines.allowOnce"
+          : "approval.allowOnce",
+  );
+  const runAllow = () => void (retain && scope ? scope.run() : resolve("allow"));
+  const displayTitle = hasPreflight
+    ? t("approval.preflight.title")
+    : approval.searchDisclosure
+      ? t(
+          approval.searchDisclosure.provider === "keyless"
+            ? "search.keylessDisclosure"
+            : approval.searchDisclosure.provider === "bing"
+              ? "search.bingDisclosure"
+              : "search.chatDisclosure",
+        )
+      : title;
   const countdown =
     remaining > 0 ? (
       <small
@@ -588,6 +663,108 @@ function StandardApprovalCard({
         )}
       </small>
     ) : undefined;
+  const technicalBlock = (
+    <>
+      {tokenCard ? (
+        <>
+          <dl className={styles.facts}>
+            {approval.command && (
+              <div>
+                <dt>{t("approval.row.command")}</dt>
+                <dd>
+                  <code style={{ overflowWrap: "anywhere" }}>{approval.command}</code>
+                </dd>
+              </div>
+            )}
+            <div>
+              <dt>{t("approval.row.tokens")}</dt>
+              <dd>
+                {t("approval.tokensHidden", {
+                  names: secretNames.join(t("tool.group.separator")),
+                })}
+              </dd>
+            </div>
+            {tokenCwd && (
+              <div>
+                <dt>{t("approval.row.cwd")}</dt>
+                <dd>{tokenCwd}</dd>
+              </div>
+            )}
+          </dl>
+          <p className={styles.note}>{t("approval.tokenInjection")}</p>
+        </>
+      ) : sandboxService ? (
+        // The website card's target block: inset like the rest of the card, sentence in grey.
+        <div className={styles.url}>
+          {serviceLabel} · {serviceProgram}
+          <small>
+            {t(systemService ? "facts.value.system_service" : "facts.value.local_service")}
+          </small>
+        </div>
+      ) : (
+        approval.command && (
+          <pre className={styles.command}>
+            <code>{approval.command}</code>
+          </pre>
+        )
+      )}
+      {approval.url && (
+        <div className={styles.url}>
+          {approval.url}
+          <small>{approval.domain}</small>
+        </div>
+      )}
+      <ApprovalExplanation
+        {...approvalExplanation(approval, t)}
+        collapsedTitle={t("approval.whyAsk")}
+      />
+      <dl className={styles.facts}>
+        {facts.map((fact) => (
+          <div
+            key={JSON.stringify(fact)}
+            className={
+              fact.risk === "danger" || (deleteRisk && fact.kind === "write")
+                ? styles.risk
+                : undefined
+            }
+          >
+            <dt>{fact.label ?? t(`facts.${fact.labelKey ?? fact.kind}`)}</dt>
+            <dd style={fact.kind === "write" ? { whiteSpace: "pre-wrap" } : undefined}>
+              {fact.labelKey === "videoModel" && modelOptions ? (
+                <Combobox
+                  {...comboboxText}
+                  label={t("video.model")}
+                  placeholder={t("models.selectModel")}
+                  hideLabel
+                  variant="pill"
+                  options={modelOptions}
+                  value={modelOption?.id ?? ""}
+                  disabled={busy || expired}
+                  onValueChange={(id) => {
+                    setModelOptionId(id);
+                    setQuoteChanged(false);
+                    setError(false);
+                  }}
+                />
+              ) : systemService && fact.kind === "network" && fact.value === serviceTarget ? (
+                <details>
+                  <summary>{t("approval.systemServiceDetails")}</summary>
+                  {fact.value}
+                </details>
+              ) : fact.labelKey === "diff" && approvalFactText(fact, t).length > 320 ? (
+                <details>
+                  <summary>{t("approval.showDiff")}</summary>
+                  {approvalFactText(fact, t)}
+                </details>
+              ) : (
+                approvalFactText(fact, t)
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
   return (
     <section
       tabIndex={-1}
@@ -602,11 +779,13 @@ function StandardApprovalCard({
           disabled ||
           secretChanged ||
           quoteChanged ||
+          recommendDeny ||
+          hasPreflight ||
           event.repeat
         )
           return;
         event.preventDefault();
-        void (retain && scope ? scope.run() : resolve("allow"));
+        runAllow();
       }}
     >
       <span role="status" className={lively.visuallyHidden}>
@@ -633,29 +812,58 @@ function StandardApprovalCard({
           />
         }
         headerEnd={countdown}
-        dismiss={{
-          label: t("approval.deny"),
-          disabled,
-          onClick: () => void resolve("deny"),
-        }}
-        alternate={
-          error || expired ? { label: t("common.retry"), onClick: () => void refresh() } : undefined
+        dismiss={
+          recommendDeny
+            ? error || expired
+              ? { label: t("common.retry"), onClick: () => void refresh() }
+              : undefined
+            : {
+                label: t("approval.deny"),
+                disabled,
+                onClick: () => void resolve("deny"),
+              }
         }
-        primary={{
-          label: t(
-            (retain && scope) || connectorChoice !== "once"
-              ? "approval.allowRemember"
-              : approval.searchDisclosure
-                ? "search.allow"
-                : isRoutineCard
-                  ? "routines.allowOnce"
-                  : "approval.allowOnce",
-          ),
-          loading: busy,
-          disabled: disabled || secretChanged || quoteChanged,
-          onClick: () => void (retain && scope ? scope.run() : resolve("allow")),
-        }}
+        alternate={
+          hasPreflight
+            ? {
+                label: t("approval.preflight.allowSelected"),
+                disabled: disabled || selectedPreflight.length === 0,
+                onClick: () => void resolvePreflight([...selectedPreflight].sort((a, b) => a - b)),
+              }
+            : recommendDeny
+              ? {
+                  label: allowLabel,
+                  loading: busy,
+                  disabled: disabled || secretChanged || quoteChanged,
+                  onClick: runAllow,
+                }
+              : error || expired
+                ? { label: t("common.retry"), onClick: () => void refresh() }
+                : undefined
+        }
+        primary={
+          hasPreflight
+            ? {
+                label: t("approval.preflight.allowAll"),
+                loading: busy,
+                disabled,
+                onClick: () => void resolvePreflight(undefined),
+              }
+            : recommendDeny
+              ? {
+                  label: t("approval.deny"),
+                  disabled,
+                  onClick: () => void resolve("deny"),
+                }
+              : {
+                  label: allowLabel,
+                  loading: busy,
+                  disabled: disabled || secretChanged || quoteChanged,
+                  onClick: runAllow,
+                }
+        }
         supplementary={
+          !hasPreflight &&
           scope && (
             <div className={lively.scope}>
               <label className={styles.check}>
@@ -691,6 +899,80 @@ function StandardApprovalCard({
           <p className={styles.context}>
             {t("group.approvalContext", { name: context.botName, group: context.groupName })}
           </p>
+        )}
+        {approval.afterUntrustedSource && (
+          <p role="note" className={lively.untrustedBanner}>
+            <Icon name="warning" size={14} />
+            <span>{t("approval.afterUntrusted", { source: approval.afterUntrustedSource })}</span>
+          </p>
+        )}
+        {plainSummary && (
+          <div className={lively.plainSummary}>
+            <div className={lively.plainChips}>
+              {plainSummary.concerns.map((concern) => (
+                <Chip
+                  key={concern}
+                  tone={
+                    approval.risk === "danger"
+                      ? "danger"
+                      : concern === "account_money" || concern === "privacy"
+                        ? "warn"
+                        : "neutral"
+                  }
+                >
+                  {t(`approval.concern.${concern}`)}
+                </Chip>
+              ))}
+              <Chip tone={plainSummary.undoable ? "ok" : "warn"}>
+                {t(plainSummary.undoable ? "approval.undoable" : "approval.notUndoable")}
+              </Chip>
+            </div>
+            {plainSummary.targetLabel && (
+              <p className={lively.plainTarget}>
+                {pickLocalized(plainSummary.targetLabel, language)}
+              </p>
+            )}
+            {plainSummary.dataExposure && (
+              <p className={lively.plainNote}>
+                {pickLocalized(plainSummary.dataExposure, language)}
+              </p>
+            )}
+            {plainSummary.denyImpact && (
+              <p className={lively.plainNote}>{pickLocalized(plainSummary.denyImpact, language)}</p>
+            )}
+          </div>
+        )}
+        {hasPreflight && preflightItems && (
+          <ul className={lively.preflightList}>
+            {preflightItems.map((item, index) => {
+              const checked = selectedPreflight.includes(index);
+              return (
+                <li key={`${item.kind}:${item.target}`} className={lively.preflightItem}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={disabled}
+                    aria-label={item.target}
+                    onChange={(event) => {
+                      const nextChecked = event.currentTarget.checked;
+                      setSelectedPreflight((previous) =>
+                        nextChecked
+                          ? [...new Set([...previous, index])]
+                          : previous.filter((value) => value !== index),
+                      );
+                    }}
+                  />
+                  <div className={lively.preflightItemText}>
+                    <div className={lively.preflightItemHead}>
+                      <Chip>{t(`approval.preflight.kind.${item.kind}`)}</Chip>
+                      <strong>{item.target}</strong>
+                    </div>
+                    {item.why && <small>{item.why}</small>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
         {yoloSkip && <p className={styles.warning}>{yoloSkip}</p>}
         {!approval.isolation.available &&
@@ -746,104 +1028,41 @@ function StandardApprovalCard({
             {t("search.querySummary", { query: approval.searchDisclosure.querySummary })}
           </p>
         )}
-        {tokenCard ? (
-          <>
-            <dl className={styles.facts}>
-              {approval.command && (
-                <div>
-                  <dt>{t("approval.row.command")}</dt>
-                  <dd>
-                    <code style={{ overflowWrap: "anywhere" }}>{approval.command}</code>
-                  </dd>
-                </div>
-              )}
-              <div>
-                <dt>{t("approval.row.tokens")}</dt>
-                <dd>
-                  {t("approval.tokensHidden", {
-                    names: secretNames.join(t("tool.group.separator")),
-                  })}
-                </dd>
-              </div>
-              {tokenCwd && (
-                <div>
-                  <dt>{t("approval.row.cwd")}</dt>
-                  <dd>{tokenCwd}</dd>
-                </div>
-              )}
-            </dl>
-            <p className={styles.note}>{t("approval.tokenInjection")}</p>
-          </>
-        ) : sandboxService ? (
-          // The website card's target block: inset like the rest of the card, sentence in grey.
-          <div className={styles.url}>
-            {serviceLabel} · {serviceProgram}
-            <small>
-              {t(systemService ? "facts.value.system_service" : "facts.value.local_service")}
-            </small>
-          </div>
+        {collapseTechnical ? (
+          <details className={lively.technicalDetails}>
+            <summary>{t("approval.technicalDetails")}</summary>
+            <div className={lively.technicalDetailsBody}>{technicalBlock}</div>
+          </details>
         ) : (
-          approval.command && (
-            <pre className={styles.command}>
-              <code>{approval.command}</code>
-            </pre>
-          )
+          technicalBlock
         )}
-        {approval.url && (
-          <div className={styles.url}>
-            {approval.url}
-            <small>{approval.domain}</small>
+        {!paused && approval.repeatSuggestion && (
+          <div className={lively.repeatBanner}>
+            {approval.repeatSuggestion.projectFolder ? (
+              <>
+                <p>
+                  {t("approval.repeat.projectFolder", {
+                    count: approval.repeatSuggestion.count,
+                  })}
+                </p>
+                <Button
+                  variant="secondary"
+                  disabled={disabled}
+                  loading={busy}
+                  onClick={() => void resolveTrustProjectFolder()}
+                >
+                  {t("approval.repeat.trustProjectFolder")}
+                </Button>
+              </>
+            ) : (
+              <p>
+                {t("approval.repeat.rememberTip", {
+                  count: approval.repeatSuggestion.count,
+                })}
+              </p>
+            )}
           </div>
         )}
-        <ApprovalExplanation
-          {...approvalExplanation(approval, t)}
-          collapsedTitle={t("approval.whyAsk")}
-        />
-        <dl className={styles.facts}>
-          {facts.map((fact) => (
-            <div
-              key={JSON.stringify(fact)}
-              className={
-                fact.risk === "danger" || (deleteRisk && fact.kind === "write")
-                  ? styles.risk
-                  : undefined
-              }
-            >
-              <dt>{fact.label ?? t(`facts.${fact.labelKey ?? fact.kind}`)}</dt>
-              <dd style={fact.kind === "write" ? { whiteSpace: "pre-wrap" } : undefined}>
-                {fact.labelKey === "videoModel" && modelOptions ? (
-                  <Combobox
-                    {...comboboxText}
-                    label={t("video.model")}
-                    placeholder={t("models.selectModel")}
-                    hideLabel
-                    variant="pill"
-                    options={modelOptions}
-                    value={modelOption?.id ?? ""}
-                    disabled={busy || expired}
-                    onValueChange={(id) => {
-                      setModelOptionId(id);
-                      setQuoteChanged(false);
-                      setError(false);
-                    }}
-                  />
-                ) : systemService && fact.kind === "network" && fact.value === serviceTarget ? (
-                  <details>
-                    <summary>{t("approval.systemServiceDetails")}</summary>
-                    {fact.value}
-                  </details>
-                ) : fact.labelKey === "diff" && approvalFactText(fact, t).length > 320 ? (
-                  <details>
-                    <summary>{t("approval.showDiff")}</summary>
-                    {approvalFactText(fact, t)}
-                  </details>
-                ) : (
-                  approvalFactText(fact, t)
-                )}
-              </dd>
-            </div>
-          ))}
-        </dl>
         {/* The lasting way is the topic's folder (like /add-dir), never this card. */}
         {outsideWrite && (
           <div className={styles.context}>

@@ -176,6 +176,7 @@ export const GENERAL_TOOLS = [
   "todo_update",
   "todo_pause",
   "ask_user",
+  "declare_needs",
   "run_command",
   "background_command",
   "write_stdin",
