@@ -19,6 +19,7 @@ const UNINSTALL_TIMEOUT_MS = 60_000;
 export interface WinNativeLifecycleOptions {
   platform: NodeJS.Platform;
   resourcesDir?: string;
+  env?: NodeJS.ProcessEnv;
   force?: boolean;
   signal: AbortSignal;
 }
@@ -40,7 +41,10 @@ export async function installWinNativeSandbox(
   if (options.platform !== "win32")
     throw new WinNativeSandboxError("win_sandbox_platform_unsupported");
   options.signal.throwIfAborted();
-  const resolved = await resolveSrtWinSpawn({ resourcesDir: options.resourcesDir });
+  const resolved = await resolveSrtWinSpawn({
+    resourcesDir: options.resourcesDir,
+    env: options.env,
+  });
   if (!resolved) throw new WinNativeSandboxError("win_sandbox_binary_missing");
 
   try {
@@ -72,6 +76,7 @@ export async function installWinNativeSandbox(
   const inspection = await inspectWinNativeSandbox({
     platform: options.platform,
     resourcesDir: options.resourcesDir,
+    env: options.env,
     verifyEgress: false,
   });
   if (!inspection.installed || inspection.needsReinstall) {
@@ -90,7 +95,10 @@ export async function uninstallWinNativeSandbox(
   if (options.platform !== "win32")
     throw new WinNativeSandboxError("win_sandbox_platform_unsupported");
   options.signal.throwIfAborted();
-  const resolved = await resolveSrtWinSpawn({ resourcesDir: options.resourcesDir });
+  const resolved = await resolveSrtWinSpawn({
+    resourcesDir: options.resourcesDir,
+    env: options.env,
+  });
   if (!resolved) throw new WinNativeSandboxError("win_sandbox_binary_missing");
 
   try {

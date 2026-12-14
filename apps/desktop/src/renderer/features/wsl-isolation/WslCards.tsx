@@ -344,7 +344,7 @@ export function WslSettingsCard() {
             description={t("permissions.wsl.nativeSummary")}
             primary={{
               label: t("permissions.wsl.checkAgain"),
-              disabled: isolation.busy,
+              disabled: isolation.busy || isolation.checking,
               onClick: () => isolation.reload(true),
             }}
             alternate={{
@@ -464,7 +464,7 @@ export function WslSettingsCard() {
           description={t("permissions.wsl.noSandboxLead")}
           primary={{
             label: t("permissions.wsl.checkAgain"),
-            disabled: isolation.busy,
+            disabled: isolation.busy || isolation.checking,
             onClick: () => isolation.reload(true),
           }}
           alternate={
@@ -541,7 +541,7 @@ export function WslSettingsCard() {
         }
       : {
           label: t("permissions.wsl.checkAgain"),
-          disabled: isolation.busy,
+          disabled: isolation.busy || isolation.checking,
           onClick: () => isolation.reload(true),
         };
 
@@ -558,7 +558,7 @@ export function WslSettingsCard() {
         (status.available && !status.reboot && !status.selection && status.download && !candidate)
       ? {
           label: t("permissions.wsl.checkAgain"),
-          disabled: isolation.busy,
+          disabled: isolation.busy || isolation.checking,
           onClick: () => isolation.reload(true),
         }
       : undefined;

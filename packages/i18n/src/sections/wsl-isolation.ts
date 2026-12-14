@@ -116,6 +116,8 @@ export const wslIsolationZh = {
     "此系统不支持 Windows 原生沙箱。",
   "permissions.wsl.nativeReason.win_sandbox_binary_missing":
     "未找到 Windows 沙箱组件，请重新安装 Pi Bot。",
+  "permissions.wsl.nativeReason.win_sandbox_runtime_missing":
+    "系统缺少 Visual C++ 运行库，暂时无法启动 Windows 原生沙箱。安装 Microsoft Visual C++ Redistributable 后重新检测，或直接按下方方式继续使用。",
   "permissions.wsl.nativeReason.win_sandbox_not_installed": "尚未安装 Windows 原生沙箱。",
   "permissions.wsl.nativeReason.win_sandbox_reinstall_required":
     "Windows 沙箱版本不一致，需要重新安装一次。",
@@ -273,6 +275,8 @@ export const wslIsolationEn: Record<keyof typeof wslIsolationZh, string> = {
     "Windows native sandbox is not supported on this system.",
   "permissions.wsl.nativeReason.win_sandbox_binary_missing":
     "The Windows sandbox helper is missing. Reinstall Pi Bot.",
+  "permissions.wsl.nativeReason.win_sandbox_runtime_missing":
+    "The Microsoft Visual C++ Runtime is missing on this computer, so the Windows native sandbox cannot start yet. Install the Visual C++ Redistributable and check again, or continue with the options below.",
   "permissions.wsl.nativeReason.win_sandbox_not_installed":
     "Windows native sandbox is not installed yet.",
   "permissions.wsl.nativeReason.win_sandbox_reinstall_required":

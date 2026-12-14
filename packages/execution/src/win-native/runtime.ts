@@ -35,6 +35,7 @@ export interface WinNativeRuntimeOptions {
   platform: NodeJS.Platform;
   dataDir: string;
   resourcesDir?: string;
+  env?: NodeJS.ProcessEnv;
   audit?(entry: WinNativeAuditEntry): void | Promise<void>;
   onStateChange?(): void;
 }
@@ -105,6 +106,7 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
     const inspection = await inspectWinNativeSandbox({
       platform: options.platform,
       resourcesDir: options.resourcesDir,
+      env: options.env,
       verifyEgress: opts?.verifyEgress && state.enabled === true,
     });
     signal.throwIfAborted();
@@ -166,10 +168,12 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
         const current = await inspectWinNativeSandbox({
           platform: options.platform,
           resourcesDir: options.resourcesDir,
+          env: options.env,
         });
         await installWinNativeSandbox({
           platform: options.platform,
           resourcesDir: options.resourcesDir,
+          env: options.env,
           force: current.needsReinstall || current.installed,
           signal,
         });
@@ -205,6 +209,7 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
         await uninstallWinNativeSandbox({
           platform: options.platform,
           resourcesDir: options.resourcesDir,
+          env: options.env,
           signal,
         });
         await saveState(path, {

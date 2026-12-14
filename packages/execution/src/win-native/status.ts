@@ -11,6 +11,7 @@ import { resolveSrtWinSpawn } from "./paths.ts";
 export type WinNativeSandboxReason =
   | "win_sandbox_platform_unsupported"
   | "win_sandbox_binary_missing"
+  | "win_sandbox_runtime_missing"
   | "win_sandbox_not_installed"
   | "win_sandbox_reinstall_required"
   | "win_sandbox_seclogon_disabled"
@@ -45,12 +46,21 @@ export class WinNativeSandboxError extends Error {
   }
 }
 
+/** Detects `STATUS_DLL_NOT_FOUND` (0xC0000135 / 3221225781) when VC++ Runtime is absent. */
+function isMissingWindowsRuntimeError(error: WindowsSandboxError): boolean {
+  if (error.code !== "srt_win_nonzero" && error.code !== "spawn_failed") return false;
+  return /\b(?:3221225781|-1073741515|0x?c0000135|STATUS_DLL_NOT_FOUND|VCRUNTIME140)\b/iu.test(
+    error.message,
+  );
+}
+
 export function mapWindowsSandboxError(
   error: unknown,
   fallback: WinNativeSandboxReason,
 ): WinNativeSandboxReason {
   if (error instanceof WinNativeSandboxError) return error.reason;
   if (error instanceof WindowsSandboxError) {
+    if (isMissingWindowsRuntimeError(error)) return "win_sandbox_runtime_missing";
     switch (error.code) {
       case "srt_win_not_found":
         return "win_sandbox_binary_missing";
@@ -115,6 +125,7 @@ export interface WinNativeInspection {
 export async function inspectWinNativeSandbox(options: {
   platform: NodeJS.Platform;
   resourcesDir?: string;
+  env?: NodeJS.ProcessEnv;
   verifyEgress?: boolean;
 }): Promise<WinNativeInspection> {
   if (options.platform !== "win32") {
@@ -125,7 +136,10 @@ export async function inspectWinNativeSandbox(options: {
       reason: "win_sandbox_platform_unsupported",
     };
   }
-  const resolved = await resolveSrtWinSpawn({ resourcesDir: options.resourcesDir });
+  const resolved = await resolveSrtWinSpawn({
+    resourcesDir: options.resourcesDir,
+    env: options.env,
+  });
   if (!resolved) {
     return {
       supported: false,
@@ -203,7 +217,8 @@ export async function inspectWinNativeSandbox(options: {
   } catch (error) {
     const reason = mapWindowsSandboxError(error, "win_sandbox_probe_failed");
     return {
-      supported: reason !== "win_sandbox_binary_missing",
+      supported:
+        reason !== "win_sandbox_binary_missing" && reason !== "win_sandbox_runtime_missing",
       installed:
         reason === "win_sandbox_wfp_inactive" || reason === "win_sandbox_reinstall_required",
       needsReinstall: reason === "win_sandbox_reinstall_required",

@@ -46,6 +46,7 @@ const confirm = z.literal(true);
 const winNativeReason = z.enum([
   "win_sandbox_platform_unsupported",
   "win_sandbox_binary_missing",
+  "win_sandbox_runtime_missing",
   "win_sandbox_not_installed",
   "win_sandbox_reinstall_required",
   "win_sandbox_seclogon_disabled",

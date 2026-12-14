@@ -69,7 +69,9 @@ function workspaceSandboxRuntime() {
  * workspace; shared by command hosts and external-agent hosts. A missing helper fails closed.
  */
 export function createSandboxDependencies(
-  options: Pick<ExecOptions, "platform" | "resourcesDir" | "helperArgs">,
+  options: Pick<ExecOptions, "platform" | "resourcesDir" | "helperArgs"> & {
+    env?: NodeJS.ProcessEnv;
+  },
 ) {
   let ripgrep: Promise<string> | undefined;
   const ripgrepPath = () => {
@@ -110,7 +112,7 @@ export function createSandboxDependencies(
         if (!helper) throw new ExecError("isolation_unavailable", "seccomp_helper_unavailable");
       }
       if (options.platform === "win32") {
-        srtWin = await resolveSrtWinPath({ resourcesDir: options.resourcesDir });
+        srtWin = await resolveSrtWinPath({ resourcesDir: options.resourcesDir, env: options.env });
         if (!srtWin) throw new ExecError("isolation_unavailable", "srt_win_unavailable");
       }
       return { rg, ...(helper ? { helper } : {}), ...(srtWin ? { srtWin } : {}) };

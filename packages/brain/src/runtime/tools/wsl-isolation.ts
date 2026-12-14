@@ -54,6 +54,7 @@ export class WslIsolation {
       platform,
       dataDir,
       resourcesDir,
+      env,
       audit: (entry) => this.auditNative(entry),
       onStateChange: () => {
         this.local.target.invalidateIsolationStatus?.();

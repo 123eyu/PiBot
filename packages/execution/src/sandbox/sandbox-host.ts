@@ -337,9 +337,14 @@ async function main() {
         ? {}
         : windowsExtraEnvPayload(payload.env, payload.config.credentials);
       const hasExtraEnv = Object.keys(extraEnv).length > 0;
+      const cwdPrelude = payload.cwd
+        ? // CreateProcessWithLogonW(srt-sandbox) falls back to C:\ when cwd is inside the
+          // host user's profile; Set-Location works once the session ACL grants the workspace.
+          `Set-Location -LiteralPath '${payload.cwd.replaceAll("'", "''")}'\n`
+        : "";
       const psScript = hasExtraEnv
-        ? `${WINDOWS_ENV_PRELUDE}\n${psArgs[psArgs.length - 1]}`
-        : (psArgs[psArgs.length - 1] as string);
+        ? `${WINDOWS_ENV_PRELUDE}\n${cwdPrelude}${psArgs[psArgs.length - 1]}`
+        : `${cwdPrelude}${psArgs[psArgs.length - 1] as string}`;
       const psExe =
         payload.env.SHELL ??
         `${process.env.SystemRoot}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
