@@ -244,7 +244,7 @@ export function approvalFactText(fact: ApprovalFact, t: ReturnType<typeof create
     const key = Object.hasOwn(warnings, fact.value) ? warnings[fact.value] : undefined;
     if (key) return t(key);
     // Preserve already translated prose; a future internal warning must not appear as code.
-    if (/^[a-z]+(?:_[a-z]+)+$/.test(fact.value)) return t("facts.value.unknownWarning");
+    if (/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(fact.value)) return t("facts.value.unknownWarning");
   }
   return fact.value;
 }

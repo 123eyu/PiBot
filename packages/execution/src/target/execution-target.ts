@@ -54,6 +54,7 @@ export interface ExecutionTarget {
   recheckCommandPause?: LocalExec["recheckCommandPause"];
   readonly supportsCommandPromotion?: boolean;
   wslCommandBinding?: LocalExec["wslCommandBinding"];
+  wslProxyAvailable?: LocalExec["wslProxyAvailable"];
   /**
    * Operations that always fail on this target whatever the input, so callers can avoid offering
    * them. Capability that may change at runtime stays out of this set and fails per call instead.
@@ -162,6 +163,7 @@ export function createLocalExecutionTarget(options: LocalExecutionTargetOptions)
     isolationStatus: exec.isolationStatus,
     invalidateIsolationStatus: exec.invalidateIsolationStatus,
     wslCommandBinding: exec.wslCommandBinding,
+    wslProxyAvailable: exec.wslProxyAvailable,
     runCommand: exec.runCommand,
     convertOfficeDocument: exec.convertOfficeDocument,
     releaseRun: exec.releaseRun,

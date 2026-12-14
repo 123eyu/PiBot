@@ -1,25 +1,79 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { connect as connectTcp } from "node:net";
 import type { Writable } from "node:stream";
 import { CommandOutput } from "../command/output.ts";
 import { ExecError, type ExecRedactor } from "../core/types.ts";
 import type { WslHost, WslRegistration } from "./host.ts";
 
+export interface WslCommandProxyBridge {
+  mode: "direct" | "hvsocket";
+  host: string;
+  port: number;
+  guestPort: number;
+}
+
+const MAX_HVSOCKET_BRIDGES = 24;
+const CTL_PATH_RE = /^\/tmp\/pibot-wsl-[A-Za-z0-9]{6}\/ctl$/;
+const BRIDGE_SOCK_RE = /^\/tmp\/pibot-wsl-[A-Za-z0-9]{6}\/b-\d+-\d+\.sock$/;
+
 // The Windows client and the guest do not share a process table. The private stdin pipe stops
 // the guest supervisor; terminating its bubblewrap child tears down the whole PID namespace.
 // The in-guest deadline also bounds the tree if the Windows client disappears.
+// When proxy_mode is "direct" or "hvsocket", an outside-bwrap socat listens on $state/proxy.sock
+// (bind-mounted into bwrap at /tmp/pibot-proxy.sock) while bwrap stays under --unshare-net.
 const supervise = `
 set +e
 PATH=/usr/bin:/bin
 export PATH
 seconds=$1
 proof=$2
-launcher=$3
-shift 3
+proxy_mode=$3
+proxy_host=$4
+proxy_port=$5
+ctl_marker=$6
+launcher=$7
+shift 7
 state=$(mktemp -d /tmp/pibot-wsl-XXXXXX) || exit 1
 info=$state/info
-trap 'rm -f "$info"; rmdir "$state"' EXIT
+proxy_pid=""
+cleanup() {
+  if test -n "$proxy_pid"; then kill "$proxy_pid" 2>/dev/null; wait "$proxy_pid" 2>/dev/null; fi
+  rm -rf "$state"
+}
+trap cleanup EXIT
 exec 3<&0
+if test "$proxy_mode" = "direct"; then
+  /usr/bin/socat UNIX-LISTEN:"$state/proxy.sock",mode=600,fork TCP:"$proxy_host":"$proxy_port" </dev/null >/dev/null 2>&1 &
+  proxy_pid=$!
+  i=0
+  while test ! -S "$state/proxy.sock" && test "$i" -lt 100; do i=$((i + 1)); sleep 0.01; done
+  test -S "$state/proxy.sock" || exit 1
+  set -- --bind "$state/proxy.sock" /tmp/pibot-proxy.sock "$@"
+elif test "$proxy_mode" = "hvsocket"; then
+  mkfifo -m 600 "$state/ctl" || exit 1
+  exec 6<>"$state/ctl"
+  cat >"$state/bridge.sh" <<'EOF'
+#!/bin/sh
+state_dir=$(dirname "$0")
+n=$(awk 'BEGIN{srand(); print int(rand()*1000000)}')
+sock="$state_dir/b-$$-$n.sock"
+(
+  i=0
+  while test ! -S "$sock" && test "$i" -lt 200; do i=$((i + 1)); sleep 0.01; done
+  if test -S "$sock"; then printf '%s\n' "$sock" >&6; fi
+) &
+exec /usr/bin/socat -T 300 UNIX-LISTEN:"$sock",mode=600,unlink-early STDIO
+EOF
+  chmod 700 "$state/bridge.sh" || exit 1
+  /usr/bin/socat UNIX-LISTEN:"$state/proxy.sock",mode=600,fork EXEC:"$state/bridge.sh" </dev/null >/dev/null 2>&1 &
+  proxy_pid=$!
+  i=0
+  while test ! -S "$state/proxy.sock" && test "$i" -lt 100; do i=$((i + 1)); sleep 0.01; done
+  test -S "$state/proxy.sock" || exit 1
+  printf '%s%s\\n' "$ctl_marker" "$state/ctl" >&2
+  set -- --bind "$state/proxy.sock" /tmp/pibot-proxy.sock "$@"
+fi
 /usr/bin/timeout -k 2 "$seconds" "$launcher" --info-fd 4 "$@" 4>"$info" </dev/null &
 worker=$!
 namespace_metadata() {
@@ -76,6 +130,19 @@ printf '\\n%s\\n' "$proof" >&2
 exit "$status"
 `;
 
+const guestProxyEntry = `
+printf "%s" "$1" >&2
+/usr/bin/socat TCP-LISTEN:"$3",bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/tmp/pibot-proxy.sock </dev/null >/dev/null 2>&1 &
+guest_proxy=$!
+trap 'kill "$guest_proxy" 2>/dev/null' EXIT
+sleep 0.05
+/bin/sh -c "$2"
+rc=$?
+kill "$guest_proxy" 2>/dev/null
+wait "$guest_proxy" 2>/dev/null
+exit "$rc"
+`;
+
 export async function runWslCommand(input: {
   host: WslHost;
   registration: WslRegistration;
@@ -86,13 +153,35 @@ export async function runWslCommand(input: {
   cwd: string;
   log: Writable;
   redactor: ExecRedactor;
+  proxy?: WslCommandProxyBridge;
   onOutput?: (text: string) => void;
   onExit?: (code: number | null) => void;
 }) {
-  const { host, registration, signal, redactor, log } = input;
+  const { host, registration, signal, redactor, log, proxy } = input;
   signal.throwIfAborted();
   const started = randomUUID(),
-    drained = randomUUID();
+    drained = randomUUID(),
+    ctlMarker = `pibot-wsl-ctl-${randomUUID()}:`;
+
+  const innerCmd = proxy
+    ? [
+        "/bin/sh",
+        "-c",
+        guestProxyEntry,
+        "pibot-wsl-command",
+        started,
+        input.command,
+        String(proxy.guestPort),
+      ]
+    : [
+        "/bin/sh",
+        "-c",
+        'printf "%s" "$1" >&2; exec /bin/sh -c "$2"',
+        "pibot-wsl-command",
+        started,
+        input.command,
+      ];
+
   const child = spawn(
     host.program,
     [
@@ -107,14 +196,13 @@ export async function runWslCommand(input: {
       "pibot-wsl-run",
       String(Math.ceil(input.timeoutSec)),
       drained,
+      proxy?.mode ?? "none",
+      proxy?.host ?? "127.0.0.1",
+      String(proxy?.port ?? 0),
+      ctlMarker,
       ...input.args,
       "--",
-      "/bin/sh",
-      "-c",
-      'printf "%s" "$1" >&2; exec /bin/sh -c "$2"',
-      "pibot-wsl-command",
-      started,
-      input.command,
+      ...innerCmd,
     ],
     {
       shell: false,
@@ -124,9 +212,88 @@ export async function runWslCommand(input: {
       stdio: ["pipe", "pipe", "pipe"],
     },
   );
+
+  // Track any hvsocket control reader and per-connection bridge helpers so all exit on teardown.
+  let ctlReader: ChildProcess | undefined;
+  const bridgeChildren = new Set<ChildProcess>();
+  const startHvsocketControl = (ctlPath: string) => {
+    if (proxy?.mode !== "hvsocket" || ctlReader || !CTL_PATH_RE.test(ctlPath)) return;
+    const reader = spawn(
+      host.program,
+      ["--distribution", registration.name, "--cd", "/", "--exec", "/bin/cat", ctlPath],
+      {
+        shell: false,
+        windowsHide: true,
+        env: { ...process.env, WSLENV: "", WSL_UTF8: "1" },
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    );
+    ctlReader = reader;
+    let buf = "";
+    reader.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      buf += chunk;
+      let nl = buf.indexOf("\n");
+      while (nl !== -1) {
+        const sockPath = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        nl = buf.indexOf("\n");
+        if (!BRIDGE_SOCK_RE.test(sockPath)) continue;
+        if (bridgeChildren.size >= MAX_HVSOCKET_BRIDGES || signal.aborted) continue;
+        const helper = spawn(
+          host.program,
+          [
+            "--distribution",
+            registration.name,
+            "--cd",
+            "/",
+            "--exec",
+            "/usr/bin/socat",
+            "STDIO",
+            `UNIX-CONNECT:${sockPath}`,
+          ],
+          {
+            shell: false,
+            windowsHide: true,
+            env: { ...process.env, WSLENV: "", WSL_UTF8: "1" },
+            stdio: ["pipe", "pipe", "ignore"],
+          },
+        );
+        bridgeChildren.add(helper);
+        const upstream = connectTcp(proxy.port, "127.0.0.1");
+        const tearDown = () => {
+          upstream.destroy();
+          if (helper.exitCode === null) helper.kill();
+        };
+        upstream.on("error", tearDown);
+        helper.on("error", tearDown);
+        helper.once("close", () => {
+          bridgeChildren.delete(helper);
+          upstream.destroy();
+        });
+        upstream.once("close", () => {
+          if (helper.exitCode === null) helper.kill();
+        });
+        helper.stdout.pipe(upstream);
+        upstream.pipe(helper.stdin);
+      }
+    });
+    reader.on("error", () => {
+      /* Teardown handles closed readers cleanly. */
+    });
+  };
+  const stopHvsocketBridges = () => {
+    if (ctlReader && ctlReader.exitCode === null) ctlReader.kill();
+    ctlReader = undefined;
+    for (const helper of bridgeChildren) {
+      if (helper.exitCode === null) helper.kill();
+    }
+    bridgeChildren.clear();
+  };
+
   let forced = false;
   let force: ReturnType<typeof setTimeout> | undefined;
   const stop = () => {
+    stopHvsocketBridges();
     if (force) return;
     child.stdin.end("stop\n");
     force = setTimeout(() => {
@@ -146,17 +313,27 @@ export async function runWslCommand(input: {
   let proof = "";
   let entered = false,
     exited = false;
+  const maxMarker = Math.max(drained.length, ctlMarker.length + 64);
   const extractProof = (text: string, done = false) => {
     proof += text;
     if (proof.includes(started)) {
       entered = true;
       proof = proof.replace(started, "");
     }
+    const ctlIndex = proof.indexOf(ctlMarker);
+    if (ctlIndex !== -1) {
+      const lineEnd = proof.indexOf("\n", ctlIndex);
+      if (lineEnd !== -1) {
+        const ctlPath = proof.slice(ctlIndex + ctlMarker.length, lineEnd).trim();
+        proof = proof.slice(0, ctlIndex) + proof.slice(lineEnd + 1);
+        startHvsocketControl(ctlPath);
+      }
+    }
     if (proof.includes(drained)) {
       exited = true;
       proof = proof.replace(drained, "");
     }
-    const end = done ? proof.length : Math.max(0, proof.length - (drained.length - 1));
+    const end = done ? proof.length : Math.max(0, proof.length - maxMarker);
     const visible = proof.slice(0, end);
     proof = proof.slice(end);
     return stderr.push(visible);
@@ -189,6 +366,7 @@ export async function runWslCommand(input: {
     if (!entered && !signal.aborted) throw new ExecError("isolation_unavailable");
     return { exitCode, truncatedOutput, isolationBackend: entered ? ("wsl" as const) : undefined };
   } finally {
+    stopHvsocketBridges();
     clearTimeout(force);
     signal.removeEventListener("abort", stop);
     log.off("drain", resume);

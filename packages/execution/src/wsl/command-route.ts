@@ -5,6 +5,7 @@ import type { ExecOptions } from "../core/types.ts";
 import { installedWindowsRoot } from "../core/windows-environment.ts";
 import { findRegistration, localWslDrives, WslError, wslHost } from "./host.ts";
 import { managedRegistration } from "./managed.ts";
+import { probeWslProxyTransport } from "./network-proxy.ts";
 import { wslAppDataPathAllowed, wslPath } from "./paths.ts";
 import { runWslProcess } from "./process.ts";
 import { cachedSelfTest } from "./self-test.ts";
@@ -33,6 +34,41 @@ const windowsReferences =
 /** A negative match never authorizes native execution. Linux isolation still blocks interop. */
 export function needsNativeWindowsCommand(command: string) {
   return aliases.test(command) || windowsReferences.test(command);
+}
+
+export function wslProxyAvailabilityProbe(
+  options: NonNullable<ExecOptions["wsl"]> & {
+    platform: NodeJS.Platform;
+    env: Readonly<NodeJS.ProcessEnv>;
+  },
+) {
+  const systemRoot = installedWindowsRoot(options.env);
+  if (options.platform !== "win32" || !systemRoot) return undefined;
+  let paths: ReturnType<typeof wslPaths>;
+  try {
+    paths = wslPaths(options.dataDir);
+  } catch (error) {
+    if (error instanceof WslError && error.reason === "wsl_path_unsupported") return undefined;
+    throw error;
+  }
+  const host = wslHost(systemRoot, runWslProcess);
+  const selection = win32.join(paths.state, wslSelectionName);
+  return async (signal: AbortSignal): Promise<boolean> => {
+    try {
+      const choice = await readWslState(selection, WslChoiceSchema);
+      if (!choice) return false;
+      const registration =
+        choice.kind === "managed"
+          ? (await managedRegistration(host, paths, signal)).registration
+          : await findRegistration(host, choice, signal);
+      if (registration?.version !== 2) return false;
+      const transport = await probeWslProxyTransport(host, registration, signal);
+      return transport.available;
+    } catch {
+      signal.throwIfAborted();
+      return false;
+    }
+  };
 }
 
 export function wslCommandProvider(

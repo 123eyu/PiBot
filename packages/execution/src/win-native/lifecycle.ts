@@ -4,7 +4,8 @@ import {
   verifyWindowsWfpEgress,
   WindowsSandboxError,
 } from "@anthropic-ai/sandbox-runtime";
-import { resolveSrtWinSpawn } from "./paths.ts";
+import { resolveBundledSrtWinSpawn, resolveSrtWinSpawn } from "./paths.ts";
+import type { SrtWinStageAudit } from "./stage.ts";
 import {
   inspectWinNativeSandbox,
   mapWindowsSandboxError,
@@ -22,6 +23,7 @@ export interface WinNativeLifecycleOptions {
   env?: NodeJS.ProcessEnv;
   force?: boolean;
   signal: AbortSignal;
+  onStageEvent?: SrtWinStageAudit;
 }
 
 export interface WinNativeInstallResult {
@@ -41,15 +43,17 @@ export async function installWinNativeSandbox(
   if (options.platform !== "win32")
     throw new WinNativeSandboxError("win_sandbox_platform_unsupported");
   options.signal.throwIfAborted();
-  const resolved = await resolveSrtWinSpawn({
+  // Elevated install behind UAC MUST execute the bundled original binary (admin can read per-user
+  // installs), never a staged copy in %ProgramData%.
+  const bundled = await resolveBundledSrtWinSpawn({
     resourcesDir: options.resourcesDir,
     env: options.env,
   });
-  if (!resolved) throw new WinNativeSandboxError("win_sandbox_binary_missing");
+  if (!bundled) throw new WinNativeSandboxError("win_sandbox_binary_missing");
 
   try {
     const result = await installWindowsSandboxAsync({
-      srtWin: resolved.spawn,
+      srtWin: bundled.spawn,
       // Keep the user profile closed; workspace and toolchain paths are granted explicitly.
       skipProfileGrant: true,
       allowLoopback: false,
@@ -66,9 +70,16 @@ export async function installWinNativeSandbox(
   }
 
   // Verify the WFP egress fence behaviorally right after install so we never advertise an active
-  // sandbox without confirmed network isolation.
+  // sandbox without confirmed network isolation. This runs under srt-sandbox, so use the verified
+  // staged copy (SHA-256 checked with explicit ACL).
   try {
-    await verifyWindowsWfpEgress({ srtWin: resolved.spawn, allowLoopback: false });
+    const staged = await resolveSrtWinSpawn({
+      resourcesDir: options.resourcesDir,
+      env: options.env,
+      onStageEvent: options.onStageEvent,
+    });
+    if (!staged) throw new WinNativeSandboxError("win_sandbox_binary_missing");
+    await verifyWindowsWfpEgress({ srtWin: staged.spawn, allowLoopback: false });
   } catch (error) {
     throw new WinNativeSandboxError(mapWindowsSandboxError(error, "win_sandbox_wfp_inactive"));
   }
@@ -78,6 +89,7 @@ export async function installWinNativeSandbox(
     resourcesDir: options.resourcesDir,
     env: options.env,
     verifyEgress: false,
+    onStageEvent: options.onStageEvent,
   });
   if (!inspection.installed || inspection.needsReinstall) {
     throw new WinNativeSandboxError(inspection.reason ?? "win_sandbox_probe_failed");
@@ -95,15 +107,16 @@ export async function uninstallWinNativeSandbox(
   if (options.platform !== "win32")
     throw new WinNativeSandboxError("win_sandbox_platform_unsupported");
   options.signal.throwIfAborted();
-  const resolved = await resolveSrtWinSpawn({
+  // Elevated uninstall behind UAC MUST execute the bundled original binary, never a staged copy.
+  const bundled = await resolveBundledSrtWinSpawn({
     resourcesDir: options.resourcesDir,
     env: options.env,
   });
-  if (!resolved) throw new WinNativeSandboxError("win_sandbox_binary_missing");
+  if (!bundled) throw new WinNativeSandboxError("win_sandbox_binary_missing");
 
   try {
     const result = uninstallWindowsSandbox({
-      srtWin: resolved.spawn,
+      srtWin: bundled.spawn,
       timeoutMs: UNINSTALL_TIMEOUT_MS,
     });
     if (result.cancelled) {

@@ -67,6 +67,7 @@ export interface ExecOptions {
   /** Windows native sandbox fallback readiness check, supplied by brain when enabled. */
   winNative?: {
     isEnabledForProbe(signal: AbortSignal): Promise<boolean>;
+    onStageEvent?(event: import("../win-native/stage.ts").SrtWinStageEvent): void;
   };
   onDiagnostic?(event: CommandDiagnostic): void;
   onTiming?(event: CommandTiming): void;

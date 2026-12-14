@@ -35,6 +35,23 @@ function openHelp(url: string) {
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
+function progressMessage(
+  progress: WslStatus["progress"],
+  t: ReturnType<typeof useT>,
+  fallbackKey:
+    | "permissions.wsl.working"
+    | "permissions.wsl.nativeWorking" = "permissions.wsl.working",
+) {
+  if (!progress) return t(fallbackKey);
+  if (progress.phase === "downloading") {
+    const percent = progress.percent ?? 0;
+    return progress.mirror
+      ? t("permissions.wsl.progress.downloadingMirror", { mirror: progress.mirror, percent })
+      : t("permissions.wsl.progress.downloading", { percent });
+  }
+  return t(`permissions.wsl.progress.${progress.phase}`);
+}
+
 function SetupProblem({ isolation }: { isolation: Isolation }) {
   const t = useT();
   const status = isolation.status;
@@ -42,7 +59,16 @@ function SetupProblem({ isolation }: { isolation: Isolation }) {
     return null;
   return (
     <>
-      {isolation.busy && <p role="status">{t("permissions.wsl.working")}</p>}
+      {isolation.busy && (
+        <div className={styles.helpRow}>
+          <p role="status">{progressMessage(status?.progress, t)}</p>
+          {status?.busy && (
+            <Button variant="ghost" onClick={() => void isolation.cancel()}>
+              {t("permissions.wsl.cancelJob")}
+            </Button>
+          )}
+        </div>
+      )}
       {isolation.failed && <p role="alert">{t("permissions.wsl.requestFailed")}</p>}
       {status?.problem && <p role="alert">{t(`permissions.wsl.reason.${status.problem}`)}</p>}
       {!!status?.failedChecks.length && (
@@ -197,7 +223,7 @@ export function WslChatNotice() {
       ? t(`permissions.wsl.reason.${status.reason}`)
       : undefined;
   const problemText = isolation.busy
-    ? t("permissions.wsl.working")
+    ? progressMessage(status.progress, t)
     : isolation.failed
       ? t("permissions.wsl.requestFailed")
       : status.problem
@@ -289,9 +315,12 @@ export function WslSettingsCard() {
   const isolation = useWslIsolation();
   const reload = isolation?.reload;
   const [candidate, choose] = useState<Choice>();
+  const status = isolation?.status;
   useEffect(() => reload?.(true), [reload]);
+  useEffect(() => {
+    if (status?.active && !status.busy && !status.problem) choose(undefined);
+  }, [status?.active, status?.busy, status?.problem]);
   if (!isolation) return null;
-  const status = isolation.status;
   if (!status)
     return (
       <ActionCard
@@ -327,10 +356,18 @@ export function WslSettingsCard() {
       native.problem === "win_sandbox_no_admin" ||
       native.problem === "win_sandbox_seclogon_disabled" ||
       native.reason === "win_sandbox_seclogon_disabled" ||
-      native.reason === "win_sandbox_binary_missing";
+      native.reason === "win_sandbox_binary_missing" ||
+      native.reason === "win_sandbox_runtime_missing";
     const nativeCanOffer = !nativeActive && !nativeBlockedPermanently && !native?.dismissed;
-    const nativeErrorKey = native?.problem
-      ? (`permissions.wsl.nativeReason.${native.problem}` as const)
+    const nativeIssue =
+      native?.problem ??
+      (native?.reason &&
+      native.reason !== "win_sandbox_not_installed" &&
+      native.reason !== "win_sandbox_platform_unsupported"
+        ? native.reason
+        : undefined);
+    const nativeErrorKey = nativeIssue
+      ? (`permissions.wsl.nativeReason.${nativeIssue}` as const)
       : undefined;
 
     if (nativeActive) {
@@ -355,7 +392,18 @@ export function WslSettingsCard() {
           >
             <div className={styles.cardBody}>
               <p className={styles.secondaryNote}>{t("permissions.wsl.nativeDisableNote")}</p>
-              {isolation.busy && <p role="status">{t("permissions.wsl.nativeWorking")}</p>}
+              {isolation.busy && (
+                <div className={styles.helpRow}>
+                  <p role="status">
+                    {progressMessage(status.progress, t, "permissions.wsl.nativeWorking")}
+                  </p>
+                  {status.busy && (
+                    <Button variant="ghost" onClick={() => void isolation.cancel()}>
+                      {t("permissions.wsl.cancelJob")}
+                    </Button>
+                  )}
+                </div>
+              )}
               {nativeErrorKey && (
                 <p role="alert" className={styles.nativeProblem}>
                   {t(nativeErrorKey)}
@@ -417,7 +465,18 @@ export function WslSettingsCard() {
             }}
           >
             <div className={styles.cardBody}>
-              {isolation.busy && <p role="status">{t("permissions.wsl.nativeWorking")}</p>}
+              {isolation.busy && (
+                <div className={styles.helpRow}>
+                  <p role="status">
+                    {progressMessage(status.progress, t, "permissions.wsl.nativeWorking")}
+                  </p>
+                  {status.busy && (
+                    <Button variant="ghost" onClick={() => void isolation.cancel()}>
+                      {t("permissions.wsl.cancelJob")}
+                    </Button>
+                  )}
+                </div>
+              )}
               {isolation.failed && (
                 <p role="alert" className={styles.nativeProblem}>
                   {t("permissions.wsl.requestFailed")}
@@ -478,7 +537,18 @@ export function WslSettingsCard() {
           }
         >
           <div className={styles.cardBody}>
-            {isolation.busy && <p role="status">{t("permissions.wsl.nativeWorking")}</p>}
+            {isolation.busy && (
+              <div className={styles.helpRow}>
+                <p role="status">
+                  {progressMessage(status.progress, t, "permissions.wsl.nativeWorking")}
+                </p>
+                {status.busy && (
+                  <Button variant="ghost" onClick={() => void isolation.cancel()}>
+                    {t("permissions.wsl.cancelJob")}
+                  </Button>
+                )}
+              </div>
+            )}
             {nativeErrorKey && (
               <p role="alert" className={styles.nativeProblem}>
                 {t(nativeErrorKey)}
@@ -595,6 +665,9 @@ export function WslSettingsCard() {
           {status.reason === "wsl_virtualization_unavailable" && (
             <p className={styles.secondaryNote}>{t("permissions.wsl.virtualizationHelp")}</p>
           )}
+          {!status.active && !status.reboot && (status.available || enableable) && (
+            <p>{t("permissions.wsl.fewerConfirmations")}</p>
+          )}
           {enableable && <p className={styles.secondaryNote}>{t("permissions.wsl.enableNote")}</p>}
           {(unsupported || enableable) && (
             <div className={styles.helpRow}>
@@ -614,7 +687,7 @@ export function WslSettingsCard() {
           )}
           {status.available && !status.reboot && (
             <AppSelect
-              label={t("permissions.wsl.choose")}
+              label={t(status.selection ? "permissions.wsl.choose" : "permissions.wsl.chooseFirst")}
               placeholder={t("permissions.wsl.choosePlaceholder")}
               value={
                 candidate?.kind === "managed"

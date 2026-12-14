@@ -71,7 +71,15 @@ export async function draftYoloScope(
   let isolation: ConversationYolo["isolation"];
   try {
     const target = local.targetFor(executionLocation);
-    const viewed = isolationView(await abortable(target.isolationStatus(signal), signal));
+    let viewed = isolationView(await abortable(target.isolationStatus(signal), signal));
+    if (
+      !viewed.available &&
+      !executionLocation &&
+      platform === "win32" &&
+      (await local.wslIsolation?.isActiveForIsolation(signal))
+    ) {
+      viewed = { available: true, reason: "wsl_isolated" };
+    }
     isolation =
       viewed.reason === "windows_unisolated"
         ? {

@@ -785,6 +785,19 @@ async function prepareToolCurrent(
     )
       return result;
 
+    // Route network-enabled WSL2 commands through Pi Bot's host per-domain proxy when the
+    // selected distro has socat and a working proxy bridge; otherwise fall back to native
+    // Windows approval with a plain-language explanation.
+    const proxyAvailable =
+      (await local
+        .targetFor(workplace.boundary.location)
+        .wslProxyAvailable?.(signal)
+        .catch(() => {
+          signal.throwIfAborted();
+          return false;
+        })) ?? false;
+    if (proxyAvailable) return result;
+
     // Shell and approvable scopes differ on Windows. Rejudge before any card or grant is used.
     wslBinding = undefined;
     wslFallback = "wsl_native_network";

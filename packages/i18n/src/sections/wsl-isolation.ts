@@ -31,8 +31,19 @@ export const wslIsolationZh = {
   "permissions.wsl.restartNote": "重启后回到这里，再选择要用于隔离的发行版。",
   "permissions.wsl.checking": "正在检测 WSL…",
   "permissions.wsl.working": "正在设置或检测隔离…",
+  "permissions.wsl.progress.enabling": "正在开启 Windows 的 WSL 功能（可能需要管理员确认）…",
+  "permissions.wsl.progress.downloading": "正在下载隔离环境（{percent}%）…",
+  "permissions.wsl.progress.downloadingMirror": "正在从 {mirror} 下载隔离环境（{percent}%）…",
+  "permissions.wsl.progress.importing": "正在导入专用发行版到 WSL…",
+  "permissions.wsl.progress.configuring": "正在安装隔离组件（bubblewrap 与代理中继）…",
+  "permissions.wsl.progress.verifying": "正在进行隔离实测…",
+  "permissions.wsl.progress.installing_native": "正在安装 Windows 原生沙箱（需要一次管理员确认）…",
+  "permissions.wsl.progress.uninstalling_native":
+    "正在卸载 Windows 原生沙箱（需要一次管理员确认）…",
+  "permissions.wsl.cancelJob": "取消",
   "permissions.wsl.checkAgain": "重新检测",
   "permissions.wsl.current": "当前发行版",
+  "permissions.wsl.chooseFirst": "选择发行版",
   "permissions.wsl.choose": "换发行版",
   "permissions.wsl.choosePlaceholder": "选一个发行版…",
   "permissions.wsl.nativeCommandSummary": "运行命令（PowerShell / .exe）",
@@ -61,6 +72,7 @@ export const wslIsolationZh = {
   "permissions.wsl.reason.wsl_unavailable": "未能确认 WSL 状态，可能尚未安装或暂时无响应。",
   "permissions.wsl.reason.wsl_arch_unsupported": "Pi Bot 没有适合此电脑的发行版。",
   "permissions.wsl.reason.wsl_busy": "另一项 WSL 操作正在进行，请稍后重试。",
+  "permissions.wsl.reason.wsl_cancelled": "已取消这次隔离设置。",
   "permissions.wsl.reason.wsl_confirmation_required": "请先确认此操作。",
   "permissions.wsl.reason.wsl_state_invalid": "读不到有效的隔离设置，请重新检测。",
   "permissions.wsl.reason.wsl_distribution_not_found": "这个发行版已找不到，请重新选择。",
@@ -139,6 +151,8 @@ export const wslIsolationZh = {
   "permissions.wsl.nativeReason.win_sandbox_in_use": "仍有沙箱命令在运行，请等它结束后再重试。",
   "permissions.wsl.nativeReason.win_sandbox_probe_failed":
     "Windows 沙箱自检未通过，已回退为运行命令前先问你。",
+  "permissions.wsl.nativeReason.win_sandbox_stage_failed":
+    "Windows 沙箱运行文件校验未通过（可能被其他程序改动或权限受限），已拒绝使用并回退为运行命令前先问你。",
   "permissions.wsl.nativeReason.win_sandbox_busy": "另一项沙箱操作正在进行，请稍候。",
   "permissions.wsl.nativeReason.win_sandbox_confirmation_required": "请先确认此操作。",
 } as const;
@@ -180,8 +194,23 @@ export const wslIsolationEn: Record<keyof typeof wslIsolationZh, string> = {
     "After restarting, return here to choose a distribution for isolation.",
   "permissions.wsl.checking": "Checking WSL…",
   "permissions.wsl.working": "Setting up or checking isolation…",
+  "permissions.wsl.progress.enabling":
+    "Enabling WSL in Windows (administrator confirmation may appear)…",
+  "permissions.wsl.progress.downloading": "Downloading isolation environment ({percent}%)…",
+  "permissions.wsl.progress.downloadingMirror":
+    "Downloading isolation environment from {mirror} ({percent}%)…",
+  "permissions.wsl.progress.importing": "Importing dedicated distribution into WSL…",
+  "permissions.wsl.progress.configuring":
+    "Installing isolation packages (bubblewrap and proxy relay)…",
+  "permissions.wsl.progress.verifying": "Running isolation self-tests…",
+  "permissions.wsl.progress.installing_native":
+    "Installing Windows native sandbox (one administrator confirmation)…",
+  "permissions.wsl.progress.uninstalling_native":
+    "Uninstalling Windows native sandbox (one administrator confirmation)…",
+  "permissions.wsl.cancelJob": "Cancel",
   "permissions.wsl.checkAgain": "Check again",
   "permissions.wsl.current": "Current distribution",
+  "permissions.wsl.chooseFirst": "Choose distribution",
   "permissions.wsl.choose": "Change distribution",
   "permissions.wsl.choosePlaceholder": "Choose a distribution…",
   "permissions.wsl.nativeCommandSummary": "Run commands (PowerShell / .exe)",
@@ -213,6 +242,7 @@ export const wslIsolationEn: Record<keyof typeof wslIsolationZh, string> = {
   "permissions.wsl.reason.wsl_arch_unsupported":
     "Pi Bot has no managed distribution for this computer.",
   "permissions.wsl.reason.wsl_busy": "Another WSL operation is in progress. Try again shortly.",
+  "permissions.wsl.reason.wsl_cancelled": "Isolation setup was cancelled.",
   "permissions.wsl.reason.wsl_confirmation_required": "Confirm this action first.",
   "permissions.wsl.reason.wsl_state_invalid":
     "Isolation settings could not be verified. Check again.",
@@ -303,6 +333,8 @@ export const wslIsolationEn: Record<keyof typeof wslIsolationZh, string> = {
     "A sandboxed command is still running. Wait for it to finish and try again.",
   "permissions.wsl.nativeReason.win_sandbox_probe_failed":
     "Windows sandbox self-test failed; commands will ask before running.",
+  "permissions.wsl.nativeReason.win_sandbox_stage_failed":
+    "Windows sandbox helper verification failed (files may have been altered or locked); commands will ask before running.",
   "permissions.wsl.nativeReason.win_sandbox_busy":
     "Another sandbox change is already running. Please wait.",
   "permissions.wsl.nativeReason.win_sandbox_confirmation_required": "Confirm this action first.",

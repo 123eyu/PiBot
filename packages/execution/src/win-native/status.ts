@@ -6,7 +6,8 @@ import {
   type WindowsSeclogonState,
   type WindowsWfpStatus,
 } from "@anthropic-ai/sandbox-runtime";
-import { resolveSrtWinSpawn } from "./paths.ts";
+import { resolveBundledSrtWinSpawn, resolveSrtWinSpawn } from "./paths.ts";
+import { type SrtWinStageAudit, SrtWinStageError } from "./stage.ts";
 
 export type WinNativeSandboxReason =
   | "win_sandbox_platform_unsupported"
@@ -23,6 +24,7 @@ export type WinNativeSandboxReason =
   | "win_sandbox_uninstall_failed"
   | "win_sandbox_in_use"
   | "win_sandbox_probe_failed"
+  | "win_sandbox_stage_failed"
   | "win_sandbox_busy"
   | "win_sandbox_confirmation_required";
 
@@ -59,6 +61,7 @@ export function mapWindowsSandboxError(
   fallback: WinNativeSandboxReason,
 ): WinNativeSandboxReason {
   if (error instanceof WinNativeSandboxError) return error.reason;
+  if (error instanceof SrtWinStageError) return "win_sandbox_stage_failed";
   if (error instanceof WindowsSandboxError) {
     if (isMissingWindowsRuntimeError(error)) return "win_sandbox_runtime_missing";
     switch (error.code) {
@@ -127,6 +130,7 @@ export async function inspectWinNativeSandbox(options: {
   resourcesDir?: string;
   env?: NodeJS.ProcessEnv;
   verifyEgress?: boolean;
+  onStageEvent?: SrtWinStageAudit;
 }): Promise<WinNativeInspection> {
   if (options.platform !== "win32") {
     return {
@@ -136,11 +140,12 @@ export async function inspectWinNativeSandbox(options: {
       reason: "win_sandbox_platform_unsupported",
     };
   }
-  const resolved = await resolveSrtWinSpawn({
+  // Status checks run as the current user — always invoke the bundled original, never a staged copy.
+  const bundled = await resolveBundledSrtWinSpawn({
     resourcesDir: options.resourcesDir,
     env: options.env,
   });
-  if (!resolved) {
+  if (!bundled) {
     return {
       supported: false,
       installed: false,
@@ -149,7 +154,7 @@ export async function inspectWinNativeSandbox(options: {
     };
   }
   try {
-    const raw = await checkWindowsSandboxStatusAsync({ srtWin: resolved.spawn });
+    const raw = await checkWindowsSandboxStatusAsync({ srtWin: bundled.spawn });
     const seclogon = raw.user.seclogon;
     const wfpState = raw.wfp.state;
     const provisioned = raw.user.provisioned && raw.user.credPresent;
@@ -204,7 +209,20 @@ export async function inspectWinNativeSandbox(options: {
       };
     }
     if (options.verifyEgress) {
-      await verifyWindowsWfpEgress({ srtWin: resolved.spawn, allowLoopback: false });
+      const staged = await resolveSrtWinSpawn({
+        resourcesDir: options.resourcesDir,
+        env: options.env,
+        onStageEvent: options.onStageEvent,
+      });
+      if (!staged) {
+        return {
+          supported: false,
+          installed: true,
+          needsReinstall: false,
+          reason: "win_sandbox_binary_missing",
+        };
+      }
+      await verifyWindowsWfpEgress({ srtWin: staged.spawn, allowLoopback: false });
     }
     return {
       supported: true,
@@ -220,7 +238,9 @@ export async function inspectWinNativeSandbox(options: {
       supported:
         reason !== "win_sandbox_binary_missing" && reason !== "win_sandbox_runtime_missing",
       installed:
-        reason === "win_sandbox_wfp_inactive" || reason === "win_sandbox_reinstall_required",
+        reason === "win_sandbox_wfp_inactive" ||
+        reason === "win_sandbox_reinstall_required" ||
+        reason === "win_sandbox_stage_failed",
       needsReinstall: reason === "win_sandbox_reinstall_required",
       reason,
     };

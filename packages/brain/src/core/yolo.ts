@@ -319,8 +319,19 @@ export class YoloService {
   private async isolation(conversationId: string): Promise<ConversationYolo["isolation"]> {
     const signal = AbortSignal.any([this.local.shutdown.signal, AbortSignal.timeout(20_000)]);
     try {
-      const target = this.local.targetFor(this.executionLocation(conversationId));
-      const isolation = isolationView(await abortable(target.isolationStatus(signal), signal));
+      const location = this.executionLocation(conversationId);
+      const target = this.local.targetFor(location);
+      let isolation = isolationView(await abortable(target.isolationStatus(signal), signal));
+      // Active verified WSL2 isolation provides command isolation on local Windows alongside
+      // srt_win; reflect it here so YOLO never reports windows_unisolated / needs_consent.
+      if (
+        !isolation.available &&
+        !location &&
+        this.local.deps.platform === "win32" &&
+        (await this.local.wslIsolation?.isActiveForIsolation(signal))
+      ) {
+        isolation = { available: true, reason: "wsl_isolated" };
+      }
       return isolation.reason === "windows_unisolated"
         ? {
             ...isolation,

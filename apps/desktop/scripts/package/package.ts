@@ -16,6 +16,7 @@ import {
   packageOptions,
 } from "./package-options.ts";
 import prepareResources from "./prepare-resources.mjs";
+import { installBundledVcRedist } from "./prepare-vcredist.mjs";
 import { writeReleaseRecord } from "./release-record.ts";
 import { signNodeHelper, verifyNodeHelper } from "./sign-node-helper.ts";
 import { readUpdateFeeds, restoreUpdateFeeds, rewriteUpdateFeeds } from "./update-feed.ts";
@@ -212,6 +213,7 @@ async function packageTargets(jobs: ReturnType<typeof packageOptions>) {
       afterPack: async (context) => {
         await installLinuxLauncher(context);
         const { appOutDir } = context;
+        if (job.platform === "win") await installBundledVcRedist(appOutDir, projectDir, job.arch);
         await ensureUpdateConfig(context);
         unpacked = appOutDir;
         application = packagedElectron(appOutDir, platform.nodeName);

@@ -10,7 +10,10 @@ import {
   useState,
 } from "react";
 
-type Action = Exclude<MethodParams["permissions.wslIsolation"], { action: "status" }>;
+type Action = Exclude<
+  MethodParams["permissions.wslIsolation"],
+  { action: "status" } | { action: "cancel" }
+>;
 interface Isolation {
   status?: WslStatus;
   failed: boolean;
@@ -20,6 +23,7 @@ interface Isolation {
   checking: boolean;
   reload(refresh?: true): void;
   run(action: Action): Promise<WslStatus | undefined>;
+  cancel(): Promise<WslStatus | undefined>;
 }
 
 const Context = createContext<Isolation | undefined>(undefined);
@@ -121,6 +125,21 @@ function WindowsState({ children }: { children: ReactNode }) {
     }
   }
 
+  async function cancel() {
+    if (!peer || state !== "ready") return;
+    try {
+      const result = await peer.call(
+        "permissions.wslIsolation",
+        { action: "cancel" },
+        { timeoutMs: 30_000 },
+      );
+      if (active.current) setStatus(result);
+      return result;
+    } catch {
+      if (active.current) setFailed(true);
+    }
+  }
+
   return (
     <Context.Provider
       value={{
@@ -130,6 +149,7 @@ function WindowsState({ children }: { children: ReactNode }) {
         checking,
         reload,
         run,
+        cancel,
       }}
     >
       {children}
