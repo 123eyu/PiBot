@@ -19,6 +19,7 @@ import { TITLE_OVERLAY_ARG } from "../../shared/title-overlay.ts";
 import type { Bounds } from "../gui/desktop-state.ts";
 import { createStartupSnapshotStore } from "../gui/startup-snapshot.ts";
 import { openExternalUrl } from "./external-url.ts";
+import { taskbarCount } from "./taskbar-count.ts";
 import { windowColors } from "./theme-tokens.ts";
 
 // Windows/Linux window controls live in the renderer's own 32px title strip
@@ -96,9 +97,8 @@ export function createWindow(options: {
     window = new BrowserWindow(base);
   }
   const supportsInboxBadge = process.platform === "darwin" || process.platform === "linux";
-  ipcMain.handle("pibot:inbox-badge", (event, count: unknown) => {
+  ipcMain.handle("pibot:inbox-badge", (event, count: unknown, description: unknown) => {
     if (
-      !supportsInboxBadge ||
       event.sender !== window.webContents ||
       event.senderFrame !== window.webContents.mainFrame ||
       options.isQuitting() ||
@@ -107,8 +107,23 @@ export function createWindow(options: {
       count < 0
     )
       return false;
-    return app.setBadgeCount(Math.min(count, 999));
+    if (process.platform === "win32") {
+      const label =
+        typeof description === "string" && description.length <= 120
+          ? description.replace(/[\p{Cc}\p{Cf}]/gu, "")
+          : "";
+      window.setOverlayIcon(taskbarCount(count), count ? label : "");
+      return true;
+    }
+    return supportsInboxBadge && app.setBadgeCount(Math.min(count, 999));
   });
+  ipcMain.handle(
+    "pibot:inbox-badge-supported",
+    (event) =>
+      event.sender === window.webContents &&
+      event.senderFrame === window.webContents.mainFrame &&
+      (process.platform !== "linux" || app.setBadgeCount(app.getBadgeCount())),
+  );
   // Keep the native paths in the host. A renderer can redeem only a fresh, one-use drop ID.
   const skillDrops = new Map<string, { paths: string[]; expires: number }>();
   ipcMain.handle(SKILL_DROP_CHANNEL, (event, value: unknown) => {
@@ -414,6 +429,7 @@ export function createWindow(options: {
     ipcMain.removeHandler(SYSTEM_PROXY_CHANNEL);
     ipcMain.removeHandler(SKILL_DROP_CHANNEL);
     ipcMain.removeHandler("pibot:inbox-badge");
+    ipcMain.removeHandler("pibot:inbox-badge-supported");
     if (supportsInboxBadge) app.setBadgeCount(0);
     ipcMain.off(RENDERER_RECOVERY_CHANNEL, onRecovery);
     if (stallDetect) ipcMain.off(STALL_DETECT_CHANNEL, onStall);

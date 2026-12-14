@@ -84,6 +84,22 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
       // The in-memory dismissed state still applies.
     }
   };
+  const [badgeSupported, setBadgeSupported] = useState(platform !== "linux");
+  useEffect(() => {
+    if (platform !== "linux") return;
+    let current = true;
+    void window.pibotBadgeSupported?.().then(
+      (supported) => {
+        if (current) setBadgeSupported(supported);
+      },
+      () => {
+        if (current) setBadgeSupported(false);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [platform]);
   if (target === "language-packs") return <LanguagePacksSettings back={close} />;
   if (target === "live-island") {
     return (
@@ -152,15 +168,23 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
           icon="inbox"
           tone="amber"
           label={t("globalNotice.badge")}
-          note={t(platform === "win32" ? "globalNotice.badgeWindows" : "globalNotice.badgeNote")}
+          note={t(
+            !badgeSupported
+              ? "globalNotice.badgeUnsupported"
+              : platform === "win32"
+                ? "globalNotice.badgeWindows"
+                : "globalNotice.badgeNote",
+          )}
         >
           {feedback("badge")}
-          <Switch
-            label={t("globalNotice.badge")}
-            checked={platform !== "win32" && settings?.showInboxBadge !== false}
-            disabled={disabled || platform === "win32"}
-            onCheckedChange={(showInboxBadge) => change("badge", { showInboxBadge })}
-          />
+          {badgeSupported && (
+            <Switch
+              label={t("globalNotice.badge")}
+              checked={settings?.showInboxBadge !== false}
+              disabled={disabled}
+              onCheckedChange={(showInboxBadge) => change("badge", { showInboxBadge })}
+            />
+          )}
         </SettingsRow>
         <LanguagePacksSection
           disabled={disabled}

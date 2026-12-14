@@ -28,7 +28,8 @@ declare global {
         listener: (value: import("../shared/startup-progress.ts").StartupProgressEvent) => void,
       ): () => void;
     };
-    readonly pibotBadge?: (count: number) => Promise<boolean>;
+    readonly pibotBadge?: (count: number, description?: string) => Promise<boolean>;
+    readonly pibotBadgeSupported?: () => Promise<boolean>;
     readonly pibotDisplay?: (factor: 0.9 | 1 | 1.12 | 1.25) => void;
     readonly pibot: {
       readonly platform: NodeJS.Platform;
