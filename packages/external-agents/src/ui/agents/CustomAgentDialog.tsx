@@ -183,8 +183,7 @@ export function CustomAgentDialog({
               <Button
                 variant="secondary"
                 onClick={() => {
-                  if (match.builtin)
-                    setBuiltIn({ id: match.builtin.id, program: command.trim() });
+                  if (match.builtin) setBuiltIn({ id: match.builtin.id, program: command.trim() });
                 }}
               >
                 {t("externalAgents.custom.useBuiltin", { name: match.builtin.name })}
