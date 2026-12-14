@@ -1,5 +1,12 @@
 import type { PhoneControlSet, PhoneControlView } from "@pibot/remote-contract";
-import { SettingsLine, SettingsRow, SettingsSection, useRpc, useT } from "@pibot/renderer-kit";
+import {
+  SettingsLine,
+  SettingsRow,
+  SettingsSection,
+  useRpc,
+  useRpcEvent,
+  useT,
+} from "@pibot/renderer-kit";
 import { Button, Switch } from "@pibot/ui";
 import { useCallback, useEffect, useState } from "react";
 import styles from "./remote.module.css";
