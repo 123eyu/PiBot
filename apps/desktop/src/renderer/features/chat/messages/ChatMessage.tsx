@@ -623,9 +623,15 @@ export const ChatMessage = memo(function ChatMessage({
           <p className={styles.notice}>{t("chat.answeredOnPhone")}</p>
         )}
         {!preview && <MessageTranslation message={message} />}
-        {!preview && (
-          <MessageToolbar message={message} name={name ?? ""} retryFrom={turn?.origin} />
-        )}
+        {!preview &&
+          (hasContent ||
+            !!message.attachments?.length ||
+            !!imageResults ||
+            failed ||
+            !turn ||
+            turn.last) && (
+            <MessageToolbar message={message} name={name ?? ""} retryFrom={turn?.origin} />
+          )}
         {background.pending && (
           <p className={styles.notice} role="status">
             {t(background.waiting ? "background.taskWaiting" : "background.continued")}
