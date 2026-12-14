@@ -67,6 +67,7 @@ export type ClaudePluginConfigField = z.output<typeof ClaudePluginConfigFieldSch
 export const ClaudePluginSkillSchema = z.strictObject({
   id: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
   kind: z.enum(["skill", "command"]),
+  piPrompt: z.literal(true).optional(),
   path: safeText,
   name: safeText,
   description: safeText,

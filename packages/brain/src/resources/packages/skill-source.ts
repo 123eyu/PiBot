@@ -25,6 +25,7 @@ export interface SkillSourceFile {
 }
 export interface SkillSourceEntries {
   files: SkillSourceFile[];
+  skippedFiles?: string[];
   skipped: number;
   archiveComment?: string;
 }
@@ -123,6 +124,7 @@ export async function folderEntries(
   const parents = new Map<string, SourceParent>();
   let total = 0;
   let skipped = 0;
+  const skippedFiles: string[] = [];
   const walk = async (folder: string, prefix: string) => {
     signal.throwIfAborted();
     const stat = await lstat(folder);
@@ -134,18 +136,33 @@ export async function folderEntries(
       activity?.();
       // Skipped folders are never entered, so their contents (a venv's interpreter symlinks, odd
       // file names) can't fail the import; a symlinked junk folder is skipped the same way.
+      if (names.size + skipped >= 100_000) throw new PackageError("too_many_files");
       const raw = prefix + entry.name;
       if (junkPath(current.isDirectory() || current.isSymbolicLink() ? `${raw}/_` : raw)) {
         skipped++;
         continue;
       }
       const name = packagePath(raw);
+      if (
+        strictPath &&
+        name !== "SKILL.md" &&
+        (current.isSymbolicLink() ||
+          (!current.isDirectory() &&
+            (!current.isFile() ||
+              current.nlink !== 1 ||
+              current.size > SKILL_IMPORT_FILE_MAX_BYTES ||
+              !/\.(?:md|txt)$/iu.test(name))))
+      ) {
+        if (skippedFiles.length < 100) skippedFiles.push(name);
+        skipped++;
+        continue;
+      }
       if (current.isSymbolicLink() || (!current.isDirectory() && !current.isFile())) throw unsafe();
       const key = name.toLowerCase();
       if (names.has(key)) throw unsafe();
       names.add(key);
       // Bound empty-directory trees too; retained file limit remains independent.
-      if (names.size > 100_000) throw new PackageError("too_many_files");
+      if (names.size + skipped > 100_000) throw new PackageError("too_many_files");
       if (current.isDirectory()) await walk(child, `${name}/`);
       else {
         const file = await sourceFile(child, name, parents, strictPath);
@@ -166,7 +183,7 @@ export async function folderEntries(
   const actual = await lstat(canonical, { bigint: true });
   if (actual.dev !== selected.dev || actual.ino !== selected.ino) throw unsafe();
   await walk(canonical, "");
-  return { files, skipped };
+  return { files, skipped, ...(strictPath ? { skippedFiles } : {}) };
 }
 
 /** Bounded random reads for ZIP metadata; no archive or decompressed package buffer. */

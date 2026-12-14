@@ -26,6 +26,7 @@ import {
   type SkillImportDetails,
   SkillImportDetailsSchema,
 } from "@pibot/skills-contract/full";
+import { piPromptArguments } from "./pi-prompt.ts";
 import { declaredSkillBins, isInstallationTemplate, previewCliPrograms } from "./skill-cli.ts";
 import {
   allowedToolValues,
@@ -119,6 +120,7 @@ export async function readImportSource(
   try {
     const parsed = parseSkillFile(pack.skillText);
     const markdown = asset?.markdown;
+    const argumentHint = parsed.fields["argument-hint"];
     const fallback = markdown
       ? basename(path, extension)
       : pack.folder || basename(path, extension);
@@ -130,6 +132,8 @@ export async function readImportSource(
     } else if (markdown === "skill" && !parsed.fields.description)
       parsed.fields.description = parsed.fields.whenToUse || fallback;
     document = importedDocument(parsed, fallback);
+    if (markdown === "prompt")
+      document.promptArguments = piPromptArguments(document.body, argumentHint);
     sourceFields = document.sourceFields ?? parsed.sourceFields ?? [];
   } catch {
     throw invalid("skill_import_invalid");
@@ -293,6 +297,7 @@ export class SkillImports {
           ],
           totalBytes: pack.totalBytes,
           skipped: pack.skipped,
+          ...(pack.skippedFiles ? { skippedFiles: pack.skippedFiles } : {}),
           summary: pack.summary,
           ...(options?.asset?.markdown !== "prompt" && isInstallationTemplate(pack.skillText)
             ? { installationTemplate: true }

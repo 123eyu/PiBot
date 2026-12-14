@@ -810,6 +810,29 @@ export async function generateRun(
               );
             })
         : undefined;
+    let modelText = text;
+    if (userCommand && skillCommand?.id && skillCommand.promptArguments) {
+      let args = userCommand.slice(skillCommand.name.length + 1).trimStart();
+      // The group composer can qualify the command with the Bot picked from its slash menu.
+      const mention = `@${storedBot.name}`;
+      if (
+        resourceGroupId &&
+        args.slice(0, mention.length).toLowerCase() === mention.toLowerCase() &&
+        (!args[mention.length] || /^\s/u.test(args[mention.length] ?? ""))
+      )
+        args = args.slice(mention.length);
+      const expansion = await local?.skills?.expandPrompt?.(
+        bot.id,
+        resourceGroupId,
+        skillCommand.id,
+        args,
+        run.signal,
+      );
+      if (expansion !== undefined)
+        modelText = text.includes(userCommand)
+          ? text.replace(userCommand, () => expansion)
+          : `${expansion}\n\n${text}`;
+    }
     const executionPrompt = () =>
       local &&
       [
@@ -1477,7 +1500,7 @@ export async function generateRun(
     let result: PromptValue;
     for (;;) {
       try {
-        result = await ask(text, images);
+        result = await ask(modelText, images);
         break;
       } catch (error) {
         // Retry only the first request before anything visible or tool execution. Branch at the

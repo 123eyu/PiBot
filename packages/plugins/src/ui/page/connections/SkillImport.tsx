@@ -378,7 +378,16 @@ export function PreviewBody({
         </p>
       )}
       {details.skipped > 0 && (
-        <p className={styles.note}>{t("skills.import.skipped", { count: details.skipped })}</p>
+        <div>
+          <p className={styles.note}>{t("skills.import.skipped", { count: details.skipped })}</p>
+          {details.skippedFiles?.length ? (
+            <ul className={styles.note}>
+              {details.skippedFiles.map((path) => (
+                <li key={path}>{path}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       )}
     </>
   );
