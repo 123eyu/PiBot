@@ -154,7 +154,7 @@ export function renderChatComposer(
       {state.requestError === "no_model" && !model && (
         <Card className={styles.error} role="alert">
           <p>{t("chat.noModel")}</p>
-          <Button variant="ghost" onClick={modelsSettings}>
+          <Button variant="ghost" onClick={credentialsSettings}>
             {t("chat.configureModel")}
           </Button>
         </Card>
@@ -578,7 +578,7 @@ export function renderChatComposer(
         state.bot?.kind !== "agent" && (
           <div className={styles.noModel} role="status">
             <span>{t("chat.noModel")}</span>
-            <Button variant="ghost" onClick={modelsSettings}>
+            <Button variant="ghost" onClick={credentialsSettings}>
               {t("chat.configureModel")}
             </Button>
           </div>

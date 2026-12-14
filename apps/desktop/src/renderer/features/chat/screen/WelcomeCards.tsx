@@ -188,7 +188,7 @@ export function WelcomeCards({ screen }: { screen: ChatScreenModel }) {
             <p className={styles.failure} role="alert">
               {t(pickError)}
               {pickError === "chat.noModel" && (
-                <Button variant="ghost" onClick={screen.modelsSettings}>
+                <Button variant="ghost" onClick={screen.credentialsSettings}>
                   {t("chat.configureModel")}
                 </Button>
               )}

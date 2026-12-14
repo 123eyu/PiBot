@@ -24,7 +24,11 @@ import { ImageTransport, type ProviderImageResult, responseValue } from "./provi
 import { seedreamImages } from "./seedream.ts";
 import { xaiImages } from "./xai.ts";
 
-export type ImageWire = ImageApi | "openai-chatgpt-images" | "vertex-images";
+export type ImageWire =
+  | ImageApi
+  | "openai-chatgpt-images"
+  | "openrouter-chat-images"
+  | "vertex-images";
 const references = z.array(ImageContentSchema).max(MAX_ATTACHMENTS);
 
 export function imageBase(base: string, wire: ImageWire): string {
@@ -303,11 +307,7 @@ export function imageAdapter(
         headers.set("Content-Type", "application/json");
         const shape = {
           ...(dimensions.aspectRatio ? { aspect_ratio: dimensions.aspectRatio } : {}),
-          ...(dimensions.size
-            ? dimensions.size.includes("x")
-              ? { size: dimensions.size }
-              : { resolution: dimensions.size }
-            : {}),
+          ...(dimensions.size ? { size: dimensions.size } : {}),
         };
         if (Object.keys(shape).length && !images.length)
           withoutDimensions = JSON.stringify({
