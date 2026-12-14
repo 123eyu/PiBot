@@ -1,16 +1,21 @@
+import { type UserAvatarColor, UserAvatarColorSchema } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import { Button, Icon } from "@pibot/ui";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import styles from "./app-menu.module.css";
 import { normalizeAvatar } from "./avatar-image.ts";
 import { UserAvatar } from "./UserAvatar.tsx";
 
 export function AvatarUpload({
   image,
+  color = "gray",
+  changeColor,
   disabled,
   change,
 }: {
   image?: string | null;
+  color?: UserAvatarColor;
+  changeColor(color: UserAvatarColor): Promise<void>;
   disabled?: boolean;
   change(image: string | null): Promise<boolean>;
 }) {
@@ -51,6 +56,20 @@ export function AvatarUpload({
       if (!signal.aborted) setBusy(false);
     }
   };
+  const selectColor = async (next: UserAvatarColor) => {
+    if (locked.current || disabled || color === next) return;
+    locked.current = true;
+    setBusy(true);
+    setError(false);
+    try {
+      await changeColor(next);
+    } catch {
+      if (!lifetime.current?.signal.aborted) setError(true);
+    } finally {
+      locked.current = false;
+      if (!lifetime.current?.signal.aborted) setBusy(false);
+    }
+  };
   const displayed = preview ?? image;
   const usingDefault = !displayed;
   return (
@@ -71,7 +90,7 @@ export function AvatarUpload({
         className={styles.avatarPreviewStage}
         aria-label={preview ? t("appMenu.avatarPreview") : t("appMenu.profile")}
       >
-        <UserAvatar size={88} image={displayed} />
+        <UserAvatar size={88} image={displayed} color={color} />
       </section>
       <div className={styles.avatarChoices}>
         <button
@@ -85,7 +104,7 @@ export function AvatarUpload({
             else if (image) void apply();
           }}
         >
-          <UserAvatar size={36} />
+          <UserAvatar size={36} color={color} />
         </button>
         <button
           type="button"
@@ -103,6 +122,28 @@ export function AvatarUpload({
             </span>
           )}
         </button>
+      </div>
+      <div role="group" aria-label={t("appMenu.avatarColor")} className={styles.avatarSwatches}>
+        {UserAvatarColorSchema.options.map((option) => (
+          <button
+            type="button"
+            key={option}
+            className={styles.avatarSwatch}
+            style={
+              {
+                "--swatch-color": `var(--avatar-${option})`,
+                ...(option === "gray" ? { "--swatch-ink": "var(--avatar-ink)" } : {}),
+              } as CSSProperties
+            }
+            aria-label={t(`appMenu.avatarColor.${option}`)}
+            aria-pressed={option === color}
+            title={t(`appMenu.avatarColor.${option}`)}
+            disabled={busy || disabled}
+            onClick={() => void selectColor(option)}
+          >
+            {option === color && <Icon name="check" size={15} />}
+          </button>
+        ))}
       </div>
       <p className={styles.avatarCaption}>{t("appMenu.avatarChoiceHint")}</p>
       {preview ? (

@@ -1,9 +1,10 @@
 import { botAvatarLook, groupColor } from "@pibot/renderer-kit/bot-avatar";
-import { Avatar, Button, Icon, IconTile } from "@pibot/ui";
+import { Button, Icon, IconTile } from "@pibot/ui";
 import type { CSSProperties } from "react";
 import type { StartupTranslate } from "../../shared/startup-labels.ts";
 import type { StartupSnapshot } from "../../shared/startup-snapshot.ts";
 import appMenuStyles from "../features/app-menu/app-menu.module.css";
+import { UserAvatar } from "../features/app-menu/UserAvatar.tsx";
 import styles from "../features/sidebar/sidebar.module.css";
 import { CachedAvatar, CachedGroupAvatar } from "./startup-avatar.tsx";
 
@@ -119,13 +120,7 @@ export function CachedSidebar({
             {snapshot.userAvatarImage ? (
               <CachedAvatar look={avatarImage} size={36} label={t("appMenu.profile")} />
             ) : (
-              <Avatar
-                size={36}
-                shape="blob"
-                color="violet"
-                eyes="marks"
-                label={t("appMenu.profile")}
-              />
+              <UserAvatar size={36} color={snapshot.userAvatarColor} />
             )}
           </button>
           <Button variant="secondary" className={styles.connect}>

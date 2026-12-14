@@ -75,6 +75,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
 /** Optional keys without a default: read back only once written. */
 const OPTIONAL_KEYS = [
   "userAvatar",
+  "userAvatarColor",
   "personalTodoView",
   "personalTodoStatuses",
   "yoloUnisolatedCommandsAt",

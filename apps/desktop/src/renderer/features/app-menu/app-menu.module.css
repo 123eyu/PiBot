@@ -403,13 +403,13 @@
   block-size: var(--user-avatar-size);
   overflow: hidden;
   border-radius: 50%;
-  background: var(--warnBg);
+  background: color-mix(in srgb, var(--user-avatar-color) 20%, var(--card));
   flex: none;
 }
 .userAvatarHead,
 .userAvatarBody {
   position: absolute;
-  background: var(--avatar-amber);
+  background: var(--user-avatar-color);
 }
 .userAvatarHead {
   inset-inline: 28%;
@@ -425,7 +425,7 @@
   inline-size: 13%;
   block-size: 26%;
   border-radius: var(--radius-pill);
-  background: var(--on-tone);
+  background: var(--user-avatar-ink);
 }
 .userAvatarHead::before {
   inset-inline-start: 28%;
@@ -1305,4 +1305,27 @@
   .aboutYouChevron {
     transition: none;
   }
+}
+
+.avatarSwatches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.avatarSwatch {
+  display: grid;
+  place-items: center;
+  min-inline-size: 30px;
+  min-block-size: 30px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-pill);
+  color: var(--swatch-ink, var(--on-tone));
+  background: var(--swatch-color);
+  cursor: pointer;
+}
+.avatarSwatch:focus-visible,
+.avatarSwatch[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

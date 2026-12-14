@@ -20,6 +20,17 @@ const name = z.string().min(1);
 /** Reading size of the conversation view only; the rest of the app keeps its own type scale. */
 export const ChatFontSizeSchema = z.enum(["small", "medium", "large"]);
 export type ChatFontSize = z.infer<typeof ChatFontSizeSchema>;
+export const UserAvatarColorSchema = z.enum([
+  "gray",
+  "orange",
+  "amber",
+  "blue",
+  "violet",
+  "pink",
+  "teal",
+  "green",
+]);
+export type UserAvatarColor = z.infer<typeof UserAvatarColorSchema>;
 export const SettingsSchema = z.strictObject({
   personalTodoView: z.enum(["list", "calendar"]).optional(),
   /** Open / Completed filter shared by the list and the calendar; at least one stays on. */
@@ -29,6 +40,7 @@ export const SettingsSchema = z.strictObject({
     .max(2)
     .optional(),
   userAvatar: AvatarImageSchema.nullable().optional(),
+  userAvatarColor: UserAvatarColorSchema.optional(),
   defaultModel: DefaultModelSchema.nullable().optional(),
   auxiliaryModel: DefaultModelSchema.pick({ provider: true, id: true }).nullable().optional(),
   /** Bot selected for a new ACP session; stale/archived ids fall back to the main Bot. */

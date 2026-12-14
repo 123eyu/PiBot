@@ -1,4 +1,5 @@
 import { LanguageSettingSchema } from "@pibot/protocol";
+import { UserAvatarColorSchema } from "@pibot/protocol-base";
 import { z } from "zod";
 
 const label = z.string().max(200);
@@ -49,6 +50,7 @@ export const StartupSnapshotSchema = z.strictObject({
     .optional(),
   inboxCount: z.number().int().min(0).max(1_000_000),
   userAvatarImage: z.boolean().optional(),
+  userAvatarColor: UserAvatarColorSchema.optional(),
   background: z
     .enum([
       "workspace.background",
