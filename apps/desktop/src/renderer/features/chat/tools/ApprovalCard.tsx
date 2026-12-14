@@ -923,9 +923,11 @@ function StandardApprovalCard({
                   {t(`approval.concern.${concern}`)}
                 </Chip>
               ))}
-              <Chip tone={plainSummary.undoable ? "ok" : "warn"}>
-                {t(plainSummary.undoable ? "approval.undoable" : "approval.notUndoable")}
-              </Chip>
+              {!hasPreflight && (
+                <Chip tone={plainSummary.undoable ? "ok" : "warn"}>
+                  {t(plainSummary.undoable ? "approval.undoable" : "approval.notUndoable")}
+                </Chip>
+              )}
             </div>
             {plainSummary.targetLabel && (
               <p className={lively.plainTarget}>
