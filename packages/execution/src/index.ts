@@ -208,6 +208,7 @@ export type {
   OfficeConvertTarget,
   OfficeLibreOfficeResult,
 } from "./native-apps/office-convert-recipe.ts";
+export { findWindowsStoreCodex } from "./native-apps/windows-codex.ts";
 export { pingLocalHost, readLocalNetworkState } from "./network/local-network.ts";
 export {
   bundledNodePath,
