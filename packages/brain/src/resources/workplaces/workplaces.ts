@@ -170,7 +170,8 @@ export class WorkplaceService {
         throw new RpcError(-32602, "runner_folder_invalid");
       const signal = AbortSignal.any([parent, this.shutdown, AbortSignal.timeout(20_000)]);
       const entry = this.targets.require(remote.location);
-      const canonical = await entry.target.canonicalizePath(remote.path, remote.path, signal);
+      const path = entry.mapPath ? await entry.mapPath(remote.path, signal) : remote.path;
+      const canonical = await entry.target.canonicalizePath(path, path, signal);
       if (!canonical.device || !canonical.inode)
         throw new RpcError(-32602, "runner_folder_invalid");
       await entry.target.listDir({

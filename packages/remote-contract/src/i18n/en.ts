@@ -1,4 +1,52 @@
 export const remoteEn = {
+  "remote.locations.title": "Add work location",
+  "remote.locations.local": "This computer",
+  "remote.locations.localNote": "Choose a folder at the top of a chat to work on this computer.",
+  "remote.locations.wsl": "WSL",
+  "remote.locations.ssh": "SSH host",
+  "remote.locations.other": "Other device",
+  "remote.locations.sshAddress": "SSH alias or user@address",
+  "remote.locations.sshAliases": "Hosts from your SSH settings",
+  "remote.locations.chooseSsh": "Choose a host…",
+  "remote.locations.wslDistro": "Choose a distribution",
+  "remote.locations.install": "Connect and install",
+  "remote.locations.retry": "Try again",
+  "remote.locations.cancel": "Cancel",
+  "remote.locations.trust": "Trust this fingerprint",
+  "remote.locations.instructions": "Open instructions",
+  "remote.locations.last": "Last connected: {time}",
+  "remote.locations.removeFiles": "Also delete the files Pi Bot installed on this device",
+  "remote.locations.remove": "Remove",
+  "remote.locations.disconnect": "Disconnect",
+  "remote.locations.reconnect": "Reconnect",
+  "remote.locations.noIsolation":
+    "Commands that need isolation are blocked. On Linux, check that bubblewrap is installed and can start.",
+  "remote.locations.stage.checking": "Checking sign-in…",
+  "remote.locations.stage.installing": "Installing…",
+  "remote.locations.stage.connecting": "Connecting…",
+  "remote.locations.failure.invalid_address":
+    "Enter an SSH alias or user@address, or choose an installed distribution.",
+  "remote.locations.failure.ssh_missing":
+    "This computer couldn’t find the OpenSSH client. Install it and try again.",
+  "remote.locations.failure.wsl_missing":
+    "This computer couldn’t open WSL. Check that WSL and your distribution are installed.",
+  "remote.locations.failure.unknown_host":
+    "This is the first connection to this host. Check the fingerprint below before trusting it.",
+  "remote.locations.failure.host_changed":
+    "This host’s fingerprint has changed. Verify the host in your terminal before reconnecting.",
+  "remote.locations.failure.login_required":
+    "This host requires a password, another verification step, or an SSH key. Set up key-based sign-in in your terminal, then try again.",
+  "remote.locations.failure.offline":
+    "Couldn’t connect to this work location. Check its connection and try again.",
+  "remote.locations.failure.unsupported": "This operating system or processor isn’t supported yet.",
+  "remote.locations.failure.asset_unavailable":
+    "The work location files for this version of Pi Bot are unavailable. Check your connection or update Pi Bot, then try again.",
+  "remote.locations.failure.install_failed":
+    "Couldn’t finish installation. Check that your home folder is writable and has room, then try again.",
+  "remote.locations.failure.local_only": "Set up work locations in Pi Bot on this computer.",
+  "remote.locations.failure.busy": "This work location is busy. Try again in a moment.",
+  "remote.locations.failure.capacity":
+    "You have 16 work locations. Remove one before adding another.",
   "remote.resident.usePhone":
     "No interactive terminal detected. Pair from the phone and set up this host there.",
   "remote.resident.chooseProvider": "Choose a model provider by number (Enter to skip):",
@@ -34,20 +82,20 @@ export const remoteEn = {
     "Agent detection is pending or unavailable. Run setup to refresh.",
   "remote.resident.desktopUnsupported":
     "This host has no desktop interface. Computer use, the Bot browser, system notifications, clipboard and Live Island are unsupported. Use web fetch or a connected computer for webpages.",
-  "remote.runnerControl.title": "Allow this phone to control runners while the computer is offline",
+  "remote.runnerControl.title":
+    "Allow this phone to control work locations while the computer is offline",
   "remote.runnerControl.note":
-    "Authorizations last 24 hours and renew while connected. Revocations take effect when the runner receives them, or on expiry.",
+    "Authorizations last 24 hours and renew while connected. Revocations take effect when the work location receives them, or on expiry.",
   "remote.runnerControl.expires": "Expires {time}",
   "remote.runnerControl.loading": "Loading authorizations…",
   "remote.runnerControl.ready": "Authorization delivered",
-  "remote.runnerControl.pending": "Waiting for runner confirmation",
-  "remote.runnerControl.unsupported": "Update the runner to support phone control",
+  "remote.runnerControl.pending": "Waiting for work location confirmation",
+  "remote.runnerControl.unsupported": "Update the work location to support phone control",
   "remote.runnerControl.revoke_pending": "Revocation pending",
   "remote.runnerControl.off": "Off",
   "remote.runnerControl.empty": "No device authorizations on this page.",
   "remote.runnerControl.first": "First page",
   "remote.runnerControl.next": "Next page",
-
   "remote.cap.title": "Device capabilities",
   "remote.cap.refresh": "Refresh capabilities",
   "remote.cap.disconnected": "Connect to the brain to manage device capabilities.",
@@ -56,7 +104,7 @@ export const remoteEn = {
   "remote.cap.empty": "No device capabilities have been registered yet.",
   "remote.cap.device.desktop": "This computer",
   "remote.cap.device.phone": "Phone",
-  "remote.cap.device.runner": "Runner",
+  "remote.cap.device.runner": "Work location",
   "remote.cap.availability.available": "Available on device",
   "remote.cap.availability.local_switch_off": "Off on device",
   "remote.cap.availability.unsupported": "Unsupported on device",
@@ -89,17 +137,16 @@ export const remoteEn = {
     "Connecting to the service that links devices. This may take a moment…",
   "remote.error.runnerPairStartFailed":
     "Could not create a code for the other computer. Check that device connections are on, then try again.",
-  "remote.runner.role": "Pi Bot Runner lets your Bots work on the other computer.",
-  "remote.runner.download": "Download, install and open Pi Bot Runner on the other computer.",
+  "remote.runner.role": "Let your Bots work on another computer or server.",
+  "remote.runner.download":
+    "Download, install and open Pi Bot on the other device on the other computer.",
   "remote.runner.openTray":
-    "On Mac or Windows, choose Pair… from the Pi Bot Runner menu in the menu bar or taskbar.",
-  "remote.runner.pasteCode": "Copy the code below and paste it into Pi Bot Runner.",
-  "remote.runner.commandLine":
-    "On Linux, or from a terminal on the other computer, run this command with the full code.",
+    "On Mac or Windows, choose Pair… from the Pi Bot on the other device menu in the menu bar or taskbar.",
+  "remote.runner.pasteCode": "Copy the code below and paste it into Pi Bot on the other device.",
   "remote.runner.creating": "Creating a pairing code…",
   "remote.privacyDetails": "Privacy details",
   "remote.disclosureDetails":
-    "The connection service (relay) sees IP addresses, connection times, message sizes and online status. It forwards encrypted data and does not store chats. The official service runs on Cloudflare and counts connections by day and device type without storing room IDs or IP addresses in those counts. If phone notifications are on, Expo and Android’s Google delivery service deliver short notices and encrypted references without chat or approval contents. For direct connections across networks, devices check their public address with a lookup service (STUN). Choose it under Advanced · Public address lookup: Auto (asks Cloudflare and Bilibili and uses whichever is faster on the current network; the default for new installs), Cloudflare only (the earlier default), Bilibili only, or a custom address. Phones and runners use the service this computer chose. Test speed sends one lookup to each service. These services see only the public address and do not carry chats or files. Same network only connects to no STUN service.",
+    "The connection service (relay) sees IP addresses, connection times, message sizes and online status. It forwards encrypted data and does not store chats. The official service runs on Cloudflare and counts connections by day and device type without storing room IDs or IP addresses in those counts. If phone notifications are on, Expo and Android’s Google delivery service deliver short notices and encrypted references without chat or approval contents. For direct connections across networks, devices check their public address with a lookup service (STUN). Choose it under Advanced · Public address lookup: Auto (asks Cloudflare and Bilibili and uses whichever is faster on the current network; the default for new installs), Cloudflare only (the earlier default), Bilibili only, or a custom address. Phones and work locations use the service this computer chose. Test speed sends one lookup to each service. These services see only the public address and do not carry chats or files. Same network only connects to no STUN service.",
   "remote.direct.fallback":
     "A direct connection was unavailable. Your devices are connected and you can use them normally.",
   "remote.verifyCode": "Compare safety code",
@@ -110,22 +157,22 @@ export const remoteEn = {
   "remote.tryAgain": "Try again",
   "remote.enableBeforePair":
     "Turn on device connections before adding a phone or another computer.",
-  "remote.runner.reconnecting": "Runner is reconnecting",
-  "remote.runner.drainFailed": "Runner connection cleanup is unconfirmed; retrying cleanup",
+  "remote.runner.reconnecting": "Work location is reconnecting",
+  "remote.runner.drainFailed": "Work location connection cleanup is unconfirmed; retrying cleanup",
   "remote.error.pairUnavailable":
     "Device connections are still getting ready. Wait a moment, then try again.",
   "remote.error.pairFailed":
-    "Pairing did not finish. Keep the other computer’s Pi Bot Runner open and try a fresh code.",
+    "Pairing did not finish. Keep the other computer’s Pi Bot on the other device open and try a fresh code.",
   "remote.error.phonePairFailed":
     "Could not create a phone pairing code. Check that this computer can reach the internet, then try again.",
   "remote.error.pairRelayMismatch":
-    "The other computer is using a different connection service. Generate a code here and paste it into Pi Bot Runner.",
+    "The other computer is using a different connection service. Generate a code here and paste it into Pi Bot on the other device.",
   "remote.error.pairInvalid":
-    "Invalid pairing code. Copy the complete code displayed by the runner again.",
+    "Invalid pairing code. Copy the complete code displayed by the work location again.",
   "remote.error.revocationPending":
     "This device is blocked locally; relay revocation is pending. Retry revoking it.",
   "remote.error.revocationPending.runner":
-    "This runner is blocked locally; revocation delivery or room cleanup is incomplete. Retry revoking it or choose Remove anyway.",
+    "This work location is blocked locally; revocation delivery or room cleanup is incomplete. Retry revoking it or choose Remove anyway.",
   "remote.error.revocationPending.phone":
     "This phone is blocked locally; relay credential revocation is incomplete. Retry revoking it or choose Remove anyway.",
   "remote.error.busy": "Another operation is in progress. Wait for it to finish, then try again.",
@@ -135,46 +182,44 @@ export const remoteEn = {
   "remote.runner.addTitle": "Add another computer or server",
   "remote.runner.addedNamed": "✓ Added “{name}”",
   "remote.runner.expired": "The code expired. Choose New code to generate another",
-  "remote.runner.waiting": "Waiting for runner…",
+  "remote.runner.waiting": "Waiting for work location…",
   "remote.runner.relayUnreachable":
     "This computer cannot reach the service that links the devices. Check its internet connection.",
   "remote.runner.relayTls":
     "This computer could not make a secure connection to the service that links the devices. Check the service’s secure connection settings.",
   "remote.runner.relayCertificate":
     "This computer could not verify the connection service’s certificate. Check the service’s certificate and your computer’s clock.",
-  "remote.runner.useLegacy": "Runner already has a code? Enter it",
+  "remote.runner.useLegacy": "Have a code from the other device? Enter it",
   "remote.runner.useGenerated": "Use a code from this computer",
   "remote.runner.closeCode": "Close",
-  "remote.runner.pairNote":
-    "Run pibot runner pair on the other computer and paste its one-use code here. Both devices must use this relay. Expires after 10 minutes.",
-  "remote.runner.kind": "Runner",
+  "remote.runner.kind": "Work location",
   "remote.phone.kind": "Phone",
-  "remote.runner.name": "Runner name",
-  "remote.runner.folder": "Runner folder",
+  "remote.runner.name": "Work location name",
+  "remote.runner.folder": "Work location folder",
   "remote.runner.mixed": "A workspace's primary and read-only folders must be on the same device.",
-  "remote.runner.pick": "Choose a folder on a runner…",
+  "remote.runner.pick": "Choose a folder on a work location…",
   "remote.runner.pickOn": 'Choose a folder on "{name}"…',
-  "remote.runner.pickOffline": "Runner offline; its folders can't be chosen now",
+  "remote.runner.pickOffline": "Work location offline; its folders can't be chosen now",
   "remote.runner.back": "Back",
   "remote.runner.drives": "This PC",
-  "remote.runner.reading": "Reading the runner's folders…",
+  "remote.runner.reading": "Reading the work location's folders…",
   "remote.runner.up": "Up one level",
   "remote.runner.noFolders": "No subfolders here",
   "remote.runner.truncated": "Too many items; only some subfolders are shown",
   "remote.runner.useThis": "Use this folder: {name}",
   "remote.runner.offlineName": "{name} (offline)",
   "remote.runner.offlineFolder":
-    "The runner is offline. Try again when it reconnects, or use a folder on this computer.",
+    "The work location is offline. Try again when it reconnects, or use a folder on this computer.",
   "remote.runner.pathUnavailable":
-    "Choose a project folder on a local drive. The runner excludes mapped drives, network shares, system folders, drive roots, and its own data.",
-  "remote.runner.unreadable": "Can't read this runner folder (missing or no permission).",
-  "remote.runner.moveTitle": "{name} proposes working on a runner",
-  "remote.runner.moveTarget": 'Runner "{runner}": {folder}',
+    "Choose a project folder on a local drive. The work location excludes mapped drives, network shares, system folders, drive roots, and its own data.",
+  "remote.runner.unreadable": "Can't read this work location folder (missing or no permission).",
+  "remote.runner.moveTitle": "{name} proposes working on a work location",
+  "remote.runner.moveTarget": 'Work location "{runner}": {folder}',
   "remote.runner.moveIntro":
     "If you agree, this topic works in that folder from the next message (read-only references and writable folders are cleared); otherwise nothing changes.",
   "remote.runner.moveAccept": "Move there",
   "remote.runner.moveDecline": "Don't move",
-  "remote.runner.moveAccepted": "Moved to the runner folder",
+  "remote.runner.moveAccepted": "Moved to the work location folder",
   "remote.runner.moveDeclined": "Not moved",
   "remote.runner.moveClosed": "This card was already answered.",
   "remote.lanDiscovery": "Local network discovery",
@@ -185,19 +230,19 @@ export const remoteEn = {
   "remote.revocationPending":
     "This computer rejects the device. Remote revocation is incomplete; retry revocation.",
   "remote.revocationPending.runner":
-    "This runner is blocked locally. The runner has not confirmed pairing deletion. Retry revoking it or choose Remove anyway.",
+    "This work location is blocked locally. The work location has not confirmed pairing deletion. Retry revoking it or choose Remove anyway.",
   "remote.revocationPending.phone":
     "This phone is blocked locally. Relay credential revocation is incomplete. Retry revoking it or choose Remove anyway.",
   "remote.removeAnyway": "Remove anyway",
   "remote.removeAnywayConfirm.runner":
-    "This computer has already blocked the other device. Removing it stops further attempts to tell it and clears this computer’s pairing details. The other device may still show the old pairing. On that device, choose Unpair in the Pi Bot Runner menu. On Linux, run pibot runner revoke.",
+    "This computer has already blocked the other device. Removing it stops further attempts to tell it and clears this computer’s pairing details. The other device may still show the old pairing. On that device, choose Unpair in the Pi Bot menu. On Linux, follow the unpairing steps in the device’s setup guide.",
   "remote.removeAnywayConfirm.phone":
     "Relay credential revocation is incomplete. This stops revocation retries, retires the local room, and deletes local pairing credentials. Audit records are kept. The phone may still keep this pairing; unpair on the phone to clear it. Desktop trust is already revoked, so it can no longer connect to this computer. Remove anyway?",
   "audit.actor.phone": "Phone",
   "settings.remote": "Remote access",
   "remote.title": "Devices",
   "remote.lead":
-    "Chat, follow tasks and approve on a paired phone; a runner is another computer your Bots work on. This computer must be online.",
+    "Chat, follow tasks and approve on a paired phone; a work location is another computer your Bots work on. This computer must be online.",
   "remote.enabled": "Allow paired devices to connect",
   "remote.disclosure":
     "When enabled, Pi Bot can link paired devices over the internet. Your devices encrypt what they send so the connection service cannot read the contents.",

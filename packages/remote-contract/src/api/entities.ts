@@ -8,6 +8,8 @@ import {
 } from "./direct.ts";
 import { PhoneDataStateSchema } from "./phone-data.ts";
 
+import { WorkLocationViewSchema } from "./work-locations.ts";
+
 export const DeviceNameSchema = z
   .string()
   .trim()
@@ -104,6 +106,7 @@ export const DeviceViewSchema = z.strictObject({
   online: z.boolean(),
   securityCode: SecurityCodeSchema.optional(),
   runnerConnection: RunnerConnectionSchema.optional(),
+  workLocation: WorkLocationViewSchema.optional(),
   directFailure: DirectFailureSchema.optional(),
   /** Concrete reason the session is currently on relay; absent when direct, probing, or unknown. */
   relayReason: RelayReasonSchema.optional(),

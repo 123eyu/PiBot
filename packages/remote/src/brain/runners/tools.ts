@@ -58,8 +58,8 @@ export function runnerWorkplaceTools(ctx: CapabilityContext, service: RemoteServ
       }),
       summary: say(
         context.language,
-        `查看了已配对的执行端（${items.length} 台）`,
-        `Listed paired runners (${items.length})`,
+        `查看了工作位置（${items.length} 个）`,
+        `Listed work locations (${items.length})`,
       ),
     };
   }
@@ -87,29 +87,30 @@ export function runnerWorkplaceTools(ctx: CapabilityContext, service: RemoteServ
     const runner = runners().find((entry) => entry.target === args.target);
     if (!runner)
       return refusal(
-        "没有这个执行端；先用 execution_targets 查看已配对的执行端 / Unknown runner; list paired runners with execution_targets first",
+        "没有这个工作位置；先用 execution_targets 查看可用位置 / Unknown work location. Check execution_targets first",
       );
     if (!runner.online)
       return refusal(
-        `执行端「${runner.name}」离线，现在不能换过去；请用户确认它已开机并连接 / Runner "${runner.name}" is offline; ask the user to make sure it is on and connected`,
+        `工作位置「${runner.name}」离线，现在不能换过去；请用户确认它已开机并连接 / "${runner.name}" is offline; ask the user to make sure it is on and connected`,
       );
     let entry: ReturnType<typeof ctx.local.executionTargets.require>;
     try {
       entry = ctx.local.executionTargets.require(runner.target);
     } catch {
       return refusal(
-        `执行端「${runner.name}」刚刚断开，请稍后再试 / Runner "${runner.name}" just disconnected; try again shortly`,
+        `工作位置「${runner.name}」刚刚断开，请稍后再试 / "${runner.name}" just disconnected; try again shortly`,
       );
     }
     const paths = entry.platform === "win32" ? win32 : posix;
-    if (!paths.isAbsolute(args.path))
+    if (!entry.mapPath && !paths.isAbsolute(args.path))
       return refusal(
-        `路径必须是执行端（${entry.platform}）上的绝对路径 / The path must be absolute on the runner (${entry.platform})`,
+        `路径必须是工作位置（${entry.platform}）上的绝对路径 / The path must be absolute in the work location (${entry.platform})`,
       );
     let path: string;
     try {
       const probe = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
-      const canonical = await entry.target.canonicalizePath(args.path, args.path, probe);
+      const requested = entry.mapPath ? await entry.mapPath(args.path, probe) : args.path;
+      const canonical = await entry.target.canonicalizePath(requested, requested, probe);
       // The same checks the user's acceptance runs (workplaces.pick): canonicalize does not fail
       // for a missing path (it reports no device), and the runner refuses folders that contain its
       // own data. Without them the card offered folders that could never be accepted (v0.0.2 test:
@@ -132,7 +133,7 @@ export function runnerWorkplaceTools(ctx: CapabilityContext, service: RemoteServ
       path = canonical.path;
     } catch {
       return refusal(
-        "执行端上找不到这个文件夹或没有权限；请和用户确认路径 / That folder does not exist on the runner or cannot be read; confirm the path with the user",
+        "工作位置上找不到这个文件夹或没有权限；请和用户确认路径 / That folder does not exist in the work location or cannot be read; confirm the path with the user",
       );
     }
     signal.throwIfAborted();
@@ -149,12 +150,12 @@ export function runnerWorkplaceTools(ctx: CapabilityContext, service: RemoteServ
     ctx.peer.emit("chat.notice", notice);
     return {
       text: zh
-        ? `已请用户在卡片上确认把工作文件夹换到「${runner.name}」的 ${path}。本轮到此为止：告诉用户去确认；确认后从下一条消息起在执行端上工作，拒绝则保持不变。`
-        : `Asked the user to confirm moving the working folder to ${path} on "${runner.name}". Stop this turn: tell the user to answer the card; once accepted, the next message works on the runner, otherwise nothing changes.`,
+        ? `已请用户在卡片上确认把工作文件夹换到「${runner.name}」的 ${path}。本轮到此为止：告诉用户去确认；确认后从下一条消息起在工作位置上工作，拒绝则保持不变。`
+        : `Asked the user to confirm moving the working folder to ${path} on "${runner.name}". Stop this turn: tell the user to answer the card; once accepted, the next message uses that location, otherwise nothing changes.`,
       summary: say(
         context.language,
-        `提议把工作文件夹换到执行端「${runner.name}」`,
-        `Proposed moving the working folder to runner "${runner.name}"`,
+        `提议把工作文件夹换到工作位置「${runner.name}」`,
+        `Proposed moving the working folder to "${runner.name}"`,
       ),
     };
   }
@@ -195,8 +196,8 @@ export function runnerWorkplaceTools(ctx: CapabilityContext, service: RemoteServ
       botId: notice.botId,
       kind: accept ? "topic.folder.moved" : "topic.folder.move_declined",
       summary: accept
-        ? "Topic moved to a runner folder / 话题工作文件夹换到执行端"
-        : "Runner folder move declined / 拒绝换到执行端文件夹",
+        ? "Topic moved to a folder at another work location / 话题工作文件夹换到工作位置"
+        : "Work location change declined / 拒绝换到工作位置文件夹",
       detail: {
         actor: "user",
         conversationId: notice.conversationId,

@@ -719,11 +719,10 @@ async function attachRunnerSession(options: SessionOptions, detached: () => void
     executionChecksEnabled = true;
     return null;
   });
-  handle("runner.info", async () => ({
-    targetId,
-    platform: options.platform,
-    isolation: await options.target.isolationStatus(),
-  }));
+  handle("runner.info", async () => {
+    const { available, reason } = await options.target.isolationStatus();
+    return { targetId, platform: options.platform, isolation: { available, reason } };
+  });
   handle("runner.command.protection", async () => ({
     roots: [...(options.commandProtectionRoots ?? [])],
   }));

@@ -24,11 +24,12 @@ export async function runnerWorkplace(
   }
   if (value.folders.some((f) => f.location !== location))
     throw new RpcError(-32602, "workspace_targets_mixed");
-  const { target, platform } = targets.require(location);
+  const { target, platform, mapPath } = targets.require(location);
   const path = platform === "win32" ? win32 : posix;
   const roots = await Promise.all(
     value.folders.map(async (folder) => {
-      const result = await target.canonicalizePath(folder.path, folder.path, signal);
+      const mapped = mapPath ? await mapPath(folder.path, signal) : folder.path;
+      const result = await target.canonicalizePath(mapped, mapped, signal);
       if (!result.device || !result.inode || result.path !== path.resolve(folder.path))
         throw new RpcError(-32602, "workspace_boundary_changed");
       return {

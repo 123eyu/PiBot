@@ -18,6 +18,7 @@ import { PhoneAuthorizations } from "../runners/phone-authorizations.ts";
 import { RemoteConnections } from "../sessions/connections.ts";
 import { validateSettingsChange } from "../settings/validate.ts";
 import type { RemoteResources } from "./context.ts";
+import { WorkLocations } from "./work-locations.ts";
 
 /** Only when the last automatic comparison got no answer; `proxy` when a TUN proxy was up. */
 function stunNote(status: { noAnswer: boolean; tun: boolean }) {
@@ -56,6 +57,7 @@ interface InteractiveClientPort {
   setInteractive(state: "available" | "quit"): void;
 }
 export class RemoteService {
+  readonly locations: WorkLocations;
   readonly pairing: PairingManager;
   readonly connections: RemoteConnections;
   readonly offline: RemoteOfflineService;
@@ -186,6 +188,7 @@ export class RemoteService {
   ) {
     if (options.link?.kind === "development" && !r.ctx.dev)
       throw new Error("remote_development_transport_forbidden");
+    this.locations = new WorkLocations(r);
     this.wake = new PhoneWake(r);
     this.offline = new RemoteOfflineService(r, (id, payload) =>
       this.connections.emitTo(id, "remote.offline.changed", payload),
@@ -420,6 +423,7 @@ export class RemoteService {
       });
   }
   async start() {
+    this.locations.resume();
     this.authorizationTimer = setInterval(() => this.refreshAuthorizations(), 60_000);
     this.authorizationTimer.unref?.();
     this.offWake = this.options.host?.onWake?.((reason) => this.handleWake(reason));
@@ -675,10 +679,25 @@ export class RemoteService {
     });
   }
   list(params: Parameters<RemoteDeviceOperations["list"]>[0]) {
-    return this.deviceOperations.list(params);
+    return this.withLocations(this.deviceOperations.list(params), params);
   }
-  listWithCodes(params: Parameters<RemoteDeviceOperations["listWithCodes"]>[0]) {
-    return this.deviceOperations.listWithCodes(params);
+  async listWithCodes(params: Parameters<RemoteDeviceOperations["listWithCodes"]>[0]) {
+    return this.withLocations(await this.deviceOperations.listWithCodes(params), params);
+  }
+  private withLocations<T extends { id: string }>(
+    page: { items: T[]; nextAfter: string | null },
+    params: Parameters<RemoteDeviceOperations["list"]>[0],
+  ) {
+    const limit = params?.limit ?? 50;
+    const locations = this.locations.views().filter((item) => item.id > (params?.after ?? ""));
+    const sorted = [...page.items, ...locations].sort((a, b) =>
+      a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+    );
+    const items = sorted.slice(0, limit);
+    return {
+      items,
+      nextAfter: sorted.length > limit || page.nextAfter ? (items.at(-1)?.id ?? null) : null,
+    };
   }
   rename(id: string, name: string) {
     return this.mutate(() => this.deviceOperations.rename(id, name));
@@ -772,6 +791,7 @@ export class RemoteService {
   async stop() {
     this.stopping = true;
     // First, before the power release round trip: the process may be gone soon after.
+    const locations = this.locations.stop();
     await this.connections.leave(LEAVE_WAIT_MS);
     clearInterval(this.authorizationTimer);
     this.offWake?.();
@@ -781,6 +801,7 @@ export class RemoteService {
     this.lifetime.abort();
     this.r.disposeStun();
     await this.wakeRecovery;
+    await locations;
     await this.disconnect();
     await this.tail;
     // A cancelled in-flight runner pairing can hand back its drain owner after disconnect.

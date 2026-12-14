@@ -562,7 +562,7 @@ export const runnerMethods = {
   },
   "runner.command.protection": {
     params: z.strictObject({}),
-    result: z.strictObject({ roots: z.array(AbsolutePathSchema).max(16) }),
+    result: z.strictObject({ roots: z.array(AbsolutePathSchema).max(340) }),
   },
   "runner.executionChecks.enable": {
     params: z.strictObject({}),

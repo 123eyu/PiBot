@@ -626,8 +626,9 @@ export const enSections = {
   topicFolderAudit: {
     "audit.topicFolderAdded": "Writable folder added to topic",
     "audit.topicFolderRemoved": "Writable folder removed from topic",
-    "audit.topicFolderMoved": 'Topic moved to {folder} on runner "{name}"',
-    "audit.topicFolderMoveDeclined": 'Declined moving the topic to {folder} on runner "{name}"',
+    "audit.topicFolderMoved": 'Topic moved to {folder} on work location "{name}"',
+    "audit.topicFolderMoveDeclined":
+      'Declined moving the topic to {folder} on work location "{name}"',
     "audit.outputsMigrated":
       "Old outputs moved to .pibot/out: {moved} moved, {skipped} left in place (name taken)",
   },

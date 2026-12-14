@@ -33,6 +33,7 @@ import { PhoneControlSettings } from "./PhoneControl.tsx";
 import styles from "./remote.module.css";
 import { StunPrivacy } from "./StunPrivacy.tsx";
 import { useRemoteSettings } from "./use-remote.ts";
+import { ManagedWorkLocation, WorkLocationDialog } from "./WorkLocations.tsx";
 
 const RUNNER_DOWNLOAD = {
   zh: "https://pibot.space/cn/download/",
@@ -71,6 +72,7 @@ export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | 
             : undefined;
   const [runnerCode, setRunnerCode] = useState("");
   const [runnerDialog, setRunnerDialog] = useState(false);
+  const [locationDialog, setLocationDialog] = useState(false);
   const [relayEdited, setRelayEdited] = useState(false);
   useEffect(() => {
     if (!runnerDialog || remote.pair?.status !== "paired") return;
@@ -173,6 +175,7 @@ export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | 
     return t(isDirect ? "remote.latency.direct" : "remote.latency.relay", { ms });
   };
   const deviceRow = (device: Device) => {
+    if (device.workLocation) return <ManagedWorkLocation key={device.id} device={device} />;
     const latencyText = latencyLabel(device);
     return (
       <button
@@ -347,18 +350,19 @@ export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | 
           <p className={layoutStyles.lead}>{t("remote.lead")}</p>
           <div className={styles.addDeviceWrap}>
             <Button
-              disabled={remote.busy || !pairingAvailable}
+              disabled={remote.busy}
               id={pairingAnchor}
               aria-expanded={addMenu}
               onClick={() => setAddMenu((value) => !value)}
             >
               {t("remote.addDevice")}
             </Button>
-            {addMenu && pairingAvailable && !remote.busy && (
+            {addMenu && !remote.busy && (
               <div className={styles.addDeviceMenu}>
                 <button
                   type="button"
                   className={styles.menuItem}
+                  disabled={!pairingAvailable}
                   onClick={() => {
                     setAddMenu(false);
                     void remote.add();
@@ -372,14 +376,11 @@ export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | 
                   className={styles.menuItem}
                   onClick={() => {
                     setAddMenu(false);
-                    setRunnerDialog(true);
-                    setRunnerInput(false);
-                    setRunnerCode("");
-                    void remote.add("runner");
+                    setLocationDialog(true);
                   }}
                 >
                   <IconTile icon="laptop" tone="violet" size="sm" />
-                  {t("remote.addRunner")}
+                  {t("remote.locations.title")}
                 </button>
               </div>
             )}
@@ -484,6 +485,18 @@ export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | 
         {draft.enabled && !remote.status && (
           <SettingsLine role="status">{t("remote.waitingForConnection")}</SettingsLine>
         )}
+        {locationDialog && (
+          <WorkLocationDialog
+            close={() => setLocationDialog(false)}
+            pair={() => {
+              setLocationDialog(false);
+              setRunnerDialog(true);
+              setRunnerInput(false);
+              setRunnerCode("");
+              if (pairingAvailable) void remote.add("runner");
+            }}
+          />
+        )}
         {runnerDialog && (
           <div className={layoutStyles.card}>
             <SettingsRow
@@ -512,6 +525,7 @@ export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | 
               ) : (
                 <div className={styles.runnerCode}>
                   <p className={styles.runnerNote}>{t("remote.runner.role")}</p>
+                  {!pairingAvailable && <SettingsLine>{t("remote.enableBeforePair")}</SettingsLine>}
                   <ol className={styles.runnerNote}>
                     <li>
                       <a
@@ -563,11 +577,6 @@ export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | 
                       {t("remote.runner.creating")}
                     </p>
                   ) : null}
-                  <details className={styles.runnerNote}>
-                    <summary>{t("remote.advanced")}</summary>
-                    <p>{t("remote.runner.commandLine")}</p>
-                    <code>pibot runner pair &quot;{t("remote.runner.code")}&quot;</code>
-                  </details>
                 </div>
               )}
               {remote.errorScope === "runner" &&

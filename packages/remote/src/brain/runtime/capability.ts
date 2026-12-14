@@ -74,7 +74,7 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
           let after: string | undefined;
           do {
             const page = service.list({ after, limit: 100 });
-            devices.push(...page.items.filter((d) => !d.revokedAt));
+            devices.push(...page.items.filter((d) => !d.revokedAt && !d.workLocation));
             after = page.nextAfter ?? undefined;
           } while (after);
           return devices;
@@ -103,6 +103,36 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
             expectedRevision,
             signal,
           ),
+      );
+      const localLocation = (request: {
+        desktopRenderer?: boolean;
+        phone?: unknown;
+        origin?: { origin: string };
+      }) =>
+        service.r.hostKind === "desktop" &&
+        request.desktopRenderer &&
+        !request.phone &&
+        request.origin?.origin === "desktop";
+      const locationRefused = { ok: false, reason: "local_only" } as const;
+      ctx.rpc.handle("remote.locations.discover", async (_, request) =>
+        localLocation(request) ? service.locations.discover(request.signal) : { ssh: [], wsl: [] },
+      );
+      ctx.rpc.handle("remote.locations.add", ({ kind, address, requestId }, request) =>
+        localLocation(request)
+          ? service.locations.add({ kind, address }, request.signal, (stage) => {
+              ctx.peer.emit("remote.locations.progress", { requestId, stage });
+            })
+          : locationRefused,
+      );
+      ctx.rpc.handle("remote.locations.trust", ({ address, fingerprint }, request) =>
+        localLocation(request)
+          ? service.locations.trust(address, fingerprint, request.signal)
+          : locationRefused,
+      );
+      ctx.rpc.handle("remote.locations.act", ({ id, action, removeFiles }, request) =>
+        localLocation(request)
+          ? service.locations.act(id, action, removeFiles === true, request.signal)
+          : locationRefused,
       );
       ctx.rpc.handle("remote.status", async () => service.state());
       ctx.rpc.handle("devices.pairStart", (params) =>

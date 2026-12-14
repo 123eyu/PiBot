@@ -19,14 +19,11 @@ export async function selectGroupFolder(
     const signal = AbortSignal.any([parent, AbortSignal.timeout(20_000)]);
     const entry = local.executionTargets.require(remote.location);
     const paths = entry.platform === "win32" ? path.win32 : path.posix;
-    if (
-      !remote.path ||
-      create ||
-      !paths.isAbsolute(remote.path) ||
-      /[\p{Cc}\p{Cf}]/u.test(remote.path)
-    )
+    if (!remote.path || create || /[\p{Cc}\p{Cf}]/u.test(remote.path))
       throw new RpcError(-32602, "runner_folder_invalid");
-    const canonical = await entry.target.canonicalizePath(remote.path, remote.path, signal);
+    const selection = entry.mapPath ? await entry.mapPath(remote.path, signal) : remote.path;
+    if (!paths.isAbsolute(selection)) throw new RpcError(-32602, "runner_folder_invalid");
+    const canonical = await entry.target.canonicalizePath(selection, selection, signal);
     if (!canonical.device || !canonical.inode) throw new RpcError(-32602, "runner_folder_invalid");
     await entry.target.listDir({
       path: canonical.path,

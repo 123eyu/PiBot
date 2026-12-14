@@ -123,6 +123,7 @@ export async function browseRunner(
   const entry = targets.require(location);
   const signal = AbortSignal.any([parent, AbortSignal.timeout(browseTimeoutMs)]);
   const paths = entry.platform === "win32" ? win32 : posix;
+  if (path && entry.mapPath) path = await entry.mapPath(path, signal);
   if (path && !paths.isAbsolute(path))
     throw new RpcError(RpcErrorCodes.invalidParams, "runner_folder_invalid");
   const listed = await viaRunner(entry, path, signal).catch((error: unknown) => unreadable(error));
