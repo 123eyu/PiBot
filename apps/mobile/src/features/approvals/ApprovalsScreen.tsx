@@ -301,7 +301,13 @@ export function ApprovalsScreen() {
                   <ApprovalCard
                     key={approval.id}
                     approval={approval}
-                    onOpen={() => router.push(`/approval/${approval.id}`)}
+                    onOpen={(chooseItems) =>
+                      router.push(
+                        chooseItems
+                          ? `/approval/${approval.id}?select=1`
+                          : `/approval/${approval.id}`,
+                      )
+                    }
                   />
                 ))}
                 {approvals.hasMore && (

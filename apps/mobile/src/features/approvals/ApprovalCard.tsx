@@ -44,7 +44,13 @@ import { useApprovalSource } from "./where.ts";
  * plain-language reason, then large Allow / Deny buttons and secondary links underneath.
  * Dangerous and special approvals keep their full native unlock and detail-review safeguards.
  */
-export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen: () => void }) {
+export function ApprovalCard({
+  approval,
+  onOpen,
+}: {
+  approval: Approval;
+  onOpen: (chooseItems?: boolean) => void;
+}) {
   const colors = useColors(),
     t = useText(),
     language = useLanguage(),
@@ -155,7 +161,7 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={text.title}
-          onPress={onOpen}
+          onPress={() => onOpen()}
           style={({ pressed }) => ({
             paddingTop: 12,
             paddingHorizontal: 14,
@@ -439,7 +445,7 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
               size="lg"
               variant="prim"
               title={t("approvalOpen")}
-              onPress={onOpen}
+              onPress={() => onOpen()}
               style={{
                 borderRadius: radius.row,
                 backgroundColor: colors.prim,
@@ -475,7 +481,7 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                onPress={onOpen}
+                onPress={() => onOpen(mobile.desktop?.preflightSelection)}
                 style={({ pressed }) => ({
                   flex: 1,
                   minHeight: 44,
@@ -489,7 +495,11 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
                 })}
               >
                 <Text numberOfLines={1} style={[type.button, { color: colors.text }]}>
-                  {t("approvalPreflightDetails")}
+                  {t(
+                    mobile.desktop?.preflightSelection
+                      ? "approvalPreflightChoose"
+                      : "approvalPreflightDetails",
+                  )}
                 </Text>
               </Pressable>
             </View>

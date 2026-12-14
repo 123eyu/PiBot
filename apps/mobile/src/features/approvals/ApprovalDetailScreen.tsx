@@ -48,7 +48,7 @@ import { useApprovalSource } from "./where.ts";
 
 const mono = new Set(["program", "read", "write", "cwd"]);
 export function ApprovalDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, select } = useLocalSearchParams<{ id: string; select?: string }>();
   const approvals = useApprovals(),
     router = useRouter(),
     t = useText();
@@ -60,7 +60,7 @@ export function ApprovalDetailScreen() {
         <EmptyState icon="inbox" title={t("approvalGone")} />
       </View>
     );
-  return <Detail key={approval.id} approval={approval} />;
+  return <Detail key={approval.id} approval={approval} chooseItems={select === "1"} />;
 }
 /** The card's facts as a two-column list, keys muted (desktop `dl`). */
 function Facts({ approval }: { approval: Approval }) {
@@ -178,7 +178,7 @@ function Why({ approval }: { approval: Approval }) {
     </View>
   );
 }
-function Detail({ approval }: { approval: Approval }) {
+function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: boolean }) {
   const colors = useColors(),
     t = useText(),
     language = useLanguage(),
@@ -203,7 +203,9 @@ function Detail({ approval }: { approval: Approval }) {
   const preflightItems = approval.preflightItems;
   const hasPreflight = !!preflightItems?.length;
   const canSelectPreflight = hasPreflight && mobile.desktop?.preflightSelection === true;
-  const [selectedItems, setSelectedItems] = useState<number[]>();
+  const [selectedItems, setSelectedItems] = useState<number[] | undefined>(() =>
+    chooseItems ? [] : undefined,
+  );
   const selecting = canSelectPreflight && selectedItems !== undefined;
   const plainTarget = plainSummary?.targetLabel
     ? pickLocalized(plainSummary.targetLabel, language)
