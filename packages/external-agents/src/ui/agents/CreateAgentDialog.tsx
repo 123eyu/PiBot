@@ -55,7 +55,7 @@ export function CreateAgentDialog({
   const download = adapter && !detected?.adapter?.installed;
   const strict = useStrictSandbox();
   const [unisolated, setUnisolated] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<"isolation" | "danger">();
   const runUnisolated =
     !strict && (windows ? !!detected?.confirmedUnisolated || unisolated : unisolated);
   const agentNote = agentNoteKey(agentId, "agentNote");
@@ -76,7 +76,7 @@ export function CreateAgentDialog({
     ...(allowances.pty && platform === "darwin" ? [t("externalAgents.create.pty")] : []),
   ];
 
-  const create = async () => {
+  const create = async (dangerConfirmed?: true) => {
     if (!peer || programMissing) return;
     setBusy(true);
     setFailure(undefined);
@@ -89,12 +89,17 @@ export function CreateAgentDialog({
           agentId,
           ...(custom ? { custom } : {}),
           ...(unisolated && runUnisolated ? { confirmUnisolated: true } : {}),
+          ...(dangerConfirmed ? { dangerConfirmed } : {}),
         },
         { timeoutMs: 60_000 },
       );
       onCreated(botId);
     } catch (error) {
-      setFailure(t("externalAgents.create.failed", { reason: t(errorKey(error)) }));
+      if (dangerConfirmed) throw error;
+      if (error instanceof Error && error.message === "agent_unisolated_danger")
+        setConfirming("danger");
+      else setFailure(t("externalAgents.create.failed", { reason: t(errorKey(error)) }));
+    } finally {
       setBusy(false);
     }
   };
@@ -228,7 +233,7 @@ export function CreateAgentDialog({
             unisolated={runUnisolated}
             disabled={busy}
             change={(next) => {
-              if (next) setConfirming(true);
+              if (next) setConfirming("isolation");
               else setUnisolated(false);
             }}
           />
@@ -270,10 +275,12 @@ export function CreateAgentDialog({
         {confirming && (
           <ConfirmUnisolatedDialog
             name={name}
-            onClose={() => setConfirming(false)}
-            onConfirm={() => {
+            initialDanger={confirming === "danger"}
+            onClose={() => setConfirming(undefined)}
+            onConfirm={(dangerConfirmed) => {
+              if (dangerConfirmed) return create(dangerConfirmed);
               setUnisolated(true);
-              setConfirming(false);
+              setConfirming(undefined);
             }}
           />
         )}

@@ -7,16 +7,18 @@ import { errorKey } from "./shared.tsx";
 export function ConfirmUnisolatedDialog({
   name,
   needsDanger,
+  initialDanger = false,
   onClose,
   onConfirm,
 }: {
   name: string;
   needsDanger?: boolean;
+  initialDanger?: boolean;
   onClose(): void;
   onConfirm(dangerConfirmed?: true): Promise<void> | void;
 }) {
   const t = useT();
-  const [danger, setDanger] = useState(false);
+  const [danger, setDanger] = useState(initialDanger);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
   const stay = useRef<HTMLButtonElement>(null);

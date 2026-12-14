@@ -109,10 +109,10 @@ export function agentAuditSummary(entry: AuditEntry, t: AuditT): string {
 export function agentAuditResult(entry: AuditEntry, t: AuditT): { text: string; tone: Tone } {
   const detail = entry.detail;
   if (isolationChange(entry) && detail.reasonCode !== "user_revoked")
-    return { text: t("audit.externalAgent.outside"), tone: "warn" };
+    return { text: t("externalAgents.unisolated.badge"), tone: "warn" };
   if (entry.kind === "external_agent.started")
     return detail.externalAgent?.isolation === "unisolated"
-      ? { text: t("audit.externalAgent.outside"), tone: "warn" }
+      ? { text: t("externalAgents.unisolated.badge"), tone: "warn" }
       : { text: "", tone: "muted" };
   if (entry.kind === "external_agent.finished") {
     const code = detail.reasonCode ?? "";

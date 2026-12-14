@@ -184,6 +184,7 @@ export const ExternalAgentMethods = {
       name: z.string().trim().min(1).max(60).optional(),
       custom: CustomAgentSchema.optional(),
       confirmUnisolated: z.literal(true).optional(),
+      dangerConfirmed: z.literal(true).optional(),
     }),
     result: z.strictObject({ botId: IdSchema }),
   },

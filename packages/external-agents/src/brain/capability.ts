@@ -381,11 +381,13 @@ export function externalAgentsCapability(): BrainCapability {
         if (params.confirmUnisolated) requireConsent(request);
         const confirm = (record: AgentBotRecord) => {
           // Bot creation owns this transaction, so a failed confirmation leaves no partial Bot.
-          requireConsent(request);
-          const key = service.confirmationKey(record);
-          if (service.confirmations.confirmed(key)) return;
-          service.confirmations.confirm(key);
-          auditMode(record.agentId, record.botId, "user_confirmed", request);
+          enable(
+            service.confirmationKey(record),
+            record.agentId,
+            record.botId,
+            request,
+            params.dangerConfirmed,
+          );
         };
         const bot = await service.createBot(params, params.confirmUnisolated ? confirm : undefined);
         ctx.bots.introduce(bot.id);
