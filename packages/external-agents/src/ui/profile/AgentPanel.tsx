@@ -187,6 +187,7 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
             <Combobox
               {...combobox}
               label={t("externalAgents.profile.chooseProgram")}
+              placeholder={t("externalAgents.profile.newestProgram")}
               value={info.chosenProgram ?? ""}
               disabled={!!busy || !peer}
               options={[
