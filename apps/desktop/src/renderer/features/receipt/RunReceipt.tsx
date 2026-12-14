@@ -277,7 +277,7 @@ export const RunReceipt = memo(function RunReceipt({
         {open && (
           <div className={styles.questions}>
             <header className={styles.receiptMeta}>
-              <OneLineText as="p">
+              <OneLineText>
                 {[
                   ...line
                     .filter((part) => ["outcome", "time"].includes(part.key))

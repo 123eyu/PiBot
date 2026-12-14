@@ -280,6 +280,7 @@ const common = {
   "welcome.computer.body":
     "比如在表格里填数、在备忘录里记一笔。macOS 要你在系统设置里亲手打开；每次真的要操作时，还会再问你一次。",
   "welcome.computer.bodyOther": "让 Bot 能操作电脑上的应用；每次真的要操作时，还会再问你一次。",
+  "welcome.model.later": "先进去看看，稍后再配",
   "welcome.computer.later": "稍后再说",
   "welcome.computer.laterNote": "稍后再说也行：Bot 第一次要操作电脑时会在对话里请你开",
   "welcome.computer.autoCheckPrefix": "在系统设置里打开后回到这里，",
@@ -320,6 +321,7 @@ const common = {
     "{name} 只在这个对话里用你选的文件夹。它会先列出整理方案，你同意后才移动文件，不会删除任何东西。",
   "welcomeCards.tidy.downloads": "选下载文件夹",
   "welcomeCards.tidy.desktop": "选桌面",
+  "welcomeCards.tidy.sendFailed": "已选文件夹，但未能发出整理请求。请再试一次。",
   "welcomeCards.tidy.prompt":
     "帮我整理「{folder}」这个文件夹：先看看里面都有什么，按类型和用途给出整理方案（建哪些子文件夹、每类文件放哪、哪些像是重复或过期的）。先把方案列给我，等我同意后再移动；不要删除任何文件，看起来可以清理的只列出来，由我决定。",
   "welcomeCards.browser.title": "用我的浏览器帮我办件事",
@@ -412,7 +414,8 @@ const common = {
   "chat.resumeFailed": "无法继续。请刷新后确认这次运行是否仍可恢复。",
   "chat.resumeUncertain": "继续请求可能已经送达。请先刷新确认，避免重复启动。",
   "chat.inputHint": "Enter 发送，Shift+Enter 换行，首/末行 ↑/↓ 选择历史输入",
-  "chat.noModel": "还没有可用的模型",
+  "chat.noModel": "还没配模型，Bot 暂时不能回复",
+  "chat.configureModel": "去配置",
   "chat.goToSettings": "去设置",
   "chat.checkKey": "检查 Key",
   "chat.loadEarlier": "加载更早的消息",

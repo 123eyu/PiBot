@@ -298,6 +298,7 @@ const common = {
     "For example, filling a spreadsheet or adding a note. macOS asks you to enable these in System Settings; Bots still ask you each time before acting.",
   "welcome.computer.bodyOther":
     "Let Bots operate apps on this computer; each operation still asks you first.",
+  "welcome.model.later": "Look around first, set up later",
   "welcome.computer.later": "Not now",
   "welcome.computer.laterNote":
     "You can skip this — a Bot will ask in chat the first time it needs to operate an app",
@@ -342,6 +343,8 @@ const common = {
     "{name} uses the folder you pick only in this chat. It lists a plan first, moves files only after you agree, and never deletes anything.",
   "welcomeCards.tidy.downloads": "Choose Downloads",
   "welcomeCards.tidy.desktop": "Choose Desktop",
+  "welcomeCards.tidy.sendFailed":
+    "The folder was selected, but the tidy request could not be sent. Try again.",
   "welcomeCards.tidy.prompt":
     'Help me tidy the folder "{folder}": look at what is in it and propose a plan by type and purpose (which subfolders to make, where each kind of file goes, which files look duplicated or outdated). Show me the plan first and move nothing until I agree. Don\'t delete any file; just list what looks safe to clean up and let me decide.',
   "welcomeCards.browser.title": "Do something in my browser",
@@ -443,7 +446,8 @@ const common = {
     "The continue request may have arrived. Refresh before trying again so the work is not started twice.",
   "chat.inputHint":
     "Enter to send, Shift+Enter for a new line, ↑/↓ on first/last line for input history",
-  "chat.noModel": "No model available yet",
+  "chat.noModel": "Set up a model so your Bot can reply",
+  "chat.configureModel": "Set up model",
   "chat.goToSettings": "Open Settings",
   "chat.checkKey": "Check API key",
   "chat.loadEarlier": "Load earlier messages",

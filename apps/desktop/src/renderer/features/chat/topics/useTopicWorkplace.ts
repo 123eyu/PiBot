@@ -70,7 +70,18 @@ export function useTopicWorkplace(
     void reads
       .read(
         JSON.stringify(["topic-place", botId, topicId]),
-        (signal) => peer.call("topics.workplace.get", { botId, topicId }, { signal }),
+        async (signal) => {
+          const get = () => peer.call("topics.workplace.get", { botId, topicId }, { signal });
+          try {
+            return await get();
+          } catch (error) {
+            signal.throwIfAborted();
+            if (!(error instanceof Error) || !error.message.includes("topic_workplace_changed"))
+              throw error;
+            // A folder change invalidates only this read. Retry once with the newly committed binding.
+            return get();
+          }
+        },
         abort.signal,
       )
       .then((data) => {

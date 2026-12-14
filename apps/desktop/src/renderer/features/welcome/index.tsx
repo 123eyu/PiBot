@@ -461,6 +461,15 @@ export function WelcomeFlow({ onDone: finishWelcome }: { onDone(initialPrompt?: 
                   <OneLineText>{t("common.back")}</OneLineText>
                 </Button>
               )}
+              {step === 1 && !modelStatus.ready && (
+                <Button
+                  variant="secondary"
+                  disabled={!peer || task.busy || stepBusy}
+                  onClick={() => onDone()}
+                >
+                  {t("welcome.model.later")}
+                </Button>
+              )}
               {step === 3 && !permissionsReady && (
                 <Button variant="secondary" disabled={task.busy} onClick={() => setStep(LAST)}>
                   <OneLineText>{t("welcome.computer.later")}</OneLineText>

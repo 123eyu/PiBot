@@ -189,16 +189,16 @@ export function useChatMessages({
         attachments.reading ||
         (!value.trim() && !inputs.length && !attachmentIds.length)
       )
-        return;
+        return false;
       if (state.bot?.category === "image" && !ids && inputs.length) {
         if (inputs.some((input) => input.kind !== "image")) {
           setMediaError("media.imageOnly");
-          return;
+          return false;
         }
         const mode = inputs.length ? "image-to-image" : "text-to-image";
         if (!model || !("modes" in model) || !model.modes.includes(mode)) {
           setMediaError("media.modeMismatch");
-          return;
+          return false;
         }
       }
       setMediaError(undefined);
@@ -215,7 +215,7 @@ export function useChatMessages({
         bot.kind !== "agent" &&
         provider?.group !== "local" &&
         !slashHelpRequest(value);
-      if (queues && !explicitSend) return;
+      if (queues && !explicitSend) return false;
       let accepted: boolean;
       if (queues && (state.conversationId || isDraft)) {
         accepted = await offline.enqueue(
@@ -258,6 +258,7 @@ export function useChatMessages({
           clearDraftOptions();
         }
       }
+      return accepted;
     },
     [
       sendingBlocked,

@@ -150,132 +150,129 @@ export function renderChatComposer(
             }}
           />
         )}
-      {/* An external agent has its own model; Pi Bot's model settings do not apply. */}
-      {!state.loading &&
-        !state.metadataLoading &&
-        !model &&
-        !state.metadataError &&
-        state.bot?.kind !== "agent" && (
-          <div className={styles.noModel} role="status">
-            <span>{t("chat.noModel")}</span>
-            <Button variant="ghost" onClick={modelsSettings}>
-              {t("chat.goToSettings")}
-            </Button>
-          </div>
-        )}
       <SendPending pending={state.pending} />
-      {requestKey && state.requestError !== "secrets_unavailable" && (
-        <Card
-          className={styles.error}
-          role="alert"
-          data-message-delivery={state.requestError === "uncertain" ? "uncertain" : "failed"}
-        >
-          {state.retryText !== undefined &&
-            state.requestError !== "uncertain" &&
-            !state.requestError?.startsWith("append_") && (
-              <strong>{t("messages.sendRejected")}</strong>
-            )}
-          <p>
-            {state.requestError === "image_unsupported" && state.bot?.kind === "agent"
-              ? t("errors.agentImageUnsupported", { agent: state.bot.name })
-              : t(requestKey, { name })}
-          </p>
-          <div className={styles.actions}>
-            {state.retryText !== undefined &&
-              !state.appendUncertain &&
-              !state.requestError?.startsWith("append_") && (
-                <Button
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => {
-                    if (state.requestError === "uncertain") {
-                      void controller.retryHistory();
-                      return;
-                    }
-                    textarea.current?.focus();
-                  }}
-                >
-                  {t(
-                    state.requestError === "uncertain"
-                      ? "messages.checkDelivery"
-                      : "messages.editDraft",
-                  )}
-                </Button>
-              )}
-            {state.retryText !== undefined &&
-              !state.appendUncertain &&
-              !state.requestError?.startsWith("append_") && (
-                <Button
-                  variant="secondary"
-                  disabled={
-                    busy ||
-                    state.retryText === undefined ||
-                    (state.requestError === "uncertain" && state.historyError)
-                  }
-                  onClick={() => state.retryText !== undefined && void send(state.retryText)}
-                >
-                  {t(
-                    state.requestError === "quota_exhausted"
-                      ? "chat.retryAfterQuota"
-                      : "common.retry",
-                  )}
-                </Button>
-              )}
-            {(() => {
-              const spec = errorActionSpec(state.requestError);
-              const actions = new Set([spec.primaryAction, spec.secondaryAction].filter(Boolean));
-              const showModelButton =
-                state.requestError === "no_model" ||
-                state.requestError === "quota_exhausted" ||
-                (state.requestError === "image_unsupported" && state.bot?.kind !== "agent") ||
-                state.requestError === "scanned_pdf_unsupported" ||
-                state.requestError === "attachment_context_full" ||
-                (actions.has("open_models") && state.bot?.kind !== "agent");
-              return (
-                <>
-                  {showModelButton && (
-                    <Button variant="ghost" onClick={modelsSettings}>
-                      {t(
-                        state.requestError === "quota_exhausted"
-                          ? "chat.changeModel"
-                          : "chat.goToSettings",
-                      )}
-                    </Button>
-                  )}
-                  {actions.has("open_credentials") && (
-                    <Button variant="ghost" onClick={credentialsSettings}>
-                      {t(ERROR_ACTION_LABELS.open_credentials)}
-                    </Button>
-                  )}
-                  {actions.has("open_network") && (
-                    <Button
-                      variant="ghost"
-                      onClick={() => openSettings("general", "network-proxy")}
-                    >
-                      {t(ERROR_ACTION_LABELS.open_network)}
-                    </Button>
-                  )}
-                  {actions.has("open_remote") && (
-                    <Button variant="ghost" onClick={() => openSettings("remote")}>
-                      {t(ERROR_ACTION_LABELS.open_remote)}
-                    </Button>
-                  )}
-                  {actions.has("open_workplace") && (
-                    <Button variant="ghost" onClick={workplaceSettings}>
-                      {t(ERROR_ACTION_LABELS.open_workplace)}
-                    </Button>
-                  )}
-                  {!state.appendUncertain && (
-                    <Button variant="ghost" onClick={() => controller.clearRequestError()}>
-                      {t(ERROR_ACTION_LABELS.dismiss)}
-                    </Button>
-                  )}
-                </>
-              );
-            })()}
-          </div>
+      {state.requestError === "no_model" && !model && (
+        <Card className={styles.error} role="alert">
+          <p>{t("chat.noModel")}</p>
+          <Button variant="ghost" onClick={modelsSettings}>
+            {t("chat.configureModel")}
+          </Button>
         </Card>
       )}
+      {requestKey &&
+        state.requestError !== "secrets_unavailable" &&
+        state.requestError !== "no_model" && (
+          <Card
+            className={styles.error}
+            role="alert"
+            data-message-delivery={state.requestError === "uncertain" ? "uncertain" : "failed"}
+          >
+            {state.retryText !== undefined &&
+              state.requestError !== "uncertain" &&
+              !state.requestError?.startsWith("append_") && (
+                <strong>{t("messages.sendRejected")}</strong>
+              )}
+            <p>
+              {state.requestError === "image_unsupported" && state.bot?.kind === "agent"
+                ? t("errors.agentImageUnsupported", { agent: state.bot.name })
+                : t(requestKey, { name })}
+            </p>
+            <div className={styles.actions}>
+              {state.retryText !== undefined &&
+                !state.appendUncertain &&
+                !state.requestError?.startsWith("append_") && (
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => {
+                      if (state.requestError === "uncertain") {
+                        void controller.retryHistory();
+                        return;
+                      }
+                      textarea.current?.focus();
+                    }}
+                  >
+                    {t(
+                      state.requestError === "uncertain"
+                        ? "messages.checkDelivery"
+                        : "messages.editDraft",
+                    )}
+                  </Button>
+                )}
+              {state.retryText !== undefined &&
+                !state.appendUncertain &&
+                !state.requestError?.startsWith("append_") && (
+                  <Button
+                    variant="secondary"
+                    disabled={
+                      busy ||
+                      state.retryText === undefined ||
+                      (state.requestError === "uncertain" && state.historyError)
+                    }
+                    onClick={() => state.retryText !== undefined && void send(state.retryText)}
+                  >
+                    {t(
+                      state.requestError === "quota_exhausted"
+                        ? "chat.retryAfterQuota"
+                        : "common.retry",
+                    )}
+                  </Button>
+                )}
+              {(() => {
+                const spec = errorActionSpec(state.requestError);
+                const actions = new Set([spec.primaryAction, spec.secondaryAction].filter(Boolean));
+                const showModelButton =
+                  state.requestError === "no_model" ||
+                  state.requestError === "quota_exhausted" ||
+                  (state.requestError === "image_unsupported" && state.bot?.kind !== "agent") ||
+                  state.requestError === "scanned_pdf_unsupported" ||
+                  state.requestError === "attachment_context_full" ||
+                  (actions.has("open_models") && state.bot?.kind !== "agent");
+                return (
+                  <>
+                    {showModelButton && (
+                      <Button variant="ghost" onClick={modelsSettings}>
+                        {t(
+                          state.requestError === "quota_exhausted"
+                            ? "chat.changeModel"
+                            : "chat.goToSettings",
+                        )}
+                      </Button>
+                    )}
+                    {actions.has("open_credentials") && (
+                      <Button variant="ghost" onClick={credentialsSettings}>
+                        {t(ERROR_ACTION_LABELS.open_credentials)}
+                      </Button>
+                    )}
+                    {actions.has("open_network") && (
+                      <Button
+                        variant="ghost"
+                        onClick={() => openSettings("general", "network-proxy")}
+                      >
+                        {t(ERROR_ACTION_LABELS.open_network)}
+                      </Button>
+                    )}
+                    {actions.has("open_remote") && (
+                      <Button variant="ghost" onClick={() => openSettings("remote")}>
+                        {t(ERROR_ACTION_LABELS.open_remote)}
+                      </Button>
+                    )}
+                    {actions.has("open_workplace") && (
+                      <Button variant="ghost" onClick={workplaceSettings}>
+                        {t(ERROR_ACTION_LABELS.open_workplace)}
+                      </Button>
+                    )}
+                    {!state.appendUncertain && (
+                      <Button variant="ghost" onClick={() => controller.clearRequestError()}>
+                        {t(ERROR_ACTION_LABELS.dismiss)}
+                      </Button>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+          </Card>
+        )}
       {state.stopError && (
         <p role="alert" className={styles.band} data-tone="danger">
           {t("chat.stopError")}
@@ -572,6 +569,20 @@ export function renderChatComposer(
           </div>
         </div>
       </form>
+      {/* An external agent has its own model; Pi Bot's model settings do not apply. */}
+      {!state.loading &&
+        !state.metadataLoading &&
+        !model &&
+        !state.metadataError &&
+        state.requestError !== "no_model" &&
+        state.bot?.kind !== "agent" && (
+          <div className={styles.noModel} role="status">
+            <span>{t("chat.noModel")}</span>
+            <Button variant="ghost" onClick={modelsSettings}>
+              {t("chat.configureModel")}
+            </Button>
+          </div>
+        )}
       <div className={styles.hint} id="chat-input-hint">
         {t("chat.inputHint")}
       </div>

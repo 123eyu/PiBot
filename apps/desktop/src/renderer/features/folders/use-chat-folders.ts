@@ -26,6 +26,7 @@ export function useChatFolders({
   peer,
   botId,
   topic,
+  topicId,
   draft,
   registry,
   running,
@@ -35,6 +36,7 @@ export function useChatFolders({
   botId?: string;
   /** The saved topic's folders, when the chat has a topic. */
   topic?: TopicPlace;
+  topicId?: string;
   draft?: { key: string; selection?: FolderSelection; set(selection: FolderSelection): void };
   /** The Bot's used folders (`workplaces.list`): names and the "recently used" list. */
   registry?: Workplaces;
@@ -47,7 +49,7 @@ export function useChatFolders({
   const [pending, setPending] = useState(false);
   const runners = useRunners(peer);
   const [error, setError] = useState<{ owner: string; key: TranslationKey }>();
-  const owner = JSON.stringify([botId, topic?.topicId ?? null, draft?.key ?? null]);
+  const owner = JSON.stringify([botId, topicId ?? null, draft?.key ?? null]);
   const lifetime = useRef<AbortController | undefined>(undefined);
   // A new conversation owns new requests; a late reply of the old one changes nothing.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the owner key is the lifetime.
@@ -101,33 +103,33 @@ export function useChatFolders({
     return map;
   }, [registry, inherited, topic, picked, runners, t]);
   const apply = useCallback(
-    async (next: FolderSelection): Promise<boolean> => {
+    async (next: FolderSelection): Promise<TranslationKey | undefined> => {
       if (draft) {
         draft.set(next);
-        return true;
+        return;
       }
-      if (!peer || !botId || !topic) return false;
+      if (!peer || !botId || !topicId) return "folders.failed";
       const signal = lifetime.current?.signal;
       setPending(true);
       setError(undefined);
       try {
         const result = await peer.call(
           "topics.workplace.update",
-          { botId, topicId: topic.topicId, selection: next },
+          { botId, topicId, selection: next },
           { signal },
         );
-        if (signal?.aborted) return false;
-        if (result.topicId !== topic.topicId) throw new Error("Topic identity changed");
+        if (signal?.aborted) return;
+        if (result.topicId !== topicId) throw new Error("Topic identity changed");
         refreshTopic();
-        return true;
       } catch (failure) {
-        if (!signal?.aborted) setError({ owner, key: folderError(failure) });
-        return false;
+        const key = folderError(failure);
+        if (!signal?.aborted) setError({ owner, key });
+        return key;
       } finally {
         if (!signal?.aborted) setPending(false);
       }
     },
-    [draft, peer, botId, topic, refreshTopic, owner],
+    [draft, peer, botId, topicId, refreshTopic, owner],
   );
   const model = useMemo((): FolderModel | undefined => {
     if (!selection) return undefined;
@@ -270,7 +272,7 @@ export function useChatFolders({
     async (
       start: "downloads" | "desktop",
     ): Promise<{ folder: WorkingFolder } | { error: TranslationKey } | undefined> => {
-      if (!peer || !botId) return undefined;
+      if (!peer || !botId) return { error: "folders.failed" };
       const signal = lifetime.current?.signal;
       setPending(true);
       setError(undefined);
@@ -283,9 +285,9 @@ export function useChatFolders({
         if (signal?.aborted || !folder) return undefined;
         setPicked((map) => new Map(map).set(folder.id, folder));
         setPending(false);
-        return (await apply({ primary: folder.id, readonly: [], writable: [] }))
-          ? { folder }
-          : { error: "folders.failed" };
+        const error = await apply({ primary: folder.id, readonly: [], writable: [] });
+        if (signal?.aborted) return undefined;
+        return error ? { error } : { folder };
       } catch (failure) {
         if (signal?.aborted) return undefined;
         const key = folderError(failure);
