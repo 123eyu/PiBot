@@ -222,7 +222,6 @@ export function renderChatComposer(
                 const spec = errorActionSpec(state.requestError);
                 const actions = new Set([spec.primaryAction, spec.secondaryAction].filter(Boolean));
                 const showModelButton =
-                  state.requestError === "no_model" ||
                   state.requestError === "quota_exhausted" ||
                   (state.requestError === "image_unsupported" && state.bot?.kind !== "agent") ||
                   state.requestError === "scanned_pdf_unsupported" ||

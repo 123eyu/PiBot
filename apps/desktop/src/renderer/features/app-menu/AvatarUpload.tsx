@@ -15,7 +15,7 @@ export function AvatarUpload({
 }: {
   image?: string | null;
   color?: UserAvatarColor;
-  changeColor(color: UserAvatarColor): Promise<void>;
+  changeColor?(color: UserAvatarColor): Promise<void>;
   disabled?: boolean;
   change(image: string | null): Promise<boolean>;
 }) {
@@ -57,7 +57,7 @@ export function AvatarUpload({
     }
   };
   const selectColor = async (next: UserAvatarColor) => {
-    if (locked.current || disabled || color === next) return;
+    if (!changeColor || locked.current || disabled || color === next) return;
     locked.current = true;
     setBusy(true);
     setError(false);
@@ -123,29 +123,33 @@ export function AvatarUpload({
           )}
         </button>
       </div>
-      <fieldset aria-label={t("appMenu.avatarColor")} className={styles.avatarSwatches}>
-        {UserAvatarColorSchema.options.map((option) => (
-          <button
-            type="button"
-            key={option}
-            className={styles.avatarSwatch}
-            style={
-              {
-                "--swatch-color": `var(--avatar-${option})`,
-                ...(option === "gray" ? { "--swatch-ink": "var(--avatar-ink)" } : {}),
-              } as CSSProperties
-            }
-            aria-label={t(`appMenu.avatarColor.${option}`)}
-            aria-pressed={option === color}
-            title={t(`appMenu.avatarColor.${option}`)}
-            disabled={busy || disabled}
-            onClick={() => void selectColor(option)}
-          >
-            {option === color && <Icon name="check" size={15} />}
-          </button>
-        ))}
-      </fieldset>
-      <p className={styles.avatarCaption}>{t("appMenu.avatarChoiceHint")}</p>
+      {changeColor && (
+        <fieldset aria-label={t("appMenu.avatarColor")} className={styles.avatarSwatches}>
+          {UserAvatarColorSchema.options.map((option) => (
+            <button
+              type="button"
+              key={option}
+              className={styles.avatarSwatch}
+              style={
+                {
+                  "--swatch-color": `var(--avatar-${option})`,
+                  ...(option === "gray" ? { "--swatch-ink": "var(--avatar-ink)" } : {}),
+                } as CSSProperties
+              }
+              aria-label={t(`appMenu.avatarColor.${option}`)}
+              aria-pressed={option === color}
+              title={t(`appMenu.avatarColor.${option}`)}
+              disabled={busy || disabled}
+              onClick={() => void selectColor(option)}
+            >
+              {option === color && <Icon name="check" size={15} />}
+            </button>
+          ))}
+        </fieldset>
+      )}
+      <p className={styles.avatarCaption}>
+        {t(changeColor ? "appMenu.avatarPersonalHint" : "appMenu.avatarChoiceHint")}
+      </p>
       {preview ? (
         <div className={styles.avatarActions}>
           <Button variant="ghost" disabled={busy} onClick={() => setPreview(undefined)}>
