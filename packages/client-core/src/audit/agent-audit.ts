@@ -72,6 +72,8 @@ export function agentAuditSummary(entry: AuditEntry, t: AuditT): string {
     case "external_agent.prewarmed":
       return t("audit.externalAgent.prewarmed");
     case "external_agent.started":
+      if (detail.reasonCode === "unisolated_launch")
+        return t("externalAgents.unisolated.auditLaunch", { name: agent });
       return t(
         detail.externalAgent?.isolation === "unisolated"
           ? "audit.externalAgent.startedOutside"

@@ -206,6 +206,7 @@ export const externalAgentsZh = {
   "externalAgents.settings.update": "更新",
   "externalAgents.unisolated.badge": "未隔离",
   "externalAgents.unisolated.hint": "这个 Agent 在 Pi Bot 沙箱外运行，能做什么由它自己的设置决定。",
+  "externalAgents.unisolated.auditLaunch": "{name} 进程已在沙箱外启动",
   "externalAgents.unisolated.auditEnabled": "已允许 {name} 不隔离运行",
   "externalAgents.unisolated.auditRevoked": "已撤销 {name} 的不隔离运行许可",
   "externalAgents.unisolated.auditDanger": "已确认 {name} 在沙箱外不询问就执行",
@@ -524,6 +525,7 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.unisolated.badge": "Unisolated",
   "externalAgents.unisolated.hint":
     "This agent runs outside the Pi Bot sandbox. Its own settings determine what it can do.",
+  "externalAgents.unisolated.auditLaunch": "Started the {name} process outside the sandbox",
   "externalAgents.unisolated.auditEnabled": "Allowed {name} to run outside the sandbox",
   "externalAgents.unisolated.auditRevoked":
     "Revoked permission for {name} to run outside the sandbox",

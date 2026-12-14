@@ -4,10 +4,10 @@ import { Button, Chip, Icon, Switch } from "@pibot/ui";
 import styles from "../agents/agents.module.css";
 import { readOnlyLabel } from "../agents/shared.tsx";
 
-type Info = ExternalAgentMethodResults["externalAgents.bot"];
-
 import { useAgentUnisolated } from "./agent-isolation-state.tsx";
 import { RunModeControl } from "./RunModeControl.tsx";
+
+type Info = ExternalAgentMethodResults["externalAgents.bot"];
 
 export function UnisolatedBadge({
   botId,

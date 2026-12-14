@@ -1,6 +1,6 @@
 import { Overlay, useT } from "@pibot/renderer-kit";
 import { Button, Icon } from "@pibot/ui";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import styles from "./agents.module.css";
 import { errorKey } from "./shared.tsx";
 
@@ -19,6 +19,10 @@ export function ConfirmUnisolatedDialog({
   const [danger, setDanger] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
+  const stay = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (danger) stay.current?.focus();
+  }, [danger]);
   const confirm = async () => {
     if (needsDanger && !danger) {
       setDanger(true);
@@ -53,7 +57,7 @@ export function ConfirmUnisolatedDialog({
             variant="secondary"
             disabled={busy}
             onClick={onClose}
-            key={String(danger)}
+            ref={stay}
           >
             {t("externalAgents.unisolated.stay")}
           </Button>

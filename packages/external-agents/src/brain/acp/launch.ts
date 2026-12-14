@@ -99,7 +99,9 @@ export function agentEnvironment(
     // process-local override sends edits, commands, web fetch, web search and MCP calls to Pi
     // Bot's policy and approvals, leaving its own reads, searches and bookkeeping allowed, without
     // changing the person's config.
-    ...(agentId === "opencode" && isolation === "sandbox" ? { OPENCODE_PERMISSION } : {}),
+    ...(agentId === "opencode" && (isolation === "sandbox" || deps.platform === "win32")
+      ? { OPENCODE_PERMISSION }
+      : {}),
   };
 }
 
