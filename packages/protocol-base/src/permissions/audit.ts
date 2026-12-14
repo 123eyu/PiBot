@@ -280,6 +280,8 @@ export const AuditDetailSchema = z.strictObject({
       ]),
     })
     .optional(),
+  /** Confidence probability recorded alongside reasonCode "jev_auto_allowed" on approval.resolved. */
+  jevProbability: z.number().min(0).max(1).optional(),
   dispatchThinking: ThinkingLevelSchema.optional(),
   dispatchModelSwitch: DispatchModelSwitchSchema.optional(),
   knowledgeWrite: z

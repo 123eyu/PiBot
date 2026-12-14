@@ -93,8 +93,11 @@ export function auditAutoAllow(
       remember: false,
       actor: reviewedImport ? "user" : "automatic",
       reasonCode: result.reason,
-      ...(typeof jevProbability === "number" && Number.isFinite(jevProbability)
-        ? { reason: `jevProbability=${jevProbability.toFixed(3)}` }
+      ...(typeof jevProbability === "number" &&
+      Number.isFinite(jevProbability) &&
+      jevProbability >= 0 &&
+      jevProbability <= 1
+        ? { jevProbability }
         : {}),
       risk: result.risk,
       ...(context.groupId ? { groupId: context.groupId } : {}),
