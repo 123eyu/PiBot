@@ -31,7 +31,7 @@
 .root {
   height: 100%;
   display: grid;
-  grid-template-columns: clamp(172px, 17.2vw, 248px) minmax(0, 1fr);
+  grid-template-columns: clamp(172px, 19.5vw, 256px) minmax(0, 1fr);
   font-size: var(--font-size-body);
   line-height: 1.5;
 }
@@ -123,6 +123,7 @@
   margin-block-start: auto;
   color: var(--text2);
   font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
 }
 .main {
   overflow: auto;
