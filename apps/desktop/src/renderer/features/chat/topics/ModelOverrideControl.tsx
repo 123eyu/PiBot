@@ -396,8 +396,7 @@ export function ModelOverrideControl({
   );
 }
 
-function ThinkingSignal({ value }: { value: ThinkingLevel | typeof DEFAULT }) {
-  const strength = value === DEFAULT ? -1 : thinkingLevelOrder.indexOf(value);
+export function ThinkingBars({ strength }: { strength: number }) {
   return (
     <span className={styles.thinkingSignal} aria-hidden="true">
       {[1, 2, 3, 4, 5].map((bar) => (
@@ -405,4 +404,9 @@ function ThinkingSignal({ value }: { value: ThinkingLevel | typeof DEFAULT }) {
       ))}
     </span>
   );
+}
+
+function ThinkingSignal({ value }: { value: ThinkingLevel | typeof DEFAULT }) {
+  const strength = value === DEFAULT ? -1 : thinkingLevelOrder.indexOf(value);
+  return <ThinkingBars strength={strength} />;
 }
