@@ -44,6 +44,7 @@ export function customAgentCommandIssue(
   if (platform === "win32" && /\.(bat|ps1)$/i.test(program.trim())) return "shellScript";
   if (
     (name === "cline" || name === "gemini") &&
+    args.includes("acp") &&
     !args.includes("--acp") &&
     !(name === "gemini" && args.includes("--experimental-acp"))
   )
