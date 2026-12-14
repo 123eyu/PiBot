@@ -39,10 +39,8 @@ export function registerModelProviderRpc(
   const audit = new AuditRepo(ctx.db, redactor);
   const bots = new BotsRepo(ctx.db);
   const deadline = (signal: AbortSignal) => AbortSignal.any([signal, ctx.models.signal()]);
-  const saveKey = async (providerId: string, key: string, signal: AbortSignal) => {
-    await providers.setKey(providerId, key, signal);
+  const refreshSavedKey = async (providerId: string, signal: AbortSignal) => {
     try {
-      // The key is saved independently of catalog reachability.
       await providers.refreshVideoCatalogForKey(providerId, signal);
     } finally {
       changed();
@@ -148,8 +146,9 @@ export function registerModelProviderRpc(
     });
   });
   handle("providers.setApiKey", async ({ providerId, apiKey }, { signal }) => {
-    await providers.serialize(() => saveKey(providerId, apiKey, deadline(signal)));
+    await providers.serialize(() => providers.setKey(providerId, apiKey, deadline(signal)));
     auth.clearState(providerId);
+    await refreshSavedKey(providerId, deadline(signal));
     const freeModel = await learnTier(providerId, apiKey, deadline(signal));
     return { ok: true, ...(freeModel ? { freeModel } : {}) };
   });
@@ -205,9 +204,10 @@ export function registerModelProviderRpc(
       if (!entry?.envVarName) throw new RpcError(-32602, "No importable environment variable");
       const key = await ctx.host.env.read(entry.envVarName);
       if (key === undefined) throw new RpcError(-32602, "Environment variable unavailable");
-      await saveKey(providerId, key, deadline(signal));
+      await providers.setKey(providerId, key, deadline(signal));
       return key;
     });
+    await refreshSavedKey(providerId, deadline(signal));
     const freeModel = await learnTier(providerId, imported, deadline(signal));
     return { ok: true, ...(freeModel ? { freeModel } : {}) };
   });
