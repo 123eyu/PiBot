@@ -1,0 +1,20 @@
+.switchRow[data-disabled] {
+  opacity: 0.55;
+}
+.switchRow > div:hover {
+  background: transparent;
+}
+.pending {
+  outline: 2px solid var(--b3);
+  outline-offset: 2px;
+}
+.consent {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  border-block-start: 1px solid var(--b1);
+  color: var(--text2);
+}
+.consent p {
+  margin: 0;
+}

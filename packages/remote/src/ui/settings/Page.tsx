@@ -419,6 +419,64 @@ export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | 
             onCheckedChange={(enabled) => commit({ enabled })}
           />
         </SettingsHero>
+        <SettingsSection>
+          <SettingsRow
+            icon="moon"
+            tone="violet"
+            label={t("remote.keepAwake")}
+            note={
+              draft.keepAwake
+                ? `${t("remote.keepAwakeNote")} · ${t(
+                    remote.status?.keepAwake === "unsupported"
+                      ? "remote.keepAwakeUnsupported"
+                      : remote.status?.keepAwake === "requested"
+                        ? "remote.keepAwakeRequested"
+                        : "remote.keepAwakeWhenPaired",
+                  )}`
+                : t("remote.keepAwakeNote")
+            }
+          >
+            <Switch
+              label={t("remote.keepAwake")}
+              checked={draft.keepAwake}
+              disabled={remote.busy}
+              onCheckedChange={(keepAwake) =>
+                commit({
+                  keepAwake,
+                  ...(phones.length ? { keepAwakePromptAnswered: true } : {}),
+                })
+              }
+            />
+          </SettingsRow>
+          {!draft.keepAwake &&
+            remote.settings?.keepAwakePromptAnswered !== true &&
+            (phones.length > 0 ||
+              (remote.pair?.status === "paired" && remote.pair.kind !== "runner")) && (
+              <SettingsRow label={t("remote.keepAwakeAsk")} stacked>
+                <div className={layoutStyles.labelled}>
+                  <Button
+                    disabled={remote.busy}
+                    onClick={() =>
+                      commit({
+                        keepAwake: true,
+                        keepAwakePromptAnswered: true,
+                      })
+                    }
+                  >
+                    {t("remote.keepAwakeEnable")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={remote.busy}
+                    onClick={() => commit({ keepAwakePromptAnswered: true })}
+                  >
+                    {t("remote.keepAwakeLater")}
+                  </Button>
+                </div>
+              </SettingsRow>
+            )}
+        </SettingsSection>
+
         <p className={layoutStyles.note}>{t("remote.disclosure")}</p>
         {!draft.enabled && <SettingsLine>{t("remote.enableBeforePair")}</SettingsLine>}
         {draft.enabled && !remote.status && (
@@ -685,29 +743,6 @@ export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | 
                   const name = draft.desktopName.trim();
                   if (name && name !== remote.settings?.desktopName) commit({ desktopName: name });
                 }}
-              />
-            </SettingsRow>
-            <SettingsRow
-              icon="moon"
-              tone="violet"
-              label={t("remote.keepAwake")}
-              note={
-                remote.status
-                  ? `${t("remote.keepAwakeNote")} · ${t(
-                      remote.status.keepAwake === "requested"
-                        ? "remote.keepAwakeRequested"
-                        : remote.status.keepAwake === "unsupported"
-                          ? "remote.keepAwakeUnsupported"
-                          : "remote.keepAwakeOff",
-                    )}`
-                  : t("remote.keepAwakeNote")
-              }
-            >
-              <Switch
-                label={t("remote.keepAwake")}
-                checked={draft.keepAwake}
-                disabled={remote.busy}
-                onCheckedChange={(keepAwake) => commit({ keepAwake })}
               />
             </SettingsRow>
             <SettingsRow

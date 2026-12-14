@@ -408,7 +408,8 @@ export const skillsZh = {
   "skills.import.from": "来自 {file}（{size}，{count} 个文件）。先看完全部内容再决定。",
   "skills.import.only":
     "只导入这一个 SKILL.md。要带上脚本和参考资料，请导入整个技能文件夹或 .zip。",
-  "skills.import.skipped": "另有 {count} 个文件不在技能文件夹里，不会导入。",
+  "skills.import.skipped": "跳过 {count} 个文件。",
+  "skills.import.skippedOne": "跳过 {count} 个文件。",
   "skills.import.skillFile": "SKILL.md 全文",
   "skills.import.scripts": "脚本和程序 · {count}",
   "skills.import.files": "全部文件 · {count}",
@@ -1058,7 +1059,8 @@ export const skillsEn: { [K in keyof typeof skillsZh]: string } = {
   "skills.import.from": "From {file} ({size}, {count} files). Read all of it before deciding.",
   "skills.import.only":
     "Only this SKILL.md is imported. To bring its scripts and references along, import the whole skill folder or a .zip.",
-  "skills.import.skipped": "{count} more files are outside the skill folder and are not imported.",
+  "skills.import.skipped": "{count} files skipped.",
+  "skills.import.skippedOne": "{count} file skipped.",
   "skills.import.skillFile": "Full SKILL.md",
   "skills.import.scripts": "Scripts and programs · {count}",
   "skills.import.files": "All files · {count}",

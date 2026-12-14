@@ -205,7 +205,12 @@ export class RemoteService {
       () => this.interactive,
     );
     this.notifications = new RemoteNotifications(r, (id) => this.connections.foreground(id));
-    this.pairing = new PairingManager(r, () => this.refresh());
+    this.pairing = new PairingManager(r, async () => {
+      const settings = this.r.settings.get();
+      if (settings.keepAwake && this.awake === "off") await this.applyPower(settings);
+      await this.refresh();
+      this.changed();
+    });
     this.deviceOperations = new RemoteDeviceOperations(
       r,
       this.connections,
@@ -459,25 +464,26 @@ export class RemoteService {
     stage.current = "remote";
     await this.refresh();
   }
+  private shouldKeepAwake(settings: RemoteSettings) {
+    return (
+      settings.enabled &&
+      settings.keepAwake &&
+      this.r.devices.page().items.some((device) => device.kind === "phone")
+    );
+  }
   private async applyPower(settings: RemoteSettings) {
     clearTimeout(this.powerTimer);
     this.powerTimer = undefined;
     this.awake = this.options.host
       ? await this.options.host.keepAwake(
-          settings.enabled && settings.keepAwake,
+          this.shouldKeepAwake(settings),
           AbortSignal.any([this.lifetime.signal, this.active.signal, AbortSignal.timeout(20_000)]),
         )
       : "unsupported";
     this.renewPower(settings);
   }
   private renewPower(settings: RemoteSettings) {
-    if (
-      !this.stopping &&
-      !this.paused &&
-      settings.enabled &&
-      settings.keepAwake &&
-      this.options.host
-    ) {
+    if (!this.stopping && !this.paused && this.shouldKeepAwake(settings) && this.options.host) {
       const active = this.active;
       this.powerTimer = setTimeout(() => {
         void this.mutate(async () => {
@@ -680,6 +686,14 @@ export class RemoteService {
   revoke(id: string, removeAnyway = false) {
     return this.mutate(async () => {
       const result = await this.deviceOperations.revoke(id, removeAnyway);
+      const settings = this.r.settings.get();
+      if (this.awake === "requested" && !this.shouldKeepAwake(settings)) {
+        await this.applyPower(settings).catch(() => {
+          // The bounded lease still expires if the host stops answering.
+          this.awake = "unsupported";
+          this.r.ctx.logger.warn(JSON.stringify({ module: "remote", event: "power_failed" }));
+        });
+      }
       this.refreshAuthorizations();
       this.changed();
       return result;

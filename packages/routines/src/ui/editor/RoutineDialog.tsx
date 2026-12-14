@@ -1,5 +1,11 @@
 import type { Routine, RoutineDraft, RoutinePatch } from "@pibot/protocol";
-import { type Peer, useRpc, useSettings, useSettingsDialog } from "@pibot/renderer-kit";
+import {
+  type Peer,
+  useNavigation,
+  useRpc,
+  useSettings,
+  useSettingsDialog,
+} from "@pibot/renderer-kit";
 import { Button, CloseButton, IconTile, Switch } from "@pibot/ui";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRemote, useRoutineAction, useRoutineRefresh } from "../shell/remote.ts";
@@ -24,6 +30,7 @@ export function RoutineDialog({
 }) {
   const { peer } = useRpc();
   const { t } = useSettings();
+  const { openSettings } = useNavigation();
   const title = useId();
   const modal = useSettingsDialog(close);
   const [dirty, setDirty] = useState(false);
@@ -302,6 +309,11 @@ export function RoutineDialog({
         {action.error && confirm !== "delete" && (
           <p role="alert" className={styles.error}>
             {t(action.error)}
+            {action.error === "errors.no_model" && (
+              <Button variant="ghost" onClick={() => openSettings("models")}>
+                {t("chat.configureModel")}
+              </Button>
+            )}
           </p>
         )}
         {executionBot.unsupported && (

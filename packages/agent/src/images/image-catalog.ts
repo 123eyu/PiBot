@@ -162,7 +162,7 @@ export function imageProvider(
           .map((entry) => ({
             ...entry,
             baseUrl: "https://openrouter.ai/api/v1",
-            api: "openrouter-images",
+            api: entry.api === "openrouter-chat-images" ? entry.api : "openrouter-images",
           }))
       : extra;
   return {
@@ -182,7 +182,11 @@ export function imageInfo(
   const declared = config?.imageModels?.find((entry) => entry.id === model.id);
   const wire = config?.imageApi;
   const base = new URL(model.baseUrl);
-  const generationPrice = wire && imagePrice(wire, model.id, model.baseUrl);
+  const catalogPrice = "openRouterPrice" in model ? model.openRouterPrice : undefined;
+  const generationPrice =
+    model.provider === "openrouter" && typeof catalogPrice === "number"
+      ? { currency: "USD" as const, perImage: catalogPrice }
+      : wire && imagePrice(wire, model.id, model.baseUrl);
   const editPrice = wire && imagePrice(wire, model.id, model.baseUrl, true);
   const size =
     wire === "seedream-images"

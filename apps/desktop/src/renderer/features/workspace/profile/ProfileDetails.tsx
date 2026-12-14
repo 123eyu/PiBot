@@ -330,11 +330,8 @@ export function ProfileDetails({
         <ProfileReview key={`review:${bot.id}`} bot={bot} save={save} busy={busy} />
         <ProfileHooks key={`hooks:${bot.id}`} bot={bot} />
       </section>
-      <details className={styles.profileFold}>
-        <summary>{t("panel.findBot")}</summary>
-        <BotChannelsSection bot={bot} />
-        <UsedFolders botId={bot.id} />
-      </details>
+      <BotChannelsSection bot={bot} />
+      <UsedFolders botId={bot.id} />
     </div>
   );
 }

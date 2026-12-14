@@ -85,7 +85,10 @@ export async function packageDocuments(
       const relative = `${prefix}${entry.name}`;
       if (!skillPackagePathSafe(relative) || !couldContain(patterns, relative)) continue;
       const absolute = join(folder, entry.name);
-      if (entry.isSymbolicLink()) rejectSymlink(relative);
+      if (entry.isSymbolicLink()) {
+        if (entry.name === "SKILL.md" || includes(prompt, relative)) rejectSymlink(relative);
+        continue;
+      }
       if (entry.isDirectory()) await visit(absolute, `${relative}/`);
       else if (entry.isFile() && /\.md$/i.test(entry.name)) {
         if (entry.name === "SKILL.md" && includes(skill, relative))

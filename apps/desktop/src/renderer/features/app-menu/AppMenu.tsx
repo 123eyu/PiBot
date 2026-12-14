@@ -116,7 +116,7 @@ export function AppMenu({ needsAttention = false }: { needsAttention?: boolean }
           );
         }}
       >
-        <UserAvatar size={36} image={settings?.userAvatar} />
+        <UserAvatar size={36} image={settings?.userAvatar} color={settings?.userAvatarColor} />
         {(needsAttention || updateAvailable) && (
           <span
             className={styles.avatarDot}
@@ -139,7 +139,7 @@ export function AppMenu({ needsAttention = false }: { needsAttention?: boolean }
             className={styles.profile}
             onClick={() => show("profile")}
           >
-            <UserAvatar size={38} image={settings?.userAvatar} />
+            <UserAvatar size={38} image={settings?.userAvatar} color={settings?.userAvatarColor} />
             <span>
               {t("appMenu.profile")}
               <small>{t("appMenu.editAvatar")}</small>
@@ -266,6 +266,8 @@ export function AppMenu({ needsAttention = false }: { needsAttention?: boolean }
           {panel === "profile" && (
             <AvatarUpload
               image={settings?.userAvatar}
+              color={settings?.userAvatarColor}
+              changeColor={(userAvatarColor) => update({ userAvatarColor })}
               disabled={!peer}
               change={async (userAvatar) => {
                 await update({ userAvatar });

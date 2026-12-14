@@ -13,6 +13,7 @@ import { BotsRepo } from "@pibot/storage";
 import { SkillLinks } from "./links/skill-links.ts";
 import { PluginSkillHost } from "./plugin-skills.ts";
 import { copyImportedSkill } from "./service/imported-skill-copy.ts";
+import { expandPiPrompt } from "./service/pi-prompt.ts";
 import { planMethodKeys } from "./service/plan-method-keys.ts";
 import {
   bringOverSkill,
@@ -76,7 +77,7 @@ export function skillsCapability(): BrainCapability {
       const port: SkillsPort = {
         commandEntries(botId, groupId, requestSignal) {
           const service = services.effectiveFor(botId, groupId);
-          const rows: { name: string; description: string }[] = [];
+          const rows: ReturnType<typeof service.list> = [];
           let before: string | undefined;
           for (;;) {
             requestSignal.throwIfAborted();
@@ -86,6 +87,19 @@ export function skillsCapability(): BrainCapability {
             before = page.at(-1)?.id;
           }
         },
+        expandPrompt: (botId, groupId, skillId, argumentsText, requestSignal) =>
+          track(async () => {
+            const service = services.effectiveFor(botId, groupId);
+            const record = service.repo.get(skillId);
+            if (record?.botId !== botId || !record.enabled || record.source !== "imported")
+              return undefined;
+            const document = await service.document(
+              record,
+              AbortSignal.any([signal, requestSignal]),
+            );
+            if (document.promptArguments) return expandPiPrompt(document.body, argumentsText);
+            return undefined;
+          }),
         cliSkill: (botId, groupId, program, requestSignal) =>
           track(async () => {
             const service = services.effectiveFor(botId, groupId);

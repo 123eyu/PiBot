@@ -165,11 +165,17 @@ async function loadWithProgress(
       );
       bytes += original.length;
       files++;
-      const resources: { path: string; content: Uint8Array }[] = [];
       if (files > MAX_FILES || bytes > MAX_BYTES) throw new Error("Imported plugin exceeds limits");
-      const skillMd = `---\nname: ${skill.id}\ndescription: ${JSON.stringify(skill.description)}\n---\n\n${original.toString("utf8")}`;
-      const locale = { skillMd, ...(resources.length ? { files: resources } : {}) };
-      result.push({ sourcePath: relativePath, id: skill.id, locales: { zh: locale, en: locale } });
+      const skillMd = skill.piPrompt
+        ? original.toString("utf8")
+        : `---\nname: ${skill.id}\ndescription: ${JSON.stringify(skill.description)}\n---\n\n${original.toString("utf8")}`;
+      const locale = { skillMd };
+      result.push({
+        sourcePath: relativePath,
+        id: skill.id,
+        ...(skill.piPrompt ? { piPrompt: true } : {}),
+        locales: { zh: locale, en: locale },
+      });
     } catch (error) {
       signal?.throwIfAborted();
       if (!onFailure) throw error;

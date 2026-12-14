@@ -44,7 +44,8 @@ export const foldersZh = {
   "folders.boundary": "只有主文件夹可写（仍受权限限制），只读参考只能读取。",
   "folders.groupHome": "群自己的文件夹",
   "folders.usedTitle": "用过的文件夹",
-  "folders.usedNote": "文件夹属于各个对话，在聊天顶部选择。这里列出这个 Bot 用过的文件夹。",
+  "folders.botUsedTitle": "它用过的文件夹",
+  "folders.usedNote": "每个对话的文件夹可以在聊天顶部选择。",
   "folders.usedEmpty": "还没有用过文件夹。",
   "folders.lastUsed": "最近使用 {time}",
   "folders.inTopics": "在 {count} 个话题里用：{titles}",
@@ -110,6 +111,7 @@ export const foldersEn = {
     "Only the main folder is writable (within permissions); references are read-only.",
   "folders.groupHome": "The group’s own folder",
   "folders.usedTitle": "Used folders",
+  "folders.botUsedTitle": "Folders this Bot has used",
   "folders.usedNote":
     "Folders belong to each chat and are chosen at the top of the chat. This lists the folders this Bot has used.",
   "folders.usedEmpty": "No folders used yet.",

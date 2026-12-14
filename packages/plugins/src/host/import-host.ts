@@ -31,8 +31,10 @@ import {
   progressDeadline,
   RpcError,
   RpcErrorCodes,
+  SKILL_IMPORT_FILE_MAX_BYTES,
   SKILL_IMPORT_MAX_BYTES,
   SKILL_IMPORT_MAX_FILES,
+  skillPackagePathSafe,
   withProgressDeadline,
 } from "@pibot/plugins-contract/full";
 import {
@@ -637,7 +639,13 @@ export function createConnectorImportHost(options: {
       const privatePath = asset
         ? `assets/${id}/${kind === "skill" ? "SKILL.md" : "prompt.md"}`
         : rel;
-      skills.push({ id, kind, path: privatePath, ...metadata });
+      skills.push({
+        id,
+        kind,
+        path: privatePath,
+        ...metadata,
+        ...(asset?.kind === "pi" && kind === "command" ? { piPrompt: true as const } : {}),
+      });
       components.push({ kind, name: metadata.name, path: rel, status: "import" });
       if (kind === "skill" && !asset) await collect(dirname(path));
       else {
@@ -649,8 +657,63 @@ export function createConnectorImportHost(options: {
         files.set(join(...privatePath.split("/")), body);
         entries++;
         bytes += body.byteLength;
+        if (asset && kind === "skill" && !flat) await companions(dirname(path), id);
       }
       if (files.size > MAX_FILES || bytes > MAX_BYTES) failure();
+    }
+
+    async function companions(folder: string, id: string, prefix = "") {
+      for await (const child of await opendir(folder)) {
+        requestSignal.throwIfAborted();
+        activity();
+        if (++entries > 100_000) failure("file_too_large");
+        if (isExcluded(child.name, false) || (!prefix && child.name === "SKILL.md")) continue;
+        const local = `${prefix}${child.name}`;
+        if (!skillPackagePathSafe(local)) continue;
+        const path = join(folder, child.name);
+        const stat = await lstat(path);
+        if (stat.isDirectory()) {
+          await companions(path, id, `${local}/`);
+          continue;
+        }
+        const skipped = (reason: ClaudePluginComponent["reason"]) => {
+          if (components.length < 200)
+            components.push({
+              kind: "extension",
+              name: local,
+              path: relative(root, path).split(sep).join("/"),
+              status: "unsupported",
+              reason,
+            });
+        };
+        if (!stat.isFile() || stat.nlink !== 1 || stat.size > SKILL_IMPORT_FILE_MAX_BYTES) {
+          skipped("not-supported");
+          continue;
+        }
+        if (!/\.(?:md|txt)$/iu.test(child.name)) {
+          skipped("asset-code");
+          continue;
+        }
+        const data = await readSafe(root, path, SKILL_IMPORT_FILE_MAX_BYTES, requestSignal, true);
+        let content: string;
+        try {
+          content = new TextDecoder("utf-8", { fatal: true }).decode(data);
+        } catch {
+          skipped("not-supported");
+          continue;
+        }
+        if (content.includes("\0") || content.startsWith("#!")) {
+          skipped("not-supported");
+          continue;
+        }
+        if (looksLikeCredentialValue(content)) {
+          skipped("secret");
+          continue;
+        }
+        files.set(join("assets", id, ...local.split("/")), data);
+        bytes += data.length;
+        if (files.size > MAX_FILES || bytes > MAX_BYTES) failure("file_too_large");
+      }
     }
 
     if (asset) {

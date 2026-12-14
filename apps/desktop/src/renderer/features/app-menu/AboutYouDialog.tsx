@@ -24,7 +24,9 @@ export function AboutYouDialog() {
     <AppDialog
       key={dialog.key}
       kind="about-you"
-      leading={<UserAvatar size={28} image={settings?.userAvatar} />}
+      leading={
+        <UserAvatar size={28} image={settings?.userAvatar} color={settings?.userAvatarColor} />
+      }
       title={t("appMenu.aboutYou")}
       wide={graph}
       headingAction={

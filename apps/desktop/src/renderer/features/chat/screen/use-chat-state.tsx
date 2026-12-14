@@ -186,6 +186,7 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     peer: disconnected ? null : peer,
     botId: target.botId ?? state.bot?.id,
     topic: actualTopicId && !isDraft ? topicPlace.data : undefined,
+    topicId: isDraft ? undefined : actualTopicId,
     draft: draftFolders,
     registry: workplaces.data,
     running: busy || !!waiting,

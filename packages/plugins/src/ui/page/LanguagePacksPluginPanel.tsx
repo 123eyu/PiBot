@@ -247,7 +247,7 @@ export function LanguagePacksPluginPanel({
       title={t("languagePacks.title")}
       leading={<IconTile icon="globe" tone="teal" size="sm" />}
       status={<Chip tone="ok">{t("languagePacks.builtinBadge")}</Chip>}
-      subtitle={t("builtinApps.language-packs.description")}
+      subtitle={t("languagePacks.note")}
       close={close}
       busy={!!busy}
       confirmSheet={

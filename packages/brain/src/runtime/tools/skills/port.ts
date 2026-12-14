@@ -36,6 +36,7 @@ export interface PluginSkillLocaleInput {
 }
 export interface PluginSkillInput {
   id: string;
+  piPrompt?: boolean;
   /** Brain-only source capability, never an IPC/JSON payload. */
   scannedPackage?: ScannedSkillPackage;
   locales: Readonly<Record<"zh" | "en", PluginSkillLocaleInput>>;
@@ -87,7 +88,20 @@ export interface SkillsPort {
     botId: string,
     groupId: string | undefined,
     signal: AbortSignal,
-  ): readonly { name: string; description: string }[];
+  ): readonly {
+    id?: string;
+    name: string;
+    description: string;
+    promptArguments?: Skill["promptArguments"];
+  }[];
+
+  expandPrompt?(
+    botId: string,
+    groupId: string | undefined,
+    skillId: string,
+    argumentsText: string,
+    signal: AbortSignal,
+  ): Promise<string | undefined>;
 
   /** Advisory dependency match in the currently enabled, effective skill scope. */
   cliSkill?(

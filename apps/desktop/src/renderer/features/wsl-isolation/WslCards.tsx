@@ -615,6 +615,7 @@ export function WslSettingsCard() {
           {status.available && !status.reboot && (
             <AppSelect
               label={t("permissions.wsl.choose")}
+              placeholder={t("permissions.wsl.choosePlaceholder")}
               value={
                 candidate?.kind === "managed"
                   ? managedValue

@@ -58,7 +58,6 @@ import {
 } from "./connections/WriteSkillPanel.tsx";
 import { knowledgeError } from "./knowledge/errors.ts";
 import { type KnowledgeAddRequest, KnowledgeTab } from "./knowledge/KnowledgeTab.tsx";
-import { LanguagePacksPluginPanel } from "./LanguagePacksPluginPanel.tsx";
 import { builtinAppDescription, builtinAppName } from "./presentation.ts";
 
 type Tab = "apps" | ListKind | "knowledge";
@@ -168,24 +167,14 @@ export function ConnectorsPage({
   skillExtras: SkillExtrasSlot;
   openDeepSeekAgent?(): void;
 }) {
-  const { t, language, availableLanguagePacks = [] } = useSettings();
+  const { t, language } = useSettings();
   const navigation = useNavigation();
   const workspace = useWorkspace();
   const link = navigation.view.connection;
   const skillLink = navigation.view.skillConnection;
   const knowledgeLink = navigation.view.knowledgeSourceId;
-  const builtinPluginLink = navigation.view.builtinPlugin;
   const tokensLink = navigation.view.tokens;
   const closeSkillLink = () => navigation.navigate({ name: "connectors" });
-  const [languagePacksOpen, setLanguagePacksOpen] = useState(
-    () => builtinPluginLink === "language-packs",
-  );
-  useEffect(() => {
-    if (builtinPluginLink === "language-packs") {
-      setLanguagePacksOpen(true);
-      setTabState("apps");
-    }
-  }, [builtinPluginLink]);
   const { peer } = useRpc();
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -200,13 +189,7 @@ export function ConnectorsPage({
     };
   }, []);
   const [selectedTab, setTabState] = useState<Tab>(() =>
-    builtinPluginLink
-      ? "apps"
-      : skillLink
-        ? "skills"
-        : knowledgeLink
-          ? "knowledge"
-          : rememberedTab(),
+    skillLink ? "skills" : knowledgeLink ? "knowledge" : rememberedTab(),
   );
   const tab = skillLink ? "skills" : knowledgeLink ? "knowledge" : selectedTab;
   const setTab = (next: Tab) => {
@@ -920,26 +903,6 @@ export function ConnectorsPage({
             <div className={styles.cards}>
               {appItems.map(appRow)}
               {pluginAppItems.map(pluginAppRow)}
-              <Row
-                key="builtin:language-packs"
-                card
-                status={
-                  <span className={styles.cardBadges}>
-                    <Chip tone="ok">{t("languagePacks.builtinBadge")}</Chip>
-                    {availableLanguagePacks.length > 0 && (
-                      <Chip tone="neutral">{availableLanguagePacks.length}</Chip>
-                    )}
-                  </span>
-                }
-                name={t("builtinApps.language-packs.name")}
-                description={t("builtinApps.language-packs.description")}
-                open={() => setLanguagePacksOpen(true)}
-                right={
-                  <Button variant="secondary" onClick={() => setLanguagePacksOpen(true)}>
-                    {t("languagePacks.manage")}
-                  </Button>
-                }
-              />
             </div>
           )}
           {tab === "mcp" && listTab("mcp")}
@@ -1166,14 +1129,6 @@ export function ConnectorsPage({
             setAutoSignInId(undefined);
             setJustConnectedId(undefined);
             if (link) navigation.navigate({ name: "connectors" });
-          }}
-        />
-      )}
-      {languagePacksOpen && (
-        <LanguagePacksPluginPanel
-          close={() => {
-            setLanguagePacksOpen(false);
-            if (builtinPluginLink) navigation.navigate({ name: "connectors" });
           }}
         />
       )}

@@ -38,6 +38,7 @@ export const RemoteSettingsSchema = z.strictObject({
   relayUrl: RelayUrlSchema.nullable(),
   desktopName: DeviceNameSchema,
   keepAwake: z.boolean(),
+  keepAwakePromptAnswered: z.literal(true).optional(),
   direct: RemoteDirectSchema.default(defaultRemoteDirect),
   lanDiscovery: z.boolean().default(true),
   version: z.number().int().nonnegative().safe(),

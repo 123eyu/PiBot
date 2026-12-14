@@ -1,3 +1,4 @@
+import { BotChannelsSection } from "@pibot/channels/ui";
 import { AgentBotProfile, AgentPanel } from "@pibot/external-agents/ui";
 import { PendingImportedSkills, TargetConnections } from "@pibot/plugins/ui";
 import {
@@ -203,6 +204,7 @@ export function BotProfile({
             disabled={editor.busy}
             save={(norms) => editor.save({ norms })}
           />
+          <BotChannelsSection bot={bot} />
           <UsedFolders botId={bot.id} />
         </>
       )}

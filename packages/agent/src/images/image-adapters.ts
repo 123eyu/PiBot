@@ -18,13 +18,17 @@ import {
   openAiSize,
   pixelsForRatio,
 } from "./image-dimensions.ts";
-import { checkedImage, imageJson, standardImages } from "./image-response.ts";
+import { checkedImage, imageJson, imageUsage, standardImages } from "./image-response.ts";
 import { imageFromUrl } from "./image-url.ts";
 import { ImageTransport, type ProviderImageResult, responseValue } from "./provider-transport.ts";
 import { seedreamImages } from "./seedream.ts";
 import { xaiImages } from "./xai.ts";
 
-export type ImageWire = ImageApi | "openai-chatgpt-images" | "vertex-images";
+export type ImageWire =
+  | ImageApi
+  | "openai-chatgpt-images"
+  | "openrouter-chat-images"
+  | "vertex-images";
 const references = z.array(ImageContentSchema).max(MAX_ATTACHMENTS);
 
 export function imageBase(base: string, wire: ImageWire): string {
@@ -121,11 +125,16 @@ const responsesImageResponse = z.object({
 const CHATGPT_RESPONSES_MODEL = "gpt-6-astra";
 
 export function imageAdapter(
-  wire: ImageWire,
+  defaultWire: ImageWire,
   ports: { fetchImageUrl?: ImageUrlFetch } = {},
   models?: CustomImageModel[],
 ): ImagesFunction {
   return async (model, context, options) => {
+    const wire =
+      defaultWire === "openrouter-images" && model.api === "openrouter-chat-images"
+        ? "openrouter-chat-images"
+        : defaultWire;
+    const openRouter = wire === "openrouter-images" || wire === "openrouter-chat-images";
     const timestamp = Date.now();
     const deadline = AbortSignal.timeout(
       Math.min(Math.max(options?.timeoutMs ?? 300_000, 1), 300_000),
@@ -171,6 +180,7 @@ export function imageAdapter(
       }))
         if (value !== null && value !== undefined) headers.set(key, value);
       const key = options?.apiKey;
+      if (openRouter && (!key || key === "pibot-keyless")) throw new AgentError("auth_failed");
       if (key && key !== "pibot-keyless") {
         if (wire === "google-images") headers.set("x-goog-api-key", key);
         else headers.set("Authorization", `Bearer ${key}`);
@@ -270,6 +280,28 @@ export function imageAdapter(
               }
             : {}),
         });
+      } else if (wire === "openrouter-chat-images") {
+        url = `${base}/chat/completions`;
+        headers.set("Content-Type", "application/json");
+        body = JSON.stringify({
+          model: model.id,
+          modalities: model.output.includes("text") ? ["image", "text"] : ["image"],
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: prompt },
+                ...images.map((image) => ({
+                  type: "image_url",
+                  image_url: { url: `data:${image.mimeType};base64,${image.data}` },
+                })),
+              ],
+            },
+          ],
+          ...(dimensions.aspectRatio
+            ? { image_config: { aspect_ratio: dimensions.aspectRatio } }
+            : {}),
+        });
       } else if (wire === "openrouter-images") {
         url = `${base}/images`;
         headers.set("Content-Type", "application/json");
@@ -278,11 +310,17 @@ export function imageAdapter(
           ...(dimensions.size ? { size: dimensions.size } : {}),
         };
         if (Object.keys(shape).length && !images.length)
-          withoutDimensions = JSON.stringify({ model: model.id, prompt, n: 1 });
+          withoutDimensions = JSON.stringify({
+            model: model.id,
+            prompt,
+            n: 1,
+            response_format: "b64_json",
+          });
         body = JSON.stringify({
           model: model.id,
           prompt,
           n: 1,
+          response_format: "b64_json",
           ...(images.length ? {} : shape),
           ...(images.length
             ? {
@@ -365,7 +403,7 @@ export function imageAdapter(
           redirect: "error",
         });
       }
-      const value = await imageJson(response, signal);
+      const value = await imageJson(response, signal, undefined, openRouter);
       let result: ProviderImageResult;
       if (wire === "google-images") {
         const parsed = googleResponse.safeParse(value);
@@ -396,6 +434,42 @@ export function imageAdapter(
           .map((part) => part.text ?? "")
           .join("");
         result = { images: outputs, text };
+      } else if (wire === "openrouter-chat-images") {
+        const parsed = z
+          .object({
+            choices: z
+              .array(
+                z.object({
+                  message: z.object({
+                    content: z.string().nullish(),
+                    images: z
+                      .array(
+                        z.object({
+                          image_url: z.object({ url: z.string() }),
+                        }),
+                      )
+                      .min(1)
+                      .max(MAX_ATTACHMENTS),
+                  }),
+                }),
+              )
+              .length(1),
+            usage: z.unknown().optional(),
+          })
+          .safeParse(value);
+        const message = parsed.data?.choices[0]?.message;
+        if (!message) throw new AgentError("provider_error");
+        result = {
+          images: message.images.map(({ image_url }) => {
+            const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/u.exec(
+              image_url.url,
+            );
+            if (!match?.[2]) throw new AgentError("provider_error");
+            return checkedImage(match[2], match[1]);
+          }),
+          text: message.content ?? "",
+          usage: imageUsage(parsed.data?.usage),
+        };
       } else
         result = await standardImages(value, (link) =>
           imageFromUrl(link, {

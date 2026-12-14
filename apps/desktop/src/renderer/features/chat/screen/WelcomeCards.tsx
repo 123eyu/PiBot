@@ -48,7 +48,8 @@ export function WelcomeCards({ screen }: { screen: ChatScreenModel }) {
   const t = useT();
   const { openSettings } = useNavigation();
   const { openRoutines } = useRoutineNavigation();
-  const { state, busy, sendingBlocked, editText, textarea, send, folders, name } = screen;
+  const { state, busy, sendingBlocked, editText, textarea, send, folders, name, controller } =
+    screen;
   const [step, setStep] = useState<Step>();
   const [picking, setPicking] = useState(false);
   const [pickError, setPickError] = useState<TranslationKey>();
@@ -73,18 +74,26 @@ export function WelcomeCards({ screen }: { screen: ChatScreenModel }) {
   const tidy = async (start: "downloads" | "desktop") => {
     setPicking(true);
     setPickError(undefined);
-    const result = await folders.pickStart(start);
-    setPicking(false);
-    // Cancelling the dialog changes nothing; a refused folder says why and the step stays open.
-    if (!result) return;
-    if ("error" in result) {
-      setPickError(result.error);
-      return;
+    try {
+      const result = await folders.pickStart(start);
+      if (!result) return;
+      if ("error" in result) {
+        setPickError(result.error);
+        return;
+      }
+      const prompt = t("welcomeCards.tidy.prompt", { folder: result.folder.name });
+      if (await send(prompt, [], undefined, true)) {
+        setStep(undefined);
+      } else {
+        setPickError(
+          controller.getSnapshot().requestError === "no_model"
+            ? "chat.noModel"
+            : "welcomeCards.tidy.sendFailed",
+        );
+      }
+    } finally {
+      setPicking(false);
     }
-    setStep(undefined);
-    const prompt = t("welcomeCards.tidy.prompt", { folder: result.folder.name });
-    if (sendingBlocked) prefill(prompt);
-    else void send(prompt);
   };
 
   const cards: {
@@ -178,6 +187,11 @@ export function WelcomeCards({ screen }: { screen: ChatScreenModel }) {
           {pickError && (
             <p className={styles.failure} role="alert">
               {t(pickError)}
+              {pickError === "chat.noModel" && (
+                <Button variant="ghost" onClick={screen.credentialsSettings}>
+                  {t("chat.configureModel")}
+                </Button>
+              )}
             </p>
           )}
           <div className={styles.actions}>

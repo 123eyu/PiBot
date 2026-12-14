@@ -24,10 +24,15 @@ export function ChatScreen() {
   const { settings, t } = useSettings();
   const { inboxCount } = useWorkspace();
   useEffect(() => {
-    void window.pibotBadge?.(settings?.showInboxBadge === false ? 0 : inboxCount).catch(() => {
+    const count = settings?.showInboxBadge === false ? 0 : inboxCount;
+    const description = t(
+      count === 1 ? "globalNotice.badgeDescriptionOne" : "globalNotice.badgeDescription",
+      { count },
+    );
+    void window.pibotBadge?.(count, description).catch(() => {
       // Older desktop shells can expose neither a numeric badge nor its IPC handler.
     });
-  }, [settings?.showInboxBadge, inboxCount]);
+  }, [settings?.showInboxBadge, inboxCount, t]);
   const retainedDm = view.name === "chat" && !view.groupId;
   const retainedPeer = useRef(peer);
   if (peer) retainedPeer.current = peer;

@@ -1,6 +1,6 @@
 // Expose local operations through the validated brain RPC dispatcher.
 import { join } from "node:path";
-import { discoverCommandPaths, listHostSshAliases } from "@pibot/execution";
+import { automaticCommandPaths, discoverCommandPaths, listHostSshAliases } from "@pibot/execution";
 import { isSimpleIslandApproval, PI_MANAGER_CATEGORIES, RpcError } from "@pibot/protocol-base";
 import { BotsRepo, transaction } from "@pibot/storage";
 import { registerDraftRpc } from "../../conversations/drafts/drafts.ts";
@@ -145,6 +145,11 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
   );
   let discoveringCommandPaths = false;
   handle("permissions.paths.discover", async ({ source }, { signal }) => {
+    if (source === "process") {
+      const { platform, env, userHome, resourcesDir } = local.deps;
+      signal.throwIfAborted();
+      return { source, paths: automaticCommandPaths(platform, env, userHome, resourcesDir) };
+    }
     if (discoveringCommandPaths) throw new RpcError(-32001, "command_path_discovery_in_progress");
     discoveringCommandPaths = true;
     try {

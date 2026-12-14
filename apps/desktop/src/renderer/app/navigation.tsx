@@ -40,6 +40,10 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   const closeTeamOverlay = useCallback(() => setTeamOverlay(undefined), []);
   const navigate = useCallback((next: View) => {
     setDialog(undefined);
+    if (next.builtinPlugin === "language-packs") {
+      setSettingsOverlay({ section: "general", target: "language-packs" });
+      return;
+    }
     setSettingsOverlay(undefined);
     setTeamOverlay(undefined);
     setBotPanel((previous) =>

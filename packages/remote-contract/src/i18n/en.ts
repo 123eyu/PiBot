@@ -237,10 +237,12 @@ export const remoteEn = {
   "remote.desktopName": "Computer name",
   "remote.keepAwakeRequested": "Keeping this computer awake",
   "remote.keepAwakeUnsupported": "Unsupported on this computer",
-  "remote.keepAwakeOff": "Not keeping this computer awake",
+  "remote.keepAwakeWhenPaired": "Your computer will stay awake when you connect a phone",
+  "remote.keepAwakeAsk": "Want to control this computer from your phone while away? Keep it awake",
+  "remote.keepAwakeEnable": "Turn on",
+  "remote.keepAwakeLater": "Not now",
   "remote.keepAwake": "Keep awake while remote access is on",
-  "remote.keepAwakeNote":
-    "Off by default. Closing the lid or manually sleeping may still disconnect.",
+  "remote.keepAwakeNote": "Closing the lid or manually sleeping may still disconnect.",
   "remote.confirmNew":
     "This change sends connection data somewhere new (see the note above). Confirm to save it, or cancel to keep the current setting.",
   "remote.confirmSave": "Confirm and save",

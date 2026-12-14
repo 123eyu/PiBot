@@ -92,6 +92,9 @@ export function createImagesOperations({
           { input: [{ type: "text", text: request.prompt }, ...images] },
           {
             signal,
+            ...(model.provider === "openrouter" && auth.auth.apiKey
+              ? { apiKey: auth.auth.apiKey }
+              : {}),
             timeoutMs,
             maxRetries: 0,
             ...checkedDimensions({ aspectRatio: request.aspectRatio, size: request.size }),

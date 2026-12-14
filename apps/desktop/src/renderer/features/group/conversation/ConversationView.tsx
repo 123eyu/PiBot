@@ -625,7 +625,11 @@ export function GroupConversationView({
                     )}
                   {actions.has("open_models") && (
                     <Button variant="ghost" onClick={() => openSettings("models")}>
-                      {t(ERROR_ACTION_LABELS.open_models)}
+                      {t(
+                        state.requestError === "no_model"
+                          ? "chat.configureModel"
+                          : ERROR_ACTION_LABELS.open_models,
+                      )}
                     </Button>
                   )}
                   {actions.has("open_credentials") && (

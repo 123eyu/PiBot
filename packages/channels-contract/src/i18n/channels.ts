@@ -201,18 +201,16 @@ export const channelsZh = {
   "channels.privacy.title": "隐私详情",
   "channels.privacy.body":
     "通讯软件接入默认关闭。开启后，本机直接向对应平台官方服务器建立出站连接，不经过 Pi Bot 的中继或任何第三方服务器。发出的消息、回复和通知会经过该平台的服务器，并受其隐私政策约束。你发给 Bot 的图片和文件会下载到这台电脑的 Pi Bot 数据目录。机器人令牌与密钥只保存在系统凭据存储里，消息正文不写入数据库或审计日志。",
-  "channels.profile.title": "在哪能找到我",
-  "channels.profile.empty":
-    "还没有连接通讯软件。在设置 › 远程访问 › 通讯软件里连接后，就能在那里切换到这个 Bot 或输入它的名字直达。",
-  "channels.profile.connected":
-    "已可在 {platforms} 里发「切换 {name}」，或输入「{name} + 空格 + 内容」找它",
+  "channels.profile.title": "在通讯软件里找它",
+  "channels.profile.empty": "还没连接通讯软件",
+  "channels.profile.connected": "{platform}：输入「{name}」直达",
   "channels.profile.alias": "通讯软件别名",
   "channels.profile.aliasHint": "小写字母、数字和下划线（如 xiaoyan），用于 /switch 和快速点名。",
   "channels.profile.aliasPlaceholder": "例如 xiaoyan",
   "channels.profile.aliasInvalid": "请以小写字母开头，2–32 位，只用小写字母、数字和下划线。",
   "channels.profile.aliasTaken": "这个别名已被其他 Bot 或群占用。",
   "channels.profile.aliasClear": "清除",
-  "channels.profile.openSettings": "管理通讯软件",
+  "channels.profile.openSettings": "去连接",
   "channels.source": "来自 {platform}",
   "channels.sourceNamed": "来自 {platform} · {name}",
 
@@ -562,11 +560,9 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.privacy.title": "Privacy details",
   "channels.privacy.body":
     "Messaging app connections are off by default. When enabled, this computer connects directly to each platform's official servers — never through Pi Bot's relay or any third-party service. Messages, replies and notifications pass through that platform's servers under its privacy policy. Images and files you send to a Bot are downloaded to Pi Bot's data folder on this computer. Bot tokens and secrets stay in your system credential store, and message text is never saved to the channel database or audit log.",
-  "channels.profile.title": "Where to find me",
-  "channels.profile.empty":
-    "No messaging apps connected yet. Connect one in Settings › Remote access › Messaging apps to switch to this Bot or reach it by name.",
-  "channels.profile.connected":
-    "Reachable in {platforms}: send /switch {name} or type {name}, a space, and your message",
+  "channels.profile.title": "Find this Bot in messaging apps",
+  "channels.profile.empty": "No messaging apps connected",
+  "channels.profile.connected": "{platform}: Type “{name}” to reach this Bot",
   "channels.profile.alias": "Messaging app alias",
   "channels.profile.aliasHint":
     "Lowercase letters, digits and underscores (e.g. mia), used by /switch and for one-off messages.",
@@ -575,7 +571,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
     "Start with a lowercase letter, 2–32 characters using only a-z, 0-9 and _.",
   "channels.profile.aliasTaken": "That alias is already used by another Bot or group.",
   "channels.profile.aliasClear": "Clear",
-  "channels.profile.openSettings": "Manage messaging apps",
+  "channels.profile.openSettings": "Connect",
   "channels.source": "From {platform}",
   "channels.sourceNamed": "From {platform} · {name}",
 

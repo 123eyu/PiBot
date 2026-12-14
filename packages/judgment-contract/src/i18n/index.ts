@@ -9,6 +9,12 @@ export const judgmentEn = {
   "judgment.screenshots": "Send screenshots for judgment",
   "judgment.screenshotDisclosure":
     "Screen checks may send images of your computer or phone screen to TypeSafe. Screens can include private information. Turn this switch off here at any time.",
+  "judgment.enableFirst": "Enable the judgment model first",
+  "judgment.consentEnabled":
+    "Allow selected checks to send short excerpts to TypeSafe in the United States.",
+  "judgment.consentAutoAllow":
+    "Allow eligible low-risk actions to proceed without asking you first.",
+  "judgment.consentScreenshots": "Allow screen checks to send screenshots to TypeSafe.",
   "judgment.confirm": "I understand, enable",
   "judgment.cancel": "Cancel",
   "judgment.key": "TypeSafe API key",
@@ -99,6 +105,10 @@ export const judgmentZh: { [K in keyof typeof judgmentEn]: string } = {
   "judgment.screenshots": "发送截图用于判断",
   "judgment.screenshotDisclosure":
     "画面判断可能把电脑或手机的截图发送给 TypeSafe，截图可能含有隐私。可在此随时关闭。",
+  "judgment.enableFirst": "先启用判断模型",
+  "judgment.consentEnabled": "允许选定的场景将少量内容发送至美国 TypeSafe。",
+  "judgment.consentAutoAllow": "允许符合条件的低风险操作直接进行，无需先问你。",
+  "judgment.consentScreenshots": "允许画面判断将截图发送给 TypeSafe。",
   "judgment.confirm": "我已了解，开启",
   "judgment.cancel": "取消",
   "judgment.key": "TypeSafe API Key",

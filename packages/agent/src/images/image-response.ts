@@ -8,8 +8,20 @@ export async function imageJson(
   response: Response,
   signal: AbortSignal,
   limit = BODY_LIMIT,
+  openRouter = false,
 ): Promise<unknown> {
   if (!response.ok) {
+    if (openRouter && response.status === 403) {
+      let keyLimit = false;
+      try {
+        const value = JSON.parse((await boundedBody(response, 32 * 1024, signal)).toString("utf8"));
+        keyLimit = value?.error?.metadata?.limit_source === "openrouter_key_limit";
+      } catch {
+        signal.throwIfAborted();
+        // OpenRouter may return a non-JSON gateway rejection. Do not guess that the key is bad.
+      }
+      throw new AgentError(keyLimit ? "quota_exhausted" : "provider_rejected", 403);
+    }
     await response.body?.cancel();
     throw new AgentError(
       response.status === 401 || response.status === 403
