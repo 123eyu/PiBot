@@ -1,22 +1,15 @@
 import type { PhoneControlSet, PhoneControlView } from "@pibot/remote-contract";
-import {
-  SettingsEmpty,
-  SettingsLine,
-  SettingsRow,
-  SettingsSection,
-  useRpc,
-  useT,
-} from "@pibot/renderer-kit";
+import { SettingsLine, SettingsRow, SettingsSection, useRpc, useT } from "@pibot/renderer-kit";
 import { Button, Switch } from "@pibot/ui";
 import { useCallback, useEffect, useState } from "react";
 import styles from "./remote.module.css";
 
 /**
- * 「Bot 操作手机」: one switch per phone and one for phones reached through Pinky. Turning one on
+ * One switch per phone and one for the optional local connection tool. Turning one on
  * first shows what Bots may do, what always asks, what is never touched and where to undo it.
  * A minimal first version for review; the layout follows the rest of the devices page.
  */
-export function PhoneControlSettings() {
+export function PhoneControlSettings({ pairingAnchor }: { pairingAnchor: string }) {
   const t = useT();
   const { peer } = useRpc();
   const [view, setView] = useState<PhoneControlView>();
@@ -59,7 +52,14 @@ export function PhoneControlSettings() {
   const change = (set: PhoneControlSet, name: string) =>
     set.allowed ? setConfirm({ set, name }) : void save(set);
 
-  const phones = view?.phones ?? [];
+  const installed = view?.pinky.status === "installed";
+  const phones = (view?.phones ?? []).filter((phone) => phone.driver !== "pinky" || installed);
+  const android = phones.filter(
+    (phone) => phone.driver === "paired_app" && phone.platform === "android",
+  );
+  const paired = android.find((phone) => phone.online) ?? android[0];
+  const ready = phones.some((phone) => phone.allowed && phone.online && !phone.noteCode);
+  const toolName = t("remote.phoneControl.connectionTool");
   return (
     <SettingsSection title={t("remote.phoneControl.title")}>
       <SettingsLine>{t("remote.phoneControl.note")}</SettingsLine>
@@ -88,7 +88,7 @@ export function PhoneControlSettings() {
             <span className={styles.preLine}>{t("remote.phoneControl.confirmBody")}</span>
           </SettingsLine>
           {"pinky" in confirm.set && (
-            <SettingsLine>{t("remote.phoneControl.pinkyNote")}</SettingsLine>
+            <SettingsLine>{t("remote.phoneControl.connectionToolConsent")}</SettingsLine>
           )}
           <div className={styles.confirmActions}>
             <Button variant="ghost" disabled={saving} onClick={() => setConfirm(undefined)}>
@@ -111,7 +111,7 @@ export function PhoneControlSettings() {
             note={[
               t(
                 phone.driver === "pinky"
-                  ? "remote.phoneControl.viaPinky"
+                  ? "remote.phoneControl.viaConnectionTool"
                   : "remote.phoneControl.viaApp",
               ),
               ...(iosPairedApp
@@ -145,30 +145,41 @@ export function PhoneControlSettings() {
           </SettingsRow>
         );
       })}
-      {view && !phones.length && (
-        <SettingsEmpty icon="phone" title={t("remote.phoneControl.empty")} />
+      {view && !ready && (
+        <>
+          <SettingsLine>{t("remote.phoneControl.empty")}</SettingsLine>
+          <ol>
+            <li>
+              {paired
+                ? t("remote.phoneControl.setupPaired", { name: paired.name })
+                : t("remote.phoneControl.setupPair")}{" "}
+              {!paired && (
+                <a href={`#${pairingAnchor}`}>{t("remote.phoneControl.setupPairLink")}</a>
+              )}
+            </li>
+            <li>
+              {paired?.noteCode === "switch_off"
+                ? t("remote.phoneControl.setupPairedSwitchOff", { name: paired.name })
+                : paired?.online && !paired.noteCode
+                  ? t("remote.phoneControl.setupPhoneEnabled", { name: paired.name })
+                  : t("remote.phoneControl.setupEnable")}
+            </li>
+          </ol>
+          <SettingsLine>{t("remote.phoneControl.setupIphone")}</SettingsLine>
+        </>
       )}
-      {view && (
+      {installed && (
         <SettingsRow
           icon="plug"
           tone="violet"
-          label={t("remote.phoneControl.pinky")}
-          note={
-            view.pinky.status === "installed"
-              ? undefined
-              : t(
-                  view.pinky.status === "unsupported_platform"
-                    ? "remote.phoneControl.pinkyUnsupported"
-                    : "remote.phoneControl.pinkyMissing",
-                )
-          }
-          info={t("remote.phoneControl.pinkyNote")}
+          label={toolName}
+          note={t("remote.phoneControl.connectionToolDescription")}
         >
           <Switch
-            label={t("remote.phoneControl.pinky")}
+            label={toolName}
             checked={view.pinky.allowed}
-            disabled={saving || (view.pinky.status !== "installed" && !view.pinky.allowed)}
-            onCheckedChange={(allowed) => change({ pinky: true, allowed }, "Pinky")}
+            disabled={saving}
+            onCheckedChange={(allowed) => change({ pinky: true, allowed }, toolName)}
           />
         </SettingsRow>
       )}

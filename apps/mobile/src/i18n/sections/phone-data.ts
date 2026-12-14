@@ -11,7 +11,7 @@ export const phoneDataZh = {
     "可执行的操作范围尚未确定，暂不开放；系统授权或控制端开关都不会启用它。",
   phoneDataNotifications: "通知监听",
   phoneDataCalls: "通话记录",
-  phoneDataAccessibility: "无障碍操作",
+  phoneDataAccessibility: "让 Bot 操作这台手机",
   phoneDataShizuku: "Shizuku",
   phoneDataAdapterMissing: "此设备或此版本不支持；系统授权或控制端开关不会启用它。",
   phoneDataEntryHint: "照片和视频、短信验证码；默认都关闭",
@@ -44,7 +44,7 @@ export const phoneDataZh = {
   phoneControlCaptureTitle: "Pi Bot 截屏授权已开启",
   phoneControlCaptureBody: "用于 Bot 操作手机时在审批卡上附截图。点「停止」可立即收回。",
   phoneControlIosUnsupported:
-    "iPhone 不允许 App 操作其他 App，因此暂不支持经 Pi Bot 手机 App 操作；如需操作 iPhone，请在电脑上使用 Pinky。",
+    "iPhone 不允许 App 操作其他 App，因此暂不支持经 Pi Bot 手机 App 操作；电脑上装有手机连接工具时，可以通过电脑操作 iPhone。",
   phoneControlAccessibilityHint:
     "打开后允许已配对电脑上的 Bot 查看屏幕并点按、输入、滑动或打开 App（仍需在电脑端允许）。银行、钱包和密码类 App 会在手机端拦截，触摸屏幕或点「停止」可随时接管。",
   phoneControlAccessibilityGranted:
@@ -91,7 +91,7 @@ export const phoneDataEn: Record<keyof typeof phoneDataZh, string> = {
     "Not available yet: the allowed operations are still being defined. Neither an OS permission nor a control endpoint switch enables it.",
   phoneDataNotifications: "Notifications",
   phoneDataCalls: "Call history",
-  phoneDataAccessibility: "Accessibility actions",
+  phoneDataAccessibility: "Let Bots operate this phone",
   phoneDataShizuku: "Shizuku",
   phoneDataAdapterMissing:
     "Not supported on this device or build; an OS permission or a control endpoint switch will not enable it.",
@@ -127,7 +127,7 @@ export const phoneDataEn: Record<keyof typeof phoneDataZh, string> = {
   phoneControlCaptureTitle: "Pi Bot screen capture active",
   phoneControlCaptureBody: "Optional screenshots for approval cards. Tap Stop to revoke.",
   phoneControlIosUnsupported:
-    "iPhone does not let apps control other apps, so operating this phone through the Pi Bot app is unsupported. Use Pinky on your computer for iPhone.",
+    "iPhone does not let apps control other apps, so operating this phone through the Pi Bot app is unsupported. A phone connection tool on your computer can operate the iPhone screen when installed.",
   phoneControlAccessibilityHint:
     "When on (and also enabled on your computer), Bots can read the screen and tap, type, swipe and open apps. Banking, wallet and password apps are blocked on the phone; tap Stop or touch the screen at any time to take over.",
   phoneControlAccessibilityGranted:

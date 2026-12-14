@@ -476,7 +476,7 @@ function phoneCard(tool: PhoneTool, botName: (botId: string) => string): ToolCar
     const risks = prepared?.risks ?? [];
     const pinky =
       prepared?.phone.driver === "pinky"
-        ? ` ${phoneText(language, "remote.phoneControl.card.pinky")}`
+        ? ` ${phoneText(language, "remote.phoneControl.card.connectionTool")}`
         : "";
     const steps = prepared?.steps ?? [];
     const facts: ApprovalFact[] = [

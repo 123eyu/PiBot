@@ -75,7 +75,7 @@ function choiceRefusal(choice: Exclude<PhoneChoice, { driver: unknown }>): Polic
     case "none":
       return refuse(
         "phone_offline",
-        `No phone Bots may operate is online now. Ask the user to open Pi Bot on the phone, or Pinky on this computer with the phone connected. / 现在没有可操作的手机在线：请用户打开手机上的 Pi Bot，或在这台电脑上打开 Pinky 并连好手机。\nPhones:\n${list}`,
+        `No phone Bots may operate is online now. Ask the user to open Pi Bot on the phone, or open the phone connection tool on this computer if installed and connect the phone. / 现在没有可操作的手机在线：请用户打开手机上的 Pi Bot，或在这台电脑上打开已安装的手机连接工具并连好手机。\nPhones:\n${list}`,
       );
     default:
       return refuse(
