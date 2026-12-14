@@ -446,6 +446,10 @@ const common = {
     "The continue request may have arrived. Refresh before trying again so the work is not started twice.",
   "chat.inputHint":
     "Enter to send, Shift+Enter for a new line, ↑/↓ on first/last line for input history",
+  "media.fromPrice": "From {price} per image",
+  "media.modelFailure": "The image model couldn’t complete this request. {reason}",
+  "media.chooseImageModel": "Choose an image model",
+  "media.checkOpenRouterKey": "Check the OpenRouter key",
   "chat.noModel": "Set up a model so your Bot can reply",
   "chat.configureModel": "Set up model",
   "chat.goToSettings": "Open Settings",

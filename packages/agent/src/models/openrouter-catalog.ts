@@ -15,7 +15,13 @@ const entry = z.object({
   top_provider: z.object({ max_completion_tokens: tokens.nullable().optional() }).optional(),
   supported_parameters: z.array(z.string()).optional(),
   pricing: z
-    .object({ prompt: price, completion: price, input_cache_read: price, input_cache_write: price })
+    .object({
+      prompt: price,
+      completion: price,
+      image_output: price,
+      input_cache_read: price,
+      input_cache_write: price,
+    })
     .optional(),
 });
 const cost = z.union([z.literal(-1), z.number().finite().nonnegative()]);
@@ -36,12 +42,17 @@ export const CatalogModelSchema = z.strictObject({
    */
   tools: z.boolean().optional(),
 });
+const CatalogImageSchema = CatalogModelSchema.extend({
+  chatImage: z.literal(true).optional(),
+  textOutput: z.literal(true).optional(),
+  perImage: z.number().finite().positive().optional(),
+});
 export const CatalogSnapshotSchema = z
   .strictObject({
     version: z.literal(1),
     updatedAt: z.iso.datetime(),
     models: z.array(CatalogModelSchema).min(1).max(10000),
-    imageModels: z.array(CatalogModelSchema).max(10000).default([]),
+    imageModels: z.array(CatalogImageSchema).max(10000).default([]),
   })
   .refine(
     (snapshot) =>
@@ -68,38 +79,39 @@ export async function fetchOpenRouterCatalog(signal: AbortSignal): Promise<Catal
     await response.body?.cancel();
     throw new Error("Model catalog unavailable");
   }
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error("Model catalog missing");
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      signal.throwIfAborted();
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > 8 * 1024 * 1024) throw new Error("Model catalog too large");
-      chunks.push(value);
-    }
-  } finally {
-    await reader.cancel();
-    reader.releaseLock();
-  }
   const body = z
     .object({ data: z.array(z.unknown()).min(1).max(10000) })
-    .parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+    .parse(await readCatalogJson(response, signal));
   const models: CatalogSnapshot["models"] = [];
   const ids = new Set<string>();
+  const outputImages = new Map<string, z.infer<typeof CatalogImageSchema>>();
   for (const raw of body.data) {
     const { architecture } = entry.pick({ architecture: true }).parse(raw);
-    // Exclude generators before validating chat metadata; a malformed chat entry rejects the
-    // refresh rather than silently replacing a complete cached catalog with a partial list.
-    if (
-      !architecture.input_modalities.includes("text") ||
-      !architecture.output_modalities.includes("text") ||
-      architecture.output_modalities.includes("image")
-    )
+    if (!architecture.input_modalities.includes("text")) continue;
+    if (architecture.output_modalities.includes("image")) {
+      const parsed = entry.safeParse(raw);
+      if (parsed.success) {
+        const { id, name, context_length, pricing } = parsed.data;
+        outputImages.set(id, {
+          id,
+          name,
+          contextWindow: context_length,
+          maxTokens: context_length,
+          reasoning: false,
+          input: architecture.input_modalities.includes("image") ? ["text", "image"] : ["text"],
+          cost: {
+            input: rate(pricing?.prompt),
+            output: rate(pricing?.image_output),
+            cacheRead: -1,
+            cacheWrite: -1,
+          },
+          chatImage: true,
+          ...(architecture.output_modalities.includes("text") ? { textOutput: true as const } : {}),
+        });
+      }
       continue;
+    }
+    if (!architecture.output_modalities.includes("text")) continue;
     const model = entry.parse(raw);
     if (ids.has(model.id)) throw new Error("Duplicate catalog model");
     ids.add(model.id);
@@ -128,13 +140,106 @@ export async function fetchOpenRouterCatalog(signal: AbortSignal): Promise<Catal
   // OpenRouter adds/removes image providers more often and the chat endpoint intentionally
   // excludes image-only entries. A stale or temporarily unavailable image endpoint must not
   // discard an otherwise valid chat catalog.
-  const imageModels = await fetchOpenRouterImageCatalog(signal);
+  const direct = await fetchOpenRouterImageCatalog(signal);
+  for (const model of direct) {
+    const shared = outputImages.get(model.id);
+    outputImages.set(model.id, { ...model, cost: shared?.cost ?? model.cost });
+  }
+  signal.throwIfAborted();
+  const imageModels = [...outputImages.values()];
   return CatalogSnapshotSchema.parse({
     version: 1,
     updatedAt: new Date().toISOString(),
     models,
     imageModels,
   });
+}
+
+async function readCatalogJson(
+  response: Response,
+  signal: AbortSignal,
+  maxBytes = 8 * 1024 * 1024,
+): Promise<unknown> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("Model catalog missing");
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      signal.throwIfAborted();
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) throw new Error("Model catalog too large");
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel();
+    reader.releaseLock();
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
+const EndpointPricesSchema = z.object({
+  endpoints: z
+    .array(
+      z.object({
+        pricing: z
+          .array(
+            z.object({
+              billable: z.string(),
+              unit: z.string(),
+              cost_usd: z.number().finite().nonnegative(),
+            }),
+          )
+          .optional(),
+      }),
+    )
+    .max(100),
+});
+
+async function imagePrices(models: CatalogSnapshot["imageModels"], parent: AbortSignal) {
+  const signal = AbortSignal.any([parent, AbortSignal.timeout(6000)]);
+  const eligible = models
+    .filter(({ id }) => /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(id))
+    .sort(
+      (a, b) =>
+        Number(b.id.startsWith("bytedance-seed/")) - Number(a.id.startsWith("bytedance-seed/")),
+    );
+  let index = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(6, eligible.length) }, async () => {
+      while (!signal.aborted && index < Math.min(eligible.length, 100)) {
+        const model = eligible[index++];
+        if (!model) break;
+        try {
+          const response = await fetch(
+            `https://openrouter.ai/api/v1/images/models/${model.id}/endpoints`,
+            {
+              signal,
+              redirect: "error",
+            },
+          );
+          if (!response.ok) {
+            await response.body?.cancel();
+            continue;
+          }
+          const parsed = EndpointPricesSchema.parse(
+            await readCatalogJson(response, signal, 512 * 1024),
+          );
+          const costs = parsed.endpoints.flatMap((endpoint) =>
+            (endpoint.pricing ?? [])
+              .filter((row) => row.billable === "output_image" && row.unit === "image")
+              .map((row) => row.cost_usd),
+          );
+          const price = Math.min(...costs);
+          if (price > 0 && Number.isFinite(price)) model.perImage = price;
+        } catch {
+          // A missing endpoint price leaves the model usable with no per-image quote.
+        }
+      }
+    }),
+  );
 }
 
 async function fetchOpenRouterImageCatalog(
@@ -145,8 +250,13 @@ async function fetchOpenRouterImageCatalog(
       signal,
       redirect: "error",
     });
-    if (!response.ok) return [];
-    const body = z.object({ data: z.array(z.unknown()).max(10000) }).parse(await response.json());
+    if (!response.ok) {
+      await response.body?.cancel();
+      return [];
+    }
+    const body = z
+      .object({ data: z.array(z.unknown()).max(10000) })
+      .parse(await readCatalogJson(response, signal));
     const result: CatalogSnapshot["imageModels"] = [];
     const ids = new Set<string>();
     for (const raw of body.data) {
@@ -160,9 +270,20 @@ async function fetchOpenRouterImageCatalog(
       const inputModalities = Array.isArray(architecture.input_modalities)
         ? architecture.input_modalities.filter((item): item is string => typeof item === "string")
         : ["text"];
-      if (!id || !name || ids.has(id) || !inputModalities.includes("text")) continue;
+      const output = architecture.output_modalities;
+      if (
+        !id ||
+        id.length > 300 ||
+        !name ||
+        name.length > 500 ||
+        ids.has(id) ||
+        !inputModalities.includes("text") ||
+        !Array.isArray(output) ||
+        !output.includes("image")
+      )
+        continue;
       const contextLength = Number(value.context_length ?? 128_000);
-      if (!Number.isSafeInteger(contextLength) || contextLength < 1) continue;
+      if (!tokens.safeParse(contextLength).success) continue;
       ids.add(id);
       result.push({
         id,
@@ -170,10 +291,12 @@ async function fetchOpenRouterImageCatalog(
         contextWindow: contextLength,
         maxTokens: contextLength,
         reasoning: false,
+        ...(output.includes("text") ? { textOutput: true as const } : {}),
         input: inputModalities.includes("image") ? ["text", "image"] : ["text"],
         cost: { input: -1, output: -1, cacheRead: -1, cacheWrite: -1 },
       });
     }
+    await imagePrices(result, signal);
     return result;
   } catch {
     return [];
@@ -192,14 +315,23 @@ export function withOpenRouterCatalog(provider: Provider, snapshot?: CatalogSnap
     api: known.get(model.id)?.api ?? "openai-completions",
     baseUrl: known.get(model.id)?.baseUrl ?? "https://openrouter.ai/api/v1",
   }));
-  const imageModels = (snapshot.imageModels ?? []).map((model) => ({
-    ...model,
-    type: "image" as const,
-    provider: "openrouter",
-    api: "openrouter-images" as const,
-    baseUrl: "https://openrouter.ai/api/v1",
-    output: ["image"] as ["image"],
-  }));
+  const imageModels = new Map(
+    (provider.getAllModels?.() ?? []).flatMap((model) =>
+      model.type === "image" ? [[model.id, model] as const] : [],
+    ),
+  );
+  for (const { chatImage, textOutput, perImage, ...metadata } of snapshot.imageModels) {
+    const model = {
+      ...metadata,
+      type: "image" as const,
+      provider: "openrouter",
+      api: chatImage ? "openrouter-chat-images" : "openrouter-images",
+      baseUrl: "https://openrouter.ai/api/v1",
+      output: textOutput ? (["image", "text"] as const) : (["image"] as const),
+      ...(perImage ? { openRouterPrice: perImage } : {}),
+    };
+    imageModels.set(model.id, { ...model, output: [...model.output] });
+  }
   const other =
     provider
       .getAllModels?.()
@@ -207,6 +339,6 @@ export function withOpenRouterCatalog(provider: Provider, snapshot?: CatalogSnap
   return {
     ...provider,
     getModels: () => models,
-    getAllModels: () => [...models, ...imageModels, ...other],
+    getAllModels: () => [...models, ...imageModels.values(), ...other],
   };
 }

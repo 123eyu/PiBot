@@ -123,7 +123,7 @@ export function AvatarUpload({
           )}
         </button>
       </div>
-      <div role="group" aria-label={t("appMenu.avatarColor")} className={styles.avatarSwatches}>
+      <fieldset aria-label={t("appMenu.avatarColor")} className={styles.avatarSwatches}>
         {UserAvatarColorSchema.options.map((option) => (
           <button
             type="button"
@@ -144,7 +144,7 @@ export function AvatarUpload({
             {option === color && <Icon name="check" size={15} />}
           </button>
         ))}
-      </div>
+      </fieldset>
       <p className={styles.avatarCaption}>{t("appMenu.avatarChoiceHint")}</p>
       {preview ? (
         <div className={styles.avatarActions}>

@@ -363,6 +363,9 @@ export const ChatMessage = memo(function ChatMessage({
     !Array.isArray(message.usage) &&
     message.usage.imageGeneration === true;
   const imageResults = imageGenerationResults(message.usage);
+  const imageFailure = paidImage || bot?.category === "image";
+  const openRouterKeyFailure =
+    imageFailure && bot?.modelProvider === "openrouter" && message.errorCode === "auth_failed";
   const failureCode = messageFailureCode(message);
   const permissionFailure = failureCode === "permission_denied";
   const providerFailure = failureCode && providerFailureText(message, t);
@@ -638,7 +641,9 @@ export const ChatMessage = memo(function ChatMessage({
                       ? t("errors.agentImageUnsupported", {
                           agent: agentFacts?.name ?? bot?.name ?? "",
                         })
-                      : t(errorTextKey(failureCode))}
+                      : imageFailure
+                        ? t("media.modelFailure", { reason: t(errorTextKey(failureCode)) })
+                        : t(errorTextKey(failureCode))}
             </p>
             {(providerFailure || agentFacts?.errorDetail) && (
               <details className={styles.errorDetails}>
@@ -676,15 +681,17 @@ export const ChatMessage = memo(function ChatMessage({
                   {t("externalAgents.profile.settings")}
                 </Button>
               )}
-              {!preview && (
+              {!preview && !imageFailure && (
                 <ModelRecovery message={{ ...message, errorCode: failureCode ?? null }} bot={bot} />
               )}
-              {(paidImage || bot?.category === "image") &&
-                message.errorCode === "quota_exhausted" && (
-                  <Button variant="secondary" onClick={onModelsSettings}>
-                    {t("chat.changeModel")}
-                  </Button>
-                )}
+              {imageFailure && !openRouterKeyFailure && bot?.category === "image" && (
+                <Button
+                  variant="secondary"
+                  onClick={() => navigation.openBotPanel(bot.id, "details", true)}
+                >
+                  {t("media.chooseImageModel")}
+                </Button>
+              )}
               {!paidImage && failureCode !== "output_limit" && (
                 <Button
                   variant="secondary"
@@ -736,7 +743,7 @@ export const ChatMessage = memo(function ChatMessage({
                       message.errorCode === "claude_subscription_unsupported" ||
                       message.errorCode === "subscription_unsupported") && (
                       <Button variant="ghost" onClick={onCredentialsSettings ?? onModelsSettings}>
-                        {t("chat.checkKey")}
+                        {t(openRouterKeyFailure ? "media.checkOpenRouterKey" : "chat.checkKey")}
                       </Button>
                     )}
                     {actions.has("open_network") && (
@@ -757,7 +764,7 @@ export const ChatMessage = memo(function ChatMessage({
                         {t("chat.openWorkplace")}
                       </Button>
                     )}
-                    {message.errorCode === "no_model" && (
+                    {message.errorCode === "no_model" && !imageFailure && (
                       <Button variant="ghost" onClick={onModelsSettings}>
                         {t("chat.goToSettings")}
                       </Button>
