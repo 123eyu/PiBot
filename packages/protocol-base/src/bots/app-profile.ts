@@ -84,6 +84,7 @@ export const PIBOT_WEBSITE_URL = "https://pibot.space";
 export const AppAboutSchema = z.strictObject({
   version: z.string().min(1).max(60),
   phoneCompat: z.number().int().min(0).max(1_000_000),
+  phonePreflightSelection: z.literal(true).optional(),
   platform: z.enum(["darwin", "win32", "linux"]).optional(),
 });
 export const AppProfileMethods = {

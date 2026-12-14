@@ -489,7 +489,7 @@ export function ApprovalCard({ approval, onOpen }: { approval: Approval; onOpen:
                 })}
               >
                 <Text numberOfLines={1} style={[type.button, { color: colors.text }]}>
-                  {t("approvalPreflightOpenDesktop")}
+                  {t("approvalPreflightDetails")}
                 </Text>
               </Pressable>
             </View>

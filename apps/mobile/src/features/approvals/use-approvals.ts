@@ -61,6 +61,7 @@ export interface ApprovalDecisionOptions {
   remember?: boolean;
   rememberDirectRun?: boolean;
   preauthorize?: boolean;
+  preflightApproved?: number[];
 }
 
 /** State behind ApprovalsProvider: one pending list shared by the tab badge, list, detail and chat. */
@@ -210,11 +211,20 @@ export function useApprovalsState() {
       const grantWindowsConsent = allowRun && options?.grantWindowsConsent === true;
       const allowConversation = options?.allowConversation;
       const rememberDirectRun = options?.rememberDirectRun;
+      const preflightApproved = options?.preflightApproved;
       const rememberChoice = options?.remember ?? !!remember[approval.id];
       // The re-read guards an allow against a card that changed on the computer. A deny is safe
       // on any version of it, and right after a reconnect that read queued behind every screen's
       // reload (v0.0.2: 14 s from the tap to the computer).
       if (needsSpecialReview(approval)) throw new Error("approval_changed");
+      if (
+        preflightApproved &&
+        (decision !== "allow" ||
+          !mobile.desktop?.preflightSelection ||
+          !approval.preflightItems?.length ||
+          preflightApproved.length === 0)
+      )
+        throw new Error("approval_changed");
       if (decision === "allow") await currentApproval(approval, signal);
       if (grantWindowsConsent && !approval.windowsConsentOffer) throw new Error("approval_changed");
       // The device consent outlives this card, so it takes the same native unlock as a dangerous
@@ -270,6 +280,7 @@ export function useApprovalsState() {
                 ? { allowTaskWeb: true }
                 : { allowConversation: true }
               : {}),
+            ...(preflightApproved ? { preflightApproved } : {}),
             ...(approval.conversationId ? { conversationId: approval.conversationId } : {}),
           },
           signal,

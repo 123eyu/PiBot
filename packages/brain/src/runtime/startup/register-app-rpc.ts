@@ -138,6 +138,7 @@ export function registerAppRpc(ctx: StartupContext) {
   ctx.handle("app.about", async () => ({
     version: ctx.opts.version,
     phoneCompat: PHONE_COMPAT_LEVEL,
+    phonePreflightSelection: true as const,
     ...(ctx.opts.platform === "darwin" ||
     ctx.opts.platform === "win32" ||
     ctx.opts.platform === "linux"
