@@ -14,6 +14,7 @@ import { projectRoot } from "../process.ts";
 import { defaultEnvRoot, pathLib, sanitizeEnvName } from "../test-env/paths.ts";
 import { currentSupportedPlatform } from "../test-env/platforms.ts";
 import type { EnvManifest, SupportedPlatform } from "../test-env/types.ts";
+import { type ApprovalMetrics, readApprovalMetrics } from "./approval-metrics.ts";
 import { DEFAULT_ITEM_TIMEOUT_MS } from "./catalog.ts";
 import type { FlowScriptEnv, FlowStep, FlowStepFn } from "./flows/routine-fixes.ts";
 import { writeReplayReport } from "./report.ts";
@@ -296,6 +297,7 @@ async function runSingleItem(input: {
   buildPath?: string;
   outDir: string;
   keepScreenshots: boolean;
+  approvalMetrics?: boolean;
   signal: AbortSignal;
 }): Promise<ReplayItemResult> {
   const { item, platform, buildPath, outDir } = input;
@@ -320,6 +322,8 @@ async function runSingleItem(input: {
   let consoleErrors: string[] = [];
   let finalSteps: ReplayStepResult[] = [];
   let finalScreenshots: string[] = [];
+  let approvalMetrics: ApprovalMetrics | undefined;
+  let approvalMetricsError: "unavailable" | undefined;
 
   try {
     await mkdir(stagingShots, { recursive: true, mode: 0o700 });
@@ -376,6 +380,15 @@ async function runSingleItem(input: {
       });
     }
   } finally {
+    if (input.approvalMetrics) {
+      try {
+        if (!page) throw new Error("replay_not_started");
+        approvalMetrics = readApprovalMetrics(dataDir);
+      } catch {
+        // A run without a readable audit cannot establish that there were zero cards.
+        approvalMetricsError = "unavailable";
+      }
+    }
     page?.dispose();
     cdp?.close();
     const failed = Boolean(failureReason);
@@ -438,6 +451,8 @@ async function runSingleItem(input: {
     status: failureReason ? "failed" : "passed",
     durationMs: Math.round(performance.now() - started),
     ...(failureReason ? { reason: failureReason } : {}),
+    ...(approvalMetrics ? { approvalMetrics } : {}),
+    ...(approvalMetricsError ? { approvalMetricsError } : {}),
     consoleErrors,
     steps: finalSteps,
     screenshots: finalScreenshots,
@@ -450,6 +465,7 @@ export async function executeReplayRun(input: {
   buildPath?: string;
   outDir: string;
   keepScreenshots: boolean;
+  approvalMetrics?: boolean;
   timeoutMs: number;
   signal: AbortSignal;
   onItemComplete: (result: ReplayItemResult) => void;
@@ -483,6 +499,7 @@ export async function executeReplayRun(input: {
       buildPath: input.buildPath,
       outDir: input.outDir,
       keepScreenshots: input.keepScreenshots,
+      approvalMetrics: input.approvalMetrics,
       signal: runSignal,
     });
     results.push(result);
