@@ -41,7 +41,7 @@
   max-height: calc(100dvh - 16px);
   overflow: auto;
   /* A floating card; items lead with coloured tiles. */
-  inline-size: min(304px, calc(100vw - 16px));
+  inline-size: min(316px, calc(100vw - 16px));
   background: var(--card);
   color: var(--text);
   border: 1px solid var(--b1);
@@ -50,7 +50,7 @@
   animation: menuIn var(--dur-small) var(--ease-out);
 }
 .menu:lang(en) {
-  inline-size: min(340px, calc(100vw - 16px));
+  inline-size: min(348px, calc(100vw - 16px));
 }
 @keyframes menuIn {
   from {
@@ -93,7 +93,7 @@
 .separator {
   height: 1px;
   background: var(--b1);
-  margin: 4px 6px;
+  margin: 6px 6px;
 }
 /* The shared settings stylesheet now makes a full-window scene (inset 0, no margin, no radius);
    menu dialogs stay centred cards, so they restore the card frame and their own entrance. */
@@ -310,13 +310,13 @@
 .prefs {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 4px 10px 6px;
+  gap: 14px;
+  padding: 10px 10px 12px;
 }
 .pref {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 .prefLabel {
   display: flex;
@@ -336,7 +336,7 @@
   min-width: 0;
 }
 .prefs .pref :where(fieldset) > label > span {
-  padding: 4px 5px;
+  padding: 5px 6px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
