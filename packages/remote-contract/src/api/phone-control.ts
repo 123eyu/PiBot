@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PhoneShortcutWireParamsSchema, PhoneShortcutWireResultSchema } from "./phone-shortcuts.ts";
 
 // Operating a phone: one set of tools (phone_screen / phone_act / phone_run) over interchangeable
 // drivers. The paired Pi Bot phone app and a locally running Pinky each implement
@@ -336,6 +337,10 @@ export const PhoneControlDeviceMethods = {
       reason: z.enum(["done", "aborted", "approval_pending", "disabled"]).optional(),
     }),
     result: z.strictObject({ ok: z.literal(true) }),
+  },
+  "phoneControl.shortcut": {
+    params: PhoneShortcutWireParamsSchema,
+    result: PhoneShortcutWireResultSchema,
   },
 } as const;
 export type PhoneControlDeviceMethod = keyof typeof PhoneControlDeviceMethods;

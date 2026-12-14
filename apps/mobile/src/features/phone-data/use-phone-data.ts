@@ -172,6 +172,7 @@ export function usePhoneData() {
         .catch(() => setError("phoneDataMediaMoreFailed"))
         .finally(load),
     setSmsCode: (on: boolean) => change({ smsCode: on }),
+    setIosShortcuts: (on: boolean) => change({ shortcuts: on }),
     setFallback: (on: boolean) => change({ smsFallback: on }, on ? requestSmsRead : undefined),
   };
 }

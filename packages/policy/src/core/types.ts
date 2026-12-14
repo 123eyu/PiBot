@@ -207,7 +207,7 @@ export type PolicyRequest =
    */
   | {
       category: "phone_control";
-      operation: "screen" | "act" | "run";
+      operation: "screen" | "act" | "run" | "shortcut";
       risks?: import("./phone-control.ts").PhoneControlRisk[];
       blocked?: "finance_app" | "protected_app" | "secret_field" | "unsafe_link";
     }

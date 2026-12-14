@@ -640,7 +640,33 @@ export const AuditDetailSchema = z.strictObject({
   itemCount: count.max(100).optional(),
   /** phone.control: the step, the phone's driver and the commitments that asked the person. */
   phoneAction: z
-    .enum(["screen", "tap", "type", "swipe", "key", "open_app", "back", "home", "wait", "run"])
+    .enum([
+      "screen",
+      "tap",
+      "type",
+      "swipe",
+      "key",
+      "open_app",
+      "back",
+      "home",
+      "wait",
+      "run",
+      "shortcut",
+    ])
+    .optional(),
+  /** phone.control (shortcut): fixed iPhone shortcut action name only; never content or targets. */
+  phoneShortcutAction: z
+    .enum([
+      "send_message",
+      "open_app",
+      "create_reminder",
+      "create_calendar_event",
+      "media_playback",
+      "open_url",
+      "set_alarm",
+      "set_timer",
+      "set_dnd",
+    ])
     .optional(),
   phoneDriver: z.enum(["paired_app", "pinky"]).optional(),
   phoneRisks: z

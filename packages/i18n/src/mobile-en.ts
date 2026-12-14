@@ -1,4 +1,4 @@
-// The phone's translatable English text, for exporting a language pack template on the computer.
+// The phone’s translatable English text, for exporting a language pack template on the computer.
 // tools/dev/check-i18n-keys.ts checks it against apps/mobile/src/i18n/messages.ts.
 export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   actionsOffline: "Computer offline. This action is not queued",
@@ -639,6 +639,53 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   interrupted: "Interrupted",
   invalid: "Invalid input or expired pairing code",
   invalidTime: "Choose a time in the future",
+  iosShortcutActionCreateCalendarEvent: "Create a calendar event",
+  iosShortcutActionCreateReminder: "Create a reminder",
+  iosShortcutActionMediaPlayback: "Play / pause music",
+  iosShortcutActionOpenApp: "Open an app",
+  iosShortcutActionOpenUrl: "Open a URL",
+  iosShortcutActionSendMessage: "Send a message",
+  iosShortcutActionSetAlarm: "Set an alarm",
+  iosShortcutActionSetDnd: "Toggle Do Not Disturb",
+  iosShortcutActionSetTimer: "Set a timer",
+  iosShortcutAdd: "Add to Shortcuts",
+  iosShortcutCallbackRejected: "Ignored an expired or invalid shortcut callback",
+  iosShortcutCancelledToast: "Shortcut cancelled",
+  iosShortcutDescCreateCalendarEvent:
+    "Add an event to Apple Calendar with start/end time, location and notes",
+  iosShortcutDescCreateReminder:
+    "Add a reminder in Apple Reminders with optional due time and notes",
+  iosShortcutDescMediaPlayback: "Play, pause, toggle, or skip tracks on your iPhone",
+  iosShortcutDescOpenApp: "Open a named app (banking, wallet and password apps are blocked)",
+  iosShortcutDescOpenUrl: "Open an http or https webpage in your browser",
+  iosShortcutDescSendMessage:
+    "Send a message to a contact; asks for approval every time and confirms on iPhone before sending",
+  iosShortcutDescSetAlarm: "Create an alarm in the Clock app for a given time",
+  iosShortcutDescSetDnd: "Turn Do Not Disturb on or off on your iPhone",
+  iosShortcutDescSetTimer: "Start a countdown timer in the Clock app",
+  iosShortcutDoneToast: "Shortcut finished",
+  iosShortcutFailedToast: "Shortcut did not finish",
+  iosShortcutFileName: "Shortcut name: {name}",
+  iosShortcutMissingBannerBody:
+    "“{name}” was not found on this iPhone (not added yet or removed). Tap below to add it.",
+  iosShortcutMissingBannerTitle: "Shortcut not found: {action}",
+  iosShortcutMissingToast: "That shortcut is not added on this iPhone",
+  iosShortcutOpenFailed:
+    "Couldn’t open Shortcuts. Check that the Apple Shortcuts app is installed.",
+  iosShortcutsCardBody:
+    "iPhone does not let one app read another app’s screen or tap arbitrarily. Add any of these signed shortcuts to Apple Shortcuts: each one does a single fixed job.",
+  iosShortcutsCardRevoke:
+    "Sending a message asks for approval every time and confirms once more on your iPhone before sending. You can turn this switch off or delete any shortcut in the Shortcuts app anytime.",
+  iosShortcutsCardTitle: "Only the fixed actions you add",
+  iosShortcutsListTitle: "Available shortcuts",
+  iosShortcutsPrivacy:
+    "Each shortcut receives only the plain-text parameters for its one action and never reads your screen. Records keep only the action name, never message text.",
+  iosShortcutStatusAdded: "Added",
+  iosShortcutStatusNone: "Not added",
+  iosShortcutStatusTested: "Tested",
+  iosShortcutsTitle: "iPhone Shortcuts",
+  iosShortcutsUnsupported: "Fixed actions through Apple Shortcuts are available on iPhone only",
+  iosShortcutTest: "Test",
   jumpLatest: "Jump to latest",
   justNow: "Just now",
   keepConnected: "Stay connected",
@@ -853,6 +900,7 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   personaLabel: "Persona",
   personaPlaceholder: "Describe this Bot's identity and voice",
   phone: "My phone",
+  phoneShortcutLog: "Ran an iPhone shortcut",
   placeholder: "Message",
   placeholderGroup: "Message or @mention",
   placeholderOffline: "Computer offline, messages are queued",

@@ -6,6 +6,7 @@ import {
   PhoneMediaQuerySchema,
   PhoneReadPageQuerySchema,
 } from "../api/phone-data.ts";
+import { PhoneShortcutToolSchema } from "../api/phone-shortcuts.ts";
 import { phoneToolsPrompts } from "./prompts/phone-tools.ts";
 
 export const phoneToolGroup = {
@@ -97,9 +98,22 @@ export const phoneTools = {
     policy: { category: "phone_control", operation: "run" },
     attributes: { readOnly: false },
   },
+  phone_shortcut: {
+    group: "phone",
+    schema: PhoneShortcutToolSchema,
+    description:
+      "Run one fixed action on a paired online iPhone through Apple Shortcuts (no screen reading or arbitrary taps). Actions: send_message (recipient, text — always asks the user here and on iPhone before sending), open_app (app), create_reminder (title, optional due/notes/list), create_calendar_event (title, start, optional end/location/notes), media_playback (command: play/pause/toggle/next/previous), open_url (http/https url only), set_alarm (hour 0-23, minute 0-59, optional label), set_timer (minutes 1-1440, optional label), set_dnd (enabled boolean, optional minutes). Omit phone when only one iPhone is online. If the shortcut is not installed on iPhone yet, tell the user plainly and do not retry until they add it.",
+    policy: { category: "phone_control", operation: "shortcut" },
+    attributes: { readOnly: false },
+  },
 } as const satisfies Record<string, CapabilityToolSpec>;
 
 /** The operating-a-phone tools; their policy request is built per call by the remote capability. */
-export const PHONE_CONTROL_TOOLS = ["phone_screen", "phone_act", "phone_run"] as const;
+export const PHONE_CONTROL_TOOLS = [
+  "phone_screen",
+  "phone_act",
+  "phone_run",
+  "phone_shortcut",
+] as const;
 export const isPhoneControlTool = (tool: string) =>
   (PHONE_CONTROL_TOOLS as readonly string[]).includes(tool);

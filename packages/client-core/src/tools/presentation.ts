@@ -97,6 +97,7 @@ const names: Record<string, TranslationKey> = {
   phone_screen: "tool.phone_screen",
   phone_act: "tool.phone_act",
   phone_run: "tool.phone_run",
+  phone_shortcut: "tool.phone_shortcut",
   execution_targets: "tool.execution_targets",
   workplace_use_runner: "tool.workplace_use_runner",
   delegate_to_agent: "tool.delegate_to_agent",
@@ -129,6 +130,7 @@ const summaryLabels = new Set([
   "phone_act",
   "phone_run",
   "phone_screen",
+  "phone_shortcut",
   "execution_targets",
   "workplace_use_runner",
   // The finished row names the agent and how its work ended.

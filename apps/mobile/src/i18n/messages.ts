@@ -14,6 +14,7 @@ import { groupPlanEn, groupPlanZh } from "./sections/group-plan.ts";
 import { hostEn, hostZh } from "./sections/host.ts";
 import { offlineEn, offlineZh } from "./sections/offline.ts";
 import { phoneDataEn, phoneDataZh } from "./sections/phone-data.ts";
+import { phoneIosShortcutsEn, phoneIosShortcutsZh } from "./sections/phone-ios-shortcuts.ts";
 import { phoneSmsShortcutEn, phoneSmsShortcutZh } from "./sections/phone-sms-shortcut.ts";
 import { recordsEn, recordsZh } from "./sections/records.ts";
 import { redesignEn, redesignZh } from "./sections/redesign.ts";
@@ -82,6 +83,7 @@ export const zh = {
   ...browserZh,
   ...settingsZh,
   ...phoneDataZh,
+  ...phoneIosShortcutsZh,
   ...phoneSmsShortcutZh,
   ...recordsZh,
   ...composeZh,
@@ -106,6 +108,7 @@ export const en: Record<MobileKey, string> = {
   ...browserEn,
   ...settingsEn,
   ...phoneDataEn,
+  ...phoneIosShortcutsEn,
   ...phoneSmsShortcutEn,
   ...recordsEn,
   ...composeEn,

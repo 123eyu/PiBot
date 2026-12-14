@@ -13,11 +13,13 @@ import {
 import type { z } from "zod";
 import { utf8Bytes } from "../../transport/desktop-calls.ts";
 import type { PhoneDataLogEntry, PhoneDataPrefs } from "../phone-data/prefs.ts";
+import type { IosShortcutsBridge } from "./ios-shortcuts.ts";
 import type { PhoneControlNative } from "./native.ts";
 
 export interface PhoneControlServeDeps {
   platform: "ios" | "android";
   native?: PhoneControlNative;
+  iosShortcuts?: IosShortcutsBridge;
   prefs(): Promise<PhoneDataPrefs>;
   /** Aborted when the owner turns off local switches or unpairs this computer. */
   localRevoked?(): AbortSignal;
@@ -187,6 +189,41 @@ export function phoneControlHandler(deps: PhoneControlServeDeps) {
       params: unknown,
       signal: AbortSignal,
     ): Promise<unknown> {
+      if (method === "phoneControl.shortcut") {
+        if (deps.platform !== "ios" || !deps.iosShortcuts) fail("unsupported_platform");
+        const parsed = params as z.output<
+          (typeof PhoneControlDeviceMethods)["phoneControl.shortcut"]["params"]
+        >;
+        const local = deps.localRevoked?.() ?? new AbortController().signal;
+        if (local.aborted || !(await deps.prefs()).shortcuts) {
+          void deps
+            .log({
+              at: new Date().toISOString(),
+              category: "phone_shortcut",
+              count: 0,
+              outcome: "phone_category_off",
+            })
+            .catch(() => undefined);
+          fail("phone_category_off");
+        }
+        const merged = AbortSignal.any([signal, local]);
+        try {
+          const result = await deps.iosShortcuts.run(parsed, merged);
+          void deps
+            .log({
+              at: new Date().toISOString(),
+              category: "phone_shortcut",
+              count: result.status === "done" ? 1 : 0,
+              outcome: result.status === "done" ? "allowed" : result.status,
+            })
+            .catch(() => undefined);
+          return result;
+        } catch (error) {
+          if (local.aborted && !signal.aborted) fail("phone_category_off");
+          throw error;
+        }
+      }
+
       if (method === "phoneControl.stop") {
         const parsed = params as z.output<
           (typeof PhoneControlDeviceMethods)["phoneControl.stop"]["params"]

@@ -11,6 +11,7 @@ export * from "./api/offline-fallback.ts";
 export * from "./api/phone-control.ts";
 export * from "./api/phone-control-risk.ts";
 export * from "./api/phone-data.ts";
+export * from "./api/phone-shortcuts.ts";
 export * from "./api/preview.ts";
 export * from "./api/relay.ts";
 export * from "./api/resident.ts";

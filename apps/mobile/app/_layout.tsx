@@ -98,6 +98,9 @@ function Routes() {
         <Stack.Screen name="sms-shortcut" />
         {/* The Shortcuts link hands its code over and goes back; nothing to animate in. */}
         <Stack.Screen name="sms-code" options={{ animation: "none" }} />
+        <Stack.Screen name="ios-shortcuts" />
+        {/* Shortcuts x-callback-url result delivers the token and navigates straight back. */}
+        <Stack.Screen name="shortcut-result" options={{ animation: "none" }} />
         <Stack.Screen name="offline" />
         <Stack.Screen name="endpoint-capabilities" />
         <Stack.Screen name="share" />

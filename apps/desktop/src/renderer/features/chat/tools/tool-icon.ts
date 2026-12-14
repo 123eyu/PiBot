@@ -100,6 +100,7 @@ const icons: Record<string, IconName> = {
   phone_screen: "hand",
   phone_act: "hand",
   phone_run: "hand",
+  phone_shortcut: "hand",
   keys: "hand",
   open_app: "hand",
   open_file: "hand",

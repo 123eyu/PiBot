@@ -1,7 +1,9 @@
 import type { SocketConstructor } from "@pibot/link";
 import Constants from "expo-constants";
 import { getRandomBytes } from "expo-crypto";
+import * as Linking from "expo-linking";
 import { AppState, Platform } from "react-native";
+import { IosShortcutsBridge } from "../features/phone-control/ios-shortcuts.ts";
 import { createNativePhoneControl } from "../features/phone-control/native.ts";
 import { nativeMedia } from "../features/phone-data/media-native.ts";
 import { nativeReadPages } from "../features/phone-data/read-pages-native.ts";
@@ -51,7 +53,15 @@ function createOwner() {
               : {}),
             ...(nativeSms ? { sms: nativeSms } : {}),
             // iPhone has no SMS access; the Shortcuts automation hands codes over instead.
-            ...(Platform.OS === "ios" ? { smsShortcut: new SmsShortcutInbox(data) } : {}),
+            ...(Platform.OS === "ios"
+              ? {
+                  smsShortcut: new SmsShortcutInbox(data),
+                  iosShortcuts: new IosShortcutsBridge(data, {
+                    openUrl: (url) => Linking.openURL(url),
+                    randomBytes: getRandomBytes,
+                  }),
+                }
+              : {}),
           },
           nativeLinkService(language),
         );
