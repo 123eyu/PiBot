@@ -32,7 +32,7 @@ import { hookDenies, keyringModuleRoots } from "./external-agent-denies.ts";
  * root is refused even if the brain asks: a wrong catalog entry cannot open `~/.ssh` or another
  * tool's login. Keys are home-relative with POSIX separators.
  */
-const EXCEPTIONS: Readonly<Record<string, "readWrite" | "readOnly">> = {
+export const AGENT_SANDBOX_EXCEPTIONS: Readonly<Record<string, "readWrite" | "readOnly">> = {
   ".codex": "readWrite",
   ".claude": "readWrite",
   ".claude.json": "readWrite",
@@ -54,7 +54,7 @@ const EXCEPTIONS: Readonly<Record<string, "readWrite" | "readOnly">> = {
  * with EPERM, so without the sibling its settings never save. macOS only (a write glob); Linux
  * SRT drops write globs, so there Claude keeps the in-place limitation.
  */
-const VENDOR_STATE: Readonly<Record<string, string>> = {
+export const AGENT_SANDBOX_VENDOR_STATE: Readonly<Record<string, string>> = {
   ".copilot": "copilot",
   ".kimi-code": "kimi",
   ".qwen": "qwen",
@@ -65,7 +65,7 @@ const ATOMIC_SIBLINGS: Readonly<Record<string, string>> = { ".claude.json": ".cl
  * Inside a writable grant, the agent's own installed program stays read-only: a binary rewritten
  * from inside the sandbox would run later in the user's terminal outside any sandbox.
  */
-const GRANT_WRITE_DENIES: Readonly<Record<string, readonly string[]>> = {
+export const AGENT_SANDBOX_GRANT_WRITE_DENIES: Readonly<Record<string, readonly string[]>> = {
   ".opencode": ["bin"],
   ".copilot": ["bin", "pkg", "cache"],
   ".kimi-code": ["bin"],
@@ -273,11 +273,12 @@ export async function externalAgentSandboxConfig(
     const relative = homeRelative(entry);
     const lexical = join(home, ...relative.split("/"));
     const targets = [...new Set(await denyTargets(lexical))];
-    const exception = EXCEPTIONS[relative];
+    const exception = AGENT_SANDBOX_EXCEPTIONS[relative];
     const permitted =
       exception === mode ||
       (exception === "readWrite" && mode === "readOnly") ||
-      (VENDOR_STATE[relative] !== undefined && VENDOR_STATE[relative] === input.agentKind);
+      (AGENT_SANDBOX_VENDOR_STATE[relative] !== undefined &&
+        AGENT_SANDBOX_VENDOR_STATE[relative] === input.agentKind);
     for (const target of targets) {
       // A grant may never contain a protected root or Pi Bot's data (e.g. "Library" or ".").
       if (
@@ -369,7 +370,7 @@ export async function externalAgentSandboxConfig(
   const writeDenies = [
     ...adapterRoots,
     ...input.allowances.readWrite.flatMap((entry) =>
-      (GRANT_WRITE_DENIES[homeRelative(entry)] ?? []).map((child) =>
+      (AGENT_SANDBOX_GRANT_WRITE_DENIES[homeRelative(entry)] ?? []).map((child) =>
         join(home, ...homeRelative(entry).split("/"), child),
       ),
     ),

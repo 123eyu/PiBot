@@ -91,24 +91,31 @@ export function AgentIsolation({
     </>
   );
   const windows = hostPlatform() === "win32";
+  const sandboxAvailable = info.bot.wslDistro ? !!info.bot.wslSandboxed : !windows;
   const mode = (
     <SettingsSection title={t("externalAgents.create.run")}>
       <div className={styles.stack}>
         <RunModeControl
           unisolated={info.bot.confirmedUnisolated}
           strict={info.strictSandbox === true}
+          sandboxAvailable={sandboxAvailable}
           disabled={!!busy}
           change={(next) => (next ? confirm() : revoke())}
         />
         {info.isolation === "unisolated" && (
           <p className={styles.note}>{t("externalAgents.unisolated.hint")}</p>
         )}
-        {windows && info.bot.confirmedUnisolated && (
+        {info.bot.wslDistro && info.isolation === "sandbox" && (
+          <p className={styles.note}>
+            {t("externalAgents.wsl.sandboxHint", { distro: info.bot.wslDistro })}
+          </p>
+        )}
+        {!sandboxAvailable && info.bot.confirmedUnisolated && (
           <Button variant="pill" loading={busy === "revoke"} disabled={!!busy} onClick={revoke}>
             {t("externalAgents.settings.revoke")}
           </Button>
         )}
-        {changed && !windows && (
+        {changed && sandboxAvailable && (
           <>
             <p className={styles.note}>{t("externalAgents.unisolated.next")}</p>
             <Button variant="pill" loading={busy === "restart"} disabled={!!busy} onClick={restart}>
@@ -124,7 +131,7 @@ export function AgentIsolation({
       {mode}
       <SettingsSection title={t("externalAgents.profile.sandbox")}>
         {memory}
-        {!windows && info.isolation === "sandbox" && (
+        {info.isolation === "sandbox" && (
           <>
             <SettingsRow
               icon="folder"

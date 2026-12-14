@@ -14,6 +14,7 @@ import {
 } from "./external-agent-sandbox.ts";
 
 import { resolveWindowsAgentShim } from "./windows-agent-shim.ts";
+import { startWslExternalAgent } from "./wsl-agent-process.ts";
 
 export interface ExternalAgentLaunch {
   platform: NodeJS.Platform;
@@ -37,12 +38,21 @@ export interface ExternalAgentLaunch {
   hostScriptPath?: string;
   /** Linux: where absent placeholder names are recorded for cleanup after a crash. */
   placeholderLedger?: string;
+  /** Windows: launch an agent installed inside a WSL2 distribution via wsl.exe. */
+  wsl?: {
+    distro: string;
+    nodePath?: string;
+    appVersion?: string;
+  };
 }
 
 export async function startExternalAgent(
   options: ExternalAgentLaunch,
 ): Promise<ConnectorServerStream> {
   options.signal.throwIfAborted();
+  if (options.wsl) {
+    return startWslExternalAgent({ ...options, wsl: options.wsl });
+  }
   const { program } = options;
   const command = program.kind === "node" ? childNodeRuntime().executable : program.path;
   const args = program.kind === "node" ? [program.script, ...program.args] : [...program.args];

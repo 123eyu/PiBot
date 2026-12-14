@@ -19,7 +19,7 @@ import {
   topicWorkplaceSnapshot,
   withWorkplaceErrors,
 } from "@pibot/brain/kit";
-import type { SandboxBlockItem } from "@pibot/execution";
+import { type SandboxBlockItem, WslError, windowsPathFromWsl } from "@pibot/execution";
 import type { AgentErrorCode } from "@pibot/external-agents-contract/full";
 import {
   agentAllowances,
@@ -300,6 +300,8 @@ export class AgentRunError extends Error {
 function errorCode(error: unknown, aborted: boolean): AgentErrorCode {
   if (aborted) return "aborted";
   if (error instanceof AgentRunError || error instanceof AgentStartError) return error.code;
+  if (error instanceof WslError && error.reason === "wsl_path_unsupported")
+    return "agent_wsl_path_unsupported";
   // Workplace and group-workspace failures, already mapped by withWorkplaceErrors.
   if (error instanceof AgentError) return error.code;
   if (error instanceof AcpClosedError) return "agent_failed";
@@ -568,6 +570,7 @@ export async function runExternalAgent(
     const writeRoots = place.boundary.writeRoots;
     if (!writeRoots.length || !agentWorkplaceSupported(local, place.boundary))
       throw new AgentRunError("agent_folder_required");
+    if (record.wslDistro) await service.refreshWslSandboxDistro(signal);
     const isolation = service.isolation(record);
     if (isolation === "unconfirmed") throw new AgentRunError("agent_unconfirmed");
     if (isolation === "unavailable") throw new AgentRunError("agent_unavailable");
@@ -642,7 +645,18 @@ export async function runExternalAgent(
     // The program's own name for its startup warnings ("Codex"), not the Bot's name the user chose.
     const programName =
       record.agentId === "custom" ? record.custom?.name : agentDescriptor(record.agentId).name;
-    const turn = new TurnTranslator(local, context, replies, programName, record.agentId);
+    const mapWslPath = record.wslDistro
+      ? (value: string) =>
+          value.startsWith("/mnt/") ? (windowsPathFromWsl(value) ?? value) : value
+      : undefined;
+    const turn = new TurnTranslator(
+      local,
+      context,
+      replies,
+      programName,
+      record.agentId,
+      mapWslPath,
+    );
     translator = turn;
     const permissionCalls = new TurnPermissionCalls(record.agentId);
     /** Results of commands Pi Bot ran for the agent, sent as the next prompts of this turn. */
@@ -763,6 +777,7 @@ export async function runExternalAgent(
             agentName,
             cwd: place.cwd,
             unisolated: isolation === "unisolated",
+            ...(record.wslDistro ? { wslDistro: record.wslDistro } : {}),
             ...(record.agentId === "codex" ? { confirmReadOnlyCommand: true } : {}),
             // Work handed over by another Bot asks in the topic it came from.
             cardContext: service.delegations.from(run.runId),
@@ -771,7 +786,7 @@ export async function runExternalAgent(
             // What the process was launched with (agent-sessions relaunches when it changes).
             agentNetwork: agentAllowances(
               { id: record.agentId, custom: record.custom },
-              local.deps.platform,
+              record.wslDistro ? "linux" : local.deps.platform,
             ).network,
             runForAgent: async (input) => {
               const current = bridgeTurn;
@@ -911,6 +926,7 @@ export async function runExternalAgent(
       (ids) => {
         for (const id of ids) usedMemoryIds.add(id);
       },
+      record.wslDistro,
     );
     const connectionText = selectedSkill
       ? ""
@@ -1091,7 +1107,10 @@ export async function runExternalAgent(
       signal,
       ...(bridgeTurn?.sent.size ? { skip: bridgeTurn.sent } : {}),
       // What it sent with send_file counts as reported too (and is not repeated as a card).
-      reported: [...permissionCalls.written(place.cwd, refusedSteps), ...(bridgeTurn?.sent ?? [])],
+      reported: [
+        ...permissionCalls.written(place.cwd, refusedSteps, record.wslDistro),
+        ...(bridgeTurn?.sent ?? []),
+      ],
     }).catch((error: unknown) =>
       deps.logger.warn(
         JSON.stringify({

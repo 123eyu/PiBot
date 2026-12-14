@@ -28,6 +28,7 @@ import { agentPlaceholderLedger, type LaunchInput } from "./acp/launch.ts";
 import { createExternalAgentReplayPort } from "./acp/session-replay.ts";
 import { AdapterInstallError, isAdapterAgent } from "./adapters/adapter-install.ts";
 import { delegationTools } from "./delegation/delegate-tool.ts";
+import { findWslAgentInstallations } from "./detect/wsl-detect.ts";
 import { agentWorkplaceSupported } from "./run/agent-context.ts";
 import { AgentRunError, runExternalAgent } from "./run/agent-run.ts";
 import { ExternalAgentsService } from "./service.ts";
@@ -154,6 +155,26 @@ export function externalAgentsCapability(): BrainCapability {
 
       const detected = (result: AgentDetection) => ctx.peer.emit("externalAgents.detected", result);
       handle("externalAgents.detect", (params) => service.detection(detected, !!params.refresh));
+      handle("externalAgents.setWslScan", async ({ enabled }, request) => {
+        requireLocal(request);
+        const auditedBot = new BotsRepo(ctx.db).getMain()?.id;
+        if (auditedBot) {
+          local.approvals.audit.append({
+            botId: auditedBot,
+            kind: "permissions.changed",
+            summary: enabled
+              ? "Enabled read-only WSL agent detection / 已开启 WSL 外部 Agent 只读检测"
+              : "Disabled WSL agent detection / 已关闭 WSL 外部 Agent 检测",
+            detail: {
+              toolName: "external_agent",
+              reasonCode: enabled ? "wsl_scan_confirmed" : "wsl_scan_revoked",
+              actor: "user",
+              ...(request.origin ? { origin: request.origin.origin } : {}),
+            },
+          });
+        }
+        return service.setWslScan(enabled, detected);
+      });
       handle("externalAgents.detectPreset", async ({ presetId }) => ({
         installed: await service.detectPreset(presetId),
       }));
@@ -171,7 +192,12 @@ export function externalAgentsCapability(): BrainCapability {
         const record = bound(botId);
         const descriptor =
           record.agentId === "custom" ? undefined : agentDescriptor(record.agentId);
-        return { ...status, command: status.command ?? descriptor?.loginCommand ?? null };
+        const baseCommand = status.command ?? descriptor?.loginCommand ?? null;
+        const command =
+          record.wslDistro && baseCommand
+            ? `wsl -d ${record.wslDistro} -- ${baseCommand}`
+            : baseCommand;
+        return { ...status, command };
       });
       handle("externalAgents.prewarm", async ({ botId, conversationId }, { signal }) => {
         const record = bound(botId);
@@ -204,6 +230,7 @@ export function externalAgentsCapability(): BrainCapability {
           (place.boundary.location && place.boundary.location.target !== "local")
         )
           return { started: false };
+        if (record.wslDistro) await service.refreshWslSandboxDistro(signal);
         const isolation = service.isolation(record);
         if (isolation === "unconfirmed" || isolation === "unavailable") return { started: false };
         const policy = agentLaunchPolicy(runPermissions(local, context));
@@ -270,8 +297,12 @@ export function externalAgentsCapability(): BrainCapability {
       });
       const windows = local.deps.platform === "win32";
       const subject = (agentId: ExternalAgentId, botId?: string) => {
-        if (windows && agentId !== "custom") return confirmationSubject({ agentId, custom: null });
         const record = botId ? service.bots.get(botId) : undefined;
+        if (record?.wslDistro) {
+          if (record.agentId !== agentId) throw new RpcError(-32602, "Unknown agent Bot");
+          return service.confirmationKey(record);
+        }
+        if (windows && agentId !== "custom") return confirmationSubject({ agentId, custom: null });
         if (!record || record.agentId !== agentId) throw new RpcError(-32602, "Unknown agent Bot");
         return service.confirmationKey(record);
       };
@@ -318,12 +349,15 @@ export function externalAgentsCapability(): BrainCapability {
         ctx.peer.emit("bots.changed", { botId, reason: "updated" });
         ctx.peer.emit("sidebar.changed", { conversationKey: `dm:${botId}` });
       };
-      const affected = (agentId: ExternalAgentId, botId?: string) =>
-        windows && agentId !== "custom"
-          ? service.bots.list().filter((record) => record.agentId === agentId)
+      const affected = (agentId: ExternalAgentId, botId?: string) => {
+        const single = botId ? service.bots.get(botId) : undefined;
+        if (single?.wslDistro) return [single];
+        return windows && agentId !== "custom"
+          ? service.bots.list().filter((record) => record.agentId === agentId && !record.wslDistro)
           : botId
             ? [bound(botId)]
             : [];
+      };
       const enable = (
         key: string,
         agentId: ExternalAgentId,
@@ -437,9 +471,51 @@ export function externalAgentsCapability(): BrainCapability {
       });
       handle("externalAgents.bot", async ({ botId }, { signal }) => {
         const record = bound(botId);
+        if (record.wslDistro) await service.refreshWslSandboxDistro(signal);
         const summary = service.summary(record);
         if (!summary) throw new RpcError(-32602, "Unknown agent Bot");
         const chosenProgram = service.chosenProgram(botId);
+        if (record.wslDistro && service.knownAgent(record.agentId)) {
+          const wslInstalls = await findWslAgentInstallations(
+            {
+              platform: local.deps.platform,
+              dataDir: ctx.dataDir,
+              env: local.deps.env,
+            },
+            record.wslDistro,
+            record.agentId,
+            signal,
+          );
+          const installations = wslInstalls.map(({ program, version }) => ({ program, version }));
+          const active = chosenProgram
+            ? installations.find((item) => item.program === chosenProgram)
+            : installations[0];
+          const descriptor = agentDescriptor(record.agentId);
+          const adapter = isAdapterAgent(record.agentId)
+            ? {
+                version: service.adapters.manifest(record.agentId).version,
+                bytes: descriptor.launch.kind === "adapter" ? descriptor.launch.adapter.bytes : 0,
+                installed: await service.adapters.installed(record.agentId),
+              }
+            : null;
+          return {
+            bot: summary,
+            isolation: service.isolation(record),
+            strictSandbox: service.strictSandbox(),
+            unisolatedNeedsDangerConfirmation: service.hasNoAskPreference(record),
+            detected: {
+              agentId: record.agentId,
+              installed: !!active,
+              program: active?.program ?? null,
+              version: active?.version ?? null,
+              adapter,
+              confirmedUnisolated: summary.confirmedUnisolated,
+            },
+            installations,
+            chosenProgram,
+            allowances: await service.allowanceView(record, signal),
+          };
+        }
         const installations = service.knownAgent(record.agentId)
           ? await service.installations(record.agentId, signal)
           : undefined;
@@ -543,6 +619,10 @@ export function externalAgentsCapability(): BrainCapability {
                 JSON.stringify({ module: "external-agents", event: "placeholder_cleanup_failed" }),
               ),
             );
+          if (local.deps.platform === "win32")
+            void service
+              .refreshWslSandboxDistro(AbortSignal.timeout(10_000))
+              .catch(() => undefined);
           warm = setTimeout(() => {
             service
               .refreshDetection(detected)

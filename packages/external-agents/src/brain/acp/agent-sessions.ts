@@ -11,7 +11,7 @@ import {
   sessionNotification,
 } from "@pibot/acp-schemas";
 import { auditText } from "@pibot/brain/kit";
-import { ConnectorStartError } from "@pibot/execution";
+import { ConnectorStartError, wslPath } from "@pibot/execution";
 import type { AgentSessionOptions, ExternalAgentId } from "@pibot/external-agents-contract";
 import type { AgentPreferences } from "../../store/index.ts";
 import { maskAccount } from "../privacy/account-mask.ts";
@@ -103,6 +103,7 @@ function launchSignature(input: OpenInput) {
     launch.botId ?? null,
     launch.groupId ?? null,
     launch.offline ?? false,
+    launch.wsl ?? null,
   ]);
 }
 
@@ -293,14 +294,16 @@ export class AgentSessions {
     process.sessions.add(session);
     process.hold();
     this.topics.set(key, session);
-    const bridge = this.deps.sessionBridge?.open(input.key);
+    const bridge = input.launch.wsl ? undefined : this.deps.sessionBridge?.open(input.key);
     if (bridge) session.bridgeToken = bridge.token;
+    const sessionCwd = input.launch.wsl ? wslPath(input.launch.cwd) : input.launch.cwd;
     try {
       await openSession(
         session,
         {
           agentId: input.agentId,
           cwd: input.launch.cwd,
+          sessionCwd,
           ...(input.stored ? { stored: input.stored } : {}),
           preferences: input.preferences,
           ...(input.sessionMeta ? { sessionMeta: input.sessionMeta } : {}),

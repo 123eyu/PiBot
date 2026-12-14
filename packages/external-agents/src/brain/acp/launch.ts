@@ -13,7 +13,7 @@ import {
   type ExternalAgentId,
 } from "@pibot/external-agents-contract";
 import { agentNodeVersion } from "../detect/npm-package.ts";
-import { agentModelEndpoints, withEndpoints } from "./model-endpoints.ts";
+import { agentModelEndpoints, withEndpoints, wslAgentModelEndpoints } from "./model-endpoints.ts";
 
 type NetworkProxy = { url: string };
 
@@ -149,6 +149,13 @@ export interface LaunchInput {
   /** Detection runs `--version` with no network at all. */
   offline?: boolean;
   env?: Record<string, string>;
+  /** Windows: launch an external agent installed inside a WSL2 distribution. */
+  wsl?: {
+    distro: string;
+    nodePath?: string;
+    isNodeEntry?: boolean;
+    appVersion?: string;
+  };
   signal: AbortSignal;
 }
 
@@ -156,24 +163,28 @@ export async function launchAgent(
   deps: LaunchDeps,
   input: LaunchInput,
 ): Promise<ConnectorServerStream> {
+  const effectivePlatform = input.wsl ? "linux" : deps.platform;
   // Detection runs offline; a custom agent declares its own domains.
   const allowances =
     input.offline || input.agent.id === "custom"
-      ? agentAllowances(input.agent, deps.platform)
+      ? agentAllowances(input.agent, effectivePlatform)
       : withEndpoints(
-          agentAllowances(input.agent, deps.platform),
-          await agentModelEndpoints(input.agent.id, deps.userHome, deps.platform, input.signal),
+          agentAllowances(input.agent, effectivePlatform),
+          input.wsl
+            ? await wslAgentModelEndpoints(input.agent.id, deps.env, input.wsl.distro, input.signal)
+            : await agentModelEndpoints(input.agent.id, deps.userHome, deps.platform, input.signal),
         );
   const nodePackage =
     input.agent.id === "custom" ? undefined : agentDescriptor(input.agent.id).nodePackage;
-  const nodeEntry =
-    input.target.kind === "program" &&
-    nodePackage &&
-    (await agentNodeVersion(input.target.path, nodePackage, deps.platform)) !== undefined;
-  // Detection (offline) never talks to Pi Bot; Windows has no sandbox to open it in.
-  const bridge = input.offline ? undefined : deps.bridge?.();
+  const nodeEntry = input.wsl
+    ? input.target.kind === "program" && !!input.wsl.isNodeEntry
+    : input.target.kind === "program" &&
+      nodePackage &&
+      (await agentNodeVersion(input.target.path, nodePackage, deps.platform)) !== undefined;
+  // Detection (offline) never talks to Pi Bot; Windows and WSL have no local bridge socket.
+  const bridge = input.offline || input.wsl ? undefined : deps.bridge?.();
   const kimiShell =
-    deps.platform === "win32" && input.agent.id === "kimi"
+    !input.wsl && deps.platform === "win32" && input.agent.id === "kimi"
       ? Object.entries(deps.env).find(([name]) => name.toUpperCase() === "KIMI_SHELL_PATH")?.[1]
       : undefined;
   const kimiEnvironment: Record<string, string> =
@@ -186,13 +197,22 @@ export async function launchAgent(
   const stream = await startExternalAgent({
     platform: deps.platform,
     isolation: input.isolation,
+    ...(input.wsl
+      ? {
+          wsl: {
+            distro: input.wsl.distro,
+            ...(input.wsl.nodePath ? { nodePath: input.wsl.nodePath } : {}),
+            ...(input.wsl.appVersion ? { appVersion: input.wsl.appVersion } : {}),
+          },
+        }
+      : {}),
     ...(deps.authorizeUnisolated
       ? { beforeUnisolatedSpawn: () => deps.authorizeUnisolated?.(input) }
       : {}),
     program:
       input.target.kind === "adapter"
         ? { kind: "node", script: input.target.entry, args: [] }
-        : // Detection resolved the package's own entry script (detect.ts); Pi Bot's Node runs it.
+        : // Detection resolved the package's own entry script (detect.ts); Node runs it.
           nodeEntry
           ? { kind: "node", script: input.target.path, args: input.target.args }
           : { kind: "program", path: input.target.path, args: input.target.args },

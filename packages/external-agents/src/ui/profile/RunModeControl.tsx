@@ -5,25 +5,31 @@ import styles from "../agents/agents.module.css";
 export function RunModeControl({
   unisolated,
   strict,
+  sandboxAvailable,
   disabled,
   change,
 }: {
   unisolated: boolean;
   strict: boolean;
+  sandboxAvailable?: boolean;
   disabled?: boolean;
   change(value: boolean): void;
 }) {
   const t = useT();
-  const windows = hostPlatform() === "win32";
+  const canSandbox = sandboxAvailable ?? hostPlatform() !== "win32";
   const { openSettings } = useNavigation();
   return (
     <>
       <SegmentedControl
         label={t("externalAgents.create.run")}
-        value={unisolated ? "unisolated" : windows ? "" : "sandbox"}
+        value={unisolated ? "unisolated" : canSandbox ? "sandbox" : ""}
         disabled={disabled}
         options={[
-          { value: "sandbox", label: t("externalAgents.create.modeSandbox"), disabled: windows },
+          {
+            value: "sandbox",
+            label: t("externalAgents.create.modeSandbox"),
+            disabled: !canSandbox,
+          },
           {
             value: "unisolated",
             label: t("externalAgents.create.modeWindows"),

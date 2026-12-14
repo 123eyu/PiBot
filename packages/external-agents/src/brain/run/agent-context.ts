@@ -7,6 +7,7 @@ import {
   runPermissions,
   type ToolRunContext,
 } from "@pibot/brain/kit";
+import { wslPath } from "@pibot/execution";
 import type { Bot } from "@pibot/external-agents-contract/full";
 import type { AgentPreferences } from "../../store/index.ts";
 
@@ -18,10 +19,19 @@ export async function agentContext(
   sharing: () => AgentPreferences,
   query: string,
   onUsed: (ids: readonly string[]) => void,
+  wslDistro?: string,
 ) {
   const preferences = sharing();
   const zh = context.language === "zh";
   const boundary = context.runWorkplace?.boundary;
+  const mapToGuest = (path: string | undefined) => {
+    if (!path || !wslDistro) return path;
+    try {
+      return wslPath(path);
+    } catch {
+      return undefined;
+    }
+  };
   const identity = JSON.stringify({
     name: bot.name,
     persona: bot.systemPrompt,
@@ -30,11 +40,14 @@ export async function agentContext(
   const folder =
     boundary &&
     JSON.stringify({
-      cwd: context.runWorkplace?.cwd,
-      writable: boundary.writeRoots,
+      cwd: mapToGuest(context.runWorkplace?.cwd),
+      writable: boundary.writeRoots
+        .map((root) => mapToGuest(root))
+        .filter((root): root is string => !!root),
       readonly: boundary.roots
         .filter((root) => root.role === "readonly")
-        .map((root) => root.canonicalPath),
+        .map((root) => mapToGuest(root.canonicalPath))
+        .filter((root): root is string => !!root),
     });
   const scopes: NonNullable<MemoryPromptRequest["scopes"]>[number][] = [];
   if (preferences.shareUserMemory) scopes.push("user");

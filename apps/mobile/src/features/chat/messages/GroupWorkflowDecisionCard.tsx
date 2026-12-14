@@ -51,6 +51,7 @@ const reasonHelp: Record<string, TranslationKey> = {
   agent_unavailable: "errors.agent_unavailable",
   agent_unconfirmed: "errors.agent_unconfirmed",
   agent_folder_required: "errors.agent_folder_required",
+  agent_wsl_path_unsupported: "errors.agent_wsl_path_unsupported",
   agent_version_incompatible: "errors.agent_version_incompatible",
   agent_failed: "errors.agent_failed",
   agent_quota: "errors.agent_quota",

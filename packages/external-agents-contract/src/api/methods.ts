@@ -28,6 +28,23 @@ export const DetectedAgentSchema = z.strictObject({
 });
 export type DetectedAgent = z.infer<typeof DetectedAgentSchema>;
 
+/** One external agent found inside a WSL2 distribution on Windows (after user consent). */
+export const WslDetectedAgentSchema = z.strictObject({
+  agentId: ExternalAgentIdSchema,
+  distro: z.string().min(1).max(256),
+  program: path,
+  version: version.nullable(),
+  adapter: z
+    .strictObject({ version, bytes: z.number().int().min(0), installed: z.boolean() })
+    .nullable(),
+  /** True when this distro is Pi Bot's configured WSL2 isolation sandbox. */
+  sandboxed: z.boolean(),
+  confirmedUnisolated: z.boolean(),
+  /** Adapter-based agents (Codex / Claude) need Linux Node.js inside the distro. */
+  nodeAvailable: z.boolean().optional(),
+});
+export type WslDetectedAgent = z.infer<typeof WslDetectedAgentSchema>;
+
 export const AgentBotSummarySchema = z.strictObject({
   botId: IdSchema,
   name: z.string().max(200),
@@ -39,6 +56,10 @@ export const AgentBotSummarySchema = z.strictObject({
   runningUnisolated: z.boolean().optional(),
   shareUserMemory: z.boolean().optional(),
   shareScopedMemory: z.boolean().optional(),
+  /** Windows: WSL2 distribution hosting this agent, if installed inside WSL. */
+  wslDistro: z.string().min(1).max(256).nullable().optional(),
+  /** True when this WSL Bot runs inside Pi Bot's WSL2 isolation sandbox. */
+  wslSandboxed: z.boolean().optional(),
 });
 export type AgentBotSummary = z.infer<typeof AgentBotSummarySchema>;
 
@@ -111,6 +132,17 @@ export type AgentSetting = AgentSessionOptions["settings"][number];
 export const AgentDetectionSchema = z.strictObject({
   isolation: AgentIsolationSchema,
   agents: z.array(DetectedAgentSchema).max(10),
+  /** Windows: whether WSL2 distros exist and whether the user consented to inspecting them. */
+  wslScan: z
+    .strictObject({
+      available: z.boolean(),
+      consented: z.boolean(),
+      distros: z.array(z.string().min(1).max(256)).max(64),
+      sandboxDistro: z.string().min(1).max(256).nullable(),
+    })
+    .optional(),
+  /** Agents detected inside WSL2 distros (populated only when wslScan.consented is true). */
+  wslAgents: z.array(WslDetectedAgentSchema).max(128).optional(),
 });
 export type AgentDetection = z.infer<typeof AgentDetectionSchema>;
 
@@ -131,6 +163,11 @@ export const ExternalAgentMethods = {
    */
   "externalAgents.detect": {
     params: z.strictObject({ refresh: z.literal(true).optional() }),
+    result: AgentDetectionSchema,
+  },
+  /** Windows: grant or revoke read-only inspection inside WSL2 distros for installed agents. */
+  "externalAgents.setWslScan": {
+    params: z.strictObject({ enabled: z.boolean() }),
     result: AgentDetectionSchema,
   },
   /** User-triggered filesystem lookup for a community preset. No process is started. */
@@ -188,6 +225,7 @@ export const ExternalAgentMethods = {
       name: z.string().trim().min(1).max(60).optional(),
       custom: CustomAgentSchema.optional(),
       program: path.min(1).max(1024).optional(),
+      wslDistro: z.string().min(1).max(256).optional(),
       confirmUnisolated: z.literal(true).optional(),
       dangerConfirmed: z.literal(true).optional(),
     }),

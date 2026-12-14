@@ -1,11 +1,13 @@
 import {
   AGENTS,
+  agentDescriptor,
   type ExternalAgentId,
   isAgentVersionOld,
   type KnownAgentId,
+  type WslDetectedAgent,
 } from "@pibot/external-agents-contract";
 import { useNavigation, useT } from "@pibot/renderer-kit";
-import { Chip } from "@pibot/ui";
+import { Button, Chip } from "@pibot/ui";
 import { useState } from "react";
 import styles from "./agents.module.css";
 import { CreateAgentDialog } from "./CreateAgentDialog.tsx";
@@ -30,6 +32,7 @@ function AgentCard({
   installUrl,
   state,
   preview,
+  wsl,
   onOpen,
 }: {
   agentId: KnownAgentId;
@@ -41,6 +44,8 @@ function AgentCard({
   path?: string | null;
   installUrl: string;
   state: "installed" | "missing" | "outdated" | "unknown";
+  /** Windows: badge when this installation lives inside a WSL2 distribution. */
+  wsl?: { distro: string; sandboxed: boolean };
   onOpen(): void;
 }) {
   const t = useT();
@@ -54,7 +59,11 @@ function AgentCard({
         </small>
       )}
       <span className={styles.agentState}>
-        {state === "installed" && <Chip tone="ok">{t("externalAgents.installed")}</Chip>}
+        {wsl && <Chip tone="ok">{t("externalAgents.wsl.badge", { distro: wsl.distro })}</Chip>}
+        {wsl && !wsl.sandboxed && state === "installed" && (
+          <Chip tone="warn">{t("externalAgents.unisolated.badge")}</Chip>
+        )}
+        {!wsl && state === "installed" && <Chip tone="ok">{t("externalAgents.installed")}</Chip>}
         {preview && <Chip tone="warn">{t("externalAgents.preview")}</Chip>}
         {state === "missing" && <Chip>{t("externalAgents.notInstalled")}</Chip>}
         {state === "outdated" && <Chip tone="warn">{t("externalAgents.status.versionBadge")}</Chip>}
@@ -103,10 +112,16 @@ export function ExternalAgentsCategory({
   const agents = useAgents();
   const created = useAgentCreated();
   const [open, setOpen] = useState<ExternalAgentId>();
+  const [openWsl, setOpenWsl] = useState<WslDetectedAgent>();
   const complete = (botId: string) => {
     setOpen(undefined);
+    setOpenWsl(undefined);
     (onCreated ?? created)(botId);
   };
+  const visibleWslAgents = agents.wslAgents.filter(
+    (item) => item.agentId !== "custom" && (!focusAgent || item.agentId === focusAgent),
+  );
+  const wslDistroList = agents.wslScan?.distros.join(", ") ?? "";
   return (
     <div className={styles.stack}>
       <p className={styles.note}>
@@ -115,13 +130,45 @@ export function ExternalAgentsCategory({
           <button
             type="button"
             className={styles.link}
-            disabled={agents.refreshing}
+            disabled={agents.refreshing || agents.wslBusy}
             onClick={agents.retry}
           >
             {t(agents.refreshing ? "externalAgents.detecting" : "externalAgents.detectAgain")}
           </button>
         )}
+        {agents.wslScan?.available && agents.wslScan.consented && (
+          <>
+            {" · "}
+            {t("externalAgents.wsl.enabledHint", { distros: wslDistroList })}{" "}
+            <button
+              type="button"
+              className={styles.link}
+              disabled={agents.wslBusy}
+              onClick={() => void agents.setWslScan(false)}
+            >
+              {t("externalAgents.wsl.disable")}
+            </button>
+          </>
+        )}
       </p>
+      {agents.wslScan?.available && !agents.wslScan.consented && (
+        <section className={styles.createCard}>
+          <h2 className={styles.cardTitle}>{t("externalAgents.wsl.promptTitle")}</h2>
+          <p className={styles.note}>
+            {t("externalAgents.wsl.promptBody", { distros: wslDistroList })}
+          </p>
+          <div className={styles.presetActions}>
+            <Button
+              variant="secondary"
+              loading={agents.wslBusy}
+              disabled={agents.wslBusy}
+              onClick={() => void agents.setWslScan(true)}
+            >
+              {t("externalAgents.wsl.allow")}
+            </Button>
+          </div>
+        </section>
+      )}
       {agents.state === "loading" && (
         <p role="status" className={styles.note}>
           {t("externalAgents.detecting")}
@@ -136,6 +183,35 @@ export function ExternalAgentsCategory({
         </p>
       )}
       <div className={styles.agents}>
+        {visibleWslAgents.map((item) => {
+          const descriptor = agentDescriptor(item.agentId as KnownAgentId);
+          const outdated = isAgentVersionOld(item.version, descriptor.minimumVersion);
+          return (
+            <AgentCard
+              key={`wsl:${item.distro}:${item.agentId}:${item.program}`}
+              agentId={descriptor.id}
+              name={descriptor.name}
+              installUrl={descriptor.installUrl}
+              preview={descriptor.preview}
+              path={item.program}
+              wsl={{ distro: item.distro, sandboxed: item.sandboxed }}
+              meta={
+                outdated
+                  ? t("externalAgents.status.minimum", {
+                      version: descriptor.minimumVersion ?? "",
+                    })
+                  : item.version
+                    ? t("externalAgents.localProgram", {
+                        vendor: descriptor.vendor,
+                        version: item.version,
+                      })
+                    : descriptor.vendor
+              }
+              state={outdated ? "outdated" : "installed"}
+              onOpen={() => setOpenWsl(item)}
+            />
+          );
+        })}
         {AGENTS.filter((descriptor) => !focusAgent || descriptor.id === focusAgent).map(
           (descriptor) => {
             const found = agents.agent(descriptor.id);
@@ -199,6 +275,27 @@ export function ExternalAgentsCategory({
           agentId={open as KnownAgentId}
           detected={agents.agent(open)}
           onClose={() => setOpen(undefined)}
+          onCreated={complete}
+        />
+      )}
+      {openWsl && openWsl.agentId !== "custom" && (
+        <CreateAgentDialog
+          agentId={openWsl.agentId as KnownAgentId}
+          program={openWsl.program}
+          wsl={{
+            distro: openWsl.distro,
+            sandboxed: openWsl.sandboxed,
+            nodeAvailable: openWsl.nodeAvailable,
+          }}
+          detected={{
+            agentId: openWsl.agentId,
+            installed: true,
+            program: openWsl.program,
+            version: openWsl.version,
+            adapter: openWsl.adapter,
+            confirmedUnisolated: openWsl.confirmedUnisolated,
+          }}
+          onClose={() => setOpenWsl(undefined)}
           onCreated={complete}
         />
       )}

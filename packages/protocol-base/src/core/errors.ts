@@ -75,6 +75,7 @@ export const AgentErrorCodeSchema = z.enum([
   "agent_group_task_required",
   // The topic's folder cannot be used by the agent (the Bot's default folder can).
   "agent_folder_required",
+  "agent_wsl_path_unsupported",
   "agent_login_required",
   "agent_version_incompatible",
   "agent_unconfirmed",
@@ -96,6 +97,7 @@ export const AGENT_SETUP_ERROR_CODES: ReadonlySet<string> = new Set<AgentErrorCo
   "agent_external_request",
   "agent_group_task_required",
   "agent_folder_required",
+  "agent_wsl_path_unsupported",
   "agent_login_required",
   "agent_version_incompatible",
   "agent_unconfirmed",
