@@ -190,6 +190,9 @@ export async function runRunner(options: {
       mountedProtection.add(canonical);
     }
     const protectedRoots = [...mountedProtection];
+    const workspaceProtection = options.stdio
+      ? [...protectedRoots, join(homedir(), ".pibot-runner", "work-locations")]
+      : protectedRoots;
     const command: ExecOptions = {
       protectedRoots,
       ...runnerResources(),
@@ -228,7 +231,7 @@ export async function runRunner(options: {
           platform: process.platform,
           userHome: homedir(),
           env: { ...process.env },
-          protectedRoots,
+          protectedRoots: workspaceProtection,
         });
     const targetId = `runner:${deviceId}`;
     journal = await createExecutionJournal(join(options.dataDir, "journal"), targetId);
@@ -278,7 +281,7 @@ export async function runRunner(options: {
       platform: process.platform,
       target,
       commandProtectionRoots: [
-        ...protectedRoots,
+        ...workspaceProtection,
         resolve(options.dataDir),
         await realpath(options.dataDir),
         ...(process.platform === "win32" ? windowsSystemTrees(process.env) : []),

@@ -73,7 +73,7 @@ async function main(): Promise<number> {
         logger,
         lifecycle,
         stopSignal: stop.signal,
-        protectedRoots: args.protection,
+        protectedRoots: [...args.protection, runnerDataDir()],
         stdio: { port, deviceId: createHash("sha256").update(args.id).digest("hex") },
       });
     } finally {
