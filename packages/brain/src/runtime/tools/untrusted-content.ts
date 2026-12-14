@@ -81,6 +81,7 @@ export function readsUntrustedContent(prepared: PreparedTool) {
       "phone_screen",
       "phone_act",
       "phone_run",
+      "phone_shortcut",
     ].includes(tool)
   );
 }

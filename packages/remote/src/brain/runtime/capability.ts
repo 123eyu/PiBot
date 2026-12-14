@@ -11,6 +11,7 @@ import { createLanRemoteLink } from "../lan/link.ts";
 import { createRemoteLink } from "../link/adapter.ts";
 import { registerPhoneControl } from "../phone-control/index.ts";
 import { registerPairedAppPhoneControl } from "../phone-control/paired-app/index.ts";
+import { registerPhoneShortcuts } from "../phone-control/shortcuts.ts";
 import { phoneDataPort } from "../phone-data/port.ts";
 import { phoneDataTools } from "../phone-data/tools.ts";
 import { runnerWorkplaceTools } from "../runners/tools.ts";
@@ -165,6 +166,7 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
       phoneDataTools(ctx, phoneData);
       const phoneControl = registerPhoneControl(ctx);
       const pairedAppControl = registerPairedAppPhoneControl(ctx, service);
+      registerPhoneShortcuts(ctx, service);
       runnerWorkplaceTools(ctx, service);
       // Device identity/session updates are installed only on the authenticated phone gateway.
       ctx.sleep.participate({
