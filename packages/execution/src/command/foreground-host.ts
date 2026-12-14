@@ -33,6 +33,8 @@ export async function executeHostedCommand(input: {
     tempDir: input.options.tempDir,
     systemHome: input.options.systemHome,
     args: input.options.helperArgs?.sandbox,
+    platform: input.options.platform,
+    hostEnv: input.options.env,
   });
   let drained = true;
   try {

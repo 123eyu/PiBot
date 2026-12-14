@@ -70,6 +70,7 @@ export interface ExecutionTarget {
     signal: AbortSignal,
   ): Promise<{ path: string; device: string | null; inode: string | null }>;
   isolationStatus: LocalExec["isolationStatus"];
+  invalidateIsolationStatus?: LocalExec["invalidateIsolationStatus"];
   runCommand(input: Parameters<LocalExec["runCommand"]>[0]): Promise<CommandResult>;
   /** The local, fixed LibreOffice recipe owns its private input and output until it drains. */
   convertOfficeDocument?: LocalExec["convertOfficeDocument"];
@@ -159,6 +160,7 @@ export function createLocalExecutionTarget(options: LocalExecutionTargetOptions)
     windowsCommandCleanupPending: exec.windowsCommandCleanupPending,
     recheckCommandPause: exec.recheckCommandPause,
     isolationStatus: exec.isolationStatus,
+    invalidateIsolationStatus: exec.invalidateIsolationStatus,
     wslCommandBinding: exec.wslCommandBinding,
     runCommand: exec.runCommand,
     convertOfficeDocument: exec.convertOfficeDocument,

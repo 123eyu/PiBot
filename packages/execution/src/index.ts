@@ -276,6 +276,7 @@ export {
   type WebCheckFetchResult,
 } from "./web/web-check.ts";
 export { fetchImage } from "./web/web-image.ts";
+export * from "./win-native/index.ts";
 export { wslAlpineRelease } from "./wsl/alpine.ts";
 export type { WslAudit, WslAuditEvent } from "./wsl/audit.ts";
 export type { WslDetection, WslDistribution, WslUnavailableReason } from "./wsl/detect.ts";

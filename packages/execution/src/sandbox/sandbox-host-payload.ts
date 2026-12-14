@@ -65,7 +65,7 @@ export const SandboxHostPayloadSchema = z.strictObject({
   commandId: z.string().min(1).max(128),
   cwd: path,
   env: z
-    .record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/), z.string().max(131_072))
+    .record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_().-]*$/), z.string().max(131_072))
     .refine((value) => Object.keys(value).length <= 256),
   foreground: z.boolean().optional(),
   isolationProbe: z.literal(true).optional(),

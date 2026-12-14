@@ -53,7 +53,9 @@ export function consumeOutsideSandboxPermit(
   if (
     !issued.has(permit) ||
     consumed.has(permit) ||
-    (request.platform !== "darwin" && request.platform !== "linux") ||
+    (request.platform !== "darwin" &&
+      request.platform !== "linux" &&
+      request.platform !== "win32") ||
     permit.command !== request.command ||
     permit.cwd !== request.cwd
   )
@@ -76,6 +78,7 @@ export async function pinSystemFilters(
   filters: readonly OutsideSandboxFilter[],
   path: string | undefined,
 ): Promise<string> {
+  if (filters.length === 0) return command;
   let pinned = command;
   // Back to front, so earlier offsets stay valid while later words are replaced.
   for (const filter of [...filters].sort((a, b) => b.start - a.start)) {

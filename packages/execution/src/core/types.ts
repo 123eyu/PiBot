@@ -64,6 +64,10 @@ export interface ExecOptions {
       signal: AbortSignal,
     ): Promise<import("../wsl/self-test.ts").WslSelfTestResult | undefined>;
   };
+  /** Windows native sandbox fallback readiness check, supplied by brain when enabled. */
+  winNative?: {
+    isEnabledForProbe(signal: AbortSignal): Promise<boolean>;
+  };
   onDiagnostic?(event: CommandDiagnostic): void;
   onTiming?(event: CommandTiming): void;
   /** A foreground command entered a stage (or exited); a loop-stall report then names it. */
@@ -285,7 +289,7 @@ export interface SandboxBlock {
 }
 
 export interface CommandResult {
-  isolationBackend?: "wsl";
+  isolationBackend?: "wsl" | "srt_win";
   /**
    * A sandboxed command hit a known deny rule: from output hints when it exited non-zero, or from
    * the sandbox's own reports, which also count when it exited 0.
@@ -482,6 +486,7 @@ export class ExecError extends Error {
       | "isolation_start_failed"
       | "ripgrep_unavailable"
       | "seccomp_helper_unavailable"
+      | "srt_win_unavailable"
       /** Windows runs commands unisolated; a proxy with credentials cannot reach them safely. */
       | "windows_proxy_credentials",
     readonly profileWriteRoot?: ProfileWriteRootDiagnostic,

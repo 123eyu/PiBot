@@ -31,6 +31,7 @@ import { SENSITIVE_PATHS } from "../sandbox/sensitive-paths.ts";
 import { verifyCommandAliases, verifyWorkspace } from "../sandbox/workspace.ts";
 import { verifyPreparedHostSsh } from "../ssh/ssh-config.ts";
 import { HostSshError } from "../ssh/ssh-types.ts";
+import { isWindowsTlsHandshakeFailure } from "../win-native/tls-tools.ts";
 import { wslBubblewrapArgs, wslCommandManifest } from "../wsl/command-manifest.ts";
 import { runWslCommand } from "../wsl/command-process.ts";
 import {
@@ -315,7 +316,8 @@ async function executePhase(
         // A hostname from Permissions is a public website, even on a confirmed command.
         privateNetworkHosts: input.privateNetworkHosts ?? [],
         ...(input.silentDenyDomains?.length ? { silentDenyDomains: input.silentDenyDomains } : {}),
-        command: phase ? command : tempCommand(command, r.temp),
+        command:
+          phase || deps.options.platform === "win32" ? command : tempCommand(command, r.temp),
         commandId,
         commandText: input.command,
         ...(input.hostSsh
@@ -411,6 +413,10 @@ async function executePhase(
       // User stop, timeout and app exit all arrive through `signal`. A null exit code without an
       // abort means the process was killed by a signal (SIGTRAP straight from Chromium's
       // mach-register abort, among others), which is still worth classifying.
+      const winTlsFailure =
+        deps.options.platform === "win32" &&
+        !signal.aborted &&
+        isWindowsTlsHandshakeFailure(result.truncatedOutput, result.exitCode);
       const sandboxBlock =
         !signal.aborted &&
         (denials ||
@@ -418,10 +424,23 @@ async function executePhase(
           credentials.length ||
           namespaced.length ||
           processes.length ||
+          winTlsFailure ||
           result.exitCode === 133)
           ? classifySandboxBlock({
               candidates: denials?.paths ?? [],
-              signals: [...(denials?.signals ?? []), ...namespaced],
+              signals: [
+                ...(denials?.signals ?? []),
+                ...namespaced,
+                ...(winTlsFailure
+                  ? [
+                      {
+                        kind: "network" as const,
+                        rule: "tls_schannel",
+                        target: "windows-tls",
+                      },
+                    ]
+                  : []),
+              ],
               violations,
               ...(listening ? { listening } : {}),
               credentials,
@@ -436,12 +455,14 @@ async function executePhase(
               platform: deps.options.platform,
             })
           : undefined;
-      if (!sandboxBlock) return result;
+      const backend =
+        deps.options.platform === "win32" ? ({ isolationBackend: "srt_win" } as const) : {};
+      if (!sandboxBlock) return { ...result, ...backend };
       // The scan notice ("rest is complete") would misdescribe a write the sandbox refused.
       const truncatedOutput = result.truncatedOutput.startsWith(PERMISSION_OUTPUT_NOTICE)
         ? result.truncatedOutput.slice(PERMISSION_OUTPUT_NOTICE.length)
         : result.truncatedOutput;
-      return { ...result, truncatedOutput, sandboxBlock };
+      return { ...result, ...backend, truncatedOutput, sandboxBlock };
     }
     if (input.hostSsh) throw new ExecError("isolation_unavailable");
     const readOnly =

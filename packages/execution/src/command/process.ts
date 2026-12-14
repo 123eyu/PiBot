@@ -320,7 +320,7 @@ export async function executeProcess(options: {
         const line = buffer.slice(0, end);
         buffer = buffer.slice(end + 1);
         if (line.length > limit()) return failHost();
-        if (/^exited (?:null|[0-9]{1,3})$/.test(line) && hostReady && !commandExited) {
+        if (/^exited (?:null|-?[0-9]{1,10})$/.test(line) && hostReady && !commandExited) {
           recordExit(line === "exited null" ? null : Number(line.slice(7)));
         } else if (line.startsWith("violations ") && hostReady && !hostViolations) {
           hostViolations = parseHostViolations(line.slice(11));

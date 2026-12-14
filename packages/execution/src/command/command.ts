@@ -194,6 +194,9 @@ export function createExec(options: ExecOptions) {
       available();
       return sandbox.isolationStatus(signal);
     },
+    invalidateIsolationStatus() {
+      sandbox.invalidateIsolationStatus();
+    },
     async wslCommandBinding(scope: WslCommandScope, signal: AbortSignal) {
       available();
       return (await wsl?.(scope, signal, true))?.binding;
