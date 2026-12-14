@@ -177,7 +177,9 @@ function judge(
         containedBase &&
         sandboxMode !== "allow" &&
         !modePermits &&
-        (level1ReasonAllowed || result.decision === "allow")
+        (level1ReasonAllowed ||
+          result.reason === "command_install_confirmation" ||
+          result.decision === "allow")
       ) {
         result.decision = "ask";
         result.reason = "sandbox_command_confirmation";

@@ -135,7 +135,6 @@ export const NetworkSettingsSchema = z.strictObject({
 });
 export const BotPermissionOverridesSchema = PermissionOverridesSchema.extend({
   network: NetworkSettingsSchema.optional(),
-  sandboxCommandMode: SandboxCommandModeSchema.optional(),
   /**
    * Owner decision 2026-11-24: every outward send of this Bot asks the person, whatever grants,
    * connection consent, routine pre-approval or YOLO say, and its card never offers "remember".
@@ -225,7 +224,9 @@ export const PermissionsSchema = PermissionsSettingsSchema.extend({
   isolation: IsolationSchema,
   botId: IdSchema.optional(),
   groupId: IdSchema.optional(),
-  overrides: BotPermissionOverridesSchema.optional(),
+  overrides: BotPermissionOverridesSchema.extend({
+    sandboxCommandMode: SandboxCommandModeSchema.optional(),
+  }).optional(),
   effective: PermissionsSettingsSchema.optional(),
 });
 // Defaults migrate full settings, never partial updates to unrelated categories.
