@@ -4,7 +4,6 @@ import {
   ACCOUNT_CLI_WRITE_REASON,
   classifyAccountCli,
 } from "../commands/cli-account-ops.ts";
-import { DOCKER_PROJECT_SAFE_REASON, isProjectScopedDocker } from "../commands/docker-safety.ts";
 import { PUBLISH_COMMAND_REASON } from "../commands/publish-commands.ts";
 import { WINDOWS_TLS_OUTSIDE_SANDBOX_REASON } from "../commands/windows-tls.ts";
 import { BROWSER_PUBLISH_REASON } from "./browser-publish.ts";
@@ -16,6 +15,7 @@ import {
   readonlyDownload,
 } from "./command-consent.ts";
 import {
+  DOCKER_PROJECT_SAFE_REASON,
   GIT_CONFIGURATION_CONFIRMATION_REASON,
   GIT_HOOK_CONFIRMATION_REASON,
   GIT_HOOKS_PATH_CONFIRMATION_REASON,
@@ -49,6 +49,7 @@ export interface FinishPorts {
   containsPath: typeof import("../paths/paths.ts").containsPath;
   publicReadDomain: typeof import("../targets/web.ts").publicReadDomain;
   serviceDecision: typeof import("./finish-service-decisions.ts").serviceDecision;
+  isProjectScopedDocker: typeof import("../commands/docker-safety.ts").isProjectScopedDocker;
 }
 
 export function finishShared(
@@ -345,7 +346,7 @@ export function finishShared(
       const unsafeDocker = dockerInvocations.some(
         (cmd) =>
           !result.cwd ||
-          !isProjectScopedDocker(cmd.args, result.cwd, [result.cwd], options.platform),
+          !ports.isProjectScopedDocker(cmd.args, result.cwd, [result.cwd], options.platform),
       );
       if (unsafeDocker) {
         result.decision = "ask";

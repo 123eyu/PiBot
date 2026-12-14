@@ -1,3 +1,4 @@
+import { isProjectScopedDocker } from "../commands/docker-safety.ts";
 import { matchesGrant } from "../grants/grants.ts";
 import { containsPath } from "../paths/paths.ts";
 import { publicReadDomain } from "../targets/web.ts";
@@ -21,6 +22,7 @@ export function finish(
       containsPath,
       publicReadDomain,
       serviceDecision,
+      isProjectScopedDocker,
     }),
     trace,
   );

@@ -41,6 +41,7 @@ export function decideRunnerPortable(
       containsPath: unavailable,
       publicReadDomain: unavailable,
       serviceDecision: () => undefined,
+      isProjectScopedDocker: () => false,
     },
   );
   result.canRemember = false;

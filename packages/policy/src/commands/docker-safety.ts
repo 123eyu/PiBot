@@ -1,8 +1,8 @@
+import { DOCKER_PROJECT_SAFE_REASON } from "../core/confirmation-reasons.ts";
 import type { Platform } from "../core/types.ts";
 import { containsPath, pathApi } from "../paths/paths.ts";
 
-/** Project-scoped Docker invocation (no host mounts, no privileged mode, no docker.sock). */
-export const DOCKER_PROJECT_SAFE_REASON = "docker_project_confirmation";
+export { DOCKER_PROJECT_SAFE_REASON };
 
 const UNSAFE_FLAGS = new Set([
   "--privileged",

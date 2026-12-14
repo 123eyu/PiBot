@@ -6,13 +6,13 @@ import {
   connectionConfirmation,
 } from "@pibot/protocol-base";
 import { ACCOUNT_CLI_READ_REASON, ACCOUNT_CLI_WRITE_REASON } from "../commands/cli-account-ops.ts";
-import { DOCKER_PROJECT_SAFE_REASON } from "../commands/docker-safety.ts";
 import { PUBLISH_COMMAND_REASON } from "../commands/publish-commands.ts";
 import { WINDOWS_TLS_OUTSIDE_SANDBOX_REASON } from "../commands/windows-tls.ts";
 import { BROWSER_PUBLISH_REASON } from "./browser-publish.ts";
 import {
   DISPATCH_FOLDER_CONFIRM,
   DISPATCH_MODEL_CONFIRM,
+  DOCKER_PROJECT_SAFE_REASON,
   GIT_CONFIGURATION_CONFIRMATION_REASON,
   GIT_HOOK_CONFIRMATION_REASON,
   GIT_HOOKS_PATH_CONFIRMATION_REASON,

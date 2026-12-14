@@ -1,4 +1,10 @@
-import { isIP } from "node:net";
+function isIpLiteral(host: string): boolean {
+  const bare = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(bare)) {
+    return bare.split(".").every((part) => Number(part) <= 255);
+  }
+  return bare.includes(":") && /^[0-9a-fA-F:.]+$/.test(bare);
+}
 
 /**
  * Single policy source of truth for fixed host lists used by sandboxed commands.
@@ -309,7 +315,7 @@ export function describeWebsite(host: string): WebsiteLabel {
     clean.endsWith(".local") ||
     clean.endsWith(".lan") ||
     clean.endsWith(".internal") ||
-    isIP(clean) !== 0
+    isIpLiteral(clean)
   ) {
     return {
       known: true,
