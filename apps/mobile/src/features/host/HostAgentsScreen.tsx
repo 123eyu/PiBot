@@ -1,6 +1,7 @@
 import {
   AGENTS,
   type AgentAccountStatus,
+  type AgentBotSummary,
   type AgentDescriptor,
   type DetectedAgent,
   type KnownAgentId,
@@ -164,7 +165,7 @@ export function HostAgentsScreen() {
     });
   };
 
-  const revokeUnisolated = (bot: { agentId: string; botId: string }) => {
+  const revokeUnisolated = (bot: Pick<AgentBotSummary, "agentId" | "botId">) => {
     void writeAction.run(async (signal) => {
       await runtime.call("externalAgents.revokeUnisolated", bot, signal);
       signal.throwIfAborted();
