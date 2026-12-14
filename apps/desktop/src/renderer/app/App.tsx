@@ -268,18 +268,25 @@ function Routes() {
           <ChatScreen />
         ) : (
           <WelcomeFlow
-            onDone={(initialPrompt) => {
-              void (async () => {
+            onDone={async (result) => {
+              if (result?.botId) {
+                // Pi has no model yet; the main page relies on the shared quiet no-model hint
+                // (TODO: confirm the quiet no-model banner from feat/prompt-args covers this on merge).
+                navigate({ name: "chat", botId: result.botId });
                 await update({ onboardingCompleted: true });
-                if (!initialPrompt || !peer) return;
-                const bots = await peer.call("bots.list", undefined).catch(() => []);
-                const main = bots.find((bot) => bot.isMain);
-                if (!main) return;
-                navigate({ name: "chat", botId: main.id });
-                await peer.call("chat.send", { botId: main.id, text: initialPrompt }).catch(() => {
+                return;
+              }
+              await update({ onboardingCompleted: true });
+              if (!result?.initialPrompt || !peer) return;
+              const bots = await peer.call("bots.list", undefined).catch(() => []);
+              const main = bots.find((bot) => bot.isMain);
+              if (!main) return;
+              navigate({ name: "chat", botId: main.id });
+              await peer
+                .call("chat.send", { botId: main.id, text: result.initialPrompt })
+                .catch(() => {
                   // Opening chat still succeeds even if sending the starter hits an error.
                 });
-              })();
             }}
           />
         )}

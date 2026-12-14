@@ -188,6 +188,15 @@ const common = {
   "welcome.model.title": "Which model should Pi think with?",
   "welcome.model.subtitle":
     "Pick one you already have. Not sure? Start with OpenRouter — one account unlocks many models.",
+  "welcome.model.detectedAgentsOne": "{agents} is installed here.",
+  "welcome.model.detectedAgentsMany": "{agents} are installed here.",
+  "welcome.model.detectedAgentsMore": "{agents} ({count} total) are installed here.",
+  "welcome.model.detectedAgentsActionOne": "Start with it instead of setting up a model",
+  "welcome.model.detectedAgentsActionMany": "Start with them instead of setting up a model",
+  "welcome.external.ready": "External Bot added",
+  "welcome.external.readyNote":
+    "You can open its chat now and set up a model for Pi later in Settings.",
+  "welcome.external.chat": "Open chat",
   "welcome.model.route": "Model source",
   "welcome.model.recommended": "Recommended · OpenRouter",
   "welcome.model.deepseek": "DeepSeek",

@@ -474,6 +474,60 @@
   min-width: 0;
 }
 
+.detectedAgentsBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--brand) 26%, var(--b2));
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--brand) 6%, var(--card));
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+  line-height: 1.45;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-base) var(--ease-out),
+    background-color var(--dur-base) var(--ease-out);
+}
+
+.detectedAgentsBar:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--brand) 52%, var(--b2));
+  background: color-mix(in srgb, var(--brand) 10%, var(--card));
+}
+
+.detectedAgentsBar:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.detectedAgentsBar:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.detectedAgentsIcon {
+  flex: none;
+  color: var(--brand);
+}
+
+.detectedAgentsText {
+  min-width: 0;
+  color: var(--text2);
+}
+
+.detectedAgentsAction {
+  font-weight: 600;
+  color: var(--brand);
+}
+
+.detectedAgentsAction[data-nowrap] {
+  white-space: nowrap;
+}
+
 .routeList {
   display: flex;
   flex-direction: column;
