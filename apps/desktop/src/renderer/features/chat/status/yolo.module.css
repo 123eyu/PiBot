@@ -78,7 +78,7 @@
   position: fixed;
   inset: auto;
   margin: 0;
-  width: 260px;
+  width: min(328px, calc(100vw - 16px));
   padding: 6px;
   border: 1px solid var(--b1);
   border-radius: 14px;
@@ -88,8 +88,9 @@
 }
 .menu button {
   width: 100%;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
   white-space: normal;
   text-align: left;
 }
@@ -101,8 +102,7 @@
   min-width: 0;
 }
 .menu button > span:first-child {
-  align-self: flex-start;
-  margin-top: 2px;
+  flex: none;
 }
 .menuText > span {
   color: var(--text2);

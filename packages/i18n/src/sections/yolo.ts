@@ -3,7 +3,7 @@ export const yoloZh = {
   "yolo.menu": "更多",
   "yolo.menuItem": "自动批准模式",
   "yolo.menuOn": "已开启 · 点击关闭",
-  "yolo.menuOff": "这个对话里不再逐个询问权限",
+  "yolo.menuOff": "在此对话中自动批准权限",
   "yolo.badge": "自动批准 · 不再询问",
   "yolo.badgeHint":
     "这个对话开着自动批准模式：可自动允许的操作不再询问；危险操作和硬拒绝仍然有效。",
@@ -72,7 +72,7 @@ export const yoloEn = {
   "yolo.menu": "More",
   "yolo.menuItem": "Auto-approve mode",
   "yolo.menuOn": "On · click to turn off",
-  "yolo.menuOff": "Stop asking for permission in this conversation",
+  "yolo.menuOff": "Skip permission prompts in this chat",
   "yolo.badge": "Auto-approve · not asking",
   "yolo.badgeHint":
     "Auto-approve is on in this conversation. Eligible operations run without asking; mandatory confirmations and hard refusals still apply.",

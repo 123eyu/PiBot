@@ -2,7 +2,7 @@
 import { type ChatPeer, isolationReasonText } from "@pibot/client-core";
 import type { ConversationYolo, FolderSelection } from "@pibot/protocol";
 import { useAction, useSettings, useT } from "@pibot/renderer-kit";
-import { Button, Icon, IconButton, IconTile, OneLineText } from "@pibot/ui";
+import { Button, Icon, IconButton, IconTile } from "@pibot/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { menuKeys, useMenuPopover } from "../../workspace/profile/use-menu-popover.ts";
 import { useGroupTopicArchive, useTopicArchive } from "../topics/use-topic-archive.ts";
@@ -153,7 +153,12 @@ export function YoloControl({
   const groupArchive = useGroupTopicArchive(peer, topicGroupId, conversationId);
   const archive = topicGroupId ? groupArchive : dmArchive;
   const action = useAction();
-  const [menu, setMenu] = useState<{ opener: HTMLElement; x: number; y: number }>();
+  const [menu, setMenu] = useState<{
+    opener: HTMLElement;
+    x: number;
+    y: number;
+    keyboard: boolean;
+  }>();
   const [confirmingId, setConfirmingId] = useState<string>();
   const activeTargetId = conversationId ?? activeDraft?.draftId;
   const confirming = confirmingId !== undefined && confirmingId === activeTargetId;
@@ -200,7 +205,12 @@ export function YoloControl({
         onClick={(event) => {
           if (menu) return setMenu(undefined);
           const rect = event.currentTarget.getBoundingClientRect();
-          setMenu({ opener: event.currentTarget, x: rect.right - 260, y: rect.bottom + 6 });
+          setMenu({
+            opener: event.currentTarget,
+            x: rect.right - 328,
+            y: rect.bottom + 6,
+            keyboard: event.detail === 0,
+          });
         }}
       >
         <Icon name="more" size={17} />
@@ -278,6 +288,7 @@ function YoloMenu({
   opener,
   x,
   y,
+  keyboard,
   enabled,
   close,
   toggle,
@@ -289,6 +300,7 @@ function YoloMenu({
   opener: HTMLElement;
   x: number;
   y: number;
+  keyboard: boolean;
   /** Undefined when this conversation cannot have YOLO (a draft, a routine's topic). */
   enabled: boolean | undefined;
   close(): void;
@@ -300,7 +312,7 @@ function YoloMenu({
 }) {
   const t = useT();
   const menu = useRef<HTMLDivElement>(null);
-  useMenuPopover(menu, opener, x, y, close);
+  useMenuPopover(menu, opener, x, y, close, "point", keyboard);
   return (
     <div
       ref={menu}
@@ -308,34 +320,14 @@ function YoloMenu({
       role="menu"
       aria-label={t("yolo.menu")}
       className={styles.menu}
-      // The menu combines a checkbox switch with the archive action.
-      onKeyDown={(event) => {
-        if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-          const items = [
-            ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
-              '[role="menuitemcheckbox"]:not(:disabled), [role="menuitem"]:not(:disabled)',
-            ),
-          ];
-          const index = items.indexOf(document.activeElement as HTMLButtonElement);
-          const next =
-            event.key === "Home"
-              ? 0
-              : event.key === "End"
-                ? items.length - 1
-                : event.key === "ArrowDown"
-                  ? index + 1
-                  : index - 1;
-          items[(next + items.length) % items.length]?.focus();
-          event.preventDefault();
-          return;
-        }
-        menuKeys(event, close);
-      }}
+      onKeyDown={(event) => menuKeys(event, close)}
     >
       {profile && (
         <Button variant="ghost" role="menuitem" onClick={profile}>
           <IconTile icon="settings" tone="blue" size="sm" />
-          <OneLineText>{t(group ? "chat.openGroupSettings" : "chat.openBotSettings")}</OneLineText>
+          <span className={styles.menuText}>
+            {t(group ? "chat.openGroupSettings" : "chat.openBotSettings")}
+          </span>
         </Button>
       )}
       {enabled !== undefined && (
