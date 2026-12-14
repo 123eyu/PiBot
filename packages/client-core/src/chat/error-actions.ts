@@ -320,6 +320,11 @@ export const ERROR_ACTION_CATALOG: Readonly<Record<UserFacingErrorCode, ErrorAct
     primaryAction: "open_workplace",
     secondaryAction: "open_agent_settings",
   },
+  agent_wsl_path_unsupported: {
+    textKey: "errors.agent_wsl_path_unsupported",
+    primaryAction: "open_workplace",
+    secondaryAction: "open_agent_settings",
+  },
   agent_login_required: {
     textKey: "errors.agent_login_required",
     primaryAction: "open_agent_settings",

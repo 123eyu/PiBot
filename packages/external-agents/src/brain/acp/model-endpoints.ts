@@ -6,6 +6,7 @@
 import { readFile } from "node:fs/promises";
 import { isIP } from "node:net";
 import { join } from "node:path";
+import { probeWslAgentConfigFiles } from "@pibot/execution";
 import type { ExternalAgentId } from "@pibot/external-agents-contract";
 
 export interface ModelEndpoints {
@@ -126,6 +127,27 @@ export async function agentModelEndpoints(
     }
   }
   return endpointAllowances(urls, platform);
+}
+
+export async function wslAgentModelEndpoints(
+  agentId: ExternalAgentId,
+  env: Readonly<NodeJS.ProcessEnv>,
+  distro: string,
+  signal: AbortSignal,
+): Promise<ModelEndpoints> {
+  const source = SOURCES[agentId];
+  if (!source) return NONE;
+  const posixFiles = source.files.map((file) => file.replaceAll("\\", "/"));
+  const contents = await probeWslAgentConfigFiles(env, distro, posixFiles, signal).catch(() => []);
+  const urls: string[] = [];
+  for (const text of contents) {
+    try {
+      urls.push(...source.read(text));
+    } catch {
+      // Malformed config: the agent reports that on its own.
+    }
+  }
+  return endpointAllowances(urls, "linux");
 }
 
 export function withEndpoints<T extends { network: readonly string[] }>(

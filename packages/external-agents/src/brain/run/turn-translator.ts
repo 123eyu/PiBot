@@ -171,7 +171,13 @@ export class TurnTranslator {
     private readonly agentName?: string,
     /** Which agent, for the audit rows of the commands and edits it ran without asking. */
     private readonly agentId?: ExternalAgentId,
+    /** Optional path mapper for WSL agents (`/mnt/<drive>/...` → canonical `D:\...`). */
+    private readonly mapPath?: (path: string) => string,
   ) {}
+
+  private displayPath(path: string) {
+    return this.mapPath ? this.mapPath(path) : path;
+  }
 
   /**
    * A step Pi Bot records itself (a bridge call): the agent's words after it still start a new
@@ -316,14 +322,17 @@ export class TurnTranslator {
           )
           .filter((path): path is string => typeof path === "string" && !!path)
           .slice(0, 10)
-          .map((path) => auditText(maskAccount(path), this.local.deps.redactor, 300))
+          .map((path) =>
+            auditText(maskAccount(this.displayPath(path)), this.local.deps.redactor, 300),
+          )
       : [];
     const fromContent: string[] = [];
     const content = ContentSchema.safeParse(update.content);
     if (content.success)
       for (const item of content.data) {
         if (item.type === "content" && "content" in item) fromContent.push(item.content.text);
-        else if (item.type === "diff" && "path" in item) fromContent.push(`(diff) ${item.path}`);
+        else if (item.type === "diff" && "path" in item)
+          fromContent.push(`(diff) ${this.displayPath(item.path)}`);
       }
     const fromRaw: string[] = [];
     const raw = update.rawOutput;
@@ -385,7 +394,8 @@ export class TurnTranslator {
         if (oldest !== undefined) this.printed.delete(oldest);
       }
     }
-    const input = commandInput(update.rawInput);
+    const rawInput = commandInput(update.rawInput);
+    const input = rawInput ? this.displayPath(rawInput) : undefined;
     if (input && !detail?.input) {
       detail ??= this.newDetail(step, update.kind);
       if (detail) detail.input = auditText(maskAccount(input), this.local.deps.redactor, 300);

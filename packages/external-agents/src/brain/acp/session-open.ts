@@ -14,6 +14,8 @@ export const AUTH_REQUIRED = -32000;
 export interface SessionOpenInput {
   agentId: ExternalAgentId;
   cwd: string;
+  /** Mapped path sent to ACP (WSL `/mnt/<drive>/...` when running inside WSL; defaults to `cwd`). */
+  sessionCwd?: string;
   /** The stored session of this topic, resumed when the agent can. */
   stored?: { sessionId: string; cwd: string };
   preferences: AgentPreferences;
@@ -43,7 +45,7 @@ export async function openSession(
 ) {
   const { connection, info } = session;
   const base = {
-    cwd: input.cwd,
+    cwd: input.sessionCwd ?? input.cwd,
     mcpServers: input.mcpServers ?? [],
     ...(input.sessionMeta ? { _meta: input.sessionMeta } : {}),
   };

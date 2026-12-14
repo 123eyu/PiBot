@@ -306,6 +306,8 @@ export const externalAgentsZh = {
     "这轮群聊没有分配任务。请在群聊中 @ 这个外部 Agent，或让统筹在计划里给它分配一个步骤。",
   "errors.agent_folder_required":
     "先给这个话题选一个工作文件夹；如果只读参考与可写文件夹重叠，请将它们分开后重试。",
+  "errors.agent_wsl_path_unsupported":
+    "WSL 里的外部 Agent 只能访问本机本地盘符上的文件夹，不支持网络共享或映射盘。请改选本地盘符上的工作文件夹。",
   "errors.agent_login_required":
     "这个外部 Agent 还没登录。请在终端运行它自己的登录命令（用你自己的账号或 API Key），登录好后再发一次。",
   "errors.agent_unconfirmed":
@@ -326,6 +328,21 @@ export const externalAgentsZh = {
   "errors.adapter_archive": "下载的连接组件解不开，已丢弃。请再试一次。",
   "errors.adapter_unsupported": "这台电脑的系统或芯片暂时不支持这个 Agent 的连接组件。",
   "externalAgents.startupNotice": "{agent} 启动提示：{text}",
+  "externalAgents.wsl.promptTitle": "看看 WSL 里装了哪些 Agent",
+  "externalAgents.wsl.promptBody":
+    "这台电脑上有 WSL 发行版（{distros}）。同意后，Pi Bot 会在检测外部 Agent 时只读查看里面装了哪些编程助手（路径和版本）；检查已停止的发行版会先唤醒它。Pi Bot 不会修改你的发行版，也不读里面的账号或对话。",
+  "externalAgents.wsl.allow": "查看 WSL 里的 Agent",
+  "externalAgents.wsl.disable": "停止检查 WSL",
+  "externalAgents.wsl.enabledHint": "已开启 WSL 检查（{distros}）",
+  "externalAgents.wsl.badge": "WSL · {distro}",
+  "externalAgents.wsl.createSubtitle": "使用 WSL（{distro}）里已安装的 {program}",
+  "externalAgents.wsl.sandboxHint":
+    "在 Pi Bot 的 WSL2 隔离沙箱里运行（{distro}）：只能改这个话题的工作文件夹、只能连上面列出的网站，无法调用 Windows 程序或访问其他盘符；要动手前会在 Pi Bot 里弹审批卡。",
+  "externalAgents.wsl.unisolatedHint":
+    "这个 WSL 发行版（{distro}）不是 Pi Bot 的隔离沙箱：它会在该发行版里直接运行（不隔离）；要动手前仍会在 Pi Bot 里弹审批卡。",
+  "externalAgents.wsl.nodeMissing":
+    "在 WSL（{distro}）里运行 {name} 需要 Linux 版 Node.js，请先在该发行版里安装 Node.js 后重新检测。",
+  "externalAgents.wsl.loginCommand": "wsl -d {distro} -- {command}",
 } as const;
 
 export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } = {
@@ -665,6 +682,8 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
     "This group turn had no assigned task. Mention the external agent in the group or have the coordinator assign it a plan step.",
   "errors.agent_folder_required":
     "Choose a working folder for this topic first. If a read-only reference overlaps a writable folder, separate them and try again.",
+  "errors.agent_wsl_path_unsupported":
+    "External agents in WSL can only work in folders on a local Windows drive, not network shares or mapped drives. Choose a folder on a local drive.",
   "errors.agent_login_required":
     "This external agent is not signed in. Run its own sign-in command in a terminal (with your own account or API key), then send again.",
   "errors.agent_unconfirmed":
@@ -690,4 +709,19 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "errors.adapter_unsupported":
     "This agent's connector doesn't support this computer's system or chip yet.",
   "externalAgents.startupNotice": "{agent} startup notice: {text}",
+  "externalAgents.wsl.promptTitle": "Look for agents installed inside WSL",
+  "externalAgents.wsl.promptBody":
+    "This computer has WSL distros ({distros}). With your permission, Pi Bot will inspect them read-only for installed coding agents (paths and versions only). Checking a stopped distro wakes it up. Pi Bot never modifies your distros or reads accounts or chats.",
+  "externalAgents.wsl.allow": "Look inside WSL",
+  "externalAgents.wsl.disable": "Stop checking WSL",
+  "externalAgents.wsl.enabledHint": "Checking WSL ({distros})",
+  "externalAgents.wsl.badge": "WSL · {distro}",
+  "externalAgents.wsl.createSubtitle": "Uses {program} installed inside WSL ({distro})",
+  "externalAgents.wsl.sandboxHint":
+    "Runs inside Pi Bot's WSL2 isolation sandbox ({distro}): can only edit this topic's work folder and reach the listed sites, with Windows interop and other drives blocked. Asks in Pi Bot before acting.",
+  "externalAgents.wsl.unisolatedHint":
+    "This WSL distro ({distro}) is not Pi Bot's isolation sandbox: it runs directly inside that distro without sandbox isolation. It still asks in Pi Bot before acting.",
+  "externalAgents.wsl.nodeMissing":
+    "Running {name} inside WSL ({distro}) requires Linux Node.js in that distro. Install Node.js there and detect again.",
+  "externalAgents.wsl.loginCommand": "wsl -d {distro} -- {command}",
 };

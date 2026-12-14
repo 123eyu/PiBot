@@ -895,6 +895,32 @@ const methodCases = {
     badParams: { scan: true },
     badResult: { isolation: "maybe", agents: [] },
   },
+  "externalAgents.setWslScan": {
+    params: { enabled: true },
+    result: {
+      isolation: "unisolated",
+      agents: [],
+      wslScan: {
+        available: true,
+        consented: true,
+        distros: ["pibot-sandbox"],
+        sandboxDistro: "pibot-sandbox",
+      },
+      wslAgents: [
+        {
+          agentId: "opencode",
+          distro: "pibot-sandbox",
+          program: "/usr/local/bin/opencode",
+          version: "1.0.0",
+          adapter: null,
+          sandboxed: true,
+          confirmedUnisolated: false,
+        },
+      ],
+    },
+    badParams: { enabled: "yes" },
+    badResult: { isolation: "maybe", agents: [] },
+  },
   "externalAgents.detectPreset": {
     params: { presetId: "goose" },
     result: { installed: false },

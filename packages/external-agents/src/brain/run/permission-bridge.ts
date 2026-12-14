@@ -2,7 +2,7 @@
 // is judged as the Pi Bot tool it resembles, so permission levels, remembered grants, YOLO limits,
 // danger rules, the approval card and the audit all apply unchanged. Pi Bot only answers; the
 // agent performs the action itself, inside its outer sandbox (none on Windows).
-import { resolve } from "node:path";
+import { resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { RequestPermissionParams, SessionUpdate, ToolKind } from "@pibot/acp-schemas";
 import type { LocalToolCall } from "@pibot/agent";
@@ -17,6 +17,7 @@ import {
   type LocalService,
   type ToolRunContext,
 } from "@pibot/brain/kit";
+import { windowsPathFromWsl } from "@pibot/execution";
 import type { ExternalAgentId } from "@pibot/external-agents-contract";
 import { expandHome, externalAgentPermissionDenial } from "@pibot/policy";
 import { BRIDGE_TOOLS } from "../bridge/bridge-tools.ts";
@@ -436,7 +437,7 @@ export class TurnPermissionCalls {
    * (never a title, never a command), absolute against the session folder. Steps that failed or
    * whose request Pi Bot refused (`skip`) wrote nothing of their own.
    */
-  written(cwd: string, skip: ReadonlySet<string>) {
+  written(cwd: string, skip: ReadonlySet<string>, wslDistro?: string) {
     const paths = new Set<string>();
     for (const [id, call] of this.calls) {
       if (call.executes || call.status === "failed" || skip.has(id)) continue;
@@ -448,7 +449,18 @@ export class TurnPermissionCalls {
             : call.facts.namedKind
           : call.kind;
       if (kind !== "edit" && kind !== "move") continue;
-      for (const path of call.facts.paths) paths.add(resolve(cwd, path));
+      for (const raw of call.facts.paths) {
+        if (wslDistro) {
+          if (raw.startsWith("/")) {
+            const mapped = windowsPathFromWsl(raw);
+            if (mapped) paths.add(mapped);
+            continue;
+          }
+          paths.add(win32.resolve(cwd, raw.replaceAll("/", "\\")));
+          continue;
+        }
+        paths.add(resolve(cwd, raw));
+      }
     }
     return [...paths];
   }
@@ -531,6 +543,8 @@ export interface PermissionScope {
   agentName: string;
   cwd: string;
   unisolated: boolean;
+  /** Windows: WSL2 distribution when this agent runs inside WSL (maps /mnt/<drive> paths back). */
+  wslDistro?: string;
   confirmReadOnlyCommand?: boolean;
   /** The run that handed this work over; its topic shows the cards. */
   cardContext?: ToolRunContext;
@@ -628,6 +642,26 @@ function errorKind(error: unknown) {
 function permissionPath(scope: PermissionScope, spelling: string) {
   if (spelling.length > 4096 || /(?:^|[\\/])(?:\.|%2e){2}(?:[\\/]|$)/i.test(spelling))
     return undefined;
+  if (scope.wslDistro) {
+    let guest = spelling;
+    if (/^file:\/\//i.test(guest)) {
+      try {
+        const parsed = new URL(guest);
+        if (parsed.hostname && parsed.hostname !== "localhost") return undefined;
+        guest = decodeURIComponent(parsed.pathname);
+      } catch {
+        return undefined;
+      }
+    } else if (/^[a-z][a-z0-9+.-]*:\/\//i.test(guest)) {
+      return undefined;
+    }
+    if (!guest || guest.includes("\0") || guest.split(/[\\/]/).includes("..")) return undefined;
+    // Inside WSL, `~` points to the Linux guest home, not Windows USERPROFILE: keep the approval card.
+    if (guest.startsWith("~")) return undefined;
+    if (guest.startsWith("/")) return windowsPathFromWsl(guest);
+    if (/^[a-z]:(?![\\/])/i.test(guest) || /^\\/.test(guest)) return undefined;
+    return win32.resolve(scope.cwd, guest.replaceAll("/", "\\"));
+  }
   const path = localPath(spelling);
   if (
     !path ||

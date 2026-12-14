@@ -10,6 +10,7 @@ export async function probeAccount(
   signal: AbortSignal,
   isolation: "sandbox" | "unisolated",
   botId?: string,
+  wsl?: { distro: string; nodePath?: string; isNodeEntry?: boolean; appVersion?: string },
 ): Promise<"unknown" | "login_required" | "signed_in"> {
   // Antigravity has no status command, and its plain start opens a Google sign-in in the browser
   // when no login is saved. Its state comes from the ACP start instead: signed out, session/new
@@ -35,6 +36,7 @@ export async function probeAccount(
       writeRoots: [folder],
       isolation,
       ...(botId ? { botId } : {}),
+      ...(wsl ? { wsl } : {}),
       signal,
     });
     // Keep only a boolean status observation. Do not retain the vendor's account output
