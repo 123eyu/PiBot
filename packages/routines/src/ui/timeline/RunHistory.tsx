@@ -27,6 +27,7 @@ const resumable = (run: RunView) =>
 export function runFailureKey(code: string) {
   if (code === "routine_preauth_reauthorization_required")
     return "routines.reauthorizationRequired" as const;
+  if (code === "model_not_configured") return "errors.no_model" as const;
   if (code === "missed_too_old") return "routines.missedTooOld" as const;
   const parsed = AgentErrorCodeSchema.safeParse(code);
   return parsed.success ? (`errors.${parsed.data}` as const) : ("routines.failed" as const);
@@ -69,7 +70,7 @@ export function RunRow({
 }) {
   const { t, language } = useSettings();
   const { peer } = useRpc();
-  const { navigate, closeSettings } = useNavigation();
+  const { navigate, closeSettings, openSettings } = useNavigation();
   const action = useRoutineAction();
   const { RunReceipt } = useRoutinesPorts();
   const [expanded, setExpanded] = useState(defaultExpanded);
@@ -145,6 +146,11 @@ export function RunRow({
           )}
           {!activeRun(run) && run.runId && <RunReceipt runId={run.runId} />}
           <div className={styles.runRowActions}>
+            {run.errorCode === "model_not_configured" && (
+              <Button variant="ghost" onClick={() => openSettings("models")}>
+                {t("chat.configureModel")}
+              </Button>
+            )}
             {run.conversationId && (
               <Button
                 variant="secondary"

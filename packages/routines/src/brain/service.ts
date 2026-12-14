@@ -481,6 +481,9 @@ export class RoutineService {
         RpcErrorCodes.routineReauthorizationRequired,
         "routine_preauth_reauthorization_required",
       );
+    const bot = new BotsRepo(this.deps.db).get(routine.botId);
+    if (bot && bot.kind !== "agent" && (!bot.modelProvider || !bot.modelId))
+      throw new RpcError(RpcErrorCodes.noModel, "model_not_configured");
     await this.assertImageSchedule(routine.botId);
     const r = this.runs.enqueue(
       {
