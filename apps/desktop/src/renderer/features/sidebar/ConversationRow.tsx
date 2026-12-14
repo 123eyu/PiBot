@@ -1,3 +1,4 @@
+import { UnisolatedBadge } from "@pibot/external-agents/ui";
 import type { AgentErrorCode, Bot, Group, SidebarEntry } from "@pibot/protocol";
 import { BotAvatar, botAvatarLook, groupColor, useSettings, useT } from "@pibot/renderer-kit";
 import { GroupAvatar, Icon } from "@pibot/ui";
@@ -127,6 +128,9 @@ export function ConversationRow({
               size={44}
               state={status === "waiting" ? "waiting" : status === "running" ? "working" : "idle"}
             />
+          )}
+          {bot?.kind === "agent" && (
+            <UnisolatedBadge botId={bot.id} compact className={styles.isolationBadge} />
           )}
           {bot?.isMain && (
             <span className={styles.mainBadge} role="img" aria-label={t("sidebar.mainBot")}>

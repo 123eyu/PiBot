@@ -121,6 +121,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   windows_ordinary_command: "policy.reason.windows_ordinary_command",
   windows_read_only: "policy.reason.windows_read_only",
   windows_file_read_confirmation: "policy.reason.windows_file_read_confirmation",
+  external_agent_unisolated: "policy.reason.external_agent_unisolated",
   windows_unisolated: "policy.reason.windows_unisolated",
   outside_sandbox_once: "policy.reason.outside_sandbox_once",
   outside_sandbox_strict: "policy.reason.outside_sandbox_strict",

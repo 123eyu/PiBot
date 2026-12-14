@@ -54,7 +54,7 @@ export async function authorizeDelegatedAction(
   context: ToolRunContext,
   call: LocalToolCall,
   options: {
-    /** Windows: no sandbox around the agent; a command can never be allowed silently. */
+    /** No Pi Bot sandbox around the agent; a command cannot be allowed silently. */
     unisolated: boolean;
     /** Managed Codex asks for commands even when ordinary read-only calls would pass. */
     confirmReadOnlyCommand?: boolean;
@@ -91,9 +91,14 @@ export async function authorizeDelegatedAction(
           local.deps.platform === "win32"
             ? applyWindowsCommandConsent(result, false)
             : explainPolicyResult(
-                { ...result, decision: "ask", reason: "windows_unisolated", canRemember: false },
+                {
+                  ...result,
+                  decision: "ask",
+                  reason: "external_agent_unisolated",
+                  canRemember: false,
+                },
                 "boundary",
-                "windows_unisolated",
+                "external_agent_unisolated",
               );
       } else if (
         options.confirmReadOnlyCommand &&

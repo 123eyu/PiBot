@@ -1,3 +1,4 @@
+import { AgentIsolationProvider } from "@pibot/external-agents/ui";
 import { en, zh } from "@pibot/i18n";
 import { useNavigation, useRpc, useSettings, useT, useWorkspace } from "@pibot/renderer-kit";
 import { RoutineOverlay, routineTarget, useRoutineNavigation } from "@pibot/routines/ui";
@@ -313,7 +314,7 @@ function Routes() {
 }
 
 function Themed() {
-  const { theme } = useSettings();
+  const { theme, settings } = useSettings();
   return (
     <ThemeProvider theme={theme}>
       <NavigationProvider>
@@ -326,7 +327,9 @@ function Themed() {
                     <UpdatesProvider>
                       <DisplaySizeProvider>
                         <OfflineSendsProvider>
-                          <Routes />
+                          <AgentIsolationProvider strict={settings?.strictSandbox === true}>
+                            <Routes />
+                          </AgentIsolationProvider>
                         </OfflineSendsProvider>
                       </DisplaySizeProvider>
                     </UpdatesProvider>

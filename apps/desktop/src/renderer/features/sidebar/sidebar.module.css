@@ -89,6 +89,17 @@
   color: var(--text);
   font-size: 15px;
 }
+.isolationBadge {
+  position: absolute;
+  inset-inline-end: -2px;
+  top: -2px;
+  height: 17px;
+  min-width: 17px;
+  padding: 2px;
+  justify-content: center;
+  border: 1px solid var(--card);
+}
+
 .summary > span:not(.accountBadge) {
   min-height: 1.5em;
   overflow: hidden;

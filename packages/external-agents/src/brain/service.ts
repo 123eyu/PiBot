@@ -24,7 +24,7 @@ import {
 import { type Bot, RpcError } from "@pibot/external-agents-contract/full";
 import { AGENT_COLORS, AGENT_LOGOS } from "@pibot/external-agents-contract/logos";
 import type { Logger } from "@pibot/observability";
-import { BotsRepo, transaction } from "@pibot/storage";
+import { BotsRepo, SettingsRepo, transaction } from "@pibot/storage";
 import {
   type AgentBotRecord,
   type AgentPreferences,
@@ -42,7 +42,7 @@ import {
   applyModel,
   type OpenInput,
 } from "./acp/agent-sessions.ts";
-import { CLAUDE_SESSION_OPTIONS } from "./acp/claude-options.ts";
+import { CLAUDE_NATIVE_SESSION_OPTIONS, CLAUDE_SESSION_OPTIONS } from "./acp/claude-options.ts";
 import { dshDefaultModel, dshTarget } from "./acp/dsh-patch.ts";
 import type { LaunchDeps } from "./acp/launch.ts";
 import { agentModelEndpoints } from "./acp/model-endpoints.ts";
@@ -76,12 +76,12 @@ function unconfirmedMode(agentId: ExternalAgentId, preferences: AgentPreferences
  */
 function workingPreferences(
   agentId: ExternalAgentId,
-  platform: NodeJS.Platform,
+  isolation: "sandbox" | "unisolated",
   preferences: AgentPreferences,
 ): AgentPreferences {
   if (!preferences.mode) return preferences;
   const hiddenCodexMode =
-    agentId === "codex" && platform !== "win32" && preferences.mode !== CODEX_PROFILE_MODE;
+    agentId === "codex" && isolation === "sandbox" && preferences.mode !== CODEX_PROFILE_MODE;
   if (!hiddenCodexMode && !unconfirmedMode(agentId, preferences)) return preferences;
   const { mode: _hidden, modeConfirmed: _confirmed, ...rest } = preferences;
   return rest;
@@ -224,7 +224,14 @@ export class ExternalAgentsService {
         if (force) await this.probeDefaultOptions(record, deadline);
         return this.accountStatus(botId);
       }
-      const kind = await probeAccount(this.deps, record.agentId, program, deadline, isolation);
+      const kind = await probeAccount(
+        this.deps,
+        record.agentId,
+        program,
+        deadline,
+        isolation,
+        botId,
+      );
       // A concurrent completed run is newer evidence than this probe.
       if (this.accountStatus(botId).checkedAt === prior.checkedAt) {
         // Unsupported status queries provide no new evidence. A positive sign-in only proves
@@ -244,20 +251,36 @@ export class ExternalAgentsService {
     return this.accountStatus(botId);
   }
 
-  /**
-   * How this platform runs the agent now. Windows needs the confirmation of exactly this agent
-   * (a known agent by id, a custom command by Bot and command digest).
-   */
+  strictSandbox() {
+    return new SettingsRepo(this.deps.db).get().strictSandbox === true;
+  }
+
+  confirmationKey(record: Pick<AgentBotRecord, "botId" | "agentId" | "custom">) {
+    return confirmationSubject(record, record.botId, this.deps.platform !== "win32");
+  }
+
+  hasNoAskPreference(record: AgentBotRecord) {
+    return [
+      this.bots.defaults(record.botId).preferences,
+      ...this.sessionsRepo.preferences(record.botId),
+    ].some(
+      ({ mode, modeConfirmed }) =>
+        !!mode && (mode === modeConfirmed || isNoAskMode(record.agentId, mode)),
+    );
+  }
+
   isolation(
     record: Pick<AgentBotRecord, "botId" | "agentId" | "custom">,
   ): "sandbox" | "unisolated" | "unconfirmed" | "unavailable" {
-    if (this.deps.platform === "win32")
-      return this.confirmations.confirmed(confirmationSubject(record, record.botId))
+    if (this.deps.platform === "win32") {
+      if (this.strictSandbox()) return "unavailable";
+      return this.confirmations.confirmed(this.confirmationKey(record))
         ? "unisolated"
         : "unconfirmed";
-    return this.deps.platform === "darwin" || this.deps.platform === "linux"
-      ? "sandbox"
-      : "unavailable";
+    }
+    return !this.strictSandbox() && this.confirmations.confirmed(this.confirmationKey(record))
+      ? "unisolated"
+      : "sandbox";
   }
 
   platformIsolation() {
@@ -388,7 +411,8 @@ export class ExternalAgentsService {
       agentId: record.agentId,
       custom: record.custom,
       adapterVersion: record.adapterVersion,
-      confirmedUnisolated: this.confirmations.confirmed(confirmationSubject(record, record.botId)),
+      confirmedUnisolated: this.confirmations.confirmed(this.confirmationKey(record)),
+      ...(this.sessions.hasUnisolated(record.botId, true) ? { runningUnisolated: true } : {}),
     };
   }
 
@@ -414,7 +438,10 @@ export class ExternalAgentsService {
     };
   }
 
-  async createBot(params: { agentId: ExternalAgentId; name?: string; custom?: CustomAgent }) {
+  async createBot(
+    params: { agentId: ExternalAgentId; name?: string; custom?: CustomAgent },
+    onCreate?: (record: AgentBotRecord) => void,
+  ) {
     if ((params.agentId === "custom") !== !!params.custom)
       throw new AgentRunError("agent_unavailable");
     const record = { agentId: params.agentId, custom: params.custom ?? null };
@@ -448,20 +475,26 @@ export class ExternalAgentsService {
         memoryMode: "ask",
         memoryExtraction: false,
       });
-      this.bots.create({
+      const agentBot = {
         botId: created.id,
         agentId: params.agentId,
         custom: params.custom ?? null,
         adapterVersion: isAdapterAgent(params.agentId)
           ? this.adapters.manifest(params.agentId).version
           : null,
-      });
+      };
+      this.bots.create(agentBot);
+      onCreate?.(agentBot);
       return created;
     });
     return bot;
   }
 
-  private async launchTarget(record: AgentBotRecord, signal: AbortSignal) {
+  private async launchTarget(
+    record: AgentBotRecord,
+    signal: AbortSignal,
+    isolation: "sandbox" | "unisolated",
+  ) {
     const program = await this.program(record);
     if (!program) throw new AgentRunError("agent_unavailable");
     if (record.agentId === "custom") {
@@ -491,7 +524,14 @@ export class ExternalAgentsService {
       };
     if (descriptor.launch.kind === "native")
       return {
-        target: { kind: "program" as const, path: program, args: descriptor.launch.args },
+        target: {
+          kind: "program" as const,
+          path: program,
+          args:
+            isolation === "sandbox"
+              ? descriptor.launch.args
+              : this.nativeArgs(record.agentId, descriptor.launch.args),
+        },
         env: {},
       };
     const agent = record.agentId as AdapterAgent;
@@ -499,8 +539,8 @@ export class ExternalAgentsService {
     const env: Record<string, string> = { [descriptor.launch.adapter.programEnv]: program };
     const readRoots: string[] = [];
     if (record.agentId === "codex")
-      env[CODEX_MANAGED_APPROVALS] = this.deps.platform === "win32" ? "native" : "outer";
-    if (record.agentId === "codex" && this.deps.platform !== "win32") {
+      env[CODEX_MANAGED_APPROVALS] = isolation === "unisolated" ? "native" : "outer";
+    if (record.agentId === "codex" && isolation === "sandbox") {
       const launcher = await codexLauncher(this.deps.dataDir, program);
       env[descriptor.launch.adapter.programEnv] = launcher.path;
       env.INITIAL_AGENT_MODE = CODEX_PROFILE_MODE;
@@ -515,6 +555,16 @@ export class ExternalAgentsService {
       },
       env,
     };
+  }
+
+  private nativeArgs(agentId: ExternalAgentId, args: readonly string[]) {
+    if (this.deps.platform === "win32") return args;
+    // These flags were injected by Pi Bot to avoid nesting the vendor's protection.
+    if (agentId === "cursor")
+      return args.filter((arg) => arg !== "--sandbox" && arg !== "disabled");
+    if (agentId === "qwen")
+      return args.filter((arg) => arg !== "--approval-mode" && arg !== "default");
+    return args;
   }
 
   async openProcess(
@@ -535,10 +585,12 @@ export class ExternalAgentsService {
     // Listening before the first launch: the sandbox can only admit an endpoint that exists.
     await this.bridge.start();
     const open = async () => {
-      const launch = await this.launchTarget(record, input.signal);
+      const launch = await this.launchTarget(record, input.signal, input.isolation);
       const defaultModel = record.agentId === "dsh" ? await dshDefaultModel(this.deps) : undefined;
       const defaultMode =
-        record.agentId === "custom" ? undefined : agentDescriptor(record.agentId).defaultMode;
+        record.agentId === "custom" || input.isolation === "unisolated"
+          ? undefined
+          : agentDescriptor(record.agentId).defaultMode;
       const options: OpenInput = {
         key,
         agentId: record.agentId,
@@ -556,7 +608,7 @@ export class ExternalAgentsService {
         // The topic's own picks over the Bot's defaults for new topics.
         preferences: workingPreferences(
           record.agentId,
-          this.deps.platform,
+          input.isolation,
           mergePreferences(this.bots.defaults(record.botId).preferences, stored?.preferences ?? {}),
         ),
         ...(record.agentId === "claude"
@@ -564,11 +616,14 @@ export class ExternalAgentsService {
               // Claude's own sandbox cannot nest in Pi Bot's; bypass mode stays unavailable.
               sessionMeta: {
                 claudeCode: {
-                  options: CLAUDE_SESSION_OPTIONS,
+                  options:
+                    input.isolation === "sandbox"
+                      ? CLAUDE_SESSION_OPTIONS
+                      : CLAUDE_NATIVE_SESSION_OPTIONS,
                 },
               },
               // "default" asks before edits and commands, so Pi Bot's policy decides them.
-              defaultMode: "default",
+              ...(input.isolation === "sandbox" ? { defaultMode: "default" } : {}),
             }
           : {}),
         ...(defaultMode ? { defaultMode } : {}),
@@ -600,7 +655,7 @@ export class ExternalAgentsService {
     },
   ) {
     await this.bridge.start();
-    const launch = await this.launchTarget(record, input.signal);
+    const launch = await this.launchTarget(record, input.signal, input.isolation);
     const stored = this.sessionsRepo.get(record.botId, input.conversationId);
     return this.sessions.prewarm({
       key: { botId: record.botId, conversationId: input.conversationId },
@@ -617,7 +672,7 @@ export class ExternalAgentsService {
       ...(stored?.sessionId ? { stored: { sessionId: stored.sessionId, cwd: stored.cwd } } : {}),
       preferences: workingPreferences(
         record.agentId,
-        this.deps.platform,
+        input.isolation,
         mergePreferences(this.bots.defaults(record.botId).preferences, stored?.preferences ?? {}),
       ),
       signal: input.signal,
@@ -668,7 +723,7 @@ export class ExternalAgentsService {
   }
 
   private async probeDefaultOptions(record: AgentBotRecord, requested?: AbortSignal) {
-    const isolation = this.isolation(record);
+    const isolation = this.deps.platform === "win32" ? this.isolation(record) : "sandbox";
     if (isolation !== "sandbox" && isolation !== "unisolated") return;
     const signal = AbortSignal.any([
       this.lifetime.signal,
@@ -695,7 +750,7 @@ export class ExternalAgentsService {
     );
     let options: AgentSessionOptions;
     try {
-      const launch = await this.launchTarget(record, signal);
+      const launch = await this.launchTarget(record, signal, isolation);
       const session = await sessions.open({
         key: { botId: record.botId, conversationId: record.botId },
         agentId: record.agentId,
@@ -714,7 +769,10 @@ export class ExternalAgentsService {
           ? {
               sessionMeta: {
                 claudeCode: {
-                  options: CLAUDE_SESSION_OPTIONS,
+                  options:
+                    isolation === "sandbox"
+                      ? CLAUDE_SESSION_OPTIONS
+                      : CLAUDE_NATIVE_SESSION_OPTIONS,
                 },
               },
             }
@@ -755,10 +813,16 @@ export class ExternalAgentsService {
   private rawOptions(botId: string, conversationId?: string): AgentSessionOptions {
     const empty = { mode: null, model: null, settings: [], commands: [], refusedModel: null };
     const defaults = this.bots.defaults(botId);
-    const agentId = this.bots.get(botId)?.agentId;
+    const record = this.bots.get(botId);
     // What a session would open with, so an unconfirmed no-ask mode is not shown as current.
     const working = (preferences: AgentPreferences) =>
-      agentId ? workingPreferences(agentId, this.deps.platform, preferences) : preferences;
+      record
+        ? workingPreferences(
+            record.agentId,
+            this.isolation(record) === "sandbox" ? "sandbox" : "unisolated",
+            preferences,
+          )
+        : preferences;
     if (!conversationId)
       return withPreferences(defaults.options ?? empty, working(defaults.preferences));
     const live = this.sessions.get({ botId, conversationId })?.options;
@@ -800,7 +864,8 @@ export class ExternalAgentsService {
       ...options,
       commands: options.commands.filter(({ name }) => !/^review(?:-branch|-commit)?$/.test(name)),
     };
-    if (this.deps.platform === "win32" || !options.mode) return presented;
+    const record = this.bots.get(botId);
+    if (!record || this.isolation(record) !== "sandbox" || !options.mode) return presented;
     const profile = options.mode.options.find((item) => item.id === CODEX_PROFILE_MODE);
     if (!profile) return presented;
     const zh = this.deps.language() === "zh";
@@ -832,6 +897,7 @@ export class ExternalAgentsService {
       confirmed?: true;
     },
     signal: AbortSignal,
+    authorizeNoAsk?: () => void,
   ) {
     const agentId = this.bots.get(botId)?.agentId;
     if (agentId === "cline" && change.kind === "config" && change.configId === "auto_approve")
@@ -847,6 +913,7 @@ export class ExternalAgentsService {
       });
     // Checked here, not only in the window: any caller (a phone, an old window) gets the refusal.
     if (noAsk && !change.confirmed) throw new RpcError(-32602, "agent_mode_needs_confirmation");
+    if (noAsk) authorizeNoAsk?.();
     const patch: AgentPreferences =
       change.kind === "config" && change.configId
         ? { config: { [change.configId]: change.value } }
@@ -893,6 +960,7 @@ export class ExternalAgentsService {
       this.rememberBotOptions(botId, live.options);
     }
     // Remembered after the agent accepted it (or, with no live session, for its next start).
+    if (noAsk) authorizeNoAsk?.();
     this.bots.setDefault(botId, patch);
     if (conversationId) this.sessionsRepo.setPreference(botId, conversationId, patch);
     return this.options(botId, conversationId);

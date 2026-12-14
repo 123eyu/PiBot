@@ -5,8 +5,25 @@ import { safeAuditText } from "./text.ts";
 
 type Tone = "ok" | "warn" | "danger" | "muted";
 
-export function isAgentAudit(entry: Pick<AuditEntry, "kind">): boolean {
-  return entry.kind.startsWith("external_agent.") || entry.kind.startsWith("acp.");
+const isolationChanges: Record<string, TranslationKey> = {
+  user_confirmed: "externalAgents.unisolated.auditEnabled",
+  user_revoked: "externalAgents.unisolated.auditRevoked",
+  unisolated_no_ask_confirmed: "externalAgents.unisolated.auditDanger",
+};
+
+function isolationChange(entry: Pick<AuditEntry, "kind" | "detail">) {
+  return entry.kind === "permissions.changed" &&
+    entry.detail.externalAgent?.isolation === "unisolated"
+    ? isolationChanges[entry.detail.reasonCode ?? ""]
+    : undefined;
+}
+
+export function isAgentAudit(entry: Pick<AuditEntry, "kind" | "detail">): boolean {
+  return (
+    entry.kind.startsWith("external_agent.") ||
+    entry.kind.startsWith("acp.") ||
+    !!isolationChange(entry)
+  );
 }
 
 function agentName(entry: AuditEntry, t: AuditT): string {
@@ -49,10 +66,14 @@ export function agentAuditSummary(entry: AuditEntry, t: AuditT): string {
     return t(key, { name });
   }
   const agent = agentName(entry, t);
+  const change = isolationChange(entry);
+  if (change) return t(change, { name: agent });
   switch (entry.kind) {
     case "external_agent.prewarmed":
       return t("audit.externalAgent.prewarmed");
     case "external_agent.started":
+      if (detail.reasonCode === "unisolated_launch")
+        return t("externalAgents.unisolated.auditLaunch", { name: agent });
       return t(
         detail.externalAgent?.isolation === "unisolated"
           ? "audit.externalAgent.startedOutside"
@@ -87,9 +108,11 @@ export function agentAuditSummary(entry: AuditEntry, t: AuditT): string {
 
 export function agentAuditResult(entry: AuditEntry, t: AuditT): { text: string; tone: Tone } {
   const detail = entry.detail;
+  if (isolationChange(entry) && detail.reasonCode !== "user_revoked")
+    return { text: t("externalAgents.unisolated.badge"), tone: "warn" };
   if (entry.kind === "external_agent.started")
     return detail.externalAgent?.isolation === "unisolated"
-      ? { text: t("audit.externalAgent.outside"), tone: "warn" }
+      ? { text: t("externalAgents.unisolated.badge"), tone: "warn" }
       : { text: "", tone: "muted" };
   if (entry.kind === "external_agent.finished") {
     const code = detail.reasonCode ?? "";

@@ -1,6 +1,4 @@
-// The only way an external ACP agent process starts (hard rule 9). macOS / Linux run it inside
-// the agent's outer sandbox; Windows has no command sandbox and runs it unisolated only after the
-// user confirmed that agent — the brain passes `unisolated` only then.
+// The only way an external ACP agent process starts. The brain authorizes the launch boundary.
 import { isAbsolute, resolve } from "node:path";
 import { startUnisolatedConnectorServer } from "../connectors/connector-unisolated.ts";
 import { type ConnectorServerStream, openSandboxedStdio } from "../connectors/stdio-host.ts";
@@ -30,6 +28,7 @@ export interface ExternalAgentLaunch {
   sandbox: Omit<ExternalAgentSandboxInput, "signal" | "platform">;
   tempDir: string;
   signal: AbortSignal;
+  beforeUnisolatedSpawn?(): void;
   redactor?: ExecRedactor;
   /** Dev-probe seam: run this host script instead of the built-in sandbox host. */
   hostScriptPath?: string;
@@ -49,7 +48,8 @@ export async function startExternalAgent(
   const env: NodeJS.ProcessEnv = { ...options.env };
   const roots = options.sandbox.writeRoots;
   if (options.isolation === "unisolated") {
-    if (options.platform !== "win32") throw new ExecError("isolation_unavailable");
+    if (!["win32", "darwin", "linux"].includes(options.platform))
+      throw new ExecError("isolation_unavailable");
     return startUnisolatedConnectorServer({
       platform: options.platform,
       command,
@@ -57,6 +57,10 @@ export async function startExternalAgent(
       cwd: options.cwd,
       env,
       readWriteRoots: roots,
+      ...(options.platform === "win32"
+        ? {}
+        : { outsideSandbox: { userHome: options.sandbox.systemHome, userEnv: env } }),
+      ...(options.beforeUnisolatedSpawn ? { beforeSpawn: options.beforeUnisolatedSpawn } : {}),
       signal: options.signal,
     });
   }

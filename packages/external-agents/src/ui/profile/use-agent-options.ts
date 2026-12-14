@@ -8,6 +8,7 @@ export type Change = {
   value: string;
   /** The user confirmed a mode in which the agent acts without asking. */
   confirmed?: true;
+  dangerConfirmed?: true;
 };
 
 const prewarmAt = new Map<string, number>();
@@ -21,6 +22,7 @@ export function useAgentOptions(botId: string, conversationId?: string, enabled 
     botId: string;
     value: boolean | null;
   }>();
+  const [unisolated, setUnisolated] = useState(false);
   const [notices, setNotices] = useState<readonly string[]>([]);
   const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState<"refused" | "failed">();
@@ -55,11 +57,12 @@ export function useAgentOptions(botId: string, conversationId?: string, enabled 
         { botId, ...(conversationId ? { conversationId } : {}) },
         { signal: controller.signal },
       )
-      .then(({ notices: next, acceptsImages, ...result }) => {
+      .then(({ notices: next, acceptsImages, unisolated, ...result }) => {
         if (controller.signal.aborted) return;
         setImageCapability({ botId, value: acceptsImages ?? null });
         setOptions(result);
         setNotices(next);
+        setUnisolated(unisolated === true);
       })
       .catch(() => {
         // Options are decoration: without them the form says the agent has not offered any yet.
@@ -136,6 +139,7 @@ export function useAgentOptions(botId: string, conversationId?: string, enabled 
     options,
     acceptsImages: enabled && imageCapability?.botId === botId ? imageCapability.value : null,
     notices,
+    unisolated,
     change,
     failed,
     refresh,

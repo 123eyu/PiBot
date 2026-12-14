@@ -34,6 +34,9 @@ export interface LaunchDeps {
   redactor: BrainRedactor;
   /** Pi Bot's MCP bridge endpoint, once listening; the sandbox lets the agent reach it. */
   bridge?: () => AgentBridgeEndpoint | undefined;
+  /** Recheck consent at spawn, after asynchronous path and agent discovery. */
+  authorizeUnisolated?(input: LaunchInput): void;
+  unisolatedStarted?(input: LaunchInput): void;
 }
 
 /**
@@ -80,6 +83,7 @@ export function agentEnvironment(
   deps: LaunchDeps,
   extra: Record<string, string> = {},
   agentId?: ExternalAgentId,
+  isolation: LaunchInput["isolation"] = "sandbox",
 ) {
   const names = deps.platform === "win32" ? WINDOWS_ENV : POSIX_ENV;
   const env: NodeJS.ProcessEnv = {};
@@ -95,7 +99,9 @@ export function agentEnvironment(
     // process-local override sends edits, commands, web fetch, web search and MCP calls to Pi
     // Bot's policy and approvals, leaving its own reads, searches and bookkeeping allowed, without
     // changing the person's config.
-    ...(agentId === "opencode" ? { OPENCODE_PERMISSION: OPENCODE_PERMISSION } : {}),
+    ...(agentId === "opencode" && (isolation === "sandbox" || deps.platform === "win32")
+      ? { OPENCODE_PERMISSION }
+      : {}),
   };
 }
 
@@ -165,9 +171,12 @@ export async function launchAgent(
     (await agentNodeVersion(input.target.path, nodePackage, deps.platform)) !== undefined;
   // Detection (offline) never talks to Pi Bot; Windows has no sandbox to open it in.
   const bridge = input.offline ? undefined : deps.bridge?.();
-  return startExternalAgent({
+  const stream = await startExternalAgent({
     platform: deps.platform,
     isolation: input.isolation,
+    ...(deps.authorizeUnisolated
+      ? { beforeUnisolatedSpawn: () => deps.authorizeUnisolated?.(input) }
+      : {}),
     program:
       input.target.kind === "adapter"
         ? { kind: "node", script: input.target.entry, args: [] }
@@ -180,6 +189,7 @@ export async function launchAgent(
       deps,
       input.agent.id === "dsh" ? { ...dshEnvironment(input.isolation), ...input.env } : input.env,
       input.agent.id,
+      input.isolation,
     ),
     sandbox: {
       agentKind: input.agent.id,
@@ -204,4 +214,13 @@ export async function launchAgent(
     signal: input.signal,
     redactor: deps.redactor,
   });
+  if (input.isolation === "unisolated") {
+    try {
+      deps.unisolatedStarted?.(input);
+    } catch (error) {
+      await stream.close();
+      throw error;
+    }
+  }
+  return stream;
 }

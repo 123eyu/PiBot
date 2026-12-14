@@ -16,6 +16,7 @@ export const AgentTurnFactsSchema = z.object({
   externalAgent: z.object({
     name: z.string().max(200),
     agentId: z.string().max(40).optional(),
+    isolation: z.enum(["sandbox", "unisolated"]).optional(),
     steps: count.optional(),
     commands: count.optional(),
     edits: count.optional(),

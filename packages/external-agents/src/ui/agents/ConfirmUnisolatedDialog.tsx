@@ -1,69 +1,91 @@
-import type { ExternalAgentId } from "@pibot/external-agents-contract";
-import { Overlay, useRpc, useT } from "@pibot/renderer-kit";
+import { Overlay, useT } from "@pibot/renderer-kit";
 import { Button, Icon } from "@pibot/ui";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import styles from "./agents.module.css";
 import { errorKey } from "./shared.tsx";
 
-/** Decision 5 (external-agents.html `win-confirm`): one agent, unisolated, on Windows. */
 export function ConfirmUnisolatedDialog({
-  agentId,
-  botId,
   name,
+  needsDanger,
+  initialDanger = false,
   onClose,
-  onConfirmed,
+  onConfirm,
 }: {
-  agentId: ExternalAgentId;
-  /** A custom command's Bot: the confirmation covers that exact command only. */
-  botId?: string;
   name: string;
+  needsDanger?: boolean;
+  initialDanger?: boolean;
   onClose(): void;
-  onConfirmed(): void;
+  onConfirm(dangerConfirmed?: true): Promise<void> | void;
 }) {
   const t = useT();
-  const { peer } = useRpc();
+  const [danger, setDanger] = useState(initialDanger);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
+  const stay = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (danger) stay.current?.focus();
+  }, [danger]);
   const confirm = async () => {
-    if (!peer) return;
+    if (needsDanger && !danger) {
+      setDanger(true);
+      return;
+    }
     setBusy(true);
+    setFailure(undefined);
     try {
-      await peer.call("externalAgents.confirmUnisolated", {
-        agentId,
-        ...(botId ? { botId } : {}),
-        confirmed: true,
-      });
-      onConfirmed();
+      await onConfirm(danger ? true : undefined);
     } catch (error) {
-      setFailure(t(errorKey(error)));
+      if (error instanceof Error && error.message === "agent_unisolated_danger") setDanger(true);
+      else setFailure(t(errorKey(error)));
+    } finally {
       setBusy(false);
     }
   };
   return (
     <Overlay
-      title={t("externalAgents.windows.title", { name })}
+      title={t(
+        danger ? "externalAgents.unisolated.dangerTitle" : "externalAgents.unisolated.title",
+        { name },
+      )}
       icon="warning"
-      tone="amber"
+      tone={danger ? "red" : "amber"}
       busy={busy}
       close={onClose}
       footer={
         <div className={styles.footer}>
           <span />
-          <Button variant="secondary" disabled={busy} onClick={onClose}>
-            {t("common.cancel")}
+          <Button
+            data-dialog-initial-focus
+            variant="secondary"
+            disabled={busy}
+            onClick={onClose}
+            ref={stay}
+          >
+            {t("externalAgents.unisolated.stay")}
           </Button>
           <Button loading={busy} onClick={() => void confirm()}>
-            {t("externalAgents.create.confirmWindows")}
+            {t(
+              danger
+                ? "externalAgents.unisolated.dangerConfirm"
+                : "externalAgents.unisolated.confirm",
+            )}
           </Button>
         </div>
       }
     >
       <div className={styles.stack}>
-        <p className={styles.note}>{t("externalAgents.windows.body", { name })}</p>
-        <p className={styles.band} data-tone="warn">
+        <p className={styles.band} data-tone={danger ? "danger" : "warn"}>
           <Icon name="warning" size={16} />
-          {t("externalAgents.windows.advice")}
+          {t(danger ? "externalAgents.unisolated.dangerBody" : "externalAgents.unisolated.access", {
+            name,
+          })}
         </p>
+        {!danger && (
+          <>
+            <p className={styles.note}>{t("externalAgents.unisolated.controls")}</p>
+            <p className={styles.note}>{t("externalAgents.unisolated.undo")}</p>
+          </>
+        )}
         {failure && (
           <p role="alert" className={styles.error}>
             {failure}

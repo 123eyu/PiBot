@@ -34,8 +34,9 @@ export const AgentBotSummarySchema = z.strictObject({
   agentId: ExternalAgentIdSchema,
   custom: CustomAgentSchema.nullable(),
   adapterVersion: version.nullable(),
-  /** Windows: this agent (this exact custom command) is confirmed to run unisolated. */
+  /** The saved confirmation; strict sandbox can temporarily override it. */
   confirmedUnisolated: z.boolean(),
+  runningUnisolated: z.boolean().optional(),
   shareUserMemory: z.boolean().optional(),
   shareScopedMemory: z.boolean().optional(),
 });
@@ -158,13 +159,14 @@ export const ExternalAgentMethods = {
     params: z.strictObject({ agentId: ExternalAgentIdSchema }),
     result: z.strictObject({ removed: z.boolean() }),
   },
-  /** Decision 5: Windows runs an agent unisolated only after this per-agent confirm. */
+  /** Only the local desktop can confirm running without Pi Bot isolation. */
   "externalAgents.confirmUnisolated": {
     params: z.strictObject({
       agentId: ExternalAgentIdSchema,
       /** Required for a custom command: the confirmation covers that Bot's exact command. */
       botId: IdSchema.optional(),
       confirmed: z.literal(true),
+      dangerConfirmed: z.literal(true).optional(),
     }),
     result: z.strictObject({ confirmed: z.boolean() }),
   },
@@ -172,11 +174,17 @@ export const ExternalAgentMethods = {
     params: z.strictObject({ agentId: ExternalAgentIdSchema, botId: IdSchema.optional() }),
     result: z.strictObject({ revoked: z.boolean() }),
   },
+  "externalAgents.restart": {
+    params: z.strictObject({ botId: IdSchema }),
+    result: z.strictObject({ stopped: z.boolean() }),
+  },
   "externalAgents.createBot": {
     params: z.strictObject({
       agentId: ExternalAgentIdSchema,
       name: z.string().trim().min(1).max(60).optional(),
       custom: CustomAgentSchema.optional(),
+      confirmUnisolated: z.literal(true).optional(),
+      dangerConfirmed: z.literal(true).optional(),
     }),
     result: z.strictObject({ botId: IdSchema }),
   },
@@ -185,6 +193,8 @@ export const ExternalAgentMethods = {
     result: z.strictObject({
       bot: AgentBotSummarySchema,
       isolation: AgentIsolationSchema,
+      strictSandbox: z.boolean().optional(),
+      unisolatedNeedsDangerConfirmation: z.boolean().optional(),
       detected: DetectedAgentSchema.nullable(),
       allowances: z.strictObject({
         readWrite: z.array(path).max(16),
@@ -205,6 +215,7 @@ export const ExternalAgentMethods = {
     result: AgentSessionOptionsSchema.extend({
       /** Last ACP initialize capability; null until the agent has initialized. */
       acceptsImages: z.boolean().nullable().optional(),
+      unisolated: z.boolean().optional(),
       /** What Pi Bot tells the user about this agent here (Codex command approvals). */
       notices: z
         // no_ask_mode_reset: a no-ask mode saved before confirmations existed is not applied.
@@ -232,6 +243,7 @@ export const ExternalAgentMethods = {
          * brain refuses such a mode without it (`agent_mode_needs_confirmation`).
          */
         confirmed: z.literal(true).optional(),
+        dangerConfirmed: z.literal(true).optional(),
       })
       .refine((p) => (p.kind === "config") === !!p.configId, "configId goes with config"),
     result: AgentSessionOptionsSchema,

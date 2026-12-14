@@ -127,8 +127,16 @@ export function AgentSettingsForm({
         <ConfirmNoAskModeDialog
           botName={botName}
           modeName={confirming.name}
+          danger={state.unisolated}
           onClose={() => setConfirming(undefined)}
-          onConfirm={() => change({ kind: "mode", value: confirming.id, confirmed: true })}
+          onConfirm={() =>
+            change({
+              kind: "mode",
+              value: confirming.id,
+              confirmed: true,
+              ...(state.unisolated ? { dangerConfirmed: true } : {}),
+            })
+          }
         />
       )}
       {options?.settings.map((item) => (

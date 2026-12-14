@@ -1,5 +1,5 @@
 import { UnisolatedBadge } from "@pibot/external-agents/ui";
-import { FolderPicker, hostPlatform } from "@pibot/renderer-kit";
+import { FolderPicker } from "@pibot/renderer-kit";
 import { ChangesLinkContext, ChangesPane } from "@pibot/workspaces/ui";
 import { AutoCheckFolderMenu } from "../../autocheck/AutoCheckFolderMenu.tsx";
 import { TasksPane } from "../../execution/TasksPane.tsx";
@@ -177,7 +177,7 @@ export function renderConnectedChat(screen: ChatScreenModel) {
               {state.bot?.kind === "agent" && (
                 <>
                   <span className={styles.subtitleText}>{t("chat.externalAgent")}</span>
-                  {hostPlatform() === "win32" && <UnisolatedBadge />}
+                  <UnisolatedBadge botId={state.bot.id} />
                 </>
               )}
             </>

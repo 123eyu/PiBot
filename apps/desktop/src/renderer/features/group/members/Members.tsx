@@ -1,4 +1,5 @@
 import type { ChatPeer } from "@pibot/client-core";
+import { UnisolatedBadge } from "@pibot/external-agents/ui";
 import type { Workplaces } from "@pibot/protocol";
 import { AppSelect, BotAvatar, useAction, useT, useWorkspace, waitRpc } from "@pibot/renderer-kit";
 import { Button, Icon, IconTile } from "@pibot/ui";
@@ -134,6 +135,7 @@ export function GroupMembers({
                         )}
                   </small>
                 </span>
+                <UnisolatedBadge botId={botId} />
                 <Icon name="chevronRight" size={14} />
               </button>
               <span title={removeReason ? t(removeReason) : undefined}>

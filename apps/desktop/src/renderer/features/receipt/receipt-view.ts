@@ -144,6 +144,13 @@ export function receiptLine(
       : chips.find((chip) => chip.id === "cost")?.text;
   return [
     { key: "origin", text: origin || undefined },
+    {
+      key: "isolation",
+      text:
+        options.agent?.isolation === "unisolated"
+          ? t("externalAgents.unisolated.badge")
+          : undefined,
+    },
     { key: "outcome", text: options.background ?? t(`receipt.outcome.${receipt.outcome}`) },
     { key: "time", text: chips.find((chip) => chip.id === "time")?.text },
     {
