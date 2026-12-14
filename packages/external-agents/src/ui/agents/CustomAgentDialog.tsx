@@ -1,10 +1,11 @@
 import {
   AGENT_PRESET_IDS,
   AGENT_PRESETS,
-  AGENTS,
   type AgentPresetId,
+  agentCommandMatch,
   type CustomAgent,
   CustomAgentSchema,
+  customAgentCommandIssue,
   type KnownAgentId,
   matchesPresetCommand,
   presetCommand,
@@ -41,12 +42,14 @@ export function CustomAgentDialog({
   const [selection, setSelection] = useState<AgentPresetId | "manual">("manual");
   const [name, setName] = useState("");
   const [command, setCommand] = useState("");
-  const [args, setArgs] = useState("acp");
+  const [args, setArgs] = useState("");
   const [folders, setFolders] = useState("");
   const [domains, setDomains] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [custom, setCustom] = useState<CustomAgent>();
   const [builtIn, setBuiltIn] = useState<{ id: KnownAgentId; program: string }>();
+  const match = agentCommandMatch(command, platform);
+  const issue = customAgentCommandIssue(command.trim(), lines(args), platform);
   if (builtIn)
     return (
       <CreateAgentDialog
@@ -67,30 +70,14 @@ export function CustomAgentDialog({
         onCreated={onCreated}
       />
     );
-  const programName = command
-    .trim()
-    .split(/[\\/]/)
-    .at(-1)
-    ?.replace(/\.(?:exe|cmd)$/i, "")
-    .toLowerCase();
-  const known = AGENTS.find((agent) => programName && agent.commands.includes(programName));
   const argsList = lines(args);
-  const acpFlag =
-    known?.launch.kind === "native"
-      ? known.launch.args.find((value) => value === "acp" || value === "--acp")
-      : undefined;
-  const plain = known && (!acpFlag || !argsList.includes(acpFlag)) ? known : undefined;
-  const plainGemini =
-    programName === "gemini" &&
-    !argsList.includes("--acp") &&
-    !argsList.includes("--experimental-acp");
   const select = (value: typeof selection) => {
     setSelection(value);
     setInvalid(false);
     const preset = value === "manual" ? undefined : AGENT_PRESETS[value];
     setName(preset?.name ?? "");
     setCommand(preset ? presetCommand(value as AgentPresetId, platform) : "");
-    setArgs(preset?.args.join("\n") ?? "acp");
+    setArgs(preset?.args.join("\n") ?? "");
     setFolders(preset?.folders.join("\n") ?? "");
     setDomains(preset?.domains.join("\n") ?? "");
   };
@@ -143,7 +130,10 @@ export function CustomAgentDialog({
           <Button variant="secondary" onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button disabled={!name.trim() || !command.trim()} onClick={next}>
+          <Button
+            disabled={!name.trim() || !command.trim() || (!!issue && issue !== "needsAcpFlag")}
+            onClick={next}
+          >
             {t("externalAgents.presets.review")}
           </Button>
         </div>
@@ -180,29 +170,35 @@ export function CustomAgentDialog({
             spellCheck={false}
             onChange={(event) => setCommand(event.currentTarget.value)}
           />
-          {(plain || plainGemini) && (
-            <div className={styles.stack}>
-              <p className={styles.band} data-tone="warn">
-                {plain
-                  ? t("externalAgents.custom.plainCli", { name: plain.name })
-                  : t("externalAgents.custom.geminiCli")}
+          {issue && (
+            <p role="status" className={styles.note}>
+              {t(`externalAgents.custom.${issue}`)}
+            </p>
+          )}
+          {match.builtin && (
+            <div className={styles.presetActions}>
+              <p className={styles.note}>
+                {t("externalAgents.custom.useBuiltinHint", { name: match.builtin.name })}
               </p>
               <Button
                 variant="secondary"
                 onClick={() => {
-                  if (plain) setBuiltIn({ id: plain.id, program: command.trim() });
-                  else {
-                    setName(name.trim() || "Gemini CLI");
-                    setArgs("--acp");
-                  }
+                  if (match.builtin)
+                    setBuiltIn({ id: match.builtin.id, program: command.trim() });
                 }}
               >
-                {plain
-                  ? t("externalAgents.custom.useBuiltIn", { name: plain.name })
-                  : t("externalAgents.custom.useGeminiAcp")}
+                {t("externalAgents.custom.useBuiltin", { name: match.builtin.name })}
               </Button>
             </div>
           )}
+          {(match.preset || issue === "systemShell") &&
+            selection !== (match.preset ?? "command-code") && (
+              <Button variant="secondary" onClick={() => select(match.preset ?? "command-code")}>
+                {t("externalAgents.custom.useBuiltin", {
+                  name: AGENT_PRESETS[match.preset ?? "command-code"].name,
+                })}
+              </Button>
+            )}
           {area(
             "args",
             t("externalAgents.custom.args"),

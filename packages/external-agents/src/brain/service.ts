@@ -14,6 +14,7 @@ import {
   agentAllowances,
   agentDescriptor,
   type CustomAgent,
+  customAgentCommandIssue,
   type DetectedAgent,
   type ExternalAgentId,
   isAgentVersionOld,
@@ -43,6 +44,7 @@ import {
   type OpenInput,
 } from "./acp/agent-sessions.ts";
 import { CLAUDE_NATIVE_SESSION_OPTIONS, CLAUDE_SESSION_OPTIONS } from "./acp/claude-options.ts";
+import { codexMissingModel } from "./acp/codex-model-failure.ts";
 import { dshDefaultModel, dshTarget } from "./acp/dsh-patch.ts";
 import type { LaunchDeps } from "./acp/launch.ts";
 import { agentModelEndpoints } from "./acp/model-endpoints.ts";
@@ -54,8 +56,10 @@ import { pibotMcpServer } from "./bridge/bridge-config.ts";
 import { PibotBridge } from "./bridge/bridge-server.ts";
 import { AgentDelegations } from "./delegation/delegations.ts";
 import {
+  agentPrograms,
   agentVersion,
   findAgentProgram,
+  rankAgentPrograms,
   resolveCustomProgram,
   resolveKnownAgentProgram,
   VersionCache,
@@ -289,14 +293,61 @@ export class ExternalAgentsService {
   }
 
   async program(
-    record: Pick<AgentBotRecord, "agentId" | "custom" | "program">,
+    record: Pick<AgentBotRecord, "agentId" | "custom" | "program"> & { botId?: string },
     signal?: AbortSignal,
   ) {
     if (record.agentId === "custom")
       return record.custom ? resolveCustomProgram(record.custom, this.deps) : undefined;
-    return record.program
-      ? resolveKnownAgentProgram(record.agentId, record.program, this.deps)
-      : findAgentProgram(record.agentId, this.deps, undefined, signal);
+    const chosen = record.botId ? this.bots.defaults(record.botId).preferences.program : undefined;
+    if (typeof chosen === "string") {
+      const installed = await agentPrograms(record.agentId, this.deps, undefined, signal);
+      return installed.includes(chosen) ? chosen : undefined;
+    }
+    if (chosen === undefined && record.program)
+      return resolveKnownAgentProgram(record.agentId, record.program, this.deps, signal);
+    return findAgentProgram(
+      record.agentId,
+      this.deps,
+      undefined,
+      signal,
+      this.versions,
+      this.confirmations.confirmed(record.agentId),
+    );
+  }
+
+  async installations(id: KnownAgentId, signal: AbortSignal, registeredPath?: readonly string[]) {
+    return rankAgentPrograms(
+      id,
+      this.deps,
+      await agentPrograms(id, this.deps, registeredPath, signal),
+      signal,
+      this.versions,
+      this.confirmations.confirmed(id),
+    );
+  }
+
+  chosenProgram(botId: string) {
+    const preference = this.bots.defaults(botId).preferences.program;
+    return preference !== undefined ? preference : (this.bots.get(botId)?.program ?? null);
+  }
+
+  async chooseProgram(record: AgentBotRecord, program: string | null, signal: AbortSignal) {
+    if (
+      record.agentId === "custom" ||
+      (program &&
+        !(await agentPrograms(record.agentId, this.deps, undefined, signal)).includes(program))
+    )
+      throw new RpcError(-32602, "agent_unavailable");
+    signal.throwIfAborted();
+    if (program === this.chosenProgram(record.botId)) return;
+    transaction(this.deps.db, () => {
+      this.bots.setDefault(record.botId, { program });
+      this.bots.saveOptions(record.botId, null);
+    });
+    this.optionRefreshAttempted.delete(record.botId);
+    this.statusAttempts.delete(record.botId);
+    await this.sessions.retireBot(record.botId);
+    this.deps.optionsChanged?.({ botId: record.botId });
   }
 
   async detectPreset(presetId: AgentPresetId) {
@@ -379,9 +430,17 @@ export class ExternalAgentsService {
     id: KnownAgentId,
     signal: AbortSignal,
     registeredPath?: readonly string[],
+    selection?: {
+      program: string | null;
+      installations: Awaited<ReturnType<ExternalAgentsService["installations"]>>;
+    },
   ): Promise<DetectedAgent> {
     const agent = agentDescriptor(id);
-    const program = await findAgentProgram(id, this.deps, registeredPath, signal);
+    const installs =
+      selection?.installations ?? (await this.installations(id, signal, registeredPath));
+    const active = selection?.program
+      ? installs.find((install) => install.program === selection.program)
+      : installs[0];
     const adapter = isAdapterAgent(id)
       ? {
           version: this.adapters.manifest(id).version,
@@ -391,18 +450,9 @@ export class ExternalAgentsService {
       : null;
     return {
       agentId: id,
-      installed: !!program,
-      program: program ?? null,
-      version: program
-        ? await agentVersion(
-            this.deps,
-            id,
-            program,
-            signal,
-            this.versions,
-            this.confirmations.confirmed(id),
-          )
-        : null,
+      installed: !!active,
+      program: active?.program ?? null,
+      version: active?.version ?? null,
       adapter,
       confirmedUnisolated: this.confirmations.confirmed(id),
     };
@@ -509,7 +559,16 @@ export class ExternalAgentsService {
     signal: AbortSignal,
     isolation: "sandbox" | "unisolated",
   ) {
-    const program = await this.program(record);
+    if (
+      record.agentId === "custom" &&
+      record.custom &&
+      customAgentCommandIssue(record.custom.command, record.custom.args, this.deps.platform) ===
+        "needsAcpFlag"
+    ) {
+      // A plain CLI may treat the ACP initialize frame on its stdin as a one-shot prompt.
+      throw new AgentStartError("agent_failed", { startReason: "arguments" });
+    }
+    const program = await this.program(record, signal);
     if (!program) throw new AgentRunError("agent_unavailable");
     if (record.agentId === "custom") {
       const presetId = record.custom?.presetId;
@@ -654,7 +713,17 @@ export class ExternalAgentsService {
       cwd: input.cwd,
       options: process.options,
     });
-    this.rememberBotOptions(key.botId, process.options);
+    const modelMetadataMissing =
+      record.agentId === "codex"
+        ? codexMissingModel(
+            process.connection.stderrTail(),
+            process.options.reportedDefaultModel ?? process.options.model?.current,
+          )
+        : undefined;
+    this.rememberBotOptions(
+      key.botId,
+      modelMetadataMissing ? { ...process.options, modelMetadataMissing } : process.options,
+    );
     return process;
   }
 
@@ -705,7 +774,21 @@ export class ExternalAgentsService {
       model: options.model?.options.length ? options.model : (known?.model ?? options.model),
       settings: options.settings.length ? options.settings : (known?.settings ?? []),
       commands: options.commands.length ? options.commands : (known?.commands ?? []),
+      ...(known?.reportedDefaultModel && !options.reportedDefaultModel
+        ? { reportedDefaultModel: known.reportedDefaultModel }
+        : {}),
+      ...(known?.modelMetadataMissing && !options.modelMetadataMissing
+        ? { modelMetadataMissing: known.modelMetadataMissing }
+        : {}),
     });
+  }
+
+  rememberCodexModelWarning(botId: string, model: string) {
+    const options = this.bots.defaults(botId).options;
+    if (options && options.modelMetadataMissing !== model) {
+      this.bots.saveOptions(botId, { ...options, modelMetadataMissing: model });
+      this.deps.optionsChanged?.({ botId });
+    }
   }
 
   private readonly optionRefreshAttempted = new Set<string>();
@@ -796,6 +879,13 @@ export class ExternalAgentsService {
       options = session.options;
       // Discovery publishes only after its own process has confirmed shutdown.
       await session.connection.close();
+      if (record.agentId === "codex") {
+        const missing = codexMissingModel(
+          session.connection.stderrTail(),
+          options.reportedDefaultModel ?? options.model?.current,
+        );
+        if (missing) options = { ...options, modelMetadataMissing: missing };
+      }
       if (previous.kind === "login_required" || previous.kind === "version_incompatible")
         remember("unknown");
     } catch (error) {

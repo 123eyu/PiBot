@@ -84,7 +84,7 @@ const quote = (text: string) => JSON.stringify(text);
 /** The screen as text for the model: one line per element, then loose text. */
 export function screenText(screen: PhoneScreen, phone: ControlledPhone) {
   const head = [
-    `phone: ${quote(phone.name)} (${phone.id}, via ${phone.driver})`,
+    `phone: ${quote(phone.name)} (${toolPhoneId(phone)}, via ${phoneRoute(phone)})`,
     screen.blocked
       ? "app: hidden"
       : `app: ${quote(screen.app.name ?? "?")}${screen.app.id ? ` (${screen.app.id})` : ""}`,
@@ -111,13 +111,21 @@ export function screenText(screen: PhoneScreen, phone: ControlledPhone) {
   ].join("\n");
 }
 
+function toolPhoneId(phone: ControlledPhone) {
+  return phone.driver === "pinky" ? `connected:${phone.id.slice("pinky:".length)}` : phone.id;
+}
+
+function phoneRoute(phone: ControlledPhone) {
+  return phone.driver === "pinky" ? "phone connection tool on this computer" : "Pi Bot phone app";
+}
+
 /** Phones a call could mean, for the model to pick one by id. */
 export function phoneList(phones: { phone: ControlledPhone; allowed: boolean }[]) {
   if (!phones.length) return "(no phones)";
   return phones
     .map(
       ({ phone, allowed }) =>
-        `- ${phone.id} ${quote(phone.name)} via ${phone.driver}${phone.platform ? ` ${phone.platform}` : ""} · ${phone.online ? "online" : "offline"} · ${allowed ? "Bots may operate it" : "the user has not let Bots operate it"}${phone.note ? ` · ${phone.note}` : ""}`,
+        `- ${toolPhoneId(phone)} ${quote(phone.name)} via ${phoneRoute(phone)}${phone.platform ? ` ${phone.platform}` : ""} · ${phone.online ? "online" : "offline"} · ${allowed ? "Bots may operate it" : "the user has not let Bots operate it"}${phone.note ? ` · ${phone.note}` : ""}`,
     )
     .join("\n");
 }

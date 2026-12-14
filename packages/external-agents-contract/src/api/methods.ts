@@ -85,6 +85,10 @@ export const AgentSessionOptionsSchema = z.strictObject({
    * own default); shown next to the model picker.
    */
   refusedModel: z.string().max(600).nullable().default(null),
+  /** The configured default before Pi Bot applies a Bot or topic preference. */
+  reportedDefaultModel: z.string().max(600).optional(),
+  /** A model the Codex CLI explicitly reported missing metadata for. */
+  modelMetadataMissing: z.string().max(120).optional(),
   /**
    * The agent's own slash commands and custom prompts (`available_commands_update`): typed as
    * `/name` at the start of a message, the agent runs them itself.
@@ -189,6 +193,10 @@ export const ExternalAgentMethods = {
     }),
     result: z.strictObject({ botId: IdSchema }),
   },
+  "externalAgents.chooseProgram": {
+    params: z.strictObject({ botId: IdSchema, program: path.nullable() }),
+    result: z.strictObject({ saved: z.boolean() }),
+  },
   "externalAgents.bot": {
     params: z.strictObject({ botId: IdSchema }),
     result: z.strictObject({
@@ -197,6 +205,10 @@ export const ExternalAgentMethods = {
       strictSandbox: z.boolean().optional(),
       unisolatedNeedsDangerConfirmation: z.boolean().optional(),
       detected: DetectedAgentSchema.nullable(),
+      installations: z
+        .array(z.strictObject({ program: path, version: version.nullable() }))
+        .optional(),
+      chosenProgram: path.nullable().optional(),
       allowances: z.strictObject({
         readWrite: z.array(path).max(16),
         readOnly: z.array(path).max(8),

@@ -189,7 +189,7 @@ async function findInVersionedSubdirs(
 ) {
   const entries = await readdir(parent, { withFileTypes: true }).catch(() => []);
   const dirs = entries.filter((entry) => entry.isDirectory()).slice(0, MAX_VERSION_DIRS);
-  if (!dirs.length) return undefined;
+  if (!dirs.length) return [];
   const join_ = platform === "win32" ? win32.join : join;
   let ordered: string[];
   if (sortMode === "semver") {
@@ -206,6 +206,7 @@ async function findInVersionedSubdirs(
     );
     ordered = withMtime.sort((a, b) => b.mtime - a.mtime).map((entry) => entry.name);
   }
+  const programs: string[] = [];
   for (const name of ordered) {
     const candidate = join_(parent, name, ...relativeTarget);
     const hit = await probeExecutable(candidate, platform);
@@ -214,17 +215,18 @@ async function findInVersionedSubdirs(
       !insidePath(dataDir, hit.resolved, platform) &&
       !insidePath(rawDataDir, hit.resolved, platform)
     )
-      return hit.path;
+      programs.push(hit.path);
   }
-  return undefined;
+  return programs;
 }
 
-async function firstBundledExecutable(
+async function bundledExecutables(
   candidates: readonly string[],
   platform: string,
   dataDir: string,
   rawDataDir: string,
 ) {
+  const programs: string[] = [];
   for (const candidate of candidates) {
     const hit = await probeExecutable(candidate, platform);
     if (
@@ -232,45 +234,46 @@ async function firstBundledExecutable(
       !insidePath(dataDir, hit.resolved, platform) &&
       !insidePath(rawDataDir, hit.resolved, platform)
     )
-      return hit.path;
+      programs.push(hit.path);
   }
-  return undefined;
+  return programs;
 }
 
 /**
- * Fallback lookup for desktop-app-bundled CLIs outside PATH (for example the ChatGPT/Codex desktop
+ * Desktop-app-bundled CLIs outside PATH (for example the ChatGPT/Codex desktop
  * app, Microsoft Store Codex, Claude Desktop, Cursor.app and Antigravity.app). Strictly read-only.
  */
-export async function findBundledAgentProgram(
+export async function findBundledAgentPrograms(
   id: KnownAgentId,
   deps: Pick<LaunchDeps, "env" | "platform" | "dataDir" | "userHome">,
   signal?: AbortSignal,
-): Promise<string | undefined> {
+): Promise<string[]> {
   const env = Object.fromEntries(
     Object.entries(deps.env).map(([key, value]) => [key.toUpperCase(), value]),
   );
   const dataDir = await realpath(deps.dataDir).catch(() => deps.dataDir);
   if (deps.platform === "win32") {
     if (id === "codex") {
+      const programs: string[] = [];
       // ChatGPT / Codex desktop app stages hashed CLI folders under %LOCALAPPDATA%\OpenAI\Codex\bin.
       if (env.LOCALAPPDATA) {
         const codexBin = win32.join(env.LOCALAPPDATA, "OpenAI", "Codex", "bin");
-        const direct = await firstBundledExecutable(
-          [win32.join(codexBin, "codex.exe")],
-          "win32",
-          dataDir,
-          deps.dataDir,
+        programs.push(
+          ...(await bundledExecutables(
+            [win32.join(codexBin, "codex.exe")],
+            "win32",
+            dataDir,
+            deps.dataDir,
+          )),
+          ...(await findInVersionedSubdirs(
+            codexBin,
+            ["codex.exe"],
+            "win32",
+            dataDir,
+            deps.dataDir,
+            "mtime",
+          )),
         );
-        if (direct) return direct;
-        const hashed = await findInVersionedSubdirs(
-          codexBin,
-          ["codex.exe"],
-          "win32",
-          dataDir,
-          deps.dataDir,
-          "mtime",
-        );
-        if (hashed) return hashed;
       }
       // Microsoft Store Codex package (OpenAI.Codex), queried without starting the app.
       const store = await findWindowsStoreCodex(deps.env, signal);
@@ -279,8 +282,8 @@ export async function findBundledAgentProgram(
         !insidePath(dataDir, store, "win32") &&
         !insidePath(deps.dataDir, store, "win32")
       )
-        return store;
-      return undefined;
+        programs.push(store);
+      return programs;
     }
     if (id === "claude" && env.APPDATA) {
       return findInVersionedSubdirs(
@@ -292,11 +295,11 @@ export async function findBundledAgentProgram(
         "semver",
       );
     }
-    return undefined;
+    return [];
   }
   if (deps.platform === "darwin") {
     if (id === "codex") {
-      return firstBundledExecutable(
+      return bundledExecutables(
         [
           "/Applications/Codex.app/Contents/Resources/codex",
           join(deps.userHome, "Applications", "Codex.app", "Contents", "Resources", "codex"),
@@ -317,7 +320,7 @@ export async function findBundledAgentProgram(
       );
     }
     if (id === "cursor") {
-      return firstBundledExecutable(
+      return bundledExecutables(
         [
           "/Applications/Cursor.app/Contents/Resources/app/bin/cursor-agent",
           join(
@@ -337,7 +340,7 @@ export async function findBundledAgentProgram(
       );
     }
     if (id === "antigravity") {
-      return firstBundledExecutable(
+      return bundledExecutables(
         [
           "/Applications/Antigravity.app/Contents/Resources/app/bin/agy",
           join(
@@ -357,7 +360,7 @@ export async function findBundledAgentProgram(
       );
     }
   }
-  return undefined;
+  return [];
 }
 
 /**

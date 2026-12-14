@@ -21,7 +21,7 @@ import {
   useSettings,
 } from "@pibot/renderer-kit";
 import { Button, Chip, IconTile, SegmentedControl, Switch, TextField } from "@pibot/ui";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useId, useState } from "react";
 import { DeviceRow } from "../devices/DeviceRow.tsx";
 import { EndpointCapabilities } from "../devices/EndpointCapabilities.tsx";
 import { OfflineModels } from "../devices/OfflineModels.tsx";
@@ -43,6 +43,7 @@ export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | 
   const { t, language } = useSettings();
   const navigation = useContext(NavigationContext);
   const remote = useRemoteSettings();
+  const pairingAnchor = useId();
   const [draft, setDraft] = useState<RemoteSettings>();
   const [selectedId, setSelectedId] = useState<string>();
   const [page, setPage] = useState(initialPage);
@@ -347,6 +348,7 @@ export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | 
           <div className={styles.addDeviceWrap}>
             <Button
               disabled={remote.busy || !pairingAvailable}
+              id={pairingAnchor}
               aria-expanded={addMenu}
               onClick={() => setAddMenu((value) => !value)}
             >
@@ -621,7 +623,7 @@ export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | 
             <SettingsEmpty icon="phone" title={t("remote.empty")} />
           )}
         </SettingsSection>
-        <PhoneControlSettings />
+        <PhoneControlSettings pairingAnchor={pairingAnchor} />
         {remote.hasMore && (
           <Button variant="secondary" disabled={remote.busy} onClick={() => void remote.more()}>
             {t("remote.more")}

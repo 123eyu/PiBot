@@ -343,26 +343,33 @@ export const remoteZh = {
     "打开后，Bot 能看到这台手机当前屏幕上的内容，能点、输入、滑动和打开 App。发送、付款、删除这类步骤每次都要你确认；银行、钱包、密码类 App 对 Bot 不可见。",
   "remote.phoneControl.allow": "允许 Bot 操作这台手机",
   "remote.phoneControl.allowNamed": "允许 Bot 操作：{name}",
-  "remote.phoneControl.viaPinky": "经 Pinky",
+  "remote.phoneControl.viaConnectionTool": "经电脑连接",
   "remote.phoneControl.viaApp": "Pi Bot 手机 App",
-  "remote.phoneControl.iosUnsupported": "iPhone 暂不支持（iPhone 请经 Pinky）",
+  "remote.phoneControl.iosUnsupported": "iPhone 无法通过 Pi Bot 手机 App 操作",
   "remote.phoneControl.offline": "不在线",
   "remote.phoneControl.noteCode.offline": "不在线，请打开手机上的 Pi Bot",
   "remote.phoneControl.noteCode.build_unsupported": "这台手机上的 Pi Bot 版本不支持被操作",
-  "remote.phoneControl.noteCode.switch_off": "请在手机 Pi Bot 里打开「无障碍操作」",
+  "remote.phoneControl.noteCode.switch_off": "请在手机 Pi Bot 里打开「让 Bot 操作这台手机」",
   "remote.phoneControl.noteCode.accessibility_off": "请在手机的无障碍设置里开启 Pi Bot",
-  "remote.phoneControl.noteCode.ios_unsupported": "iPhone 暂不支持（iPhone 请经 Pinky）",
+  "remote.phoneControl.noteCode.ios_unsupported": "iPhone 无法通过 Pi Bot 手机 App 操作",
   "remote.phoneControl.lastUsed": "最近使用：{time}",
   "remote.phoneControl.empty": "还没有可操作的手机。",
-  "remote.phoneControl.pinky": "经 Pinky 连接的手机",
-  "remote.phoneControl.pinkyNote":
-    "Pinky 是第三方程序。打开后，Bot 第一次用手机时 Pi Bot 会以你的身份在沙箱外启动它（pinkyctl mcp），只用它读屏、点按、输入、滑动和打开 App。付款类 Pinky 也会在它自己的窗口里再问一次，Pi Bot 不能代点；建议把 Pinky 的安全设置留在默认「只拦付款」，其余由 Pi Bot 的确认卡来问。Pinky 默认开启匿名统计，可在 Pinky 的设置里关闭。",
-  "remote.phoneControl.pinkyMissing":
-    "想让 Bot 操作 iPhone 或用 USB 连接的安卓手机：先安装 Pinky（github.com/DIYgod/pinky）。Pi Bot 不会自动下载或安装它。",
-  "remote.phoneControl.pinkyUnsupported": "这台电脑的系统不支持 Pinky。",
+  "remote.phoneControl.connectionTool": "电脑上的手机连接工具",
+  "remote.phoneControl.connectionToolDescription": "用电脑连接的手机（iPhone / USB 连接的安卓）",
+  "remote.phoneControl.connectionToolConsent":
+    "Bot 第一次用手机时，Pi Bot 会在自己的沙箱外用你的电脑账号启动这个第三方工具，只用它读屏、点按、输入、滑动和打开 App。付款时，它可能在自己的窗口里再问一次，需要你亲自确认。请保留工具默认的「只拦付款」，其余仍由 Pi Bot 的确认卡来问。工具默认开启匿名使用统计，可在它自己的设置里关闭。也可以在工具自己的窗口里停止。要撤回，回到这里关掉「电脑上的手机连接工具」。",
+  "remote.phoneControl.setupPair": "安装 Pi Bot 安卓 App（官网版），在远程访问里配对。",
+  "remote.phoneControl.setupPairLink": "前往远程访问配对",
+  "remote.phoneControl.setupEnable": "在手机上打开「让 Bot 操作这台手机」。",
+  "remote.phoneControl.setupPaired": "已配对 {name}",
+  "remote.phoneControl.setupPairedSwitchOff":
+    "{name} 已连接，还没在手机上打开「让 Bot 操作这台手机」。",
+  "remote.phoneControl.setupPhoneEnabled": "{name} 已在手机上开启操作权限。",
+  "remote.phoneControl.setupIphone":
+    "电脑上装有手机连接工具时，可以操作 iPhone 屏幕。通过快捷指令执行固定动作的功能稍后推出。",
   "remote.phoneControl.confirmTitle": "允许 Bot 操作「{name}」？",
   "remote.phoneControl.confirmBody":
-    "能做什么：看这台手机当前的屏幕（包括通知和弹窗），点按、输入、滑动、返回、打开 App。\n每次都会问你：发送、付款、删除、下单、打电话、安装、打开外部链接、改设置。\n永远不碰：银行、钱包、支付、密码管理类 App，以及密码和验证码输入框。\n怎么停：在 Pi Bot 里停止这一轮；用 Pinky 时也可以在 Pinky 或手机上按停止、直接摸手机接管。\n在哪撤回：设置 › 远程访问 › Bot 操作手机，关掉这个开关。",
+    "能做什么：看这台手机当前的屏幕（包括通知和弹窗），点按、输入、滑动、返回、打开 App。\n每次都会问你：发送、付款、删除、下单、打电话、安装、打开外部链接、改设置。\n永远不碰：银行、钱包、支付、密码管理类 App，以及密码和验证码输入框。\n怎么停：在 Pi Bot 里停止这一轮；也可以在手机上按停止，或直接触摸手机接管。\n在哪撤回：设置 › 远程访问 › Bot 操作手机，关掉这个开关。",
   "remote.phoneControl.confirmAllow": "允许",
   "remote.phoneControl.cancel": "取消",
   "remote.phoneControl.card.screen": "{bot} 想查看手机「{phone}」的屏幕",
@@ -373,8 +380,8 @@ export const remoteZh = {
     "批准后，这一轮里 Bot 能看到这台手机屏幕上的内容，并点按、输入、滑动、打开 App；发送、付款、删除这类步骤还会单独问你。随时可以在 Pi Bot 里停止这一轮，或在 设置 › 远程访问 › Bot 操作手机 里关掉。",
   "remote.phoneControl.card.riskLead":
     "这一步会{risks}，每次都要你确认。请对照截图看清目标；批准后 Pi Bot 会重新读屏，屏幕变了就不执行。",
-  "remote.phoneControl.card.pinky":
-    "这台手机经 Pinky（第三方程序）操作；付款类 Pinky 也会在它自己的窗口里再问一次，Pi Bot 不能代点。",
+  "remote.phoneControl.card.connectionTool":
+    "这台手机由电脑上的手机连接工具操作。付款时，这个第三方工具可能在自己的窗口里再问一次，需要你亲自确认。",
   "remote.phoneControl.card.phone": "手机",
   "remote.phoneControl.card.step": "步骤",
   "remote.phoneControl.card.stepN": "第 {n} 步",

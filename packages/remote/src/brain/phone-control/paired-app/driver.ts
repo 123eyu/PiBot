@@ -24,13 +24,13 @@ const RUN_MAX_TIMEOUT_MS = 90_000;
 const ACTIVE_MS = 2 * 60_000;
 
 const IOS_UNSUPPORTED_DETAIL =
-  "iPhone cannot be operated through the Pi Bot phone app; use Pinky on a connected computer for iPhone. / iPhone 不支持经 Pi Bot 手机 App 操作，请在电脑上经 Pinky 操作 iPhone。";
+  "iPhone cannot be operated through the Pi Bot phone app; an installed phone connection tool on the computer can operate the iPhone screen. / iPhone 不支持经 Pi Bot 手机 App 操作，电脑上装有手机连接工具时，可以通过电脑操作 iPhone。";
 const OFFLINE_DETAIL =
   "This phone is offline or Pi Bot is not running on it. Ask the user to open Pi Bot on the phone. / 这台手机不在线，或 Pi Bot 未在手机上运行。请让用户打开手机上的 Pi Bot。";
 const APP_UNSUPPORTED_DETAIL =
   "This phone build does not support phone control. Update Pi Bot on the Android phone (sideload build). / 这台手机的当前版本不支持 Bot 操作手机，请更新安卓手机上的 Pi Bot。";
 const SWITCH_OFF_DETAIL =
-  "The phone's local switch for Accessibility actions is off. Ask the user to turn it on in Pi Bot on the phone (Devices → Phone data). / 手机本地的「无障碍操作」开关未打开，请用户在手机 Pi Bot 的 设备 › 手机数据 里开启。";
+  "The phone's local switch for Accessibility actions is off. Ask the user to turn it on in Pi Bot on the phone (Devices → Phone data). / 手机本地的「让 Bot 操作这台手机」开关未打开，请用户在手机 Pi Bot 的 设备 › 手机数据 里开启。";
 const ACCESSIBILITY_OFF_DETAIL =
   "Pi Bot's Accessibility service is not enabled on this Android phone. Ask the user to enable it in Android Accessibility settings. / 这台安卓手机还没有在系统无障碍设置里开启 Pi Bot，请用户先在安卓无障碍设置里开启。";
 const UNCERTAIN_DETAIL =
@@ -55,9 +55,9 @@ const SCREENSHOT_CONSENT_NOTE =
 const NOTES = {
   offline: "Offline: ask the user to open Pi Bot on the phone",
   build_unsupported: "This phone's Pi Bot version cannot be operated",
-  switch_off: "Ask the user to turn on Accessibility actions in Pi Bot on the phone",
+  switch_off: "Ask the user to turn on “Let Bots operate this phone” in Pi Bot on the phone",
   accessibility_off: "Ask the user to turn on Pi Bot in the phone's Accessibility settings",
-  ios_unsupported: "Unsupported on iPhone (use Pinky for iPhone)",
+  ios_unsupported: "This phone cannot be operated through the Pi Bot phone app",
 } as const;
 
 export interface PairedPhoneSummary {
@@ -276,7 +276,7 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
             platform: "ios",
             driver: "paired_app",
             online: false,
-            note: "Unsupported on iPhone (use Pinky for iPhone)",
+            note: NOTES.ios_unsupported,
             noteCode: "ios_unsupported",
           };
         }

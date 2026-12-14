@@ -95,6 +95,12 @@ export function AgentSettingsForm({
         <ModelPicker
           label={t("externalAgents.session.model")}
           list={options.model}
+          {...(agentId === "codex" && !topic
+            ? {
+                reportedDefault: options.reportedDefaultModel,
+                metadataMissing: options.modelMetadataMissing,
+              }
+            : {})}
           onChange={(value) => void change({ kind: "model", value })}
         />
       )}

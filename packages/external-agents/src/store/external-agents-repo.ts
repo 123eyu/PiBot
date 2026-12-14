@@ -31,6 +31,7 @@ const PreferencesSchema = z.strictObject({
   shareScopedMemory: z.boolean().optional(),
   mode: z.string().max(200).optional(),
   model: z.string().max(600).optional(),
+  program: z.string().max(4096).nullable().optional(),
   /** The no-ask mode the user confirmed (`isNoAskMode`); a saved one without it is not applied. */
   modeConfirmed: z.string().max(200).optional(),
   /** The agent's other settings by config id (reasoning effort, speed, …). */
@@ -121,10 +122,10 @@ export class ExternalAgentBotsRepo {
     };
   }
 
-  saveOptions(botId: string, options: AgentSessionOptions) {
+  saveOptions(botId: string, options: AgentSessionOptions | null) {
     this.db
       .prepare("UPDATE external_agent_bots SET options_json=? WHERE bot_id=?")
-      .run(JSON.stringify(options), botId);
+      .run(options ? JSON.stringify(options) : null, botId);
   }
 
   setDefault(botId: string, patch: AgentPreferences) {

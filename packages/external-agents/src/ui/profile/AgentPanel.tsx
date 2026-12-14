@@ -3,12 +3,13 @@ import {
   hostPlatform,
   SettingsRow,
   SettingsSection,
+  useComboboxText,
   useNavigation,
   useRpc,
   useRpcEvent,
   useT,
 } from "@pibot/renderer-kit";
-import { Button, Icon } from "@pibot/ui";
+import { Button, Combobox, Icon } from "@pibot/ui";
 import { useCallback, useEffect, useState } from "react";
 import styles from "../agents/agents.module.css";
 import { ConfirmUnisolatedDialog } from "../agents/ConfirmUnisolatedDialog.tsx";
@@ -30,6 +31,7 @@ type Info = ExternalAgentMethodResults["externalAgents.bot"];
  */
 export function AgentPanel({ botId, conversationId }: { botId: string; conversationId?: string }) {
   const t = useT();
+  const combobox = useComboboxText();
   const { peer } = useRpc();
   const { revisions, bumpRevision } = useNavigation();
   const revision = revisions[AGENTS_REVISION] ?? 0;
@@ -154,7 +156,11 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
           icon="terminal"
           tone="blue"
           label={detected?.version ?? bot.custom?.command ?? name}
-          note={detected?.program ?? (descriptor ? t("externalAgents.profile.programMissing") : "")}
+          note={
+            detected?.program ??
+            info.chosenProgram ??
+            (descriptor ? t("externalAgents.profile.programMissing") : "")
+          }
         >
           {descriptor && (
             <Button
@@ -176,6 +182,41 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
             </Button>
           )}
         </SettingsRow>
+        {descriptor && ((info.installations?.length ?? 0) > 1 || info.chosenProgram) && (
+          <div className={styles.inlineSettings}>
+            <Combobox
+              {...combobox}
+              label={t("externalAgents.profile.chooseProgram")}
+              placeholder={t("externalAgents.profile.newestProgram")}
+              value={info.chosenProgram ?? ""}
+              disabled={!!busy || !peer}
+              options={[
+                { value: "", label: t("externalAgents.profile.newestProgram") },
+                ...(info.chosenProgram && !detected?.installed
+                  ? [
+                      {
+                        value: info.chosenProgram,
+                        label: t("externalAgents.profile.programMissing"),
+                      },
+                    ]
+                  : []),
+                ...(info.installations ?? []).map(({ program, version }) => ({
+                  value: program,
+                  label: version ? `${version} · ${program}` : program,
+                })),
+              ]}
+              onValueChange={(value) => {
+                if (peer && value !== (info.chosenProgram ?? ""))
+                  void act("program", () =>
+                    peer.call("externalAgents.chooseProgram", {
+                      botId,
+                      program: value || null,
+                    }),
+                  );
+              }}
+            />
+          </div>
+        )}
         {descriptor && !detected?.installed && (
           <SettingsRow icon="info" tone="amber" label={t("externalAgents.notFound")}>
             <a

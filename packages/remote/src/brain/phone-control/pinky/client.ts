@@ -60,7 +60,7 @@ export class PinkyClient {
   constructor(private readonly deps: PinkyClientDeps) {}
 
   call(tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<PinkyReply> {
-    if (!PINKY_TOOLS.has(tool)) throw new Error("Pinky tool not allowed");
+    if (!PINKY_TOOLS.has(tool)) throw new Error("phone_connection_action_not_allowed");
     const work = this.tail.then(() => this.callNow(tool, args, signal));
     this.tail = work.catch(() => undefined);
     return work;
@@ -89,7 +89,7 @@ export class PinkyClient {
           error instanceof ConnectorCallError && error.outcome === "unknown"
             ? "uncertain"
             : "phone_offline",
-          "Pinky did not answer. Make sure Pinky is open on this computer, then try again. / Pinky 没有回应：请确认 Pinky 已在这台电脑上打开，再试一次。",
+          "The phone connection tool did not answer. Open it on this computer and try again. / 手机连接工具没有回应。请在这台电脑上打开它，再试一次。",
         );
       }
     } finally {
@@ -104,7 +104,7 @@ export class PinkyClient {
       if (!program)
         throw new PhoneControlError(
           "phone_offline",
-          "Pinky is not installed on this computer. / 这台电脑没有安装 Pinky。",
+          "The phone connection tool is no longer available on this computer. / 这台电脑上的手机连接工具已不可用。",
         );
       const startSignal = AbortSignal.any([signal, AbortSignal.timeout(START_TIMEOUT_MS)]);
       let stream: ConnectorStream | undefined;
@@ -125,7 +125,7 @@ export class PinkyClient {
         this.deps.warn("pinky_start_failed");
         throw new PhoneControlError(
           "phone_offline",
-          "Pinky could not be started. Open Pinky on this computer and try again. / Pinky 没能启动：请在这台电脑上打开 Pinky 后再试。",
+          "The phone connection tool could not start. Open it on this computer and try again. / 手机连接工具没能启动。请在这台电脑上打开它，再试一次。",
         );
       }
     })();

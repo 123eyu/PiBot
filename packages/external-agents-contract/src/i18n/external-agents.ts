@@ -80,6 +80,8 @@ export const externalAgentsZh = {
   "externalAgents.presets.label": "社区预设",
   "externalAgents.presets.manual": "手动填写",
   "externalAgents.presets.review": "检查配置",
+  "externalAgents.presets.ampAdapter":
+    "连接 Amp 还需要单独的 ACP 适配器。下方是 Amp 官方命令行的安装说明。",
   "externalAgents.presets.disclaimer": "社区配置，Pi Bot 没有逐个测试。",
   "externalAgents.presets.install": "安装 {name}",
   "externalAgents.presets.installHint": "在终端按官方说明安装，装好后回来重新检测。",
@@ -95,7 +97,18 @@ export const externalAgentsZh = {
   "externalAgents.custom.program": "程序",
   "externalAgents.custom.required": "请填写名字和程序。",
   "externalAgents.custom.access": "它能碰的",
-  "externalAgents.custom.argsHint": "每行一个参数，例如 acp",
+  "externalAgents.custom.useBuiltinHint":
+    "这是 {name} 的命令行。用 Pi Bot 为它准备的方式连接，启动和权限设置已经配好。",
+  "externalAgents.custom.useBuiltin": "使用 {name} 的配置",
+  "externalAgents.custom.systemShell":
+    "这是 Windows 的命令提示符。要添加 Command Code，请用下面的配置。",
+  "externalAgents.custom.shellScript":
+    "请选择程序本身。这里不能用 PowerShell 或批处理脚本启动 Agent。",
+  "externalAgents.custom.needsAcpFlag": "请添加 --acp 启动 ACP 模式。单独写 acp 会被当作一条消息。",
+  "externalAgents.errors.start.program":
+    "启动不了这个程序。请检查路径，或选择程序本身，别选启动脚本。",
+  "externalAgents.errors.start.arguments": "这个程序不认识启动参数。请检查它的 ACP 启动方式。",
+  "externalAgents.custom.argsHint": "每行填一个该程序支持的启动参数",
   "externalAgents.custom.folders": "它自己的数据文件夹",
   "externalAgents.custom.foldersHint":
     "每行一个，相对你的用户文件夹，例如 .config/goose；受保护的文件夹不能放行",
@@ -140,6 +153,8 @@ export const externalAgentsZh = {
   "externalAgents.profile.modelEndpointsNote": "每次启动时从它自己的设置读出来，也让它连：{list}",
   "externalAgents.profile.allowed": "放行",
   "externalAgents.profile.reachCount": "{count} 个域名",
+  "externalAgents.profile.chooseProgram": "使用哪个安装版本",
+  "externalAgents.profile.newestProgram": "自动使用最新版本",
   "externalAgents.profile.programMissing": "没在这台电脑上找到",
   "externalAgents.session.mode": "模式",
   "externalAgents.session.model": "模型",
@@ -197,6 +212,12 @@ export const externalAgentsZh = {
   "externalAgents.errors.launchDenied":
     "这个 Bot 的权限不允许启动外部 Agent：它的「运行命令」或「改文件」设成了「从不」。在 Bot 的权限里调整后再试。",
   "externalAgents.errors.agentSaid": "{name} 的原话：{detail}",
+  "externalAgents.errors.codexModelRejected":
+    "Codex 现在设的模型 {model} 用不了，你的登录方式或这个版本不支持。",
+  "externalAgents.errors.codexPickAndRetry": "使用 {model} 并重试",
+  "externalAgents.session.codexDefault": "Codex 默认",
+  "externalAgents.session.codexDefaultValue": "Codex 默认模型为 {model}",
+  "externalAgents.session.codexModelUnknown": "这个版本的 Codex 可能不认识这个模型",
   "externalAgents.errors.notAcp": "这个程序不是 ACP Agent。外部 Agent 需要支持 ACP 协议。",
   "externalAgents.errors.dshProviderKeyMissing":
     "DeepSeek Harness 里的 {provider} 没有保存 API 密钥。如果它在终端里能用，那是因为密钥放在终端的环境变量里，而 Pi Bot 启动的 DeepSeek Harness 读不到这些环境变量。请在终端运行 dsh web，打开「设置 → 模型」，点 {provider} 旁的「编辑」，在「API 密钥」里填好密钥并点「保存」（这样密钥存在 DeepSeek Harness 自己那里，不靠环境变量），然后回来再发一次。",
@@ -391,6 +412,8 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.presets.label": "Community preset",
   "externalAgents.presets.manual": "Enter a command",
   "externalAgents.presets.review": "Review configuration",
+  "externalAgents.presets.ampAdapter":
+    "Pi Bot needs a separate ACP adapter for Amp. The link shows how to install the official Amp CLI.",
   "externalAgents.presets.disclaimer":
     "Community configuration. Pi Bot hasn’t tested every preset.",
   "externalAgents.presets.install": "Install {name}",
@@ -410,7 +433,20 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.custom.program": "Program",
   "externalAgents.custom.required": "Enter a name and program.",
   "externalAgents.custom.access": "What it can access",
-  "externalAgents.custom.argsHint": "One argument per line, for example acp",
+  "externalAgents.custom.useBuiltinHint":
+    "This is the {name} command-line program. Pi Bot already has a setup for starting it with the right permissions.",
+  "externalAgents.custom.useBuiltin": "Use the {name} setup",
+  "externalAgents.custom.systemShell":
+    "This is the Windows Command Prompt. To add Command Code, use the setup below.",
+  "externalAgents.custom.shellScript":
+    "Choose the program itself. A PowerShell or batch script cannot start the agent here.",
+  "externalAgents.custom.needsAcpFlag":
+    "Add --acp to start ACP mode. The program treats acp on its own as a message.",
+  "externalAgents.errors.start.program":
+    "The program could not start. Check its path, or choose the program itself instead of a launcher script.",
+  "externalAgents.errors.start.arguments":
+    "The program did not recognize its launch arguments. Check how it starts in ACP mode.",
+  "externalAgents.custom.argsHint": "Enter one supported launch argument per line",
   "externalAgents.custom.folders": "Its own data folders",
   "externalAgents.custom.foldersHint":
     "One per line, relative to your home folder, for example .config/goose; protected folders cannot be opened",
@@ -457,6 +493,8 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
     "Read from its own settings at every start and opened for it too: {list}",
   "externalAgents.profile.allowed": "Allowed",
   "externalAgents.profile.reachCount": "{count} domains",
+  "externalAgents.profile.chooseProgram": "Installation to use",
+  "externalAgents.profile.newestProgram": "Use the newest version automatically",
   "externalAgents.profile.programMissing": "Not found on this computer",
   "externalAgents.session.mode": "Mode",
   "externalAgents.session.model": "Model",
@@ -521,6 +559,12 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.errors.launchDenied":
     'This Bot\'s permissions do not allow starting an external agent: its "run commands" or "edit files" is set to Never. Change it in the Bot\'s permissions and try again.',
   "externalAgents.errors.agentSaid": "{name} said: {detail}",
+  "externalAgents.errors.codexModelRejected":
+    "Codex can’t use {model} with this sign-in method or version.",
+  "externalAgents.errors.codexPickAndRetry": "Use {model} and retry",
+  "externalAgents.session.codexDefault": "Codex default",
+  "externalAgents.session.codexDefaultValue": "Codex default: {model}",
+  "externalAgents.session.codexModelUnknown": "This version of Codex may not recognize this model",
   "externalAgents.errors.notAcp":
     "This program did not start as an ACP agent. External agents need to speak ACP.",
   "externalAgents.errors.dshProviderKeyMissing":

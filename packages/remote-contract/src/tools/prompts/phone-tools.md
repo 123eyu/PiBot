@@ -1,7 +1,7 @@
 # phone-tools
 
 Prompt text for the phone tool group in `../index.ts`: the group rule, which carries Pi Bot's own
-"operate a phone" method (used with either phone driver, the paired Pi Bot phone app or Pinky).
+"operate a phone" method (used with either phone driver, the paired Pi Bot phone app or a phone connection tool on the computer).
 Each `## \`key\`` block is sent to the model exactly as written; after editing run
 `pnpm gen:prompts`. Changing a block changes the cached prompt prefix (see docs/prompt-cache.md).
 

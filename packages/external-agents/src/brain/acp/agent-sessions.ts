@@ -12,11 +12,7 @@ import {
 } from "@pibot/acp-schemas";
 import { auditText } from "@pibot/brain/kit";
 import { ConnectorStartError } from "@pibot/execution";
-import {
-  type AgentSessionOptions,
-  agentDescriptor,
-  type ExternalAgentId,
-} from "@pibot/external-agents-contract";
+import type { AgentSessionOptions, ExternalAgentId } from "@pibot/external-agents-contract";
 import type { AgentPreferences } from "../../store/index.ts";
 import { maskAccount } from "../privacy/account-mask.ts";
 import { AcpClosedError, AcpConnection, AcpRemoteError } from "./acp-connection.ts";
@@ -66,7 +62,7 @@ export class AgentStartError extends Error {
       | "agent_login_required"
       | "agent_version_incompatible"
       | "agent_failed",
-    readonly failure?: { stderr?: string; notAcp?: true },
+    readonly failure?: { stderr?: string; notAcp?: true; startReason?: "program" | "arguments" },
   ) {
     super(code);
     this.name = "AgentStartError";
@@ -373,26 +369,24 @@ export class AgentSessions {
       // Before any ACP frame: the sandbox or the program did not start (Linux: bwrap, seccomp,
       // a missing helper). The exec code and reason name it; the host's stderr says the rest.
       const facts = error && typeof error === "object" ? (error as Record<string, unknown>) : {};
-      const descriptor = input.agentId === "custom" ? undefined : agentDescriptor(input.agentId);
-      const tail =
-        !descriptor?.minimumVersion && error instanceof ConnectorStartError
-          ? error.diagnosis.stderrTail
-          : "";
+      const tail = error instanceof ConnectorStartError ? error.diagnosis.stderrTail : "";
       this.note({
         event: "agent_launch_failed",
         agentId: input.agentId,
         errorName: error instanceof Error ? error.name : typeof error,
         ...(typeof facts.code === "string" ? { reason: facts.code.slice(0, 80) } : {}),
         ...(typeof facts.reason === "string" ? { step: facts.reason.slice(0, 80) } : {}),
-        ...(tail ? { stderr: maskAccount(this.deps.redactor.redact(tail)).slice(-600) } : {}),
+        ...(tail ? { stderr: this.startLogTail(tail) } : {}),
       });
       if (
         error instanceof ConnectorStartError &&
-        error.diagnosis.exited &&
-        !error.diagnosis.hostFailed
+        !error.diagnosis.hostFailed &&
+        (error.diagnosis.exited || error.diagnosis.spawnFailed)
       ) {
-        const failure = this.initializeFailure(error.diagnosis.stderrFirstLine ?? "");
-        if (failure.stderr) throw new AgentStartError("agent_failed", failure);
+        const failure = this.initializeFailure(error.diagnosis.stderrFirstLine ?? "", tail);
+        if (error.diagnosis.spawnFailed)
+          throw new AgentStartError("agent_failed", { ...failure, startReason: "program" });
+        if (failure.stderr) throw this.stderrStartError(failure);
       }
       throw error;
     }
@@ -502,7 +496,17 @@ export class AgentSessions {
     this.onOptions?.(session.key, options);
   }
 
-  private initializeFailure(line: string) {
+  private startLogTail(tail: string) {
+    return tail
+      .split(/\r?\n/)
+      .slice(-8)
+      .map((line) => this.initializeFailure(line).stderr)
+      .filter(Boolean)
+      .join("\n")
+      .slice(-600);
+  }
+
+  private initializeFailure(line: string, tail = line) {
     // Terminal escapes and common credential arguments must be removed before any display or cap.
     const text = line
       // biome-ignore lint/suspicious/noControlCharactersInRegex: remove terminal escape sequences from agent output.
@@ -511,14 +515,22 @@ export class AgentSessions {
         /(\b(?:api[-_ ]?key|access[-_ ]?token|token|password|secret|authorization)[=: ]+).+$/i,
         "$1[REDACTED]",
       );
-    const stderr = auditText(maskAccount(text), this.deps.redactor);
-    const notAcp =
-      /stdin is not a terminal|not a tty|(?:unknown|unrecognized|unexpected|invalid) (?:argument|option|flag|subcommand)/i.test(
-        text,
-      );
+    const withoutCodes = text
+      .replace(/(https?:\/\/[^\s?#]+)[?#][^\s]+/gi, "$1")
+      .replace(
+        /(\b(?:device|verification|one[- ]time|security) code(?:[=: ]+| is )).+$/i,
+        "$1[REDACTED]",
+      )
+      .replace(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/g, "[REDACTED]");
+    const stderr = auditText(maskAccount(withoutCodes), this.deps.redactor);
+    const argumentsRejected =
+      /(?:unknown|unrecognized|unexpected|invalid) (?:argument|option|flag|subcommand)/i.test(text);
+    const notAcp = /stdin is not a terminal|not a tty|raw mode is not supported/i.test(tail);
+
     return {
       ...(stderr ? { stderr } : {}),
       ...(notAcp ? { notAcp: true as const } : {}),
+      ...(argumentsRejected ? { startReason: "arguments" as const } : {}),
     };
   }
 
@@ -539,10 +551,8 @@ export class AgentSessions {
       error && typeof error === "object" && "issues" in error && Array.isArray(error.issues)
         ? (error.issues[0] as { path?: unknown[] } | undefined)?.path?.map(String).join(".")
         : undefined;
-    const descriptor = input.agentId === "custom" ? undefined : agentDescriptor(input.agentId);
-    const failure =
-      step === "initialize" ? this.initializeFailure(connection.stderrFirstLine()) : undefined;
-    const tail = step === "session" && !descriptor?.minimumVersion ? connection.stderrTail() : "";
+    const tail = connection.stderrTail();
+    const failure = this.initializeFailure(connection.stderrFirstLine(), tail);
     this.note({
       event: "agent_start_failed",
       agentId: input.agentId,
@@ -550,8 +560,17 @@ export class AgentSessions {
       reason: startFailure(error),
       errorName: error instanceof Error ? error.name : typeof error,
       ...(issue ? { issuePath: issue.slice(0, 200) } : {}),
-      ...(tail ? { stderr: maskAccount(this.deps.redactor.redact(tail)).slice(-600) } : {}),
+      ...(tail ? { stderr: this.startLogTail(tail) } : {}),
     });
-    return new AgentStartError("agent_failed", failure);
+    return this.stderrStartError(failure);
+  }
+
+  private stderrStartError(failure: NonNullable<AgentStartError["failure"]>) {
+    const signIn =
+      failure.stderr &&
+      /\b(?:not authenticated|sign in required|log[ -]?in required|please (?:log|sign) in)\b/i.test(
+        failure.stderr,
+      );
+    return new AgentStartError(signIn ? "agent_login_required" : "agent_failed", failure);
   }
 }

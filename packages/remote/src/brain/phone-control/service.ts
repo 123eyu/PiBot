@@ -127,9 +127,10 @@ export class PhoneControlService {
     };
     if (requested) {
       const wanted = requested.trim().toLowerCase();
+      const internalId = wanted.replace(/^connected:/, "pinky:");
       const matches = phones.filter(
         ({ phone }) =>
-          phone.id.toLowerCase() === wanted ||
+          phone.id.toLowerCase() === internalId ||
           phone.name.toLowerCase() === wanted ||
           (wanted === "pinky" && phone.driver === "pinky" && phone.id === "pinky:*"),
       );

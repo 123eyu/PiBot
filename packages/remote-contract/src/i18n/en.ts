@@ -368,9 +368,9 @@ export const remoteEn = {
     "When on, Bots can see what is on this phone's screen and tap, type, swipe and open apps. Sending, paying, deleting and similar steps ask you every time; banking, wallet and password apps are invisible to Bots.",
   "remote.phoneControl.allow": "Let Bots operate this phone",
   "remote.phoneControl.allowNamed": "Let Bots operate: {name}",
-  "remote.phoneControl.viaPinky": "Through Pinky",
+  "remote.phoneControl.viaConnectionTool": "Connected through this computer",
   "remote.phoneControl.viaApp": "Pi Bot phone app",
-  "remote.phoneControl.iosUnsupported": "Unsupported on iPhone (use Pinky for iPhone)",
+  "remote.phoneControl.iosUnsupported": "The Pi Bot phone app cannot operate an iPhone",
   "remote.phoneControl.offline": "Offline",
   "remote.phoneControl.noteCode.offline": "Offline \u2014 open Pi Bot on the phone",
   "remote.phoneControl.noteCode.build_unsupported":
@@ -379,18 +379,27 @@ export const remoteEn = {
     "Turn on \u201cAccessibility actions\u201d in Pi Bot on the phone",
   "remote.phoneControl.noteCode.accessibility_off":
     "Turn on Pi Bot in the phone's Accessibility settings",
-  "remote.phoneControl.noteCode.ios_unsupported": "Unsupported on iPhone (use Pinky for iPhone)",
+  "remote.phoneControl.noteCode.ios_unsupported": "The Pi Bot phone app cannot operate an iPhone",
   "remote.phoneControl.lastUsed": "Last used: {time}",
   "remote.phoneControl.empty": "No phones Bots can operate yet.",
-  "remote.phoneControl.pinky": "Phones connected through Pinky",
-  "remote.phoneControl.pinkyNote":
-    "Pinky is a third-party program. When on, Pi Bot starts it as you, outside the sandbox (pinkyctl mcp), the first time a Bot uses a phone, and uses it only to read the screen, tap, type, swipe and open apps. Pinky also asks about payments in its own window, which Pi Bot cannot answer for you; keep Pinky's safety setting at its default (payments only) and let Pi Bot's cards ask about the rest. Pinky turns on anonymous usage statistics by default; you can turn them off in Pinky's settings.",
-  "remote.phoneControl.pinkyMissing":
-    "To let Bots operate an iPhone or an Android phone connected by USB, install Pinky first (github.com/DIYgod/pinky). Pi Bot never downloads or installs it for you.",
-  "remote.phoneControl.pinkyUnsupported": "Pinky does not support this computer's system.",
+  "remote.phoneControl.connectionTool": "Phone connection tool on this computer",
+  "remote.phoneControl.connectionToolDescription":
+    "Phones connected through this computer (iPhone or Android via USB)",
+  "remote.phoneControl.connectionToolConsent":
+    "When a Bot first uses a phone, Pi Bot starts this third-party tool under your account, outside Pi Bot's sandbox. It uses the tool only to read the screen, tap, type, swipe and open apps. The tool may ask again about payments in its own window, where you answer it yourself. Keep its default safety setting for payments and let Pi Bot ask about other actions. The tool collects anonymous usage statistics by default. You can turn them off in its own settings. You can stop a round in the tool’s own window. To revoke access, return here and turn off the phone connection tool.",
+  "remote.phoneControl.setupPair":
+    "Install the Pi Bot Android app from the website and pair it in Remote access.",
+  "remote.phoneControl.setupPairLink": "Pair in Remote access",
+  "remote.phoneControl.setupEnable": "On the phone, turn on “Let Bots operate this phone.”",
+  "remote.phoneControl.setupPaired": "{name} is paired",
+  "remote.phoneControl.setupPairedSwitchOff":
+    "{name} is connected. Turn on “Let Bots operate this phone” on the phone to continue.",
+  "remote.phoneControl.setupPhoneEnabled": "{name} has phone control enabled.",
+  "remote.phoneControl.setupIphone":
+    "You can operate the iPhone screen when a phone connection tool is installed on your computer. Fixed actions through Shortcuts are coming.",
   "remote.phoneControl.confirmTitle": "Let Bots operate \u201c{name}\u201d?",
   "remote.phoneControl.confirmBody":
-    "What they can do: see the phone's current screen (notifications and dialogs included), tap, type, swipe, go back and open apps.\nAlways asked first: sending, paying, deleting, ordering, calling, installing, opening links that leave the app and changing settings.\nNever touched: banking, wallet, payment and password-manager apps, and password or code fields.\nHow to stop: stop the round in Pi Bot; with Pinky you can also press Stop in Pinky or on the phone, or just touch the phone to take over.\nWhere to undo: Settings \u2192 Remote access \u2192 Bots operating phones, turn this switch off.",
+    "What they can do: see the phone's current screen (notifications and dialogs included), tap, type, swipe, go back and open apps.\nAlways asked first: sending, paying, deleting, ordering, calling, installing, opening links that leave the app and changing settings.\nNever touched: banking, wallet, payment and password-manager apps, and password or code fields.\nHow to stop: stop the round in Pi Bot; you can also press Stop on the phone or touch the phone to take over.\nWhere to undo: Settings \u2192 Remote access \u2192 Bots operating phones, turn this switch off.",
   "remote.phoneControl.confirmAllow": "Allow",
   "remote.phoneControl.cancel": "Cancel",
   "remote.phoneControl.card.screen":
@@ -403,8 +412,8 @@ export const remoteEn = {
     "If you allow it, for this round the Bot can see what is on this phone's screen and tap, type, swipe and open apps; sending, paying, deleting and similar steps still ask you separately. You can stop the round in Pi Bot at any time, or turn this off in Settings \u2192 Remote access \u2192 Bots operating phones.",
   "remote.phoneControl.card.riskLead":
     "This step will {risks}, which always needs your confirmation. Check the target against the screenshot; after you allow it Pi Bot reads the screen again and does nothing if it changed.",
-  "remote.phoneControl.card.pinky":
-    "This phone is operated through Pinky, a third-party program; Pinky also asks about payments in its own window, which Pi Bot cannot answer for you.",
+  "remote.phoneControl.card.connectionTool":
+    "This phone uses the phone connection tool on this computer. The third-party tool may ask again about payments in its own window, where you answer it yourself.",
   "remote.phoneControl.card.phone": "Phone",
   "remote.phoneControl.card.step": "Step",
   "remote.phoneControl.card.stepN": "Step {n}",

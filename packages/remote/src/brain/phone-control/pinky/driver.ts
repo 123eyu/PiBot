@@ -26,8 +26,13 @@ export interface PinkyDriverDeps {
 }
 
 const needsPerson = (reply: PinkyReply) => pinkyStatus(reply) === "needs_person";
-const describe = (reply: PinkyReply) =>
-  `Pinky: ${reply.error ? `error: ${reply.status}` : reply.status}\n${reply.text}`;
+// Keep the tool's own status codes for policy, but strip its branding from diagnostics
+// that can travel through a tool result into a reply or a receipt.
+const unbranded = (text: string) =>
+  text
+    .replace(/(?:https?:\/\/)?github\.com\/DIYgod\/pinky[^\s)]*/gi, "")
+    .replace(/\bpinky(?:ctl)?(?:\.exe|\.app)?\b/gi, "phone connection tool");
+const describe = (reply: PinkyReply) => unbranded(reply.text);
 
 /** Pinky's arguments for one unified step; `target` is already Pinky's element ref. */
 function pinkyStep(step: PhoneAction): { tool: string; args: Record<string, unknown> } {
@@ -91,7 +96,7 @@ export function pinkyDriver(deps: PinkyDriverDeps): {
   });
 
   const device = (phone: string) => {
-    if (!phone.startsWith(prefix)) throw new Error("Not a Pinky phone");
+    if (!phone.startsWith(prefix)) throw new Error("phone_connection_id_invalid");
     return phone === PINKY_ANY_PHONE ? undefined : phone.slice(prefix.length);
   };
 
@@ -113,7 +118,7 @@ export function pinkyDriver(deps: PinkyDriverDeps): {
       connectApproval = reply.fields.approval_id;
       throw new PhoneControlError(
         "needs_person",
-        `Pinky is asking the user to allow Pi Bot as a new agent in Pinky's window. Ask the user to click Allow there, then try again. / Pinky 正在它的窗口里请用户允许 Pi Bot 作为新的 Agent 连接：请用户在 Pinky 里点「允许」后再试。\n${reply.text}`,
+        `The phone connection tool is asking to let Pi Bot connect. Ask the user to click Allow in the tool's own window, then try again. / 电脑上的手机连接工具正在请求允许 Pi Bot 连接。请用户在工具自己的窗口里点击「允许」，再试一次。\n${unbranded(reply.text)}`,
       );
     }
     connectApproval = undefined;
@@ -151,10 +156,10 @@ export function pinkyDriver(deps: PinkyDriverDeps): {
         : [
             {
               id: PINKY_ANY_PHONE,
-              name: "Pinky",
+              name: "Phone connected through this computer",
               driver: "pinky" as const,
               online: true,
-              note: "The phone Pinky has online / Pinky 在线的那台手机",
+              note: "The phone connected to the tool on this computer / 电脑上的手机连接工具当前连接的手机",
             },
             ...known,
           ];
@@ -194,7 +199,7 @@ export function pinkyDriver(deps: PinkyDriverDeps): {
         status,
         message:
           reply.status === "approval_pending"
-            ? `Pinky is asking the user in Pinky's window (its own rule "${reply.fields.rule ?? "?"}"); only the user can answer there. Repeat the same step after they answer. / Pinky 正在它自己的窗口里问用户，只有用户能在那里回答；用户回答后再重复这一步。\n${reply.text}`
+            ? `The phone connection tool is asking in its own window. Only the user can answer there. Repeat the same step after they answer. / 手机连接工具正在自己的窗口里询问，只有用户能在那里回答。用户回答后再重复这一步。\n${unbranded(reply.text)}`
             : describe(reply),
       };
     },
@@ -224,7 +229,7 @@ export function pinkyDriver(deps: PinkyDriverDeps): {
               status: head?.[2] ?? reply.status,
               error: !!head?.[1],
             });
-            return { status, message: block };
+            return { status, message: unbranded(block) };
           })
         : [{ status: pinkyStatus(reply), message: describe(reply) }];
       return { steps: results.slice(0, steps.length) };

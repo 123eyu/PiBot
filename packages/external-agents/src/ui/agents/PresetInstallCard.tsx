@@ -76,7 +76,11 @@ export function PresetInstallCard({
         </p>
       ) : (
         <p role="status" className={styles.note}>
-          {t("externalAgents.presets.installHint")}
+          {t(
+            presetId === "amp"
+              ? "externalAgents.presets.ampAdapter"
+              : "externalAgents.presets.installHint",
+          )}
         </p>
       )}
       {commands.map((command) => (
