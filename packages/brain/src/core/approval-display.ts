@@ -529,6 +529,7 @@ export function buildApprovalPlainSummary(
     options.preflightItems?.some((item) => item.kind === "outside_program") ||
     (category === "run_command" &&
       (result.reason === "outside_sandbox_once" ||
+        result.reason === "outside_sandbox_tls" ||
         result.reason === "sandbox_outside_command" ||
         result.reason === "docker_access" ||
         result.reason === DOCKER_PROJECT_SAFE_REASON ||
@@ -565,6 +566,7 @@ export function buildApprovalPlainSummary(
     result.reason !== "paid_generation_confirmation" &&
     result.reason !== "video_generation_confirmation" &&
     result.reason !== "outside_sandbox_once" &&
+    result.reason !== "outside_sandbox_tls" &&
     result.reason !== "sandbox_outside_command" &&
     result.reason !== "docker_access";
 
@@ -610,6 +612,11 @@ export function buildApprovalPlainSummary(
     dataExposure = {
       zh: `将连接你本机全局配置中的私有软件源 ${host} 下载依赖。`,
       en: `Connects to your globally configured private registry ${host} to download packages.`,
+    };
+  } else if (result.reason === "outside_sandbox_tls") {
+    dataExposure = {
+      zh: "这个工具在沙箱里联不上网（Windows 的限制），要在沙箱外运行这一条吗？",
+      en: "This tool can’t connect to the internet inside the sandbox (a Windows limit). Run this one outside the sandbox?",
     };
   } else if (result.reason === PUBLISH_COMMAND_REASON) {
     dataExposure = {

@@ -362,7 +362,27 @@ async function executePhase(
       // The hosted call includes its bounded child-session grace and real tree cleanup; retain
       // commandId attribution throughout, then allow the monitor's normal 10 ms delivery settle.
       const reported = (await tracker?.finish()) ?? [];
-      const { denials, violations: proxied, loginMissing, ...result } = hosted;
+      const {
+        denials,
+        violations: proxied,
+        loginMissing,
+        cleanupUnverified,
+        cleanupRecord: unverifiedRecord,
+        ...result
+      } = hosted;
+      if (cleanupUnverified) {
+        const unverified = new ProcessCleanupError(
+          unverifiedRecord ??
+            (control ? { ...control.record(), spawnedAt: Date.now() } : undefined),
+          "unverified",
+        );
+        deps.failDrain(
+          unverified,
+          undefined,
+          cleanupRecord(unverified) ?? control?.record(),
+          input.runId,
+        );
+      }
       const violations = [...reported, ...(proxied ?? [])];
       // Only a failure or a "no login" message makes a credential tool's run worth naming. The
       // SSH and Docker recipes bring their own identity/config, so their failures are not this.

@@ -44,6 +44,9 @@ export async function executeHostedCommand(input: {
       args: host.args,
       cwd: input.cwd,
       env: host.env,
+      // Windows process snapshots must use the real host env (with PSModulePath and a persistent
+      // TEMP), never the sandbox host's ephemeral socket dir which is removed on cleanup.
+      monitorEnv: input.options.env,
       platform: input.options.platform,
       signal: input.signal,
       log: input.log,
@@ -52,6 +55,7 @@ export async function executeHostedCommand(input: {
       onStderr: input.onStderr,
       onProcess: input.onProcess,
       onExit: input.onExit,
+      allowUnverifiedCleanup: input.options.platform === "win32",
       host: {
         payload: host.payload({
           ...(input.hostSsh ? { hostSsh: input.hostSsh } : {}),

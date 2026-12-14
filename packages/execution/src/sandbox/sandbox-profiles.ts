@@ -51,7 +51,7 @@ export function createSandboxProfiles(
     }
     const signal = AbortSignal.any([
       lifetime.signal,
-      AbortSignal.timeout(isWin32 ? 30_000 : 20_000),
+      AbortSignal.timeout(isWin32 ? 45_000 : 20_000),
     ]);
     let dir: string | undefined;
     let hostCleanup: (() => Promise<void>) | undefined;
@@ -187,7 +187,12 @@ export function createSandboxProfiles(
         });
     }
     return signal
-      ? withDeadline(pending, 25_000, new ExecError("isolation_unavailable"), signal)
+      ? withDeadline(
+          pending,
+          options.platform === "win32" ? 45_000 : 25_000,
+          new ExecError("isolation_unavailable"),
+          signal,
+        )
       : pending;
   };
   return {

@@ -337,10 +337,12 @@ async function main() {
         ? {}
         : windowsExtraEnvPayload(payload.env, payload.config.credentials);
       const hasExtraEnv = Object.keys(extraEnv).length > 0;
-      const cwdPrelude = payload.cwd
-        ? // CreateProcessWithLogonW(srt-sandbox) falls back to C:\ when cwd is inside the
-          // host user's profile; Set-Location works once the session ACL grants the workspace.
-          `Set-Location -LiteralPath '${payload.cwd.replaceAll("'", "''")}'\n`
+      const escapedCwd = payload.cwd ? payload.cwd.replaceAll("'", "''") : "";
+      const cwdPrelude = escapedCwd
+        ? // CreateProcessWithLogonW(srt-sandbox) falls back to C:\ when cwd sits inside the host
+          // user's profile; SetCurrentDirectory fixes native executables and a temporary PSDrive
+          // avoids PowerShell's FileSystem provider walking unreadable profile ancestors.
+          `[System.IO.Directory]::SetCurrentDirectory('${escapedCwd}'); try { Set-Location -LiteralPath '${escapedCwd}' -ErrorAction Stop } catch { $null = New-PSDrive -Name PiWs -PSProvider FileSystem -Root '${escapedCwd}'; Set-Location 'PiWs:\\' }\n`
         : "";
       const psScript = hasExtraEnv
         ? `${WINDOWS_ENV_PRELUDE}\n${cwdPrelude}${psArgs[psArgs.length - 1]}`

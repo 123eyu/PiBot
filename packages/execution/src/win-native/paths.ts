@@ -8,7 +8,6 @@ import {
   type SrtWinSpawn,
   VENDORED_SRT_WIN_EXE,
 } from "@anthropic-ai/sandbox-runtime";
-import { bundledGit } from "../git/bundled-git.ts";
 
 const ARCH_DIRS: Record<string, "x64" | "arm64"> = {
   x64: "x64",
@@ -191,10 +190,32 @@ function isProfileOrTempRoot(path: string, env: NodeJS.ProcessEnv): boolean {
   return forbidden.includes(norm);
 }
 
+function isSystemOwnedWindowsPath(path: string, env: NodeJS.ProcessEnv): boolean {
+  const norm = normalizeLocalWindowsPath(path)?.toLowerCase().replace(/\\+$/, "");
+  if (!norm) return true;
+  // Drive roots (e.g. `C:\`, `D:\`) and system-owned folders cannot have DACLs stamped by a
+  // standard user, already grant BUILTIN\Users:(RX), and are write-denied by --write-restricted-token.
+  if (norm.length === 2 && norm[1] === ":") return true;
+  const systemRoots = [
+    envValue(env, "SystemRoot"),
+    envValue(env, "ProgramFiles"),
+    envValue(env, "ProgramFiles(x86)"),
+    envValue(env, "ProgramData"),
+    envValue(env, "LOCALAPPDATA")
+      ? win32.join(envValue(env, "LOCALAPPDATA") as string, "Microsoft", "WindowsApps")
+      : undefined,
+  ].filter((entry): entry is string => Boolean(entry));
+  return systemRoots.some((root) => isWindowsSameOrAncestor(root, norm));
+}
+
 /**
- * Toolchain and PATH directories that sandboxed commands need read+execute access to when the
- * user profile read grant is skipped (`skipProfileGrant: true`). Never grants the user profile
- * root, AppData roots, Temp root, drive roots, or anything covering credential directories.
+ * Explicit user-owned read roots for the Windows native sandbox when `skipProfileGrant: true`.
+ *
+ * System directories (`SystemRoot`, `ProgramFiles`, `ProgramData`) already grant
+ * `BUILTIN\Users:(RX)` and cannot have DACLs stamped by a standard user. Large bundled trees like
+ * `resources/bin` (MinGit + npm, 10k+ files) are intentionally excluded because `srt-win acl grant`
+ * walks every file recursively on first grant and would stall command startup. Never grants the
+ * user profile root, AppData roots, Temp root, drive roots, or credential directories.
  */
 export function windowsNativeAllowReadPaths(options: {
   env: NodeJS.ProcessEnv;
@@ -202,37 +223,16 @@ export function windowsNativeAllowReadPaths(options: {
   readRoots?: readonly string[];
   denyRead?: readonly string[];
 }): string[] {
-  const { env, resourcesDir, readRoots = [], denyRead = [] } = options;
+  const { env, readRoots = [], denyRead = [] } = options;
   const denyNormalized = denyRead
     .map(normalizeLocalWindowsPath)
     .filter((p): p is string => Boolean(p));
-  const candidates: string[] = [];
-
-  for (const key of ["ProgramFiles", "ProgramFiles(x86)", "SystemRoot"]) {
-    const value = envValue(env, key);
-    if (value) candidates.push(value);
-  }
-  const pathEnv = envValue(env, "PATH") ?? "";
-  for (const entry of pathEnv.split(";")) {
-    const normalized = normalizeLocalWindowsPath(entry);
-    if (normalized) candidates.push(normalized);
-  }
-  if (resourcesDir) {
-    const bundled = bundledGit("win32", env, resourcesDir);
-    if (bundled) candidates.push(win32.dirname(win32.dirname(bundled.program)));
-    candidates.push(win32.join(resourcesDir, "bin"));
-  }
-  for (const root of readRoots) {
-    const normalized = normalizeLocalWindowsPath(root);
-    if (normalized) candidates.push(normalized);
-  }
-
   const seen = new Set<string>();
   const result: string[] = [];
-  for (const raw of candidates) {
+  for (const raw of readRoots) {
     const normalized = normalizeLocalWindowsPath(raw);
     if (!normalized) continue;
-    if (isProfileOrTempRoot(normalized, env)) continue;
+    if (isProfileOrTempRoot(normalized, env) || isSystemOwnedWindowsPath(normalized, env)) continue;
     // Never grant a directory that equals, sits inside, or sits above a read-denied credential store.
     if (
       denyNormalized.some(
@@ -252,45 +252,27 @@ export function windowsNativeAllowReadPaths(options: {
 }
 
 /**
- * Defense-in-depth write denies for directories that `BUILTIN\Users` can normally write on Windows
- * (data drive roots and non-ProgramFiles PATH directories). `srt-win` already strips group write
- * access via `--write-restricted-token`, and its ACL ranker downgrades any `allowWrite` beneath a
- * `denyWrite` path to read-only — so we never emit a `denyWrite` that is an ancestor of an active
- * `allowWrite` root.
+ * Defense-in-depth write denies for user-owned PATH directories outside the active `allowWrite`
+ * roots. System directories and drive roots are already write-blocked by `--write-restricted-token`
+ * and `srt-win install`'s ambient write-deny (and cannot have DACLs stamped by a non-admin user).
  */
 export function windowsNativeDenyWritePaths(options: {
   env: NodeJS.ProcessEnv;
   allowWrite: readonly string[];
-  probeExistingDrive?: (driveRoot: string) => boolean;
 }): string[] {
-  const { env, allowWrite, probeExistingDrive = existsSync } = options;
+  const { env, allowWrite } = options;
   const writeRoots = allowWrite
     .map(normalizeLocalWindowsPath)
     .filter((p): p is string => Boolean(p));
-  const writeDrives = new Set(
-    writeRoots.map(windowsDriveLetter).filter((d): d is string => Boolean(d)),
-  );
+  const profile = envValue(env, "USERPROFILE");
   const candidates: string[] = [];
 
-  // System drive from env (never hardcode C:) plus any other existing local drive roots not
-  // hosting an allowWrite root.
-  const systemDrive = envValue(env, "SystemDrive") ?? envValue(env, "SystemRoot");
-  const systemLetter = systemDrive ? windowsDriveLetter(`${systemDrive}\\`) : undefined;
-  for (let code = 65; code <= 90; code++) {
-    const letter = String.fromCharCode(code);
-    if (writeDrives.has(letter)) continue;
-    // Skip probing floppy letters A/B unless they match SystemDrive.
-    if ((letter === "A" || letter === "B") && letter !== systemLetter) continue;
-    const root = `${letter}:\\`;
-    if (probeExistingDrive(root)) candidates.push(root);
-  }
-
-  // PATH directories that are not ancestors of any allowWrite root (covers custom user-writable
-  // PATH directories outside Program Files).
   const pathEnv = envValue(env, "PATH") ?? "";
   for (const entry of pathEnv.split(";")) {
     const normalized = normalizeLocalWindowsPath(entry);
     if (!normalized) continue;
+    if (isProfileOrTempRoot(normalized, env) || isSystemOwnedWindowsPath(normalized, env)) continue;
+    if (profile && !isWindowsSameOrAncestor(profile, normalized)) continue;
     if (writeRoots.some((root) => isWindowsSameOrAncestor(normalized, root))) continue;
     if (writeRoots.some((root) => isWindowsSameOrAncestor(root, normalized))) continue;
     if (existsSync(normalized)) candidates.push(normalized);
@@ -303,6 +285,42 @@ export function windowsNativeDenyWritePaths(options: {
     if (seen.has(key)) continue;
     seen.add(key);
     result.push(candidate);
+  }
+  return result;
+}
+
+/**
+ * Filters Windows `denyRead` paths to those that actually need an explicit ACL deny under
+ * `skipProfileGrant: true`. Because `srt-sandbox` already has no read access inside `%USERPROFILE%`
+ * unless granted by `allowRead`/`allowWrite`, skipping ungranted profile subtrees (such as
+ * `AppData\Local\Microsoft\Edge` or `AppData\Local\Google\Chrome` with 10k+ cache files) avoids
+ * multi-minute recursive DACL walks while keeping every path outside the profile — and every
+ * denied path nested beneath an active grant — explicitly denied.
+ */
+export function filterWindowsNativeDenyReadPaths(options: {
+  paths: readonly string[];
+  env: NodeJS.ProcessEnv;
+  grantedRoots: readonly string[];
+}): string[] {
+  const { paths, env, grantedRoots } = options;
+  const profile = envValue(env, "USERPROFILE");
+  const granted = grantedRoots
+    .map(normalizeLocalWindowsPath)
+    .filter((entry): entry is string => Boolean(entry));
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of paths) {
+    const normalized = normalizeLocalWindowsPath(raw);
+    if (!normalized) continue;
+    if (isSystemOwnedWindowsPath(normalized, env)) continue;
+    const insideProfile = profile ? isWindowsSameOrAncestor(profile, normalized) : false;
+    const overlapsGrant = granted.some((root) => isWindowsSameOrAncestor(root, normalized));
+    if (insideProfile && !overlapsGrant) continue;
+    if (!existsSync(normalized)) continue;
+    const key = normalized.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(normalized);
   }
   return result;
 }

@@ -13,6 +13,7 @@ import { linuxGitWriteDenies } from "../git/git-protected-paths.ts";
 import { bundledNodePath } from "../runtime/child-node.ts";
 import {
   filterExistingWindowsDenyPaths,
+  filterWindowsNativeDenyReadPaths,
   resolveSrtWinPath,
   windowsNativeAllowReadPaths,
   windowsNativeDenyWritePaths,
@@ -279,7 +280,11 @@ export function createSandboxConfig(options: ExecOptions) {
       ? windowsNativeAllowReadPaths({
           env: options.env,
           resourcesDir: options.resourcesDir,
-          readRoots: [...readRoots, ...effectiveRoots],
+          readRoots: [
+            ...readRoots,
+            ...reads.allowRead,
+            ...temporary.allowRead.map((entry) => entry.path),
+          ],
           denyRead: reads.denyRead,
         })
       : [];
@@ -287,10 +292,11 @@ export function createSandboxConfig(options: ExecOptions) {
       ? windowsNativeDenyWritePaths({ env: options.env, allowWrite: effectiveRoots })
       : [];
     const rawDenyRead = isWinNative
-      ? filterExistingWindowsDenyPaths([
-          ...reads.denyRead,
-          ...temporary.denyRead.map((entry) => entry.path),
-        ]).map((path) => ({ path, literal: true as const }))
+      ? filterWindowsNativeDenyReadPaths({
+          paths: [...reads.denyRead, ...temporary.denyRead.map((entry) => entry.path)],
+          env: options.env,
+          grantedRoots: [...effectiveRoots, ...winAllowRead],
+        }).map((path) => ({ path, literal: true as const }))
       : [
           ...reads.denyRead.map((path) => ({ path, literal: true })),
           ...reads.denyReadGlobs,
@@ -341,11 +347,9 @@ export function createSandboxConfig(options: ExecOptions) {
             ? effectiveRoots
             : [],
         denyRead: rawDenyRead,
-        allowRead: [
-          ...reads.allowRead.map((path) => ({ path, literal: true })),
-          ...temporary.allowRead,
-          ...winAllowRead.map((path) => ({ path, literal: true })),
-        ],
+        allowRead: isWinNative
+          ? winAllowRead.map((path) => ({ path, literal: true }))
+          : [...reads.allowRead.map((path) => ({ path, literal: true })), ...temporary.allowRead],
         allowWrite: effectiveRoots.map((path) => ({ path, literal: true })),
         denyWrite: rawDenyWrite,
       },

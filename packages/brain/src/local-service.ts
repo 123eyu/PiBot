@@ -529,7 +529,10 @@ export class LocalService {
       () =>
         abortable(
           this.target.isolationStatus(
-            AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(20_000)]),
+            AbortSignal.any([
+              this.shutdown.signal,
+              AbortSignal.timeout(deps.platform === "win32" ? 45_000 : 20_000),
+            ]),
           ),
           this.shutdown.signal,
         ).then(isolationView),
