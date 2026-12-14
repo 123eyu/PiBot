@@ -48,7 +48,7 @@ export const externalAgentsZh = {
   "externalAgents.create.allowNone": "不需要",
   "externalAgents.create.run": "运行方式",
   "externalAgents.create.modeSandbox": "在 Pi Bot 沙箱里",
-  "externalAgents.create.modeWindows": "不隔离（Windows）",
+  "externalAgents.create.modeWindows": "不隔离运行",
   "externalAgents.create.runSandbox":
     "在 Pi Bot 的沙箱里运行；它要动手前会在 Pi Bot 里弹审批卡；改了什么在「改动」里都能看到。它的钩子、权限规则、插件配置和项目里的 .git 钩子在沙箱里只读",
   "externalAgents.create.runWindows":
@@ -206,9 +206,32 @@ export const externalAgentsZh = {
   "externalAgents.session.fastOff": "关",
   "externalAgents.session.modelValue": "发给它的值：",
   "externalAgents.settings.update": "更新",
-  "externalAgents.unisolated.badge": "不隔离运行",
-  "externalAgents.unisolated.hint":
-    "Windows 上没有命令沙箱：它直接在这台电脑上运行，只靠它自己的审批。",
+  "externalAgents.unisolated.badge": "未隔离",
+  "externalAgents.unisolated.hint": "这个 Agent 在 Pi Bot 沙箱外运行，能做什么由它自己的设置决定。",
+  "externalAgents.unisolated.auditEnabled": "已允许 {name} 不隔离运行",
+  "externalAgents.unisolated.auditRevoked": "已撤销 {name} 的不隔离运行许可",
+  "externalAgents.unisolated.auditDanger": "已确认 {name} 在沙箱外不询问就执行",
+  "externalAgents.unisolated.title": "让 {name} 不隔离运行？",
+  "externalAgents.unisolated.access":
+    "{name} 能像你一样读取和修改电脑上的文件、联网，以及使用你的登录和系统里保存的凭据。",
+  "externalAgents.unisolated.controls":
+    "它发给 Pi Bot 的权限请求仍会经过检查，需要时会弹卡，并留下记录。你可以随时停止它。Pi Bot 不会把自己的密钥交给它，每次启动也会留下记录。",
+  "externalAgents.unisolated.undo": "可在 Bot 资料页改回沙箱，下次开始对话时生效。",
+  "externalAgents.unisolated.stay": "留在沙箱里",
+  "externalAgents.unisolated.confirm": "我明白，不隔离运行",
+  "externalAgents.unisolated.dangerTitle": "让 {name} 在沙箱外不询问就执行？",
+  "externalAgents.unisolated.dangerBody": "同时开启后，{name} 可以不问你就改动你电脑上的任何东西。",
+  "externalAgents.unisolated.dangerConfirm": "我明白，同时开启",
+  "externalAgents.unisolated.strict": "严格沙箱开着时不能不隔离运行。",
+  "externalAgents.unisolated.openSettings": "打开权限设置",
+  "externalAgents.unisolated.next": "下次开始对话时生效。",
+  "externalAgents.unisolated.restart": "现在重启它",
+  "externalAgents.unisolated.restartDone": "已结束当前 Agent 进程。下次对话会用新设置启动。",
+  "errors.agent_unisolated_local_only": "只能在运行这个 Bot 的电脑上打开不隔离运行。",
+  "errors.strict_sandbox_on": "严格沙箱开着时不能不隔离运行。",
+  "errors.agent_unisolated_danger": "同时开启不隔离运行和不询问就执行，需要再确认一次。",
+  "externalAgents.create.copilotMacLogin":
+    "Copilot 的安全登录保存在 macOS 钥匙串中。Pi Bot 的沙箱无法只开放 Copilot 的登录项。",
   "externalAgents.unisolated.note":
     "直接在这台电脑上运行，不经 Pi Bot 的沙箱；第一次使用前要你确认，它要动手前仍会在 Pi Bot 里弹审批卡。",
   "externalAgents.commands.title": "{name} 的命令",
@@ -329,7 +352,7 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.create.allowNone": "Nothing",
   "externalAgents.create.run": "How it runs",
   "externalAgents.create.modeSandbox": "In Pi Bot’s sandbox",
-  "externalAgents.create.modeWindows": "Unisolated (Windows)",
+  "externalAgents.create.modeWindows": "Run without isolation",
   "externalAgents.create.runSandbox":
     "Inside Pi Bot's sandbox; before it acts it asks in Pi Bot with an approval card; what it changed shows in Changes. Its hooks, permission rules, plugin settings and the project's .git hooks are read-only there",
   "externalAgents.create.runWindows":
@@ -503,9 +526,40 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.session.fastOff": "Off",
   "externalAgents.session.modelValue": "Sent as:",
   "externalAgents.settings.update": "Update",
-  "externalAgents.unisolated.badge": "Runs without sandbox",
+  "externalAgents.unisolated.badge": "Unisolated",
   "externalAgents.unisolated.hint":
-    "Windows has no command sandbox: it runs directly on this computer, guarded only by its own approvals.",
+    "This agent runs outside the Pi Bot sandbox. Its own settings determine what it can do.",
+  "externalAgents.unisolated.auditEnabled": "Allowed {name} to run outside the sandbox",
+  "externalAgents.unisolated.auditRevoked":
+    "Revoked permission for {name} to run outside the sandbox",
+  "externalAgents.unisolated.auditDanger":
+    "Confirmed that {name} can act outside the sandbox without asking",
+  "externalAgents.unisolated.title": "Run {name} without isolation?",
+  "externalAgents.unisolated.access":
+    "{name} can read and change files on this computer, connect to the internet, and use your sign-ins and saved system credentials as you can.",
+  "externalAgents.unisolated.controls":
+    "Pi Bot still checks and records requests the agent sends it, and asks you when approval is needed. You can stop the agent at any time. Pi Bot keeps its own keys private and records each launch.",
+  "externalAgents.unisolated.undo":
+    "You can switch back to the sandbox in the Bot profile. The change takes effect the next time you start a conversation.",
+  "externalAgents.unisolated.stay": "Stay in the sandbox",
+  "externalAgents.unisolated.confirm": "I understand, run without isolation",
+  "externalAgents.unisolated.dangerTitle": "Let {name} act outside the sandbox without asking?",
+  "externalAgents.unisolated.dangerBody":
+    "With both options on, {name} can change anything on your computer without asking you.",
+  "externalAgents.unisolated.dangerConfirm": "I understand, enable both",
+  "externalAgents.unisolated.strict": "Strict sandbox must be off to run without isolation.",
+  "externalAgents.unisolated.openSettings": "Open permissions settings",
+  "externalAgents.unisolated.next": "Applies the next time you start a conversation.",
+  "externalAgents.unisolated.restart": "Restart agent now",
+  "externalAgents.unisolated.restartDone":
+    "The agent stopped. It will start with the new settings in the next conversation.",
+  "errors.agent_unisolated_local_only":
+    "You can turn off isolation only on the computer running this Bot.",
+  "errors.strict_sandbox_on": "Strict sandbox must be off to run without isolation.",
+  "errors.agent_unisolated_danger":
+    "Confirm again to let this agent run outside the sandbox without asking.",
+  "externalAgents.create.copilotMacLogin":
+    "Copilot saves its secure sign-in in the macOS Keychain. Pi Bot’s sandbox cannot open just the Copilot sign-in item.",
   "externalAgents.unisolated.note":
     "Runs directly on this computer, outside Pi Bot's sandbox; you confirm it before its first use, and it still asks in Pi Bot before it acts.",
   "externalAgents.commands.title": "{name} commands",

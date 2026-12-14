@@ -1113,6 +1113,7 @@ export async function runExternalAgent(
       ...(run.routine ? { finalReply: deps.redactor.redact(replies.content) } : {}),
       externalAgent: {
         agentId: record.agentId,
+        isolation,
         name: agentName,
         steps: turn.counts.steps,
         commands: turn.counts.commands,

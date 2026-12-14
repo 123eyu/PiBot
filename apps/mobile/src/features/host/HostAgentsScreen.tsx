@@ -164,6 +164,14 @@ export function HostAgentsScreen() {
     });
   };
 
+  const revokeUnisolated = (bot: { agentId: string; botId: string }) => {
+    void writeAction.run(async (signal) => {
+      await runtime.call("externalAgents.revokeUnisolated", bot, signal);
+      signal.throwIfAborted();
+      await load(false);
+    });
+  };
+
   const checkAgain = (botId: string) => {
     void writeAction.run(async (signal) => {
       const next = await checkHostAgentStatus(runtime, botId, signal);
@@ -344,6 +352,29 @@ export function HostAgentsScreen() {
                   </ListCard>
                 );
               })}
+            </View>
+          </>
+        )}
+        {result?.supported && result.bots.some((bot) => bot.confirmedUnisolated) && (
+          <>
+            <SectionTitle title={t("hostAgentUnisolated")} />
+            <View style={{ gap: 10 }}>
+              {result.bots
+                .filter((bot) => bot.confirmedUnisolated)
+                .map((bot) => (
+                  <ListCard key={bot.botId} style={{ padding: 14, gap: 8 }}>
+                    <Text style={[type.caption, { color: colors.text }]}>{bot.name}</Text>
+                    <Button
+                      title={t(
+                        result.detection.isolation === "unisolated"
+                          ? "hostAgentRevokeUnisolated"
+                          : "hostAgentUseSandbox",
+                      )}
+                      disabled={!online || busy}
+                      onPress={() => revokeUnisolated({ agentId: bot.agentId, botId: bot.botId })}
+                    />
+                  </ListCard>
+                ))}
             </View>
           </>
         )}

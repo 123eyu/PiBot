@@ -5,6 +5,7 @@ import {
   SettingsSection,
   useNavigation,
   useRpc,
+  useRpcEvent,
   useT,
 } from "@pibot/renderer-kit";
 import { Button, Icon } from "@pibot/ui";
@@ -15,6 +16,7 @@ import { errorKey, megabytes } from "../agents/shared.tsx";
 import { AGENTS_REVISION } from "../agents/use-agents.ts";
 import { AgentIsolation } from "./AgentIsolation.tsx";
 import { AgentCommands, AgentSettingsForm, differsFromDefaults } from "./AgentSettings.tsx";
+import { useStrictSandbox } from "./agent-isolation-state.tsx";
 import { useAgentOptions } from "./use-agent-options.ts";
 
 type Info = ExternalAgentMethodResults["externalAgents.bot"];
@@ -36,14 +38,20 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
   const [busy, setBusy] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const [confirming, setConfirming] = useState(false);
+  const [modeChanged, setModeChanged] = useState(false);
+  const [restarted, setRestarted] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const strict = useStrictSandbox();
+  useRpcEvent("bots.changed", (event) => {
+    if (event.botId === botId) setAttempt((value) => value + 1);
+  });
   const windows = (hostPlatform() ?? "darwin") === "win32";
   const defaults = useAgentOptions(botId);
   const topic = useAgentOptions(botId, conversationId, !!conversationId);
   // Maintainers 2026-11-14: the tab edits the Bot's defaults; a topic shows up only while it runs with
   // its own choices (it kept them, or the agent's live session differs).
   const ownChoices = !!conversationId && differsFromDefaults(topic.options, defaults.options);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: revision and attempt are refetch triggers.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision, attempt and strict are refetch triggers.
   useEffect(() => {
     if (!peer) return;
     const controller = new AbortController();
@@ -55,7 +63,7 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
         if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, [peer, botId, revision, attempt]);
+  }, [peer, botId, revision, attempt, strict]);
   const act = useCallback(
     async (key: string, action: () => Promise<unknown>) => {
       setBusy(key);
@@ -87,7 +95,7 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
   const descriptor = bot.agentId === "custom" ? undefined : agentDescriptor(bot.agentId);
   const name = descriptor?.name ?? bot.name;
   const adapter = descriptor?.launch.kind === "adapter" ? descriptor.launch.adapter : undefined;
-  const subject = bot.agentId === "custom" ? { botId: bot.botId } : {};
+  const subject = { agentId: bot.agentId, botId: bot.botId };
   const call = (method: "externalAgents.installAdapter" | "externalAgents.removeAdapter") =>
     peer ? peer.call(method, { agentId: bot.agentId }, { timeoutMs: 600_000 }) : Promise.resolve();
   return (
@@ -323,8 +331,19 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
         )}
       </SettingsSection>
       <AgentIsolation
-        info={info}
+        info={{ ...info, strictSandbox: strict }}
         busy={busy}
+        changed={modeChanged}
+        restart={() =>
+          void act("restart", async () => {
+            if (!peer) return;
+            await peer.call("externalAgents.restart", { botId });
+            setModeChanged(false);
+            setRestarted(true);
+            if (conversationId)
+              await peer.call("externalAgents.prewarm", { botId, conversationId });
+          })
+        }
         shareMemory={(enabled, scope) =>
           void act("memory", async () => {
             const result = await peer?.call("externalAgents.setMemorySharing", {
@@ -348,11 +367,13 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
           })
         }
         revoke={() =>
-          void act("revoke", () =>
-            peer
-              ? peer.call("externalAgents.revokeUnisolated", { agentId: bot.agentId, ...subject })
-              : Promise.resolve(),
-          )
+          void act("revoke", async () => {
+            const result = await peer?.call("externalAgents.revokeUnisolated", subject);
+            if (result?.revoked) {
+              setModeChanged(true);
+              setRestarted(false);
+            }
+          })
         }
         confirm={() => setConfirming(true)}
       />
@@ -361,13 +382,25 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
           {failure}
         </p>
       )}
+      {restarted && (
+        <p role="status" className={styles.note}>
+          {t("externalAgents.unisolated.restartDone")}
+        </p>
+      )}
       {confirming && (
         <ConfirmUnisolatedDialog
-          agentId={bot.agentId}
-          {...subject}
           name={bot.name}
+          needsDanger={info.unisolatedNeedsDangerConfirmation}
           onClose={() => setConfirming(false)}
-          onConfirmed={() => {
+          onConfirm={async (dangerConfirmed) => {
+            if (!peer) return;
+            await peer.call("externalAgents.confirmUnisolated", {
+              ...subject,
+              confirmed: true,
+              ...(dangerConfirmed ? { dangerConfirmed } : {}),
+            });
+            setModeChanged(true);
+            setRestarted(false);
             setConfirming(false);
             bumpRevision(AGENTS_REVISION);
           }}

@@ -7,10 +7,13 @@ import {
 } from "@pibot/external-agents-contract";
 import { AGENT_COLORS } from "@pibot/external-agents-contract/logos";
 import { hostPlatform, Overlay, useRpc, useT } from "@pibot/renderer-kit";
-import { Button, Icon, SegmentedControl } from "@pibot/ui";
+import { Button, Icon } from "@pibot/ui";
 import type { CSSProperties } from "react";
 import { useState } from "react";
+import { useStrictSandbox } from "../profile/agent-isolation-state.tsx";
+import { RunModeControl } from "../profile/RunModeControl.tsx";
 import styles from "./agents.module.css";
+import { ConfirmUnisolatedDialog } from "./ConfirmUnisolatedDialog.tsx";
 import { PresetInstallCard, usePresetDetection } from "./PresetInstallCard.tsx";
 import { AgentLogo, agentNoteKey, errorKey, megabytes, readOnlyLabel } from "./shared.tsx";
 
@@ -50,7 +53,11 @@ export function CreateAgentDialog({
   const allowances = agentAllowances({ id: agentId, custom: custom ?? null }, platform);
   const adapter = descriptor?.launch.kind === "adapter" ? descriptor.launch.adapter : undefined;
   const download = adapter && !detected?.adapter?.installed;
-  const confirm = windows && !detected?.confirmedUnisolated;
+  const strict = useStrictSandbox();
+  const [unisolated, setUnisolated] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const runUnisolated =
+    !strict && (windows ? !!detected?.confirmedUnisolated || unisolated : unisolated);
   const agentNote = agentNoteKey(agentId, "agentNote");
   const sandboxNote = agentNoteKey(agentId, "agentSandboxNote");
   const allowed = [
@@ -74,18 +81,17 @@ export function CreateAgentDialog({
     setBusy(true);
     setFailure(undefined);
     try {
-      // A known agent is confirmed by id first; a custom command is confirmed for its new Bot.
-      if (confirm && agentId !== "custom")
-        await peer.call("externalAgents.confirmUnisolated", { agentId, confirmed: true });
       if (download)
         await peer.call("externalAgents.installAdapter", { agentId }, { timeoutMs: 600_000 });
       const { botId } = await peer.call(
         "externalAgents.createBot",
-        { agentId, ...(custom ? { custom } : {}) },
+        {
+          agentId,
+          ...(custom ? { custom } : {}),
+          ...(unisolated && runUnisolated ? { confirmUnisolated: true } : {}),
+        },
         { timeoutMs: 60_000 },
       );
-      if (confirm && agentId === "custom")
-        await peer.call("externalAgents.confirmUnisolated", { agentId, botId, confirmed: true });
       onCreated(botId);
     } catch (error) {
       setFailure(t("externalAgents.create.failed", { reason: t(errorKey(error)) }));
@@ -95,11 +101,7 @@ export function CreateAgentDialog({
 
   return (
     <Overlay
-      title={
-        confirm
-          ? t("externalAgents.windows.title", { name })
-          : t("externalAgents.create.title", { name })
-      }
+      title={t("externalAgents.create.title", { name })}
       titleIcon={<AgentLogo agentId={agentId} />}
       tone="neutral"
       busy={busy}
@@ -127,12 +129,14 @@ export function CreateAgentDialog({
           <Button variant="secondary" disabled={busy} onClick={onBack ?? onClose}>
             {t(onBack ? "externalAgents.presets.back" : "common.cancel")}
           </Button>
-          <Button loading={busy} disabled={programMissing} onClick={() => void create()}>
-            {confirm
-              ? t("externalAgents.create.confirmWindows")
-              : download
-                ? t("externalAgents.create.downloadAndCreate")
-                : t("externalAgents.create.create")}
+          <Button
+            loading={busy}
+            disabled={programMissing || (windows && !runUnisolated)}
+            onClick={() => void create()}
+          >
+            {t(
+              download ? "externalAgents.create.downloadAndCreate" : "externalAgents.create.create",
+            )}
           </Button>
         </div>
       }
@@ -163,7 +167,7 @@ export function CreateAgentDialog({
             <PresetInstallCard presetId={presetId} name={name} detection={presetDetection} />
           </>
         )}
-        {confirm && (
+        {windows && !runUnisolated && (
           <>
             <p className={styles.note}>{t("externalAgents.windows.body", { name })}</p>
             <p className={styles.band} data-tone="warn">
@@ -186,7 +190,7 @@ export function CreateAgentDialog({
             </dd>
             {/* Without a sandbox (Windows) there is no write boundary, network list or opened
               paths to describe; only how it runs. */}
-            {!windows && (
+            {!windows && !runUnisolated && (
               <>
                 <dt>
                   <Icon name="folder" size={18} />
@@ -219,27 +223,20 @@ export function CreateAgentDialog({
         </section>
         <section className={styles.createCard}>
           <h2 className={styles.cardTitle}>{t("externalAgents.create.run")}</h2>
-          {/* The platform fixes the execution mode; this control does not grant an alternative. */}
-          <SegmentedControl
-            label={t("externalAgents.create.run")}
-            options={[
-              {
-                value: "current",
-                label: t(
-                  windows
-                    ? "externalAgents.create.modeWindows"
-                    : "externalAgents.create.modeSandbox",
-                ),
-              },
-            ]}
-            value="current"
-            onValueChange={() => undefined}
+          <RunModeControl
+            strict={strict}
+            unisolated={runUnisolated}
+            disabled={busy}
+            change={(next) => {
+              if (next) setConfirming(true);
+              else setUnisolated(false);
+            }}
           />
           <p className={styles.note}>
             {/* An agent that does not ask inside Pi Bot's sandbox says so in place of the usual line. */}
             {t(
-              windows
-                ? "externalAgents.create.runWindows"
+              windows || runUnisolated
+                ? "externalAgents.unisolated.hint"
                 : (sandboxNote ?? "externalAgents.create.runSandbox"),
             )}
           </p>
@@ -250,7 +247,7 @@ export function CreateAgentDialog({
             {t(agentNote)}
           </p>
         )}
-        {descriptor?.codexCommandApprovals && !windows && (
+        {descriptor?.codexCommandApprovals && !windows && !runUnisolated && (
           <p className={styles.band} data-tone="warn">
             <Icon name="warning" size={16} />
             {t("externalAgents.codexCommandApprovals", { name })}
@@ -266,6 +263,19 @@ export function CreateAgentDialog({
               size: megabytes(adapter.bytes),
             })}
           </p>
+        )}
+        {agentId === "copilot" && platform === "darwin" && !runUnisolated && (
+          <p className={styles.note}>{t("externalAgents.create.copilotMacLogin")}</p>
+        )}
+        {confirming && (
+          <ConfirmUnisolatedDialog
+            name={name}
+            onClose={() => setConfirming(false)}
+            onConfirm={() => {
+              setUnisolated(true);
+              setConfirming(false);
+            }}
+          />
         )}
         {failure && (
           <p role="alert" className={styles.error}>

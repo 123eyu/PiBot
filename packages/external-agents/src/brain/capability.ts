@@ -450,6 +450,8 @@ export function externalAgentsCapability(): BrainCapability {
         return {
           ...service.options(botId, conversationId),
           acceptsImages: service.acceptsImages(botId),
+          unisolated:
+            service.isolation(record) === "unisolated" || service.sessions.hasUnisolated(botId),
           notices: [
             ...(descriptor?.codexCommandApprovals && service.isolation(record) === "sandbox"
               ? ["codex_command_approvals" as const]

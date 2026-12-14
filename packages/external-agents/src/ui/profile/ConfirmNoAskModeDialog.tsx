@@ -10,11 +10,13 @@ import styles from "../agents/agents.module.css";
 export function ConfirmNoAskModeDialog({
   botName,
   modeName,
+  danger,
   onClose,
   onConfirm,
 }: {
   botName: string;
   modeName: string;
+  danger: boolean;
   onClose(): void;
   onConfirm(): Promise<boolean>;
 }) {
@@ -29,19 +31,27 @@ export function ConfirmNoAskModeDialog({
   };
   return (
     <Overlay
-      title={t("externalAgents.noAskMode.title", { mode: modeName })}
+      title={
+        danger
+          ? t("externalAgents.unisolated.dangerTitle", { name: botName })
+          : t("externalAgents.noAskMode.title", { mode: modeName })
+      }
       icon="warning"
-      tone="amber"
+      tone={danger ? "red" : "amber"}
       busy={busy}
       close={onClose}
       footer={
         <div className={styles.footer}>
           <span />
-          <Button variant="secondary" disabled={busy} onClick={onClose}>
+          <Button data-dialog-initial-focus variant="secondary" disabled={busy} onClick={onClose}>
             {t("common.cancel")}
           </Button>
           <Button loading={busy} onClick={() => void confirm()}>
-            {t("externalAgents.noAskMode.confirm")}
+            {t(
+              danger
+                ? "externalAgents.unisolated.dangerConfirm"
+                : "externalAgents.noAskMode.confirm",
+            )}
           </Button>
         </div>
       }
@@ -50,9 +60,11 @@ export function ConfirmNoAskModeDialog({
         <p className={styles.note}>
           {t("externalAgents.noAskMode.body", { name: botName, mode: modeName })}
         </p>
-        <p className={styles.band} data-tone="warn">
+        <p className={styles.band} data-tone={danger ? "danger" : "warn"}>
           <Icon name="warning" size={16} />
-          {t(windows ? "externalAgents.noAskMode.windows" : "externalAgents.noAskMode.sandbox")}
+          {danger
+            ? t("externalAgents.unisolated.dangerBody", { name: botName })
+            : t(windows ? "externalAgents.noAskMode.windows" : "externalAgents.noAskMode.sandbox")}
         </p>
         <p className={styles.note}>{t("externalAgents.noAskMode.undo")}</p>
       </div>

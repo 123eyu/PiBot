@@ -221,9 +221,12 @@ export class AgentSessions {
     if (session) await this.stopProcess(session.process);
   }
 
-  hasUnisolated(botId: string) {
+  hasUnisolated(botId: string, activeOnly = false) {
     return [...this.processes].some(
-      (process) => process.botId === botId && process.isolation === "unisolated",
+      (process) =>
+        process.botId === botId &&
+        process.isolation === "unisolated" &&
+        (!activeOnly || process.busy),
     );
   }
 

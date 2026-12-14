@@ -34,8 +34,9 @@ export const AgentBotSummarySchema = z.strictObject({
   agentId: ExternalAgentIdSchema,
   custom: CustomAgentSchema.nullable(),
   adapterVersion: version.nullable(),
-  /** Windows: this agent (this exact custom command) is confirmed to run unisolated. */
+  /** The saved confirmation; strict sandbox can temporarily override it. */
   confirmedUnisolated: z.boolean(),
+  runningUnisolated: z.boolean().optional(),
   shareUserMemory: z.boolean().optional(),
   shareScopedMemory: z.boolean().optional(),
 });
@@ -213,6 +214,7 @@ export const ExternalAgentMethods = {
     result: AgentSessionOptionsSchema.extend({
       /** Last ACP initialize capability; null until the agent has initialized. */
       acceptsImages: z.boolean().nullable().optional(),
+      unisolated: z.boolean().optional(),
       /** What Pi Bot tells the user about this agent here (Codex command approvals). */
       notices: z
         // no_ask_mode_reset: a no-ask mode saved before confirmations existed is not applied.

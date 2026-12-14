@@ -42,7 +42,7 @@ import {
   applyModel,
   type OpenInput,
 } from "./acp/agent-sessions.ts";
-import { CLAUDE_SESSION_OPTIONS } from "./acp/claude-options.ts";
+import { CLAUDE_NATIVE_SESSION_OPTIONS, CLAUDE_SESSION_OPTIONS } from "./acp/claude-options.ts";
 import { dshDefaultModel, dshTarget } from "./acp/dsh-patch.ts";
 import type { LaunchDeps } from "./acp/launch.ts";
 import { agentModelEndpoints } from "./acp/model-endpoints.ts";
@@ -412,6 +412,7 @@ export class ExternalAgentsService {
       custom: record.custom,
       adapterVersion: record.adapterVersion,
       confirmedUnisolated: this.confirmations.confirmed(this.confirmationKey(record)),
+      ...(this.sessions.hasUnisolated(record.botId, true) ? { runningUnisolated: true } : {}),
     };
   }
 
@@ -587,7 +588,9 @@ export class ExternalAgentsService {
       const launch = await this.launchTarget(record, input.signal, input.isolation);
       const defaultModel = record.agentId === "dsh" ? await dshDefaultModel(this.deps) : undefined;
       const defaultMode =
-        record.agentId === "custom" ? undefined : agentDescriptor(record.agentId).defaultMode;
+        record.agentId === "custom" || input.isolation === "unisolated"
+          ? undefined
+          : agentDescriptor(record.agentId).defaultMode;
       const options: OpenInput = {
         key,
         agentId: record.agentId,
@@ -608,16 +611,19 @@ export class ExternalAgentsService {
           input.isolation,
           mergePreferences(this.bots.defaults(record.botId).preferences, stored?.preferences ?? {}),
         ),
-        ...(record.agentId === "claude" && input.isolation === "sandbox"
+        ...(record.agentId === "claude"
           ? {
               // Claude's own sandbox cannot nest in Pi Bot's; bypass mode stays unavailable.
               sessionMeta: {
                 claudeCode: {
-                  options: CLAUDE_SESSION_OPTIONS,
+                  options:
+                    input.isolation === "sandbox"
+                      ? CLAUDE_SESSION_OPTIONS
+                      : CLAUDE_NATIVE_SESSION_OPTIONS,
                 },
               },
               // "default" asks before edits and commands, so Pi Bot's policy decides them.
-              defaultMode: "default",
+              ...(input.isolation === "sandbox" ? { defaultMode: "default" } : {}),
             }
           : {}),
         ...(defaultMode ? { defaultMode } : {}),
@@ -763,7 +769,10 @@ export class ExternalAgentsService {
           ? {
               sessionMeta: {
                 claudeCode: {
-                  options: CLAUDE_SESSION_OPTIONS,
+                  options:
+                    isolation === "sandbox"
+                      ? CLAUDE_SESSION_OPTIONS
+                      : CLAUDE_NATIVE_SESSION_OPTIONS,
                 },
               },
             }
