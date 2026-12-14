@@ -1,4 +1,5 @@
 import https from "node:https";
+import tls from "node:tls";
 import {
   type Answer,
   type JudgmentState,
@@ -17,9 +18,118 @@ export interface JudgmentProvider {
     questions: Questions,
     options: { signal: AbortSignal; onOutbound: () => void },
   ): Promise<ProviderResult>;
+  /** Non-blocking TLS pre-connect; sends no HTTP request, credentials, or content. */
+  warm?(): void;
   dispose?(): void;
 }
 const TYPESAFE_ENDPOINT = "https://api.typesafe.ai/v1/systemone";
+const TYPESAFE_HOST = "api.typesafe.ai";
+const TYPESAFE_PORT = 443;
+const PREWARM_IDLE_MS = 28_000;
+
+/**
+ * Keep-alive HTTPS agent that can hand out one pre-warmed TLS socket to the next request,
+ * avoiding an ~850-980 ms cold TLS handshake against the 800 ms runtime budget without sending
+ * any HTTP bytes or credentials during warm-up.
+ */
+class PrewarmHttpsAgent extends https.Agent {
+  private prewarmed: tls.TLSSocket | undefined;
+  private prewarmTimer: ReturnType<typeof setTimeout> | undefined;
+  private inFlight: tls.TLSSocket | undefined;
+  private disposed = false;
+
+  constructor() {
+    super({ keepAlive: true, keepAliveMsecs: 30_000, maxSockets: 4 });
+  }
+
+  private hasFreeSocket(): boolean {
+    return Object.values(this.freeSockets).some((sockets) => (sockets?.length ?? 0) > 0);
+  }
+
+  private clearPrewarmed(destroy: boolean) {
+    if (this.prewarmTimer) {
+      clearTimeout(this.prewarmTimer);
+      this.prewarmTimer = undefined;
+    }
+    const socket = this.prewarmed;
+    this.prewarmed = undefined;
+    if (destroy && socket && !socket.destroyed) socket.destroy();
+  }
+
+  warm() {
+    if (this.disposed || this.inFlight) return;
+    if (this.prewarmed && !this.prewarmed.destroyed && this.prewarmed.writable) return;
+    if (this.hasFreeSocket()) return;
+    let socket: tls.TLSSocket;
+    try {
+      socket = tls.connect({
+        host: TYPESAFE_HOST,
+        port: TYPESAFE_PORT,
+        servername: TYPESAFE_HOST,
+      });
+    } catch {
+      // Warm-up is best-effort; never throw into caller paths.
+      return;
+    }
+    this.inFlight = socket;
+    socket.setKeepAlive(true, 30_000);
+    // A pre-warmed idle socket must never keep a CLI/background process alive on exit.
+    socket.unref();
+    const drop = () => {
+      if (this.inFlight === socket) this.inFlight = undefined;
+      if (this.prewarmed === socket) this.clearPrewarmed(false);
+    };
+    socket.once("error", () => {
+      drop();
+      if (!socket.destroyed) socket.destroy();
+    });
+    socket.once("close", drop);
+    socket.once("secureConnect", () => {
+      if (this.inFlight === socket) this.inFlight = undefined;
+      if (this.disposed || socket.destroyed || !socket.writable) {
+        if (!socket.destroyed) socket.destroy();
+        return;
+      }
+      this.clearPrewarmed(true);
+      this.prewarmed = socket;
+      const timer = setTimeout(() => {
+        if (this.prewarmed === socket) this.clearPrewarmed(true);
+      }, PREWARM_IDLE_MS);
+      timer.unref();
+      this.prewarmTimer = timer;
+    });
+  }
+
+  override createConnection(
+    options: https.RequestOptions,
+    callback?: (err: Error | null, socket: tls.TLSSocket) => void,
+  ) {
+    const socket = this.prewarmed;
+    const host = options.host ?? options.hostname;
+    const port = Number(options.port ?? TYPESAFE_PORT);
+    if (
+      socket &&
+      !socket.destroyed &&
+      socket.writable &&
+      host === TYPESAFE_HOST &&
+      port === TYPESAFE_PORT
+    ) {
+      this.clearPrewarmed(false);
+      socket.ref();
+      if (callback) callback(null, socket);
+      return socket;
+    }
+    return super.createConnection(options as never, callback as never);
+  }
+
+  override destroy() {
+    this.disposed = true;
+    this.clearPrewarmed(true);
+    if (this.inFlight && !this.inFlight.destroyed) this.inFlight.destroy();
+    this.inFlight = undefined;
+    super.destroy();
+  }
+}
 
 /** Permit only the pinned TypeSafe endpoint or an explicit IPv4 loopback relay for local testing. */
 export function isAllowedJudgmentEndpoint(endpointUrl: string): boolean {
@@ -127,10 +237,13 @@ export function typeSafeProvider(
   // when using the default production fetch against the pinned HTTPS endpoint.
   const keepAliveAgent =
     endpoint === TYPESAFE_ENDPOINT && fetchImpl === globalThis.fetch
-      ? new https.Agent({ keepAlive: true, keepAliveMsecs: 30_000, maxSockets: 4 })
+      ? new PrewarmHttpsAgent()
       : undefined;
   return {
     id: "typesafe-user-key",
+    warm() {
+      keepAliveAgent?.warm();
+    },
     dispose() {
       keepAliveAgent?.destroy();
     },

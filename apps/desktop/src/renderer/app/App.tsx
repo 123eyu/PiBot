@@ -108,6 +108,28 @@ function Routes() {
     return () => clearTimeout(timer);
   }, [screenReady]);
   useEffect(() => {
+    if (state !== "ready" || !peer) return;
+    // Pre-warm Jev's TLS socket in the background after returning from >30 s idle.
+    let idleSince = 0;
+    const onBlur = () => {
+      idleSince = Date.now();
+    };
+    const onFocus = () => {
+      if (idleSince > 0 && Date.now() - idleSince >= 30_000) {
+        idleSince = 0;
+        void peer.call("judgment.warm", undefined).catch(() => {
+          // Best-effort warm-up never surfaces an error to the user.
+        });
+      }
+    };
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [peer, state]);
+  useEffect(() => {
     if (state !== "ready" || settings?.onboardingCompleted === undefined || !navigation) return;
     if (
       !settings.onboardingCompleted &&

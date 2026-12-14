@@ -31,6 +31,8 @@ export interface JudgmentPort {
   autoAllowCategory?(category: string): boolean;
   /** True when master switch and the given scenario are active for this runtime. */
   isScenarioEnabled?(scenario: ScenarioId): boolean;
+  /** Pre-warm the transport TLS socket without sending content or blocking callers. */
+  warm?(options?: { minIdleMs?: number }): void;
 }
 export const ScenarioIdSchema = z.enum(scenarios.map((row) => row.id));
 export const JudgmentSettingsSchema = z.strictObject({
@@ -98,4 +100,5 @@ export const JudgmentMethods = {
     params: z.strictObject({ category: z.string().min(1).max(64) }),
     result: JudgmentViewSchema,
   },
+  "judgment.warm": { params: noParams, result: z.strictObject({ ok: z.literal(true) }) },
 } as const;

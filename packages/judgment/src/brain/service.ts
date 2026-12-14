@@ -36,6 +36,7 @@ export class JudgmentService implements JudgmentPort {
   private readonly transports = new Set<Promise<ProviderResult>>();
   private active = 0;
   private stopped = false;
+  private lastActivityAt = 0;
   private generation = new AbortController();
   constructor(
     private readonly store: JudgmentStore,
@@ -43,6 +44,7 @@ export class JudgmentService implements JudgmentPort {
     private readonly audit: (event: JudgmentAudit) => void,
     private readonly canSend: (serialized: string) => boolean = () => true,
     private readonly onFailure: (outcome: Outcome) => void = () => {},
+    private readonly hasKey: () => boolean = () => true,
   ) {}
 
   invalidate() {
@@ -160,6 +162,26 @@ export class JudgmentService implements JudgmentPort {
     );
   }
 
+  warm(options?: { minIdleMs?: number }): void {
+    if (this.stopped || !this.provider.warm) return;
+    let enabled = false;
+    try {
+      enabled = this.store.settings().enabled;
+    } catch {
+      return;
+    }
+    if (!enabled || !this.hasKey()) return;
+    const now = Date.now();
+    const minIdleMs = options?.minIdleMs ?? 0;
+    if (minIdleMs > 0 && this.lastActivityAt > 0 && now - this.lastActivityAt < minIdleMs) return;
+    this.lastActivityAt = now;
+    try {
+      this.provider.warm();
+    } catch {
+      // Warm-up is strictly non-blocking and best-effort.
+    }
+  }
+
   autoAllowCategory(category: string): boolean {
     let settings: ReturnType<JudgmentStore["settings"]>;
     try {
@@ -253,6 +275,7 @@ export class JudgmentService implements JudgmentPort {
             // Count before dispatch; if persistence fails, the provider does not send.
             if (combined.aborted) throw new Error("cancelled");
             this.store.count(characters);
+            this.lastActivityAt = Date.now();
             outbound = true;
           },
         }),

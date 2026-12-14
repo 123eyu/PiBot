@@ -509,6 +509,12 @@ const methodCases = {
     badParams: { category: "" },
     badResult: {},
   },
+  "judgment.warm": {
+    params: undefined,
+    result: { ok: true },
+    badParams: { unexpected: true },
+    badResult: { ok: false },
+  },
   "videos.models": {
     params: { offset: 0, limit: 200 },
     result: [{ provider: id, providerName: "Test", id: "video" }],

@@ -46,6 +46,7 @@ export function judgmentCapability(
         (serialized) => !!bots.getMain() && ctx.redactor.redact(serialized) === serialized,
         (outcome) =>
           ctx.logger.warn(JSON.stringify({ module: "judgment", event: "failed", outcome })),
+        () => ctx.secrets.has(scope, "apiKey"),
       );
       ctx.local.judgment = service;
       ctx.ports.provide<JudgmentPort>(JUDGMENT_PORT, service);
@@ -98,6 +99,7 @@ export function judgmentCapability(
             throw new RpcError(RpcErrorCodes.invalidParams, "confirmation_required");
           store.set(input.settings);
           service.invalidate();
+          if (input.settings.enabled) service.warm();
           changed();
           return view();
         },
@@ -107,6 +109,7 @@ export function judgmentCapability(
         if (apiKey.trim()) await ctx.secrets.set(scope, "apiKey", apiKey.trim());
         else ctx.secrets.remove(scope, "apiKey");
         service.invalidate();
+        if (apiKey.trim() && store.settings().enabled) service.warm();
         changed();
         return view();
       });
@@ -122,6 +125,10 @@ export function judgmentCapability(
           changed();
         }
         return view();
+      });
+      ctx.rpc.handle("judgment.warm", () => {
+        service.warm({ minIdleMs: 30_000 });
+        return { ok: true as const };
       });
       return {
         stop: async () => {

@@ -244,6 +244,8 @@ export async function generateRun(
   memoryQuery = text,
   userCommand?: string,
 ) {
+  // Non-blocking TLS warm-up before the first turn's preflight or policy checks.
+  deps.local?.judgment?.warm?.();
   // A read-only review child chosen to be reviewed by another Bot thinks with that Bot's
   // model and persona; identity, permissions and scope stay the author's (see review-reviewer.ts).
   const reviewer =

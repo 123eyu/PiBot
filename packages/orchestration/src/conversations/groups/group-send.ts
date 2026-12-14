@@ -99,6 +99,8 @@ export class GroupSender {
     coordinatorOnly = false,
   ) {
     const { groupId, threadId, text } = params;
+    // Non-blocking TLS warm-up before group fast dispatch or turn checks.
+    this.service.deps.local.judgment?.warm?.();
     // A workflow runs on exactly the member that owns the skill, never in a task thread.
     // A saved plan is always a fresh main-chat request to the coordinator.
     if ((workflow || template) && (threadId || params.replyToMessageId))
