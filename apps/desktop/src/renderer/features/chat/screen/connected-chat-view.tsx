@@ -20,6 +20,7 @@ import { userBubbleStyle } from "../messages/user-bubble.ts";
 import { AgentAccountStatusBand } from "../status/AgentAccountStatusBand.tsx";
 import { YoloBadgeProvider } from "../status/YoloBadgeHost.tsx";
 import { YoloControl } from "../status/YoloControl.tsx";
+import { AgentModelControl } from "../topics/AgentModelControl.tsx";
 import { ModelOverrideControl } from "../topics/ModelOverrideControl.tsx";
 import { TopicMenu } from "../topics/TopicMenu.tsx";
 import { importedTopicLabel } from "../topics/use-topic-title.ts";
@@ -78,34 +79,45 @@ export function renderConnectedChat(screen: ChatScreenModel) {
     runId,
   } = screen;
 
-  const modelControl = state.bot &&
-    state.bot.kind !== "agent" &&
+  const agentModelControl = state.bot?.kind === "agent" &&
     ((isDraft && draftId) || (actualTopicId && !isDraft && !topic.locked && !topic.readOnly)) && (
-      <ModelOverrideControl
+      <AgentModelControl
         key={actualTopicId ?? draftId}
-        peer={peer}
-        kind="topic"
-        composer
-        openThinkingDefaults={screen.credentialsSettings}
-        bot={state.bot}
-        catalog={state.bot.category === "image" ? undefined : state.models}
-        override={isDraft ? draftOptions?.modelOverride : topic.modelOverride}
-        disabled={disconnected || (isDraft && state.pending)}
-        save={async (override) => {
-          if (isDraft) {
-            setDraftOptions((current) => ({
-              ...current,
-              modelOverride: override ?? undefined,
-            }));
-            return;
-          }
-          if (!actualTopicId) return;
-          await peer.call("chat.topicModel.set", { conversationId: actualTopicId, override });
-          topic.retry();
-          void controller.checkContextHint();
-        }}
+        botId={state.bot.id}
+        conversationId={isDraft ? undefined : (actualTopicId ?? undefined)}
+        disabled={disconnected || state.pending}
       />
     );
+  const modelControl =
+    agentModelControl ||
+    (state.bot &&
+      state.bot.kind !== "agent" &&
+      ((isDraft && draftId) || (actualTopicId && !isDraft && !topic.locked && !topic.readOnly)) && (
+        <ModelOverrideControl
+          key={actualTopicId ?? draftId}
+          peer={peer}
+          kind="topic"
+          composer
+          openThinkingDefaults={screen.credentialsSettings}
+          bot={state.bot}
+          catalog={state.bot.category === "image" ? undefined : state.models}
+          override={isDraft ? draftOptions?.modelOverride : topic.modelOverride}
+          disabled={disconnected || (isDraft && state.pending)}
+          save={async (override) => {
+            if (isDraft) {
+              setDraftOptions((current) => ({
+                ...current,
+                modelOverride: override ?? undefined,
+              }));
+              return;
+            }
+            if (!actualTopicId) return;
+            await peer.call("chat.topicModel.set", { conversationId: actualTopicId, override });
+            topic.retry();
+            void controller.checkContextHint();
+          }}
+        />
+      ));
   const folderControl = topic.locked ? (
     <span className={styles.subtitleText}>
       {t(topic.error ? "chat.topicUnavailable" : "common.loading")}
