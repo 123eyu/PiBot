@@ -10,7 +10,7 @@ import {
 } from "@pibot/renderer-kit";
 import { BotRoutines } from "@pibot/routines/ui";
 import { SkillsSection } from "@pibot/skills/ui";
-import { Button, Icon, OneLineText } from "@pibot/ui";
+import { Button, Icon, IconTile, OneLineText } from "@pibot/ui";
 import { useId, useState } from "react";
 import { UsedFolders } from "../../folders/UsedFolders.tsx";
 import { MemoryPanel } from "../memory/MemoryPanel.tsx";
@@ -47,6 +47,7 @@ export function BotProfile({
   const navigation = useNavigation();
   const editor = useBotEditor(botId);
   const [avatar, setAvatar] = useState(false);
+  const [agentPersonaOpen, setAgentPersonaOpen] = useState(false);
   const modelSection = useId();
   const personaSection = useId();
   const jumpTo = (id: string) => {
@@ -186,33 +187,59 @@ export function BotProfile({
       {bot && tab === "details" && bot.kind === "agent" && (
         <>
           <AgentBotProfile botId={bot.id} />
-          <InlineBotField
-            multiline
-            className={styles.persona}
-            label={t("workspace.persona")}
-            value={bot.systemPrompt}
-            maxLength={100000}
-            disabled={editor.busy}
-            save={(systemPrompt) => editor.save({ systemPrompt })}
-          />
-          <InlineBotField
-            multiline
-            className={styles.persona}
-            label={t("builtin.profile.norms")}
-            value={bot.norms ?? ""}
-            maxLength={20000}
-            disabled={editor.busy}
-            save={(norms) => editor.save({ norms })}
-          />
+          <section className={styles.foldCard} data-open={agentPersonaOpen || undefined}>
+            <button
+              id={personaSection}
+              type="button"
+              className={styles.foldHead}
+              aria-expanded={agentPersonaOpen}
+              onClick={() => setAgentPersonaOpen((value) => !value)}
+            >
+              <IconTile icon="user" tone="pink" size="lg" />
+              <span className={styles.rowText}>
+                <strong>{t("panel.persona")}</strong>
+                <small className={styles.personaPreview}>
+                  {bot.systemPrompt.trim() || t("panel.personaSummary")}
+                </small>
+              </span>
+              <Icon name="chevronRight" size={16} className={styles.foldChevron} />
+            </button>
+            {agentPersonaOpen && (
+              <div className={styles.foldBody}>
+                <span className={styles.note}>{t("workspace.persona")}</span>
+                <InlineBotField
+                  multiline
+                  className={styles.persona}
+                  label={t("workspace.persona")}
+                  value={bot.systemPrompt}
+                  maxLength={100000}
+                  disabled={editor.busy}
+                  save={(systemPrompt) => editor.save({ systemPrompt })}
+                />
+                {!bot.systemPrompt.trim() && (
+                  <p className={styles.note}>{t("workspace.emptyPersona")}</p>
+                )}
+                <span className={styles.note}>{t("builtin.profile.norms")}</span>
+                <InlineBotField
+                  multiline
+                  className={styles.persona}
+                  label={t("builtin.profile.norms")}
+                  value={bot.norms ?? ""}
+                  maxLength={20000}
+                  disabled={editor.busy}
+                  save={(norms) => editor.save({ norms })}
+                />
+                <span className={styles.note}>{t("builtin.profile.normsHint")}</span>
+              </div>
+            )}
+          </section>
+          <details className={styles.profileFold} open>
+            <summary>{t("workspace.panel.agent")}</summary>
+            <AgentPanel botId={bot.id} {...(conversationId && !draft ? { conversationId } : {})} />
+          </details>
           <BotChannelsSection bot={bot} />
           <UsedFolders botId={bot.id} />
         </>
-      )}
-      {bot && tab === "details" && bot.kind === "agent" && (
-        <details className={styles.profileFold} open={requestedTab === "agent" || undefined}>
-          <summary>{t("workspace.panel.agent")}</summary>
-          <AgentPanel botId={bot.id} {...(conversationId && !draft ? { conversationId } : {})} />
-        </details>
       )}
       {bot && tab === "details" && bot.kind !== "agent" && (
         <>

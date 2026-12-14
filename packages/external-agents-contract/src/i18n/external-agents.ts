@@ -226,7 +226,7 @@ export const externalAgentsZh = {
   "externalAgents.panel.botDefaults": "这个 Bot 的默认",
   "externalAgents.panel.thisTopic": "这个话题",
   "externalAgents.panel.signIn": "没登录时在终端运行 {command}",
-  "externalAgents.panel.moved": "{name} 的模型、模式、程序和沙箱在「Agent」标签里设置。",
+  "externalAgents.panel.moved": "{name} 的模型、模式、程序和沙箱可在下方「Agent」里设置。",
   "externalAgents.session.fastOn": "开",
   "externalAgents.session.fastOff": "关",
   "externalAgents.session.modelValue": "发给它的值：",
@@ -575,7 +575,7 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.panel.thisTopic": "This topic",
   "externalAgents.panel.signIn": "If it is not signed in, run {command} in a terminal",
   "externalAgents.panel.moved":
-    "{name}'s model, mode, program and sandbox are set in the Agent tab.",
+    "{name}'s model, mode, program and sandbox are in the Agent section below.",
   "externalAgents.session.fastOn": "On",
   "externalAgents.session.fastOff": "Off",
   "externalAgents.session.modelValue": "Sent as:",
