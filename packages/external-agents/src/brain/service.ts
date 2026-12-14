@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { type BrainRedactor, type LocalService, unusedAvatar } from "@pibot/brain/kit";
+import { windowsInstalledPath } from "@pibot/execution";
 import {
   AGENTS,
   type AgentBotSummary,
@@ -321,13 +322,19 @@ export class ExternalAgentsService {
     await rename(temporary, file);
   }
 
-  detect(signal: AbortSignal): Promise<DetectedAgent[]> {
-    return Promise.all(AGENTS.map((agent) => this.detectOne(agent.id, signal)));
+  async detect(signal: AbortSignal): Promise<DetectedAgent[]> {
+    const registeredPath =
+      this.deps.platform === "win32" ? await windowsInstalledPath(this.deps.env) : undefined;
+    return Promise.all(AGENTS.map((agent) => this.detectOne(agent.id, signal, registeredPath)));
   }
 
-  async detectOne(id: KnownAgentId, signal: AbortSignal): Promise<DetectedAgent> {
+  async detectOne(
+    id: KnownAgentId,
+    signal: AbortSignal,
+    registeredPath?: readonly string[],
+  ): Promise<DetectedAgent> {
     const agent = agentDescriptor(id);
-    const program = await findAgentProgram(id, this.deps);
+    const program = await findAgentProgram(id, this.deps, registeredPath);
     const adapter = isAdapterAgent(id)
       ? {
           version: this.adapters.manifest(id).version,

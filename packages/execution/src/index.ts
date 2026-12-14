@@ -13,6 +13,7 @@ export {
   type AgentBridgeEndpoint,
   externalAgentSandboxConfig,
 } from "./agents/external-agent-sandbox.ts";
+export { windowsInstalledPath } from "./agents/windows-install-path.ts";
 export type {
   BackgroundDrainEvent,
   BackgroundEndReason,
@@ -23,7 +24,6 @@ export type {
 export { createExec } from "./command/command.ts";
 export { commandHomePath, commandLogRoot } from "./command/command-home.ts";
 export { hasCommandOnPath } from "./command/command-lookup.ts";
-
 export { commandPaths, discoverCommandPaths } from "./command/command-paths.ts";
 export type { DenialSignal } from "./command/output-notices.ts";
 export {

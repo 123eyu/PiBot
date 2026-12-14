@@ -89,6 +89,7 @@ export function agentEnvironment(
   return {
     ...env,
     ...extra,
+    ...(agentId && agentId !== "custom" ? agentDescriptor(agentId).environment : {}),
     // OpenCode 1.19.5 defaults to allowing most actions without an ACP permission request. This
     // process-local override sends edits, commands, web fetch, web search and MCP calls to Pi
     // Bot's policy and approvals, leaving its own reads, searches and bookkeeping allowed, without

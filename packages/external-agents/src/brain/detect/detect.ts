@@ -17,6 +17,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, delimiter as posixDelimiter, relative, win32 } from "node:path";
+import { windowsInstalledPath } from "@pibot/execution";
 import {
   AGENTS,
   type AgentDescriptor,
@@ -73,9 +74,14 @@ async function commonDirs(
       win32.join(profile, ".local", "bin"),
       ...(env.APPDATA ? [win32.join(env.APPDATA, "npm")] : []),
       ...(env.LOCALAPPDATA ? [win32.join(env.LOCALAPPDATA, "pnpm")] : []),
+      ...(env.LOCALAPPDATA ? [win32.join(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links")] : []),
+      ...(env.PROGRAMFILES ? [win32.join(env.PROGRAMFILES, "WinGet", "Links")] : []),
       // Where Antigravity's official installer puts agy.exe (LOCALAPPDATA, agy, bin).
       ...(env.LOCALAPPDATA ? [win32.join(env.LOCALAPPDATA, "agy", "bin")] : []),
       win32.join(profile, "scoop", "shims"),
+      ...(env.SCOOP ? [win32.join(env.SCOOP, "shims")] : []),
+      ...(env.SCOOP_GLOBAL ? [win32.join(env.SCOOP_GLOBAL, "shims")] : []),
+      ...(env.PROGRAMDATA ? [win32.join(env.PROGRAMDATA, "scoop", "shims")] : []),
       win32.join(profile, ".bun", "bin"),
       win32.join(profile, ".opencode", "bin"),
     ];
@@ -106,17 +112,20 @@ export async function findOnPath(
   names: readonly string[],
   deps: Pick<LaunchDeps, "env" | "platform" | "dataDir" | "userHome">,
   accept: (path: string) => Promise<string | undefined> = async (path) => path,
+  registeredPath?: readonly string[],
 ): Promise<string | undefined> {
   const env = Object.fromEntries(
     Object.entries(deps.env).map(([key, value]) => [key.toUpperCase(), value]),
   );
   const delimiter = deps.platform === "win32" ? ";" : posixDelimiter;
+  const absolute = deps.platform === "win32" ? win32.isAbsolute : isAbsolute;
   const dirs = [
     ...new Set([
       ...(env.PATH ?? "").split(delimiter),
+      ...(deps.platform === "win32" ? (registeredPath ?? (await windowsInstalledPath(env))) : []),
       ...(await commonDirs(deps.platform, deps.userHome, env)),
     ]),
-  ].filter((dir) => dir && isAbsolute(dir));
+  ].filter((dir) => dir && absolute(dir));
   const extensions =
     deps.platform === "win32"
       ? (env.PATHEXT ?? ".EXE;.CMD")
@@ -391,7 +400,11 @@ export async function agentVersion(
   return version;
 }
 
-export async function findAgentProgram(id: KnownAgentId, deps: LaunchDeps) {
+export async function findAgentProgram(
+  id: KnownAgentId,
+  deps: LaunchDeps,
+  registeredPath?: readonly string[],
+) {
   const descriptor = AGENTS.find((agent) => agent.id === id);
   if (!descriptor) return undefined;
   const pkg = descriptor.nodePackage;
@@ -399,5 +412,6 @@ export async function findAgentProgram(id: KnownAgentId, deps: LaunchDeps) {
     descriptor.commands,
     deps,
     pkg ? (path) => nodePackageEntry(path, pkg, deps.platform) : undefined,
+    registeredPath,
   );
 }

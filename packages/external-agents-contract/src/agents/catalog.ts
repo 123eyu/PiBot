@@ -75,6 +75,14 @@ export interface AgentDescriptor {
   installUrl: string;
   /** The terminal command the user runs to sign in; Pi Bot never runs or proxies it. */
   loginCommand: string;
+  /** First supported version of the executable. Omit when a floor has not been established. */
+  minimumVersion?: string;
+  /** Terminal login that works over SSH, with authorization on another device. */
+  deviceLoginCommand?: string;
+  /** Literal vendor settings added after filtering the host environment. */
+  environment?: Readonly<Record<string, string>>;
+  /** ACP permission mode for a topic without a saved choice. */
+  defaultMode?: string;
   allowances: Partial<Record<"darwin" | "linux" | "win32", AgentAllowances>>;
   /** macOS / Linux: Pi Bot explains which commands reach its approval gate. */
   codexCommandApprovals?: boolean;
