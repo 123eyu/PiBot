@@ -54,6 +54,8 @@ export interface CommandTiming {
   afterExitMs?: number;
 }
 export interface ExecOptions {
+  /** Host-owned paths mounted into a guest; only the trusted execution owner supplies these. */
+  protectedRoots?: readonly string[];
   /** Per-device WSL configuration, read from this data directory after explicit consent. */
   wsl?: {
     dataDir: string;
