@@ -120,7 +120,7 @@
   border-radius: 12px;
   transition: background-color 140ms ease;
 }
-.row:has(.sensitivityAction) {
+.row:has(.sensitivityRow) {
   flex-wrap: wrap;
 }
 .nameLine {
@@ -130,10 +130,14 @@
   min-width: 0;
 }
 .sensitivityRow {
+  display: flex;
   flex-basis: 100%;
+  align-items: center;
+  gap: 4px;
   padding-inline-start: 34px;
 }
 .sensitivityAction {
+  margin-inline-end: auto;
   padding: 3px 7px;
   border: 0;
   border-radius: var(--radius-pill);

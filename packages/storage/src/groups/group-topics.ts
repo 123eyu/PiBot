@@ -148,7 +148,7 @@ export class GroupTopicsRepo {
       )
       .run(
         topicId,
-        JSON.stringify(folders.list(groupId)),
+        JSON.stringify(folders.list(groupId).map(({ sensitive: _sensitive, ...folder }) => folder)),
         identity.primaryFolderId,
         identity.revision,
       );

@@ -41,7 +41,19 @@ export function FolderPickerRow({
       </span>
       <span className={role === "readonly" ? styles.tag : styles.tagPrimary}>{t(label)}</span>
       {!home && (
-        <span className={styles.rowActions}>
+        <span className={toggleSensitive ? styles.sensitivityRow : styles.rowActions}>
+          {toggleSensitive && (
+            <button
+              type="button"
+              className={styles.sensitivityAction}
+              aria-pressed={folder.sensitive === true}
+              disabled={locked}
+              onClick={toggleSensitive}
+            >
+              {t(folder.sensitive ? "folders.clearSensitiveButton" : "folders.sensitive")}
+            </button>
+          )}
+
           {role !== "writable" && (
             <button
               type="button"
@@ -65,19 +77,6 @@ export function FolderPickerRow({
             <Icon name="close" size={13} />
           </button>
         </span>
-      )}
-      {toggleSensitive && (
-        <div className={styles.sensitivityRow}>
-          <button
-            type="button"
-            className={styles.sensitivityAction}
-            aria-pressed={folder.sensitive === true}
-            disabled={locked}
-            onClick={toggleSensitive}
-          >
-            {t(folder.sensitive ? "folders.clearSensitiveButton" : "folders.sensitive")}
-          </button>
-        </div>
       )}
     </li>
   );
