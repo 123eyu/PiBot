@@ -122,3 +122,56 @@
   padding-inline-start: 18px;
   color: var(--danger);
 }
+
+.details {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+}
+
+.details > summary {
+  cursor: pointer;
+  color: var(--text2);
+  font-weight: 500;
+}
+
+.details > p {
+  margin: 6px 0 0;
+  line-height: 1.5;
+  color: var(--text2);
+}
+
+.ways {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-row);
+  background: var(--bg2);
+  border: 1px solid var(--b2);
+}
+
+.waysTitle {
+  margin: 0;
+  font-weight: 500;
+  color: var(--text);
+  font-size: var(--font-size-secondary);
+}
+
+.waysList {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 6px;
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+  line-height: 1.5;
+}
+
+.nativeProblem {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--danger);
+  font-size: var(--font-size-secondary);
+}

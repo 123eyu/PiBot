@@ -6,6 +6,7 @@ import {
 } from "../commands/cli-account-ops.ts";
 import { DOCKER_PROJECT_SAFE_REASON, isProjectScopedDocker } from "../commands/docker-safety.ts";
 import { PUBLISH_COMMAND_REASON } from "../commands/publish-commands.ts";
+import { WINDOWS_TLS_OUTSIDE_SANDBOX_REASON } from "../commands/windows-tls.ts";
 import { BROWSER_PUBLISH_REASON } from "./browser-publish.ts";
 import {
   automaticDownload,
@@ -180,6 +181,41 @@ export function finishShared(
   // Before the outside-sandbox card and every level/grant/YOLO path: those cannot answer it.
   if (input.gitEntries) return gitEntryDecision(input, input.gitEntries, result, trace);
   if (input.request.category === "run_command") {
+    if (prepared.windowsTlsTool) {
+      const program = prepared.windowsTlsTool.slice(0, 64);
+      const tlsScope: GrantScope | undefined = result.cwd
+        ? {
+            kind: "outside_tls",
+            program,
+            root: result.cwd,
+            target: locationTarget,
+          }
+        : undefined;
+      result.facts.push({ kind: "program", value: program });
+      result.facts.push({ kind: "warning", value: WINDOWS_TLS_OUTSIDE_SANDBOX_REASON });
+      if (
+        !input.afterUntrustedContent &&
+        tlsScope &&
+        input.grants?.some((grant) =>
+          matchesGrant(
+            grant,
+            { botId: input.botId, category: "run_command", scope: tlsScope },
+            options.platform,
+          ),
+        )
+      ) {
+        result.decision = "allow";
+        result.reason = "grant_matched";
+        result.canRemember = false;
+        return trace.result(result, "grant");
+      }
+      result.decision = "ask";
+      result.reason = WINDOWS_TLS_OUTSIDE_SANDBOX_REASON;
+      result.risk = "normal";
+      result.canRemember = !!tlsScope;
+      if (tlsScope) result.grantScope = tlsScope;
+      return trace.result(result, "boundary");
+    }
     if (
       input.outsideSandbox?.status === "eligible" &&
       options.platform === "darwin" &&

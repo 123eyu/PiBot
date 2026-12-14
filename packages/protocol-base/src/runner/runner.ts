@@ -78,7 +78,7 @@ export const RunnerCommandInputSchema = z.strictObject({
   policyWritePaths: z.array(AbsolutePathSchema).max(8).optional(),
 });
 export const RunnerCommandResultSchema = z.strictObject({
-  isolationBackend: z.literal("wsl").optional(),
+  isolationBackend: z.enum(["wsl", "srt_win"]).optional(),
   exitCode: z.number().int().nullable(),
   timedOut: z.boolean(),
   stopped: z.boolean(),

@@ -214,6 +214,11 @@ export class RunReceiptService {
         ...(autoApprovalReasons.sandboxContained
           ? { sandboxContained: autoApprovalReasons.sandboxContained }
           : {}),
+        ...(auditRows.some(
+          (row) => row.kind === "exec.finished" && row.detail.isolationBackend === "srt_win",
+        )
+          ? { windowsSandbox: true as const }
+          : {}),
         ...(sandboxUpgradeNotice ? { sandboxUpgradeNotice } : {}),
         ...(autoApprovalReasons.userReferenced
           ? { userReferenced: autoApprovalReasons.userReferenced }

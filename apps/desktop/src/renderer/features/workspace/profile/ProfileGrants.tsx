@@ -144,6 +144,10 @@ export function Grants({ botId, groupId }: { botId?: string; groupId?: string })
       const label = BOT_HOME.test(scope.root) ? t("folders.home") : shortPath(scope.root);
       return t("permissions.dockerProjectScope", { root: label });
     }
+    if (scope.kind === "outside_tls") {
+      const label = BOT_HOME.test(scope.root) ? t("folders.home") : shortPath(scope.root);
+      return t("permissions.outsideTlsScope", { program: scope.program, root: label });
+    }
     const path =
       scope.kind === "folder" ? scope.path : scope.kind === "workplace" ? scope.root : "";
     if (path) {

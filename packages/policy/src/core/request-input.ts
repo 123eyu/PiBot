@@ -306,7 +306,7 @@ export function parseInput(input: EvaluationInput, platform: Platform): Evaluati
   const isolation =
     input.isolation === undefined
       ? undefined
-      : z.enum(["srt", "wsl2", "none"]).parse(input.isolation);
+      : z.enum(["srt", "wsl2", "srt_win", "none"]).parse(input.isolation);
   const sensitiveFolder =
     input.sensitiveFolder === undefined ? undefined : z.boolean().parse(input.sensitiveFolder);
   const userReferencedPaths = outputRoots(input.userReferencedPaths, isAbsolute);

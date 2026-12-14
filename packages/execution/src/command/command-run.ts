@@ -31,6 +31,7 @@ import { SENSITIVE_PATHS } from "../sandbox/sensitive-paths.ts";
 import { verifyCommandAliases, verifyWorkspace } from "../sandbox/workspace.ts";
 import { verifyPreparedHostSsh } from "../ssh/ssh-config.ts";
 import { HostSshError } from "../ssh/ssh-types.ts";
+import { isWindowsTlsHandshakeFailure } from "../win-native/tls-tools.ts";
 import { wslBubblewrapArgs, wslCommandManifest } from "../wsl/command-manifest.ts";
 import { runWslCommand } from "../wsl/command-process.ts";
 import {
@@ -315,7 +316,8 @@ async function executePhase(
         // A hostname from Permissions is a public website, even on a confirmed command.
         privateNetworkHosts: input.privateNetworkHosts ?? [],
         ...(input.silentDenyDomains?.length ? { silentDenyDomains: input.silentDenyDomains } : {}),
-        command: phase ? command : tempCommand(command, r.temp),
+        command:
+          phase || deps.options.platform === "win32" ? command : tempCommand(command, r.temp),
         commandId,
         commandText: input.command,
         ...(input.hostSsh
@@ -360,7 +362,27 @@ async function executePhase(
       // The hosted call includes its bounded child-session grace and real tree cleanup; retain
       // commandId attribution throughout, then allow the monitor's normal 10 ms delivery settle.
       const reported = (await tracker?.finish()) ?? [];
-      const { denials, violations: proxied, loginMissing, ...result } = hosted;
+      const {
+        denials,
+        violations: proxied,
+        loginMissing,
+        cleanupUnverified,
+        cleanupRecord: unverifiedRecord,
+        ...result
+      } = hosted;
+      if (cleanupUnverified) {
+        const unverified = new ProcessCleanupError(
+          unverifiedRecord ??
+            (control ? { ...control.record(), spawnedAt: Date.now() } : undefined),
+          "unverified",
+        );
+        deps.failDrain(
+          unverified,
+          undefined,
+          cleanupRecord(unverified) ?? control?.record(),
+          input.runId,
+        );
+      }
       const violations = [...reported, ...(proxied ?? [])];
       // Only a failure or a "no login" message makes a credential tool's run worth naming. The
       // SSH and Docker recipes bring their own identity/config, so their failures are not this.
@@ -411,6 +433,10 @@ async function executePhase(
       // User stop, timeout and app exit all arrive through `signal`. A null exit code without an
       // abort means the process was killed by a signal (SIGTRAP straight from Chromium's
       // mach-register abort, among others), which is still worth classifying.
+      const winTlsFailure =
+        deps.options.platform === "win32" &&
+        !signal.aborted &&
+        isWindowsTlsHandshakeFailure(result.truncatedOutput, result.exitCode);
       const sandboxBlock =
         !signal.aborted &&
         (denials ||
@@ -418,10 +444,23 @@ async function executePhase(
           credentials.length ||
           namespaced.length ||
           processes.length ||
+          winTlsFailure ||
           result.exitCode === 133)
           ? classifySandboxBlock({
               candidates: denials?.paths ?? [],
-              signals: [...(denials?.signals ?? []), ...namespaced],
+              signals: [
+                ...(denials?.signals ?? []),
+                ...namespaced,
+                ...(winTlsFailure
+                  ? [
+                      {
+                        kind: "network" as const,
+                        rule: "tls_schannel",
+                        target: "windows-tls",
+                      },
+                    ]
+                  : []),
+              ],
               violations,
               ...(listening ? { listening } : {}),
               credentials,
@@ -436,12 +475,14 @@ async function executePhase(
               platform: deps.options.platform,
             })
           : undefined;
-      if (!sandboxBlock) return result;
+      const backend =
+        deps.options.platform === "win32" ? ({ isolationBackend: "srt_win" } as const) : {};
+      if (!sandboxBlock) return { ...result, ...backend };
       // The scan notice ("rest is complete") would misdescribe a write the sandbox refused.
       const truncatedOutput = result.truncatedOutput.startsWith(PERMISSION_OUTPUT_NOTICE)
         ? result.truncatedOutput.slice(PERMISSION_OUTPUT_NOTICE.length)
         : result.truncatedOutput;
-      return { ...result, truncatedOutput, sandboxBlock };
+      return { ...result, ...backend, truncatedOutput, sandboxBlock };
     }
     if (input.hostSsh) throw new ExecError("isolation_unavailable");
     const readOnly =

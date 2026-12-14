@@ -27,6 +27,7 @@ import {
 } from "@pibot/renderer-kit";
 import { ActionCard, Button, Chip, Combobox, Icon } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
+import { useWslIsolation } from "../../wsl-isolation/use-wsl-isolation.tsx";
 import { ConnectorApprovalScope } from "./ConnectorApprovalScope.tsx";
 import { DraftCard } from "./DraftCard.tsx";
 import lively from "./lively.module.css";
@@ -208,6 +209,13 @@ function StandardApprovalCard({
     };
   }, []);
   const { remaining, paused, expired } = approvalDeadline(approval, now);
+  const wslIsolation = useWslIsolation();
+  const winNativeOffer =
+    !paused &&
+    approval.winNativeSandboxOffer === true &&
+    wslIsolation !== undefined &&
+    wslIsolation.status?.active !== true &&
+    wslIsolation.status?.nativeSandbox?.active !== true;
   // The offer comes with the round answer, so it shows only where "allow this round" does.
   const windowsConsentOffer =
     !paused &&
@@ -1098,6 +1106,20 @@ function StandardApprovalCard({
           />
         )}
 
+        {winNativeOffer && (
+          <div className={styles.context}>
+            <p>{t("permissions.wsl.nativeCardPrompt")}</p>
+            <div>
+              <Button
+                variant="secondary"
+                disabled={disabled || wslIsolation.busy}
+                onClick={() => void wslIsolation.run({ action: "installNative", confirm: true })}
+              >
+                {t("permissions.wsl.nativeCardAction")}
+              </Button>
+            </div>
+          </div>
+        )}
         {windowsConsentOffer && !consenting && (
           <details>
             <summary>{t("approval.reviewDetails")}</summary>

@@ -124,6 +124,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   external_agent_unisolated: "policy.reason.external_agent_unisolated",
   windows_unisolated: "policy.reason.windows_unisolated",
   outside_sandbox_once: "policy.reason.outside_sandbox_once",
+  outside_sandbox_tls: "policy.reason.outside_sandbox_tls",
   outside_sandbox_strict: "policy.reason.outside_sandbox_strict",
   sandbox_outside_command: "policy.reason.sandbox_outside_command",
   outside_sandbox_no_block: "policy.reason.outside_sandbox_no_block",

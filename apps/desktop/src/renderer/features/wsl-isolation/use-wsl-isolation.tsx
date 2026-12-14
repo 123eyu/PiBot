@@ -14,7 +14,10 @@ type Action = Exclude<MethodParams["permissions.wslIsolation"], { action: "statu
 interface Isolation {
   status?: WslStatus;
   failed: boolean;
+  /** True only during an active setup/install/uninstall mutation, not a read-only refresh. */
   busy: boolean;
+  /** True while a read-only status refresh is in flight. */
+  checking: boolean;
   reload(refresh?: true): void;
   run(action: Action): Promise<WslStatus | undefined>;
 }
@@ -120,7 +123,14 @@ function WindowsState({ children }: { children: ReactNode }) {
 
   return (
     <Context.Provider
-      value={{ status, failed, busy: running || checking || !!status?.busy, reload, run }}
+      value={{
+        status,
+        failed,
+        busy: running || !!status?.busy,
+        checking,
+        reload,
+        run,
+      }}
     >
       {children}
     </Context.Provider>

@@ -616,12 +616,14 @@ export function auditSummary(
         commandOperation(detail, t),
         detail.isolationBackend === "wsl"
           ? t("facts.value.wsl_isolated")
-          : detail.isolated === false
-            ? detail.reasonCode === "wsl_native_background" ||
-              detail.reasonCode === "wsl_native_network"
-              ? auditReason(detail, t)
-              : t("permissions.unisolated")
-            : undefined,
+          : detail.isolationBackend === "srt_win"
+            ? t("facts.value.srt_win_isolated")
+            : detail.isolated === false
+              ? detail.reasonCode === "wsl_native_background" ||
+                detail.reasonCode === "wsl_native_network"
+                ? auditReason(detail, t)
+                : t("permissions.unisolated")
+              : undefined,
       ]
         .filter(Boolean)
         .join(" · ");

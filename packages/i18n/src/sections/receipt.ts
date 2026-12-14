@@ -187,6 +187,8 @@ export const receiptZh = {
   "receipt.approvals.automatic": "自动批准放行",
   "receipt.approvals.sandboxContained": "{count} 条命令在沙箱里运行，可撤回",
   "receipt.approvals.sandboxContained.one": "{count} 条命令在沙箱里运行，可撤回",
+  "receipt.approvals.windowsSandboxContained": "{count} 条命令在 Windows 沙箱里运行，可撤回",
+  "receipt.approvals.windowsSandboxContained.one": "{count} 条命令在 Windows 沙箱里运行，可撤回",
   "receipt.approvals.sandboxUpgradeNotice": "现在沙箱里的命令不再逐条问你，可在「设置 › 权限」修改",
   "receipt.approvals.nonCowWorkspace": "当前磁盘不支持整体撤回，只能按文件恢复",
   "receipt.approvals.userReferenced": "你给的文件，已自动备份",
@@ -447,6 +449,9 @@ export const receiptEn = {
   "receipt.approvals.automatic": "Auto-approved",
   "receipt.approvals.sandboxContained": "{count} commands ran in the sandbox (undoable)",
   "receipt.approvals.sandboxContained.one": "{count} command ran in the sandbox (undoable)",
+  "receipt.approvals.windowsSandboxContained": "{count} commands ran in Windows sandbox (undoable)",
+  "receipt.approvals.windowsSandboxContained.one":
+    "{count} command ran in Windows sandbox (undoable)",
   "receipt.approvals.sandboxUpgradeNotice":
     "Sandboxed commands now run without asking each time — you can change this in Settings → Permissions",
   "receipt.approvals.nonCowWorkspace":

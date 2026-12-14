@@ -245,9 +245,14 @@ export const RunReceipt = memo(function RunReceipt({
         <div className={styles.calmNotes}>
           {!!data.approvals.sandboxContained && data.approvals.sandboxContained > 0 && (
             <p className={styles.calmNote}>
-              {t("receipt.approvals.sandboxContained", {
-                count: data.approvals.sandboxContained,
-              })}
+              {t(
+                data.approvals.windowsSandbox
+                  ? "receipt.approvals.windowsSandboxContained"
+                  : "receipt.approvals.sandboxContained",
+                {
+                  count: data.approvals.sandboxContained,
+                },
+              )}
             </p>
           )}
           {data.approvals.sandboxUpgradeNotice && (

@@ -1,7 +1,10 @@
 import {
+  createWinNativeRuntime,
   createWslRuntime,
   installedWindowsRoot,
   MANAGED_WSL_DISTRIBUTION,
+  type WinNativeAuditEntry,
+  WinNativeSandboxError,
   type WslAuditEvent,
   type WslDistributionChoice,
   WslError,
@@ -27,6 +30,7 @@ const empty = {
 
 export class WslIsolation {
   private readonly runtime: ReturnType<typeof createWslRuntime>;
+  private readonly native: ReturnType<typeof createWinNativeRuntime>;
   private offerHandled = false;
   private offerWaiter?: { settled: Promise<void>; finish(): void };
   private busy = false;
@@ -35,9 +39,10 @@ export class WslIsolation {
   private readonly verified = new Map<string, WslSelfTestResult>();
   private bootProbe?: Promise<unknown>;
   private download?: WslStatus["download"];
+  private lastStatus?: WslStatus;
 
   constructor(private readonly local: LocalService) {
-    const { appVersion, dataDir, env, platform } = local.deps;
+    const { appVersion, dataDir, env, platform, resourcesDir } = local.deps;
     this.runtime = createWslRuntime({
       appVersion: appVersion ?? "unknown",
       dataDir,
@@ -45,6 +50,56 @@ export class WslIsolation {
       systemRoot: installedWindowsRoot(env),
       audit: (event) => this.audit(event),
     });
+    this.native = createWinNativeRuntime({
+      platform,
+      dataDir,
+      resourcesDir,
+      env,
+      audit: (entry) => this.auditNative(entry),
+      onStateChange: () => {
+        this.local.target.invalidateIsolationStatus?.();
+        this.changed();
+      },
+    });
+  }
+
+  private auditNative(entry: WinNativeAuditEntry) {
+    const { db } = this.local.deps;
+    const main = new BotsRepo(db).getMain();
+    if (!main) return;
+    this.local.approvals.audit.append({
+      botId: main.id,
+      kind: "exec.finished",
+      summary: `Windows native sandbox ${entry.action} / Windows 原生沙箱 ${entry.action}`,
+      detail: {
+        actor: "user",
+        toolName: `win_sandbox.${entry.action}`,
+        target: "srt_win",
+        reasonCode: entry.reason ?? entry.outcome,
+      },
+    });
+  }
+
+  isNativeEnabledForProbe(signal: AbortSignal): Promise<boolean> {
+    return this.native.isEnabledForProbe(signal);
+  }
+
+  /** True when WSL cannot be enabled on this Windows host and native sandbox can be offered. */
+  canOfferNativeSandbox(): boolean {
+    const state = this.lastStatus;
+    if (!state || state.active || !state.nativeSandbox) return false;
+    const wslCanEnable =
+      state.available ||
+      state.reason === "wsl_feature_disabled" ||
+      state.reason === "wsl_kernel_missing";
+    if (wslCanEnable) return false;
+    return (
+      state.nativeSandbox.supported &&
+      !state.nativeSandbox.active &&
+      !state.nativeSandbox.dismissed &&
+      state.nativeSandbox.problem !== "win_sandbox_no_admin" &&
+      state.nativeSandbox.problem !== "win_sandbox_seclogon_disabled"
+    );
   }
 
   private audit(event: WslAuditEvent) {
@@ -175,7 +230,17 @@ export class WslIsolation {
       if (!(error instanceof WslError)) throw error;
       return error;
     });
-    if (saved instanceof WslError) return { ...empty, reason: saved.reason, problem: this.problem };
+    if (saved instanceof WslError) {
+      const nativeSandbox = await this.native.status(signal, { refresh }).catch(() => undefined);
+      const status: WslStatus = {
+        ...empty,
+        reason: saved.reason,
+        problem: this.problem,
+        ...(nativeSandbox ? { nativeSandbox } : {}),
+      };
+      this.lastStatus = status;
+      return status;
+    }
     if (saved.dismissed || saved.selection) this.offerHandled = true;
     let test: WslSelfTestResult | undefined;
     let reason: WslStatus["reason"] = result.available ? undefined : result.reason;
@@ -205,7 +270,8 @@ export class WslIsolation {
         reason = error.reason;
       }
     }
-    return {
+    const nativeSandbox = await this.native.status(signal, { refresh }).catch(() => undefined);
+    const status: WslStatus = {
       active: test?.passed === true,
       available: result.available,
       selection: saved.selection,
@@ -220,7 +286,10 @@ export class WslIsolation {
       reason,
       problem: this.problem,
       failedChecks: this.problem ? this.failedChecks : (test?.failedChecks ?? []),
+      ...(nativeSandbox ? { nativeSandbox } : {}),
     };
+    this.lastStatus = status;
+    return status;
   }
 
   register(handle: KernelRegisterRpc) {
@@ -247,6 +316,31 @@ export class WslIsolation {
           this.verified.clear();
         } else if (params.action === "dismiss") {
           await this.runtime.dismissSetup(signal);
+        } else if (params.action === "installNative") {
+          try {
+            await this.native.install(params.confirm, signal);
+          } catch (error) {
+            // Native sandbox errors are persisted on nativeSandbox.problem for plain-language UI recovery.
+            if (!(error instanceof WinNativeSandboxError)) throw error;
+          }
+          this.local.target.invalidateIsolationStatus?.();
+          void this.local.permissions.get().then((value) => {
+            if (!this.local.shutdown.signal.aborted)
+              this.local.deps.peer.emit("permissions.changed", value);
+          });
+        } else if (params.action === "uninstallNative") {
+          try {
+            await this.native.uninstall(params.confirm, signal);
+          } catch (error) {
+            if (!(error instanceof WinNativeSandboxError)) throw error;
+          }
+          this.local.target.invalidateIsolationStatus?.();
+          void this.local.permissions.get().then((value) => {
+            if (!this.local.shutdown.signal.aborted)
+              this.local.deps.peer.emit("permissions.changed", value);
+          });
+        } else if (params.action === "dismissNative") {
+          await this.native.dismiss(signal);
         } else {
           const detected = await this.runtime.detect(signal);
           if (!detected.available) throw new WslError("wsl_unavailable");
