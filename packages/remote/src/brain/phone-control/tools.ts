@@ -472,7 +472,10 @@ function phoneCard(tool: PhoneTool, botName: (botId: string) => string): ToolCar
   return (context, _input, language, data) => {
     const prepared = data as PhonePrepared | undefined;
     const bot = botName(context.botId);
-    const phone = prepared?.phone.name ?? "?";
+    const phone =
+      prepared?.phone.id === "pinky:*"
+        ? phoneText(language, "remote.phoneControl.connectionTool")
+        : (prepared?.phone.name ?? "?");
     const risks = prepared?.risks ?? [];
     const pinky =
       prepared?.phone.driver === "pinky"
