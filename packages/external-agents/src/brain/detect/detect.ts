@@ -481,7 +481,7 @@ export async function findAgentProgram(
   id: KnownAgentId,
   deps: LaunchDeps,
   registeredPath?: readonly string[],
-) {
+): Promise<string | undefined> {
   const fromPath = await findOnPath(
     agentDescriptor(id).commands,
     deps,
