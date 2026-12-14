@@ -166,7 +166,8 @@ export async function resolveCustomProgram(
 ) {
   if (custom.presetId && custom.command !== presetCommand(custom.presetId, deps.platform))
     return undefined;
-  if (customAgentCommandIssue(custom.command, custom.args ?? [], deps.platform)) return undefined;
+  const issue = customAgentCommandIssue(custom.command, custom.args ?? [], deps.platform);
+  if (issue === "systemShell" || issue === "shellScript") return undefined;
   const absolute = deps.platform === "win32" ? win32.isAbsolute : isAbsolute;
   if (!absolute(custom.command) && /[\\/]/.test(custom.command)) return undefined;
   const program = absolute(custom.command)

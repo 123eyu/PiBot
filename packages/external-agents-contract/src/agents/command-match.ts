@@ -42,12 +42,11 @@ export function customAgentCommandIssue(
   const name = agentProgramName(program);
   if (platform === "win32" && name === "cmd") return "systemShell";
   if (platform === "win32" && /\.(bat|ps1)$/i.test(program.trim())) return "shellScript";
-  if (
-    (name === "cline" || name === "gemini") &&
-    args.includes("acp") &&
-    !args.includes("--acp") &&
-    !(name === "gemini" && args.includes("--experimental-acp"))
-  )
-    return "needsAcpFlag";
+  if (name === "cline" || name === "gemini") {
+    const separator = args.indexOf("--");
+    const flags = separator < 0 ? args : args.slice(0, separator);
+    if (!flags.includes("--acp") && !(name === "gemini" && flags.includes("--experimental-acp")))
+      return "needsAcpFlag";
+  }
   return undefined;
 }

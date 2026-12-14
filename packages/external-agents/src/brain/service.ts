@@ -14,6 +14,7 @@ import {
   agentAllowances,
   agentDescriptor,
   type CustomAgent,
+  customAgentCommandIssue,
   type DetectedAgent,
   type ExternalAgentId,
   isAgentVersionOld,
@@ -548,6 +549,15 @@ export class ExternalAgentsService {
     signal: AbortSignal,
     isolation: "sandbox" | "unisolated",
   ) {
+    if (
+      record.agentId === "custom" &&
+      record.custom &&
+      customAgentCommandIssue(record.custom.command, record.custom.args, this.deps.platform) ===
+        "needsAcpFlag"
+    ) {
+      // A plain CLI may treat the ACP initialize frame on its stdin as a one-shot prompt.
+      throw new AgentStartError("agent_failed", { startReason: "arguments" });
+    }
     const program = await this.program(record, signal);
     if (!program) throw new AgentRunError("agent_unavailable");
     if (record.agentId === "custom") {

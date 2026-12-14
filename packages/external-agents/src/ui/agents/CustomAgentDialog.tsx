@@ -129,7 +129,10 @@ export function CustomAgentDialog({
           <Button variant="secondary" onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button disabled={!name.trim() || !command.trim() || !!issue} onClick={next}>
+          <Button
+            disabled={!name.trim() || !command.trim() || (!!issue && issue !== "needsAcpFlag")}
+            onClick={next}
+          >
             {t("externalAgents.presets.review")}
           </Button>
         </div>
