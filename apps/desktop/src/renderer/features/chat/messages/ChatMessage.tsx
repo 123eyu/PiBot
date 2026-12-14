@@ -708,7 +708,7 @@ export const ChatMessage = memo(function ChatMessage({
               {!preview && codexModelRejected && recoveryBot && (
                 <CodexModelRecovery
                   botId={recoveryBot}
-                  conversationId={imageActor?.conversationId ?? message.conversationId}
+                  conversationId={message.conversationId}
                   rejected={codexModelRejected}
                   disabled={busy || (retry === undefined && !retryAttachments?.length)}
                   retry={() => onRetry(retry ?? "", retryAttachments)}
