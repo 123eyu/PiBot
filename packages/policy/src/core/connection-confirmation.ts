@@ -5,6 +5,9 @@ import {
   type ConnectorTool,
   connectionConfirmation,
 } from "@pibot/protocol-base";
+import { ACCOUNT_CLI_READ_REASON, ACCOUNT_CLI_WRITE_REASON } from "../commands/cli-account-ops.ts";
+import { DOCKER_PROJECT_SAFE_REASON } from "../commands/docker-safety.ts";
+import { PUBLISH_COMMAND_REASON } from "../commands/publish-commands.ts";
 import { BROWSER_PUBLISH_REASON } from "./browser-publish.ts";
 import {
   DISPATCH_FOLDER_CONFIRM,
@@ -26,6 +29,7 @@ import { GIT_ENTRY_CONFIRMATION_REASON } from "./git-entry-policy.ts";
 import { MEMORY_CAPABILITY_AVOIDANCE_REASON, MEMORY_INFERRED_REASON } from "./memory-write.ts";
 import { LISTED_OUTSIDE_SANDBOX_REASON, OUTSIDE_SANDBOX_REASON } from "./outside-sandbox.ts";
 import { ACP_CREATE_CONFIRM } from "./pi-manager.ts";
+import { USER_GLOBAL_REGISTRY_REASON } from "./sandbox-level1.ts";
 import type { PolicyRequest, PolicyResult } from "./types.ts";
 
 // The mode → decision mapping lives in the contract so the renderer can show the same answer;
@@ -99,7 +103,12 @@ export function mustAskNow(
       result.reason === MEMORY_INFERRED_REASON ||
       result.reason === MEMORY_CAPABILITY_AVOIDANCE_REASON ||
       result.reason === OUTSIDE_WRITE_REASON ||
-      result.reason === PRIVATE_NETWORK_REASON)
+      result.reason === PRIVATE_NETWORK_REASON ||
+      result.reason === PUBLISH_COMMAND_REASON ||
+      result.reason === ACCOUNT_CLI_WRITE_REASON ||
+      result.reason === ACCOUNT_CLI_READ_REASON ||
+      result.reason === DOCKER_PROJECT_SAFE_REASON ||
+      result.reason === USER_GLOBAL_REGISTRY_REASON)
   );
 }
 

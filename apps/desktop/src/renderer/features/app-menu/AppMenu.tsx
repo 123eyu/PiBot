@@ -1,7 +1,6 @@
 import { useRpc, useSettings } from "@pibot/renderer-kit";
 import {
   Button,
-  Icon,
   type IconName,
   IconTile,
   OneLineText,
@@ -17,18 +16,47 @@ import { AboutPanel, FeedbackPanel, openWebsite } from "./AppPanels.tsx";
 import { AvatarUpload } from "./AvatarUpload.tsx";
 import styles from "./app-menu.module.css";
 import { MenuPopover } from "./MenuPopover.tsx";
+import {
+  ReleaseNotesPanel,
+  ReleaseNotesVersionSelect,
+  useReleaseNotesCatalog,
+} from "./ReleaseNotesPanel.tsx";
 import { UpdatesPanel } from "./UpdatesPanel.tsx";
 import { UserAvatar } from "./UserAvatar.tsx";
 import { useOptionalUpdates } from "./updates.tsx";
 
-type Panel = "profile" | "about" | "feedback" | "updates";
+type Panel = "profile" | "about" | "feedback" | "updates" | "notes";
 /** One colour per destination, shared by the menu tile and its dialog's mark. */
 const marks: Record<Panel, { icon: IconName; tone: Exclude<Tone, "neutral" | "red"> }> = {
   profile: { icon: "user", tone: "violet" },
   about: { icon: "info", tone: "violet" },
   feedback: { icon: "message", tone: "orange" },
   updates: { icon: "refresh", tone: "green" },
+  notes: { icon: "star", tone: "violet" },
 };
+
+function ReleaseNotesDialog({ initialVersion, close }: { initialVersion?: string; close(): void }) {
+  const { t } = useSettings();
+  const catalog = useReleaseNotesCatalog(initialVersion);
+  return (
+    <AppDialog
+      kind="release-notes"
+      title={t("appMenu.releaseNotes")}
+      mark={marks.notes}
+      headingAction={
+        <ReleaseNotesVersionSelect
+          versions={catalog.entries.map((entry) => entry.version)}
+          value={catalog.activeVersion}
+          onChange={catalog.setSelected}
+        />
+      }
+      close={close}
+    >
+      <ReleaseNotesPanel catalog={catalog} onClose={close} />
+    </AppDialog>
+  );
+}
+
 export function AppMenu({ needsAttention = false }: { needsAttention?: boolean }) {
   const { t, language, settings, update, availableLanguagePacks = [] } = useSettings(),
     { peer } = useRpc();
@@ -51,9 +79,11 @@ export function AppMenu({ needsAttention = false }: { needsAttention?: boolean }
       focusVisible: boolean;
     }>(),
     [panel, setPanel] = useState<Panel>(),
+    [notesVersion, setNotesVersion] = useState<string>(),
     [failed, setFailed] = useState(false);
-  const show = (next: Panel) => {
+  const show = (next: Panel, version?: string) => {
     setMenu(undefined);
+    setNotesVersion(version);
     setPanel(next);
   };
   return (
@@ -119,9 +149,9 @@ export function AppMenu({ needsAttention = false }: { needsAttention?: boolean }
           <div className={styles.separator} />
           <div className={styles.prefs}>
             <div className={styles.pref}>
-              <span>
-                <Icon name="moon" size={15} />
-                {t("theme.label")}
+              <span className={styles.prefLabel}>
+                <IconTile icon="moon" tone="amber" size="sm" />
+                <span>{t("theme.label")}</span>
               </span>
               <SegmentedControl
                 label={t("theme.label")}
@@ -135,9 +165,9 @@ export function AppMenu({ needsAttention = false }: { needsAttention?: boolean }
               />
             </div>
             <div className={styles.pref}>
-              <span>
-                <Icon name="globe" size={15} />
-                {t("language.label")}
+              <span className={styles.prefLabel}>
+                <IconTile icon="globe" tone="blue" size="sm" />
+                <span>{t("language.label")}</span>
               </span>
               <SegmentedControl
                 label={t("language.label")}
@@ -148,11 +178,9 @@ export function AppMenu({ needsAttention = false }: { needsAttention?: boolean }
               />
             </div>
             <div className={styles.pref}>
-              <span>
-                <span className={styles.typeMark} aria-hidden="true">
-                  Aa
-                </span>
-                {t("chatFont.label")}
+              <span className={styles.prefLabel}>
+                <IconTile icon="message" tone="violet" size="sm" />
+                <span>{t("chatFont.label")}</span>
               </span>
               <SegmentedControl
                 label={t("chatFont.label")}
@@ -206,29 +234,44 @@ export function AppMenu({ needsAttention = false }: { needsAttention?: boolean }
           )}
         </MenuPopover>
       )}
-      {panel && (
+      {panel === "notes" && (
+        <ReleaseNotesDialog initialVersion={notesVersion} close={() => setPanel(undefined)} />
+      )}
+      {panel && panel !== "notes" && (
         <AppDialog
           title={t(`appMenu.${panel}`)}
-          mark={panel === "profile" ? undefined : marks[panel]}
+          kind={
+            panel === "about"
+              ? "about"
+              : panel === "updates"
+                ? "updates"
+                : panel === "profile"
+                  ? "avatar"
+                  : undefined
+          }
+          frameless={panel === "about"}
+          mark={panel === "profile" || panel === "about" ? undefined : marks[panel]}
           close={() => setPanel(undefined)}
         >
-          {panel === "about" && <AboutPanel openUpdates={() => show("updates")} />}
+          {panel === "about" && (
+            <AboutPanel
+              openUpdates={() => show("updates")}
+              openReleaseNotes={(version) => show("notes", version)}
+            />
+          )}
           {panel === "feedback" && <FeedbackPanel />}
-          {panel === "updates" && <UpdatesPanel />}
+          {panel === "updates" && (
+            <UpdatesPanel openReleaseNotes={(version) => show("notes", version)} />
+          )}
           {panel === "profile" && (
-            <>
-              <div className={styles.brand}>
-                <UserAvatar size={80} image={settings?.userAvatar} />
-              </div>
-              <AvatarUpload
-                image={settings?.userAvatar}
-                disabled={!peer}
-                change={async (userAvatar) => {
-                  await update({ userAvatar });
-                  return true;
-                }}
-              />
-            </>
+            <AvatarUpload
+              image={settings?.userAvatar}
+              disabled={!peer}
+              change={async (userAvatar) => {
+                await update({ userAvatar });
+                return true;
+              }}
+            />
           )}
         </AppDialog>
       )}

@@ -213,6 +213,27 @@
   border-radius: var(--radius-pill);
   padding: 5px 14px;
 }
+.memoryBody select {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--b2);
+  border-radius: 10px;
+  background: var(--tert);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.memoryBody select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.memoryBody select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .approvalBody > div,
 .result {
   padding: 8px 16px 12px 12px;

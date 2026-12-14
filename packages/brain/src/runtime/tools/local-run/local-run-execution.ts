@@ -11,6 +11,7 @@ import {
   secretWriteOutDenied,
   WINDOWS_ORDINARY_COMMAND,
   WINDOWS_READ_ONLY,
+  WORKPLACE_ARTIFACT_OPEN_REASON,
 } from "@pibot/policy";
 import { type Approval, officeRenderOutputPath } from "@pibot/protocol-base";
 import { SettingsRepo } from "@pibot/storage";
@@ -32,7 +33,11 @@ import { runnerLinkLost } from "../target-tools.ts";
 import { authorizationCheckText } from "../tool-error-text.ts";
 import { toolSecretContent } from "../tool-secret-content.ts";
 import { blockedReason, parseTool } from "../tools.ts";
-import { noteUntrustedContent, readsUntrustedContent } from "../untrusted-content.ts";
+import {
+  noteUntrustedContent,
+  readsUntrustedContent,
+  untrustedContentSource,
+} from "../untrusted-content.ts";
 import { applyExplicitUnisolatedTarget } from "./local-run-authorization.ts";
 import {
   approvalContext,
@@ -287,7 +292,10 @@ export async function executeStep(
         prepared.connector ||
         prepared.capabilityConnector)
     )
-      noteUntrustedContent(this.context);
+      noteUntrustedContent(
+        this.context,
+        untrustedContentSource(prepared, this.local.deps.redactor),
+      );
     if (journalled.executed && !state.result.isError) {
       this.context.compactionProgress ??= { count: 0, reads: [] };
       const progress = this.context.compactionProgress;
@@ -473,8 +481,8 @@ export function assertDispatchStep(this: LocalRunOperations, prepared: PreparedT
     (revealIntent !== undefined &&
       !(
         revealIntent === REVEAL_CONFIRMATION_REASON &&
-        prepared.result.reason === REVEAL_CONFIRMATION_REASON &&
-        prepared.confirmedNow
+        ((prepared.result.reason === REVEAL_CONFIRMATION_REASON && prepared.confirmedNow) ||
+          prepared.result.reason === WORKPLACE_ARTIFACT_OPEN_REASON)
       )) ||
     !this.local.execution.allows(this.context, prepared.call.tool) ||
     authorizationSnapshot(this.local, this.context.botId, this.context) !==

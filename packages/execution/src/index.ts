@@ -118,6 +118,7 @@ export { PatchRecoveryError } from "./files/patch-publish.ts";
 export type { TextEdit } from "./files/replace-text.ts";
 export { applyEdits } from "./files/replace-text.ts";
 export { boundDiff as boundFileDiff, textDiff } from "./files/text-diff.ts";
+export { moveToOsTrash } from "./files/trash-move.ts";
 export {
   BULK_TEMP_DIR_NAMES,
   inspectTrashTarget,
@@ -235,6 +236,10 @@ export {
 export { isSharedTempItem } from "./sandbox/sandbox-block.ts";
 export { sensitiveReadBoundary } from "./sandbox/sensitive-paths.ts";
 export { rememberableSystemService } from "./sandbox/system-services.ts";
+export {
+  readUserGlobalRegistries,
+  type UserGlobalRegistry,
+} from "./sandbox/user-registries.ts";
 export { directoryIdentity } from "./sandbox/workspace.ts";
 export {
   type HostSshFileCache,

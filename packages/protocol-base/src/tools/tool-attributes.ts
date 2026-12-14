@@ -80,6 +80,7 @@ export const KERNEL_TOOL_ATTRIBUTES = {
   connection_needed: {},
   connector_call: { permission: "connector" },
   connector_discover: { permission: "connector" },
+  declare_needs: {},
   delivery_evidence: {},
   edit_file: { permission: "write_file", writesFile: true, output: "file" },
   find_files: { permission: "list_dir" },

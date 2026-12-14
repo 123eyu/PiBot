@@ -49,6 +49,15 @@ export function grantLabel(grant: GrantListItem, t = createTranslator("en")): st
     // Messaging, or reading the direct chats of, exactly this other Bot.
     case "bot_pair":
       return grant.targetBotName || grant.scope.botId;
+    case "project_trust":
+      return t("permissions.projectTrustScope", { root: grant.scope.root });
+    case "account_cli_read":
+      return t("permissions.accountCliReadScope", {
+        program: grant.scope.program,
+        root: grant.scope.root,
+      });
+    case "docker_project":
+      return t("permissions.dockerProjectScope", { root: grant.scope.root });
   }
 }
 /** How a paid image scope names its model on cards and grant lists. */
@@ -157,7 +166,11 @@ export function GrantsList({ botId }: { botId: string }) {
                                     : "permissions.botPairScope.message",
                                   { bot: grantLabel(grant, t) },
                                 )
-                              : `${t(`permissions.category.${grant.category}`)} · ${grantLabel(grant, t)}`}
+                              : grant.scope.kind === "project_trust" ||
+                                  grant.scope.kind === "account_cli_read" ||
+                                  grant.scope.kind === "docker_project"
+                                ? grantLabel(grant, t)
+                                : `${t(`permissions.category.${grant.category}`)} · ${grantLabel(grant, t)}`}
                 </strong>
                 <small>
                   <time dateTime={grant.createdAt}>

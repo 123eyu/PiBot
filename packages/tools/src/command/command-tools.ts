@@ -180,6 +180,10 @@ export async function executeRunCommand(
   const localServices = runtime.commandLocalServices?.(prepared);
   const privateHosts =
     outsideSandbox || prepared.docker ? [] : (runtime.commandPrivateHosts?.() ?? []);
+  const silentDenyDomains =
+    !outsideSandbox && !prepared.docker && isolation.available
+      ? runtime.commandSilentDenyDomains?.()
+      : undefined;
   const network = withPrivateHosts(
     prepared.result.commandNetwork ?? prepared.settings.network,
     privateHosts,
@@ -209,6 +213,7 @@ export async function executeRunCommand(
       writeRoots: runtime.writeRoots(prepared),
       network,
       privateNetworkHosts: privateHosts.map((host) => (host.includes(":") ? `[${host}]` : host)),
+      ...(silentDenyDomains?.length ? { silentDenyDomains } : {}),
       pathEntries: prepared.settings.pathEntries,
       ...(credentialProgram ? { credentialProgram } : {}),
       docker: prepared.docker,
@@ -352,27 +357,29 @@ export async function executeRunCommand(
     if (retried) return retried;
   }
   const offerOutside = block ? runtime.recordSandboxBlock(prepared, block) : false;
-  const commandHint = failed
-    ? runtime.commandFailureGuidance(
-        literal,
-        result.truncatedOutput,
-        block,
-        offerOutside,
-        isolation.available && !outsideSandbox && !prepared.docker,
-        network,
-        prepared.result.analysis?.commands,
-        !!outsideSandbox,
-      )
-    : block
-      ? // Only the block: the other failure hints describe output of a command that failed.
-        runtime.commandFailureGuidance(
-          undefined,
-          "",
+  const commandHint =
+    failed || result.timedOut
+      ? runtime.commandFailureGuidance(
+          literal,
+          result.truncatedOutput,
           block,
           offerOutside,
           isolation.available && !outsideSandbox && !prepared.docker,
+          network,
+          prepared.result.analysis?.commands,
+          !!outsideSandbox,
+          result.timedOut,
         )
-      : undefined;
+      : block
+        ? // Only the block: the other failure hints describe output of a command that failed.
+          runtime.commandFailureGuidance(
+            undefined,
+            "",
+            block,
+            offerOutside,
+            isolation.available && !outsideSandbox && !prepared.docker,
+          )
+        : undefined;
   const queriedProgram =
     literal?.program === "command" && literal.args.length === 2 && literal.args[0] === "-v"
       ? literal.args[1]

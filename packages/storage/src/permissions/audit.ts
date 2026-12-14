@@ -7,6 +7,8 @@ import {
   AuditEntrySchema,
   type AuditQuery,
   AuditQuerySchema,
+  type Category,
+  CategorySchema,
   IdSchema,
   PageSchema,
   type RunOriginRecord,
@@ -449,6 +451,48 @@ export class AuditRepo {
         "SELECT 1 FROM audit_log WHERE run_id=? AND kind=? AND json_extract(detail,'$.reasonCode')=? LIMIT 1",
       )
       .get(runId, kind, reasonCode);
+  }
+
+  /** Local-only approval counts answered by the user over the recent window; never reads content. */
+  approvalStats(days = 7): {
+    days: number;
+    totalAsked: number;
+    topCategory: Category | null;
+    byCategory: Record<string, number>;
+  } {
+    const windowDays = Math.max(1, Math.min(90, Math.trunc(days)));
+    const since = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000).toISOString();
+    const rows = this.db
+      .prepare(
+        `SELECT json_extract(detail, '$.category') AS category, COUNT(*) AS n
+        FROM audit_log
+        WHERE kind = 'approval.resolved'
+          AND at >= ?
+          AND json_extract(detail, '$.actor') = 'user'
+        GROUP BY json_extract(detail, '$.category')`,
+      )
+      .all(since) as { category?: unknown; n?: unknown }[];
+    const byCategory: Record<string, number> = {};
+    let totalAsked = 0;
+    let topCategory: Category | null = null;
+    let topCount = 0;
+    for (const row of rows) {
+      const n = Number(row.n ?? 0);
+      if (!Number.isFinite(n) || n <= 0) continue;
+      totalAsked += n;
+      if (typeof row.category === "string" && row.category.length > 0) {
+        byCategory[row.category] = n;
+        const parsed = CategorySchema.safeParse(row.category);
+        if (
+          parsed.success &&
+          (n > topCount || (n === topCount && (!topCategory || parsed.data < topCategory)))
+        ) {
+          topCategory = parsed.data;
+          topCount = n;
+        }
+      }
+    }
+    return { days: windowDays, totalAsked, topCategory, byCategory };
   }
 
   cleanup(now = new Date()): number {

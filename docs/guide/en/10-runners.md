@@ -34,7 +34,7 @@ systemctl --user enable --now pibot-runner
 
 ## Deploy with one command (Docker)
 
-Use the same image as the [resident brain](18-resident-host.md) on a 64-bit Linux Docker host. In Pi Bot, choose **Add a runner** and set `PIBOT_RUNNER_PAIR_CODE` to the one-time code in your private terminal session before running this command.
+Use the same image as the [resident brain](18-resident-host.md) on a 64-bit Linux Docker host. Get a one-time runner pairing code from desktop Pi Bot, **Devices › Add a runner** on your phone, or `pibot brain pair --runner` on a resident host, set `PIBOT_RUNNER_PAIR_CODE` in your private terminal session, and run this command.
 
 ```sh
 docker run -d --name pibot-runner --init --restart unless-stopped --stop-timeout 120 \
@@ -54,7 +54,7 @@ Pairing exchanges a one-time code through the relay; after that both ends talk e
 
 1. Open Settings › Remote access.
 2. Turn on **Allow paired devices to connect**. The text below the switch explains what the relay can see (IP addresses, connection times, frame sizes and presence; it forwards end-to-end encrypted data without storing chats).
-3. Click **Add device** › **Another computer / server**.
+3. Click **Add device** › **Another computer / server**. For a resident host, you can also tap **Add a runner** under **Devices** (or **Devices › This host**) on your phone, or run `pibot brain pair --runner --data <data-dir>` on the host to generate a one-time runner code.
 
 ![Add device](../images/en/devices-add-menu.png)
 

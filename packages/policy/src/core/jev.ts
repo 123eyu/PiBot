@@ -7,11 +7,31 @@ import {
   type Questions,
 } from "@pibot/judgment-contract";
 import type { ApprovalFact } from "@pibot/protocol-base";
+import { ACCOUNT_CLI_WRITE_REASON } from "../commands/cli-account-ops.ts";
+import { PUBLISH_COMMAND_REASON } from "../commands/publish-commands.ts";
 import { JEV_AUTO_ALLOW_REASON, JEV_REVIEW_REASON } from "./confirmation-reasons.ts";
 import { explainPolicyResult } from "./explain.ts";
+import {
+  SANDBOX_CONTAINED_REASON,
+  USER_REFERENCED_REASON,
+  WORKPLACE_ARTIFACT_OPEN_REASON,
+} from "./sandbox-level1.ts";
 import type { PolicyRequest, PolicyResult } from "./types.ts";
 
 const RISK_LABEL_WARN_THRESHOLD = 0.8;
+
+/** Level-1 automatic allows stay deterministic and never route through Jev. */
+const LEVEL_1_REASONS = new Set([
+  SANDBOX_CONTAINED_REASON,
+  "sandboxed_command",
+  "readonly_command",
+  "permission_always",
+  "bot_skill",
+  "bot_attachment",
+  "group_output_write",
+  USER_REFERENCED_REASON,
+  WORKPLACE_ARTIFACT_OPEN_REASON,
+]);
 
 const RISK_QUESTIONS: Questions = {
   risk: {
@@ -163,7 +183,7 @@ function buildSummary(
   return summary;
 }
 
-/** Strict low-risk whitelist; never covers commands, sends, external requests, trash, or danger. */
+/** Strict level-2 low-risk whitelist; never covers level 0/1/3, commands, sends, trash, or danger. */
 function isAutoAllowEligible(
   request: PolicyRequest,
   result: PolicyResult,
@@ -199,15 +219,29 @@ function isAutoAllowEligible(
   return false;
 }
 
-// Only the final rule-based verdict is eligible for review. Hard denials stay intact.
+// Jev only reviews level-2 decisions; hard denies (level 0), sandbox-contained level 1,
+// and mandatory level-3 confirmations are unchanged.
 export const jev = Object.freeze({
   async review(
     port: JudgmentPort | undefined,
     request: PolicyRequest,
     result: PolicyResult,
     signal: AbortSignal,
+    options?: { afterUntrusted?: boolean },
   ): Promise<PolicyResult> {
-    if (!port || result.decision === "deny" || signal.aborted) return result;
+    if (
+      !port ||
+      result.decision === "deny" ||
+      result.risk === "danger" ||
+      result.reason === PUBLISH_COMMAND_REASON ||
+      result.reason === ACCOUNT_CLI_WRITE_REASON ||
+      LEVEL_1_REASONS.has(result.reason) ||
+      signal.aborted
+    )
+      return result;
+    // Pause optional auto-allow after reading untrusted content so injected instructions
+    // cannot skip confirmation; warning labels and escalations remain active.
+    const afterUntrusted = options?.afterUntrusted === true;
     try {
       const summary = buildSummary(request, result);
       const emptyAnswers: Record<string, JudgmentAnswer> = {};
@@ -287,6 +321,7 @@ export const jev = Object.freeze({
       }
       const category = result.category ?? request.category;
       if (
+        !afterUntrusted &&
         result.decision === "ask" &&
         result.risk === "normal" &&
         port.autoAllowCategory?.(category) === true &&

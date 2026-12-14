@@ -384,7 +384,11 @@ export const ChatMessage = memo(function ChatMessage({
   );
   const streaming = message.status === "streaming" && showProgress;
   // Every private chat used to say "Pi is replying", whichever Bot was answering.
-  const generating = generatingLabel ?? t("chat.generating", { name: bot?.name ?? name ?? "Pi" });
+  const speakerName = bot?.name ?? name ?? "Pi";
+  const generating = generatingLabel ?? t("chat.generating", { name: speakerName });
+  const generatingPhase = generatingLabel ?? t("chat.generatingPhase", { name: speakerName });
+  const hasContent = !!message.content.trim();
+  const liveRunActivity = !preview && streaming ? activity?.runActivity : undefined;
   // Maintainers 2026-11-13: a direct chat's split replies read "what I'm about to do", then the steps
   // it ran (the brain keeps steps run before any words in their own message). Groups keep the
   // steps above the reply, which there is one message per turn.
@@ -472,8 +476,8 @@ export const ChatMessage = memo(function ChatMessage({
         )}
         {stepsAfterText && steps}
         <VideoJobCard message={message} readOnly={!!preview} />
-        {!message.content.trim() && streaming && (
-          // Before the first words arrive, the speaker shows a typing pill in its colour.
+        {!hasContent && streaming && (
+          // Before the first words arrive, merge the replying label and live phase into one pill.
           <span
             className={styles.typing}
             data-waiting={waiting || undefined}
@@ -493,7 +497,17 @@ export const ChatMessage = memo(function ChatMessage({
               <i />
               <i />
             </span>
-            {waiting ? t("approval.pending") : generating}
+            {waiting ? (
+              t("approval.pending")
+            ) : liveRunActivity ? (
+              <>
+                <span>{generatingPhase}</span>
+                <span aria-hidden="true">·</span>
+                <RunActivityLine activity={liveRunActivity} inline />
+              </>
+            ) : (
+              generating
+            )}
           </span>
         )}
         {!preview &&
@@ -596,8 +610,8 @@ export const ChatMessage = memo(function ChatMessage({
               receipt={runId ? receipt : undefined}
             />
           ))}
-        {!preview && streaming && activity?.runActivity && (
-          <RunActivityLine activity={activity.runActivity} />
+        {hasContent && !waiting && liveRunActivity && (
+          <RunActivityLine activity={liveRunActivity} />
         )}
         {answeredOnPhone(message.usage) && (
           <p className={styles.notice}>{t("chat.answeredOnPhone")}</p>

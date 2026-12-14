@@ -90,6 +90,22 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
     await dropCodeMap(path);
     return result;
   });
+  handle("workplaces.setSensitive", async ({ botId, folderId, sensitive }) => {
+    const result = usedChanged(botId, await workplaces.setSensitive(botId, folderId, sensitive));
+    approvals.audit.append({
+      botId,
+      kind: "permissions.changed",
+      summary: sensitive
+        ? "Working folder marked as sensitive / 工作文件夹已标为敏感"
+        : "Working folder sensitivity cleared / 已取消工作文件夹敏感标记",
+      detail: {
+        actor: "user",
+        reasonCode: sensitive ? "workplace_sensitive_enabled" : "workplace_sensitive_disabled",
+        target: folderId,
+      },
+    });
+    return result;
+  });
   handle("workplaces.setCurrent", async ({ botId, folderId }) =>
     folderChanged(botId, await workplaces.setCurrent(botId, folderId)),
   );
@@ -146,6 +162,7 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
     }
   });
   handle("permissions.get", (params) => permissions.get(params?.botId, params?.groupId));
+  handle("permissions.stats", async (params) => approvals.audit.approvalStats(params?.days ?? 7));
   handle("permissions.sshHosts.list", async (_params, { signal }) => {
     const { configured, complete, ...result } = await listHostSshAliases(
       {
@@ -231,6 +248,8 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         grantWindowsConsent,
         autoApproveTask,
         conversationId,
+        trustProjectFolder,
+        preflightApproved,
       },
       { source, phone, desktopMain },
     ) => {
@@ -249,7 +268,9 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
           allowSession ||
           allowRun ||
           grantWindowsConsent ||
-          autoApproveTask)
+          autoApproveTask ||
+          trustProjectFolder ||
+          preflightApproved !== undefined)
       )
         throw new RpcError(-32602, "approval_changed");
       // The device consent rides only on the round answer of the card that offered it, from the
@@ -291,7 +312,9 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
           allowSession ||
           allowRun ||
           grantWindowsConsent ||
-          autoApproveTask
+          autoApproveTask ||
+          trustProjectFolder ||
+          preflightApproved !== undefined
         )
           throw new RpcError(-32602, "approval_requires_card");
         if (decision === "allow" && (!approval || !isSimpleIslandApproval(approval)))
@@ -314,6 +337,8 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         allowRun === true,
         autoApproveTask === true,
         notification,
+        trustProjectFolder === true,
+        preflightApproved,
       );
       // Recorded only once the round answer was accepted for a live card; a superseded card ran
       // nothing, so the person agreed to nothing that happened.

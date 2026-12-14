@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./tokens.css": "./src/theme/tokens.css",
+    "./scrollbars.css": "./src/theme/scrollbars.css",
     "./agent-overlay.css": "./src/theme/agent-overlay.css",
     "./logo": "./src/brand/Logo.tsx",
     "./tokens": "./src/theme/tokens.ts",

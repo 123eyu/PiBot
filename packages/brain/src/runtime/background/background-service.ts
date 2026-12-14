@@ -7,6 +7,7 @@ import {
   type FileContext,
   type RunCommandOptions,
 } from "@pibot/execution";
+import { TELEMETRY_DENY_HOSTS } from "@pibot/policy";
 import {
   type AuditDetail,
   type BackgroundCommand,
@@ -475,6 +476,7 @@ export class BackgroundService {
           domains: [...new Set([...prepared.settings.network.domains, ...privateNetworkHosts])],
         },
         privateNetworkHosts,
+        ...(!input.allowUnisolated ? { silentDenyDomains: TELEMETRY_DENY_HOSTS } : {}),
         pathEntries: prepared.settings.pathEntries,
         allowUnisolated: input.allowUnisolated,
         // The scripts this verdict read are re-checked right before the job starts.

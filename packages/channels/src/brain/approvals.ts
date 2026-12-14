@@ -46,6 +46,9 @@ const Approval = RememberFields.extend({
   secretUses: z.array(z.unknown()).optional(),
   rememberOnly: z.string().optional(),
   pibotConfirmation: z.literal(true).optional(),
+  plainSummary: ApprovalSchema.shape.plainSummary,
+  afterUntrustedSource: ApprovalSchema.shape.afterUntrustedSource,
+  preflightItems: ApprovalSchema.shape.preflightItems,
   status: z.string(),
 });
 type Approval = z.infer<typeof Approval>;
@@ -121,12 +124,14 @@ export class ApprovalCards {
 
   private async post(approval: Approval) {
     const local = this.localOnly(approval);
+    const isPreflight = !!approval.preflightItems?.length;
     const allowRun = !!(
+      !isPreflight &&
       approval.conversationId &&
       !local &&
       approval.explanation?.some((step) => step.code === "run_allowable")
     );
-    const remember = !local && this.mayRemember(approval);
+    const remember = !isPreflight && !local && this.mayRemember(approval);
     const lines = await this.lines(approval, remember);
     const markdown = lines.join("\n");
     this.open.set(approval.id, markdown);
@@ -201,21 +206,75 @@ export class ApprovalCards {
   /** The card's text, the same for every platform; resolving keeps it above the status line. */
   private async lines(approval: Approval, remember: boolean) {
     const t = this.t();
-    const factText = createTranslator(this.language());
+    const lang = this.language();
+    const factText = createTranslator(lang);
     const bot =
       (await this.directory.name({ kind: "bot", botId: approval.botId }, this.signal)) ?? "Pi";
-    const text = approval.localized?.[this.language()] ?? {
+    const text = approval.localized?.[lang] ?? {
       title: approval.title,
       facts: approval.facts,
     };
+    const untrustedLine = approval.afterUntrustedSource
+      ? [
+          lang === "zh"
+            ? `⚠️ 刚刚读取了来自 ${approval.afterUntrustedSource} 的外部内容，本次操作需逐次确认。`
+            : `⚠️ External content from ${approval.afterUntrustedSource} was just read; this action requires confirmation.`,
+        ]
+      : [];
+    const summaryLines = approval.plainSummary
+      ? [
+          ...(approval.plainSummary.targetLabel
+            ? [
+                `• ${lang === "zh" ? "目标" : "Target"}: ${approval.plainSummary.targetLabel[lang].slice(0, 200)}`,
+              ]
+            : []),
+          ...(approval.plainSummary.dataExposure
+            ? [
+                `• ${lang === "zh" ? "影响" : "Impact"}: ${approval.plainSummary.dataExposure[lang].slice(0, 240)}`,
+              ]
+            : []),
+          `• ${
+            lang === "zh"
+              ? approval.plainSummary.undoable
+                ? "可撤销"
+                : "不可直接撤销"
+              : approval.plainSummary.undoable
+                ? "Undoable"
+                : "Not directly undoable"
+          }`,
+          ...(approval.plainSummary.denyImpact
+            ? [
+                `• ${lang === "zh" ? "拒绝后" : "If denied"}: ${approval.plainSummary.denyImpact[lang].slice(0, 200)}`,
+              ]
+            : []),
+        ]
+      : [];
+    const preflightKind = (kind: "domain" | "folder" | "outside_program") => {
+      if (kind === "domain") return lang === "zh" ? "网站" : "Site";
+      if (kind === "folder") return lang === "zh" ? "文件夹" : "Folder";
+      return lang === "zh" ? "外部工具" : "Program";
+    };
+    const preflightLines = approval.preflightItems?.length
+      ? approval.preflightItems
+          .slice(0, 12)
+          .map(
+            (item) =>
+              `• [${preflightKind(item.kind)}] ${item.target.slice(0, 120)} — ${item.why.slice(0, 160)}`,
+          )
+      : [];
+    const factLines = preflightLines.length
+      ? preflightLines
+      : text.facts.slice(0, 6).map((f) => `• ${approvalFactText(f, factText).slice(0, 300)}`);
     return [
       `**${t["channels.im.approval.title"].replace("{bot}", bot)}**`,
       text.title,
       ...(text.lead ? [text.lead] : []),
+      ...untrustedLine,
+      ...summaryLines,
       // The desktop card's words for each fact: warning codes become plain text, unknown ones a
       // generic phrase, never the raw code.
-      ...text.facts.slice(0, 6).map((f) => `• ${approvalFactText(f, factText).slice(0, 300)}`),
-      ...(remember ? ["", rememberHint(approval, this.language())] : []),
+      ...factLines,
+      ...(remember ? ["", rememberHint(approval, lang)] : []),
     ];
   }
   private card(
@@ -227,20 +286,51 @@ export class ApprovalCards {
     connection: ChannelConnection,
   ): OutboundMessage {
     const t = this.t();
-    const title = approval.localized?.[this.language()]?.title ?? approval.title;
+    const lang = this.language();
+    const title = approval.localized?.[lang]?.title ?? approval.title;
     if (local)
       return {
         markdown: [...lines, "", t["channels.im.approval.localOnly"]].join("\n"),
         card: { kind: "approval", title, status: "info" },
       };
+    if (approval.preflightItems?.length) {
+      const allowAllLabel = lang === "zh" ? "全部允许" : "Allow all";
+      const openComputerLabel = lang === "zh" ? "在电脑上打开" : "Open on computer";
+      const openHint =
+        lang === "zh"
+          ? "如需按项勾选，请在电脑端 Pi Bot 中打开。"
+          : "Open on computer in Pi Bot to pick individual items.";
+      if (!connection.capabilities.buttons) {
+        return {
+          markdown: [
+            ...lines,
+            "",
+            openHint,
+            t["channels.im.approval.numbered"],
+            `1. ${allowAllLabel}`,
+            `0. ${t["channels.im.approval.deny"]}`,
+          ].join("\n"),
+          card: { kind: "approval", title, status: "pending" },
+        };
+      }
+      return {
+        markdown: [...lines, "", openHint].join("\n"),
+        card: { kind: "approval", title, status: "pending" },
+        buttons: [
+          [
+            { label: allowAllLabel, data: `a:${approval.id}:o` },
+            { label: openComputerLabel, data: `a:${approval.id}:l` },
+          ],
+          [{ label: t["channels.im.approval.deny"], data: `a:${approval.id}:d` }],
+        ],
+      };
+    }
     const options: [keyof typeof CHOICES, string][] = [
       ["o", t["channels.im.approval.once"]],
       ...(allowRun
         ? [["r", t["channels.im.approval.round"]] as [keyof typeof CHOICES, string]]
         : []),
-      ...(remember
-        ? [["a", rememberLabel(approval, this.language())] as [keyof typeof CHOICES, string]]
-        : []),
+      ...(remember ? [["a", rememberLabel(approval, lang)] as [keyof typeof CHOICES, string]] : []),
       ["d", t["channels.im.approval.deny"]],
     ];
     if (!connection.capabilities.buttons) {
@@ -345,7 +435,7 @@ export class ApprovalCards {
 
   /** Returns true when the press was an approval button (answered or refused). */
   async press(accountId: string, press: ActionPress): Promise<boolean> {
-    const match = /^a:([0-9a-f-]{36}):([orad])$/.exec(press.data);
+    const match = /^a:([0-9a-f-]{36}):([oradl])$/.exec(press.data);
     if (!match) return false;
     const [, id = "", key = "o"] = match;
     const t = this.t();
@@ -356,6 +446,14 @@ export class ApprovalCards {
     });
     if (!card) {
       await press.ack(t["channels.im.approval.ownerOnly"]);
+      return true;
+    }
+    if (key === "l") {
+      await press.ack(
+        this.language() === "zh"
+          ? "请在电脑端 Pi Bot 中打开此审批卡片，按项勾选需要允许的内容。"
+          : "Open this approval card in Pi Bot on your computer to pick individual items.",
+      );
       return true;
     }
     const refused = await this.answer(accountId, id, card, CHOICES[key as keyof typeof CHOICES]);

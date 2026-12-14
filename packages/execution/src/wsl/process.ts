@@ -16,8 +16,11 @@ export type WslProcess = (
 ) => Promise<WslProcessResult>;
 
 function decode(buffer: Buffer): string {
-  // WSL writes UTF-16LE on some builds and UTF-8 on others.
-  return buffer.toString(buffer.includes(0) ? "utf16le" : "utf8").replace(/^\uFEFF/, "");
+  // WSL writes UTF-16LE on some builds and UTF-8 on others; check BOM as well as NUL bytes
+  // so localized non-ASCII UTF-16LE output still decodes cleanly even without ASCII characters.
+  const isUtf16Le =
+    (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) || buffer.includes(0);
+  return buffer.toString(isUtf16Le ? "utf16le" : "utf8").replace(/^\uFEFF/, "");
 }
 
 export const runWslProcess: WslProcess = (program, args, signal, timeout = 15_000) => {

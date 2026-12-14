@@ -3,7 +3,14 @@ import { useT } from "@pibot/renderer-kit";
 import { useEffect, useState } from "react";
 import styles from "../chat.module.css";
 
-export function RunActivityLine({ activity }: { activity: LiveRunActivity }) {
+export function RunActivityLine({
+  activity,
+  inline = false,
+}: {
+  activity: LiveRunActivity;
+  /** Embed inside the typing pill before text arrives so two status pills never stack. */
+  inline?: boolean;
+}) {
   const t = useT();
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -13,7 +20,7 @@ export function RunActivityLine({ activity }: { activity: LiveRunActivity }) {
   }, []);
   return (
     // Not a live region: the seconds tick every second and would be announced every second.
-    <span className={styles.runActivity} aria-live="off">
+    <span className={inline ? undefined : styles.runActivity} aria-live="off">
       {runActivityText(activity, now, t, {
         waiting: (seconds) => t("chat.activity.waiting", { seconds }),
         preparing: (tool, characters, seconds) =>

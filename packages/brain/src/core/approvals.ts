@@ -1,3 +1,5 @@
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import type { LocalToolCall } from "@pibot/agent";
 import { rememberableSystemService } from "@pibot/execution";
 import {
@@ -9,6 +11,7 @@ import {
   LANGUAGE_PACK_CONFIRM,
   OUTSIDE_SANDBOX_REASON,
   type PolicyResult,
+  PROJECT_TRUST_REASON,
   SETTINGS_SECURITY_CONFIRM,
   WINDOWS_FILE_READ_CONFIRMATION,
   yoloMustAsk,
@@ -18,6 +21,7 @@ import {
   type ApprovalFact,
   type ApprovalFinalStatus,
   type ApprovalModelOption,
+  type ApprovalPreflightItem,
   type ComputerApprovalRequest,
   credentialSiteLabel,
   isPiManagerCategory,
@@ -43,7 +47,7 @@ import {
   transaction,
 } from "@pibot/storage";
 import { abortable } from "./abort.ts";
-import { approvalDisplay } from "./approval-display.ts";
+import { approvalDisplay, buildApprovalPlainSummary } from "./approval-display.ts";
 import type {
   ApprovalFolderChange,
   PreparedApprovalFolderChange,
@@ -83,6 +87,7 @@ interface Waiting {
   context: ToolRunContext;
   evaluate(): Promise<PolicyResult>;
   notificationCommand?: string;
+  onPreflightApproved?(indexes?: number[]): void;
   finish(
     status: ApprovalFinalStatus,
     remember?: boolean,
@@ -98,6 +103,8 @@ interface Waiting {
     modelOption?: ApprovalModelOption,
     rememberDirectRun?: boolean,
     allowRun?: boolean,
+    trustProjectFolder?: boolean,
+    preflightApproved?: number[],
   ): void;
 }
 /** The connection tool a card asks about, taken from the resolved call rather than model text. */
@@ -192,6 +199,8 @@ export class ApprovalService {
    * covers reads and leaves commands asking.
    */
   private readonly runDirect = new Set<string>();
+  /** Number of interactive approval cards shown per run (drives the 3rd+ card suggestion). */
+  private readonly runCardCounts = new Map<string, number>();
   runAllowsDirect(context: ToolRunContext): boolean {
     return !this.isExternalRequest(context) && this.runDirect.has(context.runId);
   }
@@ -244,6 +253,7 @@ export class ApprovalService {
   clearWebDomains() {
     this.runCategories.clear();
     this.runDirect.clear();
+    this.runCardCounts.clear();
     this.conversationSites.clear();
     this.taskWebScopes.clear();
     this.editorSessions.clear();
@@ -393,6 +403,9 @@ export class ApprovalService {
       evaluateModel?: Waiting["evaluateModel"];
       pauseBinding?: string;
       directRunRemember?: Approval["directRunRemember"];
+      /** Declared level-2 needs shown on a single upfront preflight card. */
+      preflightItems?: ApprovalPreflightItem[];
+      onPreflightApproved?(indexes?: number[]): void;
       /** A derived card can be shown under the originating message while another run waits. */
       lifetimeRunId?: string;
     },
@@ -584,7 +597,19 @@ export class ApprovalService {
                                   ? zh
                                     ? `这个 Bot ${scope.access === "read" ? "读取" : "联系"}同一个 Bot（${this.bots.get(scope.botId)?.name ?? scope.botId}）；发消息和读聊天分开记住`
                                     : `This Bot ${scope.access === "read" ? "reading" : "messaging"} the same Bot (${this.bots.get(scope.botId)?.name ?? scope.botId}); messaging and reading are remembered separately`
-                                  : scope.root;
+                                  : scope.kind === "project_trust"
+                                    ? zh
+                                      ? `信任此项目文件夹：${scope.root}（可随时在权限里撤销）`
+                                      : `Trust this project folder: ${scope.root} (revocable anytime in Permissions)`
+                                    : scope.kind === "account_cli_read"
+                                      ? zh
+                                        ? `在 ${scope.root} 中用 ${scope.program} 只读查看信息`
+                                        : `Read-only ${scope.program} queries in ${scope.root}`
+                                      : scope.kind === "docker_project"
+                                        ? zh
+                                          ? `在 ${scope.root} 中运行仅限本项目的 Docker 容器（不含宿主挂载或特权模式）`
+                                          : `Project-only Docker containers in ${scope.root} (no host mounts or privileged mode)`
+                                        : scope.root;
         display.facts.push({
           kind: "warning",
           value: `${zh ? "记住授权的实际范围" : "Actual scope of remembered permission"}: ${deviceScope ? `${deviceScope} · ` : ""}${description}`,
@@ -661,14 +686,76 @@ export class ApprovalService {
     // This computer runs Windows and has not agreed to run ordinary commands directly.
     const windowsWithoutConsent =
       deps.platform === "win32" && this.settings.get().yoloUnisolatedCommands !== true;
+    const category = this.cardCategory(call, result);
+    const plainSummary = buildApprovalPlainSummary(
+      call,
+      result,
+      category as Approval["category"],
+      deps.redactor,
+      {
+        preflightItems: card?.preflightItems,
+        hasLogin: !!card?.login,
+        hasComputer: !!card?.computer,
+      },
+    );
+    let repeatSuggestion: Approval["repeatSuggestion"];
+    if (
+      !guest &&
+      !context.routineRunId &&
+      !context.executionTaskId &&
+      !card?.preflightItems?.length
+    ) {
+      const oldest = this.runCardCounts.keys().next().value;
+      if (!this.runCardCounts.has(context.runId) && this.runCardCounts.size >= 512 && oldest)
+        this.runCardCounts.delete(oldest);
+      const nextCount = (this.runCardCounts.get(context.runId) ?? 0) + 1;
+      this.runCardCounts.set(context.runId, nextCount);
+      context.approvalCardCount = nextCount;
+      if (
+        nextCount >= 3 &&
+        result.risk === "normal" &&
+        category !== "send_out" &&
+        category !== "settings_change" &&
+        !card?.computer &&
+        !card?.login
+      ) {
+        const folderPath = result.cwd ?? context.runWorkplace?.cwd;
+        const remoteRun = context.runWorkplace?.boundary.location?.target.startsWith("runner:");
+        const projectFolder = !remoteRun && isProjectFolder(folderPath);
+        repeatSuggestion = {
+          count: nextCount,
+          kind: category,
+          projectFolder,
+          ...(folderPath ? { folderPath: folderPath.slice(0, 4096) } : {}),
+        };
+      }
+    }
+    const batchGroupId =
+      !guest &&
+      !context.routineRunId &&
+      result.risk === "normal" &&
+      !card?.computer &&
+      !card?.login &&
+      !card?.preflightItems?.length &&
+      category !== "send_out" &&
+      category !== "settings_change"
+        ? context.runId
+        : undefined;
     const input = {
       botId: context.botId,
       runId: context.runId,
       messageId: context.messageId,
       toolCallId: call.id,
-      category: this.cardCategory(call, result),
+      category,
       risk: result.risk,
       title: shown,
+      plainSummary,
+      ...(result.afterUntrustedSource
+        ? { afterUntrustedSource: result.afterUntrustedSource.slice(0, 200) }
+        : {}),
+      ...(repeatSuggestion ? { repeatSuggestion } : {}),
+      ...(card?.preflightItems?.length ? { preflightItems: card.preflightItems } : {}),
+      ...(batchGroupId ? { batchGroupId } : {}),
       localized: {
         zh: {
           title: texts.zh.shown,
@@ -902,6 +989,8 @@ export class ApprovalService {
         modelOption?: ApprovalModelOption,
         rememberDirectRun = false,
         allowRun = false,
+        trustProjectFolder = false,
+        preflightApproved?: number[],
       ) => {
         if (finished) return;
         const notificationAnswer = answeredBy === "notification";
@@ -1070,7 +1159,43 @@ export class ApprovalService {
               });
             }
           }
-          if (status === "allowed") onAllowed?.(rememberDirectRun);
+          if (trustProjectFolder) {
+            const folderPath = approval.repeatSuggestion?.folderPath;
+            if (
+              status !== "allowed" ||
+              !approval.repeatSuggestion?.projectFolder ||
+              !folderPath ||
+              approval.risk === "danger"
+            )
+              throw new RpcError(-32602, "Invalid project-folder trust");
+            const locationTarget = context.runWorkplace?.boundary.location?.target ?? "local";
+            const grant = this.grants.create({
+              botId: context.botId,
+              category: "run_command",
+              scope: { kind: "project_trust", root: folderPath, target: locationTarget },
+              ...((context.permissionGroupId ?? context.groupId)
+                ? { groupId: context.permissionGroupId ?? context.groupId }
+                : {}),
+            });
+            this.audit.append({
+              botId: context.botId,
+              runId: context.runId,
+              kind: "grant.created",
+              summary: "Project folder trusted / 已信任此项目文件夹",
+              detail: {
+                ...auditFields,
+                grantId: grant.id,
+                category: grant.category,
+                approvalId: approval.id,
+                actor: "user",
+                reasonCode: PROJECT_TRUST_REASON,
+              },
+            });
+          }
+          if (status === "allowed") {
+            card?.onPreflightApproved?.(preflightApproved);
+            onAllowed?.(rememberDirectRun);
+          }
           if (modelOption && current?.videoModel)
             this.repo.selectModel(approval.id, context.language, modelOption, {
               videoModel: {
@@ -1103,6 +1228,7 @@ export class ApprovalService {
               ...(allowConversation ? { reasonCode: "conversation_web_read" } : {}),
               ...(allowSession ? { reasonCode: "editor_session_command" } : {}),
               ...(allowRun ? { reasonCode: RUN_ALLOWABLE } : {}),
+              ...(trustProjectFolder ? { reasonCode: PROJECT_TRUST_REASON } : {}),
               ...(allowTaskWeb || by === "task"
                 ? { reasonCode: "task_web_read", target: taskWebScope, groupId: context.groupId }
                 : {}),
@@ -1169,6 +1295,7 @@ export class ApprovalService {
         evaluate,
         modelOptions: approval.modelOptions,
         evaluateModel: card?.evaluateModel,
+        onPreflightApproved: card?.onPreflightApproved,
         finish,
         expire: pause,
         detach: () => {
@@ -1263,6 +1390,8 @@ export class ApprovalService {
     allowRun = false,
     autoApproveTask = false,
     notification = false,
+    trustProjectFolder = false,
+    preflightApproved?: number[],
   ): Promise<{ ok: true; superseded?: true }> {
     const waiter = this.waiting.get(id);
     if (
@@ -1289,10 +1418,56 @@ export class ApprovalService {
         allowSession ||
         rememberDirectRun ||
         allowRun ||
-        autoApproveTask
+        autoApproveTask ||
+        trustProjectFolder ||
+        preflightApproved?.length
       )
         throw new RpcError(-32602, "external_request_owner_only");
     }
+    if (
+      trustProjectFolder &&
+      (!waiter?.approval.repeatSuggestion?.projectFolder ||
+        !waiter.approval.repeatSuggestion.folderPath ||
+        waiter.approval.risk === "danger" ||
+        waiter.context.routineRunId ||
+        by !== "user" ||
+        decision !== "allow" ||
+        remember ||
+        rememberDirectRun ||
+        preauthorize ||
+        rememberSecrets.length ||
+        connectorConsent ||
+        allowConversation ||
+        allowTaskWeb ||
+        allowSession ||
+        modelOptionId ||
+        allowRun ||
+        preflightApproved !== undefined)
+    )
+      throw new RpcError(-32602, "Invalid project-folder trust");
+    if (
+      preflightApproved !== undefined &&
+      (!waiter?.approval.preflightItems?.length ||
+        by !== "user" ||
+        decision !== "allow" ||
+        remember ||
+        rememberDirectRun ||
+        preauthorize ||
+        rememberSecrets.length ||
+        connectorConsent ||
+        allowConversation ||
+        allowTaskWeb ||
+        allowSession ||
+        modelOptionId ||
+        allowRun ||
+        preflightApproved.some(
+          (index) =>
+            !Number.isInteger(index) ||
+            index < 0 ||
+            index >= (waiter.approval.preflightItems?.length ?? 0),
+        ))
+    )
+      throw new RpcError(-32602, "Invalid preflight selection");
     if (autoApproveTask) {
       if (
         !(waiter?.approval ?? this.repo.get(id))?.taskAutoApprove ||
@@ -1370,6 +1545,8 @@ export class ApprovalService {
         allowTaskWeb ||
         allowSession ||
         allowRun ||
+        trustProjectFolder ||
+        preflightApproved !== undefined ||
         (by !== "user" && by !== "acp")
       )
         throw new RpcError(-32602, "Paused approval requires a one-time user decision");
@@ -1453,6 +1630,7 @@ export class ApprovalService {
     if (
       by !== "user" &&
       (waiter.approval.connectorNetworkSite ||
+        waiter.approval.preflightItems?.length ||
         waiter.context.delegatedHumanApproval ||
         waiter.context.delegatedRecoveryCalls?.has(waiter.approval.toolCallId))
     )
@@ -1608,6 +1786,8 @@ export class ApprovalService {
         modelOption,
         rememberDirectRun,
         allowRun,
+        trustProjectFolder,
+        preflightApproved,
       );
       selection?.commit();
       if (allowRun) {
@@ -1691,6 +1871,8 @@ export class ApprovalService {
     return { ok: true as const };
   }
   cancel(runId?: string) {
+    if (runId) this.runCardCounts.delete(runId);
+    else this.runCardCounts.clear();
     for (const waiter of [...this.waiting.values()])
       if (!runId || waiter.lifetimeRunId === runId) waiter.finish("cancelled");
   }
@@ -1753,8 +1935,35 @@ export class ApprovalService {
    * stopped plan whose runs may have ended without settling them.
    */
   cancelRuns(runIds: ReadonlySet<string>) {
+    for (const runId of runIds) this.runCardCounts.delete(runId);
     for (const waiter of [...this.waiting.values()])
       if (runIds.has(waiter.lifetimeRunId) || runIds.has(waiter.context.runId))
         waiter.finish("cancelled");
+  }
+}
+
+const PROJECT_MARKERS = [".git", "package.json", "pyproject.toml", "Cargo.toml", "go.mod"] as const;
+
+/** Detects whether a folder holds common project markers for the repeat-card trust suggestion. */
+function isProjectFolder(dir: string | undefined): boolean {
+  if (!dir) return false;
+  try {
+    for (const marker of PROJECT_MARKERS) {
+      if (existsSync(join(dir, marker))) return true;
+    }
+    const entries = readdirSync(dir);
+    let hasDocs = false;
+    let hasReadme = false;
+    for (const name of entries) {
+      if (name.endsWith(".sln")) return true;
+      const lower = name.toLowerCase();
+      if (lower === "docs") hasDocs = true;
+      if (lower === "readme.md") hasReadme = true;
+      if (hasDocs && hasReadme) return true;
+    }
+    return false;
+  } catch {
+    // Missing or unreadable directories simply do not qualify as project folders.
+    return false;
   }
 }

@@ -22,6 +22,9 @@ export const remoteEn = {
   "remote.resident.installAdapter":
     "This agent uses an adapter. Download its pinned adapter now? (y/N):",
   "remote.resident.pair": "Scan or enter this pairing code on your phone (expires {expires}):",
+  "remote.resident.pairRunner": "Use this one-time pairing code on the runner (expires {expires}):",
+  "remote.resident.pairRunnerHint":
+    'Pass it via PIBOT_RUNNER_PAIR_CODE, or run pibot runner pair "<code>" on the runner.',
   "remote.resident.generatedPassphrase":
     "Save this encryption passphrase now in a password manager. It is shown only once. If lost, you must pair again and re-enter keys. Keep these logs private.",
   "remote.resident.pairPrivate": "Do not share the code or logs containing it.",

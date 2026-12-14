@@ -18,6 +18,7 @@ import {
 import { Chip, Icon, IconTile } from "@pibot/ui";
 import { useId } from "react";
 import { ConnectorAccessEditor } from "../page/ConnectorAccessEditor.tsx";
+import { DrawerField, SecretInput } from "../page/connections/DrawerParts.tsx";
 import styles from "../page/connections/drawer.module.css";
 import { guideLinkKey, localText } from "../page/connections/local-text.ts";
 import { fieldVisible, PluginSettingField } from "../page/connections/PluginSettingField.tsx";
@@ -332,25 +333,29 @@ export function ImportPreview({
       )}
       {preview.requiredKeys.length > 0 && (
         <SettingsSection title={t("connectors.paste.fillKeys")}>
-          {preview.requiredKeys.map(({ name: keyName, label, serverId }) => (
-            <div key={keyName} className={styles.stackedControl}>
-              <label className={styles.stackedControl} htmlFor={`${inputId}-${keyName}`}>
-                {t("connectors.paste.fillKey", {
-                  label,
-                  service: preview.servers.length > 1 ? serverId : name,
-                })}
-                <input
+          {preview.requiredKeys.map(({ name: keyName, label, serverId }) => {
+            const fieldLabel = t("connectors.paste.fillKey", {
+              label,
+              service: preview.servers.length > 1 ? serverId : name,
+            });
+            return (
+              <DrawerField
+                key={keyName}
+                id={`${inputId}-${keyName}`}
+                label={fieldLabel}
+                icon="key"
+                required
+              >
+                <SecretInput
                   id={`${inputId}-${keyName}`}
-                  type="password"
-                  autoComplete="new-password"
-                  maxLength={4096}
+                  label={fieldLabel}
                   disabled={disabled}
                   value={String(config[keyName] ?? "")}
-                  onChange={(event) => setValue(keyName, event.currentTarget.value)}
+                  onChange={(value) => setValue(keyName, value)}
                 />
-              </label>
-            </div>
-          ))}
+              </DrawerField>
+            );
+          })}
           <SettingsLine>{t("connectors.paste.keyNote")}</SettingsLine>
         </SettingsSection>
       )}

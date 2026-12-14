@@ -1,12 +1,18 @@
 import { randomUUID } from "node:crypto";
 import type { LocalToolCall } from "@pibot/agent";
 import {
+  DOCKER_PROJECT_SAFE_REASON,
   EDITOR_SESSION_REASON,
   EDITOR_TERMINAL_READONLY_REASON,
   LANGUAGE_PACK_CONFIRM,
   type PolicyResult,
+  PROJECT_TRUST_REASON,
+  SANDBOX_CONTAINED_REASON,
   SETTINGS_SECURITY_CONFIRM,
+  TASK_PREFLIGHT_REASON,
+  USER_REFERENCED_REASON,
   WINDOWS_READ_ONLY,
+  WORKPLACE_ARTIFACT_OPEN_REASON,
 } from "@pibot/policy";
 import type { Grant } from "@pibot/protocol-base";
 import { BotsRepo } from "@pibot/storage";
@@ -26,6 +32,12 @@ const AUTO_ALLOW_REASONS = new Set([
   "readonly_command",
   WINDOWS_READ_ONLY,
   "sandboxed_command",
+  SANDBOX_CONTAINED_REASON,
+  USER_REFERENCED_REASON,
+  TASK_PREFLIGHT_REASON,
+  PROJECT_TRUST_REASON,
+  WORKPLACE_ARTIFACT_OPEN_REASON,
+  DOCKER_PROJECT_SAFE_REASON,
   EDITOR_TERMINAL_READONLY_REASON,
   EDITOR_SESSION_REASON,
   "public_web_read",

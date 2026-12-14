@@ -197,6 +197,17 @@ const warnings: Record<string, TranslationKey> = {
   docker_unisolated: "facts.value.docker_unisolated",
   background_command: "facts.value.background_command",
   background_stdin: "facts.value.background_stdin",
+  sandbox_contained: "policy.reason.sandbox_contained",
+  publish_command_confirmation: "policy.reason.publish_command_confirmation",
+  account_cli_read_confirmation: "policy.reason.account_cli_read_confirmation",
+  account_cli_write_confirmation: "policy.reason.account_cli_write_confirmation",
+  docker_project_confirmation: "policy.reason.docker_project_confirmation",
+  user_global_registry_confirmation: "policy.reason.user_global_registry_confirmation",
+  user_referenced: "policy.reason.user_referenced",
+  task_preflight_granted: "policy.reason.task_preflight_granted",
+  project_folder_trusted: "policy.reason.project_folder_trusted",
+  workplace_artifact_open: "policy.reason.workplace_artifact_open",
+  after_untrusted_content: "policy.reason.after_untrusted_content",
 };
 
 export function approvalFactText(fact: ApprovalFact, t: ReturnType<typeof createTranslator>) {

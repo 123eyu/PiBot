@@ -49,7 +49,8 @@ mkdir -m 700 -p "$HOME/.local/share/pibot-brain"
 1. 手机打开 Pi Bot，选「连接你的电脑」，扫描终端中的二维码，也可输入配对码。若两端显示确认码，请核对一致。
 2. 配对后进入「设置这台主机」，选择模型服务商、输入 API Key、测试连接、选择默认模型。密钥保存在主机上，详见[模型与密钥](09-models-and-keys.md)。
 3. 如果你更习惯终端，在大脑运行时执行 `pibot brain setup --data <你的数据目录> --lang zh`。交互式向导复用手机设置的主机操作，输入 Key 不回显，可测试连接并选择默认模型，最后打印配对二维码和配对码。非交互终端只会提示从手机设置。
-4. 后续可在手机管理设备、模型设置和审批。配对码及含配对码的日志不要分享。可在运行主机上用 `pibot brain pair` 生成新码、`pibot brain devices` 列出设备、`pibot brain revoke <ID 或名称>` 撤销设备；指定相同的数据目录。
+4. 后续可在手机管理设备、模型设置和审批，也可在「设备 › 这台主机 › 添加执行端」确认后生成一次性执行端配对码。配对码及含配对码的日志不要分享。可在运行主机上用 `pibot brain pair` 生成手机配对码、`pibot brain pair --runner` 生成执行端配对码、`pibot brain devices` 列出设备、`pibot brain revoke <ID 或名称>` 撤销设备；指定相同的数据目录。
+5. 查看运行状态：`pibot brain status --json` 检查就绪状态（已配置模型且配对可用时 `ready: true`，退出码为 0）；`pibot brain status --json --live` 检查存活状态（只要大脑正常响应控制套接字即退出码 0，Docker `HEALTHCHECK` 使用该模式，因此首次启动尚未配置模型时容器仍保持健康）。
 
 ## 命令隔离、网络与能力差异
 

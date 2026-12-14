@@ -153,13 +153,18 @@ export function WelcomeCards({ screen }: { screen: ChatScreenModel }) {
           <button
             key={card.id}
             type="button"
-            className={starter.card}
+            className={`${starter.card} ${styles.card}`}
             style={{ "--starter-c": `var(--avatar-${card.tone})` } as CSSProperties}
             disabled={disabled}
             aria-expanded={card.id === "routine" ? undefined : step === card.id}
             onClick={card.pick}
           >
-            <IconTile icon={card.icon} tone={card.tone} size="lg" className={starter.tile} />
+            <IconTile
+              icon={card.icon}
+              tone={card.tone}
+              size="lg"
+              className={`${starter.tile} ${styles.tile}`}
+            />
             <span className={styles.text}>
               <span className={styles.title}>{card.title}</span>
               <span className={styles.detail}>{card.detail}</span>

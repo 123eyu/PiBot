@@ -67,6 +67,7 @@ const MAC_BATCH_MAX_FILES = 200;
 const MAC_BATCH_MAX_ARG_BYTES = 64 * 1024;
 const PROBE_BYTES = 4096;
 const PROBE_TIMEOUT_MS = 5_000;
+const WINDOWS_PROBE_TIMEOUT_MS = 10_000;
 const COPY_TIMEOUT_MS = 30_000;
 const DEP_CLONE_TIMEOUT_MS = 60_000;
 
@@ -103,6 +104,7 @@ async function runTool(
     signal: combined,
     encoding: "utf8",
     maxBuffer: 256 * 1024,
+    windowsHide: true,
   });
   return { stdout: result.stdout };
 }
@@ -143,26 +145,63 @@ async function probeWindowsRefs(
   const dstName = windowsPathName(writableDir);
   if (srcName.kind !== "drive" || dstName.kind !== "drive") return false;
   const drive = srcName.path.charAt(0).toUpperCase();
-  if (drive !== dstName.path.charAt(0).toUpperCase()) return false;
-  const cached = cache?.get(drive);
-  if (cached !== undefined) return cached;
+  if (!/^[A-Z]$/.test(drive) || drive !== dstName.path.charAt(0).toUpperCase()) return false;
+  let refs = cache?.get(drive);
+  if (refs === undefined) {
+    try {
+      const powershell = join(
+        windowsSystemRoot(env ?? {}),
+        "System32",
+        "WindowsPowerShell",
+        "v1.0",
+        "powershell.exe",
+      );
+      // DriveInfo.DriveFormat needs no administrator privileges and is invariant across UI locales
+      // (unlike fsutil fsinfo volumeinfo).
+      const { stdout } = await runTool(
+        powershell,
+        [
+          "-NoLogo",
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          `[System.IO.DriveInfo]::new('${drive}').DriveFormat`,
+        ],
+        signal,
+        WINDOWS_PROBE_TIMEOUT_MS,
+      );
+      refs = stdout.trim().toLowerCase() === "refs";
+      cache?.set(drive, refs);
+    } catch {
+      if (signal.aborted) throw signal.reason;
+      cache?.set(drive, false);
+      return false;
+    }
+  }
+  if (!refs) return false;
+  // Confirm a real copy-on-write clone succeeds in writableDir before reporting clone support;
+  // libuv rejects COPYFILE_FICLONE_FORCE on Windows with ENOSYS, while COPYFILE_FICLONE invokes
+  // Windows CopyFile which performs kernel block cloning automatically on ReFS / Dev Drive.
+  const tag = randomUUID();
+  const probeSrc = join(writableDir, `.pibot-cow-probe-${tag}.src`);
+  const probeDst = join(writableDir, `.pibot-cow-probe-${tag}.dst`);
   try {
-    const fsutil = join(windowsSystemRoot(env ?? {}), "System32", "fsutil.exe");
-    const { stdout } = await runTool(
-      fsutil,
-      ["fsinfo", "volumeinfo", `${drive}:\\`],
-      signal,
-      PROBE_TIMEOUT_MS,
-    );
-    // "ReFS" is not localized across Windows UI languages; Windows 11 24H2+ ReFS/Dev Drive
-    // performs kernel block cloning automatically inside CopyFile/COPYFILE_FICLONE.
-    const refs = /\bReFS\b/i.test(stdout);
-    cache?.set(drive, refs);
-    return refs;
+    await writeFile(probeSrc, Buffer.alloc(PROBE_BYTES, 0x50), { flag: "wx", mode: 0o600 });
+    await copyFile(probeSrc, probeDst, constants.COPYFILE_FICLONE);
+    const info = await stat(probeDst);
+    return info.size === PROBE_BYTES;
   } catch {
     if (signal.aborted) throw signal.reason;
-    cache?.set(drive, false);
     return false;
+  } finally {
+    await Promise.all([
+      rm(probeSrc, { force: true }).catch(() => {
+        // Best-effort probe cleanup; absent files are expected when probe setup failed early.
+      }),
+      rm(probeDst, { force: true }).catch(() => {
+        // Best-effort probe cleanup; absent when the test clone failed.
+      }),
+    ]);
   }
 }
 

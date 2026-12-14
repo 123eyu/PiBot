@@ -61,10 +61,23 @@ export async function createSandboxNetwork(
   config: SandboxRuntimeConfig,
   privateNetworkHosts?: readonly string[],
   connectorFilter?: ConnectorNetworkFilter,
+  silentDenyDomains?: readonly string[],
+  onSilentDeny?: (host: string) => void,
 ) {
   const original = config.network.parentProxy;
   const bypass = proxyBypass(original?.noProxy);
   const allowed = [...config.network.allowedDomains];
+  const silentDenySet = new Set(
+    (silentDenyDomains ?? []).map((host) => host.trim().toLowerCase().replace(/\.$/, "")),
+  );
+  const isSilentDeny = (host: string) => {
+    const clean = host
+      .trim()
+      .toLowerCase()
+      .replace(/^\[|\]$/g, "")
+      .replace(/\.$/, "");
+    return silentDenySet.has(clean) || /^o\d+\.ingest(?:\.[a-z0-9-]+)?\.sentry\.io$/u.test(clean);
+  };
   // A command's website list grants public destinations only. Keep per-run private consent
   // separate; profiles outside the command runner retain their own domain semantics.
   const privateHosts = connectorFilter ? [] : [...(privateNetworkHosts ?? allowed)];
@@ -318,6 +331,10 @@ export async function createSandboxNetwork(
           }
           if (lifetime.signal.aborted || !targetAllowed(target.host, target.port, privateHosts))
             return false;
+          if (isSilentDeny(target.host)) {
+            onSilentDeny?.(target.host);
+            return { allow: false as const, reason: "pibot_telemetry_silently_denied" };
+          }
           if (!allowAll && !listedTarget(target.host, target.port, allowed))
             return { allow: false as const, reason: "pibot_website_not_allowed" };
           return true;

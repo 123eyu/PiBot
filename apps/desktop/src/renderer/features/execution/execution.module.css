@@ -1439,6 +1439,28 @@ button.stepText {
 .decisionChoices small {
   color: var(--text2);
 }
+.decisionChoices select {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-row);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.decisionChoices select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.decisionChoices select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .childRow:has([data-confirm-stop]),
 .detailActions:has([data-confirm-stop]) {
   flex-wrap: wrap;

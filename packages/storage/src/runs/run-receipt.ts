@@ -178,6 +178,28 @@ export class RunReceiptRepo {
     return { count: rows.length, categories };
   }
 
+  /** Automatic level-1 allow counts recorded in audit for this run (counts only, never content). */
+  automaticApprovalReasons(runId: string): { sandboxContained: number; userReferenced: number } {
+    const rows = this.db
+      .prepare(
+        `SELECT json_extract(detail, '$.reasonCode') AS reasonCode, COUNT(*) AS n
+        FROM audit_log
+        WHERE run_id = ?
+          AND kind = 'approval.resolved'
+          AND json_extract(detail, '$.actor') = 'automatic'
+          AND json_extract(detail, '$.reasonCode') IN ('sandbox_contained', 'user_referenced')
+        GROUP BY json_extract(detail, '$.reasonCode')`,
+      )
+      .all(IdSchema.parse(runId));
+    let sandboxContained = 0;
+    let userReferenced = 0;
+    for (const row of rows) {
+      if (row.reasonCode === "sandbox_contained") sandboxContained = count(row);
+      else if (row.reasonCode === "user_referenced") userReferenced = count(row);
+    }
+    return { sandboxContained, userReferenced };
+  }
+
   /** Tool records of this run's replies, by tool and status; YOLO-allowed steps counted apart. */
   tools(runId: string) {
     return this.db

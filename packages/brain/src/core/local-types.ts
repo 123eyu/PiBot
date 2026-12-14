@@ -79,7 +79,18 @@ export interface ToolRunContext {
   /** Kernel-owned ingress boundary. Authorized contacts have no access to owner memory. */
   authorizedPerson?: boolean;
   /** Shared, monotonic runtime evidence, never accepted from model arguments. */
-  untrustedContent?: { seen: boolean };
+  untrustedContent?: { seen: boolean; source?: string };
+  /** In-memory level-2 needs approved on this task's preflight card; expires when the run ends. */
+  taskPreflightGrants?: Array<{
+    kind: "domain" | "folder" | "outside_program";
+    target: string;
+  }>;
+  /** Number of approval cards raised during this run (for repeat-card suggestions). */
+  approvalCardCount?: number;
+  /** Cached sanitized package registries read from the user's global config for this run. */
+  userGlobalRegistries?: readonly import("@pibot/execution").UserGlobalRegistry[];
+  /** Cached canonical paths explicitly referenced by the user in this run's own user message. */
+  userReferencedPaths?: readonly string[];
   toolTiming?: (callId: string) => import("@pibot/protocol-base").ToolTiming | undefined;
   /** Only canonical roots from the run's freshly verified Windows workplace snapshot. */
   policyWorkspacePaths?: { key: string; paths: ReadonlyMap<string, string> };

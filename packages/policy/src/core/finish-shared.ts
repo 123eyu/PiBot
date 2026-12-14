@@ -1,4 +1,11 @@
 import type { Grant, GrantScope } from "@pibot/protocol-base";
+import {
+  ACCOUNT_CLI_READ_REASON,
+  ACCOUNT_CLI_WRITE_REASON,
+  classifyAccountCli,
+} from "../commands/cli-account-ops.ts";
+import { DOCKER_PROJECT_SAFE_REASON, isProjectScopedDocker } from "../commands/docker-safety.ts";
+import { PUBLISH_COMMAND_REASON } from "../commands/publish-commands.ts";
 import { BROWSER_PUBLISH_REASON } from "./browser-publish.ts";
 import {
   automaticDownload,
@@ -28,6 +35,12 @@ import {
 } from "./outside-sandbox.ts";
 import type { RequestFacts } from "./request-facts.ts";
 import { ROUTINE_DOMAIN_APPROVAL_REASON } from "./routine-auto-approve.ts";
+import {
+  PROJECT_TRUST_REASON,
+  TASK_PREFLIGHT_REASON,
+  USER_GLOBAL_REGISTRY_REASON,
+  USER_REFERENCED_REASON,
+} from "./sandbox-level1.ts";
 import type { EvaluationInput, PolicyOptions, PolicyResult } from "./types.ts";
 
 export interface FinishPorts {
@@ -131,6 +144,24 @@ export function finishShared(
   const outputWrite = outputWriteScope(input, result, options.platform, containsPath);
   if (outputWrite) trace.step("boundary", "group_output", "info");
   if (level === "never") return deny(result, "permission_never", trace, "level");
+  if (prepared.userReferenced) {
+    result.decision = "allow";
+    result.reason = USER_REFERENCED_REASON;
+    result.canRemember = false;
+    delete result.grantScope;
+    return trace.result(result, "boundary");
+  }
+  if (prepared.publishCommand) {
+    result.decision = "ask";
+    result.reason = PUBLISH_COMMAND_REASON;
+    result.risk = "danger";
+    result.canRemember = false;
+    delete result.grantScope;
+    delete result.scriptScope;
+    result.facts.push({ kind: "warning", value: PUBLISH_COMMAND_REASON, risk: "danger" });
+    trace.step("danger", prepared.publishCommand, "info");
+    return trace.result(result, "danger");
+  }
   if (input.request.category === "web" && input.request.browserSensitive) {
     result.decision = "ask";
     // Publishing has its own reason so the card can say why even YOLO asks about it.
@@ -204,6 +235,138 @@ export function finishShared(
     // Programs that need the person's own login or bypass the proxy go straight to
     // the outside-sandbox card instead of a doomed sandboxed try; a command the person had
     // remembered still runs without asking.
+    const accountCli = !automatic
+      ? classifyAccountCli(result.analysis, options.platform)
+      : undefined;
+    if (accountCli && input.outsideSandbox?.status === "eligible") {
+      if (accountCli.access === "write") {
+        result.decision = "ask";
+        result.reason = ACCOUNT_CLI_WRITE_REASON;
+        result.risk = "danger";
+        result.canRemember = false;
+        delete result.grantScope;
+        result.facts.push(
+          { kind: "warning", value: ACCOUNT_CLI_WRITE_REASON, risk: "danger" },
+          { kind: "warning", value: "outside_sandbox_login" },
+        );
+        return trace.result(result, "danger");
+      }
+      const cliScope: GrantScope | undefined = result.cwd
+        ? {
+            kind: "account_cli_read",
+            program: accountCli.program,
+            root: result.cwd,
+            target: locationTarget,
+          }
+        : undefined;
+      if (
+        cliScope &&
+        input.grants?.some((grant) =>
+          matchesGrant(
+            grant,
+            { botId: input.botId, category: "run_command", scope: cliScope },
+            options.platform,
+          ),
+        )
+      ) {
+        result.decision = "allow";
+        result.reason = "grant_matched";
+        result.canRemember = false;
+        return trace.result(result, "grant");
+      }
+      if (
+        !input.afterUntrustedContent &&
+        input.taskPreflightGrants?.some(
+          (entry) => entry.kind === "outside_program" && entry.target === accountCli.program,
+        )
+      ) {
+        result.decision = "allow";
+        result.reason = TASK_PREFLIGHT_REASON;
+        result.canRemember = false;
+        return trace.result(result, "grant");
+      }
+      result.decision = "ask";
+      result.reason = ACCOUNT_CLI_READ_REASON;
+      result.risk = "normal";
+      result.canRemember = !!cliScope;
+      if (cliScope) result.grantScope = cliScope;
+      result.facts.push(
+        { kind: "warning", value: ACCOUNT_CLI_READ_REASON },
+        { kind: "warning", value: "outside_sandbox_login" },
+      );
+      return trace.result(result, "boundary");
+    }
+    const dockerInvocations =
+      result.analysis?.commands.filter((cmd) => {
+        const name = cmd.program
+          .split(/[\\/]/)
+          .at(-1)
+          ?.replace(/\.exe$/i, "")
+          .toLowerCase();
+        return name === "docker" || name === "docker-compose";
+      }) ?? [];
+    if (dockerInvocations.length > 0 && !automatic) {
+      const unsafeDocker = dockerInvocations.some(
+        (cmd) =>
+          !result.cwd ||
+          !isProjectScopedDocker(cmd.args, result.cwd, [result.cwd], options.platform),
+      );
+      if (unsafeDocker) {
+        result.decision = "ask";
+        result.reason = OUTSIDE_SANDBOX_REASON;
+        result.risk = "danger";
+        result.canRemember = false;
+        delete result.grantScope;
+        result.facts.push({ kind: "warning", value: "outside_sandbox", risk: "danger" });
+        return trace.result(result, "danger");
+      }
+      if (
+        input.outsideSandbox?.status === "eligible" &&
+        result.cwd &&
+        result.analysis?.commands.length === 1
+      ) {
+        const dockerScope: GrantScope = {
+          kind: "docker_project",
+          root: result.cwd,
+          target: locationTarget,
+        };
+        if (
+          input.grants?.some((grant) =>
+            matchesGrant(
+              grant,
+              { botId: input.botId, category: "run_command", scope: dockerScope },
+              options.platform,
+            ),
+          )
+        ) {
+          result.decision = "allow";
+          result.reason = "grant_matched";
+          result.canRemember = false;
+          return trace.result(result, "grant");
+        }
+        if (
+          !input.afterUntrustedContent &&
+          input.taskPreflightGrants?.some(
+            (entry) => entry.kind === "outside_program" && entry.target === "docker",
+          )
+        ) {
+          result.decision = "allow";
+          result.reason = TASK_PREFLIGHT_REASON;
+          result.canRemember = false;
+          return trace.result(result, "grant");
+        }
+        result.decision = "ask";
+        result.reason = DOCKER_PROJECT_SAFE_REASON;
+        result.risk = "normal";
+        result.canRemember = true;
+        result.grantScope = dockerScope;
+        result.facts.push(
+          { kind: "warning", value: DOCKER_PROJECT_SAFE_REASON },
+          { kind: "warning", value: "outside_sandbox" },
+        );
+        return trace.result(result, "boundary");
+      }
+    }
     if (
       !automatic &&
       input.outsideSandbox?.status === "eligible" &&
@@ -231,6 +394,30 @@ export function finishShared(
         );
     if (outside?.decision === "deny") return deny(result, outside.reason, trace, "boundary");
     if (outside) {
+      // Project-folder trust covers project-scoped outside-sandbox commands when no level-3 risk applies.
+      const trustedProject =
+        !input.afterUntrustedContent &&
+        result.risk !== "danger" &&
+        !result.outsideWrites?.length &&
+        !!result.cwd &&
+        !!input.grants?.some((grant) =>
+          matchesGrant(
+            grant,
+            {
+              botId: input.botId,
+              category: "run_command",
+              scope: { kind: "project_trust", root: result.cwd as string, target: locationTarget },
+            },
+            options.platform,
+          ),
+        );
+      if (trustedProject) {
+        result.decision = "allow";
+        result.reason = PROJECT_TRUST_REASON;
+        result.canRemember = false;
+        delete result.grantScope;
+        return trace.result(result, "grant");
+      }
       result.decision = "ask";
       result.reason = outside.reason;
       result.risk = "danger";
@@ -372,7 +559,34 @@ export function finishShared(
     return trace.result(result, "danger");
   }
   const commandConsent = commandConfirmation(input, result);
-  if (commandConsent) return confirmCommand(result, commandConsent, trace);
+  if (commandConsent) {
+    if (
+      commandConsent === "command_network_confirmation" &&
+      !input.afterUntrustedContent &&
+      result.analysis?.domains.length &&
+      result.analysis.domains.every((domain) =>
+        input.taskPreflightGrants?.some(
+          (entry) => entry.kind === "domain" && entry.target === domain,
+        ),
+      )
+    ) {
+      result.decision = "allow";
+      result.reason = TASK_PREFLIGHT_REASON;
+      result.commandNetwork = commandNetwork(input);
+      result.canRemember = false;
+      delete result.grantScope;
+      return trace.result(result, "grant");
+    }
+    if (commandConsent === USER_GLOBAL_REGISTRY_REASON && result.userGlobalRegistry) {
+      result.decision = "ask";
+      result.reason = USER_GLOBAL_REGISTRY_REASON;
+      result.canRemember = true;
+      result.grantScope = { kind: "domain", domain: result.userGlobalRegistry.host };
+      result.facts.push({ kind: "warning", value: USER_GLOBAL_REGISTRY_REASON });
+      return trace.result(result, "boundary");
+    }
+    return confirmCommand(result, commandConsent, trace);
+  }
   if (result.reason === WINDOWS_FILE_READ_CONFIRMATION) return trace.result(result, "boundary");
   if (
     result.reason === WINDOWS_READ_ONLY &&
@@ -381,6 +595,31 @@ export function finishShared(
   ) {
     result.decision = "allow";
     return trace.result(result, "boundary");
+  }
+  if (
+    category === "run_command" &&
+    !outside &&
+    !input.afterUntrustedContent &&
+    result.risk === "normal" &&
+    result.cwd &&
+    input.grants?.some((grant) =>
+      matchesGrant(
+        grant,
+        {
+          botId: input.botId,
+          category: "run_command",
+          scope: { kind: "project_trust", root: result.cwd as string, target: locationTarget },
+        },
+        options.platform,
+      ),
+    )
+  ) {
+    result.decision = "allow";
+    result.reason = PROJECT_TRUST_REASON;
+    result.canRemember = false;
+    delete result.grantScope;
+    result.commandNetwork = commandNetwork(input);
+    return trace.result(result, "grant");
   }
   if (incomplete) {
     if (options.platform !== "win32" || input.wslCommand) {
@@ -460,6 +699,29 @@ export function finishShared(
     result.reason = "run_grant_matched";
     boundDownload();
     return trace.result(result, "grant");
+  }
+  if (!input.afterUntrustedContent && input.taskPreflightGrants?.length) {
+    const targetPath = result.path?.path;
+    const folderPreflight =
+      (category === "read_file" || category === "list_dir") &&
+      !!targetPath &&
+      input.taskPreflightGrants.some(
+        (entry) =>
+          entry.kind === "folder" && containsPath(entry.target, targetPath, options.platform),
+      );
+    const domainPreflight =
+      category === "web" &&
+      result.domain &&
+      input.taskPreflightGrants.some(
+        (entry) => entry.kind === "domain" && entry.target === result.domain,
+      );
+    if (folderPreflight || domainPreflight) {
+      result.decision = "allow";
+      result.reason = TASK_PREFLIGHT_REASON;
+      result.canRemember = false;
+      delete result.grantScope;
+      return trace.result(result, "grant");
+    }
   }
   trace.step("grant", scope ? "grant_not_matched" : "grant_unavailable", "info");
   if (level === "ask" && readonlyCommand(input, result)) {

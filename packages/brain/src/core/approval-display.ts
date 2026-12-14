@@ -1,11 +1,24 @@
 import { posix, win32 } from "node:path";
 import type { LocalToolCall } from "@pibot/agent";
 import {
+  ACCOUNT_CLI_READ_REASON,
+  ACCOUNT_CLI_WRITE_REASON,
+  DOCKER_PROJECT_SAFE_REASON,
+  describeProgram,
+  describeWebsite,
+  type PolicyResult,
+  PUBLISH_COMMAND_REASON,
+  USER_GLOBAL_REGISTRY_REASON,
+} from "@pibot/policy";
+import {
+  type Approval,
   type ApprovalFact,
+  type ApprovalPlainSummary,
   browserPrivateNetworkHost,
   ImageUnitPriceSchema,
 } from "@pibot/protocol-base";
 import { z } from "zod";
+import { auditLeaf } from "./audit-fields.ts";
 
 const imageEstimate = ImageUnitPriceSchema.extend({ references: z.number().int().nonnegative() });
 
@@ -21,6 +34,30 @@ const warnings: Record<string, [string, string]> = {
   docker_access: [
     "Docker 可挂载宿主目录、访问工作文件夹之外的文件和网络；撤销不停止已有容器或删除数据卷",
     "Docker can mount host folders and access files and networks outside the workspace; revocation does not stop containers or remove volumes",
+  ],
+  docker_project_confirmation: [
+    "只在当前项目文件夹内运行容器，不挂载宿主系统目录，可按此项目记住",
+    "Runs containers scoped to this project folder without host mounts or privileged mode; rememberable per project",
+  ],
+  publish_command_confirmation: [
+    "这是一条对外发布、推送或上传命令，无法撤回，每次都需要你确认",
+    "This command publishes, pushes, or uploads outward and cannot be undone; it asks every time",
+  ],
+  account_cli_read_confirmation: [
+    "用你本机登录的命令行账号只读查看信息，可按此文件夹记住",
+    "Uses your signed-in CLI account for read-only inspection; rememberable for this folder",
+  ],
+  account_cli_write_confirmation: [
+    "用你本机登录的命令行账号执行修改或对外操作，每次都需要你确认",
+    "Uses your signed-in CLI account to make changes or act outward; it asks every time",
+  ],
+  user_global_registry_confirmation: [
+    "检测到你的全局配置使用了私有软件源，首次使用需要你确认",
+    "Detected a private registry from your global package config; asks once before first use",
+  ],
+  after_untrusted_content: [
+    "本次运行刚读取了外部网页或邮件内容，已暂停批量自动放行",
+    "External web or email content was just read in this run; batch auto-allow is paused",
   ],
   docker_unisolated: [
     "本次 Docker 客户端未隔离（仅直接执行 Docker，不执行宿主 Shell）",
@@ -299,6 +336,10 @@ export function approvalDisplay(
       `${bot} 想在浏览器里一次做完下面几步`,
       `${bot} wants to do these browser steps in one go`,
     ],
+    declare_needs: [
+      `${bot} 做这件事之前，想先向你确认几项准备`,
+      `${bot} wants to confirm a few needs before starting`,
+    ],
   };
   if (call.tool === "image_result") {
     const actions: Record<string, [string, string]> = {
@@ -432,4 +473,189 @@ function privateNetworkUrl(url: unknown) {
     // A malformed address is refused before it opens anywhere; the title is only wording.
     return false;
   }
+}
+
+type Concern = ApprovalPlainSummary["concerns"][number];
+
+/** Builds a plain-language 4-concern summary shown above collapsible technical details. */
+export function buildApprovalPlainSummary(
+  call: LocalToolCall,
+  result: PolicyResult,
+  category: Approval["category"],
+  redactor: { redact(text: string): string },
+  options: {
+    preflightItems?: Approval["preflightItems"];
+    hasLogin?: boolean;
+    hasComputer?: boolean;
+  } = {},
+): ApprovalPlainSummary {
+  const concerns = new Set<Concern>();
+  const add = (concern: Concern) => {
+    if (concerns.size < 4) concerns.add(concern);
+  };
+  if (
+    category === "read_file" ||
+    category === "list_dir" ||
+    category === "write_file" ||
+    result.outsideWrites?.length ||
+    result.analysis?.writes.length ||
+    options.preflightItems?.some((item) => item.kind === "folder")
+  )
+    add("files");
+  if (
+    category === "send_out" ||
+    category === "connector" ||
+    options.hasLogin ||
+    result.secretUses?.length ||
+    result.videoModel ||
+    call.tool === "image_generation" ||
+    result.reason === PUBLISH_COMMAND_REASON ||
+    result.reason === ACCOUNT_CLI_READ_REASON ||
+    result.reason === ACCOUNT_CLI_WRITE_REASON ||
+    result.reason === "browser_publish_confirmation" ||
+    result.reason === "paid_generation_confirmation" ||
+    result.reason === "video_generation_confirmation"
+  )
+    add("account_money");
+  if (
+    category === "computer" ||
+    category === "phone_control" ||
+    category === "settings_change" ||
+    options.hasComputer ||
+    options.preflightItems?.some((item) => item.kind === "outside_program") ||
+    (category === "run_command" &&
+      (result.reason === "outside_sandbox_once" ||
+        result.reason === "sandbox_outside_command" ||
+        result.reason === "docker_access" ||
+        result.reason === DOCKER_PROJECT_SAFE_REASON ||
+        result.reason === "windows_unisolated" ||
+        result.reason === "local_service_once" ||
+        result.reason === "system_service_once"))
+  )
+    add("computer");
+  if (
+    category === "web" ||
+    category === "read_messages" ||
+    category === "read_ai_config" ||
+    category === "memory" ||
+    category === "bot_contact" ||
+    result.afterUntrustedSource ||
+    result.analysis?.network ||
+    result.domain ||
+    options.preflightItems?.some((item) => item.kind === "domain")
+  )
+    add("privacy");
+  if (!concerns.size) {
+    if (category === "run_command") add("computer");
+    else add("files");
+  }
+
+  const undoable =
+    result.risk !== "danger" &&
+    category !== "send_out" &&
+    category !== "computer" &&
+    category !== "phone_control" &&
+    result.reason !== PUBLISH_COMMAND_REASON &&
+    result.reason !== ACCOUNT_CLI_WRITE_REASON &&
+    result.reason !== "browser_publish_confirmation" &&
+    result.reason !== "paid_generation_confirmation" &&
+    result.reason !== "video_generation_confirmation" &&
+    result.reason !== "outside_sandbox_once" &&
+    result.reason !== "sandbox_outside_command" &&
+    result.reason !== "docker_access";
+
+  const recommended: ApprovalPlainSummary["recommended"] =
+    result.afterUntrustedSource && result.risk === "danger"
+      ? "deny"
+      : result.risk === "danger" ||
+          result.afterUntrustedSource ||
+          !result.canRemember ||
+          result.reason === PUBLISH_COMMAND_REASON ||
+          result.reason === ACCOUNT_CLI_WRITE_REASON
+        ? "allow_once"
+        : "allow";
+
+  let targetLabel: ApprovalPlainSummary["targetLabel"];
+  if (result.domain) {
+    const site = describeWebsite(result.domain);
+    const domain = redactor.redact(result.domain);
+    targetLabel = {
+      zh: `${domain} — ${site.zh}`.slice(0, 300),
+      en: `${domain} — ${site.en}`.slice(0, 300),
+    };
+  } else if (result.analysis?.commands[0]?.program) {
+    const program = describeProgram(result.analysis.commands[0].program);
+    targetLabel = {
+      zh: program.zh.slice(0, 300),
+      en: program.en.slice(0, 300),
+    };
+  } else if (result.path?.path) {
+    const leaf = auditLeaf(result.path.path, redactor).slice(0, 300);
+    if (leaf) targetLabel = { zh: leaf, en: leaf };
+  }
+
+  let dataExposure: ApprovalPlainSummary["dataExposure"];
+  if (result.afterUntrustedSource) {
+    const source = redactor.redact(result.afterUntrustedSource).slice(0, 120);
+    dataExposure = {
+      zh: `此请求紧接在读取外部内容（${source}）之后，请确认它确实来自你的意图。`,
+      en: `Requested right after reading external content (${source}); verify this matches what you asked for.`,
+    };
+  } else if (result.reason === USER_GLOBAL_REGISTRY_REASON && result.userGlobalRegistry) {
+    const host = redactor.redact(result.userGlobalRegistry.host).slice(0, 120);
+    dataExposure = {
+      zh: `将连接你本机全局配置中的私有软件源 ${host} 下载依赖。`,
+      en: `Connects to your globally configured private registry ${host} to download packages.`,
+    };
+  } else if (result.reason === PUBLISH_COMMAND_REASON) {
+    dataExposure = {
+      zh: "会将本地改动推送、发布或上传到外部服务，操作不可撤回。",
+      en: "Pushes, publishes, or uploads local changes to an external service; this cannot be undone.",
+    };
+  } else if (result.reason === ACCOUNT_CLI_READ_REASON) {
+    dataExposure = {
+      zh: "使用你本机已登录的命令行账号只读查看信息，不会修改远端数据。",
+      en: "Uses your signed-in CLI account for read-only inspection without modifying remote data.",
+    };
+  } else if (result.reason === ACCOUNT_CLI_WRITE_REASON) {
+    dataExposure = {
+      zh: "使用你本机已登录的命令行账号执行修改或对外操作。",
+      en: "Uses your signed-in CLI account to make changes or perform outward actions.",
+    };
+  } else if (result.reason === DOCKER_PROJECT_SAFE_REASON) {
+    dataExposure = {
+      zh: "容器仅访问当前项目文件夹，不挂载宿主系统目录或特权设备。",
+      en: "Container access is confined to this project folder without host mounts or privileged mode.",
+    };
+  } else if (category === "send_out") {
+    dataExposure = {
+      zh: "会将内容发送到外部对象，发出后无法撤回。",
+      en: "Sends content to an external recipient and cannot be undone once sent.",
+    };
+  } else if (result.domain) {
+    const host = redactor.redact(result.domain).slice(0, 120);
+    dataExposure = {
+      zh: `将向网站 ${host} 发起网络请求。`,
+      en: `Makes a network request to ${host}.`,
+    };
+  }
+
+  const denyImpact: ApprovalPlainSummary["denyImpact"] = options.preflightItems?.length
+    ? {
+        zh: "拒绝后不会提前开放这些权限；需要时每一步仍会单独向你确认。",
+        en: "Denying skips upfront approval; each step will still ask individually when needed.",
+      }
+    : {
+        zh: "拒绝后不会执行这一步，Bot 会停下来或尝试其他办法。",
+        en: "Denying skips this step; the Bot will pause or try another approach.",
+      };
+
+  return {
+    concerns: [...concerns],
+    undoable,
+    recommended,
+    ...(targetLabel ? { targetLabel } : {}),
+    ...(dataExposure ? { dataExposure } : {}),
+    denyImpact,
+  };
 }

@@ -1,11 +1,17 @@
 import { RpcError, RpcErrorCodes } from "@pibot/protocol";
 import { Overlay, botPanelStyles as styles, useRpc, useRpcEvent, useT } from "@pibot/renderer-kit";
-import { Button, IconTile } from "@pibot/ui";
+import { Button, Chip, IconTile, Switch } from "@pibot/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import folderStyles from "./used-folders.module.css";
 
 type Owner = { botId: string; groupId?: never } | { groupId: string; botId?: never };
-type Folder = { id: string; name: string; topicCount?: number; routineCount?: number };
+type Folder = {
+  id: string;
+  name: string;
+  topicCount?: number;
+  routineCount?: number;
+  sensitive?: boolean;
+};
 
 /** Both profiles open identities from their own registry, never paths remembered by the UI. */
 export function UsedFolders(owner: Owner) {
@@ -33,11 +39,22 @@ export function UsedFolders(owner: Owner) {
     setError(false);
     const options = { signal: controller.signal, timeoutMs: 20_000 };
     const request = groupId
-      ? peer.call("groups.folders.used", { groupId }, options)
-      : peer.call("workplaces.used", { botId: botId as string }, options);
+      ? peer.call("groups.folders.used", { groupId }, options).then((result) => result.folders)
+      : Promise.all([
+          peer.call("workplaces.used", { botId: botId as string }, options),
+          peer.call("workplaces.list", { botId: botId as string }, options).catch(() => undefined),
+        ]).then(([used, workplaces]) => {
+          const sensitiveById = new Map(
+            (workplaces?.folders ?? []).map((entry) => [entry.id, entry.sensitive === true]),
+          );
+          return used.folders.map((folder) => ({
+            ...folder,
+            sensitive: sensitiveById.get(folder.id) ?? false,
+          }));
+        });
     void request.then(
-      (result) => {
-        if (!controller.signal.aborted) setRows({ peer, key, folders: result.folders });
+      (folders) => {
+        if (!controller.signal.aborted) setRows({ peer, key, folders });
       },
       () => {
         if (!controller.signal.aborted) setError(true);
@@ -123,6 +140,31 @@ export function UsedFolders(owner: Owner) {
       load();
     });
   };
+  const toggleSensitive = (folder: Folder, sensitive: boolean) => {
+    if (!peer || !botId) return;
+    void runAction(folder.id, async (signal) => {
+      const updated = await peer.call(
+        "workplaces.setSensitive",
+        { botId, folderId: folder.id, sensitive },
+        { signal, timeoutMs: 20_000 },
+      );
+      if (signal.aborted) return;
+      const sensitiveById = new Map(
+        updated.folders.map((entry) => [entry.id, entry.sensitive === true]),
+      );
+      setRows((current) =>
+        current && current.peer === peer && current.key === key
+          ? {
+              ...current,
+              folders: current.folders.map((item) => ({
+                ...item,
+                sensitive: sensitiveById.get(item.id) ?? item.sensitive,
+              })),
+            }
+          : current,
+      );
+    });
+  };
   const dismiss = () => {
     setConfirmation(undefined);
     setFailed(undefined);
@@ -159,24 +201,38 @@ export function UsedFolders(owner: Owner) {
               >
                 <IconTile icon="folder" tone="amber" size="lg" />
                 <span className={styles.folderName}>{folder.name}</span>
+                {removable && folder.sensitive && (
+                  <Chip tone="warn">{t("folders.sensitiveActive")}</Chip>
+                )}
               </button>
             );
             return removable ? (
               <div key={folder.id} className={`${styles.cardRow} ${folderStyles.row}`}>
                 {open}
-                <Button
-                  variant="ghost"
-                  className={folderStyles.forget}
-                  disabled={!peer || !!busy}
-                  aria-label={t("folders.forgetNamed", { name: folder.name })}
-                  onClick={() => {
-                    setFailed(undefined);
-                    setForgotten(undefined);
-                    setConfirmation({ peer, key, folder });
-                  }}
-                >
-                  {t("folders.forget")}
-                </Button>
+                <div className={folderStyles.rowActions}>
+                  <span className={folderStyles.sensitiveToggle} title={t("folders.sensitiveHint")}>
+                    <span>{t("folders.sensitive")}</span>
+                    <Switch
+                      checked={folder.sensitive === true}
+                      disabled={!peer || !!busy}
+                      label={t("folders.sensitiveToggleNamed", { name: folder.name })}
+                      onCheckedChange={(checked) => toggleSensitive(folder, checked)}
+                    />
+                  </span>
+                  <Button
+                    variant="ghost"
+                    className={folderStyles.forget}
+                    disabled={!peer || !!busy}
+                    aria-label={t("folders.forgetNamed", { name: folder.name })}
+                    onClick={() => {
+                      setFailed(undefined);
+                      setForgotten(undefined);
+                      setConfirmation({ peer, key, folder });
+                    }}
+                  >
+                    {t("folders.forget")}
+                  </Button>
+                </div>
               </div>
             ) : (
               open

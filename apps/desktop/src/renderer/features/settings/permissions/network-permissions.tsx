@@ -10,6 +10,7 @@ import {
 import { Button, Switch } from "@pibot/ui";
 import { useState } from "react";
 import type { PermissionEditorProps } from "./permission-editor.ts";
+import permissionStyles from "./permissions.module.css";
 
 /**
  * Whether commands a Bot runs may use the network, next to "visit websites" in one card.
@@ -89,6 +90,20 @@ export function AllowedDomains({ data, disabled, save }: PermissionEditorProps) 
   };
   return (
     <>
+      <div className={permissionStyles.siteGroup}>
+        <h3 className={permissionStyles.siteGroupTitle}>{t("permissions.sites.builtinGroup")}</h3>
+        <p className={permissionStyles.siteGroupNote}>{t("permissions.sites.builtinSummary")}</p>
+        <details className={permissionStyles.disclosure}>
+          <summary>{t("permissions.sites.builtinExpand")}</summary>
+          <ul className={permissionStyles.disclosureList}>
+            <li>{t("permissions.sites.builtinPackages")}</li>
+            <li>{t("permissions.sites.builtinCode")}</li>
+          </ul>
+        </details>
+      </div>
+      <div className={permissionStyles.siteGroup}>
+        <h3 className={permissionStyles.siteGroupTitle}>{t("permissions.sites.userGroup")}</h3>
+      </div>
       <form
         className={layoutStyles.inset}
         onSubmit={(event) => {

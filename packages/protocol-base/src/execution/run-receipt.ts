@@ -224,6 +224,14 @@ export const RunReceiptSchema = z.strictObject({
         categories: z.array(z.string().min(1).max(64)).max(8),
       })
       .optional(),
+    /** Commands allowed automatically inside a verified sandbox (undoable). */
+    sandboxContained: count.optional(),
+    /** Shown once after upgrading when sandboxed commands first run without asking. */
+    sandboxUpgradeNotice: z.literal(true).optional(),
+    /** Present when the working folder sits on a volume without copy-on-write rollback. */
+    nonCowWorkspace: z.literal(true).optional(),
+    /** User-referenced files read or backed up and edited automatically in this task. */
+    userReferenced: count.optional(),
   }),
   actions: z.strictObject({
     commands: count,

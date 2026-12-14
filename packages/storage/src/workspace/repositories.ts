@@ -79,6 +79,7 @@ const OPTIONAL_KEYS = [
   "personalTodoStatuses",
   "yoloUnisolatedCommandsAt",
   "piDispatchAutoApprove",
+  "sandboxCommandUpgradeNoticed",
 ] as const;
 
 /**
