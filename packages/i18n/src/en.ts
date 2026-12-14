@@ -178,7 +178,7 @@ const common = {
   "credentialStore.linux": "system keyring",
   "credentialStore.other": "system credential store",
   "welcome.privacy.model":
-    "Keys are stored encrypted in {store} — never uploaded or written to logs. Change anytime in Settings · Models.",
+    "Keys are encrypted and kept in the {store}. Pi Bot keeps them out of uploads and logs. You can change them in Settings · Models.",
   "welcome.privacy.helper":
     "Pi can chat about anything; helpers specialize in one area. Invite more anytime or put them in a group.",
   "welcome.privacy.permissions":
