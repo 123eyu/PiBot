@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { prepareCuaDaemon } from "./prepare-cua-daemon.mjs";
 import { prepareMinGit } from "./prepare-mingit.mjs";
 import { prepareNodeHelper } from "./prepare-node-helper.mjs";
+import { prepareVcRedist } from "./prepare-vcredist.mjs";
 
 /** @param {import("app-builder-lib").BeforePackContext} context */
 export default async function prepareM1Resources(context) {
@@ -81,8 +82,11 @@ export default async function prepareM1Resources(context) {
   );
   // Child Node workloads run on this helper, never on Pi Bot's executable.
   await prepareNodeHelper(desktop, context.electronPlatformName, arch, binDirectory);
-  // Only Windows bundles Git; macOS and Linux use the system's.
-  if (context.electronPlatformName === "win32") await prepareMinGit(desktop, arch, binDirectory);
+  // Only Windows bundles Git and the VC++ runtime DLL needed by srt-win.exe; macOS and Linux use system runtimes.
+  if (context.electronPlatformName === "win32") {
+    await prepareMinGit(desktop, arch, binDirectory);
+    await prepareVcRedist(desktop, arch);
+  }
 }
 
 /**

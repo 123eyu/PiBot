@@ -14,6 +14,7 @@ import {
   type PackageMode,
 } from "./package-options.ts";
 import { MINGIT_DIGESTS } from "./prepare-mingit.mjs";
+import { VCREDIST_ASSETS } from "./prepare-vcredist.mjs";
 import { verifyChildNode } from "./verify-child-node.ts";
 import { verifyNativePrebuilds } from "./verify-native-prebuilds.ts";
 import { verifyCodeMapGrammars, verifySemanticLibraries } from "./verify-semantic-libraries.ts";
@@ -74,7 +75,9 @@ export async function verifyTargetPackage(
   verifyChildNode(resources, platform, arch);
   if (win) {
     verifyBundledMinGit(resources, arch);
+    verifyBundledVcRedist(resources, arch);
     assert(existsSync(join(resources, "licenses", "mingit.md")), "Missing MinGit notice");
+    assert(existsSync(join(resources, "licenses", "vcredist.md")), "Missing VC++ runtime notice");
   }
   verifyCodeMapGrammars(join(resources, "wasm", "codemap"));
   for (const name of ["web-tree-sitter.wasm", "tree-sitter-bash.wasm"])
@@ -135,4 +138,31 @@ function verifyBundledMinGit(resources: string, arch: PackageArch) {
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }
+}
+
+/** Verifies the pinned app-local `vcruntime140.dll` placed beside `srt-win.exe` for the target CPU. */
+function verifyBundledVcRedist(resources: string, arch: PackageArch) {
+  const asset = VCREDIST_ASSETS[arch];
+  assert(asset, `No pinned VC++ redistributable for win-${arch}`);
+  const srtWinDir = join(
+    resources,
+    "app.asar.unpacked",
+    "node_modules",
+    "@anthropic-ai",
+    "sandbox-runtime",
+    "vendor",
+    "srt-win",
+    arch,
+  );
+  assert(existsSync(join(srtWinDir, "srt-win.exe")), `Missing srt-win.exe for win-${arch}`);
+  const dllPath = join(srtWinDir, asset.dllName);
+  assert(existsSync(dllPath), `Missing bundled ${asset.dllName} beside srt-win.exe`);
+  const bytes = readFileSync(dllPath);
+  assert.equal(bytes.length, asset.dllSize, `Wrong ${asset.dllName} size`);
+  assert.equal(
+    createHash("sha256").update(bytes).digest("hex"),
+    asset.dllSha256,
+    `Bundled ${asset.dllName} checksum mismatch`,
+  );
+  verifyTargetBinary(dllPath, "win32", arch);
 }
