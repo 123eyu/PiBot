@@ -38,7 +38,12 @@ import { navigationError } from "./conversation-navigation.ts";
 import { EntryDialog, type EntryDialogTarget } from "./EntryDialog.tsx";
 import { NewMenu, type NewMenuAction } from "./NewMenu.tsx";
 import { summaryPreview } from "./preview.ts";
-import { SearchResults, type SearchScope, searchScopes } from "./SearchResults.tsx";
+import {
+  SearchResults,
+  type SearchScope,
+  SearchScopeCandidates,
+  searchScopes,
+} from "./SearchResults.tsx";
 import { SidebarArchive } from "./SidebarArchive.tsx";
 import styles from "./sidebar.module.css";
 import { useConnectionSummary } from "./use-connection-summary.ts";
@@ -679,7 +684,7 @@ export function Sidebar() {
             )}
           </div>
           <div className={styles.searchOptions} data-search-options>
-            {query.trim() && (
+            {query.trim() ? (
               <SearchResults
                 query={query.trim()}
                 results={results}
@@ -699,6 +704,15 @@ export function Sidebar() {
                 openMessage={(message) => {
                   rememberSearch();
                   openMessage(message);
+                  closeSearch();
+                }}
+              />
+            ) : (
+              <SearchScopeCandidates
+                scope={searchScope}
+                busy={task.busy}
+                open={(key) => {
+                  open(key);
                   closeSearch();
                 }}
               />

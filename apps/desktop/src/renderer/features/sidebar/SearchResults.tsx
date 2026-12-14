@@ -81,6 +81,64 @@ function SearchRow({
   );
 }
 
+export function SearchScopeCandidates({
+  scope,
+  busy,
+  open,
+}: {
+  scope: SearchScope;
+  busy: boolean;
+  open(key: string): void;
+}) {
+  const t = useT();
+  const data = useWorkspace();
+  const botsById = useMemo(() => new Map(data.bots.map((bot) => [bot.id, bot])), [data.bots]);
+  if (scope === "bots") {
+    const active = data.bots.filter((bot) => !bot.archivedAt);
+    if (!active.length) return <p className={styles.searchNote}>{t("workspace.empty")}</p>;
+    return (
+      <section aria-label={t("workspace.searchScope.bots")}>
+        <h2>{t("workspace.searchScope.bots")}</h2>
+        {active.map((bot) => (
+          <SearchRow
+            key={bot.id}
+            avatar={<OwnerAvatar bot={bot} bots={botsById} />}
+            title={bot.name}
+            disabled={busy}
+            open={() => open(`dm:${bot.id}`)}
+          >
+            {bot.description ? <span className={styles.preview}>{bot.description}</span> : null}
+          </SearchRow>
+        ))}
+      </section>
+    );
+  }
+  if (scope === "groups") {
+    const active = data.groups.filter((group) => !group.archivedAt);
+    if (!active.length) return <p className={styles.searchNote}>{t("workspace.searchNoGroups")}</p>;
+    return (
+      <section aria-label={t("workspace.searchScope.groups")}>
+        <h2>{t("workspace.searchScope.groups")}</h2>
+        {active.map((group) => (
+          <SearchRow
+            key={group.id}
+            avatar={<OwnerAvatar group={group} bots={botsById} />}
+            title={group.name}
+            disabled={busy}
+            open={() => open(`group:${group.id}`)}
+          >
+            {group.description ? <span className={styles.preview}>{group.description}</span> : null}
+          </SearchRow>
+        ))}
+      </section>
+    );
+  }
+  if (scope === "messages") {
+    return <p className={styles.searchNote}>{t("workspace.searchMessagesPrompt")}</p>;
+  }
+  return null;
+}
+
 export function SearchResults({
   query,
   results: source,
