@@ -1,13 +1,15 @@
 import { join } from "node:path";
 import type { DiscoverySourceId } from "@pibot/plugins-contract/full";
 
-export type McpFormat = "claude-json" | "mcp-servers" | "codex-toml" | "opencode";
+export type McpFormat = "claude-json" | "mcp-servers" | "codex-toml" | "opencode" | "dsh-patch";
 export interface SourceLayout {
   id: DiscoverySourceId;
   name: string;
   /** The tool counts as installed when this folder exists. */
   base: string;
   skillRoots: string[];
+  /** Additional folders opened only after clicking Detect. */
+  promptRoot?: string;
   /** `homeScope`: the project key that means "outside any project" in a per-project file. */
   mcpFiles: { path: string; format: McpFormat; homeScope?: string }[];
   plugins?:
@@ -22,8 +24,8 @@ export interface SourceLayout {
  * every platform (`%USERPROFILE%` on Windows); each tool's own override variable is honoured.
  * Project-level files are not read: they belong to a repository, not to the person.
  *
- * pi: only its skills folder. Its credentials, sessions, settings and MCP file are
- * never read.
+ * The additional pi and DeepSeek Harness assets are read on an explicit scan.
+ * Credentials, settings and sessions are outside those layouts.
  */
 export function sourceLayouts(
   home: string,
@@ -34,6 +36,7 @@ export function sourceLayouts(
   // Not PI_CODING_AGENT_DIR: the desktop points it at Pi Bot's own pi folder before starting the
   // brain, and this read is about the person's own pi skills.
   const pi = join(home, ".pi", "agent");
+  const dsh = join(home, ".dsh");
   const opencode =
     env.OPENCODE_CONFIG_DIR || join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode");
   return [
@@ -82,7 +85,15 @@ export function sourceLayouts(
       name: "pi",
       base: pi,
       skillRoots: [join(pi, "skills")],
-      mcpFiles: [],
+      promptRoot: join(pi, "prompts"),
+      mcpFiles: [{ path: join(pi, "mcp.json"), format: "mcp-servers" }],
+    },
+    {
+      id: "dsh",
+      name: "DeepSeek Harness",
+      base: dsh,
+      skillRoots: [join(dsh, "skills")],
+      mcpFiles: [{ path: join(dsh, "cordis.patch.yml"), format: "dsh-patch" }],
     },
     {
       id: "opencode",
@@ -96,3 +107,5 @@ export function sourceLayouts(
     },
   ];
 }
+
+export const isAssetSource = (id: DiscoverySourceId) => id === "pi" || id === "dsh";

@@ -560,8 +560,8 @@ export function pluginsCapability(
       ctx.rpc.handle("connections.discoverConsent", ({ allow }) =>
         Promise.resolve(discovery.setConsent(allow)),
       );
-      ctx.rpc.handle("connections.discover", (_params, context) =>
-        discovery.discover(context.signal),
+      ctx.rpc.handle("connections.discover", ({ scanAssets }, context) =>
+        discovery.discover(context.signal, scanAssets),
       );
       ctx.rpc.handle("connections.bringOver", ({ keys, batchId }, context) =>
         discovery.bringOver(keys, context.signal, batchId),

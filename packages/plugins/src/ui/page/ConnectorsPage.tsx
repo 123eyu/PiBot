@@ -160,11 +160,13 @@ export function ConnectorsPage({
   skillWriter,
   skillEditor,
   skillExtras,
+  openDeepSeekAgent,
 }: {
   secrets: TokensSlot;
   skillWriter: SkillWriterSlot;
   skillEditor: SkillEditorSlot;
   skillExtras: SkillExtrasSlot;
+  openDeepSeekAgent?(): void;
 }) {
   const { t, language, availableLanguagePacks = [] } = useSettings();
   const navigation = useNavigation();
@@ -1034,6 +1036,7 @@ export function ConnectorsPage({
       )}
       {importing && (
         <ImportPlugin
+          openDeepSeekAgent={openDeepSeekAgent}
           initialText={"text" in importing ? importing.text : undefined}
           custom={"custom" in importing ? importing.custom : false}
           bringOverKey={"bringOverKey" in importing ? importing.bringOverKey : undefined}
@@ -1069,6 +1072,7 @@ export function ConnectorsPage({
       )}
       {linking && (
         <SkillImportDialog
+          openDeepSeekAgent={openDeepSeekAgent}
           bots={bots}
           close={() => setLinking(false)}
           imported={changed}
@@ -1080,6 +1084,15 @@ export function ConnectorsPage({
           tab={bringing.tab}
           discovery={discovery}
           bots={bots}
+          openDeepSeekAgent={
+            openDeepSeekAgent
+              ? () => {
+                  cancelSetup();
+                  setBringing(undefined);
+                  openDeepSeekAgent();
+                }
+              : undefined
+          }
           setupPlugin={(key) => void setupDiscoveredPlugin(key)}
           setupBusy={setupBusy}
           setupError={setupError}

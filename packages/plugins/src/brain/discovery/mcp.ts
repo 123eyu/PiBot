@@ -93,10 +93,13 @@ export function fromMcpServersEntry(
     };
   }
   if (typeof entry.command !== "string" || (type && type !== "stdio")) throw new McpEntryError();
+  const cwd = source === "pi" || source === "dsh" ? entry.cwd : undefined;
+  if (cwd !== undefined && typeof cwd !== "string") throw new McpEntryError();
   return {
     name,
     transport: "stdio",
     command: canonical(source, entry.command),
+    ...(cwd !== undefined ? { cwd } : {}),
     args: strings(entry.args).map((arg) => canonical(source, arg)),
     env: canonicalMap(source, stringMap(entry.env)),
     headers: {},

@@ -657,7 +657,7 @@ export const AuditDetailSchema = z.strictObject({
   costUsd: z.number().positive().max(10_000).optional(),
   amountUsd: z.number().positive().max(10_000).optional(),
   /** plugin.changed: one item brought over from another AI tool; never its content. */
-  originTool: z.enum(["claude-code", "codex", "cursor", "pi", "opencode"]).optional(),
+  originTool: z.enum(["claude-code", "codex", "cursor", "pi", "opencode", "dsh"]).optional(),
   itemKind: z.enum(["skill", "mcp", "plugin"]).optional(),
   itemName: text.max(200).optional(),
   outcome: z.enum(["imported", "skipped", "failed"]).optional(),

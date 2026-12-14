@@ -298,14 +298,15 @@ export function skillsCapability(): BrainCapability {
               AbortSignal.any([signal, requestSignal]),
             ),
           ),
-        previewBringOver: (botId, folder, origin, requestSignal) =>
+        previewBringOver: (botId, path, origin, requestSignal, asset) =>
           track(() =>
             services.skills.imports.previewPath(
               botId,
-              folder,
-              "folder",
+              path,
+              asset?.markdown ? "file" : "folder",
               AbortSignal.any([signal, requestSignal]),
               {
+                ...(asset ? { asset } : {}),
                 rename: (name) => catalog.freeName(name),
                 // One batch holds at most 100 keys (connections.previewBringOver), all previewed
                 // before the person confirms; discovery runs one batch at a time.

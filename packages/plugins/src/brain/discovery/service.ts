@@ -22,7 +22,7 @@ import {
   installedManifestNames,
 } from "../../store/index.ts";
 import type { ConnectorService } from "../service/connector-service.ts";
-import { sourceLayouts } from "./locations.ts";
+import { isAssetSource, sourceLayouts } from "./locations.ts";
 import { broughtOverId, entryDescription, entryManifest, McpEntryError } from "./mcp.ts";
 import {
   currentDigest,
@@ -98,7 +98,7 @@ function reasonOf(error: unknown): BringOverReason {
 function unavailableReason(unavailable: NonNullable<ScannedItem["unavailable"]>): BringOverReason {
   return unavailable === "internal"
     ? "internal"
-    : unavailable === "empty"
+    : unavailable === "empty" || unavailable === "executable"
       ? "unsupported"
       : "invalid";
 }
@@ -122,7 +122,10 @@ export class DiscoveryService {
   private readonly consent: DiscoveryConsentRepo;
   private readonly unimportable: DiscoveryUnimportableRepo;
   private latest = new Map<string, { item: ScannedItem; conflict: Conflict }>();
-  private scanning: { work: Promise<DiscoveryResult>; stop: AbortController } | undefined;
+  private scanning:
+    | { work: Promise<DiscoveryResult>; stop: AbortController; scanAssets: boolean }
+    | undefined;
+  private assets = new Map<string, ScannedSource>();
   private bringing = false;
   private previewing = false;
   /**
@@ -143,31 +146,40 @@ export class DiscoveryService {
       // Withdrawing stops a scan in flight; nothing it read is kept.
       this.scanning?.stop.abort();
       this.latest.clear();
+      this.assets.clear();
       this.unimportable.clear();
     }
     return { consent };
   }
 
   /** Concurrent page opens share one scan; a caller that leaves does not cancel it for others. */
-  discover(signal: AbortSignal): Promise<DiscoveryResult> {
+  discover(signal: AbortSignal, scanAssets = false): Promise<DiscoveryResult> {
     if (!this.consent.get()) {
       this.latest.clear();
+      this.assets.clear();
       return Promise.resolve({ scannedAt: null, consent: false, sources: [] });
     }
+    if (scanAssets && this.scanning && !this.scanning.scanAssets)
+      return raced(this.scanning.work, signal).then(() => this.discover(signal, true));
     if (!this.scanning) {
       const stop = new AbortController();
       const work = this.scan(
         AbortSignal.any([stop.signal, this.deps.shutdown, AbortSignal.timeout(SCAN_TIMEOUT_MS)]),
         stop.signal,
+        scanAssets,
       ).finally(() => {
         if (this.scanning?.work === work) this.scanning = undefined;
       });
-      this.scanning = { work, stop };
+      this.scanning = { work, stop, scanAssets };
     }
     return raced(this.scanning.work, signal);
   }
 
-  private async scan(signal: AbortSignal, withdrawn: AbortSignal): Promise<DiscoveryResult> {
+  private async scan(
+    signal: AbortSignal,
+    withdrawn: AbortSignal,
+    scanAssets: boolean,
+  ): Promise<DiscoveryResult> {
     const seen = new Set<string>();
     const scanned: ScannedSource[] = [];
     const skip = (source: string, label: string, reason: string) =>
@@ -183,6 +195,11 @@ export class DiscoveryService {
     for (const layout of sourceLayouts(this.deps.home, this.deps.env)) {
       withdrawn.throwIfAborted();
       this.deps.shutdown.throwIfAborted();
+      if (!scanAssets && isAssetSource(layout.id)) {
+        const cached = this.assets.get(layout.id);
+        if (cached) scanned.push(cached);
+        continue;
+      }
       if (signal.aborted) {
         skip(layout.id, "", "scan_timeout");
         scanned.push({ layout, installed: false, items: [] });
@@ -199,6 +216,12 @@ export class DiscoveryService {
     // Consent may have been withdrawn while files were being read: publish nothing then.
     withdrawn.throwIfAborted();
     if (!this.consent.get()) throw new RpcError(RpcErrorCodes.unsupported, "discovery_withdrawn");
+    if (scanAssets)
+      this.assets = new Map(
+        scanned
+          .filter(({ layout }) => isAssetSource(layout.id))
+          .map((source) => [source.layout.id, source]),
+      );
     const conflict = this.conflicts();
     const refused = this.unimportable.get();
     const latest = new Map<string, { item: ScannedItem; conflict: Conflict }>();
@@ -225,6 +248,7 @@ export class DiscoveryService {
           conflict: state,
           ...(item.contains ? { contains: item.contains } : {}),
           ...(item.needsSetup ? { needsSetup: true } : {}),
+          ...(item.promptTemplate ? { promptTemplate: true } : {}),
           ...(item.unavailable && state !== "imported" ? { unavailable: item.unavailable } : {}),
           ...(item.workingDirectory ? { workingDirectory: item.workingDirectory } : {}),
           ...(item.registrySites?.length ? { registrySites: item.registrySites } : {}),
@@ -417,11 +441,14 @@ export class DiscoveryService {
     const timer = setTimeout(() => timeout.abort(new ItemTimeout()), SKILL_ITEM_TIMEOUT_MS);
     const signal = AbortSignal.any([requestSignal, this.deps.shutdown, timeout.signal]);
     try {
+      if (isAssetSource(locator.source) && (await currentDigest(locator, signal)) !== item.digest)
+        return { key, outcome: "failed", reason: "changed" };
       const preview = await port.previewBringOver(
         this.deps.actorBotId,
-        locator.folder,
+        locator.path,
         { tool: locator.source, key: item.key },
         signal,
+        locator.root ? { ...(locator.markdown ? { markdown: locator.markdown } : {}) } : undefined,
       );
       // The port's declared result predates the full skill preview; what crosses to the renderer is
       // still checked against the contract rather than trusted.
@@ -502,6 +529,7 @@ export class DiscoveryService {
       !this.consent.get() ||
       !entry ||
       entry.conflict === "imported" ||
+      entry.item.unavailable ||
       entry.item.kind === "skill"
     )
       throw new RpcError(RpcErrorCodes.pluginImportInvalid, "connector_bringOverSourceChanged");
@@ -632,7 +660,7 @@ export class DiscoveryService {
   async adoptForSetup(key: string, requestSignal: AbortSignal): Promise<{ selectionId: string }> {
     if (!this.consent.get()) throw new RpcError(RpcErrorCodes.unsupported, "discovery_no_consent");
     const entry = this.latest.get(key);
-    if (entry?.item.locator.kind !== "plugin")
+    if (entry?.item.locator.kind !== "plugin" || entry.item.unavailable)
       throw new RpcError(RpcErrorCodes.invalidParams, "unknown_item");
     if (this.conflicts()(entry.item) === "imported")
       throw new RpcError(RpcErrorCodes.invalidParams, "skill_name_exists");
@@ -694,7 +722,9 @@ export class DiscoveryService {
           sourcePath:
             item.locator.kind === "mcp"
               ? `${item.locator.file}#${encodeURIComponent(item.locator.entry)}`
-              : item.locator.folder,
+              : item.locator.kind === "skill"
+                ? item.locator.path
+                : item.locator.folder,
         },
         signal,
       );

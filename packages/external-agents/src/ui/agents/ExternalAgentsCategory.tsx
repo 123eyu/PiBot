@@ -92,7 +92,7 @@ export function useAgentCreated() {
  * The 「外部 Agent」 category of New Bot's role browser (external-agents.html `pick`): agents found
  * on this computer with their versions, an install link for the missing ones, and a custom command.
  */
-export function ExternalAgentsCategory() {
+export function ExternalAgentsCategory({ focusAgent }: { focusAgent?: KnownAgentId }) {
   const t = useT();
   const agents = useAgents();
   const created = useAgentCreated();
@@ -126,55 +126,61 @@ export function ExternalAgentsCategory() {
         </p>
       )}
       <div className={styles.agents}>
-        {AGENTS.map((descriptor) => {
-          const found = agents.agent(descriptor.id);
-          const installed = !!found?.installed;
-          const outdated = isAgentVersionOld(found?.version, descriptor.minimumVersion);
-          return (
-            <AgentCard
-              key={descriptor.id}
-              agentId={descriptor.id}
-              name={descriptor.name}
-              installUrl={descriptor.installUrl}
-              preview={descriptor.preview}
-              path={installed ? found?.program : undefined}
-              meta={
-                outdated
-                  ? t("externalAgents.status.minimum", { version: descriptor.minimumVersion ?? "" })
-                  : installed
-                    ? found?.version
-                      ? t("externalAgents.localProgram", {
-                          vendor: descriptor.vendor,
-                          version: found.version,
-                        })
-                      : t("externalAgents.localProgramNoVersion", { vendor: descriptor.vendor })
-                    : agents.state === "ready"
-                      ? t("externalAgents.notFound")
-                      : descriptor.vendor
-              }
-              state={
-                outdated
-                  ? "outdated"
-                  : installed
-                    ? "installed"
-                    : agents.state === "ready"
-                      ? "missing"
-                      : "unknown"
-              }
-              onOpen={() => setOpen(descriptor.id)}
-            />
-          );
-        })}
-        <button type="button" className={styles.agent} onClick={() => setOpen("custom")}>
-          <AgentLogo agentId="custom" />
-          <span className={styles.agentText}>
-            <b>{t("externalAgents.custom")}</b>
-            <small>{t("externalAgents.customHint")}</small>
-            <span className={styles.agentState}>
-              <Chip>{t("externalAgents.customFill")}</Chip>
+        {AGENTS.filter((descriptor) => !focusAgent || descriptor.id === focusAgent).map(
+          (descriptor) => {
+            const found = agents.agent(descriptor.id);
+            const installed = !!found?.installed;
+            const outdated = isAgentVersionOld(found?.version, descriptor.minimumVersion);
+            return (
+              <AgentCard
+                key={descriptor.id}
+                agentId={descriptor.id}
+                name={descriptor.name}
+                installUrl={descriptor.installUrl}
+                preview={descriptor.preview}
+                path={installed ? found?.program : undefined}
+                meta={
+                  outdated
+                    ? t("externalAgents.status.minimum", {
+                        version: descriptor.minimumVersion ?? "",
+                      })
+                    : installed
+                      ? found?.version
+                        ? t("externalAgents.localProgram", {
+                            vendor: descriptor.vendor,
+                            version: found.version,
+                          })
+                        : t("externalAgents.localProgramNoVersion", { vendor: descriptor.vendor })
+                      : agents.state === "ready"
+                        ? t("externalAgents.notFound")
+                        : descriptor.vendor
+                }
+                state={
+                  outdated
+                    ? "outdated"
+                    : installed
+                      ? "installed"
+                      : agents.state === "ready"
+                        ? "missing"
+                        : "unknown"
+                }
+                onOpen={() => setOpen(descriptor.id)}
+              />
+            );
+          },
+        )}
+        {!focusAgent && (
+          <button type="button" className={styles.agent} onClick={() => setOpen("custom")}>
+            <AgentLogo agentId="custom" />
+            <span className={styles.agentText}>
+              <b>{t("externalAgents.custom")}</b>
+              <small>{t("externalAgents.customHint")}</small>
+              <span className={styles.agentState}>
+                <Chip>{t("externalAgents.customFill")}</Chip>
+              </span>
             </span>
-          </span>
-        </button>
+          </button>
+        )}
       </div>
       <p className={styles.note}>{t("externalAgents.privacyNote")}</p>
       {open === "custom" && (

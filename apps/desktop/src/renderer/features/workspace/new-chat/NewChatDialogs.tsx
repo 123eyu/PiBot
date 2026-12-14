@@ -1,3 +1,5 @@
+import { ExternalAgentsCategory } from "@pibot/external-agents/ui";
+import type { KnownAgentId } from "@pibot/external-agents-contract";
 import { Overlay, useNavigation, useRpc, useT } from "@pibot/renderer-kit";
 import { RoleCreate, RolePicker, TemplateList } from "@pibot/teams/ui";
 import { Button } from "@pibot/ui";
@@ -19,6 +21,7 @@ import { type NewGroupState, useNewGroup } from "./use-new-group.ts";
  * navigates to the new chat, which closes the dialog with every other shell dialog.
  */
 export function NewChatDialogs() {
+  const t = useT();
   const { dialog, closeDialog, teamOverlay } = useNavigation();
   const open = dialog?.owner === NEW_CHAT_DIALOG ? dialog : undefined;
   // The import, template and profession dialogs replace this one instead of stacking on it.
@@ -33,7 +36,20 @@ export function NewChatDialogs() {
   const close = () => closeDialog(open.key);
   const state = open.state as
     | NewChatDialogKind
-    | { kind: NewChatDialogKind; target: RoleImportTarget };
+    | { kind: NewChatDialogKind; target: RoleImportTarget }
+    | { kind: "agent"; agentId: KnownAgentId };
+  if (typeof state !== "string" && state.kind === "agent")
+    return (
+      <Overlay
+        key={open.key}
+        icon="bot"
+        tone="violet"
+        title={t("externalAgents.category")}
+        close={close}
+      >
+        <ExternalAgentsCategory focusAgent={state.agentId} />
+      </Overlay>
+    );
   const kind = typeof state === "string" ? state : state.kind;
   const target = typeof state === "string" ? undefined : state.target;
   return kind === "group" ? (

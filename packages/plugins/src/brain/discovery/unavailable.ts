@@ -1,7 +1,7 @@
 import type { DiscoverySourceId } from "@pibot/plugins-contract/full";
 import { entryManifest, type McpEntry } from "./mcp.ts";
 
-export type Unavailable = "internal" | "empty" | "invalid";
+export type Unavailable = "internal" | "empty" | "invalid" | "executable";
 
 /**
  * What marks a configuration as the source tool's own internal service, which can only start

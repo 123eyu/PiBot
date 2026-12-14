@@ -166,13 +166,19 @@ export async function scanSkillPackage(
   from: "folder" | "zip" | "file",
   signal: AbortSignal,
   activity?: () => void,
+  strictPath = false,
 ): Promise<ScannedSkillPackage> {
   const entries =
     from === "folder"
-      ? await folderEntries(path, signal, activity)
+      ? await folderEntries(path, signal, activity, strictPath)
       : from === "zip"
         ? await zipEntries(path, signal, activity)
-        : { files: [await sourceFile(path, "SKILL.md")], skipped: 0 };
+        : {
+            files: [
+              await sourceFile(path, "SKILL.md", strictPath ? new Map() : undefined, strictPath),
+            ],
+            skipped: 0,
+          };
   const depth = (file: SkillSourceFile) => file.path.split("/").length;
   const ignoredSkillRoot =
     /^(?:node_modules|\.git|tests?|fixtures?|examples?|__tests__|__pycache__|\.venv|venv|vendor|dist|build)$/i;

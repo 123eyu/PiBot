@@ -8,6 +8,7 @@ import { AuditLog } from "../audit/index.tsx";
 import { GroupChat } from "../group/index.tsx";
 import { Sidebar } from "../sidebar/index.tsx";
 import { Inbox } from "../workspace/inbox/Inbox.tsx";
+import { externalAgentDialog } from "../workspace/new-chat/new-chat-dialog.ts";
 import workspaceStyles from "../workspace/workspace.module.css";
 import styles from "./chat.module.css";
 import { MessageReplyProvider } from "./messages/MessageReply.tsx";
@@ -16,7 +17,7 @@ import { renderConnectedChat } from "./screen/connected-chat-view.tsx";
 
 export function ChatScreen() {
   const { peer, state } = useRpc();
-  const { view, closeWorkspace } = useNavigation();
+  const { view, closeWorkspace, showDialog } = useNavigation();
   const groupScope = useRef({ peer, revision: 0 });
   if (groupScope.current.peer !== peer)
     groupScope.current = { peer, revision: groupScope.current.revision + 1 };
@@ -50,6 +51,7 @@ export function ChatScreen() {
       )}
       {view.name === "connectors" ? (
         <ConnectorsPage
+          openDeepSeekAgent={() => showDialog(() => externalAgentDialog("dsh"))}
           secrets={(controls) => <SecretsPage {...controls} />}
           skillWriter={(controls) => <SkillWriter {...controls} />}
           skillEditor={(controls) => <SkillCopyEditor {...controls} />}

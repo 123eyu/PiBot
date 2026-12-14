@@ -29,6 +29,7 @@ const toolNames: Record<string, string> = {
   cursor: "Cursor",
   pi: "pi",
   opencode: "OpenCode",
+  dsh: "DeepSeek Harness",
 };
 
 function useOrigin() {
