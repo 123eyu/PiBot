@@ -11,6 +11,11 @@ export function useSettingsDialog(onClose: () => void, scene = false, anchor?: s
   const dialog = useRef<HTMLDialogElement>(null);
   const [closing, setClosing] = useState(false);
   const close = useCallback(() => setClosing(true), []);
+  // Callers often pass an inline close callback. Re-renders during the exit animation (a parent
+  // refreshing detection results, say) would otherwise restart the timer on every new identity,
+  // leaving an invisible modal dialog whose blurred backdrop never goes away.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useLayoutEffect(() => {
     const element = dialog.current;
     const trigger = anchor ? document.querySelector<HTMLElement>(anchor) : undefined;
@@ -36,9 +41,9 @@ export function useSettingsDialog(onClose: () => void, scene = false, anchor?: s
     if (!closing) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const duration = scene ? (reduced ? 160 : 300) : reduced ? 0 : 150;
-    const timer = window.setTimeout(onClose, duration);
+    const timer = window.setTimeout(() => onCloseRef.current(), duration);
     return () => window.clearTimeout(timer);
-  }, [closing, onClose, scene]);
+  }, [closing, scene]);
   const trapFocus = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.target instanceof Element && event.target.closest("dialog") !== event.currentTarget)
       return;
