@@ -127,7 +127,9 @@ export function SearchScopeCandidates({
             disabled={busy}
             open={() => open(`group:${group.id}`)}
           >
-            {group.description ? <span className={styles.preview}>{group.description}</span> : null}
+            {group.announcement ? (
+              <span className={styles.preview}>{group.announcement}</span>
+            ) : null}
           </SearchRow>
         ))}
       </section>
