@@ -1,6 +1,7 @@
 import type { ComputerPermissions } from "@pibot/computer-use-contract/full";
+import { credentialStoreKey } from "@pibot/i18n";
 import type { BuiltinRoleView } from "@pibot/protocol";
-import { avatarColors, avatarEyes, avatarShapes, useT } from "@pibot/renderer-kit";
+import { avatarColors, avatarEyes, avatarShapes, hostPlatform, useT } from "@pibot/renderer-kit";
 import { Avatar, Icon, type IconName, IconTile, Logo, OneLineText } from "@pibot/ui";
 import styles from "./welcome.module.css";
 
@@ -232,7 +233,7 @@ export function WelcomeStage({
 
       <div className={styles.stagePrivacy}>
         <Icon name={privacy.icon} size={14} className={styles.stagePrivacyIcon} />
-        <span>{t(privacy.key)}</span>
+        <span>{t(privacy.key, { store: t(credentialStoreKey(hostPlatform())) })}</span>
       </div>
     </aside>
   );

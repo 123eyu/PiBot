@@ -1,6 +1,6 @@
 import { ExternalAgentsCategory } from "@pibot/external-agents/ui";
 import type { KnownAgentId } from "@pibot/external-agents-contract";
-import { Overlay, useNavigation, useRpc, useT } from "@pibot/renderer-kit";
+import { hostPlatform, Overlay, useNavigation, useRpc, useT } from "@pibot/renderer-kit";
 import { RoleCreate, RolePicker, TemplateList } from "@pibot/teams/ui";
 import { Button } from "@pibot/ui";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -136,7 +136,7 @@ function BotFeedback({ state, close }: { state: NewBotState; close(): void }) {
       )}
       {state.longWait && state.task.busy && (
         <p role="status" className={styles.hint}>
-          {t("workspace.keychainWait")}
+          {t(hostPlatform() === "darwin" ? "workspace.keychainWait" : "workspace.credentialPrompt")}
         </p>
       )}
     </Feedback>

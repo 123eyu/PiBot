@@ -25,7 +25,7 @@ export const credentialsZh = {
   "credentials.intro":
     "Bot 的浏览器可以用这里的账号自动登录网站。密码加密存在这台电脑上，Bot 和模型都看不到，只知道登录成没成功。",
   "credentials.storageUnavailable":
-    "系统钥匙串现在不可用，不能保存密码。请检查钥匙串（macOS）、凭据管理器（Windows）或密钥环（Linux）后再试。",
+    "系统凭据存储现在不可用，不能保存密码。请检查系统凭据存储后再试。",
   "credentials.revealUnsupported": "这台电脑上没法做系统身份验证，已存的密码只能修改，不能查看。",
   "credentials.add": "添加账号",
   "credentials.loadMore": "加载更多",
@@ -63,7 +63,7 @@ export const credentialsZh = {
   "credentials.revealNote": "查看时会用 Touch ID 或登录密码确认是你本人。",
   "credentials.error.site": "请填写网站地址，例如 example.com。",
   "credentials.error.secret": "新账号需要填写账号和密码。",
-  "credentials.error.storage": "系统钥匙串不可用，没有保存。",
+  "credentials.error.storage": "系统凭据存储不可用，没有保存。",
   "credentials.error.generic": "没有保存成功，请稍后再试。",
   "credentials.capture.title": "要保存这个账号吗？",
   "credentials.capture.body":
@@ -122,7 +122,7 @@ export const credentialsEn: Record<keyof typeof credentialsZh, string> = {
   "credentials.intro":
     "Your Bots' browsers can use these accounts to log in to websites. Passwords are encrypted on this computer; neither the Bot nor the model ever sees them, only whether the login worked.",
   "credentials.storageUnavailable":
-    "The system keychain is unavailable, so passwords cannot be saved. Check Keychain (macOS), Credential Manager (Windows) or the keyring (Linux) and try again.",
+    "The system credential store is unavailable, so passwords cannot be saved. Check your system credential storage and try again.",
   "credentials.revealUnsupported":
     "This computer cannot verify you with the system, so saved passwords can be changed but not shown.",
   "credentials.add": "Add account",
@@ -163,7 +163,7 @@ export const credentialsEn: Record<keyof typeof credentialsZh, string> = {
   "credentials.revealNote": "Showing a password asks for Touch ID or your login password first.",
   "credentials.error.site": "Enter a website address, such as example.com.",
   "credentials.error.secret": "A new account needs a username and a password.",
-  "credentials.error.storage": "The system keychain is unavailable; nothing was saved.",
+  "credentials.error.storage": "The system credential store is unavailable; nothing was saved.",
   "credentials.error.generic": "Could not save. Try again later.",
   "credentials.capture.title": "Save this account?",
   "credentials.capture.body":

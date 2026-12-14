@@ -1,4 +1,5 @@
 import type { ComputerPermissions } from "@pibot/computer-use-contract/full";
+import { credentialStoreKey } from "@pibot/i18n";
 import { hostPlatform, TaskStatus, useRpc, useSettings, useTask } from "@pibot/renderer-kit";
 import {
   type FirstBotHandle,
@@ -290,7 +291,9 @@ export function WelcomeFlow({ onDone: finishWelcome }: { onDone(initialPrompt?: 
           <div className={styles.content} key={`step-${step}`}>
             <TaskStatus task={task} />
             {/* Mirror the decorative stage's privacy note for screen readers. */}
-            <p className={styles.srOnly}>{t(privacyKey)}</p>
+            <p className={styles.srOnly}>
+              {t(privacyKey, { store: t(credentialStoreKey(hostPlatform())) })}
+            </p>
 
             {!(step === 2 && botStatus.stage === "more") && (
               <header className={styles.stepHeader}>

@@ -65,10 +65,10 @@ export const independentBackgroundZh = {
   "tray.newChat": "新对话",
   "tray.closeWindow": "关闭窗口（例行任务照常运行）",
   "tray.quitAll": "完全退出（例行任务也停止）",
-  "tray.keyringRestart": "钥匙串暂时不可用，请重启 Pi Bot",
+  "tray.keyringRestart": "{store}暂时不可用，请重启 Pi Bot",
   "tray.keyringRestartTitle": "需要重启 Pi Bot",
   "tray.keyringRestartBody":
-    "系统钥匙串暂时不可用，Pi Bot 无法自动恢复。请从托盘菜单选「完全退出」，再重新打开 Pi Bot。",
+    "{store}暂时不可用，Pi Bot 无法自动恢复。请从托盘菜单选「完全退出」，再重新打开 Pi Bot。",
 } as const;
 export const independentBackgroundEn = {
   "background.reason.data_dir":
@@ -142,8 +142,8 @@ export const independentBackgroundEn = {
   "tray.newChat": "New chat",
   "tray.closeWindow": "Close window (routines keep running)",
   "tray.quitAll": "Quit completely (routines stop too)",
-  "tray.keyringRestart": "Keychain unavailable: restart Pi Bot",
+  "tray.keyringRestart": "Restart Pi Bot to reconnect to the {store}",
   "tray.keyringRestartTitle": "Pi Bot needs a restart",
   "tray.keyringRestartBody":
-    "The system keychain is temporarily unavailable and Pi Bot can't recover on its own. Choose Quit completely from the tray menu, then open Pi Bot again.",
+    "The {store} is temporarily unavailable and Pi Bot can't recover on its own. Choose Quit completely from the tray menu, then open Pi Bot again.",
 } as const;

@@ -24,7 +24,7 @@ export const yoloZh = {
     "符合已保存的直接运行授权的命令可能无需询问。这些命令可用电脑上用户的权限读写文件和联网，包括工作文件夹之外的位置。",
   "yolo.detailsSummary": "查看详细规则",
   "yolo.details":
-    "本机 Docker 命令仍需逐次确认。网站有多个已保存账号时，Bot 必须明确指定其中一个，否则登录会被拦下。Pi Bot 仍会拦下提权命令（如 sudo），并在运行前检查能识别的受保护位置。受安全隔离的命令还受文件访问限制。操作电脑时仍会拦下 Pi Bot、钥匙串、密码管理器和终端。缺少系统权限或平台不支持时会直接提示。",
+    "本机 Docker 命令仍需逐次确认。网站有多个已保存账号时，Bot 必须明确指定其中一个，否则登录会被拦下。Pi Bot 仍会拦下提权命令（如 sudo），并在运行前检查能识别的受保护位置。受安全隔离的命令还受文件访问限制。操作电脑时仍会拦下 Pi Bot、系统凭据存储、密码管理器和终端。缺少系统权限或平台不支持时会直接提示。",
   "yolo.keepsSafety": "操作电脑时顶部提示、移动鼠标暂停和全局停止快捷键仍然有效。",
   "yolo.nothingRemembered":
     "自动批准模式不会保存新授权。关掉后会恢复正常询问规则。每个自动允许的操作都会写进操作记录。",
@@ -94,7 +94,7 @@ export const yoloEn = {
     "Commands that match a saved direct-run permission may run without asking. They can use the computer user’s access to read and write files, including outside the working folders, and use the network.",
   "yolo.detailsSummary": "View detailed rules",
   "yolo.details":
-    "Local Docker commands still ask each time. If a site has several saved accounts, sign-in is blocked unless the Bot identifies one by name. Pi Bot still blocks elevation commands such as sudo and checks for known protected locations before launch. Commands with safety isolation also have limits on file access. Computer control still blocks Pi Bot, the keychain, password managers and terminals. The app reports missing system permissions and unsupported platforms.",
+    "Local Docker commands still ask each time. If a site has several saved accounts, sign-in is blocked unless the Bot identifies one by name. Pi Bot still blocks elevation commands such as sudo and checks for known protected locations before launch. Commands with safety isolation also have limits on file access. Computer control still blocks Pi Bot, system credential storage, password managers and terminals. The app reports missing system permissions and unsupported platforms.",
   "yolo.keepsSafety":
     "When operating the computer, the top indicator, pause on mouse movement, and the global stop shortcut stay active.",
   "yolo.nothingRemembered":

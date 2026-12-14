@@ -167,8 +167,12 @@ const common = {
   "welcome.stage.helperSolo": "先我们俩也行 🙂",
   "welcome.stage.readyBubble": "准备好了！说一件你今天想做的事，我来安排 🙌",
   "welcome.privacy.intro": "聊天、文件和 Key 都留在这台电脑上。Pi Bot 不收集任何使用数据。",
+  "credentialStore.darwin": "系统钥匙串",
+  "credentialStore.win32": "Windows 凭据存储",
+  "credentialStore.linux": "系统密钥环",
+  "credentialStore.other": "系统凭据存储",
   "welcome.privacy.model":
-    "Key 只加密存在这台电脑的钥匙串里，不会上传，也不会写进日志。以后可以在「设置 · 模型」里换。",
+    "Key 只加密存在{store}里，不会上传，也不会写进日志。以后可以在「设置 · 模型」里换。",
   "welcome.privacy.helper":
     "Pi 什么都能聊；帮手更专注一件事。之后可以随时再请更多，或者把几位拉成一个群。",
   "welcome.privacy.permissions":

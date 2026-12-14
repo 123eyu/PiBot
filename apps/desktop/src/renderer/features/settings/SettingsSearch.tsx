@@ -164,7 +164,7 @@ export function SettingsSearch({
           aria-activedescendant={results[choice] ? `${list}-${choice}` : undefined}
           aria-keyshortcuts={shortcutAriaKeys(SHORTCUT, platform)}
           aria-label={t("settings.search.label")}
-          placeholder={t("settings.search.label")}
+          placeholder={t("settings.search.placeholder")}
           value={query}
           data-settings-search
           onChange={(event) => {

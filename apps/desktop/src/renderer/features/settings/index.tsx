@@ -343,9 +343,7 @@ export function SettingsScreen({
             </fieldset>
           </nav>
           <footer className={dialogStyles.sidebarFooter}>
-            <OneLineText>
-              {version ? t("settings.footer", { version }) : t("settings.instant")}
-            </OneLineText>
+            {version ? t("settings.footer", { version }) : t("settings.instant")}
           </footer>
         </div>
         <main

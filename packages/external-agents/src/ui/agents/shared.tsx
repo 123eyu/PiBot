@@ -2,6 +2,7 @@ import { type ExternalAgentId, RpcError } from "@pibot/external-agents-contract/
 import { externalAgentsZh } from "@pibot/external-agents-contract/i18n";
 import { AGENT_LOGOS } from "@pibot/external-agents-contract/logos";
 import type { TranslationKey } from "@pibot/i18n";
+import { hostPlatform } from "@pibot/renderer-kit";
 import { Icon } from "@pibot/ui";
 import type { CSSProperties } from "react";
 import styles from "./agents.module.css";
@@ -50,7 +51,7 @@ export function readOnlyLabel(
   t: (key: TranslationKey, values?: Record<string, string>) => string,
 ) {
   const shown = path.startsWith("~/") ? path : `~/${path}`;
-  return shown === "~/Library/Keychains/login.keychain-db"
+  return hostPlatform() === "darwin" && shown === "~/Library/Keychains/login.keychain-db"
     ? t("externalAgents.create.keychain")
     : t("externalAgents.create.readOnlyPath", { path: shown });
 }
