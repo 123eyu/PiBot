@@ -145,16 +145,18 @@ export function CreateAgentDialog({
           } as CSSProperties
         }
       >
-        <div className={styles.lead}>
-          <span>
-            {t("externalAgents.create.subtitle", {
-              program:
-                detected?.version ??
-                descriptor?.commands[0] ??
-                (custom ? [custom.command, ...custom.args].join(" ") : ""),
-            })}
-          </span>
-        </div>
+        {!programMissing && (
+          <div className={styles.lead}>
+            <span>
+              {t("externalAgents.create.subtitle", {
+                program:
+                  detected?.version ??
+                  descriptor?.commands[0] ??
+                  (custom ? [custom.command, ...custom.args].join(" ") : ""),
+              })}
+            </span>
+          </div>
+        )}
         {presetId && (
           <>
             <p className={styles.note}>{t("externalAgents.presets.disclaimer")}</p>

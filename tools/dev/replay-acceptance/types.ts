@@ -1,4 +1,5 @@
 import type { SupportedPlatform } from "../test-env/types.ts";
+import type { ApprovalMetrics } from "./approval-metrics.ts";
 
 export type ReplayFixtureKind =
   | "none"
@@ -47,6 +48,7 @@ export interface ParsedReplayOptions {
   dryRun: boolean;
   outDir?: string;
   keepScreenshots: boolean;
+  approvalMetrics: boolean;
   json: boolean;
   platformOverride?: SupportedPlatform;
   timeoutMs: number;
@@ -70,6 +72,8 @@ export interface ReplayItemResult {
   status: "passed" | "failed" | "skipped";
   durationMs: number;
   reason?: string;
+  approvalMetrics?: ApprovalMetrics;
+  approvalMetricsError?: "unavailable";
   consoleErrors: string[];
   steps: ReplayStepResult[];
   /** Relative paths under report output dir; always empty for passing items. */

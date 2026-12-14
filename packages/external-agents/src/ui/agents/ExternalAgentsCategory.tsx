@@ -151,9 +151,7 @@ export function ExternalAgentsCategory({ focusAgent }: { focusAgent?: KnownAgent
                             version: found.version,
                           })
                         : t("externalAgents.localProgramNoVersion", { vendor: descriptor.vendor })
-                      : agents.state === "ready"
-                        ? t("externalAgents.notFound")
-                        : descriptor.vendor
+                      : descriptor.vendor
                 }
                 state={
                   outdated

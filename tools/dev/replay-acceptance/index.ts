@@ -100,6 +100,7 @@ async function main(): Promise<void> {
       buildSource,
       outDir,
       keepScreenshots: options.keepScreenshots,
+      approvalMetrics: options.approvalMetrics,
       only: options.only,
       selectedCount: selected.length,
       totalCatalogCount: REPLAY_CATALOG.length,

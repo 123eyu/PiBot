@@ -435,7 +435,12 @@ export function ImportPreview({
               <SettingsRow
                 icon="puzzle"
                 tone="violet"
-                label={t("connections.drawer.skills", { count: preview.plugin.skillCount })}
+                label={t(
+                  preview.plugin.assetSource
+                    ? "connectors.asset.markdownCount"
+                    : "connections.drawer.skills",
+                  { count: preview.plugin.skillCount },
+                )}
                 note={preview.plugin.components
                   .filter(
                     (component) =>

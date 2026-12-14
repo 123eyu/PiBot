@@ -26,6 +26,7 @@ export function parseReplayArgs(argv: readonly string[]): ParsedReplayOptions {
       "dry-run": { type: "boolean", default: false },
       out: { type: "string" },
       "keep-screenshots": { type: "boolean", default: false },
+      "approval-metrics": { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       platform: { type: "string" },
       "timeout-ms": { type: "string" },
@@ -61,6 +62,7 @@ export function parseReplayArgs(argv: readonly string[]): ParsedReplayOptions {
     dryRun: values["dry-run"],
     outDir: values.out,
     keepScreenshots: values["keep-screenshots"],
+    approvalMetrics: values["approval-metrics"],
     json: values.json,
     platformOverride,
     timeoutMs: parsePositiveInt(values["timeout-ms"], "--timeout-ms", 15 * 60_000),
@@ -82,6 +84,7 @@ Options:
   --dry-run           Validate catalog, flows, fake-llm scenarios, and print execution plan without launching.
   --out <dir>         Report output directory (reports and screenshots).
   --keep-screenshots  Keep successful step screenshots as well as failure evidence.
+  --approval-metrics Record approval counts, reason codes and wait times in the JSON report.
   --timeout-ms <ms>   Overall run timeout in milliseconds (default: 900000).
   --platform <os>     With --dry-run: simulate target platform (darwin | win32 | linux).
   --json              Emit machine-readable JSON output.

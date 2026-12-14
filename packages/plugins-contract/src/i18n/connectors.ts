@@ -243,6 +243,7 @@ export const connectorsZh = {
   "connectors.unsupported.policy-bypass": "会绕过 Pi Bot 的策略与审批闸门",
   "connectors.asset.pi": "Pi 资源包",
   "connectors.asset.dsh": "DeepSeek Harness 资源包",
+  "connectors.asset.markdownCount": "技能与提示词 · {count} 项",
   "connectors.asset.assignLater": "资源先保存在这台电脑上。导入后可以选择哪些 Bot 能使用。",
   "connectors.unsupported.asset-code":
     "这是会在电脑上直接运行的代码，为了保护你的文件和密钥，Pi Bot 不会运行它。",
@@ -778,6 +779,7 @@ export const connectorsEn: Record<keyof typeof connectorsZh, string> = {
   "connectors.unsupported.policy-bypass": "Would bypass Pi Bot policy and approval gates",
   "connectors.asset.pi": "Pi resource package",
   "connectors.asset.dsh": "DeepSeek Harness resource package",
+  "connectors.asset.markdownCount": "Skills and prompts · {count}",
   "connectors.asset.assignLater":
     "Assets are saved on this computer. After importing, choose which Bots can use them.",
   "connectors.unsupported.asset-code":
