@@ -498,6 +498,10 @@ export class LocalService {
                     this.wslIsolation?.verifyWorkspace(choice, workspace, signal) ??
                     Promise.resolve(undefined),
                 },
+                winNative: {
+                  isEnabledForProbe: (signal) =>
+                    this.wslIsolation?.isNativeEnabledForProbe(signal) ?? Promise.resolve(false),
+                },
               }
             : {}),
           proxy: deps.proxy,
@@ -514,6 +518,7 @@ export class LocalService {
       deps,
       (context) => this.collaboration?.publicWebTaskScope?.(this.tasks.source(context)),
       (providerId) => this.models?.providerName(providerId) ?? null,
+      () => this.wslIsolation?.canOfferNativeSandbox() ?? false,
     );
     if (deps.platform === "win32" && !deps.executionLocation && deps.appVersion)
       this.wslIsolation = new WslIsolation(this);

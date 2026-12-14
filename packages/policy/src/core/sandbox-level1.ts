@@ -1,7 +1,12 @@
 import type { CommandAnalysis, Platform } from "./types.ts";
 
 /** Explicit isolation proof supplied by execution; policy never guesses isolation. */
-export type CommandIsolationKind = "srt" | "wsl2" | "none";
+export type CommandIsolationKind = "srt" | "wsl2" | "srt_win" | "none";
+
+/** True when execution proved an active OS sandbox (macOS/Linux SRT, probed WSL2, or Windows srt-win). */
+export function isVerifiedSandbox(isolation: CommandIsolationKind | undefined): boolean {
+  return isolation === "srt" || isolation === "wsl2" || isolation === "srt_win";
+}
 
 /** Command stayed inside a verified sandbox (reversible inside the working folder). */
 export const SANDBOX_CONTAINED_REASON = "sandbox_contained";

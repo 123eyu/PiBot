@@ -6,7 +6,7 @@ import {
 import { isNetworkProgram } from "../targets/private-network.ts";
 import type { PolicyTrace } from "./explain.ts";
 import { effectiveLevel } from "./levels.ts";
-import { USER_GLOBAL_REGISTRY_REASON } from "./sandbox-level1.ts";
+import { isVerifiedSandbox, USER_GLOBAL_REGISTRY_REASON } from "./sandbox-level1.ts";
 import type { CommandAnalysis, EvaluationInput, PolicyResult } from "./types.ts";
 
 // A script's network use is opaque. Automatic execution uses a bounded list even with allowAll.
@@ -37,7 +37,7 @@ export function commandNetwork(
   const includeDefaultHosts =
     !sensitive &&
     webAllowed &&
-    (input.settings.network.allowAll || input.isolation === "srt" || input.isolation === "wsl2");
+    (input.settings.network.allowAll || isVerifiedSandbox(input.isolation));
   return {
     allowAll: false,
     domains: [

@@ -16,6 +16,10 @@ import { curlFollowsRedirects } from "../commands/options/curl-options.ts";
 import { detectPublishCommand } from "../commands/publish-commands.ts";
 import { type ScriptInputs, type ScriptSource, skillTokenScript } from "../commands/scripts.ts";
 import { windowsUserReadCommand } from "../commands/windows-approval-shape.ts";
+import {
+  analyzeWindowsSandboxedCommand,
+  detectWindowsSystemTlsCommand,
+} from "../commands/windows-tls.ts";
 import { isAiConfigPath } from "../paths/ai-config-paths.ts";
 import { canonicalPath, containsPath, expandHome, pathApi, resolvePath } from "../paths/paths.ts";
 import { protectedPaths } from "../paths/protected-paths.ts";
@@ -55,6 +59,7 @@ import { prepareGitKnownFileFacts } from "./git-known-file-policy.ts";
 import { prepareHostSshPolicy } from "./host-ssh-policy.ts";
 import { effectiveLevel } from "./levels.ts";
 import { judgeOutsideWrites } from "./outside-write.ts";
+import { isVerifiedSandbox } from "./sandbox-level1.ts";
 import { scriptPreauthScope } from "./script-consent.ts";
 import type { CommandAnalysis, EvaluationInput, PathContext, PolicyResult } from "./types.ts";
 import { proveWindowsReadOnly } from "./windows-command-approval.ts";
@@ -84,6 +89,8 @@ export interface RequestFacts {
   routineDomainAsk?: boolean;
   /** Outward publish/push/upload command detected; always asks at level 3 (never YOLO). */
   publishCommand?: string;
+  /** Windows system-TLS tool that cannot complete HTTPS inside srt-win; asks once outside sandbox. */
+  windowsTlsTool?: string;
   /** Target was explicitly shared by the person in this task (read or backed-up edit). */
   userReferenced?: boolean;
 }
@@ -242,9 +249,17 @@ export async function prepareRequestFacts(
       writePaths: request.writePaths,
       context: runner && !extra?.length ? undefined : context,
     });
+    const winNativeSandbox = input.isolation === "srt_win" && request.outsideSandbox !== true;
+    const winTlsRetry =
+      input.outsideSandbox?.status === "eligible" &&
+      input.outsideSandbox.windowsTlsBlock === true &&
+      (input.isolation === "srt_win" || request.outsideSandbox === true);
     result.command = request.command;
-    result.facts.push({ kind: "warning", value: "windows_unisolated" });
-    if (scan.fragments.length) {
+    if (cwd) result.cwd = cwd;
+    if (!winNativeSandbox) {
+      result.facts.push({ kind: "warning", value: "windows_unisolated" });
+    }
+    if (scan.fragments.length && !winNativeSandbox) {
       result.risk = "danger";
       if (scan.deleteReason) {
         result.facts.push({ kind: "warning", value: scan.deleteReason, risk: "danger" });
@@ -266,6 +281,20 @@ export async function prepareRequestFacts(
       };
     const publishKind = detectPublishCommand(undefined, request.command, "win32");
     if (publishKind) return { result, incomplete: true, publishCommand: publishKind };
+    if (winNativeSandbox || winTlsRetry) {
+      const tlsMatch = detectWindowsSystemTlsCommand(request.command);
+      if (tlsMatch || winTlsRetry) {
+        const analysis = analyzeWindowsSandboxedCommand(request.command, false);
+        result.analysis = analysis;
+        const fallbackTool = analysis.commands[0]?.program ?? "windows-tls";
+        const tool = tlsMatch?.tool ?? fallbackTool.split(/[\\/]/).at(-1) ?? "windows-tls";
+        return { result, incomplete: false, windowsTlsTool: tool };
+      }
+      const analysis = analyzeWindowsSandboxedCommand(request.command, false);
+      result.analysis = analysis;
+      result.reason = "permission_ask";
+      return { result, incomplete: false };
+    }
     const readOnly =
       scan.fragments.length || scan.mappedDrive
         ? undefined
@@ -935,7 +964,9 @@ async function commandFacts(
       ({ program, args }) => program === "curl" && curlFollowsRedirects(args),
     ) &&
     !(
-      (context.platform !== "win32" || input.wslCommand === true) &&
+      (context.platform !== "win32" ||
+        input.wslCommand === true ||
+        input.isolation === "srt_win") &&
       request.outsideSandbox !== true &&
       (await input.commandIsolation?.(context.signal)) === true
     )
@@ -952,8 +983,7 @@ async function commandFacts(
         (value): ApprovalFact => ({ kind: "network", value }),
       ),
     );
-    const verifiedSandbox =
-      (input.isolation === "srt" || input.isolation === "wsl2") && request.outsideSandbox !== true;
+    const verifiedSandbox = isVerifiedSandbox(input.isolation) && request.outsideSandbox !== true;
     const sensitive = isSensitiveWorkplace(input);
     const webAllowed = effectiveLevel(settings.levels.web, input.botOverrides?.web) !== "never";
     const commandDomainAllowed = (domain: string) =>
@@ -988,7 +1018,7 @@ async function commandFacts(
   // Inside a verified sandbox (mode "allow"), piped download-and-execute stays level 1 unless
   // run outside the sandbox; outside the sandbox it keeps its level-3 danger warning.
   const sandboxContainedDownloadExec =
-    (input.isolation === "srt" || input.isolation === "wsl2") &&
+    isVerifiedSandbox(input.isolation) &&
     request.outsideSandbox !== true &&
     (input.settings.sandboxCommandMode ?? "allow") === "allow";
   const dangers = sandboxContainedDownloadExec
@@ -998,7 +1028,9 @@ async function commandFacts(
     // Only a current target probe can justify relying on the sandbox. No concrete path means
     // this remains incomplete/nonrememberable even when YOLO may release the ordinary ask.
     const isolated =
-      (context.platform !== "win32" || input.wslCommand === true) &&
+      (context.platform !== "win32" ||
+        input.wslCommand === true ||
+        input.isolation === "srt_win") &&
       request.outsideSandbox !== true &&
       (await input.commandIsolation?.(context.signal)) === true;
     if (isolated) facts.push({ kind: "warning", value: "unknown_command_directory_sandboxed" });

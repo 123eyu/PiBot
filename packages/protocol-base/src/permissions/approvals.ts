@@ -206,6 +206,11 @@ export const ApprovalSchema = z
      * directly" records the consent and allows this round, answered with `grantWindowsConsent`.
      */
     windowsConsentOffer: z.literal(true).optional(),
+    /**
+     * Unisolated Windows command card when WSL cannot be enabled and the native Windows sandbox
+     * fallback is available to install right from the card.
+     */
+    winNativeSandboxOffer: z.literal(true).optional(),
     /** Plain-language summary rendered above collapsible technical details. */
     plainSummary: ApprovalPlainSummarySchema.optional(),
     /** Redacted source label when requested after reading untrusted web or email content. */

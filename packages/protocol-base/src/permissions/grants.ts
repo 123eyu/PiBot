@@ -101,6 +101,13 @@ export const GrantScopeSchema = z.discriminatedUnion("kind", [
     root: text,
     target: ExecutionLocationTargetSchema.optional(),
   }),
+  // Windows system-TLS tool allowed to run outside the native Windows sandbox per Bot, program, and folder.
+  z.strictObject({
+    kind: z.literal("outside_tls"),
+    program: text.max(64),
+    root: text,
+    target: ExecutionLocationTargetSchema.optional(),
+  }),
 ]);
 export const GrantSchema = z
   .strictObject({
@@ -123,7 +130,8 @@ export const GrantSchema = z
           scope.kind === "secret" ||
           scope.kind === "project_trust" ||
           scope.kind === "account_cli_read" ||
-          scope.kind === "docker_project")) ||
+          scope.kind === "docker_project" ||
+          scope.kind === "outside_tls")) ||
       (["read_file", "list_dir"].includes(category) && scope.kind === "folder") ||
       (category === "write_file" && scope.kind === "workplace") ||
       (category === "bot_contact" && scope.kind === "bot_pair") ||

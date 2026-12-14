@@ -273,6 +273,7 @@ export class ApprovalService {
     private readonly taskScope: (context: ToolRunContext) => string | undefined = () => undefined,
     /** Display name of a model provider; custom providers are otherwise only a UUID. */
     private readonly providerName: (providerId: string) => string | null = () => null,
+    private readonly canOfferWinNativeSandbox: () => boolean = () => false,
   ) {
     this.repo = new ApprovalsRepo(deps.db);
     this.audit = new AuditRepo(deps.db, deps.redactor, undefined, deps.logger);
@@ -609,7 +610,11 @@ export class ApprovalService {
                                         ? zh
                                           ? `在 ${scope.root} 中运行仅限本项目的 Docker 容器（不含宿主挂载或特权模式）`
                                           : `Project-only Docker containers in ${scope.root} (no host mounts or privileged mode)`
-                                        : scope.root;
+                                        : scope.kind === "outside_tls"
+                                          ? zh
+                                            ? `在 ${scope.root} 中允许 ${scope.program} 在 Windows 沙箱外联网运行`
+                                            : `Run ${scope.program} outside the Windows sandbox in ${scope.root}`
+                                          : scope.root;
         display.facts.push({
           kind: "warning",
           value: `${zh ? "记住授权的实际范围" : "Actual scope of remembered permission"}: ${deviceScope ? `${deviceScope} · ` : ""}${description}`,
@@ -794,6 +799,12 @@ export class ApprovalService {
       result.risk === "normal" &&
       roundAllowable
         ? { windowsConsentOffer: true as const }
+        : {}),
+      ...(!guest &&
+      call.tool === "run_command" &&
+      isolation.reason === "windows_unisolated" &&
+      this.canOfferWinNativeSandbox()
+        ? { winNativeSandboxOffer: true as const }
         : {}),
       ...(card?.computer ? { computer: card.computer } : {}),
       ...(screenshot ? { screenshot } : {}),

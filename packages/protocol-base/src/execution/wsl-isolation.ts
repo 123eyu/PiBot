@@ -43,6 +43,41 @@ const check = z.enum([
 ]);
 const confirm = z.literal(true);
 
+const winNativeReason = z.enum([
+  "win_sandbox_platform_unsupported",
+  "win_sandbox_binary_missing",
+  "win_sandbox_not_installed",
+  "win_sandbox_reinstall_required",
+  "win_sandbox_seclogon_disabled",
+  "win_sandbox_wfp_inactive",
+  "win_sandbox_uac_cancelled",
+  "win_sandbox_uac_timeout",
+  "win_sandbox_no_admin",
+  "win_sandbox_install_failed",
+  "win_sandbox_uninstall_failed",
+  "win_sandbox_in_use",
+  "win_sandbox_probe_failed",
+  "win_sandbox_busy",
+  "win_sandbox_confirmation_required",
+]);
+export type WinNativeSandboxReason = z.infer<typeof winNativeReason>;
+
+export const WinNativeSandboxStatusSchema = z.strictObject({
+  supported: z.boolean(),
+  installed: z.boolean(),
+  active: z.boolean(),
+  needsReinstall: z.boolean(),
+  dismissed: z.boolean(),
+  busy: z.boolean(),
+  seclogon: z
+    .enum(["ok", "running", "stopped-manual", "stopped-auto", "disabled", "missing", "cannot-read"])
+    .optional(),
+  wfpState: z.enum(["installed", "absent", "cannot-read", "loopback-mismatch"]).optional(),
+  reason: winNativeReason.optional(),
+  problem: winNativeReason.optional(),
+});
+export type WinNativeSandboxStatus = z.infer<typeof WinNativeSandboxStatusSchema>;
+
 export const WslStatusSchema = z.strictObject({
   active: z.boolean(),
   offer: z.boolean(),
@@ -70,6 +105,7 @@ export const WslStatusSchema = z.strictObject({
       origin: z.literal("dl-cdn.alpinelinux.org"),
     })
     .optional(),
+  nativeSandbox: WinNativeSandboxStatusSchema.optional(),
 });
 
 export type WslStatus = z.infer<typeof WslStatusSchema>;
@@ -81,6 +117,9 @@ export const WslIsolationMethods = {
       z.strictObject({ action: z.literal("disable"), confirm }),
       z.strictObject({ action: z.literal("dismiss"), confirm }),
       z.strictObject({ action: z.literal("select"), confirm, choice }),
+      z.strictObject({ action: z.literal("installNative"), confirm }),
+      z.strictObject({ action: z.literal("uninstallNative"), confirm }),
+      z.strictObject({ action: z.literal("dismissNative"), confirm }),
     ]),
     result: WslStatusSchema,
   },

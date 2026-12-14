@@ -309,8 +309,8 @@ export async function executeRunCommand(
       toolCallId: prepared.call.id,
       exitCode: result.exitCode,
       durationMs: result.durationMs,
-      ...(result.isolationBackend === "wsl"
-        ? { isolated: true, isolationBackend: "wsl" as const }
+      ...(result.isolationBackend === "wsl" || result.isolationBackend === "srt_win"
+        ? { isolated: true, isolationBackend: result.isolationBackend }
         : windowsUnisolated
           ? { isolated: false }
           : {}),

@@ -171,6 +171,7 @@ const warnings: Record<string, TranslationKey> = {
   windows_delete_unparsed: "facts.value.windows_delete_unparsed",
   outside_sandbox: "facts.value.outside_sandbox",
   outside_sandbox_login: "facts.value.outside_sandbox_login",
+  outside_sandbox_tls: "facts.value.outside_sandbox_tls",
   system_service: "facts.value.system_service",
   local_service: "facts.value.local_service",
   sandbox_outside_auto: "permissions.sandboxRememberedOutside",

@@ -20,7 +20,9 @@ export function requiresOutsideExecution(result: PolicyResult) {
     result.facts.some(
       (fact) =>
         fact.kind === "warning" &&
-        ["outside_sandbox_login", "sandbox_outside_auto"].includes(fact.value),
+        ["outside_sandbox_login", "outside_sandbox_tls", "sandbox_outside_auto"].includes(
+          fact.value,
+        ),
     )
   );
 }

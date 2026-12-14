@@ -24,6 +24,8 @@ export const OutsideSandboxFactsSchema = z.discriminatedUnion("status", [
     localService: z
       .strictObject({ kind: z.literal("local_service"), rule: z.string(), target: z.string() })
       .optional(),
+    /** True when the preceding sandboxed run on Windows hit a Schannel/WinHTTP TLS error. */
+    windowsTlsBlock: z.boolean().optional(),
   }),
   z.strictObject({
     status: z.literal("unavailable"),

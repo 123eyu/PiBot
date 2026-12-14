@@ -109,6 +109,7 @@ export function sandboxBlockGuidance(
     });
   const machRegister = block.items.some((item) => item.rule === "mach_register");
   const websiteCard = block.items.some((item) => item.networkDomain);
+  const windowsTls = block.items.some((item) => item.rule === "tls_schannel");
   const advice = block.kinds.flatMap((kind) =>
     kind === "outside_workplace_write"
       ? [OUTSIDE_WRITE_GUIDANCE]
@@ -123,9 +124,13 @@ export function sandboxBlockGuidance(
             ? [SYSTEM_SERVICE_RETRY]
             : kind === "system_service" && machRegister
               ? [MACH_REGISTER_ADVICE]
-              : kind === "network" && websiteCard
-                ? [WEBSITE_RETRY]
-                : (BLOCK_ADVICE[kind] ?? []),
+              : kind === "network" && windowsTls
+                ? [
+                    "Windows 原生沙箱限制导致这个工具的系统 HTTPS/TLS 握手失败：用 run_command 的 outsideSandbox: true 重跑同一条命令（同一工作目录），会请用户确认在沙箱外运行这一条（并可记住）。 / Windows native sandbox restrictions prevented this tool's system HTTPS/TLS handshake: rerun the same command in the same folder with run_command outsideSandbox: true to ask the user to run this tool outside the sandbox (and optionally remember it).",
+                  ]
+                : kind === "network" && websiteCard
+                  ? [WEBSITE_RETRY]
+                  : (BLOCK_ADVICE[kind] ?? []),
   );
   if (block.items.some(isSharedTempItem)) advice.push(SYSTEM_TEMP_ADVICE);
   if (block.items.some((item) => item.rule === PROCESS_LIST_RULE))

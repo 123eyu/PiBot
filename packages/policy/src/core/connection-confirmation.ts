@@ -8,6 +8,7 @@ import {
 import { ACCOUNT_CLI_READ_REASON, ACCOUNT_CLI_WRITE_REASON } from "../commands/cli-account-ops.ts";
 import { DOCKER_PROJECT_SAFE_REASON } from "../commands/docker-safety.ts";
 import { PUBLISH_COMMAND_REASON } from "../commands/publish-commands.ts";
+import { WINDOWS_TLS_OUTSIDE_SANDBOX_REASON } from "../commands/windows-tls.ts";
 import { BROWSER_PUBLISH_REASON } from "./browser-publish.ts";
 import {
   DISPATCH_FOLDER_CONFIRM,
@@ -108,6 +109,7 @@ export function mustAskNow(
       result.reason === ACCOUNT_CLI_WRITE_REASON ||
       result.reason === ACCOUNT_CLI_READ_REASON ||
       result.reason === DOCKER_PROJECT_SAFE_REASON ||
+      result.reason === WINDOWS_TLS_OUTSIDE_SANDBOX_REASON ||
       result.reason === USER_GLOBAL_REGISTRY_REASON)
   );
 }

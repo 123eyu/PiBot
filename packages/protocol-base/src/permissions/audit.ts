@@ -576,7 +576,7 @@ export const AuditDetailSchema = z.strictObject({
    * no command sandbox). Absent when isolation applied or was not evaluated.
    */
   isolated: z.boolean().optional(),
-  isolationBackend: z.literal("wsl").optional(),
+  isolationBackend: z.enum(["wsl", "srt_win"]).optional(),
   /**
    * command finished: a listed outside run executed its stdin filter stages by their
    * verified system path instead of a PATH lookup; the approved text is unchanged.

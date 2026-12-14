@@ -186,7 +186,7 @@ export class ApprovalsRepo {
       .prepare(
         `SELECT id,category,EXISTS(SELECT 1 FROM json_each(request,'$.facts') f
           WHERE json_extract(f.value,'$.kind')='warning'
-            AND json_extract(f.value,'$.value') IN ('outside_sandbox','outside_sandbox_login')
+            AND json_extract(f.value,'$.value') IN ('outside_sandbox','outside_sandbox_login','outside_sandbox_tls')
         ) AS sandbox
         FROM approvals WHERE run_id=? AND status='pending' ORDER BY created_at,id LIMIT 10`,
       )

@@ -64,6 +64,11 @@ export {
   windowsSkillScript,
 } from "./commands/scripts.ts";
 export { windowsReadShape } from "./commands/windows-approval-shape.ts";
+export {
+  detectWindowsSystemTlsCommand,
+  WINDOWS_TLS_OUTSIDE_SANDBOX_REASON,
+  type WindowsSystemTlsMatch,
+} from "./commands/windows-tls.ts";
 export { agentLaunchPolicy } from "./core/agent-launch.ts";
 export * from "./core/browser-publish.ts";
 export { commandLiteralPaths } from "./core/command-path-risk.ts";
@@ -161,6 +166,7 @@ export {
   AFTER_UNTRUSTED_STEP,
   type CommandIsolationKind,
   isReadonlyOrBuildCommand,
+  isVerifiedSandbox,
   PROJECT_TRUST_REASON,
   SANDBOX_CONTAINED_REASON,
   TASK_PREFLIGHT_REASON,

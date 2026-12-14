@@ -608,6 +608,10 @@ async function prepareToolCurrent(
   const fixedOutside =
     input.tool === "run_command" &&
     fixedOutsideCommand(policy.analyzeCommand(input.args.command), local.deps.platform);
+  const winTlsBlocked =
+    input.tool === "run_command" &&
+    local.deps.platform === "win32" &&
+    (context.sandboxBlocks?.windowsTlsBlock(input.args) ?? false);
   const outsideSandbox =
     input.tool === "run_command" &&
     (input.args.outsideSandbox ||
@@ -615,7 +619,8 @@ async function prepareToolCurrent(
       automatic.length ||
       blockedService ||
       context.sandboxBlocks?.systemService(input.args) ||
-      fixedOutside)
+      fixedOutside ||
+      winTlsBlocked)
       ? outsideSandboxFacts({
           platform: local.deps.platform,
           local: (workplace.boundary.location?.target ?? "local") === "local",
@@ -630,6 +635,13 @@ async function prepareToolCurrent(
           registry: context.sandboxBlocks,
           localService: blockedService,
           systemService: context.sandboxBlocks?.systemService(input.args),
+          winNativeActive:
+            local.deps.platform === "win32" &&
+            (await local
+              .targetFor(workplace.boundary.location)
+              .isolationStatus(signal)
+              .then((status) => status.available && status.reason === "srt_win")
+              .catch(() => false)),
         })
       : undefined;
   // A group run produces its files in the group's own output folder, so that folder stops
@@ -782,19 +794,20 @@ async function prepareToolCurrent(
   if (input.tool === "run_command" && !input.args.docker) {
     if (wslBinding) {
       commandIsolationKind = "wsl2";
-    } else if (routePlatform !== "win32") {
+    } else {
       try {
-        commandIsolationKind = (
-          await local.targetFor(workplace.boundary.location).isolationStatus(signal)
-        ).available
-          ? "srt"
+        const status = await local.targetFor(workplace.boundary.location).isolationStatus(signal);
+        commandIsolationKind = status.available
+          ? routePlatform === "win32" && status.reason === "srt_win"
+            ? "srt_win"
+            : routePlatform !== "win32"
+              ? "srt"
+              : "none"
           : "none";
       } catch {
         signal.throwIfAborted();
         commandIsolationKind = "none";
       }
-    } else {
-      commandIsolationKind = "none";
     }
   }
   const sensitiveFolder = workplace.value.folders.some((folder) => folder.sensitive === true);
@@ -1545,7 +1558,9 @@ async function prepareToolCurrent(
       result.facts.some(
         (fact) =>
           fact.kind === "warning" &&
-          ["sandbox_outside_auto", "outside_sandbox_login"].includes(fact.value),
+          ["sandbox_outside_auto", "outside_sandbox_login", "outside_sandbox_tls"].includes(
+            fact.value,
+          ),
       ) ||
       context.routineSource ||
       gitConfiguration ||

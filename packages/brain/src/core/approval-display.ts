@@ -124,6 +124,10 @@ const warnings: Record<string, [string, string]> = {
     "这个程序需要读取你本机的登录凭据或配置（如 aws、gh、kubectl、ssh），在安全隔离里无法运行，因此请你批准直接运行（不受安全隔离限制）",
     "This program needs your own login or configuration (aws, gh, kubectl, ssh credentials and the like) and cannot work inside safety isolation, so it asks to run directly outside isolation",
   ],
+  outside_sandbox_tls: [
+    "这个工具在沙箱里联不上网（Windows 的限制），要在沙箱外运行这一条吗？",
+    "This tool can’t connect to the internet inside the sandbox (a Windows limit). Run this one outside the sandbox?",
+  ],
   system_service: ["只放行这一项系统服务。", "Only this system service is allowed."],
   local_service: [
     "本机服务：这次会额外开放卡片上列出的这一个本机服务地址；其他未授权的本机服务仍受安全隔离限制，已有网络与本机服务授权保持不变",

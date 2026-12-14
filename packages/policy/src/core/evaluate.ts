@@ -17,6 +17,7 @@ import { parseInput } from "./request-input.ts";
 import {
   AFTER_UNTRUSTED_STEP,
   isReadonlyOrBuildCommand,
+  isVerifiedSandbox,
   SANDBOX_CONTAINED_REASON,
 } from "./sandbox-level1.ts";
 import type { CommandAnalysis, EvaluationInput, PolicyOptions, PolicyResult } from "./types.ts";
@@ -135,7 +136,7 @@ function judge(
       );
       const sandboxMode = input.settings.sandboxCommandMode ?? "allow";
       const explicitIsolation = input.isolation;
-      const verifiedSandbox = explicitIsolation === "srt" || explicitIsolation === "wsl2";
+      const verifiedSandbox = isVerifiedSandbox(explicitIsolation);
       const sensitive = isSensitiveWorkplace(input);
       const containedBase =
         !prepared.outside &&
@@ -184,7 +185,7 @@ function judge(
         containedBase &&
         !input.request.background &&
         (result.reason === "permission_always" || result.reason === "incomplete_analysis") &&
-        (platform !== "win32" || input.wslCommand === true) &&
+        (platform !== "win32" || input.wslCommand === true || explicitIsolation === "srt_win") &&
         (await input.commandIsolation?.(signal)) === true
       ) {
         signal.throwIfAborted();
