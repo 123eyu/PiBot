@@ -8,6 +8,9 @@ export {
   filterExistingWindowsDenyPaths,
   isWindowsSameOrAncestor,
   normalizeLocalWindowsPath,
+  type ResolveSrtWinOptions,
+  resolveBundledSrtWinPath,
+  resolveBundledSrtWinSpawn,
   resolveSrtWinPath,
   resolveSrtWinSpawn,
   windowsDriveLetter,
@@ -21,6 +24,13 @@ export {
   type WinNativeRuntime,
   type WinNativeRuntimeOptions,
 } from "./runtime.ts";
+export {
+  ensureVerifiedStagedSrtWin,
+  type SrtWinStageAudit,
+  SrtWinStageError,
+  type SrtWinStageEvent,
+  type SrtWinStageEventKind,
+} from "./stage.ts";
 export {
   inspectWinNativeSandbox,
   mapWindowsSandboxError,

@@ -14,10 +14,12 @@ import { bundledNodePath } from "../runtime/child-node.ts";
 import {
   filterExistingWindowsDenyPaths,
   filterWindowsNativeDenyReadPaths,
+  resolveBundledSrtWinPath,
   resolveSrtWinPath,
   windowsNativeAllowReadPaths,
   windowsNativeDenyWritePaths,
 } from "../win-native/paths.ts";
+import { SrtWinStageError } from "../win-native/stage.ts";
 import { profileRoot } from "./profile-paths.ts";
 import {
   type BotReadContext,
@@ -113,8 +115,14 @@ export function createSandboxDependencies(
         if (!helper) throw new ExecError("isolation_unavailable", "seccomp_helper_unavailable");
       }
       if (options.platform === "win32") {
-        srtWin = await resolveSrtWinPath({ resourcesDir: options.resourcesDir, env: options.env });
-        if (!srtWin) throw new ExecError("isolation_unavailable", "srt_win_unavailable");
+        // Verify the bundled original exists here; staging + SHA-256 verification runs before
+        // every command in `config()` so tampering between commands is caught immediately.
+        const bundled = await resolveBundledSrtWinPath({
+          resourcesDir: options.resourcesDir,
+          env: options.env,
+        });
+        if (!bundled) throw new ExecError("isolation_unavailable", "srt_win_unavailable");
+        srtWin = bundled.path;
       }
       return { rg, ...(helper ? { helper } : {}), ...(srtWin ? { srtWin } : {}) };
     })().catch((error) => {
@@ -170,7 +178,23 @@ export function createSandboxConfig(options: ExecOptions) {
     readonlyReferences = false,
     readRoots: readonly string[] = [],
   ) {
-    const { rg, helper, srtWin } = await dependencies();
+    const { rg, helper } = await dependencies();
+    let srtWin: string | undefined;
+    if (options.platform === "win32") {
+      try {
+        srtWin = await resolveSrtWinPath({
+          resourcesDir: options.resourcesDir,
+          env: options.env,
+          onStageEvent: options.winNative?.onStageEvent,
+        });
+      } catch (error) {
+        if (error instanceof SrtWinStageError) {
+          throw new ExecError("isolation_unavailable", "srt_win_unavailable");
+        }
+        throw error;
+      }
+      if (!srtWin) throw new ExecError("isolation_unavailable", "srt_win_unavailable");
+    }
     const temp = await realpath(options.tempDir);
     // Created up front: on Linux a missing deny path would become a mount-point file.
     const hosts = join(temp, SANDBOX_HOST_DIR);

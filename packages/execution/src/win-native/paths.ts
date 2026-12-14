@@ -1,13 +1,13 @@
 import { constants, existsSync } from "node:fs";
-import { access, copyFile, mkdir, readdir, realpath, rename, stat } from "node:fs/promises";
+import { access, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { homedir } from "node:os";
 import { dirname, join, sep, win32 } from "node:path";
 import {
   resolveSrtWin,
   type SrtWinSpawn,
   VENDORED_SRT_WIN_EXE,
 } from "@anthropic-ai/sandbox-runtime";
+import { ensureVerifiedStagedSrtWin, type SrtWinStageAudit } from "./stage.ts";
 
 const ARCH_DIRS: Record<string, "x64" | "arm64"> = {
   x64: "x64",
@@ -38,72 +38,21 @@ function workspaceRuntimeRoot(): string | undefined {
   }
 }
 
-/**
- * Copies `srt-win.exe` (and any sibling VC++ runtime DLLs) out of `%USERPROFILE%` into
- * `%ProgramData%\Pi Bot\srt-win\<arch>-<size>-<mtime>\` so `CreateProcessWithLogonW(srt-sandbox)`
- * can execute it on per-user NSIS installs. `srt-win install` stamps ambient write-deny for
- * `srt-sandbox` on `%ProgramData%`, while `BUILTIN\Users` inherits read+execute.
- */
-async function stageSrtWinIfInUserProfile(
-  sourceExe: string,
-  arch: "x64" | "arm64",
-  env?: NodeJS.ProcessEnv,
-): Promise<string> {
-  if (process.platform !== "win32") return sourceExe;
-  const profileRoot = (env ? envValue(env, "USERPROFILE") : undefined) ?? homedir();
-  if (!profileRoot || !isWindowsSameOrAncestor(profileRoot, sourceExe)) return sourceExe;
-  const programData =
-    (env ? envValue(env, "ProgramData") : undefined) ??
-    (windowsDriveLetter(sourceExe) ? `${windowsDriveLetter(sourceExe)}:\\ProgramData` : undefined);
-  if (!programData) return sourceExe;
-  try {
-    const info = await stat(sourceExe);
-    const versionTag = `${arch}-${info.size}-${Math.trunc(info.mtimeMs)}`;
-    const targetDir = win32.join(programData, "Pi Bot", "srt-win", versionTag);
-    const targetExe = win32.join(targetDir, "srt-win.exe");
-    const alreadyStaged = await access(targetExe, constants.F_OK).then(
-      () => true,
-      () => false,
-    );
-    if (!alreadyStaged) {
-      await mkdir(targetDir, { recursive: true });
-      const tempExe = `${targetExe}.tmp-${process.pid}-${Date.now()}`;
-      await copyFile(sourceExe, tempExe);
-      await rename(tempExe, targetExe).catch(async () => {
-        // Another concurrent probe may have raced and staged the exact same immutable versionTag.
-        await access(targetExe, constants.F_OK);
-      });
-    }
-    // Mirror any sibling Visual C++ runtime DLLs placed beside the bundled binary.
-    const sourceDir = dirname(sourceExe);
-    const siblings = await readdir(sourceDir).catch(() => []);
-    for (const file of siblings) {
-      if (!/^(?:vcruntime|msvcp|concrt)[^\\/]*\.dll$/iu.test(file)) continue;
-      const dest = win32.join(targetDir, file);
-      const exists = await access(dest, constants.F_OK).then(
-        () => true,
-        () => false,
-      );
-      if (!exists) {
-        await copyFile(win32.join(sourceDir, file), dest).catch(() => undefined);
-      }
-    }
-    return targetExe;
-  } catch {
-    // If %ProgramData% is locked down, fall back to the original resolved path.
-    return sourceExe;
-  }
-}
-
-/**
- * Resolves the packaged or workspace `srt-win.exe` binary. Always uses the explicit path required
- * by `@anthropic-ai/sandbox-runtime`'s `resolveSrtWin` (which never falls back implicitly).
- */
-export async function resolveSrtWinPath(options: {
+export interface ResolveSrtWinOptions {
   resourcesDir?: string;
   arch?: string;
   env?: NodeJS.ProcessEnv;
-}): Promise<string | undefined> {
+  onStageEvent?: SrtWinStageAudit;
+}
+
+/**
+ * Resolves the bundled or workspace `srt-win.exe` binary directly, WITHOUT staging into
+ * `%ProgramData%`. Elevated operations (install / uninstall behind UAC) and current-user status
+ * checks MUST use this path so they never execute a copy from a shared directory.
+ */
+export async function resolveBundledSrtWinPath(
+  options: Omit<ResolveSrtWinOptions, "onStageEvent">,
+): Promise<{ path: string; arch: "x64" | "arm64" } | undefined> {
   const arch = ARCH_DIRS[options.arch ?? process.arch];
   if (!arch) return undefined;
   const runtime = join("node_modules", "@anthropic-ai", "sandbox-runtime");
@@ -122,16 +71,39 @@ export async function resolveSrtWinPath(options: {
   }
   for (const candidate of candidates) {
     const found = await existingFile(candidate);
-    if (found) return stageSrtWinIfInUserProfile(found, arch, options.env);
+    if (found) return { path: found, arch };
   }
   return undefined;
 }
 
-export async function resolveSrtWinSpawn(options: {
-  resourcesDir?: string;
-  arch?: string;
-  env?: NodeJS.ProcessEnv;
-}): Promise<{ path: string; spawn: SrtWinSpawn } | undefined> {
+export async function resolveBundledSrtWinSpawn(
+  options: Omit<ResolveSrtWinOptions, "onStageEvent">,
+): Promise<{ path: string; spawn: SrtWinSpawn } | undefined> {
+  const found = await resolveBundledSrtWinPath(options);
+  if (!found) return undefined;
+  return { path: found.path, spawn: resolveSrtWin({ path: found.path }) };
+}
+
+/**
+ * Resolves and SHA-256-verifies the staged `srt-win.exe` binary for `CreateProcessWithLogonW(srt-sandbox)`
+ * runs on per-user installs. Never used for elevated UAC operations.
+ */
+export async function resolveSrtWinPath(
+  options: ResolveSrtWinOptions,
+): Promise<string | undefined> {
+  const found = await resolveBundledSrtWinPath(options);
+  if (!found) return undefined;
+  return ensureVerifiedStagedSrtWin({
+    sourceExe: found.path,
+    arch: found.arch,
+    env: options.env,
+    onStageEvent: options.onStageEvent,
+  });
+}
+
+export async function resolveSrtWinSpawn(
+  options: ResolveSrtWinOptions,
+): Promise<{ path: string; spawn: SrtWinSpawn } | undefined> {
   const path = await resolveSrtWinPath(options);
   if (!path) return undefined;
   return { path, spawn: resolveSrtWin({ path }) };

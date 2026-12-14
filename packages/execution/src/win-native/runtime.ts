@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { installWinNativeSandbox, uninstallWinNativeSandbox } from "./lifecycle.ts";
+import type { SrtWinStageEvent } from "./stage.ts";
 import {
   inspectWinNativeSandbox,
   mapWindowsSandboxError,
@@ -23,12 +24,15 @@ export type WinNativeAuditAction =
   | "win_sandbox_install"
   | "win_sandbox_uninstall"
   | "win_sandbox_verify"
-  | "win_sandbox_dismiss";
+  | "win_sandbox_dismiss"
+  | "win_sandbox_stage"
+  | "win_sandbox_stage_mismatch";
 
 export interface WinNativeAuditEntry {
   action: WinNativeAuditAction;
   outcome: "ok" | "error";
   reason?: WinNativeSandboxReason;
+  detail?: string;
 }
 
 export interface WinNativeRuntimeOptions {
@@ -82,6 +86,15 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
     }
   }
 
+  function handleStageEvent(event: SrtWinStageEvent) {
+    void recordAudit({
+      action: event.kind === "staged" ? "win_sandbox_stage" : "win_sandbox_stage_mismatch",
+      outcome: event.kind === "staged" ? "ok" : "error",
+      ...(event.kind !== "staged" ? { reason: "win_sandbox_stage_failed" as const } : {}),
+      ...(event.detail ? { detail: event.detail } : {}),
+    });
+  }
+
   async function computeStatus(
     signal: AbortSignal,
     opts?: { refresh?: boolean; verifyEgress?: boolean },
@@ -108,6 +121,7 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
       resourcesDir: options.resourcesDir,
       env: options.env,
       verifyEgress: opts?.verifyEgress && state.enabled === true,
+      onStageEvent: handleStageEvent,
     });
     signal.throwIfAborted();
     const installed = inspection.installed;
@@ -116,7 +130,8 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
       installed &&
       !inspection.needsReinstall &&
       inspection.reason !== "win_sandbox_seclogon_disabled" &&
-      inspection.reason !== "win_sandbox_wfp_inactive";
+      inspection.reason !== "win_sandbox_wfp_inactive" &&
+      inspection.reason !== "win_sandbox_stage_failed";
     // Only count as active when Pi Bot's own persisted opt-in is enabled AND the live
     // srt-sandbox account + WFP check passes (or the user previously installed and enabled it).
     const active = usable && state.enabled === true;
@@ -169,6 +184,7 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
           platform: options.platform,
           resourcesDir: options.resourcesDir,
           env: options.env,
+          onStageEvent: handleStageEvent,
         });
         await installWinNativeSandbox({
           platform: options.platform,
@@ -176,6 +192,7 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
           env: options.env,
           force: current.needsReinstall || current.installed,
           signal,
+          onStageEvent: handleStageEvent,
         });
         await saveState(path, {
           enabled: true,
@@ -247,6 +264,8 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
       cached = undefined;
       cachedAt = 0;
     },
+
+    onStageEvent: handleStageEvent,
   };
 }
 
