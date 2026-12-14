@@ -191,6 +191,27 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
             )}`}
           />
         )}
+        {descriptor?.id === "qwen" && (
+          <SettingsRow icon="info" tone="blue" label={t("externalAgents.status.qwenAuth")} />
+        )}
+        {descriptor?.deviceLoginCommand &&
+          descriptor.deviceLoginCommand !== descriptor.loginCommand && (
+            <SettingsRow
+              icon="terminal"
+              tone="blue"
+              label={t("externalAgents.status.remoteLogin")}
+              note={descriptor.deviceLoginCommand}
+            >
+              <Button
+                variant="pill"
+                onClick={() =>
+                  void navigator.clipboard.writeText(descriptor.deviceLoginCommand ?? "")
+                }
+              >
+                {t("externalAgents.status.copy")}
+              </Button>
+            </SettingsRow>
+          )}
         {defaults.accountStatus.kind === "login_required" &&
           (() => {
             const loginCommand = (
@@ -243,7 +264,11 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
             icon="warning"
             tone="amber"
             label={t("externalAgents.status.versionBadge")}
-            note={t("externalAgents.status.version", { name })}
+            note={
+              descriptor.minimumVersion
+                ? t("externalAgents.status.minimum", { version: descriptor.minimumVersion })
+                : t("externalAgents.status.version", { name })
+            }
           >
             <a
               className={styles.link}

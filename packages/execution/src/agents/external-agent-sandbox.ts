@@ -54,6 +54,12 @@ const EXCEPTIONS: Readonly<Record<string, "readWrite" | "readOnly">> = {
  * with EPERM, so without the sibling its settings never save. macOS only (a write glob); Linux
  * SRT drops write globs, so there Claude keeps the in-place limitation.
  */
+const VENDOR_STATE: Readonly<Record<string, string>> = {
+  ".copilot": "copilot",
+  ".kimi-code": "kimi",
+  ".qwen": "qwen",
+  ".cline": "cline",
+};
 const ATOMIC_SIBLINGS: Readonly<Record<string, string>> = { ".claude.json": ".claude.json.tmp.*" };
 /**
  * Inside a writable grant, the agent's own installed program stays read-only: a binary rewritten
@@ -61,6 +67,10 @@ const ATOMIC_SIBLINGS: Readonly<Record<string, string>> = { ".claude.json": ".cl
  */
 const GRANT_WRITE_DENIES: Readonly<Record<string, readonly string[]>> = {
   ".opencode": ["bin"],
+  ".copilot": ["bin", "pkg", "cache"],
+  ".kimi-code": ["bin"],
+  ".qwen": ["bin"],
+  ".cline": ["bin"],
   // Codex's standalone installer keeps its releases here; ~/.local/bin/codex points into it.
   ".codex": ["packages"],
   // Antigravity unpacks its bundled plugins (with sidecar programs) into `builtin` and stages its
@@ -91,6 +101,7 @@ export interface AgentAllowanceInput {
 }
 
 export interface ExternalAgentSandboxInput {
+  agentKind?: string;
   platform: NodeJS.Platform;
   /** The user's real home: the agent finds its login there. */
   systemHome: string;
@@ -263,7 +274,10 @@ export async function externalAgentSandboxConfig(
     const lexical = join(home, ...relative.split("/"));
     const targets = [...new Set(await denyTargets(lexical))];
     const exception = EXCEPTIONS[relative];
-    const permitted = exception === mode || (exception === "readWrite" && mode === "readOnly");
+    const permitted =
+      exception === mode ||
+      (exception === "readWrite" && mode === "readOnly") ||
+      (VENDOR_STATE[relative] !== undefined && VENDOR_STATE[relative] === input.agentKind);
     for (const target of targets) {
       // A grant may never contain a protected root or Pi Bot's data (e.g. "Library" or ".").
       if (

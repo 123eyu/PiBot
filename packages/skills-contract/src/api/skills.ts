@@ -256,7 +256,7 @@ export const SkillCatalogItemSchema = z.strictObject({
   /** The built-in method's labels in both languages; display only. */
   builtinLabels: SkillLabelsSchema.optional(),
   /** The other AI tool it was brought over from. */
-  originTool: z.enum(["claude-code", "codex", "cursor", "pi", "opencode"]).optional(),
+  originTool: z.enum(["claude-code", "codex", "cursor", "pi", "opencode", "dsh"]).optional(),
   /** Bots that have an enabled copy of their own. */
   bots: z.array(IdSchema).max(500),
   /** Groups in which some member has an enabled copy. */

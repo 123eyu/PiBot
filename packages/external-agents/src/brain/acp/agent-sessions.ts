@@ -11,7 +11,11 @@ import {
   sessionNotification,
 } from "@pibot/acp-schemas";
 import { ConnectorStartError } from "@pibot/execution";
-import type { AgentSessionOptions, ExternalAgentId } from "@pibot/external-agents-contract";
+import {
+  type AgentSessionOptions,
+  agentDescriptor,
+  type ExternalAgentId,
+} from "@pibot/external-agents-contract";
 import type { AgentPreferences } from "../../store/index.ts";
 import { maskAccount } from "../privacy/account-mask.ts";
 import { AcpClosedError, AcpConnection, AcpRemoteError } from "./acp-connection.ts";
@@ -343,7 +347,11 @@ export class AgentSessions {
       // Before any ACP frame: the sandbox or the program did not start (Linux: bwrap, seccomp,
       // a missing helper). The exec code and reason name it; the host's stderr says the rest.
       const facts = error && typeof error === "object" ? (error as Record<string, unknown>) : {};
-      const tail = error instanceof ConnectorStartError ? error.diagnosis.stderrTail : "";
+      const descriptor = input.agentId === "custom" ? undefined : agentDescriptor(input.agentId);
+      const tail =
+        !descriptor?.minimumVersion && error instanceof ConnectorStartError
+          ? error.diagnosis.stderrTail
+          : "";
       this.note({
         event: "agent_launch_failed",
         agentId: input.agentId,
@@ -469,7 +477,8 @@ export class AgentSessions {
       error && typeof error === "object" && "issues" in error && Array.isArray(error.issues)
         ? (error.issues[0] as { path?: unknown[] } | undefined)?.path?.map(String).join(".")
         : undefined;
-    const tail = connection.stderrTail();
+    const descriptor = input.agentId === "custom" ? undefined : agentDescriptor(input.agentId);
+    const tail = descriptor?.minimumVersion ? "" : connection.stderrTail();
     this.note({
       event: "agent_start_failed",
       agentId: input.agentId,

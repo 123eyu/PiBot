@@ -100,6 +100,9 @@ export async function startExternalAgent(
         npm_config_cache: "npm-cache",
         npm_config_logs_dir: "npm-logs",
         TMPPREFIX: "zsh",
+        // Copilot extracts its bundled runtime before ACP initialize. Its default macOS cache
+        // is under Library; a per-process cache leaves that host directory closed.
+        ...(options.sandbox.agentKind === "copilot" ? { COPILOT_CACHE_HOME: "copilot-cache" } : {}),
       },
     },
     signal: options.signal,

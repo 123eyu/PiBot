@@ -8,6 +8,7 @@ import {
   access,
   mkdir,
   mkdtemp,
+  open,
   readdir,
   readFile,
   realpath,
@@ -17,13 +18,16 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, delimiter as posixDelimiter, relative, win32 } from "node:path";
+import { windowsInstalledPath } from "@pibot/execution";
 import {
   AGENTS,
-  type AgentDescriptor,
+  agentDescriptor,
   type CustomAgent,
   type KnownAgentId,
+  presetCommand,
 } from "@pibot/external-agents-contract";
 import { type LaunchDeps, launchAgent } from "../acp/launch.ts";
+import { agentNodeVersion, type NodePackage } from "./npm-package.ts";
 
 /** Cursor took 3.3 s alone on an idle Mac (2026-11-14) and timed out at 10 s while the app ran. */
 const VERSION_TIMEOUT_MS = 25_000;
@@ -73,9 +77,14 @@ async function commonDirs(
       win32.join(profile, ".local", "bin"),
       ...(env.APPDATA ? [win32.join(env.APPDATA, "npm")] : []),
       ...(env.LOCALAPPDATA ? [win32.join(env.LOCALAPPDATA, "pnpm")] : []),
+      ...(env.LOCALAPPDATA ? [win32.join(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links")] : []),
+      ...(env.PROGRAMFILES ? [win32.join(env.PROGRAMFILES, "WinGet", "Links")] : []),
       // Where Antigravity's official installer puts agy.exe (LOCALAPPDATA, agy, bin).
       ...(env.LOCALAPPDATA ? [win32.join(env.LOCALAPPDATA, "agy", "bin")] : []),
       win32.join(profile, "scoop", "shims"),
+      ...(env.SCOOP ? [win32.join(env.SCOOP, "shims")] : []),
+      ...(env.SCOOP_GLOBAL ? [win32.join(env.SCOOP_GLOBAL, "shims")] : []),
+      ...(env.PROGRAMDATA ? [win32.join(env.PROGRAMDATA, "scoop", "shims")] : []),
       win32.join(profile, ".bun", "bin"),
       win32.join(profile, ".opencode", "bin"),
     ];
@@ -106,17 +115,20 @@ export async function findOnPath(
   names: readonly string[],
   deps: Pick<LaunchDeps, "env" | "platform" | "dataDir" | "userHome">,
   accept: (path: string) => Promise<string | undefined> = async (path) => path,
+  registeredPath?: readonly string[],
 ): Promise<string | undefined> {
   const env = Object.fromEntries(
     Object.entries(deps.env).map(([key, value]) => [key.toUpperCase(), value]),
   );
   const delimiter = deps.platform === "win32" ? ";" : posixDelimiter;
+  const absolute = deps.platform === "win32" ? win32.isAbsolute : isAbsolute;
   const dirs = [
     ...new Set([
       ...(env.PATH ?? "").split(delimiter),
+      ...(deps.platform === "win32" ? (registeredPath ?? (await windowsInstalledPath(env))) : []),
       ...(await commonDirs(deps.platform, deps.userHome, env)),
     ]),
-  ].filter((dir) => dir && isAbsolute(dir));
+  ].filter((dir) => dir && absolute(dir));
   const extensions =
     deps.platform === "win32"
       ? (env.PATHEXT ?? ".EXE;.CMD")
@@ -140,41 +152,12 @@ export async function findOnPath(
       )
         continue;
       const accepted = await accept(path);
-      if (accepted) return accepted;
+      if (!accepted) continue;
+      const resolved = await realpath(accepted).catch(() => undefined);
+      if (resolved && !inside(dataDir, resolved, deps.platform)) return resolved;
     }
   }
   return undefined;
-}
-
-type NodePackage = NonNullable<AgentDescriptor["nodePackage"]>;
-
-/** The package folder of an entry script (`<root>/<bin>`), compared by path segments. */
-function packageRoot(entry: string, bin: string, platform: string) {
-  const parts = entry.split(platform === "win32" ? /[\\/]/ : /\//);
-  const tail = bin.split("/");
-  if (parts.length <= tail.length) return undefined;
-  const ends = tail.every((part, index) => parts[parts.length - tail.length + index] === part);
-  if (!ends) return undefined;
-  // Cut by length (the separators are one character each) so a drive or UNC prefix stays intact.
-  return entry.slice(0, entry.length - bin.length - 1) || undefined;
-}
-
-/** The package's own name and version, or undefined when the folder is not that package. */
-async function packageVersion(root: string, pkg: NodePackage, platform: string) {
-  const file = platform === "win32" ? win32.join(root, "package.json") : join(root, "package.json");
-  try {
-    const parsed = JSON.parse(await readFile(file, "utf8")) as {
-      name?: unknown;
-      version?: unknown;
-    };
-    if (parsed.name !== pkg.name) return undefined;
-    return typeof parsed.version === "string" && /^[0-9][0-9A-Za-z.+-]{0,60}$/.test(parsed.version)
-      ? parsed.version
-      : "";
-  } catch {
-    // No readable package.json there: not an install of this package.
-    return undefined;
-  }
 }
 
 /**
@@ -194,9 +177,7 @@ async function nodePackageEntry(command: string, pkg: NodePackage, platform: str
           )
         : undefined
       : command;
-  const root = entry && packageRoot(entry, pkg.bin, platform);
-  if (!entry || !root || (await packageVersion(root, pkg, platform)) === undefined)
-    return undefined;
+  if (!entry || (await agentNodeVersion(entry, pkg, platform)) === undefined) return undefined;
   return (await stat(entry).then(
     (info) => info.isFile(),
     () => false,
@@ -205,11 +186,29 @@ async function nodePackageEntry(command: string, pkg: NodePackage, platform: str
     : undefined;
 }
 
+async function nativeProgram(path: string, platform: string) {
+  if (platform === "win32") return /\.exe$/i.test(path) ? path : undefined;
+  const file = await open(path).catch(() => undefined);
+  if (!file) return undefined;
+  try {
+    const header = Buffer.alloc(4);
+    const { bytesRead } = await file.read(header, 0, header.length, 0);
+    const magic = header.readUInt32BE(0);
+    if (bytesRead !== 4) return undefined;
+    if (platform === "linux") return magic === 0x7f454c46 ? path : undefined;
+    return [0xfeedfacf, 0xcffaedfe, 0xcafebabe, 0xcafebabf].includes(magic) ? path : undefined;
+  } finally {
+    await file.close();
+  }
+}
+
 /** Resolves a custom agent's command: an absolute program, or a bare name on PATH. */
 export async function resolveCustomProgram(
-  custom: CustomAgent,
+  custom: Pick<CustomAgent, "command" | "presetId">,
   deps: Pick<LaunchDeps, "env" | "platform" | "dataDir" | "userHome">,
 ) {
+  if (custom.presetId && custom.command !== presetCommand(custom.presetId, deps.platform))
+    return undefined;
   if (isAbsolute(custom.command)) return executable(custom.command, deps.platform);
   if (/[\\/]/.test(custom.command)) return undefined;
   return findOnPath([custom.command], deps);
@@ -231,7 +230,11 @@ export async function programVersion(
   try {
     const stream = await launchAgent(deps, {
       agent: { id: agentId, custom: null },
-      target: { kind: "program", path: program, args: ["--version"] },
+      target: {
+        kind: "program",
+        path: program,
+        args: agentDescriptor(agentId).versionArgs ?? ["--version"],
+      },
       cwd: folder,
       writeRoots: [folder],
       isolation: deps.platform === "win32" ? "unisolated" : "sandbox",
@@ -364,8 +367,7 @@ async function npmShimVersion(agentId: KnownAgentId, program: string) {
 /** An npm-published agent's version, from its package.json beside the entry; nothing is started. */
 async function nodePackageVersion(agentId: KnownAgentId, entry: string, platform: string) {
   const pkg = AGENTS.find((agent) => agent.id === agentId)?.nodePackage;
-  const root = pkg && packageRoot(entry, pkg.bin, platform);
-  return (pkg && root && (await packageVersion(root, pkg, platform))) || undefined;
+  return (pkg && (await agentNodeVersion(entry, pkg, platform))) || undefined;
 }
 
 /** The version without a process where the path says it, else the cached or sandboxed probe. */
@@ -391,13 +393,22 @@ export async function agentVersion(
   return version;
 }
 
-export async function findAgentProgram(id: KnownAgentId, deps: LaunchDeps) {
+export async function findAgentProgram(
+  id: KnownAgentId,
+  deps: LaunchDeps,
+  registeredPath?: readonly string[],
+) {
   const descriptor = AGENTS.find((agent) => agent.id === id);
   if (!descriptor) return undefined;
   const pkg = descriptor.nodePackage;
   return findOnPath(
     descriptor.commands,
     deps,
-    pkg ? (path) => nodePackageEntry(path, pkg, deps.platform) : undefined,
+    pkg
+      ? async (path) =>
+          (await nodePackageEntry(path, pkg, deps.platform)) ??
+          (pkg.standalone ? nativeProgram(path, deps.platform) : undefined)
+      : undefined,
+    registeredPath,
   );
 }

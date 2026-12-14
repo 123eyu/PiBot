@@ -42,6 +42,7 @@ export async function sourceFile(
   path: string,
   name: string,
   parentCache?: Map<string, SourceParent>,
+  singleLink = false,
 ): Promise<SkillSourceFile & { identity: BigIntStats }> {
   const absolute = parentCache
     ? resolve(path)
@@ -62,7 +63,7 @@ export async function sourceFile(
     parent = next;
   }
   const stat = await lstat(absolute, { bigint: true });
-  if (!stat.isFile() || stat.isSymbolicLink()) throw unsafe();
+  if (!stat.isFile() || stat.isSymbolicLink() || (singleLink && stat.nlink !== 1n)) throw unsafe();
   const canonical = await realpath(absolute);
   const verify = async () => {
     for (const parent of ancestors) {
@@ -115,6 +116,7 @@ export async function folderEntries(
   root: string,
   signal: AbortSignal,
   activity?: () => void,
+  strictPath = false,
 ): Promise<SkillSourceEntries> {
   const files: SkillSourceFile[] = [];
   const names = new Set<string>();
@@ -146,7 +148,7 @@ export async function folderEntries(
       if (names.size > 100_000) throw new PackageError("too_many_files");
       if (current.isDirectory()) await walk(child, `${name}/`);
       else {
-        const file = await sourceFile(child, name, parents);
+        const file = await sourceFile(child, name, parents, strictPath);
         total += file.bytes;
         // One oversized file and an oversized package mean different things to the person.
         if (file.bytes > SKILL_IMPORT_FILE_MAX_BYTES) throw new PackageError("file_too_large");
@@ -159,6 +161,8 @@ export async function folderEntries(
   const selected = await lstat(root, { bigint: true });
   if (!selected.isDirectory() || selected.isSymbolicLink()) throw unsafe();
   const canonical = await realpath(root);
+  // Discovery already selected a canonical path within a specific tool directory.
+  if (strictPath && relative(root, canonical) !== "") throw unsafe();
   const actual = await lstat(canonical, { bigint: true });
   if (actual.dev !== selected.dev || actual.ino !== selected.ino) throw unsafe();
   await walk(canonical, "");

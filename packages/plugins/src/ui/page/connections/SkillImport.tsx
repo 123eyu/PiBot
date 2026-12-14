@@ -512,6 +512,7 @@ export function SkillImportDialog({
   close,
   imported,
   openTokens,
+  openDeepSeekAgent,
 }: {
   /** Who gets the skill: the brain copies it into one Bot's own store, so it is chosen up front. */
   bots: Bot[];
@@ -520,6 +521,7 @@ export function SkillImportDialog({
   close(): void;
   imported(): void;
   openTokens(): void;
+  openDeepSeekAgent?(): void;
 }) {
   const [runtimeSkills, setRuntimeSkills] = useState<ImportedRuntimeSkill[]>([]);
   const { t } = useSettings();
@@ -891,6 +893,7 @@ export function SkillImportDialog({
   if (phase.at === "plugin")
     return (
       <ImportPlugin
+        openDeepSeekAgent={openDeepSeekAgent}
         initialSelectionId={phase.selectionId}
         close={requestClose}
         changed={imported}

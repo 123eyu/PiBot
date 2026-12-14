@@ -38,6 +38,7 @@ export const toolName: Record<string, string> = {
   cursor: "Cursor",
   pi: "pi",
   opencode: "OpenCode",
+  dsh: "DeepSeek Harness",
 };
 
 export const needsKey = (connector: Connector) =>

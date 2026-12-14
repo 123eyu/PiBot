@@ -28,8 +28,8 @@ const UNANSWERED = new Set<number>([
 
 /**
  * Reads what other AI tools have. Opening the page asks the brain, which reads nothing until the
- * person has agreed once; after that each opening looks again. Results carry names
- * and opaque keys only.
+ * person has agreed once. Pi and DeepSeek Harness are read only on the Detect action.
+ * Results carry names and opaque keys only.
  */
 export function useDiscovery(changed: () => void) {
   const { peer } = useRpc();
@@ -38,29 +38,32 @@ export function useDiscovery(changed: () => void) {
   const [error, setError] = useState<ReturnType<typeof connectorError>>();
   const [busy, setBusy] = useState(false);
   const owner = useRef<AbortController | undefined>(undefined);
-  const load = useCallback(async (): Promise<DiscoveryResult | undefined> => {
-    if (!peer) return undefined;
-    owner.current?.abort();
-    const controller = new AbortController();
-    owner.current = controller;
-    setLoading(true);
-    setError(undefined);
-    try {
-      const value = await peer.call(
-        "connections.discover",
-        {},
-        { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]) },
-      );
-      if (controller.signal.aborted) return undefined;
-      setResult(value);
-      return value;
-    } catch (failure) {
-      if (!controller.signal.aborted) setError(connectorError(failure));
-      return undefined;
-    } finally {
-      if (!controller.signal.aborted) setLoading(false);
-    }
-  }, [peer]);
+  const load = useCallback(
+    async (scanAssets = false): Promise<DiscoveryResult | undefined> => {
+      if (!peer) return undefined;
+      owner.current?.abort();
+      const controller = new AbortController();
+      owner.current = controller;
+      setLoading(true);
+      setError(undefined);
+      try {
+        const value = await peer.call(
+          "connections.discover",
+          scanAssets ? { scanAssets: true } : {},
+          { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]) },
+        );
+        if (controller.signal.aborted) return undefined;
+        setResult(value);
+        return value;
+      } catch (failure) {
+        if (!controller.signal.aborted) setError(connectorError(failure));
+        return undefined;
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    },
+    [peer],
+  );
   useEffect(() => {
     void load();
     return () => owner.current?.abort();
@@ -77,7 +80,7 @@ export function useDiscovery(changed: () => void) {
       }
       try {
         await peer.call("connections.discoverConsent", { allow });
-        if (allow) return await load();
+        if (allow) return await load(true);
         setResult({ scannedAt: null, consent: false, sources: [] });
         return undefined;
       } catch (failure) {
@@ -139,6 +142,7 @@ export const sourceMark: Record<string, string> = {
   cursor: "CU",
   pi: "pi",
   opencode: "OC",
+  dsh: "DS",
 };
 
 /**
@@ -146,6 +150,10 @@ export const sourceMark: Record<string, string> = {
  * only skills; a plugin package shows in each tab whose kind of content it carries.
  */
 export function offeredIn(row: DiscoveredItem, tab: "mcp" | "skills") {
-  if (row.kind === "plugin") return tab === "mcp" ? !!row.contains?.mcp : !!row.contains?.skills;
+  if (row.kind === "plugin")
+    return (
+      row.unavailable === "executable" ||
+      (tab === "mcp" ? !!row.contains?.mcp : !!row.contains?.skills)
+    );
   return row.kind === (tab === "mcp" ? "mcp" : "skill");
 }

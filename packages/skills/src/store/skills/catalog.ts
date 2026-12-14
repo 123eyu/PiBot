@@ -6,7 +6,7 @@ import {
   SkillCatalogItemSchema,
 } from "@pibot/skills-contract/full";
 
-const ORIGIN_TOOLS = new Set(["claude-code", "codex", "cursor", "pi", "opencode"]);
+const ORIGIN_TOOLS = new Set(["claude-code", "codex", "cursor", "pi", "opencode", "dsh"]);
 /** Upper bound of copies folded into one row; more Bots than this is far past the UI's limit. */
 const MAX_COPIES = 500;
 

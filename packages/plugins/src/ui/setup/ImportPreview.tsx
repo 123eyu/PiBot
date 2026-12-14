@@ -438,17 +438,24 @@ export function ImportPreview({
                 label={t("connections.drawer.skills", { count: preview.plugin.skillCount })}
                 note={preview.plugin.components
                   .filter(
-                    (component) => component.kind === "skill" && component.status === "import",
+                    (component) =>
+                      (component.kind === "skill" || component.kind === "command") &&
+                      component.status === "import",
                   )
                   .map((component) => localText(component.name, language))
                   .join(language === "zh" ? "、" : ", ")}
               />
             </SettingsSection>
           )}
-          <div className={targetRequired ? styles.targetRequired : undefined}>
-            <ConnectorAccessEditor access={targets} disabled={disabled} save={setTargets} />
-          </div>
-          {!targets.bots.length && !targets.groups.length && (
+          {!preview.plugin.assetSource && (
+            <div className={targetRequired ? styles.targetRequired : undefined}>
+              <ConnectorAccessEditor access={targets} disabled={disabled} save={setTargets} />
+            </div>
+          )}
+          {preview.plugin.assetSource && (
+            <p className={styles.fieldNote}>{t("connectors.asset.assignLater")}</p>
+          )}
+          {!preview.plugin.assetSource && !targets.bots.length && !targets.groups.length && (
             <p className={styles.fieldNote}>
               {t(
                 targetRequired
@@ -584,11 +591,17 @@ export function ImportPreview({
           note={
             <>
               <span>
-                {t(
-                  preview.plugin
-                    ? "connections.drawer.chip.pluginNoVersion"
-                    : "connections.drawer.chip.mcp",
-                )}
+                {preview.plugin?.assetSource
+                  ? t(
+                      preview.plugin.assetSource === "pi"
+                        ? "connectors.asset.pi"
+                        : "connectors.asset.dsh",
+                    )
+                  : t(
+                      preview.plugin
+                        ? "connections.drawer.chip.pluginNoVersion"
+                        : "connections.drawer.chip.mcp",
+                    )}
               </span>
               <br />
               <code className={styles.mono}>

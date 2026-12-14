@@ -11,6 +11,7 @@ import {
   type CustomAgent,
   type ExternalAgentId,
 } from "@pibot/external-agents-contract";
+import { agentNodeVersion } from "../detect/npm-package.ts";
 import { agentModelEndpoints, withEndpoints } from "./model-endpoints.ts";
 
 type NetworkProxy = { url: string };
@@ -89,6 +90,7 @@ export function agentEnvironment(
   return {
     ...env,
     ...extra,
+    ...(agentId && agentId !== "custom" ? agentDescriptor(agentId).environment : {}),
     // OpenCode 1.19.5 defaults to allowing most actions without an ACP permission request. This
     // process-local override sends edits, commands, web fetch, web search and MCP calls to Pi
     // Bot's policy and approvals, leaving its own reads, searches and bookkeeping allowed, without
@@ -157,6 +159,10 @@ export async function launchAgent(
         );
   const nodePackage =
     input.agent.id === "custom" ? undefined : agentDescriptor(input.agent.id).nodePackage;
+  const nodeEntry =
+    input.target.kind === "program" &&
+    nodePackage &&
+    (await agentNodeVersion(input.target.path, nodePackage, deps.platform)) !== undefined;
   // Detection (offline) never talks to Pi Bot; Windows has no sandbox to open it in.
   const bridge = input.offline ? undefined : deps.bridge?.();
   return startExternalAgent({
@@ -166,7 +172,7 @@ export async function launchAgent(
       input.target.kind === "adapter"
         ? { kind: "node", script: input.target.entry, args: [] }
         : // Detection resolved the package's own entry script (detect.ts); Pi Bot's Node runs it.
-          nodePackage
+          nodeEntry
           ? { kind: "node", script: input.target.path, args: input.target.args }
           : { kind: "program", path: input.target.path, args: input.target.args },
     cwd: input.cwd,
@@ -176,6 +182,7 @@ export async function launchAgent(
       input.agent.id,
     ),
     sandbox: {
+      agentKind: input.agent.id,
       systemHome: deps.userHome,
       env: deps.env,
       dataDir: deps.dataDir,

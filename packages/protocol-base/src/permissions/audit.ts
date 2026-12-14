@@ -413,7 +413,19 @@ export const AuditDetailSchema = z.strictObject({
   /** Which external agent, how it ran and what kind of action it asked for; no content. */
   externalAgent: z
     .strictObject({
-      agentId: z.enum(["codex", "claude", "cursor", "opencode", "antigravity", "dsh", "custom"]),
+      agentId: z.enum([
+        "codex",
+        "claude",
+        "cursor",
+        "opencode",
+        "antigravity",
+        "dsh",
+        "copilot",
+        "kimi",
+        "qwen",
+        "cline",
+        "custom",
+      ]),
       isolation: z.enum(["sandbox", "unisolated"]).optional(),
       actionKind: z
         .string()
@@ -647,7 +659,7 @@ export const AuditDetailSchema = z.strictObject({
   costUsd: z.number().positive().max(10_000).optional(),
   amountUsd: z.number().positive().max(10_000).optional(),
   /** plugin.changed: one item brought over from another AI tool; never its content. */
-  originTool: z.enum(["claude-code", "codex", "cursor", "pi", "opencode"]).optional(),
+  originTool: z.enum(["claude-code", "codex", "cursor", "pi", "opencode", "dsh"]).optional(),
   itemKind: z.enum(["skill", "mcp", "plugin"]).optional(),
   itemName: text.max(200).optional(),
   outcome: z.enum(["imported", "skipped", "failed"]).optional(),

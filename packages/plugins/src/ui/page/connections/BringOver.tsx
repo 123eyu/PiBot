@@ -203,7 +203,16 @@ export function EmptyState({
       <div className={styles.empty}>
         <span>{t("connections.empty.nothing")}</span>
         <div className={styles.actions}>
-          <Button variant="secondary" onClick={addYourself}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              open();
+              void discovery.load(true);
+            }}
+          >
+            {t("connections.dialog.rescan")}
+          </Button>
+          <Button variant="ghost" onClick={addYourself}>
             {yourself}
           </Button>
         </div>
@@ -218,15 +227,17 @@ export function EmptyState({
         <Button
           loading={discovery.busy || discovery.loading}
           onClick={() => {
-            if (consent) open();
+            if (consent) {
+              open();
+              void discovery.load(true);
+            }
             // Second-Mac test: agreeing only scanned and the card stayed; open what was found.
             else
               void discovery.consent(true).then((found) => {
                 if (
                   found?.sources.some((source) =>
                     source.items.some(
-                      (item) =>
-                        item.conflict === "none" && !item.unavailable && offeredIn(item, tab),
+                      (item) => item.conflict !== "imported" && offeredIn(item, tab),
                     ),
                   )
                 )
@@ -256,6 +267,7 @@ export function BringOverDialog({
   close,
   done,
   openTokens,
+  openDeepSeekAgent,
 }: {
   /** The tab it was opened from; without one (添加 menu) everything found is listed. */
   tab?: "mcp" | "skills";
@@ -275,6 +287,7 @@ export function BringOverDialog({
     skills?: ImportedRuntimeSkill[],
   ): void;
   openTokens(): void;
+  openDeepSeekAgent?(): void;
 }) {
   const { t } = useSettings();
   const { peer } = useRpc();
@@ -880,22 +893,33 @@ export function BringOverDialog({
                             )}
                             <span className={styles.tag}>
                               {t(
-                                row.kind === "skill"
-                                  ? "connections.tab.skills"
-                                  : row.kind === "mcp"
-                                    ? "connections.tab.mcp"
-                                    : row.contains?.mcp && row.contains.skills
-                                      ? "connections.kind.pluginBoth"
-                                      : row.contains?.mcp
-                                        ? "connections.kind.pluginMcp"
-                                        : row.contains?.skills
-                                          ? "connections.kind.pluginSkills"
-                                          : "connections.tab.plugins",
+                                row.promptTemplate
+                                  ? "connections.kind.prompt"
+                                  : row.kind === "skill"
+                                    ? "connections.tab.skills"
+                                    : row.kind === "mcp"
+                                      ? "connections.tab.mcp"
+                                      : row.contains?.mcp && row.contains.skills
+                                        ? "connections.kind.pluginBoth"
+                                        : row.contains?.mcp
+                                          ? "connections.kind.pluginMcp"
+                                          : row.contains?.skills
+                                            ? "connections.kind.pluginSkills"
+                                            : "connections.tab.plugins",
                               )}
                             </span>
                           </label>
                         );
                       })}
+                      {openDeepSeekAgent &&
+                        source.id === "dsh" &&
+                        items.some(
+                          (row) => row.kind === "plugin" && row.unavailable === "executable",
+                        ) && (
+                          <Button variant="ghost" onClick={openDeepSeekAgent}>
+                            {t("connections.dialog.addDshAgent")}
+                          </Button>
+                        )}
                     </div>
                   </Fragment>
                 );
@@ -912,7 +936,7 @@ export function BringOverDialog({
               <KeychainErrorCard
                 onRetry={() => {
                   clearSetupError?.();
-                  void discovery.load();
+                  void discovery.load(true);
                 }}
                 busy={discovery.busy || discovery.loading}
               />
@@ -924,7 +948,7 @@ export function BringOverDialog({
                   disabled={discovery.busy || discovery.loading}
                   onClick={() => {
                     clearSetupError?.();
-                    void discovery.load();
+                    void discovery.load(true);
                   }}
                 >
                   {t("connections.dialog.rescan")}
@@ -939,7 +963,7 @@ export function BringOverDialog({
           {discovery.error &&
             (isKeychainErrorKey(discovery.error) ? (
               <KeychainErrorCard
-                onRetry={() => void discovery.load()}
+                onRetry={() => void discovery.load(true)}
                 busy={discovery.busy || discovery.loading}
               />
             ) : (
@@ -963,7 +987,7 @@ export function BringOverDialog({
                   disabled={discovery.busy || discovery.loading}
                   onClick={() => {
                     clearSetupError?.();
-                    void discovery.load();
+                    void discovery.load(true);
                   }}
                 >
                   {t("connections.dialog.rescan")}

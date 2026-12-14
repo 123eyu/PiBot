@@ -21,6 +21,7 @@ export const connectionsZh = {
   "connections.kind.plugins": "插件",
   "connections.kind.mcp": "MCP",
   "connections.kind.skills": "技能",
+  "connections.kind.prompt": "提示词模板",
   "connections.tokens.title": "访问令牌",
   "connections.tokens.elsewhere.before": "网站账号在",
   "connections.tokens.passwords": "设置 › 权限 › 保存的账号密码",
@@ -43,7 +44,7 @@ export const connectionsZh = {
   "connections.empty.mcp": "其他 AI 工具里配好的 MCP，可以直接带过来",
   "connections.empty.plugins": "其他 AI 工具里装好的插件，可以直接带过来",
   "connections.empty.body":
-    "Pi Bot 会看看这台电脑上的 Claude Code、Codex、Cursor、pi、OpenCode。只读取名字和配置，不改它们的文件，也不上传。",
+    "Pi Bot 会看看这台电脑上的 Claude Code、Codex、Cursor、pi、OpenCode 和 DeepSeek Harness。只读取名字和配置，不改它们的文件，也不上传。",
   "connections.empty.look": "看看有什么",
   "connections.empty.writeSkill": "自己写一个",
   "connections.empty.addMcp": "自己添加",
@@ -80,6 +81,9 @@ export const connectionsZh = {
   "connections.dialog.keysReused": "可以在设置中选择 Pi Bot 里已有的同名密钥 {names}",
   "connections.dialog.sameName": "已经有一个同名的，不带也行（带过来会叫「{name} 2」）",
   "connections.dialog.imported": "已经带过来了",
+  "connections.dialog.executable":
+    "这是会在电脑上直接运行的代码。为了保护你的文件和密钥，Pi Bot 不会运行它。",
+  "connections.dialog.addDshAgent": "把 DeepSeek Harness 添加为外部 Agent",
   "connections.dialog.internal": "这是 {tool} 自己内部用的，只能在 {tool} 里用",
   "connections.dialog.empty": "里面没有 Pi Bot 能用的技能或 MCP",
   "connections.dialog.invalid": "配置 Pi Bot 读不了，带不过来。可以继续在原来的工具里用",
@@ -207,6 +211,7 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.kind.plugins": "plugins",
   "connections.kind.mcp": "MCP servers",
   "connections.kind.skills": "skills",
+  "connections.kind.prompt": "Prompt template",
   "connections.tokens.title": "Access tokens",
   "connections.tokens.elsewhere.before": " Website accounts are in ",
   "connections.tokens.passwords": "Settings › Permissions › Saved accounts",
@@ -229,7 +234,7 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.empty.mcp": "MCP servers you set up in other AI tools can come along",
   "connections.empty.plugins": "Plugins you installed in other AI tools can come along",
   "connections.empty.body":
-    "Pi Bot will look at Claude Code, Codex, Cursor, pi and OpenCode on this computer. It reads only names and settings, never changes their files and uploads nothing.",
+    "Pi Bot will look at Claude Code, Codex, Cursor, pi, OpenCode and DeepSeek Harness on this computer. It reads only names and settings, never changes their files and uploads nothing.",
   "connections.empty.look": "See what's there",
   "connections.empty.writeSkill": "Write one yourself",
   "connections.empty.addMcp": "Add one yourself",
@@ -267,6 +272,9 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.dialog.sameName":
     'You already have one with this name; fine to skip (it would come over as "{name} 2")',
   "connections.dialog.imported": "Already brought over",
+  "connections.dialog.executable":
+    "This code would run directly on your computer. Pi Bot skips it to protect your files and keys.",
+  "connections.dialog.addDshAgent": "Add DeepSeek Harness as an external agent",
   "connections.dialog.internal": "{tool}'s own internal service; it only works inside {tool}",
   "connections.dialog.empty": "Nothing in it Pi Bot can use (no skills or MCP servers)",
   "connections.dialog.invalid":

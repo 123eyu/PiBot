@@ -158,9 +158,10 @@ export interface SkillsPort {
   /** T7 resolves an opaque discovery key before calling this brain-only preview entry. */
   previewBringOver?(
     botId: string,
-    folder: string,
+    path: string,
     origin: { tool: string; key: string },
     signal: AbortSignal,
+    asset?: { markdown?: "prompt" | "skill" },
   ): Promise<SkillImportPreview & { summary?: SkillPackageSummary }>;
   /**
    * Drops a preview this batch created when the person cancels or the batch fails before

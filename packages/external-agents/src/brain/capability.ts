@@ -127,6 +127,9 @@ export function externalAgentsCapability(): BrainCapability {
 
       const detected = (result: AgentDetection) => ctx.peer.emit("externalAgents.detected", result);
       handle("externalAgents.detect", (params) => service.detection(detected, !!params.refresh));
+      handle("externalAgents.detectPreset", async ({ presetId }) => ({
+        installed: await service.detectPreset(presetId),
+      }));
       handle("externalAgents.list", async () => ({
         bots: service.bots.list().flatMap((record) => {
           const summary = service.summary(record);

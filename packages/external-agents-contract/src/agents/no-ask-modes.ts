@@ -11,6 +11,11 @@ const KNOWN: Partial<Record<ExternalAgentId, readonly string[]>> = {
   claude: ["acceptEdits", "auto", "bypassPermissions"],
   // codex-acp: full access never asks.
   codex: ["agent-full-access"],
+  copilot: ["autopilot"],
+  kimi: ["auto", "yolo"],
+  qwen: ["auto", "auto-edit", "autoEdit", "yolo"],
+  // Goose exposes full and conditional automatic approvals under these short mode ids.
+  custom: ["auto", "smart_approve", "smart-approve", "autopilot"],
 };
 
 /** Names other agents (and custom ones) use for the same thing. */
