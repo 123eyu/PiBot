@@ -68,6 +68,8 @@ function yamlValue(node: unknown, depth = 0): unknown {
   throw new NonDataYaml();
 }
 
+const scalarValue = (node: unknown) => (isScalar(node) && !node.tag ? node.value : undefined);
+
 const manager = "@deepseek-ai/dsh-mcp-manager";
 const client = "@deepseek-ai/dsh-mcp-client";
 
@@ -122,12 +124,13 @@ export function parseDshMcpPatch(text: string): {
       }
       const inserts = item.get("insert", true);
       if (isSeq(inserts) && !inserts.tag) visit(inserts.items, depth + 1);
-      const id = item.get("id");
-      const name = item.get("name");
+      const id = scalarValue(item.get("id", true));
+      const name = scalarValue(item.get("name", true));
       const config = item.get("config", true);
-      if (typeof id === "string" && item.get("disabled") === true) disabled.add(id);
+      if (typeof id === "string" && scalarValue(item.get("disabled", true)) === true)
+        disabled.add(id);
       if (name === `${manager}/server` && isMap(config) && !config.tag) {
-        const serverName = config.get("serverName");
+        const serverName = scalarValue(config.get("serverName", true));
         if (!safeKey(serverName)) continue;
         if (typeof id === "string") rowIds.set(id, serverName);
         if (servers.size < 100) servers.set(serverName, dshServer(serverName, config));
@@ -140,7 +143,7 @@ export function parseDshMcpPatch(text: string): {
             servers.set(key.value, dshServer(key.value, value));
         }
       } else if (name === client && isMap(config) && !config.tag) {
-        const serverName = config.get("serverName");
+        const serverName = scalarValue(config.get("serverName", true));
         if (!safeKey(serverName)) continue;
         if (typeof id === "string") rowIds.set(id, serverName);
         if (config.has("url") || config.has("command")) {

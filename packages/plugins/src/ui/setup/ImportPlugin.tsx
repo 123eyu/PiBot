@@ -665,7 +665,7 @@ export function ImportPlugin({
       )}
       {assetSource === "dsh" &&
         openDeepSeekAgent &&
-        preview.plugin?.components.some(({ reason }) => reason === "asset-code") && (
+        preview?.plugin?.components.some(({ reason }) => reason === "asset-code") && (
           <Button variant="ghost" onClick={openDeepSeekAgent}>
             {t("connections.dialog.addDshAgent")}
           </Button>
