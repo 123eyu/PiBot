@@ -131,19 +131,10 @@ export function WelcomeFlow({
     [finishWelcome, peer, task],
   );
 
-  const startWithAgent = useCallback((botId: string) => {
-    // The agent stands in for a model; the helper, permission and chat steps still follow.
-    try {
-      localStorage.setItem(RESUME_AGENT_KEY, botId);
-    } catch {
-      // Not remembering only means a restart offers to create the agent Bot again.
-    }
-    setAgentBotId(botId);
-    setStep(2);
-  }, []);
-
   const [omitPermissions, setOmitPermissions] = useState(hostPlatform() === "win32");
-  const steps = welcomeSteps(omitPermissions);
+  // With an external agent instead of a model there is nothing for a helper to run on, so that
+  // step is dropped (owner 2026-12-14); permissions stay because agent Bots can operate the computer.
+  const steps = welcomeSteps(omitPermissions).filter((id) => !agentBotId || id !== 2);
   const permissionRead = useRef<AbortController | undefined>(undefined);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a retired peer must not navigate from its late status reply.
   useLayoutEffect(() => () => permissionRead.current?.abort(), [peer]);
@@ -172,6 +163,28 @@ export function WelcomeFlow({
       });
     },
     [peer, task],
+  );
+
+  const startWithAgent = useCallback(
+    (botId: string) => {
+      try {
+        localStorage.setItem(RESUME_AGENT_KEY, botId);
+      } catch {
+        // Not remembering only means a restart offers to create the agent Bot again.
+      }
+      setAgentBotId(botId);
+      // Pi stays first among pins; the agent the person chose to start with sits right below it.
+      void peer
+        ?.call("sidebar.update", {
+          conversationKey: `dm:${botId}`,
+          pinnedAt: new Date().toISOString(),
+        })
+        .catch(() => {
+          // Pinning is a convenience; the Bot and its chat exist either way.
+        });
+      afterBot();
+    },
+    [afterBot, peer],
   );
 
   const modelStep = useRef<ModelStepHandle>(null);
@@ -216,12 +229,12 @@ export function WelcomeFlow({
     (step === 3 && !permissionsReady);
 
   const next = useCallback(() => {
-    if (step === 1 && agentBotId && !modelStatus.ready) setStep(2);
+    if (step === 1 && agentBotId && !modelStatus.ready) afterBot();
     else if (step === 1) modelStep.current?.next();
     else if (step === 2) botStep.current?.next();
     else if (step === LAST) onDone(agentBotId ? { botId: agentBotId } : undefined);
     else setStep((current) => current + 1);
-  }, [step, agentBotId, modelStatus.ready, onDone]);
+  }, [step, agentBotId, modelStatus.ready, onDone, afterBot]);
 
   const back = useCallback(() => {
     if (step === 1) modelStep.current?.back();
