@@ -18,6 +18,7 @@ import {
   AFTER_UNTRUSTED_STEP,
   isReadonlyOrBuildCommand,
   isVerifiedSandbox,
+  PROJECT_TRUST_REASON,
   SANDBOX_CONTAINED_REASON,
 } from "./sandbox-level1.ts";
 import type { CommandAnalysis, EvaluationInput, PolicyOptions, PolicyResult } from "./types.ts";
@@ -179,7 +180,7 @@ function judge(
         !modePermits &&
         (level1ReasonAllowed ||
           result.reason === "command_install_confirmation" ||
-          result.decision === "allow")
+          (result.decision === "allow" && result.reason !== PROJECT_TRUST_REASON))
       ) {
         result.decision = "ask";
         result.reason = "sandbox_command_confirmation";

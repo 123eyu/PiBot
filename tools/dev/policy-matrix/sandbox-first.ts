@@ -145,7 +145,7 @@ export async function sandboxFirstCases(platform: Platform) {
         { category: "run_command", command: "npm run dev", background: true },
         { isolation: verifiedIsolation, sandboxCommandMode: "readonly_and_build" },
       ),
-      { decision: "ask", reason: "command_background_confirmation", risk: "normal" },
+      { decision: "ask", reason: "sandbox_command_confirmation", risk: "normal" },
     );
 
     // Three-tier sandbox command mode: readonly_and_build allows tests/builds, asks on arbitrary writes; ask always asks.
