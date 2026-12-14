@@ -87,7 +87,7 @@ export const AgentSessionOptionsSchema = z.strictObject({
   refusedModel: z.string().max(600).nullable().default(null),
   /** The configured default before Pi Bot applies a Bot or topic preference. */
   reportedDefaultModel: z.string().max(600).optional(),
-  /** A failed Codex turn for which its CLI explicitly reported missing model metadata. */
+  /** A model the Codex CLI explicitly reported missing metadata for. */
   modelMetadataMissing: z.string().max(120).optional(),
   /**
    * The agent's own slash commands and custom prompts (`available_commands_update`): typed as

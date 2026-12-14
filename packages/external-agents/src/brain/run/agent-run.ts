@@ -32,7 +32,11 @@ import { ChatNoticesRepo, RunsRepo, SettingsRepo, transaction } from "@pibot/sto
 import { z } from "zod";
 import { AcpClosedError, AcpRemoteError } from "../acp/acp-connection.ts";
 import { AgentStartError } from "../acp/agent-sessions.ts";
-import { codexFailureText, codexModelFailure } from "../acp/codex-model-failure.ts";
+import {
+  codexFailureText,
+  codexMissingModel,
+  codexModelFailure,
+} from "../acp/codex-model-failure.ts";
 import { maskAccount } from "../privacy/account-mask.ts";
 import type { ExternalAgentsService } from "../service.ts";
 import { agentContext, agentWorkplaceSupported } from "./agent-context.ts";
@@ -1068,6 +1072,13 @@ export async function runExternalAgent(
     if (result.stopReason === "max_tokens") throw new AgentRunError("output_limit");
     if (result.stopReason !== "end_turn") throw new AgentRunError("agent_failed");
     promptingCodex = false;
+    if (record.agentId === "codex") {
+      const missing = codexMissingModel(
+        process.connection.stderrTail(),
+        process.options.reportedDefaultModel ?? process.options.model?.current,
+      );
+      if (missing) service.rememberCodexModelWarning(run.botId, missing);
+    }
     turn.finishOpen("done");
     replies.flush();
     // While the turn is still watched: its new deliverables become file cards on the reply.

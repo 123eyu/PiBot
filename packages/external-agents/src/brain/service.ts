@@ -43,6 +43,7 @@ import {
   type OpenInput,
 } from "./acp/agent-sessions.ts";
 import { CLAUDE_NATIVE_SESSION_OPTIONS, CLAUDE_SESSION_OPTIONS } from "./acp/claude-options.ts";
+import { codexMissingModel } from "./acp/codex-model-failure.ts";
 import { dshDefaultModel, dshTarget } from "./acp/dsh-patch.ts";
 import type { LaunchDeps } from "./acp/launch.ts";
 import { agentModelEndpoints } from "./acp/model-endpoints.ts";
@@ -692,7 +693,17 @@ export class ExternalAgentsService {
       cwd: input.cwd,
       options: process.options,
     });
-    this.rememberBotOptions(key.botId, process.options);
+    const modelMetadataMissing =
+      record.agentId === "codex"
+        ? codexMissingModel(
+            process.connection.stderrTail(),
+            process.options.reportedDefaultModel ?? process.options.model?.current,
+          )
+        : undefined;
+    this.rememberBotOptions(
+      key.botId,
+      modelMetadataMissing ? { ...process.options, modelMetadataMissing } : process.options,
+    );
     return process;
   }
 
@@ -746,7 +757,9 @@ export class ExternalAgentsService {
       ...(known?.reportedDefaultModel && !options.reportedDefaultModel
         ? { reportedDefaultModel: known.reportedDefaultModel }
         : {}),
-      ...(known?.modelMetadataMissing ? { modelMetadataMissing: known.modelMetadataMissing } : {}),
+      ...(known?.modelMetadataMissing && !options.modelMetadataMissing
+        ? { modelMetadataMissing: known.modelMetadataMissing }
+        : {}),
     });
   }
 
@@ -846,6 +859,13 @@ export class ExternalAgentsService {
       options = session.options;
       // Discovery publishes only after its own process has confirmed shutdown.
       await session.connection.close();
+      if (record.agentId === "codex") {
+        const missing = codexMissingModel(
+          session.connection.stderrTail(),
+          options.reportedDefaultModel ?? options.model?.current,
+        );
+        if (missing) options = { ...options, modelMetadataMissing: missing };
+      }
       if (previous.kind === "login_required" || previous.kind === "version_incompatible")
         remember("unknown");
     } catch (error) {
