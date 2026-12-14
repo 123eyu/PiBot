@@ -93,6 +93,8 @@ export function PermissionsSettings({
   const platform = hostPlatform();
   const wsl = useWslIsolation();
   const wslActive = wsl?.status?.active === true;
+  const nativeSandboxActive = wsl?.status?.nativeSandbox?.active === true;
+  const windowsSandboxed = wslActive || nativeSandboxActive;
   const root = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Each page switch starts at the top.
   useLayoutEffect(() => {
@@ -101,10 +103,10 @@ export function PermissionsSettings({
   }, [sub]);
   const data = settings.data;
   const unavailable = data?.isolation.available === false;
-  const windowsNative = platform === "win32" && unavailable;
+  const windowsNative = platform === "win32" && unavailable && !windowsSandboxed;
   useEffect(() => {
-    onIssuesChange?.(Number(settings.error) + Number(unavailable && !wslActive));
-  }, [onIssuesChange, settings.error, unavailable, wslActive]);
+    onIssuesChange?.(Number(settings.error) + Number(unavailable && !windowsSandboxed));
+  }, [onIssuesChange, settings.error, unavailable, windowsSandboxed]);
   const disabled = !settings.connected || settings.busy || settings.refreshing || settings.error;
   const change = (category: Category, value: Level) =>
     void settings.save({ levels: { [category]: value } });
@@ -307,7 +309,7 @@ export function PermissionsSettings({
                 }}
               />
             )}
-            {(!windowsNative || wslActive) && (
+            {(!windowsNative || windowsSandboxed) && (
               <SettingsSection>
                 <SandboxCommandModeBlock
                   value={data.sandboxCommandMode ?? "allow"}

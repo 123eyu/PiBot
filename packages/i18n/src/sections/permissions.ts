@@ -42,6 +42,7 @@ export const permissionsZh = {
   "permissions.projectTrustScope": "信任项目文件夹 · {root}",
   "permissions.accountCliReadScope": "账号命令行只读（{program}）· {root}",
   "permissions.dockerProjectScope": "项目内容器运行 · {root}",
+  "permissions.outsideTlsScope": "Windows 沙箱外联网（{program}）· {root}",
   "approval.afterUntrusted": "这一步是在看了 {source} 之后要求的",
   "approval.concern.files": "文件",
   "approval.concern.account_money": "账号与费用",
@@ -418,10 +419,13 @@ export const permissionsZh = {
   "facts.value.windows_unisolated":
     "这条命令没有命令沙箱。它在 Windows 中以你的账户运行，可以读写你有权访问的文件，也可以使用你的网络。",
   "facts.value.wsl_isolated": "这条命令在 WSL 隔离里运行。",
+  "facts.value.srt_win_isolated": "在 Windows 沙箱里运行",
   "facts.value.local_service":
     "这次会额外开放这一个本机服务地址；其他未授权的本机服务仍受安全隔离限制，已有网络与本机服务授权保持不变。",
   "facts.value.outside_sandbox_login":
     "这个程序需要读取你本机的登录凭据或配置（如 aws、gh、kubectl、ssh），在安全隔离里无法运行，因此请你批准直接运行（不受安全隔离限制）",
+  "facts.value.outside_sandbox_tls":
+    "这个工具在沙箱里联不上网（Windows 的限制），要在沙箱外运行这一条吗？",
   "facts.value.outside_sandbox":
     "命令会以你的身份直接运行，可以读写你能访问的文件并联网。安全隔离不会限制文件和网络访问。",
   "approval.directRunRemember": "直接运行并记住",
@@ -821,6 +825,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "permissions.projectTrustScope": "Trusted project folder · {root}",
   "permissions.accountCliReadScope": "Signed-in CLI read-only ({program}) · {root}",
   "permissions.dockerProjectScope": "Project-only Docker · {root}",
+  "permissions.outsideTlsScope": "Outside Windows sandbox ({program}) · {root}",
   "approval.afterUntrusted": "Requested after reading {source}",
   "approval.concern.files": "Files",
   "approval.concern.account_money": "Account & money",
@@ -1224,10 +1229,13 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "facts.value.windows_unisolated":
     "There is no command sandbox for this run. The command runs in Windows under your account. It can read and write files you can access and use your network.",
   "facts.value.wsl_isolated": "This command runs in WSL isolation.",
+  "facts.value.srt_win_isolated": "Ran in Windows sandbox",
   "facts.value.local_service":
     "Additionally opens this local service address; other unauthorized local services stay blocked by safety isolation, and existing network or local-service permissions remain unchanged.",
   "facts.value.outside_sandbox_login":
     "This program needs your own login or configuration (aws, gh, kubectl, ssh credentials and the like) and cannot work inside safety isolation, so it asks to run directly outside isolation",
+  "facts.value.outside_sandbox_tls":
+    "This tool can’t connect to the internet inside the sandbox (a Windows limit). Run this one outside the sandbox?",
   "facts.value.outside_sandbox":
     "The command runs directly with your permissions. It can read and write files you can access and use the network, without file or network isolation.",
   "approval.directRunRemember": "Run and remember",

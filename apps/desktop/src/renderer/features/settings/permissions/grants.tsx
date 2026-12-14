@@ -58,6 +58,11 @@ export function grantLabel(grant: GrantListItem, t = createTranslator("en")): st
       });
     case "docker_project":
       return t("permissions.dockerProjectScope", { root: grant.scope.root });
+    case "outside_tls":
+      return t("permissions.outsideTlsScope", {
+        program: grant.scope.program,
+        root: grant.scope.root,
+      });
   }
 }
 /** How a paid image scope names its model on cards and grant lists. */
@@ -168,7 +173,8 @@ export function GrantsList({ botId }: { botId: string }) {
                                 )
                               : grant.scope.kind === "project_trust" ||
                                   grant.scope.kind === "account_cli_read" ||
-                                  grant.scope.kind === "docker_project"
+                                  grant.scope.kind === "docker_project" ||
+                                  grant.scope.kind === "outside_tls"
                                 ? grantLabel(grant, t)
                                 : `${t(`permissions.category.${grant.category}`)} · ${grantLabel(grant, t)}`}
                 </strong>

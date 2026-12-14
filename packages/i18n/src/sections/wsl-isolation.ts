@@ -78,6 +78,65 @@ export const wslIsolationZh = {
   "permissions.wsl.reason.wsl_install_failed": "Windows 没能完成 WSL 设置，请重新检测。",
   "permissions.wsl.reason.wsl_restart_required": "请先重启 Windows。",
   "permissions.wsl.reason.wsl_checks_failed": "这个发行版未通过隔离实测。",
+  "permissions.wsl.nativeActive": "已启用 Windows 沙箱",
+  "permissions.wsl.nativeSummary":
+    "命令在受限的 Windows 沙箱里运行，只能写入工作文件夹，联网只走安全代理。",
+  "permissions.wsl.nativeDisable": "关掉 Windows 沙箱",
+  "permissions.wsl.nativeDisableNote":
+    "关掉后会卸载沙箱账号和网络规则（需一次管理员确认），之后恢复为每次运行命令先问你。",
+  "permissions.wsl.nativeOfferTitle": "这台电脑开不了 WSL，改用 Windows 原生沙箱？",
+  "permissions.wsl.nativeOfferBody":
+    "会在本机建一个受限账号（srt-sandbox）把命令关在里面，联网只走安全代理；需要一次管理员确认（UAC），可随时在设置里卸载。开启后沙箱里的命令不再逐条弹窗，少很多确认。",
+  "permissions.wsl.nativeOfferAdvancedTitle": "查看技术细节",
+  "permissions.wsl.nativeOfferAdvancedBody":
+    "安装会创建隐藏的受限本地账号 srt-sandbox 与仅针对该账号生效的 Windows 防火墙（WFP）出站规则，不影响你日常上网；不会放开整个用户目录，每次只临时授权当前工作文件夹。",
+  "permissions.wsl.nativeEnable": "开启 Windows 沙箱",
+  "permissions.wsl.nativeReinstall": "重新安装 Windows 沙箱",
+  "permissions.wsl.nativeReinstallNote":
+    "本机的 Windows 沙箱版本或配置已过期，需要重新安装一次（需一次管理员确认）。",
+  "permissions.wsl.nativeSkip": "先不用",
+  "permissions.wsl.nativeWorking": "正在配置 Windows 沙箱…",
+  "permissions.wsl.nativeCardPrompt":
+    "这台电脑开不了 WSL。开启 Windows 原生沙箱后，沙箱里的命令可自动放行，不再逐条弹窗。",
+  "permissions.wsl.nativeCardAction": "开启 Windows 沙箱",
+  "permissions.wsl.noSandboxChip": "未隔离",
+  "permissions.wsl.noSandboxTitle": "这台电脑不能隔离命令",
+  "permissions.wsl.noSandboxLead":
+    "这台电脑不能隔离命令。Pi Bot 照样能用，只是运行命令前会多问几次。",
+  "permissions.wsl.noSandboxWaysTitle": "少问几次的三种方式",
+  "permissions.wsl.noSandboxWayTrust":
+    "信任项目文件夹：在 Bot 权限或弹窗里信任工作文件夹后，文件夹内常规命令不再逐条问你。",
+  "permissions.wsl.noSandboxWayPreflight":
+    "任务前一次确认：多步骤任务开始前集中列出需要的权限，点一次覆盖整个任务。",
+  "permissions.wsl.noSandboxWayRepeat":
+    "连续弹窗一键放宽：同一任务弹到第 3 张相似卡片时，卡片上会直接给出放宽建议。",
+  "permissions.wsl.whyTitle": "了解原因",
+  "permissions.wsl.tryNativeAgain": "尝试开启 Windows 沙箱",
+  "permissions.wsl.nativeReason.win_sandbox_platform_unsupported":
+    "此系统不支持 Windows 原生沙箱。",
+  "permissions.wsl.nativeReason.win_sandbox_binary_missing":
+    "未找到 Windows 沙箱组件，请重新安装 Pi Bot。",
+  "permissions.wsl.nativeReason.win_sandbox_not_installed": "尚未安装 Windows 原生沙箱。",
+  "permissions.wsl.nativeReason.win_sandbox_reinstall_required":
+    "Windows 沙箱版本不一致，需要重新安装一次。",
+  "permissions.wsl.nativeReason.win_sandbox_seclogon_disabled":
+    "Windows 的「Secondary Logon」服务被禁用了，无法启动原生沙箱。",
+  "permissions.wsl.nativeReason.win_sandbox_wfp_inactive":
+    "网络隔离规则未生效，请重新安装或稍后重试。",
+  "permissions.wsl.nativeReason.win_sandbox_uac_cancelled":
+    "管理员确认已取消。你可以重试，或先跳过不装沙箱。",
+  "permissions.wsl.nativeReason.win_sandbox_uac_timeout":
+    "等待管理员确认超时。你可以重试，或先跳过。",
+  "permissions.wsl.nativeReason.win_sandbox_no_admin":
+    "当前 Windows 账号没有管理员权限，无法安装沙箱。",
+  "permissions.wsl.nativeReason.win_sandbox_install_failed":
+    "Windows 沙箱没能完成安装。你可以重试，或继续不装沙箱使用。",
+  "permissions.wsl.nativeReason.win_sandbox_uninstall_failed": "没能完成卸载，请重试。",
+  "permissions.wsl.nativeReason.win_sandbox_in_use": "仍有沙箱命令在运行，请等它结束后再重试。",
+  "permissions.wsl.nativeReason.win_sandbox_probe_failed":
+    "Windows 沙箱自检未通过，已回退为运行命令前先问你。",
+  "permissions.wsl.nativeReason.win_sandbox_busy": "另一项沙箱操作正在进行，请稍候。",
+  "permissions.wsl.nativeReason.win_sandbox_confirmation_required": "请先确认此操作。",
 } as const;
 
 export const wslIsolationEn: Record<keyof typeof wslIsolationZh, string> = {
@@ -176,4 +235,67 @@ export const wslIsolationEn: Record<keyof typeof wslIsolationZh, string> = {
   "permissions.wsl.reason.wsl_install_failed": "Windows could not finish WSL setup. Check again.",
   "permissions.wsl.reason.wsl_restart_required": "Restart Windows first.",
   "permissions.wsl.reason.wsl_checks_failed": "This distribution failed isolation checks.",
+  "permissions.wsl.nativeActive": "Windows sandbox is on",
+  "permissions.wsl.nativeSummary":
+    "Commands run inside a restricted Windows sandbox with writes limited to the working folder and network routed through the safety proxy.",
+  "permissions.wsl.nativeDisable": "Turn off Windows sandbox",
+  "permissions.wsl.nativeDisableNote":
+    "Turning this off removes the sandbox account and network rules (one administrator confirmation) and returns to asking before each command.",
+  "permissions.wsl.nativeOfferTitle": "WSL isn’t available here — use Windows native sandbox?",
+  "permissions.wsl.nativeOfferBody":
+    "Sets up a restricted local account (srt-sandbox) to contain commands and route network through the safety proxy. Takes one administrator confirmation (UAC), can be uninstalled anytime in Settings, and cuts down command prompts.",
+  "permissions.wsl.nativeOfferAdvancedTitle": "Technical details",
+  "permissions.wsl.nativeOfferAdvancedBody":
+    "Setup creates a hidden restricted local account (srt-sandbox) and Windows Filtering Platform (WFP) egress rules scoped only to that account, leaving your normal browsing untouched. Your user profile stays closed; only the active working folder is granted.",
+  "permissions.wsl.nativeEnable": "Turn on Windows sandbox",
+  "permissions.wsl.nativeReinstall": "Reinstall Windows sandbox",
+  "permissions.wsl.nativeReinstallNote":
+    "The Windows sandbox setup on this computer is outdated and needs a one-time reinstall (one administrator confirmation).",
+  "permissions.wsl.nativeSkip": "Not now",
+  "permissions.wsl.nativeWorking": "Setting up Windows sandbox…",
+  "permissions.wsl.nativeCardPrompt":
+    "WSL isn’t available here. Turn on Windows native sandbox so sandboxed commands run automatically with fewer prompts.",
+  "permissions.wsl.nativeCardAction": "Turn on Windows sandbox",
+  "permissions.wsl.noSandboxChip": "Not isolated",
+  "permissions.wsl.noSandboxTitle": "This computer can’t isolate commands",
+  "permissions.wsl.noSandboxLead":
+    "This computer can’t isolate commands. Pi Bot still works normally — it will just ask before running commands.",
+  "permissions.wsl.noSandboxWaysTitle": "Three ways to get fewer prompts",
+  "permissions.wsl.noSandboxWayTrust":
+    "Trust a project folder: trust a Bot’s working folder in its permissions or on a prompt so routine commands inside it stop asking.",
+  "permissions.wsl.noSandboxWayPreflight":
+    "Approve once before a task: multi-step tasks list what they need up front so one click covers the task.",
+  "permissions.wsl.noSandboxWayRepeat":
+    "One-click relax on repeated prompts: when a task hits a third similar card, the card offers to relax prompts right there.",
+  "permissions.wsl.whyTitle": "Why",
+  "permissions.wsl.tryNativeAgain": "Try Windows native sandbox",
+  "permissions.wsl.nativeReason.win_sandbox_platform_unsupported":
+    "Windows native sandbox is not supported on this system.",
+  "permissions.wsl.nativeReason.win_sandbox_binary_missing":
+    "The Windows sandbox helper is missing. Reinstall Pi Bot.",
+  "permissions.wsl.nativeReason.win_sandbox_not_installed":
+    "Windows native sandbox is not installed yet.",
+  "permissions.wsl.nativeReason.win_sandbox_reinstall_required":
+    "The Windows sandbox version does not match and needs to be reinstalled.",
+  "permissions.wsl.nativeReason.win_sandbox_seclogon_disabled":
+    "The Windows Secondary Logon service is disabled, so the native sandbox cannot start.",
+  "permissions.wsl.nativeReason.win_sandbox_wfp_inactive":
+    "Network isolation rules are not active. Reinstall or try again.",
+  "permissions.wsl.nativeReason.win_sandbox_uac_cancelled":
+    "Administrator confirmation was cancelled. You can retry or skip for now.",
+  "permissions.wsl.nativeReason.win_sandbox_uac_timeout":
+    "Timed out waiting for administrator confirmation. You can retry or skip.",
+  "permissions.wsl.nativeReason.win_sandbox_no_admin":
+    "This Windows account does not have administrator rights to install the sandbox.",
+  "permissions.wsl.nativeReason.win_sandbox_install_failed":
+    "Windows sandbox setup did not finish. You can retry or continue without a sandbox.",
+  "permissions.wsl.nativeReason.win_sandbox_uninstall_failed":
+    "Could not finish uninstalling the sandbox. Try again.",
+  "permissions.wsl.nativeReason.win_sandbox_in_use":
+    "A sandboxed command is still running. Wait for it to finish and try again.",
+  "permissions.wsl.nativeReason.win_sandbox_probe_failed":
+    "Windows sandbox self-test failed; commands will ask before running.",
+  "permissions.wsl.nativeReason.win_sandbox_busy":
+    "Another sandbox change is already running. Please wait.",
+  "permissions.wsl.nativeReason.win_sandbox_confirmation_required": "Confirm this action first.",
 } as const;

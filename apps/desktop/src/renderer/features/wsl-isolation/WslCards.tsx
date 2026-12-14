@@ -158,11 +158,12 @@ export function WslChatNotice() {
   const { openSettings } = useNavigation();
   const isolation = useWslIsolation();
   const status = isolation?.status;
+  const native = status?.nativeSandbox;
   const statusKey = status
-    ? `${status.available}:${status.reboot}:${status.reason ?? ""}:${status.problem ?? ""}`
+    ? `${status.available}:${status.reboot}:${status.reason ?? ""}:${status.problem ?? ""}:${native?.active ?? false}:${native?.dismissed ?? false}:${native?.problem ?? ""}`
     : "";
   const [dismissedKey, setDismissedKey] = useState<string>();
-  if (!isolation || !status || status.active) return null;
+  if (!isolation || !status || status.active || native?.active) return null;
 
   // Keep the full first-use consent flow when a command is actively waiting for the user's answer.
   if (status.offer) {
@@ -202,20 +203,38 @@ export function WslChatNotice() {
       : status.problem
         ? t(`permissions.wsl.reason.${status.problem}`)
         : undefined;
+  const canOfferNative =
+    !status.available &&
+    !canEnable(status) &&
+    !status.reboot &&
+    native?.supported === true &&
+    !native.active &&
+    !native.dismissed &&
+    native.problem !== "win_sandbox_no_admin" &&
+    native.problem !== "win_sandbox_seclogon_disabled";
   const primary = canEnable(status)
     ? {
         label: t("permissions.wsl.enable"),
         onClick: () => void isolation.run({ action: "enable", confirm: true }),
       }
-    : status.available && !status.reboot
+    : canOfferNative
       ? {
-          label: t("permissions.wsl.setup"),
-          onClick: () => openSettings("permissions"),
+          label: t(
+            native?.needsReinstall
+              ? "permissions.wsl.nativeReinstall"
+              : "permissions.wsl.nativeEnable",
+          ),
+          onClick: () => void isolation.run({ action: "installNative", confirm: true }),
         }
-      : {
-          label: t("permissions.wsl.settings"),
-          onClick: () => openSettings("permissions"),
-        };
+      : status.available && !status.reboot
+        ? {
+            label: t("permissions.wsl.setup"),
+            onClick: () => openSettings("permissions"),
+          }
+        : {
+            label: t("permissions.wsl.settings"),
+            onClick: () => openSettings("permissions"),
+          };
   const tooltip = [title, reasonText, problemText].filter(Boolean).join(" · ");
 
   return (
@@ -293,7 +312,206 @@ export function WslSettingsCard() {
     );
   const unsupported = isUnsupported(status);
   const enableable = canAttemptEnable(status);
+  const native = status.nativeSandbox;
   const showCurrentDistribution = status.available || !!status.selection;
+  const helpUrl = canEnable(status) ? WSL_INSTALL_HELP_URL : WSL_TROUBLESHOOT_URL;
+
+  // When WSL cannot be enabled on this Windows machine (for example, hardware or nested
+  // virtualization is unavailable), surface either the Windows native sandbox fallback or the
+  // plain-language no-sandbox state inside this existing Permissions card (no new nav entry).
+  if (!status.active && !status.available && !status.reboot && !canEnable(status) && unsupported) {
+    const nativeActive = native?.active === true;
+    const nativeNeedsReinstall = !nativeActive && native?.needsReinstall === true;
+    const nativeBlockedPermanently =
+      !native?.supported ||
+      native.problem === "win_sandbox_no_admin" ||
+      native.problem === "win_sandbox_seclogon_disabled" ||
+      native.reason === "win_sandbox_seclogon_disabled" ||
+      native.reason === "win_sandbox_binary_missing";
+    const nativeCanOffer = !nativeActive && !nativeBlockedPermanently && !native?.dismissed;
+    const nativeErrorKey = native?.problem
+      ? (`permissions.wsl.nativeReason.${native.problem}` as const)
+      : undefined;
+
+    if (nativeActive) {
+      return (
+        <section className={styles.settings} data-wsl-settings data-win-native-sandbox="active">
+          <ActionCard
+            variant="panel"
+            title={t("permissions.wsl.title")}
+            icon={<Icon name="shield" size={18} />}
+            headerEnd={<Chip tone="ok">{t("permissions.wsl.nativeActive")}</Chip>}
+            description={t("permissions.wsl.nativeSummary")}
+            primary={{
+              label: t("permissions.wsl.checkAgain"),
+              disabled: isolation.busy,
+              onClick: () => isolation.reload(true),
+            }}
+            alternate={{
+              label: t("permissions.wsl.nativeDisable"),
+              disabled: isolation.busy,
+              onClick: () => void isolation.run({ action: "uninstallNative", confirm: true }),
+            }}
+          >
+            <div className={styles.cardBody}>
+              <p className={styles.secondaryNote}>{t("permissions.wsl.nativeDisableNote")}</p>
+              {isolation.busy && <p role="status">{t("permissions.wsl.nativeWorking")}</p>}
+              {nativeErrorKey && (
+                <p role="alert" className={styles.nativeProblem}>
+                  {t(nativeErrorKey)}
+                </p>
+              )}
+              <details className={styles.details}>
+                <summary>{t("permissions.wsl.whyTitle")}</summary>
+                <p>{t("permissions.wsl.reason.wsl_virtualization_unavailable")}</p>
+                <p>{t("permissions.wsl.virtualizationHelp")}</p>
+                <div className={styles.helpRow}>
+                  <Button
+                    variant="ghost"
+                    className={styles.helpLink}
+                    onClick={() => openHelp(helpUrl)}
+                  >
+                    {t("permissions.wsl.helpLink")}
+                  </Button>
+                </div>
+              </details>
+            </div>
+          </ActionCard>
+        </section>
+      );
+    }
+
+    if (nativeNeedsReinstall || nativeCanOffer) {
+      return (
+        <section className={styles.settings} data-wsl-settings data-win-native-sandbox="offer">
+          <ActionCard
+            variant="panel"
+            title={t("permissions.wsl.nativeOfferTitle")}
+            icon={<Icon name="shield" size={18} />}
+            description={t(
+              nativeNeedsReinstall
+                ? "permissions.wsl.nativeReinstallNote"
+                : "permissions.wsl.nativeOfferBody",
+            )}
+            primary={{
+              label: t(
+                nativeNeedsReinstall
+                  ? "permissions.wsl.nativeReinstall"
+                  : "permissions.wsl.nativeEnable",
+              ),
+              disabled: isolation.busy,
+              onClick: () => void isolation.run({ action: "installNative", confirm: true }),
+            }}
+            alternate={{
+              label: t(
+                nativeNeedsReinstall
+                  ? "permissions.wsl.nativeDisable"
+                  : "permissions.wsl.nativeSkip",
+              ),
+              disabled: isolation.busy,
+              onClick: () =>
+                void isolation.run({
+                  action: nativeNeedsReinstall ? "uninstallNative" : "dismissNative",
+                  confirm: true,
+                }),
+            }}
+          >
+            <div className={styles.cardBody}>
+              {isolation.busy && <p role="status">{t("permissions.wsl.nativeWorking")}</p>}
+              {isolation.failed && (
+                <p role="alert" className={styles.nativeProblem}>
+                  {t("permissions.wsl.requestFailed")}
+                </p>
+              )}
+              {nativeErrorKey && (
+                <p role="alert" className={styles.nativeProblem}>
+                  {t(nativeErrorKey)}
+                </p>
+              )}
+              <details className={styles.details}>
+                <summary>{t("permissions.wsl.nativeOfferAdvancedTitle")}</summary>
+                <p>{t("permissions.wsl.nativeOfferAdvancedBody")}</p>
+              </details>
+              <details className={styles.details}>
+                <summary>{t("permissions.wsl.whyTitle")}</summary>
+                <p>{t("permissions.wsl.reason.wsl_virtualization_unavailable")}</p>
+                <p>{t("permissions.wsl.virtualizationHelp")}</p>
+                <div className={styles.helpRow}>
+                  <Button
+                    variant="ghost"
+                    className={styles.helpLink}
+                    onClick={() => openHelp(helpUrl)}
+                  >
+                    {t("permissions.wsl.helpLink")}
+                  </Button>
+                </div>
+              </details>
+            </div>
+          </ActionCard>
+        </section>
+      );
+    }
+
+    // Plain no-sandbox state: neither WSL nor Windows native sandbox is usable (no admin,
+    // seclogon disabled, missing helper, or user skipped). Always give clear ways forward.
+    return (
+      <section className={styles.settings} data-wsl-settings data-win-native-sandbox="none">
+        <ActionCard
+          variant="panel"
+          title={t("permissions.wsl.noSandboxTitle")}
+          icon={<Icon name="shield" size={18} />}
+          headerEnd={<Chip tone="warn">{t("permissions.wsl.noSandboxChip")}</Chip>}
+          description={t("permissions.wsl.noSandboxLead")}
+          primary={{
+            label: t("permissions.wsl.checkAgain"),
+            disabled: isolation.busy,
+            onClick: () => isolation.reload(true),
+          }}
+          alternate={
+            native?.supported && !nativeBlockedPermanently
+              ? {
+                  label: t("permissions.wsl.tryNativeAgain"),
+                  disabled: isolation.busy,
+                  onClick: () => void isolation.run({ action: "installNative", confirm: true }),
+                }
+              : undefined
+          }
+        >
+          <div className={styles.cardBody}>
+            {isolation.busy && <p role="status">{t("permissions.wsl.nativeWorking")}</p>}
+            {nativeErrorKey && (
+              <p role="alert" className={styles.nativeProblem}>
+                {t(nativeErrorKey)}
+              </p>
+            )}
+            <div className={styles.ways}>
+              <p className={styles.waysTitle}>{t("permissions.wsl.noSandboxWaysTitle")}</p>
+              <ul className={styles.waysList}>
+                <li>{t("permissions.wsl.noSandboxWayTrust")}</li>
+                <li>{t("permissions.wsl.noSandboxWayPreflight")}</li>
+                <li>{t("permissions.wsl.noSandboxWayRepeat")}</li>
+              </ul>
+            </div>
+            <details className={styles.details}>
+              <summary>{t("permissions.wsl.whyTitle")}</summary>
+              <p>{t("permissions.wsl.reason.wsl_virtualization_unavailable")}</p>
+              <p>{t("permissions.wsl.virtualizationHelp")}</p>
+              <div className={styles.helpRow}>
+                <Button
+                  variant="ghost"
+                  className={styles.helpLink}
+                  onClick={() => openHelp(helpUrl)}
+                >
+                  {t("permissions.wsl.helpLink")}
+                </Button>
+              </div>
+            </details>
+          </div>
+        </ActionCard>
+      </section>
+    );
+  }
+
   const choiceLabel = (choice: Choice | undefined) =>
     !choice
       ? t("permissions.wsl.none")
@@ -344,8 +562,6 @@ export function WslSettingsCard() {
           onClick: () => isolation.reload(true),
         }
       : undefined;
-
-  const helpUrl = canEnable(status) ? WSL_INSTALL_HELP_URL : WSL_TROUBLESHOOT_URL;
 
   return (
     <section className={styles.settings} data-wsl-settings>

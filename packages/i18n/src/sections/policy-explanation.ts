@@ -165,6 +165,8 @@ export const policyExplanationZh = {
   "policy.reason.command_home_unavailable": "无法确认目标终端的主目录，请使用绝对路径",
   "policy.reason.windows_unisolated": "命令没有系统隔离，需要单独确认",
   "policy.reason.outside_sandbox_once": "直接运行不受安全隔离限制，需要你确认。",
+  "policy.reason.outside_sandbox_tls":
+    "这个工具在沙箱里联不上网（Windows 的限制），要在沙箱外运行这一条吗？",
   "policy.reason.outside_sandbox_strict": "已开启严格安全隔离，不能绕过安全隔离运行命令",
   "policy.reason.sandbox_outside_command":
     "这条命令在你设置的「固定直接运行（不经安全隔离）」清单里，每次运行都需要你确认",
@@ -573,6 +575,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.windows_unisolated": "The command is not isolated and needs separate consent",
   "policy.reason.outside_sandbox_once":
     "Running this command directly skips safety isolation and requires your confirmation.",
+  "policy.reason.outside_sandbox_tls":
+    "This tool can’t connect to the internet inside the sandbox (a Windows limit). Run this one outside the sandbox?",
   "policy.reason.outside_sandbox_strict":
     "Strict sandbox is on; commands cannot run outside the sandbox",
   "policy.reason.sandbox_outside_command":
