@@ -3,8 +3,7 @@ import { AGENT_PRESET_IDS, type AgentPresetId, presetCommand } from "./presets.t
 
 const knownAliases: Readonly<Record<string, KnownAgentId>> = {
   agent: "cursor",
-  "cursor-agent": "cursor",
-  antigravity: "agy",
+  antigravity: "antigravity",
   "deepseek-harness": "dsh",
 };
 

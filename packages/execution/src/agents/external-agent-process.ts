@@ -5,6 +5,7 @@ import { type ConnectorServerStream, openSandboxedStdio } from "../connectors/st
 import { checkedRoot, within } from "../core/paths.ts";
 import type { ExecRedactor } from "../core/types.ts";
 import { ExecError } from "../core/types.ts";
+import { installedWindowsRoot } from "../core/windows-environment.ts";
 import { childNodeRuntime } from "../runtime/child-node.ts";
 import { recordAgentPlaceholders, removeAgentPlaceholders } from "./agent-placeholders.ts";
 import {
@@ -65,7 +66,7 @@ export async function startExternalAgent(
       env,
       readWriteRoots: roots,
       ...(options.platform === "win32"
-        ? {}
+        ? { windowsRoot: installedWindowsRoot(env) }
         : { outsideSandbox: { userHome: options.sandbox.systemHome, userEnv: env } }),
       ...(options.beforeUnisolatedSpawn ? { beforeSpawn: options.beforeUnisolatedSpawn } : {}),
       signal: options.signal,

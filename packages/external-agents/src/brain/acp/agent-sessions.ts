@@ -383,7 +383,7 @@ export class AgentSessions {
         !error.diagnosis.hostFailed &&
         (error.diagnosis.exited || error.diagnosis.spawnFailed)
       ) {
-        const failure = this.initializeFailure(error.diagnosis.stderrFirstLine ?? "");
+        const failure = this.initializeFailure(error.diagnosis.stderrFirstLine ?? "", tail);
         if (error.diagnosis.spawnFailed)
           throw new AgentStartError("agent_failed", { ...failure, startReason: "program" });
         if (failure.stderr) throw this.stderrStartError(failure);
@@ -506,7 +506,7 @@ export class AgentSessions {
       .slice(-600);
   }
 
-  private initializeFailure(line: string) {
+  private initializeFailure(line: string, tail = line) {
     // Terminal escapes and common credential arguments must be removed before any display or cap.
     const text = line
       // biome-ignore lint/suspicious/noControlCharactersInRegex: remove terminal escape sequences from agent output.
@@ -515,10 +515,17 @@ export class AgentSessions {
         /(\b(?:api[-_ ]?key|access[-_ ]?token|token|password|secret|authorization)[=: ]+).+$/i,
         "$1[REDACTED]",
       );
-    const stderr = auditText(maskAccount(text), this.deps.redactor);
+    const withoutCodes = text
+      .replace(/(https?:\/\/[^\s?#]+)[?#][^\s]+/gi, "$1")
+      .replace(
+        /(\b(?:device|verification|one[- ]time|security) code(?:[=: ]+| is )).+$/i,
+        "$1[REDACTED]",
+      )
+      .replace(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/g, "[REDACTED]");
+    const stderr = auditText(maskAccount(withoutCodes), this.deps.redactor);
     const argumentsRejected =
       /(?:unknown|unrecognized|unexpected|invalid) (?:argument|option|flag|subcommand)/i.test(text);
-    const notAcp = /stdin is not a terminal|not a tty|raw mode is not supported/i.test(text);
+    const notAcp = /stdin is not a terminal|not a tty|raw mode is not supported/i.test(tail);
 
     return {
       ...(stderr ? { stderr } : {}),
@@ -544,8 +551,8 @@ export class AgentSessions {
       error && typeof error === "object" && "issues" in error && Array.isArray(error.issues)
         ? (error.issues[0] as { path?: unknown[] } | undefined)?.path?.map(String).join(".")
         : undefined;
-    const failure = this.initializeFailure(connection.stderrFirstLine());
     const tail = connection.stderrTail();
+    const failure = this.initializeFailure(connection.stderrFirstLine(), tail);
     this.note({
       event: "agent_start_failed",
       agentId: input.agentId,
