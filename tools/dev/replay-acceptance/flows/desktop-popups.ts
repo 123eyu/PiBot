@@ -180,7 +180,7 @@ export default async function desktopPopups(page: Page, step: FlowStepFn, _env: 
           ["message-retry", "messages.retry"],
           ["message-forward", "messages.forward"],
           ["message-create-group", "messages.createGroup"],
-        ]) {
+        ] as const) {
           await check(name, async () => {
             await page.pointer('nav [data-sidebar-key^="dm:"][data-main-bot]');
             const message = 'main article[data-message-id][tabindex="0"]';
@@ -206,7 +206,7 @@ export default async function desktopPopups(page: Page, step: FlowStepFn, _env: 
           ["custom-mcp", "connections.add.mcp"],
           ["skill-import", "connections.add.skill"],
           ["plugin-link", "skills.link.title"],
-        ]) {
+        ] as const) {
           await check(name, async () => {
             await show(await add(), input);
             await show(await button('[role="menu"] [role="menuitem"]', key), input);

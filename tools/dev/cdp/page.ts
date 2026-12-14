@@ -136,10 +136,16 @@ export class Page {
   }
 
   /** Both languages: tests pass whichever language the app currently shows. */
-  texts(key: TranslationKey | string, vars?: Record<string, string | number>): string[] {
+  // Always at least one entry, so `texts(key)[0]` is the Chinese text.
+  texts(
+    key: TranslationKey | string,
+    vars?: Record<string, string | number>,
+  ): [string, ...string[]] {
     if (!key.includes(".") || key.includes(" ")) return [key];
     const k = key as TranslationKey;
-    return [...new Set([t(k, vars, "zh"), t(k, vars, "en")])];
+    const zh = t(k, vars, "zh");
+    const en = t(k, vars, "en");
+    return zh === en ? [zh] : [zh, en];
   }
 
   async eval<T = unknown>(expression: string): Promise<T> {

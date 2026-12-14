@@ -1,9 +1,9 @@
 import type { Page } from "../../cdp/page.ts";
 import type { FlowStep } from "./routine-fixes.ts";
 
-const calendar = ["本机日历", "Local calendar"];
-const contacts = ["本机通讯录", "Local contacts"];
-const connection = ["回放测试连接", "Replay fixture connection"];
+const calendar = ["本机日历", "Local calendar"] as const;
+const contacts = ["本机通讯录", "Local contacts"] as const;
+const connection = ["回放测试连接", "Replay fixture connection"] as const;
 
 export async function plugins(page: Page): Promise<FlowStep[]> {
   const steps: FlowStep[] = [];

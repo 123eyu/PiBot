@@ -127,6 +127,7 @@ export interface ReplayDryRunPlan {
   buildSource: string;
   outDir: string;
   keepScreenshots: boolean;
+  approvalMetrics: boolean;
   only: string[];
   selectedCount: number;
   totalCatalogCount: number;
