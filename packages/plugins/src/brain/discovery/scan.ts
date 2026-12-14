@@ -14,7 +14,7 @@ import {
   requiresPluginSetup,
   SKILL_BODY_MAX_BYTES,
 } from "@pibot/plugins-contract/full";
-import { type AssetMcpEntry, parseDshMcpPatch, parsePiMcpConfig } from "../../import/asset-mcp.ts";
+import { type AssetMcpEntry, parseDshMcpPatch, parsePiMcpConfig } from "../../store/asset-mcp.ts";
 import { importWorkingDirectory } from "../import-working-directory.ts";
 import { packageManagerDomains } from "../service/connector-import.ts";
 import { codexMcpServers, parseJsonc, skillFrontMatter } from "./formats.ts";

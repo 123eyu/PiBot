@@ -125,6 +125,7 @@
     "unified": "11.0.5",
     "web-tree-sitter": "0.27.1",
     "ws": "8.22.0",
+    "yaml": "2.9.0",
     "yauzl": "3.4.0",
     "zod": "4.6.5",
     "@pibot/judgment": "workspace:0.0.0",

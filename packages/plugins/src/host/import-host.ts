@@ -40,7 +40,7 @@ import {
   assetMcpServer,
   parseDshMcpPatch,
   parsePiMcpConfig,
-} from "../import/asset-mcp.ts";
+} from "../store/asset-mcp.ts";
 import { assetPackage, dshPatchFile, packageDocuments } from "./asset-package.ts";
 import { commandConfirmationDialog } from "./command-confirmation.ts";
 import { rejectSymlink } from "./import-error.ts";
