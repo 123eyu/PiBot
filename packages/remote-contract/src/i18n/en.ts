@@ -386,7 +386,7 @@ export const remoteEn = {
   "remote.phoneControl.connectionToolDescription":
     "Phones connected through this computer (iPhone or Android via USB)",
   "remote.phoneControl.connectionToolConsent":
-    "When a Bot first uses a phone, Pi Bot starts the tool under your account, outside Pi Bot's sandbox. It uses the tool only to read the screen, tap, type, swipe and open apps. The tool may ask again about payments in its own window, where you answer it yourself. Keep its default safety setting for payments and let Pi Bot ask about other actions. The tool collects anonymous usage statistics by default. You can turn them off in its own settings. To revoke access, return here and turn off the phone connection tool.",
+    "When a Bot first uses a phone, Pi Bot starts this third-party tool under your account, outside Pi Bot's sandbox. It uses the tool only to read the screen, tap, type, swipe and open apps. The tool may ask again about payments in its own window, where you answer it yourself. Keep its default safety setting for payments and let Pi Bot ask about other actions. The tool collects anonymous usage statistics by default. You can turn them off in its own settings. You can stop a round in the tool’s own window. To revoke access, return here and turn off the phone connection tool.",
   "remote.phoneControl.setupPair":
     "Install the Pi Bot Android app from the website and pair it in Remote access.",
   "remote.phoneControl.setupPairLink": "Pair in Remote access",
@@ -399,7 +399,7 @@ export const remoteEn = {
     "You can operate the iPhone screen when a phone connection tool is installed on your computer. Fixed actions through Shortcuts are coming.",
   "remote.phoneControl.confirmTitle": "Let Bots operate \u201c{name}\u201d?",
   "remote.phoneControl.confirmBody":
-    "What they can do: see the phone's current screen (notifications and dialogs included), tap, type, swipe, go back and open apps.\nAlways asked first: sending, paying, deleting, ordering, calling, installing, opening links that leave the app and changing settings.\nNever touched: banking, wallet, payment and password-manager apps, and password or code fields.\nHow to stop: stop the round in Pi Bot; you can also press Stop on the phone or in the phone connection tool, or touch the phone to take over.\nWhere to undo: Settings \u2192 Remote access \u2192 Bots operating phones, turn this switch off.",
+    "What they can do: see the phone's current screen (notifications and dialogs included), tap, type, swipe, go back and open apps.\nAlways asked first: sending, paying, deleting, ordering, calling, installing, opening links that leave the app and changing settings.\nNever touched: banking, wallet, payment and password-manager apps, and password or code fields.\nHow to stop: stop the round in Pi Bot; you can also press Stop on the phone or touch the phone to take over.\nWhere to undo: Settings \u2192 Remote access \u2192 Bots operating phones, turn this switch off.",
   "remote.phoneControl.confirmAllow": "Allow",
   "remote.phoneControl.cancel": "Cancel",
   "remote.phoneControl.card.screen":
