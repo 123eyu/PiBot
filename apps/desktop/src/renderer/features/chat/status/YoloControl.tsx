@@ -326,7 +326,7 @@ function YoloMenu({
         <Button variant="ghost" role="menuitem" onClick={profile}>
           <IconTile icon="settings" tone="blue" size="sm" />
           <span className={styles.menuText}>
-            {t(group ? "chat.openGroupSettings" : "chat.openBotSettings")}
+            <strong>{t(group ? "chat.openGroupSettings" : "chat.openBotSettings")}</strong>
           </span>
         </Button>
       )}

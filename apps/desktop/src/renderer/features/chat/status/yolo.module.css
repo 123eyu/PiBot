@@ -104,6 +104,10 @@
 .menu button > span:first-child {
   flex: none;
 }
+.menuText > strong {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
 .menuText > span {
   color: var(--text2);
   font-size: 12px;
