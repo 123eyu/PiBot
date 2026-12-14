@@ -1,4 +1,9 @@
-import { AGENTS, type ExternalAgentId, type KnownAgentId } from "@pibot/external-agents-contract";
+import {
+  AGENTS,
+  type ExternalAgentId,
+  isAgentVersionOld,
+  type KnownAgentId,
+} from "@pibot/external-agents-contract";
 import { useNavigation, useT } from "@pibot/renderer-kit";
 import { Chip } from "@pibot/ui";
 import { useState } from "react";
@@ -35,7 +40,7 @@ function AgentCard({
   /** Where detection found the program (PATH or a common install folder). */
   path?: string | null;
   installUrl: string;
-  state: "installed" | "missing" | "unknown";
+  state: "installed" | "missing" | "outdated" | "unknown";
   onOpen(): void;
 }) {
   const t = useT();
@@ -52,7 +57,8 @@ function AgentCard({
         {state === "installed" && <Chip tone="ok">{t("externalAgents.installed")}</Chip>}
         {preview && <Chip tone="warn">{t("externalAgents.preview")}</Chip>}
         {state === "missing" && <Chip>{t("externalAgents.notInstalled")}</Chip>}
-        {state === "missing" && (
+        {state === "outdated" && <Chip tone="warn">{t("externalAgents.status.versionBadge")}</Chip>}
+        {(state === "missing" || state === "outdated") && (
           <a className={styles.link} href={installUrl} target="_blank" rel="noreferrer">
             {t("externalAgents.installHelp")} ↗
           </a>
@@ -123,6 +129,7 @@ export function ExternalAgentsCategory() {
         {AGENTS.map((descriptor) => {
           const found = agents.agent(descriptor.id);
           const installed = !!found?.installed;
+          const outdated = isAgentVersionOld(found?.version, descriptor.minimumVersion);
           return (
             <AgentCard
               key={descriptor.id}
@@ -132,18 +139,28 @@ export function ExternalAgentsCategory() {
               preview={descriptor.preview}
               path={installed ? found?.program : undefined}
               meta={
-                installed
-                  ? found?.version
-                    ? t("externalAgents.localProgram", {
-                        vendor: descriptor.vendor,
-                        version: found.version,
-                      })
-                    : t("externalAgents.localProgramNoVersion", { vendor: descriptor.vendor })
-                  : agents.state === "ready"
-                    ? t("externalAgents.notFound")
-                    : descriptor.vendor
+                outdated
+                  ? t("externalAgents.status.minimum", { version: descriptor.minimumVersion ?? "" })
+                  : installed
+                    ? found?.version
+                      ? t("externalAgents.localProgram", {
+                          vendor: descriptor.vendor,
+                          version: found.version,
+                        })
+                      : t("externalAgents.localProgramNoVersion", { vendor: descriptor.vendor })
+                    : agents.state === "ready"
+                      ? t("externalAgents.notFound")
+                      : descriptor.vendor
               }
-              state={installed ? "installed" : agents.state === "ready" ? "missing" : "unknown"}
+              state={
+                outdated
+                  ? "outdated"
+                  : installed
+                    ? "installed"
+                    : agents.state === "ready"
+                      ? "missing"
+                      : "unknown"
+              }
               onOpen={() => setOpen(descriptor.id)}
             />
           );

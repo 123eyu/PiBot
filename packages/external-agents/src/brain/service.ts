@@ -14,6 +14,7 @@ import {
   type CustomAgent,
   type DetectedAgent,
   type ExternalAgentId,
+  isAgentVersionOld,
   isNoAskMode,
   type KnownAgentId,
 } from "@pibot/external-agents-contract";
@@ -34,6 +35,7 @@ import { probeAccount } from "./account-probe.ts";
 import {
   AgentModelRefused,
   AgentSessions,
+  AgentStartError,
   applyModel,
   type OpenInput,
 } from "./acp/agent-sessions.ts";
@@ -215,6 +217,10 @@ export class ExternalAgentsService {
       if (record.agentId === "custom") return prior;
       const program = await findAgentProgram(record.agentId, this.deps);
       if (!program) return prior;
+      if (agentDescriptor(record.agentId).minimumVersion) {
+        if (force) await this.probeDefaultOptions(record, deadline);
+        return this.accountStatus(botId);
+      }
       const kind = await probeAccount(this.deps, record.agentId, program, deadline, isolation);
       // A concurrent completed run is newer evidence than this probe.
       if (this.accountStatus(botId).checkedAt === prior.checkedAt) {
@@ -420,8 +426,9 @@ export class ExternalAgentsService {
         description,
         isMain: false,
         ...unusedAvatar(new Set()),
-        ...(descriptor
-          ? { avatarImage: AGENT_LOGOS[descriptor.id], avatarColor: AGENT_COLORS[descriptor.id] }
+        ...(descriptor ? { avatarColor: AGENT_COLORS[descriptor.id] } : {}),
+        ...(descriptor && descriptor.id in AGENT_LOGOS
+          ? { avatarImage: AGENT_LOGOS[descriptor.id as keyof typeof AGENT_LOGOS] }
           : {}),
         modelProvider: null,
         modelId: null,
@@ -444,7 +451,7 @@ export class ExternalAgentsService {
     return bot;
   }
 
-  private async launchTarget(record: AgentBotRecord) {
+  private async launchTarget(record: AgentBotRecord, signal: AbortSignal) {
     const program = await this.program(record);
     if (!program) throw new AgentRunError("agent_unavailable");
     if (record.agentId === "custom")
@@ -453,6 +460,18 @@ export class ExternalAgentsService {
         env: {},
       };
     const descriptor = agentDescriptor(record.agentId);
+    if (descriptor.minimumVersion) {
+      const version = await agentVersion(
+        this.deps,
+        record.agentId,
+        program,
+        signal,
+        this.versions,
+        this.confirmations.confirmed(record.agentId),
+      );
+      if (isAgentVersionOld(version, descriptor.minimumVersion))
+        throw new AgentStartError("agent_version_incompatible");
+    }
     if (record.agentId === "dsh" && descriptor.launch.kind === "native")
       return {
         target: await dshTarget(this.deps, program, descriptor.launch.args),
@@ -504,8 +523,10 @@ export class ExternalAgentsService {
     // Listening before the first launch: the sandbox can only admit an endpoint that exists.
     await this.bridge.start();
     const open = async () => {
-      const launch = await this.launchTarget(record);
+      const launch = await this.launchTarget(record, input.signal);
       const defaultModel = record.agentId === "dsh" ? await dshDefaultModel(this.deps) : undefined;
+      const defaultMode =
+        record.agentId === "custom" ? undefined : agentDescriptor(record.agentId).defaultMode;
       const options: OpenInput = {
         key,
         agentId: record.agentId,
@@ -538,6 +559,7 @@ export class ExternalAgentsService {
               defaultMode: "default",
             }
           : {}),
+        ...(defaultMode ? { defaultMode } : {}),
         ...(defaultModel ? { defaultModel } : {}),
         signal: input.signal,
       };
@@ -566,7 +588,7 @@ export class ExternalAgentsService {
     },
   ) {
     await this.bridge.start();
-    const launch = await this.launchTarget(record);
+    const launch = await this.launchTarget(record, input.signal);
     const stored = this.sessionsRepo.get(record.botId, input.conversationId);
     return this.sessions.prewarm({
       key: { botId: record.botId, conversationId: input.conversationId },
@@ -633,11 +655,23 @@ export class ExternalAgentsService {
     this.optionRefreshes.set(record.botId, work);
   }
 
-  private async probeDefaultOptions(record: AgentBotRecord) {
+  private async probeDefaultOptions(record: AgentBotRecord, requested?: AbortSignal) {
     const isolation = this.isolation(record);
     if (isolation !== "sandbox" && isolation !== "unisolated") return;
-    const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(120_000)]);
-    const launch = await this.launchTarget(record);
+    const signal = AbortSignal.any([
+      this.lifetime.signal,
+      AbortSignal.timeout(120_000),
+      ...(requested ? [requested] : []),
+    ]);
+    const catalog = record.agentId === "custom" ? undefined : agentDescriptor(record.agentId);
+    const previous = this.accountStatus(record.botId);
+    const remember = (kind: typeof previous.kind) => {
+      if (
+        catalog?.minimumVersion &&
+        this.accountStatus(record.botId).checkedAt === previous.checkedAt
+      )
+        this.rememberAccountStatus(record.botId, kind);
+    };
     const cwd = join(this.deps.dataDir, "bots", record.botId, "home");
     await mkdir(cwd, { recursive: true });
     // Discovery also leaves an empty session in the agent's history, even without a prompt.
@@ -649,6 +683,7 @@ export class ExternalAgentsService {
     );
     let options: AgentSessionOptions;
     try {
+      const launch = await this.launchTarget(record, signal);
       const session = await sessions.open({
         key: { botId: record.botId, conversationId: record.botId },
         agentId: record.agentId,
@@ -662,6 +697,7 @@ export class ExternalAgentsService {
           isolation,
         },
         preferences: {},
+        ...(catalog?.defaultMode ? { defaultMode: catalog.defaultMode } : {}),
         ...(record.agentId === "claude"
           ? {
               sessionMeta: {
@@ -676,6 +712,14 @@ export class ExternalAgentsService {
       options = session.options;
       // Discovery publishes only after its own process has confirmed shutdown.
       await session.connection.close();
+      if (previous.kind === "login_required" || previous.kind === "version_incompatible")
+        remember("unknown");
+    } catch (error) {
+      if (error instanceof AgentStartError && error.code === "agent_login_required")
+        remember("login_required");
+      else if (error instanceof AgentStartError && error.code === "agent_version_incompatible")
+        remember("version_incompatible");
+      throw error;
     } finally {
       await sessions.dispose();
     }
@@ -732,7 +776,13 @@ export class ExternalAgentsService {
    * profile under a readable name.
    */
   private present(botId: string, options: AgentSessionOptions): AgentSessionOptions {
-    if (this.bots.get(botId)?.agentId !== "codex") return options;
+    const agentId = this.bots.get(botId)?.agentId;
+    if (agentId === "cline")
+      return {
+        ...options,
+        settings: options.settings.filter(({ configId }) => configId !== "auto_approve"),
+      };
+    if (agentId !== "codex") return options;
     // Native review does not accept per-turn policy overrides. Pi Bot's own review remains available.
     const presented = {
       ...options,
@@ -772,6 +822,8 @@ export class ExternalAgentsService {
     signal: AbortSignal,
   ) {
     const agentId = this.bots.get(botId)?.agentId;
+    if (agentId === "cline" && change.kind === "config" && change.configId === "auto_approve")
+      throw new RpcError(-32602, "agent_mode_needs_confirmation");
     const noAsk =
       change.kind === "mode" &&
       !!agentId &&

@@ -104,7 +104,7 @@ export type AgentSetting = AgentSessionOptions["settings"][number];
 
 export const AgentDetectionSchema = z.strictObject({
   isolation: AgentIsolationSchema,
-  agents: z.array(DetectedAgentSchema).max(8),
+  agents: z.array(DetectedAgentSchema).max(10),
 });
 export type AgentDetection = z.infer<typeof AgentDetectionSchema>;
 

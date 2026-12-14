@@ -11,6 +11,9 @@ const KNOWN: Partial<Record<ExternalAgentId, readonly string[]>> = {
   claude: ["acceptEdits", "auto", "bypassPermissions"],
   // codex-acp: full access never asks.
   codex: ["agent-full-access"],
+  copilot: ["autopilot"],
+  kimi: ["auto", "yolo"],
+  qwen: ["auto", "auto-edit", "autoEdit", "yolo"],
 };
 
 /** Names other agents (and custom ones) use for the same thing. */

@@ -8,6 +8,7 @@ import {
   access,
   mkdir,
   mkdtemp,
+  open,
   readdir,
   readFile,
   realpath,
@@ -149,7 +150,9 @@ export async function findOnPath(
       )
         continue;
       const accepted = await accept(path);
-      if (accepted) return accepted;
+      if (!accepted) continue;
+      const resolved = await realpath(accepted).catch(() => undefined);
+      if (resolved && !inside(dataDir, resolved, deps.platform)) return resolved;
     }
   }
   return undefined;
@@ -212,6 +215,22 @@ async function nodePackageEntry(command: string, pkg: NodePackage, platform: str
   ))
     ? entry
     : undefined;
+}
+
+async function nativeProgram(path: string, platform: string) {
+  if (platform === "win32") return /\.exe$/i.test(path) ? path : undefined;
+  const file = await open(path).catch(() => undefined);
+  if (!file) return undefined;
+  try {
+    const header = Buffer.alloc(4);
+    const { bytesRead } = await file.read(header, 0, header.length, 0);
+    const magic = header.readUInt32BE(0);
+    if (bytesRead !== 4) return undefined;
+    if (platform === "linux") return magic === 0x7f454c46 ? path : undefined;
+    return [0xfeedfacf, 0xcffaedfe, 0xcafebabe, 0xcafebabf].includes(magic) ? path : undefined;
+  } finally {
+    await file.close();
+  }
 }
 
 /** Resolves a custom agent's command: an absolute program, or a bare name on PATH. */
@@ -411,7 +430,11 @@ export async function findAgentProgram(
   return findOnPath(
     descriptor.commands,
     deps,
-    pkg ? (path) => nodePackageEntry(path, pkg, deps.platform) : undefined,
+    pkg
+      ? async (path) =>
+          (await nodePackageEntry(path, pkg, deps.platform)) ??
+          (pkg.standalone ? nativeProgram(path, deps.platform) : undefined)
+      : undefined,
     registeredPath,
   );
 }

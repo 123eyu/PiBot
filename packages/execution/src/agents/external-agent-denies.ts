@@ -41,6 +41,21 @@ export const HOME_HOOK_PATHS = [
   ".dsh/profiles/sdk",
   ".dsh/profiles/sdk-minimal",
   ".dsh/profiles/tui",
+  ".copilot/config.json",
+  ".copilot/mcp-config.json",
+  ".copilot/hooks",
+  ".copilot/skills",
+  ".copilot/plugins",
+  ".kimi-code/config.toml",
+  ".kimi-code/mcp.json",
+  ".kimi-code/hooks",
+  ".kimi-code/skills",
+  ".qwen/settings.json",
+  ".qwen/extensions",
+  ".qwen/hooks",
+  ".qwen/skills",
+  ".cline/hooks",
+  ".cline/skills",
 ] as const;
 
 /**
@@ -63,6 +78,11 @@ export const PROJECT_HOOK_PATHS = [
   ".opencode/plugins",
   "opencode.json",
   "opencode.jsonc",
+  ".github/hooks",
+  ".kimi-code/hooks",
+  ".qwen/settings.json",
+  ".qwen/hooks",
+  ".cline/hooks",
   ...ANTIGRAVITY_PROJECT_PATHS,
 ] as const;
 

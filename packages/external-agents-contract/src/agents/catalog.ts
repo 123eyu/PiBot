@@ -13,6 +13,10 @@ export const ExternalAgentIdSchema = z.enum([
   "opencode",
   "antigravity",
   "dsh",
+  "copilot",
+  "kimi",
+  "qwen",
+  "cline",
   "custom",
 ]);
 export type ExternalAgentId = z.infer<typeof ExternalAgentIdSchema>;
@@ -65,7 +69,7 @@ export interface AgentDescriptor {
    * runs on Pi Bot's own Node: an app started from the Dock has no Node on PATH, and the user's own
    * may be older than the program needs.
    */
-  nodePackage?: { name: string; bin: string };
+  nodePackage?: { name: string; bin: string; standalone?: boolean };
   /** Its vendor still calls it a preview: the card says so before the user relies on it. */
   preview?: boolean;
   /** ACP over the program itself (`args`) or over a pinned adapter package. */
@@ -152,6 +156,17 @@ const posix = (allowances: AgentAllowances) => ({
   darwin: allowances,
   linux: { ...allowances, readOnly: [], machLookup: [], unixSockets: [] },
 });
+
+const vendorState = (path: string, network: readonly string[]) => {
+  const allowances: AgentAllowances = {
+    readWrite: [path],
+    readOnly: [],
+    machLookup: [],
+    unixSockets: [],
+    network,
+  };
+  return { ...posix(allowances), win32: allowances };
+};
 
 export const AGENTS: readonly AgentDescriptor[] = [
   {
@@ -384,6 +399,102 @@ export const AGENTS: readonly AgentDescriptor[] = [
       },
     },
   },
+  {
+    id: "copilot",
+    name: "GitHub Copilot",
+    vendor: "GitHub",
+    commands: ["copilot"],
+    nodePackage: { name: "@github/copilot", bin: "npm-loader.js", standalone: true },
+    preview: true,
+    minimumVersion: "1.0.125",
+    launch: {
+      kind: "native",
+      args: [
+        "--acp",
+        "--stdio",
+        "--mode",
+        "interactive",
+        "--no-auto-update",
+        "--disable-client-telemetry",
+        "--disable-builtin-mcps",
+        "--disable-mcp-server",
+        "computer-use",
+      ],
+    },
+    installUrl:
+      "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli",
+    loginCommand: "copilot login",
+    deviceLoginCommand: "copilot login --device-code",
+    allowances: vendorState(".copilot", [
+      "github.com",
+      "api.github.com",
+      "*.githubcopilot.com",
+      "copilot-proxy.githubusercontent.com",
+    ]),
+  },
+  {
+    id: "kimi",
+    name: "Kimi Code",
+    vendor: "Moonshot AI",
+    commands: ["kimi"],
+    nodePackage: { name: "@moonshot-ai/kimi-code", bin: "dist/main.mjs", standalone: true },
+    minimumVersion: "2.10.0",
+    launch: { kind: "native", args: ["acp"] },
+    installUrl: "https://github.com/MoonshotAI/kimi-code#installation",
+    loginCommand: "kimi login",
+    deviceLoginCommand: "kimi login",
+    defaultMode: "manual",
+    environment: { KIMI_CODE_BACKGROUND_KEEP_ALIVE_ON_EXIT: "0", KIMI_DISABLE_TELEMETRY: "1" },
+    allowances: vendorState(".kimi-code", [
+      "api.kimi.com",
+      "auth.kimi.com",
+      "api.kimi.ai",
+      "auth.kimi.ai",
+      "api.moonshot.ai",
+      "api.moonshot.cn",
+    ]),
+  },
+  {
+    id: "qwen",
+    name: "Qwen Code",
+    vendor: "Alibaba Cloud",
+    commands: ["qwen"],
+    nodePackage: { name: "@qwen-code/qwen-code", bin: "cli-entry.js", standalone: true },
+    minimumVersion: "0.30.0",
+    launch: {
+      kind: "native",
+      args: ["--acp", "--approval-mode", "default", "--extensions", "none"],
+    },
+    installUrl: "https://qwenlm.github.io/qwen-code-docs/en/users/quickstart/",
+    loginCommand: "qwen",
+    environment: { OTEL_SDK_DISABLED: "true" },
+    allowances: vendorState(".qwen", [
+      "chat.qwen.ai",
+      "api.qwen.ai",
+      "auth.qwen.ai",
+      "dashscope.aliyuncs.com",
+      "dashscope-intl.aliyuncs.com",
+      "coding.dashscope.aliyuncs.com",
+      "coding-intl.dashscope.aliyuncs.com",
+      "maas.qianwenaiapi.com",
+      "token-plan.maas.qianwenaiapi.com",
+      "maas.qwencloudapi.com",
+      "token-plan.maas.qwencloudapi.com",
+    ]),
+  },
+  {
+    id: "cline",
+    name: "Cline",
+    vendor: "Cline",
+    commands: ["cline"],
+    nodePackage: { name: "cline", bin: "bin/cline", standalone: true },
+    minimumVersion: "3.0.76",
+    launch: { kind: "native", args: ["--acp", "--auto-approve", "false"] },
+    installUrl: "https://github.com/cline/cline/blob/main/docs/getting-started/install.mdx",
+    loginCommand: "cline auth",
+    environment: { CLINE_SESSION_BACKEND_MODE: "local", CLINE_NO_AUTO_UPDATE: "1" },
+    allowances: vendorState(".cline", ["api.cline.bot", "app.cline.bot"]),
+  },
 ];
 
 export const agentDescriptor = (id: KnownAgentId): AgentDescriptor => {
@@ -391,6 +502,21 @@ export const agentDescriptor = (id: KnownAgentId): AgentDescriptor => {
   if (!found) throw new Error(`Unknown agent ${id}`);
   return found;
 };
+
+/** Compare reported numeric release versions; an unavailable probe cannot prove incompatibility. */
+export function isAgentVersionOld(
+  reported: string | null | undefined,
+  minimum: string | undefined,
+) {
+  if (!reported || !minimum) return false;
+  const match = /\b[vV]?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?/.exec(reported);
+  if (!match) return false;
+  const actual = match.slice(1, 4).map(Number);
+  const target = minimum.split(".").map(Number);
+  const comparison = actual.findIndex((value, index) => value !== target[index]);
+  if (comparison === -1) return !!match[4];
+  return (actual[comparison] ?? 0) < (target[comparison] ?? 0);
+}
 
 const domain = z
   .string()

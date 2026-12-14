@@ -3,7 +3,19 @@ import { isAbsolute, join } from "node:path";
 import { denyTargets } from "../core/paths.ts";
 
 // `.dsh`: DeepSeek Harness keeps its DeepSeek API key there (`.credentials.yaml`).
-const common = [".claude", ".codex", ".cursor", ".gemini", ".config/opencode", ".continue", ".dsh"];
+const common = [
+  ".claude",
+  ".codex",
+  ".cursor",
+  ".gemini",
+  ".config/opencode",
+  ".continue",
+  ".dsh",
+  ".copilot",
+  ".kimi-code",
+  ".qwen",
+  ".cline",
+];
 
 /** User configuration roots, never project-scoped files with a similar name. */
 export async function aiConfigReadBoundary(

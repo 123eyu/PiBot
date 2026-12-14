@@ -158,6 +158,10 @@ export async function launchAgent(
         );
   const nodePackage =
     input.agent.id === "custom" ? undefined : agentDescriptor(input.agent.id).nodePackage;
+  const nodeEntry =
+    input.target.kind === "program" &&
+    nodePackage &&
+    input.target.path.replaceAll("\\", "/").endsWith(`/${nodePackage.bin}`);
   // Detection (offline) never talks to Pi Bot; Windows has no sandbox to open it in.
   const bridge = input.offline ? undefined : deps.bridge?.();
   return startExternalAgent({
@@ -167,7 +171,7 @@ export async function launchAgent(
       input.target.kind === "adapter"
         ? { kind: "node", script: input.target.entry, args: [] }
         : // Detection resolved the package's own entry script (detect.ts); Pi Bot's Node runs it.
-          nodePackage
+          nodeEntry
           ? { kind: "node", script: input.target.path, args: input.target.args }
           : { kind: "program", path: input.target.path, args: input.target.args },
     cwd: input.cwd,
@@ -177,6 +181,7 @@ export async function launchAgent(
       input.agent.id,
     ),
     sandbox: {
+      agentKind: input.agent.id,
       systemHome: deps.userHome,
       env: deps.env,
       dataDir: deps.dataDir,
