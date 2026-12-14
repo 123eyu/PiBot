@@ -65,6 +65,20 @@ export async function extractLinkArchive(
       : "";
   const files = entries.files.map((file) => ({ ...file, path: file.path.slice(wrapper.length) }));
   const byPath = new Map(files.map((file) => [file.path, file]));
+  const prefix = subpath ? `${subpath}/` : "";
+  const packageFile = byPath.get(`${prefix}package.json`);
+  let assetPackage = false;
+  if (packageFile && packageFile.bytes <= 1024 * 1024) {
+    try {
+      const text = await readScannedFile(packageFile, signal, 1024 * 1024, touch);
+      const raw: unknown = JSON.parse(text.toString("utf8").replace(/^\uFEFF/u, ""));
+      assetPackage =
+        !!raw && typeof raw === "object" && (Object.hasOwn(raw, "pi") || Object.hasOwn(raw, "dsh"));
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      // An unrelated malformed package.json is not the manifest of an ordinary skill collection.
+    }
+  }
   const roots = new Set<string>();
   const componentPaths = new Set<string>();
   const declaredRoots = new Set<string>();
@@ -85,10 +99,10 @@ export async function extractLinkArchive(
     if (inScope(path) && byPath.has(path ? `${path}/SKILL.md` : "SKILL.md")) roots.add(path);
     if (roots.size > 200) throw linkError("skill_link_too_many_skills");
   };
-  addRoot(subpath);
+  if (!assetPackage) addRoot(subpath);
   const ignoredSkillRoot =
     /^(?:node_modules|\.git|tests?|fixtures?|examples?|__tests__|__pycache__|\.venv|venv|vendor|dist|build)$/i;
-  for (const file of files) {
+  for (const file of assetPackage ? [] : files) {
     if (!inScope(file.path)) continue;
     const relative = subpath ? file.path.slice(subpath.length + 1) : file.path;
     if (
@@ -153,7 +167,7 @@ export async function extractLinkArchive(
       }
     }
   }
-  for (const file of files) {
+  for (const file of assetPackage ? [] : files) {
     if (basename(file.path) !== "SKILL.md") continue;
     const parts = file.path.split("/").slice(0, -1);
     for (let n = 0; n <= parts.length; n++) {
@@ -166,7 +180,7 @@ export async function extractLinkArchive(
   // Standard roots take precedence. Only fall back to nested candidates when the source is not
   // a conventional skill collection, and never offer examples or dependency/test fixtures.
   const nestedFallback = !roots.size;
-  if (nestedFallback) {
+  if (nestedFallback && !assetPackage) {
     for (const file of files) {
       if (!inScope(file.path) || basename(file.path) !== "SKILL.md") continue;
       const relative = subpath ? file.path.slice(subpath.length + 1) : file.path;
@@ -177,8 +191,8 @@ export async function extractLinkArchive(
   }
   // A skill collection keeps its individual selection/compatibility flow. Only explicit plugin
   // components or a descriptor at the selected root opt into the host package review.
-  const prefix = subpath ? `${subpath}/` : "";
   const pluginPackage =
+    assetPackage ||
     components.mcp ||
     (components.commands &&
       (!nestedFallback ||

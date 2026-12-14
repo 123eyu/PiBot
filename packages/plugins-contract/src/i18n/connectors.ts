@@ -241,6 +241,11 @@ export const connectorsZh = {
   "connectors.generatedSecret": "安装时保存到 Pi Bot 加密密钥库，不会回显。",
   "connectors.generatedSetting": "安装时保存为 Pi Bot 普通设置。",
   "connectors.unsupported.policy-bypass": "会绕过 Pi Bot 的策略与审批闸门",
+  "connectors.asset.pi": "Pi 资源包",
+  "connectors.asset.dsh": "DeepSeek Harness 资源包",
+  "connectors.asset.assignLater": "资源先保存在这台电脑上。导入后可以选择哪些 Bot 能使用。",
+  "connectors.unsupported.asset-code":
+    "这是会在电脑上直接运行的代码，为了保护你的文件和密钥，Pi Bot 不会运行它。",
   "connectors.unsupported.executable": "不会导入可直接执行的程序入口",
   "connectors.unsupported.not-supported": "本期暂不支持",
   "connectors.unsupported.secret": "内容像凭据，已跳过这个技能（其余照常导入）",
@@ -771,6 +776,12 @@ export const connectorsEn: Record<keyof typeof connectorsZh, string> = {
     "Saved to Pi Bot’s encrypted secret store at install; never echoed.",
   "connectors.generatedSetting": "Saved as a regular Pi Bot setting at install.",
   "connectors.unsupported.policy-bypass": "Would bypass Pi Bot policy and approval gates",
+  "connectors.asset.pi": "Pi resource package",
+  "connectors.asset.dsh": "DeepSeek Harness resource package",
+  "connectors.asset.assignLater":
+    "Assets are saved on this computer. After importing, choose which Bots can use them.",
+  "connectors.unsupported.asset-code":
+    "This code runs directly on your computer. Pi Bot skips it to protect your files and keys.",
   "connectors.unsupported.executable": "Executable entry points are never imported",
   "connectors.unsupported.not-supported": "Not supported in this release",
   "connectors.unsupported.secret":
