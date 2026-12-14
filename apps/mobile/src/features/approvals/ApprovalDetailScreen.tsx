@@ -43,6 +43,7 @@ import {
   canPreauthorize,
   canRemember,
   needsSpecialReview,
+  usePreflightSelection,
 } from "./use-approvals.ts";
 import { useApprovalSource } from "./where.ts";
 
@@ -202,7 +203,8 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
   const plainSummary = approval.plainSummary;
   const preflightItems = approval.preflightItems;
   const hasPreflight = !!preflightItems?.length;
-  const canSelectPreflight = hasPreflight && mobile.desktop?.preflightSelection === true;
+  const preflightSelection = usePreflightSelection();
+  const canSelectPreflight = hasPreflight && preflightSelection;
   const [selectedItems, setSelectedItems] = useState<number[] | undefined>(() =>
     chooseItems ? [] : undefined,
   );

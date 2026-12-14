@@ -36,6 +36,7 @@ import {
   canPreauthorize,
   canRemember,
   needsSpecialReview,
+  usePreflightSelection,
 } from "./use-approvals.ts";
 import { useApprovalSource } from "./where.ts";
 
@@ -62,6 +63,7 @@ export function ApprovalCard({
     approvals = useApprovals(),
     source = useApprovalSource()(approval);
   const deadline = useApprovalDeadline(approval);
+  const preflightSelection = usePreflightSelection();
   const text = approvalText(approval, language);
   const target = approvalTarget(approval, language, shared);
   const why = approvalExplanation(approval, shared).summary;
@@ -481,7 +483,7 @@ export function ApprovalCard({
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => onOpen(mobile.desktop?.preflightSelection)}
+                onPress={() => onOpen(preflightSelection)}
                 style={({ pressed }) => ({
                   flex: 1,
                   minHeight: 44,
@@ -495,11 +497,7 @@ export function ApprovalCard({
                 })}
               >
                 <Text numberOfLines={1} style={[type.button, { color: colors.text }]}>
-                  {t(
-                    mobile.desktop?.preflightSelection
-                      ? "approvalPreflightChoose"
-                      : "approvalPreflightDetails",
-                  )}
+                  {t(preflightSelection ? "approvalPreflightChoose" : "approvalPreflightDetails")}
                 </Text>
               </Pressable>
             </View>
@@ -509,7 +507,7 @@ export function ApprovalCard({
                 accessibilityRole="button"
                 accessibilityState={{ disabled }}
                 disabled={disabled}
-                onPress={directRun || securitySettings ? onOpen : () => void decide("allow")}
+                onPress={() => (directRun || securitySettings ? onOpen() : void decide("allow"))}
                 style={({ pressed }) => ({
                   flex: 1,
                   minHeight: 44,

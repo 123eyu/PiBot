@@ -7,7 +7,7 @@ import {
   RpcErrorCodes,
 } from "@pibot/protocol";
 import { useEffect, useRef, useState } from "react";
-import { useLinkState, useRuntime, useText } from "../../runtime/context.tsx";
+import { useLinkState, useMobileSelector, useRuntime, useText } from "../../runtime/context.tsx";
 import { confirmLocally } from "../../runtime/local-auth.ts";
 import { useAction } from "../../runtime/use-action.ts";
 import { STORED_APPROVALS, StoredApprovalsSchema, storeKeys } from "../../storage/phone-store.ts";
@@ -53,6 +53,13 @@ export function canPreauthorize(approval: Approval) {
     approval.risk !== "danger"
   );
 }
+export function usePreflightSelection() {
+  return useMobileSelector(
+    (state) =>
+      state.desktop?.computerId === state.selectedId && state.desktop?.preflightSelection === true,
+  );
+}
+
 export interface ApprovalDecisionOptions {
   allowRun?: boolean;
   /** With `allowRun`: also record the computer's Windows direct-run consent (after the unlock). */
@@ -69,6 +76,7 @@ export function useApprovalsState() {
   const runtime = useRuntime(),
     mobile = useLinkState(),
     t = useText();
+  const preflightSelection = usePreflightSelection();
   const store = runtime.storage.store;
   const copy = (id: string | undefined) =>
     id ? (store.peek(storeKeys.approvals(id), StoredApprovalsSchema) ?? []) : [];
@@ -220,7 +228,7 @@ export function useApprovalsState() {
       if (
         preflightApproved &&
         (decision !== "allow" ||
-          !mobile.desktop?.preflightSelection ||
+          !preflightSelection ||
           !approval.preflightItems?.length ||
           preflightApproved.length === 0)
       )
