@@ -40,6 +40,7 @@ export async function createRemoteExecutionTarget(
     failed(): void;
     signal: AbortSignal;
   },
+  connection?: { signal: AbortSignal; timeoutMs: number },
 ): Promise<RemoteTarget> {
   const peer = createPeer(port, {
     methods: runnerMethods,
@@ -121,7 +122,14 @@ export async function createRemoteExecutionTarget(
   let managedGitAvailable = false;
   let info: Result<RunnerMethods, "runner.info">;
   try {
-    info = await call("runner.info", {}, { signal: capabilities?.signal, timeoutMs: 10_000 });
+    info = await call(
+      "runner.info",
+      {},
+      {
+        signal: connection?.signal ?? capabilities?.signal,
+        timeoutMs: connection?.timeoutMs ?? 10_000,
+      },
+    );
     if (capabilities) {
       let manifest: CapabilityManifest | undefined;
       try {

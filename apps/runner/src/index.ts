@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { isSea } from "node:sea";
 import { fileURLToPath } from "node:url";
@@ -55,6 +56,31 @@ async function main(): Promise<number> {
     return 0;
   }
   const dataDir = args.dataDir ? resolve(args.dataDir) : runnerDataDir();
+  if (args.kind === "stdio") {
+    await prepareRunnerDataDir(dataDir);
+    const { runRunner } = await import("./runtime.ts");
+    const { createRunnerStdioPort } = await import("@pibot/runner/stdio");
+    const port = createRunnerStdioPort(process.stdin, process.stdout);
+    const stop = new AbortController();
+    port.onClose?.(() => stop.abort());
+    const redactor = createRunnerRedactor();
+    logger = createRunnerLogger(join(dataDir, "logs"), redactor, "stderr", "info");
+    installFatalHandlers(logger, lifecycle);
+    try {
+      await runRunner({
+        dataDir,
+        redactor,
+        logger,
+        lifecycle,
+        stopSignal: stop.signal,
+        protectedRoots: args.protection,
+        stdio: { port, deviceId: createHash("sha256").update(args.id).digest("hex") },
+      });
+    } finally {
+      port.dispose?.();
+    }
+    return 0;
+  }
   if (args.relay) validateRunnerRelay(args.relay);
   if (args.proxy) {
     const { flagProxy } = await import("./proxy/route.ts");
@@ -234,7 +260,9 @@ async function main(): Promise<number> {
 /** A socket or child handle that outlived its owner must not keep the runner alive: `status` and
  * the state file would then disagree with the actual process. Flush the console first. */
 function finish(code: number) {
-  process.stdout.write("", () => process.stderr.write("", () => process.exit(code)));
+  const exit = () => process.stderr.write("", () => process.exit(code));
+  if (process.stdout.writableEnded) exit();
+  else process.stdout.write("", exit);
 }
 
 main()
