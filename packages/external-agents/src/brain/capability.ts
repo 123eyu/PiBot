@@ -378,6 +378,7 @@ export function externalAgentsCapability(): BrainCapability {
         return { stopped: true };
       });
       handle("externalAgents.createBot", async (params, request) => {
+        if (params.program) requireLocal(request);
         if (params.confirmUnisolated) requireConsent(request);
         const confirm = (record: AgentBotRecord) => {
           // Bot creation owns this transaction, so a failed confirmation leaves no partial Bot.

@@ -72,6 +72,11 @@ export const externalAgentsZh = {
   "externalAgents.create.confirmWindows": "我了解，继续",
   "externalAgents.create.failed": "没能创建：{reason}",
   "externalAgents.custom.title": "自定义 ACP",
+  "externalAgents.custom.plainCli": "这是 {name} 的命令行，不是 ACP Agent。用内置的 {name} 就行。",
+  "externalAgents.custom.useBuiltIn": "使用内置的 {name}",
+  "externalAgents.custom.geminiCli":
+    "Gemini CLI 当前以交互模式启动。切换到 ACP 模式后，Pi Bot 才能连上它。",
+  "externalAgents.custom.useGeminiAcp": "使用 Gemini ACP",
   "externalAgents.presets.label": "社区预设",
   "externalAgents.presets.manual": "手动填写",
   "externalAgents.presets.review": "检查配置",
@@ -376,6 +381,12 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.create.confirmWindows": "I understand, continue",
   "externalAgents.create.failed": "Could not create it: {reason}",
   "externalAgents.custom.title": "Custom ACP",
+  "externalAgents.custom.plainCli":
+    "This is the {name} command line. Use the built-in {name} setup to connect it over ACP.",
+  "externalAgents.custom.useBuiltIn": "Use built-in {name}",
+  "externalAgents.custom.geminiCli":
+    "Gemini CLI is set to start in interactive mode. Switch to ACP mode to connect it to Pi Bot.",
+  "externalAgents.custom.useGeminiAcp": "Use Gemini ACP",
   "externalAgents.presets.label": "Community preset",
   "externalAgents.presets.manual": "Enter a command",
   "externalAgents.presets.review": "Review configuration",

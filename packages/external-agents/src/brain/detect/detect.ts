@@ -17,7 +17,15 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, delimiter as posixDelimiter, relative, win32 } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  delimiter as posixDelimiter,
+  relative,
+  win32,
+} from "node:path";
 import { windowsInstalledPath } from "@pibot/execution";
 import {
   AGENTS,
@@ -393,22 +401,112 @@ export async function agentVersion(
   return version;
 }
 
+const codexBundleBinary = ["codex-cli", "CodexCLI.app", "Contents", "MacOS", "codex"];
+
+async function codexWindowsDesktopProgram(localAppData: string, deps: LaunchDeps) {
+  if (!win32.isAbsolute(localAppData)) return;
+  const bin = win32.join(localAppData, "OpenAI", "Codex", "bin");
+  // A hash in the path says nothing about install order. Compare the executable timestamps.
+  const folders = await readdir(bin, { withFileTypes: true }).catch(() => []);
+  const candidates = await Promise.all(
+    folders
+      .filter((folder) => folder.isDirectory())
+      .map(async (folder) => {
+        const candidate = win32.join(bin, folder.name, "codex.exe");
+        const resolved = await resolveKnownAgentProgram("codex", candidate, deps);
+        if (!resolved || win32.relative(candidate, resolved) !== "") return;
+        const file = await open(resolved, "r").catch(() => undefined);
+        if (!file) return;
+        try {
+          const magic = Buffer.alloc(2);
+          const { bytesRead } = await file.read(magic, 0, magic.length, 0);
+          if (bytesRead === 2 && magic.toString("ascii") === "MZ")
+            return { program: resolved, modified: (await file.stat()).mtimeMs };
+        } catch {
+          // An installer may replace this copy during detection. The next candidate is still usable.
+        } finally {
+          await file.close();
+        }
+      }),
+  );
+  return candidates
+    .filter((entry) => entry !== undefined)
+    .sort((a, b) => b.modified - a.modified || a.program.localeCompare(b.program))[0]?.program;
+}
+
+function acceptProgram(id: KnownAgentId, platform: string) {
+  const pkg = agentDescriptor(id).nodePackage;
+  return async (program: string) =>
+    pkg
+      ? ((await nodePackageEntry(program, pkg, platform)) ??
+        (pkg.standalone ? nativeProgram(program, platform) : undefined))
+      : program;
+}
+
+/** The requested stock CLI, rechecked at create and at launch just like PATH detection. */
+export async function resolveKnownAgentProgram(
+  id: KnownAgentId,
+  command: string,
+  deps: LaunchDeps,
+) {
+  if (/[\p{Cc}\p{Cf}]/u.test(command)) return;
+  const windows = deps.platform === "win32";
+  const isAbsolutePath = windows ? win32.isAbsolute : isAbsolute;
+  const name = (windows ? win32.basename(command) : basename(command))
+    .replace(windows ? /\.(exe|cmd)$/i : /$/, "")
+    .toLowerCase();
+  if (!agentDescriptor(id).commands.includes(name)) return;
+  if (!isAbsolutePath(command))
+    return (windows ? command.toLowerCase() : command) === name
+      ? findAgentProgram(id, deps)
+      : undefined;
+
+  // The ChatGPT bundle's launcher is a shell shim. Use its packaged native executable directly
+  // (verified against codex-cli/codex-package.json and the bundle's own bin/codex launcher).
+  const program =
+    id === "codex" &&
+    deps.platform === "darwin" &&
+    command.endsWith("/Contents/Resources/codex-cli/bin/codex")
+      ? join(dirname(dirname(command)), ...codexBundleBinary.slice(1))
+      : command;
+  const resolved = await executable(program, deps.platform);
+  const dataDir = await realpath(deps.dataDir).catch(() => deps.dataDir);
+  if (!resolved || inside(dataDir, resolved, deps.platform)) return;
+  const accepted = await acceptProgram(id, deps.platform)(resolved);
+  const canonical = accepted && (await realpath(accepted).catch(() => undefined));
+  return canonical && !inside(dataDir, canonical, deps.platform) ? canonical : undefined;
+}
+
 export async function findAgentProgram(
   id: KnownAgentId,
   deps: LaunchDeps,
   registeredPath?: readonly string[],
 ) {
-  const descriptor = AGENTS.find((agent) => agent.id === id);
-  if (!descriptor) return undefined;
-  const pkg = descriptor.nodePackage;
-  return findOnPath(
-    descriptor.commands,
+  const fromPath = await findOnPath(
+    agentDescriptor(id).commands,
     deps,
-    pkg
-      ? async (path) =>
-          (await nodePackageEntry(path, pkg, deps.platform)) ??
-          (pkg.standalone ? nativeProgram(path, deps.platform) : undefined)
-      : undefined,
+    acceptProgram(id, deps.platform),
     registeredPath,
   );
+  if (fromPath || id !== "codex") return fromPath;
+
+  if (deps.platform === "win32") {
+    const localAppData = Object.entries(deps.env).find(
+      ([key]) => key.toUpperCase() === "LOCALAPPDATA",
+    )?.[1];
+    if (localAppData) return codexWindowsDesktopProgram(localAppData, deps);
+  }
+  if (deps.platform === "darwin") {
+    for (const applications of ["/Applications", join(deps.userHome, "Applications")]) {
+      for (const bundle of ["ChatGPT.app", "Codex.app"]) {
+        const resources = join(applications, bundle, "Contents", "Resources");
+        // Current nested CLI bundle, plus the standalone Codex app's earlier Resources/codex.
+        for (const candidate of [join(resources, ...codexBundleBinary), join(resources, "codex")]) {
+          const program = await resolveKnownAgentProgram(id, candidate, deps);
+          if (program) return program;
+        }
+      }
+    }
+  }
+  return undefined;
 }

@@ -57,6 +57,7 @@ import {
   agentVersion,
   findAgentProgram,
   resolveCustomProgram,
+  resolveKnownAgentProgram,
   VersionCache,
 } from "./detect/detect.ts";
 import { AgentRunError } from "./run/agent-run.ts";
@@ -218,7 +219,7 @@ export class ExternalAgentsService {
       const isolation = this.isolation(record);
       if (isolation !== "sandbox" && isolation !== "unisolated") return prior;
       if (record.agentId === "custom") return prior;
-      const program = await findAgentProgram(record.agentId, this.deps);
+      const program = await this.program(record);
       if (!program) return prior;
       if (agentDescriptor(record.agentId).minimumVersion) {
         if (force) await this.probeDefaultOptions(record, deadline);
@@ -287,10 +288,12 @@ export class ExternalAgentsService {
     return this.deps.platform === "win32" ? ("unisolated" as const) : ("sandbox" as const);
   }
 
-  async program(record: Pick<AgentBotRecord, "agentId" | "custom">) {
+  async program(record: Pick<AgentBotRecord, "agentId" | "custom" | "program">) {
     if (record.agentId === "custom")
       return record.custom ? resolveCustomProgram(record.custom, this.deps) : undefined;
-    return findAgentProgram(record.agentId, this.deps);
+    return record.program
+      ? resolveKnownAgentProgram(record.agentId, record.program, this.deps)
+      : findAgentProgram(record.agentId, this.deps);
   }
 
   async detectPreset(presetId: AgentPresetId) {
@@ -439,13 +442,18 @@ export class ExternalAgentsService {
   }
 
   async createBot(
-    params: { agentId: ExternalAgentId; name?: string; custom?: CustomAgent },
+    params: { agentId: ExternalAgentId; name?: string; custom?: CustomAgent; program?: string },
     onCreate?: (record: AgentBotRecord) => void,
   ) {
-    if ((params.agentId === "custom") !== !!params.custom)
+    if ((params.agentId === "custom") !== !!params.custom || (params.custom && params.program))
       throw new AgentRunError("agent_unavailable");
-    const record = { agentId: params.agentId, custom: params.custom ?? null };
-    if (!(await this.program(record))) throw new AgentRunError("agent_unavailable");
+    const record = {
+      agentId: params.agentId,
+      custom: params.custom ?? null,
+      program: params.program,
+    };
+    const program = await this.program(record);
+    if (!program) throw new AgentRunError("agent_unavailable");
     if (isAdapterAgent(params.agentId) && !(await this.adapters.installed(params.agentId)))
       throw new AgentRunError("agent_unavailable");
     const descriptor = params.agentId === "custom" ? undefined : agentDescriptor(params.agentId);
@@ -479,6 +487,7 @@ export class ExternalAgentsService {
         botId: created.id,
         agentId: params.agentId,
         custom: params.custom ?? null,
+        ...(params.program ? { program: params.program } : {}),
         adapterVersion: isAdapterAgent(params.agentId)
           ? this.adapters.manifest(params.agentId).version
           : null,

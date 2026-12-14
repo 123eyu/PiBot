@@ -26,6 +26,7 @@ export function CreateAgentDialog({
   agentId,
   detected,
   custom,
+  program,
   onClose,
   onBack,
   onCreated,
@@ -33,6 +34,7 @@ export function CreateAgentDialog({
   agentId: ExternalAgentId;
   detected?: DetectedAgent;
   custom?: CustomAgent;
+  program?: string;
   onClose(): void;
   onBack?(): void;
   onCreated(botId: string): void;
@@ -88,6 +90,7 @@ export function CreateAgentDialog({
         {
           agentId,
           ...(custom ? { custom } : {}),
+          ...(program ? { program } : {}),
           ...(unisolated && runUnisolated ? { confirmUnisolated: true } : {}),
           ...(dangerConfirmed ? { dangerConfirmed } : {}),
         },
@@ -159,6 +162,7 @@ export function CreateAgentDialog({
             <span>
               {t("externalAgents.create.subtitle", {
                 program:
+                  program ??
                   detected?.version ??
                   descriptor?.commands[0] ??
                   (custom ? [custom.command, ...custom.args].join(" ") : ""),
