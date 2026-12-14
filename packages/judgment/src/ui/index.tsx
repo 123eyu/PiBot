@@ -16,7 +16,8 @@ import {
   useSettings,
 } from "@pibot/renderer-kit";
 import { Button, Switch } from "@pibot/ui";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import styles from "./judgment-settings.module.css";
 import { PhoneShares } from "./PhoneShares.tsx";
 
 type Consent = "enabled" | "autoAllow" | "screenshots";
@@ -29,6 +30,11 @@ const confirmNote = {
   enabled: "judgment.disclosure",
   autoAllow: "judgment.autoDisclosure",
   screenshots: "judgment.screenshotDisclosure",
+} as const;
+const consentLine = {
+  enabled: "judgment.consentEnabled",
+  autoAllow: "judgment.consentAutoAllow",
+  screenshots: "judgment.consentScreenshots",
 } as const;
 const confirmField = {
   enabled: "confirmEnabled",
@@ -123,38 +129,51 @@ export function JudgmentSettingsPage() {
     <SettingsPage>
       {failed && <p role="alert">{t("judgment.failed")}</p>}
       <SettingsSection title={t("settings.judgment")}>
-        {(["enabled", "autoAllow", "screenshots"] as const).map((field) => (
-          <SettingsRow key={field} label={t(confirmTitle[field])} note={t(confirmNote[field])}>
-            <Switch
-              label={t(confirmTitle[field])}
-              checked={settings[field]}
-              disabled={busy || !peer}
-              onCheckedChange={(enabled) => {
-                if (enabled) setConsent(field);
-                else update({ ...settings, [field]: false });
-              }}
-            />
-          </SettingsRow>
-        ))}
-        {consent && (
-          <SettingsRow label={t(confirmTitle[consent])} note={t(confirmNote[consent])} stacked>
-            <div className={layoutStyles.labelled}>
-              <Button variant="secondary" onClick={() => setConsent(undefined)}>
-                {t("judgment.cancel")}
-              </Button>
-              <Button
-                disabled={busy}
-                onClick={() => {
-                  const field = consent;
-                  setConsent(undefined);
-                  update({ ...settings, [field]: true }, field);
-                }}
-              >
-                {t("judgment.confirm")}
-              </Button>
-            </div>
-          </SettingsRow>
-        )}
+        {(["enabled", "autoAllow", "screenshots"] as const).map((field) => {
+          const locked = field !== "enabled" && !settings.enabled;
+          const pending = consent === field;
+          return (
+            <Fragment key={field}>
+              {field === "autoAllow" && locked && (
+                <SettingsLine>{t("judgment.enableFirst")}</SettingsLine>
+              )}
+              <div className={styles.switchRow} data-disabled={locked || undefined}>
+                <SettingsRow label={t(confirmTitle[field])} note={t(confirmNote[field])}>
+                  <Switch
+                    label={t(confirmTitle[field])}
+                    checked={!locked && settings[field]}
+                    disabled={busy || !peer || locked || !!consent}
+                    aria-busy={pending || undefined}
+                    className={pending ? styles.pending : undefined}
+                    onCheckedChange={(enabled) => {
+                      if (enabled) setConsent(field);
+                      else update({ ...settings, [field]: false });
+                    }}
+                  />
+                </SettingsRow>
+              </div>
+              {pending && (
+                <div className={styles.consent}>
+                  <p role="status">{t(consentLine[field])}</p>
+                  <div className={layoutStyles.labelled}>
+                    <Button variant="secondary" onClick={() => setConsent(undefined)}>
+                      {t("judgment.cancel")}
+                    </Button>
+                    <Button
+                      disabled={busy}
+                      onClick={() => {
+                        setConsent(undefined);
+                        update({ ...settings, [field]: true }, field);
+                      }}
+                    >
+                      {t("judgment.confirm")}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </Fragment>
+          );
+        })}
         {mutedCategories.length > 0 && (
           <SettingsLine
             action={
